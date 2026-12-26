@@ -119,7 +119,6 @@ differs. Folders are what the unit makes or names.
 | search | `pai-search --bus-root /run/pai-bus` (`mind.md`, "Quick web searches") | pai | none | pai-cloud's `search-token`, as its systemd credential; without it yet, it tries again every 10 s | the bus (`search/ask`, private to `pai-mind` and `pai-voice`) and pai-cloud's proxy on loopback |
 | services | `pai-services --store /var/lib/pai-services --run /run/pai-services --run-calls` (on in the product unit, `PAI_SERVICES=on`, with writes and Google Calendar's moves and cancels; `services.md`) | root, group pai, no capability | `/var/lib/pai-services/` (0700, its `StateDirectory`; the reset plan wipes it); `/run/pai-services/` (0750) | setup's `backend.json` and the voice's key, through `LoadCredential=`, for a token's refresh | `admin.sock` (`pai-cloud` only), `tools/` with `tools.json` and `call.sock` (the voice only) |
 | control | `pai-control serve` (paired listener on by default after setup, `control.md`) | pai | `/var/lib/pai-control/` (0700, its `StateDirectory`: certificate, key, paired computers); `/run/pai-control/` (0700, the admin socket) | none | TCP 7731 (WebSocket over TLS, paired computers only); `admin.sock`; the body's `mood.sock`, the voice's `say.sock`, the bus |
-| peek | `pai-peek` (the owner's dev monitor, #5883: off unless `PAI_PEEK=monitor`, which the app's `monitor.set` writes as a drop-in; outside `pai.target`, `pai-peek.service` is `WantedBy=multi-user.target` once setup's marker exists, `peek.md`) | pai | `/run/pai-peek/` (0700, the admin socket); `/var/lib/pai-peek/` (0700, its `StateDirectory`: `turns.jsonl`, 0600, the turns kept 7 days and 32 MB at most in monitor mode only, words only of the turns the lamp answered; removed by root's change helper at the owner's Off once pai-peek stopped, and at any other start; the reset plan wipes it, #9211) | none | TCP 80 to the local network only, while on; `admin.sock`; reads the bus |
 | play | `pai-play` remains installed for compatibility and exits successfully without listening. |
 | seen | `pai-seen serve` (`seen.md`); in the target before the eyes | pai | `/var/lib/pai-seen/` (0700, its `StateDirectory`, passed as `--state-folder`: the line said back; the reset plan wipes it); no runtime folder | setup's `backend.json` and the voice's key, through `LoadCredential=`; the opt-in, `/var/lib/pai/consent/seen-activity.json`, read only (the reset plan removes it) | the bus (`humans/doing`, `humans/doing_seen`, `humans/posture`, `light/mark`, `seen/opt_in`); the voice's `say.sock`; `camera/image` and its file in `/run/pai-eyes-image`; the perception service, with the switch and the opt-in |
 | npu | `pai-npu serve` (`PAI_NPU=on` in the unit, the first builder's DEFAULT-ON of 20 Nov; off, it idles, touching nothing; models from the Store's `cdn.autonomous.ai`; `npu.md`, #7415); in the target | pai (and `video`, which owns `/dev/vipcore` by the image's udev rule), `/dev/vipcore` only | `/var/lib/pai-npu/` (0700, its `StateDirectory`: the models fetched from the Store, kept once their signature and SHA-256 are checked; the image carries none; the reset plan wipes it); `/run/pai-npu/` (0700, removed as it stops) | the installed apps' manifests, `/opt/pai/apps`, read only; the bus, read only | `npu.sock` (pai-control only, which forwards `pose` with its own `PAI_NPU=on`); the Store, for a model |
@@ -181,9 +180,8 @@ eleven parts; the four it does not name are placed by what they serve
 | 4 | eyes, expression | |
 
 Outside `pai.target`, each started by `multi-user.target` on its own:
-the keeper (which starts the target), update, surround, the records
-timer, the dev monitor's `pai-peek.service` (#5883), which exits at
-once unless the owner turned it on in the app. Stop is the reverse.
+the keeper (which starts the target), update, surround and the records
+timer. Stop is the reverse.
 
 Only a `Type=notify` part makes an `After=` wait. Today that is the body on
 lamp-52e6 and in the template; every lamp-4ace part is `Type=exec` or
@@ -4142,15 +4140,15 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
     reboot keeps nothing of the old owner's boot at that shutdown (Twelve's
     P2 on #5365; a reset started in place empties the journal itself). The
     owner's own "forget everything about
-    me" removes them with the setup's (`pai-voice`'s
-    `setup_journal::forget_with_everything`), with their links, and leaves
+    me" removes them with the setup's (`pai-mind` asks `pai-setup change`:
+    `kept_logs::forget`), with their links, and leaves
     `.forgotten-boot` holding this boot's id
     (`/proc/sys/kernel/random/boot_id`), so this boot's shutdown keeps
     nothing of it, even with nothing kept yet; at the next boot's shutdown the mark is spent and the
     keep goes on as before. Tests: `image_ramlog.rs`'s
     `a_boot_the_owner_forgot_is_not_kept_at_its_shutdown` and
-    `the_kept_boots_are_kept_72_hours_at_most`; `pai-voice`'s
-    `setup_journal` tests; `pai-setup`'s reset tests list both folders,
+    `the_kept_boots_are_kept_72_hours_at_most`; `pai-setup`'s
+    `kept_logs` tests; its reset tests list both folders,
     and `a_reset_marks_this_boot_so_its_shutdown_keeps_no_journal`. The
     script tests run with a `journalctl`, `systemctl` and `pkill` that fail
     them if called, and with a `date` before 2026 that deletes nothing.
@@ -4186,10 +4184,10 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
     `pai-journal-setup` run delete older, `… a fault's kept lines are
     deleted after 72 hours`), a reset wipes it (both plans wipe
     `/var/lib/pai-journal`), and the owner's "forget everything" removes
-    the folder (`setup_journal.rs`) and leaves `.forgotten-boot`, after
+    the folder (`pai-setup`'s `kept_logs.rs`) and leaves `.forgotten-boot`, after
     which no fault of that boot is kept.
   - **Tests:** `tests/it/image_journal_fault.rs` pins the drop-in and runs
-    the script; `pai-voice`'s `setup_journal` tests and `pai-setup`'s
+    the script; `pai-setup`'s `kept_logs` tests and its
     reset store list cover the folder.
   - **Existing lamps:** a build carries the drop-in and the script with
     the image's files (`LAMP_UPDATE_IMAGE=on`), then a daemon-reload: the
@@ -4243,10 +4241,10 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
     before the lamp's clock was set (before 2026) is dated anew once it is.
     The owner's own "forget everything about me", once their memory is
     emptied (the same mark and rule as their place and voice print),
-    deletes it at once: `pai-voice`'s `setup_journal::forget_with_everything`
+    deletes it at once: `pai-setup`'s `kept_logs::forget`, asked by `pai-mind`,
     removes the copies and their links, with the last two boots' (#5358,
-    above), the answer says `kept_logs: "forgotten too"` (or `everything:
-    false` with the reason when one can't be removed), and it leaves
+    above), the lamp says that they are gone, or that they aren't yet
+    when one can't be removed, and it leaves
     `.forgotten`, so nothing more of that walk is copied, even a file being
     copied then; a redo after that walk ends starts anew.
   - **Its bound:** 24 MB on the eMMC, each file written once, stopping at
@@ -4271,10 +4269,10 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
     start before the clock was set dated anew), nothing more of a forgotten
     walk; the script's steps are
     `pai_msgs::ONBOARDING_STEPS`; and the units pinned, read by
-    `systemd-analyze verify` where it exists. `pai-voice`'s
-    `setup_journal` tests: only the owner's emptied forget removes the
-    copies and links (never #2602's), and one that can't be removed is
-    said. `pai-setup`'s reset tests: both plans wipe the folder.
+    `systemd-analyze verify` where it exists. `pai-setup`'s
+    `kept_logs` tests: the copies and links go, the keep is told, and one
+    that can't be removed is said. Its reset tests: both plans wipe the
+    folder.
   - **Existing lamps:** a newly imaged lamp has it. A build carries the
     three files with the image's files (`LAMP_UPDATE_IMAGE=on`, then
     `systemctl daemon-reload`), and the timer starts at the next boot; by

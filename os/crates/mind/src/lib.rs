@@ -35,6 +35,7 @@ pub mod marks;
 pub mod model;
 pub mod moment;
 pub mod now;
+pub mod old_monitor;
 pub mod outcomes;
 pub mod owed;
 pub mod own;
@@ -3049,8 +3050,9 @@ impl Mind {
             Yes::AskFirst | Yes::SaidNo | Yes::TooSoon => {
                 let page = self.remembered(Some(person)).await.person;
                 let owner = page.map(|page| page.owner);
-                let ask = forget_me::ask_first(owner);
-                return answer.asks_of(&yes, forget_me::will(owner), ask);
+                let monitored = self.actors.has_monitored();
+                let ask = forget_me::ask_first(owner, monitored);
+                return answer.asks_of(&yes, forget_me::will(owner, monitored), ask);
             }
         }
         let actors = self.actors.clone();

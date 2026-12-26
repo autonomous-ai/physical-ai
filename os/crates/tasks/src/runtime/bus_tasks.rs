@@ -911,7 +911,7 @@ mod tests {
             None,
             Some(SKILLS),
             Some(APP_CALLER_UNIT),
-            Some("pai-peek.service"),
+            Some("pai-play.service"),
         ] {
             assert!(route(&trusted, unit).is_err());
         }

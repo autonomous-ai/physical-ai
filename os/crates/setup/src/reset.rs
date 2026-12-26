@@ -296,8 +296,8 @@ fn command(argv: &[String]) -> bool {
         && argv.iter().all(|arg| !arg.is_empty() && arg.len() <= 256)
 }
 
-/// The most paths a plan wipes: a bound on a mistaken plan, not a budget. 64 until pai-peek's kept
-/// turns (#9211) made the product plan's 65th; 96 leaves room without letting a plan run away.
+/// The most paths a plan wipes: a bound on a mistaken plan, not a budget. 64 until
+/// the product plan had a 65th; 96 leaves room without letting a plan run away.
 pub const MOST_WIPES: usize = 96;
 
 impl Plan {
@@ -1936,11 +1936,7 @@ pub const STARTERS: [&str; 9] = [
 /// records' check (`/var/lib/pai/voice/sessions`), and the updater and
 /// its apply (the skills' state, `/var/lib/pai`; the reboot after the
 /// reset would end them all the same), and the boot's Wi-Fi restore (the
-/// Wi-Fi file; Third on #3579). And `pai-peek`, an office lamp's page or
-/// the owner's dev monitor (#5883),
-/// which a reboot kept off by its setup condition: a start in place would
-/// leave it holding port 80 from setup's page (#4536); stopped, it is not
-/// started again until the lamp next boots. And OpenClaw's gateway
+/// Wi-Fi file; Third on #3579). And OpenClaw's gateway
 /// (`pai_update::openclaw_install::UNIT`, #6226), always on under
 /// `multi-user.target` and writing its state as it runs: stopped before
 /// [`forget_agents`] empties that state (#6343), started again by the
@@ -1948,7 +1944,7 @@ pub const STARTERS: [&str; 9] = [
 /// manager ([`agent_manager_unit`], [`Effects::agent_manager`]). Patterns
 /// name only loaded units, and none matches `pai-setup-wipe.service`, the
 /// reset's own unit.
-pub const WRITERS: [&str; 15] = [
+pub const WRITERS: [&str; 14] = [
     "pai-setup.service",
     "pai-setup-recover.service",
     "pai-setup-change@*.service",
@@ -1962,7 +1958,6 @@ pub const WRITERS: [&str; 15] = [
     "lamp-update.service",
     "lamp-update-apply.service",
     "pai-setup-wifi-restore.service",
-    "pai-peek.service",
     OPENCLAW_GATEWAY,
 ];
 

@@ -536,8 +536,8 @@ trong code. Chưa được phát thử trên đèn: ROW của nó còn nợ trê
 
 Một lần chạy của kỹ năng không phải là việc trong store, nên `tasks/status`
 không bao giờ liệt kê nó: với `serve --progress`, mỗi lần chạy được báo trên
-`skills/tasks` thay vào đó (#7873, [msgs.md](../msgs.md) `SkillTask`, cho
-pai-peek), `started` kèm id lần chạy và engine nó bắt đầu trên đó
+`skills/tasks` thay vào đó (#7873, [msgs.md](../msgs.md) `SkillTask`),
+`started` kèm id lần chạy và engine nó bắt đầu trên đó
 (`skill_task::tell_run`, nơi `HarnessRunner` chọn engine, có hoặc không có
 Harness), rồi `ran` hoặc `failed` khi runner của nó kết thúc
 (`run_on_token`). Lần chạy của một lần tạo và `voice-ask` không được báo.
@@ -6514,14 +6514,8 @@ cuối, không bao giờ là lời `about`). Một tác vụ có mặt trong b�
 đã được xác nhận: khi đang xếp hàng, khi đang được watch, hoặc khi đã ổn
 định, bị huỷ hay không gửi được trong lần boot này.
 
-**Các bước, khi được đọc.** Trình đọc transcript (`steps.rs`, mục "Các
-bước của agent" bên dưới) chỉ đọc khi pai-peek ở chế độ monitor
-(`peek/monitor`, kiểm thử `steps_are_read_only_while_peek_is_in_monitor_mode`).
-Khi không đọc, `step` của bản ghi để trống và `tools` chỉ lấy từ `harness
-show`. Khi đọc, mỗi lần gọi tool của OpenClaw đọc được cũng vào bản ghi của tác
-vụ đó (`steps::deliver`): chỉ số thứ tự của lần gọi và tên tool, không bao
-giờ là đối số, kết quả hay lời trả lời; bước đầy đủ vẫn lên `tasks/step`.
-Một bước đọc lại (kết quả của nó) hoặc một bước cũ hơn không đổi gì.
+**Các bước.** Lần gọi tool mới nhất của một tác vụ trực tiếp nằm trong bản ghi của nó bằng số thứ tự và tên tool
+(`direct::record_steps`), không bao giờ kèm tham số, kết quả hay lời trả lời; các tác vụ khác chỉ có `tools` từ `harness show`.
 
 **Bản ghi.**
 
@@ -6544,7 +6538,7 @@ Một bước đọc lại (kết quả của nó) hoặc một bước cũ hơn
 | `updated_ms` | Lúc bản ghi đổi lần cuối, theo Unix ms |
 | `elapsed_s` | Từ `started_ms` đến giờ, hoặc đến lúc lần đầu thấy nó kết thúc |
 | `last_active_ms` | Lúc Harness thấy agent hoạt động lần cuối, theo Unix ms (từ `ps`); null khi không biết |
-| `tools` | Số tool agent đã dùng: số lớn hơn giữa số đếm của `harness show` và số lần gọi tool đọc từ transcript (chỉ khi các bước được đọc: pai-peek ở chế độ monitor (`peek/monitor`)) |
+| `tools` | Số tool agent đã dùng: số đếm của `harness show` |
 | `step` | Lần gọi tool mới nhất, `{"n","tool"}`: chỉ số bước và tên tool, không bao giờ là đối số hay kết quả; null khi chưa đọc được (luôn null khi các bước không được đọc) |
 | `done` | Việc đã kết thúc chưa (`stopped`, `failed`, `done`, `timed_out`, `cancelled`) |
 | `waiting` | Chưa được giao cho agent dù `state` đọc `working`: true khi lần đọc của watch là `starting` hoặc `installing` (lượt OpenClaw direct xếp hàng trên một gateway khởi động lạnh; agent Harness trên máy tính còn đang khởi động, `ps` của nó được đọc ngay sau lần giao) và store không có trạng thái riêng; nếu không thì false (#8510). Trường này không làm đổi `state` |
@@ -6693,148 +6687,10 @@ Hàng đợi đầy, bus chậm hoặc không có bus thì bước bị bỏ và
 worker ghi số bước bị bỏ vào journal (`a_stalled_bus_never_holds_a_turn`,
 `a_stalled_or_gone_worker_never_blocks_a_call`).
 
-## Các bước của agent (`tasks/step`, #7267, khi pai-peek ở chế độ monitor (`peek/monitor`))
+## Các bước của agent (`tasks/step`)
 
-Khi một việc do pai-tasks giao cho OpenClaw của chính đèn đang được theo
-dõi, pai-tasks đọc transcript của phiên đó mỗi giây một lần và đưa từng
-bước lên bus thành `tasks/step` (`TaskStep`, `crates/tasks/src/steps.rs`).
-
-- **Khi nào đọc (#9211):** khi pai-peek nói chế độ monitor bật trên `peek/monitor` (`steps::wanted`, `pai_ipc::monitor::on`), xem lại ở
-  mỗi vòng của phần lưu trữ và mỗi 100 ms của luồng các bước. Khi tắt
-  chế độ monitor, phần lưu trữ không chuyển danh sách việc đang theo
-  dõi sang, luồng các bước buông mọi việc, và `step` của bản ghi công việc
-  để trống (mục "Bản ghi công việc" ở trên, #7930). Topic được khai báo ở bước
-  đầu tiên, nên đèn không bao giờ đọc bước thì không bao giờ tạo topic.
-- **Transcript ở đâu:** OpenClaw 2026.11 lưu transcript trong SQLite, không
-  phải trong file (đã đọc trên 52e6 ngày 16/11).
-  - Database là `<state>/agents/<agent>/agent/openclaw-agent.sqlite`.
-    `<state>` là `/var/lib/pai-openclaw/state`, hoặc
-    `PAI_TASKS_STEPS_STATE` (đường dẫn tuyệt đối) nếu có đặt.
-  - Database được mở chỉ đọc (`mode=ro`, không dùng `immutable` vì
-    OpenClaw ghi ở chế độ WAL), không đi qua link, và chờ tối đa 100 ms khi
-    database đang bận.
-- **Phiên nào:** là dòng `session_nodes` có `session_key` kết thúc bằng
-  `:harness-<agentId>`. Trên 52e6, key có đúng dạng
-  `agent:main:harness-<uuid>`. Các sự kiện là những dòng `transcript_events`
-  có `current_session_id` của dòng đó, đọc theo `seq`.
-- **Việc giao thẳng cho gateway (#9211):**
-  việc này không có phiên Harness. Mọi việc như vậy chạy trong phiên giữ
-  lại duy nhất của pai-tasks, dòng `session_nodes` có key
-  `agent:main:lamp` (`pai_agent_gateway::openclaw::SESSION_KEY`, không
-  phân biệt hoa thường, `steps::kept`), mỗi việc là một run riêng,
-  `lamp-<tên lần giao>-<n>` ("handed over as ..." trong journal). Trên
-  lamp-52e6 ngày 1/12, việc 107 đi đường này và không bước nào được đăng,
-  vì chỉ tìm key `:harness-<agentId>`. Một việc thuộc đường giao thẳng khi
-  phiên OpenClaw giao thẳng của pai-tasks giữ agent id của nó
-  (`Direct::run_seen`: run id khi đã giao, lúc bắt đầu giao, đã kết thúc
-  chưa). Khi đó:
-  - không đọc gì cho nó tới khi run của nó được giao;
-  - sự kiện có ghi run chỉ là của nó khi ghi đúng run của nó. Run được tìm
-    trong sự kiện và trong message của nó, ở các JSON pointer trong
-    `steps::RUN_ID_KEYS`: `/__openclaw/runId` (của assistant hay tool
-    result), `/runId`, và `/idempotencyKey` (của tin user, lưu dạng
-    `<runId>:user`, bỏ `:user`). Các key này chọn từ tin `chat.history` của
-    OpenClaw 2026.11.2 đã ghi trong
-    `crates/agent-gateway/tests/fixtures/openclaw-2026.11.2/`, chưa từ dòng
-    `transcript_events` của một đèn;
-  - sự kiện không ghi run là của nó khi đến từ lúc giao trở đi và không
-    muộn hơn lúc nó kết thúc: sự kiện cuối của run như gateway báo
-    (`Progress::updated_at`, `RunSeen::ended_unix_ms`); khi phiên giao
-    thẳng báo đã kết thúc, cũng không đọc gì quá sự kiện cuối của phiên lúc
-    đó. Phiên giao thẳng giao từng lượt một; nếu có lúc hai run của nó cùng
-    đang chạy, từ đó không việc nào lấy sự kiện không ghi run. Hai run nối
-    nhau mà lúc giao và lúc kết thúc chạm nhau (run sau được giao trước khi
-    run trước kết thúc, hoặc trong vòng một lần đọc, 1 s) thì sự kiện không
-    ghi run, có thời gian từ lúc giao run sau tới một lần đọc sau khi run
-    trước kết thúc, không thuộc việc nào (P2 của Reviewer-lead trên #9254:
-    sự kiện của việc sau, ghi trước khi đọc thấy việc trước kết thúc, đã vào
-    việc trước). Journal ghi một lần;
-  - nếu phiên giữ lại được làm mới (reset), phiên mới được đọc từ sự kiện
-    đầu, vì run tự lọc ra sự kiện của chính việc.
-- **Khi không đọc được database:** nếu database bị khóa, không có, hoặc
-  thiếu bảng hay cột cần đọc, thì không đăng gì, và journal ghi một dòng.
-  Một lần đọc lỗi không bao giờ được hiểu là "không có phiên". Nếu không
-  đọc được điểm bắt đầu của việc lúc việc được theo dõi lần đầu, việc đó
-  chưa có điểm bắt đầu: không đọc gì cho nó, và một giây sau đọc lại điểm
-  bắt đầu. Điểm bắt đầu không bao giờ được lấy là 0 hay cả phiên. Một lần
-  đọc lỗi về sau thì không đăng gì, và không đặt lại hay dời vị trí đã đọc.
-- **Chỉ lời của chính việc đó:** mỗi việc bắt đầu sau `seq` lớn nhất của
-  phiên vào lúc việc được theo dõi lần đầu. Không đọc gì tới `seq` đó, kể
-  cả với việc giao từ lần khởi động trước. Mỗi việc được giữ kèm agent id
-  của Harness. Khi một việc mới bắt đầu trên cùng agent, việc cũ chỉ đọc
-  tới chỗ việc mới bắt đầu. Điều này vẫn đúng khi việc cũ bắt đầu trước lúc
-  OpenClaw tạo phiên: khi chưa có phiên, việc cũ không đọc gì. Giới hạn
-  này chỉ được xóa khi id của phiên đổi.
-- **Cái gì thành một bước:**
-  - Mỗi `toolCall` thành `call`, được đăng ngay với `ok` trống (đang
-    chạy). `args` là `arguments.command`, hoặc JSON gọn của các tham số.
-  - Khi đọc thấy `toolResult`, cùng số bước đó được đăng lại với `result`
-    và `ok`. Bản mới nhất của mỗi `(task, n)` là bản có hiệu lực.
-  - Lời trả lời của agent thành `reply`, với `tool` trống. Từ #9211
-    `result` của `reply` (câu trả lời của agent) được giữ trọn tới 4.096
-    byte (trước là 120); `result` của `call` hay `error` và `args` vẫn cắt
-    ở 120 byte, đúng ranh giới ký tự.
-  - `stopReason: "error"` hoặc `errorMessage` thành `error`.
-  - Lời nhờ của người dùng (role `user`) không bao giờ được đăng.
-  - Bỏ qua các loại sự kiện khác.
-  - Thời gian là `timestamp` dạng số của message, nếu không có thì là
-    `created_at` của dòng. Sự kiện không có thời gian nào thì bỏ qua.
-- **Sự kiện nén:** dòng có `event_json` trống và dữ liệu trong
-  `event_zstd` (27 trên 115 dòng ở 52e6, là các kết quả tool lớn) được giải
-  nén bằng `ruzstd` 0.7.3, thư viện thuần Rust, không cần build C. Việc
-  giải nén chạy theo luồng và dừng ở 64 KiB + 1 byte, không bao giờ giải
-  nén thêm. Dòng giải nén ra quá 64 KiB, bị hỏng, hoặc có frame đòi window
-  lớn hơn 1 MiB (đọc header trước, vì bộ giải nén sẽ giữ trước cả window,
-  tới 100 MiB), thì bị bỏ qua và được đếm.
-- **Lời nhờ, bước 0 (#9211):** lời nhờ của mỗi việc OpenClaw đang theo
-  dõi, đúng như pai-tasks đã giao (`prompt` của lần giao, không phải tin
-  nhắn user trong transcript, vì tin đó có thể có trước lúc bắt đầu theo
-  dõi), là bước 0, kiểu `prompt`, một lần mỗi lần chạy pai-tasks, mang
-  thời điểm giao nếu việc giao trong lần khởi động này. Nó được ẩn bí mật
-  như `result` và cắt ở 4.096 byte, đúng ranh giới ký tự.
-- **Không có lời trên bus (#9211):** bus là thư mục mà phần nào của đèn
-  cũng subscribe được, nên mỗi bước lên `tasks/step` với `args` và
-  `result` để trống (`TaskStep::without_words`). Bước đầy đủ, kèm lời, chỉ
-  đi tới socket lời của pai-peek, `/run/pai-peek/words.sock`, và chỉ
-  khi pai-peek nói chế độ monitor bật trên `peek/monitor` (xem lại
-  trước mỗi bước, `pai_ipc::monitor::send_words`). Nó chỉ được trao cho
-  bên nghe mà kernel gọi là `pai-peek.service` chạy dưới `pai`
-  (`SO_PEERCRED` và cgroup), và pai-peek chỉ nhận từ `pai-tasks.service`
-  dưới `pai` hoặc `pai-voice.service` dưới root, giống cách mắt chỉ
-  trao khung hình cho pai-control. Bên gọi không bao giờ chờ: nó chỉ đặt
-  dòng vào một hàng đợi 8 chỗ; một luồng riêng, `monitor-words`, kết nối và
-  ghi (mỗi lần ghi chờ tối đa 50 ms), nên pai-peek bị treo hay backlog đầy
-  không giữ lượt nói hay bước nào. Dòng gặp hàng đợi đầy thì bị bỏ, và
-  journal ghi một lần (`pai_ipc::monitor::Handover`).
-- **Không kỹ năng nào được đọc:** `tasks/step` (cùng `voice/decision`) nằm trong `NEVER_READ` của
-  `pai-skills`.
-- **Giới hạn:**
-  - Tối đa 50 bước một việc; các bước sau bị bỏ và được đếm.
-  - Mỗi lần đọc (mỗi giây) lấy tối đa 200 sự kiện và 256 KiB chữ, cho mọi việc cộng lại; phần còn lại chờ lần đọc sau.
-  - Sự kiện dài quá 256 KiB thì bị bỏ qua.
-- **Không lưu gì:** không ghi gì, và database không bao giờ được mở để
-  ghi. Vị trí chỉ nằm trong bộ nhớ; sự kiện trên bus là bản duy nhất.
-- **Luồng riêng:** việc đọc, giải nén và parse chạy trên luồng riêng
-  `tasks-steps`, không bao giờ trên vòng lặp nhận socket của voice.
-- **Ẩn bí mật:** trước khi cắt ở 40/120/4.096 byte, `args`, `result`, lời trả
-  lời và lỗi được thay bằng `***` ở các chỗ sau: chữ sau `Bearer` hoặc
-  `Basic`; giá trị của `NAME=value` có tên giống bí mật (KEY, TOKEN,
-  SECRET, PASSWORD, AUTH, COOKIE), kể cả trong JSON tham số; và từ trông
-  như token (từ 24 ký tự trở lên, có cả chữ lẫn số, hoặc có tiền tố khóa
-  đã biết).
-- **Link:** file database được mở với `NOFOLLOW` (tối đa 64 lời gọi đang
-  chờ kết quả). Thư mục state được resolve trước (`fs::canonicalize`), nên
-  chỉ phần nằm dưới nó không được là link.
-- **Độ trễ:** bước lên bus trong vòng 1 s, và lên trang peek trong khoảng
-  2 s. Peek hiện bước ở mọi chế độ; tham số, kết quả, lời trả lời và lời
-  nhờ chỉ hiện ở chế độ monitor, lấy từ socket lời của nó (#9211). Ở mục
-  Tasks của peek, thẻ của mỗi việc có link tới các thẻ Timeline có quyết
-  định ghi số việc đó (#9211).
-
-Fixture `crates/tasks/tests/fixtures/openclaw-session-research.jsonl` có
-mỗi dòng là một `event_json`, mọi chữ đều là chữ bịa ra. Test nạp nó vào một
-database SQLite có các bảng của OpenClaw. Đây là bản tạm (placeholder) cho
-tới khi có dòng thật đã lược bớt. Chưa thử trên đèn.
+`pai-tasks` chỉ đọc chúng từ transcript của OpenClaw cho chế độ monitor của `pai-peek`. Cả hai đã được bỏ ngày
+26/12/2026 (#12964), nên trên đèn không còn ai gửi `tasks/step`. Tình trạng của một tác vụ nằm trên `tasks/progress` và `tasks/status`.
 
 ## Ai đã nhờ việc này (`tasks/progress`)
 
