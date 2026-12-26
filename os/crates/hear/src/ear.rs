@@ -18,7 +18,7 @@ use crate::{
 use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us};
 use pai_msgs::{
     Audio, CallPause, CallVerdict, Diagnostic, Finished, GateSenses, HeardBy, HearingLine,
-    HearingOpen, HearingTurn, Level, MicrophoneSound, OpenedBy, SetupLanguage, SpeakerPlayed,
+    HearingTurn, Level, MicrophoneSound, OpenedBy, SetupLanguage, SpeakerPlayed,
 };
 use std::{
     io,
@@ -289,9 +289,7 @@ impl Ear {
             OpenedBy::Person
         };
         let (line, turn) = self.lines.began(spoke_us, self.services.by, opened);
-        if let Err(error) = self.services.door.is(&line.line) {
-            log(&format!("{}: {error}", HearingOpen::SERVICE));
-        }
+        self.services.door.is(&line.line);
         self.say_turn(&turn);
         self.say_line(&line);
         let (to, sounds) = mpsc::unbounded_channel();
@@ -589,7 +587,7 @@ pub fn serve(
                 ear.shut();
             }
         }
-        ear.services.door.look(open)?;
+        ear.services.door.look(open);
         while let Some(message) = played.recv(Duration::ZERO)? {
             if let Ok(played) = message.parse::<SpeakerPlayed>()
                 && played.check().is_ok()

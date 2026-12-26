@@ -6,7 +6,9 @@ use pai_bus::{
     caller::Caller,
     service::{Client, Server},
 };
-use pai_msgs::{AgainHad, CallPause, Finished, MicrophoneSound, ReadAgain, Somebody, TurnState};
+use pai_msgs::{
+    AgainHad, CallPause, Finished, HearingOpen, MicrophoneSound, ReadAgain, Somebody, TurnState,
+};
 use pai_turn_end_wire::{Availability, Classifier, Outcome, Submit, Token};
 use std::{
     path::PathBuf,
@@ -888,4 +890,31 @@ fn a_computer_opens_the_next_line() {
 
     assert_eq!(asks(1).join().unwrap(), refused("nobody_spoke"));
     assert_eq!(asks(0).join().unwrap(), refused("invalid"));
+}
+
+/// The program that asked is gone before anybody speaks, started again perhaps: the lamp hears on, and whoever speaks
+/// then doesn't speak for that computer.
+#[test]
+fn a_computer_that_is_gone_opens_nothing() {
+    let mut room = Room::new("asker-gone");
+    let bus = Bus::new(&room.root).unwrap();
+    room.senses(true);
+    let ask = |id: &str, for_ms: u32| {
+        let (service, of) = (HearingOpen::SERVICE, HearingOpen::TYPE);
+        let mut control = Client::new_private(&bus, service, of, "control").unwrap();
+        let body = serde_json::json!(HearingOpen { for_ms });
+        let answer = control.call(id, &body, Duration::from_millis(300));
+        assert_eq!(answer.unwrap_err().kind(), io::ErrorKind::TimedOut);
+    };
+    ask("long", 9_000);
+    room.hears(1_000, true);
+    room.hears(700, false);
+    assert_eq!(room.over().opened, Some(OpenedBy::Person));
+    room.opens();
+    // And with the time it asked for over.
+    ask("short", 400);
+    thread::sleep(Duration::from_millis(300));
+    room.hears(1_000, true);
+    room.hears(700, false);
+    assert_eq!(room.over().opened, Some(OpenedBy::Person));
 }
