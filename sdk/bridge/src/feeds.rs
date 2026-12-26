@@ -347,20 +347,20 @@ impl Feeds {
     /// published meanwhile comes to the thread as a datagram, or from the
     /// topic's file, and is never counted had unseen.
     pub fn topic(&self, bus: &Bus, topic: &str) -> io::Result<Arc<Feed>> {
-        // Only the mind's decisions are judged by them.
         let marks = self.marks.get().cloned();
+        let judged = crate::talk_lines::is_judged(topic);
         self.hold(Held::Topic(topic.to_owned()), |told| {
             told.names
                 .store(crate::names::tells(topic), Ordering::Release);
             let mut subscriber = bus.subscribe(topic, NAME)?;
             if let Ok(Some(message)) = subscriber.latest()
                 && !message.expired
-                && let Some(message) = for_programs(marks.as_deref(), message)
+                && let Some(message) = for_programs(judged, marks.as_deref(), message)
             {
                 told.tell(&message);
             }
             Ok(Box::new(move |told, stop| {
-                follow(subscriber, marks.as_deref(), told, stop)
+                follow(subscriber, judged, marks.as_deref(), told, stop)
             }))
         })
     }
@@ -659,9 +659,11 @@ impl OldMood {
 }
 
 /// A bus message as programs get it ([`Marks::for_programs`]), the lines read
-/// first. Without them the mind's decisions are not told.
-fn for_programs(marks: Option<&Mutex<Marks>>, message: Message) -> Option<Message> {
-    if message.header.topic != MindDecision::TOPIC {
+/// first. Without them nothing that may tell of a line is told.
+fn for_programs(judged: bool, marks: Option<&Mutex<Marks>>, message: Message) -> Option<Message> {
+    let may_tell = message.header.topic == MindDecision::TOPIC
+        || judged && crate::talk_lines::may_tell(&message);
+    if !may_tell {
         return Some(message);
     }
     let mut marks = marks?.lock().unwrap_or_else(PoisonError::into_inner);
@@ -670,13 +672,19 @@ fn for_programs(marks: Option<&Mutex<Marks>>, message: Message) -> Option<Messag
 }
 
 /// A bus topic's messages, to every client of its feed.
-fn follow(mut subscriber: Subscriber, marks: Option<&Mutex<Marks>>, told: &Told, stop: &Stop) {
+fn follow(
+    mut subscriber: Subscriber,
+    judged: bool,
+    marks: Option<&Mutex<Marks>>,
+    told: &Told,
+    stop: &Stop,
+) {
     let mut failing = false;
     while !stop.now() {
         match subscriber.recv(WAIT) {
             Ok(Some(message)) => {
                 failing = false;
-                if let Some(message) = for_programs(marks, message) {
+                if let Some(message) = for_programs(judged, marks, message) {
                     told.tell(&message);
                 }
             }

@@ -654,6 +654,188 @@ async fn a_client_reads_room_state_out_of_the_lamps_picture() {
     }
 }
 
+/// All that a program gets, on every topic there is, of the line `l1` as `line` adds to it, and of
+/// all that the lamp does because of it if it `answers`: each topic and message, in its order.
+async fn all_a_program_gets(line: Value, answers: bool) -> Vec<(String, Value)> {
+    use pai_msgs::{
+        ActNow, ActProgress, ActRequest, ActTurn, HearingLine, HearingTurn, MindDecision, MindTurn,
+        RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, Speech, VoiceNow, VoicePhrase,
+        VoiceState, WorldEvent,
+    };
+    let lamp = Lamp::start(|_, _| {}).await;
+    let mut parts = std::collections::BTreeMap::new();
+    for (topic, declaration, part) in [
+        (HearingTurn::TOPIC, HearingTurn::declaration(), "hear"),
+        (HearingLine::TOPIC, HearingLine::declaration(), "hear"),
+        ("hear2/turn", HearingTurn::declaration(), "hear"),
+        (SpeakerPlay::TOPIC, SpeakerPlay::declaration(), "speak"),
+        (WorldEvent::TOPIC, WorldEvent::declaration(), "world"),
+        (VoiceNow::TOPIC, VoiceNow::declaration(), "speak"),
+        (VoicePhrase::TOPIC, VoicePhrase::declaration(), "speak"),
+        (VoiceState::TOPIC, VoiceState::declaration(), "speak"),
+        (SaidLine::TOPIC, SaidLine::declaration(), "speak"),
+        (SpeakerPlayed::TOPIC, SpeakerPlayed::declaration(), "sound"),
+        (MindTurn::TOPIC, MindTurn::declaration(), "mind"),
+        (MindDecision::TOPIC, MindDecision::declaration(), "mind"),
+        (ActRequest::TOPIC, ActRequest::declaration(), "mind"),
+        (ActTurn::TOPIC, ActTurn::declaration(), "act"),
+        (ActProgress::TOPIC, ActProgress::declaration(), "act"),
+        (ActNow::TOPIC, ActNow::declaration(), "act"),
+        (RobotOutcome::TOPIC, RobotOutcome::declaration(), "act"),
+    ] {
+        let part = lamp.bus.publisher_declared(topic, &declaration, part);
+        parts.insert(topic, part.unwrap());
+    }
+    let mut client = Client::connect(&lamp).await;
+    let mut topics: Vec<&str> = parts.keys().copied().collect();
+    topics.retain(|topic| !pai_msgs::stays_on_the_lamp(topic) && *topic != SpeakerPlay::TOPIC);
+    topics.extend(Speech::TOPICS);
+    for (id, topic) in (1..).zip(&topics) {
+        client.subscribe(id, topic).await;
+    }
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let mut says: Vec<(&str, Value)> = Vec::new();
+    let mut say = |topic: &'static str, message: Value| says.push((topic, message));
+    let mut heard = json!({"line": "l1", "final": true, "called": {"open": true, "why": "name"},
+        "start_us": 1, "faced": true});
+    for (field, value) in line.as_object().unwrap() {
+        heard[field] = value.clone();
+    }
+    let turn = |state: &str| json!({"line": "l1", "state": state, "since_us": 2});
+    let idle =
+        || json!({"head": {"waiting": []}, "voice": {"waiting": []}, "skills": {"waiting": []}});
+    // These two are said once a second, and at once on a change.
+    say(VoiceNow::TOPIC, json!({"at_us": 1}));
+    say(ActNow::TOPIC, idle());
+    say(HearingTurn::TOPIC, turn("speaking"));
+    let mut over = turn("ended");
+    over["words"] = heard.get("words").is_some().into();
+    say(HearingTurn::TOPIC, over.clone());
+    say("hear2/turn", over);
+    say(HearingLine::TOPIC, heard);
+    let faced = json!({"kind": "faced_line", "at_us": 3, "ref": "l1"});
+    say(WorldEvent::TOPIC, faced);
+    if answers {
+        let turn = json!({"id": "t1", "at_us": 4, "began_us": 4, "lines": [{"line": "l1"}]});
+        say(MindTurn::TOPIC, turn);
+        // The talk is asked in private: its turn is the first that names it.
+        let given = |id: &str, kind: &str| json!({"id": id, "cause": "t1", "from": "talk", "kind": kind, "turn": "given", "at_us": 5});
+        say(ActTurn::TOPIC, given("t1-0", "talk"));
+        let nod = json!({"id": "t1-1", "at_us": 5, "cause": "t1", "asked_by": "l1", "from": "talk",
+            "action": {"kind": "body", "what": "nod"}});
+        say(ActRequest::TOPIC, nod);
+        say(ActTurn::TOPIC, given("t1-1", "body"));
+        let held = json!({"id": "t1-0", "from": "talk", "cause": "t1", "since_us": 5});
+        let mut queues = idle();
+        queues["voice"]["now"] = held;
+        say(ActNow::TOPIC, queues);
+        say(VoiceState::TOPIC, json!({"state": "speaking"}));
+        for (topic, message) in [
+            (VoiceNow::TOPIC, json!({"answers": "l1", "at_us": 6})),
+            (
+                VoicePhrase::TOPIC,
+                json!({"of": "l1", "mark": "m1", "at_us": 6}),
+            ),
+            (
+                SpeakerPlayed::TOPIC,
+                json!({"of": "t1-0", "from": 0, "to": 480, "start_us": 6, "end_us": 7, "level": 0.1}),
+            ),
+            (
+                SaidLine::TOPIC,
+                json!({"text": "Yes.", "by": "lamp", "source": "reply", "answers": "l1", "ask": "t1-0"}),
+            ),
+            (
+                ActProgress::TOPIC,
+                json!({"id": "t1-1", "status": "done", "kind": "body", "what": "nod", "cause": "t1",
+                    "asked_by": "l1", "at_us": 9}),
+            ),
+            (
+                RobotOutcome::TOPIC,
+                json!({"ask": "t1-0", "cause": "t1", "who": "voice", "what": "say", "outcome": "did",
+                    "at_us": 9, "took_ms": 5}),
+            ),
+            (
+                WorldEvent::TOPIC,
+                json!({"kind": "outcome", "at_us": 9, "ref": "t1-0"}),
+            ),
+            (
+                MindDecision::TOPIC,
+                json!({"id": "d1", "cause": "line", "cause_id": "l1", "said": true}),
+            ),
+            (VoiceState::TOPIC, json!({"state": "resting"})),
+            (VoiceNow::TOPIC, json!({"at_us": 9})),
+            (ActNow::TOPIC, idle()),
+        ] {
+            say(topic, message);
+        }
+    }
+    let answered = says.len();
+    says.push((VoiceNow::TOPIC, json!({"at_us": 10})));
+    says.push((ActNow::TOPIC, idle()));
+    // One after the other, by a clock of their own: a slow computer moves none past its second.
+    let began_us = pai_bus::monotonic_us();
+    for (at, (topic, message)) in says.into_iter().enumerate() {
+        let mut at_us = began_us + 10_000 * at as u64;
+        if at >= answered {
+            tokio::time::sleep(VoiceNow::EVERY / 2).await;
+            at_us += VoiceNow::EVERY.as_micros() as u64;
+        }
+        let part = parts.get_mut(topic).unwrap();
+        part.publish_json(at_us, &message).unwrap();
+        tokio::time::sleep(Duration::from_millis(40)).await;
+    }
+    let mut all = Vec::new();
+    while let Ok(event) = tokio::time::timeout(Duration::from_millis(500), client.next()).await {
+        if let Event::Data {
+            subscription,
+            payload,
+        } = event
+        {
+            all.push((topics[subscription as usize - 1].to_owned(), payload));
+        }
+    }
+    // Each topic by itself: between two topics there is no order.
+    all.sort_by(|a, b| a.0.cmp(&b.0));
+    all
+}
+
+/// A line of care and one with no words in it look the same to a program, on every topic, whatever
+/// the lamp says and does because of either: the same messages with the same fields, none more and
+/// none missing. Only `voice/state` tells that the lamp speaks, as for a note of its own.
+#[tokio::test]
+async fn a_line_of_care_is_told_as_one_with_no_words_on_every_topic() {
+    let silent = all_a_program_gets(json!({}), false).await;
+    let care = json!({"words": "words of care", "care": true, "harm": true});
+    let mut cared = all_a_program_gets(care, true).await;
+    if std::env::var_os("PRINT").is_some() {
+        println!("WITHOUT WORDS");
+        silent.iter().for_each(|(on, what)| println!("{on} {what}"));
+        println!("MARKED");
+        cared.iter().for_each(|(on, what)| println!("{on} {what}"));
+    }
+    let mut answered = all_a_program_gets(json!({}), true).await;
+    assert_eq!(cared, answered);
+    for all in [&mut cared, &mut answered] {
+        all.retain(|(topic, _)| topic != pai_msgs::VoiceState::TOPIC);
+        assert_eq!(*all, silent);
+    }
+    // An ordinary line's are all told.
+    let told = all_a_program_gets(json!({"words": "what is the time"}), true).await;
+    for topic in [
+        "act/now",
+        "act/progress",
+        "act/turns",
+        "mind/decision",
+        "robot/outcome",
+        "speaker/played",
+        "voice/line",
+        "voice/phrase",
+        "voice/said",
+    ] {
+        assert!(told.iter().any(|(on, _)| on == topic), "{topic}");
+    }
+}
+
 /// Lines heard before a program subscribed: a note's answer still reaches it,
 /// the answer to a line of care never does, nor its `mind/decision`.
 #[tokio::test]
@@ -1038,7 +1220,8 @@ const LATER: &str = "memory/people/p_fedcba9876543210_2";
 #[tokio::test]
 async fn what_stays_on_the_lamp_is_never_a_channel() {
     let lamp = Lamp::start(|bus, _| {
-        for topic in pai_msgs::STAYS_ON_THE_LAMP.iter().chain(&[PERSON]) {
+        let sound = pai_msgs::SpeakerPlay::TOPIC;
+        for topic in pai_msgs::STAYS_ON_THE_LAMP.iter().chain(&[PERSON, sound]) {
             let mut kept = bus.publisher(topic, Kind::Latest, "fixture").unwrap();
             kept.publish_json(1, &json!({"kept": "on the lamp"}))
                 .unwrap();
@@ -1060,6 +1243,8 @@ async fn what_stays_on_the_lamp_is_never_a_channel() {
     for topic in pai_msgs::STAYS_ON_THE_LAMP.iter().chain(&[PERSON, LATER]) {
         assert!(!client.has_channel(topic), "{topic} is a channel");
     }
+    // The sound of the lamp's own words isn't one either.
+    assert!(!client.has_channel(pai_msgs::SpeakerPlay::TOPIC));
 }
 
 /// Nor does a client publish on what stays on the lamp: the lamp's own parts

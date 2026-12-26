@@ -331,11 +331,17 @@ impl ClientTopics {
     }
 }
 
+/// Whether no program gets `topic` nor publishes on it: one that stays on the lamp, or the sound of
+/// the lamp's own words on its way to the speaker, which would tell an answer that is not told.
+pub fn never_offered(topic: &str) -> bool {
+    pai_msgs::stays_on_the_lamp(topic) || topic == pai_msgs::SpeakerPlay::TOPIC
+}
+
 /// Every topic under the bus root with its declared type, or [`UNDECLARED`];
 /// `None` when the root could not be read, so a passing fault does not take
 /// every channel away. A bus topic named as one of the bridge's own
 /// channels ([`MADE_TOPICS`]) is left out: the name is the bridge's. So is
-/// each that stays on the lamp (`pai_msgs::stays_on_the_lamp`).
+/// each no program gets ([`never_offered`]).
 pub fn scan(bus: &Bus) -> Option<Vec<Found>> {
     let topics = bus.topics().ok()?;
     Some(
@@ -346,7 +352,7 @@ pub fn scan(bus: &Bus) -> Option<Vec<Found>> {
             .filter(|topic| !MADE_TOPICS.contains(&topic.name.as_str()))
             // What stays on the lamp is never a channel, so no client reads
             // it, switched on or not (#7685, #7757).
-            .filter(|topic| !pai_msgs::stays_on_the_lamp(&topic.name))
+            .filter(|topic| !never_offered(&topic.name))
             .map(|topic| match bus.declaration(&topic.name).ok().flatten() {
                 Some(declared) => Found {
                     kind: match declared.kind {
