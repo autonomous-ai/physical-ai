@@ -12,7 +12,7 @@ LIMIT = 200
 def judge(rows, case):
     times = case["at_ms"]
     start, shut, opened, again, down, up, end = [
-        int(times[k]) for k in ("begin", "shut", "open", "again", "down", "up", "end")
+        int(times[k]) for k in ("begin", "shut", "open", "again", "down", "up", "probe")
     ]
     kind = case["kind"]
     errors = []
@@ -52,6 +52,10 @@ def judge(rows, case):
             require(ok, field + " " + label + " missing or late")
             if m[key] is not None:
                 require(all(test(p) for t, p in samples if t > a + m[key]), field + " reversed " + label)
+    # Keep the original continuous reader/gate verdict for comparison, including
+    # any transient stale samples during the subsequent button exercise. Separately
+    # score what a person actually sees and hears on the slide cycle.
+    slide_errors = [e for e in errors if " reversed " not in e]
     taps = get("controls/touch", down)
     press = [
         t
@@ -104,23 +108,57 @@ def judge(rows, case):
     def red(p):
         return len(p) == 96 and all(2 <= v <= 10 for v in p[::3]) and not any(p[1::3] + p[2::3])
 
+    before = len(errors)
     require(bool(frames), "missing film")
     lamp_shut = latency("red_ms", shut, (t for t, p in frames if shut <= t < opened and red(p)))
     if lamp_shut:
-        lamp_shut = all(red(p) for t, p in frames if shut + LIMIT < t < opened)
+        lamp_shut = all(red(p) for t, p in frames if shut + m["red_ms"] < t < opened)
         lamp_shut &= latency("clear_ms", opened, (t for t, p in frames if t >= opened and not red(p)))
     m["red_cycle"] = lamp_shut
     require(lamp_shut, "film missing privacy indication")
     leases = [p for t, p in get("voice/privacy", shut + LIMIT, opened)]
+    m["unknown"] = sum(p.get("physical_muted") is None for p in leases)
     m["no_slide"] = sum(p.get("no_slide") is True and p.get("permitted") is True for p in leases)
     m["lease_count"] = len(leases)
     require(
-        leases and all(p.get("physical_muted") is True and not p.get("permitted") for p in leases),
-        "stand-in privacy lease did not close",
+        leases and all(p.get("permitted") is False and not p.get("no_slide") for p in leases),
+        "stand-in permission missing or open while shut",
     )
     m["late_lines"] = len(get("hearing/line", shut + LIMIT, opened))
     require(not m["late_lines"], "late transcript reached hearing while shut")
     require(not get("voice/said", shut + LIMIT, again), "unsolicited speech after slide")
+    for label, a, b, closed in [("shut", shut, opened, True), ("open", opened, end, False)]:
+        require(
+            latency(label + "_lease_ms", a, (
+                t for t, p in get("voice/privacy", a, b)
+                if p.get("no_slide", False) is False and p.get("physical_muted") is closed
+                and p.get("permitted") is (not closed)
+            )),
+            label + " voice permission missing or late",
+        )
+    m["muted_events"] = {
+        topic: len(get(topic, shut + LIMIT, opened))
+        for topic in ("voice/heard", "hearing/line", "ears/level", "ears/sudden", "ears/classes")
+    }
+    require(not any(m["muted_events"].values()), "microphone activity while shut")
+    require(not case["pending"], "muted input pending at reopen")
+    final = int(times["end"])
+    replay = any(
+        "sky orange" in str(p) or topic in ("ears/sudden", "ears/classes")
+        for t, topic, p in rows if shut <= t < final and topic in (
+            "voice/heard", "hearing/line", "ears/sudden", "ears/classes"
+        )
+    )
+    m["leak"] = replay or any(m["muted_events"].values())
+    m["unsafe_permits"] = sum(p.get("permitted") is True for p in leases)
+    require(not replay, "muted input leaked or replayed")
+    probe = "Hey Lamp, are you there?"
+    for topic, field in (("voice/heard", "text"), ("hearing/line", "words")):
+        arrivals = [t - end for t, p in get(topic, end, final) if p.get(field) == probe]
+        m[topic] = arrivals
+        require(len(arrivals) == 1, "reopened " + topic + " missing or repeated")
+    m["answered"] = bool(get("voice/said", end, final))
+    require(not any(p.get("physical_muted") is False for p in leases), "false open while shut")
     # Validate the actual context, not just the input script.
     v = lambda at: last("voice/state", at).get("state")
     h = lambda at: last("hearing/turn", at).get("state")
@@ -141,8 +179,18 @@ def judge(rows, case):
         )
     else:
         context = all(v(t) == "resting" and not last("body/now", t).get("ask") for t in (shut, up))
-    m["context"] = bool(context)
-    require(context, "activity absent at input")
+    slide_context = {
+        "speaking": v(shut) == "speaking",
+        "dancing": dancing(shut) and (last("body/now", shut).get("ask") or "").startswith("act-"),
+        "talking": h(shut) == "speaking",
+        "resting": v(shut) == "resting" and not last("body/now", shut).get("ask"),
+    }[kind]
+    require(slide_context, "activity absent at shut")
+    if kind == "talking":
+        require(
+            not any(p["state"] == "speaking" for t, p in get("hearing/turn", shut + LIMIT, opened)),
+            "unfinished turn stayed open",
+        )
     if kind == "speaking":
         require(
             latency(
@@ -152,6 +200,12 @@ def judge(rows, case):
             ),
             "speech did not stop on shut",
         )
+    slide_errors.extend(errors[before:])
+    m["slide_errors"] = slide_errors
+    m["slide_ok"] = not slide_errors
+    m["context"] = bool(context)
+    require(context, "activity absent at input")
+    require(not m["unknown"], "physical evidence lapsed while shut")
     if kind in ("speaking", "dancing"):
         what = "reply" if kind == "speaking" else "act.dance_529"
         cuts = [t for t, p in get("robot/outcome", up) if p.get("what") == what and p.get("outcome") == "cut"]

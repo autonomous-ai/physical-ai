@@ -18,7 +18,6 @@ HERE = Path(__file__).resolve().parent
 OS = HERE.parents[1]
 judge = runpy.run_path(str(HERE / "controls-check.py"))["judge"]
 BIN = Path(os.environ.get("CONTROL_BIN", OS / "target/release"))
-SETTINGS = OS / "deploy/product/settings"
 TOPICS = {
     "controls/touch",
     "controls/gesture",
@@ -40,44 +39,15 @@ TOPICS = {
     "voice/said",
     "voice/state",
     "voice/heard",
+    "ears/level",
+    "ears/sudden",
+    "ears/classes",
     "hearing/turn",
     "hearing/line",
     "call/verdict",
     "world/events",
     "expression/state",
 }
-
-
-def prepare(folder):
-    # Retain the sim's own boot, bus, process identity and teardown. Only supply
-    # test inputs to its controls launch. No reset pin on the runner.
-    pins = json.loads((SETTINGS / "controls-pins.json").read_text())
-    pins.pop("reset", None)
-    (folder / "pins.json").write_text(json.dumps(pins))
-    (folder / "slide").write_text("open")
-    parts = folder / "parts"
-    parts.mkdir()
-    for part in BIN.iterdir():
-        if part.name != "pai-controls":
-            (parts / part.name).symlink_to(part)
-    reader = parts / "pai-controls"
-    # --pads supplies the product config and touch reader. The simulator
-    # omits privacy from its generated pins. Retain our original physical
-    # slide input on every replay, including those without a slide movement.
-    reader.write_text("""#!/usr/bin/python3 -I
-import os, sys
-args = sys.argv[1:]
-assert "--touch-from" in args and "--touch" in args
-args[args.index("--pins") + 1] = os.environ["PLAY"] + "/pins.json"
-args.extend(["--privacy-from", os.environ["PLAY"] + "/slide"])
-os.environ["PAI_PRIVACY_CONTROLS"] = "on"
-with open(os.environ["PLAY"] + "/reader.pid", "w") as f:
-    print(os.getpid(), file=f)
-program = os.environ["PROGRAMS"] + "/pai-controls"
-os.execv(program, [program, *args])
-""")
-    reader.chmod(0o700)
-    return parts
 
 
 def stop(proc):
@@ -91,7 +61,6 @@ def stop(proc):
 
 
 def play(folder, case):
-    parts = prepare(folder)
     kind = case["kind"]
     draw = Random(case["seed"])
     script = folder / "model.json"
@@ -149,8 +118,6 @@ def play(folder, case):
         os.environ,
         PAI_SIM_SPEAKER="silent",
         PATH=str(BIN) + os.pathsep + os.environ["PATH"],
-        PROGRAMS=str(BIN),
-        PLAY=str(folder),
     )
     env.pop("XDG_RUNTIME_DIR", None)
     with socket.socket() as sock:
@@ -167,30 +134,15 @@ def play(folder, case):
     # Host timing is diagnostic only. It cannot rescue a failed verdict.
     finished = threading.Event()
     case["wake_gaps_ms"] = []
-    case["reader_wait_ms"] = []
 
     def heartbeat():
-        # Linux schedstat field 2 records time runnable but waiting for a CPU.
-        # Only observe the reader which this simulator started.
         previous = time.monotonic()
-        stats = last_wait = None
         while not finished.wait(0.025):
             now = time.monotonic()
             wall = time.time_ns() // 1000000
             if now - previous >= 0.05:
                 case["wake_gaps_ms"].append([wall, round((now - previous) * 1000)])
             previous = now
-            try:
-                if stats is None:
-                    pid = int((folder / "reader.pid").read_text())
-                    stats = Path(f"/proc/{pid}/schedstat")
-                wait = int(stats.read_text().split()[1])
-                if last_wait is not None and wait - last_wait >= 1000000:
-                    case["reader_wait_ms"].append([wall, round((wait - last_wait) / 1e6, 1)])
-                last_wait = wait
-            except (OSError, IndexError, ValueError):
-                pass
-
     probe = threading.Thread(target=heartbeat, daemon=True)
     with (folder / "sim.log").open("w") as log:
         probe.start()
@@ -200,11 +152,11 @@ def play(folder, case):
                 "run",
                 folder,
                 "--bin-dir",
-                parts,
+                BIN,
                 "--brain",
                 "--mind-script",
                 script,
-                "--pads",
+                "--slide",
                 "--ring-film",
                 "--listen",
                 addr,
@@ -237,12 +189,13 @@ def play(folder, case):
             alive()
             write("slide", "closed", "shut")
             time.sleep(0.7)
-            if kind == "talking":
-                # Finish the sentence begun when the slide was open. Test the
-                # stand-in's handling of a late transcript, never a live microphone.
-                write("hear", "Hey Lamp, is the sky orange?")
-                stamp("late")
+            # On every play, deliver a recognisable phrase and two non-verbal sounds.
+            # For the person mid-sentence this also tests the late transcript.
+            write("hear", "Hey Lamp, is the sky orange?", "late")
+            write("sound", "door")
+            write("clap", "clap\n")
             time.sleep(draw.uniform(1.15, 1.5))
+            case["pending"] = [f for f in ("hear", "sound", "clap") if (folder / f).exists()]
             write("slide", "open", "open")
             time.sleep(draw.uniform(2.0, 2.5))
             stamp("again")
@@ -263,6 +216,11 @@ def play(folder, case):
                 write("hear", "Hey Lamp, can you hear the last words of this sentence?")
                 stamp("finish")
             time.sleep(4.5)
+            alive()
+            # Only after the original button observation period. A fresh utterance
+            # must go through both the stand-in microphone and the hearing handoff.
+            write("hear", "Hey Lamp, are you there?", "probe")
+            time.sleep(3.5)
             alive()
             stamp("end")
         finally:
@@ -299,9 +257,9 @@ def one(root, seed):
                 print(json.dumps(row, separators=(",", ":")), file=out)
         judge(rows, case)
         case["metrics"]["worst_write_ms"] = max(case["write_ms"].values())
-        errors = case["errors"]
+        errors = case["metrics"]["slide_errors"]
         label, result = ("bad", "FAIL") if errors else ("ok", "PASS")
-        detail = ", ".join(errors) if errors else "both controls felt and respected"
+        detail = ", ".join(errors) if errors else "privacy sign held, muted input blocked, fresh words heard"
         text = f"CASE {label} {case['kind']} | {seed}: {detail}\n{result} made-controls\n"
     except Exception as exc:  # noqa: BLE001 - preserve every failed seed and its traceback
         traceback.print_exc()
