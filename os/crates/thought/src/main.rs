@@ -435,6 +435,7 @@ fn why_not_said(code: &str) -> Option<&'static str> {
         quiet::UNSAID => Some(
             "not said: they had heard it from you already, or it no longer fitted what was going on",
         ),
+        quiet::THE_TALKS => Some("not said, your voice answered them"),
         // Before its voice had the words, or while they waited there for their turn.
         quiet::SUPERSEDED | "user_interrupted" => {
             Some("they spoke first, so it wasn't said, and they haven't heard it")
