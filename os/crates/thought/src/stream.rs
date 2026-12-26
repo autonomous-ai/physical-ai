@@ -267,9 +267,13 @@ pub struct Fresh {
 
 impl Fresh {
     /// Takes `pai-call`'s word on a line: a call at once, a "not called" only once it is settled.
-    /// An early one is no no: the stream itself may still take that line as for the lamp.
+    /// An early one is no no: the stream itself may still take that line as for the lamp. That a line's second
+    /// reading was had (contract 0.265) is nothing new about it.
     pub fn judged(&mut self, verdict: pai_msgs::CallVerdict) {
-        if !verdict.line.is_empty() && (verdict.settled || verdict.called.open) {
+        if verdict.again.is_none()
+            && !verdict.line.is_empty()
+            && (verdict.settled || verdict.called.open)
+        {
             self.called.push((verdict.line, verdict.called));
         }
     }

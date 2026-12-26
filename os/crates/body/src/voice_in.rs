@@ -2,15 +2,18 @@
 //! speaks by it, as the ring of light does. The voice judges once whether a
 //! line is for the lamp, and says nothing of one nobody called it with, so
 //! its own motor heard as a voice does not end what the body plays (#12964).
-//! Looked at once a step and never waited for, from `pai-voice` alone.
+//! Looked at once a step and never waited for, from the program that speaks alone.
 
 use crate::gesture::Mood;
 use pai_bus::{Bus, Subscriber, Writer};
 use pai_msgs::{Voice, VoiceState};
 use std::{io, time::Duration};
 
-/// The one writer the body takes.
-pub const WRITERS: &[Writer] = &[Writer::new("pai-voice.service", "root")];
+/// Who says it: `pai-speak`, and `pai-voice` until it goes. Only one of them runs.
+pub const WRITERS: &[Writer] = &[
+    Writer::new("pai-voice.service", "root"),
+    Writer::new("pai-speak.service", "pai"),
+];
 /// How long a state is good for after it was last heard. The voice says it
 /// each second; a voice that died speaking lets the head go.
 pub const LASTS: Duration = Duration::from_secs(3);
@@ -79,6 +82,16 @@ impl VoiceIn {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The writer is the unit as it is installed, by the user it runs as.
+    #[test]
+    fn the_program_that_speaks_is_named_as_its_unit_has_it() {
+        let unit = include_str!("../../speak/pai-speak.service");
+        let user = unit.lines().find_map(|line| line.strip_prefix("User="));
+        let speaks = WRITERS.iter().find(|w| w.unit == "pai-speak.service");
+        assert_eq!(speaks.map(|w| w.user), user);
+        assert!(user.is_some());
+    }
 
     #[test]
     fn the_body_does_what_the_voice_says_until_the_voice_is_gone() {

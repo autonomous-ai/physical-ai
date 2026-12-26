@@ -82,7 +82,7 @@ pub fn ask(socket: &std::path::Path, line: &'static str) {
 /// service), which takes `pai-body.service` as `pai`: the line's way since
 /// the bus program data goal (the PM's 09:45 on the Queue). The socket's
 /// [`ask`] stays, unused by the body, until `say.sock`'s last caller moves.
-pub const SAY_ACTION: &str = "voice/say";
+pub const SAY_ACTION: &str = pai_msgs::SAY_ACTION;
 const SAY_STEM: &str = "pai_msgs/Say";
 /// How this part names itself on the bus.
 const SAY_SOURCE: &str = "body";

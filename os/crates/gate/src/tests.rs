@@ -1151,3 +1151,66 @@ fn the_voice_never_lifts_a_mute_asked_of_the_gate() {
         "the voice's own"
     );
 }
+
+/// A hand on the head: a stop while the lamp speaks, once for each hand, and none in the quiet.
+#[test]
+fn a_hand_on_the_head_stops_the_lamp_while_it_speaks() {
+    let hand = |began_us: u64, observed_us: u64, enabled: bool| -> TouchEvent {
+        let mut hand = touch(began_us, observed_us, enabled);
+        hand.gesture = pai_msgs::TouchGesture::Touch;
+        hand.when_quiet = TouchIntent::Notice;
+        hand.released_us = None;
+        hand.active_mask = 2;
+        hand.active_names = vec!["head-2".into()];
+        assert!(hand.check().is_ok(), "{hand:?}");
+        hand
+    };
+    let speaking = |voice: Voice, at_us: u64| {
+        let mut gate = read_unmuted();
+        gate.voice(VoiceState { state: voice }, at_us);
+        gate
+    };
+    let mut gate = speaking(Voice::Speaking, 10 * S);
+    let stop = (gate.touched(&hand(10 * S, 10 * S + 60_000, true), 10 * S + 70_000)).unwrap();
+    assert_eq!((stop.by, stop.said_us), (StopBy::Touch, Some(10 * S)));
+    assert!(stop.check().is_ok(), "{stop:?}");
+    assert_eq!(held(&gate, 11 * S).1.as_deref(), Some("stop"));
+    // The same hand told again, and as it is let go, asks nothing more, and the quiet lasts.
+    assert_eq!(
+        gate.touched(&hand(10 * S, 10 * S + 60_000, true), 10 * S + 80_000),
+        None
+    );
+    assert_eq!(
+        gate.touched(&touch(10 * S, 10 * S + 200_000, true), 10 * S + 210_000),
+        None
+    );
+    assert_eq!(held(&gate, 60 * S).1.as_deref(), Some("stop"));
+    // Another hand is another stop.
+    gate.voice(
+        VoiceState {
+            state: Voice::Speaking,
+        },
+        70 * S,
+    );
+    assert!(
+        gate.touched(&hand(70 * S, 70 * S + 60_000, true), 70 * S + 70_000)
+            .is_some()
+    );
+    // In the quiet, with a voice that says nothing any more, with touch off, read late or asleep: no stop.
+    let of = |gate: &mut Gate, enabled, late| {
+        gate.touched(
+            &hand(20 * S, 20 * S + 60_000, enabled),
+            20 * S + 70_000 + late,
+        )
+    };
+    assert_eq!(of(&mut speaking(Voice::Resting, 20 * S), true, 0), None);
+    assert_eq!(of(&mut speaking(Voice::Speaking, 10 * S), true, 0), None);
+    assert_eq!(of(&mut speaking(Voice::Speaking, 20 * S), false, 0), None);
+    assert_eq!(
+        of(&mut speaking(Voice::Speaking, 20 * S), true, FRESH_US),
+        None
+    );
+    let mut muted = speaking(Voice::Speaking, 20 * S);
+    muted.muted(Mute::PutToSleep);
+    assert_eq!(of(&mut muted, true, 0), None);
+}

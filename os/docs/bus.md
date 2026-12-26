@@ -674,7 +674,7 @@ An [action](#actions) is built from a service and topics, and no new Brain v3 pa
 
 | Service | Stem | Served by | Called by |
 |---|---|---|---|
-| `mind/hear` | `pai_msgs/MindHear` | `pai-mind` | `pai-voice`. Private (`Server::bind_private`), as it carries words: a note the lamp or one of its programs wrote for the talker to word. Accepted within 100 ms; the words come back as a talk on `voice/say`. A person's line never comes by it: it is on `hearing/line` |
+| `mind/hear` | `pai_msgs/MindHear` | `pai-mind` | `pai-voice`, `pai-cloud`. Private (`Server::bind_private`), as it carries words: a note the lamp or one of its programs wrote for the talker to word. Accepted within 100 ms; the words come back as a talk on `voice/say`. A person's line never comes by it: it is on `hearing/line` |
 | `voice/talk` | `pai_msgs/VoiceTalk` | `pai-voice`'s second route | `pai-voice`'s say door. Private, inside the voice: one piece of a talk asked on `voice/say` (contract 0.153), or its stop, handed to the process that makes the words sound. Served only with `PAI_SECOND_AGENT_URL=bus:voice/say` |
 | `mind/moment` | `pai_msgs/MindMoment` | `pai-mind` (merged on the branch: the hello and the lamp's own line, said through `voice/say`) | `pai-act` |
 | `skills/run` | `pai_msgs/SkillsRun` | `pai-skills` (merged, #11808 in Brain train 1) | `pai-act`, `pai-mind` |
@@ -1039,7 +1039,8 @@ of each, and its kind and period as a declaration, are in
 | `mic2/over_voice` | The same 20 ms of microphone 2 as on `mic2/audio`, with a person over the lamp's voice kept, and more of that voice: for `pai-stop` | stream | The voice, with `mic2/audio` | 50 a second |
 | `speaker/play` | The lamp's own sound, to be played, and "drop the rest" (0.252) | stream | `pai-speak`, not built yet | 50 a second while it speaks |
 | `speaker/played` | What of it was heard, and when, and how it ended (0.252) | stream | `pai-sound`, not built yet | 50 a second while it speaks |
-| `mic1/audio`, `mic2/audio` | Sound, 20 ms at a time (16 kHz, one channel), as `json+pcm`: what the voice hears after its echo canceller | stream | The voice, only with `PAI_BUS=on` and `PAI_BUS_AUDIO=on` (`bus_out.rs`, `MicOut`); the capture worker itself never touches the bus | 50 a second |
+| `mic1/audio` | Sound, 20 ms at a time (16 kHz, one channel), as `json+pcm`: the plain microphone in the base. Read by `pai-hear` ([pai-hear.md](pai-hear.md)) | stream | The ears, with `PAI_BUS_AUDIO=on` in their unit and the senses open ([ears.md](ears.md)) | 50 a second |
+| `mic2/audio` | The same of the voice board's microphone: what the voice hears after its echo canceller | stream | The voice, only with `PAI_BUS=on` and `PAI_BUS_AUDIO=on` (`bus_out.rs`, `MicOut`); the capture worker itself never touches the bus | 50 a second |
 | `camera/image` | Where the newest picture is, and when it was taken. The picture itself stays in a file. Read by the voice for take a look's picture (#10152, always since #10242; subscriber `voice_look`, only while a look waits, which the eyes take as a look pending; [second-voice.md](second-voice.md)) and by pai-seen, and by pai-control's fast camera stream (subscriber `control`, only while a computer's stream runs, #10547), and by pai-bridge's `camera/jpeg` (its kept message, `Bus::latest`, at each look while a kit client subscribes, the kit is on, the lamp is not private and the ring shows its mark: the PM's c7719145864 ruling 2; [developer-kit-product.md](developer-kit-product.md)) | latched | Eyes | Every frame the camera makes, 25 a second (its one rate since #10314) |
 | `body/joint_states` | Position, speed and load of each joint | latched | Body | 10 to 20 a second |
 | `humans/faces/tracked` | The faces in view: a passing id, where, and whether it is turned to the lamp | latched | Eyes | With each look |
@@ -1175,6 +1176,7 @@ that owns it:
 | `voice/now` | the voice: the id of the person's line it answers now, or none; no words ([brain-v3-contract.md](brain-v3-contract.md)) | pai-act, pai-mind |
 | `voice/phrase` | the voice: when each marked phrase of the lamp's words starts at the speaker, and when those words end; no words ([brain-v3-contract.md](brain-v3-contract.md)) | pai-act |
 | `voice/sentence` | the voice: where each sentence of its answer lies in that answer's sound, as it begins to come and once more with its end; no words ([brain-v3-contract.md](brain-v3-contract.md)) | pai-stop, pai-name |
+| `voice/saying` | `pai-speak`: each piece of what it says and where it lies in its sound, as that begins to come and once more with its end ([brain-v3-contract.md](brain-v3-contract.md)) | pai-stop, pai-name |
 | `light/test` | the self-test (#812) | the voice's ring worker |
 | `light/drawn` | the voice's ring worker, from its own write receipts ([ring-choreography.md](ring-choreography.md), "The lamp's own light") | the self-test; `pai-world`, for `self.light`'s `drawn` ([world.md](world.md)) |
 | `light/request` | `pai-cloud`, the app's preview ([cloud.md](cloud.md)); `pai-act`, an act's light ([act.md](act.md)) | `pai-light` ([light.md](light.md)) |

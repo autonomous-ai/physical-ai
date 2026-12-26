@@ -136,7 +136,7 @@ impl Keeper {
                 match write(&directory, FILE, level) {
                     Ok(()) => written = Some(level),
                     Err(error) => {
-                        eprintln!("pai-voice: the volume {level} is not kept: {error}")
+                        eprintln!("pai-volume: the volume {level} is not kept: {error}")
                     }
                 }
             }
@@ -164,7 +164,7 @@ impl Keep for Keeper {
         };
         match kept {
             Ok(()) => self.muted = own,
-            Err(error) => eprintln!("pai-voice: the mute's change is not kept: {error}"),
+            Err(error) => eprintln!("pai-volume: the mute's change is not kept: {error}"),
         }
     }
 }

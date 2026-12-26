@@ -1443,8 +1443,8 @@ mod tests {
         let bus = Bus::new(lamp.root.join("bus")).unwrap();
         let mut door = pai_bus::action::Server::bind_private_for_test(
             &bus,
-            "voice/say",
-            "pai_msgs/Say",
+            pai_msgs::SAY_ACTION,
+            pai_msgs::SAY_TYPE,
             "voice",
             &[pai_bus::Writer::new("pai-act.service", "root")],
             pai_bus::service::Caller {

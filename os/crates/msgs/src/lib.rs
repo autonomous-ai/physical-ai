@@ -174,6 +174,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     TasksRequest::TOPIC,
     TaskSignIn::TOPIC,
     VoiceCare::TOPIC,
+    VoiceSaying::TOPIC,
     ScheduleNext::TOPIC,
 ];
 
@@ -366,6 +367,8 @@ mod action_evidence;
 pub use action_evidence::*;
 mod requested_audio;
 pub use requested_audio::*;
+mod microphone_sound;
+pub use microphone_sound::*;
 mod speaker_play;
 pub use speaker_play::*;
 mod speaker_state;
@@ -1032,6 +1035,12 @@ pub struct FacesAged {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub again: BTreeMap<String, String>,
 }
+
+/// Where the lamp is asked to say something (`speak/say`, a private action of `pai-speak`): a line as
+/// it is written, a talk in pieces ([`TalkPiece`]) or a recording.
+pub const SAY_ACTION: &str = "speak/say";
+/// Its type.
+pub const SAY_TYPE: &str = "pai_msgs/Say";
 
 /// What was heard, or what was said, as text (`voice/heard`,
 /// `voice/said`). Both partial and final transcripts use the same
@@ -3902,6 +3911,7 @@ mod tests {
                 super::TasksRequest::TOPIC,
                 super::TaskSignIn::TOPIC,
                 super::VoiceCare::TOPIC,
+                super::VoiceSaying::TOPIC,
                 super::ScheduleNext::TOPIC,
             ]
         );

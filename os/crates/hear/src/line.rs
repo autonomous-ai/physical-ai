@@ -152,6 +152,21 @@ impl Lines {
         Some(told.line())
     }
 
+    /// All that was said by the pause since `until_us`: the open line with these words and that moment, while they still
+    /// pause since then.
+    pub fn paused(&mut self, until_us: u64, words: &str) -> Option<HearingLine> {
+        let told = self.open.as_mut()?;
+        let words = kept(words)?;
+        if told.state != TurnState::Pausing || told.since_us != until_us {
+            return None;
+        }
+        told.words = Some(words);
+        Some(HearingLine {
+            until_us: Some(until_us),
+            ..told.line()
+        })
+    }
+
     /// They pause since `since_us`, or went on at it.
     pub fn pauses(&mut self, pauses: bool, since_us: u64) -> Option<HearingTurn> {
         let told = self.open.as_mut()?;
