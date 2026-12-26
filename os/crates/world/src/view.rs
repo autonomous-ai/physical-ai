@@ -36,6 +36,8 @@ pub const STAY_US: u64 = 60_000_000;
 pub const LIGHT_US: u64 = pai_msgs::LightShow::LASTS_MS * 1_000;
 /// `schedule/next`'s own life on the bus.
 pub const TIMERS_US: u64 = pai_msgs::ScheduleNext::LASTS.as_micros() as u64;
+/// `account/state`'s own life on the bus.
+const ACCOUNT_US: u64 = pai_msgs::AccountState::LASTS.as_micros() as u64;
 /// `body/motors` is said each second: three periods old, `self.motors` is null.
 const MOTORS_US: u64 = BodyMotors::LASTS.as_micros() as u64;
 /// The body says `body/hand` at least every 100 ms: ten periods old, a hand
@@ -221,6 +223,8 @@ pub(crate) struct Grown {
     work: Option<Vec<pai_msgs::TaskWork>>,
     /// The newest sign-in of a person's computer, as `pai-tasks` last said it.
     sign_in: Option<pai_msgs::TaskSignIn>,
+    /// When the lamp's account was last said to be signed out, and since when it is.
+    signed_out: Option<(u64, u64)>,
     /// The body's newest `body/motors`, and what each motor read when the lamp last stood up or
     /// folded.
     motors: Option<(u64, BodyMotors)>,
@@ -1171,6 +1175,16 @@ impl World {
         self.grown.work = Some(said.tasks);
     }
 
+    /// `account/state`, from `pai-cloud`. It says how long, in whole seconds: since when is one time
+    /// through a spell.
+    pub fn account(&mut self, said: pai_msgs::AccountState, at_us: u64) {
+        let before = self.grown.signed_out.map(|(_, since)| since);
+        let since = || at_us.saturating_sub(said.for_s.saturating_mul(1_000_000));
+        self.grown.signed_out = said
+            .signed_out
+            .then(|| (at_us, before.unwrap_or_else(since)));
+    }
+
     /// `tasks/sign_in`, from `pai-tasks`: kept, and said again when anything in it changes.
     pub fn sign_in(&mut self, said: pai_msgs::TaskSignIn) {
         self.grown.sign_in = Some(said).filter(|said| said.id.is_some());
@@ -1834,6 +1848,10 @@ impl World {
                 tasks: grown.work.clone(),
                 meeting: grown.meeting.filter(pai_msgs::SetupMeeting::open),
                 sign_in: grown.sign_in.clone(),
+                // Nobody saying it any more is no word that it is signed out.
+                signed_out_since_us: (grown.signed_out)
+                    .filter(|(at, _)| fresh(*at, ACCOUNT_US))
+                    .map(|(_, since)| since),
             }),
             touch,
             air,

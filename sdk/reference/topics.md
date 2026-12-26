@@ -6124,7 +6124,7 @@ Health, heat, power, updates and the lamp's own state.
 
 | Topic | Type | Kind | Rate | Seen | What it is |
 |---|---|---|---|---|---|
-| [`account/state`](#topic-account-state) | `pai_msgs/AccountState` | latest | at least every 5 s; each good for 15 s | 2 in 4 s | Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `pai-cloud` with `PAI_SERVICES=on` and read by the voice to remove the owner's kept vo… |
+| [`account/state`](#topic-account-state) | `pai_msgs/AccountState` | latest | at least every 5 s; each good for 15 s | 2 in 4 s | Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `pai-cloud` with `PAI_SERVICES=on` and read by `pai-world`, which tells it as `self.si`… |
 | [`board/heat`](#topic-board-heat) | `pai_msgs/BoardHeat` | latest | at least every 5 s; each good for 15 s | 1 in 4 s | How hot the board is for the work that can wait (#7879, health.md): `level` (`ok`, `warm` or `hot`, with hysteresis), `zone` (the hotter processor zone), its temperature `c` and `trip_c`, where tha… |
 | [`board/state`](#topic-board-state) | `pai_msgs/BoardState` | latest | at least every 5 s; each good for 15 s | 1 in 4 s | The computer's numbers: each temperature by sensor (°C), load per processor, memory in use and disk free as fractions, uptime, and the Wi-Fi signal and whether the clock is set if they could be asked |
 | [`diagnostics`](#topic-diagnostics) | `pai_msgs/Diagnostic` | event | at least every 1 s | 19 a second | — |
@@ -6145,7 +6145,7 @@ Health, heat, power, updates and the lamp's own state.
 
 **Type** `pai_msgs/AccountState` v1 · **Kind** latest · **Rate** at least every 5 s; each good for 15 s · **Seen** 2 in 4 s
 
-Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `pai-cloud` with `PAI_SERVICES=on` and read by the voice to remove the owner's kept voice print on sign-out (cloud.md, "Signed out"). Past its lifespan or absent means signed in
+Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `pai-cloud` with `PAI_SERVICES=on` and read by `pai-world`, which tells it as `self.signed_out_since_us` (contract 0.343), and by the voice to remove the owner's kept voice print on sign-out (cloud.md, "Signed out"). Past its lifespan or absent means signed in
 
 - **Published by:** `pai-cloud`, with `PAI_SERVICES=on`
 - **Listened to by:** not said in docs/bus.md
