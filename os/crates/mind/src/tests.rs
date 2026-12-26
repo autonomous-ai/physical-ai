@@ -4644,6 +4644,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         back_at: None,
         marks: marks::Marks::default(),
         waiting: Vec::new(),
+        goes_on: false,
         marked: 0,
         begun: Vec::new(),
         sent_chars: 0,
@@ -7602,15 +7603,16 @@ impl Senses for Called {
 }
 
 /// Piece F of #12464's plan: after a "wait" over the answer, which the voice keeps to itself, the
-/// next line is given what was heard and what was not, so the model can go on. What the line after
-/// that is given has nothing of it. A stop holds nothing.
+/// next line is given what was heard and what was not, so the model can go on. The line after that
+/// is offered it still, as it wasn't gone on with, until the mark says it. A stop holds nothing.
 #[tokio::test]
 async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
     for kind in [pai_msgs::CallKind::Pause, pai_msgs::CallKind::Stop] {
         let model = Scripted::new(vec![
             Turn::says(&["Once upon a time. ", "Then a ship came."]),
-            Turn::says(&["Then a ship came."]),
             Turn::says(&["It's ten."]),
+            Turn::says(&["Okay! ", "[go_on]", " Then a boat", " came."]),
+            Turn::says(&["Bye."]),
         ]);
         let senses = Arc::new(Called::default());
         let mind = Mind::new(
@@ -7630,13 +7632,23 @@ async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
             cut: cut.clone(),
             ..line(id, words)
         };
-        hear(&mind, after("l-3", "go on")).await;
-        hear(&mind, after("l-4", "what time is it")).await;
+        hear(&mind, after("l-3", "what time is it")).await;
+        let (_, said) = hear(&mind, after("l-4", "go on")).await;
+        hear(&mind, after("l-5", "goodbye")).await;
         let asked = model.asked();
         let holds = kind == pai_msgs::CallKind::Pause;
         let note = "They heard: \"Once upon a time.\" They did not yet hear: \"Then a ship came.\"";
+        let offered = |at: usize| asked[at].system.contains("[go_on]");
         assert_eq!(asked[1].system.contains(note), holds, "{kind:?}");
-        assert!(!asked[2].system.contains("asked you to wait"), "once");
+        assert_eq!((offered(1), offered(2)), (holds, holds), "{kind:?}");
+        // As it was written, and nothing the model wrote after its mark.
+        let rest = if holds {
+            "Okay! Then a ship came."
+        } else {
+            "Okay! Then a boat came."
+        };
+        assert_eq!(said.concat(), rest, "{kind:?}");
+        assert!(!offered(3), "it is said");
     }
 }
 

@@ -90,6 +90,13 @@ thúc là `cut`. Một lần cắt bởi một yêu cầu cao hơn ghi tên yêu
 Câu tiếp theo trong vòng 20 s được thêm một ghi chú, một lần: người đó có thể chưa nghe phần còn lại,
 điều họ nói bây giờ được ưu tiên, và phần bị cắt chỉ được nhắc lại khi họ hỏi, thật ngắn.
 
+**Lời bị cắt bởi một câu "chờ" được giữ lại** (`src/held.rs`). Câu tiếp theo được cho biết họ đã nghe gì và chưa nghe gì.
+Khi họ muốn đèn nói tiếp, mô hình viết `[go_on]`, một dấu chỉ được dạy trong ghi chú đó. Bộ óc nói phần còn lại đúng như đã
+viết, cùng các động tác của nó, từ cụm từ bị cắt, và bỏ những gì mô hình viết sau dấu ấy. Trước lúc đó, câu nào cũng được
+cho biết, kể cả sau một câu hỏi xen vào. Nó được bỏ đi khi phần còn lại đã nói xong, khi có một "dừng" sau đó (nói hoặc
+nhấn), khi quên, khi một câu trả lời mới hơn bị một câu "chờ" cắt, hoặc sau 10 phút. Câu trả lời bị cắt khi còn đang viết chỉ
+có phần đã viết: ghi chú chỉ được đưa một lần, và mô hình nói tiếp bằng lời của nó.
+
 Một câu được xác định là gọi đèn, bằng tên hoặc bằng cách chạm, mà không có lời nào đến được (0.198), cũng
 được trả lời. Mô hình được bảo rằng có người đã gọi, rằng không lời nào của họ đến được, và những gì biết về
 âm thanh đó; nó nhờ nói lại, hoặc im lặng và đèn chỉ nhìn. Nó không có hàm nào, vì không có gì đọc được để
