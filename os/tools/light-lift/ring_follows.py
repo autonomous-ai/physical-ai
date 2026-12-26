@@ -12,15 +12,20 @@ import sys
 
 
 def read(path):
-    frames, played, voice = [], [], []
+    frames, played, voice, broken = [], [], [], 0
     for line in open(path):
-        kind, at, *rest = line.rstrip("\n").split("\t")
-        if kind == "frame":
-            frames.append((int(at), int(rest[0])))
-        elif kind == "played":
-            played.append((int(at), int(rest[0]), int(rest[1]), float(rest[2])))
-        else:
-            voice.append((int(at), rest[0]))
+        try:
+            kind, at, *rest = line.rstrip("\n").split("\t")
+            if kind == "frame":
+                frames.append((int(at), int(rest[0])))
+            elif kind == "played":
+                played.append((int(at), int(rest[0]), int(rest[1]), float(rest[2])))
+            elif kind == "voice":
+                voice.append((int(at), rest[0]))
+        except (ValueError, IndexError):
+            broken += 1
+    if broken:
+        print(f"{path}: {broken} broken lines passed over", file=sys.stderr)
     return frames, played, voice
 
 
