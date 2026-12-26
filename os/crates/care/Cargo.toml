@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 pai-env = { path = "../pai-env" }
+pai-local-time = { path = "../local-time" }
 serde.workspace = true
 serde_json.workspace = true
 # A transcript may give Vietnamese decomposed: the version pai-voice builds.

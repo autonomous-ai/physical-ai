@@ -26,6 +26,8 @@ struct Told {
     since_us: u64,
     words: Option<String>,
     by: HeardBy,
+    /// How sure the ears are that a person speaks in it, up to where they last spoke.
+    person_sure: Option<u8>,
 }
 
 impl Told {
@@ -43,6 +45,7 @@ impl Told {
             start_us: self.start_us,
             words: self.words.clone(),
             until_us: None,
+            person_sure: None,
             sound: None,
             opened: Some(OpenedBy::Person),
             care: false,
@@ -72,6 +75,7 @@ impl Told {
         let turn = self.turn(Some(words.is_some()));
         let line = HearingLine {
             r#final: true,
+            person_sure: self.person_sure,
             words_unknown: read == Read::Failed,
             words,
             sound: Some(HeardSound {
@@ -125,6 +129,7 @@ impl Lines {
             since_us: spoke_us,
             words: None,
             by,
+            person_sure: None,
         };
         let said = (told.line(), told.turn(None));
         self.open = Some(told);
@@ -152,12 +157,29 @@ impl Lines {
         Some(told.line())
     }
 
+    /// All that was said by the pause since `until_us`: the open line with these words and that moment, while they still
+    /// pause since then.
+    pub fn paused(&mut self, until_us: u64, words: &str) -> Option<HearingLine> {
+        let told = self.open.as_mut()?;
+        let words = kept(words)?;
+        if told.state != TurnState::Pausing || told.since_us != until_us {
+            return None;
+        }
+        told.words = Some(words);
+        Some(HearingLine {
+            until_us: Some(until_us),
+            person_sure: told.person_sure,
+            ..told.line()
+        })
+    }
+
     /// They pause since `since_us`, or went on at it.
     pub fn pauses(&mut self, pauses: bool, since_us: u64) -> Option<HearingTurn> {
         let told = self.open.as_mut()?;
         told.state = if pauses {
             TurnState::Pausing
         } else {
+            told.person_sure = None;
             TurnState::Resumed
         };
         told.since_us = since_us;
@@ -185,6 +207,20 @@ impl Lines {
     /// `line` is open, or over and waiting for its words.
     pub fn waits(&self, line: &str) -> bool {
         self.open() == Some(line) || self.ended.iter().any(|told| told.line == line)
+    }
+
+    /// The ears are so sure that a person speaks in `line`, up to its pause since `since_us`. It says nothing of a line
+    /// that went on since: a person may have begun to speak over a motor.
+    pub fn sure(&mut self, line: &str, since_us: u64, sure: u8) {
+        let paused = |told: &&mut Told| match told.state {
+            TurnState::Pausing => told.since_us == since_us,
+            TurnState::Ended => told.spoke_us == since_us,
+            _ => false,
+        };
+        let told = self.open.iter_mut().chain(&mut self.ended);
+        if let Some(told) = told.filter(|told| told.line == line).find(paused) {
+            told.person_sure = Some(sure);
+        }
     }
 
     /// Another reader than the one that began it has read `line`.
@@ -320,5 +356,31 @@ mod tests {
         let long = "đèn ".repeat(1_000);
         let (line, _) = checked(lines.read("run-line-1", Read::Words(long)).unwrap());
         assert!(line.words.unwrap().len() > HearingLine::WORDS_MOST - 4);
+    }
+
+    /// A motor began the line, and then a person spoke into it: "5 of 100" was said of the motor alone.
+    #[test]
+    fn how_sure_they_are_is_said_of_the_pause_it_was_asked_at_alone() {
+        let mut lines = Lines::new("run".into());
+        lines.began(1_000_000, HeardBy::Nova);
+        lines.pauses(true, 1_900_000);
+        lines.sure("run-line-1", 1_900_000, 5);
+        let paused = lines.paused(1_900_000, "Okay.").unwrap();
+        paused.check().unwrap();
+        assert_eq!(paused.person_sure, Some(5));
+        lines.pauses(false, 2_300_000);
+        // Late, as is the next: they speak.
+        lines.sure("run-line-1", 1_900_000, 5);
+        lines.pauses(true, 3_000_000);
+        lines.sure("run-line-1", 1_900_000, 5);
+        let paused = lines.paused(3_000_000, "Okay. What time is it?").unwrap();
+        assert_eq!(paused.person_sure, None);
+        lines.ended(3_000_000, 4_000_000);
+        lines.sure("run-line-1", 1_900_000, 5);
+        lines.sure("another", 3_000_000, 5);
+        lines.sure("run-line-1", 3_000_000, 99);
+        let read = Read::Words("Okay. What time is it?".into());
+        let (line, _) = checked(lines.read("run-line-1", read).unwrap());
+        assert_eq!(line.person_sure, Some(99));
     }
 }

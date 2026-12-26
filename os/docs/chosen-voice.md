@@ -185,10 +185,9 @@ V1's `tts.preview` over the same data path, and the same switch on
 |---|---|---|
 | `tts.preview` | `{"text", "provider"?, "voice"?, "language"?, "speed"?}`. `text` is required: one line, at most 200 characters. `voice` is one of the lamp's names, as `voice.set` takes; absent, `null` or `""` is the voice in use. `provider` absent or `"elevenlabs"`. `speed` is checked as V1 does (0.25 to 4.0) and the line is said at the voice's own; `language` is taken and left alone | none |
 
-`pai-cloud` answers `starting` at once and asks the line as a goal on the
-voice's say action on the bus (`voice/say`, private, which takes
-`pai-cloud.service` as `pai`), as an exact `text` with `voice`, skill
-`voice-preview`. The voice renders that line alone in that voice,
+`pai-cloud` answers `starting` at once and asks the line of `pai-act`, as
+every line of a part's is (`from: part`, `part:app`, with `args.voice`,
+contract 0.325). The voice renders that line alone in that voice,
 through the speech service it speaks with, never kept in the speech cache,
 and plays it as any exact line: it waits while someone is talking with the
 lamp and is refused while the lamp is muted or paused. The voice in use,
@@ -199,10 +198,10 @@ The result is `success` once the line has played whole. Otherwise it is
 - `the lamp is busy; try again in a moment`, when it couldn't begin within
   15 s, when the voice's queue is full, or when a second preview comes
   while one plays;
-- `not played: …`, with why, when the action refuses the goal before
-  taking it;
+- `the lamp is muted`, when it is, or its slide is closed, before the line is heard;
+- `not played: …`, with why, when it isn't taken;
 - `not played` or `not played whole`, when the voice took it and then
-  refused it (muted or paused, say) or cut it short. The action's result
+  could not say it, or cut it short. The action's result
   holds a fixed outcome name only, never the voice's reason, as its topics
   are public;
 - `the lamp's voice is not running`, with no bus or no say action.

@@ -204,8 +204,12 @@ before that.
   the act already answers: a call's light says its line (`args.line`, [0.279](contract/0.279.md)), as attention's turn does. The light for a newer
   call goes, under a name of its own at the ring, and the act's light is there again after it.
 - **The developer kit's bridge** (`pai-bridge`) asks `act/ask` too, and `pai-act` takes from it the
-  volume's, timers' and reminders' changes and `light {to}` as an app's own, for nobody by name, and nothing else
-  (`not_allowed`): a laptop's program gains no talk, move, skill or other call by it. The light is what the bridge
+  volume's, timers' and reminders' changes and `light {to}` as an app's own, for nobody by name. In a program's own
+  name (`from: computer`) it takes a light, a move the program drew, and a gesture, which is the library's act of
+  that name, for its moves alone (`args.moves_alone`, [0.347](contract/0.347.md)), as the ring is the
+  program's own to light: `body/gesture` tells it `began` with its first move and `over` once it is done, or
+  `dropped` with why, once each, also when `act/now` has it no longer and no end was said, as when `pai-act`
+  went away (`sdk/bridge/src/gestures.rs`). Nothing else (`not_allowed`): a laptop's program gains no talk, skill or other call by it. The light is what the bridge
   makes of the seven light functions of `actions/call`, which programs already out call by name.
 - **An ask that answers a person comes by `act/ask`** (private; `pai-mind`,
   person keeps, `pai-control` for a computer or an agent, `pai-tasks` for an agent, `pai-cloud` for the app, and
@@ -348,7 +352,9 @@ before that.
     (`withdrawn`), and a speech that is cut takes it along (`speech_over`). Behind a move that came another way,
     which may be long, so does a speech said to its end;
   - while the same speech's mark before it still plays, it waits for that one to end (`follows`): a living
-    thing finishes its nod, then tilts its head. One place: the next mark takes it (`withdrawn`). A gesture belongs to
+    thing finishes its nod, then tilts its head. Only the move of a feeling doesn't make it wait (`args.shows`,
+    [0.337](contract/0.337.md)): the talk named the feeling and not the move, so this one takes its place there
+    (`cut`, `instead`). One place: the next mark takes it (`withdrawn`). A gesture belongs to
     its words: once they are all said and it still waits, it goes no further (`speech_over`). An act asked for with the tool
     is never cut by a mark, and one that waits goes before the next mark (`busy`);
   - once its speech is over with its phrase never begun, it is
@@ -385,9 +391,11 @@ before that.
     its words (`mind/decision`'s `says`; the talker's answer names the first,
     `say`). `did` when each was, else as the first that wasn't, so one cut by
     a stop is `cut`, by the `person`, and one whose rest was dropped is `cut`
-    too. The voice says one after the other: a talk before one that is over,
-    with the rest of it not heard of, ends as its first words did, and with
-    nothing heard of those is `failed`, `not_known`. One the talker
+    too. It ends by its own asks alone: how another talk went says nothing of
+    it. A voice that began again (another `boot` on `voice/now`) tells no end
+    of what the last one had: that is `failed`, `not_known`, or `cut` when words
+    before it were said. A talker that began again names no more asks, so the
+    last one's talk ends as its first words do. One the talker
     gave no answer for may still be said, so nothing is told.
   - A light that could not be sent: `failed`, `not_sent`.
   - A move the body took and can't tell the end of any more: `failed`, `not_known`, once `body/now`
@@ -581,6 +589,25 @@ own code. Ids and codes only, never words, so it may leave the lamp. A
 line not for the lamp is said `held` there, and the journal keeps the exact
 reason (`ActTurn::check`). The Stream screen and the live
 watch read it, and `pai-world`, to tell an act and not its pieces.
+
+## With no mind
+
+`pai-mind` tells whoever called the lamp why it has no answer. While it is gone, or starting, `pai-act` does
+(`alone.rs`): no program publishes `mind/decision` then, which the bus itself says, so no time is waited for.
+
+- **Whom it answers:** the newest line, if `call/verdict` said it was for the lamp before the mind went, if the lamp's
+  name was heard at its start (`name/heard`, by the same bound as `pai-mind`'s: `NameHeard::opens`), or if a hand or a
+  paired computer opened it. A line without
+  the name in a talk under way isn't answered: with no mind nobody can say it was for the lamp.
+- **What it says:** one of the lamp's lines ([hear-and-speak.md](hear-and-speak.md#when-there-is-no-answer)), as a
+  `talk` that answers the line, once. Words of self-harm (`harm`) get the line with a place to turn, whoever they were
+  said to. If that wasn't heard whole it is said once more.
+- **An answer the mind left half written** is ended first (`hush`): its writer can't, and the voice would wait for it.
+- **Not** after a person's stop, except for words of self-harm; not for a line older than 30 s, the longest any ask may
+  stand; and not while `pai-voice` runs, which tells it itself: it alone
+  says `voice/care`.
+
+A mind that runs and hangs is still there by this, and then nobody answers: not covered yet.
 
 ## A lamp nobody can think for
 

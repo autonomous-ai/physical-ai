@@ -501,8 +501,10 @@ fn a_name_or_conversation_wake_survives_routine_cancellation() {
                     Input::Name {
                         stamp: stamp(fixture.now, 1),
                         value: NameHeard {
+                            hearing: 0,
                             score: 0.99,
                             ago_ms: 0,
+                            rising: false,
                         },
                     },
                 )
@@ -819,7 +821,7 @@ fn live_bus_request_uses_the_existing_writer_and_publishes_only_a_planning_recei
 
 #[test]
 fn live_privacy_read_error_refuses_rest_until_a_valid_open_lease() {
-    use pai_msgs::MicrophonePrivacy;
+    use pai_msgs::GateSenses;
 
     let root = Root::new();
     let (bus, clock) = bus_on_test_clock(&root.0);
@@ -834,12 +836,8 @@ fn live_privacy_read_error_refuses_rest_until_a_valid_open_lease() {
     let mut joint_publisher = bus
         .publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
         .unwrap();
-    let mut privacy = bus
-        .publisher_declared(
-            MicrophonePrivacy::TOPIC,
-            &MicrophonePrivacy::declaration(),
-            "voice",
-        )
+    let mut gate = bus
+        .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "gate")
         .unwrap();
     let mut publisher = bus
         .publisher_declared(Request::TOPIC, &Request::declaration(), "skills")
@@ -861,24 +859,13 @@ fn live_privacy_read_error_refuses_rest_until_a_valid_open_lease() {
         value
     };
     let mut switch = |at: u64, closed: bool| {
-        let lease = MicrophonePrivacy {
-            stamp: stamp(at, privacy.totals().published + 1),
-            session_id: privacy.boot().to_owned(),
-            controller_boot: "0123456789abcdef0123456789abcdef".into(),
-            microphone_generation: 1,
-            observed_us: at,
-            expires_at_us: at + 50_000,
-            permitted: !closed,
-            physical_muted: Some(closed),
-            no_slide: false,
+        let senses = GateSenses {
+            open: !closed,
+            why: closed.then(|| "slide".to_owned()),
         };
-        lease.check().unwrap();
-        privacy.publish_json(at, &lease).unwrap();
-        let message = bus.latest(MicrophonePrivacy::TOPIC).unwrap().unwrap();
-        assert_eq!(message.header.boot, lease.session_id);
-        assert_eq!(message.header.seq, lease.stamp.sequence);
-        assert_eq!(message.header.at_us, at);
-        assert_eq!(message.parse::<MicrophonePrivacy>().unwrap(), lease);
+        gate.publish_json(at, &senses).unwrap();
+        let message = bus.latest(GateSenses::TOPIC).unwrap().unwrap();
+        assert_eq!(message.parse::<GateSenses>().unwrap(), senses);
     };
     context(START, 1);
     service.step(|| START, clock.at(START));
@@ -893,9 +880,9 @@ fn live_privacy_read_error_refuses_rest_until_a_valid_open_lease() {
         match sequence {
             1 => switch(now, true),
             2 => {
-                fs::write(root.0.join("voice/privacy/latest"), b"broken\n").unwrap();
+                fs::write(root.0.join("gate/senses/latest"), b"broken\n").unwrap();
                 assert_eq!(
-                    bus.latest(MicrophonePrivacy::TOPIC).unwrap_err().kind(),
+                    bus.latest(GateSenses::TOPIC).unwrap_err().kind(),
                     std::io::ErrorKind::InvalidData
                 );
             }
@@ -931,9 +918,9 @@ fn live_privacy_read_error_refuses_rest_until_a_valid_open_lease() {
     // With no new request, an unreadable envelope must cancel the accepted
     // ordinary rest, as a closed switch does, keeping its request in the receipt.
     let active = receipt().request.unwrap();
-    fs::write(root.0.join("voice/privacy/latest"), b"broken\n").unwrap();
+    fs::write(root.0.join("gate/senses/latest"), b"broken\n").unwrap();
     assert_eq!(
-        bus.latest(MicrophonePrivacy::TOPIC).unwrap_err().kind(),
+        bus.latest(GateSenses::TOPIC).unwrap_err().kind(),
         std::io::ErrorKind::InvalidData
     );
     let now = START + 800_000;

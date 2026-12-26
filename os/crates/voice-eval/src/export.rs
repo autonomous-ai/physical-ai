@@ -153,6 +153,7 @@ const PARTS: &[&str] = &[
     "pai-eyes-camera-helper",
     "pai-gate",
     "pai-health",
+    "pai-hear",
     "pai-keeper-restart",
     "pai-learn",
     "pai-light",
@@ -182,6 +183,9 @@ const PARTS: &[&str] = &[
     "pai-setup-wifi",
     "pai-setup-wifi-restore",
     "pai-skills",
+    "pai-sound",
+    "pai-speak",
+    "pai-stop",
     "pai-tasks",
     "pai-thought",
     "lamp-update",
@@ -804,6 +808,8 @@ const BUS_TOPICS: &[&str] = &[
     "gate/senses",
     "goals/set",
     "goals/state",
+    "hear2/line",
+    "hear2/turn",
     "hearing/line",
     "hearing/turn",
     "humans/bodies/tracked",
@@ -941,6 +947,7 @@ const BUS_TOPICS: &[&str] = &[
     "voice/progress",
     "voice/remarked",
     "voice/said",
+    "voice/saying",
     "voice/sentence",
     "voice/set/reply",
     "voice/set/request",
@@ -2078,6 +2085,8 @@ mod tests {
                 Some(tag.trim().to_owned())
             })
             .collect();
+        // The old voice, in the journals from before the programs in its place.
+        units.push("pai-voice".to_owned());
         units.sort();
         units.dedup();
         let mut parts: Vec<String> = PARTS.iter().map(|part| (*part).to_owned()).collect();

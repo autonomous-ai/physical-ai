@@ -1,0 +1,61 @@
+# lampOS speech (docs/hear-and-speak.md): words into sound, for pai-sound to play.
+[Unit]
+Description=lampOS speech (pai-speak)
+# A robot with parts of its own says whether it hears and speaks; one without that list does.
+ConditionPathExists=|!/etc/pai/robot.toml
+ConditionPathExists=|/etc/pai/parts/voice
+PartOf=pai.target
+# The old voice, on a lamp that still has its unit: both say voice/state and voice/line.
+Conflicts=pai-voice.service
+# It speaks through pai-sound, and starts without it: an ask it can't play ends as failed.
+After=pai-sound.service
+# Not before setup has finished (#806). The target's own condition holds back none of its parts.
+ConditionPathExists=/var/lib/pai-setup/done
+ConditionPathExists=/etc/pai/voice/credential
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=pai
+Group=pai
+Slice=pai-voice.slice
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/pai-eyes-image
+# Root's files, handed over by systemd: the setting, the relay's key, and the person's own keys and voices as own_<file>.
+LoadCredential=second:/etc/pai/voice/second.json
+LoadCredential=key:/etc/pai/voice/credential
+# Made if it isn't there, as pai-voice's unit makes it: systemd 252 starts no unit whose credential is missing.
+ConfigurationDirectory=pai/voice/own
+ConfigurationDirectoryMode=0700
+LoadCredential=own:/etc/pai/voice/own
+# The line with a place to turn, for words of self-harm, whose sound is kept: pai-cloud's placement (`CN` or empty) and the installed
+# copy of the lines, as in pai-mind.service, neither of them readable to pai.
+SetCredential=region:\n
+LoadCredential=region:/var/lib/pai-cloud/region
+SetCredential=care-lines:\n
+LoadCredential=care-lines:/etc/pai/voice/care-lines.json
+Environment=PAI_REGION_FILE=%d/region
+Environment=PAI_CARE_LINES_FILE=%d/care-lines
+# The sound of its own few lines, for when no voice can be asked.
+StateDirectory=pai-speak
+StateDirectoryMode=0700
+ExecStart=/opt/pai/speak/current/pai-speak --config %d/second --key %d/key --model eleven_v4_turbo --recordings /var/lib/pai/skills --recordings /var/lib/pai-control/sounds --recordings /opt/pai/speak/notices --kept /var/lib/pai-speak --bus-root /run/pai-bus
+# Its last lines are kept past a power cut when it ends by a fault (docs/install.md, "A fault's last lines").
+ExecStopPost=-+/bin/bash /usr/local/libexec/pai-journal-keep fault %n
+Restart=on-failure
+RestartSec=1s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pai-speak
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+# The voice's services, and the socket of the voice made on the lamp.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=pai.target

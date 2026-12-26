@@ -154,6 +154,11 @@ impl List {
         });
     }
 
+    /// Whether `line` was over before.
+    pub(crate) fn was_heard(&self, line: &str) -> bool {
+        (self.lines.iter()).any(|known| known.id == line && known.heard_us.is_some())
+    }
+
     /// `pai-call`'s last word on a line: in the line's own entry while that isn't told yet.
     pub(crate) fn judged(&mut self, verdict: &CallVerdict) {
         if !verdict.settled {

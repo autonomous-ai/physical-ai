@@ -19,7 +19,7 @@ mod words;
 
 pub use lines::{
     CareLines, FILE, FILE_ENVIRONMENT, IMAGE_ZONE, REGION_ENVIRONMENT, REGION_FILE_ENVIRONMENT,
-    SHIPPED, country_of_zone, region_from,
+    SHIPPED, country_of_zone, line_here, region_from, region_here,
 };
 use words::words;
 pub use words::{asks_who_to_call, said_harm};

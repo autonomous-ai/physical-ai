@@ -66,7 +66,7 @@ impl Unplug {
             return None;
         }
         // Privacy authority is independent of voice and is never forged for sleep.
-        let privacy = self.bus.latest(pai_msgs::MicrophonePrivacy::TOPIC).ok()?;
+        let privacy = self.bus.latest(pai_msgs::GateSenses::TOPIC).ok()?;
         if crate::runtime::privacy_muted_in(privacy) {
             return None;
         }

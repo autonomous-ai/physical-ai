@@ -75,6 +75,8 @@ Environment=PAI_PRIVATE_ROOM=on
 # No --login-callers: on the lamp nobody uses the chat door. pai can't see
 # which process holds root's socket, so the door refuses every caller there.
 ExecStart=/opt/pai/mind/current/pai-mind --bus-root /run/pai-bus --listen 127.0.0.1:18454 --second-config %d/second --key-file %d/key --own-keys %d
+# Its last lines are kept past a power cut when it ends by a fault (docs/install.md, "A fault's last lines").
+ExecStopPost=-+/bin/bash /usr/local/libexec/pai-journal-keep fault %n
 Restart=on-failure
 RestartSec=5s
 StandardInput=null

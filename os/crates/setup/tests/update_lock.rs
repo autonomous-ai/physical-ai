@@ -1309,7 +1309,7 @@ fn a_model_key_change_restarts_the_voice_then_lamp_cloud_once_quiet() {
         // The voice after 1 s of quiet (#8710); pai-cloud 5 s after it, its
         // reply relayed by then (#8741, option b).
         assert_eq!(ears.now, if cloud { 6 * S } else { S }, "{line}");
-        let mut want = vec![("try-restart pai-voice.service".to_owned(), true)];
+        let mut want = vec![("try-restart pai-speak.service".to_owned(), true)];
         if cloud {
             // A model key: the mind's too, just before the voice.
             want.insert(0, ("try-restart pai-mind.service".to_owned(), true));
@@ -1429,7 +1429,7 @@ fn lamp_cloud_restarts_5_s_after_the_voice_even_while_the_room_keeps_sounding() 
             units.calls,
             vec![
                 ("try-restart pai-mind.service".to_owned(), S, true),
-                ("try-restart pai-voice.service".to_owned(), S, true),
+                ("try-restart pai-speak.service".to_owned(), S, true),
                 ("try-restart pai-cloud.service".to_owned(), 6 * S, true),
             ],
             "busy {busy}: {said:?}"
@@ -1475,7 +1475,7 @@ fn a_phonon_choice_restarts_lamp_phonon_then_the_voice_once_quiet() {
             units.calls,
             vec![
                 ("restart pai-phonon.service".to_owned(), true),
-                ("try-restart pai-voice.service".to_owned(), true),
+                ("try-restart pai-speak.service".to_owned(), true),
             ],
             "missing {missing}"
         );
@@ -1509,7 +1509,7 @@ fn a_phonon_choice_restarts_lamp_phonon_then_the_voice_once_quiet() {
     keys::restart_after(&done, &mut ears, &records, &mut units);
     assert_eq!(
         units.calls,
-        vec![("try-restart pai-voice.service".to_owned(), true)]
+        vec![("try-restart pai-speak.service".to_owned(), true)]
     );
     let _ = fs::remove_dir_all(folder);
 }
@@ -1519,7 +1519,7 @@ fn a_phonon_choice_restarts_lamp_phonon_then_the_voice_once_quiet() {
 /// it holds is what the file said then, whatever the file says since.
 struct Readers {
     choice: PathBuf,
-    /// The choice the running `pai-phonon` and `pai-voice` hold.
+    /// The choice the running `pai-phonon` and `pai-speak` hold.
     phonon_holds: Option<String>,
     voice_holds: Option<String>,
     calls: Vec<String>,
@@ -1543,7 +1543,7 @@ impl change::Systemd for Readers {
         let now = fs::read_to_string(&self.choice).ok();
         match args {
             ["restart" | "try-restart", "pai-phonon.service"] => self.phonon_holds = now,
-            ["restart" | "try-restart", "pai-voice.service"] => self.voice_holds = now,
+            ["restart" | "try-restart", "pai-speak.service"] => self.voice_holds = now,
             _ => {}
         }
         Ok(())
@@ -1629,7 +1629,7 @@ fn a_removed_phonon_choice_is_still_taken_once_a_blocked_restart_clears() {
                 readers.calls,
                 [
                     "restart pai-phonon.service",
-                    "try-restart pai-voice.service"
+                    "try-restart pai-speak.service"
                 ],
                 "{said:?}"
             );
@@ -1696,7 +1696,7 @@ fn a_removed_phonon_choice_is_still_taken_once_a_blocked_restart_clears() {
             readers.calls,
             [
                 "restart pai-phonon.service",
-                "try-restart pai-voice.service"
+                "try-restart pai-speak.service"
             ],
             "{said:?}"
         );
@@ -1757,7 +1757,7 @@ fn an_owed_restart_is_paid_once_and_leaves_nothing_owed() {
         readers.calls,
         [
             "try-restart pai-mind.service",
-            "try-restart pai-voice.service",
+            "try-restart pai-speak.service",
             "try-restart pai-cloud.service"
         ]
     );
@@ -1837,7 +1837,7 @@ struct Lamp {
 const UNITS: [&str; 4] = [
     "pai-phonon.service",
     "pai-mind.service",
-    "pai-voice.service",
+    "pai-speak.service",
     "pai-cloud.service",
 ];
 
@@ -1969,7 +1969,7 @@ fn a_failed_restart_stays_owed_and_is_tried_again_until_it_works() {
         lamp.calls,
         [
             "restart pai-phonon.service",
-            "try-restart pai-voice.service",
+            "try-restart pai-speak.service",
             "restart pai-phonon.service",
             "restart pai-phonon.service",
         ],
@@ -2015,7 +2015,7 @@ fn a_failed_restart_stays_owed_and_is_tried_again_until_it_works() {
             phonon: true
         }
     );
-    assert_eq!(lamp.count("try-restart pai-voice.service"), 1);
+    assert_eq!(lamp.count("try-restart pai-speak.service"), 1);
     let tries = lamp.count("restart pai-phonon.service");
     assert!((5..=12).contains(&tries), "{tries}");
     assert!(ears.now <= (change::QUIET_MOST + Duration::from_secs(1)).as_millis() as u64);
@@ -2062,13 +2062,13 @@ fn a_unit_not_on_the_lamp_is_nothing_to_do_but_a_failed_one_stays_owed() {
             &records,
             &mut lamp,
         );
-        assert_eq!(lamp.count("try-restart pai-voice.service"), 1, "{here:?}");
+        assert_eq!(lamp.count("try-restart pai-speak.service"), 1, "{here:?}");
         if !stays {
             assert_eq!(
                 lamp.calls,
                 [
                     "restart pai-phonon.service",
-                    "try-restart pai-voice.service"
+                    "try-restart pai-speak.service"
                 ]
             );
             assert_eq!(
@@ -2135,7 +2135,7 @@ fn an_older_restart_never_strikes_out_a_newer_change_for_the_same_unit() {
         let (landing_file, landing_kept) = (owed_file.clone(), kept.clone());
         let mut units = Shared {
             lamp: Arc::clone(&lamp),
-            midway: "pai-voice.service",
+            midway: "pai-speak.service",
             then: Some(Box::new(move || {
                 // The second request: its change kept, then published.
                 fs::write(&landing_kept, "second").unwrap();
@@ -2157,15 +2157,15 @@ fn an_older_restart_never_strikes_out_a_newer_change_for_the_same_unit() {
         assert_eq!(second.get(), Some(2));
         assert!(
             said.iter().any(|line| line
-                == "pai-voice.service took the change it was owed for, but a newer one came meanwhile: it stays owed for that one"),
+                == "pai-speak.service took the change it was owed for, but a newer one came meanwhile: it stays owed for that one"),
             "{said:?}"
         );
         let lamp = lamp.lock().unwrap();
         assert_eq!(lamp.holds("pai-phonon.service"), Some("first"));
         assert_eq!(lamp.holds("pai-cloud.service"), Some("second"));
         if quiet_after {
-            assert_eq!(lamp.count("try-restart pai-voice.service"), 2, "{said:?}");
-            assert_eq!(lamp.holds("pai-voice.service"), Some("second"));
+            assert_eq!(lamp.count("try-restart pai-speak.service"), 2, "{said:?}");
+            assert_eq!(lamp.holds("pai-speak.service"), Some("second"));
             assert_eq!(
                 Debt::read(&owed_file),
                 Debt {
@@ -2174,8 +2174,8 @@ fn an_older_restart_never_strikes_out_a_newer_change_for_the_same_unit() {
                 }
             );
         } else {
-            assert_eq!(lamp.count("try-restart pai-voice.service"), 1, "{said:?}");
-            assert_eq!(lamp.holds("pai-voice.service"), Some("first"));
+            assert_eq!(lamp.count("try-restart pai-speak.service"), 1, "{said:?}");
+            assert_eq!(lamp.holds("pai-speak.service"), Some("first"));
             assert_eq!(
                 Debt::read(&owed_file),
                 Debt {
@@ -2315,7 +2315,7 @@ fn a_request_waiting_for_the_update_lock_keeps_its_own_restart_owed() {
     });
     let mut units = Shared {
         lamp: Arc::clone(&lamp),
-        midway: "pai-voice.service",
+        midway: "pai-speak.service",
         then: Some(Box::new(move || {
             go.send(()).unwrap();
             // Until the second helper is refused the lock this one holds.
@@ -2331,18 +2331,18 @@ fn a_request_waiting_for_the_update_lock_keeps_its_own_restart_owed() {
     assert!(looked.contains(&change::UPDATE_LOOK_EVERY), "{looked:?}");
     assert!(
         said.iter().any(|line| line.starts_with(
-            "pai-voice.service took the change it was owed for, but a newer one came meanwhile"
+            "pai-speak.service took the change it was owed for, but a newer one came meanwhile"
         )),
         "{said:?}"
     );
     let lamp = lamp.lock().unwrap();
     // Phonon paid for the first change; the mind, the voice and pai-cloud on the second.
     assert_eq!(lamp.holds("pai-phonon.service"), Some("first"));
-    assert_eq!(lamp.holds("pai-voice.service"), Some("second"));
+    assert_eq!(lamp.holds("pai-speak.service"), Some("second"));
     assert_eq!(lamp.holds("pai-mind.service"), Some("second"));
     assert_eq!(lamp.holds("pai-cloud.service"), Some("second"));
     assert_eq!(lamp.count("restart pai-phonon.service"), 1);
-    assert_eq!(lamp.count("try-restart pai-voice.service"), 2);
+    assert_eq!(lamp.count("try-restart pai-speak.service"), 2);
     assert_eq!(lamp.count("try-restart pai-cloud.service"), 1);
     assert!(
         Owed::read(&owed_file).is_empty(),
@@ -2489,7 +2489,7 @@ fn a_reply_that_cannot_be_delivered_leaves_the_restart_owed() {
             readers.calls,
             [
                 "restart pai-phonon.service",
-                "try-restart pai-voice.service"
+                "try-restart pai-speak.service"
             ],
             "{case}: {said:?}"
         );
@@ -2553,7 +2553,7 @@ fn a_debt_that_cannot_be_read_stays_owed_and_is_paid_once_it_can() {
                     lamp.calls,
                     [
                         "restart pai-phonon.service",
-                        "try-restart pai-voice.service"
+                        "try-restart pai-speak.service"
                     ]
                 );
                 assert_eq!(ears.now, S);
@@ -2568,13 +2568,13 @@ fn a_debt_that_cannot_be_read_stays_owed_and_is_paid_once_it_can() {
                     lamp.calls,
                     [
                         "restart pai-phonon.service",
-                        "try-restart pai-voice.service"
+                        "try-restart pai-speak.service"
                     ],
                     "{said:?}"
                 );
                 assert!(ears.now > 20 * S);
                 assert!(Owed::read(&owed_file).is_empty());
-                assert_eq!(lamp.holds("pai-voice.service"), Some("removed"));
+                assert_eq!(lamp.holds("pai-speak.service"), Some("removed"));
             }
             _ => {
                 assert!(lamp.calls.is_empty(), "{said:?}");
@@ -3049,7 +3049,7 @@ fn a_request_that_changes_nothing_makes_one_pass_and_leaves() {
         readers.calls,
         [
             "restart pai-phonon.service",
-            "try-restart pai-voice.service"
+            "try-restart pai-speak.service"
         ],
         "{said:?}"
     );

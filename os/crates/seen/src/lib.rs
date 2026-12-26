@@ -28,8 +28,8 @@
 //!   and the sitting's timers for `humans/doing`; with
 //!   `PAI_SEEN_MORE_DOINGS=on` also tiredness, desk work and celebrating,
 //!   on `humans/doing_more`, a topic of its own.
-//! - [`said_back`]: the opt-in said back once each way, through the voice's
-//!   say service, when it is turned on and when it is turned off.
+//! - [`said_back`]: the opt-in said back once each way, through
+//!   `pai-act`, when it is turned on and when it is turned off.
 //! - [`crypto`]: V1's encryption, byte for byte: a session AES-256-GCM key
 //!   sent under the server's RSA key (OAEP, SHA-256). No plaintext path.
 //! - [`backoff`]: the server's 503 and `Retry-After`, as V1 paused on it,

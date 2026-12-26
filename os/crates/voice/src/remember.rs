@@ -6439,49 +6439,6 @@ pub fn start(socket: PathBuf, known: Option<PathBuf>) {
     }
 }
 
-/// How often, and how long apart, the room's rules are asked for at the
-/// voice's start: the memory may start after the voice at boot.
-const START_TRIES: u32 = 30;
-const START_PAUSE: Duration = Duration::from_secs(2);
-const START_READ: Duration = Duration::from_millis(1_500);
-
-/// The room's rules, read from the memory on `socket`, said on
-/// `memory/rules` once as the voice starts with the rules on (from
-/// [`crate::rules::bus_on`]), from a thread of its own (the reviewer on #1747): the bus
-/// is empty after a boot, and a rule such as "keep the light on" must hold
-/// before anyone has spoken. Tries until the memory answers or a session
-/// has said a fact first, for at most a minute.
-pub fn tell_rules_at_start(socket: PathBuf) {
-    let spawned = std::thread::Builder::new()
-        .name("pai-voice-rules-start".into())
-        .spawn(move || {
-            for _ in 0..START_TRIES {
-                if crate::rules::said() {
-                    return;
-                }
-                if let Some(facts) = room_facts(&socket, START_READ) {
-                    crate::rules::publish_first(&facts);
-                    return;
-                }
-                std::thread::sleep(START_PAUSE);
-            }
-        });
-    if spawned.is_err() {
-        eprintln!("pai-voice provider: no thread to say the rules at start");
-    }
-}
-
-/// The room's rules as the policy's fact, read within `within`: `None`
-/// when the memory did not answer.
-fn room_facts(socket: &Path, within: Duration) -> Option<pai_msgs::Rules> {
-    let (room, _) = crate::rules::read(
-        |line, left| bounded_exchange(socket, line, left),
-        None,
-        Instant::now() + within,
-    )?;
-    Some(crate::rules::facts(None, &room, &[]))
-}
-
 /// The request used a function that keeps or forgets, or its line was held
 /// only by a known face's gap (the short face hold): its exchange stays out
 /// of the journal. Marking a request again keeps one entry, so a long
@@ -7898,13 +7855,6 @@ impl NoteRead {
         }
         if let Some(said) = ruled {
             say(said);
-        }
-        if let Some((room, theirs)) = &held.rules {
-            crate::rules::publish(&crate::rules::facts(
-                person,
-                room,
-                theirs.as_deref().unwrap_or_default(),
-            ));
         }
         if let Some(said) = followed {
             follow_up_told(said);
@@ -16502,11 +16452,6 @@ impl DaysClient {
         if !scope_current(lease) {
             return None;
         }
-        crate::rules::publish(&crate::rules::facts(
-            person,
-            &read.0,
-            read.1.as_deref().unwrap_or_default(),
-        ));
         Some(read)
     }
 }
@@ -37592,26 +37537,6 @@ mod tests {
         assert_eq!(read[3]["id"], 5);
         drop(client);
         std::fs::remove_file(socket).unwrap();
-    }
-
-    /// #1747 (the reviewer's P2): at the voice's start, with no session,
-    /// the room's rules are read and become the fact, "keep the light on"
-    /// with them; a memory that does not answer gives nothing to say.
-    #[test]
-    fn the_rooms_rules_are_read_at_the_start_with_no_session() {
-        let (socket, served) = memory_lines("rules-start", 1, |request| {
-            assert_eq!(request["person"], "r-everyone");
-            json!({"ok":true,"entries":[
-                {"id":9,"at_unix_ms":2,"text":"[unprompted light never] Keep the light on."}
-            ]})
-        });
-        let facts = room_facts(&socket, Duration::from_secs(1)).unwrap();
-        assert!(facts.keep_light_on);
-        assert_eq!((facts.person.as_str(), facts.rules), ("everyone", 1));
-        assert_eq!(served.join().unwrap().len(), 1);
-        std::fs::remove_file(&socket).unwrap();
-        // Nobody listening: nothing.
-        assert_eq!(room_facts(&socket, Duration::from_millis(200)), None);
     }
 
     #[test]

@@ -172,9 +172,10 @@ impl Line {
     }
 
     /// Whether nobody said it: a note the lamp or one of its programs wrote (an app's `voice/say`
-    /// to be worded, a hello, a task's news), which the voice hands over as any line.
+    /// to be worded, a hello, a task's news), which is handed over as any line. One that was heard and
+    /// judged ([`Self::was`]) is a person's, also when a paired computer opened it for them.
     pub fn is_note(&self) -> bool {
-        self.why == Some(pai_msgs::CalledWhy::Computer)
+        self.why == Some(pai_msgs::CalledWhy::Computer) && self.was.is_none()
     }
 
     /// Whether an answer to `other` is told the same: all of the line but when it ended, and its words
@@ -615,6 +616,15 @@ pub mod quiet {
     pub const SUPERSEDED: &str = "superseded";
     /// It acted, and had nothing to say about it.
     pub const ACTED: &str = "acted";
+    /// The line is the person's stop, or their "wait": nothing is said to it.
+    pub const STOP: &str = "stop";
+    pub const PAUSE: &str = "pause";
+    /// A stop or a "wait" came after the line, before its answer.
+    pub const STOPPED: &str = "stopped";
+    /// So did a mute.
+    pub const SHUT: &str = "shut";
+    /// So did a forget.
+    pub const FORGOTTEN: &str = "forgotten";
 }
 
 /// One line said lately, by the lamp or to it, as the talker is told it.
@@ -678,11 +688,23 @@ pub const OWN_CHARS: usize = 300;
 
 pub use pai_msgs::status::ago;
 
+/// The feeling the lamp holds, by the newest world view.
+fn holds(world: Option<&Value>) -> Option<pai_msgs::FeltKind> {
+    let world = world?;
+    let now_us = world["at_ms"].as_u64().unwrap_or(0).saturating_mul(1_000);
+    mood(world)?.felt_at(now_us).map(|felt| felt.kind)
+}
+
+fn mood(world: &Value) -> Option<pai_msgs::Mood> {
+    let mood: pai_msgs::Mood = serde_json::from_value(world.pointer("/self/mood")?.clone()).ok()?;
+    mood.check().ok()?;
+    Some(mood)
+}
+
 /// The feeling the lamp holds, and since when, as the talker is told it. The stream isn't: told its
 /// own word it names it again, and a small sadness no longer ends (contract 0.116).
 fn feeling(world: &Value, now_us: u64) -> Option<String> {
-    let mood: pai_msgs::Mood = serde_json::from_value(world.pointer("/self/mood")?.clone()).ok()?;
-    mood.check().ok()?;
+    let mood = mood(world)?;
     let Some(felt) = mood.felt_at(now_us) else {
         return Some("You feel calm.".into());
     };
@@ -694,12 +716,7 @@ fn feeling(world: &Value, now_us: u64) -> Option<String> {
         let ago = ago(Duration::from_micros(now_us.saturating_sub(start)));
         format!(", since {ago}")
     });
-    let release = if felt.by_talk {
-        " If that has passed, end this reply with [feel calm]."
-    } else {
-        ""
-    };
-    Some(format!("You feel {name}{since}.{release}"))
+    Some(format!("You feel {name}{since}."))
 }
 
 /// The light that shows at rest, in `world/state`'s words for it (`self.light`). None when it
@@ -865,6 +882,10 @@ pub trait Senses: Send + Sync + 'static {
     }
     /// The voice's line with a place to turn as it said it last, and when: none by default.
     fn care_said(&self) -> Option<(String, std::time::Instant)> {
+        None
+    }
+    /// Whether the internet can be reached (`robot/online`): none by default, and while nobody knows.
+    fn online(&self) -> Option<bool> {
         None
     }
     /// The country the lamp is in, where that is known, and the code of the language it speaks:
@@ -1045,6 +1066,8 @@ pub struct Mind {
     hard: std::sync::Mutex<Vec<care::Hard>>,
     /// The answer said last, if the person cut it or heard none of it.
     last_cut: std::sync::Mutex<Option<CutHeard>>,
+    /// The sleep the newest answer was asked for, until that answer is over.
+    to_sleep: std::sync::Mutex<Option<aloud::ToSleep>>,
     /// A newer line came: what the older one's answer waits for ends.
     turned: tokio::sync::Notify,
     /// The newest moment: an older one still running says nothing more.
@@ -1214,13 +1237,12 @@ pub fn unseen(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 22] = [
+const NOT_TOLD: [&str; 21] = [
     "/signals",
     // Told in words, with its times ([`lately`]), as these two are, which have a part of it.
     "/happened",
     "/news",
     "/self/last",
-    "/memory",
     "/self/motors",
     "/self/mood/breath",
     "/self/mood/felt",
@@ -1551,6 +1573,7 @@ impl Mind {
             last_say: Arc::default(),
             last_cut: std::sync::Mutex::default(),
             hard: std::sync::Mutex::default(),
+            to_sleep: std::sync::Mutex::default(),
             turned: tokio::sync::Notify::new(),
             moments: AtomicU64::new(0),
             said_no: AtomicU64::new(0),
@@ -1919,6 +1942,8 @@ impl Mind {
             marks: marks::Marks::of(self.senses.acts()),
             waiting: Vec::new(),
             feeling: None,
+            held: None,
+            feels: 0,
             marked: 0,
             begun: Vec::new(),
             sent_chars: 0,
@@ -1991,6 +2016,7 @@ impl Mind {
         }
         // Said by the mind's own asks, it is said only once the voice has: words nobody heard are no
         // answer, and memory doesn't keep them as one.
+        let to_be_said = aloud.is_some();
         let unheard = match aloud {
             Some(told) => {
                 let _ = told.written.send(aloud::Written {
@@ -2071,8 +2097,21 @@ impl Mind {
             withheld: answer.telling.sign_in(),
         };
         self.told(&answer.telling, &decision, ended, &answer.text);
+        // Overtaken by a newer line with nothing said or done, it is answered with that one or right
+        // after it: what becomes of it is told then.
+        let again = to_be_said
+            && ended == quiet::SUPERSEDED
+            && decision.acts.is_empty()
+            && self.waits(&decision.cause_id);
+        if !again {
+            let mut lines = decision.also.clone();
+            lines.push(decision.cause_id.clone());
+            self.have_a_decision(&lines);
+        }
+        if again {
+            self.published(None).await;
         // Said once its first words went: again, whole, only if it acted after them.
-        if answer.told_acts != Some(decision.acts.len()) || unsaid {
+        } else if answer.told_acts != Some(decision.acts.len()) || unsaid {
             self.publish(decision.clone()).await;
         } else {
             // Said only at its first words: gone out before the line is done.
@@ -2099,6 +2138,7 @@ impl Mind {
         let (first, mut begun) = self.first_of(line, answer).await;
         answer.reads = Some(first.took);
         self.told_from(&mut answer.telling, first.world.as_ref(), &first.missing);
+        answer.held = holds(first.world.as_ref());
         answer.telling.leave_out(first.unwritten);
         self.talk_knows(&line.line, answer.telling.known());
         let (settings, skills, apps) = (first.settings, first.skills, first.apps);
@@ -2230,6 +2270,7 @@ impl Mind {
             self.may_say_a_sign_in(secret, answer);
         }
         self.told_from(&mut answer.telling, world.as_ref(), &[world.is_none()]);
+        answer.held = holds(world.as_ref());
         self.talk_knows(&line.line, answer.telling.known());
         let mut system = prompt(&self.senses.acts(), world.as_ref(), None, &[]);
         let now = Sayer::seen(line.face.as_deref(), world.as_ref());
@@ -2394,8 +2435,20 @@ impl Mind {
     /// character. A trailing feeling has no word to move with.
     fn ask_marked(&self, answer: &mut Answer, at: u32, worded: bool) {
         let mut waiting = std::mem::take(&mut answer.waiting);
-        if let Some(mark) = marks::at_word(&mut waiting, answer.marks.acts(), worded) {
+        let acts = answer.marks.acts();
+        let mut made = None;
+        if let Some((mark, act)) = marks::at_word(&mut waiting, acts, worded, &mut answer.held) {
+            made = act;
+            let heard = mark.heard(answer.feels + 1, at, answer.feels == 0);
             answer.feeling = Some(mark);
+            if worded
+                && answer.said
+                && let Some(heard) = heard
+                && let Some(Ok(mut out)) = answer.marks_out.as_ref().map(|out| out.lock())
+            {
+                answer.feels += 1;
+                out.push((heard, None));
+            }
         }
         for mark in waiting {
             if !mark.timed() {
@@ -2436,6 +2489,7 @@ impl Mind {
                     id: name,
                     at,
                     voice,
+                    holds: false,
                 };
                 out.push((mark, request.clone()));
             }
@@ -2444,6 +2498,8 @@ impl Mind {
                 answer.acts.extend(mark.act());
             }
         }
+        // The feeling's own move has begun as any act has: the first mark that names it is that one.
+        answer.begun.extend(made);
     }
 
     /// One piece of text to the door. Before the first words, the decision is said: pai-world
@@ -2716,6 +2772,26 @@ impl Mind {
             }
             self.held
                 .acted(cause, &call.id, format!("{} {}", call.name, call.args));
+            if call.name == acts::GO_TO_SLEEP {
+                // Only an answer said here is known to be over.
+                if !self.speaking_aloud() {
+                    results.push(acts::not_taken("not_there"));
+                    continue;
+                }
+                if let Ok(mut to_sleep) = self.to_sleep.lock() {
+                    *to_sleep = Some(aloud::ToSleep {
+                        line: cause.to_owned(),
+                        call: call.id.clone(),
+                        ask: answer.ask_id(at),
+                    });
+                }
+                results.push(serde_json::json!({
+                    "ok": true,
+                    "state": "you sleep once your answer is said, and then hear and see nothing",
+                    "woken_by": "a tap on your head, or your button",
+                }));
+                continue;
+            }
             if call.name == search::NAME {
                 results.push(self.web_search(line, call).await);
                 continue;
@@ -3630,6 +3706,10 @@ struct Answer {
     waiting: Vec<marks::Marked>,
     /// One feeling for the whole line. Its movement depends on what the line already asked.
     feeling: Option<marks::Marked>,
+    /// The feeling the lamp holds: by the world as this line came, then by this answer's own marks.
+    held: Option<pai_msgs::FeltKind>,
+    /// How many feelings the voice was told in this answer.
+    feels: usize,
     /// How many were asked.
     marked: u32,
     /// The pictures it saw ([`see`]), by the call that asked for each, until the model is given them.

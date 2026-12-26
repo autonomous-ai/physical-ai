@@ -15,7 +15,7 @@ Description=lampOS control (pai-control)
 PartOf=pai.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/pai-setup/done
-After=local-fs.target network-online.target pai-voice.service pai-body.service pai-actions.service pai-skills-manage.socket pai-apps-manage.socket
+After=local-fs.target network-online.target pai-speak.service pai-body.service pai-actions.service pai-skills-manage.socket pai-apps-manage.socket
 StartLimitIntervalSec=600
 StartLimitBurst=5
 # The apps' manage helper socket and folders (#7415, #8131): a round that adds the apps' part enables the socket into

@@ -49,7 +49,7 @@ average rate: 12.50 a second (window: 38)
 | [`voice/state`](../../../reference/topics.md#topic-voice-state) | latest | Resting, listening, thinking or speaking, and `remark` while the words that sound answer nobody. |
 | [`voice/heard`](../../../reference/topics.md#topic-voice-heard) | event | Text, whether it is finished, and the locale and the request's number if known. |
 | [`voice/said`](../../../reference/topics.md#topic-voice-said) | event | Text, whether it is finished, and the locale and the request's number if known. |
-| [`name/heard`](../../../reference/topics.md#topic-name-heard) | event | The lamp's name was heard in what its microphone hears. |
+| [`name/heard`](../../../reference/topics.md#topic-name-heard) | event | Something like the lamp's name was heard in what its microphone hears (contract 0.342). |
 | [`controls/touch`](../../../reference/topics.md#topic-controls-touch) | event | A touch gesture on the head or the strip, from `pai-controls --touch`. |
 | [`controls/pet`](../../../reference/topics.md#topic-controls-pet) | event | A pet on the head. |
 | [`ears/level`](../../../reference/topics.md#topic-ears-level) | latest | The room microphone's last 100 ms in dBFS, the room's quiet (none for the first two seconds), whether the lamp's own voice is in it. |
