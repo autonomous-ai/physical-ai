@@ -1925,10 +1925,28 @@ fn a_stop_word_in_a_line_that_goes_on_is_known_at_its_next_pause() {
 #[test]
 fn a_stop_told_at_a_pause_is_not_told_again_at_the_lines_end() {
     let stop = Some(CallKind::Stop);
-    for (at_the_pause, at_the_end, stands) in [
-        ("Hey so", "Hey so.", true),
-        ("Hey so", "Hey so. And now the weather for the week.", false),
-        ("Stop.", "Stop. And now the weather for the week.", false),
+    let (none, once_more) = (Answer::NotForIt, Answer::Asks(CallKind::Stop));
+    for (at_the_pause, at_the_end, stands, again) in [
+        ("Hey so", "Hey so.", true, none),
+        (
+            "Hey so",
+            "Hey so. And now the weather for the week.",
+            false,
+            none,
+        ),
+        (
+            "Stop.",
+            "Stop. And now the weather for the week.",
+            false,
+            none,
+        ),
+        // The whole line still begins with "Stop.", and the model says so once more (Reviewer 1).
+        (
+            "Stop.",
+            "Stop. And now the weather for the week.",
+            false,
+            once_more,
+        ),
     ] {
         let mut call = over_its_words();
         stop_heard(&mut call, None, 101 * S);
@@ -1946,7 +1964,7 @@ fn a_stop_told_at_a_pause_is_not_told_again_at_the_lines_end() {
         );
         assert_eq!(call.to_ask().is_empty(), stands, "{at_the_end}");
         if !stands {
-            answer(&mut call, "l-1", Answer::NotForIt);
+            answer(&mut call, "l-1", again);
             verdicts = call.take(141 * S);
         }
         let last = verdicts.last().unwrap();
