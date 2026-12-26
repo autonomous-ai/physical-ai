@@ -967,12 +967,12 @@ pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<Stri
 
 fn recalled_line(entry: &Value) -> Option<String> {
     if entry["kind"] == "kept" {
-        let whose = match whose(entry) {
-            "they" => String::new(),
-            whose => format!(", from {whose}"),
-        };
         let text = entry["text"].as_str()?;
-        return Some(format!("kept{}{whose}: {text}", number(entry)));
+        return Some(format!(
+            "kept{}, from {}: {text}",
+            number(entry),
+            whose(entry)
+        ));
     }
     if entry["kind"] != "exchange" {
         return None;
@@ -1047,13 +1047,16 @@ pub fn learned_lines(reply: &Value) -> Vec<String> {
         .collect()
 }
 
-/// Whose a recalled entry is, against the person of this line: another known person by their name
-/// when memory has it, and "they" when it doesn't know.
-fn whose(entry: &Value) -> &str {
+/// Preserve both facts memory supplies. A name alone drops the distinction
+/// between the person asking and the source of an older first-person statement.
+fn whose(entry: &Value) -> std::borrow::Cow<'_, str> {
     match entry["speaker"].as_str() {
-        Some("this") => "the person here now",
-        Some("other") => entry["name"].as_str().unwrap_or("somebody else"),
-        _ => "they",
+        Some("this") => "the person here now".into(),
+        Some("other") => match entry["name"].as_str() {
+            Some(name) => format!("somebody else ({name})").into(),
+            None => "somebody else".into(),
+        },
+        _ => "an unidentified speaker".into(),
     }
 }
 

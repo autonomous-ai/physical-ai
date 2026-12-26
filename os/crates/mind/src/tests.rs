@@ -1737,8 +1737,8 @@ fn recalled_entries_become_lines_for_the_model() {
     assert_eq!(
         bus_door::recalled_lines(&reply, None),
         [
-            "earlier, they said: how do I take my coffee (you answered then: Black.)",
-            "kept (number 2): takes coffee black"
+            "earlier, an unidentified speaker said: how do I take my coffee (you answered then: Black.)",
+            "kept (number 2), from an unidentified speaker: takes coffee black"
         ]
     );
     assert!(bus_door::recalled_lines(&json!({"ok": false}), None).is_empty());
@@ -1754,14 +1754,14 @@ fn a_recalled_exchange_with_one_side_tells_that_side() {
     assert_eq!(
         bus_door::recalled_lines(&reply, None),
         [
-            "earlier, they said: I have a cat",
+            "earlier, an unidentified speaker said: I have a cat",
             "earlier, you said: Good morning."
         ]
     );
 }
 
 /// A recalled line says whose it is when memory knows, so a name is taken from the person's own
-/// lines; an unknown or missing speaker, or a word that is neither, says nothing.
+/// lines; an unknown or missing speaker, or an unrecognised tag, stays unidentified.
 #[test]
 fn a_recalled_line_says_whose_it_is_when_memory_knows() {
     let entry = |speaker: Value| {
@@ -1796,19 +1796,39 @@ fn a_recalled_line_says_whose_it_is_when_memory_knows() {
     assert_eq!(
         bus_door::recalled_lines(&named, None),
         [
-            "earlier, Lynn said: I sing on Tuesdays",
-            "kept (number 2), from Lynn: has a cat"
+            "earlier, somebody else (Lynn) said: I sing on Tuesdays",
+            "kept (number 2), from somebody else (Lynn): has a cat"
         ]
     );
     for unknown in [json!("unknown"), json!(null), json!("Lynn")] {
         assert_eq!(
             entry(unknown),
             [
-                "earlier, they said: I'm Sam (you answered then: Hi.)",
-                "kept (number 2): has a cat"
+                "earlier, an unidentified speaker said: I'm Sam (you answered then: Hi.)",
+                "kept (number 2), from an unidentified speaker: has a cat"
             ]
         );
     }
+}
+
+/// The same words and name can come from different people. A display name
+/// cannot replace the relationship to the speaker or turn a guess into a match.
+#[test]
+fn the_prompt_keeps_a_named_source_distinct_from_the_current_speaker() {
+    let entries = ["this", "other", "unknown"].map(|speaker| {
+        json!({"kind":"exchange", "speaker":speaker, "name":"Robin",
+               "heard":"I have a bicycle.", "said":"Where do you ride?"})
+    });
+    let found = bus_door::found(&json!({"entries":entries}), None);
+    let system = prompt(&library::todays(), None, None, &found.lines);
+    for source in [
+        "the person here now",
+        "somebody else (Robin)",
+        "an unidentified speaker",
+    ] {
+        assert!(system.contains(&format!("{source} said: I have a bicycle.")));
+    }
+    assert_eq!(system.matches("Robin").count(), 1);
 }
 
 /// With the lamp's zone and clock, what was said and kept stands under its day, which is told once,
@@ -1829,10 +1849,10 @@ fn what_is_recalled_stands_under_its_day_told_once_with_the_days_around_it() {
         bus_door::recalled_lines(&reply, Some((&zone, NOW))),
         [
             "on Tuesday 1 December 2026 (the day before was Monday 30 November 2026; the day after was \
-             Wednesday 2 December 2026):\n  - kept (number 2): sister visits often",
+             Wednesday 2 December 2026):\n  - kept (number 2), from an unidentified speaker: sister visits often",
             "on Thursday 17 December 2026 (the day before was Wednesday 16 December 2026; the day after was \
              Friday 18 December 2026):\n  - the person here now said: my sister came over yesterday (you \
-             answered then: Nice.)\n  - they said: good night"
+             answered then: Nice.)\n  - an unidentified speaker said: good night"
         ]
     );
 }
@@ -1851,7 +1871,7 @@ fn a_recall_made_ahead_becomes_lines_for_the_model() {
         bus_door::ahead_lines(&reply, None),
         [
             "about them: Sails on weekends.",
-            "kept (number 9): likes short answers",
+            "kept (number 9), from an unidentified speaker: likes short answers",
             "known: prefers tea"
         ]
     );
