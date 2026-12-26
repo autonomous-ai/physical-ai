@@ -157,6 +157,12 @@ fn due_in_words(zone: &LocalTime, now_ms: u64, due_ms: u64) -> String {
     };
     let date = format!("{} {day} {}{year}", weekday(days), MONTHS[month - 1]);
     let clock = aloud(by_twelve(hour), minute);
+    // Told the right hour alone, the talk did the sum itself and said another, 4 of 4 (Bench M2's count, #12964, 26 Dec).
+    let changed = match zone.offset_minutes_at(due_ms) - zone.offset_minutes_at(now_ms) {
+        0 => "",
+        ..0 => ", as the clocks go back before that",
+        1.. => ", as the clocks go forward before that",
+    };
     if after_midnight(hour) {
         // By the evening each night begins with.
         let this_night = if after_midnight(hour_now) {
@@ -175,7 +181,7 @@ fn due_in_words(zone: &LocalTime, now_ms: u64, due_ms: u64) -> String {
             clock.as_str()
         };
         return format!(
-            "{near}in the night from {} to {date}, {clock}",
+            "{near}in the night from {} to {date}, {clock}{changed}",
             weekday(days - 1)
         );
     }
@@ -184,7 +190,9 @@ fn due_in_words(zone: &LocalTime, now_ms: u64, due_ms: u64) -> String {
         1 => "tomorrow, ",
         _ => "",
     };
-    format!("{near}{date}, {clock} {}", part_of_day(hour))
+    // Of one weeks ahead nobody does a sum.
+    let changed = if near.is_empty() { "" } else { changed };
+    format!("{near}{date}, {clock} {}{changed}", part_of_day(hour))
 }
 
 /// Beside [`when_in_words`].
@@ -361,6 +369,38 @@ fn minute_words(minute: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// In the nights the clocks change, why two hours from half past one is half past two.
+    #[test]
+    fn a_clock_that_changes_in_between_is_told_with_the_hour() {
+        let zone = LocalTime::zone("Europe/Berlin").unwrap();
+        let hour = 3_600_000;
+        // Sunday 25 October 2026 and Sunday 28 March 2027, both at 01:30.
+        for (now, hours, said) in [
+            (
+                1_792_884_600_000,
+                2,
+                "tonight, in the night from Saturday to Sunday 25 October, half past two, as the clocks go back before that",
+            ),
+            (
+                1_806_193_800_000,
+                1,
+                "tonight, in the night from Saturday to Sunday 28 March, half past three, as the clocks go forward before that",
+            ),
+        ] {
+            assert_eq!(due_in_words(&zone, now, now + hours * hour), said);
+        }
+        // Half a year ahead it is the date that counts.
+        let april = due_in_words(
+            &zone,
+            1_798_032_600_000,
+            1_798_032_600_000 + 100 * 24 * hour,
+        );
+        assert_eq!(
+            april,
+            "Friday 2 April 2027, half past three in the afternoon"
+        );
+    }
 
     /// The hours after midnight are told as the night they are in, by whoever sets them the evening before, in the day or in that
     /// very night: never as "tomorrow".

@@ -3273,6 +3273,7 @@ mod tests {
             "volume_unmute",
             "volume_up",
             "cancel_reminder",
+            "change_timer",
             "move_reminder",
             "repeat_reminder",
             "set_reminder",

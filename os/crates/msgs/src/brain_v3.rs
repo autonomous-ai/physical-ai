@@ -401,13 +401,14 @@ pub enum Actor {
 impl Actor {
     /// The changes of a timer or reminder, each asked by its name (an ask's `call`) and done by
     /// `pai-schedule`. Reading the list is no act: it is asked of `schedule/call`.
-    pub const SCHEDULE_CALLS: [&str; 6] = [
+    pub const SCHEDULE_CALLS: [&str; 7] = [
         "set_timer",
         "set_reminder",
         "repeat_reminder",
         "cancel_reminder",
         "snooze_reminder",
         "move_reminder",
+        "change_timer",
     ];
 
     /// A line of the schedule's own door that isn't a read, whole in the ask's `args`: for a program

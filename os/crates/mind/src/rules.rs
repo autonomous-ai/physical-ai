@@ -53,9 +53,9 @@ pub fn lamps_own(name: &str) -> bool {
         || pai_msgs::is_their_face(name)
         || name == pai_light::jobs::LIGHT
         || SCHEDULE.contains(&name)
-        // Moving one of the lamp's own reminders to another time: pai-schedule's seventh
-        // function (`tools::MOVE`), as Schedule keeps the night's limits for it too.
-        || name == "move_reminder"
+        // Moving one of the lamp's own reminders to another time, and how long a timer still
+        // runs: pai-schedule's seventh and eighth functions, as Schedule keeps the night's limits for them too.
+        || [pai_schedule::tools::MOVE, pai_schedule::tools::CHANGE_TIMER].contains(&name)
 }
 
 /// The settings on offer that the model may be given.

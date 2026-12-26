@@ -188,7 +188,7 @@ fn every_tool_changes_or_reads_the_real_store() {
     let actions = schedule.actions();
     let names: Vec<_> = catalog().iter().map(|tool| tool.name).collect();
     let mut offered = NAMES.to_vec();
-    offered.push("move_reminder");
+    offered.extend(["move_reminder", "change_timer"]);
     assert_eq!(names, offered);
     let timer = actions.call("set_timer", json!({"text":"Check the pasta","seconds":600}));
     assert_eq!(timer["result"]["status"], "committed");
@@ -442,6 +442,60 @@ fn move_by_text_keeps_the_repeat_and_changes_only_the_time() {
     assert_eq!(texts.iter().filter(|t| **t == "Pasta").count(), 1);
     assert_eq!(texts.iter().filter(|t| **t == "Call Ana").count(), 1);
     assert_eq!(texts.iter().filter(|t| **t == "Call the bank").count(), 1);
+}
+
+/// "Two more minutes", "make it ten", "a minute less": the timer rings at its new end, once, with its words. By a minute more
+/// after a minute it has just the length it was set with, and that is no second wish for the same.
+#[test]
+fn a_timer_that_runs_is_given_another_end() {
+    let schedule = Schedule::new();
+    let actions = schedule.actions();
+    let ann = caller(Some(ANN), false);
+    let call = |name: &str, args: Value| actions.call_as(name, args, ann.clone());
+    let set = call("set_timer", json!({"text":"Pasta","seconds":300}));
+    let mom = call("set_reminder", json!({"text":"Call Mom","time":"09:00"}));
+    *schedule.clock.0.lock().unwrap() = sample(60_000);
+    let mut id = set["result"]["id"].clone();
+    for (how, due_ms) in [
+        (json!({"more_seconds": 60}), 360_000),
+        (json!({"more_seconds": -120}), 240_000),
+        (json!({"left_seconds": 600}), 660_000),
+    ] {
+        let mut args = how.clone();
+        args["id"] = id;
+        let changed = call("change_timer", args);
+        let result = &changed["result"];
+        assert_eq!(result["changed"], true, "{how}: {changed}");
+        assert_eq!(result["status"], "committed", "{changed}");
+        assert_eq!(result["due_unix_ms"], WALL + due_ms, "{how}: {changed}");
+        id = result["id"].clone();
+        let list = call("list_reminders", json!({}));
+        assert_eq!(texts(&list), ["Call Mom", "Pasta"], "never both: {list}");
+    }
+    // Less than nothing left, a reminder, and one that isn't there: told so, and nothing changes.
+    for args in [
+        json!({"id": id, "more_seconds": -3_600}),
+        json!({"id": mom["result"]["id"], "more_seconds": 60}),
+        json!({"id": 99, "more_seconds": 60}),
+    ] {
+        let told = call("change_timer", args);
+        assert_eq!(told["result"]["changed"], false, "{told}");
+        assert!(told["result"]["next"].is_string(), "{told}");
+    }
+    for wrong in [
+        json!({"id": id}),
+        json!({"id": id, "more_seconds": 60, "left_seconds": 60}),
+        json!({"id": id, "more_seconds": 0}),
+        json!({"id": id, "left_seconds": 0}),
+    ] {
+        assert_eq!(
+            call("change_timer", wrong.clone())["code"],
+            "bad_arguments",
+            "{wrong}"
+        );
+    }
+    let list = call("list_reminders", json!({}));
+    assert_eq!(list["result"]["items"][1]["due_unix_ms"], WALL + 660_000);
 }
 
 /// #8840, the Reviewer-lead's P2 on #8945: a one-time reminder set for
