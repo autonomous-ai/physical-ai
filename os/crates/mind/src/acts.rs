@@ -115,6 +115,8 @@ pub(crate) const BETWEEN_US: &str = "between_us";
 /// Of a [`CORRECT`]: the number of the wish that changes, on its own list. Memory's kept things have
 /// numbers of theirs, so one name for both said nothing of which was meant.
 pub(crate) const CHANGES_WISH: &str = "asked_number";
+/// When the wish that a [`CORRECT`] changes ends: the mind writes it, null for one with no end.
+pub(crate) const OLD_ENDS: &str = "old_ends_unix_ms";
 /// Takes one of those back, by its number among those told ([`TAKES`]).
 pub const NOT_ANY_MORE: &str = "not_any_more";
 /// Beside its number, the ask of memory that number stands for
@@ -717,7 +719,10 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
                     corrects, when what you were told gives one"},
                 CHANGES_WISH: {"type": "integer", "description": "the number, under \"What they \
                     asked of you\", of the one that this changes: text is then all of what they ask, \
-                    as it is now"}},
+                    as it is now"},
+                UNTIL: {"type": "string", "description": "only for the one that this changes, when it \
+                    has an end: the day and time it ends now, by your clock, as YYYY-MM-DDTHH:MM, \
+                    also where that stays as it was"}},
                 "required": ["text"]}),
         ),
         function(
@@ -1086,6 +1091,19 @@ pub fn act(
                 Ok(until) => until,
                 Err(why) => return refused(why),
             };
+            // One that had an end and was corrected with none named would hold for good.
+            if until.is_none()
+                && let Some(ends) = call.args[OLD_ENDS].as_u64()
+            {
+                let mut said = not_taken("until_is_missing");
+                if let Some((zone, _)) = crate::time::zone_now() {
+                    said["the_old_one_ends"] = crate::time::local_of(&zone, ends).into();
+                }
+                said["next"] =
+                    format!("correct it with {UNTIL}, or {FROM_NOW_ON} if it has no end now")
+                        .into();
+                return (None, said);
+            }
             // "For an hour" tells nobody when that is: whoever reads the wish reads its end with it.
             let ends = until.and(call.args[UNTIL].as_str()).map(str::trim);
             let person = call.args[SPEAKER].as_str();

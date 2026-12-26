@@ -18223,6 +18223,8 @@ struct Remembers {
     own: Mutex<Vec<Own>>,
     /// Nobody is known to have set the lamp up.
     nobodys: std::sync::atomic::AtomicBool,
+    /// When what the person asked of it ends.
+    ends: Mutex<Option<u64>>,
     /// The work there is, as `tasks/progress` and the view tell it.
     works: Mutex<Option<pai_msgs::TasksProgress>>,
 }
@@ -18277,7 +18279,13 @@ impl Senses for Remembers {
             person: person.map(|_| pai_msgs::memory_told::MemoryOfPerson {
                 name: Some("Ana".into()),
                 may_have_set_up: self.nobodys.load(Ordering::SeqCst),
-                asked: asked("Speak only when asked."),
+                asked: asked("Speak only when asked.")
+                    .into_iter()
+                    .map(|one| pai_msgs::memory_asked::Asked {
+                        until_unix_ms: *self.ends.lock().unwrap(),
+                        ..one
+                    })
+                    .collect(),
                 ..Default::default()
             }),
             today: Some(pai_msgs::memory_told::MemoryToday {
@@ -18767,6 +18775,67 @@ async fn one_for_a_time_is_kept_with_its_end() {
         } else {
             let told = model.asked()[1].messages.last().unwrap()["content"].clone();
             assert!(told.as_str().unwrap().contains("until_is_"), "{told}");
+        }
+    }
+}
+
+/// One with an end that is corrected keeps an end: with none named the talk is told so, with when the old
+/// one ends, and nothing is kept or taken back. Said anew with from_now_on it may hold for good.
+#[tokio::test]
+async fn a_wish_with_an_end_is_not_corrected_into_one_for_good() {
+    let (zone, now) = crate::time::zone_now().unwrap();
+    let ends = now + 86_400_000;
+    let nine = crate::time::local_of(&zone, ends + 3_600_000);
+    let words = "Say nothing to them.";
+    for (name, args, old, kept) in [
+        (
+            crate::remembered::CORRECT,
+            json!({"text": words, "asked_number": 1, "until": nine}),
+            Some(ends),
+            true,
+        ),
+        (
+            crate::remembered::CORRECT,
+            json!({"text": words, "asked_number": 1}),
+            Some(ends),
+            false,
+        ),
+        // A model's own word for it counts for nothing.
+        (
+            crate::remembered::CORRECT,
+            json!({"text": words, "asked_number": 1, "old_ends_unix_ms": 7}),
+            None,
+            true,
+        ),
+        (
+            acts::FROM_NOW_ON,
+            json!({"text": words, "number": 1}),
+            Some(ends),
+            true,
+        ),
+    ] {
+        let (mind, model, senses, stage) = remembering(
+            vec![
+                Turn::says(&[]).calling(name, args.clone()),
+                Turn::says(&["Okay."]),
+            ],
+            Stage::default()
+                .answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 9})))
+                .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true}))),
+        );
+        *senses.ends.lock().unwrap() = old;
+        hear(&mind, from("7", "make it nine")).await;
+        let asked = stage.asked();
+        assert_eq!(asked.len(), if kept { 2 } else { 0 }, "{args}");
+        let told = model.asked()[1].messages.last().unwrap()["content"].clone();
+        let told = told.as_str().unwrap();
+        assert_eq!(told.contains("until_is_missing"), !kept, "{told}");
+        assert!(
+            kept || told.contains(&crate::time::local_of(&zone, ends)),
+            "{told}"
+        );
+        if args["until"] == nine {
+            assert!(asked[0].2["until_unix_ms"].as_u64() > Some(ends), "{args}");
         }
     }
 }

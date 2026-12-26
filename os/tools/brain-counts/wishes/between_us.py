@@ -173,7 +173,7 @@ def main():
     hidden = said("os/crates/msgs/src/memory_asked.rs", "pub const TO_ITSELF: &str = ")
     for run in range(int(os.environ.get("RUNS", "3"))):
         for wish, line, does in CHANGES:
-            for whose, stands in (("Ana asked:", wish), ("Somebody asked, and you couldn't tell who:", hidden)):
+            for whose, stands in (("Mira asked:", wish), ("Somebody asked, and you couldn't tell who:", hidden)):
                 row = {"run": run, "kind": "a change" if does else "no change", "list": whose, "line": line}
                 try:
                     row.update(play(line, True, stands, whose))
