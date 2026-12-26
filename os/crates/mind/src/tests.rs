@@ -4599,7 +4599,7 @@ async fn only_the_lamps_own_settings_reach_the_model() {
 }
 
 #[test]
-fn the_rules_name_the_lamps_own_settings_and_the_held_scopes() {
+fn the_rules_name_the_lamps_own_settings() {
     for own in ["set_setting", "light", "set_timer", "snooze_reminder"] {
         assert!(rules::lamps_own(own), "{own}");
     }
@@ -4613,21 +4613,6 @@ fn the_rules_name_the_lamps_own_settings_and_the_held_scopes() {
     ] {
         assert!(!rules::lamps_own(not_own), "{not_own}");
     }
-    // The gate is asked as for a person's act, which it never holds: the mind weighs no scope.
-    let hold = rules::hold(Some(&json!({"hold": [
-        {"scope": "move", "why": "hand"}, {"scope": "light", "why": "hand"}, {"scope": "all", "why": "asleep"}
-    ]})));
-    assert_eq!(hold.scopes, ["move", "light", "all"]);
-    assert_eq!(hold.why.as_deref(), Some("hand"));
-    assert!(hold.check().is_ok());
-    for function in [acts::ACT, "light", "set_setting", "run_skill"] {
-        assert!(!rules::is_held(function, &hold), "{function}");
-    }
-    // The same hold does hold the lamp's own acts on those outputs: the gate's rule, not the mind's.
-    assert!(hold.holds(pai_msgs::ActFor::Own, pai_msgs::Output::Move));
-    assert!(rules::held(Some(&json!({"hold": "not a list"}))).is_empty());
-    assert!(rules::held(None).is_empty());
-    assert!(rules::hold(None).scopes.is_empty());
 }
 
 #[tokio::test]
@@ -8132,7 +8117,7 @@ async fn a_height_pose_does_not_have_asks_nothing() {
 }
 
 /// The mind's `set_pose` is the Pose skill's own function: its name and its heights, as
-/// `skills/pose/skill.toml` says them, and the gate holds it as a move.
+/// `skills/pose/skill.toml` says them.
 #[test]
 fn set_pose_is_the_pose_skills_function() {
     let manifest = include_str!("../../../../skills/pose/skill.toml");
@@ -8146,7 +8131,6 @@ fn set_pose_is_the_pose_skills_function() {
         manifest.contains(&format!("one_of = [{heights}]")),
         "{heights}"
     );
-    assert_eq!(rules::output(acts::SET_POSE), rules::output(acts::ACT));
     let tools = acts::tools(
         &library::todays(),
         &[json!({"name": acts::SET_POSE, "description": "a copy"})],

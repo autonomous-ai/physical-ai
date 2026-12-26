@@ -1166,6 +1166,9 @@ impl World {
 
     /// `gate/hold`.
     pub fn gate_hold(&mut self, hold: &GateHold, at_us: u64) {
+        if hold.check().is_ok() {
+            self.signals.hold(hold, at_us);
+        }
         self.grown.hold = Some((at_us, hold.clone()));
     }
 
@@ -1541,7 +1544,7 @@ impl World {
         let (one, ask) = self.photo_face.as_ref()?;
         // The same person under another passing id, but by no guess: they are told of the photo and its name.
         let sure = |id: &str| self.grown.kept(id).filter(|kept| !kept.guessed);
-        let same = || Some(&sure(one)?.track == &sure(face)?.track);
+        let same = || Some(sure(one)?.track == sure(face)?.track);
         (one == face || same() == Some(true)).then_some(*ask)
     }
 

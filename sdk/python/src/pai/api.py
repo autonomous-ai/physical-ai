@@ -246,6 +246,8 @@ class topics:
     """privacy/state"""
     privacy_switch = Topic("privacy/switch")
     """privacy/switch"""
+    relay_near = Topic("relay/near")
+    """Which of the relay's services have a nearer address now (contract 0.309): `read_us` (when the relay said so), and `chat`, `speech`, `listening`, each an `https` address, left out at the relay's own."""
     reports_request = Topic("reports/request")
     """A part asks for health and crash reports to stop: `share`, and `held` (left out when false) when the line's answer was held."""
     reports_state = Topic("reports/state")

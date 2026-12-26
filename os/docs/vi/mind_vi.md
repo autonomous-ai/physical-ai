@@ -112,7 +112,7 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
   thì không phải lệnh dừng (một tiếng lách cách): hết tạm dừng, câu đó được chốt là không dừng cũng không tạm dừng, và
   câu trả lời được nói tiếp như sau mọi âm thanh như vậy, kể cả khi lệnh tạm dừng đã làm đèn im trước khi
   câu đó bắt đầu. Nếu không đọc được âm thanh, hoặc chỉ có bộ
-  nhận dạng hay bỏ sót tiếng "stop" nhỏ đọc được (`words_unknown`), thì vẫn tạm dừng.
+  nhận dạng hay bỏ sót tiếng "stop" nhỏ đọc được (`words_unknown`), thì đó là một lời bảo dừng, và câu trả lời kết thúc.
 - **Câu trả lời** đi ra qua **`act/ask`** từng đoạn, mỗi câu trả lời là một lời nói (`talk`, hợp đồng
   0.153, 0.160), và `pai-act` chuyển từng đoạn cho giọng nói: bộ óc tự bắt đầu khi `pai-mind` chốt câu đó là nói với đèn, với lời mà `hearing/line` có. Mỗi
   đoạn là những gì viết thêm từ đoạn trước, nhiều nhất 900 byte, đoạn cuối có `ended`. Giọng nói nói
@@ -304,6 +304,13 @@ các tệp riêng của nó (không phải liên kết, thuộc user này hoặc
 tệp không phân tích được thì được gọi tên theo dòng và cột, không bao giờ kèm nội dung. `http` thường
 chỉ đến địa chỉ loopback, cho mô hình theo kịch bản.
 
+**Máy chủ gần hơn của relay** (`relay/near`, hợp đồng [0.309](../contract/0.309.md), `pai_ipc::near`): khi
+`pai-cloud` báo relay có một máy chủ gần hơn cho mô hình trò chuyện, mô hình của đèn được hỏi ở đó, trên
+một kết nối riêng, cũng được mở sẵn trước câu nói. Khi ở đó không bắt đầu trả lời trong 4 s, không kết nối
+được, hoặc trả về 5xx hay 401, 403, 404, chính lần hỏi ấy được gửi đến địa chỉ của relay. Nếu nó bỏ dở một câu
+trả lời đã bắt đầu thì mất câu đó. Cả hai trường hợp, nó được để yên cho đến khi relay được hỏi lại. Chỉ địa chỉ của chính relay được thay: không bao giờ là mô hình của người
+dùng, hay một địa chỉ khác mà cài đặt đã ghim.
+
 **Mô hình riêng của người dùng trước** (`--own-keys`, unit đưa các credential của nó, chép từ
 `/etc/pai/voice/own`; [own-keys.md](../own-keys.md)): khi thư mục đó có khóa mô hình từ ứng dụng, mọi câu trả lời được hỏi
 mô hình của người đó, với đúng các trường mà giọng nói đã dùng. Bản sao của unit
@@ -343,6 +350,9 @@ bàn tay nào gọi, ngay khi câu nói xong ([call.md](../call.md)). Nó đư�
 thế nào, những gì đã nói trước đó, cả lời của chính đèn, và câu vừa nói cùng với lời chính đèn đang nói lúc nghe câu ấy
 (`voice/saying`, [hợp đồng 0.356](../contract/0.356.md)). Giọng nói được gọi là
 "voice A" và "voice B", không bao giờ bằng mã hay tên.
+Khi trong tiếng của câu có âm giống "stop" hoặc "wait" (`stop/heard`) mà lời không nói rõ, nó được trả lời thêm `stop` hoặc `wait`,
+và được cho biết hai từ ấy nghĩa là gì: người ta chỉ muốn đèn dừng, hoặc chỉ muốn đèn chờ. Câu nào muốn nhiều hơn
+("Wait, what did she say?") là `lamp`. Nếu lúc ấy đèn đang nói, nó còn được trả lời `own`: đó là giọng của chính đèn vọng lại qua micro.
 Khi tai đã nói nó chắc bao nhiêu là có người nói (`person_sure`, [hợp đồng 0.306](../contract/0.306.md)), sau câu ấy nó
 được bảo điều nào dễ xảy ra hơn, người hay tiếng động như của động cơ đèn, và nó được trả lời thêm `nobody`.
 

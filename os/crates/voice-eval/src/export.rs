@@ -871,6 +871,7 @@ const BUS_TOPICS: &[&str] = &[
     "name/rising",
     "output/caps",
     "policy/decisions",
+    "relay/near",
     "account/state",
     "eyes/near",
     "eyes/light",

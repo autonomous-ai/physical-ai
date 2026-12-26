@@ -25,6 +25,7 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 | `name/heard` | `pai-name` | something like the lamp's name in the open line: it is read again from its pause on, or at once if it pauses |
 | `stop/heard` | `pai-stop` | a "stop" or "wait" over something of the lamp's: its sound is read by itself ([contract 0.356](contract/0.356.md)) |
 | `mic2/over_voice` | `pai-sound` | the sound such a word was heard in, and for nothing else |
+| `relay/near` | `pai-cloud` | where the relay has a nearer server for speech to text (contract 0.309, below) |
 | `setup/language` | `pai-setup` | the language the owner chose: every line from the next on is heard in it, with no new start. None chosen, or English: what the settings file names (`stt_language`), or English |
 
 ## What it says
@@ -75,6 +76,13 @@ acts on those; only the comparison reads them.
 6. **The live reading failed:** the line's own sound, which `pai-hear` still has, is read whole in one request.
    If that fails too, it is told with the words that were there before it broke off, marked `sound.early`, and with
    `words_unknown` if there were none. The next line opens a new connection.
+
+**The relay's nearer server** (`relay/near`, contract [0.309](contract/0.309.md)): while `pai-cloud` names one, the
+connection for the next line is opened there, ahead of the line, and a line read whole goes there too. It has 5 s to
+open, and as long for the words of a whole line; else the relay's own address is asked. One that breaks in a line, or
+doesn't tell its last words, is a live reading that failed, as in 6. Each time it is left alone until the relay has
+been asked again. Only the relay's own address gives way to it, never one the settings pin elsewhere. How a program
+reads `relay/near` and leaves a server that failed is one piece for all three that use it (`pai_ipc::near`).
 
 ## The lamp's own voice
 
@@ -192,7 +200,7 @@ the lamp, without its name. `pai-hear` hears as always and says that line with `
 asked, is told the line's id, or that nobody spoke in the time it gave.
 
 **A person's own key for Deepgram** ([own-keys.md](own-keys.md)): all their speech goes to Deepgram with it, the room's
-lines too, and none to the relay. Deepgram has no Parakeet, so its Nova hears the room as well.
+lines too, and none to the relay or its nearer server. Deepgram has no Parakeet, so its Nova hears the room as well.
 
 **The sound after a mute.** The live connection is cut, and what still waited to go out is thrown away, in the program and
 in the system's own buffer. A line that was over before the mute and is being read whole at that moment is given up too, but

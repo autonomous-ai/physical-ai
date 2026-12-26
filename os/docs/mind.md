@@ -40,7 +40,6 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 | What happened lately (`world/state`'s `happened`) | `pai-world` | each line and each moment | yes, in one list with what was said (`lately::note`), oldest first, each with how long ago; what came at one moment is one entry. The room's changes are in the words `news` has for them (`WorldEventKind::in_words`), with whether a face is the one speaking now, by the entry's own `face.n`; one it recognised, how long they had been away (the entry's own `face.away_s`, contract 0.284); and the end of a mute, how long it was. Words of somebody nobody can place are told with that their face has gone out of view since, when it has. An act of the lamp's: how it went, why it was cut or failed, and that a person had asked for it when a line in the list did. A line it heard that wasn't said to it, by the mind's last word on it (`called`, or `judged` when that came later), is told as "said, not to you" (while nobody has said, nothing is told of whom it was for), so it can answer "what did they just say?" to whoever asks. Those, and words older than the ten minutes of the row below, are told to anybody only in a private room (`PAI_PRIVATE_ROOM`, on in the product); elsewhere only to the one who said them, and the lamp's own old words not at all. Left out: words of a care turn, the lamp's own that may not be kept (`withheld`), the lines being answered, what the row of its own lines has already, and all from before a forget. How long the list is, is `pai-world`'s to say |
 | What the lamp itself said (`voice/line`, event) | the voice | each line, each moment and each `talk`: the last 10 minutes' lines, the newest 12, each with how long ago and whether it was cut. Of a talk cut short, once the voice has told how much was heard (`heard` on `robot/outcome`): the words that were heard, and apart from them the ones they did not hear, until the lamp has said those after all. A forget in memory (`memory/forgot`) lets them all go | yes: at most 300 characters of each, as the stream is told them, so it goes on from what it said and asked. An answer just given is told from the mind's own words until the voice has told its line (a forget lets it go when the line it answers was said before it, as "The picnic is gone" names it), with that nobody said how much was heard when nobody did. A call whose actor answered in words that it wasn't done ("Ask for it, then call this again with it.") stands among them, with that answer, until the same function is called again. The lines said to the lamp in those 10 minutes are told among them, in order (the newest 16 it answered, kept in the program, let go by the same forget), but for the line being answered; one is told as "another person, not the one speaking to you now, said" when both faces are under two people in view, as "they said" when it was the one speaking now, and as "someone said" where nobody can tell, with what "someone" is beside the list. The voice tells a line only once it is over, so a moment or a `talk` worded while an answer is still being said is told that answer too, from `world/state`'s `signals.talk` (contract 0.162), as what it is still saying, for as long as it is being answered |
 | The impulses standing (`skills/impulses`, kept) | `pai-skills` | each moment; only sets that pass the contract's check, only impulses still in date | the taken ones' skill, kind and facts (numbers and states only) |
-| The gate's holds (`hold[]` in the world view) | `pai-gate` through `pai-world` | before each act | no: checked in code |
 | The voice's newest line (`hearing/turn`, kept) and its verdict on it (`voice/turn`) | `pai-world` today, for `pai-voice`; `pai-voice` | before a round's acts, every 50 ms while a newer line is under way (contract 0.20) | no: the acts wait on them (rules below) |
 | How each act went (`robot/outcome`) | `pai-body`, `pai-actions`, `pai-schedule`, `pai-skills`, `pai-tasks`; and the end of the mind's own words: `pai-voice` (a say) and `pai-world` (a reply the voice said for a line) | after a round's acts, kept by ask (the newest 64) | yes: each act's `state` in the result the model is told; and, on the line after a cut-in, a note that the person cut in |
 | What a person is doing (`world/doing`) | `pai-world` (#11858) | not read yet. Contract 0.5: on the lamp only, to hold or let be, **never in a prompt** until the product owner rules | never |
@@ -102,7 +101,7 @@ no stop: the person may want the rest.
 - One that only the stop model heard, in a sound that cut an answer (`cut_answer`) and had no word in it, was none (a
   click): the pause is over, the line settles as no stop and no pause, and the answer is taken up as after any such
   sound (below), also when the pause had silenced the lamp before the line began. Where the sound could not be read, or
-  only by the reader that misses a faint "stop" (`words_unknown`; second-voice.md), the pause stands.
+  only by the reader that misses a faint "stop" (`words_unknown`; second-voice.md), it is a stop, and the answer is over.
 - The "wait" itself never reaches the mind, nor does a "stop": the mind starts only on a line `pai-mind` settled as
   called (contract 0.114).
 - The next line is given one note, once, in place of the cut-in's: what the person heard of the last
@@ -327,9 +326,9 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
   ("set a timer", heard nothing, "set a timer") would get the first answer's act during the second
   line, and then the second's (Reviewer 1 and Brain Mind on #12151; `NEWER_LINE_WORDS_WITHIN`,
   `NEWER_LINE_WAIT_MOST`).
-- **The gate's hold.** Each act is asked of the gate as a person's (`GateHold::holds` with
-  `person` and its output), read again before each act. Every act in answer to a line is the
-  person's, and no scope holds one (contract 0.9, 0.10), so a person's turn is never held in part.
+- **No hold is read here** (`gate/hold`). Every act in answer to a line is the person's, and no scope
+  holds one (contract 0.9, 0.10), so a person's turn is never held in part. What the lamp says or does
+  by itself is weighed by the part that begins it.
 - **Only the lamp's own settings reach the model**: its volume, its light, its timers and
   reminders (`pai-schedule`'s). Anything else `pai-actions` offers (a send, a task, a forget, a rename) is neither
   given nor asked.
@@ -382,6 +381,13 @@ the voice reads its private files (not a link, owned by this user or root, not o
 small); a file that doesn't parse is named by line and column, never with its contents. Plain
 `http` only to a loopback address, for the scripted model.
 
+**The relay's nearer server** (`relay/near`, contract [0.309](contract/0.309.md), `pai_ipc::near`): while
+`pai-cloud` says that the relay has one for the talk's model, the lamp's own model is asked there, on a
+connection of its own, which the warming opens too. When it gives no answer's head in 4 s, no
+connection, a 5xx, or a 401, 403 or 404, the same ask goes to the relay's own address. One that breaks
+off an answer it began loses that one. Either way it is left alone until the relay has been asked again. Only the relay's own address gives way: never the person's
+model, nor an address the settings pin elsewhere.
+
 **The person's own model first** (`--own-keys`, the unit gives its credentials, copied
 from `/etc/pai/voice/own`; [own-keys.md](own-keys.md)): with a model key from the app in that folder, every answer is asked of
 the person's model, with the fields the voice asked it with. The unit's copies
@@ -421,7 +427,9 @@ was said before, the lamp's own words too, and the line, with what the lamp itse
 lamp's name (`name/heard`, under 0.9), it is told how near, and that a name at the start of the words may be its own, written down wrong, or somebody's name like it.
 When the stop model heard a stop in the line (`stop/heard`) and its words name none, it is told that the
 sound was much like "stop" or "wait", that the lamp went still for it, and that the words may be written
-wrong. Then it may answer `stop` or `wait` too, and `pai-mind` says that verdict. When the ears have said how
+wrong. Then it may answer `stop` or `wait` too, and `pai-mind` says that verdict. It is told what those two mean: a stop
+or a hold is all they want, and a line that wants more ("Wait, what did she say?") is `lamp`. While the lamp was speaking it
+may also answer `own`: the words were the lamp's own voice, back by its microphone. When the ears have said how
 sure they are that a person spoke (`person_sure`, [contract 0.306](contract/0.306.md)), it is told after the line what is
 likelier, a person or a noise such as its own motors, and it may answer `nobody`. Told so, it took 4 of 20 noises of the
 motors for itself in place of 20, and a person's same words 20 of 20 as before (core-loop-m2, 26 Dec). Voices are told as "voice A" and "voice B",

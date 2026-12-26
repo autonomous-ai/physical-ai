@@ -239,6 +239,8 @@ export declare const topics: {
   readonly privacy_state: Topic<"privacy/state", unknown>;
   /** privacy/switch */
   readonly privacy_switch: Topic<"privacy/switch", unknown>;
+  /** Which of the relay's services have a nearer address now (contract 0.309): `read_us` (when the relay said so), and `chat`, `speech`, `listening`, each an `https` address, left out at the relay's own. */
+  readonly relay_near: Topic<"relay/near", RelayNear>;
   /** A part asks for health and crash reports to stop: `share`, and `held` (left out when false) when the line's answer was held. */
   readonly reports_request: Topic<"reports/request", ReportsRequest>;
   /** Whether reports are being sent (`share`: the switch on and the person's choice, on unless they kept a no), how many wait (`queued`), and how the newest choice was made: `by` (`voice`, `app`, `setup`… */
@@ -811,7 +813,7 @@ export type GateAskStopReply = { said: boolean };
 export type GateAskStopRequest = { line: string; said_us: number };
 
 /** What every actor and the choice must hold (`gate/hold`), written by `pai-gate`. */
-export type GateHold = { scopes: Array<string>; why?: string | null; word_us?: number | null };
+export type GateHold = { scopes: Array<string>; why?: string | null; word_us?: number | null; told_to_wait?: ToldToWait | null };
 
 /** Who asks for a mute or its lift on `gate/mute`. */
 export type GateMuteBy = "button" | "head" | "computer" | "app" | "said";
@@ -1103,6 +1105,9 @@ export type Priority = "idle" | "skill" | "conversation" | "safety" | "person";
 /** An electrical observation, never microphone permission or software mute. */
 export type PrivacySwitch = { stamp: ClockStamp; reader_session_id: string; muted?: boolean | null; fault?: ControlFault | null };
 
+/** The near addresses: none is the relay's own. */
+export type RelayNear = { read_us: number; chat?: string | null; speech?: string | null; listening?: string | null };
+
 /** Who made the person's newest choice about reports, as `pai-cloud` keeps it: the voice (only ever a stop), the app (`reports.set`), or the answer at setup. */
 export type ReportsBy = "voice" | "app" | "setup";
 
@@ -1339,6 +1344,9 @@ export type TaskStep = { task: number; engine: string; n: number; at_unix_ms: nu
 
 /** How a turn's end reads as software, apart from the v1 `outcome`: no value here says the answer was right or that anyone heard it. */
 export type Terminal = "completed" | "completed_with_gaps" | "completed_local" | "provider_failed" | "no_audio" | "cancelled_person" | "cancelled_privacy" | "cancelled_deadline" | "cancelled_fault" | "cancelled_other" | "unknown";
+
+/** A "wait" said to the lamp (`gate/hold`, and `world/state`'s signals). */
+export type ToldToWait = { line: string; since_us: number };
 
 export type TouchEvent = { stamp: ClockStamp; session_id: string; reader_session_id: string; enabled: boolean; source: TouchSource; name: string; contact_id: number; gesture: TouchGesture; when_speaking: TouchIntent; when_quiet: TouchIntent; when_asleep?: TouchIntent | null; began_us: number; observed_us: number; released_us?: number | null; active_mask: number; active_names: Array<string>; position?: number | null; toward_pad?: number | null; distance: number; speed: number };
 

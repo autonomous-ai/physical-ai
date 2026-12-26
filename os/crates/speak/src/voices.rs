@@ -22,7 +22,7 @@ use tokio::{
 };
 
 /// What became of a part of an ask's words.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Made {
     Sound(Vec<i16>),
     /// That was all of it.
@@ -107,14 +107,17 @@ impl Making {
                     return tell(Made::Whole);
                 }
                 let end = match begin(&voices, &speaks, &words, &tell).await {
-                    Ok((mut sound, mut next)) => loop {
+                    Ok((voice, mut sound, mut next)) => loop {
                         match next {
                             Some(samples) => tell(Made::Sound(samples)),
                             None => break Made::Whole,
                         }
                         next = match sound.next().await {
                             Ok(next) => next,
-                            Err(fault) => break Made::Lost(fault),
+                            Err(fault) => {
+                                voice.failed(fault);
+                                break Made::Lost(fault);
+                            }
                         };
                     },
                     Err(fault) => match keep.and_then(|keep| keep.any(&words)) {
@@ -138,10 +141,13 @@ pub(crate) async fn begin(
     speaks: &AtomicUsize,
     words: &str,
     tell: &(impl Fn(Made) + Sync),
-) -> Result<(Sound, Option<Vec<i16>>), Fault> {
+) -> Result<(Arc<Service>, Sound, Option<Vec<i16>>), Fault> {
     let mut why = Fault::Setting;
     let first = speaks.load(Ordering::Relaxed);
     for (at, voice) in voices.iter().enumerate().skip(first) {
+        if voice.is_left() {
+            continue;
+        }
         let mut turn = voice.turn().await;
         // Asked again on a connection of its own: a broken one isn't a voice that can't.
         for anew in [false, true] {
@@ -157,7 +163,7 @@ pub(crate) async fn begin(
             match begun.await.unwrap_or(Err(Fault::Slow)) {
                 Ok((mut sound, next)) => {
                     sound.holds(turn.take());
-                    return Ok((sound, next));
+                    return Ok((voice.clone(), sound, next));
                 }
                 Err(fault) => why = fault,
             }
@@ -165,9 +171,16 @@ pub(crate) async fn begin(
             if matches!(why, Fault::Refused(401..=404) | Fault::Setting) {
                 break;
             }
+            // Only a connection that broke is worth a second time at the nearer server: the relay's
+            // own address is there to be asked.
+            if voice.is_nearer() && why != Fault::Lost {
+                break;
+            }
         }
-        // Two parts may both have tried it: the first to give it up tells.
-        if speaks.fetch_max(at + 1, Ordering::Relaxed) <= at {
+        voice.failed(why);
+        // Two parts may both have tried it: the first to give it up tells. After the nearer server the
+        // same voice goes on at the relay's own address, so no voice was given up.
+        if speaks.fetch_max(at + 1, Ordering::Relaxed) <= at && !voice.is_nearer() {
             tell(Made::Passed(voice.provider(), why));
         }
     }
@@ -190,6 +203,7 @@ pub(crate) async fn whole(
 mod tests {
     use super::*;
     use crate::service::Setting;
+    use pai_ipc::near::Near;
     use std::{
         io::{Read, Write},
         net::TcpListener,
@@ -432,5 +446,88 @@ mod tests {
         assert_eq!(all[2], (0, Made::Whole));
         assert!(began.elapsed() < Duration::from_secs(12));
         assert_eq!(asked.load(Ordering::Relaxed), 2);
+    }
+
+    /// `service` as the nearer server that `near` names, first read at `read_us`.
+    fn nearer(service: &Service, near: &Near, read_us: u64) -> Service {
+        let setting = service.setting().clone();
+        let now = pai_msgs::RelayNear {
+            read_us,
+            speech: Some(setting.base_url.clone()),
+            ..Default::default()
+        };
+        near.told(pai_ipc::near::Service::Speech, &now);
+        Service::nearer(setting, near.clone()).unwrap()
+    }
+
+    /// The nearer server speaks while it can. One that can't is asked once, the sentence is made at the
+    /// relay's own address, and nobody is told that a voice was given up; it is left alone from then on.
+    #[test]
+    fn the_relays_own_address_stands_behind_the_nearer_server() {
+        let (there, asked) = service(Some(200));
+        let (own, behind) = service(Some(200));
+        let near = Near::default();
+        let said = [(0, Made::Sound(vec![14])), (0, Made::Whole)];
+        assert_eq!(made(vec![nearer(&there, &near, 1), own], &["One."]), said);
+        assert_eq!(
+            (asked.load(Ordering::Relaxed), near.now().is_some()),
+            (1, true)
+        );
+        assert_eq!(behind.load(Ordering::Relaxed), 0);
+
+        // 429 is the service's word on the ask: the nearer server isn't at fault.
+        for (status, times, stays) in [(503, 1, false), (404, 1, false), (429, 1, true)] {
+            let (there, asked) = service(Some(status));
+            let (own, behind) = service(Some(200));
+            let near = Near::default();
+            let all = made(vec![nearer(&there, &near, 1), own], &["One.", "Two."]);
+            let two = [(1, Made::Sound(vec![14])), (1, Made::Whole)];
+            assert_eq!(all, [&said[..], &two].concat(), "{status}");
+            assert_eq!(asked.load(Ordering::Relaxed), times, "{status}");
+            assert_eq!(behind.load(Ordering::Relaxed), 2, "{status}");
+            assert_eq!(near.now().is_some(), stays, "{status}");
+        }
+    }
+
+    /// It broke in the middle of a sentence: that one is lost as it is at any address, and the same
+    /// answer's next one is made at the relay's own.
+    #[test]
+    fn a_nearer_server_that_breaks_off_makes_no_more_of_the_answer() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base_url = format!("http://{}", listener.local_addr().unwrap());
+        let asked = Arc::<AtomicUsize>::default();
+        let counted = asked.clone();
+        thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let mut got = Vec::new();
+                while !got.ends_with(b"}}") {
+                    let mut some = [0; 1_024];
+                    let n = stream.read(&mut some).unwrap();
+                    got.extend(&some[..n]);
+                }
+                counted.fetch_add(1, Ordering::Relaxed);
+                stream
+                    .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 9\r\n\r\n\x07\0")
+                    .unwrap();
+            }
+        });
+        let (own, behind) = service(Some(200));
+        let there = Service::new(Setting {
+            base_url,
+            ..own.setting().clone()
+        });
+        let near = Near::default();
+        let there = nearer(&there.unwrap(), &near, 1);
+        assert_eq!(
+            made(vec![there, own], &["One.", "Two."]),
+            [
+                (0, Made::Sound(vec![14])),
+                (0, Made::Lost(Fault::Lost)),
+                (1, Made::Sound(vec![14])),
+                (1, Made::Whole)
+            ]
+        );
+        assert_eq!(asked.load(Ordering::Relaxed), 1);
+        assert_eq!(behind.load(Ordering::Relaxed), 1);
     }
 }

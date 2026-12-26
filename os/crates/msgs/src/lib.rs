@@ -299,6 +299,8 @@ mod onboarding;
 pub use onboarding::*;
 mod online;
 pub use online::*;
+pub mod relay_near;
+pub use relay_near::RelayNear;
 mod phrase;
 pub use phrase::*;
 mod arrival;

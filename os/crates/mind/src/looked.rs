@@ -317,12 +317,11 @@ impl Mind {
                 query: String::new(),
                 found: Some(json!({"ok": false, "why": search::why::FAILED})),
                 request,
-                // Who was there as it began, nobody knows any more: anybody may be another.
-                before_whom: Vec::new(),
                 told_in: None,
                 waits_since: None,
                 next: Next::Lost,
                 knew: Vec::new(),
+                before_whom: Vec::new(),
             });
         }
         self.tell_looking(looked);

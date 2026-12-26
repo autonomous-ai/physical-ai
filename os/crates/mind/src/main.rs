@@ -11,6 +11,7 @@
 //! On a thread of its own it judges whether each line was for the lamp, and whether it was a stop
 //! (`docs/call.md`). It asks the stream's model about a line no name and no hand called; without one it
 //! still hears its name and a stop. It runs until SIGTERM or SIGINT.
+use pai_ipc::near::{Near, Service};
 use pai_mind::acts::BusActors;
 use pai_mind::bus_door::{BusDecisions, BusSenses};
 use pai_mind::call::run::Asking;
@@ -253,6 +254,9 @@ fn run(args: Args) -> Result<(), String> {
         stop,
     )?;
     if let Some((chat, first)) = warmed {
+        if chat.on_the_relay() {
+            chat.follow(Near::follow(&asks, "mind_near", Service::Chat));
+        }
         // Once at start: whether the model answers at all, in one line, so a lamp (or the B arm's
         // check) says plainly when the mind can't reach it rather than at the first line.
         runtime.spawn(async move {

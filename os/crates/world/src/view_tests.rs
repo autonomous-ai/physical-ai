@@ -3686,6 +3686,24 @@ fn a_sign_over_the_light_is_not_told_as_the_light() {
     }
 }
 
+/// A "wait" said to the lamp is a fact in the picture as long as the gate says so (contract 0.346).
+#[test]
+fn a_wait_the_gate_knows_of_is_told_while_the_gate_says_it() {
+    let mut run = Replay::new();
+    let told = |run: &mut Replay, at_us| {
+        let signals = run.world.view(at_us, false).signals.unwrap();
+        signals.told_to_wait.map(|told| (told.line, told.since_us))
+    };
+    let waits = json!({"scopes": [], "told_to_wait": {"line": "l-2", "since_us": T0}});
+    run.feed(Input::GateHold, "gate", T0 + S, waits.clone());
+    assert_eq!(told(&mut run, T0 + 2 * S), Some(("l-2".into(), T0)));
+    assert!(run.world.view(T0 + 2 * S, false).hold.is_empty());
+    assert_eq!(told(&mut run, T0 + 5 * S), None, "not renewed for 3 s");
+    run.feed(Input::GateHold, "gate", T0 + 6 * S, waits);
+    run.feed(Input::GateHold, "gate", T0 + 7 * S, json!({"scopes": []}));
+    assert_eq!(told(&mut run, T0 + 7 * S), None);
+}
+
 #[test]
 fn each_scope_the_gate_holds_is_a_hold_while_it_is_renewed() {
     let mut run = Replay::new();

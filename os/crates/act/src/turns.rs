@@ -1812,6 +1812,20 @@ impl Turns {
     /// meanwhile isn't what they stopped. The work whose act it ends is over too, and so is a skill
     /// on the robot ([`Self::stopped_works`]); work with nothing on the robot goes on.
     pub fn stop(&mut self, said_us: u64, at_us: u64) -> Vec<ActRequest> {
+        let (cut, waited) = self.end_all(said_us, at_us);
+        for id in cut {
+            self.stop_work_of(&id);
+        }
+        waited
+    }
+
+    /// A person's "wait" (contract 0.346): as [`Self::stop`], but work for an agent goes on.
+    pub fn wait(&mut self, said_us: u64, at_us: u64) -> Vec<ActRequest> {
+        self.end_all(said_us, at_us).1
+    }
+
+    /// Ends what a person stopped: the acts that were cut, by id, and the requests that waited.
+    fn end_all(&mut self, said_us: u64, at_us: u64) -> (Vec<String>, Vec<ActRequest>) {
         let was = self.stopped.unwrap_or(StoppedAt { said_us, at_us });
         let stopped = StoppedAt {
             said_us: was.said_us.max(said_us),
@@ -1852,11 +1866,8 @@ impl Turns {
         }
         waited.extend(self.remark.take());
         waited.extend(self.idea.drain(..));
-        for id in cut {
-            self.stop_work_of(&id);
-        }
         self.stop_skills(stopped.said_us);
-        waited
+        (cut, waited)
     }
 
     /// Whether a timer called `label` waits for its line's verdict: the same
@@ -2816,6 +2827,7 @@ mod tests {
                 scopes: vec![],
                 why: None,
                 word_us: None,
+                told_to_wait: None,
             }),
             world_holds: vec![],
             head_leased: false,
@@ -3041,6 +3053,7 @@ mod tests {
                 scopes: vec!["all".into()],
                 why: Some("stop".into()),
                 word_us: None,
+                told_to_wait: None,
             }),
             world_holds: vec!["all".into()],
             ..open()
@@ -3266,6 +3279,29 @@ mod tests {
         }
         for from in ["thought", "app", "computer", "skill", "agent"] {
             assert_eq!(asked(from, json!("start")), None, "{from}");
+        }
+    }
+
+    /// "Wait" ends what a stop ends on the robot, and the work the agent does for them goes on (contract
+    /// 0.346): its next move is its own to ask.
+    #[test]
+    fn a_wait_ends_the_moves_and_leaves_an_agents_work() {
+        for waits in [true, false] {
+            let mut turns = Turns::new();
+            let going = json!([{"id": 7, "status": "started", "line_us": 100}]);
+            turns.works_are(works('a', going));
+            let mut step = req("m1", "run-1", "thought", "body", "bob");
+            (step.from, step.task) = (ActFrom::Agent, Some(7));
+            let taken = turns.request(&step, &open(), &judged, 200);
+            assert!(matches!(taken, Taken::Given(_)), "{taken:?}");
+            if waits {
+                turns.wait(300, 300);
+            } else {
+                turns.stop(300, 300);
+            }
+            assert_eq!(turns.now().head.now, None);
+            let ended = if waits { vec![] } else { vec![7] };
+            assert_eq!(turns.stopped_works(), ended);
         }
     }
 
@@ -3678,6 +3714,7 @@ mod tests {
                 scopes: vec!["speak".into()],
                 why: None,
                 word_us: None,
+                told_to_wait: None,
             }),
             ..open()
         };
@@ -3764,6 +3801,7 @@ mod tests {
                 scopes: vec!["move".into()],
                 why: Some("asleep".into()),
                 word_us: None,
+                told_to_wait: None,
             }),
             ..open()
         };
@@ -4684,6 +4722,7 @@ mod tests {
             scopes: vec![scope.to_owned()],
             why: None,
             word_us: None,
+            told_to_wait: None,
         };
         for (scope, kept) in [
             ("own", true),
@@ -4911,6 +4950,7 @@ mod tests {
                 scopes: vec!["own".into()],
                 why: Some("asleep".into()),
                 word_us: None,
+                told_to_wait: None,
             }),
             ..open()
         };
@@ -4958,6 +4998,7 @@ mod tests {
                 scopes: vec!["all".into()],
                 why: Some("stop".into()),
                 word_us: None,
+                told_to_wait: None,
             }),
             world_holds: vec!["all".into()],
             ..open()
@@ -5060,6 +5101,7 @@ mod tests {
                     scopes: vec![scope.into()],
                     why: Some("asleep".into()),
                     word_us: None,
+                    told_to_wait: None,
                 }),
                 ..open()
             };
@@ -5080,6 +5122,7 @@ mod tests {
                 scopes: vec!["move".into()],
                 why: Some("asleep".into()),
                 word_us: None,
+                told_to_wait: None,
             }),
             ..open()
         };
@@ -5119,6 +5162,7 @@ mod tests {
                 scopes: vec!["own".into()],
                 why: Some("asleep".into()),
                 word_us: None,
+                told_to_wait: None,
             }),
             ..open()
         };
@@ -5154,6 +5198,7 @@ mod tests {
                 scopes: vec![scope.into()],
                 why: Some("asleep".into()),
                 word_us: None,
+                told_to_wait: None,
             }),
             ..open()
         };
@@ -5711,6 +5756,7 @@ mod tests {
                 scopes: vec!["all".into()],
                 why: Some("stop".into()),
                 word_us: None,
+                told_to_wait: None,
             }),
             world_holds: vec!["all".into()],
             ..open()
@@ -5766,6 +5812,7 @@ mod tests {
                 scopes: vec!["all".into()],
                 why: Some("stop".into()),
                 word_us: None,
+                told_to_wait: None,
             }),
             ..open()
         };
@@ -6209,6 +6256,7 @@ mod tests {
                 scopes: vec!["own".into()],
                 why: Some("asleep".into()),
                 word_us: None,
+                told_to_wait: None,
             }),
             ..open()
         };
