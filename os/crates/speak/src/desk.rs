@@ -5,9 +5,9 @@
 //! ended it. No clock of its own: whoever holds it says what time it is.
 use crate::talk::{How, Refused, Talk};
 use pai_msgs::{
-    ActFor, CallKind, CallPause, CallVerdict, GateHold, GateStop, HearingTurn, LineSource,
-    MindCause, MindDecision, Output, SaidLine, SpeakerPlayed, StopBy, TalkPiece, TurnState, Voice,
-    VoiceSaying, Went,
+    ActFor, CallKind, CallPause, CallVerdict, GateHold, GateMaySay, GateStop, HearingTurn,
+    LineSource, MindCause, MindDecision, Output, SaidLine, SpeakerPlayed, StopBy, TalkPiece,
+    TurnState, Voice, VoiceSaying, Went,
 };
 
 /// Who asks, and what for.
@@ -33,6 +33,8 @@ pub struct Ask {
     pub voice: Option<String>,
     /// Its asker says that it is a sound beside something else, an act's own: any words end it.
     pub gives_way: bool,
+    /// Heard on a sleeping lamp too: what a person set to sound at its time, or a warning.
+    pub rings: bool,
     /// Not for a sound of the lamp's own with no words: a hand that comes while it sounds stops nothing.
     pub speech: bool,
 }
@@ -316,12 +318,7 @@ impl Desk {
     pub fn so_far(&mut self, said: &CallPause) {
         match said.to_others {
             // Not of one that called the lamp since: an answer about its words before that comes late.
-            Some(true)
-                if self
-                    .owed
-                    .as_ref()
-                    .is_none_or(|(line, _)| *line != said.line) =>
-            {
+            Some(true) if (self.owed.as_ref()).is_none_or(|owed| owed.line != said.line) => {
                 self.to_others = Some(said.line.clone());
             }
             Some(true) => {}
@@ -438,12 +435,14 @@ impl Desk {
         }
     }
 
-    /// The senses are shut: what nobody has heard yet stays silent. `ends`: a person shut them, by the slide or by a mute,
-    /// and then what sounds ends too, whoever's words they are.
-    pub fn shut(&mut self, ends: bool) {
-        let asks = self.asks.iter_mut();
-        for saying in asks.filter(|one| ends || one.begun.is_none()) {
-            saying.end("shut", Some(GATE.to_owned()));
+    /// What the gate lets the lamp say: nothing else begins, and what was asked before a person wanted less ends,
+    /// whoever's words they are.
+    pub fn may_say(&mut self, may: &GateMaySay) {
+        for saying in &mut self.asks {
+            let unheard = saying.begun.is_none() && !may.lets(saying.ask.rings);
+            if unheard || may.ends(saying.ask.asked_us) {
+                saying.end("shut", Some(GATE.to_owned()));
+            }
         }
     }
 
