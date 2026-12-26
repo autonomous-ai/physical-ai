@@ -69,7 +69,7 @@ const SAID_BY: &[pai_bus::Writer] = &[
 /// one: no program is told them. A hold names no line either. `hear2/turn` is the hearing part's while
 /// it runs beside the old voice.
 /// An object left with nothing in it goes too: that it is there would say the same.
-const NOT_TOLD: [(&str, &str); 9] = [
+const NOT_TOLD: [(&str, &str); 10] = [
     (HearingTurn::TOPIC, "words"),
     ("hear2/turn", "words"),
     ("voice/stt", "used"),
@@ -78,6 +78,7 @@ const NOT_TOLD: [(&str, &str); 9] = [
     (GateHold::TOPIC, "told_to_wait"),
     ("schedule/due", "skill"),
     ("schedule/due", "missed_skill"),
+    ("schedule/due", "yours"),
     (WorldState::TOPIC, "heard.spoke_ms_ago"),
 ];
 /// `world/state`'s field for what the lamp's last words were, told as any other words.

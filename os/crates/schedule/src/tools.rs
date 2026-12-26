@@ -239,7 +239,7 @@ pub fn catalog_with(every: bool) -> Vec<Function> {
         ),
         function(
             NAMES[4],
-            "Cancel a timer or a whole reminder series the person set, only when asked: \"stop reminding me to drink water\", \"cancel my water reminder\", \"no more pasta timer\". Give its id from the current list (read without pending_only), or, with no id, its text: the words of what it reminds them of (\"drink water\"). By text, the one item whose text contains them is cancelled; if several do, or none, you are told which, and nothing is cancelled. For a timer, cancel only an item whose kind is timer; for a reminder, only one whose kind is reminder. A reminder the person set is never one of the lamp's own wellbeing nudges: never answer this with wellbeing_nudges.",
+            "Cancel a timer or a whole reminder series the person set, only when asked, as in \"cancel my water reminder\". Give its id from the current list (read without pending_only), or its text if no id is known. By text, only a single matching item is cancelled. With several matches or none, you are told and nothing is cancelled. For a timer, cancel only an item whose kind is timer. For a reminder, only one whose kind is reminder. Leave the lamp's own hints to its skills.",
             json!({"id":id,"text":{"type":"string","description":"What the reminder or timer is for, in the person's words (\"drink water\"), when no id is known."}}),
             json!([]),
         ),

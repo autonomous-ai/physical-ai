@@ -42,7 +42,7 @@ SAYS = {
     "call/verdict": {"call", "mind"}, "mind/decision": {"mind"}, "thought/step": {"thought"}, "gate/hold": {"gate"}, "gate/muted": {"gate"}, "gate/senses": {"gate"},
     "act/turns": {"act"}, "voice/line": {"speak"}, "voice/state": {"speak"}, "world/state": {"lamp_world"},
     "act/request light": {"expression"}, "act/request look": {"attention"}, "act/request stop": {"gate"}, "act/request thought": {"thought"},
-    "mic1/audio": {"voice", "sound", "ears"}, "mic2/audio": {"voice", "sound"}, "camera/image": {"eyes", "eyes-capture"},
+    "mic2/over_voice": {"voice", "sound"}, "mic2/audio": {"voice", "sound"}, "camera/image": {"eyes", "eyes-capture"},
     "search/ask/done": {"search"}, "camera/glimpse/done": {"eyes"}, "tasks/request": {"mind", "thought"},
     "controls/touch": {"controls"}, "body/hand": {"body"}, "schedule/due": {"schedule"}, "schedule/next": {"schedule"}, "tasks/progress": {"tasks"}, "memory": {"memory"},
     "end tool": {"act", "schedule", "setup", "skills", "tasks", "memory", "volume", "light", "body"},
@@ -122,8 +122,8 @@ FLOWS = {
         ("not the same words again within a minute", "voice/line"),
     ]),
     15: ("What a line is heard from", [
-        ("the first microphone's sound is whole, from half a second before it to its last word", "mic1/audio, hearing/line"),
-        ("the second's too", "mic2/audio, hearing/line"),
+        ("the sound for the words is whole, from half a second before the line to its last word", "mic2/over_voice, hearing/line"),
+        ("the signal used to tell who spoke and when is whole too", "mic2/audio, hearing/line"),
     ]),
     16: ("A tool: a look", [
         ("the talk asks for the picture, for somebody's line", "camera/glimpse/done, mind/decision"),
@@ -927,7 +927,8 @@ def kept(bus, case):
 
 
 # The longest a stream may be silent and still be whole: sound comes each 20 ms, a picture several times a second.
-GAPS = {"mic1/audio": S // 10, "mic2/audio": S // 10, "camera/image": S}
+# Keep the base topic for the timestamps of diagnostic and older recordings. Flow 15 only checks the head.
+GAPS = {"mic1/audio": S // 10, "mic2/over_voice": S // 10, "mic2/audio": S // 10, "camera/image": S}
 
 
 # What `air/state` measures beside the CO2, and what `world/state`'s `air` calls it (contract 0.362).
@@ -987,7 +988,7 @@ def senses(bus, case):
 def sounds(bus, case):
     """Flow 15. `case`: one line that was heard, from its first word to its last."""
     steps = []
-    for topic in ("mic1/audio", "mic2/audio"):
+    for topic in ("mic2/over_voice", "mic2/audio"):
         came = bus.on(topic, case["from"] - S // 2, case["to"])
         times = [case["from"] - S // 2] + [m.at_us for m in came] + [case["to"]]
         steps.append((WRONG, "a piece is missing") if max(b - a for a, b in zip(times, times[1:])) > GAPS[topic] else by_whom(came, topic))

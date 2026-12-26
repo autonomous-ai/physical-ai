@@ -328,6 +328,8 @@ impl Mind {
             early: false,
             voice: None,
             note: false,
+            // Nobody has just said it.
+            voice: None,
         }
     }
 
