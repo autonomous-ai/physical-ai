@@ -511,6 +511,11 @@ impl FixtureProvider {
                 privacy_generation,
                 ..
             }
+            | ProviderInput::Beside {
+                request,
+                privacy_generation,
+                ..
+            }
             | ProviderInput::LampSaid {
                 request,
                 privacy_generation,
@@ -601,6 +606,7 @@ impl FixtureProvider {
             // A note beside the request: the fixture has no model to tell.
             ProviderInput::Called { .. }
             | ProviderInput::Paused { .. }
+            | ProviderInput::Beside { .. }
             | ProviderInput::StopWords { .. }
             | ProviderInput::LampSaid { .. }
             | ProviderInput::TurnOpened { .. } => {}

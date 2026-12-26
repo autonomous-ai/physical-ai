@@ -391,6 +391,7 @@ fn request_of(input: &ProviderInput) -> u64 {
         | ProviderInput::Called { request, .. }
         | ProviderInput::Paused { request, .. }
         | ProviderInput::StopWords { request, .. }
+        | ProviderInput::Beside { request, .. }
         | ProviderInput::LampSaid { request, .. }
         | ProviderInput::TurnOpened { request, .. }
         | ProviderInput::Written { request, .. }
@@ -3581,6 +3582,30 @@ fn a_sound_that_goes_on_does_not_cut_a_ready_answer() {
             .iter()
             .any(|input| matches!(input, ProviderInput::Audio { request, .. } if *request > 2));
         assert_eq!(next, until == 400, "{at}: {}", run.summary());
+        // Nor while it is said over a voice that talks on: the second route gets
+        // each block, for the words in it.
+        let beside: Vec<_> = (run.seen.second.iter())
+            .filter_map(|input| match input {
+                ProviderInput::Beside {
+                    request,
+                    read_completed_at_us,
+                    ..
+                } => Some((*request, *read_completed_at_us)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            !beside.is_empty(),
+            told && others,
+            "{at}: {}",
+            run.summary()
+        );
+        assert!(
+            beside
+                .windows(2)
+                .all(|two| two[0].0 == two[1].0 && two[0].1 < two[1].1),
+            "{at}: {beside:?}"
+        );
     }
 }
 

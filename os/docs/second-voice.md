@@ -1174,9 +1174,14 @@ order is kept. A written turn is the same from the chat on.
      and what comes until the answer is said opens the one after. Called in it, the lamp waits as for anybody.
   6. That voice talked before the lamp did, so it is not cutting in: it neither takes the turn from that
      answer nor makes the lamp fall silent for it (`others`, `PlaybackMask::others_talk_on`). Calling the
-     lamp takes the turn at once; its button and a touch stop it as ever. **A word without its name does not,
-     "stop" neither, until that answer is over:** as it is said, nothing tells it from the other voice's.
-     After a sound of nobody's, anybody still cuts in.
+     lamp takes the turn at once; its button and a touch stop it as ever. Its sound alone cuts
+     nothing. After a sound of nobody's, anybody still cuts in.
+  7. What is said meanwhile is still heard (`beside_the_answer.rs`). The second route reads the room beside
+     the answer (`ProviderInput::Beside`), and tells each piece speech to text has settled as a line of its own,
+     which `pai-call` judges as any other: a "stop" in it ends the answer, words of self-harm are marked as such,
+     the radio's talk does nothing. The lamp's own words are taken out. What isn't settled when the answer is
+     over begins the next line, so nothing is told twice. **Not found:** a "stop" without the name in the middle
+     of the radio's words, as the line is then more than a stop; `pai-stop` may still hear it by its sound.
 
   It can't be told, and the line ends as before (when that voice stops, or at the longest a line may be):
   without the lamp's name, when the other voice wasn't in the same line for a piece's length before the

@@ -314,6 +314,15 @@ pub enum ProviderInput {
         #[serde(default)]
         until_us: Option<u64>,
     },
+    /// The room's sound while the request in hand, an answer, is said over a
+    /// voice that talks on: no line's, so it cuts nothing. The second route reads
+    /// it beside the answer.
+    Beside {
+        request: u64,
+        privacy_generation: u64,
+        read_completed_at_us: u64,
+        samples: Vec<i16>,
+    },
     /// The request in hand is a cut-in whose yield committed before its
     /// words came, and they came a stop phrase while the commit waited
     /// (`PAI_STOP_WORDS_COMMIT_WAITS=on`, #5076), sent before its End,

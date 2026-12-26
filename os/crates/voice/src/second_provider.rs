@@ -59,6 +59,7 @@ use tokio::{
 mod agent_line;
 mod agent_reply;
 mod ahead;
+mod beside_the_answer;
 
 /// The second route's guard showed a request's own ask for everything
 /// (#3608): its words now, the same person's ask just before, or their yes
@@ -1734,6 +1735,8 @@ pub struct Engine {
     /// The last spoken line's sound, for a line that goes on from it
     /// ([`KeptSound`], #1712).
     kept: Option<KeptSound>,
+    /// The room, read while an answer is said over a voice that talks on.
+    beside: Option<beside_the_answer::Beside>,
     /// The room kept on this route when it is the lamp's only voice
     /// ([`Engine::keeping_room`]): told on the bus and kept in its file.
     room_tick: Option<Box<dyn FnMut(u64) + Send>>,
@@ -1839,6 +1842,7 @@ impl Engine {
             sounds_checked: false,
             holds_hand_on: false,
             kept: None,
+            beside: None,
             room_tick: None,
             memory: None,
             memory_camera_allowed: false,
@@ -2032,7 +2036,10 @@ impl Engine {
     /// sound waiting (#2135, the first builder on #1722 at 01:15). It is
     /// kept [`KEPT_FOR`], as the next line's is. Outside a runtime, nothing
     /// is opened.
-    pub fn listening(&self, allowed: bool, generation: u64) {
+    pub fn listening(&mut self, allowed: bool, generation: u64) {
+        // So does the room's sound that no line has taken yet.
+        self.beside
+            .take_if(|beside| !allowed || beside.privacy != generation);
         if let Ok(mut spare) = self.shared.spare.lock()
             && spare
                 .as_ref()
@@ -2666,49 +2673,44 @@ impl Engine {
                     memory_scope: None,
                 });
             }
+            ProviderInput::Beside {
+                request,
+                privacy_generation,
+                read_completed_at_us,
+                samples,
+            } => {
+                if !(self.beside.as_ref())
+                    .is_some_and(|beside| beside.is_of(request, privacy_generation))
+                {
+                    let shared = &self.shared;
+                    let beside =
+                        beside_the_answer::Beside::new(shared, request, privacy_generation);
+                    self.beside = Some(beside);
+                }
+                if let Some(beside) = &mut self.beside {
+                    beside.hear(samples, read_completed_at_us);
+                }
+            }
             ProviderInput::Audio {
                 request,
+                privacy_generation,
                 samples,
                 read_completed_at_us,
                 ..
             } => {
-                // No age check: replayed audio is older than live audio.
-                let Some(turn) = self.turn.as_mut().filter(|turn| turn.request == request) else {
-                    return;
-                };
-                let Some(audio) = turn.audio.as_ref() else {
-                    return;
-                };
-                room(|room| room.hearing(monotonic_us()));
-                if let Some(hearing) = &self.shared.hearing {
-                    hearing(request, Heard::Samples(&samples));
-                }
-                if let Ok(mut said) = turn.said.lock() {
-                    if said.0 == 0 {
-                        said.0 = read_completed_at_us;
-                    }
-                    said.1 = read_completed_at_us;
-                }
-                if let Some(kept) = self.kept.as_mut().filter(|kept| kept.request == request) {
-                    if kept.said_from == 0 {
-                        kept.said_from = read_completed_at_us;
-                    }
-                    keep_sound(&mut kept.samples, &samples, kept_most());
-                }
-                match audio.try_send(LinePart::Sound(samples, true, read_completed_at_us)) {
-                    Ok(()) => {}
-                    // The task already failed the turn itself.
-                    Err(mpsc::error::TrySendError::Closed(_)) => turn.audio = None,
-                    Err(mpsc::error::TrySendError::Full(_)) => {
-                        crate::hearing::words_unknown(request);
-                        self.turn = None;
-                        self.urgent.push_back(ProviderOutput::TurnFailed {
-                            request,
-                            stage: FailedStage::InputOpen,
-                            reason: Fault::Local,
-                        });
+                // The line begins with sound read beside the answer before it.
+                if let Some(beside) = &mut self.beside {
+                    match beside.sound_before(privacy_generation, read_completed_at_us) {
+                        Some(blocks) => {
+                            for (samples, read_us) in blocks {
+                                self.line_sound(request, samples, read_us);
+                            }
+                            return;
+                        }
+                        None => self.beside = None,
                     }
                 }
+                self.line_sound(request, samples, read_completed_at_us);
             }
             // A cut-in committed before its yield's words came, and they
             // came a stop phrase (`PAI_STOP_WORDS_COMMIT_WAITS`, #5076):
@@ -2918,6 +2920,9 @@ impl Engine {
     pub fn retire_through(&mut self, through: u64) {
         self.retired_through = self.retired_through.max(through);
         self.cut_short(self.retired_through);
+        if let Some(beside) = &mut self.beside {
+            beside.over(self.retired_through);
+        }
         if self
             .turn
             .as_ref()
@@ -2960,6 +2965,47 @@ impl Engine {
         }
         self.retire_through(through);
         self.heard_out.clear();
+    }
+
+    /// A block of `request`'s line.
+    fn line_sound(&mut self, request: u64, samples: Vec<i16>, read_completed_at_us: u64) {
+        // No age check: replayed audio is older than live audio.
+        let Some(turn) = self.turn.as_mut().filter(|turn| turn.request == request) else {
+            return;
+        };
+        let Some(audio) = turn.audio.as_ref() else {
+            return;
+        };
+        room(|room| room.hearing(monotonic_us()));
+        if let Some(hearing) = &self.shared.hearing {
+            hearing(request, Heard::Samples(&samples));
+        }
+        if let Ok(mut said) = turn.said.lock() {
+            if said.0 == 0 {
+                said.0 = read_completed_at_us;
+            }
+            said.1 = read_completed_at_us;
+        }
+        if let Some(kept) = self.kept.as_mut().filter(|kept| kept.request == request) {
+            if kept.said_from == 0 {
+                kept.said_from = read_completed_at_us;
+            }
+            keep_sound(&mut kept.samples, &samples, kept_most());
+        }
+        match audio.try_send(LinePart::Sound(samples, true, read_completed_at_us)) {
+            Ok(()) => {}
+            // The task already failed the turn itself.
+            Err(mpsc::error::TrySendError::Closed(_)) => turn.audio = None,
+            Err(mpsc::error::TrySendError::Full(_)) => {
+                crate::hearing::words_unknown(request);
+                self.turn = None;
+                self.urgent.push_back(ProviderOutput::TurnFailed {
+                    request,
+                    stage: FailedStage::InputOpen,
+                    reason: Fault::Local,
+                });
+            }
+        }
     }
 
     /// The turn in hand is over for the lamp: a newer one takes its place.

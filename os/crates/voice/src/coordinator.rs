@@ -3248,6 +3248,7 @@ fn flush_provider_input_with(
             | ProviderInput::End { request, .. }
             | ProviderInput::Called { request, .. }
             | ProviderInput::Paused { request, .. }
+            | ProviderInput::Beside { request, .. }
             | ProviderInput::StopWords { request, .. }
             | ProviderInput::LampSaid { request, .. }
             | ProviderInput::TurnOpened { request, .. }
@@ -7254,12 +7255,14 @@ fn conversation_with_gate_inner(
             // Another voice talks on through the answer, till the lamp is called.
             let others_talk_on =
                 others_since_us.is_some_and(|since| name_began_us.is_none_or(|name| name <= since));
-            playback_mask.others_talk_on(
-                others_talk_on
-                    && reply
-                        .as_ref()
-                        .is_some_and(|current| answer_turn == Some(current.owner.turn())),
-            );
+            let answer_over_them = reply
+                .as_ref()
+                .filter(|current| others_talk_on && answer_turn == Some(current.owner.turn()));
+            playback_mask.others_talk_on(answer_over_them.is_some());
+            // It cuts nothing, but whoever speaks to the lamp in it is heard.
+            let beside = answer_over_them
+                .filter(|current| current.cloud.started)
+                .map(|current| current.owner.turn());
             let (heard, yielded) = hear_capture_block(
                 &mut playback_mask,
                 reply,
@@ -7365,6 +7368,20 @@ fn conversation_with_gate_inner(
                     .try_into()
                     .map_err(|_| io::Error::other("invalid capture block"))?,
             };
+            if let Some(request) = beside {
+                let heard = ProviderInput::Beside {
+                    request,
+                    privacy_generation: snapshot.microphone_generation(),
+                    read_completed_at_us: observation.captured_at_us,
+                    samples: observation.samples.to_vec(),
+                };
+                match rig.provider.channels.data.send(&heard) {
+                    Err(error) if error.kind() != io::ErrorKind::WouldBlock => {
+                        return Err(error.into());
+                    }
+                    _ => {}
+                }
+            }
             // What was kept for an end sent early goes with its request,
             // whatever ended that request.
             if let Some(early) = early.as_mut() {

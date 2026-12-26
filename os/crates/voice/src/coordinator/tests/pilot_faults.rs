@@ -1276,6 +1276,7 @@ impl Peers {
                     | ProviderInput::Called { .. }
                     | ProviderInput::Paused { .. }
                     | ProviderInput::StopWords { .. }
+                    | ProviderInput::Beside { .. }
                     | ProviderInput::LampSaid { .. }
                     | ProviderInput::TurnOpened { .. },
                 )) => {}

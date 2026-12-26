@@ -712,6 +712,7 @@ fn provider_peer(
                     }
                 }
                 ProviderInput::StopWords { .. } => seen.provider.push("stop_words"),
+                ProviderInput::Beside { .. } => seen.provider.push("beside"),
                 ProviderInput::TurnOpened { .. } => seen.provider.push("turn_opened"),
                 ProviderInput::LampSaid { .. } => seen.provider.push("lamp_said"),
             }

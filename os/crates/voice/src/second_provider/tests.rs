@@ -2,6 +2,7 @@
 use super::*;
 
 mod ahead;
+mod beside_the_answer;
 mod care_turn;
 mod face_sticky;
 mod follow_up_verdicts;
@@ -2874,7 +2875,7 @@ async fn the_first_line_after_a_start_goes_to_a_socket_opened_before_it() {
     assert_eq!(listened(&played), 4, "nothing kept past its time");
     // Off: nothing before a line.
     let plain = Arc::new(Script::default());
-    let (engine, _) = scripted(plain.clone());
+    let (mut engine, _) = scripted(plain.clone());
     engine.listening(true, 1);
     assert_eq!(listened(&plain), 0);
 }
@@ -2885,7 +2886,7 @@ async fn the_first_line_after_a_start_goes_to_a_socket_opened_before_it() {
 fn no_listener_is_opened_before_a_line_outside_a_runtime() {
     let script = Arc::new(Script::default());
     let (engine, _) = scripted(script.clone());
-    let engine = engine.keeping_a_listener_ready(true);
+    let mut engine = engine.keeping_a_listener_ready(true);
     engine.listening(true, 1);
     assert_eq!(script.listened.load(Ordering::Relaxed), 0);
 }

@@ -199,7 +199,8 @@ impl CloudRequest {
             | ProviderInput::Paused { .. }
             | ProviderInput::StopWords { .. }
             | ProviderInput::LampSaid { .. }
-            | ProviderInput::TurnOpened { .. } => {}
+            | ProviderInput::TurnOpened { .. }
+            | ProviderInput::Beside { .. } => {}
             ProviderInput::Written { .. } | ProviderInput::Talk { .. } => {
                 self.start_submitted = true;
                 self.input_end_submitted = true;

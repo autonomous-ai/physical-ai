@@ -227,6 +227,20 @@ impl Gate {
     /// Input is taken only for the admitted owner, under the current
     /// microphone generation. Input for a retired request is dropped.
     fn admits(&self, now_us: u64, command: &ProviderInput) -> io::Result<bool> {
+        // Nobody's request waits for this: with its answer over it is dropped.
+        if let ProviderInput::Beside {
+            request,
+            privacy_generation,
+            ..
+        } = command
+        {
+            return Ok(*request > self.retired_through
+                && self.guard.state().is_some_and(|state| {
+                    state.listening_ready(MonoTime::from_micros(now_us))
+                        && *privacy_generation == state.microphone_generation()
+                        && state.owner().map(|owner| owner.turn()) == Some(*request)
+                }));
+        }
         let (request, privacy) = match command {
             ProviderInput::Start {
                 request,
@@ -253,6 +267,11 @@ impl Gate {
                 ..
             }
             | ProviderInput::StopWords {
+                request,
+                privacy_generation,
+                ..
+            }
+            | ProviderInput::Beside {
                 request,
                 privacy_generation,
                 ..
