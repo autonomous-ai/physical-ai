@@ -80,7 +80,8 @@ Without a `skill` it is work for the lamp's agent, from pai-mind alone, for the
 line that asked: the asking is the yes ([0.269](contract/0.269.md)). It goes
 where the person set such work to go (`work_goes_to`), or to `on` when they said
 where. The ask's id is the work's number: the same ask again is the same work,
-after a restart too (`Engine::apply`, `Request::Start`). The
+after a restart too (`Request::Start`). One is handed over at a time; the next
+`waits_for` its `turn`, over a restart of pai-tasks too. The
 thinking's ask waits for `call/verdict` on its line; one not said to the lamp,
 or with no line, is the lamp's own, refused while `gate/hold` or the world
 holds its moves (`held`, `world_holds`). That it began is on `tasks/progress`,

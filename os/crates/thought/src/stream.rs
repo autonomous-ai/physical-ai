@@ -1588,13 +1588,14 @@ impl Stream {
         };
         let mut told = Vec::new();
         self.starting.retain(|start| {
-            let began = (works.tasks.iter()).any(|work| work.ask.as_ref() == Some(&start.ask));
-            let went = match began {
-                true => format!("began, {}, your ask", start.skill),
-                false if works.since_us > Some(start.at_us) => {
+            let work = (works.tasks.iter()).find(|work| work.ask.as_ref() == Some(&start.ask));
+            let went = match work {
+                Some(work) if work.waits_for == Some(pai_msgs::WaitsFor::Turn) => return true,
+                Some(_) => format!("began, {}, your ask", start.skill),
+                None if works.since_us > Some(start.at_us) => {
                     "dropped, lost in a restart, your ask".to_owned()
                 }
-                false => return true,
+                None => return true,
             };
             told.push(Did {
                 at_us: now_us,
@@ -1627,6 +1628,7 @@ impl Stream {
         let going = (view.works.iter())
             .flat_map(|works| &works.tasks)
             .filter(|work| work.status == pai_msgs::WorkStatus::Started)
+            .filter(|work| work.waits_for != Some(pai_msgs::WaitsFor::Turn))
             .filter_map(|work| {
                 let skill = work.skill.as_deref()?;
                 let since = for_how_long(now_us.saturating_sub(work.line_us));

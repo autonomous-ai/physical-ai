@@ -1742,7 +1742,12 @@ async fn a_skill_it_asked_for_is_told_until_it_is_over() {
 #[tokio::test]
 async fn a_skill_lost_in_a_restart_of_the_tasks_part_is_told_as_lost() {
     let own = "seeing: a desk\nlistening: nothing\nactions:\n- task: be a storm {\"skill\": \"act-it-out\"}";
-    for (since_us, lost) in [(1_500_000, false), (2_500_000, true)] {
+    for (since_us, waits, lost) in [
+        (1_500_000, false, false),
+        (2_500_000, false, true),
+        // Its work waits its turn there: neither lost nor begun.
+        (2_500_000, true, false),
+    ] {
         let model = Scripted::new(
             [own, RECORD, RECORD]
                 .map(|said| Turn::says(&[said]))
@@ -1753,7 +1758,11 @@ async fn a_skill_lost_in_a_restart_of_the_tasks_part_is_told_as_lost() {
         tokio::time::sleep(Duration::from_millis(20)).await;
         stream.poll(2_000_000, &awake(), Fresh::default());
         tokio::time::sleep(Duration::from_millis(20)).await;
-        let said = json!({"store_id": "5".repeat(32), "since_us": since_us, "tasks": []});
+        let mut said = json!({"store_id": "5".repeat(32), "since_us": since_us, "tasks": []});
+        if waits {
+            said["tasks"] = json!([{"id": 3, "status": "started", "line_us": 7, "ask": "1-0",
+                "skill": "act-it-out", "waits_for": "turn"}]);
+        }
         let view = View {
             works: serde_json::from_value(said).unwrap(),
             ..awake()

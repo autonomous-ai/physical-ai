@@ -140,7 +140,7 @@ A program's note is never offered it, and one that calls it anyway starts nothin
 **The ask** has the act's id (`<decision>-a<n>`, carrying the process's start tag, so a restarted
 mind never reuses one) and the line it answers as its cause. The id is the work's number, so asking
 again under it never starts it twice. `src/outcomes.rs` waits for what comes of it: `tasks/progress`
-names the ask (begun, and where), or its end says why it didn't begin. If `pai-tasks` began again after
+names the ask (begun, and where, unless it waits its turn), or its end says why it didn't begin. If `pai-tasks` began again after
 the ask and has no such work, it is asked again. If neither is known in time, the model is told just
 that, and is told of the work once it is on `tasks/progress`.
 

@@ -6831,6 +6831,12 @@ fn work_is_asked_for_once_and_known_to_have_begun_or_not() {
         works(first.at_us + 1, json!([]));
         let again = seen();
         assert_eq!((again.id, again.words), (first.id, first.words));
+        // It is there and waits its turn: known, and not begun.
+        let mut waits = begun("d-3-a1", "office");
+        waits[0]["waits_for"] = json!("turn");
+        works(first.at_us + 1, waits);
+        std::thread::sleep(Duration::from_millis(30));
+        assert!(!lost.is_finished());
         works(first.at_us + 1, begun("d-3-a1", "office"));
         assert_eq!(lost.join().unwrap(), there("office"));
     });

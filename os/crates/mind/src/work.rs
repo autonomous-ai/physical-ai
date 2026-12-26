@@ -64,6 +64,9 @@ fn line(work: &TaskWork, theirs: bool, now_us: u64) -> String {
     let stands = match (work.status, work.waits_for) {
         _ if work.why.as_deref() == Some(TaskWork::NOT_STOPPED) => NOT_STOPPED,
         (WorkStatus::Started, Some(WaitsFor::Person)) => "waits for an answer",
+        (WorkStatus::Started, Some(WaitsFor::Turn)) => {
+            "asked for, not begun yet: it waits its turn"
+        }
         (WorkStatus::Started, None) => "under way",
         (WorkStatus::Done, _) => "done",
         (WorkStatus::Failed, _) => "failed",
@@ -141,7 +144,7 @@ mod tests {
         let mut work = work().remove(1);
         work.note = None;
         work.why = Some(TaskWork::NOT_STOPPED.to_owned());
-        for waits_for in [None, Some(WaitsFor::Person)] {
+        for waits_for in [None, Some(WaitsFor::Person), Some(WaitsFor::Turn)] {
             (work.status, work.waits_for) = (WorkStatus::Started, waits_for);
             let said = told(&[work.clone()], To::Room, 12 * MIN_US);
             assert!(said.ends_with(NOT_STOPPED), "{said}");

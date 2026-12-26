@@ -487,6 +487,9 @@ struct Asked {
     /// The ask that started it, by which its asker knows it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     ask: Option<String>,
+    /// Where that ask said it is to be done.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    on: Option<String>,
 }
 
 /// An ask whose work was begun before this start and has no end yet ([`Engine::asks_open`]).
@@ -524,6 +527,7 @@ fn asked_by(
         cause: cause.clone(),
         person: person.clone(),
         ask: ask.map(str::to_owned),
+        on: None,
     })
 }
 
@@ -2061,9 +2065,20 @@ impl<P: Persistence> Engine<P> {
                     page.untold = Some(1);
                 }
             }
+            let mut taken_over = false;
             for task in &mut state.tasks {
                 let mut changed = false;
                 match task.dispatch.state {
+                    // Asked for and never handed over, so nothing of it can have begun: it keeps its
+                    // place, and is this session's to hand over. Another boot's is not begun late.
+                    DispatchState::Queued
+                        if by_one_message(task) && task.created.boot_id == at.boot_id =>
+                    {
+                        let mine = |audit: &mut Audit| audit.session_id.clone_from(&at.session_id);
+                        mine(&mut task.created);
+                        task.dispatch.confirmed.as_mut().map(mine);
+                        taken_over = true;
+                    }
                     DispatchState::Prepared | DispatchState::Queued => {
                         task.dispatch.state = DispatchState::Invalidated;
                         task.dispatch.finished = Some(at.clone());
@@ -2124,6 +2139,10 @@ impl<P: Persistence> Engine<P> {
                 if changed {
                     task.updated = at.clone();
                 }
+            }
+            // The last receipt is of the session before. The same ask again finds its work.
+            if taken_over {
+                state.last_receipt = None;
             }
         }
         state.schema = state.schema_needed();
@@ -2720,12 +2739,11 @@ impl<P: Persistence> Engine<P> {
             return self.reply(stop_body(*id, "stopped"));
         }
         // Asked for under a number that is known: that very work is it.
-        if let Request::Start { skill, words, .. } = request
-            && let Some(task) = self.state.tasks.iter().find(|task| {
-                task.prepare_request_id == guard.request_id
-                    && task.asked.is_some()
-                    && is_start(task, skill.as_deref(), words)
-            })
+        if let Some(task) = self
+            .state
+            .tasks
+            .iter()
+            .find(|task| task.prepare_request_id == guard.request_id && is_start(task, request))
         {
             return self.reply(json!({"id":task.id,"queued":true}));
         }
@@ -2788,7 +2806,8 @@ impl<P: Persistence> Engine<P> {
                 person,
                 ..
             } => {
-                let asked = asked_by(*line_us, cause, person, Some(&guard.request_id))?;
+                let mut asked = asked_by(*line_us, cause, person, Some(&guard.request_id))?;
+                asked.on.clone_from(on);
                 if skill
                     .as_deref()
                     .is_some_and(|skill| !pai_msgs::is_id(skill))
@@ -4149,6 +4168,10 @@ impl<P: Persistence> Engine<P> {
             let mut status = match (&task.dispatch.state, end.map(|seen| seen.state.as_str())) {
                 // It may be under way there: looked for, not failed.
                 _ if checking(task) => WorkStatus::Started,
+                (DispatchState::Queued, _) => {
+                    waits_for = Some(WaitsFor::Turn);
+                    WorkStatus::Started
+                }
                 (DispatchState::Cancelled, _) | (_, Some("stopped")) => WorkStatus::Stopped,
                 (DispatchState::NotSent | DispatchState::Invalidated, _) | (_, Some("failed")) => {
                     WorkStatus::Failed
@@ -4979,8 +5002,28 @@ fn same_request(kept: &Request, request: &Request) -> bool {
     }
 }
 /// Whether `task` is the work a start asked for.
-fn is_start(task: &Task, skill: Option<&str>, words: &str) -> bool {
-    task.launch.prompt == words && task.skill.as_deref() == skill
+/// Whether `task` was asked for by one message ([`Request::Start`]), whose id is its number: not
+/// offered first and begun on a yes, as the old voice does.
+fn by_one_message(task: &Task) -> bool {
+    let ask = task.asked.as_ref().and_then(|asked| asked.ask.as_ref());
+    ask == Some(&task.prepare_request_id)
+}
+fn is_start(task: &Task, start: &Request) -> bool {
+    let Request::Start {
+        skill,
+        on,
+        words,
+        cause,
+        person,
+        ..
+    } = start
+    else {
+        return false;
+    };
+    task.launch.prompt == *words
+        && task.skill == *skill
+        && (task.asked.as_ref())
+            .is_some_and(|by| (&by.cause, &by.person, &by.on) == (cause, person, on))
 }
 /// The `stop` op's answer for task `id`: `stop` the outcome, given at the
 /// top level and as `data` (the voice reads `data.stop`).
@@ -5059,18 +5102,13 @@ fn receipt_body(state: &State, request: &Request) -> Result<Value, Error> {
                 json!({"id":task.id,"target_alias":task.target_alias,"prepared_digest":task.prepared_digest,"label":task.launch.name,"expires_monotonic_ms":task.expires_monotonic_ms}),
             )
         }
-        Request::Start {
-            guard,
-            skill,
-            words,
-            ..
-        } => {
+        Request::Start { guard, .. } => {
             let task = state
                 .tasks
                 .iter()
                 .find(|t| t.prepare_request_id == guard.request_id)
                 .ok_or_else(storage)?;
-            if !is_start(task, skill.as_deref(), words) {
+            if !is_start(task, request) {
                 return Err(storage());
             }
             Ok(json!({"id":task.id,"queued":true}))
@@ -5327,7 +5365,7 @@ mod tests {
         let mut work = TaskWork {
             id,
             status: WorkStatus::Started,
-            waits_for: None,
+            waits_for: Some(WaitsFor::Turn),
             ask: Some("ask-1".into()),
             line_us: 7,
             cause: Some("line-1".into()),
@@ -5347,7 +5385,7 @@ mod tests {
             code: "busy".into(),
         };
         engine.finish_launch(id, not_sent, &clock(4)).unwrap();
-        work.status = WorkStatus::Failed;
+        (work.status, work.waits_for) = (WorkStatus::Failed, None);
         work.why = Some("busy".into());
         work.untold = Some(TaskWork::NEVER_BEGAN);
         assert_eq!(
@@ -5847,72 +5885,134 @@ mod tests {
         ask(&mut engine, "a-4", "be a cat", None).unwrap();
     }
 
-    /// Work asked for again under its number is that work, whatever was asked since: never a second.
-    /// It goes where they said or nowhere, and a start still looked for at a computer holds no other.
+    fn start(engine: &Engine<Memory>, id: &str, words: &str, on: Option<&str>) -> Request {
+        Request::Start {
+            guard: Guard {
+                request_id: id.into(),
+                ..guard(engine, id)
+            },
+            skill: None,
+            on: on.map(str::to_owned),
+            words: words.into(),
+            cause: Some("line-1".into()),
+            line_us: Some(7),
+            person: Some("p-0123456789abcdef".into()),
+        }
+    }
+
+    /// Work asked for again under its number is that work, whatever was asked since: never a second,
+    /// and nobody else's. It goes where they said or nowhere.
     #[test]
     fn work_asked_for_under_a_number_is_begun_once() {
-        let (mut engine, memory) = opened();
-        let mut at = 1_000;
-        let ask = |engine: &mut Engine<_>, at, id: &str, words: &str, on: Option<&str>| {
-            let ask = Request::Start {
-                guard: Guard {
-                    request_id: id.into(),
-                    ..guard(engine, id)
-                },
-                skill: None,
-                on: on.map(str::to_owned),
-                words: words.into(),
-                cause: Some("line-1".into()),
-                line_us: Some(7),
-                person: None,
-            };
-            let said = engine.handle(&ask, &clock(at), true);
+        let mut engine = opened().0;
+        let mut ask = |change: fn(&mut Request), id: &str, words: &str, on: Option<&str>| {
+            let mut ask = start(&engine, id, words, on);
+            change(&mut ask);
+            let said = engine.handle(&ask, &clock(1_000), true);
             said.map(|said| said["id"].as_u64().unwrap())
                 .map_err(|why| why.code)
         };
-        let first = ask(&mut engine, at, "a-1", "tidy my notes", Some("computer 1")).unwrap();
-        let second = ask(&mut engine, at, "a-2", "book a table", Some("computer 1")).unwrap();
+        let there = Some("computer 1");
+        let first = ask(|_| (), "a-1", "tidy my notes", there).unwrap();
+        let second = ask(|_| (), "a-2", "book a table", there).unwrap();
         assert_ne!(first, second);
-        let again = ask(&mut engine, at, "a-1", "tidy my notes", Some("computer 1"));
-        assert_eq!(again, Ok(first));
-        assert_eq!(engine.state.tasks.len(), 2);
-        let other = ask(&mut engine, at, "a-1", "book a table", None);
-        assert_eq!(other, Err("request_conflict"));
+        assert_eq!(ask(|_| (), "a-1", "tidy my notes", there), Ok(first));
+        let others: [fn(&mut Request); 5] = [
+            |ask| {
+                if let Request::Start { words, .. } = ask {
+                    *words = "sing".into();
+                }
+            },
+            |ask| {
+                if let Request::Start { person, .. } = ask {
+                    *person = None;
+                }
+            },
+            |ask| {
+                if let Request::Start { cause, .. } = ask {
+                    *cause = Some("line-2".into());
+                }
+            },
+            |ask| {
+                if let Request::Start { on, .. } = ask {
+                    *on = None;
+                }
+            },
+            |ask| {
+                if let Request::Start { on, .. } = ask {
+                    *on = Some("office".into());
+                }
+            },
+        ];
+        for other in others {
+            let said = ask(other, "a-1", "tidy my notes", there);
+            assert!(said.is_err(), "{said:?}");
+        }
         for (on, why) in [
             ("computer 9", pai_msgs::NO_COMPUTER),
             ("hermes on computer 1", pai_msgs::NO_AGENT),
             (pai_msgs::ROBOT, pai_msgs::NO_AGENT),
         ] {
-            assert_eq!(
-                ask(&mut engine, at, "a-3", "sing", Some(on)),
-                Err(why),
-                "{on}"
-            );
+            assert_eq!(ask(|_| (), "a-3", "sing", Some(on)), Err(why), "{on}");
         }
-        let told = engine.progress(&clock(1_000), &BTreeSet::new(), None).tasks;
-        assert_eq!(told[0].ask.as_deref(), Some("a-1"));
-        assert_eq!(told[0].on.as_deref(), Some("computer 1"));
-        // The first may be going on there or not: the second is handed over all the same, and a third.
-        assert_eq!(
-            engine.begin_launch(&clock(1_000)).unwrap().unwrap().task_id,
-            first
-        );
-        let late = LaunchOutcome::Uncertain {
-            code: "timeout".into(),
+        assert_eq!(engine.state.tasks.len(), 2);
+    }
+
+    /// Two pieces of work are asked for, and `pai-tasks` ends while the first is being handed over.
+    /// The second, which can't have begun, keeps its place and is handed over by the next one. A
+    /// start still looked for at a computer holds no other.
+    #[test]
+    fn work_that_waits_its_turn_outlives_the_tasks_part() {
+        let (mut engine, memory) = opened();
+        let there = Some("computer 1");
+        for (id, words) in [("a-1", "tidy my notes"), ("a-2", "book a table")] {
+            let ask = start(&engine, id, words, there);
+            engine.handle(&ask, &clock(1_000), true).unwrap();
+        }
+        let first = engine.begin_launch(&clock(1_000)).unwrap().unwrap().task_id;
+        let stands = |engine: &Engine<Memory>, at| {
+            let told = engine.progress(&clock(at), &BTreeSet::new(), None);
+            told.check().unwrap();
+            let one = |work: TaskWork| (work.ask.unwrap(), work.status, work.waits_for, work.on);
+            told.tasks.into_iter().map(one).collect::<Vec<_>>()
         };
-        engine.finish_launch(first, late, &clock(63_400)).unwrap();
-        at = 63_400;
-        assert_eq!(code_of(&engine, first).as_deref(), Some(START_CHECKING));
-        assert!(ask(&mut engine, at, "a-4", "sing", Some("computer 1")).is_ok());
-        let next = engine.begin_launch(&clock(63_401)).unwrap().unwrap();
-        assert_eq!(next.task_id, second);
-        // Begun again between the ask and its answer, `pai-tasks` still knows the number.
+        let work = |ask: &str, waits_for| {
+            let on = Some("computer 1".to_owned());
+            (ask.to_owned(), WorkStatus::Started, waits_for, on)
+        };
+        let both = [work("a-1", None), work("a-2", Some(WaitsFor::Turn))];
+        assert_eq!(stands(&engine, 1_000), both);
+        let other_boot = {
+            let kept = Memory::default();
+            kept.0.borrow_mut().bytes = memory.0.borrow().bytes.clone();
+            kept
+        };
         drop(engine);
-        let mut engine = Engine::open(memory, targets(), STORE, RESTART, &clock(63_402)).unwrap();
-        at = 63_403;
-        let again = ask(&mut engine, at, "a-1", "tidy my notes", Some("computer 1"));
-        assert_eq!(again, Ok(first));
-        assert_eq!(engine.state.tasks.len(), 3);
+        let mut engine =
+            Engine::open(memory.clone(), targets(), STORE, RESTART, &clock(1_500)).unwrap();
+        assert_eq!(code_of(&engine, first).as_deref(), Some(START_CHECKING));
+        assert_eq!(stands(&engine, 1_500), both);
+        let open: Vec<_> = engine.asks_open().into_iter().map(|one| one.ask).collect();
+        assert_eq!(open, ["a-1", "a-2"]);
+        for (id, words) in [("a-1", "tidy my notes"), ("a-2", "book a table")] {
+            let ask = start(&engine, id, words, there);
+            engine.handle(&ask, &clock(1_600), true).unwrap();
+        }
+        assert_eq!(engine.state.tasks.len(), 2);
+        let next = engine.begin_launch(&clock(1_700)).unwrap().unwrap();
+        assert_eq!(next.launch.prompt, "book a table");
+        assert_eq!(stands(&engine, 1_700)[1], work("a-2", None));
+        // It is this session's now, and a third finds the store sound.
+        drop(engine);
+        let third = "4".repeat(32);
+        Engine::open(memory, targets(), STORE, &third, &clock(1_800)).unwrap();
+        // Work asked for before the lamp itself went out is not begun late.
+        let late = Clock {
+            boot_id: "another-boot".into(),
+            ..clock(5)
+        };
+        let mut engine = Engine::open(other_boot, targets(), STORE, RESTART, &late).unwrap();
+        assert!(engine.begin_launch(&late).unwrap().is_none());
     }
 
     /// With no line named, the start itself is when it was asked for.

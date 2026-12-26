@@ -13,7 +13,7 @@
 //! - The voice's end of the mind's own words is kept too: a cut by the person is what the next
 //!   line is told of ([`Kept::cut_of`], `crate::repair`).
 use pai_bus::Bus;
-use pai_msgs::{ActProgress, RobotOutcome, TasksProgress, Went};
+use pai_msgs::{ActProgress, RobotOutcome, TasksProgress, WaitsFor, Went};
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::io;
@@ -39,8 +39,9 @@ const SUBSCRIBER: &str = "mind";
 struct Said {
     /// The newest outcomes, by ask.
     outcomes: VecDeque<RobotOutcome>,
-    /// The asks whose work began, each with where it is done, as `tasks/progress` last had it.
-    begun: Vec<(String, Option<String>)>,
+    /// The asks whose work `pai-tasks` has, each with whether it began, and where it is done, as
+    /// `tasks/progress` last had it.
+    works: Vec<(String, bool, Option<String>)>,
     /// When that `pai-tasks` began.
     since_us: Option<u64>,
 }
@@ -77,10 +78,12 @@ impl Kept {
     /// The work there is now, as `tasks/progress` says it.
     pub fn works(&self, works: TasksProgress) {
         if let Ok(mut said) = self.said.lock() {
-            said.begun = works
+            said.works = works
                 .tasks
                 .into_iter()
-                .filter_map(|work| Some((work.ask?, work.on)))
+                .filter_map(|work| {
+                    Some((work.ask?, work.waits_for != Some(WaitsFor::Turn), work.on))
+                })
                 .collect();
             said.since_us = works.since_us;
         }
@@ -96,8 +99,8 @@ impl Kept {
     /// hasn't by `until`.
     pub fn began(&self, ask: &str, at_us: u64, until: Instant) -> Option<Began> {
         self.wait_for(until, |said| {
-            if let Some((_, on)) = said.begun.iter().find(|(begun, _)| begun == ask) {
-                return Some(Began::Begun(on.clone()));
+            if let Some((_, begun, on)) = said.works.iter().find(|(work, ..)| work == ask) {
+                return begun.then(|| Began::Begun(on.clone()));
             }
             // A work that began and ended has its outcome; it was no refusal.
             match said.of(ask) {

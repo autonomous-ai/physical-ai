@@ -373,11 +373,14 @@ pub enum WorkStatus {
     Stopped,
 }
 
-/// Whom started work waits for.
+/// What started work waits for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WaitsFor {
+    /// An answer of the person's.
     Person,
+    /// Its turn to be handed over: `pai-tasks` has it, and it hasn't begun.
+    Turn,
 }
 
 /// The most characters of `goal` and of `note` in a [`TaskWork`]. One that is
