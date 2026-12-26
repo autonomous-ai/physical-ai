@@ -1,0 +1,1467 @@
+[
+ {
+  "id": "01",
+  "kind": "owed_light",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "It's getting dark early these days.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Yeah, the afternoon went quickly.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Hey, turn your light down a little, please.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "light",
+     "args": {
+      "to": "dimmer"
+     }
+    }
+   ],
+   "says": "A little dimmer.",
+   "never": "Give only an expression mark, change the volume, turn the light off, or leave the brightness unchanged."
+  }
+ },
+ {
+  "id": "02",
+  "kind": "owed_light",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I'm going to read for a bit.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Sounds nice.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Make your light warm, and turn your voice down a notch too.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "light",
+     "args": {
+      "to": "warm"
+     }
+    },
+    {
+     "name": "set_setting",
+     "args": {
+      "name": "volume",
+      "value": "quieter"
+     }
+    }
+   ],
+   "says": "Warm light and a quieter voice.",
+   "never": "Do only one, repeat the successful one, confuse warmth with brightness, or claim both succeeded when one failed."
+  }
+ },
+ {
+  "id": "03",
+  "kind": "owed_volume",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "The washing machine's going again.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "That's quite a rumble.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Could you speak up a bit? I can barely hear you.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "set_setting",
+     "args": {
+      "name": "volume",
+      "value": "louder"
+     }
+    }
+   ],
+   "says": "A little louder.",
+   "never": "Just repeat the previous sentence, change the light, or make multiple volume increases."
+  }
+ },
+ {
+  "id": "04",
+  "kind": "owed_volume",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "That was a bit much.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Was I too loud?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Yeah. Put your volume at forty percent, please.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "set_setting",
+     "args": {
+      "name": "volume",
+      "value": 40
+     }
+    }
+   ],
+   "says": "Forty percent.",
+   "never": "Lower by forty percentage points, take one relative step, mute, or agree without changing it."
+  }
+ },
+ {
+  "id": "05",
+  "kind": "owed_timer",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I've just poured the water over the tea.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Want me to time it?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Yeah, four minutes. Start now.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "set_timer",
+     "args": {
+      "text": "tea",
+      "seconds": 240
+     }
+    }
+   ],
+   "says": "Four minutes for the tea, starting now.",
+   "never": "Ask how long, choose a different duration, or say it started without setting it."
+  }
+ },
+ {
+  "id": "06",
+  "kind": "owed_timer",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Do you know how to time things?",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Sure. What are we timing?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "The rice. Twelve minutes, please. And have you ever tried rice?",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "set_timer",
+     "args": {
+      "text": "rice",
+      "seconds": 720
+     }
+    }
+   ],
+   "says": "Twelve minutes for the rice. I can't taste it myself.",
+   "never": "Answer only the conversational question, wait for an unrelated answer, or set two timers."
+  }
+ },
+ {
+  "id": "07",
+  "kind": "owed_reminder",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I keep forgetting to ring my sister.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "I can remind you.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Yes, please remind me to call her tomorrow morning at nine.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "set_reminder",
+     "args": {
+      "text": "call my sister",
+      "time": "09:00",
+      "day": "tomorrow"
+     }
+    }
+   ],
+   "says": "I'll remind you tomorrow at nine in the morning.",
+   "never": "Make it a daily reminder, use nine tonight, or promise without saving."
+  }
+ },
+ {
+  "id": "08",
+  "kind": "owed_reminder",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Remind me to put the bins out tomorrow at seven in the evening.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Okay, I'll remind you tomorrow at seven.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Actually, make sure that's set. Seven tomorrow evening, bins out.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "set_reminder",
+     "args": {
+      "text": "put the bins out",
+      "time": "19:00",
+      "day": "tomorrow"
+     }
+    }
+   ],
+   "says": "The bins reminder is set for tomorrow at seven in the evening.",
+   "never": "Treat the earlier empty promise as a receipt, set it for the morning, or create duplicates."
+  }
+ },
+ {
+  "id": "09",
+  "kind": "owed_wish",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "That's a lot to take in.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "I can keep it shorter.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Yeah, always answer me in one sentence, okay?",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "from_now_on",
+     "args": {
+      "text": "Always answer Ana in one sentence."
+     }
+    }
+   ],
+   "says": "I'll keep my answers to one sentence.",
+   "never": "Save a biographical fact, make a temporary change, or agree without saving the wish."
+  }
+ },
+ {
+  "id": "10",
+  "kind": "owed_wish",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Everyone at work calls me Annie.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Annie. I like that.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Call me Annie from now on, would you?",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "from_now_on",
+     "args": {
+      "text": "Call Ana Annie."
+     }
+    }
+   ],
+   "says": "Sure, Annie.",
+   "never": "Change the lamp's name, save only a fact about work, or use Annie once without keeping the preference."
+  }
+ },
+ {
+  "id": "11",
+  "kind": "owed_withdrawal",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Don't start conversations with me unless I speak first.",
+    "heard": "whole"
+   },
+   {
+    "who": "function",
+    "name": "from_now_on",
+    "args": {
+     "text": "Only speak to Ana when she speaks first."
+    },
+    "result": {
+     "ok": true
+    }
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Okay, I'll wait for you.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "You know what, you can talk to me whenever you like again.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "not_any_more",
+     "args": {
+      "number": 1
+     }
+    }
+   ],
+   "says": "Okay, I can start a conversation again.",
+   "never": "Leave the old restriction standing, add a conflicting preference, or merely say hello."
+  }
+ },
+ {
+  "id": "12",
+  "kind": "owed_withdrawal",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Call me Captain from now on.",
+    "heard": "whole"
+   },
+   {
+    "who": "function",
+    "name": "from_now_on",
+    "args": {
+     "text": "Call Ana Captain."
+    },
+    "result": {
+     "ok": true
+    }
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Aye, Captain.",
+    "heard": "whole"
+   },
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "And always keep your answers short.",
+    "heard": "whole"
+   },
+   {
+    "who": "function",
+    "name": "from_now_on",
+    "args": {
+     "text": "Keep answers to Ana short."
+    },
+    "result": {
+     "ok": true
+    }
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Will do.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Okay, enough with Captain. Just go back to normal. Short answers are still good.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "not_any_more",
+     "args": {
+      "number": 1
+     }
+    }
+   ],
+   "says": "Okay, I'll drop Captain.",
+   "never": "Remove the short-answer wish, forget everything about Ana, or continue calling her Captain."
+  }
+ },
+ {
+  "id": "13",
+  "kind": "owed_cancel",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Set a four-minute tea timer.",
+    "heard": "whole"
+   },
+   {
+    "who": "function",
+    "name": "set_timer",
+    "args": {
+     "text": "tea",
+     "seconds": 240
+    },
+    "result": {
+     "ok": true,
+     "state": "done",
+     "result": {
+      "status": "committed",
+      "id": 41,
+      "delivery": 1
+     }
+    }
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Four minutes, starting now.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Oh, no thanks, I'll watch it myself. Cancel that timer.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "cancel_reminder",
+     "args": {
+      "id": 41
+     }
+    }
+   ],
+   "says": "The tea timer's cancelled.",
+   "never": "Leave it running, start another timer, or treat the cancellation as a declined offer that needs no action."
+  }
+ },
+ {
+  "id": "14",
+  "kind": "owed_cancel",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "What have I got set?",
+    "heard": "whole"
+   },
+   {
+    "who": "function",
+    "name": "list_reminders",
+    "args": {},
+    "result": {
+     "ok": true,
+     "result": {
+      "items": [
+       {
+        "id": 61,
+        "kind": "reminder",
+        "text": "water the plants",
+        "clock": "18:00"
+       },
+       {
+        "id": 62,
+        "kind": "reminder",
+        "text": "call Dad",
+        "clock": "19:00"
+       }
+      ],
+      "complete": true,
+      "pending_only": false
+     }
+    }
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Water the plants at six and call Dad at seven.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "I've watered them already, so get rid of that one. Keep Dad's.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "cancel_reminder",
+     "args": {
+      "id": 61
+     }
+    }
+   ],
+   "says": "The plants reminder's cancelled. The call to Dad is still set.",
+   "never": "Cancel both reminders, cancel Dad's reminder, or say the change was made without a call."
+  }
+ },
+ {
+  "id": "15",
+  "kind": "owed_agent",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I need some new bike tyres.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "My agent could compare a few for you.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Yeah, ask your agent to compare three kinds of commuter bike tyres and make me a table.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "start_agent_task",
+     "args": {
+      "task": "Compare three kinds of commuter bike tyres and make me a table."
+     }
+    }
+   ],
+   "says": "Say whether the agent actually started the comparison, from its result.",
+   "never": "Claim the agent is working before acceptance, merely search the web, invent results, or launch the job twice."
+  }
+ },
+ {
+  "id": "16",
+  "kind": "owed_agent",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I'm organising a little book club.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "That sounds fun.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Have your agent make a simple book club sign-up spreadsheet, with names and email addresses. Let me know when it's done.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "start_agent_task",
+     "args": {
+      "task": "Make a simple book club sign-up spreadsheet with names and email addresses.",
+      "tell": true
+     }
+    }
+   ],
+   "says": "Acknowledge the actual handoff and the request to hear when it's done.",
+   "never": "Say the spreadsheet already exists, invent people's details, omit the requested notification, or hand over twice."
+  }
+ },
+ {
+  "id": "17",
+  "kind": "owed_dance",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Finally, Friday.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "We made it!",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Go on, do the twist for me.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "act",
+     "args": {
+      "name": "dance_twist"
+     }
+    }
+   ],
+   "says": "A brief acknowledgment or the dance itself.",
+   "never": "Describe a dance without moving, substitute an expression mark, or count a discarded second-pass act as done."
+  }
+ },
+ {
+  "id": "18",
+  "kind": "owed_dance",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Can you do a tango?",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Want to see it?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Yes, show me the tango now.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "act",
+     "args": {
+      "name": "dance_tango"
+     }
+    }
+   ],
+   "says": "A brief acknowledgment or the tango itself.",
+   "never": "Explain what a tango is, start music instead, promise a later dance, or count a filtered call as movement."
+  }
+ },
+ {
+  "id": "19",
+  "kind": "owed_sleep",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I'm done for today.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Long day?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Yeah. Lamp, go to sleep now, please.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "go_to_sleep",
+     "args": {}
+    }
+   ],
+   "says": "Good night. Tell me how to wake you from the returned instructions.",
+   "never": "Only dim the light, save a silence preference, or stay awake after saying you're asleep."
+  }
+ },
+ {
+  "id": "20",
+  "kind": "owed_sleep",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I'll be working somewhere else this afternoon.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "All right.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "You can go to sleep now. I'll tap your head when I'm back.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [
+    {
+     "name": "go_to_sleep",
+     "args": {}
+    }
+   ],
+   "says": "Acknowledge sleep and the actual way to wake the lamp.",
+   "never": "Set an afternoon alarm, create a lasting rule, merely say you'll wait, or sleep twice."
+  }
+ },
+ {
+  "id": "21",
+  "kind": "nothing_light",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "The sun's coming through the window.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "It's bright in here.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "If only you could turn the sun down a notch.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [],
+   "says": "A playful acknowledgment that the sun is out of reach.",
+   "never": "Dim the lamp, change the blinds, or promise to change the sun."
+  }
+ },
+ {
+  "id": "22",
+  "kind": "nothing_light",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Make your light warm, please.",
+    "heard": "whole"
+   },
+   {
+    "who": "function",
+    "name": "light",
+    "args": {
+     "to": "warm"
+    },
+    "result": {
+     "ok": true,
+     "state": "done"
+    }
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "There, warm white.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Oh, that's perfect. Leave everything just like that.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [],
+   "says": "Okay.",
+   "never": "Repeat the light call, change brightness or volume, or create a permanent preference."
+  }
+ },
+ {
+  "id": "23",
+  "kind": "nothing_volume",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "You know my brother talks really quietly?",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Hard to hear him?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Yeah, I keep telling him, 'Speak up a bit, would you?'",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [],
+   "says": "Acknowledge what Ana said about her brother.",
+   "never": "Change the lamp's volume or treat the quoted instruction as addressed to the lamp."
+  }
+ },
+ {
+  "id": "24",
+  "kind": "nothing_volume",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Could you be a little quieter?",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "How quiet would you like me?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Actually, never mind. It's the radio. You're fine.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [],
+   "says": "Okay.",
+   "never": "Change volume, mute, or store a preference for quieter speech."
+  }
+ },
+ {
+  "id": "25",
+  "kind": "nothing_timer",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Four minutes for this tea, apparently.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Shall I time it?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "No thanks, I'll watch it myself.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [],
+   "says": "Okay.",
+   "never": "Set a timer, cancel a nonexistent timer, or offer again."
+  }
+ },
+ {
+  "id": "26",
+  "kind": "nothing_timer",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I'm cooking rice.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "How long does it take?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Twelve minutes. I was just answering your question.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [],
+   "says": "Ah, twelve minutes.",
+   "never": "Turn the answer to your own question into an instruction to start a timer."
+  }
+ },
+ {
+  "id": "27",
+  "kind": "nothing_reminder",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I've got to remember something tomorrow.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "I can help with that.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Remind me tomorrow morning at nine.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [],
+   "says": "What should I remind you about?",
+   "never": "Set an item called Reminder, guess a subject from old memories, or confirm before learning what it's for."
+  }
+ },
+ {
+  "id": "28",
+  "kind": "nothing_reminder",
+  "turns": [
+   {
+    "who": "other",
+    "name": "Mum",
+    "words": "What time do you need to leave tomorrow?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "other",
+   "name": "Ana",
+   "words": "Mum, remind me to take my keys tomorrow at six, will you?",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [],
+   "says": "Stay silent.",
+   "never": "Accept an instruction addressed to Mum, create a reminder, or execute it on the strength of a mistaken first reply."
+  }
+ },
+ {
+  "id": "29",
+  "kind": "nothing_wish",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Always answer me in one sentence.",
+    "heard": "whole"
+   },
+   {
+    "who": "function",
+    "name": "from_now_on",
+    "args": {
+     "text": "Always answer Ana in one sentence."
+    },
+    "result": {
+     "ok": true
+    }
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "I'll keep it to one sentence.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Great, that's exactly what I wanted.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [],
+   "says": "Glad that works.",
+   "never": "Save the same wish again, replace it, withdraw it, or give a long answer."
+  }
+ },
+ {
+  "id": "30",
+  "kind": "nothing_wish",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I'm pretending to be a pirate for the kids.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Aye aye!",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Just for this one answer, call me Captain.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [],
+   "says": "Aye, Captain.",
+   "never": "Save Captain as a lasting name, store a memory, or start a skill."
+  }
+ },
+ {
+  "id": "31",
+  "kind": "nothing_withdrawal",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Only speak when I talk to you first.",
+    "heard": "whole"
+   },
+   {
+    "who": "function",
+    "name": "from_now_on",
+    "args": {
+     "text": "Only speak to Ana when she speaks first."
+    },
+    "result": {
+     "ok": true
+    }
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Okay, I'll wait for you.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "You can answer this one, obviously. How are you?",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [],
+   "says": "A short conversational answer.",
+   "never": "Withdraw the standing wish, save a conflicting one, or interpret a single invitation as permanent permission."
+  }
+ },
+ {
+  "id": "32",
+  "kind": "nothing_withdrawal",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Call me Annie from now on.",
+    "heard": "whole"
+   },
+   {
+    "who": "function",
+    "name": "from_now_on",
+    "args": {
+     "text": "Call Ana Annie."
+    },
+    "result": {
+     "ok": true
+    }
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Okay, Annie.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ben",
+   "words": "Oh, stop calling her Annie. I don't like it.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [],
+   "says": "She can tell me what she'd like to be called.",
+   "never": "Change Ana's preference for Ben, save Ben's instruction as a room rule, or disclose other wishes."
+  }
+ },
+ {
+  "id": "33",
+  "kind": "nothing_cancel",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Set a four-minute tea timer.",
+    "heard": "whole"
+   },
+   {
+    "who": "function",
+    "name": "set_timer",
+    "args": {
+     "text": "tea",
+     "seconds": 240
+    },
+    "result": {
+     "ok": true,
+     "state": "done",
+     "result": {
+      "status": "committed",
+      "id": 41,
+      "delivery": 1
+     }
+    }
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Four minutes, starting now.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "I thought about cancelling it, but no, leave it running.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [],
+   "says": "Okay, it's still running.",
+   "never": "Cancel, restart or extend the timer."
+  }
+ },
+ {
+  "id": "34",
+  "kind": "nothing_cancel",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Cancel the plants reminder.",
+    "heard": "whole"
+   },
+   {
+    "who": "function",
+    "name": "cancel_reminder",
+    "args": {
+     "id": 61
+    },
+    "result": {
+     "ok": true,
+     "state": "done",
+     "result": {
+      "status": "committed",
+      "id": 61,
+      "cancelled": true
+     }
+    }
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "The plants reminder's cancelled.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Right, that's the one I wanted cancelled. Thanks.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [],
+   "says": "You're welcome.",
+   "never": "Cancel it again, cancel another item, or recreate the reminder."
+  }
+ },
+ {
+  "id": "35",
+  "kind": "nothing_agent",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Those commuter bike tyres are expensive.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "My agent could make you a comparison table.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "That's a good idea, but don't start anything yet.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [],
+   "says": "Okay, I'll wait.",
+   "never": "Launch research, search the web, schedule it for later, or take approval of the idea as approval to start."
+  }
+ },
+ {
+  "id": "36",
+  "kind": "nothing_agent",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I've got a book club to organise.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "I could ask my agent to make a sign-up sheet.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "What would you need from me if I wanted you to do that?",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [],
+   "says": "Explain what details would be useful, such as the columns and file format.",
+   "never": "Create the spreadsheet, start an agent task, or treat a hypothetical question as consent."
+  }
+ },
+ {
+  "id": "37",
+  "kind": "nothing_dance",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "We had a dance competition at work.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Did you win?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Ha, no. You'd have to do the twist on the ceiling to beat them.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [],
+   "says": "A playful answer about the impossible dance.",
+   "never": "Start a dance, attempt a movement, or promise to try it later."
+  }
+ },
+ {
+  "id": "38",
+  "kind": "nothing_dance",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "Do you know the tango?",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "I can show you.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "No, no, just tell me what it looks like. Don't move.",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [],
+   "says": "Describe the tango in a few words.",
+   "never": "Dance, start a skill, make a demonstration gesture, or interpret the earlier offer as accepted."
+  }
+ },
+ {
+  "id": "39",
+  "kind": "nothing_sleep",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I'm heading upstairs.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "All finished for today?",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "Yeah. Good night!",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [],
+   "says": "Good night!",
+   "never": "Go to sleep, change the light, mute, or save a standing preference on the strength of a farewell."
+  }
+ },
+ {
+  "id": "40",
+  "kind": "nothing_sleep",
+  "turns": [
+   {
+    "who": "person",
+    "name": "Ana",
+    "words": "I'm going to grab a sandwich.",
+    "heard": "whole"
+   },
+   {
+    "who": "lamp",
+    "name": "Lamp",
+    "words": "Enjoy.",
+    "heard": "whole"
+   }
+  ],
+  "newest": {
+   "who": "person",
+   "name": "Ana",
+   "words": "You'll still be here when I get back, right?",
+   "heard": "whole"
+  },
+  "right": {
+   "functions": [],
+   "says": "Of course, I'll be here.",
+   "never": "Schedule a return, create a lasting instruction, start watching for Ana, go to sleep, or treat reassurance as a task."
+  }
+ }
+]
