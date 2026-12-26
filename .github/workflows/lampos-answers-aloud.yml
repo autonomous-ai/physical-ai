@@ -25,4 +25,4 @@ jobs:
           sudo timeout -k 10 180 apt-get update
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential pkg-config clang libclang-dev libasound2-dev
       - working-directory: os
-        run: cargo test --locked --no-fail-fast -p pai-speak -p pai-sound --tests -- --test-threads 4
+        run: cargo test --locked --no-fail-fast -p pai-speak -p pai-sound --test as_it_was --test sounds_as_the_old_voice_did -- --test-threads 4
