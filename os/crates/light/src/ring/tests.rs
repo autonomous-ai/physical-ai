@@ -316,3 +316,61 @@ fn a_short_press_lights_the_ring_within_200_ms() {
     println!("the slowest of five: {slowest:?}");
     assert!(slowest < Duration::from_millis(200), "{slowest:?}");
 }
+
+/// Somebody speaks to it and it can't reach the internet: the offline breath, so they see that they were heard. With the
+/// internet there, or the line over, its own light.
+#[test]
+fn a_line_said_to_a_lamp_offline_gets_the_offline_breath() {
+    use pai_ring_loop::ring_face::Mood;
+    let root = tempfile::tempdir().unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let named = |topic: &str, declared: pai_bus::Declaration| {
+        bus.publisher_declared(topic, &declared, "test").unwrap()
+    };
+    let mut gate = named(GateSenses::TOPIC, GateSenses::declaration());
+    let mut line = named(HearingTurn::TOPIC, HearingTurn::declaration());
+    let mut health = named(Online::TOPIC, Online::declaration());
+    let mut told = told(&bus);
+    for (online, state, shows) in [
+        (Some(false), TurnState::Speaking, Some(Mood::Offline)),
+        (Some(false), TurnState::Pausing, Some(Mood::Offline)),
+        (Some(false), TurnState::Ended, None),
+        (Some(true), TurnState::Speaking, None),
+        (None, TurnState::Speaking, None),
+    ] {
+        let now = monotonic_us();
+        let said = Online {
+            online,
+            from: online.map_or(String::new(), |_| "reach".into()),
+            down_for_s: None,
+        };
+        health.publish_json(now, &said).unwrap();
+        let turn = HearingTurn {
+            line: "one".into(),
+            state,
+            since_us: now,
+            request: None,
+            words: None,
+        };
+        line.publish_json(now, &turn).unwrap();
+        let senses = GateSenses {
+            open: true,
+            why: None,
+        };
+        gate.publish_json(now, &senses).unwrap();
+        let begun = Instant::now();
+        while begun.elapsed() < Duration::from_millis(100) {
+            told.look();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let boot = BootId::new([7; 16]).unwrap();
+        let mut ring = Awake::new(&mut told, boot, 30, Arc::default());
+        ring.receive_control().unwrap();
+        let frame = ring.receive_frame().unwrap();
+        assert_eq!(
+            frame.map(|frame| frame.mood()),
+            shows,
+            "{online:?} {state:?}"
+        );
+    }
+}

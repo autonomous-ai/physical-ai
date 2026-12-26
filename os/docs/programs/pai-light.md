@@ -27,11 +27,13 @@ It decides which light the ring shows while the lamp rests, and says it on `ligh
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/senses` | kept | `pai-gate` |
+| `hearing/turn` | kept | `pai-voice` |
 | `light/command` | kept | `pai-actions` |
 | `light/drawn` | – | – |
 | `light/reached` | – | `pai-voice` |
 | `light/request` | event | `pai-act`; by the design, not seen in the code: `pai-bridge` |
 | `light/state` | – | – |
+| `robot/online` | – | – |
 | `speaker/played` | – | – |
 | `voice/level` (not yet) | kept | not yet: `pai-voice` |
 | `voice/progress` (not yet) | kept | `pai-voice` |

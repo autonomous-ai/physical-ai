@@ -40,6 +40,7 @@ What it draws (`crates/light/src/ring.rs`):
 | The lamp | The ring | From |
 |---|---|---|
 | rests, listens or thinks | its own light, as settled below | `light/show`, read by the loop |
+| is spoken to and can't reach the internet | the offline breath | `hearing/turn`, `robot/online` |
 | speaks | the speaking face, as loud as its voice sounds | `voice/state`, `speaker/played` |
 | has its privacy slide closed | the red breath, or the look the person chose | `gate/senses`, `why: "slide"` |
 | was put to sleep | the person's light, else the asleep face | `gate/senses`, `why: "put_to_sleep"` |
@@ -59,8 +60,8 @@ What it draws (`crates/light/src/ring.rs`):
   the press. The two brightest lights have no room for more, so for either
   touch they turn amber or white for that moment, whichever is farther from
   their own colour.
-- **Not there yet:** the offline breath and the listening face on a tap's
-  "hm?", which nobody says on the bus without the old voice.
+- **Not there yet:** the listening face on a tap's "hm?", which nobody says
+  on the bus without the old voice.
 
 ## Which light wins
 

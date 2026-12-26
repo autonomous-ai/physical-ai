@@ -8,11 +8,14 @@
 //! | whether the lamp speaks | `voice/state` |
 //! | how loud, as it sounds | `speaker/played` |
 //! | whether it may hear, and why not | `gate/senses`, from the gate alone |
+//! | that somebody speaks and it can't reach the internet | `hearing/turn`, `robot/online` |
 //!
 //! The rest (the lights asked for, the feelings, the night, the caps, a hand on the head) the loop reads itself.
 use pai_bus::{Bus, Message, Subscriber};
 use pai_ipc::monotonic_us;
-use pai_msgs::{GateSenses, SpeakerPlayed, Voice, VoicePlayout, VoiceState};
+use pai_msgs::{
+    GateSenses, HearingTurn, Online, SpeakerPlayed, TurnState, Voice, VoicePlayout, VoiceState,
+};
 use pai_ring_loop::ring_wire::{RingControl, RingEvent, RingFrame, RingPhase};
 use pai_ring_loop::ring_worker::RingLink;
 use pai_turn_owner::{
@@ -34,7 +37,12 @@ pub struct Told {
     voice: Subscriber,
     played: Subscriber,
     senses: Subscriber,
+    line: Subscriber,
+    online: Subscriber,
     speaks_until_us: u64,
+    /// Until when somebody is saying a line, and until when it is known that the internet is out of reach.
+    line_until_us: u64,
+    offline_until_us: u64,
     /// The newest stretch of its voice: how loud, and until when that is how loud it is.
     loud: (f32, u64),
     may_hear: Option<(GateSenses, u64)>,
@@ -68,7 +76,11 @@ impl Told {
                 GateSenses::TYPE,
                 GateSenses::WRITERS,
             )?,
+            line: bus.subscribe_typed(HearingTurn::TOPIC, NAME, HearingTurn::TYPE)?,
+            online: bus.subscribe_typed(Online::TOPIC, NAME, Online::TYPE)?,
             speaks_until_us: 0,
+            line_until_us: 0,
+            offline_until_us: 0,
             loud: (0.0, 0),
             may_hear: None,
         };
@@ -88,8 +100,14 @@ impl Told {
     }
 
     fn next(&mut self) -> Option<Message> {
-        [&mut self.voice, &mut self.played, &mut self.senses]
-            .into_iter()
+        let all = [
+            &mut self.voice,
+            &mut self.played,
+            &mut self.senses,
+            &mut self.line,
+            &mut self.online,
+        ];
+        all.into_iter()
             .find_map(|from| from.recv(Duration::ZERO).ok().flatten())
     }
 
@@ -110,6 +128,18 @@ impl Told {
                     self.loud = (played.level, lasts(Duration::from_millis(ms)));
                 }
             }
+            HearingTurn::TOPIC => {
+                let turn = message.parse::<HearingTurn>().ok();
+                let open =
+                    turn.is_some_and(|turn| turn.check().is_ok() && turn.state != TurnState::Ended);
+                self.line_until_us = if open { lasts(HearingTurn::LASTS) } else { 0 };
+            }
+            Online::TOPIC => {
+                let said = message.parse::<Online>().ok();
+                let offline = said.is_some_and(|said| said.online == Some(false));
+                // Said each second: three of them, as the voice's state.
+                self.offline_until_us = if offline { lasts(VoiceState::LASTS) } else { 0 };
+            }
             GateSenses::TOPIC => {
                 let senses = message.parse::<GateSenses>().ok();
                 self.may_hear = senses
@@ -120,8 +150,16 @@ impl Told {
         }
     }
 
-    fn speaks(&self, now_us: u64) -> bool {
-        now_us < self.speaks_until_us
+    /// What face it shows over its own light, if any.
+    fn face(&self, now_us: u64) -> Option<RingPhase> {
+        if now_us < self.speaks_until_us {
+            Some(RingPhase::Speaking)
+        } else if now_us < self.line_until_us.min(self.offline_until_us) {
+            // The offline breath: they were heard, and it can't answer.
+            Some(RingPhase::Listening)
+        } else {
+            None
+        }
     }
 
     /// On the scale of the ring's face.
@@ -155,7 +193,8 @@ pub struct Awake<'a> {
     controller: Controller,
     renewed_us: u64,
     said: Option<Snapshot>,
-    speaking: Option<TurnOwner>,
+    /// The turn a face is shown in, and which face.
+    turn: Option<(TurnOwner, RingPhase)>,
     asked_us: u64,
     ceiling: u16,
 }
@@ -169,13 +208,13 @@ impl<'a> Awake<'a> {
             controller: Controller::new(boot, now()),
             renewed_us: 0,
             said: None,
-            speaking: None,
+            turn: None,
             asked_us: 0,
             ceiling,
         }
     }
 
-    /// The controller as the lamp is now: it may hear, and a turn is there while its voice sounds.
+    /// The controller as the lamp is now: it may hear, and a turn is there while it shows a face.
     fn renew(&mut self) -> Result<Snapshot, pai_turn_owner::Error> {
         let at = now();
         let until = MonoTime::from_micros(at.as_micros() + MAX_INPUT_LEASE_US);
@@ -183,20 +222,20 @@ impl<'a> Awake<'a> {
         controller.set_microphone_permission(at, Permission::Allowed)?;
         controller.set_capture(at, CaptureState::RetainingUntil(until))?;
         controller.set_admission(at, AdmissionState::OpenUntil(until))?;
-        match (self.told.speaks(at.as_micros()), self.speaking) {
-            (true, None) => {
-                let owner = controller.admit(at, AdmittedInput::NewTurn)?;
+        let face = self.told.face(at.as_micros());
+        if let Some((owner, _)) = self.turn.filter(|(_, shown)| Some(*shown) != face) {
+            controller.complete_turn(at, owner)?;
+            self.turn = None;
+        }
+        if let (Some(face), None) = (face, self.turn) {
+            let owner = controller.admit(at, AdmittedInput::NewTurn)?;
+            if face == RingPhase::Speaking {
                 controller.input_ended(at, owner)?;
                 let words = controller.plan_output(at, owner, OutputKind::Speech, None)?;
                 let words = controller.issue_output(at, words, MAX_OUTPUT_LEASE_US)?;
                 controller.playback_started(at, words)?;
-                self.speaking = Some(owner);
             }
-            (false, Some(owner)) => {
-                controller.complete_turn(at, owner)?;
-                self.speaking = None;
-            }
-            _ => {}
+            self.turn = Some((owner, face));
         }
         controller.snapshot(at)
     }
@@ -205,6 +244,7 @@ impl<'a> Awake<'a> {
         &mut self,
         snapshot: Snapshot,
         owner: TurnOwner,
+        phase: RingPhase,
     ) -> Result<RingFrame, pai_turn_owner::Error> {
         let at = now();
         let light = self
@@ -216,12 +256,12 @@ impl<'a> Awake<'a> {
         Ok(RingFrame {
             snapshot,
             permit,
-            phase: RingPhase::Speaking,
+            phase,
             ceiling: self.ceiling,
             requested_at_us: at.as_micros(),
             level: self.told.level(at.as_micros()),
             attending: false,
-            offline: false,
+            offline: phase == RingPhase::Listening,
             listening: false,
             accent: 0,
             accent_at_us: 0,
@@ -241,7 +281,7 @@ impl RingLink for Awake<'_> {
         if self.stop.load(Ordering::Relaxed) || self.told.hears(now_us) != Hears::Yes {
             return Ok(Some(RingControl::Stop));
         }
-        let turned = self.told.speaks(now_us) != self.speaking.is_some();
+        let turned = self.told.face(now_us) != self.turn.map(|(_, face)| face);
         if !turned && now_us.saturating_sub(self.renewed_us) < FRAME_US {
             return Ok(None);
         }
@@ -251,17 +291,17 @@ impl RingLink for Awake<'_> {
         Ok(Some(RingControl::Authority { snapshot }))
     }
 
-    /// The speaking face, a frame at a time. At rest the loop draws the lamp's own light by itself.
+    /// The face, a frame at a time. At rest the loop draws the lamp's own light by itself.
     fn receive_frame(&mut self) -> io::Result<Option<RingFrame>> {
         let now_us = monotonic_us();
-        let (Some(snapshot), Some(owner)) = (self.said, self.speaking) else {
+        let (Some(snapshot), Some((owner, face))) = (self.said, self.turn) else {
             return Ok(None);
         };
         if now_us.saturating_sub(self.asked_us) < FRAME_US {
             return Ok(None);
         }
         self.asked_us = now_us;
-        self.face(snapshot, owner)
+        self.face(snapshot, owner, face)
             .map(Some)
             .map_err(io::Error::other)
     }
