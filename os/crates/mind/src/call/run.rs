@@ -414,19 +414,18 @@ impl Asking {
     }
 
     /// Asks whether whoever stands at `pause` has finished; the answer goes to `told`. False when
-    /// there is nothing to ask with.
+    /// there is nothing to ask with. It isn't told what the lamp was saying: whose voice it was says nothing of that, and
+    /// told so, it let go of 11 of 12 that were cut in the middle (hear-m2's count on #12964, 26 Dec).
     fn ask_if_finished(
         &self,
         bus: &Bus,
         pause: &AtAPause,
-        saying: Option<String>,
         now_us: u64,
         told: &mpsc::Sender<Told>,
     ) -> bool {
         let Some(heard) = heard_in_the_room(bus, &pause.line, now_us) else {
             return false;
         };
-        let heard = Heard { saying, ..heard };
         let (model, told) = (Arc::clone(&self.model), told.clone());
         let (line, until_us) = (pause.line.line.clone(), pause.until_us);
         let quiet = Duration::from_micros(now_us.saturating_sub(until_us));
@@ -829,8 +828,7 @@ pub fn serve(
             {
                 mind.begin(talk, &asking.runtime);
             }
-            let asked =
-                asks(&|asking| asking.ask_if_finished(bus, &pause, saying.clone(), now_us, &told));
+            let asked = asks(&|asking| asking.ask_if_finished(bus, &pause, now_us, &told));
             // The voice waits for what is said of a pause. A model that gave no answer the last time
             // is asked all the same, and what it says still counts.
             let said = if !asked {
