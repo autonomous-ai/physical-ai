@@ -11306,7 +11306,7 @@ line no longer cuts `wellbeing_nudges` or `set_pose` to its name alone.
   shows its agents and lets the owner choose the one it uses
   ([cloud.md](cloud.md), "The lamp's agents" and "The lamp's default
   agent"). What this lamp has now the talk
-  reads with its own `status`, of `settings` ([mind.md](mind.md)):
+  reads with its own `status`, of `yourself` ([mind.md](mind.md)):
   `language_model`, the model that answers the talk, with "with their own
   key" when it is a person's, and `agent_on_you`, `tasks/engines`' default.
   Never a key or an address. The section says where to read it, so asked
