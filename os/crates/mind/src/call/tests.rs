@@ -2175,6 +2175,7 @@ fn one_who_stops_to_think_is_asked_about_until_they_go_on() {
 fn that_they_have_finished_holds_for_the_words_it_was_said_of() {
     let paused = |words: &str, until_us: u64, voice: Option<u64>, again: Option<ReadAgain>| {
         let sound = voice.map(|voice| HeardSound {
+            person_pending: false,
             for_ms: 1_000,
             over_room_db: None,
             heard_by: Some(HeardBy::Nova),
