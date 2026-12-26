@@ -464,22 +464,42 @@ fn id_within<'a>(args: &'a Value, key: &str, most: usize) -> Result<&'a str, Str
     Ok(id)
 }
 
-/// Addresses given as a list or one comma-separated text, each checked.
-fn addresses(args: &Value, key: &str) -> Result<Vec<String>, String> {
-    let given: Vec<String> = match args.get(key) {
-        None | Some(Value::Null) => Vec::new(),
-        Some(Value::String(text)) => text
+/// Addresses given as a list or one comma-separated text, as they are given.
+fn listed(args: &Value, key: &str) -> Result<Vec<String>, String> {
+    match args.get(key) {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::String(text)) => Ok(text
             .split(',')
             .map(|one| one.trim().to_owned())
             .filter(|one| !one.is_empty())
-            .collect(),
+            .collect()),
         Some(Value::Array(list)) => list
             .iter()
             .map(|one| one.as_str().map(|one| one.trim().to_owned()))
             .collect::<Option<_>>()
-            .ok_or_else(|| format!("{key} is a list of email addresses"))?,
-        Some(_) => return Err(format!("{key} is a list of email addresses")),
-    };
+            .ok_or_else(|| format!("{key} is a list of email addresses")),
+        Some(_) => Err(format!("{key} is a list of email addresses")),
+    }
+}
+
+/// [`listed`], each checked.
+fn addresses(args: &Value, key: &str) -> Result<Vec<String>, String> {
+    checked(listed(args, key)?)
+}
+
+/// Whom a mail goes to: [`addresses`], where `me` is the linked account's own, which no agent is told (contract 0.368).
+fn mailed_to(args: &Value, key: &str, entry: &Entry) -> Result<Vec<String>, String> {
+    let mut given = listed(args, key)?;
+    for one in given.iter_mut().filter(|one| one.as_str() == "me") {
+        *one = entry.account();
+        if !mail::address_ok(one) {
+            return Err("the linked account doesn't say what its own address is".into());
+        }
+    }
+    checked(given)
+}
+
+fn checked(given: Vec<String>) -> Result<Vec<String>, String> {
     if let Some(bad) = given.iter().find(|one| !mail::address_ok(one)) {
         return Err(format!("{bad:?} is not an email address"));
     }
@@ -587,7 +607,7 @@ fn prepare_unbounded(
     match (code, action) {
         // An app password's link or a Google sign-in's, sent alike.
         ("gmail" | "gmail-app", "send_mail") => {
-            let (out, copy) = outgoing(args)?;
+            let (out, copy) = outgoing(args, entry)?;
             Ok(Pending {
                 guests: Vec::new(),
                 account: String::new(),
@@ -607,7 +627,7 @@ fn prepare_unbounded(
         // Gmail's Drafts, over the app password's IMAP (APPEND); a Google
         // sign-in's link has no `gmail.compose` here and saves none.
         ("gmail", "save_draft") if !entry.oauth() => {
-            let (out, copy) = outgoing(args)?;
+            let (out, copy) = outgoing(args, entry)?;
             Ok(Pending {
                 guests: Vec::new(),
                 account: String::new(),
@@ -813,9 +833,9 @@ fn prepare_unbounded(
 
 /// A mail's recipients, subject and text, each checked, and the words
 /// that say its copies in a read-back.
-fn outgoing(args: &Value) -> Result<(Outgoing, String), String> {
-    let to = addresses(args, "to")?;
-    let cc = addresses(args, "cc")?;
+fn outgoing(args: &Value, entry: &Entry) -> Result<(Outgoing, String), String> {
+    let to = mailed_to(args, "to", entry)?;
+    let cc = mailed_to(args, "cc", entry)?;
     if to.is_empty() {
         return Err("the mail needs at least one address in to".into());
     }
@@ -1582,7 +1602,7 @@ pub fn prepare_draft_edit(
             .collect();
         new["text"] = json!(old.trim());
     }
-    let (out, copy) = outgoing(&new)?;
+    let (out, copy) = outgoing(&new, entry)?;
     fits(Pending {
         guests: Vec::new(),
         account: String::new(),
@@ -1854,6 +1874,21 @@ mod tests {
         let mail = json!({"action": "send_mail", "to": ["bo@example.test"], "cc": ["ana@example.test"],
             "subject": "New address", "text": "Write to office@example.test from now on."});
         assert_eq!(to("gmail", mail), ["bo@example.test", "ana@example.test"]);
+        // "Send it to me": the link knows their address, and it is said like any other.
+        let mut mine =
+            json!({"action": "send_mail", "to": ["me"], "subject": "Shopping", "text": "Bread"});
+        assert_eq!(to("gmail", mine.clone()), ["ana@example.test"]);
+        let said = prepare_at("gmail", &mine, &entry, &at_0645()).unwrap();
+        assert!(
+            said.read_back.contains("to ana@example.test"),
+            "{}",
+            said.read_back
+        );
+        let none = prepare_at("gmail", &mine, &Entry::default(), &at_0645());
+        assert!(none.unwrap_err().contains("own address"));
+        // Nobody else is ever put for a name.
+        mine["to"] = json!(["me", "bo"]);
+        assert!(prepare_at("gmail", &mine, &entry, &at_0645()).is_err());
         let event = json!({"action": "create_event", "title": "Lunch", "attendees": ["lan@example.test"],
             "start": "2026-11-18T12:00:00+07:00", "end": "2026-11-18T13:00:00+07:00"});
         assert_eq!(to("google_calendar", event), ["lan@example.test"]);
