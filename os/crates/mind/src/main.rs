@@ -205,11 +205,26 @@ fn run(args: Args) -> Result<(), String> {
         }
     }
     let tasks = pai_mind::tasks::ActTasks::new(asks.clone(), Arc::clone(&outcomes));
+    let actors =
+        Arc::new(BusActors::with_outcomes(asks.clone(), outcomes).with_skills(args.skills.clone()));
+    let felt = {
+        let (bus, actors) = (bus.clone(), Arc::clone(&actors));
+        let (felt, taps) = std::sync::mpsc::channel();
+        std::thread::Builder::new()
+            .name("mind-sounds".into())
+            .spawn(move || {
+                if let Err(error) = pai_mind::sounds::serve(&bus, &taps, &actors) {
+                    eprintln!("pai-mind: it makes no sound of its own: {error}");
+                }
+            })
+            .map_err(|error| format!("gate/muted thread: {error}"))?;
+        felt
+    };
     let mind = Mind::with_tasks(
         model,
         Arc::new(BusSenses::reading(bus.clone(), asks.clone())),
         decisions,
-        Arc::new(BusActors::with_outcomes(asks.clone(), outcomes).with_skills(args.skills.clone())),
+        actors,
         Arc::new(tasks),
     );
     // What it asks, is answered and does, for the day's record (contract 0.124): without it the
@@ -234,6 +249,7 @@ fn run(args: Args) -> Result<(), String> {
         bus.clone(),
         asking,
         (Arc::clone(&mind), runtime.handle().clone()),
+        felt,
         stop,
     )?;
     if let Some((chat, first)) = warmed {
@@ -399,13 +415,15 @@ fn judge(
     bus: pai_bus::Bus,
     asking: Option<Asking>,
     answering: pai_mind::call::run::Answering,
+    felt: std::sync::mpsc::Sender<u64>,
     stop: Arc<AtomicBool>,
 ) -> Result<tokio::sync::oneshot::Receiver<std::io::Result<()>>, String> {
     let (ended, how) = tokio::sync::oneshot::channel();
     std::thread::Builder::new()
         .name("mind-call".into())
         .spawn(move || {
-            let judged = pai_mind::call::run::serve(&bus, asking.as_ref(), Some(&answering), &stop);
+            let (asking, answering) = (asking.as_ref(), Some(&answering));
+            let judged = pai_mind::call::run::serve(&bus, asking, answering, &felt, &stop);
             let _ = ended.send(judged);
         })
         .map_err(|error| format!("call/verdict thread: {error}"))?;

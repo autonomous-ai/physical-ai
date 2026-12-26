@@ -12,8 +12,8 @@ use pai_msgs::{
 };
 use serde_json::json;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 struct Lamp {
@@ -25,6 +25,8 @@ struct Lamp {
     stop: Arc<AtomicBool>,
     judge: Option<std::thread::JoinHandle<std::io::Result<()>>>,
     mind: Option<Arc<Mind>>,
+    /// The taps it told of.
+    felt: mpsc::Receiver<u64>,
 }
 
 impl Lamp {
@@ -63,10 +65,13 @@ impl Lamp {
             runtime: tokio::runtime::Handle::current(),
             talk: mind.clone(),
         });
+        let (feels, felt) = mpsc::channel();
         let judge = {
             let (bus, stop) = (bus.clone(), Arc::clone(&stop));
             let answering = (mind.clone()).map(|mind| (mind, tokio::runtime::Handle::current()));
-            std::thread::spawn(move || serve(&bus, asking.as_ref(), answering.as_ref(), &stop))
+            std::thread::spawn(move || {
+                serve(&bus, asking.as_ref(), answering.as_ref(), &feels, &stop)
+            })
         };
         let up_by = Instant::now() + Duration::from_secs(10);
         // The mind reads the lines too: the judge is there once its own name is.
@@ -89,6 +94,7 @@ impl Lamp {
             stop,
             judge: Some(judge),
             mind,
+            felt,
         }
     }
 
@@ -175,6 +181,34 @@ impl Drop for Lamp {
         let _ = &self.bus;
         let _ = std::fs::remove_dir_all(&self.root);
     }
+}
+
+/// A tap on the head is told of at once, for its "hm?"; not again while it listens, nor the button's.
+#[tokio::test]
+async fn a_tap_on_the_head_is_told_of_once() {
+    let lamp = Lamp::new("tap", None);
+    let mut touches = (lamp.bus)
+        .publisher_declared(
+            pai_msgs::TouchEvent::TOPIC,
+            &pai_msgs::TouchEvent::declaration(),
+            "controls",
+        )
+        .unwrap();
+    for source in ["head", "head", "primary"] {
+        let now = monotonic_us();
+        let stamp = json!({"clock_id": pai_bus::kernel_boot_id().unwrap_or("here"), "at_us": now,
+            "sequence": 1});
+        let tap = json!({"stamp": stamp, "session_id": "s", "reader_session_id": "r",
+            "enabled": true, "source": source, "name": source, "contact_id": 1, "gesture": "tap",
+            "when_speaking": "stop", "when_quiet": "attend", "when_asleep": null,
+            "began_us": now - 100_000, "observed_us": now, "released_us": now, "active_mask": 0,
+            "active_names": [], "position": null, "toward_pad": null, "distance": 0.0,
+            "speed": 0.0});
+        touches.publish_json(now, &tap).unwrap();
+    }
+    assert!(lamp.felt.recv_timeout(Duration::from_secs(5)).is_ok());
+    let more = lamp.felt.recv_timeout(Duration::from_millis(300));
+    assert_eq!(more, Err(mpsc::RecvTimeoutError::Timeout));
 }
 
 #[tokio::test]

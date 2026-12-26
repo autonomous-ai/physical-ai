@@ -349,6 +349,21 @@ fn a_tap_that_stopped_the_lamps_speech_or_read_late_is_no_call() {
     assert!(!call.tapped(90 * S, 90 * S + 100 * MS, 90 * S + 100 * MS + TAP_FRESH_US));
 }
 
+/// A second tap while it still listens, or one in the middle of a line, gets no second "hm?"; one after
+/// what was said for the first does.
+#[test]
+fn a_tap_is_new_unless_it_listens_already() {
+    let mut call = Call::new();
+    assert!(call.is_new(95 * S));
+    assert!(call.tapped(94 * S, 95 * S, 95 * S + 10 * MS));
+    assert!(!call.is_new(95 * S + 300 * MS));
+    assert!(call.is_new(95 * S + TAPPED_BEFORE_US + 1));
+    begun(&mut call, "l-1", 97 * S);
+    assert!(!call.is_new(98 * S));
+    call.turn("l-1", TurnState::Ended, 99 * S);
+    assert!(call.is_new(100 * S));
+}
+
 #[test]
 fn a_line_first_seen_ended_is_not_judged() {
     let mut call = Call::new();

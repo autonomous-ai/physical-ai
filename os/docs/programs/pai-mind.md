@@ -44,6 +44,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `call/verdict` | kept | – |
 | `consent/state` | – | `pai-voice` |
 | `controls/touch` | – | `pai-controls` |
+| `gate/muted` | kept | `pai-gate` |
 | `gate/senses` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-voice` |
 | `hearing/turn` | kept | `pai-voice` |

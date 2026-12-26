@@ -340,11 +340,13 @@ impl Asking {
 }
 
 /// Judges every line until `stop`, and then says that it stops on purpose. `bus` is the program's,
-/// on the scene's clock when it runs on one. `answering` is handed how a line's second reading went.
+/// on the scene's clock when it runs on one. `answering` is handed how a line's second reading went,
+/// and `felt` each new tap on the head that calls, by when its hand came.
 pub fn serve(
     bus: &Bus,
     asking: Option<&Asking>,
     answering: Option<&Answering>,
+    felt: &mpsc::Sender<u64>,
     stop: &AtomicBool,
 ) -> std::io::Result<()> {
     let mut turns = bus.subscribe_typed(HearingTurn::TOPIC, SUBSCRIBER, HearingTurn::TYPE)?;
@@ -583,10 +585,14 @@ pub fn serve(
                 Ok(touch) => {
                     if a_tap(&touch) {
                         let released_us = touch.released_us.unwrap_or(touch.observed_us);
+                        let new = touch.source == TouchSource::Head && call.is_new(released_us);
                         if !call.tapped(touch.began_us, released_us, clock_now()) {
                             eprintln!(
                                 "pai-call: a tap that stopped the lamp's speech, or read too late, is no call"
                             );
+                        } else if new {
+                            // Without anybody there it stays silent, and listens all the same.
+                            let _ = felt.send(touch.began_us);
                         }
                     }
                     true

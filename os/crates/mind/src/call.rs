@@ -747,6 +747,17 @@ impl Call {
         }
     }
 
+    /// Whether a tap let go at `released_us` is felt anew: nobody is in the middle of a line, and the
+    /// lamp doesn't listen already, from the tap before.
+    pub fn is_new(&self, released_us: u64) -> bool {
+        let nobody_talks = self.lines.iter().all(|line| line.ended_us.is_some());
+        let listens = self.taps.iter().any(|&at_us| {
+            at_us.saturating_add(TAPPED_BEFORE_US) >= released_us
+                && self.lines.iter().all(|line| line.start_us < at_us)
+        });
+        nobody_talks && !listens
+    }
+
     /// A tap of the head or a press of the main button (`controls/touch`),
     /// its hand arrived at `began_us` and let go at `released_us`, read at
     /// `now_us`. True if it is taken as a call.

@@ -123,6 +123,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.282 | `speak/say` in place of `voice/say` between the lamp's own programs, for words as they are written, with `voice` to hear another of its voices; `mind/hear` takes a note from `pai-cloud` | the old voice goes, and each program asks whoever can do it (#12964) | Hearing | built, not yet tested on a lamp | no |
 | 0.292 | `voice/saying`, a new event from `pai-speak`: each piece of its words and where it lies in its sound, so that `pai-stop` and `pai-name` know the lamp's own words without the old voice; and `voice/now` from `pai-speak` too | the old voice goes | Hearing | built, not yet tested on a lamp | no |
 | 0.293 | a hand on the head while the lamp speaks is a stop on `act/request`, by `pai-gate`, which reads `voice/state` for it | the old voice goes, which read the hand itself | Hearing | built, not yet tested on a lamp | no |
+| 0.304 | `speak/say` takes `sound: "hm" \| "breath"` from `pai-mind`: "hm?" to a tap on the head and as it is woken, and the breath it falls asleep with | the old voice goes, which made and decided them itself | Touch | built, not yet tested on a lamp | no |
 
 The next free number is 0.160 (0.126, 0.127, 0.129, 0.130, 0.132, 0.134, 0.135, 0.142, 0.147, 0.150, 0.151, 0.153, 0.154 and 0.156 to 0.158 are given and not in yet; 0.138 was withdrawn, and it and 0.145 stay unused): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 

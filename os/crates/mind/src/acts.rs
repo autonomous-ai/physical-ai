@@ -967,7 +967,20 @@ fn servers(service: Service) -> &'static [Writer] {
     }
 }
 
+/// A sound of the lamp's own that hasn't begun by then is not heard: it would answer nothing.
+const SOUND_WITHIN_MS: u64 = 500;
+
 impl BusActors {
+    /// Has the voice make `sound`, at once or not at all.
+    pub fn sound(&self, sound: pai_msgs::OwnSound) {
+        let id = format!("sound-{}", pai_bus::monotonic_us());
+        let asked = json!({"sound": sound, "expires_in_ms": SOUND_WITHIN_MS});
+        let within = Duration::from_millis(SOUND_WITHIN_MS);
+        if let Err(why) = self.ask_voice(&id, &asked, within) {
+            eprintln!("pai-mind: {sound:?} not heard: {why}");
+        }
+    }
+
     /// One `voice/say` ask: its goal's id once the voice took it, else the refusal's code.
     fn ask_voice(&self, call_id: &str, asked: &Value, within: Duration) -> Result<String, String> {
         let mut voice = self.voice.lock().map_err(|_| "busy".to_owned())?;

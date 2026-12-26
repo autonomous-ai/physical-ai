@@ -158,6 +158,9 @@ line end, the samples), always 24 kHz, one channel, 16 bits, 20 ms a block. The 
   holds at most 40 ms.
 - **`voice/playout` is the same fact with a number the old voice gave.** Its readers (`pai-expression`, `pai-stop`,
   `pai-world`) move to `speaker/played`, and it goes. `pai-stop` and `pai-name` read both (0.292).
+- **Its own sounds with no words**, "hm?" and the breath it falls asleep with, are asked by name (`sound`, 0.304) by
+  `pai-mind`: when it takes a tap on the head as a call, and when `gate/muted` says that a person put the lamp to sleep
+  or woke it. They are no speech, and any words end them.
 - **Other sounds** go the same way, through `pai-speak`: a recording, a paired computer's sound, the self-test's tone.
   They are asked on `voice/say` today, and they need the voice's turn as words do.
 

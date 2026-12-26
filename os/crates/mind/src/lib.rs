@@ -44,6 +44,7 @@ pub mod rules;
 pub mod search;
 pub mod see;
 pub mod sign_in;
+pub mod sounds;
 pub mod status;
 pub mod tasks;
 pub mod time;
