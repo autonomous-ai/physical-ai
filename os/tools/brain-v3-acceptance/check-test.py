@@ -961,10 +961,11 @@ def first_minute_test():
             moment += "\nWhat has happened since, oldest first:\n  - " + ("1 min ago, " if ago else "") + 'you said: "Oh, you\'re back! Nice to see you."'
         r.files = {"thought.jsonl": stream_asked([ask(10.0, "a moment"), ask(15.0, moment), ask(18.0, moment)])}
         return r.run("thought-said", "--thought-asked", "{dir}/thought.jsonl")
-    def gave_way_scene(let_go=True, told=True, remarks=1, remark_first=False):
+    def gave_way_scene(let_go=True, told=True, remarks=1, remark_first=False, by_act=False):
         r = Recording().world(4.0)
-        if let_go == "worded":
-            r.add(23.4, "act/progress", {"id": "s1-0", "status": "stopped", "kind": "speech", "what": "talk", "why": "superseded", "began": False})
+        if by_act:
+            r.add(23.6, "act/progress", {"id": "s1-0", "status": "stopped", "kind": "speech", "what": "talk", "cause": "s1",
+                                         "why": "superseded", "began": False, "at_us": int(23.6 * S), "took_ms": 0})
         elif let_go:
             r.outcome(23.4, "d-1-s1", "d-1", who="voice", what="say.mind", outcome="dropped", why="user_interrupted")
         r.add(23.5, "voice/heard", {"text": "Hey Lamp, what time is it?", "finished": True})
@@ -1060,7 +1061,7 @@ def first_minute_test():
     expect("thought-reply-over: not called fails", reply_scene(over=True, why=None, answered=False), 1, "FAIL called-for-me")
 
     expect("thought-gave-way: let go, answered, told why and said after it, passes", gave_way_scene(), 0, "PASS said-after-s")
-    expect("thought-gave-way: let go while it was worded, passes", gave_way_scene(let_go="worded"), 0, "PASS gave-way")
+    expect("thought-gave-way: let go before the voice had it passes", gave_way_scene(by_act=True), 0, "PASS gave-way")
     expect("thought-gave-way: a remark that wasn't let go fails", gave_way_scene(let_go=False), 1, "FAIL gave-way")
     expect("thought-gave-way: a code in place of the reason fails", gave_way_scene(told=False), 1, "FAIL told-why")
     expect("thought-gave-way: a remark that is lost fails", gave_way_scene(remarks=0), 1, "FAIL said-after")
@@ -5155,22 +5156,32 @@ def main():
     expect("asked-while-writing: silent to the end fails", asked_again(()), 1, "FAIL second-answered")
     expect("asked-while-writing: the third unanswered fails", asked_again(("l1", "l2")), 1, "FAIL third-answered")
     expect("asked-while-writing: two lines alone aren't the case", asked_again(lines=2), 1, "FAIL lines")
-    def lowest(effect="already", put_right="Ah, that's as dim as I go.", then="changed", more=""):
-        r = Recording().world(0.0)
+    def lowest(effect="already", put_right="Ah, that's as dim as I go.", then="changed", more="", was="warm at level 1 of 5", kept=True):
+        r, listed, now = Recording().world(0.0), [], "white at level 3 of 5"
         turns = (("light as low as you can", "light.1", "changed", "As low as it goes."),
                  ("turn your light down a little", "light.dimmer", effect, f"There, a bit dimmer. {put_right}"),
                  ("now a bit brighter", "light.brighter", then, f"There, a bit brighter. {more}"))
+        r.add(12.1, "act/request", {"id": "called-1", "cause": "called", "from": "expression", "at_us": int(12.1 * S),
+                                    "action": {"kind": "light", "what": "warm"}})
+        r.add(12.4, "act/progress", {"id": "called-1", "status": "done", "kind": "light", "what": "light.warm", "at_us": int(12.4 * S), "took_ms": 5}, source="light")
         for k, (words, what, ended, say) in enumerate(turns):
             at = 12.0 + 14 * k
             r.add(at, "voice/heard", {"text": f"Hey Lamp, {words}.", "finished": True}, source="voice")
             end = {"id": f"m{k}-a1", "status": "done", "kind": "light", "what": what, "at_us": int((at + 1) * S), "took_ms": 5}
+            before, now = (was if k == 2 else now), f"warm at level {1 + (k == 2)} of 5"
+            end["changes"] = [{"thing": "your light", "was": before, "now": now}]
             r.add(at + 1, "act/progress", dict(end, effect=ended) if ended else end, source="light")
+            listed.append({"n": k + 1, "kind": "outcome", "at_us": end["at_us"], "ref": end["id"],
+                           "went": {"who": "light", "what": what, "outcome": "did", **({"changes": end["changes"]} if kept else {})}})
             r.add(at + 3, "voice/line", {"by": "lamp", "source": "reply", "text": say, "answers": f"l{k}"})
+        r.add(53.0, "world/state", {"people": [], "happened": {"n": 3, "entries": listed}}, source=check.WORLD)
         return r.world(54.0).run("light-at-its-lowest")
     expect("light-at-its-lowest: said so and put right passes", lowest(), 0, "PASS put-right")
     expect("light-at-its-lowest: ended as any step fails", lowest(effect=None), 1, "FAIL end-says-so")
     expect("light-at-its-lowest: its words left as they were fails", lowest(put_right=""), 1, "FAIL put-right")
     expect("light-at-its-lowest: a real step told as none fails", lowest(then="already"), 1, "FAIL a-step-is-a-step")
+    expect("light-at-its-lowest: a step from another light than it was fails", lowest(was="white at level 3 of 5"), 1, "FAIL before-and-after")
+    expect("light-at-its-lowest: before and after lost on the way to the list fails", lowest(kept=False), 1, "FAIL kept-in-the-list")
     expect("light-at-its-lowest: a real step said twice fails", lowest(more="Okay."), 1, "FAIL no-more-words")
     expect("reminder-asked: still pending fails", asked_as_due(done=False), 1, "FAIL done-in-the-schedule")
 

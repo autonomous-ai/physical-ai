@@ -389,9 +389,56 @@ fn an_outcome_is_the_contracts_one_event_for_every_actor() {
         assert!(cut.check().is_err(), "{name}");
         assert!(ActProgress::of(&cut).unwrap().check().is_err(), "{name}");
     }
+    // What it was about, before and after, one of a reply or several, by a number or by words.
+    let volume = json!({"thing": "your volume", "was": 60, "now": 50});
+    let switch = json!({"thing": "sit-back skill", "was": "on", "now": "off", "kept": false});
+    let one = Change::of_reply(&volume);
+    let both = Change::of_reply(&json!({"skills": {}, "changes": [volume, switch]}));
+    assert_eq!((one.len(), both.len()), (1, 2));
+    assert_eq!(
+        serde_json::to_value(&both).unwrap(),
+        json!([volume, switch])
+    );
+    assert_eq!(
+        Change::in_words(&both).unwrap(),
+        "your volume: 60 -> 50; sit-back skill: on -> off, until you start again"
+    );
+    assert!(Change::of_reply(&json!({"value": 3, "was": 2})).is_empty());
+    // One never set says nothing of how it was: the end goes without it, and is told.
+    let never_set = json!({"changes": [{"thing": "your pace", "was": " ", "now": "slow"}, volume]});
+    assert_eq!(Change::of_reply(&never_set), one);
+    for outcome in [Went::Did, Went::Failed] {
+        let end = RobotOutcome {
+            outcome,
+            why: (outcome == Went::Failed).then(|| "not_saved".into()),
+            by: None,
+            effect: None,
+            changes: both.clone(),
+            ..read.clone()
+        };
+        assert_eq!(end.check(), Ok(()));
+        let told = ActProgress::of(&end).unwrap();
+        assert_eq!(told.end().unwrap().changes, both);
+        assert_eq!(HappenedAct::from(&end).changes, both);
+        let mut nameless = end;
+        nameless.changes[0].thing.clear();
+        assert!(nameless.check().is_err());
+    }
     let already = json!({"already": true});
     assert_eq!(Effect::of_reply(&already), Some(Effect::Already));
     assert_eq!(Effect::of_reply(&json!({"value": 3})), None);
+    // Else by what was and is.
+    let step = |was: u8, now: u8| json!({"thing": "your volume", "was": was, "now": now});
+    for (changes, effect) in [
+        (vec![step(60, 50)], Effect::Changed),
+        (vec![step(60, 60)], Effect::Already),
+        (vec![step(60, 50), step(60, 60)], Effect::Partly),
+    ] {
+        assert_eq!(
+            Effect::of_reply(&json!({ "changes": changes })),
+            Some(effect)
+        );
+    }
     // `by` is the claim's source: a part, or a skill as `skill:<name>`.
     let outranked = RobotOutcome {
         outcome: Went::Dropped,
@@ -449,8 +496,6 @@ fn an_outcome_is_the_contracts_one_event_for_every_actor() {
         by_ask("the red one", Some("mind")).check().is_err(),
         "words"
     );
-    assert_eq!(RobotOutcome::declaration().kind, Kind::Event);
-    declared("robot/outcome", RobotOutcome::declaration());
 }
 
 #[test]

@@ -1265,10 +1265,12 @@ fn the_volume_as_a_setting_is_told_as_it_is_now() {
     let running = Running::start(true, 40);
     let set =
         |name: &str, value: &str| running.ask("set_setting", json!({"name": name, "value": value}));
-    let now = |value: u8, was: u8| json!({"name": "volume", "value": value, "was": was});
+    let now = |value: u8, was: u8| json!({"name": "volume", "value": value, "thing": "your volume", "was": was, "now": value});
     assert_eq!(set("volume", "40")["result"]["value"], 40);
     let again = set("volume", "40");
-    assert_eq!(again["result"]["already"], true, "{again}");
+    let mut same = now(40, 40);
+    same["already"] = json!(true);
+    assert_eq!(again["result"], same);
     assert_eq!(set("volume", "mute")["result"], now(0, 40));
     assert_eq!(set("volume", "unmute")["result"], now(40, 0));
     assert_eq!(set("volume", "71")["result"], now(71, 40));

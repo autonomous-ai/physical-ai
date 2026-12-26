@@ -100,7 +100,7 @@ That totals about 68 ms at p50 to faces/tracked (est.), plus attention's hop. Th
 **Budget:** capture to body/gaze_command with a face, through faces/tracked and pai-attention, p50 ≤ 80 ms and p95 ≤ 130 ms. No step adds more than 5 ms.
 - **Step 0 measures both halves:** capture to faces/tracked, and faces/tracked to body/gaze_command.
 - **If attention's hop breaks the budget for a face-following reflex,** it goes to the PM as an exception before step 1 (rule 1: one job per program), not as a second writer.
-- **The aim is pai-attention's reflex,** under the contract's "What the choice decides": it asks pai-body directly, carries a `skill` claim, obeys `gate/hold`, and ends with one `robot/outcome`. The split only feeds it a face sooner.
+- **The aim is pai-attention's reflex,** under the contract's "What the choice decides": it asks pai-body directly, carries a `skill` claim, obeys `gate/hold`, and ends with one end on `act/progress`. The split only feeds it a face sooner.
 
 ## 4. NPU scheduling
 

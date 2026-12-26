@@ -2,11 +2,18 @@
   "model": "lamp-mind",
   "turns": [
     {
-      "first": "Now a second thought of its own comes up",
+      "first": "has just said something aloud. Now a second thought",
       "again": true,
-      "first_ms": 200,
+      "first_ms": 300,
       "every_ms": 10,
       "say": "no"
+    },
+    {
+      "first": "You are given what it has said there by itself",
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "burning: no"
     },
     {
       "when": "smells like it is burning",

@@ -442,7 +442,7 @@ published step, `pai-thought` sends one `act/request` for each action, in the re
 `id` `<step>-<n>` (`n` the action's place), `cause` the step, `from: "thought"`, and the action as
 the record gives it (`stream::act_requests`). A rest sends none, an `intention` stays in the
 stream, a `talk` that waits for them to turn goes later (above), and a `search` is no act (next). The stream holds, rests and follows nothing itself: `pai-act` gives each device one turn
-by its fixed rank and carries the act out, and its `robot/outcome` names the act's `id`.
+by its fixed rank and carries the act out, and its end on `act/progress` names the act's `id`.
 
 **What it asks to know** (contract 0.180, `lookup.rs`): `- web_search: words` looks something up on the web
 (`search/ask`). It is a read, so this program asks the service itself, on a thread of its own, one

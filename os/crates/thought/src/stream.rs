@@ -557,9 +557,9 @@ pub struct Fresh {
     /// cut short: told in every moment while there is room, never a change.
     pub said: Vec<Said>,
     /// Of each talk that was cut short, its ask and how many of its characters were heard, spaces left
-    /// out (`robot/outcome`).
+    /// out (`act/progress`).
     pub cut: Vec<(String, u32)>,
-    /// The lamp's acts and what came of each (`robot/outcome`): told in every moment while there is
+    /// The lamp's acts and what came of each (`act/progress`): told in every moment while there is
     /// room, never a change.
     pub did: Vec<Did>,
     /// What came of what a step asked to know, from the web ([`crate::lookup`]): told
@@ -680,7 +680,7 @@ impl Said {
     }
 }
 
-/// One act of the lamp and what came of it, as `robot/outcome` gives it: no words.
+/// One act of the lamp and what came of it, as `act/progress` gives it: no words.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Did {
     pub at_us: u64,
