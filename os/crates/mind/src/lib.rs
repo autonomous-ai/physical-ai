@@ -31,6 +31,7 @@ pub mod looked;
 pub mod marks;
 pub mod model;
 pub mod moment;
+pub mod near;
 pub mod now;
 pub mod outcomes;
 pub mod owed;

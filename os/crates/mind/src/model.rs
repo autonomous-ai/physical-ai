@@ -311,6 +311,21 @@ struct Connected {
     nth: u64,
 }
 
+/// The relay's nearer server for this model, as last said ([`ChatModel::is_near`]).
+#[derive(Default)]
+struct Near {
+    /// The same model asked there, on a connection of its own.
+    chat: Option<ChatModel>,
+    /// When the relay said so.
+    read_us: u64,
+    until: Option<std::time::Instant>,
+    /// It gave no answer: left alone until the relay has been asked again.
+    held: bool,
+}
+
+/// An answer's head, or why there is none.
+type Head = Result<reqwest::Response, &'static str>;
+
 /// The fast model over an OpenAI-compatible streamed chat completion: one request a line, with
 /// no tools, its text read as it is written.
 #[derive(Clone)]
@@ -324,6 +339,7 @@ pub struct ChatModel {
     refusals: bool,
     /// The most the answer's head is waited for.
     head_within: Duration,
+    near: Arc<Mutex<Near>>,
 }
 
 fn tls() -> io::Result<rustls::ClientConfig> {
@@ -396,6 +412,7 @@ impl ChatModel {
             last_used: Arc::default(),
             refusals: false,
             head_within: FIRST_WITHIN,
+            near: Arc::default(),
         })
     }
 
@@ -439,6 +456,105 @@ impl ChatModel {
         )
     }
 
+    /// Whether it is asked at the relay's own address: only then may a nearer one take its place.
+    pub fn on_the_relay(&self) -> bool {
+        let host = self.route.url.strip_prefix("https://");
+        host.and_then(|rest| rest.split('/').next()) == Some(RELAY_HOST)
+    }
+
+    /// The relay said at `read_us` that this model is nearer at `base` (none: at its own address).
+    /// Good for `RelayNear::GOOD_FOR` from now. One that failed is tried again once `read_us` moves.
+    pub fn is_near(&self, base: Option<&str>, read_us: u64) {
+        let url = base.map(|base| format!("{}/chat/completions", openai_base(base)));
+        let mut near = self.near.lock().unwrap_or_else(|held| held.into_inner());
+        if near.chat.as_ref().map(|chat| chat.route.url.as_str()) != url.as_deref() {
+            near.chat = url.and_then(|url| self.at(url).ok());
+            near.held = false;
+        }
+        if near.read_us != read_us {
+            near.read_us = read_us;
+            near.held = false;
+        }
+        near.until = Some(std::time::Instant::now() + pai_msgs::RelayNear::GOOD_FOR);
+    }
+
+    /// The same model at `url`, with this one standing behind it.
+    fn at(&self, url: String) -> io::Result<Self> {
+        let connect = {
+            let connected = self.client.lock().unwrap_or_else(|held| held.into_inner());
+            connected.connect
+        };
+        Ok(Self {
+            client: Arc::new(Mutex::new(Connected {
+                client: connect()?,
+                connect,
+                nth: 0,
+            })),
+            route: Arc::new(Route {
+                url,
+                ..Route::clone(&self.route)
+            }),
+            last_used: Arc::default(),
+            head_within: crate::own::OWN_HEAD_WITHIN,
+            near: Arc::default(),
+            ..self.clone()
+        })
+    }
+
+    /// The nearer one, while it is good and hasn't failed.
+    pub(crate) fn nearer(&self) -> Option<Self> {
+        let near = self.near.lock().unwrap_or_else(|held| held.into_inner());
+        let good = near.until.is_some_and(|at| std::time::Instant::now() < at);
+        (good && !near.held).then(|| near.chat.clone()).flatten()
+    }
+
+    /// `chat`, the nearer one, gave no answer: this one is asked until the relay says anew.
+    fn hold(&self, chat: &Self, why: &str) {
+        let mut near = self.near.lock().unwrap_or_else(|held| held.into_inner());
+        if near.chat.as_ref().is_some_and(|now| now.same(chat)) && !near.held {
+            near.held = true;
+            eprintln!(
+                "pai-mind: its model's nearer server gave no answer ({why}): asked at its own address"
+            );
+        }
+    }
+
+    /// One ask sent, and the answer's head waited for; and the connection it was asked on. `gone`:
+    /// nobody waits for the answer any more.
+    async fn head(&self, body: &str, gone: impl Fn() -> bool) -> (Head, u64) {
+        let (client, mut nth) = self.connected();
+        let send = |client: reqwest::Client| {
+            client
+                .post(self.route.url.as_str())
+                .header("content-type", "application/json")
+                .header("authorization", self.authorization.as_str())
+                .body(body.to_owned())
+                .send()
+        };
+        let asked = async {
+            match send(client).await {
+                // The connection was gone, not the service: asked once more, on a new one.
+                Err(error) if !error.is_connect() && !gone() => {
+                    self.leave(nth);
+                    let (client, next) = self.connected();
+                    nth = next;
+                    send(client).await
+                }
+                answer => answer,
+            }
+        };
+        let head = tokio::time::timeout(self.head_within, asked).await;
+        let head = match head {
+            Ok(Ok(response)) => Ok(response),
+            Ok(Err(_)) => Err("transport"),
+            Err(_) => Err("no answer in time"),
+        };
+        if head.is_err() {
+            self.leave(nth);
+        }
+        (head, nth)
+    }
+
     /// The client to ask with, and which it is.
     fn connected(&self) -> (reqwest::Client, u64) {
         let connected = self.client.lock().unwrap_or_else(|held| held.into_inner());
@@ -466,6 +582,10 @@ impl ChatModel {
 
     /// Whether the connection has been idle past [`WARM_AFTER`], or never opened.
     pub fn cold(&self) -> bool {
+        self.nearer().as_ref().unwrap_or(self).idle()
+    }
+
+    fn idle(&self) -> bool {
         self.last_used
             .lock()
             .map(|last| last.is_none_or(|at| at.elapsed() >= WARM_AFTER))
@@ -502,28 +622,37 @@ impl ChatModel {
         }
     }
 
+    /// The nearer one's, when there is one: if it gives no answer this one's, before the line ends.
     pub async fn warm(&self) {
-        let url = self
-            .route
-            .url
-            .strip_suffix("/chat/completions")
-            .map(|base| format!("{base}/models"));
-        let Some(url) = url else {
-            return;
-        };
+        if let Some(nearer) = self.nearer() {
+            match nearer.open().await {
+                Ok(()) => return,
+                Err(why) => self.hold(&nearer, why),
+            }
+        }
+        let _ = self.open().await;
+    }
+
+    async fn open(&self) -> Result<(), &'static str> {
+        let url = self.route.url.strip_suffix("/chat/completions");
+        let url = url
+            .map(|base| format!("{base}/models"))
+            .ok_or("no address")?;
         self.used();
         let (client, nth) = self.connected();
         let request = client
             .get(url)
             .header("authorization", self.authorization.as_str());
-        if let Ok(Ok(mut response)) = tokio::time::timeout(FIRST_WITHIN, request.send()).await {
-            let _ = tokio::time::timeout(BODY_END_WITHIN, async {
-                while let Ok(Some(_)) = response.chunk().await {}
-            })
-            .await;
-        } else {
+        let within = self.head_within;
+        let Ok(Ok(mut response)) = tokio::time::timeout(within, request.send()).await else {
             self.leave(nth);
-        }
+            return Err("no connection");
+        };
+        let _ = tokio::time::timeout(BODY_END_WITHIN, async {
+            while let Ok(Some(_)) = response.chunk().await {}
+        })
+        .await;
+        Ok(())
     }
 
     /// The request's body: the messages and functions, streamed.
@@ -728,33 +857,37 @@ impl Model for ChatModel {
         let model = self.clone();
         tokio::spawn(async move {
             let body = model.body(&ask).to_string();
-            let (client, mut nth) = model.connected();
-            let send = |client: reqwest::Client| {
-                client
-                    .post(model.route.url.as_str())
-                    .header("content-type", "application/json")
-                    .header("authorization", model.authorization.as_str())
-                    .body(body.clone())
-                    .send()
-            };
-            let asked = async {
-                match send(client).await {
-                    // The connection was gone, not the service: asked once more, on a new one.
-                    Err(error) if !error.is_connect() && !tx.is_closed() => {
-                        model.leave(nth);
-                        let (client, next) = model.connected();
-                        nth = next;
-                        send(client).await
+            let mut model = model;
+            let mut near = None;
+            if let Some(nearer) = model.nearer() {
+                let (head, nth) = nearer.head(&body, || tx.is_closed()).await;
+                // Down, or it doesn't know the lamp: any other refusal is the relay's own.
+                let why = match &head {
+                    Ok(answer) if answer.status().is_server_error() => Some("its error"),
+                    Ok(answer) if answer.status().as_u16() == 401 => Some("the key refused"),
+                    Ok(_) => None,
+                    Err(why) => Some(*why),
+                };
+                if let Some(why) = why {
+                    model.hold(&nearer, why);
+                    if tx.is_closed() {
+                        return;
                     }
-                    answer => answer,
+                } else {
+                    near = Some((head, nth));
+                    model = nearer;
                 }
+            }
+            let (head, nth) = match near {
+                Some(near) => near,
+                None => model.head(&body, || tx.is_closed()).await,
             };
-            let response = match tokio::time::timeout(model.head_within, asked).await {
-                Ok(Ok(response)) if response.status().is_success() => {
+            let response = match head {
+                Ok(response) if response.status().is_success() => {
                     model.used();
                     response
                 }
-                Ok(Ok(response)) => {
+                Ok(response) => {
                     let status = response.status().as_u16();
                     let mut why = format!("status {status}");
                     let retry_after = response
@@ -783,14 +916,8 @@ impl Model for ChatModel {
                     let _ = tx.send(Piece::Failed(why)).await;
                     return;
                 }
-                Ok(Err(_)) => {
-                    model.leave(nth);
-                    let _ = tx.send(Piece::Failed("transport".into())).await;
-                    return;
-                }
-                Err(_) => {
-                    model.leave(nth);
-                    let _ = tx.send(Piece::Failed("no answer in time".into())).await;
+                Err(why) => {
+                    let _ = tx.send(Piece::Failed(why.into())).await;
                     return;
                 }
             };

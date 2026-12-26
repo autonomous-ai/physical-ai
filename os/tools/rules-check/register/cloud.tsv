@@ -1,2 +1,7 @@
 cloud/lamp.rs ANSWERED_WITHIN	plumbing	how long the app's ask waits for its answer, in place of SHOWN_WITHIN; decides nothing about the light
 cloud/lamp.rs VOLUME_WAIT	plumbing	how long the app waits for the answer to a change of the volume
+cloud/relay_near.rs HOLDS	plumbing	how long the relay's answer holds when it names no time; the old voice's own
+cloud/relay_near.rs LEAST_S	plumbing	the shortest time taken from the relay's answer, so a wrong one never has it asked without end
+cloud/relay_near.rs MOST_ANSWER	plumbing	the most bytes of the relay's answer that are read
+cloud/relay_near.rs MOST_S	plumbing	the longest time taken from the relay's answer, so a server that is gone isn't named for a day
+cloud/relay_near.rs RETRY	plumbing	how soon a failed asking of the relay goes again; no answer waits for it

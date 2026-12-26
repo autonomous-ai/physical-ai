@@ -159,3 +159,86 @@ async fn a_slow_answer_is_waited_for() {
     assert_eq!(all(ask(&model, SLOW)).await, whole());
     assert_eq!(came.load(Ordering::SeqCst), 1);
 }
+
+fn base(port: u16) -> String {
+    format!("http://127.0.0.1:{port}/v1")
+}
+
+/// The relay names a nearer server: the asks and the warming go there, over one connection, and to
+/// the model's own address again once it names none.
+#[tokio::test]
+async fn a_nearer_server_is_asked_while_the_relay_names_one() {
+    let ((own, own_came), (near, near_came)) = (door().await, door().await);
+    let model = over_http2(own);
+    model.is_near(Some(&base(near)), 1);
+    model.warm().await;
+    assert_eq!(all(ask(&model, WORDS)).await, whole());
+    // Said again every few seconds: the connection stays.
+    model.is_near(Some(&base(near)), 1);
+    assert_eq!(all(ask(&model, WORDS)).await, whole());
+    let came = || {
+        (
+            own_came.load(Ordering::SeqCst),
+            near_came.load(Ordering::SeqCst),
+        )
+    };
+    assert_eq!(came(), (0, 1));
+    model.is_near(None, 2);
+    assert_eq!(all(ask(&model, WORDS)).await, whole());
+    assert_eq!(came(), (1, 1));
+}
+
+/// Nobody answers there: the same ask is answered at the model's own address, and the nearer one is
+/// left alone until the relay has been asked again.
+#[tokio::test]
+async fn a_nearer_server_that_fails_costs_one_ask_and_no_answer() {
+    let ((own, _), (near, near_came)) = (door().await, door().await);
+    let gone = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let dead = gone.local_addr().unwrap().port();
+    drop(gone);
+    let model = over_http2(own);
+    model.is_near(Some(&base(dead)), 1);
+    assert!(model.nearer().is_some());
+    assert_eq!(all(ask(&model, WORDS)).await, whole());
+    assert!(model.nearer().is_none());
+    model.is_near(Some(&base(dead)), 1);
+    assert!(model.nearer().is_none(), "tried again on the same reading");
+    model.is_near(Some(&base(dead)), 2);
+    assert!(model.nearer().is_some());
+    // The warming finds it dead before the line ends.
+    model.warm().await;
+    assert!(model.nearer().is_none());
+    // Another server is another try.
+    model.is_near(Some(&base(near)), 2);
+    assert_eq!(all(ask(&model, WORDS)).await, whole());
+    assert_eq!(near_came.load(Ordering::SeqCst), 1);
+}
+
+/// `pai-cloud` is gone: what it last said lapses.
+#[tokio::test]
+async fn a_nearer_server_nobody_names_any_more_lapses() {
+    let model = over_http2(1);
+    model.is_near(Some(&base(2)), 1);
+    model.near.lock().unwrap().until = Some(std::time::Instant::now());
+    assert!(model.nearer().is_none());
+}
+
+#[test]
+fn only_the_relays_own_address_gives_way() {
+    let at = |url: &str| {
+        let route = Route {
+            url: url.into(),
+            model: "m".into(),
+            extra: serde_json::Map::new(),
+            deepseek: true,
+        };
+        ChatModel::new(route, "k").unwrap().on_the_relay()
+    };
+    assert!(at(&format!(
+        "https://{RELAY_HOST}/api/v1/ai/v1/deepseek/chat/completions"
+    )));
+    assert!(!at("https://api.example.com/v1/chat/completions"));
+    assert!(!at(&format!(
+        "https://{RELAY_HOST}.example.com/v1/chat/completions"
+    )));
+}

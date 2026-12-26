@@ -232,6 +232,7 @@ fn run(args: Args) -> Result<(), String> {
     };
     let judging = judge(bus.clone(), asking, stop)?;
     if let Some((chat, first)) = warmed {
+        pai_mind::near::follow(&asks, "mind_near", chat.clone());
         // Once at start: whether the model answers at all, in one line, so a lamp (or the B arm's
         // check) says plainly when the mind can't reach it rather than at the first line.
         runtime.spawn(async move {
