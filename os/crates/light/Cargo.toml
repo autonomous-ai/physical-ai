@@ -20,6 +20,8 @@ serde_json.workspace = true
 signal-hook = "0.4"
 
 [dev-dependencies]
+# The head's breath and the ring's, held to one (tests/one_breath.rs, #1670).
+pai-expression = { path = "../expression" }
 # A program run with a log that takes no more (`log_relay::ends_with_a_full_log`).
 pai-ipc = { path = "../ipc", features = ["test-seam"] }
 # A test names the caller of `light/call` itself.

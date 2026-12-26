@@ -89,5 +89,5 @@ The [playback occurrence qualification](playback-occurrences.md) records the
 current source identity and complete gates. The earlier
 [directed-cue checkpoint](directed-cues-integration-20261011.md) retains its own receipts.
 The physical runner's real-relay/fake-Lamp tests are described in
-[directed cue evaluation](voice-eval-directed-cues.md); they produce no audio.
+directed cue evaluation; they produce no audio.
 Linux/ARM64 and live Lamp qualification remain required before a physical claim.

@@ -894,7 +894,7 @@ the app's Update now takes a build that waits for a quiet moment at once.
 - **What survives.** Only the parts the build changes restart. Timers and
   reminders are pai-schedule's on disk: one due while the parts restart is
   kept pending and said when the voice is back, marked late, never dropped
-  (that is only 10 min past due, `TIMER_TOO_LATE_MS`; test
+  (test
   `a_timer_due_while_an_update_restarts_the_lamp_is_kept_and_said_late_after`).
 
 Tests: pai-cloud's
