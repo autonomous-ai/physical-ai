@@ -91,6 +91,8 @@ pub struct Now {
     pub eyes: Option<pai_msgs::SeenLight>,
     /// Why the lamp has no view now, and since when.
     pub eyes_shut: Option<pai_msgs::EyesShut>,
+    /// The gate is open for the talk to ask for a picture (contract 0.402).
+    pub gate_open: bool,
     /// A hand pushing the body (`self.hand`), and since when.
     pub hand: Option<u64>,
     /// The light that shows, whose it is and since when (`self.light`), so the stream doesn't ask
@@ -203,6 +205,7 @@ impl Now {
             desk: serde_json::from_value(world["signals"]["desk"].clone()).ok(),
             eyes: serde_json::from_value(world["seen"]["light"].clone()).ok(),
             eyes_shut: serde_json::from_value(world["signals"]["eyes_shut"].clone()).ok(),
+            gate_open: world["signals"]["camera"] == true,
             hand,
             light: crate::light_of(world),
             told_to_wait: world["signals"]["told_to_wait"]["since_us"].as_u64(),
@@ -242,6 +245,11 @@ impl Now {
 
     /// In words, at `now_us`: a line for each that is known.
     pub fn words(&self, now_us: u64) -> String {
+        self.words_with_gate(now_us, self.gate_open)
+    }
+
+    /// The thinking also hears the gate directly. A newer close wins.
+    pub fn words_with_gate(&self, now_us: u64, open: bool) -> String {
         let long = |since: u64| for_how_long(now_us.saturating_sub(since));
         let mut text = self.meeting.as_ref().map(new_here).unwrap_or_default();
         if let Some(since) = self.here {
@@ -270,11 +278,13 @@ impl Now {
         if let Some(shut) = self.eyes_shut {
             use pai_msgs::EyesShutBy;
             let why = match (shut.why, shut.since_us.map(long)) {
-                (EyesShutBy::Desk, Some(duration)) => {
-                    format!("You stopped watching their desk {duration} ago at their request.")
-                }
-                (EyesShutBy::Desk, None) => {
-                    "You aren't watching their desk at their request.".to_owned()
+                (EyesShutBy::Desk, duration) => {
+                    let ago = duration
+                        .map(|span| format!(" {span} ago"))
+                        .unwrap_or_default();
+                    format!(
+                        "You have no picture now: you stopped watching{ago}, at their request, and only their word begins it again, not you."
+                    )
                 }
                 (why, duration) => {
                     let held = duration.map_or_else(
@@ -290,7 +300,11 @@ impl Now {
                 }
             };
             text.push_str(&why);
-            text.push_str(" What you remember seeing before is not a view of the room now.\n");
+            text.push_str(" What you remember seeing before is not a view of the room now.");
+            if shut.why == EyesShutBy::Desk && self.gate_open && open {
+                text.push_str(" When they ask about something to be seen, your voice takes that one picture and answers them.");
+            }
+            text.push('\n');
         } else if let Some(light) = &self.eyes {
             text.push_str(&before_its_eyes(light, now_us));
         }
