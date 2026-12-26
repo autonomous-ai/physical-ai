@@ -245,6 +245,7 @@ mod late {
             stop_sound: false,
             ended_us: None,
             name_confirmed: false,
+            seems_for_it: false,
             again: None,
         };
         verdicts.publish_json(1, &verdict("line-7", 2_000)).unwrap();

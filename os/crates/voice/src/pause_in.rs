@@ -237,6 +237,7 @@ mod tests {
                 stop_sound: false,
                 ended_us: None,
                 name_confirmed: false,
+                seems_for_it: false,
                 again: None,
             };
             call.publish_json(at_us, &verdict).unwrap();

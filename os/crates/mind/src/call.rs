@@ -253,6 +253,12 @@ struct Line {
     word_said: Option<(u64, Answer)>,
     /// Every stop word in it up to here is known.
     words_known_us: u64,
+    /// The line with the newest words of it, while they speak on, that nobody was asked about yet.
+    so_far: Option<HearingLine>,
+    /// The model is asked about words before those ([`Call::so_far_to_ask`]).
+    so_far_asked: bool,
+    /// Its words so far sounded as if they were for the lamp.
+    seems: bool,
 }
 
 /// A stop word heard over something to stop, until it is known what it was.
@@ -375,6 +381,9 @@ impl Call {
             word_asks: Vec::new(),
             word_said: None,
             words_known_us: 0,
+            so_far: None,
+            so_far_asked: false,
+            seems: false,
         });
         while self.lines.len() > LINES_KEPT {
             self.lines.pop_front();
@@ -458,6 +467,7 @@ impl Call {
         }
         self.opens_so_far(heard);
         let Some(until_us) = heard.until_us else {
+            self.goes_on(heard);
             return;
         };
         self.turn(&heard.line, TurnState::Speaking, heard.start_us);
@@ -519,6 +529,48 @@ impl Call {
         let line = self.lines.iter_mut().find(|line| line.id == heard.line);
         if let Some(line) = line.filter(|line| !line.heard) {
             line.opening = opening;
+        }
+    }
+
+    /// `heard`, a line still open, has new words, and they speak on.
+    fn goes_on(&mut self, heard: &HearingLine) {
+        if heard.words.is_none() {
+            return;
+        }
+        self.turn(&heard.line, TurnState::Speaking, heard.start_us);
+        let line = self.lines.iter_mut().find(|line| line.id == heard.line);
+        if let Some(line) = line.filter(|line| !line.heard) {
+            line.so_far = Some(heard.clone());
+        }
+    }
+
+    /// The open lines nothing has called yet, with their words so far, to ask whether they are for the lamp: each with the
+    /// newest there are, once what was asked before is answered, and no more after a yes. Ask after each [`Call::take`].
+    pub fn so_far_to_ask(&mut self) -> Vec<HearingLine> {
+        let open = |line: &&mut Line| {
+            let known = line.judged || line.heard || line.asked.is_some() || line.seems;
+            !known && !line.so_far_asked && line.ended_us.is_none()
+        };
+        let mut ask = Vec::new();
+        for line in self.lines.iter_mut().filter(open) {
+            if let Some(so_far) = line.so_far.take() {
+                line.so_far_asked = true;
+                ask.push(so_far);
+            }
+        }
+        ask
+    }
+
+    /// Whether the words of `line` so far were for the lamp, as the model said by `now_us`. A yes is told, and stands until
+    /// the line is settled; anything else says nothing.
+    pub fn answered_so_far(&mut self, line: &str, for_it: bool, now_us: u64) {
+        let Some(line) = self.lines.iter_mut().find(|known| known.id == line) else {
+            return;
+        };
+        line.so_far_asked = false;
+        if for_it && !line.judged && line.asked.is_none() {
+            line.seems = true;
+            self.more.push(verdict_on(line, false, now_us));
         }
     }
 
@@ -1237,6 +1289,7 @@ impl Call {
             stop_sound: known.is_some_and(|known| known.stop_at_us.is_some()),
             ended_us,
             name_confirmed: false,
+            seems_for_it: false,
             again: None,
         });
     }
@@ -1499,6 +1552,7 @@ impl Call {
                 stop_sound: line.stop_at_us.is_some(),
                 ended_us: None,
                 name_confirmed: false,
+                seems_for_it: false,
                 again: None,
             });
         }
@@ -1694,6 +1748,7 @@ fn verdict_on(line: &Line, settled: bool, now_us: u64) -> CallVerdict {
             && matches!(called.why, Some(CalledWhy::ForMe | CalledWhy::Name))
             && (line.answer == Some(Answer::ByName)
                 || (line.answer.is_none() && line.heard && !line.wordless && line.opening.names)),
+        seems_for_it: line.seems && !settled && !called.open && line.asked.is_none(),
         again: None,
     }
 }

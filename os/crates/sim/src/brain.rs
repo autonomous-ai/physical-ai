@@ -1815,6 +1815,7 @@ mod tests {
                         stop_sound: false,
                         ended_us: None,
                         name_confirmed: false,
+                        seems_for_it: false,
                         again: None,
                     };
                     verdict.check().unwrap();
