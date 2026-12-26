@@ -885,7 +885,7 @@ impl Mind {
         system.push_str(early_note(line));
         if let Some(call) = line.call_within() {
             system.push_str(&format!(
-                "\n\nIn the last line your name at “{call}” came after other words. \
+                "\n\nIn the last line “{call}” came after other words. \
                  Those words may be the request itself or may have been for someone else. \
                  Use the whole line to tell what they are asking you."
             ));

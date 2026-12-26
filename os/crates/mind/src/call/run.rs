@@ -480,30 +480,20 @@ impl Asking {
 
     /// Asks which words of `line` whoever called the lamp in it said, as others speak on beside them.
     fn ask_whose_words(&self, line: &HearingLine, told: &mpsc::Sender<Told>) -> bool {
-        let (Some(until_us), Some(words)) = (line.until_us, line.words.clone()) else {
+        let (Some(until_us), Some(words), Some(name)) =
+            (line.until_us, line.words.clone(), line.name_in_line)
+        else {
             return false;
         };
-        let another_voice = line.another_voice;
-        let name = line.name_in_line;
         let (model, line, told) = (Arc::clone(&self.model), line.line.clone(), told.clone());
         self.runtime.spawn(async move {
             let began = Instant::now();
             let words: Vec<&str> = words.split_whitespace().collect();
-            let said = for_me::caller_words(&*model, &words, another_voice, name).await;
+            let said = for_me::caller_words(&*model, &words, name).await;
             // How many words, never which.
             eprintln!(
-                "pai-call: line {line}, {} words {} beside others{}: {} (asked, {} ms)",
+                "pai-call: line {line}, {} words in the line beside others: {} (asked, {} ms)",
                 words.len(),
-                if name.is_some() {
-                    "in the line"
-                } else {
-                    "since the name"
-                },
-                if another_voice {
-                    ", another voice by now"
-                } else {
-                    ""
-                },
                 match &said {
                     Ok(Some((from, to))) => format!("{} are theirs", to - from),
                     Ok(None) => "they may go on".to_owned(),

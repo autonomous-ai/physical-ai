@@ -163,7 +163,7 @@ fn who_called_the_lamp_has_finished_though_a_radio_talks_on() {
     // No voice service, including on the second call after the lamp spoke.
     let mut with = WithRadio::new("beside-radio");
     let from_us = with.room.clock.unwrap();
-    with.speaks(RADIO, 4_000);
+    with.speaks(RADIO, 8_000);
     let said_us = with.calls(CALLER, 3_000);
     let asked = loop {
         let asked = with.asked();
@@ -173,7 +173,7 @@ fn who_called_the_lamp_has_finished_though_a_radio_talks_on() {
     };
     assert_eq!(asked.start_us, from_us);
     assert!(
-        count(&asked).starts_with("news 8 call 6 news"),
+        count(&asked).starts_with("news 16 call 6 news"),
         "{}",
         count(&asked)
     );
@@ -196,7 +196,7 @@ fn who_called_the_lamp_has_finished_though_a_radio_talks_on() {
     let (radio, theirs) = (&radio[0], &theirs[0]);
     assert_eq!(count(theirs), "call 6");
     assert!(!theirs.words_before_name);
-    assert!(theirs.start_us.abs_diff(from_us + 4_000_000) <= 50_000);
+    assert!(theirs.start_us.abs_diff(from_us + 8_000_000) <= 50_000);
     let for_ms = u64::from(theirs.sound.as_ref().unwrap().for_ms);
     assert!(for_ms.abs_diff(3_000) <= 50, "{for_ms}");
     let goes_on = with.turn();
@@ -337,6 +337,44 @@ fn a_name_in_the_middle_of_ones_own_words_cuts_nothing() {
     assert!(over.words_before_name);
     assert!(over.line.ends_with("-line-1"), "{}", over.line);
     assert!(u64::from(over.sound.unwrap().for_ms) >= 6_000);
+}
+
+/// A question first, the name at its end, and a radio taking over. Even with
+/// no voice matches, the judge can return the caller from the very first word.
+#[test]
+fn a_request_before_the_name_stays_with_the_caller_when_radio_follows() {
+    let mut with = WithRadio::new("beside-question");
+    let start = with.room.clock.unwrap();
+    with.speaks(CALLER, 4_000);
+    with.calls(CALLER, 2_000);
+    let asked = loop {
+        let asked = with.asked();
+        if with.reads(&asked) == Finished::Yes {
+            break asked;
+        }
+    };
+    assert!(
+        count(&asked).starts_with("call 12 news"),
+        "{}",
+        count(&asked)
+    );
+    let name = asked.name_in_line.unwrap();
+    assert!(name.word >= 8);
+    assert_eq!((name.before_other, name.after_other), (None, None));
+    let answer = with.told(|line| line.r#final);
+    assert_eq!(answer.line, asked.line);
+    assert_eq!(answer.start_us, start);
+    assert_eq!(count(&answer), "call 12");
+    assert!(answer.words_before_name);
+    // Reporting the caller's final words also reports Ended on that line.
+    // The radio's next update is for a different line.
+    let mut radio = with.turn();
+    if radio.line == answer.line {
+        assert_eq!(radio.state, TurnState::Ended);
+        radio = with.turn();
+    }
+    assert_ne!(radio.line, answer.line);
+    assert_eq!(radio.state, TurnState::GoesOn);
 }
 
 /// Words of self-harm beside a radio wait for nobody: no mind says a word here.

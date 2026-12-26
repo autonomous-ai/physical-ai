@@ -17727,44 +17727,60 @@ async fn a_talk_begun_before_the_name_was_heard_is_the_answer_when_it_is_told_th
     }
 }
 
-/// A late name verdict changes what the talker knows even if every word stayed the same.
+/// The addressee judge accepted the request, though the name detector missed it.
 #[tokio::test]
 async fn the_call_within_the_line_leaves_the_whole_request_to_the_talker() {
-    use pai_msgs::CalledWhy::{ForMe, Name};
+    use pai_msgs::CalledWhy::ForMe;
+    let words = "I don't need to get Hey Lamp. Send reports again.";
+    let turns = vec![Turn::says(&["I'll send them."])];
+    let (mind, model, _, _, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+    let mut ask = said_ago("h-1.2-3", words, 1);
+    ask.why = Some(ForMe);
+    mind.hear_aloud(ask).await.expect("answered");
+    let asked = model.asked();
+    assert_eq!(asked.len(), 1);
+    assert!(
+        asked[0]
+            .system
+            .contains("“hey lamp” came after other words")
+    );
+    assert!(asked[0].system.contains("may be the request itself"));
+    assert!(!asked[0].system.contains("I don't need"));
+    assert!(asked[0].words.contains(words));
+}
+
+#[tokio::test]
+async fn the_call_within_a_first_reading_can_go_away() {
     let turns = vec![
         Turn::says(&["They stay off."]),
         Turn::says(&["I'll send them."]),
     ];
     let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
-    let words = "I don't need to get Hey Lamp. Send reports again.";
-    let mut ask = said_ago("h-1.2-3", words, 1);
-    ask.why = Some(ForMe);
+    let mut ask = said_ago("h-1.2-3", "No, thanks. Hey Lamp. Send reports again.", 1);
+    ask.why = Some(pai_msgs::CalledWhy::Name);
     mind.begin(ask.clone(), &tokio::runtime::Handle::current());
     asked_times(&model, 1).await;
-    ask.why = Some(Name);
+    ask.words = "Hey Lamp. Send reports again.".into();
     mind.hear_aloud(ask).await.expect("answered");
     let asked = model.asked();
     assert_eq!(asked.len(), 2);
-    assert!(!asked[0].system.contains("came after other words"));
-    assert!(
-        asked[1]
-            .system
-            .contains("“hey lamp” came after other words")
-    );
-    assert!(asked[1].system.contains("may be the request itself"));
-    assert!(!asked[1].system.contains("I don't need"));
-    assert!(asked[1].words.contains(words));
+    assert!(asked[0].system.contains("came after other words"));
+    assert!(!asked[1].system.contains("came after other words"));
     assert_eq!(stage.said.lock().unwrap()[0].1, "I'll send them.");
 }
 
 #[test]
-fn the_call_within_a_line_needs_a_name_verdict_and_a_clear_address() {
+fn the_call_within_a_line_needs_a_verdict_and_a_clear_address() {
     use pai_msgs::CalledWhy::{Computer, ForMe, Name, Touch, Typed};
     let mut ask = said_ago("h-1.2-3", "No, thanks. Hey, Lamp! Light up.", 1);
-    for why in [Computer, ForMe, Touch, Typed] {
+    for why in [Computer, Touch, Typed] {
         ask.why = Some(why);
         assert_eq!(ask.call_within(), None);
     }
+    ask.why = Some(ForMe);
+    assert_eq!(ask.call_within().as_deref(), Some("hey lamp"));
+    ask.words = "We said hey lamb to the sheep.".into();
+    assert_eq!(ask.call_within(), None);
     ask.why = Some(Name);
     for words in [
         "No, thanks. Hey, Lamp! Light up.",

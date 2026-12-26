@@ -1476,11 +1476,16 @@ async fn beside_a_radio_the_voice_is_told_which_words_are_the_callers() {
     let mut lamp = Lamp::new("beside-radio", Some(model.clone()));
     let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
     let mut said = Vec::new();
-    for _ in copies {
+    // Without a timed position, do not guess what part of the line was sent.
+    for positioned in [true, true, true, false] {
         lamp.room();
         let until_us = monotonic_us();
-        let line = json!({"line": "l-1", "final": false, "called": {"open": false}, "start_us": until_us - 9_000_000,
-            "words": words, "until_us": until_us, "since_name": true, "another_voice": said.is_empty()});
+        let mut line = json!({"line": "l-1", "final": false, "called": {"open": false}, "start_us": until_us - 9_000_000,
+            "words": words, "until_us": until_us, "since_name": true, "another_voice": said.is_empty(),
+            "name_in_line":{"word":2,"after_other":said.is_empty().then_some(true)}});
+        if !positioned {
+            line["name_in_line"] = json!(null);
+        }
         lamp.lines.publish_json(monotonic_us(), &line).unwrap();
         let by = Instant::now() + Duration::from_secs(10);
         let answer: CallPause = loop {
@@ -1499,21 +1504,15 @@ async fn beside_a_radio_the_voice_is_told_which_words_are_the_callers() {
         [
             (Finished::Yes, Some((1, 6))),
             (Finished::No, None),
+            (Finished::NotKnown, None),
             (Finished::NotKnown, None)
         ]
     );
     let asked = model.asked();
     assert_eq!(asked.len(), 3, "nothing but whose words they are");
-    assert_eq!(
-        asked[0].messages[1]["content"],
-        "By the sound, another voice goes on after theirs.\n\
-         Heard: \"line. Hey Lamp, who wrote Hamlet? for a third day\""
-    );
-    // Nobody heard that of the next one, so it isn't told.
-    assert_eq!(
-        asked[1].messages[1]["content"],
-        "Heard: \"line. Hey Lamp, who wrote Hamlet? for a third day\""
-    );
+    assert!(asked[0].words.contains("the latest voice is different"));
+    assert!(asked[1].words.contains("the latest voice is unknown"));
+    assert!(asked.iter().all(|ask| ask.words.contains(words)));
 }
 
 /// The radio stays on after the first answer. No voice can be identified
