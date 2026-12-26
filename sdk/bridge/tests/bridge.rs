@@ -1016,6 +1016,8 @@ fn as_read(all: Vec<(String, Value)>) -> Vec<(String, Value)> {
     let mut read: Vec<_> = all;
     // The 40 ms while the line is being said: a slow `pai-world` tells no moment of them.
     read.retain(|(on, body)| on != "world/state" || body["turn"]["state"] != "speaking");
+    // The bridge says that somebody talks by its own clock, before or after the other events: first here.
+    read.sort_by_key(|(on, body)| (on.clone(), body["kind"] != "talking"));
     read.iter_mut().for_each(|(_, body)| ageless(body));
     read.dedup();
     read
