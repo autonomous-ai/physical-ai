@@ -46,7 +46,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-settings-more", "made-wishes", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
            "made-timers-restarted", "made-timers-steps", "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-arrivals",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
-           "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-dance-mind-gone", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-called", "act-dance-stop", "act-dance-wait", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
+           "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-dance-mind-gone", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-called", "act-dance-stop", "act-dance-wait", "go-on-after-wait", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop", "first-hold-new-wish",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
@@ -4383,6 +4383,35 @@ def scene_act_dance_wait(messages, report, args, requests):
     knows = ["told_to_wait" in (m.payload.get("signals") or {}) for m in on(messages, "world/state") if m.at_us >= by]
     report.check(bool(knows) and all(knows), "wait-is-known", "`world/state` says so to the end" if knows and all(knows)
                  else f"{knows.count(False)} of {len(knows)} `world/state` after it say nothing of it")
+
+
+def scene_go_on_after_wait(messages, report, args, requests):
+    """"Wait", a question in between, "go on": a story's rest is said once, as it was written, and a dance is begun again, once
+    (contract 0.346). Prints no words."""
+    def called(what):
+        return [m for m in heard_lines(messages) if re.search(rf"\b{what}\b", m.payload["text"].lower())]
+    waits, goes = called("wait"), called("go on")
+    if not need(report, waits[1:] and goes[1:], "the-lines", "\"wait\" and \"go on\", each heard twice"):
+        return
+    dance = called("dance")
+    says = [m for m in on(messages, "voice/line") if m.payload.get("source") == "reply" and m.payload.get("text")]
+    story = [m for m in says if m.n < waits[1].n and m.payload.get("cut")]
+    if need(report, story, "case-cut", "a story cut by the \"wait\"") and need(report, dance, "the-dance", "a dance asked for"):
+        whole = " ".join(story[0].payload["text"].split())
+        after = [" ".join(m.payload["text"].split()) for m in says if goes[0].n < m.n < dance[0].n]
+        rest = [text.removeprefix("Okay!").strip() for text in after]
+        right = len(rest) == 1 and bool(rest[0]) and rest[0] != whole and whole.endswith(rest[0])
+        report.check(right, "says-the-rest", f"one answer, the last {len(rest[0])} of the story's {len(whole)} characters" if right
+                     else f"{len(rest)} answer(s) after \"go on\", {sum(whole.endswith(text) for text in rest if text)} of them the end of the story")
+    asks = [m for m in on(messages, "act/request") if act_kind(m) == "act" and act_what(m) == "music_hype"]
+    again = [m for m in asks if m.n > goes[1].n]
+    report.check(len(asks) == 2 and len(again) == 1, "dances-again", f"asked {len(asks)} time(s), {len(again)} after the second \"go on\"")
+    ends = [m for m in on(messages, "robot/outcome") if asks and m.payload.get("ask") == asks[0].payload.get("id")]
+    gate = [m.payload.get("id") for m in on(messages, STOPS) if m.payload.get("by") == "wait"]
+    if need(report, ends, "act-ended", "the end of the first dance"):
+        names = ends[0].payload.get("by_ask")
+        right = bool(gate) and names == gate[-1]
+        report.check(right, "end-names-the-wait", "the dance's end names the gate's ask" if right else f"it names {'another ask' if names else 'none'}")
 
 
 LETS_GO_US = (8_000_000, 20_000_000)     # let go of, the head waits as after talk, then goes back: judged once it has
