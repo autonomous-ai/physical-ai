@@ -489,8 +489,8 @@ Only safety and privacy, never a pace:
   (`world/state`) hold the lamp's own speech.
 - A talk that answers a line waits for `pai-mind`'s verdict on that line,
   which comes just after the stream's step, and goes only if the line was for
-  the lamp. A pause `pai-mind` is still `unsure` of is no verdict: "Hey Lamp"
-  itself can sound like a stop, so the talk waits for the next one. With no
+  the lamp. A stop heard in the sound alone has no verdict yet: "Hey Lamp"
+  itself can sound like one, so the talk waits for the words'. With no
   verdict within 8 s it's passed over.
 - **Attention's turn to who called, or is heard, waits for a hold to lift** (`held`,
   `world_holds`). Who calls within the three seconds after a stop
@@ -573,6 +573,25 @@ own code. Ids and codes only, never words, so it may leave the lamp. A
 line not for the lamp is said `held` there, and the journal keeps the exact
 reason (`ActTurn::check`). The Stream screen and the live
 watch read it, and `pai-world`, to tell an act and not its pieces.
+
+## With no mind
+
+`pai-mind` tells whoever called the lamp why it has no answer. While it is gone, or starting, `pai-act` does
+(`alone.rs`): no program publishes `mind/decision` then, which the bus itself says, so no time is waited for.
+
+- **Whom it answers:** the newest line, if `call/verdict` said it was for the lamp before the mind went, if the lamp's
+  name was heard at its start (`name/heard`, by the same bound as `pai-mind`'s: `NameHeard::opens`), or if a hand or a
+  paired computer opened it. A line without
+  the name in a talk under way isn't answered: with no mind nobody can say it was for the lamp.
+- **What it says:** one of the lamp's lines ([hear-and-speak.md](hear-and-speak.md#when-there-is-no-answer)), as a
+  `talk` that answers the line, once. Words of self-harm (`harm`) get the line with a place to turn, whoever they were
+  said to. If that wasn't heard whole it is said once more.
+- **An answer the mind left half written** is ended first (`hush`): its writer can't, and the voice would wait for it.
+- **Not** after a person's stop, except for words of self-harm; not for a line older than 30 s, the longest any ask may
+  stand; and not while `pai-voice` runs, which tells it itself: it alone
+  says `voice/care`.
+
+A mind that runs and hangs is still there by this, and then nobody answers: not covered yet.
 
 ## A lamp nobody can think for
 

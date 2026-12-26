@@ -3115,8 +3115,8 @@ struct Bus<'a, P, R> {
     runtime: &'a mut R,
     /// Each arm joint's window (`arm_windows`).
     arm_windows: [(u16, u16); 2],
-    /// Which head or base joint's goal `bound_head` is cutting now, so that each time is said once.
-    cutting: [bool; 3],
+    /// Which joint goals are being cut, by `Joint::index`, so each cut is said once.
+    cutting: [bool; 5],
     /// The last start waited for a hand to fold the arm (#5693): the next
     /// start is the same recovery, and brings the head and the base home
     /// from anywhere (`RECOVER_REACH`) as a start that folded the arm does.
@@ -3211,7 +3211,7 @@ impl<'a, P: PortIo, R: Runtime> Bus<'a, P, R> {
             io,
             runtime,
             arm_windows: arm_windows(standing),
-            cutting: [false; 3],
+            cutting: [false; 5],
             after_arm_wait: false,
             asked_up: false,
             deferred: Fates::default(),
@@ -3698,31 +3698,35 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
         Ok(goals)
     }
 
-    /// No goal of the head or the base goes past its own window (`head_window`), whatever made it:
-    /// one that did was refused at the wire and ended the run with the arm let go. A goal cut is said
-    /// once each time it begins, until one strictly inside the window is asked, so that a wrong goal
-    /// is still seen. A count past the encoder's is no place to go: it is left to be refused.
+    /// No goal of the head or the base goes past its own window (`head_window`), whatever made it.
     fn bound_head(&mut self, goals: &mut [u16; 3]) {
-        for (index, joint) in COMMANDED.into_iter().enumerate() {
-            let wanted = goals[index];
-            if wanted > ENCODER_MAX || self.left[joint.index()] {
-                continue;
+        for (goal, joint) in goals.iter_mut().zip(COMMANDED) {
+            if !self.left[joint.index()] {
+                *goal = self.bound_goal(joint, *goal, self.head_window(joint));
             }
-            let (low, high) = self.head_window(joint);
-            let bounded = wanted.max(low).min(high);
-            if bounded != wanted {
-                if !self.cutting[index] {
-                    eprintln!(
-                        "pai-body: {}'s goal {wanted} is past its window {low}..={high}: written as {bounded}",
-                        joint.name()
-                    );
-                }
-                self.cutting[index] = true;
-            } else if low < wanted && wanted < high {
-                self.cutting[index] = false;
-            }
-            goals[index] = bounded;
         }
+    }
+
+    /// Say when a cut begins, until a goal strictly inside the window is asked, so a wrong
+    /// goal is still seen. Leave a count past the encoder itself for the wire to refuse.
+    fn bound_goal(&mut self, joint: Joint, wanted: u16, (low, high): (u16, u16)) -> u16 {
+        if wanted > ENCODER_MAX {
+            return wanted;
+        }
+        let bounded = wanted.max(low).min(high);
+        let cutting = &mut self.cutting[joint.index()];
+        if bounded != wanted {
+            if !*cutting {
+                eprintln!(
+                    "pai-body: {}'s goal {wanted} is past its window {low}..={high}: written as {bounded}",
+                    joint.name()
+                );
+            }
+            *cutting = true;
+        } else if low < wanted && wanted < high {
+            *cutting = false;
+        }
+        bounded
     }
 
     /// The same for a hold: each goal where its joint is, or the one already
@@ -11216,8 +11220,17 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             Some(_) if blind => {}
             // Told to stop, it stops: it comes to rest as a pause does, and goes home a little later.
             Some(ease) if told_to_stop && asked_now.just_stopped => {
-                let (at, from, speed) = *halted.get_or_insert((now, gesture_now, gesture_moved));
+                // The last pose was written one step ago. Starting at now would
+                // repeat that pose for a tick at full speed before slowing down.
+                let (at, from, speed) =
+                    *halted.get_or_insert((now.saturating_sub(TICK), gesture_now, gesture_moved));
                 gesture_now = held_at(now.saturating_sub(at), from, speed).0;
+                // A pause already keeps the arm inside the move's reach below. Keep a stop
+                // there too, so the way home starts at the pose the arm could actually take.
+                for index in 3..5 {
+                    gesture_now[index] =
+                        gesture_now[index].clamp(-gesture_low[index], gesture_high[index]);
+                }
                 *ease = (0, gesture_now, [0.0; 5], GESTURE_STEP, EASE_OUT);
             }
             Some((steps, from, speed, pace, least)) => {
@@ -12348,8 +12361,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // pose, was asked 2683 at once by a nod, and the lamp was let go.
         if standing.is_some() {
             for (index, joint) in ARM.into_iter().enumerate() {
-                arm_goals[index] =
-                    bus.eased(joint, arm_written[index], arm_goals[index], arm_rests);
+                // A stop can carry a fast gesture past the joint's window.
+                // Bound the combined goal before easing it. The independent
+                // check at the wire still refuses a bad write.
+                let goal = bus.bound_goal(joint, arm_goals[index], bus.arm_windows[index]);
+                arm_goals[index] = bus.eased(joint, arm_written[index], goal, arm_rests);
             }
         }
         // A holder's limp base (`Asked::limp`): torque off on base yaw while

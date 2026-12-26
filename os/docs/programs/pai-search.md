@@ -31,7 +31,7 @@ No topic.
 
 | It answers | Asked by |
 |---|---|
-| `search/ask` | `pai-control`, `pai-mind`, `pai-thought`, `pai-voice` |
+| `search/ask` | `pai-control`, `pai-mind`, `pai-thought`; by the design, not seen in the code: `pai-voice` |
 
 ## Its code and tests
 

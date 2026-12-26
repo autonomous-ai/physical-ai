@@ -1,0 +1,8 @@
+# As `skill-dance`, and `pai-mind` is gone in the long third move, for the 5 s its unit takes to start it again (`pai-mind.service`,
+# RestartSec). "Stop" is heard in the sound meanwhile, and nobody is there to say whether it was one: the move and the dance end.
+0:05 arrive
+0:08 sit
+0:12 say Hey Lamp, do a little dance.
+0:17 restart pai-mind 5
+0:20.5 stop sound
+0:55 end

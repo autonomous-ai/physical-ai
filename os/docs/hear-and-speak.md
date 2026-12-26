@@ -32,7 +32,8 @@ It says what it is given, at once, stops when told, and tells what was heard.
 | `gate/senses` | The slide is shut or a person muted the lamp: what nobody has heard yet stays silent (`shut`) |
 | `act/request`, a stop, from `pai-gate` | Somebody said or pressed stop, or laid a hand on its head while it speaks: it ends its words |
 | `hearing/turn` | Somebody begins a line: from then on it is silent, until it is known what the line was. A line without words was nothing, and it goes on |
-| `call/verdict`, settled | Whom that line was for. For the lamp: its words are over, and the mind answers. For somebody else: it goes on where it stopped |
+| `call/verdict` | Whom that line was for. For the lamp: its words are over, and the mind answers; until that is heard it thinks. For somebody else: it goes on where it stopped |
+| `mind/decision` | A line that gets no words: it thinks no longer |
 | `speaker/played` | How much was really heard, and when |
 | `/run/pai-say/say.sock`, with its protocol as it is | People's own programs through `pai-bridge`, `pai-control`, `pai-cloud`, `pai-skills`, `pai-seen` and the body's first stand: none of them needs a change |
 | The kept voice and language (setup) | Whose voice it is. A change is taken at the next talk |
@@ -44,9 +45,9 @@ It says what it is given, at once, stops when told, and tells what was heard.
 | `voice/line` | A line said as written as it begins, a talk once it is over |
 | `voice/phrase` | Where each marked phrase sounds |
 | `voice/saying` | Each piece of its words before it sounds, and where it lies in the ask's sound, in the samples `speaker/played` counts (0.292). By it `pai-stop` and `pai-name` know the lamp's own "stop" and "Hey Lamp" |
-| `voice/state` | `speaking` or `resting`, and nothing else: whether somebody is heard is on `hearing/turn` |
+| `voice/state` | `listening`, `thinking`, `speaking` or `resting`. Listening: somebody says a line that is known to be for the lamp. Thinking: that line is over, and nobody has heard its answer yet. Whether anybody at all is heard is on `hearing/turn` |
 
-**What ends its words:** a withdrawal by `pai-act`, the gate, or somebody who says something to the lamp over them. Each
+**What ends its words:** a withdrawal by `pai-act`, the gate, or somebody who says something to the lamp over them, a "wait" too. Each
 end names which. **What only silences them:** a noise, a word to somebody else, or a sound that may be a stop
 (`gate/hold`, `maybe_stop`), also over an answer somebody asked for, as that is what they would stop. It goes on from the sample where it stopped, and after a sound that may be a stop only once the gate says so. An answer that hadn't begun waits in the same
 way, so nobody who only paused is talked over. With no hearing or no mind there to say what a line was, it goes on.
@@ -69,6 +70,30 @@ or that its own time ran out.
 
 **A piece that comes late** leaves a pause, as the sentence before it has ended. If the talk's writer is gone, its end
 is told as failed.
+
+### When there is no answer
+
+A person never sits before a silent lamp. The words are the lamp's own few lines (`pai_msgs::trouble`, in its owner's
+language), said once, as an answer to the line:
+
+| What fails | Who says it | What |
+|---|---|---|
+| The model refuses, gives no answer in time, or fails before a word | `pai-mind` | "My thoughts are slow just now", or that it can't reach the internet, by `robot/online` |
+| The service's limit | `pai-mind` | that it is reached, and when it ends if the service says so |
+| The model breaks off in its answer | `pai-mind` | the half sentence ends, then that it couldn't answer |
+| The words can't be made into sound | `pai-mind`, once `robot/outcome` says `failed` | one of those same lines, whose sound `pai-speak` keeps |
+| The internet is back, after the lamp said it was away | `pai-mind` | that it is back, if somebody is in view and nobody said anything since |
+| No mind is there | `pai-act` ([act.md](act.md#with-no-mind)) | one of those lines, to who called it |
+| Words of self-harm, with any of these | the same two | the line with a place to turn, in place of all others |
+
+**`pai-speak` keeps the sound of these lines** (`keep.rs`, `--kept DIR`), of the line with a place to turn, and of what set-up says
+with no Wi-Fi or as the lamp goes off (`pai_msgs::setup_lines`). It makes them itself, in the lamp's voice and language, while nothing is said: as it starts, and whenever a voice has just said
+something whole, if one is missing. An ask that comes ends the making. A part whose sound is kept in the voice that
+speaks now sounds at once, with nobody asked. One kept in an older voice is used only when no voice can make it. A lamp
+that has never reached its voice's service has none of them, and stays silent. A factory reset removes
+them, as the voice may be a person's own.
+
+While `pai-voice` runs it says all this itself, as before, and neither of the two does.
 
 ### It must sound as it does now
 
@@ -183,7 +208,7 @@ programs' pages; each reader's code is read before its topic goes.
 | `voice/progress`, `voice/timing`, `voice/activity`, `voice/sound`, `voice/level`, `light/reached` | `pai-light` and `pai-expression`, from `hearing/turn`, `voice/state` and `speaker/played` |
 | `voice/said`, `voice/sentence`, `voice/playout` | `voice/saying` and `speaker/played`: what is said, where, and how much of it was heard |
 | `voice/heard` | Its readers read `hearing/line` (contract 0.290), and `pai-skills` tells it to the skills. For released programs `pai-bridge` makes the old message from it (the laptop team) |
-| `voice/state`, `voice/line` | Stay, with today's fields. `listening` and `thinking` no longer come on `voice/state`; `pai-bridge` can make them from `hearing/turn` |
+| `voice/state`, `voice/line` | Stay, with today's fields, and all four words of `voice/state`: `pai-speak` knows both the line and its answer |
 | `voice/turn` | Goes: `call/verdict` says whether a line was the lamp's, and its readers read that (contract 0.290) |
 | `voice/exchange`, `voice/decision` | Go: they tell of the old brain. `mind/decision` tells of the new one |
 | `voice/turn_record` | Goes: it is off on every lamp |

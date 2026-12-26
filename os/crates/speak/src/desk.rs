@@ -5,8 +5,9 @@
 //! ended it. No clock of its own: whoever holds it says what time it is.
 use crate::talk::{How, Refused, Talk};
 use pai_msgs::{
-    ActFor, CallVerdict, GateHold, GateStop, HearingTurn, LineSource, Output, SaidLine,
-    SpeakerPlayed, StopBy, TalkPiece, TurnState, VoiceSaying, Went,
+    ActFor, CallKind, CallVerdict, GateHold, GateStop, HearingTurn, LineSource, MindCause,
+    MindDecision, Output, SaidLine, SpeakerPlayed, StopBy, TalkPiece, TurnState, Voice,
+    VoiceSaying, Went,
 };
 
 /// Who asks, and what for.
@@ -91,6 +92,8 @@ pub struct Desk {
     unsettled: Vec<String>,
     /// No mind is there to say to whom a line was said.
     nobody_judges: bool,
+    /// The newest line said to the lamp whose answer nobody has heard yet, and whether that is for good.
+    owed: Option<(String, bool)>,
     tell: Vec<Tell>,
 }
 
@@ -115,6 +118,15 @@ impl Desk {
         if self.has(&ask) {
             return Ok(());
         }
+        let answers: Vec<String> = ask.lines().map(str::to_owned).collect();
+        let taken = self.takes_words(ask, piece);
+        if taken.is_err() {
+            self.no_longer_owed(|line| answers.iter().any(|one| one == line));
+        }
+        taken
+    }
+
+    fn takes_words(&mut self, ask: Ask, piece: TalkPiece) -> Result<(), &'static str> {
         let (talk, mut words) = (piece.talk.clone(), Talk::new(&ask.id));
         // Silence as an answer makes no sound: there is nothing to hold, and nothing in its way.
         if !piece.has_nothing() {
@@ -214,12 +226,45 @@ impl Desk {
         begun.next().is_some_and(|saying| !answered(saying))
     }
 
+    /// Whether it speaks, listens, or thinks of what to say. It listens while somebody says a line to it, and thinks
+    /// from that line's end until its answer is heard, or it is known that none comes.
+    pub fn state(&self) -> Voice {
+        let still_said = |line: &str| self.talks.as_ref().is_some_and(|turn| turn.line == line);
+        let silent = (self.asks.first()).is_none_or(|saying| self.quiet(saying));
+        match &self.owed {
+            Some((line, _)) if silent && still_said(line) => Voice::Listening,
+            _ if self.speaks() => Voice::Speaking,
+            Some(_) => Voice::Thinking,
+            None => Voice::Resting,
+        }
+    }
+
+    fn no_longer_owed(&mut self, answered: impl Fn(&str) -> bool) {
+        self.owed.take_if(|(line, _)| answered(line));
+    }
+
+    /// What the mind made of a line: one it says nothing to gets no answer.
+    pub fn decided(&mut self, decision: &MindDecision) {
+        if decision.cause == MindCause::Line && !decision.said {
+            self.no_longer_owed(|line| {
+                decision.cause_id == line || decision.also.iter().any(|also| also == line)
+            });
+        }
+    }
+
+    /// The mind that owed an answer is gone, and the answer with it.
+    pub fn mind_gone(&mut self) {
+        self.owed = None;
+    }
+
     /// Where somebody's line is; none if nobody is there who hears. From its beginning until it is
     /// settled the lamp says nothing ([`Desk::quiet`]).
     pub fn talks(&mut self, turn: Option<HearingTurn>) {
         let Some(turn) = turn else {
             (self.talks, self.newest) = (None, None);
             self.unsettled.clear();
+            // Nobody will say of a line only half heard whom it was for.
+            self.owed.take_if(|(_, settled)| !*settled);
             return;
         };
         if turn.state != TurnState::Ended {
@@ -242,8 +287,29 @@ impl Desk {
 
     /// Whom the line was for, as the mind says.
     pub fn judged(&mut self, verdict: &CallVerdict) {
-        if verdict.settled {
-            self.settled(&verdict.line, verdict.called.open);
+        // One said again for the line's second reading may come after its answer.
+        if verdict.again.is_none() {
+            let quiet = matches!(verdict.kind, Some(CallKind::Stop | CallKind::Pause));
+            if verdict.called.open && !quiet && !verdict.line.is_empty() {
+                self.owed = Some((verdict.line.clone(), verdict.settled));
+            } else {
+                self.no_longer_owed(|line| line == verdict.line);
+            }
+        }
+        if !verdict.settled {
+            return;
+        }
+        self.settled(&verdict.line, verdict.called.open);
+        if verdict.kind == Some(CallKind::Pause) {
+            // "Wait" ends what was being said as they began, also where its line was let go before:
+            // of a sound nobody could read, `hearing/turn` says that it had no words.
+            let began_us =
+                (verdict.at_us).saturating_sub(u64::from(verdict.waited_ms).saturating_mul(1_000));
+            for saying in &mut self.asks {
+                if saying.ask.asked_us <= began_us && saying.words.way.under_way() {
+                    saying.end("user_interrupted", Some(PERSON.to_owned()));
+                }
+            }
         }
     }
 
@@ -252,6 +318,7 @@ impl Desk {
         self.nobody_judges = !judged;
         if !judged {
             self.unsettled.clear();
+            self.mind_gone();
         }
     }
 
@@ -357,6 +424,8 @@ impl Desk {
                 ask: Box::new(saying.ask.clone()),
                 at_us: played.start_us,
             });
+            self.owed
+                .take_if(|(line, _)| saying.ask.lines().any(|one| one == line));
         }
         for (mark, at_us) in phrases {
             self.tell.push(Tell::Phrase {
@@ -379,16 +448,25 @@ impl Desk {
             self.tell.extend(told.into_iter().map(Tell::Saying));
         }
         while let Some(at) = self.asks.iter().position(|one| one.words.ended().is_some()) {
-            let over = self.asks.remove(at).over(now_us);
-            self.tell.extend(over);
+            let over = self.asks.remove(at);
+            self.no_longer_owed(|line| over.ask.lines().any(|one| one == line));
+            self.tell.extend(over.over(now_us));
         }
         std::mem::take(&mut self.tell)
     }
 }
 
+impl Ask {
+    /// The person's line it answers. The mind names its own decision as the cause, and the line beside it.
+    fn lines(&self) -> impl Iterator<Item = &str> {
+        let line = self.line.as_ref().and_then(|line| line.answers.as_deref());
+        self.cause.as_deref().into_iter().chain(line)
+    }
+}
+
 impl Saying {
     fn answers(&self, line: &str) -> bool {
-        self.ask.cause.as_deref() == Some(line)
+        self.ask.lines().any(|one| one == line)
     }
 
     /// It may wait, and none of it is on its way yet.

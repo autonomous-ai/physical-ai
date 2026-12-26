@@ -13,7 +13,6 @@ pub(crate) fn verdict(line: &str, why: Option<CalledWhy>, kind: Option<CallKind>
         waited_ms: 0,
         at_us: 1,
         kind,
-        unsure: false,
         settled: true,
         over: Vec::new(),
         stop_sound: false,
@@ -81,8 +80,7 @@ async fn a_turn_waits_for_its_lines_settled_verdict() {
 }
 
 /// A line only the stream can still call is not the voice's to answer: its turn
-/// ends at that early verdict. An early stop, not called either, is no such one, nor one `pai-call`
-/// is unsure of.
+/// ends at that early verdict. An early stop, not called either, is no such one.
 #[test]
 fn a_line_left_to_the_stream_is_let_go_before_it_is_settled() {
     let early = |line: &str, kind| CallVerdict {
@@ -93,11 +91,6 @@ fn a_line_left_to_the_stream_is_let_go_before_it_is_settled() {
     crate::hearing::line_is(9_304, Some("settled-4"));
     settled.take(early("settled-4", Some(CallKind::Stop)));
     assert_eq!(settled.now(9_304), None);
-    settled.take(CallVerdict {
-        unsure: true,
-        ..early("settled-4", None)
-    });
-    assert_eq!(settled.now(9_304), None, "said before its words were read");
     settled.take(early("settled-4", None));
     let said = settled.now(9_304).expect("the voice's part is known");
     assert_eq!(answered(&said), Verdict::Hold(NOT_CALLED));
