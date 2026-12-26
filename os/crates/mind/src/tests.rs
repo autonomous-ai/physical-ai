@@ -5207,6 +5207,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         forgot: false,
         heeded: false,
         chose_quiet: false,
+        lookup_started: false,
         handed_on: false,
         wishes: Vec::new(),
         names_it: false,
@@ -6416,6 +6417,57 @@ async fn come_due_the_lamp_does_it_and_tells_what_came_of_it() {
             tokio::time::sleep(Duration::from_millis(100)).await;
             assert_eq!(model.asked().len(), 2);
         }
+    }
+}
+
+/// A search has its own telling. The silent round after it owes no failure. A rejected
+/// search with the same empty answer still leaves the job unfinished.
+#[tokio::test]
+async fn a_scheduled_search_owns_its_result_even_without_an_intro() {
+    for query in ["train to York", ""] {
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(search::NAME, json!({"query": query})),
+            Turn::says(&[]),
+        ]);
+        let stage = Arc::new(
+            Stage {
+                says_end: Some(Went::Did),
+                ..Stage::default()
+            }
+            .answering(acts::SCHEDULE_CALL, Ok(schedule_has("check the train"))),
+        );
+        let mind = Mind::new(
+            model,
+            Arc::new(Aware(None)),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let on = tokio::runtime::Handle::current();
+        let due = yours_due(1);
+        let ack = || stage.asked().iter().any(|(_, _, body)| body["op"] == "ack");
+        let failed = || mind.said_instead(due.clone()).oldest.is_some();
+        let mut told = false;
+        for _ in 0..200 {
+            mind.due_yours(&due, &on);
+            if failed() || ack() {
+                break;
+            }
+            mind.tell_found();
+            if !told && let Some(request) = stage.requests.lock().unwrap().first() {
+                assert!(!ack());
+                stage.say_ends(&request.id, "found");
+                told = true;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(
+            (told, ack(), failed()),
+            if query.is_empty() {
+                (false, false, true)
+            } else {
+                (true, true, false)
+            }
+        );
     }
 }
 

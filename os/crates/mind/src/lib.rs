@@ -635,6 +635,8 @@ pub struct Heard {
     pub decision: Decision,
     /// The final round explicitly chose silence. No new code on the decision wire.
     chose_quiet: bool,
+    /// A search took this line and owns the telling, even if it has finished already.
+    lookup_started: bool,
     pub ended: &'static str,
     /// When the model answers again (seconds since 1970 UTC), after [`quiet::USAGE_LIMIT`], if its
     /// service said.
@@ -2170,6 +2172,7 @@ impl Mind {
             forgot: false,
             heeded: false,
             chose_quiet: false,
+            lookup_started: false,
             handed_on: false,
             names_it: false,
             pictures: Default::default(),
@@ -2360,6 +2363,7 @@ impl Mind {
             self.published(None).await;
         }
         Heard {
+            lookup_started: answer.lookup_started,
             chose_quiet: answer.chose_quiet && quiet == Some(quiet::MODEL_EMPTY),
             decision,
             ended,
@@ -3176,7 +3180,9 @@ impl Mind {
             }
             if call.name == search::NAME {
                 let heard = answer.text[answer.told..].to_owned();
-                results.push(self.web_search(line, call, &heard).await);
+                let result = self.web_search(line, call, &heard).await;
+                answer.lookup_started |= result["ok"] == true;
+                results.push(result);
                 continue;
             }
             if call.name == see::NAME {
@@ -4596,6 +4602,8 @@ struct Answer {
     heeded: bool,
     /// The parsed quiet mark in this round, even when it has no words.
     chose_quiet: bool,
+    /// A search took this line and owns the telling, even if it has finished already.
+    lookup_started: bool,
     /// A running program took its line in this round ([`app_phrases::START_APP`]): it answers, and
     /// only what else the line asked is told here.
     handed_on: bool,

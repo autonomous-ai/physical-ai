@@ -366,7 +366,10 @@ impl Mind {
             // None: answered with a newer line of theirs, or ended by their stop.
             let heard = mind.hear_aloud(line).await;
             let nothing = heard.as_ref().is_none_or(|heard| {
-                !heard.chose_quiet && !heard.decision.said && heard.decision.acts.is_empty()
+                !heard.lookup_started
+                    && !heard.chose_quiet
+                    && !heard.decision.said
+                    && heard.decision.acts.is_empty()
             });
             let end = heard
                 .as_ref()
