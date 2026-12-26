@@ -1,4 +1,5 @@
 use super::*;
+use pai_msgs::{HeardBy, HeardSound};
 
 const S: u64 = 1_000_000;
 const MS: u64 = 1_000;
@@ -1969,6 +1970,67 @@ fn around(word_us: u64, words: Option<&str>) -> HearingWord {
         words: words.map(str::to_owned),
         words_unknown: false,
     }
+}
+
+/// The better words of a called line come at its pause too (contract 0.361): the answer is begun on them, once, and nobody
+/// is asked again whether they have finished. The same words again, and those of a pause that is over, begin nothing.
+#[test]
+fn better_words_at_a_pause_are_begun_on_once() {
+    let better = |words: &str, voice: Option<u64>, until_us: u64| HearingLine {
+        r#final: false,
+        until_us: Some(until_us),
+        person_sure: None,
+        again: Some(ReadAgain::Better),
+        sound: Some(HeardSound {
+            for_ms: 1_000,
+            over_room_db: None,
+            heard_by: Some(HeardBy::Nova),
+            early: false,
+            voice,
+        }),
+        ..final_line("l-1", words, 100 * S)
+    };
+    let begun_on = |call: &mut Call| -> Vec<String> {
+        let lines = call.read_better().into_iter();
+        lines.filter_map(|line| line.words).collect()
+    };
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    call.heard(0.99, 100 * S, 1);
+    take(&mut call, 100 * S);
+    at_a_pause(&mut call, "l-1", "Hey Lamp, what is this", 101 * S);
+    // Before anybody asked, it is asked with the better words.
+    let first = better("Hey Lamp, what's this?", None, 101 * S);
+    assert_eq!(first.check(), Ok(()));
+    call.words(&first, 101 * S);
+    let asked = call.pauses_to_ask();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].line.words, first.words);
+    assert_eq!(begun_on(&mut call), [""; 0]);
+    // After it, the answer is begun anew, on other words or with the voice known.
+    call.words(&better("Hey Lamp, what's that?", None, 101 * S), 101 * S);
+    assert_eq!(begun_on(&mut call), ["Hey Lamp, what's that?"]);
+    call.words(&better("Hey Lamp, what's that?", Some(2), 101 * S), 101 * S);
+    assert_eq!(begun_on(&mut call), ["Hey Lamp, what's that?"]);
+    call.words(&better("Hey Lamp, what's that?", Some(2), 101 * S), 101 * S);
+    assert_eq!(begun_on(&mut call), [""; 0]);
+    assert!(call.pauses_to_ask().is_empty(), "nobody is asked again");
+    // Most often they come once that is answered: they had finished, or not, and then it is asked again by the way.
+    for (finished, heard) in [
+        (Finished::Yes, "Hey Lamp, what's here?"),
+        (Finished::No, "Hey Lamp, what's where?"),
+    ] {
+        call.finished("l-1", 101 * S, finished, 101 * S);
+        call.words(&better(heard, Some(2), 101 * S), 101 * S);
+        assert_eq!(begun_on(&mut call), [heard], "{finished:?}");
+    }
+    // The line is over before they are looked at: its own words count.
+    call.words(
+        &better("Hey Lamp, what's there?", Some(2), 101 * S),
+        101 * S,
+    );
+    words(&mut call, "l-1", "Hey Lamp, what's there?", 103 * S);
+    assert_eq!(begun_on(&mut call), [""; 0]);
 }
 
 /// Its story, and a stop word heard over it at `heard_us`; with `line`, in one that is open, as a radio's is.

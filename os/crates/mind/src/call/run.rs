@@ -843,6 +843,16 @@ pub fn serve(
                 let _ = pauses.publish_json(now_us, &said);
             }
         }
+        // An answer begun at that pause gives way to one for the better words.
+        for line in call.read_better() {
+            let talk = (call.if_for_me(&line.line, now_us))
+                .and_then(|yes| aloud::line_of(line.clone(), &yes));
+            if let Some((asking, talk)) = asking.zip(talk)
+                && let Some(mind) = &asking.talk
+            {
+                mind.begin(talk, &asking.runtime);
+            }
+        }
         for id in call.to_ask() {
             // One asked about at its pause that got no answer was over in an earlier look.
             let line = (over.iter().find(|line| line.r#final && line.line == id))
