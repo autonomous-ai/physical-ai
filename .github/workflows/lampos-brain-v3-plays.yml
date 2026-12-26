@@ -70,24 +70,17 @@ jobs:
         env:
           MACHINE: ${{ matrix.machine }}
         run: |
-          python3 -I - <<'PY'
-          import json, os, subprocess, sys
-          plan = json.load(open("os/tools/brain-v3-acceptance/plays.json"))
-          each = int(plan["plays_each"])
-          first = int(plan["first_seed"]) + int(os.environ["MACHINE"]) * each
-          for seed in range(first, first + each):
-              print(f"::group::{plan['scene']}, number {seed}", flush=True)
-              subprocess.run([sys.executable, "-B", "-I", "os/tools/brain-v3-acceptance/run-scene.py", plan["scene"], "--seed", str(seed),
-                              "--root", os.path.expanduser("~/.p"), "--no-build"])
-              print("::endgroup::", flush=True)
-          PY
+          # For this branch alone: hands on the pads, in the computer's own time.
+          python3 -B -I os/tools/touch-plays/row.py play "$HOME/.p/h$MACHINE" --bin os/target/release --seed "$MACHINE" | tee "$HOME/.p/h$MACHINE.txt"
       - name: keep the logs and the recordings
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: plays-${{ matrix.machine }}
           path: |
-            /home/runner/.p/**/check.log
+            /home/runner/.p/*.txt
+            /home/runner/.p/**/bus.jsonl
+            /home/runner/.p/**/*.log
             /home/runner/.p/**/chain.json
             /home/runner/.p/**/cases.json
             /home/runner/.p/**/made.scene
@@ -98,33 +91,3 @@ jobs:
           if-no-files-found: warn
           include-hidden-files: true
           retention-days: 7
-
-  count:
-    needs: play
-    if: always()
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: plays-*
-          path: ${{ runner.temp }}/plays
-      - name: the count
-        run: |
-          python3 -I - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
-          import json, os, subprocess, sys
-          plan = json.load(open("os/tools/brain-v3-acceptance/plays.json"))
-          row = ["--row", plan["row"]] if plan.get("row") else []
-          sys.stdout.flush()
-          subprocess.run([sys.executable, "-I", "os/tools/brain-v3-acceptance/count-plays.py", os.environ["RUNNER_TEMP"] + "/plays",
-                          "--planned", str(int(plan["machines"]) * int(plan["plays_each"])), "--build", plan.get("build") or "?"] + row)
-          kept = [os.path.join(folder, name) for folder, _, names in os.walk(os.environ["RUNNER_TEMP"] + "/plays") for name in names if name == "chain.json"]
-          if kept:
-              print("\n```")
-              sys.stdout.flush()
-              subprocess.run([sys.executable, "-I", "os/tools/brain-v3-acceptance/chain.py"] + sorted(kept))
-              print("```")
-          PY
