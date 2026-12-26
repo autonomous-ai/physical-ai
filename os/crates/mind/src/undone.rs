@@ -19,8 +19,11 @@ const NOTHING: &str =
 /// for words alone: dimmed a second time in 3 of 48 lights that the schedule brought up, with it in 0 of 60 (27 Dec).
 const THESE: &str = "What you have done with this so far is what you called above: it is done as its answer says, and \
 called again it would be done twice. Nothing else is done. Beyond it your words have set, changed and ended nothing:";
-const STILL: &str =
-    " what was set before still runs, and what they asked of you before still stands.";
+/// "Until you end it" since "It's fine, talk if you like" was answered "Okay. What are you working on?", and the wish that
+/// it be quiet stayed: told that it still stands and no more, such words took it back in 40 of 50, with this in 49 of 50,
+/// and ten lines that let it off nothing in 0 of 50 (27 Dec).
+const STILL: &str = " what was set before still runs, and what they asked of you before still stands until you end \
+it, also where they have just let you off it.";
 /// What a look back is for, behind those. Its last but one sentence: without it "What should I remind you about?" went
 /// out and the reminder was set as "Reminder", in 5 of 24 requests that lacked something; with it in none. "What you
 /// have just asked them for, you wait for" left an offer out: "Shall I remind you at ten?" was set with no yes, 41 of
