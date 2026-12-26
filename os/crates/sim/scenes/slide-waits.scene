@@ -1,6 +1,6 @@
 # What waits behind a closed slide. A question is cut by it: no answer comes from a sleeping lamp, nor when it opens. Two
 # reminders fall due while it is closed: each is told once, after it opens. And a line said as it opens is heard.
-# Run it with `pai-sim run DIR --brain --mind-script slide-waits.model.json`, at real time.
+# Run it with `run-scene.py slide-waits`, at real time.
 0:00 remind 0:45 Time for the call.
 0:00 remind 0:55 Water the plant.
 0:05 arrive
