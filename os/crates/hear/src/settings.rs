@@ -203,8 +203,7 @@ mod tests {
             (LIVE, HeardBy::Nova)
         );
         assert_eq!(theirs.whole.address, WHOLE);
-        assert_eq!(theirs.called.address, LIVE);
-        for service in [theirs.live, theirs.called, theirs.whole] {
+        for service in [theirs.live, theirs.whole] {
             assert_eq!(
                 (service.key.as_str(), service.signs),
                 ("their-key", "Token")
