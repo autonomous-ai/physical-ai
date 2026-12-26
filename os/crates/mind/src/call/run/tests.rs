@@ -611,7 +611,7 @@ async fn a_stop_word_is_settled_once_the_ears_say_nobody_spoke() {
     until(&mut known, 5_000).await;
     assert!(lamp.verdicts.recv(Duration::ZERO).unwrap().is_none());
     let held = GateHold {
-        scopes: vec!["move".into(), "speak".into()],
+        scopes: vec!["move".into()],
         why: Some(GateHold::MAYBE_STOP.into()),
         word_us: Some(9_000),
         told_to_wait: None,

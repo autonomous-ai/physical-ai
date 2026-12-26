@@ -1627,7 +1627,7 @@ def first_minute_test():
            pause_scene(quiet_ms=0), 0, "PASS speaking-at-the-wait")
 
     def hold_scene(then=None, hold=True, early=False, lifts_s=0.4, guessed=False, gate=True, spoke=False, moved_in_hold=False, beat=False,
-                   known=True, forgets=True):
+                   known=True, forgets=True, broken=False):
         """`stop sound` at 22 s over the lamp's answer; `then` is None (silent), "wait" (at 26 s, go on at 30 s) or "stop"."""
         r = Recording().world(4.0)
         r.add(15.0, "voice/heard", {"text": "Hey Lamp, tell me about the history of lamps.", "finished": True})
@@ -1640,7 +1640,8 @@ def first_minute_test():
             r.add(22.1, "gate/hold", {"scopes": [], "why": None})
         if hold:
             r.add(22.1, "gate/hold", {"scopes": ["move"], "why": "maybe_stop"})
-        r.add(22.2, "voice/state", {"state": "listening"})
+        if then or broken:
+            r.add(22.2, "voice/state", {"state": "listening"})
         if early:   # let go by a clock, before its words are in
             r.add(25.1, "gate/hold", {"scopes": [], "why": None})
         if then == "wait":
@@ -1692,6 +1693,8 @@ def first_minute_test():
     expect("first-hold-silent: held at once, lifted by itself at 0.4 s, passes", hold_scene(), 0, "PASS lifts-alone")
     expect("first-hold-silent: the gate's heartbeat at the hold's instant is no lift, passes", hold_scene(beat=True), 0,
            "PASS lifts-alone")
+    expect("first-hold-silent: its words go on through it, passes", hold_scene(), 0, "PASS words-go-on")
+    expect("first-hold-silent: its words broken off by a sound fails (contract 0.403)", hold_scene(broken=True), 1, "FAIL words-go-on")
     expect("first-hold-silent: no hold fails", hold_scene(hold=False), 1, "FAIL hold-at-sound")
     expect("first-hold-silent: called a pause with no words read fails", hold_scene(guessed=True), 1, "FAIL not-guessed")
     expect("first-hold-silent: never lifted fails", hold_scene(lifts_s=None), 1, "FAIL lifts-alone")

@@ -1569,8 +1569,8 @@ impl GateHold {
     /// A hold older than this holds nothing.
     pub const LASTS: Duration = Duration::from_secs(3);
     pub const SCOPES_MOST: usize = 16;
-    /// `why` while it holds `move` and `speak` because the lamp may have been
-    /// told to stop (contract 0.67): the stop model heard "stop" or "wait" and
+    /// `why` while it holds `move` because the lamp may have been
+    /// told to stop (contracts 0.67 and 0.403): the stop model heard "stop" or "wait" and
     /// the line isn't known yet for what it was.
     pub const MAYBE_STOP: &str = "maybe_stop";
 

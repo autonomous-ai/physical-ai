@@ -881,8 +881,8 @@ impl Call {
 
     /// What stands in the sound a stop word was heard in (`hearing/word`), read at `now_us`. True when the model is to be asked
     /// what the word was ([`Self::word_judged`]). It is no line: whoever spoke says the rest in lines of their own. With no
-    /// words in it nobody spoke, and where nobody could read it, it was a stop. But a word in a line is told by that line's
-    /// own words then, at its next pause.
+    /// words in it nobody spoke, and where nobody could read it, nobody is known to have said "stop" (contract 0.403). But a
+    /// word in a line is told by that line's own words then, at its next pause.
     pub fn word_read(&mut self, heard: &HearingWord, now_us: u64) -> bool {
         let word_us = heard.word_us;
         self.before_a_line.take_if(|word| word.at_us == word_us);
@@ -913,7 +913,7 @@ impl Call {
         !heard.words_unknown
     }
 
-    /// What the word heard at `word_us` was, by the model: a stop, a pause, or neither. With no answer it was a stop, or its
+    /// What the word heard at `word_us` was, by the model: a stop, a pause, or neither. With no answer it was none, or its
     /// line's own words tell. It says nothing of a word that was told meanwhile.
     pub fn word_judged(&mut self, word_us: u64, answer: Answer, now_us: u64) {
         let Some(at) = self.words.iter().position(|word| word.at_us == word_us) else {
@@ -932,13 +932,14 @@ impl Call {
                 Answer::Asks(CallKind::Pause) => {
                     self.say_of_a_word(word_us, CallKind::Pause, now_us);
                 }
-                Answer::Asks(CallKind::Stop) | Answer::NobodyKnows => {
+                Answer::Asks(CallKind::Stop) => {
                     self.say_of_a_word(word_us, CallKind::Stop, now_us);
                 }
                 Answer::Asks(CallKind::Start)
                 | Answer::ForTheLamp
                 | Answer::ByName
-                | Answer::NotForIt => {}
+                | Answer::NotForIt
+                | Answer::NobodyKnows => {}
             }
             return;
         };
