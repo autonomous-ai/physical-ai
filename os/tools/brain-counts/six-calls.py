@@ -26,11 +26,11 @@ NEW = ("{} ms {when} the start of this line, the sound detector scored your name
 
 
 def told(words, ms, score, version):
-    text = "Said before, oldest first:\\n- nothing\\n"
+    text = "Said before, oldest first:\n- nothing\n"
     if score is not None:
         when = "before" if ms < 0 else "after"
         text += (OLD if version == "7d27dcac59" else NEW).format(
-            abs(ms), score=int(score * 100 + 0.5), when=when) + "\\n"
+            abs(ms), score=int(score * 100 + 0.5), when=when) + "\n"
     return text + "Just now, somebody said: " + json.dumps(words, ensure_ascii=False)
 
 
