@@ -3238,7 +3238,6 @@ async fn that_somebody_is_in_need_is_told_to_the_skill_question() {
     }
 }
 
-
 /// That somebody has just left the desk, how the air feels and since when are told to the skill question
 /// in plain words, and to it alone: the talk has the air among its own facts.
 #[tokio::test]
