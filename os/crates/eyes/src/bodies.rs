@@ -252,7 +252,7 @@ pub struct Worker {
 }
 
 /// Whether a frame captured at `at_us` (the camera's monotonic µs) is
-/// offered: the body's runs open (someone at the lamp), a period since the
+/// offered: a body is looked for (`open`), a period since the
 /// last frame offered, and no wait after a failure (`not_before_us`, 0 for
 /// none) left. A clock gone back (a new camera) ends a wait.
 pub fn due(open: bool, at_us: u64, offered_us: Option<u64>, not_before_us: u64) -> bool {

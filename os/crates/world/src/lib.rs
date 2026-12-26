@@ -40,9 +40,9 @@ use std::collections::VecDeque;
 
 use pai_msgs::{
     AgentState, CallKind, CallVerdict, CalledWhy, Faces, FacesAged, GateSenses, HearingLine,
-    HumanFamiliar, LineBy, LineSource, OverWhat, OwnVoiceEvidence, ReadAgain, RoomPresence,
-    SaidLine, ScheduleDue, SlideState, SoundClasses, SpeakerPlayed, SpokeKind, TalkingTo,
-    TaskStatus, Voice, VoiceMute, VoicePlayout, VoiceState, WorldState,
+    HumanFamiliar, LineBy, LineSource, OverWhat, OwnVoiceEvidence, PhotoAsk, ReadAgain,
+    RoomPresence, SaidLine, ScheduleDue, SlideState, SoundClasses, SpeakerPlayed, SpokeKind,
+    TalkingTo, TaskStatus, Voice, VoiceMute, VoicePlayout, VoiceState, WorldState,
 };
 
 /// The voice's follow-on window after the lamp's words
@@ -91,6 +91,8 @@ pub struct World {
     /// The recognised person's level, while recognised.
     familiar_level: Option<pai_msgs::FamiliarLevel>,
     known_faces: Vec<known::KnownFace>,
+    /// The face from a photo in view, by its passing id, and whether its person was asked about it.
+    photo_face: Option<(String, PhotoAsk)>,
     /// When the eyes last said whom they see, and since when nobody has been at the lamp: neither seen
     /// nor heard.
     presence: Option<(u64, Option<u64>)>,
@@ -98,6 +100,8 @@ pub struct World {
     seen_here: Option<(u64, Option<u64>)>,
     /// With nobody in view, since when, by the eyes' own word before anything is held.
     unseen_since: Option<u64>,
+    /// Whether the eyes have seen the place empty since.
+    seen_empty: bool,
     /// Somebody who said something to the lamp and wasn't seen saying it, or had a hand on it with
     /// nobody in view.
     unseen_here: Option<here::Unseen>,
@@ -202,6 +206,12 @@ impl World {
         self.known_faces = known;
     }
 
+    /// The face in view that somebody added from a photo, while its person has not said whether it
+    /// may be kept: its passing id and whether they were asked, as the eyes say ([`known`]).
+    pub fn photo_face(&mut self, face: Option<(String, PhotoAsk)>) {
+        self.photo_face = face;
+    }
+
     /// Whom the eyes see (`room/presence`). Nobody at the lamp for a while clears who was talking to
     /// whom.
     pub fn presence(&mut self, presence: &RoomPresence, at_us: u64) {
@@ -217,6 +227,7 @@ impl World {
         if presence.someone {
             self.unseen_here = self.unseen_here.and_then(here::Unseen::seen);
         }
+        self.seen_empty = presence.seen_empty;
         let presence = self.presence_held.read(*presence, at_us);
         let nobody_since = (!presence.someone)
             .then(|| at_us.saturating_sub(u64::from(presence.nobody_s) * 1_000_000));

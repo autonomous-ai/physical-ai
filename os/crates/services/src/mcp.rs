@@ -15,7 +15,7 @@
 //! write, made only through `service_write`'s two phases.
 use crate::catalog::{self, Method, Service};
 use crate::mail;
-use crate::net::{self, Call, Http, Reply};
+use crate::net::{self, Call, Http, NotDone, Reply};
 use crate::reads;
 use crate::store::Entry;
 use serde_json::{Map, Value, json};
@@ -516,14 +516,15 @@ impl<'a, H: Http> Client<'a, H> {
     }
 
     /// Post one message, guarded: the pinned host, https.
-    async fn post(&self, message: &Value) -> Result<Reply, String> {
+    async fn post(&self, message: &Value) -> Result<Reply, NotDone> {
         let endpoint = self.endpoint;
         let (host, _) = net::split(&endpoint.url)?;
         if !catalog::host_allowed(endpoint.code, &host) {
             return Err(format!(
                 "the lamp sends a {} token only to its own hosts",
                 endpoint.code
-            ));
+            )
+            .into());
         }
         let mut headers = vec![
             (
@@ -555,23 +556,28 @@ impl<'a, H: Http> Client<'a, H> {
             200..=299 => Ok(reply),
             300..=399 => Err(format!(
                 "{name} answered with a redirect, which the lamp doesn't follow"
-            )),
+            )
+            .into()),
             401 | 403 => {
                 if reply.status == 401 {
                     endpoint.mark_refused();
                 }
-                Err(format!(
-                    "{name} refused the lamp's link: it may need linking again in the app"
-                ))
+                Err(
+                    format!("{name} refused the lamp's link: it may need linking again in the app")
+                        .into(),
+                )
             }
-            404 if self.session.is_some() => Err(format!("{name} ended the session: try again")),
-            429 => Err(format!("{name} is busy: try again in a while")),
-            _ => Err(format!("{name} answered with an error")),
+            404 if self.session.is_some() => {
+                Err(format!("{name} ended the session: try again").into())
+            }
+            429 => Err(format!("{name} is busy: try again in a while").into()),
+            500..=599 => Err(NotDone::unsure(format!("{name} answered with an error"))),
+            _ => Err(format!("{name} answered with an error").into()),
         }
     }
 
     /// One request and its result.
-    async fn request(&mut self, method: &str, params: Value) -> Result<Value, String> {
+    async fn request(&mut self, method: &str, params: Value) -> Result<Value, NotDone> {
         self.next += 1;
         let id = self.next;
         let reply = self
@@ -583,13 +589,16 @@ impl<'a, H: Http> Client<'a, H> {
             self.session = Some(session.to_owned());
         }
         let name = self.endpoint.name;
-        let message = messages(&reply)?
+        let message = messages(&reply)
+            .map_err(NotDone::unsure)?
             .into_iter()
             .find(|message| {
                 message.get("id").and_then(Value::as_u64) == Some(id)
                     && (message.get("result").is_some() || message.get("error").is_some())
             })
-            .ok_or_else(|| format!("{name}'s answer had no reply to the lamp's call"))?;
+            .ok_or_else(|| {
+                NotDone::unsure(format!("{name}'s answer had no reply to the lamp's call"))
+            })?;
         if let Some(error) = message.get("error") {
             let said = error.get("message").and_then(Value::as_str).unwrap_or("");
             if error_says_dead_token(error) {
@@ -598,20 +607,21 @@ impl<'a, H: Http> Client<'a, H> {
             return Err(format!(
                 "{name} refused the call (its words, quoted: \"{}\")",
                 self.endpoint.scrub(&mail::tidy(said, 200))
-            ));
+            )
+            .into());
         }
         message
             .get("result")
             .filter(|result| result.is_object())
             .cloned()
-            .ok_or_else(|| format!("{name}'s answer didn't read"))
+            .ok_or_else(|| NotDone::unsure(format!("{name}'s answer didn't read")))
     }
 
     /// One notification; any 2xx is taken.
     async fn notify(&mut self, method: &str) -> Result<(), String> {
         self.post(&json!({"jsonrpc": "2.0", "method": method}))
-            .await
-            .map(|_| ())
+            .await?;
+        Ok(())
     }
 
     /// The service's tools, at most [`TOOLS_MOST`] over [`PAGES_MOST`] pages.
@@ -647,7 +657,7 @@ impl<'a, H: Http> Client<'a, H> {
     /// Call one tool; its result.
     /// A tool's error that says the token is dead marks the link refused
     /// ([`tool_error_says_dead_token`]); a result quoting the words doesn't.
-    pub async fn call(&mut self, tool: &str, arguments: &Value) -> Result<Value, String> {
+    pub async fn call(&mut self, tool: &str, arguments: &Value) -> Result<Value, NotDone> {
         let result = self
             .request("tools/call", json!({"name": tool, "arguments": arguments}))
             .await?;
@@ -1001,7 +1011,7 @@ pub(crate) mod fake {
     }
 
     impl Http for FakeMcp {
-        async fn send(&self, call: Call) -> Result<Reply, String> {
+        async fn send(&self, call: Call) -> Result<Reply, NotDone> {
             self.calls.lock().unwrap().push(call.clone());
             let message: Value =
                 serde_json::from_slice(call.body.as_deref().unwrap_or(b"")).unwrap();
@@ -1261,6 +1271,47 @@ mod tests {
         assert!(session_ok("sess-1") && !session_ok("a b") && !session_ok(""));
     }
 
+    /// A tool's call with no answer that can be read may have been made; one the service refused wasn't.
+    #[test]
+    fn a_call_with_no_answer_may_have_been_made() {
+        let entry = slack(json!({}));
+        let endpoint = Endpoint::new(catalog::service("slack").unwrap(), &entry).unwrap();
+        /// Opens as it should, and ends each tool's call so.
+        struct Ends(Result<(u16, Value), NotDone>);
+        impl Http for Ends {
+            async fn send(&self, call: Call) -> Result<Reply, NotDone> {
+                let asked: Value = serde_json::from_slice(&call.body.unwrap()).unwrap();
+                let (status, answer) = match asked["method"] == "tools/call" {
+                    true => self.0.clone()?,
+                    false => (200, json!({"result": {}})),
+                };
+                let mut answer = answer;
+                answer["id"] = asked["id"].clone();
+                Ok(Reply {
+                    status,
+                    body: answer.to_string().into_bytes(),
+                    headers: vec![("content-type".into(), "application/json".into())],
+                })
+            }
+        }
+        for (end, unsure) in [
+            (Err(NotDone::unsure("no answer")), true),
+            (Ok((502, json!({}))), true),
+            (Ok((200, json!({}))), true),
+            (Err("the service couldn't be reached".into()), false),
+            (Ok((429, json!({}))), false),
+            (
+                Ok((200, json!({"error": {"code": 1, "message": "no"}}))),
+                false,
+            ),
+        ] {
+            let ends = Ends(end.clone());
+            let mut client = run(Client::open(&ends, &endpoint)).unwrap();
+            let not = run(client.call("post_message", &json!({}))).unwrap_err();
+            assert_eq!(not.unsure, unsure, "{end:?}: {}", not.why);
+        }
+    }
+
     #[test]
     fn a_token_is_never_in_an_error_or_a_debug() {
         let entry = slack(json!({}));
@@ -1271,7 +1322,7 @@ mod tests {
         // The server's own error words come back scrubbed.
         struct Echo;
         impl Http for Echo {
-            async fn send(&self, call: Call) -> Result<Reply, String> {
+            async fn send(&self, call: Call) -> Result<Reply, NotDone> {
                 let token = call
                     .headers
                     .iter()

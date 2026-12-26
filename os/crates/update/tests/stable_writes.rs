@@ -448,10 +448,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // The five switches of the rules that joined and held a line are out
         // (contract 0.255), and the session person is the eyes' alone. So are the four
         // of who a line was said to: `pai-call` says that.
+        // The question about a face from a photo is the brain's (0.300): `PAI_PHOTO_FACES` is out.
         // The night is `pai-learn`'s (0.295): the five switches of the voice's are out.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "438b51dd11f674b5522df99abbf7b4083021990b4a3f112b75f0bdb215299fc9",
+            "cfbbad7a2a98e830a8659355fec4ea267cd1996a33f48aa8549df181e6c69fd5",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
@@ -492,14 +493,18 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Nor is light-show: the shows are acts of pai-act's library, and faq's
         // knowledge says "stop" ends one.
         // #12831: act-it-out, a skill the agent does by its page, is new.
+        // Contract 0.311: so is calendar.
         // Contract 0.212: head-pat and head-pat-wiggle answer a pet in a new lamp's first talk too.
         // onboarding is no product skill now: the lamp leads its first talk itself, and faq's knowledge says so.
         // Contract 0.261: task-news is no product skill now, the mind tells what came of a person's work.
         // faq's knowledge says which agent and model it runs on are read with the talk's `status`. Text only.
         // 0.326: each skill says in one line (`when`) when it fits, and the thinking picks by it.
+        // Contract 0.328: `mail` is new, and `calendar` puts things in.
+        // Contract 0.320: prepare-unplug says what is asked as it folds (`asks_then`), and its own
+        // question after the fold (`ask_off`) is gone: `pai-mind` asks, and brings the yes.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "b33255c9e54900e178ece875c372e9c4ab87357084379d94ad3ddac430800159",
+            "2e481e488a44b00c2950c70809e97d3e2e875b77b6708671d7223643382ae8e3",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -535,9 +540,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Contract 0.212 takes out `[onboarding]`, its grant and `from = "onboarding"`: only that skill used them.
         // Contract 0.261 takes out `[news]` and `from = "tasks"`: only task-news did.
         // Contract 0.341 lets an agent page declare its own local [schedule], and 0.358 any skill on its chosen days.
+        // Contract 0.328: a skill done by its page may have `"write"` in an account.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "09ea5bfc6f70ef70ed1878aafa600537fa55e8644ffa7a1f99a3c1e97d73ef81",
+            "ff90cd73a80731a4b44307624360d019f28d227a0a9d08e6fa589ad0dc7c3b74",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).
@@ -703,7 +709,7 @@ const EDITED: &[(&str, &str, &str)] = &[
         "product/pai-services.service",
         "Environment=PAI_SKILL_SECRETS=on\n",
         "Environment=PAI_SKILL_SECRETS=on\n\
-         # Which accounts are linked, by name alone, answered to pai-mind on the bus (services/linked, docs/contract/0.191.md).\n\
+         # Which accounts are linked, and a read in one for the lamp's agent, answered on the bus (docs/contract/0.191.md, 0.311.md).\n\
          # In the private room whoever asks is the owner, as in pai-voice.service.\n\
          Environment=PAI_PRIVATE_ROOM=on\n",
     ),
@@ -711,7 +717,7 @@ const EDITED: &[(&str, &str, &str)] = &[
         "product/pai-services.service",
         "ProtectSystem=strict\n",
         "ProtectSystem=strict\n\
-         # The bus, for services/linked alone.\n\
+         # The bus, for services/linked, services/read and services/change.\n\
          ReadWritePaths=-/run/pai-bus\n",
     ),
     // The voice has no `PAI_DESK_TIME` any more (contract 0.170); a comment only.

@@ -514,6 +514,26 @@ jobs:
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py forget-everything --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "shall I remember you: asked by the thinking, kept with their yes"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py photo-question --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "who set it up: told that nobody is known to have, asked, and kept with their yes"
+        if: matrix.part == 3 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py who-set-up --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "shall I remember you, talked over: nobody was asked, and it asks again"
+        if: matrix.part == 3 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py photo-cut --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "a yes to something else keeps no face from a photo"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py photo-other-yes --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "I'm unplugging you: it asks first, and folds with the yes alone"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py unplug-asks --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "forget: after 'forget about X' neither model nor the day's record has X"
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-forget --root "$HOME/.lampsim" --no-build
@@ -577,6 +597,10 @@ jobs:
       - name: "the thinking's tools by their own names: a look, its own light for four seconds, a nod"
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-tools --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "a remark of its own gives way to a question, and is said after the answer"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-gave-way --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "the lamp speaks first: his answer over its line is called by the window and answered"
         if: matrix.part == 2 && (success() || failure())

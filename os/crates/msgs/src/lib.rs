@@ -54,13 +54,18 @@ pub use pai_bus::logging::{Log, LogLevel};
 pub mod kit;
 pub mod lan;
 mod service_call;
+mod services_change;
 mod services_linked;
+mod services_read;
 pub mod status;
 pub mod timer_tool;
 /// What the lamp says when it has no answer to give.
 pub mod trouble;
+pub mod word_for_word;
 pub use service_call::{ServiceCall, ServiceResult};
+pub use services_change::*;
 pub use services_linked::*;
+pub use services_read::*;
 
 mod act_holds;
 pub use act_holds::*;
@@ -205,6 +210,7 @@ pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (WorldView::TOPIC, WorldView::SIGNALS),
     (WorldView::TOPIC, WorldView::PERSON),
     (WorldView::TOPIC, WorldView::FACE),
+    (WorldView::TOPIC, WorldView::PHOTO),
     (WorldView::TOPIC, WorldView::FOCUS_LINE),
     (WorldView::TOPIC, WorldView::TIMERS),
     (WorldView::TOPIC, WorldView::TASKS),
@@ -4074,6 +4080,7 @@ mod tests {
                 ("world/state", "signals"),
                 ("world/state", "people.person"),
                 ("world/state", "people.face"),
+                ("world/state", "people.photo"),
                 ("world/state", "focus.line"),
                 ("world/state", "self.timers"),
                 ("world/state", "self.tasks"),

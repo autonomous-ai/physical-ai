@@ -136,7 +136,6 @@ pub mod owner_voice;
 pub mod pause_in;
 pub mod pause_judged;
 pub mod person;
-pub mod photo_faces;
 pub mod setup_journal;
 pub mod turn_language;
 // A microphone that hears nothing, for `directed-fixture` alone (`--microphone-device silent`).
@@ -236,7 +235,6 @@ pub mod tools;
 pub mod transport;
 pub mod turn_ledger;
 mod turn_taking;
-pub mod turn_time_out;
 pub mod turn_times;
 pub mod unfinished_words;
 pub mod unstarted_frames;

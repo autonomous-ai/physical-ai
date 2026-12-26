@@ -111,8 +111,16 @@ pub fn of(world: &Value) -> Option<Vec<TaskWork>> {
     Deserialize::deserialize(&world["self"]["tasks"]).ok()
 }
 
-/// How the work stands, in words, at `now_us` by the bus's clock.
-pub fn told(work: &[TaskWork], to: To<'_>, now_us: u64) -> String {
+/// The answer to a question of an agent's that the line before the talk was, as the talk is told it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Answered {
+    /// The work that waited.
+    pub id: u64,
+    pub told: String,
+}
+
+/// How the work stands, in words, at `now_us` by the bus's clock, one of it just `answered`.
+pub fn told(work: &[TaskWork], to: To<'_>, now_us: u64, answered: Option<&Answered>) -> String {
     if work.is_empty() {
         return "No work has been handed over since you started.".to_owned();
     }
@@ -125,15 +133,16 @@ pub fn told(work: &[TaskWork], to: To<'_>, now_us: u64) -> String {
          stands now:",
     );
     for one in work {
+        let answered = answered.filter(|answered| answered.id == one.id);
         told.push('\n');
-        told.push_str(&line(one, is_theirs(one, to), now_us));
+        told.push_str(&line(one, is_theirs(one, to), now_us, answered));
     }
     told
 }
 
 /// How one work stands, with its words if they are for whoever is told (`to`).
 pub fn each(work: &TaskWork, to: To<'_>, now_us: u64) -> String {
-    line(work, is_theirs(work, to), now_us)
+    line(work, is_theirs(work, to), now_us, None)
 }
 
 /// Whether what `whose` asked for is another's than `who`'s, for all that is known of the two.
@@ -156,7 +165,7 @@ pub fn under_way<'a>(
     })
 }
 
-fn line(work: &TaskWork, theirs: bool, now_us: u64) -> String {
+fn line(work: &TaskWork, theirs: bool, now_us: u64, answered: Option<&Answered>) -> String {
     let since = match work.line_us {
         TaskWork::BEFORE_THIS_START => "before you last started".to_owned(),
         line_us => crate::ago(Duration::from_micros(now_us.saturating_sub(line_us))),
@@ -172,7 +181,9 @@ fn line(work: &TaskWork, theirs: bool, now_us: u64) -> String {
     };
     let stands = match (work.status, work.waits_for) {
         _ if work.why.as_deref() == Some(TaskWork::NOT_STOPPED) => NOT_STOPPED,
-        (WorkStatus::Started, Some(WaitsFor::Person)) => "waits for an answer",
+        (WorkStatus::Started, Some(WaitsFor::Person)) => {
+            "waits for an answer, which it hasn't got yet"
+        }
         (WorkStatus::Started, Some(WaitsFor::Turn)) => {
             "asked for, not begun yet: it waits its turn"
         }
@@ -183,7 +194,11 @@ fn line(work: &TaskWork, theirs: bool, now_us: u64) -> String {
         (WorkStatus::Stopped, _) => STOPPED,
     };
     let why = work.why.clone().filter(|why| why != TaskWork::NOT_STOPPED);
-    let note = note.or_else(|| quoted(&why));
+    // The question is answered: what they said of it is how it stands.
+    let (stands, note) = match answered {
+        Some(answered) => (answered.told.as_str(), None),
+        None => (stands, note.or_else(|| quoted(&why))),
+    };
     let note = note.map_or_else(String::new, |note| format!(": {note}"));
     let more = match theirs && work.goes_on() {
         true => format!(" (its beginning: {READ} has all of it)"),
@@ -217,9 +232,9 @@ mod tests {
     #[test]
     fn whoever_asked_hears_what_it_is_for_what_it_asks_and_what_came_of_it() {
         assert_eq!(
-            told(&work(), To::One(Some(ANA)), 12 * MIN_US),
+            told(&work(), To::One(Some(ANA)), 12 * MIN_US, None),
             "What you are working on, your agent doing it while you talk, and what you have worked on since you started, each with its number. This was read as they asked, so it is how each stands now:\n\
-             - \"trains to Hanoi\" (number 12), asked for 11 min ago: waits for an answer: \"day train or \\\"night\\\" train?\"\n\
+             - \"trains to Hanoi\" (number 12), asked for 11 min ago: waits for an answer, which it hasn't got yet: \"day train or \\\"night\\\" train?\"\n\
              - work somebody asked for, whose words are theirs alone (number 13), asked for 7 min ago: under way\n\
              - \"the glasses\" (number 14), asked for 6 min ago: done: \"On the shelf.\"\n\
              - work (number 15), asked for 5 min ago: stopped, as somebody asked"
@@ -231,7 +246,7 @@ mod tests {
     fn work_from_before_the_lamps_start_has_no_time() {
         let mut work = work().remove(2);
         work.line_us = TaskWork::BEFORE_THIS_START;
-        let said = told(&[work], To::Room, 12 * MIN_US);
+        let said = told(&[work], To::Room, 12 * MIN_US, None);
         assert!(
             said.contains("asked for before you last started: done"),
             "{said}"
@@ -244,10 +259,10 @@ mod tests {
         let mut work = work().remove(1);
         work.status = WorkStatus::Failed;
         work.why = Some("folder_missing".to_owned());
-        let said = told(&[work.clone()], To::Room, 12 * MIN_US);
+        let said = told(&[work.clone()], To::Room, 12 * MIN_US, None);
         assert!(said.ends_with(": failed: \"folder_missing\""), "{said}");
         (work.status, work.why) = (WorkStatus::Unsure, None);
-        let said = told(&[work], To::Room, 12 * MIN_US);
+        let said = told(&[work], To::Room, 12 * MIN_US, None);
         assert!(said.ends_with("may be going on there or not"), "{said}");
     }
 
@@ -259,7 +274,7 @@ mod tests {
         work.why = Some(TaskWork::NOT_STOPPED.to_owned());
         for waits_for in [None, Some(WaitsFor::Person), Some(WaitsFor::Turn)] {
             (work.status, work.waits_for) = (WorkStatus::Started, waits_for);
-            let said = told(&[work.clone()], To::Room, 12 * MIN_US);
+            let said = told(&[work.clone()], To::Room, 12 * MIN_US, None);
             assert!(said.ends_with(NOT_STOPPED), "{said}");
         }
     }
@@ -279,7 +294,7 @@ mod tests {
             (To::One(None), false),
         ] {
             assert_eq!(to_read(&work, to), theirs);
-            assert_eq!(told(&work, to, 12 * MIN_US).contains(READ), theirs);
+            assert_eq!(told(&work, to, 12 * MIN_US, None).contains(READ), theirs);
         }
     }
 
@@ -287,13 +302,23 @@ mod tests {
     #[test]
     fn nobody_else_hears_a_word_of_it_but_in_a_private_room() {
         for who in [None, Some("p-fedcba9876543210")] {
-            let said = told(&work(), To::One(who), 12 * MIN_US);
+            let said = told(&work(), To::One(who), 12 * MIN_US, None);
             for words in ["Hanoi", "night", "present", "glasses", "shelf"] {
                 assert!(!said.contains(words), "{who:?}: {said}");
             }
             assert!(said.contains("(number 12)") && said.contains("(number 13)"));
         }
-        let room = told(&work(), To::Room, 12 * MIN_US);
+        let room = told(&work(), To::Room, 12 * MIN_US, None);
+        // Their question just answered: how it stands is what they said, and no question any more.
+        let answered = Answered {
+            id: 12,
+            told: "they said yes".to_owned(),
+        };
+        let now = told(&work(), To::Room, 12 * MIN_US, Some(&answered));
+        assert!(
+            now.contains("(number 12), asked for 11 min ago: they said yes\n"),
+            "{now}"
+        );
         assert!(
             room.contains("trains to Hanoi") && room.contains("a present for Ana"),
             "{room}"
@@ -304,7 +329,7 @@ mod tests {
     fn none_is_said_and_not_knowing_is_silent() {
         let none = of(&json!({"self": {"tasks": []}})).unwrap();
         assert_eq!(
-            told(&none, To::One(None), 0),
+            told(&none, To::One(None), 0, None),
             "No work has been handed over since you started."
         );
         assert_eq!(of(&json!({"self": {}})), None);
