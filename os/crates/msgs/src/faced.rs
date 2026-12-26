@@ -22,7 +22,7 @@ impl FacedLooks {
     pub fn look(&mut self, faces: &Faces, at_us: u64) {
         let turned = faces.faces.iter().any(|face| {
             let still = face.speaking.as_ref().map(|speaking| speaking.state);
-            face.looking.or(face.facing) == Some(true) && still != Some(SpeakingState::No)
+            face.turned_to_lamp() == Some(true) && still != Some(SpeakingState::No)
         });
         if turned {
             self.0.push_back(at_us);

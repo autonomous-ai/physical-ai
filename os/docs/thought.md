@@ -367,7 +367,8 @@ itself heard the name or felt a touch. A line the stream is to judge itself carr
 before 24 Dec it carried the voice's own `open: false`, which reads as a no nobody had said.
 `your_voice_is_answering_this: true` stands on every line that called the lamp: the talk has the same line, answers
 it and does what it asks, so nothing is left for the stream to start. It isn't on a line nobody has judged yet.
-`said_turned_to_you: true` stands on a line said by someone turned to the lamp (the line's own
+`said_turned_to_you: true` stands on a line said by someone who looked at the lamp: by their eyes where
+those were read, else by their head (the line's own
 `faced`, 0.141, so no step can judge the line before it knows);
 without it, nobody was seen turned to it.
 

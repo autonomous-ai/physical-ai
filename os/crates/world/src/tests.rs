@@ -254,6 +254,32 @@ fn a_call_and_an_answer_then_a_follow_up_in_the_window() {
     assert!(!shut.conversation_open, "{shut:?}");
 }
 
+/// A head turned roughly this way isn't yet a look at the lamp: their eyes say it where they were
+/// read, in both places the moment tells it.
+#[test]
+fn who_looks_at_the_lamp_goes_by_their_eyes_else_by_their_head() {
+    for (facing, looking, looks) in [
+        (true, None, true),
+        (false, None, false),
+        (true, Some(false), false),
+        (false, Some(true), true),
+    ] {
+        let mut world = World::new();
+        let one = Face {
+            looking,
+            ..face("f1", facing)
+        };
+        world.faces(&faces(vec![one]), T0);
+        let view = world.view(T0 + S, false);
+        assert_eq!(
+            view.state.facing_lamp,
+            u8::from(looks),
+            "{facing} {looking:?}"
+        );
+        assert_eq!(view.people[0].facing, looks, "{facing} {looking:?}");
+    }
+}
+
 #[test]
 fn a_reminder_said_opens_the_window_for_a_reply() {
     let mut world = World::new();

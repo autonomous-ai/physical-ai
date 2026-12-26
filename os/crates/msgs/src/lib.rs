@@ -915,6 +915,12 @@ impl Face {
         shows_someone(self.confidence, self.ymax - self.ymin)
     }
 
+    /// Whether they look at the lamp: by their eyes where those were read (`looking`), else by their
+    /// head (`facing`). Nothing when neither is known.
+    pub fn turned_to_lamp(&self) -> Option<bool> {
+        self.looking.or(self.facing)
+    }
+
     /// How far across the picture the middle of this face is, from 0 to 1, and past them where it lies outside. The
     /// picture's side cuts a face's box, never its height, so where a face this tall has no room between the box's
     /// inner side and the picture's, the rest of it is out of the picture, and its middle is further out than the box's.
