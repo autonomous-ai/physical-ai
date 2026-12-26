@@ -605,7 +605,7 @@ FIELDS = {
                     "muted": _boolean, "quiet_hours": _boolean, "room": _enum("unknown", "quiet", "busy"),
                     # Brain v3's world view (contract: "No words")
                     "here": _obj({"someone": _boolean, "since_us": _us}),
-                    "turn": _obj({"state": _enum("speaking", "pausing", "ended", "resumed"), "since_us": _us}),
+                    "turn": _obj({"state": _enum("speaking", "pausing", "ended", "resumed", "goes_on"), "since_us": _us}),
                     "people": _list(4, _obj({"known": _boolean, "near": _boolean, "facing": _boolean,
                                              "speaking": _boolean, "here_s": _number(0, 10 ** 7, True)})),
                     "self": _obj({"posture": _obj({"stand": _enum("folded", "rising", "standing", "folding"),
@@ -1279,7 +1279,7 @@ class Status:
                     fixed({"stand": _enum("folded", "rising", "standing", "folding"), "share": _number(0, 100, True),
                            "moving": _boolean}))
         self.closed("turn", "hearing/turn", "pai_msgs/HearingTurn", keys.get("hearing/turn"),
-                    fixed({"line": _id, "state": _enum("speaking", "pausing", "ended", "resumed"), "since_us": _us}))
+                    fixed({"line": _id, "state": _enum("speaking", "pausing", "ended", "resumed", "goes_on"), "since_us": _us}))
         self.closed("ahead", "memory/ahead", "pai_msgs/MemoryAhead", keys.get("memory/ahead"),
                     fixed({"line": _id, "known": _boolean, "state": _enum("recalling", "ready", "none"),
                            "entries": _number(0, 10 ** 6, True), "took_ms": _number(0, 10 ** 7, True)}))

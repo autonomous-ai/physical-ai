@@ -673,6 +673,10 @@ pub enum TurnState {
     Pausing,
     Ended,
     Resumed,
+    /// Somebody speaks who did so already before the line that was just cut out of the same sound: a radio, or people in
+    /// a talk of their own (contract 0.331). Said until that line ends, in its pauses too. Whoever asked the lamp has
+    /// finished, and nobody who asks waits for this voice.
+    GoesOn,
 }
 
 /// The turn (`hearing/turn`): where the line a person is saying is, so the
@@ -709,6 +713,12 @@ impl HearingTurn {
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest).lasting(Self::LASTS)
+    }
+
+    /// Whether somebody is in the middle of a line that may be for the lamp: not one that is over, nor a voice that only
+    /// goes on beside whoever asked.
+    pub fn may_ask(&self) -> bool {
+        !matches!(self.state, TurnState::Ended | TurnState::GoesOn)
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
