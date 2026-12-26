@@ -135,6 +135,7 @@ impl WithRadio {
             until_us: line.until_us.unwrap(),
             finished,
             theirs,
+            to_others: None,
             // The room's clock runs ahead of the real one.
             at_us: self.room.clock.unwrap(),
         };
