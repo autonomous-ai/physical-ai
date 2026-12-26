@@ -92,7 +92,8 @@ mind's checklist test 35, `src/outcomes.rs`). After a round's acts, the mind wai
 outcomes together, at most 1.5 s in all (0.3 s for a move, a stand or a skill's run while the person
 has heard nothing yet: it goes on for seconds, and the wait is only silence), and tells the model each act's `state`: `done` on `did`;
 `failed`, `dropped` or `cut` with `ok: false` and the actor's reason; or `started` while no outcome
-has come (a nod still going, a long skill), which is worded as under way, never as done. One that waits for another act (`act/ask`'s
+has come (a nod still going, a long skill), which is worded as under way, never as done. A setting or a timer has no
+length: with no outcome by then nobody knows whether it was done, and it is told so (`ok: "maybe"`, `outcomes::not_known`). One that waits for another act (`act/ask`'s
 `waits`) is `not_begun`, with that act by its name (`waits_for`), until `act/progress` tells its start. An ask its
 actor refused has no outcome and isn't waited for. On Linux an outcome is taken only from
 `pai-body`, `pai-skills`, `pai-tasks`, `pai-voice` and `pai-world`.
@@ -211,11 +212,14 @@ Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do;
    rules first.
 6. If it acted, the model is asked again, told what the acts came to and with its functions still there: it words
    that, or takes the next step ("cancel the timer" reads the timers, then cancels one). The round that calls nothing is
-   the last; one that never stops is ended after 8 (`MOST_ROUNDS`). An answer to a person that called nothing at all is
-   asked once more, with its own words and behind them that they have done nothing (`undone::NOTHING`): it calls then what
-   it said, or was asked, to do, and what it writes is never said. Without it "Okay, I'll remind you at nine" set nothing
-   (#12992). Its words are out by then, so nobody waits. A look, a move, a recall or a stop called there is left out
-   (`undone::lasts`). Not in a care turn, nor beside a question that waits for their yes. Each act of an answer has its own id, counted through its
+   the last; one that never stops is ended after 8 (`MOST_ROUNDS`). Once an answer to a person has said its words, a look
+   back goes: the model is shown them, all that was called and what came of it, and that nothing else was done
+   (`undone::shown`). It calls then what it said, or was asked, to do, and what it writes is never said. One look follows
+   another until it calls nothing. Without it "Okay, I'll remind you at nine" set nothing, and of two wishes in one
+   sentence one was lost (#12992). Its words are out by then, so nobody waits, and a newer line, a stop or a mute ends it
+   at once: the next line is told then what was done and what wasn't (`held::Did`). What couldn't be done is told, and
+   that ends the answer. A picture, a recall or a stop called there is left out (`undone::lasts`). Not in a care turn,
+   nor beside a question that waits for their yes. Each act of an answer has its own id, counted through its
    rounds. From an app's answer on, no round has functions: what an app says can never make a call. After a
    picture or a `recall` no work is handed over and no computer signed in (`tasks::hands_over`): the lamp asks first. What
    a round said is whole when it ends with a call: a space goes after it before the call is made, since the voice begins

@@ -6,7 +6,7 @@
 //!   ([`read`]): on Linux only from the actors the mind asks.
 //! - After a round's acts, the words that follow wait for those acts' outcomes together, up to
 //!   [`OUTCOME_WAIT`] in all. An act still going then (a nod not yet over, a long skill) is told
-//!   as started, never as done ([`told`]).
+//!   as started, never as done ([`told`]); of one that has no length nobody knows it then ([`not_known`]).
 //! - An act that waits for another ([`NOT_BEGUN`]) is told as that, with what it waits for, until its
 //!   start is told ([`Kept::goes`]).
 //! - An ask its actor refused has no outcome and is not waited for, nor is a read, which
@@ -399,6 +399,20 @@ pub fn told(
     if let Some(outcome) = outcome.filter(|outcome| !outcome.undone.is_empty()) {
         taken["undone"] = serde_json::json!(outcome.undone);
     }
+    taken
+}
+
+/// What the model is told of an act that is done as it is taken, a setting or a timer, when no end came in
+/// [`OUTCOME_WAIT`]. As `started` it was told as done, 12 times of 12 ("There, a bit warmer."); so, "I asked for warmer,
+/// but I can't tell if it took" (27 Dec, #12992).
+pub fn not_known(mut taken: Value) -> Value {
+    if let Some(told) = taken.as_object_mut() {
+        told.remove("state");
+    }
+    taken["ok"] = "maybe".into();
+    taken["why"] =
+        "its answer has not come: it may be done or not, and asked again it could be done twice"
+            .into();
     taken
 }
 
