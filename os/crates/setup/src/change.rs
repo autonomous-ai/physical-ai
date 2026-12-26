@@ -282,8 +282,7 @@ pub fn beside_language(config: &Config, name: &str) -> std::path::PathBuf {
 }
 
 /// A control character, a line or paragraph separator, or a mark that turns
-/// the text's direction: none belongs in a name (the voice's own rule,
-/// `crates/voice/src/person.rs`).
+/// the text's direction: none belongs in a name.
 fn breaks_or_turns(c: char) -> bool {
     c.is_control()
         || matches!(c, '\u{2028}' | '\u{2029}' | '\u{200e}' | '\u{200f}')

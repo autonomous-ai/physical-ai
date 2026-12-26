@@ -22,6 +22,7 @@ use std::{
         atomic::{AtomicU64, Ordering},
         mpsc::{self, SyncSender},
     },
+    time::Instant,
 };
 
 /// At most this many outcomes wait for the worker.
@@ -36,6 +37,8 @@ struct Teller {
     dropped: AtomicU64,
     /// Outcomes the contract's check refused: never sent.
     refused: AtomicU64,
+    /// The asks this process has.
+    holds: crate::act_ends::Holds,
     /// The monotonic clock an act's times are read on, in µs.
     clock: Box<dyn Fn() -> u64 + Send + Sync>,
 }
@@ -74,6 +77,7 @@ fn begin_telling(bus: &Bus, who: Actor, source: &str, on_bus_clock: bool) -> io:
     } else {
         Box::new(monotonic_us)
     };
+    let holds = ends.holds();
     let (send, receive) = mpsc::sync_channel::<RobotOutcome>(QUEUE_CAPACITY);
     // The worker first: a teller is installed only with a worker behind its
     // queue (Core Loop's P3 on #11829). If it is installed by another start
@@ -104,6 +108,7 @@ fn begin_telling(bus: &Bus, who: Actor, source: &str, on_bus_clock: bool) -> io:
         next: AtomicU64::new(0),
         dropped: AtomicU64::new(0),
         refused: AtomicU64::new(0),
+        holds,
         clock,
     };
     TELLER.set(teller).map_err(|_| already())?;
@@ -223,6 +228,26 @@ fn name_of(who: Actor) -> &'static str {
         Actor::Schedule => "schedule",
         Actor::Apps => "apps",
     }
+}
+
+/// `ask` is this process's from here on, until its [`Act::end`]. Called before anything of it is done or
+/// answered. False when its asker's `deadline` has passed: then it is ended, not done. An act nobody
+/// asked for by an id is on no list.
+pub fn holds(what: &str, ask: Option<&str>, cause: Option<&str>, deadline: Instant) -> bool {
+    let (Some(teller), Some(ask)) = (TELLER.get(), ask.filter(|ask| is_id(ask))) else {
+        return true;
+    };
+    let held = pai_msgs::ActHeldAsk {
+        id: ask.to_owned(),
+        cause: cause.filter(|cause| is_id(cause)).map(str::to_owned),
+        who: teller.who,
+        what: Some(what)
+            .filter(|what| is_name(what))
+            .unwrap_or("unknown")
+            .to_owned(),
+        at_us: (teller.clock)().max(1),
+    };
+    teller.holds.takes(held, deadline)
 }
 
 /// One act under way. Ended once with [`Act::end`]; an act dropped without

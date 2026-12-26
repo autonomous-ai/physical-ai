@@ -224,7 +224,7 @@ pub fn linked_codes(socket: &Path) -> Option<Vec<String>> {
 }
 
 /// The services of `services` not in `linked`, `[{"code", "name"}]`, as
-/// `pai_voice::made_skill::needs_link` tells them: either Gmail code is
+/// `pai_skills::installed::needs_link` tells them: either Gmail code is
 /// linked by the other, as `pai-services` reads it.
 pub fn needs_of(services: &[String], linked: &[String]) -> Vec<Value> {
     services
@@ -1245,11 +1245,11 @@ pub mod tests {
         let (folder, dev) = (root.join("skills"), root.join("skills-dev"));
         let (made, asks) = (
             pai_skills::task::made_on(),
-            pai_voice::made_skill::asks_on(),
+            pai_skills::installed::asks_on(),
         );
         std::thread::spawn(move || {
             pai_skills::task::set_made_here(Some(made));
-            pai_voice::made_skill::set_asks_here(Some(asks));
+            pai_skills::installed::set_asks_here(Some(asks));
             loop {
                 if let Ok(Some(request)) = server.recv(std::time::Duration::from_millis(500)) {
                     let (answer, bytes) =

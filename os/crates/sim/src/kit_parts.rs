@@ -165,7 +165,7 @@ pub fn light(bin: &Path, bus_root: &Path) -> Result<Part, String> {
     })
 }
 
-/// A real voice opens its microphones only on the real pai-gate's open (`gate/senses`, pai-voice's `gate_senses`):
+/// A real voice opens its microphones only on the real pai-gate's open (`gate/senses`):
 /// without the gate beside it the voice would never hear, so `--real-voice` is refused in these words, as a missing
 /// pai-controls is.
 pub fn gate_for_real_voice(bin: &Path) -> Result<(), String> {

@@ -832,7 +832,7 @@ fn a_servo_capped_at_50_runs_at_its_cap_and_the_start_goes_on() {
 
 /// Without the fix the same lamp stopped before moving, the read back
 /// naming the cap, as lamp-5ee8's did (`profile read back as …`): the test
-/// above is the one that fails on pai-voice before #7946. Here, a servo with
+/// above is the one that fails before #7946. Here, a servo with
 /// the usual cap runs at the 60 asked, and nothing is said.
 #[test]
 fn a_servo_with_the_usual_cap_runs_at_what_is_asked() {
@@ -16165,7 +16165,7 @@ fn a_joint_that_really_warms_still_stops_after_its_hot_steps() {
 
 /// A low first read does not hide real heat: the servo really at 70, only
 /// its first read 40. 70 stays, so after `temperature_steps` reads it is
-/// the good reading, and heat stops the run as on pai-voice.
+/// the good reading, and heat stops the run.
 #[test]
 fn a_joint_really_at_70_after_a_first_read_of_40_still_stops_on_heat() {
     let (mut lamp, mut clock) = folded(Duration::from_secs(8));
@@ -16181,7 +16181,7 @@ fn a_joint_really_at_70_after_a_first_read_of_40_still_stops_on_heat() {
 }
 
 /// A jump that stays is not dropped for ever: 45, then 70 from 1.5 s, and
-/// a steady 150, each end on heat as on pai-voice.
+/// a steady 150, each end on heat.
 #[test]
 fn a_jump_that_stays_becomes_the_reading_and_stops_on_heat() {
     for to in [70, 150] {
@@ -17111,7 +17111,7 @@ fn a_cool_joint_glitching_within_the_flap_window_runs_ten_minutes() {
 
 /// A sensor whose reads are all 4 to 10 from a stale good one is still
 /// unreadable: last good 60, then 64 and 70 by turns (a joint really at
-/// 70), ends on `BadTemperature` within about a second, as on pai-voice;
+/// 70), ends on `BadTemperature` within about a second;
 /// a flap holds only next to its good value. So does the 60/64 flap after
 /// a last good 55, which never reads 55 again.
 #[test]
@@ -17145,7 +17145,7 @@ fn reads_within_the_flap_window_of_a_stale_good_one_still_stop() {
 /// never repeat within 2 are bad reads, though the 60 comes back. A joint
 /// really near 70 read as 64 to 70 at random with its last good 60 again
 /// one read in 8, or as 64 and 70 by turns with 60 once in 3, 6, 8, 11 or
-/// 12, ends on `BadTemperature` within about 3 s, as on pai-voice.
+/// 12, ends on `BadTemperature` within about 3 s.
 #[test]
 fn lone_flaps_around_a_good_value_that_returns_still_stop() {
     let mut seed: u32 = 0x5eed_1e57;
@@ -26059,9 +26059,7 @@ fn a_held_arm_that_heats_is_let_down_slowly() {
     );
 }
 
-/// A unit at `--speed 300 --servo-acceleration 60` (lamp-4ace's, and the
-/// product unit's until piece Q): the base the energy levels were measured
-/// from. The product unit now runs at level 5's pace ([`product_unit_limits`]).
+/// The product starts at the base the energy levels were measured from.
 fn unit_limits() -> Limits {
     Limits::folded_with(Tuning {
         reach: [150, 15, 1, 250],
@@ -26073,9 +26071,7 @@ fn unit_limits() -> Limits {
 }
 
 /// Level 1 is today exactly: the unit's limits and stand pace come back
-/// unchanged, and 0 (the switch off, nothing said) is level 1. `--speed`
-/// keeps its 300 cap, switch on or off; only the energy table goes past it,
-/// to `ENERGY_SPEED_CAP`.
+/// unchanged, and 0 (the switch off, nothing said) is level 1.
 #[test]
 fn energy_level_one_is_the_unit_exactly() {
     let unit = unit_limits();
@@ -26125,8 +26121,8 @@ fn energy_level_one_is_the_unit_exactly() {
     );
 }
 
-/// The product unit's limits (`deploy/product/pai-body.service`, piece Q).
-fn product_unit_limits() -> Limits {
+/// A unit explicitly started at the maximum pose speed and servo acceleration.
+fn fastest_unit_limits() -> Limits {
     Limits::folded_with(Tuning {
         reach: [150, 15, 1, 250],
         speed: 800,
@@ -26175,14 +26171,13 @@ fn people_s_apps_meet_the_reach_and_pace_of_before_piece_q() {
     assert_eq!(format!("{:?}", narrow.for_apps()), format!("{narrow:?}"));
 }
 
-/// Piece Q: `--speed` may be given level 5's pace and no more, the servo's
-/// acceleration its cap; the product unit runs both from level 1, so no
-/// level moves its pose faster or slower, and its roll keeps `ROLL_SPEED`.
+/// A base already at level 5 leaves no faster pace for energy to select.
+/// The head still keeps its own roll limit.
 #[test]
-fn the_product_unit_moves_at_level_fives_pace_from_level_one() {
+fn a_unit_started_at_the_cap_keeps_that_pace_at_every_level() {
     const { assert!(Tuning::SPEED_CAP == Tuning::ENERGY_SPEED_CAP) };
     const { assert!(Tuning::SPEED_CAP <= Tuning::SERVO_SPEED_CAP) };
-    let unit = product_unit_limits();
+    let unit = fastest_unit_limits();
     assert_eq!((unit.speed, unit.acceleration), (800.0, 4_800.0));
     assert_eq!(unit.servo_acceleration, Tuning::SERVO_ACCELERATION_CAP);
     for level in 1..=5 {
@@ -27494,7 +27489,7 @@ fn a_kept_down_lamps_long_thinking_moves_nothing() {
     lamp.arm_moves = true;
     lamp.overload_clears = 3;
     // The elbow warms a degree each 0.1 s to one over the body's heat stop
-    // (46 to 63 under a stop of 62; #8828 moved the stop to 69 on pai-voice
+    // (46 to 63 under a stop of 62; #8828 moved the stop to 69
     // and lifted its own such climbs to 53 to 70), then cools a degree a
     // second from 62.
     let stop = Standing::TEMPERATURE;
@@ -33039,7 +33034,7 @@ fn a_stood_head_on_a_servo_with_a_lower_limit_lifts_to_listen_and_still_perks_up
     assert!(highest >= 1_471, "past its own limit less 20: {highest}");
 }
 
-/// Stood at the product's reach (`--reach 220,80,1,250`) on lamp-06c1's
+/// Stood at the wider reach (`--reach 220,80,1,250`) on lamp-06c1's
 /// stand (head pitch 1,772, its floor 1,670 just 102 counts up), the mood's
 /// own lift took the room: listening at 1,684 and thinking at the floor, so
 /// every `perk_up` and `look_up` was cut to nothing (Builder 4 on #12464,

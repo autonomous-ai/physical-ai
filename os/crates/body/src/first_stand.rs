@@ -157,8 +157,7 @@ pub fn spoken_is_off(value: Option<&str>) -> bool {
     value.is_some_and(|value| value.trim() == "off")
 }
 
-/// The variable naming the owner's language file, the voice's own
-/// (`pai_voice::language::FILE_ENVIRONMENT`, #4473).
+/// The variable naming the owner's language file (#4473).
 pub const LANGUAGE_FILE: &str = "PAI_LANGUAGE_FILE";
 
 /// Whether the language file's text is a language the lamp speaks other

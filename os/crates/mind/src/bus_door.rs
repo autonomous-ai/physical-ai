@@ -425,7 +425,8 @@ impl SaidLately {
             began_us: _,
         } = self;
         while let Some(Ok(Some(message))) = ends.as_mut().map(|on| on.recv(Duration::ZERO)) {
-            let end = message.parse::<pai_msgs::RobotOutcome>().ok();
+            let act = message.parse::<pai_msgs::ActProgress>().ok();
+            let end = act.and_then(|act| act.end());
             let of_words = |end: &pai_msgs::RobotOutcome| {
                 end.who == pai_msgs::Actor::Voice && end.outcome == pai_msgs::Went::Cut
             };
@@ -1620,7 +1621,9 @@ pub fn contract(decision: &Decision) -> Result<pai_msgs::MindDecision, String> {
             Ok(MindAct {
                 actor,
                 verb: act.verb.clone(),
-                setting: act.setting.clone(),
+                // In the model's own words, for a move the lamp may not have. No code, it is left out
+                // here, and the decision isn't lost with it: nobody would hear that it answered.
+                setting: act.setting.clone().filter(|set| pai_msgs::is_code(set)),
             })
         })
         .collect::<Result<Vec<_>, String>>()?;
