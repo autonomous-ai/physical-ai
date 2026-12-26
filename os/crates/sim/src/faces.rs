@@ -138,7 +138,7 @@ impl Worker {
     /// A turn with no new picture: the requests are answered, and a remembering waits for the next one or ends.
     fn idle(&mut self, camera_open: bool) {
         if let Some((_, recognition)) = self.who.as_mut() {
-            recognition.turn(None, camera_open);
+            recognition.turn(&mut self.ids, None, camera_open);
         }
     }
 
@@ -163,7 +163,6 @@ impl Worker {
         }
         let faces = bus_out::message(&found, &opens, picture.filled, &mut self.ids, now_us);
         if let Some((recogniser, recognition)) = self.who.as_mut() {
-            let nearest = largest.and_then(|index| faces.faces.get(index));
             let heights: Vec<f32> = found
                 .iter()
                 .map(|face| near_share(face, picture.filled.1))
@@ -173,10 +172,10 @@ impl Worker {
                 recogniser.print(&align(&picture, &face.marks)?).ok()
             };
             recognition.turn(
+                &mut self.ids,
                 Some(Seen {
                     heights: &heights,
-                    nearest: nearest.map(|face| face.id.as_str()),
-                    follows: nearest.and_then(|face| face.follows.as_deref()),
+                    nearest: largest,
                     print: &mut print,
                 }),
                 true,
