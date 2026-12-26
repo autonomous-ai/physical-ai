@@ -801,8 +801,11 @@ impl Lamp for Real {
         );
         pai_bus::service::Client::new_private(bus, name, stem, SOURCE)
             .and_then(|mut gate| gate.call(&call_id(SOURCE), &json!(ask), ANSWERED_WITHIN))
-            .map(|_| ())
             .map_err(|error| format!("the lamp is still muted: {error}"))
+            .and_then(|now| match now["muted"] == true {
+                true => Err("the lamp's privacy slide is closed".to_owned()),
+                false => Ok(()),
+            })
     }
 
     fn mic(&mut self) -> Result<Mic, String> {

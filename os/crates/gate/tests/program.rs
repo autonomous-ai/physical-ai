@@ -275,11 +275,12 @@ fn a_shut_is_said_three_times_and_an_open_twice_a_second() {
     };
     tell(true);
     assert!(said_in(false, Duration::from_millis(400)) >= 3);
-    tell(false);
-    // The controls' word is good for less than this: said again meanwhile.
-    let mut opens = said_in(true, Duration::from_millis(700));
-    tell(false);
-    opens += said_in(true, Duration::from_millis(700));
+    // Told over and over, as the controls do: it opens once it is steady.
+    let mut opens = 0;
+    for _ in 0..14 {
+        tell(false);
+        opens += said_in(true, Duration::from_millis(100));
+    }
     assert!((2..=4).contains(&opens), "{opens}");
 }
 
@@ -291,14 +292,15 @@ fn the_slide_closed_shuts_the_senses_at_once() {
     let mut took = Vec::new();
     for turn in 0..20 {
         let closed = turn % 2 == 0;
-        let now = pai_bus::monotonic_us();
         let from = Instant::now();
-        controls.publish_json(now, &slide(closed, now)).unwrap();
-        while senses
-            .recv(Duration::from_secs(2))
-            .unwrap()
-            .is_none_or(|said| said.parse::<GateSenses>().unwrap().open == closed)
-        {
+        loop {
+            // As the controls say it, every 20 ms.
+            let now = pai_bus::monotonic_us();
+            controls.publish_json(now, &slide(closed, now)).unwrap();
+            let said = senses.recv(Duration::from_millis(20)).unwrap();
+            if said.is_some_and(|said| said.parse::<GateSenses>().unwrap().open != closed) {
+                break;
+            }
             assert!(from.elapsed() < Duration::from_secs(2), "never said");
         }
         took.push(from.elapsed());
@@ -523,8 +525,9 @@ fn a_mute_asked_is_kept_across_a_gate_killed_and_lifted_only_by_asking() {
     assert_eq!(muted_says(), (false, None));
 }
 
-/// The slide against the program itself: closed, the lamp is asleep, also a gate begun again meanwhile,
-/// which never says that it is awake; opened, it is awake, whoever had put it to sleep.
+/// The slide against the program itself: closed, the lamp is asleep, also with a gate begun again
+/// meanwhile, which says so before it hears the controls. Opened, it is awake, whoever had put it to
+/// sleep, and also if the power went while it was closed: that sleep isn't on the disk any more.
 #[test]
 fn a_closed_slide_puts_it_to_sleep_and_opening_it_wakes_it() {
     let root = root("gsl");
@@ -557,12 +560,14 @@ fn a_closed_slide_puts_it_to_sleep_and_opening_it_wakes_it() {
         )
     };
     // All that is said until the lamp is `asleep`, or not, the slide being told all along.
-    let mut until = |closed: bool, asleep: bool| {
+    let mut until = |closed: Option<bool>, asleep: bool| {
         let (mut said, end) = (Vec::new(), Instant::now() + Duration::from_secs(20));
         while said.last() != Some(&asleep) {
-            assert!(Instant::now() < end, "closed {closed}: {said:?}");
-            let now = pai_bus::monotonic_us();
-            controls.publish_json(now, &slide(closed, now)).unwrap();
+            assert!(Instant::now() < end, "closed {closed:?}: {said:?}");
+            if let Some(closed) = closed {
+                let now = pai_bus::monotonic_us();
+                controls.publish_json(now, &slide(closed, now)).unwrap();
+            }
             if let Some(word) = mutes.recv(Duration::from_millis(50)).unwrap() {
                 said.push(word.parse::<VoiceMute>().unwrap().asleep());
             }
@@ -570,18 +575,33 @@ fn a_closed_slide_puts_it_to_sleep_and_opening_it_wakes_it() {
         said
     };
     let first = start();
-    until(false, false);
-    until(true, true);
+    until(Some(false), false);
+    until(Some(true), true);
     drop(first);
     let second = start();
-    assert_eq!(until(true, true), [true], "never awake while it is closed");
-    until(false, false);
+    assert_eq!(
+        until(None, true),
+        [true],
+        "asleep before it hears the controls"
+    );
+    assert_eq!(
+        until(Some(true), true),
+        [true],
+        "never awake while it is closed"
+    );
+    until(Some(false), false);
     drop(second);
 
     std::fs::write(state.join("mute.json"), asleep).unwrap();
     let _third = start();
-    until(true, true);
-    until(false, false);
-    let kept = std::fs::read_to_string(state.join("mute.json")).unwrap();
-    assert!(kept.contains(r#""muted":false"#), "{kept}");
+    until(Some(true), true);
+    let end = Instant::now() + Duration::from_secs(10);
+    while !std::fs::read_to_string(state.join("mute.json"))
+        .unwrap()
+        .contains(r#""muted":false"#)
+    {
+        assert!(Instant::now() < end, "the sleep is still on the disk");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    until(Some(false), false);
 }
