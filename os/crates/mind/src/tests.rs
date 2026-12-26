@@ -3736,7 +3736,11 @@ async fn a_talk_is_held_against_what_the_lamp_said_since_it_was_chosen() {
     // One that writes on and on leaves the time the wording needs.
     let late = Turn::says(&["y"; 40]).every(Duration::from_millis(100));
     for word in [Turn::says(&["no"]), Turn::says(&["Maybe"]), late] {
-        let turns = vec![word.clone(), Turn::says(&["Which one?"])];
+        let turns = vec![
+            word.clone(),
+            Turn::says(&["Which one?"]),
+            Turn::says(&["no"]),
+        ];
         let (quiet, asked, said) = ask(kind, None, Some(6), turns).await;
         assert_eq!((quiet, said), (None, 1), "{word:?}");
         let worded = format!(
@@ -3744,12 +3748,12 @@ async fn a_talk_is_held_against_what_the_lamp_said_since_it_was_chosen() {
              If it is better left unsaid now, write only [quiet].",
             moment::TALK_ASK
         );
-        assert_eq!(asked, [held.to_owned(), worded], "{word:?}");
+        assert_eq!(asked[..2], [held.to_owned(), worded], "{word:?}");
     }
     for chosen_s in [Some(4), None] {
-        let (quiet, asked, said) =
-            ask(kind, None, chosen_s, vec![Turn::says(&["Which one?"])]).await;
-        assert_eq!((quiet, said, asked.len()), (None, 1, 1), "{chosen_s:?}");
+        let turns = vec![Turn::says(&["Which one?"]), Turn::says(&["no"])];
+        let (quiet, asked, said) = ask(kind, None, chosen_s, turns).await;
+        assert_eq!((quiet, said, asked.len()), (None, 1, 2), "{chosen_s:?}");
         assert!(asked[0].starts_with(moment::TALK_ASK), "{asked:?}");
         assert!(!asked[0].contains("Since you chose it"), "{asked:?}");
     }
@@ -6781,7 +6785,9 @@ async fn the_lamp_asks_by_itself_whether_to_sign_in() {
     let alone = with(None);
     let unsaid = alone.talk_by(alone.talk_of(&asked), by(), |_| {}).await;
     assert_eq!(unsaid.quiet.as_deref(), Some(moment::quiet::NOT_OFFERED));
-    assert!(!unsaid.said && model.asked().len() == 2);
+    // Whether it asks them again is asked of the second alone, never with an account.
+    let asks = model.asked();
+    assert!(!unsaid.said && asks.len() == 3 && !asks[2].words.contains("someone@example.com"));
 }
 
 /// The work going is told with the next line only once the lamp really asked which, and never after
@@ -10223,7 +10229,7 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
         "its own line answers nobody"
     );
     let asked = model.asked();
-    assert_eq!(asked.len(), 1, "one model call");
+    assert_eq!(asked.len(), 2, "one call words it, one looks at it");
     assert!(asked[0].tools.is_empty());
     assert!(asked[0].words.starts_with(moment::TALK_ASK));
     assert!(
@@ -10260,7 +10266,7 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
     let came = rx.recv().unwrap();
     assert_eq!((came.taken, came.said), (vec!["s-7-1".to_owned()], false));
     assert_eq!(again.quiet.as_deref(), Some(moment::quiet::ALREADY_SAID));
-    assert_eq!(model.asked().len(), 1);
+    assert_eq!(model.asked().len(), 2);
 }
 
 /// A step's `task` (contract 0.109): the talker offers it in words, and nothing starts. The person's
@@ -10271,6 +10277,8 @@ async fn the_streams_work_is_offered_in_words_and_starts_on_a_persons_line() {
     let work = "Compare small sofas under $500";
     let model = Scripted::new(turns(vec![
         vec![Turn::says(&["I could look up small sofas. ", "Shall I?"])],
+        // It hasn't asked them this before.
+        vec![Turn::says(&["no"])],
         handing(work).into(),
     ]));
     let mind = Mind::with_tasks(
@@ -10306,6 +10314,8 @@ async fn the_streams_work_is_offered_in_words_and_starts_on_a_persons_line() {
 async fn a_talk_whose_work_has_no_agent_is_said_without_it() {
     let model = Scripted::new(vec![
         Turn::says(&["I can help with dinner."]),
+        // It hasn't asked them this before.
+        Turn::says(&["no"]),
         Turn::says(&["I can't get to that right now."]),
     ]);
     let mind = Mind::new(
@@ -10329,12 +10339,12 @@ async fn a_talk_whose_work_has_no_agent_is_said_without_it() {
         assert_eq!(decision.said, said, "{id}: {decision:?}");
     }
     let asked = model.asked();
-    assert_eq!(asked.len(), 2);
-    for ask in &asked {
+    assert_eq!(asked.len(), 3);
+    for ask in [&asked[0], &asked[2]] {
         assert!(ask.words.contains("can't take this work"), "{}", ask.words);
         assert!(!ask.words.contains("ask if you should"), "{}", ask.words);
     }
-    assert!(!asked[1].words.contains(bare), "{}", asked[1].words);
+    assert!(!asked[2].words.contains(bare), "{}", asked[2].words);
 }
 
 /// A `talk` that answers a person's line: the model reads their words, and the decision names
@@ -10459,6 +10469,8 @@ async fn an_answer_with_no_turn_of_the_voices_gives_the_line_with_a_place_to_tur
         Turn::says(&["Of course."]),
         Turn::says(&["Of course."]),
         Turn::says(&["Is that tea?"]),
+        // It hasn't asked them this before.
+        Turn::says(&["no"]),
     ]);
     let mind = Mind::new(
         model.clone(),
@@ -10490,6 +10502,7 @@ async fn an_answer_with_no_turn_of_the_voices_gives_the_line_with_a_place_to_tur
     let told: Vec<(bool, bool)> = model
         .asked()
         .iter()
+        .take(4)
         .map(|ask| {
             let leaves_it = "The lamp says its line with a place to turn itself";
             (ask.system.contains(PLACE), ask.system.contains(leaves_it))
@@ -14717,7 +14730,8 @@ async fn a_stage_direction_is_said_in_no_line() {
         "ght.* [body: lean] Is that ",
         "coffee? *looks. down*",
     ];
-    let model = Scripted::new(vec![Turn::says(written), Turn::says(written)]);
+    let looked_at = Turn::says(&["no"]);
+    let model = Scripted::new(vec![Turn::says(written), looked_at, Turn::says(written)]);
     let stage = Arc::new(Stage::default());
     let mind = bare(&model, &stage);
     let asked: pai_msgs::MindTalk =
@@ -14771,6 +14785,124 @@ async fn the_talker_may_leave_the_streams_remark_unsaid() {
     }
     assert!(stage.said.lock().unwrap().is_empty());
     assert_eq!(asked_of_act(&stage), [("nod".to_owned(), None)]);
+}
+
+/// The thinking brings up once more what somebody left open: it isn't told of its own words. Once it is
+/// worded the model is asked which of the lamp's lines it is once more, and only then whether they took that
+/// one up and whether somebody may be hurt. Left open and nobody hurt: it stays unsaid and is taken, its nod
+/// with it. Any other word says it, and so does no answer. Where the lamp has said nothing to them nobody is
+/// asked, nor for an answer to a line; and with no word from anybody since, not whether they took it up.
+#[tokio::test]
+async fn it_brings_up_nothing_twice_that_they_left_open() {
+    use crate::model::End;
+    // Their line since, the words to the questions, whether it answers a line; then what is asked, and said.
+    let time = Some("What time is it?");
+    let failed = |end| vec![Turn::says(&[""]).ending(end)];
+    let words =
+        |all: &[&'static str]| -> Vec<Turn> { all.iter().map(|one| Turn::says(&[*one])).collect() };
+    for (what, since, answers_to, answers, asked, said) in [
+        (
+            "left open",
+            time,
+            words(&["1.", "no", "No."]),
+            false,
+            3,
+            false,
+        ),
+        // Whose line it is stands with it, however it reads.
+        (
+            "somebody quotes the lamp",
+            Some("Two days ago, you said it was Mum's bag."),
+            words(&["1", "yes", "no"]),
+            false,
+            3,
+            true,
+        ),
+        (
+            "nobody said a word",
+            None,
+            words(&["1", "no"]),
+            false,
+            2,
+            false,
+        ),
+        ("something new", time, words(&["no"]), false, 1, true),
+        ("no such line", time, words(&["7"]), false, 1, true),
+        (
+            "they took it up",
+            time,
+            words(&["1", "yes", "no"]),
+            false,
+            3,
+            true,
+        ),
+        (
+            "somebody may be hurt",
+            time,
+            words(&["1", "no", "yes"]),
+            false,
+            3,
+            true,
+        ),
+        ("it failed", time, failed(End::Failed), false, 1, true),
+        ("it hangs", time, failed(End::Hang), false, 1, true),
+        (
+            "an answer to a line",
+            time,
+            words(&["1", "no", "no"]),
+            true,
+            0,
+            true,
+        ),
+    ] {
+        let mut turns = vec![Turn::says(&["[nod] So, who am I talking to?"])];
+        turns.extend(answers_to);
+        let (mind, model, senses, stage) = remembering(turns, Stage::default());
+        let own = |s: u64, text: &str, theirs: bool| Own {
+            ago: Duration::from_secs(s),
+            theirs,
+            by: Sayer::default(),
+            text: text.into(),
+            cut: false,
+            as_is: false,
+            of: vec![format!("t-{s}")],
+            misnamed: false,
+            unheard: String::new(),
+        };
+        let mut lines = vec![own(240, "What's your name?", false)];
+        lines.extend(since.map(|words| own(180, words, true)));
+        *senses.own.lock().unwrap() = lines;
+        let answers = answers.then_some("h-9.9-9");
+        let talk: pai_msgs::MindTalk = serde_json::from_value(
+            json!({"id": "s-7-1", "what": "ask their name", "answers": answers}),
+        )
+        .unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let by = std::time::Instant::now() + Duration::from_secs(1);
+        let taken = move |taken| tx.send(taken).unwrap();
+        let decision = mind.talk_by(mind.talk_of(&talk), by, taken).await;
+        assert_eq!(rx.recv().unwrap().taken, ["s-7-1"], "{what}");
+        assert_eq!(decision.said, said, "{what}");
+        let quiet = (!said).then_some(moment::quiet::ASKED_BEFORE);
+        assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
+        assert_eq!(asked_of_act(&stage).len(), usize::from(said), "{what}");
+        let asks = model.asked();
+        assert_eq!(asks.len(), 1 + asked, "{what}");
+        if asked > 0 {
+            let told = "It has said:\n1. 4 min ago: \"What's your name?\"\nIt is about to say: \"So, who am I";
+            assert!(asks[1].words.contains(told), "{}", asks[1].words);
+        }
+        if asked == 3 {
+            let told = &asks[2].words;
+            for words in [
+                "The lamp said, 4 min ago: \"What's your name?\"",
+                "Said since:",
+                since.unwrap(),
+            ] {
+                assert!(told.contains(words), "{told}");
+            }
+        }
+    }
 }
 
 /// Two people talk to each other, or one is on the phone, and the thinking chose a remark before anybody
