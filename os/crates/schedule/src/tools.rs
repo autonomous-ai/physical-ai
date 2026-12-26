@@ -57,7 +57,7 @@ pub fn with_move(mut catalog: Vec<Function>) -> Vec<Function> {
     });
     catalog.push(Function {
         name: SKIP,
-        description: "Leave out part of a repeating reminder only when asked. Keep the series. To put a skipped day back, give that day and restore=true. Use this for a temporary stop, including 'no water reminders today', 'skip tomorrow' or 'not this week'. Choose by id from the list or by text. A day without a time skips every occurrence that day. Give through for a range, including the last day. To resume on Friday, skip through Thursday.",
+        description: "Temporarily pause a repeating reminder or put a skipped day back. Always give the series id or its text. For a pause starting now, day=today. Give the last skipped day as through, inclusive. For a day already left out that they want back, use the same series id, day and restore=true. This restores the original times without adding a second reminder.",
         parameters: Some(json!({
           "type": "object",
           "properties": {
@@ -72,7 +72,7 @@ pub fn with_move(mut catalog: Vec<Function>) -> Vec<Function> {
             },
             "day": {
               "type": "string",
-              "description": "next for just the next occurrence, today, tomorrow, this_week for the rest of this week, a weekday in lowercase or YYYY-MM-DD. The first day for a range."
+              "description": "First day to skip or the one day to restore: today, tomorrow, a lowercase weekday or YYYY-MM-DD. next skips one occurrence. this_week skips today through Sunday."
             },
             "restore": {
               "type":"boolean",
@@ -80,7 +80,7 @@ pub fn with_move(mut catalog: Vec<Function>) -> Vec<Function> {
             },
             "through": {
               "type": "string",
-              "description": "Last day to skip, inclusive. Use tomorrow, a weekday in lowercase or YYYY-MM-DD."
+              "description": "Last day to skip, inclusive. For a pause through Saturday use day=today, through=saturday. To resume on Saturday use through=friday."
             },
             "time": {
               "type": "string",

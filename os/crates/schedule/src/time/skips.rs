@@ -27,6 +27,20 @@ fn day_on_or_after(value: &str, today: Date, start: Date) -> Result<Date, TimeEr
 }
 
 impl Omission {
+    /// As shown beside the series, in its local calendar, even when the
+    /// next occurrence hasn't moved.
+    pub(crate) fn days(&self) -> String {
+        let day = |s: &str| {
+            parse_date(s).map_or_else(|_| s.to_owned(), |d| d.strftime("%A %F").to_string())
+        };
+        let first = day(&self.from);
+        match &self.time {
+            Some(t) => format!("{first} at {t}"),
+            None if self.from == self.through => first,
+            None => format!("{first} through {}", day(&self.through)),
+        }
+    }
+
     pub(crate) fn valid(&self) -> bool {
         parse_date(&self.from).is_ok()
             && parse_date(&self.through).is_ok()

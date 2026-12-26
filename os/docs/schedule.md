@@ -1091,6 +1091,11 @@ reminder stays quiet Tuesday and Wednesday. The next due time always refers
 to an occurrence that will run. If the current delivery is skipped, its old
 acknowledgement can no longer advance the series.
 
+The talk's upcoming list also shows `left_out` alongside the visible series,
+even when the next due time stays the same. If the lamp cannot work out
+the dates of one stored series, it keeps that entry unread. Other alarms
+and reminders continue to run.
+
 A skip covers a snoozed occurrence if its new time falls in the break.
 Skipping a different day leaves the snooze alone. The repeat keeps its
 original clock in either case.
