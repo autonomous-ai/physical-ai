@@ -19091,14 +19091,15 @@ async fn what_forgot_everything_is_told_as_a_decision() {
     let senses = Arc::new(Remembers::default());
     let mind = Mind::new(
         Scripted::new(yes_to_it().1),
-        senses,
+        senses.clone(),
         kept.clone(),
         stage.clone(),
     );
     for (n, words) in ["Forget everything about me", "Yes."].iter().enumerate() {
         let line = format!("l-{n}");
-        hear(
+        aloud_to(
             &mind,
+            &senses,
             Line {
                 line,
                 ..from("7", words)
