@@ -6,18 +6,19 @@
 No scene plays the real program: the virtual lamp stands in for it. Here it runs whole, on a store and a bus of its own,
 beside a scripted Harness (`harness`) that starts nothing. No model, no lamp, no word of a person's.
 
-Six kinds: `one` job; `two` at once, each with its own answer; `refused`, which its agent never took; `twice`, the same
+Seven kinds: `one` job; `two` at once, each with its own answer; `refused`, which its agent never took; `twice`, the same
 yes given two times; `anew`, `pai-tasks` killed and started again while the agent works; `cut`, the
-same while the job is being handed to it. A job is right when
+same while the job is being handed to it; `long`, whose answer is a list of eighty things. A job is right when
 - Harness was asked to start it once, no more;
 - `tasks/progress` said it began, and then how it ended, with the agent's own answer;
+- `tasks/read` has that answer whole, however long, also once it was told;
 - that word is owed to whoever asked (`untold`), and no longer once it was told (`tasks/work_told`).
 Each wrong one says why. The times are printed, and judge nothing."""
 import argparse, concurrent.futures, json, os, shutil, signal, socket, statistics, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MACHINE = "0123456789abcdef0123456789abcdef"
-KINDS = ("one", "two", "refused", "twice", "anew", "cut")
+KINDS = ("one", "two", "refused", "twice", "anew", "cut", "long")
 # How long a play waits for what must come. Its watch looks at each job every half minute at the latest.
 PATIENCE = 45
 
@@ -121,15 +122,23 @@ class Wrong(Exception):
     pass
 
 
-def followed(lamp, number, job, asked, works):
+def followed(lamp, number, job, asked, works, long=False):
     """A job's end is said with its own answer, owed, told, and then no longer owed. The seconds: begun, ended."""
     lamp.wait(lambda: lamp.work(job, "started") or lamp.work(job, "done"), "it never said the job began")
     begun = time.monotonic() - asked
     done = lamp.wait(lambda: lamp.work(job, "done"), "its end was never said")
     over = time.time() - lamp.started(number)[0]["at"] - works
-    if done.get("note") != "Done with JOB%d." % number:
+    answer = "Done with JOB%d." % number
+    if long:
+        answer = "\n".join("%d. Thing %d of JOB%d." % (n, n, number) for n in range(1, 81))
+    if done.get("note") != (answer if not long else answer[:299] + "…"):
         raise Wrong("told another answer: %s" % done.get("note"))
-    told(lamp, job, done)
+    whole = {"op": "read", "store_id": lamp.progress()["store_id"], "id": job["id"]}
+    for when in ("before", "after"):
+        if (read := lamp.ask(whole)).get("note") != answer:
+            raise Wrong("%s it was told, not the whole answer: %s" % (when, read))
+        if when == "before":
+            told(lamp, job, done)
     if (times := len(lamp.started(number))) != 1:
         raise Wrong("started %d times" % times)
     return begun, over
@@ -161,7 +170,7 @@ def play(program, kind, seed):
                 raise Wrong("started %d times" % times)
             return [(None, (time.monotonic() - asked, None))]
         count = 2 if kind == "two" else 1
-        jobs = [(number, lamp.prepared(number, "WORKS%s%s" % (works, " SLOWLY" if kind == "cut" else ""))) for number in range(1, count + 1)]
+        jobs = [(number, lamp.prepared(number, "WORKS%s%s" % (works, {"cut": " SLOWLY", "long": " LONG"}.get(kind, "")))) for number in range(1, count + 1)]
         asked = time.monotonic()
         for number, job in jobs:
             request, answer = lamp.yes(number, job)
@@ -181,7 +190,7 @@ def play(program, kind, seed):
         results = []
         for number, job in jobs:
             try:
-                results.append((None, followed(lamp, number, job, asked, works)))
+                results.append((None, followed(lamp, number, job, asked, works, kind == "long")))
             except Wrong as why:
                 results.append((str(why), None))
         return results

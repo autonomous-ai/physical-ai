@@ -180,7 +180,7 @@ impl World {
         self.grown.named(&self.known_faces);
         self.mouths.look(faces, self.grown.mouths(), at_us);
         self.who_speaks(at_us);
-        self.named_late();
+        self.told_late();
         // Nobody in view: whoever the eyes recognised has gone, and a face
         // that comes next is someone to recognise again (#9161).
         if faces.faces.is_empty() {
@@ -396,7 +396,13 @@ impl World {
         self.pending.remove(line);
         // Whoever was seen saying it is the eyes' to follow, also as they leave. So is somebody in view
         // of whom it can't be told.
-        if to_it && self.mouths.said_by(&verdict.line) == Some(&speaker::SaidBy::Unseen) {
+        let by = self.mouths.said_by(&verdict.line);
+        if to_it
+            && matches!(
+                by,
+                Some(speaker::SaidBy::Unseen | speaker::SaidBy::NotLooked)
+            )
+        {
             self.somebody_heard(at_us);
         }
         self.verdict = Some((at_us, to_it));

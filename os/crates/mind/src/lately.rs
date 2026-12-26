@@ -253,6 +253,15 @@ fn called_by(
     later.or(line.called)
 }
 
+/// Whether `line` was said to the lamp ([`called_by`]); none while nobody has said.
+pub(crate) fn said_to_it(
+    entry: &Happened,
+    line: &HappenedLine,
+    list: &WorldHappened,
+) -> Option<bool> {
+    called_by(entry, line, list).map(|called| called.open)
+}
+
 /// How long the mute was that ended with `entry`, when the list still has its beginning.
 fn muted_for(entry: &Happened, list: &WorldHappened) -> Option<String> {
     let before = list.entries.iter().filter(|one| one.n < entry.n);

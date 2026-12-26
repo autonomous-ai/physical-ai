@@ -233,9 +233,9 @@ holds = ["Add Lamp", "You can change my Wi-Fi from the app", "I go back to the o
 
 # #8729: an agent (OpenClaw, Hermes, Claude Code, Codex) is never a linked
 # account: asked to connect or link one, the answer is the agent section,
-# which names no Linked accounts. Which agent and text model the lamp uses
-# now are read from its own settings at answer time and told beside the
-# section (`this_lamp_now`, pai-voice's `faq_now`), never fixed here.
+# which names no Linked accounts. Which agent and language model the lamp uses
+# now are read from its own settings when somebody asks (pai-mind's `status`),
+# never fixed here.
 [[ask]]
 said = "Can I switch you to Hermes?"
 topic = "agent"
@@ -251,12 +251,12 @@ never = ["Linked accounts", "Settings, then"]
 [[ask]]
 said = "Which language model answers me?"
 topic = "agent"
-holds = ["text model", "read from my own settings", "this_lamp_now", "never guess"]
+holds = ["which language model", "I read with status", "never guess"]
 
 [[ask]]
 said = "Which assistant software is running on you?"
 topic = "agent"
-holds = ["Which agent", "this_lamp_now"]
+holds = ["Which agent", "I read with status"]
 
 [[ask]]
 said = "Which website sells you?"

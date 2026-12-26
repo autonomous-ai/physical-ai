@@ -124,6 +124,10 @@ pub struct SelfPosture {
     /// A hand left it where it is, as `body/posture` said it (contract 0.82).
     #[serde(default)]
     pub by_hand: bool,
+    /// It lies as it fell or was left and can't get up by itself: somebody has to set it straight
+    /// (contract 0.355).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub waits_for_hand: bool,
 }
 
 /// Whether a hand is pushing the lamp, as `body/hand` last said it from
@@ -153,6 +157,19 @@ pub struct SelfMotors {
     pub folds_at_c: u8,
 }
 
+/// A part of the lamp that isn't well (`self.unwell`, contract 0.321), as `robot/health` said it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SelfUnwell {
+    /// The part, as it names itself on `diagnostics`.
+    pub part: String,
+    /// `warn` for one that works, though something is off; any other for one that doesn't.
+    pub level: crate::Level,
+    /// What is the matter, in the part's own words or `pai-health`'s for one that says nothing.
+    pub says: String,
+    /// Since when, on the host's monotonic clock.
+    pub since_us: u64,
+}
+
 /// Something the lamp is waiting on: an impulse held, an answer from the
 /// mind.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -180,6 +197,9 @@ pub struct WorldSelf {
     /// Its health, as a short code (`ok`, `hot`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub health: Option<String>,
+    /// Each part that isn't well, the worst first, at most [`Self::LIST_MOST`]. For the mind alone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unwell: Vec<SelfUnwell>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub posture: Option<SelfPosture>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -209,6 +229,10 @@ pub struct WorldSelf {
     /// How far signing a person's computer in has come (contract 0.235): absent while there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sign_in: Option<crate::TaskSignIn>,
+    /// Since when the lamp's own account has been signed out (`account/state`, contract 0.343): nothing
+    /// that goes over it works, its models among it. Absent while it is signed in, and when nobody says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signed_out_since_us: Option<u64>,
 }
 
 /// The light the lamp shows at rest (`world/state`'s `self.light`, from
@@ -285,6 +309,8 @@ impl WorldSelf {
     pub const LAST_MOST: usize = 8;
     /// The most acts under way, and things waited on.
     pub const LIST_MOST: usize = 16;
+    /// The most bytes of what a part says is the matter: `pai-health`'s own bound.
+    pub const SAYS_MOST: usize = 160;
 
     pub fn check(&self) -> Result<(), Invalid> {
         if self.doing.len() > Self::LIST_MOST || self.waiting.len() > Self::LIST_MOST {
@@ -336,6 +362,18 @@ impl WorldSelf {
         if let Some(health) = &self.health {
             check_code("self.health", health)?;
         }
+        if self.unwell.len() > Self::LIST_MOST {
+            return invalid(format!("self.unwell: at most {}", Self::LIST_MOST));
+        }
+        for one in &self.unwell {
+            check_code("self.unwell.part", &one.part)?;
+            if one.says.len() > Self::SAYS_MOST || one.says.contains(char::is_control) {
+                return invalid(format!(
+                    "self.unwell.says: one line of at most {} bytes",
+                    Self::SAYS_MOST
+                ));
+            }
+        }
         if let Some(posture) = &self.posture
             && posture.share > 100
         {
@@ -357,14 +395,36 @@ pub struct WorldTouch {
     /// What kind, as `controls/touch` names it.
     pub kind: TouchGesture,
     pub ms_ago: u64,
+    /// Where (contract 0.371). None from an older `pai-world` alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<crate::TouchSource>,
+    /// The hand went to and fro over the head: a pat (`controls/pet`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub patted: bool,
+}
+
+/// Why the world has no current air reading. Silence alone says nothing about the hardware.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AirUnavailable {
+    SensorNotFitted,
+    NoReadingNow,
 }
 
 /// The air, as `air/state` last said it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldAir {
     pub feel: AirFeel,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub co2_ppm: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pm2_5_ug_m3: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dust: Option<crate::AirDust>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inside_warm_lamp_base_celsius: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inside_warm_lamp_base_humidity_percent: Option<f32>,
 }
 
 /// A hold in force, as `gate/hold` and the actors say it.
@@ -433,6 +493,10 @@ pub struct WorldHere {
 pub struct WorldTurn {
     pub state: TurnState,
     pub since_us: u64,
+    /// It is part of a talk with the lamp: begun in one, or the lamp was called in it. A television's
+    /// line, or people's among themselves, is open too (contract 0.355).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub of_a_talk: bool,
 }
 
 /// `world/state` with Brain v3's additions: today's [`WorldState`], and
@@ -457,6 +521,9 @@ pub struct WorldView {
     pub touch: Option<WorldTouch>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub air: Option<WorldAir>,
+    /// Absent whenever there is a reading, and on older publishers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub air_unavailable: Option<AirUnavailable>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hold: Vec<WorldHold>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -605,6 +672,10 @@ impl WorldView {
     pub const TASKS: &str = "self.tasks";
     /// How far signing a person's computer in has come (contract 0.235).
     pub const SIGN_IN: &str = "self.sign_in";
+    /// What is the matter with which of its parts, in words.
+    pub const UNWELL: &str = "self.unwell";
+    /// That the lamp's account is signed out (contract 0.343).
+    pub const SIGNED_OUT: &str = "self.signed_out_since_us";
 
     /// A message on `topic` as skills may see it: `world/state` without what stays on the lamp, whoever
     /// has said yes to what. Any other message is passed as it came.
@@ -619,6 +690,8 @@ impl WorldView {
             Self::TIMERS,
             Self::TASKS,
             Self::SIGN_IN,
+            Self::UNWELL,
+            Self::SIGNED_OUT,
         ];
         (topic == Self::TOPIC)
             .then(|| crate::without(payload, &private))
@@ -636,6 +709,7 @@ impl WorldView {
             lamp: None,
             touch: None,
             air: None,
+            air_unavailable: None,
             hold: Vec::new(),
             focus: None,
             heard: None,
@@ -1005,15 +1079,6 @@ impl GateSenses {
             .lasting(Self::LASTS)
     }
 
-    /// Whether somebody shut them: the slide, a mute, or a lamp put to sleep. Any other reason is a fault, or a gate that
-    /// doesn't know yet, and nobody asked for silence.
-    pub fn shut_by_a_person(&self) -> bool {
-        matches!(
-            self.why.as_deref(),
-            Some("slide" | "muted" | "put_to_sleep")
-        )
-    }
-
     pub fn check(&self) -> Result<(), Invalid> {
         match &self.why {
             Some(why) => check_code("why", why),
@@ -1044,6 +1109,10 @@ pub enum StopBy {
     /// A press the controls read as a stop (`controls/state`'s
     /// `latest_stop`).
     Touch,
+    /// A line `pai-mind` judged a "wait" (`kind: "pause"`, contract 0.346). It ends what a stop ends:
+    /// the lamp stands at ease, and what it was at can be asked for again. Nothing is held after it,
+    /// work for an agent goes on, and `gate/hold` says that the lamp was told to wait.
+    Wait,
 }
 
 /// A person's stop (contract 0.57), as `pai-gate` alone asks it on
@@ -1058,7 +1127,7 @@ pub enum StopBy {
 pub struct GateStop {
     /// The stop's id: the line's for a stop said on a line, `said-<at_us>`
     /// (the verdict's) for one said before any line began, `touch-<n>` for a
-    /// press.
+    /// press, and `wait-` before either of the first two for a "wait".
     pub id: String,
     pub by: StopBy,
     /// When the gate took it, on the host's monotonic clock.
@@ -1089,6 +1158,7 @@ impl GateStop {
         let what = match self.by {
             StopBy::Said => Self::SAID,
             StopBy::Touch => Self::TOUCH,
+            StopBy::Wait => Self::WAIT,
         };
         crate::ActRequest {
             id: self.id.clone(),
@@ -1122,6 +1192,7 @@ impl GateStop {
         let by = match request.action.what.as_str() {
             Self::SAID => StopBy::Said,
             Self::TOUCH => StopBy::Touch,
+            Self::WAIT => StopBy::Wait,
             _ => return None,
         };
         Some(Self {
@@ -1140,6 +1211,7 @@ impl GateStop {
 
     const SAID: &str = "said";
     const TOUCH: &str = "touch";
+    const WAIT: &str = "wait";
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("id", &self.id)?;
@@ -1377,6 +1449,23 @@ pub struct GateHold {
     /// Why, as a short code; always given when anything is held.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
+    /// With [`GateHold::MAYBE_STOP`], the newest word it holds for ([`crate::StopHeard::word_us`],
+    /// contract 0.338), until `stop/settled` has reached it. `pai-mind` finds here a word it never read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub word_us: Option<u64>,
+    /// The lamp was told to wait, and nobody has spoken to it or touched it since (contract 0.346).
+    /// Nothing is held for it: what it was at is over ([`StopBy::Wait`]), and whoever acts knows why.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub told_to_wait: Option<ToldToWait>,
+}
+
+/// A "wait" said to the lamp (`gate/hold`, and `world/state`'s signals).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ToldToWait {
+    /// The line it was said in, or, before any line began, `said-<at_us>` as [`GateStop::id`] has it.
+    pub line: String,
+    /// When it was said.
+    pub since_us: u64,
 }
 
 impl GateHold {
@@ -1412,6 +1501,12 @@ impl GateHold {
         // reader drop the whole hold (contract 0.9).
         for scope in &self.scopes {
             check_code("scope", scope)?;
+        }
+        if self.word_us.is_some() && self.why.as_deref() != Some(Self::MAYBE_STOP) {
+            return invalid("only what may be a stop is held for a word".into());
+        }
+        if let Some(told) = &self.told_to_wait {
+            check_id("told_to_wait.line", &told.line)?;
         }
         match &self.why {
             Some(why) => check_code("why", why),

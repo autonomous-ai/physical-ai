@@ -215,7 +215,7 @@ fn asked(request: &Map<String, Value>) -> Option<Asked> {
 
 fn act(asked: &Asked) -> ActRequest {
     ActRequest {
-        id: pai_ipc::actions_call::call_id(SOURCE),
+        id: pai_ipc::call_id::call_id(SOURCE),
         at_us: pai_ipc::monotonic_us().max(1),
         cause: None,
         asked_by: None,
@@ -597,7 +597,7 @@ mod tests {
             json!({"gesture": "bob"}),
             json!({"gesture": "idle"}),
             json!({"gesture": "nod", "replace": true}),
-            json!({"move": {"name": "nod", "step_ms": 600, "frames": frames}}),
+            json!({"move": {"name": "look_up", "step_ms": 600, "frames": frames}}),
             json!({"move": {"name": "mine", "step_ms": 600, "frames": []}}),
         ] {
             assert!(asks(straight.clone()).is_none(), "{straight}");

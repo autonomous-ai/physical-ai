@@ -547,9 +547,11 @@ fn a_line_has_its_words_and_says_why_exactly_when_called() {
         ("typed", OpenedBy::Typed),
     ] {
         let line: HearingLine = serde_json::from_value(json!({"line": "l", "final": false,
-            "called": {"open": false}, "start_us": 1, "opened": opened}))
+            "called": {"open": false}, "start_us": 1, "words": "good", "opened": opened}))
         .unwrap();
         assert_eq!((line.opened, line.check()), (Some(read_as), Ok(())));
+        // Who opened it is not who said it: only a typed one nobody said aloud.
+        assert_eq!(line.said_aloud().is_some(), opened != "typed", "{opened}");
     }
     let not_called: HearingLine = serde_json::from_value(
         json!({"line": "l", "final": false, "called": {"open": false}, "start_us": 1}),
@@ -790,6 +792,22 @@ fn a_call_verdict_says_once_per_line_whether_it_was_called_and_why() {
     settled["settled"] = json!(true);
     let settled: CallVerdict = contract(settled, &["called", "waited_ms", "at_us"]);
     assert!(settled.settled && !read.settled);
+    assert!(!read.name_confirmed);
+    assert!(
+        serde_json::to_value(&read)
+            .unwrap()
+            .get("name_confirmed")
+            .is_none()
+    );
+    let mut named = settled.clone();
+    named.name_confirmed = true;
+    assert_eq!(named.check(), Ok(()));
+    assert!(serde_json::to_value(&named).unwrap()["name_confirmed"] == true);
+    named.settled = false;
+    assert!(named.check().is_err());
+    named.settled = true;
+    named.called.why = Some(CalledWhy::Typed);
+    assert!(named.check().is_err());
     let computers = CallVerdict {
         called: Called {
             open: true,
@@ -1323,7 +1341,9 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
     assert_eq!(
         GateHold {
             scopes: vec![],
-            why: None
+            why: None,
+            word_us: None,
+            told_to_wait: None,
         }
         .check(),
         Ok(())
@@ -1786,6 +1806,8 @@ fn ids_and_lists_are_bounded() {
     let hold = GateHold {
         scopes: scopes(GateHold::SCOPES_MOST),
         why: Some("sleep".into()),
+        word_us: None,
+        told_to_wait: None,
     };
     assert_eq!(hold.check(), Ok(()));
     let more = GateHold {
@@ -1820,6 +1842,41 @@ fn ids_and_lists_are_bounded() {
     );
     assert!(busy(WorldSelf::LIST_MOST + 1, 0).check().is_err());
     assert!(busy(0, WorldSelf::LIST_MOST + 1).check().is_err());
+    let ill = |parts: usize, says: &str| WorldView {
+        lamp: Some(WorldSelf {
+            unwell: vec![
+                SelfUnwell {
+                    part: "eyes".into(),
+                    level: Level::Warn,
+                    says: says.into(),
+                    since_us: 1,
+                };
+                parts
+            ],
+            ..lamp.clone()
+        }),
+        ..view.clone()
+    };
+    let longest = "x".repeat(WorldSelf::SAYS_MOST);
+    assert_eq!(ill(WorldSelf::LIST_MOST, &longest).check(), Ok(()));
+    assert!(ill(WorldSelf::LIST_MOST + 1, "").check().is_err());
+    assert!(ill(1, &format!("{longest}x")).check().is_err());
+    assert!(ill(1, "two\nlines").check().is_err());
+}
+
+/// What is the matter with the lamp is for its own mind: no skill is given it and it doesn't leave.
+#[test]
+fn what_is_not_well_stays_on_the_lamp() {
+    let said = json!({"self": {"health": "warn:eyes",
+        "unwell": [{"part": "eyes", "level": "warn", "says": "the camera does not open", "since_us": 1}]}});
+    let payload = serde_json::to_vec(&said).unwrap();
+    let left = json!({"self": {"health": "warn:eyes"}});
+    for cut in [
+        WorldView::for_skills(WorldView::TOPIC, &payload),
+        pai_msgs::leaving_the_lamp(WorldView::TOPIC, &payload),
+    ] {
+        assert_eq!(serde_json::from_slice::<Value>(&cut).unwrap(), left);
+    }
 }
 
 /// The verdict's `by` is a name and its model's answers are bounded.
@@ -2006,8 +2063,20 @@ fn a_move_may_be_sent_whole() {
         };
         assert!(ask.check().is_err(), "level {level}");
     }
-    for name in ["peek", "tilt", "perk_up", "bob", "lean"] {
-        assert!(BodyMoveRequest::NAMED.contains(&name), "{name}");
+    // The body's own by name; every other move is an act of the library's, and comes drawn (0.357).
+    for name in ["nod", "peek", "lean", "delight", "music_jazz", "idle"] {
+        assert!(!BodyMoveRequest::is_own(name), "{name}");
+    }
+    for name in [
+        "stand",
+        "shift",
+        "look_up",
+        "aim_desk",
+        "look",
+        "glance",
+        "turn away",
+    ] {
+        assert!(BodyMoveRequest::is_own(name), "{name}");
     }
 }
 
@@ -2166,6 +2235,8 @@ fn no_scope_holds_what_is_owed_or_what_a_person_asked() {
     let hold = |scopes: &[&str]| GateHold {
         scopes: scopes.iter().map(|s| s.to_string()).collect(),
         why: Some("asleep".into()),
+        word_us: None,
+        told_to_wait: None,
     };
     for scope in GateScope::EVERY {
         assert_eq!(GateScope::parse(scope.as_str()), Some(scope));
@@ -2197,7 +2268,9 @@ fn no_scope_holds_what_is_owed_or_what_a_person_asked() {
     assert!(
         !GateHold {
             scopes: vec![],
-            why: None
+            why: None,
+            word_us: None,
+            told_to_wait: None,
         }
         .holds(ActFor::Own, Output::Speak)
     );
@@ -3215,6 +3288,7 @@ fn an_act_of_the_library_has_a_digest() {
         voice: None,
         voice_only: false,
         says: Vec::new(),
+        reflex: false,
     };
     let good = act(&"0a".repeat(32));
     assert_eq!(good.check(), Ok(()));
@@ -3242,6 +3316,17 @@ fn an_act_of_the_library_has_a_digest() {
         assert!(says(bad).check().is_err(), "{bad:?}");
     }
     assert!(serde_json::to_value(&good).unwrap().get("says").is_none());
+    // A reflex is the lamp's own: no agent and no computer is offered it.
+    let hm = pai_msgs::NamedAct {
+        name: "hm".into(),
+        reflex: true,
+        ..good.clone()
+    };
+    let library = pai_msgs::ActLibrary {
+        acts: vec![good, hm],
+    };
+    assert_eq!(library.moves().collect::<Vec<_>>(), ["nod"]);
+    assert!(!library.has_move("hm"));
 }
 
 /// The lamp's own notes alone come by it: a person's line is on `hearing/line` (contract 0.153).
@@ -3656,7 +3741,7 @@ fn a_stop_says_when_it_was_asked_and_a_settled_line_what_it_was_over() {
     assert_eq!(verdict(false, json!([])).check(), Ok(()));
     assert!(verdict(false, json!(["move"])).check().is_err());
     assert!(verdict(true, json!(["move", "move"])).check().is_err());
-    // A stop says when its line ended at once, as it ends what was asked before that.
+    // A stop and a wait say when their line ended at once, as they end what was asked before that.
     let early = |kind| CallVerdict {
         kind: Some(kind),
         ended_us: Some(8),
@@ -3664,7 +3749,8 @@ fn a_stop_says_when_it_was_asked_and_a_settled_line_what_it_was_over() {
         ..verdict(false, json!([]))
     };
     assert_eq!(early(CallKind::Stop).check(), Ok(()));
-    assert!(early(CallKind::Pause).check().is_err());
+    assert_eq!(early(CallKind::Pause).check(), Ok(()));
+    assert!(early(CallKind::Start).check().is_err());
 }
 
 /// A task's args (contract 0.185): a stop names a work by its number, or the only one going, and

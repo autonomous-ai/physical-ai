@@ -236,6 +236,7 @@ mod tests {
                 over: Vec::new(),
                 stop_sound: false,
                 ended_us: None,
+                name_confirmed: false,
                 again: None,
             };
             call.publish_json(at_us, &verdict).unwrap();
@@ -259,6 +260,8 @@ mod tests {
             let hold = GateHold {
                 scopes: why.iter().map(|_| "move".to_owned()).collect(),
                 why: why.map(str::to_owned),
+                word_us: None,
+                told_to_wait: None,
             };
             holds.publish_json(at_us, &hold).unwrap();
         };

@@ -1096,10 +1096,10 @@ pub struct Asked {
     /// base's turn, in that order. `None` when it asks nothing or what it
     /// asked has run out.
     pub expression: Option<[f32; 3]>,
-    /// The lamp was called since the last step: its name was heard
-    /// (`name/heard`), or `pai-mind` said a line was for it (`call/verdict`),
-    /// fresh when it came. Taken only under `Limits::look_at_name`.
+    /// The first sign of a call from `pai-mind` on `call/verdict`.
     pub called: bool,
+    /// A fresh line settled in the lamp's favour, possibly after the first sign.
+    pub addressed: bool,
     /// Stillness is asked: Expression holds the lamp still for someone
     /// working under it, or the lamp is paused. No shift at rest.
     pub still: bool,
@@ -1291,6 +1291,7 @@ impl Asked {
         deadlines: crate::claims::Deadlines::EMPTY,
         expression: None,
         called: false,
+        addressed: false,
         still: true,
         paused: true,
         stand_share: None,
@@ -1336,6 +1337,7 @@ impl Asked {
         deadlines: crate::claims::Deadlines::EMPTY,
         expression: None,
         called: false,
+        addressed: false,
         still: true,
         paused: false,
         stand_share: None,
@@ -6695,6 +6697,7 @@ pub(crate) fn run_looking(
         deadlines: crate::claims::Deadlines::EMPTY,
         expression: None,
         called: false,
+        addressed: false,
         still: false,
         paused: false,
         stand_share: None,
@@ -8854,6 +8857,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut rest = crate::rest::Rest::new(standing.map_or(0, |up| up.idle_seed));
     // The height it goes to, and the one it was at a step ago, as the arm's way (`smooth`).
     let (mut going_to, mut lift_before) = (0.0f32, 0.0f32);
+    // The height it was at when it last stood still, where it sits and breathes as it does.
+    let mut sat_at = 0.0f32;
     // A shoulder and an elbow taken from a hand's hold into the lean: how
     // far from the pose they are, and whether the hand is above that.
     let mut lean_kept: [Option<(f32, bool)>; 2] = [None; 2];
@@ -9287,6 +9292,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         let mut answered_name = false;
         if limits.look_at_name
             && asked_now.called
+            && (chosen != Some(false) || asked_now.addressed)
             && leaving.is_none()
             && mood != Mood::Speaking
             && called_at.is_none_or(|at| now.saturating_sub(at) >= CALLED_EVERY)
@@ -9644,11 +9650,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 gesture_fates.push_told((clip.name, why), Told { source, by: None });
             }
         }
-        if chosen == Some(false)
-            && (asked_now.called
-                || asked_now.woken
-                || (spoken_to && matches!(mood, Mood::Listening | Mood::Thinking)))
-        {
+        // A name can be a mention. Even the listening mood can come
+        // before the verdict. Neither releases an explicit fold.
+        if chosen == Some(false) && (asked_now.addressed || asked_now.woken) {
             chosen = Some(true);
             if let Some((clip, source)) = turning.take() {
                 gesture_fates
@@ -11757,11 +11761,18 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let lift = smooth(stand);
             // What is kept where it is keeps all it has, and eases out by its own time after.
             let was = way(std::mem::replace(&mut lift_before, lift));
+            if was == 0.0 {
+                sat_at = lift;
+            }
             if (!kept || leaving.is_some()) && was > 0.0 {
                 // To another height: what it sat and breathed under the last one goes with the way there.
-                let left = (way(lift) / was).min(1.0);
-                breath.along(left, step);
-                rest.along(left, step);
+                // Back to that one, as after a sleep of a moment, it stays as it is: with all of it gone on
+                // so short a way the lamp stood up, and sat down again.
+                if going_to != sat_at {
+                    let left = (way(lift) / was).min(1.0);
+                    breath.along(left, step);
+                    rest.along(left, step);
+                }
             } else if !kept || leaving.is_some() {
                 breath.step(
                     look.map(|asked| asked.look),
@@ -11791,6 +11802,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         } else {
             breath = crate::breath::Breath::default();
             rest.forget();
+            sat_at = smooth(stand);
         }
         // Speaking or reading, standing up and doing nothing else with its
         // arm, it leans forward, and back once it is not. While a hand

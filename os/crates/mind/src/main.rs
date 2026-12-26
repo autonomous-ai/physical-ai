@@ -4,13 +4,14 @@
 //! settings name (`--second-config`, the voice's `second.json`), or the person's own when its key is
 //! in `--own-keys` (`pai_mind::own`). Without settings it runs, and
 //! every line fails at once, saying so. It acts through the actors' asks; the settings it may
-//! change are those `pai-actions`' catalog names. On a lamp only the voice's service hands it a
+//! change are those its owners' catalogs name. On a lamp only the voice's service hands it a
 //! line; `--login-callers` opens the door to a caller in no service too, for a test on a host
 //! systemd runs (`pai_mind::caller::login_callers`).
 //!
 //! On a thread of its own it judges whether each line was for the lamp, and whether it was a stop
 //! (`docs/call.md`). It asks the stream's model about a line no name and no hand called; without one it
 //! still hears its name and a stop. It runs until SIGTERM or SIGINT.
+use pai_ipc::near::{Near, Service};
 use pai_mind::acts::BusActors;
 use pai_mind::bus_door::{BusDecisions, BusSenses};
 use pai_mind::call::run::Asking;
@@ -180,6 +181,7 @@ fn run(args: Args) -> Result<(), String> {
         pai_mind::clock::run_on(reading, boot).map_err(|error| format!("clock: {error}"))?;
         eprintln!("pai-mind: on the clock in {} (boot {boot})", file.display());
     }
+    let before = pai_mind::bus_door::talk_before(&bus);
     let decisions =
         Arc::new(BusDecisions::new(&bus).map_err(|error| format!("mind/decision: {error}"))?);
     {
@@ -212,6 +214,9 @@ fn run(args: Args) -> Result<(), String> {
         Arc::new(BusActors::with_outcomes(asks.clone(), outcomes).with_skills(args.skills.clone())),
         Arc::new(tasks),
     );
+    if let Some(before) = before {
+        mind.take_up(&before);
+    }
     {
         let mind = mind.clone();
         std::thread::Builder::new()
@@ -249,6 +254,9 @@ fn run(args: Args) -> Result<(), String> {
         stop,
     )?;
     if let Some((chat, first)) = warmed {
+        if chat.on_the_relay() {
+            chat.follow(Near::follow(&asks, "mind_near", Service::Chat));
+        }
         // Once at start: whether the model answers at all, in one line, so a lamp (or the B arm's
         // check) says plainly when the mind can't reach it rather than at the first line.
         runtime.spawn(async move {
@@ -304,6 +312,13 @@ fn run(args: Args) -> Result<(), String> {
             })
             .map_err(|error| format!("hearing/line thread: {error}"))?
     };
+    let old_turns = std::path::Path::new(pai_mind::old_monitor::FILE);
+    if let Err(why) = pai_mind::old_monitor::keep_its_promise(old_turns) {
+        eprintln!(
+            "pai-mind: what the old monitor kept can't be looked for: {}",
+            why.kind()
+        );
+    }
     {
         let (mind, bus) = (mind.clone(), bus.clone());
         std::thread::Builder::new()

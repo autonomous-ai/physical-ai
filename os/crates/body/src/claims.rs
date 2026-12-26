@@ -4,7 +4,7 @@ use crate::{
     body::Glimpse,
     bus_out::ToldNews,
     clips::{self, Clip},
-    moves::{self, Instead, Loaded, MoveTag, Priority, Sent, Source},
+    moves::{self, Instead, MoveTag, Priority, Sent, Source},
 };
 use pai_bus::{Bus, Writer, monotonic_us, service::Server};
 use pai_msgs::{
@@ -327,7 +327,6 @@ const UNPLAYABLE: &str = "unplayable";
 
 fn admitted(
     ask: &BodyMoveRequest,
-    moves: &Loaded,
     sent: &mut Sent,
     ticket: u64,
     now: u64,
@@ -362,14 +361,8 @@ fn admitted(
         None => clips::posture(&ask.r#move)
             .or_else(|| clips::look(&ask.r#move, ask.level))
             .or_else(|| (ask.r#move == "look_at_face").then_some(&clips::FACE_LOOK))
-            .or_else(|| (ask.r#move == clips::LEAN.name).then_some(&clips::LEAN))
             .or_else(|| (ask.r#move == clips::SHIFT.name).then_some(&clips::SHIFT))
-            .or_else(|| crate::curious::played(&ask.r#move, ask.level.unwrap_or(1)))
-            .or_else(|| crate::felt_moves::played(&ask.r#move))
-            .or_else(|| crate::v1_moves::played(&ask.r#move, ask.level))
             .or_else(|| crate::aim_run::marker(&ask.r#move))
-            .or_else(|| clips::named(&ask.r#move))
-            .or_else(|| moves.named(&ask.r#move))
             .ok_or(REFUSED)?,
     };
     if crate::idle::is_move(clip) || clip.name == clips::CALLED.name {
@@ -606,17 +599,13 @@ impl Ledger {
             self.began = glimpse.step;
             self.said = false;
         }
-        // A lean asked through `body/move` is done once it is in: said then,
-        // so the step's next move (`pai-act`) follows over its way back
-        // rather than after it. A whole-arm look likewise, once it is there:
-        // the first picture after that is the one it was asked for. Its own
-        // end is not said again: the ask's slot takes one end (`Slot::finish`).
+        // A whole-arm look is done once it is there, and said then: the first
+        // picture after that is the one it was asked for. Its own end is not
+        // said again: the ask's slot takes one end (`Slot::finish`).
         if let Some(motion) = self.playing
             && motion.ticket.is_some()
             && !self.said
-            && (glimpse.gesture_there
-                || (motion.name == clips::LEAN.name
-                    && glimpse.step.saturating_sub(self.began) >= clips::LEAN_IN_STEPS))
+            && glimpse.gesture_there
         {
             self.said = true;
             emit(End {
@@ -909,12 +898,7 @@ impl Outcomes {
 impl Door {
     /// `sent` keeps the moves sent whole here, with this lamp's reach: its
     /// own, beside the mood socket's.
-    pub fn open(
-        moves: &Loaded,
-        sent: Sent,
-        simulated: bool,
-        scene: Option<&SceneClock>,
-    ) -> io::Result<Self> {
+    pub fn open(sent: Sent, simulated: bool, scene: Option<&SceneClock>) -> io::Result<Self> {
         let bus = Bus::from_environment()?;
         let outcomes = match scene {
             Some(scene) => Outcomes::on_scene(Bus::from_environment()?, scene)?,
@@ -928,33 +912,18 @@ impl Door {
             "body",
             if simulated { &callers } else { CALLERS },
         )?;
-        Self::start_with(
-            server,
-            Loaded {
-                moves: moves.moves.clone(),
-                refused: vec![],
-            },
-            sent,
-            simulated,
-            outcomes,
-        )
+        Self::start_with(server, sent, simulated, outcomes)
     }
 
     /// With the product's reach of the base (`--reach 150,15,1,250`).
     #[cfg(test)]
-    pub(crate) fn start(
-        bus: &Bus,
-        server: Server,
-        moves: Loaded,
-        simulated: bool,
-    ) -> io::Result<Self> {
-        let sent = Sent::within_besides(250, &moves);
-        Self::start_with(server, moves, sent, simulated, Outcomes::on(bus)?)
+    pub(crate) fn start(bus: &Bus, server: Server, simulated: bool) -> io::Result<Self> {
+        let sent = Sent::within(250);
+        Self::start_with(server, sent, simulated, Outcomes::on(bus)?)
     }
 
     pub(crate) fn start_with(
         mut server: Server,
-        moves: Loaded,
         mut sent: Sent,
         simulated: bool,
         outcomes: Outcomes,
@@ -1196,7 +1165,7 @@ impl Door {
                             if !open {
                                 return Err(REFUSED);
                             }
-                            let mut motion = admitted(&ask, &moves, &mut sent, ticket, now, unit)?;
+                            let mut motion = admitted(&ask, &mut sent, ticket, now, unit)?;
                             if let Some(first) = &ask.renews {
                                 let Some((&key, act)) =
                                     accepted.iter_mut().find(|(_, a)| a.ask.id == *first)
@@ -1565,7 +1534,7 @@ mod person_tests {
                 until_us: 2_000_000,
             },
             renews: None,
-            r#move: "nod".into(),
+            r#move: "look_up".into(),
             drawn: None,
             asked_at_us: None,
             said_us: None,
@@ -1574,17 +1543,17 @@ mod person_tests {
             from: None,
         };
         let taken = |unit: &str, ask: &BodyMoveRequest| {
-            let (moves, mut sent) = (Loaded::default(), Sent::default());
-            admitted(ask, &moves, &mut sent, 1, 1_000_000, Some(unit))
+            let mut sent = Sent::default();
+            admitted(ask, &mut sent, 1, 1_000_000, Some(unit))
                 .map(|(clip, priority, _)| (clip.name, priority))
         };
         let person = ask(Priority::Person, Some("line-7"));
         let unit = "pai-act.service";
-        assert_eq!(taken(unit, &person), Ok(("nod", Priority::Person)));
+        assert_eq!(taken(unit, &person), Ok(("look_up", Priority::Person)));
         assert_eq!(taken(unit, &ask(Priority::Person, None)), Err(REFUSED));
         assert_eq!(
             taken(unit, &ask(Priority::Skill, Some("s1"))),
-            Ok(("nod", Priority::Skill))
+            Ok(("look_up", Priority::Skill))
         );
         assert_eq!(taken("pai-mind.service", &person), Err(REFUSED));
         for own in [&person, &ask(Priority::Skill, Some("s1"))] {

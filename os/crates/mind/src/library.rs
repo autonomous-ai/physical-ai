@@ -57,7 +57,9 @@ impl Library {
         library
     }
 
-    fn set(&self, now: ActLibrary) {
+    /// The reflexes aren't theirs to choose.
+    fn set(&self, mut now: ActLibrary) {
+        now.acts.retain(|act| !act.reflex);
         if let Ok(mut kept) = self.0.lock()
             && **kept != now
         {
@@ -78,10 +80,27 @@ pub fn told(library: &ActLibrary) -> Option<String> {
     (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
-/// The names every body plays today, as a library, for the tests that aren't about the list.
+/// The acts there are today, as a library, for the tests that aren't about the list.
 #[cfg(test)]
 pub(crate) fn todays() -> Arc<ActLibrary> {
-    of(&pai_msgs::BodyMoveRequest::NAMED.map(|name| (name, "one of your moves")))
+    let acts = concat!(env!("CARGO_MANIFEST_DIR"), "/../../acts/acts");
+    let files = std::fs::read_dir(acts).unwrap();
+    let mut names: Vec<String> = files
+        .filter_map(|file| {
+            Some(
+                file.unwrap()
+                    .file_name()
+                    .to_str()?
+                    .strip_suffix(".py")?
+                    .into(),
+            )
+        })
+        .collect();
+    names.sort();
+    let acts: Vec<(&str, &str)> = (names.iter())
+        .map(|name| (name.as_str(), "one of your moves"))
+        .collect();
+    of(&acts)
 }
 
 #[cfg(test)]
@@ -94,6 +113,7 @@ pub(crate) fn of(acts: &[(&str, &str)]) -> Arc<ActLibrary> {
         voice: None,
         voice_only: false,
         says: Vec::new(),
+        reflex: false,
     });
     let library = ActLibrary {
         acts: acts.collect(),
@@ -112,7 +132,15 @@ mod tests {
         assert_eq!(told(&library.now()), None);
         library.set((*of(&[("nod", "Nods, for yes.")])).clone());
         assert_eq!(told(&library.now()).unwrap(), "nod: Nods, for yes.");
-        library.set((*of(&[("nod", "Nods, for yes."), ("kf_07", "A moth at a window.")])).clone());
+        let mut more = (*of(&[
+            ("nod", "Nods, for yes."),
+            ("hm", "Hm?"),
+            ("kf_07", "A moth at a window."),
+        ]))
+        .clone();
+        // What it does by itself is nobody's to choose.
+        more.acts[1].reflex = true;
+        library.set(more);
         assert_eq!(
             told(&library.now()).unwrap(),
             "nod: Nods, for yes.\nkf_07: A moth at a window."

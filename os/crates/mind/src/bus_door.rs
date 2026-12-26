@@ -1001,7 +1001,12 @@ fn recalled_line(entry: &Value) -> Option<String> {
             whose => format!(", from {whose}"),
         };
         let text = entry["text"].as_str()?;
-        return Some(format!("kept{}{whose}: {text}", number(entry)));
+        let since = if entry["changed"] == true {
+            ", changed since, now"
+        } else {
+            ""
+        };
+        return Some(format!("kept{}{whose}{since}: {text}", number(entry)));
     }
     if entry["kind"] != "exchange" {
         return None;
@@ -1458,6 +1463,11 @@ impl Senses for BusSenses {
         }
     }
 
+    fn agent(&self) -> Option<String> {
+        let engines = self.kept::<pai_msgs::TaskEngines>(pai_msgs::TaskEngines::TOPIC);
+        engines.filter(|engines| engines.check().is_ok())?.default
+    }
+
     fn accounts(&self, line: &str) -> Value {
         use crate::status::{self, why};
         use pai_msgs::ServicesLinkedReply;
@@ -1673,6 +1683,14 @@ pub struct BusDecisions {
     publisher: Mutex<Publisher>,
     /// `talk/state`.
     talk: Mutex<Publisher>,
+}
+
+/// The last `talk/state` a mind before this one said, however old: the bus is empty when the lamp
+/// starts. Read before [`BusDecisions::new`], whose mind says its own over it.
+pub fn talk_before(bus: &Bus) -> Option<pai_msgs::TalkState> {
+    let message = bus.latest(pai_msgs::TalkState::TOPIC).ok()??;
+    let talk = message.parse::<pai_msgs::TalkState>().ok()?;
+    talk.check().is_ok().then_some(talk)
 }
 
 impl BusDecisions {

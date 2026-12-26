@@ -190,7 +190,7 @@ Every box is merged on the branch. Solid arrows are topics; dashed arrows are as
 | `pai-posture` (new) | The lamp feels its body: `body/posture` (`folded`, `rising`, `standing`, `folding`, how far up, where the head points, since when, whether a hand left it there, and the stand a person asked, which the body holds in place of its own) from the joints, the body's own poses, `body/hand` and the kept `body/stand_asked`. Its unit is in `deploy/product`. On the virtual lamp it can read a scene's clock and keeps its last good reading | merged #11807, #11848, #11859 |
 | `pai-world` | `world/state` grows `people`, `here`, `turn`, `self` (what the lamp is doing, its last 8 outcomes with their ids, its mood, needs, health and posture, what it waits on), `touch`, `air`, `hold` and `focus`, beside today's fields, all read with `pai_msgs`' contract types. It publishes `world/events`, one for each change in the picture, and judges no moment. Until the actors and the voice say them, it says `robot/outcome` (today's voice and actions) and `hearing/turn` and `hearing/line` (from today's voice topics). What a person is doing never shows in either; while fresh and under the seen-activity yes, its kind goes on `world/doing` for the mind alone. What the lamp felt stays out ([world.md](world.md#brain-v3-what-it-adds-firstbrain-v3-only)) | merged #11805, #11818, #11826, #11830, #11858, #11862, #11873, #11874 |
 | `pai-choice`: the choice ([choice.md](choice.md)) | **Gone in #12789:** `pai-thought` decides and `pai-act` carries it out. What it did: one function decides `go`, `wait` or `dropped` for each impulse at the opening `world/state` shows. A reminder that is owed is said in plain words when the mind is late | merged (#11808 in Brain train 1), split out of `pai-policy` into its own program; `learn/notes` read #12017; `mind/moment` a private door #12053 |
-| `pai-skills` | The reminder and welcome-back skills raise impulses (`skills/impulses`) and serve `skills/run`. With `pai-actions` and `pai-tasks`, each ends its acts with its own `robot/outcome` | merged #11808; outcomes #11888; `skills/call` off `call.sock` #12219; `memory/person` for a made skill's read #12163 |
+| `pai-skills` | The reminder and welcome-back skills raise impulses (`skills/impulses`) and serve `skills/run`. With `pai-tasks`, each ends its acts with its own `robot/outcome` | merged #11808; outcomes #11888; `skills/call` off `call.sock` #12219; `memory/person` for a made skill's read #12163 |
 | `pai-mind` (new) | It hears each line on `hearing/line`, starts on `pai-call`'s settled verdict, and has its words said by `voice/say`, a piece at a time as they are written. A note nobody said comes by the private `mind/hear`. It reads the world view and memory, makes one model call, acts through `body/move`, `skills/run` and the settings `pai-actions` offers, and publishes `mind/decision`. It serves `mind/moment`: the hello and the lamp's own line are worded in one call and said through `voice/say`. Its ids carry its start's tag, its side of the twelve rules is in code, and it reads the gate's holds before each act ([mind.md](mind.md)). Starting an agent's task only on a later yes is draft #11875; memory recalled ahead of the turn is draft #11841. Its eval cases are in, and the runner that scores them is draft #11892 | merged #11810, #11834, #11840, #11847, #11856, #11867, #11870, #11889, #11890 |
 | `pai-body` | Serves `body/move`: it checks the caller's unit, the claim's priority, cause, clock and lifetime, queues named moves, renews a live move on `renews`, and reports its moves and reflexes on `robot/outcome`, keeping a move's result through rest. Its socket and safety checks stay. It frees every claim slot in a pose wait and an unplug, and reports interrupted moves | merged #11816, #11824, #11842, #11846, #11863, #11873 |
 | `pai-gate` (new) | `gate/senses` starts shut and opens only on a reading that says open (`no_slide` on a lamp built without one). `gate/hold` holds the lamp's own acts while it sleeps, never a person's ask or anything owed. It has its unit, and the virtual lamp starts it | merged #11815, #11825, #11828; a person's mute kept by the gate #12171, following `voice/mute` #12198 |
@@ -218,7 +218,7 @@ Every box is merged on the branch. Solid arrows are topics; dashed arrows are as
 | Topic | a named stream on the bus that any part may read | `voice/state`, `humans/faces/tracked`, `world/state` |
 | Consumer | reads topics, works something out, publishes a new topic | pai-name (hears "Hey Lamp"), pai-world, pai-seen, pai-health |
 | Behaviour | continuous local code that turns topics into movement or light | pai-expression |
-| Service | something asked on the bus (a private service or an action) or on one of the few sockets left, that answers done or not | pai-actions (`actions/call`), pai-schedule (`schedule/call`), pai-tasks (`tasks/*`), the voice's `voice/say` action, pai-memory (`memory.sock`), pai-services (the person's linked services) |
+| Service | something asked on the bus (a private service or an action) or on one of the few sockets left, that answers done or not | pai-schedule (`schedule/call`), pai-tasks (`tasks/*`), the voice's `voice/say` action, pai-memory (`memory.sock`), pai-services (the person's linked services) |
 | Model | intelligence off the lamp, called over the network | speech-to-text (Deepgram), chat (DeepSeek), speech (ElevenLabs), Jev (the Policy's judge) |
 | Agent | a worker that takes a task and does it over minutes | OpenClaw, Hermes, Codex and Claude Code on the lamp, and more on a computer through Harness, through pai-tasks |
 
@@ -232,9 +232,9 @@ flowchart TB
         senses["SENSES<br/>pai-name · pai-ears · pai-eyes<br/>pai-controls · pai-seen · pai-air<br/>pai-npu · pai-voice's capture half"]
         bus{{"THE BUS<br/>/run/pai-bus"}}
         deciding["WORLD AND DECIDING<br/>pai-thought · pai-act<br/>pai-world"]
-        acting["ACTING<br/>pai-voice · pai-phonon · pai-actions · pai-body<br/>pai-expression · pai-waking · pai-play<br/>pai-schedule · pai-skills · apps (pai-app@, one per app)<br/>pai-tasks · pai-services"]
+        acting["ACTING<br/>pai-voice · pai-phonon · pai-body<br/>pai-expression · pai-waking · pai-play<br/>pai-schedule · pai-skills · apps (pai-app@, one per app)<br/>pai-tasks · pai-services"]
         memory["MEMORY AND IDENTITY<br/>pai-memory<br/>known faces, in pai-eyes<br/>voice prints, in pai-voice"]
-        life["THE LAMP'S OWN LIFE<br/>pai-setup · pai-cloud · lamp-update<br/>pai-health · pai-selftest · pai-records<br/>pai-control · pai-bridge · pai-peek<br/>systemd keeps them all: pai.target"]
+        life["THE LAMP'S OWN LIFE<br/>pai-setup · pai-cloud · lamp-update<br/>pai-health · pai-selftest · pai-records<br/>pai-control · pai-bridge<br/>systemd keeps them all: pai.target"]
     end
     relay(["The company relay<br/>speech-to-text · chat · speech · Jev"])
     broker(["The company broker<br/>and the phone app"])
@@ -280,7 +280,6 @@ flowchart TB
 |---|---|---|
 | pai-voice | the conversation: whose turn it is and whom to answer (the call rules), speech-to-text, chat, speech, and the say service (its socket and the `voice/say` action on the bus) | [second-voice.md](second-voice.md), [switches.md](switches.md) |
 | pai-phonon | the voice that runs on the lamp, for a person who chose it in the app: Phonon 31m on the CPU, one sentence at a time for pai-voice, with no key and no cloud. Started only once it is chosen | [phonon.md](phonon.md) |
-| pai-actions | the executive: carries out what the lamp is asked to do to itself (light, apps), checks it happened, and reports the true result | [actions.md](actions.md) |
 | pai-body (+ body-port) | the servos: standing, turning, gestures and their limits; the lean check before a pose | [body.md](body.md), [lean.md](lean.md) |
 | pai-expression | posture, glances, nods and the light's face, on one clock with the voice | [expression.md](expression.md) |
 | pai-waking | the waking face on the ring, until the voice takes it | [ring-choreography.md](ring-choreography.md) |
@@ -312,7 +311,6 @@ flowchart TB
 | pai-selftest (+ timer) | a passive check five minutes after start and every six hours | [selftest.md](selftest.md) |
 | pai-control | the developer door: paired computers, grants and leases | [control.md](control.md), [develop.md](develop.md) |
 | pai-bridge | the developer bridge for the PhysicalAI SDK, on after setup unless the owner turns the developer setting off in the app or CLI | [control.md](control.md) |
-| pai-peek | the owner's development monitor | [peek.md](peek.md) |
 
 The code has 75 folders under `crates/`. Besides these programs it holds libraries: `msgs` (every bus message, defined once), `bus`, `ipc`, `audio`, `ring` (one frame for the ring of light), `ring-loop` (the ring's faces and the loop that draws them, which `pai-voice` runs until `pai-light` does), `camera`, `gemini` (the first route's link), `turn-end` (Smart Turn) with `turn-end-wire`, `turn-owner`, `agent-gateway`, `local-time`, `care` (the check for words of self-harm and its line, for the voice and the mind), `environment`, `checked-replace`, `pai-env` (settings read under their new and old names), `robot-file` (robot.toml and ROBOT.md), `lean` (the balance arithmetic), `near-call`, `same-voice`, `voice-processes`, `weather-skill`. There are also tools that no lamp runs as a service: `voice-eval`, `vision-eval`, `sim` (the virtual lamp), `sound-fixtures`, `observer`, `memory-bench`, `memory-tiers`, `station`, `settings`, `surround`, and `test-support`.
 
@@ -506,7 +504,6 @@ flowchart LR
   - a task's words go to its agent and the agent's model ([tasks.md](tasks.md));
   - the public SDK bridge accepts unpaired computers on the same network by default after setup. The privacy slide and the lamp's mute block camera access ([developer kit lifecycle](developer-kit-product.md));
   - the paired control service listens by default after setup and gives a paired computer on the local network the camera's pictures, and the microphone only with `PAI_CONTROL_MICROPHONE=on`, off by default ([control.md](control.md));
-  - pai-peek's development monitor, when the owner turns it on, shows the lamp's log and each answered turn's words to a browser on the local network; nothing goes past it ([peek.md](peek.md));
   - pai-services sends the services the person linked in the app (Gmail, Calendar, Drive, Slack, GitHub and others) the requests their words ask for: reading the calendar, sending a mail;
   - on the own-keys route, with the person's own provider keys, the voice reaches the speech, chat and voice providers directly instead of through the relay. What it sends is the same as on the relay's line above;
   - with Phonon chosen ([phonon.md](phonon.md), off until the person picks it), the lamp makes its speech on the lamp, and the answer's text doesn't go to a speech provider.
@@ -788,7 +785,7 @@ flowchart LR
 | **Policy** | pai-policy, removed on 20 Dec 2026: it decided whether and when the lamp acts, never what it says, rules first and Jev where it wins. Its choice went to `pai-choice`, which is gone too since 24 Dec 2026: the stream decides ([choice.md](choice.md)). |
 | **Jev** | A decision model (TypeSafe `jev-1.13`), not a language model. Given a situation and a small multiple-choice question, it returns a choice with a probability. The Policy asks it through the relay; today only in shadow. |
 | **shadow** | Run and logged beside the real decider, and never acted on. |
-| **actor** | A part that does the work: the voice, the body, expression, the ring, pai-actions, skills, an agent. |
+| **actor** | A part that does the work: the voice, the body, expression, the ring, skills, an agent. |
 | **self-scoring** | The core loop's feedback: each lamp scoring its own actions from what happens next. Not built; #9147 closed on 9 Dec with the core loop's steps paused. |
 | **the call** | "Hey Lamp", "Hi Lamp" or "Hello Lamp", heard by pai-name at a line's start, or "Hey Lamp" at the start of its words, or a tap on the head. "OK Lamp" isn't one. |
 | **the window** | The 20 s after the lamp's last words, when a follow-up needs no name. Each answer renews it. |
@@ -830,7 +827,7 @@ flowchart LR
 From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GMT+7, **read from the bus root by a script that mirrors `pai-bus topics` and `pai-bus info`** field for field (#11763). The product doesn't install the `pai-bus` binary. The script reads names, declarations and headers only, never a message's body.
 - **278 topic folders:**
   - **143 topics,** listed below; 73 of them had a live publisher.
-  - **135 private-call plumbing folders:** the `request`, `reply` and `done` of 41 private services, and the `goal`, `cancel`, `feedback`, `result` and `status` of 2 actions (`tasks/run`, `voice/say`). The services are `actions/call`, `camera/reauthorize`, `eyes/known`, `eyes/permit`, `eyes/photo`, `eyes/who`, `memory/forget`, `memory/recall`, `memory/remember`, `npu/activity`, `npu/app`, `npu/asd`, `npu/body`, `npu/expression`, `npu/faces`, `npu/infer`, `npu/look`, `schedule/call` and 23 of pai-tasks' (`tasks/status`, `tasks/targets`, …).
+  - **135 private-call plumbing folders:** the `request`, `reply` and `done` of 41 private services, and the `goal`, `cancel`, `feedback`, `result` and `status` of 2 actions (`tasks/run`, `voice/say`). The services are `camera/reauthorize`, `eyes/known`, `eyes/permit`, `eyes/photo`, `eyes/who`, `memory/forget`, `memory/recall`, `memory/remember`, `npu/activity`, `npu/app`, `npu/asd`, `npu/body`, `npu/expression`, `npu/faces`, `npu/infer`, `npu/look`, `schedule/call` and 23 of pai-tasks' (`tasks/status`, `tasks/targets`, …).
 - **"Published by"** is a publisher whose lease was renewed within the bus's 3 s; older entries, left by restarts, are not counted. **"Read by"** is a subscriber socket that was listening, by its bus name. "—" means none.
 - A topic can be declared by a reader before any writer, so a topic with no publisher isn't necessarily unused.
 - On a lamp moved from the old names, `/run/pai-bus` is a link to the bus's original folder, which the move keeps.
@@ -917,8 +914,8 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `mood/nudge` | — | mood | — |
 | `name/heard` | name | body, control, expression, mood, onboarding, policy, second, second_wordless, world | events |
 | `output/caps` | actions | — | kept value |
-| `peek/monitor` | — | — | kept value |
 | `policy/decisions` | policy | skills | events |
+| `relay/near` | cloud | hear, mind, speak | kept value |
 | `reports/request` | — | cloud_reports | — |
 | `reports/state` | cloud | — | kept value |
 | `robot/did` | — | — | events |

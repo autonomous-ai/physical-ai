@@ -13,7 +13,7 @@ from ._names import Service, Topic
 
 class topics:
     account_state = Topic("account/state")
-    """Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `pai-cloud` with `PAI_SERVICES=on` and read by the voice to remove the owner's kept vo…"""
+    """Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `pai-cloud` with `PAI_SERVICES=on` and read by `pai-world`, which tells it as `self.si`…"""
     act_ask_reply = Topic("act/ask/reply")
     """`turn` (`given`, `waits` or `refused`), `behind` (the ask it waits behind), `why` (a short code, only when refused), and the part's own `next` and `result` as they came."""
     act_ask_request = Topic("act/ask/request")
@@ -160,6 +160,8 @@ class topics:
     """Whether the voice's software mute is on (`muted`), and why: `reason: 'sleep'` when a hold (the head's, the button's or the base's, #9036) or a spoken 'go to sleep' put the lamp to sleep, absent for…"""
     gate_senses = Topic("gate/senses")
     """Whether the senses may take anything in: `open`, `why` (always when shut)"""
+    hearing_heard = Topic("hearing/heard")
+    """Up to which moment `pai-hear` has decided about what it hears (0.338): `until_us`, on `mic2/audio`'s clock, and `line` (`id`, `start_us`), the open one, if one is."""
     hearing_turn = Topic("hearing/turn")
     """Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known."""
     humans_bodies_tracked = Topic("humans/bodies/tracked")
@@ -183,7 +185,7 @@ class topics:
     humans_posture = Topic("humans/posture")
     """How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (pai-seen's: the oldest kept sample's age plus 30 s…"""
     light_command = Topic("light/command")
-    """`Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`)."""
+    """`Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light."""
     light_drawn = Topic("light/drawn")
     """What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `pai.light()` included, which shows here only."""
     light_mark = Topic("light/mark")
@@ -201,7 +203,7 @@ class topics:
     light_state = Topic("light/state")
     """The ring's base setting, the light as it was set (by voice, the app, `actions/call`); a program's `pai.light()` doesn't show here, only in `light/drawn`."""
     light_test = Topic("light/test")
-    """`Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`)."""
+    """`Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light."""
     logs = Topic("logs")
     """One bounded operational summary."""
     memory_ahead = Topic("memory/ahead")
@@ -236,8 +238,6 @@ class topics:
     """Something like the lamp's name was heard in what its microphone hears (contract 0.342): `hearing`, which one it is, `score`, how sure `pai-name` is, from 0 to 1, how many milliseconds before this w…"""
     output_caps = Topic("output/caps")
     """Actions session, persisted revision and up to eight source-owned light/volume ceilings"""
-    peek_monitor = Topic("peek/monitor")
-    """Whether pai-peek runs in monitor mode (`on`), said by pai-peek every 5 s while it runs (on once its words socket listens; off at start in any other mode and when it stops), read by the voice and pa…"""
     policy_decisions = Topic("policy/decisions")
     """What the policy decided (policy.md): what it was about, the choice, its probability, the decision model's answer to each question by the question's name, who decided, how long the asking took, whet…"""
     privacy_observation = Topic("privacy/observation")
@@ -246,6 +246,8 @@ class topics:
     """privacy/state"""
     privacy_switch = Topic("privacy/switch")
     """privacy/switch"""
+    relay_near = Topic("relay/near")
+    """Which of the relay's services have a nearer address now (contract 0.309): `read_us` (when the relay said so), and `chat`, `speech`, `listening`, each an `https` address, left out at the relay's own."""
     reports_request = Topic("reports/request")
     """A part asks for health and crash reports to stop: `share`, and `held` (left out when false) when the line's answer was held."""
     reports_state = Topic("reports/state")
@@ -332,7 +334,7 @@ class topics:
     speaker1_play = Topic("speaker1/play")
     """The sound the VOICE plays, put on the bus instead of into a sound card (`pai-voice --speaker-device bus:speaker1`, for a developer's computer beside pai-sim): the voice publishes it and a simulator…"""
     stop_heard = Topic("stop/heard")
-    """A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, and `word` (`stop` or `pause`), ab…"""
+    """A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, `word_us` (0.338), when that was o…"""
     tasks_engines = Topic("tasks/engines")
     """The lamp's own engines' health and readiness and the engine choice (#10724 step 1, tasks.md): `default`, the lamp's default agent as last read (absent until one is read), and for each engine with a…"""
     tasks_status = Topic("tasks/status")
@@ -403,6 +405,48 @@ class topics:
     """`kind` (`arrived`, `left`, `paused`, `touch`, `outcome`, `hand_on`, `hand_off`, and a kind for each other change in the picture: the table in world.md), `at_us`, `ref` (null when none)."""
     world_state = Topic("world/state")
     """One snapshot of the moment from pai-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`; `someone_talking`, `talking_`…"""
+    addon_ask = Topic("addon/ask")
+    """No longer sent: add-ons do not run any more, and nothing replaces this."""
+    addon_decision = Topic("addon/decision")
+    """No longer sent: add-ons do not run any more, and nothing replaces this."""
+    addon_proposal = Topic("addon/proposal")
+    """No longer sent: add-ons do not run any more, and nothing replaces this."""
+    apps_remember = Topic("apps/remember")
+    """No longer sent: nothing replaces it yet, since a program cannot write into the robot's memory."""
+    apps_remembered = Topic("apps/remembered")
+    """No longer sent: it only answered apps/remember, which was always refused."""
+    attention_addressed = Topic("attention/addressed")
+    """No longer sent: read talking_to in world/state (lamp, each_other or unknown) to know whom the last words were for."""
+    brain_events = Topic("brain/events")
+    """No longer sent: read tasks/status, which holds the list of tasks and changes when one of them does."""
+    expression_light = Topic("expression/light")
+    """No longer sent: read light/drawn for the light the ring is showing."""
+    eyes_camera_closed = Topic("eyes/camera_closed")
+    """No longer sent: nothing replaces this receipt; world/state says in privacy whether the camera may see."""
+    goals_set = Topic("goals/set")
+    """No longer sent: a program cannot set quiet hours on this robot, the owner sets them in the app."""
+    goals_state = Topic("goals/state")
+    """No longer sent: read quiet_hours (true or false) in world/state; focus windows and the nudge limit are gone."""
+    humans_seems = Topic("humans/seems")
+    """Stays on the robot: no program gets it."""
+    mood_nudge = Topic("mood/nudge")
+    """No longer sent: a program cannot push the robot's mood any more."""
+    mood_state = Topic("mood/state")
+    """The mood, made by the bridge for programs released before: familiarity is always unknown, and awake and attention are no longer in it."""
+    name_near = Topic("name/near")
+    """No longer sent: read name/heard, which tells each hearing of the name with how sure it is."""
+    name_rising = Topic("name/rising")
+    """No longer sent: read name/heard, which tells each hearing of the name with how sure it is."""
+    onboarding_pending = Topic("onboarding/pending")
+    """No longer sent: no topic says whether the setup walk is under way."""
+    peek_monitor = Topic("peek/monitor")
+    """No longer sent: nothing on the robot says it any more, and nothing replaces it."""
+    voice_arrival = Topic("voice/arrival")
+    """No longer sent: read world/events and take the events of kind arrived."""
+    voice_remarked = Topic("voice/remarked")
+    """No longer sent: nothing on the robot sends it, and nothing replaces it."""
+    voice_turn_accounting = Topic("voice/turn_accounting")
+    """No longer sent: the voice's own counts are not told to programs."""
 
 
 class services:

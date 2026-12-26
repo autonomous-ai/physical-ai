@@ -1171,14 +1171,14 @@ fn an_edited_setting_or_environment_file_that_turns_a_switch_off_is_named() {
 #[test]
 fn a_failed_exit_note_write_keeps_reload_debt_for_the_next_install() {
     let mut lamp = Lamp::new(188, &[]);
-    let blocked = "/etc/systemd/system/pai-peek.service.d/exit-note.conf";
+    let blocked = "/etc/systemd/system/pai-records.service.d/exit-note.conf";
     fs::create_dir_all(lamp.on(blocked)).unwrap();
     let why = lamp.install().unwrap_err();
     assert!(why.contains(blocked), "{why}");
     assert!(why.starts_with("units not all written: "), "{why}");
     assert!(lamp.state().systemd_owed);
     assert!(
-        lamp.on("/etc/systemd/system/pai-actions.service.d/exit-note.conf")
+        lamp.on("/etc/systemd/system/pai-air.service.d/exit-note.conf")
             .is_file()
     );
     assert!(
@@ -1641,12 +1641,6 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
             // marker, setup itself serves.
             assert!(unit.contains(&condition.as_str()), "{name}");
             assert!(section(text, "Install").contains(&"WantedBy=multi-user.target"));
-        } else if *name == "pai-peek.service" {
-            // The owner's dev monitor (#5883): a set-up lamp only, since
-            // setup's page has port 80 before the marker; outside the target
-            // so a reset in place never starts it again.
-            assert!(unit.contains(&condition.as_str()), "{name}");
-            assert!(section(text, "Install").contains(&"WantedBy=multi-user.target"));
         } else if *name == "pai-body-port.service" {
             // The body's port one-shot (#8594): it starts pai-body again,
             // so a set-up lamp only, as the body itself; outside the target,
@@ -1679,8 +1673,8 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
     // pai-search, the mind's web look-ups; 42 since pai-call runs inside pai-mind; 43 with
     // what a new lamp has met (pai-setup-meeting, contract 0.212); 44 with setup's settings
     // program (pai-setup-settings); 47 with pai-sound, pai-hear, pai-speak and pai-stop in
-    // pai-voice's place.
-    assert_eq!(gated.len(), 47, "{gated:?}");
+    // pai-voice's place; 46 since pai-actions went.
+    assert_eq!(gated.len(), 46, "{gated:?}");
     for outside in ["lamp-update.service", "pai-records.timer"] {
         assert!(!gated.contains(&outside), "{outside}");
     }
@@ -3960,36 +3954,24 @@ fn product_routine_state_is_private_persistent_and_its_switches_owned() {
 /// carries a binary that takes it.
 #[test]
 fn product_units_pass_only_options_an_older_binary_takes() {
-    for (unit, known) in [
-        (
-            "pai-actions.service",
-            &[
-                "--dir",
-                "--mixer-card",
-                "--mixer-control",
-                "--volume-ceiling",
-                "--bus-root",
-            ][..],
-        ),
-        (
-            "pai-skills.service",
-            &[
-                "--dir",
-                "--bus-root",
-                "--gaze-socket",
-                "--mood-socket",
-                "--actions-socket",
-                "--say-socket",
-                "--tools-dir",
-                "--state-dir",
-                "--boot-id",
-                "--clock-control",
-                "--known-file",
-                "--zone",
-                "--utc-offset-minutes",
-            ][..],
-        ),
-    ] {
+    for (unit, known) in [(
+        "pai-skills.service",
+        &[
+            "--dir",
+            "--bus-root",
+            "--gaze-socket",
+            "--mood-socket",
+            "--actions-socket",
+            "--say-socket",
+            "--tools-dir",
+            "--state-dir",
+            "--boot-id",
+            "--clock-control",
+            "--known-file",
+            "--zone",
+            "--utc-offset-minutes",
+        ][..],
+    )] {
         let text = install::PRODUCT
             .iter()
             .find(|(name, _)| *name == unit)

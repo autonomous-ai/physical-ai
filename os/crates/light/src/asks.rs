@@ -10,7 +10,7 @@ use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_ipc::act_ends::ActEnds;
 use pai_msgs::{
     ActProgress, ActRequest, Actor, Claim, DrawnLight, GateHold, GateStop, Light, LightOutranked,
-    LightReached, LightRequest, LightShow, RobotOutcome, is_code,
+    LightReached, LightRequest, LightShow, RobotOutcome, WorldState, WorldView, is_code,
 };
 use std::{
     io,
@@ -51,7 +51,13 @@ struct ForAWhile {
     shown_us: Option<u64>,
     /// When a person asked for it ([`Lit::said_us`]).
     said_us: Option<u64>,
+    /// It ends sooner, once somebody is there ([`Lit::until_someone`]).
+    until_someone: bool,
 }
+
+/// How long a light takes to go out while nobody is there: slowly, as something falling asleep (the owner,
+/// 19 Oct, #1677).
+const GOES_OUT_MS: u32 = 30_000;
 
 /// The light as asked for: the person's own, and the requests over it.
 pub struct Asks {
@@ -69,6 +75,10 @@ pub struct Asks {
     stops: Subscriber,
     /// What the gate holds (`gate/hold`), from `pai-gate` alone.
     holds: Subscriber,
+    /// The world as `pai-world` has it: whether anybody is there.
+    world: Subscriber,
+    /// Until when nobody is there, by the world's last word.
+    nobody_until_us: Option<u64>,
     /// When the gate last said that the lamp may have been told to stop, while that is its last word.
     maybe_stop_us: Option<u64>,
     clock_id: String,
@@ -84,23 +94,23 @@ impl Asks {
     /// (the host's boot). The person's light begins as the one last asked
     /// for, if the bus keeps it.
     pub fn on(bus: &Bus, clock_id: &str) -> io::Result<Self> {
-        Self::with(bus, clock_id, Outcomes::on(bus)?, stops(bus)?, holds(bus)?)
+        let heard = (stops(bus)?, holds(bus)?, world(bus)?);
+        Self::with(bus, clock_id, Outcomes::on(bus)?, heard)
     }
 
     /// [`Self::on`], each ask's outcome told, and a stop taken, at `scene`'s time and as its
     /// boot's. The claims are still on `clock_id`.
     pub fn on_scene(bus: &Bus, clock_id: &str, scene: &SceneClock) -> io::Result<Self> {
         let gate = scene.bus(bus.clone());
-        let (stops, holds) = (stops(&gate)?, holds(&gate)?);
-        Self::with(bus, clock_id, Outcomes::on_scene(bus, scene)?, stops, holds)
+        let heard = (stops(&gate)?, holds(&gate)?, world(&gate)?);
+        Self::with(bus, clock_id, Outcomes::on_scene(bus, scene)?, heard)
     }
 
     fn with(
         bus: &Bus,
         clock_id: &str,
         outcomes: Outcomes,
-        stops: Subscriber,
-        holds: Subscriber,
+        (stops, holds, world): (Subscriber, Subscriber, Subscriber),
     ) -> io::Result<Self> {
         let commands = bus.subscribe_typed(Light::TOPICS[0], SOURCE, Light::TYPE)?;
         // With each sender as the kernel names it (`requests::sent_by_its_own`).
@@ -132,6 +142,8 @@ impl Asks {
             for_a_while: Vec::new(),
             stops,
             holds,
+            world,
+            nobody_until_us: None,
             maybe_stop_us: None,
             clock_id: clock_id.to_owned(),
             person,
@@ -142,8 +154,10 @@ impl Asks {
 
     /// Hold `light` for `seconds` from when the ring first shows it, for the ask `id`; a newer one
     /// of the same asker's takes its place. It ends as every ask does: at its time, or as the person asks for their own
-    /// light, and at a person's stop, unless it is theirs. One the ring never shows lapses with its first claim.
+    /// light, and at a person's stop, unless it is theirs; one for while nobody is there, also as somebody comes.
+    /// One the ring never shows lapses with its first claim.
     pub fn light_for(&mut self, lit: Lit, now_us: u64) {
+        let goes_out = lit.until_someone && !lit.light.on;
         let request = LightRequest {
             claim: Claim {
                 source: lit.source,
@@ -153,7 +167,7 @@ impl Asks {
             },
             light: lit.light,
             pattern: lit.pattern,
-            fade_ms: None,
+            fade_ms: goes_out.then_some(GOES_OUT_MS),
             pixels: None,
             drawn: None,
             id: Some(lit.id),
@@ -168,6 +182,7 @@ impl Asks {
             for_us: lit.seconds * 1_000_000,
             shown_us: None,
             said_us: lit.said_us,
+            until_someone: lit.until_someone,
         });
     }
 
@@ -231,10 +246,34 @@ impl Asks {
         goes
     }
 
+    /// Whether nobody is there. A world that is gone or can't tell counts as somebody: no light stays out on one the
+    /// lamp doesn't see.
+    fn world(&mut self, now_us: u64) {
+        for _ in 0..MOST_AT_ONCE {
+            let Ok(Some(message)) = self.world.recv(Duration::ZERO) else {
+                break;
+            };
+            if message.header.source != WorldState::SOURCE {
+                continue;
+            }
+            let view = message.parse::<WorldView>().ok();
+            let nobody = (view.and_then(|view| view.here)).is_some_and(|here| !here.someone);
+            self.nobody_until_us = nobody.then(|| now_us + WorldState::LASTS.as_micros() as u64);
+        }
+        self.nobody_until_us = self.nobody_until_us.filter(|&until| now_us < until);
+    }
+
     /// Renew the claim of each light held for a while, until its time is up.
     fn renew(&mut self, now_us: u64) {
+        let nobody = self.nobody_until_us.is_some();
         let requests = &mut self.requests;
         self.for_a_while.retain_mut(|held| {
+            if held.until_someone && !nobody {
+                // Its claim ends here, as at its time: it did what it was for.
+                held.request.claim.until_us = now_us;
+                requests.take(held.request.clone(), now_us, false);
+                return false;
+            }
             let id = held.request.id.as_deref().unwrap_or_default();
             let Some(shown) = requests.goes_on(id) else {
                 return false;
@@ -258,13 +297,14 @@ impl Asks {
     }
 
     /// The sockets to wait on for the next ask.
-    pub fn sockets(&self) -> [BorrowedFd<'_>; 5] {
+    pub fn sockets(&self) -> [BorrowedFd<'_>; 6] {
         [
             self.commands.as_fd(),
             self.asked.as_fd(),
             self.reached.as_fd(),
             self.stops.as_fd(),
             self.holds.as_fd(),
+            self.world.as_fd(),
         ]
     }
 
@@ -289,6 +329,7 @@ impl Asks {
         }
         self.stops();
         self.holds(now_us);
+        self.world(now_us);
         // The newest wall-clock stamp of a person's light read in this look,
         // if one was: a light read is the person asking, whatever its stamp
         // says after the clock was set back.
@@ -422,6 +463,11 @@ fn stops(bus: &Bus) -> io::Result<Subscriber> {
     )
 }
 
+/// The world as `pai-world` says it, each second and on change.
+fn world(bus: &Bus) -> io::Result<Subscriber> {
+    bus.subscribe_typed(WorldState::TOPIC, SOURCE, WorldState::TYPE)
+}
+
 /// Until when the gate's hold said at `at_us` is good.
 fn lets_go(at_us: u64) -> u64 {
     at_us + GateHold::LASTS.as_micros() as u64
@@ -520,6 +566,22 @@ mod tests {
         OwnLight(u64),
         /// A stop, when a person asked for the light, if one did, and whose it is.
         Stop(StopBy, u64, Option<u64>, &'static str),
+        /// For while nobody is there, and from then on somebody is, or (none) the world says nothing more.
+        UntilSomeone(u64, Option<bool>),
+        /// For while nobody is there, and somebody asks for their own light from where they aren't seen.
+        OwnUnseen(u64),
+    }
+
+    /// `world/state`, by its own type.
+    fn there(someone: bool) -> WorldView {
+        let view = serde_json::json!({
+            "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0, "someone_talking": false,
+            "talking_to": "unknown", "voices_recent": 0, "conversation_open": false,
+            "window_left_ms": 0, "tasks_running": 0, "privacy": "open", "muted": false,
+            "quiet_hours": false, "room": "quiet", "at_ms": 1, "seq": 1,
+            "here": {"someone": someone, "since_us": 1},
+        });
+        serde_json::from_value(view).unwrap()
     }
 
     /// A light for a while on a bus of its own, looked at each second, first shown at `shown_s`:
@@ -538,6 +600,13 @@ mod tests {
             .unwrap();
         let mut app = bus
             .publisher_declared(Light::TOPICS[0], &Light::declaration(), "cloud")
+            .unwrap();
+        let mut world = bus
+            .publisher_declared(
+                WorldState::TOPIC,
+                &WorldState::declaration(),
+                WorldState::SOURCE,
+            )
             .unwrap();
         let gate = || Caller {
             unit: Some("pai-gate.service".into()),
@@ -573,10 +642,19 @@ mod tests {
                 Then::Stop(_, _, light_s, _) => light_s.map(|at| at * S),
                 _ => None,
             },
+            until_someone: matches!(then, Then::UntilSomeone(..) | Then::OwnUnseen(..)),
         };
         asks.light_for(lit, S);
         let mut last = 0;
         for at in 1..=120 {
+            let someone = match then {
+                Then::UntilSomeone(from_s, then) if at >= from_s => then,
+                Then::UntilSomeone(..) | Then::OwnUnseen(..) => Some(false),
+                _ => None,
+            };
+            if let Some(someone) = someone {
+                world.publish_json(at * S, &there(someone)).unwrap();
+            }
             if at == shown_s {
                 let reached = LightReached {
                     source: source.into(),
@@ -585,7 +663,7 @@ mod tests {
                 ring.publish_json(at * S, &reached).unwrap();
             }
             match then {
-                Then::OwnLight(own_s) if own_s == at => {
+                Then::OwnLight(own_s) | Then::OwnUnseen(own_s) if own_s == at => {
                     let own = Light::new(true, "pink", 2).unwrap();
                     app.publish_json(at * S, &own).unwrap();
                 }
@@ -634,6 +712,7 @@ mod tests {
             seconds: 4,
             priority: Priority::Conversation,
             said_us: None,
+            until_someone: false,
         };
         asks.light_for(lit, S);
         asks.look(S);
@@ -667,6 +746,29 @@ mod tests {
         let [end] = &ends[..] else { panic!("{ends:?}") };
         assert_eq!((end.ask.as_str(), end.outcome), ("a-1", Went::Did));
         assert_eq!(end.what, "light.blue");
+    }
+
+    /// A light for while nobody is there holds past a claim and ends in the look somebody is there, having done
+    /// what it was for. So it does once nobody can tell, and it never shows to one who is there already.
+    #[test]
+    fn a_light_for_while_nobody_is_there_ends_as_somebody_comes() {
+        for (name, from_s, then, lasts_s, went) in [
+            ("comes", 50, Some(true), 49, Went::Did),
+            ("silent", 50, None, 51, Went::Did),
+            ("there", 1, Some(true), 0, Went::Dropped),
+        ] {
+            let (last, ends) = a_while(name, 100, 2, Then::UntilSomeone(from_s, then));
+            assert_eq!(last, lasts_s, "{name}");
+            let [end] = &ends[..] else {
+                panic!("{name}: {ends:?}")
+            };
+            assert_eq!(end.outcome, went, "{name}");
+        }
+        // Their own light shows as they ask for it, though nobody is seen, and it doesn't go out again.
+        let (last, ends) = a_while("unseen", 100, 2, Then::OwnUnseen(10));
+        assert_eq!((last, ends[0].outcome), (9, Went::Cut));
+        // Its time ends it too, with nobody there still.
+        assert_eq!(a_while("empty", 70, 2, Then::UntilSomeone(200, None)).0, 71);
     }
 
     /// The person's own light ends it, and it doesn't come back.
@@ -729,6 +831,7 @@ mod tests {
                 seconds,
                 priority,
                 said_us: None,
+                until_someone: false,
             };
             asks.light_for(lit, at * S);
             let light = Light::new(true, colour, 3).unwrap();
@@ -772,6 +875,7 @@ mod tests {
                 seconds: 60,
                 priority: Priority::Skill,
                 said_us: None,
+                until_someone: false,
             };
             asks.light_for(lit, S);
             asks.requests.reached(source, &light);
@@ -881,6 +985,8 @@ mod tests {
             let hold = GateHold {
                 scopes: why.map(|_| "move".to_owned()).into_iter().collect(),
                 why: why.map(str::to_owned),
+                word_us: None,
+                told_to_wait: None,
             };
             gate.publish_json(at_us, &hold).unwrap();
         };

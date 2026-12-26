@@ -5,7 +5,7 @@ import sys
 import tarfile
 from pathlib import Path
 
-PROGRAMS = """pai-sim pai-body pai-control pai-bridge pai-skills pai-actions pai-phonon
+PROGRAMS = """pai-sim pai-body pai-control pai-bridge pai-skills pai-phonon
 pai-ears pai-name pai-tasks pai-schedule pai-expression pai-controls lamp-forwarder""".split()
 
 

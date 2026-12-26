@@ -34,7 +34,7 @@ one picture for one ask, is.
 |---|---|---|
 | `body/joint_states` | – | `pai-body` |
 | `gate/senses` | kept | `pai-gate`, `pai-hear` |
-| `hearing/line` | event | `pai-mind`, `pai-voice` |
+| `hearing/line` | event | `pai-hear`, `pai-mind`, `pai-voice` |
 | `humans/bodies/tracked` | – | – |
 | `humans/hands/wanted` | – | `pai-control` |
 | `mic2/audio` | – | `pai-sound`, `pai-voice` |
@@ -56,12 +56,12 @@ From the hardware: the camera.
 | `eyes/near` | – | `pai-body`, `pai-voice` |
 | `humans/bodies/tracked` | – | `pai-world` |
 | `humans/doing_now` | – | `pai-world` |
-| `humans/faces/tracked` | – | `pai-peek`, `pai-seen`, `pai-selftest`, `pai-skills`, `pai-voice`, `pai-world` |
+| `humans/faces/tracked` | – | `pai-seen`, `pai-selftest`, `pai-skills`, `pai-voice`, `pai-world` |
 | `humans/familiar` | – | `pai-voice`, `pai-world` |
 | `humans/gestures` | – | `pai-world` |
 | `humans/hands/tracked` | – | no program |
 | `room/activity` | – | `pai-seen`, `pai-skills`, `pai-voice`, `pai-world` |
-| `room/presence` | – | `pai-act`, `pai-peek`, `pai-seen`, `pai-skills`, `pai-world` |
+| `room/presence` | – | `pai-act`, `pai-seen`, `pai-skills`, `pai-world` |
 | `room/stood_up` | – | `pai-seen`, `pai-skills`, `pai-world` |
 
 ## Asks

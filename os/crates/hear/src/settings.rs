@@ -1,6 +1,7 @@
 //! Where speech to text is and whose key opens it: the voice's own settings file (`second.json`), read for the fields
 //! of hearing alone. The key is a file of its own, never in the settings.
-use crate::stream::Service;
+use crate::stream::{Service, socket};
+use pai_ipc::near::{Near, on_the_relay};
 use pai_msgs::HeardBy;
 use serde::Deserialize;
 use std::{fs, io, path::Path};
@@ -26,6 +27,8 @@ pub struct Settings {
     /// Live, by the model the room's lines go to.
     pub live: Service,
     pub by: HeardBy,
+    /// Live, by the better one, for a talk's lines: where the room's go to another (the product owner's split).
+    pub talk: Option<Service>,
     /// For a whole line.
     pub whole: Service,
 }
@@ -52,10 +55,11 @@ pub fn read(file: &Path, key_file: Option<&Path>, own: Option<&Path>) -> io::Res
     } else {
         base.to_owned()
     };
-    // Under the split the room's lines go to Parakeet.
+    // Under the split the room's lines go to Parakeet, and a talk's to Nova.
+    let nova = "ws/audio/transcriptions";
     let (by, live) = match set.stt_model.as_deref() {
         Some("parakeet" | "split") => (HeardBy::Parakeet, "ws/parakeet/audio/transcriptions"),
-        None | Some("" | "nova") => (HeardBy::Nova, "ws/audio/transcriptions"),
+        None | Some("" | "nova") => (HeardBy::Nova, nova),
         Some(_) => {
             return Err(io::Error::other(
                 "stt_model is \"nova\", \"parakeet\" or \"split\"",
@@ -63,20 +67,21 @@ pub fn read(file: &Path, key_file: Option<&Path>, own: Option<&Path>) -> io::Res
         }
     };
     let language = set.stt_language.filter(|language| !language.is_empty());
-    let service = |address: String| Service {
-        address,
+    let service = |base: &str, path: &'static str| Service {
+        address: format!("{base}/{path}"),
         key: key.trim().to_owned(),
         signs: "Bearer",
         language: language.clone().unwrap_or_else(|| "en".into()),
         // Alone: with its acts' names beside them it wrote "Hey Lamp" right in 1 of 11, without in 7 (26 Dec).
         terms: vec!["Lamp".into(), "Hey Lamp".into()],
+        path,
+        near: Near::default(),
     };
-    let socket =
-        (base.replacen("https://", "wss://", 1)).replacen("http://127.0.0.1", "ws://127.0.0.1", 1);
     let lamps = Settings {
-        live: service(format!("{socket}/{live}")),
+        live: service(&socket(&base), live),
         by,
-        whole: service(format!("{base}/audio/transcriptions")),
+        talk: (by == HeardBy::Parakeet).then(|| service(&socket(&base), nova)),
+        whole: service(&base, "audio/transcriptions"),
     };
     Ok(match own.and_then(theirs) {
         Some(key) => lamps.with(&key),
@@ -101,6 +106,32 @@ fn theirs(folder: &Path) -> Option<String> {
 }
 
 impl Settings {
+    /// The same at the nearer server that `named` gives, while it names one: only where the sound goes to the relay as
+    /// it is. An address the settings pin elsewhere, or a person's own key, never gives way.
+    pub fn nearer(self, named: impl FnOnce() -> Near) -> Self {
+        if !on_the_relay(&self.whole.address) {
+            return self;
+        }
+        // Each reader by its name: one more can't be left at the far server without a word.
+        let Self {
+            live,
+            by,
+            talk,
+            whole,
+        } = self;
+        let near = named();
+        let at = |service: Service| Service {
+            near: near.clone(),
+            ..service
+        };
+        Self {
+            live: at(live),
+            by,
+            talk: talk.map(at),
+            whole: at(whole),
+        }
+    }
+
     /// The same with the person's own `key`. Deepgram has no Parakeet, so its Nova hears the room's lines too.
     fn with(self, key: &str) -> Self {
         let at = |address: &str, service: Service| Service {
@@ -113,6 +144,7 @@ impl Settings {
         Self {
             live: at(LIVE, self.live),
             by: HeardBy::Nova,
+            talk: None,
             whole: at(WHOLE, self.whole),
         }
     }
@@ -134,6 +166,18 @@ mod tests {
         let settings = read(&file, None, None);
         fs::remove_dir_all(&folder).unwrap();
         settings
+    }
+
+    /// The relay names a nearer server for speech to text.
+    fn near() -> Near {
+        let near = Near::default();
+        let now = pai_msgs::RelayNear {
+            read_us: 1,
+            listening: Some("https://near.example.invalid/v1".into()),
+            ..Default::default()
+        };
+        near.told(pai_ipc::near::Service::Listening, &now);
+        near
     }
 
     #[test]
@@ -158,9 +202,17 @@ mod tests {
                 "ws://127.0.0.1:9/v1/ws/audio/transcriptions",
             ),
         ] {
-            let set = set(name, more).unwrap();
+            let set = set(name, more)
+                .unwrap()
+                .nearer(|| panic!("{name}: not the relay's own"));
             assert_eq!((set.by, set.live.address.as_str()), (by, live));
             assert_eq!(set.live.key, "the-key");
+            let talk = set.talk.map(|talk| (talk.address, talk.language));
+            let split = (
+                "wss://example.com/ai/ws/audio/transcriptions".to_owned(),
+                "vi".to_owned(),
+            );
+            assert_eq!(talk, (by == HeardBy::Parakeet).then_some(split));
             assert!(set.whole.address.ends_with("/audio/transcriptions"));
             assert_eq!(set.live.language, if name == "split" { "vi" } else { "en" });
         }
@@ -172,9 +224,14 @@ mod tests {
         fs::create_dir_all(&folder).unwrap();
         let (file, key) = (folder.join("second.json"), folder.join("key"));
         fs::write(&key, "the-key").unwrap();
-        let text = r#"{"llm_base_url":"https://example.com/ai/","llm_credential_file":"","stt_model":"split","stt_language":"vi"}"#;
+        // The lamp's own way is the relay, and it has a nearer server: their sound and key go to neither.
+        let text = r#"{"llm_base_url":"https://campaign-api.autonomous.ai/api/v1/ai","llm_credential_file":"","stt_model":"split","stt_language":"vi"}"#;
         fs::write(&file, text).unwrap();
-        let read = || read(&file, Some(&key), Some(&folder)).unwrap();
+        let read = || {
+            let set = read(&file, Some(&key), Some(&folder)).unwrap();
+            set.nearer(near)
+        };
+        assert!(read().live.nearer().is_some());
         // None given, or an empty one.
         assert_eq!(read().live.key, "the-key");
         let own = folder.join("own_deepgram.key");
@@ -192,6 +249,7 @@ mod tests {
         );
         assert_eq!(theirs.whole.address, WHOLE);
         for service in [theirs.live, theirs.whole] {
+            assert!(service.nearer().is_none());
             assert_eq!(
                 (service.key.as_str(), service.signs),
                 ("their-key", "Token")
@@ -202,10 +260,29 @@ mod tests {
 
     #[test]
     fn the_relay_has_its_speech_one_step_down() {
-        let relay = r#","stt_base_url":"https://campaign-api.autonomous.ai/api/v1/ai""#;
+        let relay =
+            r#","stt_base_url":"https://campaign-api.autonomous.ai/api/v1/ai","stt_model":"split""#;
         let set = set("relay", relay).unwrap();
         let whole = "https://campaign-api.autonomous.ai/api/v1/ai/v1/audio/transcriptions";
         assert_eq!(set.whole.address, whole);
+        let set = set.nearer(near);
+        // The room's lines and a talk's, each by its own reader.
+        let (live, _) = set.live.nearer().unwrap();
+        assert_eq!(
+            live.address,
+            "wss://near.example.invalid/v1/ws/parakeet/audio/transcriptions"
+        );
+        let (talk, _) = set.talk.unwrap().nearer().unwrap();
+        assert_eq!(
+            talk.address,
+            "wss://near.example.invalid/v1/ws/audio/transcriptions"
+        );
+        let (whole, _) = set.whole.nearer().unwrap();
+        let there = "https://near.example.invalid/v1/audio/transcriptions";
+        assert_eq!(
+            (whole.address.as_str(), whole.key.as_str()),
+            (there, "the-key")
+        );
     }
 
     #[test]

@@ -501,7 +501,7 @@ pub fn say(bus: Option<&pai_bus::Bus>, line: &str, english: bool) {
 /// `line` handed to the mind (`mind/hear`), which says it by a talk of its own.
 fn worded(bus: &pai_bus::Bus, line: &str) -> Result<(), String> {
     let ask = MindHearRequest {
-        line: pai_ipc::actions_call::call_id("page"),
+        line: pai_ipc::call_id::call_id("page"),
         words: note(line),
         care: false,
         again: false,

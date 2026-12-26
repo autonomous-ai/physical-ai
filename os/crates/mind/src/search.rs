@@ -11,6 +11,7 @@
 //! A search is a read, as a recall is: it changes nothing on the lamp, so it is not an act of the
 //! decision and has no outcome. The model is told at most [`RESULTS`] results, each cut to
 //! [`TEXT_CHARS`], or why there are none. The query is never logged.
+use crate::model::Call;
 use pai_bus::service::Writer;
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -66,13 +67,20 @@ pub const HERE: &str = " A person has set in the app which area you stand in, so
 you. With `here` the search looks there: for the weather, what is near, or anything else about here \
 with no other place named.";
 
+/// What is added to [`DESCRIPTION`] where the call says itself what they hear meanwhile ([`say_of`]).
+/// The words and the call were two things of the model's: of 20 look-ups by voice it said 12 times that it
+/// looks, and in 5 of those it had called nothing (the test lamp, 26 Dec).
+pub const SAYS: &str = " While it looks they hear your `say`, so the call is all you write: words \
+that you are looking, with no call, look nothing up.";
+
 /// How the model is to tell what was found.
 pub const TELLING: &str = "Say what you found in a sentence or two. A price you find may be out of \
 date: say so. For Autonomous's own products, give only the price autonomous.ai's own product page \
 shows; if someone looking at the page sees another, believe them and never argue.";
 
-/// The function as the model is given it. `placed`: an area is set, so it may ask about here.
-pub fn tool(placed: bool) -> Value {
+/// The function as the model is given it. `placed`: an area is set, so it may ask about here. `says`:
+/// it is offered on a person's line, and the call has the words they hear meanwhile.
+pub fn tool(placed: bool, says: bool) -> Value {
     let mut properties = json!({"query": {"type": "string",
         "description": "What to search for, in a few words."}});
     let mut description = DESCRIPTION.to_owned();
@@ -81,10 +89,18 @@ pub fn tool(placed: bool) -> Value {
         properties["here"] = json!({"type": "boolean",
             "description": "True when it is about where you stand: the area is added to the query."});
     }
+    let mut required = vec!["query"];
+    if says {
+        description.push_str(SAYS);
+        properties["say"] = json!({"type": "string",
+            "description": "What they hear now: a few words of yours that you are looking, that fit \
+                what they asked. Nothing is found yet, so no answer and no guess."});
+        required.push("say");
+    }
     json!({"type": "function", "function": {
         "name": NAME,
         "description": description,
-        "parameters": {"type": "object", "properties": properties, "required": ["query"]},
+        "parameters": {"type": "object", "properties": properties, "required": required},
     }})
 }
 
@@ -107,6 +123,13 @@ impl Query {
         let asked = format!("{}{}: {}", area?, country.unwrap_or_default(), self.words);
         Some(asked.chars().take(MOST_QUERY_CHARS).collect())
     }
+}
+
+/// What the person hears while the first look among `calls` goes on, by that call itself.
+pub fn say_of(calls: &[Call]) -> Option<&str> {
+    let look = calls.iter().find(|call| call.name == NAME)?;
+    let say = look.args["say"].as_str()?.trim();
+    (!say.is_empty()).then_some(say)
 }
 
 /// The call's query, trimmed and cut to [`MOST_QUERY_CHARS`]; none if empty.

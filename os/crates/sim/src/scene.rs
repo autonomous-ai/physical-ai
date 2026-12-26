@@ -1308,6 +1308,7 @@ pub fn play_with(
                         let heard = StopHeard {
                             score: 0.95,
                             ago_ms: 0,
+                            word_us: now_us.max(1),
                             word: None,
                             // A scene plays one to stop what the lamp is at.
                             over: pai_msgs::StopOver {
@@ -1630,6 +1631,7 @@ pub fn play_with(
             let since =
                 |at: Option<u64>| at.map_or(0, |at| (now_us.saturating_sub(at) / 1_000_000) as u32);
             let value = RoomActivity {
+                left_by: None,
                 state,
                 for_s: if person.in_view {
                     since(person.arrived_us)

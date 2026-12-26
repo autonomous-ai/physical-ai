@@ -1992,7 +1992,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         }
     };
     // Whether anyone is at the lamp (`world/state`'s `here`, #7301).
-    let mut presence_in = match pai_bus::Bus::from_environment() {
+    let presence_in = match pai_bus::Bus::from_environment() {
         Ok(bus) => {
             // On a scene, `world/state` is stamped on its clock and judged by it.
             let on_scene = scene.as_ref().map(|scene| scene.bus(bus.clone()));
@@ -2035,10 +2035,14 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         .and_then(|bus| pai_body::care_in::CareIn::on(&bus, scene_bus()?.as_ref()))
         .inspect_err(|error| eprintln!("pai-body: voice/care unavailable: {error}"))
         .ok();
+    // Read for the news of a step and, in the same step, for who is there.
+    let presence_in = std::cell::RefCell::new(presence_in);
     let news = || {
         paused.set(pause.as_mut().is_some_and(|pause| pause.paused()));
         let now_us = pai_bus::monotonic_us();
-        quiet.set(care.as_mut().is_some_and(|care| care.still(now_us)));
+        // The mind's word comes by the world (contract 0.339); the old voice's, while it runs, by itself.
+        let by_the_mind = (presence_in.borrow_mut().as_mut()).is_some_and(|world| world.still());
+        quiet.set(by_the_mind || care.as_mut().is_some_and(|care| care.still(now_us)));
         // Everything waiting; which of it counts is `of_this_step`'s.
         let mut moods_heard = Vec::new();
         // How loud it is moves the head through Expression (`voice/playout`).
@@ -2405,7 +2409,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     }
     let move_door = std::cell::RefCell::new(bus.as_ref().and_then(|_| {
         let sent = pai_body::moves::Sent::reach_besides(moves_reach, &moves);
-        pai_body::claims::Door::open(&moves, sent, simulated, scene.as_ref())
+        pai_body::claims::Door::open(sent, simulated, scene.as_ref())
             .inspect_err(|e| eprintln!("pai-body: move service unavailable: {e}"))
             .ok()
     }));
@@ -2959,6 +2963,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 stand.look_now();
             }
             let aimed: Option<pai_body::targets::Aimed> = eyes();
+            let calls = name.as_mut().map(|name| name.calls()).unwrap_or_default();
             let asked = pai_body::body::Asked {
                 deadlines,
                 seen: aimed.map(|aimed| aimed.seen),
@@ -2969,7 +2974,8 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 expression: expression
                     .as_mut()
                     .and_then(|asked| asked.offsets(now_us, |why| eprintln!("pai-body: {why}"))),
-                called: name.as_mut().is_some_and(|name| name.called()),
+                called: calls.first,
+                addressed: calls.addressed,
                 // No shift at rest either for a while after a person's stop.
                 still: expression
                     .as_ref()
@@ -3003,7 +3009,8 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 lively,
                 app,
                 energy: energy_in.as_mut().map_or(0, |energy| energy.level()),
-                someone: presence_in.as_mut().and_then(|presence| presence.someone()),
+                someone: (presence_in.borrow_mut().as_mut())
+                    .and_then(|presence| presence.someone()),
                 quiet: quiet_now(),
                 stopped,
                 just_stopped: stop_in.as_ref().is_some_and(|stop| stop.holding(now_us)),
