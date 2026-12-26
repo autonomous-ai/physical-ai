@@ -2,8 +2,8 @@
 //! (`pai-setup settings`), and `pai-cloud`'s end of `reports/request` with its `reports/state`. `pai-act` asks them as it does on a lamp (`docs/act.md`, contract
 //! 0.167) and the mind reads from them which settings are on. What is asked for is kept here and said, for the run alone.
 //!
-//! A language or a voice is refused as `not_kept`, as when setup can't write its folder, so a scene also shows a setting
-//! that could not be changed. With `--setup-helper` both are kept, and said as setup says them.
+//! A language, voice or speech speed is refused as `not_kept`, as when setup can't write its folder, so a scene also shows a setting
+//! that could not be changed. With `--setup-helper` the speech settings are kept for this run.
 //!
 //! They stand on the host's clock, where `pai-act` asks. A scene's mind reads on the scene's, so what is kept is said with no
 //! lifespan: a reader on either clock has it.
