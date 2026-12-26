@@ -225,7 +225,16 @@ impl Content {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+struct Missed {
+    delivery: u64,
+    unix_ms: i64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Item {
+    /// The last missed start of this page. Its next time is independent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    missed: Option<Missed>,
     id: u64,
     text: Content,
     created_unix_ms: i64,
@@ -558,6 +567,12 @@ impl State {
                 || item.id >= self.next_id
                 || item.delivery == 0
                 || !item.text.valid()
+                || item.missed.as_ref().is_some_and(|m| {
+                    !item.text.installed()
+                        || m.delivery == 0
+                        || m.delivery >= item.delivery
+                        || !(time::MIN_UNIX_MS..=time::MAX_UNIX_MS).contains(&m.unix_ms)
+                })
                 || item.pending.as_ref().is_some_and(|p| match &p.blocked {
                     Some(why) => item.text.spoken() || !pai_msgs::is_code(why),
                     None => p.told,
@@ -1024,8 +1039,39 @@ impl<P: Persistence> Engine<P> {
             if item.pending.is_some() {
                 continue;
             }
-            if let Some(remaining) = time::remaining_ms(item.effective(), now).map_err(bad_time)? {
+            if let Some(mut remaining) =
+                time::remaining_ms(item.effective(), now).map_err(bad_time)?
+            {
                 let recovered = self.recovered.remove(&item.id);
+                if recovered && remaining < 0 && item.text.installed() {
+                    // A restart is not a new request to run a missed page.
+                    // Move the repeat on now so nobody has to hear the news
+                    // before tomorrow's work can start.
+                    // Only starts strictly before this sample were missed.
+                    let mut before = now.clone();
+                    before.unix_ms -= 1;
+                    let missed = time::newest_due(&item.deadline, &before).map_err(bad_time)?;
+                    item.missed = Some(Missed {
+                        delivery: item.delivery,
+                        unix_ms: missed.unix_ms,
+                    });
+                    item.deadline = time::next_ahead(&missed, &before)
+                        .map_err(bad_time)?
+                        .ok_or_else(|| err("storage", "An installed time must repeat."))?;
+                    item.delivery = item
+                        .delivery
+                        .checked_add(1)
+                        .ok_or_else(|| err("full", "Delivery identifiers are exhausted."))?;
+                    if next
+                        .last_receipt
+                        .as_ref()
+                        .is_some_and(|r| r.response["id"] == item.id)
+                    {
+                        next.last_receipt = None;
+                    }
+                    remaining = item.deadline.unix_ms - now.unix_ms;
+                    changed = true;
+                }
                 if remaining <= 0 {
                     item.pending = Some(Pending {
                         overdue_at_detection_ms: remaining.unsigned_abs(),
@@ -1330,6 +1376,9 @@ impl<P: Persistence> Engine<P> {
             waiting_for_clock: waiting as u32,
             oldest: oldest(true),
             skill: oldest(false),
+            missed_skill: ready
+                && self.pages_live
+                && self.state.items.iter().any(|i| i.missed.is_some()),
         }
     }
 
@@ -1513,9 +1562,22 @@ impl<P: Persistence> Engine<P> {
                     return Err(err("not_found", "Wrong schedule."));
                 }
                 let news = self.state.items.iter().find_map(|item| {
+                    if item.id <= *after_id || !self.active(item) {
+                        return None;
+                    }
+                    if let Some(missed) = &item.missed {
+                        let local = time::set_at(missed.unix_ms, now, &self.zone)
+                            .ok()
+                            .map(|(when, _)| when);
+                        return Some(json!({
+                            "id":item.id, "delivery":missed.delivery, "skill":item.text.label(),
+                            "person":null, "missed":true, "local":local,
+                            "late_by_ms":now.unix_ms.saturating_sub(missed.unix_ms).max(0)
+                        }));
+                    }
                     let pending = item.pending.as_ref()?;
                     let why = pending.blocked.as_ref()?;
-                    if item.id <= *after_id || pending.told || !self.active(item) {
+                    if pending.told {
                         return None;
                     }
                     Some(json!({
@@ -1634,6 +1696,7 @@ impl<P: Persistence> Engine<P> {
                 next.items.push(Item {
                     id,
                     text: content,
+                    missed: None,
                     created_unix_ms: now.unix_ms,
                     request_id: guard.request_id.clone(),
                     deadline: deadline.clone(),
@@ -1782,16 +1845,29 @@ impl<P: Persistence> Engine<P> {
         delivery: u64,
         why: Option<&str>,
     ) -> Result<Value, Error> {
-        let index = find_pending(&self.state, id, delivery)?;
-        if store != self.state.store_id || self.state.items[index].text.spoken() {
-            return Err(err("not_found", "No such scheduled skill."));
+        if store != self.state.store_id {
+            return Err(err("not_found", "Wrong schedule."));
         }
         let mut next = self.state.clone();
-        let p = next.items[index].pending.as_mut().expect("checked pending");
-        match why {
-            Some(code) if p.blocked.as_deref() != Some(code) => p.blocked = Some(code.to_owned()),
-            None if p.blocked.is_some() && !p.told => p.told = true,
-            _ => return Ok(self.reply(json!({"changed":false}))),
+        if why.is_none()
+            && let Some(item) = next.items.iter_mut().find(|item| {
+                item.id == id && item.missed.as_ref().is_some_and(|m| m.delivery == delivery)
+            })
+        {
+            item.missed = None;
+        } else {
+            let index = find_pending(&self.state, id, delivery)?;
+            if next.items[index].text.spoken() {
+                return Err(err("not_found", "No such scheduled skill."));
+            }
+            let p = next.items[index].pending.as_mut().expect("checked pending");
+            match why {
+                Some(code) if p.blocked.as_deref() != Some(code) => {
+                    p.blocked = Some(code.to_owned())
+                }
+                None if p.blocked.is_some() && !p.told => p.told = true,
+                _ => return Ok(self.reply(json!({"changed":false}))),
+            }
         }
         next.revision = next
             .revision

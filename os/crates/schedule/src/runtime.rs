@@ -871,6 +871,7 @@ fn serve_bound<C: Clock>(
                 if !ready {
                     state.oldest = None;
                     state.skill = None;
+                    state.missed_skill = false;
                 }
                 // The value's own stamp stays the schedule's clock; the
                 // message is stamped on the scene's when it runs on one.

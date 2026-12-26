@@ -3087,3 +3087,101 @@ fn installed_page_retimed_or_removed_withdraws_the_old_start() {
     e.installed(Some(&BTreeMap::new()), &later).unwrap();
     assert!(due(&e, &later).skill.is_none());
 }
+
+#[test]
+fn installed_page_missed_while_off_is_owed_by_name_and_tomorrow_can_still_run() {
+    use std::collections::BTreeMap;
+    let disk = Disk::default();
+    let pages = BTreeMap::from([(
+        "agenda".to_owned(),
+        pai_msgs::SkillTime::Daily {
+            time: "08:30".into(),
+        },
+    )]);
+    let mut e = open(disk.clone(), &now(0));
+    e.installed(Some(&pages), &now(0)).unwrap();
+    let id = e.next().items[0].id;
+    let store_id = e.store_id().to_owned();
+    let late = now(3_600_000);
+    let read = Request::SkillNews {
+        store_id: store_id.clone(),
+        after_id: 0,
+    };
+    for _ in 0..2 {
+        e = open(disk.clone(), &late);
+        e.tick(&late).unwrap();
+        e.installed(Some(&pages), &late).unwrap();
+        let notice = due(&e, &late);
+        notice.check().unwrap();
+        assert!(notice.skill.is_none() && notice.missed_skill);
+        assert!(
+            e.answer(
+                Request::GetSkill {
+                    store_id: store_id.clone(),
+                    id,
+                    delivery: 1
+                },
+                &late
+            )
+            .is_err()
+        );
+        let news = e.answer(read.clone(), &late).unwrap();
+        assert_eq!(news["news"]["missed"], true);
+        assert_eq!(news["news"]["skill"], "agenda");
+        assert_eq!(news["news"]["late_by_ms"], 1_800_000);
+        assert!(!serde_json::to_string(&notice).unwrap().contains("agenda"));
+        assert_eq!(e.next().items[0].id, id);
+    }
+    let tomorrow = now(86_400_000 + 1_800_000);
+    e.tick(&tomorrow).unwrap();
+    assert_eq!(due(&e, &tomorrow).skill.unwrap().delivery, 2);
+    e.answer(
+        Request::AckSkill {
+            guard: guard(&e),
+            id,
+            delivery: 2,
+        },
+        &tomorrow,
+    )
+    .unwrap();
+    e.answer(
+        Request::SkillTold {
+            store_id,
+            id,
+            delivery: 1,
+        },
+        &tomorrow,
+    )
+    .unwrap();
+    e = open(disk, &tomorrow);
+    e.installed(Some(&pages), &tomorrow).unwrap();
+    assert!(!due(&e, &tomorrow).missed_skill);
+    assert!(e.answer(read, &tomorrow).unwrap()["news"].is_null());
+}
+
+#[test]
+fn installed_page_restarting_exactly_on_the_next_run_misses_only_yesterday() {
+    let disk = Disk::default();
+    let pages = std::collections::BTreeMap::from([(
+        "agenda".to_owned(),
+        pai_msgs::SkillTime::Daily {
+            time: "08:30".into(),
+        },
+    )]);
+    let mut e = open(disk.clone(), &now(0));
+    e.installed(Some(&pages), &now(0)).unwrap();
+    let at = now(86_400_000 + 1_800_000);
+    let mut e = open(disk, &at);
+    e.tick(&at).unwrap();
+    e.installed(Some(&pages), &at).unwrap();
+    let notice = due(&e, &at);
+    notice.check().unwrap();
+    assert_eq!(notice.skill.unwrap().delivery, 2);
+    let read = Request::SkillNews {
+        store_id: e.store_id().to_owned(),
+        after_id: 0,
+    };
+    let news = e.answer(read, &at).unwrap();
+    assert_eq!(news["news"]["delivery"], 1);
+    assert_eq!(news["news"]["late_by_ms"], 86_400_000);
+}

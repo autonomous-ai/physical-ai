@@ -207,6 +207,7 @@ time = "08:30"
 Use the lamp’s local clock in 24-hour `HH:MM`. Use `daily` for every day.
 For a single day each week use `kind = "weekly"` and add, for example, `weekday = "monday"`.
 The page itself tells the agent what to do. Turning the skill on enables its time.
+When the lamp is off at that time, it skips that run and tells someone what it missed when they return.
 Turning it off or removing it withdraws that time. A time someone gave the lamp
 in conversation is a separate request. The camera and other permissions still apply.
 
