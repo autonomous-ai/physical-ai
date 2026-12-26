@@ -6212,8 +6212,8 @@ def scene_forget_everything(messages, report, args, requests):
 
 
 def scene_unplug_asks(messages, report, args, requests):
-    """Contract 0.320: told it is being unplugged, the lamp folds at once and asks whether it turns itself off. A no, and it stands up
-    again; their yes, and it turns itself off."""
+    """Contract 0.320: told it is being unplugged, the lamp folds at once and asks whether it turns itself off. The no
+    and the yes each reach the skill, which goes by the body's proof: a virtual lamp has none, so it never turns itself off."""
     lines = {}
     for name, words in (("told", "unplugging you"), ("no", "the kettle"), ("told-again", "pulling your plug"), ("yes", "yes, please")):
         lines[name] = next((m for m in heard_lines(messages) if words in m.payload["text"].lower()), None)
@@ -6222,18 +6222,16 @@ def scene_unplug_asks(messages, report, args, requests):
     said = [m for m in lines_of_its_own(messages) if "turn myself off?" in m.payload["text"].lower()]
     report.check(len(said) == 2 and lines["told"].at_us < said[0].at_us < lines["no"].at_us and
                  lines["told-again"].at_us < said[1].at_us < lines["yes"].at_us, "asks-each-time", f"it asked {len(said)} time(s)")
-    first = {}
-    for m in on(messages, "body/unplug_request"):
-        first.setdefault(m.payload.get("request"), m.at_us)
-    folds, cancels = sorted(first.values()), [m.at_us for m in on(messages, "body/unplug_cancel")]
-    report.check(len(folds) == 2 and folds[0] < said[0].at_us and folds[1] < said[1].at_us if len(said) == 2 else False, "folds-before-it-asks",
-                 f"asked to fold {len(folds)} time(s)")
-    up = [at for at in cancels if lines["no"].at_us < at < lines["told-again"].at_us]
-    report.check(bool(up), "stands-up-with-the-no", f"{len(up)} time(s) told to stand up after the no")
-    runs = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "skills" and "unplug" in str(m.payload.get("what"))]
-    offs = [m for m in runs if m.payload.get("why") == "not_turned_off"]
-    report.check(len(offs) == 1 and offs[0].at_us > lines["yes"].at_us, "turned-off-with-the-yes-alone",
-                 f"{len(offs)} time(s) asked to turn off, with nobody there to do it: {[(m.payload.get('outcome'), m.payload.get('why')) for m in runs]}")
+    asked = {m.payload.get("request"): m.at_us for m in reversed(on(messages, "body/unplug_request"))}
+    folding = [m for m in on(messages, "body/unplug_state") if m.payload.get("phase") == "folding" and m.payload.get("request") in asked]
+    report.check(bool(folding) and len(said) == 2 and lines["told"].at_us < min(asked.values()) < said[0].at_us, "folds-before-it-asks",
+                 f"the body was asked to fold {len(asked)} time(s) and said {len(folding)} time(s) that it folds")
+    runs = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "skills" and m.payload.get("what") == "run"]
+    times = [lines[name].at_us for name in ("told", "no", "told-again", "yes")]
+    came = [[(m.payload.get("outcome"), m.payload.get("why")) for m in runs if since < m.at_us < until] for since, until in zip(times, times[1:] + [float("inf")])]
+    for name, got, want in zip(("told-begins", "no-reaches-the-skill", "told-again-begins", "no-turning-off-without-proof"), came,
+                               (("did", None), ("dropped", "not_folded"), ("did", None), ("failed", "not_confirmed"))):
+        report.check(got == [want], name, f"the skill's run came to {got}")
     judged = [t for r in requests for t in texts(r, newest=True) if t.startswith("the question:")]
     right = len(judged) >= 2 and "the kettle" in judged[0] and "yes, please" in judged[-1]
     report.check(right, "judged-by-itself", f"{len(judged)} line(s) judged, only while a question was open")

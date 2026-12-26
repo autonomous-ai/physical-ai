@@ -1,8 +1,10 @@
 # "I'm unplugging you" (contract 0.320): whoever says so has a hand on the plug, so the lamp folds at
 # once, and asks whether it turns itself off too. They meant the kettle: it stands up again. Told again it folds, and with their yes
 # it turns itself off. Run it with `PAI_UNPLUG=on PAI_UNPLUG_OFF_SOCKET=/nowhere/change.sock pai-sim run
-# DIR --kit --full --brain --mind-script unplug-asks.model.json --thought-script seam-nobody-told.thought.json`: with nobody at
-# that socket it can't be turned off, and says so.
+# DIR --kit --full --brain --mind-script unplug-asks.model.json --thought-script seam-nobody-told.thought.json`.
+# A virtual lamp can't prove a fold: its body stays on the host's clock and it has no ring to say that it is asleep. So here the
+# no and the yes reach `pai-skills`, which refuses both: `not_folded`, and `not_confirmed` once it has waited for the proof.
+# Standing up and turning off are its own tests' (`skills/tests/it/skills.rs`), and a lamp's.
 0:03 arrive
 0:10 speak 0:12 Hey Lamp, I'm unplugging you.
 0:24 speak 0:26 Hey Lamp, no, I meant the kettle.
