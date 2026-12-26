@@ -13589,7 +13589,7 @@ async fn a_better_reading_that_asks_the_same_keeps_the_talk_begun() {
 /// answers of 24 (26 Dec; Reviewer 1 on #12964).
 #[tokio::test]
 async fn a_better_reading_beside_another_change_is_asked_anew_with_no_question() {
-    for (first, care) in [
+    for (first, early) in [
         ("Hey Lamp, wheres my key at?", true),
         ("Haley, where are my keys?", false),
     ] {
@@ -13599,7 +13599,7 @@ async fn a_better_reading_beside_another_change_is_asked_anew_with_no_question()
         mind.begin(keys.clone(), &tokio::runtime::Handle::current());
         asked_times(&model, 1).await;
         keys.words = "Hey Lamp, where are my keys?".into();
-        keys.care = care;
+        keys.early = early;
         mind.hear_aloud(keys).await.expect("answered");
         assert_eq!(model.asked().len(), 2, "{first}");
         assert_eq!(stage.said.lock().unwrap()[0].1, "New.", "{first}");
