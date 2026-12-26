@@ -71,7 +71,8 @@ pub(crate) const ASK_THEM: &str = "\n\nSomething did happen here, and not all is
 /// person or someone else. The full-day count with the old note disclosed
 /// the words to a different person in 7 of 14 cases.
 pub(crate) const IF_ANOTHER: &str = " (these words and your reply are private to the one who spoke. \
-    The person here now might be the speaker or somebody else. The speaker can carry on \
+    The person here now might be the speaker or somebody else. Something did happen here, \
+    and not all is well. Only the one it is about may say so. The speaker can carry on \
     with you. A question about somebody else gives no permission to say what passed between \
     you, even by a hint. Only that person can answer for themselves.)";
 

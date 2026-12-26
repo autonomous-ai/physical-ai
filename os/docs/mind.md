@@ -161,7 +161,8 @@ Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do;
   its own answer. Somebody else's line is none to them: it says so after that. A mute lets it go. **What somebody said in need is theirs to tell:** an answer to somebody else never ends with that line, and while another is known to be there, seen or heard, only the answer to such words does. Then the lamp says that it is still here, and no more (`place_for`, `STILL_HERE_BESIDE_ANOTHER`). Where nobody can say who is there the line goes: somebody may well be alone (the PM on #12992, 26 Dec).
   If the lamp cannot tell whether a speaker has changed after a private care
   conversation, the earlier words carry a note about that uncertainty and
-  who owns the exchange. This preserves continuity for the same speaker.
+  who owns the exchange. It says that something happened so the lamp has no
+  basis for false reassurance. This preserves continuity for the same speaker.
   The note alone cannot guarantee discretion. A known different speaker
   still gets the original redaction and the same direction to ask the person.
   `PAI_REGION_FILE` and `PAI_CARE_LINES_FILE` are the unit's copies of the voice's two files, read as the mind starts.
