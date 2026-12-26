@@ -9,7 +9,7 @@
 //!   way to whatever they say meanwhile, and what came of it is told as any answer is.
 //! - It begins only while nobody speaks and nothing is being said. `pai-schedule` lets it go once its
 //!   answer is over and what it looked up was told. Before that it is still due, also over a restart.
-//! - When the model fails, it is told as a reminder is: the person knows at least what was to be done.
+//! - When nothing came of the attempt, the person is told what was left undone.
 use crate::acts::{Actors, SCHEDULE_CALL};
 use crate::model::Call;
 use crate::{Act, Line, Mind, clock, quiet, time};
@@ -175,13 +175,23 @@ impl Doing {
     }
 }
 
-/// How it stands once its answer ended: with `nothing` said or done, `failed` by the model, or `shut` up by
-/// a mute or the slide.
-fn after(nothing: bool, failed: bool, shut: bool) -> Stands {
-    match nothing {
-        // Still to be done, once the lamp is open again.
-        true if shut => Stands::ToDo,
-        true if failed => Stands::Failed,
+/// A turn can end cleanly with nothing said or done. A stop, a newer answer
+/// or a wish that was carried out silently is different.
+fn after(nothing: bool, end: Option<&str>, shut: bool) -> Stands {
+    if !nothing {
+        return Stands::Over;
+    }
+    if shut {
+        return Stands::ToDo;
+    }
+    match end {
+        Some(
+            quiet::MODEL_FAILED
+            | quiet::USAGE_LIMIT
+            | quiet::MODEL_EMPTY
+            | quiet::NO_WORDS
+            | crate::moment::quiet::UNSAID,
+        ) => Stands::Failed,
         _ => Stands::Over,
     }
 }
@@ -355,14 +365,14 @@ impl Mind {
             let began_us = line.start_us;
             // None: answered with a newer line of theirs, or ended by their stop.
             let heard = mind.hear_aloud(line).await;
-            let nothing = heard
-                .as_ref()
-                .is_none_or(|heard| !heard.decision.said && heard.decision.acts.is_empty());
-            let failed = heard.is_some_and(|heard| {
-                [quiet::MODEL_FAILED, quiet::USAGE_LIMIT].contains(&heard.ended)
+            let nothing = heard.as_ref().is_none_or(|heard| {
+                !heard.chose_quiet && !heard.decision.said && heard.decision.acts.is_empty()
             });
+            let end = heard
+                .as_ref()
+                .and_then(|heard| heard.decision.quiet.as_deref());
             let shut = mind.senses.shut_us() > began_us;
-            stands.is(after(nothing, failed, shut));
+            stands.is(after(nothing, end, shut));
         });
     }
 }
@@ -374,21 +384,23 @@ mod tests {
     /// Muted before anything came of it, it is still to be done; begun and cut, it isn't done twice.
     #[test]
     fn a_mute_puts_it_off_only_while_nothing_came_of_it() {
-        for (nothing, failed, shut, stands) in [
-            (true, false, true, "to do"),
-            (true, true, true, "to do"),
-            (true, true, false, "failed"),
-            (true, false, false, "over"),
-            (false, true, true, "over"),
-            (false, false, false, "over"),
+        for (nothing, end, shut, stands) in [
+            (true, None, true, Stands::ToDo),
+            (true, Some(quiet::MODEL_FAILED), true, Stands::ToDo),
+            (true, Some(quiet::MODEL_FAILED), false, Stands::Failed),
+            (true, Some(quiet::MODEL_EMPTY), false, Stands::Failed),
+            (true, Some(quiet::USAGE_LIMIT), false, Stands::Failed),
+            (true, Some(quiet::ACTED), false, Stands::Over),
+            (true, Some(quiet::STOPPED), false, Stands::Over),
+            (true, Some(quiet::SUPERSEDED), false, Stands::Over),
+            (true, None, false, Stands::Over),
+            (false, Some(quiet::MODEL_FAILED), true, Stands::Over),
+            (false, None, false, Stands::Over),
         ] {
-            let now = match after(nothing, failed, shut) {
-                Stands::ToDo => "to do",
-                Stands::Begun => "begun",
-                Stands::Over => "over",
-                Stands::Failed => "failed",
-            };
-            assert_eq!(now, stands, "{nothing} {failed} {shut}");
+            assert!(
+                after(nothing, end, shut) == stands,
+                "{nothing} {end:?} {shut}"
+            );
         }
     }
 }

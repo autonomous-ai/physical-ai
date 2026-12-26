@@ -320,7 +320,11 @@ line of theirs they are, with every function a line has. It begins only while no
 gives way to a newer line, and what came of it is told as any answer is. The line has when they asked and for when, the time
 now, and whether whoever asked is there. Was the lamp shut or off at that time, it does nothing of it, says that it missed it once whoever asked is there, and asks:
 a light for ten at night is no wish for the next morning. `pai-schedule` is told once that answer is over
-and what it looked up was told, so a restart in between loses nothing: it is told as missed. Did the model fail, it is told as a reminder.
+and what it looked up was told. If the lamp restarts in between, it reports the missed job.
+If an attempt fails or ends empty without an action, the lamp tells the person what it couldn't finish
+through the reminder channel. A silent action still counts. The model can explicitly choose `[quiet]`
+when the request calls for nothing, as in “if I'm still at the desk” when the person has left.
+A stop ends the job. A mute before the lamp could do anything leaves it pending.
 
 **A long talk makes room for it** ([contract 0.401](contract/0.401.md)). The speaker can prepare
 a line somebody asked for, or one a part of the lamp needs to say, while a story plays.

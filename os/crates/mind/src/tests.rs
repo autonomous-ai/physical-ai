@@ -486,8 +486,9 @@ impl acts::Actors for Stage {
             return Err("cut".to_owned());
         }
         let first = format!("{}-s1", piece.talk);
-        // One with no words is no talk: it says that its line gets none.
+        // pai-speak finishes even a silent answer (silence_as_an_answer_is_held_by_nothing).
         if piece.has_nothing() {
+            self.say_ends(&first, cause);
             return Ok(());
         }
         if piece.n == 1 {
@@ -5205,6 +5206,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         marks_out: None,
         forgot: false,
         heeded: false,
+        chose_quiet: false,
         handed_on: false,
         wishes: Vec::new(),
         names_it: false,
@@ -6346,12 +6348,16 @@ async fn whose_job_it_is_then_is_kept_with_it() {
 /// fails did nothing of it: then it is told as a reminder is.
 #[tokio::test]
 async fn come_due_the_lamp_does_it_and_tells_what_came_of_it() {
-    for fails in [false, true] {
-        let text = "at ten, dim your light";
-        let answer = match fails {
-            true => Turn::says(&[]).ending(End::Failed),
-            false => Turn::says(&["It's dimmed now."]),
-        };
+    let light = "at ten, dim your light";
+    let bed = "at eleven, if I'm still at the desk, tell me to go to bed";
+    for (text, answer, fails) in [
+        (light, Turn::says(&[]).ending(End::Failed), true),
+        (light, Turn::says(&[]), true),
+        (bed, Turn::says(&[]), true),
+        (bed, Turn::says(&["[quiet]"]).ending(End::Failed), true),
+        (bed, Turn::says(&["[qui", "et]"]), false),
+        (light, Turn::says(&["It's dimmed now."]), false),
+    ] {
         let model = Scripted::new(vec![answer]);
         let stage = Stage {
             says_end: Some(Went::Did),
@@ -6398,7 +6404,9 @@ async fn come_due_the_lamp_does_it_and_tells_what_came_of_it() {
             asked.tools.iter().any(|tool| tool == see::NAME),
             "as a line of theirs"
         );
-        if !fails {
+        if !fails && text == bed {
+            assert!(stage.said.lock().unwrap().is_empty());
+        } else if !fails {
             assert_eq!(
                 stage.said.lock().unwrap()[0].1.trim_end(),
                 "It's dimmed now."
