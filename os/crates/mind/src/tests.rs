@@ -8456,7 +8456,7 @@ fn work_is_asked_for_once_and_known_to_have_begun_or_not() {
         kept.keep(end);
     };
     let asked: Vec<TasksRequest> = std::thread::scope(|scope| {
-        let each = ["d-4-a1", "d-5-a1", "d-6-a1"].map(|id| {
+        let each = ["d-4-a1", "d-5-a1", "d-6-a1", "d-8-a1"].map(|id| {
             let asking = scope.spawn(move || start(id, Some("office")));
             (asking, seen())
         });
@@ -8466,10 +8466,22 @@ fn work_is_asked_for_once_and_known_to_have_begun_or_not() {
         });
         asked.into()
     });
-    let [forgotten, refused, lost] = asked.as_slice() else {
+    let [forgotten, refused, lost, queued] = asked.as_slice() else {
         panic!("{asked:?}")
     };
+    assert_eq!((late(0).len(), unanswered()), (0, 4));
+    // "I asked" was all we could say. The queue is known, but the
+    // answer can still be no if the worker ends before the next report.
+    let mut waiting = begun(&queued.id, "office");
+    waiting[0]["waits_for"] = json!("turn");
+    works(1, waiting);
     assert_eq!((late(0).len(), unanswered()), (0, 3));
+    refuse(&queued.id);
+    let ended = late(0);
+    assert_eq!(ended.len(), 1, "{ended:?}");
+    assert_eq!(ended[0].0.id, queued.id);
+    assert_eq!(ended[0].1, "folder_missing");
+    assert!(late(0).is_empty());
     refuse(&forgotten.id);
     refuse(&refused.id);
     // What was asked before they had everything forgotten is let go.
@@ -8493,6 +8505,93 @@ fn work_is_asked_for_once_and_known_to_have_begun_or_not() {
     drop(asks);
     assert_eq!(start("d-7-a1", Some("office")), Err("not_there".to_owned()));
     assert_eq!(unanswered(), 0);
+}
+
+/// A failure while waiting can arrive by either topic first. Only the work report
+/// owes its telling while that writer is still there.
+#[test]
+fn a_queued_failure_has_one_teller_in_either_order() {
+    use pai_msgs::{RobotOutcome, TaskWork, TasksProgress, TasksRequest};
+    for (end_first, gone) in [(true, false), (false, false), (true, true)] {
+        let root = bus_root();
+        let bus = pai_bus::Bus::new(root.path()).unwrap();
+        let _reader = bus
+            .subscribe_typed(
+                TasksRequest::TOPIC,
+                TasksRequest::READER,
+                TasksRequest::TYPE,
+            )
+            .unwrap();
+        let kept = Arc::new(crate::outcomes::Kept::default());
+        let act = Arc::new(tasks::ActTasks::new(bus.clone(), kept.clone()));
+        let ask = TaskAsk {
+            id: "d-1-a1".into(),
+            cause: Some("l-1".into()),
+            line_us: Some(7),
+            person: None,
+            on: None,
+            tell: false,
+            claim: pai_msgs::Claim {
+                source: "pai-mind".into(),
+                priority: pai_msgs::Priority::Person,
+                clock_id: "boot".into(),
+                until_us: 9,
+            },
+        };
+        assert_eq!(act.start(&ask, None, "Find the file"), Ok(Start::Asked));
+        let mind = Mind::with_tasks(
+            Scripted::new(vec![]),
+            Arc::new(Given {
+                world: Some(standing()),
+                recalled: vec![],
+                recall_wait: Duration::ZERO,
+            }),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            act,
+        );
+        let mut writer = bus
+            .publisher_declared(TasksProgress::TOPIC, &TasksProgress::declaration(), "tasks")
+            .unwrap();
+        writer.alive().unwrap();
+        let mut work: TasksProgress = serde_json::from_value(json!({
+            "store_id":"a".repeat(32), "since_us":1, "tasks":[
+                {"id":3,"ask":ask.id,"line_us":7,"status":"started","waits_for":"turn"}]}))
+        .unwrap();
+        let report = |work: &TasksProgress| {
+            work.check().unwrap();
+            kept.works_from(work.clone(), Some(writer.boot().to_owned()));
+            mind.work(work);
+            mind.refused_since();
+        };
+        let fail = || {
+            let end: RobotOutcome = serde_json::from_value(json!({"ask":ask.id,"who":"tasks",
+                "what":"run","outcome":"failed","why":"failed","at_us":9,"took_ms":1}))
+            .unwrap();
+            kept.keep(end);
+            mind.refused_since();
+        };
+        report(&work);
+        if end_first {
+            fail();
+            assert!(mind.owed.lock().unwrap().is_empty());
+        }
+        if gone {
+            drop(writer);
+            mind.refused_since();
+            mind.refused_since();
+            assert_eq!(mind.owed.lock().unwrap().len(), 1);
+            continue;
+        }
+        work.tasks[0].waits_for = None;
+        work.tasks[0].status = pai_msgs::WorkStatus::Failed;
+        work.tasks[0].untold = Some(TaskWork::NEVER_BEGAN);
+        report(&work);
+        if !end_first {
+            fail();
+        }
+        assert_eq!(mind.owed.lock().unwrap().len(), 1, "end first: {end_first}");
+    }
 }
 
 /// "Start it again" while it is going: nothing is started, and the model is told what is going, its
