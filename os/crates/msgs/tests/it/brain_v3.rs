@@ -847,6 +847,7 @@ fn a_call_verdict_says_once_per_line_whether_it_was_called_and_why() {
     declared("call/verdict", CallVerdict::declaration());
     declared("voice/phrase", pai_msgs::VoicePhrase::declaration());
     declared("voice/sentence", pai_msgs::VoiceSentence::declaration());
+    declared("voice/saying", pai_msgs::VoiceSaying::declaration());
     declared("voice/now", pai_msgs::VoiceNow::declaration());
     declared("voice/care", pai_msgs::VoiceCare::declaration());
 }

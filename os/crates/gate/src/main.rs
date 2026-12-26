@@ -10,7 +10,8 @@ use pai_bus::{Bus, Message, Subscriber, Writer, monotonic_us, service};
 use pai_gate::Gate;
 use pai_msgs::{
     ActRequest, CallVerdict, ControlsState, Diagnostic, GateAskStopReply, GateAskStopRequest,
-    GateHold, GateMuteReply, GateMuteRequest, GateSenses, GateStop, Level, VoiceMute,
+    GateHold, GateMuteReply, GateMuteRequest, GateSenses, GateStop, Level, TouchEvent, VoiceMute,
+    VoiceState,
 };
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -166,6 +167,9 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
         CallVerdict::TYPE,
         CallVerdict::WRITERS,
     )?;
+    // A hand on its head while it speaks means stop.
+    let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, NAME, TouchEvent::TYPE)?;
+    let mut voices = bus.subscribe_typed(VoiceState::TOPIC, NAME, VoiceState::TYPE)?;
     let mut senses_out =
         bus.publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), NAME)?;
     let mut hold_out = bus.publisher_declared(GateHold::TOPIC, &GateHold::declaration(), NAME)?;
@@ -298,6 +302,25 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
                 eprintln!("pai-gate: an ask to stop not answered: {error}");
             }
         }
+        any |= take(&mut voices, &mut counts, |message| {
+            match message.parse::<VoiceState>() {
+                Ok(state) => {
+                    gate.voice(state, clock_now());
+                    true
+                }
+                _ => false,
+            }
+        });
+        any |= take(&mut touches, &mut counts, |message| {
+            match message.parse::<TouchEvent>() {
+                Ok(touch) => {
+                    let now = clock_now();
+                    say_stop(gate.touched(&touch, now), now);
+                    true
+                }
+                _ => false,
+            }
+        });
         if let Some(voice) = following.as_mut() {
             any |= take(voice, &mut counts, |message| {
                 match message.parse::<VoiceMute>() {

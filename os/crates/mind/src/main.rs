@@ -242,7 +242,12 @@ fn run(args: Args) -> Result<(), String> {
             None
         }
     };
-    let judging = judge(bus.clone(), asking, stop)?;
+    let judging = judge(
+        bus.clone(),
+        asking,
+        (Arc::clone(&mind), runtime.handle().clone()),
+        stop,
+    )?;
     if let Some((chat, first)) = warmed {
         // Once at start: whether the model answers at all, in one line, so a lamp (or the B arm's
         // check) says plainly when the mind can't reach it rather than at the first line.
@@ -405,13 +410,15 @@ fn asked_model(args: &Args) -> Result<Arc<dyn Model>, String> {
 fn judge(
     bus: pai_bus::Bus,
     asking: Option<Asking>,
+    answering: pai_mind::call::run::Answering,
     stop: Arc<AtomicBool>,
 ) -> Result<tokio::sync::oneshot::Receiver<std::io::Result<()>>, String> {
     let (ended, how) = tokio::sync::oneshot::channel();
     std::thread::Builder::new()
         .name("mind-call".into())
         .spawn(move || {
-            let _ = ended.send(pai_mind::call::run::serve(&bus, asking.as_ref(), &stop));
+            let judged = pai_mind::call::run::serve(&bus, asking.as_ref(), Some(&answering), &stop);
+            let _ = ended.send(judged);
         })
         .map_err(|error| format!("call/verdict thread: {error}"))?;
     Ok(how)

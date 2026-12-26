@@ -13,7 +13,9 @@
 //!
 //! - `act/request`: a person's stop, asked once for each (contract 0.57): a
 //!   line `pai-call` judged a stop (`call/verdict`'s `kind: "stop"`), or a
-//!   press the controls read as one (`controls/state`'s `latest_stop`).
+//!   press the controls read as one (`controls/state`'s `latest_stop`), or a
+//!   hand on the head while the lamp speaks (`controls/touch`'s
+//!   `when_speaking`, by `voice/state`; contract 0.293).
 //!   Every actor ends what it has under way, a person's own included, and
 //!   `pai-body` stops the motors on it without waiting for any other part.
 //!   After it, `gate/hold` holds `all` (why `stop`) for [`GateStop::HOLDS`], so
@@ -39,7 +41,7 @@
 //! voice asks it on `gate/mute`, the voice's own record is what it reads.
 use pai_msgs::{
     CallKind, CallVerdict, ControlIntent, ControlsState, GateAskStopRequest, GateHold, GateScope,
-    GateSenses, GateStop, StopBy,
+    GateSenses, GateStop, StopBy, TouchEvent, TouchIntent, TouchSource, Voice, VoiceState,
 };
 
 pub mod mute;
@@ -89,6 +91,8 @@ pub struct Gate {
     mute: Option<Mute>,
     /// The newest stop said, kept for the hold after it.
     stop: Option<GateStop>,
+    /// What the lamp's voice last said it does, and when.
+    voice: Option<(Voice, u64)>,
     /// The newest press the controls read as a stop, by its session and
     /// sequence: `None` until the controls are first read. The press kept
     /// in the first reading is an old one, never acted on.
@@ -171,6 +175,35 @@ impl Gate {
         // are read: a line said meanwhile is still answered.
         let said_us = verdict.ended_us.unwrap_or(verdict.at_us);
         Some(self.stopped(said_id(verdict), StopBy::Said, said_us, now_us))
+    }
+
+    /// A `controls/touch` read at `now_us`: a hand that means stop while the lamp speaks is a stop to
+    /// ask, once for each hand. A button's press comes in `controls/state`, spoken over or not.
+    pub fn touched(&mut self, touch: &TouchEvent, now_us: u64) -> Option<GateStop> {
+        let fresh = now_us.saturating_sub(touch.observed_us) < GateStop::FRESH.as_micros() as u64;
+        let speaks = self.voice.is_some_and(|(voice, at_us)| {
+            voice == Voice::Speaking
+                && now_us.saturating_sub(at_us) < VoiceState::LASTS.as_micros() as u64
+        });
+        let asks = fresh
+            && touch.enabled
+            && touch.source != TouchSource::Primary
+            && touch.intent(speaks, self.mute != Some(Mute::Open)) == Some(TouchIntent::Stop);
+        let stopped_by_it =
+            (self.stop.as_ref()).is_some_and(|stop| stop.said() >= touch.began_us.max(1));
+        (asks && !stopped_by_it).then(|| {
+            self.stopped(
+                format!("touch-{now_us}"),
+                StopBy::Touch,
+                touch.began_us,
+                now_us,
+            )
+        })
+    }
+
+    /// `voice/state` read at `now_us`.
+    pub fn voice(&mut self, state: VoiceState, now_us: u64) {
+        self.voice = Some((state.state, now_us));
     }
 
     fn unsure(&mut self, verdict: &CallVerdict, now_us: u64) {

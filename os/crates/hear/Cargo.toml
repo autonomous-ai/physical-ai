@@ -13,6 +13,7 @@ path = "src/main.rs"
 # decides nothing about a line: whether it was for the lamp is pai-mind's.
 [dependencies]
 pai-bus = { path = "../bus" }
+pai-care = { path = "../care" }
 pai-env = { path = "../pai-env" }
 pai-msgs = { path = "../msgs" }
 pai-turn-end-wire = { path = "../turn-end-wire" }
