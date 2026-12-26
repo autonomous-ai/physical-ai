@@ -8857,6 +8857,29 @@ fn a_job_refused_before_dispatch_still_has_a_call() {
     assert_eq!(talk[1]["content"], json!({"ok":false}).to_string());
 }
 
+/// "Say that again" after a long answer: with the first 300 characters alone the rest was lost. The older ones are
+/// told in the list by their beginning.
+#[test]
+fn the_last_answer_goes_whole_into_the_talk() {
+    let (mind, _, _) = tasked(vec![], &Handed::answering(Ok(())));
+    let long = format!(
+        "{} And the last word is \"quince\".",
+        "It rained. ".repeat(60)
+    );
+    let own = [Own {
+        ago: Duration::ZERO,
+        theirs: false,
+        by: Sayer::default(),
+        text: long.clone(),
+        cut: false,
+        as_is: false,
+        of: vec!["l-1".into()],
+        unheard: String::new(),
+    }];
+    let talk = mind.as_talk(&own, &Sayer::default(), None);
+    assert_eq!(talk[0]["content"], long.replace('"', "'"));
+}
+
 #[tokio::test]
 async fn a_question_blocking_the_next_job_reaches_the_talk_on_its_first_reply() {
     let handed = Handed::with_start(Ok(()), Start::Blocked(12));

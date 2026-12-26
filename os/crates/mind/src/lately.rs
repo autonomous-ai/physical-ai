@@ -85,10 +85,12 @@ impl Mind {
         else {
             return Vec::new();
         };
-        let message = |role: &str, line: &Own| json!({"role": role, "content": quoted(&line.text)});
+        let message = |role: &str, words: String| json!({"role": role, "content": words});
         let theirs = before.is_some();
-        let mut talk: Vec<Value> = (before.map(|line| message("user", line)).into_iter())
-            .chain([message("assistant", said)])
+        let mut talk: Vec<Value> = (before.map(|line| message("user", quoted(&line.text))))
+            .into_iter()
+            // Whole, or "say that again" has only its first [`OWN_CHARS`] to go by.
+            .chain([message("assistant", in_a_row(&said.text))])
             .collect();
         // With what it did then. In words alone "Warmer, like this?" had done nothing for all the model could see, and at
         // a "Thanks!" the light went warmer again, 12 times of 12, and a second timer was set, 8 of 12; with its calls 0
@@ -329,7 +331,11 @@ fn is_now(who: &Sayer, told: &Told<'_>) -> Option<bool> {
 
 pub(crate) fn quoted(words: &str) -> String {
     let words: String = words.trim().chars().take(OWN_CHARS).collect();
-    words.replace('"', "'").replace(['\n', '\r'], " ")
+    in_a_row(&words)
+}
+
+fn in_a_row(words: &str) -> String {
+    words.trim().replace('"', "'").replace(['\n', '\r'], " ")
 }
 
 /// What `world/state` has beside the mind's `own` lines, each with how long ago. What came at one
