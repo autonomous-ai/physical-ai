@@ -368,12 +368,12 @@ followed on `memory/people/<person>` from `pai-memory` alone (`src/people.rs`); 
 it, so it holds from the next step. Beside somebody else only the name, and how long they
 were away, is told. These are facts; whether it says hello is the model's.
 
-A line is told with `called` only once `pai-mind` has said something of it, or when the voice
-itself heard the name or felt a touch. A line the stream is to judge itself carries no `called`:
-before 24 Dec it carried the voice's own `open: false`, which reads as a no nobody had said.
-A new line that didn't call the lamp is told in words, two different facts: `Said in the room, not to you: {…}` once `pai-mind`
-has judged so, and `Not known yet to whom: {…}` before that. `hearing/line` says `open: false` of both, and told so alike the
-thinking spoke into a phone call (26 December, three times in 40 lines). `your_voice_is_answering_this: true` stands on every line that called the lamp: the talk has the same line, answers
+A line is told with `called` only when it called the lamp: `pai-mind` said so, or the voice
+itself heard the name or felt a touch. The voice's own `open: false` is no "no", and is left out (`line_told`).
+A new line that didn't call the lamp is told in words: `Said in the room, not to you: {…}` once `pai-mind` has judged so,
+and `Not known yet to whom: {…}` before that. Before 26 December the first was `"called":{"open":false}` in the line, and the
+second no `called` at all; with the first there it still spoke into others' talk three times.
+`your_voice_is_answering_this: true` stands on every line that called the lamp: the talk has the same line, answers
 it and does what it asks, so nothing is left for the stream to start. It isn't on a line nobody has judged yet.
 `said_turned_to_you: true` stands on a line said by someone who looked at the lamp: by their eyes where
 those were read, else by their head (the line's own

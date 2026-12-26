@@ -1362,8 +1362,8 @@ impl Stream {
 
     /// The lines waiting, each with whether it called the lamp as `pai-call` last said it. One
     /// `pai-call` has said nothing of is told as `hearing/line` had it if a name or a touch called the
-    /// lamp by it. Else nobody knows yet, and that is told in words, as is a "no": `hearing/line` says
-    /// `open: false` before anyone has judged it, and beside a "no" that read the same.
+    /// lamp by it. A "no", and that nobody knows yet, are told in words: as `"called":{"open":false}`,
+    /// and as no `called` at all, the thinking spoke into talk between others.
     fn lines_told(&self) -> Vec<(u64, String)> {
         self.lines
             .iter()

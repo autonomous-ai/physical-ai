@@ -4986,13 +4986,11 @@ async fn a_line_is_told_with_pai_calls_word_on_it() {
     assert!(!told.contains("line-9"), "{told}");
 }
 
-/// A line judged not to be for the lamp, and one nobody has judged yet, are told apart in words:
-/// `hearing/line` says `open: false` of both.
+/// A line judged not to be for the lamp, and one nobody has judged yet, are each told so in words. The
+/// lines come as `main.rs`'s `line_told` gives them: with no `called` unless the voice itself heard it.
 #[tokio::test]
-async fn a_line_not_for_it_and_one_not_judged_yet_are_told_apart() {
-    let line = |id: &str, words: &str| {
-        json!({"line": id, "called": {"open": false}, "words": words}).to_string()
-    };
+async fn that_a_line_is_not_for_it_or_not_judged_yet_is_told_in_words() {
+    let line = |id: &str, words: &str| json!({"line": id, "words": words}).to_string();
     let rest = "seeing: a man\nlistening: nothing\nactions: none";
     let model = Scripted::new(vec![Turn::says(&[rest])]);
     let mut stream = Stream::new(model.clone(), "opening".into());
