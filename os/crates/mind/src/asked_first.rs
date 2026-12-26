@@ -498,12 +498,14 @@ struct Wait {
     began: (String, String),
     /// Whom it waits for: who said the line it answered so.
     from: Sayer,
+    /// They are known, and nobody was here since they were last seen: whoever comes then may be anybody.
+    left: bool,
 }
 
 #[derive(Default)]
 struct Open {
     now: Option<Wait>,
-    /// Somebody else is here without the one it waits for ([`Waits::look`]).
+    /// Nobody is here, or somebody else without the one it waits for ([`Waits::look`]).
     without_them: bool,
     /// How often all was let go: a question begun before that finds nothing any more.
     let_go: u64,
@@ -529,27 +531,29 @@ impl Waits {
         told.map(|wait| wait.told.clone())
     }
 
-    /// Who is here now. With nobody here to do their part it is let go. While somebody else is known to be
-    /// here without the one it waits for, it isn't told: it isn't their turn, and what the first one
-    /// asked for is theirs to tell.
+    /// Who is here now. While nobody is, or somebody else is known to be here without the one it waits for, it isn't
+    /// told: it isn't their turn, and what the first one asked for is theirs to tell. It stands meanwhile: who went
+    /// for a glass of water goes on with the game. After an empty room somebody known has to be seen again for it:
+    /// a visitor nobody can tell from them isn't told what they asked for.
     pub fn look(&self, world: Option<&Value>) {
-        if world.is_some_and(|world| world["here"]["someone"] == false) {
-            self.let_go();
-        }
+        let nobody = world.is_some_and(|world| world["here"]["someone"] == false);
         let Ok(mut open) = self.open.lock() else {
             return;
         };
-        let Some(wait) = &open.now else {
+        let open = &mut *open;
+        let Some(wait) = &mut open.now else {
             return;
         };
         let people = world.and_then(|world| world["people"].as_array());
         let same: Vec<Option<bool>> = (people.into_iter().flatten())
             .map(|one| wait.from.is(&Sayer::in_view(one), world))
             .collect();
-        open.without_them = same.contains(&Some(false)) && !same.contains(&Some(true));
+        let there = same.contains(&Some(true));
+        wait.left = !there && (wait.left || nobody && wait.from.person.is_some());
+        open.without_them = nobody || !there && (wait.left || same.contains(&Some(false)));
     }
 
-    /// It waits for nobody any more: they have gone, something was forgotten, or somebody is in need.
+    /// It waits for nobody any more: something was forgotten, or somebody is in need.
     pub fn let_go(&self) {
         if let Ok(mut open) = self.open.lock() {
             open.now = None;
@@ -576,8 +580,8 @@ impl Waits {
             if let Ok(mut open) = self.open.lock()
                 && Some(open.let_go) == let_go
             {
-                // Whoever was answered was here.
-                open.without_them = false;
+                // Whoever was answered was here: the one it waits for, unless they had left and another came.
+                open.without_them = now.as_ref().is_some_and(|wait| wait.left);
                 open.now = now;
             }
         }
@@ -590,8 +594,8 @@ impl Waits {
     }
 }
 
-/// What it waits for after `from` said `they` and it `lamp`, with what it waited for `before`. Nothing when
-/// nobody can say.
+/// What it waits for after `from` said `they` and it `lamp`, with what it waited for `before`: that still, when nobody
+/// can say.
 async fn waits_after(
     model: &dyn Model,
     before: Option<Wait>,
@@ -601,6 +605,9 @@ async fn waits_after(
 ) -> Option<Wait> {
     let quoted = |words: &str| words.trim().replace('"', "'");
     let (they, lamp) = (quoted(they), quoted(lamp));
+    // Somebody nobody can tell from the one who left: it stays that one's.
+    let left =
+        (before.as_ref()).is_some_and(|wait| wait.left && wait.from.is(&from, None) != Some(true));
     let said = format!("They said: \"{they}\"\nYou said: \"{lamp}\"");
     let on = match &before {
         None => false,
@@ -620,7 +627,10 @@ async fn waits_after(
                 told.what
             );
             let word = crate::for_me::first_word_of(model.ask(Ask::line(OVER, &told, Vec::new())));
-            !(word.await.ok()?).eq_ignore_ascii_case("over")
+            let Ok(word) = word.await else {
+                return before;
+            };
+            !word.eq_ignore_ascii_case("over")
         }
     };
     let (question, told) = match &before {
@@ -640,7 +650,9 @@ async fn waits_after(
             )
         }
     };
-    let what = whole_of(model.ask(Ask::line(question, &told, Vec::new()))).await?;
+    let Some(what) = whole_of(model.ask(Ask::line(question, &told, Vec::new()))).await else {
+        return before.filter(|_| on);
+    };
     let what = what.strip_prefix(WAITING).unwrap_or(&what);
     let what = what.trim().trim_matches(['"', '.']).trim().to_owned();
     if what.is_empty() || what.to_ascii_lowercase().starts_with("nothing") {
@@ -648,19 +660,24 @@ async fn waits_after(
     }
     match before {
         // The same still, whatever was said in between, and by whom.
-        Some(same) if on && same.told.what == what => Some(same),
+        Some(same) if on && same.told.what == what => Some(Wait { left, ..same }),
         before => {
             let since_us = clock::now_us().max(1);
             let told = pai_msgs::TalkWait { what, since_us };
-            // The next thing in the same game goes on from how that one began.
-            let began = before.filter(|_| on).map(|wait| wait.began);
-            let began = began.unwrap_or_else(|| (they, lamp.clone()));
+            // The next thing in the same game goes on from how that one began, and is theirs who left it.
+            let left = on && left;
+            let (began, from) = match before.filter(|_| on) {
+                Some(wait) if left => (wait.began, wait.from),
+                Some(wait) => (wait.began, from),
+                None => ((they, lamp.clone()), from),
+            };
             // Too long for `talk/state`, it would keep all of that from being said.
             told.check().is_ok().then_some(Wait {
                 told,
                 asked: lamp,
                 began,
                 from,
+                left,
             })
         }
     }
@@ -728,10 +745,11 @@ mod tests {
         two.await;
         assert_eq!((now(), model.asked().len()), (None, 5));
         said("Again!", "Okay, go!").await;
-        assert!(now().is_some());
-        // Nobody can say: it waits for nothing.
+        let before = now();
+        assert!(before.is_some());
+        // The model can't be asked, and says nothing of whether it is over: it stands.
         said("Hm?", "Go on!").await;
-        assert_eq!(now(), None);
+        assert_eq!(now(), before);
     }
 
     /// Ana's game isn't Ben's: with him alone there it isn't told, and it goes on once Ana is back.
@@ -739,13 +757,19 @@ mod tests {
     #[tokio::test]
     async fn what_it_waits_for_is_told_only_beside_the_one_it_waits_for() {
         use crate::model::{Scripted, Turn};
-        let model = Scripted::new(vec![Turn::says(&["their next guess"])]);
+        let says = ["their next guess", "on", "a guess from them"];
+        let model = Scripted::new(says.iter().map(|says| Turn::says(&[says])).collect());
         let (ana, ben) = ("p-1a2b3c4d5e6f7a8b", "p-2b3c4d5e6f7a8b1a");
         let one = |n: u64, person: Option<&str>| json!({"face": {"n": n}, "person": person});
         let from = Sayer::in_view(&one(1, Some(ana)));
         let waits = Arc::new(Waits::default());
         (waits.clone())
-            .answered(model, from, "Think of a number.".into(), "Got one!".into())
+            .answered(
+                model.clone(),
+                from,
+                "Think of a number.".into(),
+                "Got one!".into(),
+            )
             .await;
         let told = |people: Value| {
             waits.look(Some(&json!({"people": people})));
@@ -760,7 +784,17 @@ mod tests {
         assert!(told(json!([one(4, None)])), "nobody can tell");
         assert!(told(json!([])));
         waits.look(Some(&json!({"here": {"someone": false}, "people": []})));
-        assert!(!waits.waits(), "nobody is here");
+        assert_eq!(waits.now(), None, "nobody is here");
+        assert!(!told(json!([one(5, None)])), "it may be anybody");
+        assert!(!told(json!([])), "and a voice alone too");
+        // Whoever came asks something and is answered: the game goes on, and it is still hers.
+        let visitor = Sayer::in_view(&one(5, None));
+        (waits.clone())
+            .answered(model, visitor, "What time is it?".into(), "Ten.".into())
+            .await;
+        assert_eq!(waits.now(), None, "nor once they were answered");
+        assert!(!told(json!([one(5, None)])), "and after that");
+        assert!(told(json!([one(5, Some(ana))])), "and she is back");
     }
 
     fn own(ago: u64, text: &str, of: &str) -> crate::Own {
