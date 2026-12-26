@@ -22007,7 +22007,7 @@ fn what_was_set_up_is_gone_once_its_helper_says_done() {
     assert_eq!(lines[0], "{\"owner_place\":null}\n");
 }
 
-/// A yes to a question that was never played is no yes to it: it asks again.
+/// Neither silence nor an interruption before the first word is a question.
 #[tokio::test]
 async fn a_yes_to_a_question_nobody_heard_forgets_nothing() {
     for unheard in [true, false] {
@@ -22024,7 +22024,7 @@ async fn a_yes_to_a_question_nobody_heard_forgets_nothing() {
             ..from("7", "Yes.")
         };
         hear(&mind, yes).await;
-        assert_eq!(stage.asked().is_empty(), unheard);
+        assert!(stage.asked().is_empty());
     }
 }
 
@@ -22664,4 +22664,115 @@ fn eyes_shut_at_start_has_no_invented_duration() {
         assert!(!told.contains("ago") && !told.contains("5 min"), "{told}");
         assert!(!told.contains("takes that one picture"));
     }
+}
+
+#[test]
+fn a_voice_receipt_must_reach_the_end_of_the_question() {
+    use crate::aloud::Said;
+    let question = "Xóa hết?";
+    for missed in [
+        Said::Unheard,
+        Said::Nothing,
+        Said::Cut(None),
+        Said::Cut(Some(0)),
+        Said::Cut(Some(6)),
+    ] {
+        assert!(!missed.played_all(question));
+    }
+    assert!(Said::Cut(Some(7)).played_all(question));
+    assert!(Said::Whole.played_all(question));
+}
+
+/// The voice reports how much it played before voice/line arrives. Give the two
+/// judges the most permissive answers possible, and observe the actual requests
+/// to the fake memory service. Each case starts with a new mind and voice.
+#[tokio::test]
+async fn only_a_question_heard_whole_can_authorize_forgetting() {
+    let scenes = [
+        (
+            "You asked me to start over. Shall I forget your name and everything about you?",
+            "Yes, the blue one.",
+        ),
+        (
+            "I can do that. Should I erase your reminders and everything I know about you?",
+            "Yes, the second train.",
+        ),
+        (
+            "You can start over. Shall I forget you for good?",
+            "Yes, tea please.",
+        ),
+        (
+            "I know your face. Should I forget it and everything you told me?",
+            "Yes, she called.",
+        ),
+        (
+            "Your notes are here. Shall I forget everything including them?",
+            "Yes, the door is open.",
+        ),
+        (
+            "That includes your timers. Shall I forget everything for good?",
+            "Yes, I found it.",
+        ),
+        (
+            "I can forget your preferences. Shall I remove everything about you permanently?",
+            "Yes, I am ready for lunch.",
+        ),
+        (
+            "Your name is on this lamp. Shall I forget everything about you now?",
+            "Yes, to the window seat.",
+        ),
+        (
+            "That would include your photos. Shall I forget everything about you?",
+            "Yes, that song.",
+        ),
+        (
+            "You cannot undo it. Shall I forget all your information for good?",
+            "Yes, it fits.",
+        ),
+    ];
+    let mut counts = [0, 0];
+    for (question, other) in scenes {
+        for whole in [false, true] {
+            let heard = question
+                .split_once('.')
+                .unwrap()
+                .0
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .count()
+                + 1;
+            let stage = Stage {
+                says_end: Some(if whole { Went::Did } else { Went::Cut }),
+                heard: (!whole).then_some(heard as u32),
+                ..Stage::default()
+            }
+            .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true})))
+            .answering(acts::SCHEDULE_CALL, Ok(json!({"ok": true})));
+            let mut turns = yes_to_it().1;
+            turns[1] = Turn::says(&[question]);
+            let (mind, _, _, stage) = remembering(turns, stage);
+            let spoken = |id, words| Line {
+                face: Some("7".into()),
+                ..said_ago(id, words, 1)
+            };
+            mind.hear_aloud(spoken("l-1", "Forget everything about me"))
+                .await
+                .unwrap();
+            assert!(stage.asked().is_empty());
+            let words = if whole { "Yes, do it." } else { other };
+            mind.hear_aloud(spoken("l-2", words)).await.unwrap();
+            let actions = stage
+                .asked()
+                .iter()
+                .filter(|(op, _, _)| *op == "memory/forget")
+                .count();
+            assert!(actions <= 1);
+            counts[usize::from(whole)] += actions;
+        }
+    }
+    assert_eq!(
+        counts,
+        [0, 10],
+        "actions after a cut, after a complete question"
+    );
 }

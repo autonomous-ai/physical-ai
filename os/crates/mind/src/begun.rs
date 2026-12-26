@@ -710,14 +710,18 @@ impl Mind {
         }
         let (mut own, now_us) = (self.senses.own_lines(), clock::now_us());
         own.extend(said.cloned());
-        let unheard = line.cut.as_ref().filter(|cut| cut.unheard);
         let forgot_us = self.senses.forgot_us();
         let open = self.asked_first.lock().map(|open| open.clone());
         let mut open = open.unwrap_or_default();
         open.retain(|asked| {
             asked.at_us > forgot_us
                 && !self.held.nobody_heard(&asked.line)
-                && unheard.is_none_or(|cut| cut.line != asked.line)
+                && line.cut.as_ref().is_none_or(|cut| {
+                    cut.line != asked.line
+                        || (!cut.unheard
+                            && !asked.question.is_empty()
+                            && crate::held::split(&asked.question, cut.heard).1.is_empty())
+                })
                 && asked.stands(&own, now_us)
         });
         let world = self.senses.world();

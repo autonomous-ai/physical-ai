@@ -530,8 +530,8 @@ pub(crate) struct Written {
 pub(crate) struct Told {
     /// Its last words were written.
     pub written: oneshot::Sender<Written>,
-    /// How it went, once its last part is over: none when nobody heard any of it.
-    pub over: oneshot::Receiver<Option<AnswerOver>>,
+    /// The voice's receipt, including how much it played if interrupted.
+    pub over: oneshot::Receiver<Said>,
 }
 
 /// What was said in an answer's stead, or at its end, as the model failed.
@@ -556,7 +556,7 @@ fn own_line(line: &str) -> OwnLine {
 
 /// How a talk went.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Said {
+pub(crate) enum Said {
     /// It had no words.
     Nothing,
     /// The voice refused its words, or never began them.
@@ -564,6 +564,25 @@ enum Said {
     Whole,
     /// Ended by the person, or not known to its end: the characters heard, where the voice said.
     Cut(Option<u32>),
+}
+
+impl Said {
+    pub(crate) fn over(self) -> Option<AnswerOver> {
+        match self {
+            Self::Whole => Some(AnswerOver::Whole),
+            Self::Cut(_) => Some(AnswerOver::Cut),
+            Self::Nothing | Self::Unheard => None,
+        }
+    }
+
+    /// A stop after the final word can still have played the whole question.
+    pub(crate) fn played_all(self, words: &str) -> bool {
+        match self {
+            Self::Whole => true,
+            Self::Cut(Some(n)) => crate::held::split(words, n).1.is_empty(),
+            Self::Nothing | Self::Unheard | Self::Cut(None) => false,
+        }
+    }
 }
 
 impl Mind {
@@ -997,11 +1016,7 @@ impl Mind {
                     way.take_if(|way| way.line == answers);
                 }
                 self.keep_said(&answers, said_us, said);
-                let _ = over_tx.send(match said {
-                    Said::Whole => Some(AnswerOver::Whole),
-                    Said::Cut(_) => Some(AnswerOver::Cut),
-                    Said::Nothing | Said::Unheard => None,
-                });
+                let _ = over_tx.send(said);
                 let whole = matches!(said, Said::Whole | Said::Nothing);
                 let whole = whole && newest() && !ended();
                 self.sleep_after(&answers, whole, newest).await;
