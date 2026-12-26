@@ -69,6 +69,19 @@ fn main() {
                 .map(|f| [f.xmin, f.ymin, f.xmax, f.ymax])
                 .collect();
             let observed = ids.of(&boxes, packet.header.at_us);
+            // The camera uses the ids of all faces with moving mouths.
+            // Supply exactly that input from the recorded scene frame.
+            let speaking: Vec<u32> = frame
+                .faces
+                .iter()
+                .zip(&observed)
+                .filter(|(face, _)| {
+                    face.speaking
+                        .is_some_and(|s| s.state == pai_msgs::SpeakingState::Yes)
+                })
+                .map(|(_, id)| *id)
+                .collect();
+            ids.speak(&speaking);
             for (face, id) in frame.faces.iter().zip(observed) {
                 assert_eq!(face.id, format!("f{id}"), "camera and scene tracks differ");
             }
