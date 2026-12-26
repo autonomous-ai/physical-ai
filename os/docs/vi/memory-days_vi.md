@@ -286,9 +286,7 @@ chuyện đi tiếp, vẫn của người đó, trong một phần mới. Không
 trong hai phần. Mọi phần giữ số lệnh quên của lượt đầu tiên của cuộc trò
 chuyện, nên một lệnh quên nói ở bất kỳ đâu trong đó vẫn đóng job quan sát của
 từng phần mà không gửi; một lượt bị mất trong cuộc trò chuyện làm bỏ qua
-mọi phần của nó, cả phần đã đóng lẫn phần còn lại (#10058)
-(`crates/memory/tests/voice_observe_overflow.rs`: 70 lượt cho hai lượt quan
-sát 64 và 6, và một lệnh quên theo tên trong phần đầu dừng cả hai). Nhật ký
+mọi phần của nó, cả phần đã đóng lẫn phần còn lại (#10058). Nhật ký
 có ba bộ đếm không chứa nội dung, tính từ lúc khởi động: phần bị đóng ở giới
 hạn (`closed=N`), lệnh kết thúc bị memory từ chối vì vượt giới hạn đầu vào
 32 KiB của lượt quan sát (`why=too_large too_large=N`), và job bị đóng không

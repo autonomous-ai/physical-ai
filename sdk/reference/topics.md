@@ -874,6 +874,7 @@ Fields of `AirState` (`crates/msgs/src/air.rs`):
 | `temperature` | number (may be absent) | °C | Air temperature in degrees Celsius inside the base, where heat from the robot can raise the reading above room temperature. |
 | `co2_ppm` | integer (may be absent) | ppm | Carbon dioxide concentration in parts per million. |
 | `feel` | one of `fresh`, `fine`, `stuffy`, `very_stuffy`, `unknown` | — | How stuffy the air feels based on carbon dioxide alone, or `unknown` before the first reading. |
+| `dust` | one of `not_elevated`, `dusty` (may be absent) | — | Fine dust alone. |
 
 Example, as a lamp sent it (redacted):
 
@@ -5754,7 +5755,7 @@ Example values (made up from the type, not from a lamp):
 The lamp's own engines' health and readiness and the engine choice (#10724 step 1, tasks.md): `default`, the lamp's default agent as last read (absent until one is read), and for each engine with a direct session in `pai-tasks` (at most 8, `TASK_ENGINES_MOST`, each once) its `engine`, `ready`, and when not ready `why` (`EngineNotReady`: `not_ready`, `refused`, `lost`, `timed_out`, `busy`, `resetting`, `other`) and `since_unix_ms`. Published by `pai-tasks serve --progress` at start and on each change. Names from fixed lists and numbers only. No skill may read it (`pai-skills` `NEVER_READ`). `tasks_topics()` lists it
 
 - **Published by:** `pai-tasks serve --progress` (#10724 step 1): the lamp's default agent (the engine choice) and each direct engine's `ready`, `why` (a fixed list) and `since_unix_ms`, at start and on each change, looked at every 250 ms without reading a file (tasks.md)
-- **Listened to by:** No reader in lampOS yet (later steps of #10724); `pai-bus latest tasks/engines`. Names and numbers only, never the gateway's words. No skill may read it (`pai-skills` `NEVER_READ`)
+- **Listened to by:** `pai-mind`, for which agent it runs on, when somebody asks (mind.md, `status`); `pai-bus latest tasks/engines`. Names and numbers only, never the gateway's words. No skill may read it (`pai-skills` `NEVER_READ`)
 
 Fields of `TaskEngines` (`crates/msgs/src/tasks.rs`):
 
@@ -6811,7 +6812,8 @@ Example values (made up from the type, not from a lamp):
       "voice_only": true,
       "says": [
         "example"
-      ]
+      ],
+      "reflex": true
     }
   ]
 }
@@ -7187,6 +7189,7 @@ Fields of `CallVerdict` (`crates/msgs/src/brain_v3.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
+| `name_confirmed` | boolean (may be absent) | — | The judge confirmed the address in the words of this line (0.376). |
 | `line` | string (may be absent) | — | The line's id, as `hearing/turn` carries it. |
 | `called` | object, see [`Called`](#type-called) | — | — |
 | `score` | number (may be absent) | 0 to 1 | The best hearing of the name in the line's window, 0 to 1, at the bar or not: a near miss shows, for the detector's tuning. |
@@ -7203,6 +7206,7 @@ Example values (made up from the type, not from a lamp):
 
 ```json
 {
+  "name_confirmed": true,
   "line": "example",
   "called": {
     "open": true,
@@ -7325,9 +7329,7 @@ Fields of `GateHold` (`crates/msgs/src/brain_world.rs`):
 | `scopes` | list of string | — | What is held, by `GateScope`'s names (`own`, `speak`, `move`, `light`, `all`); none when nothing is. |
 | `why` | string (may be absent) | — | Why, as a short code; always given when anything is held. |
 | `word_us` | integer (may be absent) | µs | With `GateHold::MAYBE_STOP`, the newest word it holds for (`crate::StopHeard::word_us`, contract 0.338), until `stop/settled` has reached it. |
-| `told_to_wait` | `ToldToWait` (may be absent) | — | The lamp was told to wait, and nobody has spoken to it or touched it since (contract 0.346). Nothing is held for it: what it was at is over (`StopBy::Wait`), and whoever acts knows why. |
-| `told_to_wait.line` | string | — | The line it was said in, or, before any line began, `said-<at_us>` as `GateStop.id` has it. |
-| `told_to_wait.since_us` | integer | µs | When it was said. |
+| `told_to_wait` | object, see [`ToldToWait`](#type-toldtowait) (may be absent) | — | The lamp was told to wait, and nobody has spoken to it or touched it since (contract 0.346). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -7337,7 +7339,11 @@ Example values (made up from the type, not from a lamp):
     "example"
   ],
   "why": "example",
-  "word_us": 1
+  "word_us": 1,
+  "told_to_wait": {
+    "line": "example",
+    "since_us": 1
+  }
 }
 ```
 
@@ -9098,6 +9104,7 @@ One act the lamp can do: its file's name, and what it shows.
 | `voice` | string (may be absent) | — | How the voice says the words the act is marked on, in plain words (`whispers`; contract 0.221). |
 | `voice_only` | boolean (may be absent) | — | It has that and asks nothing of the body or the light. |
 | `says` | list of string (may be absent) | — | What the act itself says as it goes (contract 0.256), as its file has it written out: the voice makes each ahead. |
+| `reflex` | boolean (may be absent) | — | Its file says that it is a reflex (contract 0.304): the lamp does it by itself for what was done to it, and no mind is offered it. |
 
 <a id="type-openline"></a>
 
@@ -9505,6 +9512,17 @@ What the lamp attends to when nothing asks for its head (contract 0.143): kept u
 | `said_at_us` | integer (may be absent) | µs | When the newest step that said it again began, on the same clock: what it knew by then, it knew as it chose this again. |
 | `seen_at_us` | integer (may be absent) | µs | When the newest picture that step was shown was taken, on the same clock; with a place, the picture that place is in, which a later step that says it again may move on. |
 | `at` | object, see [`brain_thought::Place`](#type-brain_thought-place) (may be absent) | — | Where the thing is in that picture (contract 0.134): the head looks there. |
+
+<a id="type-toldtowait"></a>
+
+### `ToldToWait`
+
+A "wait" said to the lamp (`gate/hold`, and `world/state`'s signals).
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `line` | string | — | The line it was said in, or, before any line began, `said-<at_us>` as `GateStop::id` has it. |
+| `since_us` | integer | µs | When it was said. |
 
 <a id="type-touchevent"></a>
 

@@ -427,6 +427,29 @@ fn a_talk_is_heard_and_ends_once() {
     assert!(lamp.outcomes.recv(Duration::ZERO).unwrap().is_none());
 }
 
+/// "Hm?" is heard whole at once, beside no word, and is no speech: a hand that comes meanwhile would
+/// stop the lamp.
+#[test]
+fn a_sound_of_its_own_is_heard_and_is_no_speech() {
+    let mut lamp = Lamp::new();
+    let asked = Instant::now();
+    lamp.goal("c-1", json!({"sound": "hm", "expires_in_ms": 500}))
+        .unwrap();
+    lamp.soon(|heard| !heard.is_empty());
+    let after = asked.elapsed();
+    assert!(after < Duration::from_millis(150), "{after:?}");
+    let end = lamp.outcome();
+    assert_eq!(
+        (end.outcome, end.ask.as_str()),
+        (pai_msgs::Went::Did, "c-1")
+    );
+    while let Some(message) = lamp.states.recv(Duration::ZERO).unwrap() {
+        let state = message.parse::<VoiceState>().unwrap().state;
+        assert_eq!(state, Voice::Resting);
+    }
+    assert!(lamp.line().is_none());
+}
+
 /// A voice whose key is refused: the next one says it all, and the program tells which couldn't.
 #[test]
 fn a_refused_voice_is_told_and_the_next_one_speaks() {

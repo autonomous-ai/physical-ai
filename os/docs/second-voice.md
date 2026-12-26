@@ -1821,10 +1821,8 @@ order is kept. A written turn is the same from the chat on.
     `a_dated_follow_up_s_line_comes_after_the_note_read_at_the_turn_or_ahead`
     and `a_note_read_ahead_withholds_its_dated_follow_up_after_a_first_request`
     (`second_provider::tests`, with the worker's own note ahead and context),
-    `remember::tests::a_note_read_let_go_untold_takes_its_dated_follow_up_back`,
-    `remember::tests::a_forget_during_a_note_read_keeps_it_from_being_told`
-    and, against the real store, `pai-memory`'s
-    `voice_note_ahead::a_note_read_ahead_spends_the_last_follow_up_offer_only_when_a_turn_takes_it`;
+    `remember::tests::a_note_read_let_go_untold_takes_its_dated_follow_up_back` and
+    `remember::tests::a_forget_during_a_note_read_keeps_it_from_being_told`;
     the six-minute spoken name-retention check on #2540 is a separate lamp
     gate.
   - **Nothing is split by it** (the first builder's P2 on #2615): the ask
@@ -1838,10 +1836,7 @@ order is kept. A written turn is the same from the chat on.
     reaches all of it
     (`remember::tests::a_note_asked_again_mid_conversation_splits_nothing`).
   - **No switch:** it costs one note ask per turn after a keep. Tests:
-    `remember::tests::a_thing_kept_marks_the_note_to_be_asked_again_once`,
-    and the replay table in `memory/tests/it/voice_name.rs`, where a name
-    kept with `remember` and asked a minute later in the same run is now in
-    the note.
+    `remember::tests::a_thing_kept_marks_the_note_to_be_asked_again_once`.
   - **Worker callback regression:**
     `worker::kept_name_callback::a_confirmed_keep_reaches_the_next_context_and_outlives_both_histories`
     starts the process's real memory client, dispatches `remember` through
@@ -2132,8 +2127,7 @@ When the coordinator switches (below):
   - **Why:** without it, the second route reads the known face only to
     choose whose memory to use. A name kept with `remember_my_face`, in
     the eyes, is recognised but never said back. That's Fourth's replay of
-    the forgotten name (`memory/tests/it/voice_name.rs`, #1722, 21 Oct
-    15:28).
+    the forgotten name (#1722, 21 Oct 15:28).
   - **Never told:** for the room's turn, another person's turn, or a face
     gone, since the eyes' name is fresh only 4 s. Nor for a line carried in
     a person's conversation (`PAI_CONVERSATION_CARRIES`): its scope is

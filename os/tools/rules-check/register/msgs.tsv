@@ -57,6 +57,7 @@ msgs/lib.rs FACE_WIDE_BY_TALL	signal	how wide a whole face is by its height in t
 msgs/lib.rs NameHeard::AT_THE_START_US	signal	how far into a line the name may begin and still be its opening: pai-mind's own, moved here so that pai-act goes by the same while no mind is there
 msgs/lib.rs NameHeard::BEFORE_US	signal	how long before a line the name may begin and still be its opening: pai-mind's own, moved here so that pai-act goes by the same while no mind is there
 msgs/lib.rs NameHeard::ITS_NAME	plumbing	0.9 as before, in one place: it was pai-name's own bar for `name/heard`
+msgs/lib.rs OwnSound::BREATH_MS	plumbing	How long the old voice's breath sounds; the sound is made to it
 msgs/lib.rs SOMEONE_SURE	signal	How sure the face detector must be for a small face to be one: moved unchanged from pai-eyes (away.rs), where room/presence has gone by it since 5 Dec, so that pai-world reads the same; measured on six empty evenings.
 msgs/lib.rs SOMEONE_TALL	signal	How tall a face counts however unsure the detector is: moved with it, unchanged; measured on 12,685 looks at a desk.
 msgs/lib.rs StopHeard::HEARD_OF_US	plumbing	not new, pai-stop's own window as a fact of the contract (a test holds the two alike): no word it tells began longer ago

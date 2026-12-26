@@ -612,10 +612,18 @@ mod tests {
 
     impl Lamp {
         fn new(name: &str, script: &str) -> Self {
-            let root = PathBuf::from(format!("/tmp/pact-play-{name}-{}", std::process::id()));
+            Self::of("sway", name, script)
+        }
+
+        /// Its library's one act is `act`.
+        fn of(act_name: &str, name: &str, script: &str) -> Self {
+            // A socket's path is short, and a Mac's own folder for such files is not.
+            let short = Some(std::env::temp_dir()).filter(|at| at.as_os_str().len() < 32);
+            let of = short.unwrap_or("/tmp".into());
+            let root = of.join(format!("pact-play-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&root);
             std::fs::create_dir_all(root.join("lib/acts")).unwrap();
-            std::fs::write(root.join("lib/acts/sway.py"), "one").unwrap();
+            std::fs::write(root.join(format!("lib/acts/{act_name}.py")), "one").unwrap();
             let bus = Bus::new(root.join("bus")).unwrap();
             let mut body = Server::bind_for_test(
                 &bus,
@@ -640,7 +648,7 @@ mod tests {
             });
             let same = "0a".repeat(32);
             let script = format!(
-                r#"read first; case "$first" in *list*) echo '{{"acts": [{{"name": "sway", "line": "It sways.", "digest": "{same}"}}]}}'; exit;; esac; {script}"#
+                r#"read first; case "$first" in *list*) echo '{{"acts": [{{"name": "{act_name}", "line": "It sways.", "digest": "{same}"}}]}}'; exit;; esac; {script}"#
             );
             let mut act = Act::open(&bus, Box::new(|line| eprintln!("{line}"))).unwrap();
             act.library(acts::Library::new(
@@ -1781,6 +1789,175 @@ mod tests {
             .collect();
         assert_eq!(undone, [("say", "cancelled")]);
         assert!(voice.try_recv().is_err(), "stopped once");
+    }
+
+    /// A sound with no words goes to the voice by its name, and one the voice doesn't have is asked of nobody.
+    #[test]
+    fn an_acts_sound_with_no_words_goes_by_its_name() {
+        let hums = r#"
+            echo '{"id": "s1", "action": {"kind": "talk", "what": "moo", "args": {"sound": "moo"}}}'
+            echo '{"id": "s2", "action": {"kind": "talk", "what": "hm", "args": {"sound": "hm"}}}'
+            read a; read b; echo '{"done": true}'"#;
+        let mut lamp = Lamp::new("v9", hums);
+        let voice = voice(&lamp);
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        lamp.ask("a1", "act", "sway");
+        let (hum, body) = lamp.hears(&voice, "the sound");
+        assert_eq!(
+            (&body["sound"], &body["act"], &body["text"], &body["cause"]),
+            (&json!("hm"), &json!(true), &Value::Null, &json!("a1"))
+        );
+        lamp.sounded(&hum, Went::Did, "");
+        lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
+    }
+
+    /// How much sound there is in `samples`: their squares, added up.
+    fn sound_in(samples: &[i16]) -> f64 {
+        samples
+            .iter()
+            .map(|sample| f64::from(*sample).powi(2))
+            .sum()
+    }
+
+    /// The program that speaks and the speaker, over the lamp's bus: how much sound came out, and when
+    /// the first of it did.
+    fn speaks(lamp: &Lamp) -> Arc<Mutex<(f64, Option<u64>)>> {
+        use pai_msgs::{SpeakerPlay, SpeakerPlayed};
+        use pai_speak::serve::{Doors, NAME, Serve};
+        let bus = Bus::new(lamp.root.join("bus")).unwrap();
+        let goals = pai_bus::action::Server::bind_private_for_test(
+            &bus,
+            pai_msgs::SAY_ACTION,
+            pai_msgs::SAY_TYPE,
+            NAME,
+            &[pai_bus::Writer::new("pai-act.service", "root")],
+            pai_bus::service::Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some("pai-act.service".into()),
+            },
+        )
+        .unwrap();
+        let mut play =
+            (bus.subscribe_typed(SpeakerPlay::TOPIC, "sound", SpeakerPlay::TYPE)).unwrap();
+        let declared = SpeakerPlayed::declaration();
+        let mut played =
+            (bus.publisher_declared(SpeakerPlayed::TOPIC, &declared, "sound")).unwrap();
+        let (root, of) = (bus.root().to_owned(), bus.clone());
+        let (ready, is_ready) = mpsc::channel();
+        std::thread::spawn(move || {
+            let doors = Doors::for_a_test(&of, goals).unwrap();
+            let mut serve = Serve::on(&of, doors, Vec::new).unwrap();
+            ready.send(()).unwrap();
+            while root.exists() && serve.step().is_ok() {}
+        });
+        is_ready.recv().unwrap();
+        let heard = Arc::new(Mutex::new((0.0, None)));
+        let (out, root) = (Arc::clone(&heard), bus.root().to_owned());
+        std::thread::spawn(move || {
+            let (mut player, mut block) = (pai_sound::player::Player::default(), [0; 480]);
+            let mut next = Instant::now();
+            while root.exists() {
+                while let Ok(Some(message)) = play.recv(Duration::ZERO) {
+                    let (header, sound) = SpeakerPlay::split(&message.payload).unwrap();
+                    let samples = sound.chunks_exact(2);
+                    let samples = samples.map(|two| i16::from_le_bytes([two[0], two[1]]));
+                    player.take(header, samples.collect());
+                }
+                player.fill(&mut block);
+                let now = pai_ipc::monotonic_us();
+                let some = sound_in(&block);
+                if some > 0.0 {
+                    let mut heard = out.lock().unwrap();
+                    heard.0 += some;
+                    heard.1.get_or_insert(now);
+                }
+                player.given(block.len(), now);
+                for told in player.sounded(0, now) {
+                    let _ = played.publish_json(now, &told);
+                }
+                next += Duration::from_millis(20);
+                std::thread::sleep(next.saturating_duration_since(Instant::now()));
+            }
+        });
+        heard
+    }
+
+    /// A hand stays on the head until the lamp sleeps, through the programs one after the other: who asks
+    /// for the breath, the gate, this one, the voice and the speaker. The breath is heard whole, and
+    /// asked for once the lamp sleeps nobody hears any of it.
+    #[test]
+    fn the_breath_is_heard_while_a_hand_puts_the_lamp_to_sleep() {
+        use pai_expression::reflexes::{FALLING_ASLEEP, Reflexes, Told};
+        use pai_msgs::{GateSenses, HEAD_SLEEP_US, OwnSound, VoiceMute};
+        let breathes = r#"
+            echo '{"id": "s1", "action": {"kind": "talk", "what": "breath", "args": {"sound": "breath"}}}'
+            read end; echo '{"done": true}'"#;
+        for too_late in [false, true] {
+            let name = if too_late { "h2" } else { "h1" };
+            let mut lamp = Lamp::of(FALLING_ASLEEP, name, breathes);
+            let heard = speaks(&lamp);
+            lamp.until("the list", |lamp| lamp.act.library.has(FALLING_ASLEEP));
+            let bus = Bus::new(lamp.root.join("bus")).unwrap();
+            let declared = GateSenses::declaration();
+            let mut senses =
+                (bus.publisher_declared(GateSenses::TOPIC, &declared, "gate")).unwrap();
+            let declared = VoiceMute::declaration();
+            let mut mutes = bus.publisher_declared(VoiceMute::GATE_TOPIC, &declared, "gate");
+            let mut gate = pai_gate::Gate::new();
+            let no_slide = json!({"stamp": {"clock_id": "c", "at_us": 1, "sequence": 1},
+                "session_id": "s", "enabled": true, "ready": true, "buttons": [], "head_active": false,
+                "base_ready": true, "base_tier": "none", "event_sequence": 0, "rejected_inputs": 0,
+                "no_privacy_slide": true});
+            gate.controls(&serde_json::from_value(no_slide).unwrap(), 1);
+            gate.muted(pai_gate::Mute::Open);
+            let mut reflexes = Reflexes::default();
+            let came = pai_ipc::monotonic_us();
+            let mut asked = None;
+            while pai_ipc::monotonic_us() < came + HEAD_SLEEP_US + 1_500_000 {
+                let now = pai_ipc::monotonic_us();
+                let sleeps = now >= came + HEAD_SLEEP_US;
+                if sleeps {
+                    gate.muted(pai_gate::Mute::PutToSleep);
+                }
+                let told = gate.senses(now);
+                // The mute first, as the gate says them.
+                let mute = json!({"muted": sleeps, "reason": sleeps.then_some("sleep")});
+                (mutes.as_mut().unwrap().publish_json(now, &mute)).unwrap();
+                senses.publish_json(now, &told).unwrap();
+                let view = json!({"people_in_view": 0, "known_in_view": 0, "facing_lamp": 0,
+                    "someone_talking": false, "talking_to": "unknown", "voices_recent": 0,
+                    "conversation_open": false, "window_left_ms": 0, "tasks_running": 0,
+                    "privacy": "open", "muted": sleeps, "quiet_hours": false, "room": "quiet",
+                    "at_ms": 1, "seq": 1, "people": [], "signals": {
+                        "mute": {"muted": sleeps, "reason": sleeps.then_some("sleep")},
+                        "held": [{"source": "head", "name": "head", "contact_id": 7,
+                            "began_us": came}]}});
+                let view = Told::of(&serde_json::from_value(view).unwrap()).unwrap();
+                let due = reflexes.step(now, &view, false, true);
+                asked = asked.or(due);
+                if let Some(ask) = asked.take_if(|_| !too_late || sleeps) {
+                    let ask = ActRequest { at_us: now, ..ask };
+                    lamp.requests.publish_json(now, &ask).unwrap();
+                }
+                lamp.act.senses_at = Some((now, told.open));
+                lamp.act.hold_at = Some((now, Vec::new()));
+                lamp.act.poll(now);
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            let (came_out, first_us) = *heard.lock().unwrap();
+            if too_late {
+                assert_eq!(came_out, 0.0);
+                continue;
+            }
+            // Whole, or as much of it as there was time for where this computer is slow.
+            let breath = pai_speak::own_sound::samples(OwnSound::Breath);
+            let first_us = first_us.expect("no breath before the sleep");
+            let time_us = (came + HEAD_SLEEP_US).saturating_sub(first_us + 40_000);
+            let had = breath.len().min(time_us as usize * 24 / 1_000);
+            let share = came_out / sound_in(&breath[..had]);
+            assert!(share > 0.99, "{share} of what {time_us} us have room for");
+        }
     }
 
     /// The body looks to who called as the act begins: its first move waits for the look's end, and the
