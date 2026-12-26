@@ -65,6 +65,7 @@ STALLED = os.path.join(SCENE_FILES, "reminder-stalled.model.json")
 REMINDER_ASKED = os.path.join(SCENE_FILES, "reminder-asked.model.json")
 ASKED_WHILE_WRITING = os.path.join(SCENE_FILES, "asked-while-writing.model.json")
 TOLD_TO_SLEEP = os.path.join(SCENE_FILES, "told-to-sleep.model.json")
+SLIDE_WAITS = os.path.join(SCENE_FILES, "slide-waits.model.json")
 SLIDE_SLEEPS = os.path.join(SCENE_FILES, "slide-sleeps.model.json")
 TASK_MODEL = os.path.join(SCENE_FILES, "task.model.json")
 TASK_STOP_MODEL = os.path.join(SCENE_FILES, "task-stop.model.json")
@@ -389,6 +390,7 @@ SCENES = {
     "sleep-muted": dict(file="sleep-muted.scene", at="14:00", speed=10, run=("--brain",)),
     "told-to-sleep": dict(file="told-to-sleep.scene", at="10:00", speed=1, run=("--brain", "--mind-script", TOLD_TO_SLEEP)),
     "slide-sleeps": dict(file="slide-sleeps.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SLIDE_SLEEPS)),
+    "slide-waits": dict(file="slide-waits.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SLIDE_WAITS)),
     "alone-awake": dict(file="alone-awake.scene", at="14:00", speed=10, run=("--brain",)),
     "act-rank": dict(file="act-rank.scene", at="10:00", speed=1, run=("--brain", "--thought-script", ACT_RANK)),
     "first-pause": dict(file="first-pause.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_PAUSE)),
