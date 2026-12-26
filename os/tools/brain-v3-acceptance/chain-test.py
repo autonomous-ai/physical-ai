@@ -121,16 +121,16 @@ class Chain(unittest.TestCase):
     def test_two_minds_on_one_question(self):
         ask = (12, "act/request", "thought", {"id": "t9-0", "cause": "t9", "from": "thought", "action": {"kind": "talk"}})
         turn = (12, "act/turns", "act", {"id": "t9-0", "cause": "t9", "from": "thought", "kind": "talk", "turn": "given"})
-        self.breaks(4, called(CALL + [ask, turn]), "one mind takes it")
+        self.breaks(4, called(CALL + [ask, turn]), "the thinking leaves it to the talk")
         # What the shared action passed over was never a second answer.
         self.breaks(4, called(CALL + [ask, (12, "act/turns", "act", {**turn[3], "turn": "passed"})]))
-        self.breaks(4, called(CALL + [(14, "mind/decision", "mind", {"id": "d9", "cause": "line", "cause_id": "l1", "said": False})]), "one mind takes it")
+        self.breaks(4, called(CALL + [(14, "mind/decision", "mind", {"id": "d9", "cause": "line", "cause_id": "l1", "said": False})]), "the talk takes it, once")
 
     def test_words_a_person_cut_are_no_fault_and_words_it_cut_itself_are(self):
         cut = but(CALL, "act/progress", so=lambda b: b["kind"] == "speech", status="stopped", by="person")
-        self.assertEqual(called(cut)[9][0], chain.WRONG)
+        self.assertEqual(called(cut)[10][0], chain.WRONG)
         case = {"from": 10 * S, "to": 11 * S, "until": 30 * S, "words": "Hey Lamp, what day is it?", "spoken": [10 * S, int(12.5 * S)], "id": ""}
-        self.assertEqual(chain.follow(4, bus(cut), case)[9][0], chain.RIGHT)
+        self.assertEqual(chain.follow(4, bus(cut), case)[10][0], chain.RIGHT)
 
     def test_a_stop_breaks_where_it_breaks(self):
         self.breaks(1, stopped(without(STOP, "gate/hold") + [(1, "gate/hold", "gate", {"scopes": []})]), "the gate holds the lamp still")
@@ -146,9 +146,9 @@ class Chain(unittest.TestCase):
         self.breaks(3, thought([(a - 5 if t == "world/state" and a < 10 else a, t, w, b) for a, t, w, b in OWN]), "it knows the world as it is")
 
     def test_another_program_or_none_told_is_never_right(self):
-        self.assertEqual(called(but(CALL, "voice/line", signed="voice"))[7], (chain.OLD, "by voice"))
+        self.assertEqual(called(but(CALL, "voice/line", signed="voice"))[8], (chain.OLD, "by voice"))
         nameless = [(at, topic, None, body) for at, topic, _, body in CALL]
-        self.assertEqual(called(nameless)[7][0], chain.UNNAMED)
+        self.assertEqual(called(nameless)[8][0], chain.UNNAMED)
         # A topic the recording never took is unseen, not missing.
         self.assertEqual(called(without(CALL, "mind/decision"))[5], (chain.UNSEEN, "no mind/decision in here"))
 

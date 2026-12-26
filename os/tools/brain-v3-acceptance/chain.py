@@ -64,7 +64,8 @@ FLOWS = {
         ("it is judged once: for the lamp", "call/verdict"),
         ("its light lifts", "act/request, act/progress"),
         ("it turns to whoever spoke", "act/request, act/progress"),
-        ("one mind takes it", "mind/decision, act/request, act/turns"),
+        ("the talk takes it, once", "mind/decision"),
+        ("the thinking leaves it to the talk", "act/request, act/turns"),
         ("its words go through the shared action", "mind/decision, act/turns, voice/line"),
         ("one voice answers", "voice/line"),
         ("it begins within 4 s", "voice/state"),
@@ -203,10 +204,9 @@ def call(bus, case):
         steps.append((WRONG, "nobody took it"))
     elif len(minds) > 1:
         steps.append((WRONG, f"answered {len(minds)} times"))
-    elif beside:
-        steps.append((WRONG, "the thinking speaks too"))
     else:
         steps.append(by_whom(decided[:1], "mind/decision"))
+    steps.append((WRONG, "it speaks too") if beside else (RIGHT, ""))
 
     talks = [i for i, turns in bus.turns.items() if any(t.body.get("cause") in minds and t.body.get("kind") == "talk"
                                                       and t.body.get("turn") == "given" for t in turns)]
