@@ -4483,6 +4483,7 @@ mod tests {
         let holds = |scope: &str| GateHold {
             scopes: vec![scope.to_owned()],
             why: None,
+            word_us: None,
         };
         for (scope, kept) in [
             ("own", true),
