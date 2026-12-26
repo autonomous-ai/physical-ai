@@ -6,17 +6,18 @@ use alsa::{
     Direction, ValueOr,
     pcm::{Access, Format, HwParams, PCM},
 };
-use pai_bus::{Bus, Message, Notice, Subscriber};
+use pai_bus::{Bus, Message, Notice, Subscriber, service::Server};
 #[cfg(target_os = "linux")]
 use pai_ears::{BLOCK, RATE};
 use pai_ears::{
     Settings,
     classes::Classified,
     privacy::{Capture, CaptureOwner, Emission, LeaseGate, PublicationGate},
+    somebody::{self, Lent},
 };
 use pai_msgs::{
-    Audio, Diagnostic, Level, MicrophonePrivacy, RoomSound, SoundClasses, SuddenSound, Voice,
-    VoiceState,
+    Audio, Diagnostic, EarsSomebody, Level, MicrophonePrivacy, RoomSound, SoundClasses,
+    SuddenSound, Voice, VoiceState,
 };
 use std::{
     io,
@@ -513,6 +514,7 @@ fn start_classes(
     yes: impl FnOnce() -> RoomSoundsYes,
     model: Option<String>,
     shared: &Arc<Shared>,
+    lent: Lent,
 ) -> io::Result<(
     Option<pai_ears::classes::Handoff>,
     Option<Receiver<Classified>>,
@@ -554,6 +556,7 @@ fn start_classes(
                             yes.named()
                         ));
                     }
+                    lent.take_back();
                     intake.admit(false);
                     thread::sleep(Duration::from_micros(pai_ears::classes::YES_EVERY_US));
                     continue;
@@ -567,7 +570,9 @@ fn start_classes(
                     pai_ears::classes::model_from(model.as_deref())
                         .inspect_err(|error| log(&format!("ears/classes says invalid_model: {error}")))
                         .ok()
+                        .map(Arc::new)
                 });
+                lent.lend(scorer.as_ref());
                 intake.admit(true);
                 let ended = pai_ears::classes::serve(
                     &intake,
@@ -583,6 +588,7 @@ fn start_classes(
                     },
                     || yes.as_ref().is_none_or(RoomSoundsYes::holds),
                 );
+                lent.take_back();
                 intake.admit(yes.is_none());
                 if ended != pai_ears::classes::Ended::NoYes {
                     return;
@@ -593,6 +599,40 @@ fn start_classes(
         "ears/classes scores mic1 locally; at most one patch of one capture era (under 2 s) is held in memory, none written",
     );
     Ok((Some(handoff), Some(receive_classes)))
+}
+
+/// How long a wait for a call lasts before the stop is looked at again.
+const STOP_SEEN: Duration = Duration::from_secs(1);
+/// The pause after a call that could not be received or answered, so that a broken socket never
+/// keeps the thread spinning.
+const AFTER_A_FAULT: Duration = Duration::from_millis(100);
+
+/// `ears/somebody` on a thread of its own, so that a long line's sound never holds up the room's:
+/// answered with the model that [`start_classes`]' thread has loaded, and only while the microphones
+/// are open.
+fn start_somebody(bus: Bus, lent: Lent, shared: Arc<Shared>) -> io::Result<()> {
+    let mut server = Server::bind_private(
+        &bus,
+        EarsSomebody::NAME,
+        EarsSomebody::STEM,
+        NAME,
+        EarsSomebody::CALLERS,
+    )?;
+    thread::Builder::new()
+        .name("ears-somebody".into())
+        .spawn(move || {
+            let frontend = pai_ears::classes::Frontend::new();
+            while !shared.stop.load(Ordering::Acquire) {
+                let open = || shared.publication.live(pai_ipc::monotonic_us());
+                if let Err(error) =
+                    somebody::serve_one(&mut server, &frontend, &lent, open, STOP_SEEN)
+                {
+                    log(&format!("{}: {error}", EarsSomebody::NAME));
+                    thread::sleep(AFTER_A_FAULT);
+                }
+            }
+        })?;
+    Ok(())
 }
 
 /// How long the route may go with no permission from Voice before it is
@@ -692,12 +732,19 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
     });
     let (send_input, input) = mpsc::sync_channel(CAPACITY);
     let (output, receive_output) = mpsc::sync_channel(CAPACITY);
+    let lent = Lent::default();
     let (classes, receive_classes) = start_classes(
         pai_env::var("PAI_PRIVACY_CONTROLS").ok().as_deref(),
         || room_sounds_yes(&arguments.device, &bus),
         pai_env::var("PAI_EARS_CLASSES_MODEL").ok(),
         &shared,
+        lent.clone(),
     )?;
+    if classes.is_some()
+        && let Err(error) = start_somebody(bus.clone(), lent, shared.clone())
+    {
+        log(&format!("{} isn't served: {error}", EarsSomebody::NAME));
+    }
     let pump_shared = shared.clone();
     let worker = thread::Builder::new()
         .name("ears-privacy-bus".into())
@@ -860,8 +907,14 @@ mod tests {
     fn classes_start_nothing_off_their_routes() {
         let shared = Arc::new(Shared::new(false));
         for route in [None, Some("off"), Some("ON")] {
-            let (handoff, receiver) =
-                start_classes(route, || panic!("asked for a yes"), None, &shared).unwrap();
+            let (handoff, receiver) = start_classes(
+                route,
+                || panic!("asked for a yes"),
+                None,
+                &shared,
+                Lent::default(),
+            )
+            .unwrap();
             assert!(handoff.is_none() && receiver.is_none(), "{route:?}");
         }
         assert_eq!(
@@ -893,16 +946,19 @@ mod tests {
         )
         .unwrap();
         let shared = Arc::new(Shared::new(false));
+        let lent = Lent::default();
         let (handoff, receiver) = start_classes(
             Some("no-slide"),
             || RoomSoundsYes::Topic(follow),
             None,
             &shared,
+            lent.clone(),
         )
         .unwrap();
         let (handoff, receiver) = (handoff.unwrap(), receiver.unwrap());
         thread::sleep(Duration::from_millis(300));
         assert!(!handoff.admitting(), "no message");
+        assert_eq!(lent.refusal(), Some(EarsSomebody::NOT_NOW));
         let mut out = bus
             .publisher_declared(ConsentState::TOPIC, &ConsentState::declaration(), "voice")
             .unwrap();
@@ -930,6 +986,8 @@ mod tests {
             began.elapsed()
         };
         let started = until(true, &yes, Duration::from_secs(2));
+        // With the yes it is lent, or here, with no model's path, said to be missing.
+        assert_eq!(lent.refusal(), Some(EarsSomebody::NO_MODEL));
         // A kept no to room sounds, with a yes to everything else.
         let no = ConsentState {
             room_sounds: Consent {
@@ -940,6 +998,7 @@ mod tests {
             seen_activity: yes.room_sounds.clone(),
         };
         let stopped = until(false, &no, Duration::from_secs(1));
+        assert_eq!(lent.refusal(), Some(EarsSomebody::NOT_NOW));
         let said: Vec<_> = receiver
             .try_iter()
             .map(|classified| classified.classes)
