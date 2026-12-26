@@ -78,12 +78,12 @@ macro_rules! list_before {
 }
 macro_rules! list_asked {
     () => {
-        "Any question about their own reminders or timers at any point, in any wording or language, even one that sounds a word short, is answered only after calling this in that turn, not recall or lamp_help. set_day/set_clock say when each was set, as 'yesterday at 09:00'; if null, say you don't know when. Never list reminders unasked."
+        "Any question about their own reminders or timers at any point, in any wording or language, even one that sounds a word short, is answered only after calling this in that turn, not lamp_help. set_day/set_clock say when each was set, as 'yesterday at 09:00'; if null, say you don't know when. Never list reminders unasked."
     };
 }
 macro_rules! list_said {
     () => {
-        "said_recently: ones already said; said_day/said_clock: when you said it; waiting_for_answer: said late, unanswered. Asked what was set earlier, use both lists: 'I reminded you at 10:49 about the report', never none set."
+        "said_recently: said in the last 7 days; said_day/said_clock: when you said it; waiting_for_answer: said late, unanswered. Asked what was set earlier, use both lists: 'I reminded you at 10:49'. Older ones are in neither: ask recall."
     };
 }
 /// `list_reminders`' description before questions about reminders were

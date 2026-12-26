@@ -1145,7 +1145,7 @@ model calling `recall`, or nothing, and saying it did not remember. So
 `list_reminders`' description now ends (`LIST_ASKED`, after the earlier
 text, kept as `LIST_BEFORE`): any question about their reminders or timers
 (what is set, when it is due or when it was set; since #8181, their own, at
-any point, "not recall or lamp_help", below), in any wording or
+any point, "not lamp_help", below), in any wording or
 language, even one that sounds a word short, is answered only after calling
 this in that turn, not recall; and never list reminders unasked (rule 8).
 The wording and language part is #7987's: on lamp-52e6 (gate 1079) "Hey
@@ -1226,8 +1226,9 @@ record (above), newest first, each with `text`, `kind`, `said_day` and
 `said_clock` (when the lamp said it), `due_day` and `due_clock`, `on_time`,
 and `waiting_for_answer`; `said_complete` is false when some did not fit
 the 4,080-byte result. Its description adds `LIST_SAID`: asked what was set
-earlier, use both lists, "I reminded you at 10:49 about the report", never
-none set. Only Voice's `list_reminders` has it (`list_set`); the app's list
+earlier, use both lists, "I reminded you at 10:49"; what is older than their
+seven days is in neither, and is `recall`'s (27 Dec: "Did I set a reminder
+about the rent last month?" was answered from the lists alone, "no"). Only Voice's `list_reminders` has it (`list_set`); the app's list
 has none. One said within the last two minutes (C68, above) also has its
 `id`, and the result `said_note` (`JUST_SAID`): "snooze it" or "again in N minutes" is `snooze_reminder` with it,
 "cancel it" `cancel_reminder` (by id, or by its words, which also match it).
