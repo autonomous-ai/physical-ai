@@ -421,6 +421,9 @@ A second journal line, `reads for <the line's id>`, says how long each read befo
 the world view, the time, memory's recall, the settings, the stream's awareness and the lamp's own lines. They run at once,
 so the slowest one is the wait. It holds times only, never what was read.
 
+`memory for <the line's id>` parts memory's own: when what the line's words find was there, and when what
+its meaning finds was, or that it wasn't in time and the answer went on without it.
+
 ## The model
 
 The fast model the voice's second route asks, from the same settings file (`--second-config`, the
