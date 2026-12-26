@@ -85,12 +85,12 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `tasks/status` | – | `pai-tasks` |
 | `voice/camera_permit` | – | `pai-voice` |
 | `voice/heard` | – | `pai-voice` |
-| `voice/line` | – | `pai-voice` |
+| `voice/line` | – | `pai-act`, `pai-voice` |
 | `voice/playout` | – | `pai-voice` |
 | `voice/privacy` | – | `pai-voice` |
 | `voice/said` | – | `pai-voice` |
 | `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
-| `voice/state` | – | `pai-voice` |
+| `voice/state` | – | `pai-act`, `pai-voice` |
 | `voice/turn` | – | `pai-voice` |
 
 ## What it writes

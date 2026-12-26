@@ -40,7 +40,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 | `tasks/progress` | kept | `pai-tasks` |
 | `tasks/sign_in` | kept | `pai-tasks` |
 | `voice/camera_permit` | – | `pai-voice` |
-| `voice/line` | – | `pai-voice` |
+| `voice/line` | – | `pai-act`, `pai-voice` |
 | `world/events` | event | `pai-world` |
 | `world/state` | kept | `pai-world` |
 

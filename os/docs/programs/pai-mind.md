@@ -65,11 +65,11 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `tasks/progress` | kept | `pai-tasks` |
 | `thought/step` | event | `pai-thought` |
 | `voice/care` | – | `pai-voice` |
-| `voice/line` | – | `pai-voice` |
+| `voice/line` | – | `pai-act`, `pai-voice` |
 | `voice/link` | – | `pai-voice` |
-| `voice/now` | – | `pai-speak`, `pai-voice` |
+| `voice/now` | – | `pai-act`, `pai-speak`, `pai-voice` |
 | `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
-| `voice/state` | – | `pai-voice` |
+| `voice/state` | – | `pai-act`, `pai-voice` |
 | `voice/turn` | – | `pai-voice` |
 | `world/doing` | kept | `pai-world` |
 | `world/state` | kept | `pai-world` |

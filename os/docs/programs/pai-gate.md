@@ -27,7 +27,7 @@ The design also gives it `gate/mute` to answer and `voice/say` to ask; neither i
 | `controls/state` | – | `pai-controls` |
 | `controls/touch` | – | `pai-controls` |
 | `voice/mute` | – | `pai-voice` |
-| `voice/state` | – | `pai-voice` |
+| `voice/state` | – | `pai-act`, `pai-voice` |
 
 ## What it writes
 

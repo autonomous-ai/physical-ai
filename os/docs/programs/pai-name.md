@@ -34,10 +34,10 @@ It keeps no sound: a fraction of a second, then only numbers.
 |---|---|---|
 | `mic2/audio` | – | `pai-voice` |
 | `speaker/played` | – | – |
-| `voice/line` | – | `pai-voice` |
+| `voice/line` | – | `pai-act`, `pai-voice` |
 | `voice/playout` | – | `pai-voice` |
 | `voice/said` | – | `pai-voice` |
-| `voice/saying` | event | `pai-speak` |
+| `voice/saying` | event | `pai-act`, `pai-speak` |
 | `voice/sentence` | event | `pai-voice` |
 
 ## What it writes

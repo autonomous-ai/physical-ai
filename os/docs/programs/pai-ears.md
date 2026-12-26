@@ -33,7 +33,7 @@ sounds only with a person's yes to room sounds. It keeps no sound.
 |---|---|---|
 | `mic1/audio` | – | `pai-voice` |
 | `voice/privacy` | – | `pai-voice` |
-| `voice/state` | – | `pai-voice` |
+| `voice/state` | – | `pai-act`, `pai-voice` |
 
 From the hardware: microphone 1.
 

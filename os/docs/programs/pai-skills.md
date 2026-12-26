@@ -66,7 +66,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `voice/heard` | – | `pai-voice` |
 | `voice/privacy` | – | `pai-voice` |
 | `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
-| `voice/state` | – | `pai-voice` |
+| `voice/state` | – | `pai-act`, `pai-voice` |
 | `world/events` (not yet) | event | `pai-world` |
 | `world/state` | kept | `pai-world` |
 
