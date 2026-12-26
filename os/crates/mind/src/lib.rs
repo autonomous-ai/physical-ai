@@ -384,7 +384,7 @@ fn who_note(
     match (known, now) {
         (true, _) => "\n\nYou saw who said this line: somebody whose face you know.",
         (false, Some(_)) => {
-            "\n\nYou saw who said this line, and you don't know whose face it is. Who is with you now you don't know: nobody has told you yet whose face or voice this is. Your days and your memory tell of the people you know, and this may be none of them."
+            "\n\nYou saw who said this line, and you don't know whose face it is. Unless they have told you, you don't know who they are. Your days and your memory tell of the people you know, and this may be none of them."
         }
         // Out of view by now, and nobody said whose it was.
         (false, None) => "\n\nYou saw who said this line.",
@@ -1491,10 +1491,10 @@ pub fn set_note(set: &[(&str, bool)]) -> String {
     )
 }
 
-/// What the talker is told when the stream has said nothing of what it sees. Told nothing, it made
+/// What the talker is told when the stream has said nothing of what it sees: it can't think, it was
+/// shown no picture yet, or memory forgot. None of them says that nothing was there. Told nothing, it made
 /// a thing up when asked about it: a mug it had not seen was "a nice deep blue" (24 Dec).
-pub const SEES_NOTHING: &str =
-    "What you have noticed with your eyes by yourself in the last minute: nothing.";
+pub const SIGHT_UNTOLD: &str = "What your eyes saw by themselves lately you haven't been told. What is in front of you now you don't know until you look.";
 
 /// What the thinking is aware of, as `world/state` has it (`signals.mind`, contract 0.162), and what it
 /// saw: the camera's pictures go to the stream alone, so its words for them are the talker's eyes
@@ -1512,7 +1512,7 @@ pub fn awareness(mind: &pai_msgs::MindState, now_us: u64, forgot_us: u64) -> Opt
     if aware.is_none() && saw.is_none() && people.is_none() {
         return None;
     }
-    let sees = saw.map_or(SEES_NOTHING.to_owned(), |saw| {
+    let sees = saw.map_or(SIGHT_UNTOLD.to_owned(), |saw| {
         format!(
             "What you saw {}, and all you saw (the rest you haven't seen yet): {}",
             since(saw.at_us),

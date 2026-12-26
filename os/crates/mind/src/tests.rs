@@ -3366,8 +3366,8 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
         // With no step it is told that it sees nothing yet, or it makes up what it is asked about.
         let told = format!(
             "from your own stream of thought (yours, not the person's):\n{}{}",
-            aware.map_or(SEES_NOTHING.to_owned(), |aware| format!(
-                "0 s ago: {aware}\n{SEES_NOTHING}"
+            aware.map_or(SIGHT_UNTOLD.to_owned(), |aware| format!(
+                "0 s ago: {aware}\n{SIGHT_UNTOLD}"
             )),
             who_note("l-26", None, None, None)
         );
@@ -3839,7 +3839,7 @@ fn what_the_thinking_noticed_is_told_by_its_age_until_a_forget() {
     assert_eq!(
         told(json!({"aware": back}), 0).as_deref(),
         Some(
-            "39 s ago: Sam is back.\nWhat you have noticed with your eyes by yourself in the last minute: nothing."
+            "39 s ago: Sam is back.\nWhat your eyes saw by themselves lately you haven't been told. What is in front of you now you don't know until you look."
         )
     );
     // What it saw goes with it, or alone, by when its picture was taken: the talker's only eyes.
@@ -15261,7 +15261,7 @@ impl Senses for ToldOf {
 async fn the_talker_is_told_whether_it_saw_who_said_the_line() {
     use pai_msgs::CalledWhy::{Computer, Name, Typed, Window};
     let known = "You saw who said this line: somebody whose face you know.";
-    let stranger = "You saw who said this line, and you don't know whose face it is. Who is with you now you don't know: nobody has told you yet whose face or voice this is. Your days and your memory tell of the people you know, and this may be none of them.";
+    let stranger = "You saw who said this line, and you don't know whose face it is. Unless they have told you, you don't know who they are. Your days and your memory tell of the people you know, and this may be none of them.";
     let seen = "You saw who said this line.";
     let unseen = "You didn't see who this line is from, so you don't know who is speaking.";
     let notes = [known, stranger, seen, unseen];
