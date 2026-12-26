@@ -928,6 +928,9 @@ pub fn act(
                 Ok(keep) => keep.until(until).light(call.args[LIGHT_STAYS_ON] == true),
                 Err(why) => return refused(why),
             };
+            if !keep.fits() {
+                return refused("too_long");
+            }
             let kept = actors.ask(MEMORY_REMEMBER, ask, &json!(keep));
             // Asked in the words it already has, the new one is the old one, and stays.
             let same = |old: &TakeBack| kept.as_ref().is_ok_and(|kept| kept["id"] == old.id);

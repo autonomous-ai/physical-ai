@@ -14258,6 +14258,24 @@ async fn a_wish_for_the_light_is_kept_as_the_rooms() {
     }
 }
 
+/// A wish that memory would hold without its end is not kept, and the model is told why: without its
+/// end it can say the opposite.
+#[tokio::test]
+async fn a_wish_that_memory_cannot_hold_whole_is_not_kept() {
+    let args = json!({"text": "Đừng bật nhạc khi có khách, ".repeat(10) + "trừ khi tôi nhờ."});
+    let (mind, model, _, stage) = remembering(
+        vec![
+            Turn::says(&[]).calling(acts::FROM_NOW_ON, args),
+            Turn::says(&["Say it shorter?"]),
+        ],
+        Stage::default(),
+    );
+    hear(&mind, from("7", "no music when there are guests")).await;
+    assert!(stage.asked().is_empty());
+    let told = model.asked()[1].messages.last().unwrap()["content"].clone();
+    assert!(told.as_str().unwrap().contains("too_long"), "{told}");
+}
+
 /// "For an hour" is kept with when that is, by the lamp's clock. A time that is past or is none is
 /// not kept as one for good, and the model is told why.
 #[tokio::test]
