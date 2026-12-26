@@ -196,6 +196,7 @@ mod tests {
                 folder.join("skill.toml"),
                 format!(
                     "version = \"1.0.0\"\n[permissions]\ntopics = [{topics}]\nlight = true\n{rules}\n\
+                     [ask]\npolicy = \"Is now a good time?\"\n\
                      [[do]]\nlight = {{ colour = \"blue\", level = 2, for = \"20s\" }}\n"
                 ),
             )

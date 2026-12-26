@@ -2684,6 +2684,14 @@ impl ImpulseSide {
             engine.tool_ran(skill, now_us);
         } else {
             engine.ran_now(skill, now_us);
+            // That a skill runs is known by this word: a person's "stop" reads it ([`pai_msgs::Acting`]).
+            run.events = vec![SkillEvent {
+                skill: skill.to_owned(),
+                stage: SkillStage::Answered,
+                why: "let through on skills/run".into(),
+                allowed: Some(true),
+            }];
+            publish_events(&mut run, out);
         }
         // A person waits for what it finds, as at the voice's own call of its function
         // (`tool_call`): its answer lifts the quiet, and its failure is told. Never marked as

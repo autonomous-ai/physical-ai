@@ -212,7 +212,8 @@ pub struct View {
     pub kept: Vec<String>,
     /// When the oldest of those was chosen: none with none kept.
     pub kept_since_us: Option<u64>,
-    /// The `world/state` all this is from, whole, for the day's record alone (`day_rows`).
+    /// The `world/state` all this is from, whole, for the day's record (`day_rows`), and who
+    /// is there, for a skill's moment ([`Stream::changed`]).
     pub world: Value,
 }
 
@@ -521,6 +522,12 @@ fn attended(to: pai_msgs::AttendsTo, which: Option<&str>) -> String {
 
 /// How a skill it picked for the moment stands until what became of it is told.
 const PICKED: &str = "picked for this moment, under way";
+
+/// The minute a time is in: how long a thing has been so is told, and compared, in whole minutes.
+fn whole_minute(at_us: u64) -> u64 {
+    const MINUTE: u64 = 60_000_000;
+    at_us - at_us % MINUTE
+}
 
 /// How long ago, said simply.
 pub(crate) fn ago(us: u64) -> String {
@@ -1738,7 +1745,14 @@ impl Stream {
     /// all it came to.
     /// `voice` is what the voice does with a line left to it: in the newest step it is answering them
     /// now, in the history it answered them (0 of 30 wished again so; "answered" in both, 3).
-    fn happened(&self, after_us: Option<u64>, by_us: u64, voice: &str) -> Vec<(u64, String)> {
+    /// `new` are the lines the moment tells as new by themselves.
+    fn happened(
+        &self,
+        after_us: Option<u64>,
+        by_us: u64,
+        voice: &str,
+        new: &[String],
+    ) -> Vec<(u64, String)> {
         let within = |past: &&Happening| {
             past.came_us <= by_us && after_us.is_none_or(|after| past.came_us > after)
         };
@@ -1749,7 +1763,7 @@ impl Stream {
             let told = match &past.what {
                 What::World(what) => line(what.clone()),
                 What::Found(found) => line(found.told()),
-                What::Heard(heard) if self.line_ids.contains(&heard.line) => continue,
+                What::Heard(heard) if new.contains(&heard.line) => continue,
                 What::Heard(heard) => {
                     // `pai-call`'s word on it stands, whenever it came.
                     let who = match heard.to_lamp {
@@ -1828,7 +1842,7 @@ impl Stream {
         let mut told = Vec::new();
         for entry in &self.conversation.history {
             let mut text = entry.words();
-            let happened = self.happened(after_us, entry.until_us, "answered them");
+            let happened = self.happened(after_us, entry.until_us, "answered them", &self.line_ids);
             if happened.is_empty() && entry.actions.is_empty() {
                 text.push_str(" nothing new, and you did nothing.");
             } else if happened.is_empty() {
@@ -1981,7 +1995,7 @@ impl Stream {
             }
         }
         let since = self.conversation.until_us();
-        let mut happened = self.happened(since, now_us, "is answering them now");
+        let mut happened = self.happened(since, now_us, "is answering them now", &self.line_ids);
         happened.extend(self.not_said_yet());
         happened.sort_by_key(|(at_us, _)| *at_us);
         if !happened.is_empty() {
@@ -2064,8 +2078,7 @@ impl Stream {
     /// The facts a skill may fit, in whole minutes: how long somebody has sat, what the air is like,
     /// who is there, what is under way. No picture: what is seen comes as what happened.
     fn facts(&self, view: &View, now_us: u64) -> String {
-        const MINUTE: u64 = 60_000_000;
-        let now_us = now_us - now_us % MINUTE;
+        let now_us = whole_minute(now_us);
         let mut text = String::new();
         for routine in &view.due {
             text.push_str(&format!("A routine due now, from their page: {routine}\n"));
@@ -2082,14 +2095,42 @@ impl Stream {
         text
     }
 
-    /// Asks whether one of the skills fits ([`crate::fits`]), once the facts have changed or something
-    /// has happened since it was last asked: the lamp's own doing is no news. One question at a time.
+    /// What of [`Self::facts`] is a change for a skill: who is there, how long somebody has sat, the
+    /// air, a routine due, work under way. The lamp's own doing is told, but is no change: its body's
+    /// share alone moved in nearly every step, and each asked again (#12964 c8085397522).
+    fn changed(&self, view: &View, now_us: u64) -> String {
+        let now_us = whole_minute(now_us);
+        let people = view.world["people"].as_array().into_iter().flatten();
+        let people: Vec<_> = people
+            .map(|one| (one["track"].as_str(), one["person"].as_str()))
+            .collect();
+        let persons_light =
+            (view.now.light.clone()).filter(|light| light.whose == pai_msgs::LightOwner::Person);
+        let now = pai_mind::now::Now {
+            posture: None,
+            sits: None,
+            unseen: None,
+            doing: Vec::new(),
+            waiting: Vec::new(),
+            light: persons_light,
+            ..view.now.clone()
+        };
+        format!(
+            "{people:?}\n{:?}\n{:?}\n{}{}",
+            view.due,
+            view.asked,
+            now.words(now_us),
+            self.under_way(view, now_us)
+        )
+    }
+
+    /// Asks whether one of the skills fits ([`crate::fits`]), once something [changed](Self::changed)
+    /// or happened since it was last asked. One question at a time.
     fn fits(&mut self, now_us: u64, view: &View) {
         if self.fitting.is_some() || self.skills.0.is_empty() {
             return;
         }
-        let facts = self.facts(view, now_us);
-        let mut fits = facts.clone();
+        let mut fits = self.changed(view, now_us);
         for past in self.past.iter().filter(|past| past.is_news()) {
             // `pai-call`'s word on a line is news too.
             let to_lamp = match &past.what {
@@ -2117,9 +2158,10 @@ impl Stream {
         if !view.time.is_empty() {
             text.push_str(&format!("It is {}.\n", view.time));
         }
-        text.push_str(&facts);
+        text.push_str(&self.facts(view, now_us));
         let since = self.conversation.until_us();
-        let mut happened = self.happened(since, now_us, "is answering them now");
+        // A line just said is in nothing else it is told.
+        let mut happened = self.happened(since, now_us, "is answering them now", &[]);
         happened.extend(self.not_said_yet());
         happened.sort_by_key(|(at_us, _)| *at_us);
         if !happened.is_empty() {
@@ -3253,6 +3295,9 @@ pub fn picture(world: &Value) -> String {
     }
     // What the lamp is doing, the line someone is saying (`turn`) and the time of `here` are told
     // in words ([`Now`]): a monotonic time means nothing to the model.
+    if let Some(Value::Object(air)) = picture.get_mut("air") {
+        air.remove("since_us");
+    }
     if let Some(Value::Object(here)) = picture.get_mut("here") {
         here.remove("since_us");
         here.remove("nobody_since_us");
