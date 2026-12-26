@@ -21,6 +21,8 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 | `gate/senses` | `pai-gate` | shut, or not said for 1.5 s: it takes nothing in, ends its open line without words, and forgets the sound it holds |
 | `call/verdict` | `pai-mind` | a line called, or a talk going on: which speech to text hears it (below); and that it has a second reading's words |
 | `call/pause` | `pai-mind` | whether the person has finished (contract 0.249) |
+| `world/state` | `pai-world` | whether a talk with the lamp is open: who hears the next line |
+| `name/heard` | `pai-name` | something like the lamp's name in the open line: it is read again from its pause on |
 | `stop/heard` | `pai-stop` | a "stop" or "wait" over something of the lamp's: its sound is read by itself ([contract 0.356](contract/0.356.md)) |
 | `mic2/over_voice` | `pai-sound` | the sound such a word was heard in, and for nothing else |
 | `setup/language` | `pai-setup` | the language the owner chose: every line from the next on is heard in it, with no new start. None chosen, or English: what the settings file names (`stt_language`), or English |
@@ -55,8 +57,9 @@ acts on those; only the comparison reads them.
 ## How a line goes
 
 1. **It begins** when the speech detector hears speech, and takes the 300 ms before that along.
-2. **Speech to text** gets the sound as it comes. The room's lines go to Parakeet, a talk's lines to Nova
-   (the product owner's split). A room's line that is called is read again whole by Nova (contract 0.265).
+2. **Speech to text** gets the sound as it comes. The room's lines go to Parakeet, a talk's lines to Nova, from their
+   first sound, on a connection kept open while the talk is (the product owner's split; `world/state`'s
+   `conversation_open` as the line begins). A room's line that is called is read again whole by Nova (contract 0.265).
 3. **At a pause** it asks speech to text for what it has, and says it with `until_us` once speech to text
    has listened as far as they spoke. An answer that stops short of that is asked for again: Nova is 0.5 to 1 s
    behind at times. If the next one goes no further, some of the sound never got there, and the line is read whole (6).
@@ -146,6 +149,8 @@ Today the voice brings the better words on `mind/hear`, with `again` or `none_he
   whether they have finished. If they go on, that reading is let go and the next pause begins another. Once it is there
   and they still pause, the open line comes again with it, for the same `until_us` ([contract 0.361](contract/0.361.md)),
   so that an answer is begun on the words that count.
+- **A sound like the name** (`name/heard`, however unsure) begins the second reading at the line's pause too. It calls
+  nothing and is told to nobody: it is there without waiting if something calls the line.
 - **Whether to wait is the mind's to say:** it has the first words at once, and can begin to think with them.
 - **The mind reads both ways:** `mind/hear` from the old voice, and `again` on `hearing/line`, which nobody says there
   before the change-over. It says `had` once the line is settled and how it went is handed to who answers. A mind that
