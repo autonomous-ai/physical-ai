@@ -1,5 +1,7 @@
+msgs/account.rs AccountState::LASTS	plumbing	the topic's own lifespan, 15 s as before, by name for its reader
 msgs/agent_step.rs AGENT_STEP_MOST_AGENT_BYTES	plumbing	an agent's id is a UUID or Harness's cloud id: longer is no id, and is left out
 msgs/agent_step.rs AGENT_STEP_MOST_NAME_BYTES	plumbing	a tool's plain name: longer is more than a name, and is left out, never cut
+msgs/air.rs AirDust::DUSTY_ABOVE	signal	PM2.5 band from docs/air.md (ruled c8088639064), measured independently of CO2
 msgs/arbitration.rs Claim::SOURCE_MOST	plumbing	The longest name an asker may have in a claim: the check's own 64, now named so that pai-act checks a name the same way.
 msgs/arbitration.rs DrawnLight::LEAST_STEP_MS	plumbing	a drawn light's shortest step, as a drawn move's
 msgs/arbitration.rs DrawnLight::MOST_FRAMES	plumbing	the most frames that go in one message of the bus with all 32 pixels drawn

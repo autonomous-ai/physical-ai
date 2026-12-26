@@ -36,6 +36,8 @@ pub const STAY_US: u64 = 60_000_000;
 pub const LIGHT_US: u64 = pai_msgs::LightShow::LASTS_MS * 1_000;
 /// `schedule/next`'s own life on the bus.
 pub const TIMERS_US: u64 = pai_msgs::ScheduleNext::LASTS.as_micros() as u64;
+/// `account/state`'s own life on the bus.
+const ACCOUNT_US: u64 = pai_msgs::AccountState::LASTS.as_micros() as u64;
 /// `body/motors` is said each second: three periods old, `self.motors` is null.
 const MOTORS_US: u64 = BodyMotors::LASTS.as_micros() as u64;
 /// The body says `body/hand` at least every 100 ms: ten periods old, a hand
@@ -221,6 +223,8 @@ pub(crate) struct Grown {
     work: Option<Vec<pai_msgs::TaskWork>>,
     /// The newest sign-in of a person's computer, as `pai-tasks` last said it.
     sign_in: Option<pai_msgs::TaskSignIn>,
+    /// When the lamp's account was last said to be signed out, and since when it is.
+    signed_out: Option<(u64, u64)>,
     /// The body's newest `body/motors`, and what each motor read when the lamp last stood up or
     /// folded.
     motors: Option<(u64, BodyMotors)>,
@@ -230,6 +234,8 @@ pub(crate) struct Grown {
     hand: Option<(u64, bool, u64)>,
     touch: Option<(u64, pai_msgs::TouchGesture)>,
     air: Option<(u64, AirState)>,
+    /// Only an explicit report from the air sensor can say it is absent.
+    air_not_fitted_at: Option<u64>,
     /// The newest turn, and when it was said.
     turn: Option<(u64, WorldTurn)>,
     /// Whether someone was at the lamp, by the newest presence, and since
@@ -1156,6 +1162,18 @@ impl World {
             )
             .take(WorldSelf::LIST_MOST)
             .collect();
+        // The same health marker as the app and skills. The worst part may be another one.
+        self.grown.air_not_fitted_at = health
+            .items
+            .iter()
+            .find(|item| {
+                item.name == "air"
+                    && item.level == Level::Ok
+                    && item
+                        .message
+                        .starts_with(pai_msgs::Verdict::NotFitted.words())
+            })
+            .and_then(|item| at_us.checked_sub(item.age_ms.saturating_mul(1_000)));
     }
 
     /// `skills/impulses`: what the lamp holds to start.
@@ -1202,6 +1220,16 @@ impl World {
     /// `tasks/progress`, from `pai-tasks`: kept, and said again when anything in it changes.
     pub fn work(&mut self, said: pai_msgs::TasksProgress) {
         self.grown.work = Some(said.tasks);
+    }
+
+    /// `account/state`, from `pai-cloud`. It says how long, in whole seconds: since when is one time
+    /// through a spell.
+    pub fn account(&mut self, said: pai_msgs::AccountState, at_us: u64) {
+        let before = self.grown.signed_out.map(|(_, since)| since);
+        let since = || at_us.saturating_sub(said.for_s.saturating_mul(1_000_000));
+        self.grown.signed_out = said
+            .signed_out
+            .then(|| (at_us, before.unwrap_or_else(since)));
     }
 
     /// `tasks/sign_in`, from `pai-tasks`: kept, and said again when anything in it changes.
@@ -1504,7 +1532,9 @@ impl World {
         self.heard(line, at_us);
         if line.r#final {
             let (face_n, person) = self.whose_line(&line.line);
-            self.grown.happened.heard(line, face_n, person, at_us);
+            let unseen = self.mouths.said_by(&line.line) == Some(&SaidBy::Unseen);
+            let list = &mut self.grown.happened;
+            list.heard(line, unseen, face_n, person, at_us);
         }
     }
 
@@ -1517,14 +1547,15 @@ impl World {
         (number, self.person_at(face, *at_us))
     }
 
-    /// Who said a line that is over is known once its last second is read, after its words are told: its
-    /// entry in `happened` says it from then on. What was told of who said a line never changes.
-    pub(crate) fn named_late(&mut self) {
+    /// Who said a line that is over, or that nobody in view did, is known once its last second is read,
+    /// after its words are told: its entry in `happened` says it from then on. A name that was told never
+    /// changes.
+    pub(crate) fn told_late(&mut self) {
         let whose = |id: &str, at_us: u64| self.grown.whose(id, at_us);
-        for line in self.mouths.named_late(whose) {
+        for line in self.mouths.told_late(whose) {
             let (n, person) = self.whose_line(&line);
-            if let Some(SaidBy::Face { face, who, .. }) = self.mouths.said_by(&line) {
-                self.grown.happened.said_by(&line, (face, *who), n, person);
+            if let Some(by) = self.mouths.said_by(&line) {
+                self.grown.happened.said_by(&line, by, n, person);
             }
         }
     }
@@ -1728,10 +1759,20 @@ impl World {
         });
         let air = grown
             .air
-            .filter(|(at, _)| fresh(*at, AIR_US))
+            .filter(|(at, air)| {
+                fresh(*at, AIR_US)
+                    && (air.pm2_5.is_some()
+                        || air.co2_ppm.is_some()
+                        || air.temperature.is_some()
+                        || air.humidity.is_some())
+            })
             .map(|(_, air)| WorldAir {
                 feel: air.feel,
                 co2_ppm: air.co2_ppm,
+                pm2_5_ug_m3: air.pm2_5,
+                dust: air.dust,
+                inside_warm_lamp_base_celsius: air.temperature,
+                inside_warm_lamp_base_humidity_percent: air.humidity,
             });
         let turn = grown
             .turn
@@ -1872,9 +1913,23 @@ impl World {
                 tasks: grown.work.clone(),
                 meeting: grown.meeting.filter(pai_msgs::SetupMeeting::open),
                 sign_in: grown.sign_in.clone(),
+                // Nobody saying it any more is no word that it is signed out.
+                signed_out_since_us: (grown.signed_out)
+                    .filter(|(at, _)| fresh(*at, ACCOUNT_US))
+                    .map(|(_, since)| since),
             }),
             touch,
             air,
+            air_unavailable: if air.is_some() {
+                None
+            } else if grown
+                .air_not_fitted_at
+                .is_some_and(|at| fresh(at, HEALTH_US))
+            {
+                Some(pai_msgs::AirUnavailable::SensorNotFitted)
+            } else {
+                Some(pai_msgs::AirUnavailable::NoReadingNow)
+            },
             hold,
             focus,
             heard,
@@ -2017,6 +2072,7 @@ pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
         && a.hold == b.hold
         && people_same(&a.people, &b.people)
         && a.air == b.air
+        && a.air_unavailable == b.air_unavailable
         && a.focus == b.focus
         && a.touch.map(|touch| touch.kind) == b.touch.map(|touch| touch.kind)
         && heard_same(a.heard.as_ref(), b.heard.as_ref())
@@ -2050,18 +2106,17 @@ pub fn wire(mut view: WorldView) -> serde_json::Result<Vec<u8>> {
     }
 }
 
-/// The same entries: each has its own number, and none changes once told but to say who said it. A forget that took none
-/// of them is a change too: whoever waits for it learns that it is known here.
+/// The same entries: each has its own number, and none changes once told but to say who said it, or that nobody in view
+/// did. A forget that took none of them is a change too: whoever waits for it learns that it is known here.
 fn happened_same(a: Option<&WorldHappened>, b: Option<&WorldHappened>) -> bool {
     let numbers = |list: Option<&WorldHappened>| {
-        let named = |told: &pai_msgs::Happened| {
-            told.heard
-                .as_ref()
-                .is_some_and(|heard| heard.face.is_some())
+        let by = |told: &pai_msgs::Happened| {
+            let heard = told.heard.as_ref();
+            heard.map(|heard| (heard.face.is_some(), heard.unseen))
         };
         list.map(|list| {
             (list.entries.iter())
-                .map(|told| (told.n, named(told)))
+                .map(|told| (told.n, by(told)))
                 .collect::<Vec<_>>()
         })
     };

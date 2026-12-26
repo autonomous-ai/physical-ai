@@ -13,6 +13,14 @@ use std::{io, time::Duration};
 /// body started, or the body was busy.
 const FRESH_MS: u32 = 1_500;
 
+/// The first sign can turn the head. A line judged for the lamp can raise an arm
+/// that somebody asked to stay folded. They may arrive on different steps.
+#[derive(Default, Debug, PartialEq, Eq)]
+pub struct Calls {
+    pub first: bool,
+    pub addressed: bool,
+}
+
 /// The body's end of `call/verdict`.
 pub struct NameIn {
     /// From `pai-mind` alone, which judges every line.
@@ -22,6 +30,8 @@ pub struct NameIn {
     /// The line last taken as a call: its verdict is said again as the line
     /// ends, and after a second reading.
     line: String,
+    /// Last settled yes, kept separately from the first sign.
+    addressed: String,
 }
 
 impl NameIn {
@@ -32,25 +42,35 @@ impl NameIn {
             verdicts: verdicts(bus)?,
             clock: bus.clone(),
             line: String::new(),
+            addressed: String::new(),
         })
     }
 
     /// Whether a fresh call came since the last look. Never waits.
-    pub fn called(&mut self) -> bool {
-        let mut called = false;
+    pub fn calls(&mut self) -> Calls {
+        let mut calls = Calls::default();
         for _ in 0..8 {
             let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) else {
                 break;
             };
             if let Ok(verdict) = message.parse::<CallVerdict>()
-                && verdict.line != self.line
                 && for_it(&verdict, self.clock.now().monotonic_us)
             {
-                self.line = verdict.line;
-                called = true;
+                // A settled Name can still be sound alone.
+                if verdict.settled
+                    && (verdict.called.why == Some(CalledWhy::ForMe) || verdict.name_confirmed)
+                    && verdict.line != self.addressed
+                {
+                    self.addressed.clone_from(&verdict.line);
+                    calls.addressed = true;
+                }
+                if verdict.line != self.line {
+                    self.line = verdict.line;
+                    calls.first = true;
+                }
             }
         }
-        called
+        calls
     }
 }
 
@@ -94,15 +114,55 @@ mod tests {
             .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "mind")
             .unwrap();
         let now = bus.now().monotonic_us;
-        let mut takes = |line: &str, why: Option<&str>, at_us: u64| {
-            let said: CallVerdict = serde_json::from_value(serde_json::json!({
+        let mut verdict =
+            |line: &str, why: Option<&str>, at_us: u64, settled: bool, confirmed: bool| {
+                let said: CallVerdict = serde_json::from_value(serde_json::json!({
                 "line": line, "called": { "open": why.is_some(), "why": why },
-                "waited_ms": 900, "at_us": at_us, "settled": true
+                "waited_ms": 900, "at_us": at_us, "settled": settled, "name_confirmed": confirmed
             }))
             .unwrap();
-            mind.publish_json(at_us, &said).unwrap();
-            input.called()
+                mind.publish_json(at_us, &said).unwrap();
+                input.calls()
+            };
+        let first = Calls {
+            first: true,
+            addressed: false,
         };
+        let yes = Calls {
+            first: false,
+            addressed: true,
+        };
+        let both = Calls {
+            first: true,
+            addressed: true,
+        };
+        assert_eq!(verdict("named", Some("name"), now, false, false), first);
+        assert_eq!(verdict("named", Some("name"), now, true, true), yes);
+        assert_eq!(
+            verdict("named", Some("name"), now, true, true),
+            Calls::default()
+        );
+        assert_eq!(
+            verdict("early", Some("name"), now, false, true),
+            Calls::default()
+        );
+        assert_eq!(
+            verdict("old", Some("name"), now - 2_000_000, true, true),
+            Calls::default()
+        );
+        let mut read = |line: &str, why: Option<&str>, at_us: u64, settled: bool| {
+            verdict(line, why, at_us, settled, false)
+        };
+        assert_eq!(read("mentioned", Some("name"), now, false), first);
+        assert_eq!(read("mentioned", None, now, true), Calls::default());
+        assert_eq!(read("asked", Some("name"), now, false), first);
+        assert_eq!(read("asked", Some("name"), now, true), Calls::default());
+        assert_eq!(read("judged", Some("for_me"), now, false), first);
+        assert_eq!(read("judged", Some("for_me"), now, true), yes);
+        assert_eq!(read("judged", Some("for_me"), now, true), Calls::default());
+        assert_eq!(read("spoken", Some("for_me"), now, true), both);
+        let mut takes =
+            |line: &str, why: Option<&str>, at_us: u64| read(line, why, at_us, true).first;
         assert!(takes("l-1", Some("for_me"), now - 20_000));
         assert!(!takes("l-1", Some("for_me"), now - 10_000), "said again");
         assert!(!takes("l-2", None, now), "to somebody else");

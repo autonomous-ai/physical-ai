@@ -5,7 +5,7 @@
 import type { Service, Topic } from "./names.js";
 
 export declare const topics: {
-  /** Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `pai-cloud` with `PAI_SERVICES=on` and read by the voice to remove the owner's kept vo… */
+  /** Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `pai-cloud` with `PAI_SERVICES=on` and read by `pai-world`, which tells it as `self.si`… */
   readonly account_state: Topic<"account/state", AccountState>;
   /** `turn` (`given`, `waits` or `refused`), `behind` (the ask it waits behind), `why` (a short code, only when refused), and the part's own `next` and `result` as they came. */
   readonly act_ask_reply: Topic<"act/ask/reply", ActAskReply>;
@@ -177,7 +177,7 @@ export declare const topics: {
   readonly humans_hands_wanted: Topic<"humans/hands/wanted", HandsWanted>;
   /** How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (pai-seen's: the oldest kept sample's age plus 30 s… */
   readonly humans_posture: Topic<"humans/posture", HumanPosture>;
-  /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`). */
+  /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light. */
   readonly light_command: Topic<"light/command", Light>;
   /** What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `pai.light()` included, which shows here only. */
   readonly light_drawn: Topic<"light/drawn", Light>;
@@ -195,7 +195,7 @@ export declare const topics: {
   readonly light_show: Topic<"light/show", LightShow>;
   /** The ring's base setting, the light as it was set (by voice, the app, `actions/call`); a program's `pai.light()` doesn't show here, only in `light/drawn`. */
   readonly light_state: Topic<"light/state", Light>;
-  /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`). */
+  /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light. */
   readonly light_test: Topic<"light/test", unknown>;
   /** One bounded operational summary. */
   readonly logs: Topic<"logs", Log>;
@@ -398,6 +398,48 @@ export declare const topics: {
   readonly world_events: Topic<"world/events", WorldEvent>;
   /** One snapshot of the moment from pai-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`; `someone_talking`, `talking_`… */
   readonly world_state: Topic<"world/state", WorldState>;
+  /** No longer sent: add-ons do not run any more, and nothing replaces this. */
+  readonly addon_ask: Topic<"addon/ask", unknown>;
+  /** No longer sent: add-ons do not run any more, and nothing replaces this. */
+  readonly addon_decision: Topic<"addon/decision", unknown>;
+  /** No longer sent: add-ons do not run any more, and nothing replaces this. */
+  readonly addon_proposal: Topic<"addon/proposal", unknown>;
+  /** No longer sent: nothing replaces it yet, since a program cannot write into the robot's memory. */
+  readonly apps_remember: Topic<"apps/remember", unknown>;
+  /** No longer sent: it only answered apps/remember, which was always refused. */
+  readonly apps_remembered: Topic<"apps/remembered", unknown>;
+  /** No longer sent: read talking_to in world/state (lamp, each_other or unknown) to know whom the last words were for. */
+  readonly attention_addressed: Topic<"attention/addressed", unknown>;
+  /** No longer sent: read tasks/status, which holds the list of tasks and changes when one of them does. */
+  readonly brain_events: Topic<"brain/events", unknown>;
+  /** No longer sent: read light/drawn for the light the ring is showing. */
+  readonly expression_light: Topic<"expression/light", unknown>;
+  /** No longer sent: nothing replaces this receipt; world/state says in privacy whether the camera may see. */
+  readonly eyes_camera_closed: Topic<"eyes/camera_closed", unknown>;
+  /** No longer sent: a program cannot set quiet hours on this robot, the owner sets them in the app. */
+  readonly goals_set: Topic<"goals/set", unknown>;
+  /** No longer sent: read quiet_hours (true or false) in world/state; focus windows and the nudge limit are gone. */
+  readonly goals_state: Topic<"goals/state", unknown>;
+  /** Stays on the robot: no program gets it. */
+  readonly humans_seems: Topic<"humans/seems", unknown>;
+  /** No longer sent: a program cannot push the robot's mood any more. */
+  readonly mood_nudge: Topic<"mood/nudge", unknown>;
+  /** The mood, made by the bridge for programs released before: familiarity is always unknown, and awake and attention are no longer in it. */
+  readonly mood_state: Topic<"mood/state", unknown>;
+  /** No longer sent: read name/heard, which tells each hearing of the name with how sure it is. */
+  readonly name_near: Topic<"name/near", unknown>;
+  /** No longer sent: read name/heard, which tells each hearing of the name with how sure it is. */
+  readonly name_rising: Topic<"name/rising", unknown>;
+  /** No longer sent: no topic says whether the setup walk is under way. */
+  readonly onboarding_pending: Topic<"onboarding/pending", unknown>;
+  /** No longer sent: nothing on the robot says it any more, and nothing replaces it. */
+  readonly peek_monitor: Topic<"peek/monitor", unknown>;
+  /** No longer sent: read world/events and take the events of kind arrived. */
+  readonly voice_arrival: Topic<"voice/arrival", unknown>;
+  /** No longer sent: nothing on the robot sends it, and nothing replaces it. */
+  readonly voice_remarked: Topic<"voice/remarked", unknown>;
+  /** No longer sent: the voice's own counts are not told to programs. */
+  readonly voice_turn_accounting: Topic<"voice/turn_accounting", unknown>;
 };
 
 export declare const services: {
@@ -1142,7 +1184,7 @@ export type RobotOutcome = { ask: string; cause?: string | null; who: Actor; wha
 export type Room = "unknown" | "quiet" | "busy";
 
 /** What the person at the lamp is doing, said by the eyes. */
-export type RoomActivity = { state: Activity; for_s: number; sitting_s: number; baseline: boolean; yawns?: number };
+export type RoomActivity = { state: Activity; for_s: number; sitting_s: number; baseline: boolean; yawns?: number; left_by?: Side | null };
 
 /** Someone at the lamp, or nobody for how long, as the eyes judge it. */
 export type RoomPresence = { someone: boolean; someone_now?: boolean | null; nobody_s: number; by?: SeenBy | null };

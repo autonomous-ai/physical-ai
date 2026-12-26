@@ -188,10 +188,12 @@ pub fn reading(words: &[u16]) -> Result<AirState, String> {
         let v = w as i16;
         (v != 0x7FFF).then(|| f32::from(v) / scale)
     };
+    let pm2_5 = unsigned(*pm25, 10.0);
     let co2_ppm = (*co2 != 0xFFFF && *co2 != 0x7FFF).then_some(*co2);
     Ok(AirState {
         pm1_0: unsigned(*pm1, 10.0),
-        pm2_5: unsigned(*pm25, 10.0),
+        pm2_5,
+        dust: pai_msgs::AirDust::of_pm2_5(pm2_5),
         pm4_0: unsigned(*pm4, 10.0),
         pm10: unsigned(*pm10, 10.0),
         humidity: signed(*rh, 100.0),
@@ -376,11 +378,27 @@ mod tests {
         let measured = [888, 925, 925, 925, 3170, 6600, 1931];
         let air = reading(&words(&reply(&measured)).unwrap()).unwrap();
         assert_eq!(air.pm2_5, Some(92.5));
+        assert_eq!(air.dust, Some(pai_msgs::AirDust::Dusty));
         assert_eq!(air.humidity, Some(31.7));
         assert_eq!(air.temperature, Some(33.0));
         assert_eq!(air.co2_ppm, Some(1_931));
         assert_eq!(air.feel, AirFeel::Stuffy);
         assert_eq!(air.check(), Ok(()));
+    }
+
+    #[test]
+    fn air_dust_is_independent_of_stuffiness_and_unknown_until_measured() {
+        use pai_msgs::AirDust;
+        for (raw, expected) in [
+            (0xFFFF, None),
+            (350, Some(AirDust::NotElevated)),
+            (351, Some(AirDust::Dusty)),
+        ] {
+            let air = reading(&[0, raw, 0, 0, 0, 0, 530]).unwrap();
+            assert_eq!(air.feel, AirFeel::Fresh);
+            assert_eq!(air.dust, expected);
+            assert_eq!(air.check(), Ok(()));
+        }
     }
 
     /// lamp-4ace on 17 Oct at 18:3x, just after a start (the first

@@ -1,4 +1,5 @@
 light/asks.rs DRAWS_EVERY	plumbing	how often pai-light sends the ring the next picture of a drawn light, as a drawn move's shortest step
+light/asks.rs GOES_OUT_MS	signal	how a light goes out with nobody there: slowly, as something falling asleep (the owner, #1677), as the skill light-out drew it; it decides neither whether nor when
 light/calls.rs CONFIRM_WAIT	plumbing	the longest an ask waits for the ring to say it shows the light; after it the asker is told it could not be confirmed
 light/jobs.rs MOST_SECONDS	plumbing	the longest time the light tool takes, a day; longer is a light that stays, which has its own way
 light/jobs.rs PATTERNS	plumbing	the names of the ways a light may move, as the model is offered them (LightPattern's kinds)

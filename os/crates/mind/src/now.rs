@@ -4,6 +4,46 @@
 use pai_msgs::{DeskWork, PostureRegion};
 use serde_json::Value;
 
+/// The base heats up. Keep its two measurements separate from the room's air in
+/// both models' pictures. Only `pai-air` knows the bands (contract 0.362).
+pub fn air_for_model(picture: &mut serde_json::Map<String, Value>) {
+    let Some(Value::Object(air)) = picture.get_mut("air") else {
+        return;
+    };
+    if let Some(feel) = air.remove("feel") {
+        // “Fresh” by CO2 alone says nothing about fine dust.
+        let stuffiness = if feel == "fresh" {
+            Value::from("not_stuffy")
+        } else {
+            feel
+        };
+        air.insert("stuffiness_from_co2".into(), stuffiness);
+    }
+    if air.contains_key("dust") {
+        air.insert(
+            "dusty_above_ug_m3".into(),
+            Value::from(pai_msgs::AirDust::DUSTY_ABOVE),
+        );
+    }
+    air.insert("room_temperature".into(), Value::from("unknown"));
+    air.insert("room_humidity".into(), Value::from("unknown"));
+    let mut base = serde_json::Map::new();
+    if let Some(celsius) = air.remove("inside_warm_lamp_base_celsius") {
+        base.insert("temperature_celsius".into(), celsius);
+    }
+    if let Some(humidity) = air.remove("inside_warm_lamp_base_humidity_percent") {
+        base.insert("relative_humidity_percent".into(), humidity);
+    }
+    if !base.is_empty() {
+        // Temperature rose and relative humidity fell as the base warmed (docs/air.md).
+        base.insert(
+            "heat_from_lamp".into(),
+            Value::from("raises_temperature_and_lowers_relative_humidity"),
+        );
+        picture.insert("inside_warm_lamp_base".into(), Value::Object(base));
+    }
+}
+
 /// What has been so for how long, from `world/state`, on the host's monotonic clock: whether
 /// someone is here (`here`, held 20 s so a turn away is no leaving) and since when, the person's
 /// line (`turn`) and since when, and what the lamp is doing (`self.doing`) and since when. Each
@@ -215,6 +255,20 @@ impl Now {
         if let Some(unseen) = &self.unseen {
             text.push_str(unseen);
             text.push('\n');
+        }
+        // The eyes are in the lamp's face: the picture's left is its own.
+        if let Some(desk) = &self.desk
+            && let Some((side, until)) = desk.left_by.zip(desk.sat_until_us)
+        {
+            let (side, theirs) = match side {
+                pai_msgs::Side::Left => ("left", "right"),
+                pai_msgs::Side::Right => ("right", "left"),
+            };
+            let ago = for_how_long(now_us.saturating_sub(until));
+            text.push_str(&format!(
+                "Whoever sat at the desk stood up {ago} ago and went off to what was your {side} then, \
+                 which was their {theirs} as they faced you.\n"
+            ));
         }
         if let Some((state, since)) = &self.turn {
             // Never the state's own name: told "resumed", the model took it for their word, and
@@ -432,20 +486,29 @@ fn at_the_desk(desk: &pai_msgs::AtDesk, since: u64, now_us: u64) -> String {
     let seen = desk.last_seen.unwrap_or_default();
     let more = desk.seen_more.unwrap_or_default();
     let all = [
-        ("drink", seen.drank_us),
-        ("eat", seen.ate_us),
-        ("take a break", seen.break_us),
-        ("yawn", more.yawned_us),
-        ("stretch", more.stretched_us),
-        ("celebrate", more.celebrated_us),
+        ("drink", seen.drank_us, more.drank_times),
+        ("eat", seen.ate_us, more.ate_times),
+        ("take a break", seen.break_us, 0),
+        ("yawn", more.yawned_us, 0),
+        ("stretch", more.stretched_us, 0),
+        ("celebrate", more.celebrated_us, 0),
     ];
-    let told = (all.iter()).filter_map(|(what, at)| Some(format!("{what} {} ago", ago((*at)?))));
+    let told = all.iter().filter_map(|(what, at, times)| {
+        let often = match times {
+            0 | 1 => String::new(),
+            times => format!(
+                " ({times} times that you saw in the last {})",
+                ago(seen.since_us)
+            ),
+        };
+        Some(format!("{what} {} ago{often}", ago((*at)?)))
+    });
     let told: Vec<String> = told.collect();
     if !told.is_empty() {
         text.push_str(&format!("You last saw them {}.\n", told.join(", ")));
     }
-    let unseen = all[..2].iter().filter(|(_, at)| at.is_none());
-    let unseen: Vec<&str> = unseen.map(|(what, _)| *what).collect();
+    let unseen = all[..2].iter().filter(|(_, at, _)| at.is_none());
+    let unseen: Vec<&str> = unseen.map(|(what, ..)| *what).collect();
     if desk.last_seen.is_some() && !unseen.is_empty() {
         let unseen = unseen.join(" or ");
         text.push_str(&format!(
