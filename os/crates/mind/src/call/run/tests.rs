@@ -1367,3 +1367,81 @@ async fn how_near_its_name_was_heard_is_told_at_a_pause_too() {
     };
     assert_eq!((told(&to_whom), told(&finished)), (vec![true], vec![false]));
 }
+
+/// Never for a build: how long a model that says nothing keeps a person, from their last word.
+#[tokio::test]
+async fn how_long_a_silent_model_keeps_them() {
+    use pai_model_standin::{Script, Standin};
+    for (n, (waits, whole)) in [
+        (false, "Hey Lamp, what time is it?"),
+        (true, "Hey Lamp, what time is it?"),
+        (false, "Hey Lamp, what time is it in London?"),
+        (true, "Hey Lamp, what time is it in London?"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let script = r#"{"turns": [{"again": true, "silent": true}]}"#;
+        let standin = Standin::start(Script::parse(script).unwrap()).unwrap();
+        let route = crate::model::Route {
+            url: format!("{}/chat/completions", standin.base_url()),
+            model: "m".into(),
+            extra: serde_json::Map::new(),
+            deepseek: false,
+        };
+        let chat = crate::model::ChatModel::new(route, standin.token()).unwrap();
+        let model: Arc<dyn Model> = Arc::new(chat);
+        let name = format!("silent-{n}");
+        let mut lamp = Lamp::with_talker(&name, Some(Arc::clone(&model)), Some(model));
+        let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+        let mut decisions = lamp.bus.subscribe(crate::DECISION_TOPIC, "test").unwrap();
+        let answering = lamp.answering();
+        lamp.room();
+        let until_us = monotonic_us();
+        let line = json!({"line": "l-1", "final": false, "called": {"open": false, "why": null},
+            "who": null, "start_us": until_us - 900_000, "words": "Hey Lamp, what time is it?",
+            "until_us": until_us});
+        lamp.lines.publish_json(monotonic_us(), &line).unwrap();
+        // As the ear ends it: 1.5 s after the pause, or after the last time it heard that it is asked.
+        let (mut ends_us, mut ended_us, mut decided_us) = (until_us + 1_500_000, None, None);
+        let by = Instant::now() + Duration::from_secs(40);
+        let mut told_at = Instant::now();
+        while decided_us.is_none() && Instant::now() < by {
+            while let Some(message) = pauses.recv(Duration::ZERO).unwrap() {
+                let said: CallPause = message.parse().unwrap();
+                if waits {
+                    ends_us = match said.finished {
+                        Finished::Asked => said.at_us + 1_500_000,
+                        _ => said.at_us,
+                    };
+                }
+            }
+            if ended_us.is_none() && monotonic_us() >= ends_us {
+                let over = json!({"line": "l-1", "final": true, "called": {"open": false, "why": null},
+                    "who": null, "start_us": until_us - 900_000, "words": whole});
+                lamp.lines.publish_json(monotonic_us(), &over).unwrap();
+                ended_us = Some(monotonic_us());
+            }
+            if let Some(message) = decisions.recv(Duration::ZERO).unwrap() {
+                decided_us = Some((monotonic_us(), message.parse::<Decision>().unwrap().quiet));
+            }
+            // The world goes on being told, as `pai-world` tells it.
+            if told_at.elapsed() >= Duration::from_millis(500) {
+                lamp.room();
+                told_at = Instant::now();
+            }
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+        let ms = |at: u64| (at - until_us) / 1_000;
+        println!(
+            "SILENT waits={waits} same_words={} line over {:?} ms, given up {:?} ms, {:?}, asked {}",
+            whole.len() < 30,
+            ended_us.map(ms),
+            decided_us.as_ref().map(|(at, _)| ms(*at)),
+            decided_us.as_ref().and_then(|(_, why)| why.clone()),
+            standin.asked().len()
+        );
+        lamp.stop.store(true, Ordering::Relaxed);
+        answering.join().unwrap().unwrap();
+    }
+}

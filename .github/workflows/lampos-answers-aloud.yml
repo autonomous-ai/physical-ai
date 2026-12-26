@@ -1,12 +1,9 @@
 name: lampOS answers aloud
 
-# Every answer the mind writes is spoken, or its end says who stopped it: 120 asks said aloud
-# (os/crates/sim/examples/answers_aloud.rs) to the old voice, and to pai-sound, pai-hear and pai-speak in its place,
-# each in a room without and with the lamp's own sound in its microphone. On GitHub's own ARM64 machines, as the voice
-# needs one that nobody else keeps busy.
+# The tests of the crates a branch changes, alone. Never merged.
 on:
   push:
-    branches: ['echo/three-in-sim*']
+    branches: ['hearing-dec-22/two-crates-run*']
 
 permissions:
   contents: read
@@ -16,80 +13,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
+  test:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     env:
       CARGO_INCREMENTAL: 0
-      CARGO_PROFILE_RELEASE_LTO: 'off'
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
+      CARGO_PROFILE_DEV_DEBUG: 0
     steps:
       - uses: actions/checkout@v4
       - run: |
           sudo timeout -k 10 180 apt-get update
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential pkg-config clang libclang-dev libasound2-dev
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            os/target
-          key: answers-aloud-three-${{ github.sha }}
-          restore-keys: answers-aloud-three-
       - working-directory: os
         run: |
-          F=pai-bus/sim-paths,pai-sim/sim-paths
-          P="-p pai-voice -p pai-mind -p pai-act -p pai-gate -p pai-controls -p pai-bus -p pai-sim -p pai-sound -p pai-hear -p pai-speak"
-          cargo build --release --features $F $P --bins
-          cargo build --release --features $F $P --example answers_aloud
-          mkdir -p ../bin/old ../bin/three
-          for to in old three; do cp target/release/pai-{mind,act,gate,controls,bus} target/release/examples/answers_aloud ../bin/$to/; done
-          cp target/release/pai-voice ../bin/old/
-          cp target/release/pai-{sound,hear,speak} ../bin/three/
-          cd ../bin && sha256sum */*
-      - uses: actions/upload-artifact@v4
-        with:
-          name: bin
-          path: bin
-          retention-days: 3
-
-  count:
-    name: count ${{ matrix.voice }} ${{ matrix.echo }} ${{ matrix.part }}
-    needs: build
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        voice: [three]
-        echo: [none, '-10']
-        part: [1, 2, 3]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: bin
-          path: bin
-      - run: |
-          sudo timeout -k 10 180 apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64 espeak-ng sox
-          python3 os/tools/answers-aloud/clips.py clips
-          chmod +x bin/*/*
-          ulimit -n 65536
-          # As on a lamp: the bus in memory, and nothing else before the voice's sound.
-          mkdir -m 700 /dev/shm/al
-          ln -s /dev/shm/al /tmp/al
-          sudo renice -n -15 -p $$
-          # As late as from a card and through the air: at once, no canceller could follow it.
-          E="--echo ${{ matrix.echo }} --late 40"
-          [ "${{ matrix.echo }}" = none ] && E=
-          bin/${{ matrix.voice }}/answers_aloud /dev/shm/al/run bin/${{ matrix.voice }} clips 1 --part ${{ matrix.part }}/3 $E
-      - if: always()
-        run: rm -rf /tmp/al/run/bus /tmp/al/run/*.token /tmp/al/run/voice/keep; tail -n 30 /tmp/al/run/pai-{sound,hear,speak}.log || true
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: run-${{ matrix.voice }}-${{ matrix.echo }}-${{ matrix.part }}
-          path: |
-            /tmp/al/run
-            !/tmp/al/run/**/*.sock
-          retention-days: 7
+          cargo test --locked --no-fail-fast -p pai-mind -p pai-hear -p pai-speak -p pai-sound --lib --tests -- --test-threads 4 --nocapture
