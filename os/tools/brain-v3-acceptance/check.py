@@ -351,9 +351,9 @@ NOW_IN_ASK = "From your own senses, memory and programs, now:"
 
 
 def told_apart(request):
-    """The request with what is so now as what it was told, as the system message is: they aren't the person's words."""
+    """The request with what is so now as what it was told, as the system message is: it is no function's answer to look at."""
     for message in request.get("body", request).get("messages") or []:
-        if message.get("role") == "user" and str(message.get("content")).startswith(NOW_IN_ASK):
+        if message.get("role") == "tool" and str(message.get("content")).startswith(NOW_IN_ASK):
             message["role"] = "system"
     return request
 

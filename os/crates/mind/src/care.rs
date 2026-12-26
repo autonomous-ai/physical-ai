@@ -242,15 +242,6 @@ impl Mind {
     }
 }
 
-/// [`note`] in its two parts: the instruction, the same for every line, and what is so of this one.
-pub(crate) fn apart(note: &str) -> (&str, &str) {
-    let from = note.len() - note.trim_start().len();
-    match note[from..].find("\n\n") {
-        Some(at) => note.split_at(from + at),
-        None => (note, ""),
-    }
-}
-
 /// The instruction, and the note beside a line: `caught`, the voice's check caught its words;
 /// `in_its_turn`, the answer goes out in the voice's own turn. The stream's `talk` has
 /// none, and the voice says its line after none of those: the model gives it.

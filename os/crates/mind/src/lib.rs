@@ -1518,7 +1518,20 @@ pub fn opening(acts: &pai_msgs::ActLibrary, character: Option<&str>) -> String {
     text
 }
 
-/// How the message with all that is so now begins, right before the person's line and apart from it.
+/// All that is so now, `told`, as what the lamp's own senses gave when it asked them, right before the person's line. It
+/// isn't something a person says: as a user's message it was answered, and "Always speak in short sentences." got a
+/// "You're welcome." and was kept 0 of 8 times, "Be quiet for an hour." 1 of 8. So told, ten wishes and four plain lines
+/// went right 39 of 42 times, with all of it in front 38 (Qwen, 27 Dec).
+pub(crate) fn as_senses(told: &str) -> [Value; 2] {
+    const ASKED: &str = "now-1";
+    [
+        serde_json::json!({"role": "assistant", "content": null, "tool_calls": [{"id": ASKED, "type": "function",
+            "function": {"name": "what_is_so_now", "arguments": "{}"}}]}),
+        serde_json::json!({"role": "tool", "tool_call_id": ASKED, "content": told}),
+    ]
+}
+
+/// How that begins.
 pub const NOW: &str = "From your own senses, memory and programs, now:";
 
 /// The room and the lamp in it as `world` has them, and the `time`.

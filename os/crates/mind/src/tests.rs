@@ -2904,7 +2904,7 @@ async fn a_setting_is_changed_by_its_owner_and_its_outcome_worded() {
         json!({"ok": true, "result": {"volume": 40}, "state": "done"})
     );
     assert_eq!(
-        asked[1].messages[3]["tool_calls"][0]["function"]["name"],
+        asked[1].messages[4]["tool_calls"][0]["function"]["name"],
         "set_setting"
     );
 }
@@ -3637,12 +3637,11 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
             )),
         );
         assert!(system.contains(&told), "{system}");
-        // Who spoke is told last, and what to do with words of harm in front, the same for every line.
+        // Who spoke is told last, and what to do with words of harm right behind it.
         let who = who_note("l-26", None, None, None);
         assert!(system.find(&told) < system.find(who), "{system}");
         let harm = care::note(false, Some(&mind.place_told()), true);
-        assert!(system.contains(&harm), "{system}");
-        assert!(system.find(&harm) < system.find(NOW), "{system}");
+        assert!(system.contains(&format!("{who}{harm}")), "{system}");
     }
 }
 
@@ -4288,8 +4287,8 @@ async fn the_talker_is_told_what_was_said_to_it_before_this_line() {
     );
     // Its last words are a message of its own before their answer; no more once they have said something.
     let own = json!({"role": "assistant", "content": "What kind?"});
-    assert_eq!((asked[0].messages.len(), &asked[0].messages[1]), (4, &own));
-    assert_eq!(asked[1].messages.len(), 3);
+    assert_eq!((asked[0].messages.len(), &asked[0].messages[1]), (5, &own));
+    assert_eq!(asked[1].messages.len(), 4);
     assert!(!asked[1].system.contains("a big one"));
     assert!(
         !asked[2].system.contains("I got a new plant"),
@@ -4519,7 +4518,7 @@ async fn moves_and_skills_are_asked_with_their_id_cause_and_claim() {
     let told: Vec<Value> = model.asked()[1]
         .messages
         .iter()
-        .filter(|m| m["role"] == "tool")
+        .filter(|m| brought(m))
         .map(|m| serde_json::from_str(m["content"].as_str().unwrap()).unwrap())
         .collect();
     assert_eq!(
@@ -4573,7 +4572,7 @@ async fn what_no_actor_could_take_is_refused_before_any_ask() {
     let told: Vec<String> = model.asked()[1]
         .messages
         .iter()
-        .filter(|m| m["role"] == "tool")
+        .filter(|m| brought(m))
         .map(|m| m["content"].as_str().unwrap().to_owned())
         .collect();
     assert_eq!(
@@ -4651,8 +4650,7 @@ async fn each_round_may_call_until_one_calls_nothing() {
     let asked = model.asked();
     assert_eq!(asked.len(), 4);
     assert!(asked.iter().all(|ask| ask.tools == asked[0].tools));
-    let told =
-        |ask: &crate::model::Asked| ask.messages.iter().filter(|m| m["role"] == "tool").count();
+    let told = |ask: &crate::model::Asked| ask.messages.iter().filter(|m| brought(m)).count();
     assert_eq!(asked.iter().map(told).collect::<Vec<_>>(), [0, 1, 2, 3]);
     assert_eq!(decision.acts.len(), 2);
     assert!(decision.said && decision.quiet.is_none());
@@ -5022,7 +5020,7 @@ fn told_of(model: &Scripted) -> Vec<Value> {
     asked[1]
         .messages
         .iter()
-        .filter(|message| message["role"] == "tool")
+        .filter(|message| brought(message))
         .map(|message| serde_json::from_str(message["content"].as_str().unwrap()).unwrap())
         .collect()
 }
@@ -7117,7 +7115,7 @@ fn told_of_acts(model: &Scripted) -> Vec<Value> {
     model.asked()[1]
         .messages
         .iter()
-        .filter(|m| m["role"] == "tool")
+        .filter(|m| brought(m))
         .map(|m| serde_json::from_str(m["content"].as_str().unwrap()).unwrap())
         .collect()
 }
@@ -8770,7 +8768,7 @@ async fn thanks_from_an_unnamed_speaker_keeps_the_job_call_without_its_details()
     assert_eq!(call.len(), 1);
     let reply = messages
         .iter()
-        .find(|m| m["role"] == "tool")
+        .find(|m| brought(m))
         .expect("previous reply");
     assert_eq!(reply["tool_call_id"], call[0]["id"]);
     assert_eq!(call[0]["function"]["name"], START_TASK);
@@ -11505,7 +11503,7 @@ async fn the_talk_reads_the_picture_itself_and_no_record_has_it() {
     assert!(asked[0].tools.iter().any(|tool| tool == see::NAME));
     assert!(asked[0].system.contains(see::TOLD));
     // It knows what it said as it called.
-    assert_eq!(asked[1].messages[3]["content"], "Let me see.");
+    assert_eq!(asked[1].messages[4]["content"], "Let me see.");
     let told = &asked[1].messages.last().unwrap()["content"];
     assert_eq!(
         serde_json::from_str::<Value>(told[0]["text"].as_str().unwrap()).unwrap(),
@@ -11555,7 +11553,7 @@ async fn the_talk_says_that_it_looks() {
         // Whole for the voice before the picture is taken: it begins a sentence at the space after it.
         let before = out.len() - 1;
         assert!(out[..before].concat().ends_with(". "), "{out:?}");
-        assert_eq!(model.asked()[1].messages[3]["content"], heard);
+        assert_eq!(model.asked()[1].messages[4]["content"], heard);
     }
 }
 
@@ -17075,6 +17073,12 @@ async fn a_look_back_ends_with_a_newer_line_and_with_a_cut() {
     }
 }
 
+/// Whether `message` is what a call brought, and not what is so now ([`as_senses`]).
+fn brought(message: &Value) -> bool {
+    let now = |text: &str| text.starts_with(NOW);
+    message["role"] == "tool" && !message["content"].as_str().is_some_and(now)
+}
+
 /// The last exchange goes with what was called in it, and with what came of that: in words alone a "Thanks!" did it a
 /// second time (#12992). After a forget nothing of it is there.
 #[tokio::test]
@@ -17106,7 +17110,7 @@ async fn the_last_exchange_is_told_with_what_was_done_in_it() {
     }];
     hear(&mind, line("l-2", "Thanks!")).await;
     let asked = model.asked().last().unwrap().messages.clone();
-    let [_, said, came, now, theirs] = &asked[..] else {
+    let [_, said, came, _, now, theirs] = &asked[..] else {
         panic!("{asked:?}");
     };
     assert_eq!(said["content"], "Tea, noted.");
@@ -17117,7 +17121,9 @@ async fn the_last_exchange_is_told_with_what_was_done_in_it() {
         (&json!("tool"), &call["id"])
     );
     assert!(came["content"].as_str().unwrap().contains("true"), "{came}");
-    // What is so now stands behind it, right before their line, and nothing that changes is in front.
+    // What is so now stands behind it as what its senses gave, right before their line, and nothing that changes is in
+    // front.
+    assert_eq!(now["role"], "tool");
     assert!(now["content"].as_str().unwrap().starts_with(NOW), "{now}");
     assert_eq!(theirs["content"], "Thanks!");
     let opens = opening(&mind.senses.acts(), None);
@@ -17132,9 +17138,9 @@ async fn the_last_exchange_is_told_with_what_was_done_in_it() {
         }
         hear(&mind, line(id, "Thanks again!")).await;
         let asked = model.asked().last().unwrap().messages.clone();
-        assert_eq!(asked.len(), 4, "{asked:?}");
-        let calls = |one: &Value| !one["tool_calls"].is_null();
-        assert!(!asked.iter().any(calls), "{asked:?}");
+        assert_eq!(asked.len(), 5, "{asked:?}");
+        // Its senses alone are asked.
+        assert!(asked[1]["tool_calls"].is_null(), "{asked:?}");
     }
 }
 
@@ -20597,7 +20603,7 @@ async fn an_old_wish_goes_along_to_the_one_who_asked_alone() {
         };
         hear(&mind, next).await;
         let asked = model.asked().last().unwrap().messages.clone();
-        let came = asked.iter().find(|one| one["role"] == "tool");
+        let came = asked.iter().find(|one| brought(one));
         let came = came.expect("the call and what came of it");
         let came: Value = serde_json::from_str(came["content"].as_str().unwrap()).unwrap();
         assert_eq!(came["ok"], true, "{came}");

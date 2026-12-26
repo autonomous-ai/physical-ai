@@ -817,12 +817,9 @@ impl Mind {
         ];
         let world = read.world.as_ref();
         let acts = self.senses.acts();
-        // In front what is the same for every line, and the functions behind it. All that is so now is a message of its
-        // own right before the person's line, what changes seldom first: known again are then 20,000 tokens of 26,000,
-        // where it was 8,000, and what is so now stands beside the line it is for.
-        let (instruction, beside) = care::apart(care);
-        let mut system = crate::opening(&acts, self.senses.character().as_deref());
-        system.push_str(instruction);
+        // In front what is the same for every line, and the functions behind it. All that is so now comes right before the
+        // person's line, what changes seldom first ([`crate::as_senses`]).
+        let system = crate::opening(&acts, self.senses.character().as_deref());
         let mut now_told = String::from(crate::NOW);
         now_told.push_str(&read.remembered.told());
         now_told.push_str(&crate::recalled_told(&read.recalled.lines));
@@ -944,7 +941,9 @@ impl Mind {
         let told = (left.held.as_ref()).is_some_and(|cut| cut.tells_the_sound(line.was.as_ref()));
         now_told.push_str(&over_note(line, told));
         now_told.push_str(early_note(line));
-        now_told.push_str(beside);
+        // The same for every line, and yet beside it: in front, thousands of words away, somebody's words of harm were
+        // answered without the line with a place to turn, 7 of 24 times; here 1, as in today's order 2 (Qwen, 27 Dec).
+        now_told.push_str(care);
         // The person cut in on the last words: this line is answered knowing it, once. Paused by
         // a "wait", it is told what they heard and what they did not.
         if let Some(cut) = &left.held {
@@ -1057,9 +1056,9 @@ impl Mind {
         let words = all_said(line, &left.open, words, world, clock::now_us(), moved_for);
         let mut ask = Ask::line(&system, &words, tools);
         // Between the system message and the line itself: the last exchange, then what is so now.
-        let now_told = serde_json::json!({"role": "user", "content": now_told});
+        let now_told = crate::as_senses(&now_told);
         ask.messages
-            .splice(1..1, as_talk.into_iter().chain([now_told]));
+            .splice(1..1, as_talk.into_iter().chain(now_told));
         First {
             ask,
             settings: read.settings,
