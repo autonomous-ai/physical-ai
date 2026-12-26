@@ -5821,6 +5821,7 @@ async fn a_timer_is_the_schedules_act_never_a_skill() {
         "snooze_reminder",
         "repeat_reminder",
         "move_reminder",
+        "change_timer",
         "set_setting",
         "light",
     ] {
