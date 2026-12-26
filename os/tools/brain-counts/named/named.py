@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""A line that begins with the lamp's name: did they call it? 100 lines that do and 40 that don't (lines.py), asked three ways of the judge.
+"""A line that begins with the sound of the lamp's name: did they call it? 100 lines that do and 40 that don't (lines.py), each where it would be said.
 
     python3 named.py --url https://…/chat/completions --key-file FILE [--model NAME] [--at-once 4]
 
-`today`: the judge's own question (os/crates/mind/src/for_me.md), which a named line isn't asked now. `told`: the same, and how sure it is of its name by the sound. `own`: a question
-of its own (os/crates/mind/src/called_by_name.md). The bar (the PM, #12964, 26 Dec 14:51): of 100 calls at most one lost, of 40 others at most four answered.
-420 asks. Python alone; the key comes from a file. With --dry it prints one ask of each kind and asks nobody."""
+The first round (26 Dec, the PM on #12964, 15:20) put any line in any room, and no way held the bar: of 100 calls at most one lost, of 40 others at most four
+answered. Now one fact more is told from way to way:
+
+`room`: who is in view and what was said before. `names`: and the names of the people it knows. `all`: and whose voice it was, and whether they turned to it.
+Those three by called_by_name.md, a yes or a no. `which`: all of that, and who or what they meant (which_name.md). `judge`: all of that, by its question today.
+
+700 asks. Python alone; the key comes from a file. With --dry it prints one ask of each kind and asks nobody."""
 import argparse, collections, concurrent.futures, json, os, re, time, urllib.request
-from lines import ABOUT, CALLS, ROOMS
+from lines import ABOUT, ALONE, CALLS, PLACES
 
 p = argparse.ArgumentParser()
 p.add_argument("--url"); p.add_argument("--key-file"); p.add_argument("--model", default="qwen/qwen4-35b-a3b")
@@ -23,21 +27,40 @@ JUDGE = (read("for_me.md")
          .replace("Answer with one word: lamp, person, phone, self, pet or radio.",
                   "Answer with one word: lamp, person, phone, self, pet, radio, or nobody when no person said it."))
 HEARD = "By the sound of its beginning you are 97 of 100 sure that you heard your name.\n"
-WAYS = {"today": (JUDGE, "", "lamp"), "told": (JUDGE, HEARD, "lamp"), "own": (read("called_by_name.md"), HEARD, "yes")}
+OWN, WHICH = read("called_by_name.md"), open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "which_name.md")).read().rstrip()
+# The question, the word that means a call, and what is told: names, and the voice with its turn.
+WAYS = {"room": (OWN, "yes", False, False), "names": (OWN, "yes", True, False), "all": (OWN, "yes", True, True),
+        "which": (WHICH, "me", True, True), "judge": (JUDGE, "lamp", True, True)}
+VIEW = ("nobody", "one person", "two people", "3 people")
+# How they stood to it, one line after the other: people who call mostly turn to it, others mostly don't, and both do either.
+TURNED = {"calls": ("turned to you as they began", "was facing you before they spoke too", "turned to you as they began", "", "is turned away from you"),
+          "about": ("is turned away from you", "was facing you before they spoke too", "", "is turned away from you", "turned to you as they began")}
 
 
-def told(line, room, more):
-    view, before = room
-    said = "".join(f'- {ago} s ago, {who} said: "{words}"\n' for ago, who, words in before) or "- nothing\n"
-    return (f'{view}Said before, oldest first:\n{said}{more}Just now, somebody said: "{line}"\n'
-            "By the sound alone you are 97 of 100 sure that a person spoke just now.")
+def told(line, place, turned, names, whole):
+    known, faces, before = place[:3]
+    text = f"In view: {VIEW[faces]}.\n"
+    if whole and turned and faces:
+        text += f"The one who spoke {turned}.\n"
+    if names:
+        text += f"People you know here: {known}.\n"
+    text += "Said before, oldest first:\n"
+    for n, said in enumerate(before):
+        who, words = said.split(": ", 1)
+        text += f'- {6 + 7 * (len(before) - 1 - n)} s ago, {who if who == "you" else "voice " + who} said: "{words}"\n'
+    if not before:
+        text += "- nothing\n"
+    # In a talk the other one of the two speaks now.
+    last = before[-1].split(": ", 1)[0] if before else "B"
+    who = f"voice {'B' if last == 'A' else 'A'}" if whole else "somebody"
+    return f'{text}{HEARD}Just now, {who} said: "{line}"\nBy the sound alone you are 97 of 100 sure that a person spoke just now.'
 
 
 def ask(job):
-    way, line, room = job
-    question, more, _ = WAYS[way]
+    way, _, line, place, turned = job
+    question, _, names, whole = WAYS[way]
     body = {"model": A.model, "temperature": 0, "max_tokens": 8, "reasoning_effort": "none", "chat_template_kwargs": {"enable_thinking": False},
-            "messages": [{"role": "system", "content": question}, {"role": "user", "content": told(line, room, more)}]}
+            "messages": [{"role": "system", "content": question}, {"role": "user", "content": told(line, place, turned, names, whole)}]}
     if A.dry:
         return json.dumps(body, indent=1), 0
     request = urllib.request.Request(A.url, json.dumps(body).encode(),
@@ -53,18 +76,20 @@ def ask(job):
             time.sleep(wait)
 
 
-jobs = [(way, kind, line, ROOMS[n % len(ROOMS)]) for way in WAYS for kind, lines in (("calls", CALLS), ("about", ABOUT)) for n, line in enumerate(lines)]
-assert (len(CALLS), len(ABOUT)) == (100, 40), (len(CALLS), len(ABOUT))
+said = [("calls", line, PLACES[n % len(PLACES)] if n < 60 else ALONE[n % len(ALONE)]) for n, line in enumerate(CALLS)]
+said += [("about", line, place) for place in PLACES for line in place[3]]
+jobs = [(way, kind, line, place, TURNED[kind][n % 5]) for way in WAYS for n, (kind, line, place) in enumerate(said)]
+assert (len(CALLS), len(ABOUT), len(jobs)) == (100, 40, 700), (len(CALLS), len(ABOUT), len(jobs))
 if A.dry:
     for way in WAYS:
-        print("##", way, ask((way, ABOUT[1], ROOMS[1]))[0])
+        print("##", way, ask((way, "about", *said[100][1:], TURNED["about"][0]))[0])
     raise SystemExit
 with concurrent.futures.ThreadPoolExecutor(A.at_once) as pool:
-    answers = list(pool.map(ask, [(way, line, room) for way, _, line, room in jobs]))
+    answers = list(pool.map(ask, jobs))
 counts, took, wrong = collections.Counter(), collections.defaultdict(list), collections.defaultdict(list)
-for (way, kind, line, _), (word, seconds) in zip(jobs, answers):
+for (way, kind, line, *_), (word, seconds) in zip(jobs, answers):
     # With no answer the name stands, as in the mind.
-    called = word in (WAYS[way][2], "no answer")
+    called = word in (WAYS[way][1], "no answer")
     counts[way, kind, called] += 1
     counts[way, "none"] += word == "no answer"
     took[way].append(seconds)

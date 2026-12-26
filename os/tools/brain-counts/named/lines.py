@@ -30,10 +30,35 @@ Hey Lamp, no, I mean Ben, can you open the window?|Hey Lamp, ha, I nearly called
 Hey Lamp, she says in the film, and then the genie comes out.|Hey Lamp, that's the name of the band, they play on Friday.|Hey Lamp, light my way, that's how the song goes.|Hey Lamp was the first thing he ever said, our little one.|Hey Lamp, that's what it says on the box.
 Hey Lam, kiss your aunt goodbye.|Hey Lam, whose turn is it to cook?|Hey, lamp, table, two chairs, that's all we have to carry.|Hey, lamp cord, watch your foot!"""
 CALLS, ABOUT = ([line.strip() for line in lines.replace("\n", "|").split("|") if line.strip()] for lines in (CALLS, ABOUT))
-# The room a line is said in, one after the other: alone with the lamp, two people in a talk, and just after an answer of the lamp's.
-ROOMS = (
-    ("In view: one person.\n", []),
-    ("In view: two people.\n", [(21, "voice A", "Shall we eat at home tonight?"), (16, "voice B", "Yes, I'm too tired to go out."), (6, "voice A", "Good, there is still some rice.")]),
-    ("In view: one person.\n", [(24, "voice A", "Hey Lamp, how far is the moon?"), (17, "you", "About three hundred and eighty thousand kilometres. A long walk!")]),
-    ("In view: nobody.\n", []),
+# Where each two of the 40 are said: the people the lamp knows, how many faces are in view, and what was said before, by whose voice. Three calls are
+# said in each of them too, so that no room tells by itself what was meant.
+PLACES = (
+    ("Lam, Ana", 2, ("A: Dinner is nearly ready.", "B: I'm starving."), ("Hey Lam, can you pass me the salt?", "Hey Lam, move over, I want to sit there too.")),
+    ("Lam, Ana", 2, ("A: There you are. Shoes off, please.", "B: Okay, okay."), ("Hey Lam, how was school today?", "Hey Lam, your mother is on the phone.")),
+    ("Lam, Ana", 1, ("A: The taxi is here in five minutes.",), ("Hey Lam, are you coming with us or not?", "Hey Lam, kiss your aunt goodbye.")),
+    ("Lam, Lan, Ben", 3, ("A: I cooked yesterday.", "B: And I did on Monday."), ("Hey Lam, whose turn is it to cook?", "Hey Lan, sit down, the food is getting cold.")),
+    ("Lance, Pam", 2, ("A: I'm going down for a coffee.",), ("Hey Lance, did you lock the door?", "Hey Pam, is that your coat?")),
+    ("Liam, Ana", 2, ("A: Who wants more rice?", "B: Me, please."), ("Hey Liam, give me your plate.", "Hey, lamb chops or fish, what do you want?")),
+    ("Ben, Ana", 2, ("A: What do we still need from the shop?",), ("Hey, lamb for dinner?", "Hey, lamp oil, we need lamp oil, write it down.")),
+    ("Ben, Ana", 2, ("A: Look, everything is half price.", "B: We don't need anything."), ("Hey, lamp shades are on sale over there.", "Hey, lamps like that cost a fortune, put it back.")),
+    ("Ben, Ana", 2, ("A: The van is downstairs.", "B: Good, let's start."), ("Hey, lamp goes on the left, the plant on the right.", "Hey, lamp, table, two chairs, that's all we have to carry.")),
+    ("Ben, Ana", 1, ("A: It's so dark in the hall.",), ("Hey, lamp's broken again, did you see?", "Hey, lamp post number nine is out again, call the city.")),
+    ("Ben, Ana", 2, ("A: I'm throwing out half of my things.", "B: Finally."), ("Hey, lamp's yours if you want it, I don't need it.", "Hey, lamp cord, watch your foot!")),
+    ("Ben, Ana", 2, ("A: It's warm in here.", "B: And the guests come at eight."), ("Hey, lamp or candle, what do you want on the table?", "Hey Lamp, no, I mean Ben, can you open the window?")),
+    ("Ben", 2, ("B: And how does this thing work?",), ("You just say hey Lamp and it lights up.", "Hey Lamp, that's all you have to say to it.")),
+    ("Ben", 2, ("A: It's really useful.", "B: What do I have to say to it?"), ("Hey Lamp, you say, and then what you want.", "You say hey Lamp, wait a second, and then you ask.")),
+    ("Ben, Ana", 2, ("B: Does it work well?",), ("I said hey Lamp three times and it did nothing.", "Hey Lamp is what you call it, not Alexa.")),
+    ("Ben, Ana", 2, ("A: Guess what happened this morning.", "B: So, what did it do?"), ("Hey Lamp, I told it, and it told me a joke.", "Hey Lamp, he shouts at it, every morning, imagine.")),
+    ("Ben, Ana", 2, ("B: The baby is asleep.",), ("Don't say hey Lamp now or it wakes up.", "Hey Lamp was the first thing he ever said, our little one.")),
+    ("Ben, Ana", 1, ("A: So she is alone in the house.", "B: And then?"), ("Hi Lamp, said the girl, and the lamp said nothing.", "Hey Lamp, she says in the film, and then the genie comes out.")),
+    ("Ben, Ana", 2, ("B: Which concert are you going to?",), ("Hey Lamp, that's the name of the band, they play on Friday.", "Hey Lamp, light my way, that's how the song goes.")),
+    ("Ben, Ana", 2, ("B: What is in the parcel?",), ("Hey Lamp, that's what it says on the box.", "Hey Lamp, ha, I nearly called you Lamp, Ben, sorry.")),
 )
+# And where the other 40 calls are said: with nobody else there.
+ALONE = (
+    ("Lam, Ana", 1, ()),
+    ("Ben, Ana", 1, ("A: Hey Lamp, how far is the moon?", "you: About three hundred and eighty thousand kilometres. A long walk!")),
+    ("Lam, Ben", 0, ()),
+    ("Ben, Ana", 1, ("A: Where did I put that letter?",)),
+)
+assert sorted(line for place in PLACES for line in place[3]) == sorted(ABOUT)
