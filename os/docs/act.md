@@ -31,8 +31,9 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
     `/run/pai-act-run/run.sock`: a user of its own, no bus, no network, nothing to write. Not a child of
     `pai-act`, which the bus would take for `pai-act` itself. The virtual lamp has no systemd, so there `pai-act`
     starts the same command (no `--acts-socket`).
-  - **What they say,** a line of JSON each way. In: `{act, args}` or `{list: true}`, then `{id, went, why?}` for
-    each ask's end. Out: `{id, action, drawn?, with?}` for each ask, and last `{done: true}` or `{failed: why, id?}`, `id` the ask it couldn't go on without.
+  - **What they say,** a line of JSON each way. In: `{act, args}` or `{list: true}`, then `{id, begins: true}` as
+    the body begins a move of the act's, and `{id, went, why?}` for each ask's end. A script that times a light or a
+    word by its move waits for that beginning (`robot.begins(move)`, `Flow.at`): the lamp may first look to who called. Out: `{id, action, drawn?, with?}` for each ask, and last `{done: true}` or `{failed: why, id?}`, `id` the ask it couldn't go on without.
     An ask is a move, a light or a sound (`kind: talk`, its words as `what`). `with` names another ask: it goes as
     the body says that one plays.
   - **One turn, one end.** The act has the head while a move of its own is under way, at its asker's rank, and
@@ -334,8 +335,10 @@ before that.
   - it waits (`waits`) without holding its device, and its turn and the holds
     are weighed as it goes, at the talker's rank (4);
   - the first one, when `pai-attention` is still turning the head to who spoke, waits that turn out (`follows`, until
-    2 s after the body began it): a laugh or a shy look stands on the first words. The answer's next one takes its place there
-    (`withdrawn`), and a speech that is cut takes it along (`speech_over`);
+    2 s after the body began it), and so while the body looks to them by itself, or a move plays that came another way:
+    a laugh, a shy look or a dance stands on the first words. The answer's next one takes its place there
+    (`withdrawn`), and a speech that is cut takes it along (`speech_over`). Behind a move that came another way,
+    which may be long, so does a speech said to its end;
   - while the same speech's mark before it still plays, it waits for that one to end (`follows`): a living
     thing finishes its nod, then tilts its head. One place: the next mark takes it (`withdrawn`). A gesture belongs to
     its words: once they are all said and it still waits, it goes no further (`speech_over`). An act asked for with the tool

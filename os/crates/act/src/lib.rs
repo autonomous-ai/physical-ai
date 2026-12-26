@@ -346,6 +346,8 @@ pub struct Act {
     /// `body/now`, when last read: whether something plays that asked no
     /// turn: a reflex of the body's, or a move that came another way.
     reflex_at: Option<(u64, bool)>,
+    /// Whether the move the body plays came another way than here (`body/now`): an app's, the voice's nod.
+    other_plays: bool,
     /// `body/now`, when last read: the ask whose move plays.
     plays_at: Option<(u64, Option<String>)>,
     /// The last person's stop read: each is acted on once. None until the
@@ -519,6 +521,7 @@ impl Act {
             opening_at: None,
             lease_at: None,
             reflex_at: None,
+            other_plays: false,
             plays_at: None,
             stopped: None,
             lit: Vec::new(),
@@ -1369,6 +1372,7 @@ impl Act {
                     let said = &message.header;
                     self.moves.body(&said.boot, &plays, said.at_us, now_us);
                     self.reflex_at = Some((now_us, plays.reflex.is_some() || plays.other));
+                    self.other_plays = plays.other;
                     if let Some(ask) = &plays.ask {
                         self.turns.began(ask, now_us);
                     }
@@ -1411,7 +1415,7 @@ impl Act {
                     if let Some(of) = said["of"].as_str() {
                         match said["ended"].as_str() {
                             Some("cut") => self.turns.speech_cut(of),
-                            Some(_) => self.turns.speech_said(of),
+                            Some(_) => self.turns.speech_said(of, self.other_plays),
                             None => {}
                         }
                     }

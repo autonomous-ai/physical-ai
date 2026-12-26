@@ -120,9 +120,9 @@ pub fn name(bin: &Path, bus_root: &Path, folder: &Path) -> Launch {
 }
 
 /// What the body is given beside the real pai-name: it turns to a call (`--look-at-name on`, as `deploy/product/pai-body.service` has it).
-/// Nothing without them, so the stand-in body is as it was.
-pub fn body_arguments(sounds_on: bool) -> &'static [&'static str] {
-    if sounds_on {
+/// Or beside a scene that says the name (`--called-looks`). Nothing without either, so the stand-in body is as it was.
+pub fn body_arguments(called_looks: bool) -> &'static [&'static str] {
+    if called_looks {
         &["--look-at-name", "on"]
     } else {
         &[]
