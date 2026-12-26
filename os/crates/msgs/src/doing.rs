@@ -47,6 +47,20 @@ pub struct HumanDoing {
     pub last: Doing,
     /// How sure the read behind `last` was, 0 to 1; 0 with `none`.
     pub confidence: f32,
+    /// Which of the timers count from something seen, and which from the desk arrival (contract
+    /// 0.314). Absent until a picture of this sitting was read, and from a writer that doesn't say:
+    /// then what wasn't seen tells nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<DoingsSeen>,
+}
+
+/// What was seen this sitting, for [`HumanDoing::seen`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DoingsSeen {
+    pub drank: bool,
+    pub ate: bool,
+    #[serde(rename = "break")]
+    pub broke: bool,
 }
 
 impl HumanDoing {
@@ -330,6 +344,7 @@ mod tests {
             break_s_ago: 5400,
             last: Doing::Drinking,
             confidence: 0.75,
+            seen: None,
         };
         let text = r#"{"drank_s_ago":1200,"ate_s_ago":5400,"break_s_ago":5400,"last":"drinking","confidence":0.75}"#;
         round_trip(&doing, text);
@@ -350,12 +365,28 @@ mod tests {
             break_s_ago: 600,
             last: Doing::Nothing,
             confidence: 0.0,
+            seen: None,
         };
         round_trip(
             &nothing,
             r#"{"drank_s_ago":600,"ate_s_ago":600,"break_s_ago":600,"last":"none","confidence":0.0}"#,
         );
         nothing.check().unwrap();
+        // Which of them were seen, from a writer that says it.
+        let drank = DoingsSeen {
+            drank: true,
+            ..Default::default()
+        };
+        round_trip(
+            &HumanDoing {
+                seen: Some(drank),
+                ..doing
+            },
+            &text.replace(
+                "0.75}",
+                r#"0.75,"seen":{"drank":true,"ate":false,"break":false}}"#,
+            ),
+        );
         assert!(
             HumanDoing {
                 confidence: 0.5,

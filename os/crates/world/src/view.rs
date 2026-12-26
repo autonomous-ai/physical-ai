@@ -1059,6 +1059,18 @@ impl World {
         }
     }
 
+    /// `humans/doing`: taken only while the seen-activity yes holds, as [`Self::doing_now`].
+    pub fn last_seen_doing(&mut self, doing: &pai_msgs::HumanDoing, at_us: u64) {
+        if self.seen_activity(at_us) {
+            self.signals.doing(doing, at_us);
+        }
+    }
+
+    /// When today began, by the lamp's own zone.
+    pub fn today(&mut self, began_us: u64) {
+        self.signals.today(began_us);
+    }
+
     /// Whether the seen-activity yes holds at `now_us`: said, yes, and said
     /// within [`CONSENT_US`].
     fn seen_activity(&self, now_us: u64) -> bool {
@@ -1068,6 +1080,7 @@ impl World {
     }
 
     fn drop_doing(&mut self) {
+        self.signals.doing_gone();
         self.grown.doing_now = None;
         self.grown.doing_since = None;
     }

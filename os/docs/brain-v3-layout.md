@@ -123,6 +123,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.277 | `voice/care` has `still`: the lamp keeps still for somebody, for the body, in place of a datagram on its mood socket | words that may mean self-harm (#7689) | Touch | built, not yet tested on a lamp | no |
 | 0.284 | `face{n, away_s}` on an entry of `happened` | the lamp knows how long somebody who came back was away (#12964) | World | built, not yet tested on a lamp | no |
 | 0.286 | `remark` on `voice/state`: the words that sound answer nobody | the lamp's own remarks sounded while it said `resting`, and `speaking` alone reads as a talk (#12964) | Scholes | built, not yet tested on a lamp | no |
+| 0.314 | `sat_until_us`, `first_today` and `last_seen` on `signals.desk`, and `seen` on `humans/doing` | nobody but a skill's trigger knew when somebody last drank, or that they sit down first today (#12964, flow 3) | World | built, not yet tested on a lamp | no |
 
 The next free number is 0.160 (0.126, 0.127, 0.129, 0.130, 0.132, 0.134, 0.135, 0.142, 0.147, 0.150, 0.151, 0.153, 0.154 and 0.156 to 0.158 are given and not in yet; 0.138 was withdrawn, and it and 0.145 stay unused): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 

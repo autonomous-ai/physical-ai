@@ -51,6 +51,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `hearing/line` | event | `pai-mind`, `pai-voice` |
 | `hearing/turn` | kept | `pai-voice` |
 | `humans/bodies/tracked` | – | `pai-eyes` |
+| `humans/doing` | – | `pai-seen` |
 | `humans/doing_now` | – | `pai-eyes` |
 | `humans/faces/tracked` | – | `pai-eyes` |
 | `humans/familiar` | – | `pai-eyes` |

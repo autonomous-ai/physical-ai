@@ -6813,6 +6813,42 @@ fn how_long_somebody_has_sat_at_the_desk_is_told_in_plain_words() {
     assert_eq!(sat(Value::Null), here);
 }
 
+/// What a skill for water, or one for the first time somebody sits down in the day, hangs on
+/// (contract 0.314): each only as far as the lamp knows it, and one not seen drinking is never told
+/// as a drink an hour ago.
+#[test]
+fn when_they_last_drank_and_that_they_sit_down_first_today_are_told_as_far_as_it_was_seen() {
+    let min = |minutes_ago: u64| 100_000_000_000 - minutes_ago * 60_000_000;
+    let sat = |more: Value| {
+        let mut desk = json!({"state": "at_desk", "since_us": 1, "sitting_since_us": min(55)});
+        let more = more.as_object().unwrap().clone();
+        desk.as_object_mut().unwrap().extend(more);
+        let world = json!({"at_ms": 100_000_000, "signals": {"desk": desk}});
+        now::Now::of(&world).words(100_000_000_000)
+    };
+    let sitting = "Someone has been sitting at the desk for 55 min";
+    assert_eq!(sat(json!({})), format!("{sitting}.\n"));
+    assert_eq!(
+        sat(json!({"first_today": true, "sat_until_us": min(55 + 14 * 60)})),
+        format!("{sitting}, for the first time today; before that nobody sat there for 14 h.\n")
+    );
+    assert_eq!(
+        sat(json!({"first_today": false, "sat_until_us": min(60)})),
+        format!("{sitting}; before that nobody sat there for 5 min.\n")
+    );
+    assert_eq!(
+        sat(json!({"last_seen": {}})),
+        format!("{sitting}.\nYou have not seen them drink or eat since they sat down.\n")
+    );
+    assert_eq!(
+        sat(json!({"last_seen": {"drank_us": min(40), "break_us": min(50)}})),
+        format!(
+            "{sitting}.\nYou last saw them drink 40 min ago, take a break 50 min ago.\n\
+             You have not seen them eat since they sat down.\n"
+        )
+    );
+}
+
 /// How long someone has been here and how the lamp stands are told in plain words, also when the
 /// view itself is too long and loses them (the product owner, 23 Dec: "you're back" at his desk,
 /// and "does it even know it's sitting?").

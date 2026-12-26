@@ -31,6 +31,9 @@ pub struct Now {
     /// Since when somebody has sat at the desk (`signals.desk`, contract 0.170), a short look away
     /// forgiven by the eyes. Never whose sitting it is, as `signals` doesn't say.
     pub sitting: Option<u64>,
+    /// Whether that is the first time today, when anybody sat there before, and what they were last
+    /// seen doing since they sat down (contract 0.314).
+    pub desk: Option<pai_msgs::AtDesk>,
     /// A hand pushing the body (`self.hand`), and since when.
     pub hand: Option<u64>,
     /// The light that shows, whose it is and since when (`self.light`), so the stream doesn't ask
@@ -132,6 +135,7 @@ impl Now {
             posture,
             sits: world["signals"]["sits_since_us"].as_u64(),
             sitting: world["signals"]["desk"]["sitting_since_us"].as_u64(),
+            desk: serde_json::from_value(world["signals"]["desk"].clone()).ok(),
             hand,
             light: crate::light_of(world),
             waiting: Vec::new(),
@@ -186,9 +190,13 @@ impl Now {
         }
         if let Some(since) = self.sitting {
             text.push_str(&format!(
-                "Someone has been sitting at the desk for {}.\n",
+                "Someone has been sitting at the desk for {}",
                 long(since)
             ));
+            text.push_str(&match &self.desk {
+                Some(desk) => at_the_desk(desk, since, now_us),
+                None => ".\n".to_owned(),
+            });
         }
         if let Some(unseen) = &self.unseen {
             text.push_str(unseen);
@@ -350,6 +358,46 @@ fn face_gone(world: &Value) -> bool {
 }
 
 /// A span in words: `4 s`, `12 min`, `2 h 5 min`.
+/// What is known of a sitting begun at `since`, after how long it has lasted: whether it is the first
+/// today, how long nobody had sat there, and what they were last seen doing in it. The eyes look now
+/// and then, so it says what was seen, never that they didn't.
+fn at_the_desk(desk: &pai_msgs::AtDesk, since: u64, now_us: u64) -> String {
+    let mut text = String::new();
+    if desk.first_today == Some(true) {
+        text.push_str(", for the first time today");
+    }
+    if let Some(until) = desk.sat_until_us {
+        let empty = for_how_long(since.saturating_sub(until));
+        text.push_str(&format!("; before that nobody sat there for {empty}"));
+    }
+    text.push_str(".\n");
+    let Some(seen) = &desk.last_seen else {
+        return text;
+    };
+    let all = [
+        ("drink", seen.drank_us),
+        ("eat", seen.ate_us),
+        ("take a break", seen.break_us),
+    ];
+    let ago = |at: u64| for_how_long(now_us.saturating_sub(at));
+    let told = all
+        .iter()
+        .filter_map(|(what, at)| Some(format!("{what} {} ago", ago((*at)?))));
+    let told: Vec<String> = told.collect();
+    if !told.is_empty() {
+        text.push_str(&format!("You last saw them {}.\n", told.join(", ")));
+    }
+    let unseen = all[..2].iter().filter(|(_, at)| at.is_none());
+    let unseen: Vec<&str> = unseen.map(|(what, _)| *what).collect();
+    if !unseen.is_empty() {
+        let unseen = unseen.join(" or ");
+        text.push_str(&format!(
+            "You have not seen them {unseen} since they sat down.\n"
+        ));
+    }
+    text
+}
+
 pub fn for_how_long(us: u64) -> String {
     let s = us / 1_000_000;
     match s {

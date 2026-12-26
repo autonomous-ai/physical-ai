@@ -155,6 +155,30 @@ pub struct AtDesk {
     /// ([`crate::RoomActivity::SITTING_GAP_S`]). None while nobody sits.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sitting_since_us: Option<u64>,
+    /// When whoever sat there before was last seen there, and with the chair empty, when anybody was
+    /// (contract 0.314). None when the lamp saw nobody sit there before, since it began to look.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sat_until_us: Option<u64>,
+    /// Whether nobody had sat there today before this sitting. None while nobody sits, and when the
+    /// lamp began to look only today and has seen nobody before them: then it can't know.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_today: Option<bool>,
+    /// When they were last seen drinking, eating and taking a break, this sitting. None without the
+    /// owner's yes to seen activity, and while nobody looks for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_seen: Option<LastSeen>,
+}
+
+/// When the one at the desk was last seen doing each (`humans/doing`), since they sat down: none for
+/// what wasn't seen. The eyes look now and then, so a sip can go unseen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LastSeen {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drank_us: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ate_us: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub break_us: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
