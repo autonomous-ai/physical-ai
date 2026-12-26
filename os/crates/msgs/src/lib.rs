@@ -2309,6 +2309,22 @@ impl NameHeard {
     pub const TYPE: &str = "pai_msgs/NameHeard";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "name/heard";
+    /// The name counts for a line if it began to be heard no more than this
+    /// before the line began: the name is the first thing said, and the voice
+    /// takes a moment to be sure someone is speaking.
+    pub const BEFORE_US: u64 = 1_500_000;
+    /// How far into a line a hearing of the name may begin and still be its
+    /// opening: for "Hey, … Lamp." with a pause in it (a played one was heard
+    /// 1.93 s in, 26 Nov).
+    pub const AT_THE_START_US: u64 = 2_500_000;
+
+    /// Whether a name begun at `began_us` can open a line begun at `start_us`.
+    /// One begun once the line was over can't: that is the reader's to know.
+    pub fn opens(began_us: u64, start_us: u64) -> bool {
+        began_us.saturating_add(Self::BEFORE_US) >= start_us
+            && began_us <= start_us.saturating_add(Self::AT_THE_START_US)
+    }
+
     /// Each is told once and not kept. None is promised.
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)

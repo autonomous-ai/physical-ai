@@ -10346,6 +10346,23 @@ async fn a_failed_model_is_told_to_who_called_the_lamp() {
                 .all(|(_, line)| line.as_deref() == Some("h-1.2-3"))
         );
     }
+    // The lamp's account is signed out: somebody has to do something about it. Offline comes first.
+    for (online, told) in [
+        (Some(true), trouble::SIGNED_OUT),
+        (Some(false), trouble::OFFLINE),
+    ] {
+        let turns = vec![Turn::says(&[]).ending(End::Failed)];
+        let room = Room::default();
+        *room.online.lock().unwrap() = online;
+        *room.world.lock().unwrap() = Some(json!({"self": {"signed_out_since_us": 5}}));
+        let (mind, _, _, stage, _) = in_a_room(room, Some(Went::Did), turns);
+        let asked = Line {
+            why: Some(name),
+            ..said_ago("h-1.2-3", "hello", 1)
+        };
+        mind.hear_aloud(asked).await.expect("tried");
+        assert_eq!(stage.pieces.lock().unwrap()[0].0.text, told);
+    }
     // Hours before the limit ends.
     let soon = (crate::clock::wall_ms().unwrap() / 1_000) as i64 + 3 * 3_600;
     let turns = vec![Turn::says(&[]).ending(End::UsageLimit(soon))];

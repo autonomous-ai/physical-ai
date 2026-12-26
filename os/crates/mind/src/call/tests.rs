@@ -1663,6 +1663,93 @@ fn at_a_pause(call: &mut Call, line: &str, words: &str, until_us: u64) {
     call.words(&heard, until_us + 200 * MS);
 }
 
+/// `line`, still open and growing, with its words so far.
+fn so_far(call: &mut Call, line: &str, words: &str, now_us: u64) {
+    let heard = HearingLine {
+        r#final: false,
+        sound: None,
+        opened: Some(OpenedBy::Person),
+        ..final_line(line, words, 100 * S)
+    };
+    assert_eq!(heard.check(), Ok(()));
+    call.words(&heard, now_us);
+}
+
+/// The name in the first settled words calls the lamp while they still speak, once, though its sound was
+/// missed; the line that is over adds only that it is for good.
+#[test]
+fn the_name_in_the_words_so_far_calls_it_before_the_line_is_over() {
+    // By its growing words alone, and at a pause.
+    for pause in [false, true] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        assert!(take(&mut call, 100 * S).is_empty());
+        match pause {
+            false => so_far(&mut call, "l-1", "Hey Lamp,", 101 * S),
+            true => at_a_pause(&mut call, "l-1", "Hey Lamp", 101 * S),
+        }
+        let early = take(&mut call, 101 * S + 200 * MS);
+        assert_eq!(early.len(), 1, "{early:?}");
+        assert_eq!(early[0].called.why, Some(CalledWhy::Name));
+        assert_eq!(early[0].kind, Some(CallKind::Start), "the lamp looks up");
+        assert!(!early[0].settled);
+        so_far(&mut call, "l-1", "Hey Lamp, what time", 102 * S);
+        words(&mut call, "l-1", "Hey Lamp, what time is it?", 103 * S);
+        let settled = settled_of(&mut call, 103 * S);
+        assert_eq!(settled.called.why, Some(CalledWhy::Name));
+        assert!(call.to_ask().is_empty(), "nobody has to be asked");
+    }
+}
+
+/// Talk about a lamp, or to somebody with another name, calls nothing by its first words.
+#[test]
+fn words_about_a_lamp_call_nothing_while_they_are_said() {
+    for said in [
+        "the lamp in the hall is broken",
+        "Lamp shades are expensive",
+        "I said hey Lamp to it yesterday",
+        "Hey Lampert, come here",
+        "Hey Lynn, can you pass me that lamp",
+    ] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        let said: Vec<&str> = said.split(' ').collect();
+        for n in 1..=said.len() {
+            let at_us = 100 * S + n as u64 * 300 * MS;
+            so_far(&mut call, "l-1", &said[..n].join(" "), at_us);
+            assert_eq!(take(&mut call, at_us), [], "{:?}", &said[..n]);
+        }
+    }
+}
+
+/// The first words had its name and the whole ones have another: it is asked about like any line, and the
+/// model's answer stands. With the name's sound heard too, that stands.
+#[test]
+fn a_name_the_whole_words_take_back_is_judged_like_any_line() {
+    for sound in [false, true] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        if sound {
+            call.heard(0.99, 100 * S, 0);
+        }
+        so_far(&mut call, "l-1", "Hey Lam, can you", 101 * S);
+        assert!(take(&mut call, 101 * S)[0].called.open);
+        words(&mut call, "l-1", "Hey Lan, can you pass me that?", 103 * S);
+        if sound {
+            assert!(settled_of(&mut call, 103 * S).called.open);
+            continue;
+        }
+        let waits = take(&mut call, 103 * S);
+        assert_eq!(
+            (waits.len(), waits[0].called.open, waits[0].settled),
+            (1, false, false)
+        );
+        // Checks that the model is asked about it.
+        answer(&mut call, "l-1", Answer::NotForIt);
+        assert!(!settled_of(&mut call, 104 * S).called.open);
+    }
+}
+
 /// What is asked at a pause: until when, and whether whom it was said to is asked too.
 fn asked_at_pauses(call: &mut Call, now_us: u64) -> Vec<(u64, bool)> {
     take(call, now_us);
