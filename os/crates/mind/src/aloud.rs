@@ -702,7 +702,7 @@ impl Mind {
         };
         let (world, judged) = (self.senses.world(), self.senses.judged());
         let speaks = crate::held::Speaks::of(line, world.as_ref());
-        let open = self.held.unheard(cut, judged.as_ref(), &speaks);
+        let open = (self.held).unheard(cut, judged.as_ref(), &speaks, &line.earlier);
         open.iter().any(|open| open.care)
     }
 

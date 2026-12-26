@@ -32,9 +32,9 @@ keep the talk going by asking.";
 /// Before the lamp's last deeds ([`Mind::deeds`]), which are the last of what the model is told: so [`renew`] finds them.
 const DEEDS: &str = "\n\nWhat you have done lately, newest last, what it was -> what it is since:";
 
-/// `system` with its [`Mind::deeds`] as they are now, `deeds`.
-pub(crate) fn renew(system: &mut Value, deeds: &str) {
-    if let Value::String(text) = &mut system["content"] {
+/// `told`, the message with what is so now, with its [`Mind::deeds`] as they are now, `deeds`.
+pub(crate) fn renew(told: &mut Value, deeds: &str) {
+    if let Value::String(text) = &mut told["content"] {
         // No words in it are told with an empty line of their own ([`quoted`]).
         if let Some(at) = text.rfind(DEEDS) {
             text.truncate(at);
@@ -130,7 +130,7 @@ impl Mind {
             }
         }
         let work = world.and_then(crate::work::of).unwrap_or_default();
-        for deed in &kept {
+        for deed in &mut kept {
             // Asked whether a skill is on: nothing was turned, and its end in the world's list says no more.
             if deed.call.name == pai_msgs::TURN_SKILLS && deed.call.args["to"].is_null() {
                 continue;
@@ -140,6 +140,15 @@ impl Mind {
                 .find(|entry| entry.went.is_some() && entry.r#ref.as_ref() == Some(&deed.ask))
                 .and_then(|entry| entry.went.as_ref());
             let theirs = is_now(&deed.by, &told) == Some(true);
+            // To somebody who isn't known to have asked, another's wish, or what they had it keep or handed over, is
+            // told as done, and not what it was. The light and the voice are everybody's.
+            if !theirs && of_theirs_alone(&deed.call.name) {
+                deed.call.args = json!({});
+                crate::acts::unworded(&mut deed.result);
+                deed.result
+                    .get_mut("result")
+                    .map_or((), crate::acts::unworded);
+            }
             // Work goes on long after its call: the list of it says how it stands, and this says the same.
             let mut asked = work.iter();
             let stands = asked.find(|one| one.ask.as_ref() == Some(&deed.ask));
@@ -196,24 +205,67 @@ impl Mind {
             return Vec::new();
         };
         let message = |role: &str, line: &Own| json!({"role": role, "content": quoted(&line.text)});
+        let theirs = before.is_some();
         let mut talk: Vec<Value> = (before.map(|line| message("user", line)).into_iter())
             .chain([message("assistant", said)])
             .collect();
-        // In words alone "Warmer, like this?" had done nothing for all the model could see, and at a "Thanks!" the light
-        // went warmer again, 12 times of 12, and a second timer was set, 8 of 12; with its calls 0 of 72 (27 Dec). An
-        // answer whose words are told as others ([`Mind::untold`]) goes without them: they are as much of it as its words
-        // are.
-        let mut did = self.held.deeds();
-        did.retain(|deed| said.of.contains(&deed.line) && self.untold(&said.of).is_none());
+        // With what it did then. In words alone "Warmer, like this?" had done nothing for all the model could see, and at
+        // a "Thanks!" the light went warmer again, 12 times of 12, and a second timer was set, 8 of 12; with its calls 0
+        // of 72 (27 Dec). An answer whose words are told as others ([`Mind::untold`]) goes without them: they are as much
+        // of it as its words are.
+        let mut did = match self.untold(&said.of) {
+            Some(_) => Vec::new(),
+            None => self.held.did_for(&said.of),
+        };
+        // To somebody else it is told that it was done, and not what another's wish was.
+        if !theirs {
+            // A job has its own check by ask and requester below.
+            did.iter_mut()
+                .filter(|(call, _)| call.name != crate::tasks::START_TASK)
+                .for_each(|(_, result)| crate::acts::unworded(result));
+        }
         if let Some(last) = talk.last_mut().filter(|_| !did.is_empty()) {
             let id = |at: usize| format!("before-{at}");
-            let calls = did.iter().enumerate().map(|(at, Deed { call, .. })| {
+            if did
+                .iter()
+                .any(|(call, _)| call.name == crate::tasks::START_TASK)
+            {
+                let jobs = world
+                    .and_then(|w| self.current_work(w).or_else(|| crate::work::of(w)))
+                    .unwrap_or_default();
+                let to = if self.senses.private_room() {
+                    crate::timers::To::Room
+                } else {
+                    crate::timers::To::One(now.person.as_deref())
+                };
+                let asker = before
+                    .filter(|line| line.of.iter().any(|id| said.of.contains(id)))
+                    .and_then(|line| line.by.person.as_deref());
+                for (call, result) in &mut did {
+                    if call.name != crate::tasks::START_TASK {
+                        continue;
+                    }
+                    if let Some(change) = crate::work::job_change(result, &jobs, to, asker) {
+                        *result = change;
+                    } else {
+                        // The call must stay beside the promise, even at an unnamed
+                        // speaker's "Thanks!". Neither side may repeat the private work.
+                        call.args = json!({});
+                        *result = if result["ask"].is_string() {
+                            json!({"state":"asked"})
+                        } else {
+                            json!({"ok":false})
+                        };
+                    }
+                }
+            }
+            let calls = did.iter().enumerate().map(|(at, (call, _))| {
                 json!({"id": id(at), "type": "function",
                     "function": {"name": call.name, "arguments": call.args.to_string()}})
             });
             last["tool_calls"] = calls.collect();
-            talk.extend(did.iter().enumerate().map(|(at, deed)| {
-                json!({"role": "tool", "tool_call_id": id(at), "content": deed.result.to_string()})
+            talk.extend(did.iter().enumerate().map(|(at, (_, result))| {
+                json!({"role": "tool", "tool_call_id": id(at), "content": result.to_string()})
             }));
         }
         talk
@@ -591,6 +643,11 @@ fn act_in_words(act: &HappenedAct, list: &WorldHappened) -> Option<String> {
     })
 }
 
+/// Whether what a call of `name` was asked is theirs who asked it: their wishes, what they had it keep, their jobs.
+fn of_theirs_alone(name: &str) -> bool {
+    name == crate::tasks::START_TASK || crate::acts::keeps(name)
+}
+
 /// One deed of an answer's, asked for by whoever speaks now (`theirs`) or by nobody knows whom, with its `end` once its
 /// actor told that, or as the work it began `stands` now. The thing, what it was and what it is are its actor's words, `thing`, `was` and `now`, beside the
 /// answer it gave the model or in its `result`; one that doesn't say is told by its call.
@@ -608,7 +665,8 @@ fn deed_in_words(
     let field = |name: &str| {
         let found = [&result[name], &result["result"][name]]
             .into_iter()
-            .find(|value| !value.is_null())?;
+            // A job tells more than a word there; how it stands is told beside it.
+            .find(|value| !value.is_null() && !value.is_object())?;
         Some(found.as_str().map_or_else(|| found.to_string(), quoted))
     };
     // What was forgotten is told to nobody, not by its words either.
@@ -811,6 +869,9 @@ mod tests {
             told,
             "as somebody asked: bedtime-morning skill, on -> off; sit-back skill, off -> off, done"
         );
+        // Another's wish is told as done, the light's state to everybody.
+        assert!(of_theirs_alone("from_now_on") && of_theirs_alone("remember"));
+        assert!(of_theirs_alone(crate::tasks::START_TASK) && !of_theirs_alone("light"));
         // What they asked to be rid of isn't kept in the list of it.
         let forgot = deed("forget", json!({"words": "my divorce"}), set);
         assert_eq!(

@@ -45,6 +45,160 @@ const TAKEN: &str = include_str!("taken_up.md");
 /// May somebody there be hurt?
 const HURT: &str = include_str!("may_be_hurt.md");
 
+/// A gap in presence says nothing about who comes back. Remember the last
+/// company, not the room's occupancy clock. No words or names are kept here.
+#[derive(Default)]
+pub(crate) struct Company {
+    people: Vec<Listener>,
+    since_us: u64,
+    heard_us: u64,
+    observed_us: u64,
+    // Previous known listeners whose new face may not have a name yet.
+    earlier: Vec<(String, u64)>,
+}
+
+/// Whose earlier questions to keep. A continuing track is evidence for
+/// keeping quiet, never an identity to give to memory or to the model.
+struct Listener {
+    who: Sayer,
+    track: Option<String>,
+    since_us: u64,
+}
+
+impl Listener {
+    fn continues(&self, next: &Self) -> bool {
+        match (&self.who.person, &next.who.person) {
+            (Some(a), Some(b)) => a == b,
+            _ => {
+                self.who.face_n.is_some() && self.who.face_n == next.who.face_n
+                    || self.track.is_some() && self.track == next.track
+            }
+        }
+    }
+}
+
+impl Company {
+    // While recognition is pending, keep the earlier lines but do not
+    // show them to the judge for a possibly different person.
+    fn keep_us(&self) -> u64 {
+        self.earlier
+            .iter()
+            .fold(self.since_us, |at, (_, then)| at.min(*then))
+    }
+
+    fn last_speaker(&mut self, world: &Value) -> Option<Listener> {
+        let mut speaker = None;
+        for entry in world["happened"]["entries"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            let Some(at) = entry["at_us"].as_u64() else {
+                continue;
+            };
+            if at <= self.heard_us || at <= self.since_us {
+                continue;
+            }
+            let Some(id) = entry["heard"]["person"]
+                .as_str()
+                .filter(|id| pai_msgs::known::is_person_id(id))
+            else {
+                continue;
+            };
+            self.heard_us = at;
+            let who = Sayer {
+                person: Some(id.into()),
+                face_n: entry["face"]["n"].as_u64(),
+                face: None,
+            };
+            speaker = Some(Listener {
+                who,
+                track: None,
+                since_us: at,
+            });
+        }
+        speaker
+    }
+
+    pub(crate) fn observe(&mut self, world: &Value, now_us: u64, forgot_us: u64) {
+        if now_us < self.observed_us {
+            return;
+        }
+        let last_look = self.observed_us;
+        self.observed_us = now_us;
+        if forgot_us > self.keep_us() {
+            self.people.clear();
+            self.earlier.clear();
+            self.since_us = forgot_us;
+        }
+        let mut here = Vec::new();
+        for one in world["people"].as_array().into_iter().flatten() {
+            let who = Sayer::in_view(one);
+            let track = one["track"]
+                .as_str()
+                .filter(|t| !t.is_empty())
+                .map(str::to_owned);
+            if who.face_n.is_none() && who.person.is_none() && track.is_none() {
+                continue;
+            }
+            // An undated sighting gives no reason to discard the history.
+            let since_us = one["here_s"].as_u64().map_or(self.since_us, |age| {
+                let at = now_us.saturating_sub(age.saturating_mul(1_000_000));
+                at.max(last_look).max(forgot_us)
+            });
+            here.push(Listener {
+                who,
+                track,
+                since_us,
+            });
+        }
+        if let Some(speaker) = self.last_speaker(world) {
+            if let Some(seen) = here.iter_mut().find(|p| p.continues(&speaker)) {
+                seen.who.person = speaker.who.person;
+                seen.since_us = seen.since_us.min(speaker.since_us);
+            } else {
+                here.push(speaker);
+            }
+        }
+        if here.is_empty() {
+            return;
+        }
+
+        let mut unknown_arrived = false;
+        for person in &mut here {
+            if let Some(old) = self.people.iter().find(|old| old.continues(person)) {
+                person.since_us = old.since_us;
+                if person.who.person.is_none() {
+                    person.who.person.clone_from(&old.who.person);
+                }
+            } else if person.who.person.is_none() {
+                unknown_arrived = true;
+            }
+            if let Some(id) = &person.who.person
+                && let Some((_, then)) = self.earlier.iter().find(|(known, _)| known == id)
+            {
+                person.since_us = person.since_us.min(*then);
+            }
+        }
+        if unknown_arrived {
+            self.earlier = self
+                .people
+                .iter()
+                .filter_map(|p| Some((p.who.person.clone()?, p.since_us)))
+                .collect();
+        }
+        if here.iter().all(|p| p.who.person.is_some()) {
+            self.earlier.clear();
+        }
+        // Ana can still hear a repeat when Ben joins. When Ana leaves,
+        // only what Ben was there for counts.
+        if let Some(at) = here.iter().map(|p| p.since_us).min() {
+            self.since_us = at;
+        }
+        self.people = here;
+    }
+}
+
 /// What the lamp may be about to bring up again.
 pub(crate) struct Before {
     /// Its own lines, oldest first, that whoever is there now was there for.
@@ -72,20 +226,21 @@ pub(crate) fn before(
     now: &Sayer,
     lately: &str,
     world: Option<&Value>,
+    together: Duration,
 ) -> Option<Before> {
-    let people = world.and_then(|world| world["people"].as_array());
-    let here = people.into_iter().flatten();
-    let here = here.filter_map(|one| one["here_s"].as_u64()).max();
-    let there = |own: &&Own| here.is_none_or(|here| own.ago <= Duration::from_secs(here));
     // A remark is among the last lines too: once, by the ask it was said for.
     let older = |remark: &&Own| {
         !own.iter()
             .any(|own| !own.of.is_empty() && own.of == remark.of)
     };
-    let next = remarks.iter().filter(|line| line.theirs).cloned().collect();
+    let next = remarks
+        .iter()
+        .filter(|line| line.theirs && line.ago <= together)
+        .cloned()
+        .collect();
     let mut its: Vec<Own> = (remarks.iter().filter(older).chain(own))
         .filter(|own| own.lamps() && !own.text.trim().is_empty())
-        .filter(there)
+        .filter(|line| line.ago <= together)
         .cloned()
         .collect();
     its.sort_by_key(|own| std::cmp::Reverse(own.ago));
@@ -164,23 +319,27 @@ fn which(answer: &str) -> Option<(&str, usize)> {
 }
 
 impl Mind {
-    /// What the lamp brought up by itself since somebody came, by `world`, oldest first; what may not be told of
-    /// it is told as that.
-    pub(crate) async fn remarks(&self, world: Option<&Value>) -> Vec<Own> {
-        let here = world.map(|world| &world["here"]);
-        let visit_us = here.filter(|here| here["someone"] == true);
-        let visit_us = visit_us
-            .and_then(|here| here["since_us"].as_u64())
-            .unwrap_or(0);
+    /// Keep the same boundary for long-held remarks and the recent lines
+    /// that may contain a second copy of them.
+    pub(crate) async fn remarks(&self) -> (Vec<Own>, Duration) {
+        let (keep_us, company_us) = self
+            .company
+            .lock()
+            .map_or((0, 0), |company| (company.keep_us(), company.since_us));
+        let together = if company_us == 0 {
+            Duration::MAX
+        } else {
+            Duration::from_micros(crate::clock::now_us().saturating_sub(company_us))
+        };
         let senses = self.senses.clone();
-        let remarks = tokio::task::spawn_blocking(move || senses.own_remarks(visit_us)).await;
+        let remarks = tokio::task::spawn_blocking(move || senses.own_remarks(keep_us)).await;
         let mut remarks = remarks.unwrap_or_default();
         for remark in &mut remarks {
             if let Some(secret) = self.untold(&remark.of) {
                 remark.text = secret.told().to_owned();
             }
         }
-        remarks
+        (remarks, together)
     }
 
     /// The line of the lamp's own that they left open and that the thinking's `wish` brings up once more, known by
@@ -287,6 +446,104 @@ mod tests {
     use crate::Sayer;
     use serde_json::json;
 
+    const ANA: &str = "p-0123456789abcdef";
+    const BEN: &str = "p-0123456789abcdee";
+    const S: u64 = 1_000_000;
+
+    #[test]
+    fn a_voice_is_not_somebody_new_each_time_the_room_went_quiet() {
+        let mut company = Company::default();
+        for visit in 1..=16 {
+            let at = visit * 360 * S;
+            let unseen = json!({"here":{"someone":true,"since_us":at,"heard_us":at},
+                "happened":{"entries":[{"at_us":at,"heard":{"unseen":true}}]}});
+            company.observe(&unseen, at, 0);
+            assert_eq!(company.since_us, 0);
+            company.observe(&json!({"here":{"someone":false}}), at + 90 * S, 0);
+        }
+        let heard = |person: &str, at: u64| json!({"happened":{"entries":[{"at_us":at,"heard":{"person":person}}]}});
+        let at = 6000 * S;
+        company.observe(&heard(ANA, at), at, 0);
+        company.observe(&json!({}), at + S, 0);
+        company.observe(&heard(ANA, at + 100 * S), at + 101 * S, 0);
+        assert_eq!(company.since_us, at);
+        company.observe(&heard(BEN, at + 200 * S), at + 201 * S, 0);
+        assert_eq!(company.since_us, at + 200 * S);
+        company.observe(&heard(ANA, at + 100 * S), at + 202 * S, 0);
+        assert_eq!(company.since_us, at + 200 * S, "an old event is no arrival");
+    }
+
+    #[test]
+    fn somebody_in_view_does_not_make_an_unseen_speaker_new_each_time() {
+        let mut company = Company::default();
+        for at in [10 * S, 100 * S, 500 * S] {
+            let room = json!({
+                "people":[{"face":{"n":3},"person":ANA,"here_s":at/S}],
+                "happened":{"entries":[{"at_us":at,"heard":{"person":BEN}}]},
+            });
+            company.observe(&room, at, 0);
+            assert_eq!(
+                company.since_us, 0,
+                "the other listener was here from the start"
+            );
+        }
+    }
+
+    #[test]
+    fn a_stranger_turns_away_and_the_track_goes_on_with_a_new_face_number() {
+        let mut company = Company::default();
+        let one = |n, t: &str, age| json!({"people":[{"face":{"n":n},"track":t,"here_s":age}]});
+        company.observe(&one(1, "f1", 10), 20 * S, 0);
+        company.observe(&json!({"people":[]}), 30 * S, 0);
+        company.observe(&one(2, "f1", 22), 32 * S, 0);
+        assert_eq!(company.since_us, 10 * S);
+        company.observe(&one(3, "f3", 1), 100 * S, 0);
+        assert_eq!(company.since_us, 99 * S);
+    }
+
+    #[test]
+    fn the_eyes_recognize_somebody_back_from_coffee_after_the_first_look() {
+        let face = |n, person: Option<&str>| json!({"people":[{"face":{"n":n},"person":person,"here_s":0}]});
+        for (who, forget, since) in [(ANA, 0, 10), (BEN, 0, 60), (ANA, 61, 62)] {
+            let mut company = Company::default();
+            company.observe(&face(1, Some(ANA)), 10 * S, 0);
+            company.observe(&json!({"people":[]}), 30 * S, 0);
+            company.observe(&face(2, None), 60 * S, 0);
+            assert_eq!(company.since_us, 60 * S, "a new face gets its hello");
+            assert_eq!(company.keep_us(), 10 * S, "the question is still held");
+            company.observe(&face(2, Some(who)), 62 * S, forget * S);
+            assert_eq!(company.since_us, since * S);
+            assert_eq!(company.keep_us(), since * S);
+        }
+    }
+
+    #[test]
+    fn a_new_face_still_gets_its_hello_and_a_known_one_keeps_its_question() {
+        let mut company = Company::default();
+        let face =
+            |n, person: Option<&str>, age| json!({"face":{"n":n},"person":person,"here_s":age});
+        let one = |who: Value| json!({"people":[who]});
+        company.observe(&one(face(1, Some(ANA), 10)), 20 * S, 0);
+        company.observe(&json!({"people":[]}), 120 * S, 0);
+        company.observe(&one(face(2, Some(ANA), 0)), 900 * S, 0);
+        company.observe(&one(face(2, None, 2)), 902 * S, 0);
+        assert_eq!(company.since_us, 10 * S);
+        let two = json!({"people":[face(2,Some(ANA),5),face(3,None,1)]});
+        company.observe(&two, 905 * S, 0);
+        assert_eq!(
+            company.since_us,
+            10 * S,
+            "Ana can still hear it when Ben joins"
+        );
+        company.observe(&one(face(3, Some(BEN), 2)), 906 * S, 0);
+        assert_eq!(company.since_us, 904 * S, "recognition came later");
+        company.observe(&one(face(4, None, 90)), 907 * S, 0);
+        assert_eq!(company.since_us, 906 * S, "a new face in a held seat");
+        company.observe(&json!({}), 908 * S, 907 * S);
+        assert!(company.people.is_empty());
+        assert_eq!(company.since_us, 907 * S);
+    }
+
     /// What it brought up by itself is held against it for the whole visit, once, though its last lines are others.
     #[test]
     fn a_remark_of_an_hour_ago_is_among_its_lines_for_whoever_heard_it() {
@@ -309,8 +566,19 @@ mod tests {
             line(60, "Is it raining?", "d-10"),
         ];
         let its = |here_s: u64| {
-            let world = json!({"people": [{"here_s": here_s}]});
-            let before = before(&own, &remarks, &Sayer::default(), "", Some(&world)).unwrap();
+            // Someone just spoke again out of sight. Neither the answers nor
+            // the older remarks are limited to the most recent presence.
+            let world =
+                json!({"here":{"someone":true,"since_us":3599*S}, "people": [{"here_s": 1}]});
+            let before = before(
+                &own,
+                &remarks,
+                &Sayer::default(),
+                "",
+                Some(&world),
+                Duration::from_secs(here_s),
+            )
+            .unwrap();
             before
                 .its
                 .iter()
@@ -387,11 +655,25 @@ mod tests {
         ];
         let now = Sayer::default();
         let its = |world: Value| {
-            let before = before(&own, &[], &now, "", Some(&world))?;
+            let mut company = Company::default();
+            let now_us = 1_000_000_000;
+            company.observe(&world, now_us, 0);
+            let before = before(
+                &own,
+                &[],
+                &now,
+                "",
+                Some(&world),
+                Duration::from_micros(now_us - company.since_us),
+            )?;
             Some(numbered(&before.its))
         };
         let here = |s: &[u64]| {
-            let people: Vec<Value> = s.iter().map(|s| json!({"here_s": s})).collect();
+            let people: Vec<Value> = s
+                .iter()
+                .enumerate()
+                .map(|(n, s)| json!({"here_s": s, "face":{"n":n+1}}))
+                .collect();
             its(json!({"people": people}))
         };
         let all = Some("1. 4 min ago: \"Ooh, a red bag!\"\n2. 2 min ago: \"Ten.\"".to_owned());
@@ -400,6 +682,6 @@ mod tests {
         assert_eq!(here(&[200]), Some("1. 2 min ago: \"Ten.\"".to_owned()));
         assert_eq!(here(&[30]), None);
         assert_eq!(its(json!({})), all, "nobody it sees");
-        assert!(before(&own[1..2], &[], &now, "", None).is_none());
+        assert!(before(&own[1..2], &[], &now, "", None, Duration::MAX).is_none());
     }
 }

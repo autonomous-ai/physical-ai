@@ -15,6 +15,7 @@ use pai_msgs::{TaskWords, TaskWork, WaitsFor, WorkStatus};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::borrow::Cow;
+use std::sync::Arc;
 use std::time::Duration;
 
 /// How work stands that ended as somebody stopped it.
@@ -50,6 +51,80 @@ fn is_theirs(one: &TaskWork, to: To<'_>) -> bool {
     }
 }
 
+/// The private reply records the request separately from the first report.
+/// A requested computer need not be where the job actually runs.
+pub(crate) fn job_reply(reply: &mut Value, args: &Value) {
+    let tell = args["tell"] == true;
+    let mut was = json!({"state":"asked","tell":tell});
+    if let Some(place) = args["on"].as_str().and_then(pai_msgs::place_named) {
+        was["on"] = place.into();
+    }
+    let mut now = json!({"state":reply["state"], "tell":tell});
+    for key in ["on", "why", "begun"] {
+        if let Some(value) = reply.get(key) {
+            now[key] = value.clone();
+        }
+    }
+    reply["was"] = was;
+    if reply["now"].is_string() {
+        reply["note"] = reply["now"].take();
+    }
+    reply["now"] = now;
+}
+
+/// What a job became, in the previous exchange. Only the caller sees
+/// the chosen computer and the request to be told. The end on the bus
+/// carries no such details. Join by ask, never by a reused job number.
+pub(crate) fn job_change(
+    prior: &Value,
+    work: &[TaskWork],
+    to: To<'_>,
+    asker: Option<&str>,
+) -> Option<Value> {
+    let ask = prior["ask"].as_str();
+    let job = ask.and_then(|id| work.iter().find(|one| one.ask.as_deref() == Some(id)));
+    let allowed = match (to, job) {
+        (To::Room, _) => true,
+        (To::One(person), None) => person.is_some() && person == asker,
+        (_, Some(one)) => is_theirs(one, to),
+    };
+    if !allowed {
+        return None;
+    }
+    // A refusal before dispatch has no ask to refresh.
+    if ask.is_none() {
+        return Some(prior.clone());
+    }
+    let was = &prior["was"];
+    let mut now = prior["now"].clone();
+    if let Some(job) = job {
+        now["task"] = job.id.into();
+        // An end can arrive before a stale "started" row.
+        let ended = WorkStatus::deserialize(&prior["state"])
+            .is_ok_and(|state| state != WorkStatus::Started);
+        if !ended || job.status != WorkStatus::Started {
+            now = json!({"task":job.id,"state":job.status,"tell":job.tell});
+            if let Some(wait) = job.waits_for {
+                now["waits_for"] = json!(wait);
+                if wait == WaitsFor::Turn {
+                    now["state"] = "asked".into();
+                }
+            }
+            let never = job.status == WorkStatus::Failed
+                && (job.why.is_some() || job.untold == Some(TaskWork::NEVER_BEGAN));
+            if never {
+                now["begun"] = false.into();
+                if let Some(why) = &job.why {
+                    now["why"] = crate::tasks::short_code(why).into();
+                }
+            } else if let Some(on) = &job.on {
+                now["on"] = json!(on);
+            }
+        }
+    }
+    Some(json!({"was":was,"now":now}))
+}
+
 /// Whether there is more to read of any of `work` that is theirs.
 pub(crate) fn to_read(work: &[TaskWork], to: To<'_>) -> bool {
     work.iter().any(|one| one.goes_on() && is_theirs(one, to))
@@ -68,17 +143,42 @@ pub(crate) fn words_of(
 }
 
 impl Mind {
+    /// Either progress reader may be ahead. Only a report matching the
+    /// work shown in the question can supply its store and numbers.
+    pub(crate) fn report_for(&self, shown: &[TaskWork]) -> Option<Arc<pai_msgs::TasksProgress>> {
+        let same =
+            |report: &pai_msgs::TasksProgress| report.tasks == shown && report.check().is_ok();
+        let starts = self
+            .tasks
+            .as_ref()
+            .and_then(|tasks| tasks.progress())
+            .filter(|report| same(report));
+        let works = self.works.lock().ok()?;
+        let direct = works.as_ref().filter(|report| same(report));
+        match (starts, direct) {
+            // A number alone cannot distinguish identical rows in different stores.
+            (Some(a), Some(b)) if a.store_id != b.store_id => None,
+            (Some(report), _) => Some(report),
+            (None, other) => other.cloned().map(Arc::new),
+        }
+    }
+
     /// The model's [`READ`] at `line`, which `person` said. A read: nothing joins the decision's acts.
-    pub(crate) async fn read_work(&self, line: &str, call: &Call, person: Option<String>) -> Value {
+    pub(crate) async fn read_work(
+        &self,
+        line: &str,
+        call: &Call,
+        person: Option<String>,
+        now: Option<&pai_msgs::TasksProgress>,
+    ) -> Value {
         let to = match self.senses.private_room() {
             true => To::Room,
             false => To::One(person.as_deref()),
         };
-        let now = self.works.lock().ok().and_then(|now| now.clone());
         let one = now.and_then(|now| {
             let of = |one: &TaskWork| call.args["number"] == one.id && is_theirs(one, to);
-            let one = now.tasks.into_iter().find(of)?;
-            Some((now.store_id, one))
+            let one = now.tasks.iter().find(|one| of(one))?;
+            Some((now.store_id.clone(), one.clone()))
         });
         let Some((store_id, one)) = one else {
             return not_taken("no_such_work_of_theirs");
@@ -137,6 +237,17 @@ pub struct Answered {
 
 /// How the work stands, in words, at `now_us` by the bus's clock, one of it just `answered`.
 pub fn told(work: &[TaskWork], to: To<'_>, now_us: u64, answered: Option<&Answered>) -> String {
+    told_with_read(work, to, now_us, answered, true)
+}
+
+/// Tell the person about a longer result only as far as the offered tools can reach.
+pub(crate) fn told_with_read(
+    work: &[TaskWork],
+    to: To<'_>,
+    now_us: u64,
+    answered: Option<&Answered>,
+    can_read: bool,
+) -> String {
     if work.is_empty() {
         return "No work has been handed over since you started.".to_owned();
     }
@@ -150,14 +261,14 @@ pub fn told(work: &[TaskWork], to: To<'_>, now_us: u64, answered: Option<&Answer
     );
     for one in work {
         told.push('\n');
-        told.push_str(&line(one, is_theirs(one, to), now_us, answered));
+        told.push_str(&line(one, is_theirs(one, to), now_us, answered, can_read));
     }
     told
 }
 
 /// How one work stands, with its words if they are for whoever is told (`to`).
 pub fn each(work: &TaskWork, to: To<'_>, now_us: u64) -> String {
-    line(work, is_theirs(work, to), now_us, None)
+    line(work, is_theirs(work, to), now_us, None, false)
 }
 
 /// Whether what `whose` asked for is another's than `who`'s, for all that is known of the two.
@@ -194,7 +305,7 @@ pub fn stands(work: &TaskWork, answered: Option<&Answered>) -> Cow<'static, str>
             {
                 return format!("not begun yet, waiting for an answer on work number {id}").into();
             }
-            "asked for, not begun yet: it waits its turn"
+            "taken, waiting for the agent to confirm a start"
         }
         (WorkStatus::Started, None) => "under way",
         (WorkStatus::Done, _) => "done",
@@ -205,7 +316,13 @@ pub fn stands(work: &TaskWork, answered: Option<&Answered>) -> Cow<'static, str>
     known.into()
 }
 
-fn line(work: &TaskWork, theirs: bool, now_us: u64, answered: Option<&Answered>) -> String {
+fn line(
+    work: &TaskWork,
+    theirs: bool,
+    now_us: u64,
+    answered: Option<&Answered>,
+    can_read: bool,
+) -> String {
     let since = match work.line_us {
         TaskWork::BEFORE_THIS_START => "before you last started".to_owned(),
         line_us => crate::ago(Duration::from_micros(now_us.saturating_sub(line_us))),
@@ -227,9 +344,10 @@ fn line(work: &TaskWork, theirs: bool, now_us: u64, answered: Option<&Answered>)
         None => (&*stands, note.or_else(|| quoted(&why))),
     };
     let note = note.map_or_else(String::new, |note| format!(": {note}"));
-    let more = match theirs && work.goes_on() {
-        true => format!(" (its beginning: {READ} has all of it)"),
-        false => String::new(),
+    let more = match (theirs && work.goes_on(), can_read) {
+        (true, true) => format!(" (its beginning: {READ} has all of it)"),
+        (true, false) => " (only the beginning is available here)".to_owned(),
+        (false, _) => String::new(),
     };
     format!(
         "- {whose} (number {}), asked for {since}: {stands}{note}{more}",
@@ -257,6 +375,60 @@ mod tests {
     }
 
     #[test]
+    fn job_change_matches_one_ask_and_keeps_the_work_itself_private() {
+        let args = json!({"task":"private request","tell":true,"on":"Studio"});
+        let mut prior = json!({"ask":"a","state":"taken"});
+        job_reply(&mut prior, &args);
+        let owner = To::One(Some(ANA));
+        let mut jobs = work();
+        jobs[0].ask = Some("another".into());
+        jobs[2].ask = Some("a".into());
+        jobs[2].tell = true;
+        jobs[2].on = Some("Mac".into());
+        let view = |jobs: &[TaskWork], to| job_change(&prior, jobs, to, Some(ANA));
+        assert!(view(&jobs, To::One(None)).is_none());
+        assert!(view(&jobs, To::One(Some("other"))).is_none());
+        let done = view(&jobs, owner).unwrap();
+        assert_eq!(
+            done,
+            json!({"was":{"state":"asked","tell":true,"on":"Studio"},
+            "now":{"state":"done","task":14,"on":"Mac","tell":true}})
+        );
+        assert_eq!(
+            view(&[], owner).unwrap()["now"],
+            json!({"state":"taken","tell":true})
+        );
+        for (status, waits, state) in [
+            (WorkStatus::Started, Some(WaitsFor::Turn), "asked"),
+            (WorkStatus::Started, Some(WaitsFor::Person), "started"),
+            (WorkStatus::Started, None, "started"),
+            (WorkStatus::Stopped, None, "stopped"),
+            (WorkStatus::Unsure, None, "unsure"),
+            (WorkStatus::Failed, None, "failed"),
+        ] {
+            jobs[2].status = status;
+            jobs[2].waits_for = waits;
+            let change = view(&jobs, owner).unwrap();
+            assert_eq!(change["now"]["state"], state);
+            assert_eq!(change["now"]["waits_for"], json!(waits));
+            assert!(change["effect"].is_null());
+        }
+        jobs[2].why = Some("folder_missing".into());
+        let failed = view(&jobs, owner).unwrap();
+        assert_eq!(failed["now"]["begun"], false);
+        assert!(failed["now"]["on"].is_null());
+        assert_eq!(failed["now"]["why"], "folder_missing");
+        jobs[2].status = WorkStatus::Started;
+        jobs[2].why = None;
+        prior["state"] = "failed".into();
+        job_reply(&mut prior, &args);
+        assert_eq!(
+            job_change(&prior, &jobs, owner, None).unwrap()["now"]["state"],
+            "failed"
+        );
+    }
+
+    #[test]
     fn a_question_holding_up_another_job_is_named_by_number_only() {
         let mut jobs = work();
         jobs[0].asks = Some(8);
@@ -273,7 +445,7 @@ mod tests {
         };
         let after = told(&jobs, To::One(Some(ANA)), 12 * MIN_US, Some(&answered));
         assert!(!after.contains("waiting for an answer"));
-        assert!(after.contains("waits its turn"));
+        assert!(after.contains("waiting for the agent to confirm a start"));
     }
 
     #[test]
@@ -342,6 +514,7 @@ mod tests {
         ] {
             assert_eq!(to_read(&work, to), theirs);
             assert_eq!(told(&work, to, 12 * MIN_US, None).contains(READ), theirs);
+            assert!(!told_with_read(&work, to, 12 * MIN_US, None, false).contains(READ));
         }
     }
 

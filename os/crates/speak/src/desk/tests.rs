@@ -833,10 +833,12 @@ fn an_answer_goes_on_once_the_sound_beside_it_is_known_to_have_no_word() {
             room.desk
                 .talks(of_line("l-2", TurnState::Ended, Some(true)));
         }
-        room.steps(3);
+        // What the speaker has already is heard yet.
+        room.steps(10);
         let heard = room.heard();
         room.steps(20);
         assert_eq!(room.heard(), heard, "called: {called}");
+        assert!(room.desk.sounds().is_some(), "it isn't over");
     }
 
     let mut room = Room::new();

@@ -10878,10 +10878,11 @@ mod tests {
         );
         let progress = engine.progress(&boot(6), &BTreeSet::new(), None);
         progress.check().unwrap();
+        // Handed over, it still waits: its agent alone confirms the start.
         let started = progress.tasks.iter().find(|t| t.id == second).unwrap();
         assert_eq!(
             (started.status, started.waits_for),
-            (WorkStatus::Started, None)
+            (WorkStatus::Started, Some(WaitsFor::Turn))
         );
     }
 

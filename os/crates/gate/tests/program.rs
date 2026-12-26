@@ -667,6 +667,14 @@ fn a_gate_begun_again_ends_nothing_that_is_said() {
         };
         assert_eq!(before.ends_before_us.is_some(), kept.is_some());
         drop(gate);
+        // The controls' last word is good a moment longer, and a gate begun within it knows the slide at once.
+        while bus
+            .latest(ControlsState::TOPIC)
+            .unwrap()
+            .is_some_and(|last| !last.expired)
+        {
+            std::thread::sleep(Duration::from_millis(20));
+        }
         while told.recv(Duration::from_millis(100)).unwrap().is_some() {}
         while senses.recv(Duration::from_millis(100)).unwrap().is_some() {}
         let _again = start();
