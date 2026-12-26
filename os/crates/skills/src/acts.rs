@@ -109,6 +109,10 @@ pub fn line(
     if first.is_some_and(|first| first >= crate::MOST_SAY_PRIORITY.into()) {
         args[ActRequest::PRIORITY] = serde_json::json!(pai_msgs::Priority::Safety);
     }
+    if let Some(file) = words("sound") {
+        args[ActRequest::FILE] = serde_json::json!(file);
+        return Some(Ok(act(ActionKind::Talk, id, run, "sound", args, at_us)));
+    }
     let said = words("note").or_else(|| words("text"))?;
     if said.len() > crate::MOST_WORDS_BYTES {
         return Some(Err("too_long"));

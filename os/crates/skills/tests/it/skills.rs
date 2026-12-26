@@ -2338,7 +2338,7 @@ fn a_sound_is_asked_of_the_voice_and_its_refusal_is_said_in_the_event() {
         1,
         4,
     );
-    assert_eq!(refused.events[3].why, "sound: refused (busy)");
+    assert_eq!(refused.events[3].why, "sound: dropped (busy)");
     assert!(
         refused.requests.is_empty(),
         "nothing made with a sound refused"

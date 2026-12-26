@@ -933,20 +933,20 @@ fn the_helpers_units_are_its_own_one_change_at_a_time() {
     assert!(socket.contains("Accept=yes\nMaxConnections=1\n"));
 }
 
-/// `pai-speak` on a bus of its own, that ends each ask as `end` says, and set-up's voice on that bus; its folder goes
+/// `pai-act` on a bus of its own, that ends each ask as `end` says, and set-up's voice on that bus; its folder goes
 /// with the test.
 fn voice(
     tag: &str,
     end: &'static str,
 ) -> (
     SayService,
-    std::sync::mpsc::Receiver<serde_json::Value>,
+    std::sync::mpsc::Receiver<pai_msgs::ActRequest>,
     Folder,
 ) {
     let root = Folder(format!("/tmp/lsw-{tag}-{}", std::process::id()).into());
     std::fs::create_dir_all(&root.0).unwrap();
     let bus = pai_bus::Bus::new(&root.0).unwrap();
-    let asked = pai_ipc::speak::fake_speak(&bus, "pai-setup-wifi@.service", move |_| end);
+    let asked = pai_ipc::speak::fake_act(&bus, "pai-setup-wifi@.service", move |_| end);
     let voice = SayService {
         bus: Some(bus),
         recordings: "/opt/pai/voice/notices".into(),
@@ -973,9 +973,10 @@ fn the_lost_line_is_the_recording_and_one_missing_is_journalled_not_said() {
         "the recording wifi_lost was not played: refused (not_played)"
     );
     let file = "/opt/pai/voice/notices/wifi-lost.en-US.wav";
+    let played = asked.recv().unwrap();
     assert_eq!(
-        asked.recv().unwrap(),
-        json!({"skill":"wifi","file":file,"expires_in_ms":60_000})
+        (played.source(), played.file()),
+        (Some("part:wifi"), Some(file))
     );
     let models: serde_json::Value =
         serde_json::from_str(include_str!("../../../../deploy/product/models.json")).unwrap();
@@ -985,15 +986,17 @@ fn the_lost_line_is_the_recording_and_one_missing_is_journalled_not_said() {
     assert_eq!(say.play_recording(RECORDING_LOST), None);
     asked.recv().unwrap();
     say.say_as("wifi", "I'm back on your old Wi-Fi.");
+    let line = asked.recv().unwrap();
     assert_eq!(
-        asked.recv().unwrap(),
-        json!({"skill":"wifi","text":"I'm back on your old Wi-Fi.","exact":true,"expires_in_ms":60_000})
+        line.piece.as_ref().unwrap().text,
+        "I'm back on your old Wi-Fi."
     );
+    assert!(!line.goes_first());
     assert_eq!(
         say.say_through("Going to sleep.", Duration::from_secs(3)),
         Ok(())
     );
-    let (say, _asked, _root) = voice("late", "expired");
+    let (say, _asked, _root) = voice("late", "late");
     assert_eq!(
         say.say_through("Going to sleep.", Duration::from_secs(3)),
         Err("expired".into())

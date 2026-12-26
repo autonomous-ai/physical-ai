@@ -106,17 +106,25 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
             begins_by_us,
             priority,
             holds_us,
-            skill,
+            whose,
         } => {
-            let mut body = match skill {
+            let mut body = match whose {
                 None => json!(*piece),
-                // All its words are there: the voice says them as that skill's line, not as a talk of the lamp's.
-                Some(skill) => {
+                // All its words are there: the voice says them as theirs, not as a talk of the lamp's.
+                Some(turns::Whose { skill, by, file }) => {
                     let left_us = begins_by_us.map_or(holds_us, |by_us| {
                         by_us.saturating_sub(pai_ipc::monotonic_us())
                     });
-                    json!({"skill": skill, "text": piece.text, "marks": piece.marks, "exact": true,
-                        "expires_in_ms": (left_us / 1_000).max(1)})
+                    let mut line = match file {
+                        Some(file) => json!({"file": file}),
+                        None => json!({"text": piece.text, "marks": piece.marks, "exact": true}),
+                    };
+                    line["skill"] = json!(skill);
+                    line["expires_in_ms"] = json!((left_us / 1_000).max(1));
+                    if let Some(by) = by {
+                        line["by"] = json!(by);
+                    }
+                    line
                 }
             };
             body["cause"] = json!(cause);
@@ -207,7 +215,7 @@ mod tests {
             begins_by_us: Some(pai_ipc::monotonic_us() + 9_000_000),
             priority: pai_msgs::Priority::Person,
             holds_us: 1_000_000,
-            skill: None,
+            whose: None,
         }
     }
 

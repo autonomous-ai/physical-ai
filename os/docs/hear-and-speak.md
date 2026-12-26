@@ -27,12 +27,13 @@ It says what it is given, at once, stops when told, and tells what was heard.
 
 | It reads | For |
 |---|---|
-| `speak/say` (it serves it; `pai-act`, `pai-mind`, `pai-body`, `pai-cloud`, `pai-control`, `pai-seen`, `pai-skills`, `pai-bridge` for people's programs, and setup's units ask) | The words: a line, or a talk in pieces as they are written, with marks; or a recording by its file, which needs no network |
+| `speak/say` (it serves it; `pai-act`, `pai-mind`, `pai-body`, `pai-cloud`, `pai-seen` and `pai-skills` ask) | The words: a line, or a talk in pieces as they are written, with marks |
 | `gate/hold`, scope `speak` or `all` | The gate says no: it ends its words and takes none |
 | `act/request`, a stop, from `pai-gate` | Somebody said or pressed stop, or laid a hand on its head while it speaks: it ends its words |
 | `hearing/turn` | Somebody begins a line: from then on it is silent, until it is known what the line was. A line without words was nothing, and it goes on |
 | `call/verdict`, settled | Whom that line was for. For the lamp: its words are over, and the mind answers. For somebody else: it goes on where it stopped |
 | `speaker/played` | How much was really heard, and when |
+| `/run/pai-say/say.sock`, with its protocol as it is | People's own programs through `pai-bridge`, `pai-control`, `pai-cloud`, `pai-skills`, `pai-seen` and the body's first stand: none of them needs a change |
 | The kept voice and language (setup) | Whose voice it is. A change is taken at the next talk |
 
 | It says | What |

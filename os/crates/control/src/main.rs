@@ -517,7 +517,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         }
         lamp = lamp.telling_tasks(tasks_dir, task_news);
         if let Some(bus) = &tasks_bus {
-            lamp = lamp.tasks_read_on_bus(bus).speaking_on(bus);
+            lamp = lamp.tasks_read_on_bus(bus);
         }
         if let Some(volume) = volume {
             lamp = lamp.volume_through(volume);

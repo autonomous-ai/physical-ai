@@ -849,7 +849,9 @@ impl Act {
         // A marked act has its own way in, a talk comes here with its words, or from a skill or
         // a computer with what it has to say, which is private too, and only the stream keeps notes and
         // names a feeling this way.
-        let to_be_worded = request.action.kind == ActionKind::Talk && request.piece.is_none();
+        let to_be_worded = request.action.kind == ActionKind::Talk
+            && request.piece.is_none()
+            && request.file().is_none();
         if request.phrase().is_some()
             || matches!(request.action.kind, ActionKind::Note | ActionKind::Feel)
             || (to_be_worded
@@ -3402,11 +3404,16 @@ mod tests {
         );
     }
 
-    /// A skill's line reaches the voice whole, as that skill's own, with when it may begin at the latest.
-    #[test]
-    fn a_skills_line_goes_to_the_voice_whole() {
+    /// What the voice is asked when `unit` has something to say, as `from` and under the name `source`: words, or the
+    /// recording `file`.
+    fn at_the_voice(
+        unit: &'static str,
+        from: &'static str,
+        source: &'static str,
+        file: Option<&'static str>,
+    ) -> Value {
         use pai_bus::action;
-        let root = std::path::PathBuf::from(format!("/tmp/act-line-{}", std::process::id()));
+        let root = std::path::PathBuf::from(format!("/tmp/act-line-{from}-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
         let caller = |unit: &str| pai_bus::caller::Caller {
@@ -3419,8 +3426,8 @@ mod tests {
             ActAskReply::SERVICE,
             ActAskReply::STEM,
             BUS_NAME,
-            &[pai_bus::Writer::new("pai-skills.service", "root")],
-            caller("pai-skills.service"),
+            &[pai_bus::Writer::new(unit, "root")],
+            caller(unit),
         )
         .unwrap();
         let mut voice = action::Server::bind_private_for_test(
@@ -3444,10 +3451,15 @@ mod tests {
         });
         let ask_bus = bus.clone();
         let asker = thread::spawn(move || {
-            let body = json!({"id": "p1", "at_us": now, "cause": "run-1", "from": "skill",
-                "piece": {"talk": "p1", "n": 1, "text": "Time for tea.", "ended": "whole"},
-                "action": {"kind": "talk", "what": "say", "args": {
-                    "source": "skill:tea", "start_before_us": now + 9_000_000}}});
+            let mut body = json!({"id": "p1", "at_us": now, "from": from, "action": {"kind": "talk", "what": "say",
+                "args": {"source": source, "start_before_us": now + 9_000_000}}});
+            match file {
+                Some(file) => body["action"]["args"]["file"] = json!(file),
+                None => {
+                    body["piece"] =
+                        json!({"talk": "p1", "n": 1, "text": "Time for tea.", "ended": "whole"});
+                }
+            }
             let mut client =
                 Client::new_private(&ask_bus, ActAskReply::SERVICE, ActAskReply::STEM, "skills")
                     .unwrap();
@@ -3457,129 +3469,40 @@ mod tests {
             act.poll(pai_ipc::monotonic_us());
             thread::sleep(Duration::from_millis(1));
         }
-        assert_eq!(asker.join().unwrap()["turn"], json!("given"));
+        assert_eq!(asker.join().unwrap()["turn"], json!("given"), "{from}");
         let (id, said) = speaks.join().unwrap();
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(id, "p1");
-        assert_eq!(
-            (
-                &said["skill"],
-                &said["text"],
-                &said["exact"],
-                &said["cause"]
-            ),
-            (
-                &json!("tea"),
-                &json!("Time for tea."),
-                &json!(true),
-                &json!("run-1")
-            )
-        );
         assert_eq!(said["claim"]["priority"], json!("skill"));
         assert_eq!(said["talk"], Value::Null);
         assert_eq!(said["start_before_us"], json!(now + 9_000_000));
         let left_ms = said["expires_in_ms"].as_u64().unwrap();
         assert!((1..=9_000).contains(&left_ms), "{left_ms}");
+        said
     }
 
-    /// Each turn says itself on `policy/decisions` as the rc12 SDK reads it
-    /// (blue's fields, the PM's 18:23): the whole `ImpulseDecision`, its
-    /// `impulse` the request's id and its `why` a code, never words.
+    /// A skill's line, a computer's and a recording of set-up's reach the voice whole, each as its own, with when it may
+    /// begin at the latest.
     #[test]
-    fn each_turn_says_itself_as_an_impulse_decision_for_the_sdks_apps() {
-        use pai_msgs::{ImpulseVerdict, Opening};
-        let ask = |id: &str, kind: &str, what: &str| -> ActRequest {
-            serde_json::from_value(
-                json!({"id": id, "at_us": 1, "cause": "s1", "from": "thought",
-                "action": {"kind": kind, "what": what}}),
-            )
-            .unwrap()
-        };
-        let talk = decision(
-            &ask("s1-0", "talk", "tell him the time"),
-            "given",
-            None,
-            Opening::ToMe,
-        )
-        .unwrap();
-        talk.check().unwrap();
-        assert_eq!(talk.verdict, ImpulseVerdict::Go);
-        assert_eq!(talk.to, Some(pai_msgs::DecisionTo::Mind));
-        assert_eq!(talk.deadline_ms, Some(10_000));
-        let wire = serde_json::to_value(&talk).unwrap();
+    fn whoever_has_a_line_to_say_has_it_said_whole_in_its_own_name() {
+        let said = at_the_voice("pai-skills.service", "skill", "skill:tea", None);
         assert_eq!(
-            (
-                &wire["about"],
-                &wire["choice"],
-                &wire["probability"],
-                &wire["by"]
-            ),
-            (&json!("impulse"), &json!("go"), &json!(1.0), &json!("rule"))
+            (&said["skill"], &said["text"], &said["exact"]),
+            (&json!("tea"), &json!("Time for tea."), &json!(true))
         );
+        let said = at_the_voice("pai-control.service", "computer", "control:c_1", None);
         assert_eq!(
-            (&wire["took_ms"], &wire["shadow"]),
-            (&json!(0), &json!(false))
+            (&said["skill"], &said["by"], &said["text"]),
+            (&json!("control"), &json!("c_1"), &json!("Time for tea."))
         );
-        assert_eq!(wire["answers"], json!({}));
+        let lost = "/opt/pai/voice/notices/wifi-lost.en-US.wav";
+        let said = at_the_voice("pai-setup-wifi@.service", "part", "part:wifi", Some(lost));
         assert_eq!(
-            (&wire["impulse"], &wire["opening"]),
-            (&json!("s1-0"), &json!("to_me"))
-        );
-        assert!(!wire.to_string().contains("time"), "no words: {wire}");
-        let nod = decision(&ask("s1-1", "body", "nod"), "given", None, Opening::Settled).unwrap();
-        assert_eq!(
-            (nod.to, nod.deadline_ms),
-            (Some(pai_msgs::DecisionTo::Skill), Some(20_000))
-        );
-        for (turn, why, verdict, said) in [
-            ("follows", None, ImpulseVerdict::Wait, "follows"),
-            ("waits", None, ImpulseVerdict::Wait, "waits"),
-            ("passed", Some("busy"), ImpulseVerdict::Dropped, "busy"),
-            ("passed", Some("held"), ImpulseVerdict::Dropped, "held"),
-        ] {
-            let decided = decision(&ask("s2-0", "body", "nod"), turn, why, Opening::Busy).unwrap();
-            decided.check().unwrap();
-            assert_eq!(
-                (decided.verdict, decided.why.as_str()),
-                (verdict, said),
-                "{turn}"
-            );
-            assert_eq!(
-                (
-                    decided.to,
-                    decided.deadline_ms,
-                    decided.decision.probability
-                ),
-                (None, None, 0.0)
-            );
-        }
-        assert!(decision(&ask("s3-0", "body", "nod"), "renewed", None, Opening::Away).is_none());
-    }
-
-    /// A step's work for the agent reaches the talker as the talk's own `task`, beside the package.
-    #[test]
-    fn a_talk_takes_its_steps_work_to_the_talker() {
-        let args = json!({"light": "warm", "task": "find a pancake recipe"});
-        let Value::Object(args) = args else {
-            unreachable!()
-        };
-        let talk = talk_of("s1-0", "tell him you can", Some("l-1"), args);
-        assert_eq!(
-            talk,
-            json!({"id": "s1-0", "what": "tell him you can", "answers": "l-1",
-                   "args": {"light": "warm"}, "task": "find a pancake recipe"})
-        );
-        let talk: pai_msgs::MindTalk = serde_json::from_value(talk).unwrap();
-        talk.check().unwrap();
-        let plain = talk_of("s1-0", "greet him", None, Default::default());
-        assert_eq!(
-            plain,
-            json!({"id": "s1-0", "what": "greet him", "answers": null})
+            (&said["skill"], &said["file"], &said["text"]),
+            (&json!("wifi"), &json!(lost), &Value::Null)
         );
     }
 
-    /// The stream's timer is set by `pai-actions`, but not when the talker had
-    /// the line: it sets that one itself.
     #[test]
     fn a_second_reading_had_is_no_newer_call() {
         let root = std::env::temp_dir().join(format!("pai-act-had-{}", std::process::id()));

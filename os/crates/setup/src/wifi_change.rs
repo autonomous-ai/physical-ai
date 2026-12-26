@@ -27,6 +27,7 @@
 //! else: never in a reply, an error or a journal line, and [`Asked`]'s
 //! `Debug` hides it.
 use crate::wifi::{self, Host, Observation, WRONG_KEY_STOP, classify, wrong_key_failures};
+use pai_ipc::speak::{self, Ended, Line, Says};
 use serde_json::{Value, json};
 use std::{
     fmt, io,
@@ -664,8 +665,8 @@ pub fn say_after(
     }
 }
 
-/// The lamp's voice, `pai-speak`, asked on the bus (`docs/hear-and-speak.md`): one line as it is written, or one
-/// recording by its file, each kept a minute. With nobody there, nothing is said.
+/// The lamp's voice, asked of `pai-act` ([`speak`]): one line as it is written, or one recording by its file. With
+/// nobody there, nothing is said.
 pub struct SayService {
     pub bus: Option<pai_bus::Bus>,
     /// Where the recordings lie.
@@ -675,6 +676,8 @@ pub struct SayService {
 /// How long a recording's ask waits to hear that it plays: one that is not there is refused at once, and one that
 /// waits for the lamp's own words is taken.
 pub const PLAY_ANSWER_WAIT: Duration = Duration::from_secs(2);
+/// How long a line that nobody waits for may wait for its turn.
+const KEPT_FOR: Duration = Duration::from_secs(60);
 /// How this part names itself on the bus.
 const SOURCE: &str = "setup";
 
@@ -711,15 +714,20 @@ impl SayService {
         ask(bus).map_err(|error| error.to_string())
     }
 
-    /// `text` as it is written, from the skill name `skill`: only while there is a network, as its sound is made there.
-    /// How it goes is not waited for.
-    pub fn say_as(&self, skill: &str, text: &str) {
-        let ask = json!({"skill": skill, "text": text, "exact": true, "expires_in_ms": 60_000});
-        match self.asked(|bus| pai_ipc::speak::leave(bus, SOURCE, &ask)) {
+    /// `text` as it is written, as the part `part`: only while there is a network, as its sound is made there. How it goes
+    /// is not waited for.
+    pub fn say_as(&self, part: &str, text: &str) {
+        let line = Line {
+            part,
+            says: Says::Words(text),
+            waits: KEPT_FOR,
+            first: false,
+        };
+        match self.asked(|bus| speak::leave(bus, SOURCE, &line)) {
             Ok(Ok(())) => {}
-            Ok(Err(why)) => eprintln!("pai-setup: {skill}: the voice refused the line: {why}"),
+            Ok(Err(why)) => eprintln!("pai-setup: {part}: the voice refused the line: {why}"),
             Err(why) => {
-                eprintln!("pai-setup: {skill}: the voice is not there ({why}); nothing said");
+                eprintln!("pai-setup: {part}: the voice is not there ({why}); nothing said");
             }
         }
     }
@@ -728,15 +736,15 @@ impl SayService {
     /// when it was not played (missing, refused, no voice), `None` once it plays or waits to. Never the line's words.
     pub fn play_recording(&self, recording: &str) -> Option<String> {
         let file = format!("{}.en-US.wav", recording.replace('_', "-"));
-        let file = self.recordings.join(file);
-        let ask = json!({"skill": "wifi", "file": file, "expires_in_ms": 60_000});
+        let line = Line {
+            part: "wifi",
+            says: Says::Recording(&self.recordings.join(file)),
+            waits: KEPT_FOR,
+            first: false,
+        };
         let until = std::time::Instant::now() + PLAY_ANSWER_WAIT;
-        let ended =
-            self.asked(|bus| pai_ipc::speak::ask(bus, SOURCE, &ask, until, &mut || (), &|| false));
-        let why = match ended {
-            Ok(ended) if ended.begun || ended.outcome == pai_ipc::speak::Ended::NOT_YET => {
-                return None;
-            }
+        let why = match self.asked(|bus| speak::ask(bus, SOURCE, &line, until)) {
+            Ok(ended) if ended.begun || ended.outcome == Ended::NOT_YET => return None,
             Ok(ended) => ended.to_string(),
             Err(why) => format!("the voice is not there ({why})"),
         };
@@ -744,17 +752,21 @@ impl SayService {
     }
 
     /// `line` as it is written, said to its end `within` that long, or why it was not: the last words before the lamp
-    /// goes off, so whoever says them waits.
+    /// goes off, so whoever says them waits, and no other line goes before them.
     pub fn say_through(&self, line: &str, within: Duration) -> Result<(), String> {
-        let ask = json!({"skill": "shutdown", "text": line, "exact": true,
-            "expires_in_ms": within.as_millis() as u64});
+        let line = Line {
+            part: "shutdown",
+            says: Says::Words(line),
+            waits: within,
+            first: true,
+        };
         let until = std::time::Instant::now() + within;
         let ended = self
-            .asked(|bus| pai_ipc::speak::ask(bus, SOURCE, &ask, until, &mut || (), &|| false))
+            .asked(|bus| speak::ask(bus, SOURCE, &line, until))
             .map_err(|why| format!("the voice is not there: {why}"))?;
-        match ended.outcome.as_str() {
-            "spoken" => Ok(()),
-            pai_ipc::speak::Ended::NOT_YET => Err("not said in time".into()),
+        match ended.outcome {
+            Ended::SPOKEN => Ok(()),
+            Ended::NOT_YET => Err("not said in time".into()),
             _ => Err(ended.to_string()),
         }
     }

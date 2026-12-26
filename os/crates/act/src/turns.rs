@@ -213,8 +213,8 @@ pub enum Ask {
         begins_by_us: Option<u64>,
         priority: Priority,
         holds_us: u64,
-        /// The skill whose line it is, all of it there: the voice says it as that skill's, and tells it so.
-        skill: Option<String>,
+        /// Whose line it is, all of it there: the voice says it as theirs, and tells it so.
+        whose: Option<Whose>,
     },
     /// A later piece of the talk the voice has.
     More {
@@ -444,7 +444,7 @@ pub struct Turns {
     /// The lamp's own remark, waiting for the voice behind everything a person asked for. One only:
     /// a newer one is what the lamp would say now, so it takes the older one's place.
     remark: Option<ActRequest>,
-    /// The lines of skills' own ([`a_skills_line`]), in the order they came, behind everything a person asked for.
+    /// The lines of skills' own ([`a_line`]), in the order they came, behind everything a person asked for.
     /// Each was promised (a reminder, a warning), so no newer one takes its place, and no stop ends it here:
     /// `pai-skills` takes back those that aren't owed.
     lines: VecDeque<ActRequest>,
@@ -664,7 +664,7 @@ impl Turns {
             return Taken::Passed("seen");
         }
         self.saw(request);
-        if a_skills_line(request) && !self.lines.is_empty() {
+        if a_line(request) && !self.lines.is_empty() {
             self.line_waits(request);
             return Taken::Waits;
         }
@@ -1308,7 +1308,7 @@ impl Turns {
             self.asked.push_back(request.clone());
             return Taken::Waits;
         }
-        if a_skills_line(request) {
+        if a_line(request) {
             self.line_waits(request);
             return Taken::Waits;
         }
@@ -2045,19 +2045,24 @@ impl Turns {
                     priority,
                 })
             }
-            ActionKind::Talk if request.piece.is_some() => Some(Ask::Say {
-                id,
-                // A person's line is a cause, as the voice's outcome names one.
-                cause: cause.or_else(|| action.answers.clone()),
-                answers: action.answers.clone(),
-                piece: Box::new(request.piece.clone()?),
-                begins_by_us: begins_by_us(request),
-                priority,
-                holds_us: lasts_us(request),
-                skill: (request.source().filter(|_| request.from == ActFrom::Skill))
-                    .and_then(|source| source.strip_prefix("skill:"))
-                    .map(str::to_owned),
-            }),
+            ActionKind::Talk if request.piece.is_some() || request.file().is_some() => {
+                Some(Ask::Say {
+                    id,
+                    // A person's line is a cause, as the voice's outcome names one.
+                    cause: cause.or_else(|| action.answers.clone()),
+                    answers: action.answers.clone(),
+                    piece: Box::new(
+                        request
+                            .piece
+                            .clone()
+                            .unwrap_or_else(|| nothing_said(&request.id)),
+                    ),
+                    begins_by_us: begins_by_us(request),
+                    priority,
+                    holds_us: lasts_us(request),
+                    whose: Whose::of(request),
+                })
+            }
             ActionKind::Talk if !what.is_empty() => Some(Ask::Talk {
                 id,
                 cause,
@@ -2265,7 +2270,7 @@ fn lasts_us(request: &ActRequest) -> u64 {
         // Another asker's holds as long as it says, as long as any claim may.
         ActionKind::Light if request.source().is_some() => pai_msgs::Claim::MOST_US,
         // The voice waits with it until nobody in the room talks.
-        ActionKind::Talk if a_skills_line(request) => pai_msgs::Claim::MOST_US,
+        ActionKind::Talk if a_line(request) => pai_msgs::Claim::MOST_US,
         kind => holds_us(kind),
     };
     request
@@ -2391,6 +2396,49 @@ fn paired(request: &ActRequest) -> bool {
     of_paired(request).is_some()
 }
 
+/// Whose line the voice says: a skill's name or a part's, and of a computer's line which one asked.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Whose {
+    pub skill: String,
+    pub by: Option<String>,
+    /// The recording it plays in place of words.
+    pub file: Option<String>,
+}
+
+impl Whose {
+    fn of(request: &ActRequest) -> Option<Self> {
+        let source = request.source()?;
+        let (skill, by) = match request.from {
+            ActFrom::Skill => (source.strip_prefix("skill:")?, None),
+            ActFrom::Part => (source.strip_prefix("part:")?, None),
+            ActFrom::Computer => (
+                "control",
+                Some(source.strip_prefix("control:").unwrap_or(source)),
+            ),
+            _ => return None,
+        };
+        Some(Self {
+            skill: skill.to_owned(),
+            by: by.map(str::to_owned),
+            file: request.file().map(str::to_owned),
+        })
+    }
+}
+
+/// The words of a talk that has none: it plays a recording.
+fn nothing_said(talk: &str) -> pai_msgs::TalkPiece {
+    pai_msgs::TalkPiece {
+        talk: talk.to_owned(),
+        n: 1,
+        text: String::new(),
+        marks: Vec::new(),
+        ended: None,
+        why: None,
+        back_at: None,
+        withheld: None,
+    }
+}
+
 /// The paired computer that asks it, by its name.
 fn of_paired(request: &ActRequest) -> Option<String> {
     let named = (request.source()).filter(|name| name.starts_with("control:"));
@@ -2470,13 +2518,16 @@ fn own_remark(request: &ActRequest) -> bool {
     request.action.kind == ActionKind::Talk
         && request.phrase().is_none()
         && !by_a_person(request)
-        && !a_skills_line(request)
+        && !a_line(request)
 }
 
-/// What a skill has to say by itself, a reminder or a warning: it is owed ([`ActFor::Owed`]), as the voice weighs it.
-fn a_skills_line(request: &ActRequest) -> bool {
-    request.from == ActFrom::Skill
-        && request.action.kind == ActionKind::Talk
+/// What a skill, a part of the lamp or a computer has to say by itself, a reminder or a warning: it is owed
+/// ([`ActFor::Owed`]), as the voice weighs it.
+fn a_line(request: &ActRequest) -> bool {
+    matches!(
+        request.from,
+        ActFrom::Skill | ActFrom::Part | ActFrom::Computer
+    ) && request.action.kind == ActionKind::Talk
         && !by_a_person(request)
 }
 
@@ -2523,7 +2574,7 @@ pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
     // anything has said that the quiet is over.
     let act = if by_a_person(request) || request.answers_a_call() {
         ActFor::Person
-    } else if a_skills_line(request) {
+    } else if a_line(request) {
         ActFor::Owed
     } else {
         ActFor::Own
@@ -4246,7 +4297,7 @@ mod tests {
     /// Two reminders fall due while the lamp answers: both wait, in order, whatever remark comes since, and neither a
     /// stop nor a hold on the lamp's own words loses one. One past its time is told as late.
     #[test]
-    fn a_skills_lines_wait_in_order_and_none_is_lost() {
+    fn a_lines_wait_in_order_and_none_is_lost() {
         let line = |id: &str, by_us: u64| {
             let mut line = req(id, "run-1", "skill", "talk", "say");
             let piece = json!({"talk": id, "n": 1, "text": "Time for tea.", "ended": "whole"});
@@ -4300,7 +4351,7 @@ mod tests {
         turns.answering(None);
         let done = turns.poll(&open(), no, 60);
         assert!(
-            matches!(&done[..], [(Some(first), Taken::Given(Ask::Say { skill: Some(skill), .. }))]
+            matches!(&done[..], [(Some(first), Taken::Given(Ask::Say { whose: Some(Whose { skill, .. }), .. }))]
                 if first.id == "a" && skill == "tea"),
             "{done:?}"
         );

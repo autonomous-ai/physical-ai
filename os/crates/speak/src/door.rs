@@ -25,16 +25,8 @@ const SKILLS: &str = "pai-skills.service";
 const SEEN: &str = "pai-seen.service";
 /// The `skill` of a paired computer's line, whose name is in `by`.
 const COMPUTER: &str = "control";
-/// They say only what a person asked for: the app's two doors, and setup where somebody changed the
-/// Wi-Fi, held the pinhole or turned the lamp off.
-const PERSONS: [&str; 5] = [
-    "pai-cloud.service",
-    "pai-control.service",
-    "pai-setup-reset.service",
-    "pai-setup-wipe.service",
-    "lamp-setup-shutdown.service",
-];
-const WIFI: &str = "pai-setup-wifi@";
+/// They say only what a person asked for: the app's two doors.
+const PERSONS: [&str; 2] = ["pai-cloud.service", "pai-control.service"];
 
 /// Whose the words are that `unit` asks for at `priority`; none where it may not ask at that.
 fn whose(unit: &str, priority: Option<Priority>, caused: bool) -> Option<ActFor> {
@@ -49,7 +41,7 @@ fn whose(unit: &str, priority: Option<Priority>, caused: bool) -> Option<ActFor>
         // Any other names no rank.
         (_, Some(_)) => None,
         (SEEN, None) => Some(ActFor::Owed),
-        (unit, None) if PERSONS.contains(&unit) || unit.starts_with(WIFI) => Some(ActFor::Person),
+        (unit, None) if PERSONS.contains(&unit) => Some(ActFor::Person),
         (_, None) => Some(ActFor::Own),
     }
 }
@@ -266,22 +258,6 @@ mod tests {
         assert_eq!(first(&sound, "pai-act.service"), Err("not_made"));
         sound["claim"] = json!(null);
         assert_eq!(first(&sound, "pai-body.service"), Err("not_allowed"));
-    }
-
-    #[test]
-    fn setups_lines_are_a_persons_where_somebody_did_it() {
-        let line = json!({"skill": "wifi", "text": "Hi.", "exact": true, "expires_in_ms": 9});
-        for (unit, whose) in [
-            ("pai-setup-wifi@3-812-0.service", ActFor::Person),
-            ("pai-setup-reset.service", ActFor::Person),
-            ("pai-setup-wipe.service", ActFor::Person),
-            ("lamp-setup-shutdown.service", ActFor::Person),
-            // It lost the network: nobody asked for that.
-            ("pai-setup-recover.service", ActFor::Own),
-            ("pai-bridge.service", ActFor::Own),
-        ] {
-            assert_eq!(first(&line, unit).unwrap().whose, whose, "{unit}");
-        }
     }
 
     #[test]
