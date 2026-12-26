@@ -777,6 +777,10 @@ pub trait Senses: Send + Sync + 'static {
     fn paged(&self) -> Vec<tasks::Paged> {
         Vec::new()
     }
+    /// The skills a person can turn off or on (contract 0.296), from the same list.
+    fn turnable(&self) -> Vec<String> {
+        Vec::new()
+    }
     /// What a web search finds for `query` (`web_search`, [`search`]), as the model is told it,
     /// or why it found nothing: pai-cloud's search on the lamp; none by default.
     fn web_search(&self, _query: &str) -> Result<Value, &'static str> {
@@ -2898,9 +2902,10 @@ impl Mind {
             .unwrap_or_default()
     }
 
-    async fn paged(&self) -> Vec<tasks::Paged> {
+    /// Both from the one list of skills, read once.
+    async fn skills_listed(&self) -> (Vec<tasks::Paged>, Vec<String>) {
         let senses = self.senses.clone();
-        tokio::task::spawn_blocking(move || senses.paged())
+        tokio::task::spawn_blocking(move || (senses.paged(), senses.turnable()))
             .await
             .unwrap_or_default()
     }

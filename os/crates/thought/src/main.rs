@@ -235,6 +235,13 @@ fn skills_listed(bus: &Bus, wait: Duration) -> Result<Option<String>, String> {
 fn skills_told(reply: &Value) -> Option<String> {
     let (mut lines, mut works) = (Vec::new(), Vec::new());
     for listed in reply["skills"].as_array()? {
+        // One somebody turned off, for good or until tomorrow, isn't there to pick (contract 0.296).
+        if matches!(
+            listed["turned"].as_str(),
+            Some("off" | "off_until_tomorrow")
+        ) {
+            continue;
+        }
         if listed["page"] == true {
             if let (Some(skill), Some(does)) = (listed["skill"].as_str(), listed["does"].as_str()) {
                 works.push(format!("- {skill}: {does}"));
@@ -1552,8 +1559,10 @@ mod tests {
         let reply = serde_json::json!({"brief": null, "skills": [
             {"skill": "posture", "asked": true, "does": "Says which part to ease.", "on": ["neck", "trunk"]},
             {"skill": "sip-of-water", "does": "Offers a sip."},
+            {"skill": "light-scenes", "asked": true, "does": "Sets the light.", "turned": "off"},
+            {"skill": "hum", "page": true, "does": "Hums.", "turned": "off_until_tomorrow"},
             {"skill": "find", "does": "Looks for a thing.", "page": true},
-            {"skill": "dance", "asked": true, "does": "Dances to the music."},
+            {"skill": "dance", "asked": true, "does": "Dances to the music.", "turned": "on"},
             {"skill": "pose", "asked": true, "does": "Changes the height.", "takes": [
                 {"name": "pose", "about": "How tall to stand.", "one_of": ["normal", "sit"]},
                 {"name": "slowly", "about": "Whether to take its time."}

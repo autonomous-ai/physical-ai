@@ -1806,6 +1806,10 @@ fn serve(
                     handle(run, &mut runs, &mut out, &runner);
                 }
             }
+            // Turned off or on since, by voice or in the app, or its morning came.
+            if let Some(changed) = changed.as_mut().filter(|changed| changed.briefed.is_some()) {
+                changed.looked(briefed(&engine));
+            }
             // Potential file I/O stays outside the authority lock. A stalled
             // scan cannot keep old leases alive: authorization checks its age.
             let mut scan = audio.lock().unwrap().scan();
@@ -2121,9 +2125,9 @@ const RUN_ANSWER_WITHIN: Duration = Duration::from_secs(1);
 const GIVES_WAY_WITHIN: Duration = Duration::from_millis(800);
 
 /// One `skills/brief` ask (contract 0.7: the mind alone asks, and the reply
-/// is words, so the service is private), passed to the main loop, which
-/// answers from the skills as loaded now.
-struct BriefAsk {
+/// is words, so the service is private) or `skills/turn` ask, passed to the
+/// main loop, which answers from the skills as loaded now.
+struct AnsweredAsk {
     body: serde_json::Value,
     answer: mpsc::Sender<Result<serde_json::Value, String>>,
 }
@@ -2148,7 +2152,9 @@ struct ImpulseSide {
     /// A person's asks waiting for the lamp's own run of that skill to end ([`Self::waits`]).
     waiting: Vec<RunAsk>,
     /// `skills/brief` asks, answered from the skills as loaded now.
-    briefs: mpsc::Receiver<BriefAsk>,
+    briefs: mpsc::Receiver<AnsweredAsk>,
+    /// `skills/turn` asks (contract 0.296).
+    turns: mpsc::Receiver<AnsweredAsk>,
     /// This process's start, and the direct acts begun, for their ids.
     tag: String,
     directs: u64,
@@ -2225,7 +2231,20 @@ impl ImpulseSide {
                     }
                 }
             })?;
-        let briefs = serve_briefs(asks_bus, waker)?;
+        let briefs = serve_asks(
+            asks_bus,
+            waker,
+            pai_msgs::SkillsBriefRequest::SERVICE,
+            pai_msgs::SkillsBriefRequest::STEM,
+            &skills_brief_callers(),
+        )?;
+        let turns = serve_asks(
+            asks_bus,
+            waker,
+            pai_msgs::SkillsTurnRequest::SERVICE,
+            pai_msgs::SkillsTurnRequest::STEM,
+            &pai_skills::with_own_user(pai_msgs::SkillsTurnRequest::CALLERS.to_vec()),
+        )?;
         let mut topic = bus.publisher_declared(
             pai_skills::impulses::TOPIC,
             &pai_msgs::Impulses::declaration(),
@@ -2249,6 +2268,7 @@ impl ImpulseSide {
             asks,
             waiting: Vec::new(),
             briefs,
+            turns,
             tag: start_tag(),
             directs: 0,
             pending_direct: HashMap::new(),
@@ -2879,28 +2899,25 @@ fn impulse_run_ended(skill: &str, went: &RunWent) -> bool {
     })
 }
 
-/// `skills/brief` on its own thread (contract 0.7): private, asked by the
-/// mind alone, each ask passed to the main loop, which wakes for it.
-fn serve_briefs(
+/// A private service answered from the engine (`skills/brief`, `skills/turn`), on its own thread:
+/// each ask is passed to the main loop, which wakes for it.
+fn serve_asks(
     bus: &Bus,
     waker: &Arc<std::os::fd::OwnedFd>,
-) -> io::Result<mpsc::Receiver<BriefAsk>> {
-    let mut server = pai_bus::service::Server::bind_private(
-        bus,
-        pai_msgs::SkillsBriefRequest::SERVICE,
-        pai_msgs::SkillsBriefRequest::STEM,
-        "skills",
-        &skills_brief_callers(),
-    )?;
-    let (asks_in, asks) = waking::<BriefAsk>(waker);
+    service: &'static str,
+    stem: &str,
+    callers: &[pai_bus::Writer],
+) -> io::Result<mpsc::Receiver<AnsweredAsk>> {
+    let mut server = pai_bus::service::Server::bind_private(bus, service, stem, "skills", callers)?;
+    let (asks_in, asks) = waking::<AnsweredAsk>(waker);
     std::thread::Builder::new()
-        .name("skills-brief".into())
+        .name(service.replace('/', "-"))
         .spawn(move || {
             loop {
                 match server.recv(Duration::from_millis(200)) {
                     Ok(Some(request)) => {
                         let (answer, answered) = mpsc::channel();
-                        let ask = BriefAsk {
+                        let ask = AnsweredAsk {
                             body: request.body.clone(),
                             answer,
                         };
@@ -2911,18 +2928,35 @@ fn serve_briefs(
                             .recv_timeout(RUN_ANSWER_WITHIN)
                             .unwrap_or_else(|_| Err("busy".into()));
                         if let Err(error) = server.reply(request, answer) {
-                            eprintln!("pai-skills: skills/brief not answered: {error}");
+                            eprintln!("pai-skills: {service} not answered: {error}");
                         }
                     }
                     Ok(None) => {}
                     Err(error) => {
-                        eprintln!("pai-skills: skills/brief: {error}");
+                        eprintln!("pai-skills: {service}: {error}");
                         std::thread::sleep(Duration::from_secs(1));
                     }
                 }
             }
         })?;
     Ok(asks)
+}
+
+/// The answer to one `skills/turn` ask, once it is kept.
+fn turn_answer(
+    engine: &mut Engine,
+    body: &serde_json::Value,
+    now_us: u64,
+) -> Result<serde_json::Value, String> {
+    let ask = pai_msgs::SkillsTurnRequest::of(body).ok_or("bad_request")?;
+    let reply = engine.turn(&ask, now_us)?;
+    if let Some(to) = ask.to {
+        eprintln!(
+            "pai-skills: a person turned {} {to:?}",
+            ask.skills.join(", ")
+        );
+    }
+    serde_json::to_value(reply).map_err(|_| "bad_request".to_owned())
 }
 
 /// The answer to one `skills/brief` ask: `{brief}` from the skill's
@@ -3007,7 +3041,7 @@ impl SkillsTold {
         })
     }
 
-    /// The skills as they are now, looked at after each reload.
+    /// The skills as they are now and how each stands, looked at after each reload and every [`RELOAD_EVERY`].
     fn looked(&mut self, briefed: Briefed) {
         if self.briefed.as_ref() == Some(&briefed) {
             return;
@@ -3031,13 +3065,14 @@ impl SkillsTold {
     }
 }
 
-/// The stream's list (contract 0.36, `all`): every skill its owner hasn't
-/// turned off, what it does (its `SKILL.md` description, else its brief) in
+/// The minds' list (contract 0.36, `all`): every skill loaded and how it stands
+/// (contract 0.296), what it does (its `SKILL.md` description, else its brief) in
 /// one line, its steps by name when it has several, for `args.on`, what else
 /// it takes in `args` (contract 0.118), and whether an agent does it by its
 /// page (contract 0.200).
 fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
     let mut list = Vec::new();
+    let now_us = clock::now_us();
     for skill in engine.skills().iter().filter(|skill| skill.enabled) {
         let does =
             one_line(&skill.description).or_else(|| engine.brief(&skill.name).and_then(one_line));
@@ -3060,6 +3095,9 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
             asked: skill.tool.is_some(),
             page: skill.page,
             camera_waits: skill.looks() && engine.picture_refused(&skill.name).is_some(),
+            turned: pai_skills::package::cannot_turn_off(&skill.name, &skill.permissions)
+                .is_none()
+                .then(|| engine.turned(&skill.name, now_us)),
             on,
             // Its words are a manifest's, whose line breaks the contract refuses: on one line, so a
             // skill isn't left out for them.
@@ -3310,6 +3348,19 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
                 eprintln!("pai-skills: skills/brief refused: {why}");
             }
             let _ = ask.answer.send(answer);
+        }
+        while let Ok(ask) = side.turns.try_recv() {
+            let answer = turn_answer(engine, &ask.body, clock::now_us());
+            if let Err(why) = &answer {
+                eprintln!("pai-skills: skills/turn refused: {why}");
+            }
+            let _ = ask.answer.send(answer);
+        }
+        // Turned off, by voice or in the app: what it had offered goes with it.
+        if !side.offered.is_empty() {
+            let now_us = clock::now_us();
+            side.offered
+                .retain(|skill, _| !engine.stopped(skill, now_us));
         }
         if let Some(message) = side.impulses.due_message(now)
             && let Err(error) = side.topic.publish_json(now, &message)

@@ -215,6 +215,8 @@ pub const GATE_ASK_STOP: Service = Service {
 };
 /// One of the lamp's settings changed (contract 0.167).
 pub use pai_msgs::SET_SETTING;
+/// A skill turned off or on (contract 0.296).
+pub use pai_msgs::TURN_SKILLS;
 /// What a person asks about their own face (contract 0.202).
 pub use pai_msgs::{FORGET_FACE, KEEP_PHOTO_FACE, REMEMBER_FACE};
 
@@ -232,6 +234,7 @@ pub fn is_a_persons(name: &str) -> bool {
         REMEMBER_FACE,
         FORGET_FACE,
         KEEP_PHOTO_FACE,
+        TURN_SKILLS,
         crate::tasks::START_TASK,
         crate::tasks::START_SKILL,
     ]
@@ -381,7 +384,7 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                         | crate::tasks::STOP_TASK
                         | crate::sign_in::SIGN_IN
                 )
-                || name == ACT
+                || [ACT, TURN_SKILLS].contains(&name)
                 || taken.iter().any(|other| other["function"]["name"] == name);
             let parameters = match &tool["parameters"] {
                 Value::Object(given) => Value::Object(given.clone()),
@@ -425,6 +428,38 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
         }
     }
     skills
+}
+
+/// The skills a person can turn off or on, by their names, from a `skills/brief` answer with `all`: never one that is
+/// part of the robot itself.
+pub fn turnable(reply: &Value) -> Vec<String> {
+    let listed: Vec<pai_msgs::SkillListed> =
+        serde_json::from_value(reply["skills"].clone()).unwrap_or_default();
+    (listed.into_iter().filter(|listed| listed.turned.is_some()))
+        .map(|listed| listed.skill)
+        .collect()
+}
+
+/// [`TURN_SKILLS`], over the skills there are; none with none. How each stands is told by the answer, so the function
+/// reads the same whatever is off. Asked only whether one was on, a model that had to say off or on turned it on.
+pub fn turn_skills(names: &[String]) -> Option<Value> {
+    (!names.is_empty()).then(|| {
+        function(
+            TURN_SKILLS,
+            "Your skills, and whether each is on: what you do by yourself, such as reminding them to drink water, \
+             telling them how to sit or stretch, saying hello or giving the morning's agenda. Asked to stop one, or \
+             to do it again, turn it off or on here: \"Stop reminding me to drink water\" is this, when they set no \
+             such reminder themselves. Asked whether one is on, leave `to` out: then nothing changes, and you are \
+             told.",
+            json!({"type": "object", "properties": {
+                "skills": {"type": "array", "items": {"type": "string", "enum": names},
+                    "description": "the ones they mean; all that fit when they mean a kind"},
+                "to": {"type": "string", "enum": pai_msgs::SkillTurn::WORDS,
+                    "description": "only when they want it changed; off_until_tomorrow for \"not today\" or \"leave \
+                                    me alone for now\""},
+            }, "required": ["skills"]}),
+        )
+    })
 }
 
 /// A call of an installed skill's function as the act it is, `run_skill`; any other as it came.
@@ -897,6 +932,14 @@ pub fn act(
                 result = not_taken(NOTHING_FOUND);
             }
             (None, result)
+        }
+        TURN_SKILLS => {
+            if pai_msgs::SkillsTurnRequest::of(&call.args).is_none() {
+                return refused("args_not_facts");
+            }
+            let args = call.args.as_object().cloned().unwrap_or_default();
+            let act = Act::new("skills", TURN_SKILLS, None);
+            (Some(act), by_act(ActionKind::Call, TURN_SKILLS, args))
         }
         name if settings.iter().any(|s| s["name"] == name) => {
             let args = call.args.as_object().cloned().unwrap_or_default();

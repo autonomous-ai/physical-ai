@@ -5758,6 +5758,74 @@ async fn a_skill_that_is_a_page_starts_on_the_asking() {
     assert!(handed.asks().is_empty(), "{:?}", handed.asks());
 }
 
+/// "Stop reminding me to drink water" (contract 0.296): the talk may name each skill that can be turned off, and the
+/// call goes to `pai-act` for that line. A model that wants to know how one stands leaves `to` out. A program's note
+/// has no such function.
+#[tokio::test]
+async fn a_skill_is_turned_off_for_the_person_who_says_so() {
+    struct Skilled;
+    impl Senses for Skilled {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn turnable(&self) -> Vec<String> {
+            acts::turnable(&json!({"skills": [
+                {"skill": "sip-of-water", "does": "Offers a sip.", "turned": "on"},
+                {"skill": "sit-back", "does": "Asks them to sit back.", "turned": "off"},
+                {"skill": "startle", "does": "Starts at a loud sound."}]}))
+        }
+    }
+    assert_eq!(Skilled.turnable(), ["sip-of-water", "sit-back"]);
+    assert_eq!(acts::turn_skills(&[]), None);
+    let asked = [
+        json!({"skills": ["sip-of-water"], "to": "off"}),
+        json!({"skills": ["sip-of-water"]}),
+    ];
+    for args in asked {
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(acts::TURN_SKILLS, args.clone()),
+            Turn::says(&["Okay."]),
+        ]);
+        let stage = Stage::none();
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(Skilled),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        hear(&mind, line("line-1", "Stop reminding me to drink water.")).await;
+        assert!(
+            model.asked()[0]
+                .tools
+                .contains(&acts::TURN_SKILLS.to_owned())
+        );
+        let sent = stage.requests.lock().unwrap().clone();
+        let [ask] = sent.as_slice() else {
+            panic!("{sent:?}")
+        };
+        assert_eq!(ask.action.what, acts::TURN_SKILLS);
+        assert_eq!(json!(ask.action.args), args);
+        assert_eq!(ask.asked_by.as_deref(), Some("line-1"));
+        assert_eq!(ask.check(), Ok(()));
+    }
+    let model = Scripted::new(vec![Turn::says(&["Your tea is ready!"])]);
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(Skilled),
+        Arc::new(Kept::default()),
+        Stage::none(),
+    );
+    hear(&mind, note("l-1", "Say: the tea is ready.")).await;
+    assert!(
+        !model.asked()[0]
+            .tools
+            .contains(&acts::TURN_SKILLS.to_owned())
+    );
+}
+
 /// "Stop that work" with two going: nothing is stopped, the person is asked which, and their next
 /// line stops it by its number. The line after that hears no more of it.
 #[tokio::test]

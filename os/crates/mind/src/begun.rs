@@ -33,6 +33,7 @@ struct Read {
     settings: Vec<Value>,
     skills: Vec<SkillFunction>,
     paged: Vec<tasks::Paged>,
+    turnable: Vec<String>,
     running: Vec<pai_msgs::AppsTools>,
     aware: Option<String>,
     own: Vec<Own>,
@@ -264,7 +265,7 @@ impl Mind {
                     self.settings(),
                     self.skills(),
                     self.apps_running(),
-                    self.paged()
+                    self.skills_listed()
                 )
             }),
             timed(self.aware()),
@@ -273,7 +274,7 @@ impl Mind {
         );
         let took = [world.1, time.1, recalled.1, offered.1, aware.1, own.1];
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
-        let (offered, catalog, running, paged) = offered.0;
+        let (offered, catalog, running, (paged, turnable)) = offered.0;
         let settings = rules::settings(&offered);
         Read {
             world: world.0,
@@ -286,6 +287,7 @@ impl Mind {
             settings,
             running,
             paged,
+            turnable,
             aware: aware.0,
             own: own.0,
             learned,
@@ -462,6 +464,7 @@ impl Mind {
         // A program's note has no question that eyes could answer: the thinking saw for itself.
         if !line.is_note() {
             tools.extend(crate::see::tool());
+            tools.extend(acts::turn_skills(&read.turnable));
             // A call with nothing in it that can be read is offered nothing, below.
             if !line.all_words().trim().is_empty() {
                 system.push_str(crate::see::TOLD);
