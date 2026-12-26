@@ -547,6 +547,7 @@ mod tests {
         AirState {
             pm1_0: Some(3.0),
             pm2_5: Some(4.0),
+            pm2_5_times_dust_mark: pai_msgs::AirDust::times_mark(Some(4.0)),
             dust: Some(pai_msgs::AirDust::NotElevated),
             pm4_0: Some(4.0),
             pm10: Some(4.0),
@@ -586,6 +587,7 @@ mod tests {
         let empty = AirState {
             pm1_0: None,
             pm2_5: None,
+            pm2_5_times_dust_mark: None,
             dust: None,
             pm4_0: None,
             pm10: None,
