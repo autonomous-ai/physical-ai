@@ -3,7 +3,7 @@
 //! health), the disk's free room and the clock. The real ones are here.
 use crate::{judge::UnitState, quiet::Heard};
 use pai_bus::{Bus, Subscriber};
-use pai_msgs::{Health, MicrophonePrivacy, VoiceMute, VoiceState};
+use pai_msgs::{GateSenses, Health, SlideState, VoiceMute, VoiceState};
 use std::{
     collections::BTreeMap,
     fs, io,
@@ -869,46 +869,41 @@ impl BusEars {
 }
 
 impl BusEars {
-    /// The voice's newest privacy lease, when it is fresh and valid: whether
-    /// it says the slide is closed. None from a lamp whose voice says none.
-    fn slide(&self) -> Option<Heard> {
-        let message = self.bus.as_ref()?.latest(MicrophonePrivacy::TOPIC).ok()??;
+    /// The gate's newest word of the senses, no older than `lasts` and valid,
+    /// with the boot that said it.
+    fn senses(&self, lasts: Duration) -> Option<(String, GateSenses)> {
+        let message = self.bus.as_ref()?.latest(GateSenses::TOPIC).ok()??;
         let age = unix_ms().saturating_sub(message.header.at_unix_ms);
-        if age > crate::quiet::STATE_LASTS.as_millis() as u64 {
+        if age > lasts.as_millis() as u64 {
             return None;
         }
-        let lease: MicrophonePrivacy = message.parse().ok()?;
-        lease.check().ok()?;
+        let senses: GateSenses = message.parse().ok()?;
+        senses.check().ok()?;
+        Some((message.header.boot, senses))
+    }
+
+    /// Whether the slide is closed, as the gate tells it. None from a lamp
+    /// whose gate says nothing.
+    fn slide(&self) -> Option<Heard> {
+        let (_, senses) = self.senses(crate::quiet::STATE_LASTS)?;
         Some(Heard::Slide {
-            closed: lease.physical_muted == Some(true),
+            closed: senses.slide() == SlideState::Closed,
         })
     }
 }
 
 impl BusEars {
-    /// The voice's newest privacy lease for the Hermes install's watch
+    /// The gate's newest word of the slide for the Hermes install's watch
     /// (#5978): fresh within [`crate::hermes_schedule::LOST_AFTER`] and
-    /// valid, with its boot and what it reads of the slide; else gone.
+    /// valid, with its boot and the slide it tells; else gone.
     pub fn lease(&self) -> crate::hermes_schedule::Lease {
         use crate::hermes_schedule::{LOST_AFTER, Lease};
-        let Some(Ok(Some(message))) = self
-            .bus
-            .as_ref()
-            .map(|bus| bus.latest(MicrophonePrivacy::TOPIC))
-        else {
-            return Lease::Gone;
-        };
-        let age = unix_ms().saturating_sub(message.header.at_unix_ms);
-        if age > LOST_AFTER.as_millis() as u64 {
-            return Lease::Gone;
-        }
-        match message.parse::<MicrophonePrivacy>() {
-            Ok(lease) if lease.check().is_ok() => Lease::Fresh {
-                boot: format!("{}/{}", lease.session_id, lease.controller_boot),
-                physical: lease.physical_muted,
-                no_slide: lease.no_slide,
+        match self.senses(LOST_AFTER) {
+            Some((boot, senses)) => Lease::Fresh {
+                boot,
+                slide: senses.slide(),
             },
-            _ => Lease::Gone,
+            None => Lease::Gone,
         }
     }
 }
@@ -963,8 +958,8 @@ impl Ears for BusEars {
                 }
             }
             // The privacy slide (#4710): a voice it muted says no state and
-            // no mute, only its lease, renewed every 10 ms. Read without
-            // subscribing, as lamp-control reads it, by the state's 3 s.
+            // no mute. The gate says it once a second; read without
+            // subscribing, by the state's 3 s.
             if let Some(slide) = self.slide() {
                 heard.push(slide);
             }
@@ -1361,11 +1356,12 @@ mod tests {
         assert_eq!(ears.health(), None);
     }
 
-    /// The privacy slide (#4710): the voice's newest lease is read without
-    /// subscribing. A valid one says whether the slide is closed; one that
-    /// is not valid, or none, is heard as nothing.
+    /// The privacy slide (#4710): the gate's newest word of the senses is
+    /// read without subscribing. A valid one says whether the slide is
+    /// closed, also under a mute; one that is not valid, or none, is heard
+    /// as nothing. The install's watch reads the same.
     #[test]
-    fn the_bus_reads_the_slide_from_the_voices_newest_lease() {
+    fn the_bus_reads_the_slide_from_the_gates_newest_word() {
         let root = tempfile::Builder::new()
             .prefix("lu-")
             .tempdir_in("/tmp")
@@ -1381,44 +1377,36 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert!(slides(&ears.listen(Duration::from_millis(300))).is_empty());
-        let mut publisher = bus
-            .publisher_declared(
-                MicrophonePrivacy::TOPIC,
-                &MicrophonePrivacy::declaration(),
-                "voice",
-            )
+        assert_eq!(ears.lease(), crate::hermes_schedule::Lease::Gone);
+        let mut gate = bus
+            .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "gate")
             .unwrap();
-        let lease = |sequence: u64, closed: bool| MicrophonePrivacy {
-            stamp: pai_msgs::ClockStamp {
-                clock_id: "host".into(),
-                at_us: 2_000,
-                sequence,
-            },
-            session_id: "0123456789abcdef".into(),
-            controller_boot: "0123456789abcdef0123456789abcdef".into(),
-            microphone_generation: 1,
-            observed_us: 1_000,
-            expires_at_us: 40_000,
-            permitted: !closed,
-            physical_muted: Some(closed),
-            no_slide: false,
-        };
-        for (sequence, closed) in [(1, true), (2, false)] {
-            publisher
-                .publish_json(sequence, &lease(sequence, closed))
+        for (sequence, open, why, slide) in [
+            (1, false, Some("slide"), SlideState::Closed),
+            (2, true, None, SlideState::Open),
+            (3, false, Some("muted"), SlideState::Open),
+            (4, false, Some("controls_gone"), SlideState::Unknown),
+        ] {
+            let why = why.map(str::to_owned);
+            gate.publish_json(sequence, &GateSenses { open, why })
                 .unwrap();
             let heard = ears.listen(Duration::from_millis(300));
+            let closed = slide == SlideState::Closed;
             assert_eq!(
                 slides(&heard).last(),
                 Some(&Heard::Slide { closed }),
                 "{heard:?}"
             );
+            match ears.lease() {
+                crate::hermes_schedule::Lease::Fresh { slide: told, .. } => assert_eq!(told, slide),
+                crate::hermes_schedule::Lease::Gone => panic!("a fresh word is read"),
+            }
         }
-        // Not a valid lease (a permit with the slide closed): nothing.
-        let mut wrong = lease(3, true);
-        wrong.permitted = true;
-        publisher.publish_json(3, &wrong).unwrap();
+        // Not valid (shut, and no reason said): nothing.
+        gate.publish_json(5, &serde_json::json!({"open": false}))
+            .unwrap();
         assert!(slides(&ears.listen(Duration::from_millis(300))).is_empty());
+        assert_eq!(ears.lease(), crate::hermes_schedule::Lease::Gone);
     }
 
     #[test]

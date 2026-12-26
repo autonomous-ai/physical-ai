@@ -128,10 +128,18 @@ impl Meeting {
             &mut met.seen_ms,
             any(|person| person.near).then_some(now_ms),
         );
-        first(
-            &mut met.face_ms,
-            any(|person| person.known).then_some(now_ms),
-        );
+        // World binds memory's person id to the face the eyes matched. Its
+        // separate known flag reports recognition when visits are counted.
+        // Remembering a face does not require opting into visit counting.
+        let recognized = any(|person| {
+            person.known
+                || (person.face.is_some()
+                    && person
+                        .person
+                        .as_deref()
+                        .is_some_and(pai_msgs::known::is_person_id))
+        });
+        first(&mut met.face_ms, recognized.then_some(now_ms));
         first(
             &mut met.petted_ms,
             world.touch.map(|touch| ago(touch.ms_ago)),
@@ -289,6 +297,36 @@ mod tests {
     fn person(near: bool, known: bool) -> Value {
         json!({"people": [{"track": "t-1", "known": known, "near": near, "facing": true,
             "speaking": false, "here_s": 3}]})
+    }
+
+    #[test]
+    fn a_named_face_counts_without_visits_and_keeps_only_the_first_time() {
+        let mut meeting = Meeting::new(SetupMeeting::default());
+        let mut look = person(true, false);
+        look["people_in_view"] = json!(1);
+        let id = "p-0123456789abcdef";
+        look["people"][0]["face"] = json!({"n": 1, "ids": ["f-1"]});
+        look["people"][0]["ids"] = json!(["f-1"]);
+        meeting.state(&world(false, look.clone()), 1, 1000);
+        assert_eq!(meeting.met.face_ms, None);
+        look["people"][0]["person"] = json!("not-an-id");
+        meeting.state(&world(false, look.clone()), 2, 2000);
+        assert_eq!(meeting.met.face_ms, None);
+        look["people"][0]["person"] = json!(id);
+        let mut no_face = look.clone();
+        no_face["people"][0]["face"] = Value::Null;
+        meeting.state(&world(false, no_face), 3, 3000);
+        assert_eq!(meeting.met.face_ms, None);
+        let matched = world(false, look);
+        matched.check().unwrap();
+        meeting.state(&matched, 4, 4000);
+        assert_eq!(meeting.met.face_ms, Some(4000));
+        let saved = serde_json::to_string(&meeting.met).unwrap();
+        assert!(!saved.contains(id) && !saved.contains("f-1"));
+        let mut again = Meeting::new(serde_json::from_str(&saved).unwrap());
+        again.state(&world(false, json!({})), 5, 5000);
+        again.state(&matched, 6, 6000);
+        assert_eq!(again.met.face_ms, Some(4000));
     }
 
     #[test]

@@ -1303,6 +1303,10 @@ impl World {
     /// `hearing/line`, once it is over: news when someone was turned to the
     /// lamp as it was said, as the line itself says (`faced`, contract 0.141).
     pub fn hearing_line(&mut self, line: &LineSeen, at_us: u64) {
+        // Its second reading, or the voice telling it again: nobody spoke then.
+        if self.grown.happened.was_heard(&line.line) {
+            return;
+        }
         if line.worded {
             self.grown.spoke(at_us);
         }
@@ -1346,6 +1350,11 @@ impl World {
 
     /// `call/verdict`: whether a line was for the lamp, once it is settled.
     pub fn verdict(&mut self, verdict: &pai_msgs::CallVerdict, at_us: u64) {
+        // One said again for the line's second reading: another line may have been judged since.
+        if verdict.again.is_some() {
+            return;
+        }
+        self.called(verdict, at_us);
         self.judged(verdict, at_us);
         self.grown.happened.judged(verdict);
         self.signals.verdict(verdict);

@@ -119,8 +119,11 @@ async def test_wait_hears_next_event(bridge):
         async with session(build(lamp)) as client:
             result = asyncio.create_task(call(client, "wait_for", events=["name.heard"], timeout_s=3))
             await subscribed(bridge, "name/heard")
-            bridge.emit("name/heard", {"score": 0.8})
-            assert json.loads((await result).text)["ev"] == "name.heard"
+            for less in ({"score": 0.8}, {"score": 0.95, "rising": True}):
+                bridge.emit("name/heard", less)
+            bridge.emit("name/heard", {"score": 0.96})
+            heard = json.loads((await result).text)
+            assert heard["ev"] == "name.heard" and "0.96" in json.dumps(heard)
 
 
 async def test_private_camera_frame(bridge):

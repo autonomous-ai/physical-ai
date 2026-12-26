@@ -536,7 +536,7 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
     ),
     // A seated lamp's one line, sent by pai-body as exact words (#7281).
     (
-        pai_body::seat_say::RESTS,
+        "I'm a bit warm, so I'll rest a little while.",
         [
             "Mình hơi nóng, nên mình nghỉ một lúc nhé.",
             "ちょっと熱くなっちゃった。少し休むね。",
@@ -548,7 +548,7 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
         ],
     ),
     (
-        pai_body::seat_say::WAITS,
+        "I need a rest. Hold my head a second when you'd like me up.",
         [
             "Mình cần nghỉ một chút. Khi nào muốn mình dậy, giữ đầu mình một giây nhé.",
             "ちょっと休ませてね。起きてほしいときは、頭を1秒おさえてね。",
@@ -1117,6 +1117,30 @@ mod tests {
         }
     }
 
+    /// Set-up's own lines are the same words here and where they go when this program does.
+    #[test]
+    fn set_ups_lines_are_the_same_in_their_new_home() {
+        for code in ["en", "vi", "ja", "zh", "ko", "fr", "da", "es"] {
+            let language = Language::parse(code).unwrap();
+            let lines = pai_msgs::setup_lines::all("en");
+            for (line, there) in lines.zip(pai_msgs::setup_lines::all(code)) {
+                assert_eq!(fixed_in(language, line), there, "{code}");
+            }
+        }
+    }
+
+    /// The lamp's lines for when it has no answer are the same words here and where they go when this
+    /// program does (`pai_msgs::trouble`).
+    #[test]
+    fn the_lines_with_no_answer_are_the_same_in_their_new_home() {
+        for code in ["en", "vi", "ja", "zh", "ko", "fr", "da", "es"] {
+            let language = Language::parse(code).unwrap();
+            for (line, there) in pai_msgs::trouble::all("en").zip(pai_msgs::trouble::all(code)) {
+                assert_eq!(fixed_in(language, line), there, "{code}");
+            }
+        }
+    }
+
     #[test]
     fn a_korean_name_drops_its_vocative_copula() {
         let ko = |name| without_vocative(name, Some(Language::Korean));
@@ -1306,8 +1330,10 @@ mod tests {
         ));
         assert!(is_fixed("Hehe, that tickles."));
         // A seated lamp's lines (#7281).
-        assert!(is_fixed(pai_body::seat_say::RESTS));
-        assert!(is_fixed(pai_body::seat_say::WAITS));
+        assert!(is_fixed("I'm a bit warm, so I'll rest a little while."));
+        assert!(is_fixed(
+            "I need a rest. Hold my head a second when you'd like me up."
+        ));
         assert!(!is_fixed("My pairing check is 3 F 9 A, 0 B 2 C."));
         assert!(!is_fixed("Two new mails, from the bakery."));
     }

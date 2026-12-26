@@ -141,6 +141,7 @@ chỉ `hello` được, mọi thao tác cần quyền đều bị từ chối `n
 - **`hello` của nó không cần token**, và trả về `"agent": true` cùng `"grants": []`. Nếu có token của một lượt chạy thì nó là lượt chạy đó, như mọi bên khác.
 - **Nó chỉ được dùng các công cụ của robot dành cho agent.** Mọi op khác bị từ chối `no_grant` "the robot's own agent asks by its tools alone", kể cả các op không cần quyền (`stop`, `get`, `subscribe`).
 - **Gọi công cụ bằng `tool.call`:** `{"id": 2, "op": "tool.call", "name": "move", "task": 7, "args": {"moves": [{"name": "nod"}]}}`. Chỉ agent của chính robot được gọi; máy tính, ứng dụng và lượt chạy của skill bị từ chối `no_grant`, vì mỗi bên có op riêng trong quyền mà người dùng đã cho.
+- **Tên mà `move` nhận** là các động tác trong thư viện của `pai-act` ở thời điểm đó (`act/library`, contract [0.345](../contract/0.345.md)), cùng `stand`, `lower` và `sit` cho độ cao của đèn. `status` nêu các tên này (`of: moves`), chỉ tên thôi. Nếu trong chuỗi có một tên không có trong thư viện thì không động tác nào chạy: câu trả lời là `unknown_act`, kèm các tên hiện có.
 - **Mỗi lời gọi nêu việc của nó** (`task`, số của việc trong `pai-tasks`), và một phiên mang lời gọi của mọi việc: không mở gì riêng cho một việc nên khi việc xong cũng không có gì phải đóng. Số này không cho thêm quyền nào, và do chương trình của agent ghi, không phải model. Lời gọi không nêu việc bị từ chối `bad_request`.
 - **Hãy đọc `answer.ok`:** `{"ok": true, "result"}` hoặc `{"ok": false, "why"}`. `ok` ở ngoài chỉ nói cửa đã nhận lời gọi. Động tác được trả lời khi đã xong, không có giới hạn thời gian; nếu `pai-act` không còn đó thì là `away`, còn nếu `pai-act` không còn giữ hành động đó mà một giây sau vẫn không có báo kết thúc thì là `uncertain`. Đèn phải có `seconds` (đèn không có hạn là đèn của chính người dùng) và được trả lời ngay khi đèn nhận lệnh; nếu bị từ chối, lý do bằng lời nằm trong `result.error`.
 - **`stop` kết thúc các lời gọi chưa được trả lời của chính việc này,** cả một chuỗi động tác, và tắt ánh đèn mà việc này bật gần nhất nếu còn sáng, không đụng đến của ai khác. `ended` là số việc đã dừng. Việc vẫn tiếp tục và có thể yêu cầu lại.
@@ -232,8 +233,8 @@ công tắc `PAI_EYES_FAST_STREAM` cũng đã bị bỏ.
   khung hình cho biết `width`, `height` thật và `age_ms` (từ lúc chụp đến
   lúc gửi).
 - **Công tắc riêng tư và tắt tiếng đều chặn camera.** Không thấy gì khi công
-  tắc riêng tư đang bật (`private`, theo `voice/privacy`, hoặc khi lease của
-  nó ngừng đến) hay khi đèn đang tắt tiếng (`refused: the lamp is muted`,
+  tắc riêng tư đang bật (`private`, theo `gate/senses`, hoặc khi cổng
+  ngừng nói) hay khi đèn đang tắt tiếng (`refused: the lamp is muted`,
   `voice/mute` vì bất kỳ lý do nào): được hỏi trước khi một luồng bắt đầu,
   trước mỗi ảnh và hỏi lại sau khi đã đọc khung, nên luồng đang chạy kết thúc
   ngay bằng `camera.ended`. **Chưa nghe được thì coi là đóng:** sau khi
@@ -288,7 +289,9 @@ rồi đời sống riêng của đèn. Máy khách vẫn giữ mọi lease tron
 
 Cử động và ánh sáng của máy đã ghép đôi (`gesture`, `move`, `play`, `express`,
 `light`) được hỏi qua `pai-act` (`act/ask`, hợp đồng 0.194), nơi chia lượt cho
-mọi bên. Cử động mới của một máy thay cử động trước của chính nó, của máy khác,
+mọi bên. `gesture` có tên nằm trong thư viện (`act/library`, contract
+[0.345](../contract/0.345.md)) được hỏi như một động tác của thư viện
+(`kind: act`), chỉ phần cử động, không có ánh sáng và âm thanh của nó; tên khác thì hỏi thân đèn như trước. Cử động mới của một máy thay cử động trước của chính nó, của máy khác,
 của skill hay của chính đèn; cái bị thay nhận `cut_short`, `replaced`. Điều một
 người đã yêu cầu, lượt quay về phía người gọi và cuộc trò chuyện vẫn giữ thân
 đèn (`busy`). Khi có người đang nói chuyện với đèn, cử động của máy tính chỉ bắt

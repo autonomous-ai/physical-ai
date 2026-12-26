@@ -12,8 +12,8 @@ Its paired room and task check on lamp-dbda is scheduled for 14 December
  humans/familiar ──────┤
  room/presence ────────┤
  name/heard ───────────┤
- hearing/line, call/verdict, voice/state, voice/line, voice/said, voice/playout
- gate/muted, voice/privacy ─► pai-world ──► world/state  (on change, and once a second)
+ hearing/line, call/verdict, voice/state, voice/line, voice/said, voice/playout, speaker/played
+ gate/muted, gate/senses ───► pai-world ──► world/state  (on change, and once a second)
  tasks/status ─────────┤                         │
  schedule/due ─────────┤                         ├─► the Policy (step 3, its own switch)
  humans/gestures ──────┤                         │
@@ -35,13 +35,13 @@ second, each value good for 3 s.
 | `someone_talking` | A person's line heard within the last 2 s, or the ears' speech score at 0.6 or more in a window without the lamp's own voice | `hearing/line`, `ears/classes` |
 | `talking_to` | `lamp` when the newest line somebody said aloud was for the lamp; `each_other` when it wasn't and two or more people are in view; `unknown` otherwise, and 30 s after it was judged. A typed line and a computer's tell nothing of the room | `hearing/line`, and its settled `call/verdict` |
 | `voices_recent` | 0 with no line said aloud in 60 s, 1 with one | `hearing/line` |
-| `lamp_last_spoke_ms_ago` | How long ago the lamp's newest words ended; 0 while the voice says it speaks (a state said within 3 s). Absent until it has spoken | `voice/playout`, `voice/state` leaving `speaking`, a reply's `voice/line` |
+| `lamp_last_spoke_ms_ago` | How long ago the lamp's newest words ended; 0 while the voice says it speaks (a state said within 3 s). Absent until it has spoken | `voice/playout`, `speaker/played`, `voice/state` leaving `speaking`, a reply's `voice/line` |
 | `lamp_last_spoke_kind` | `answer` (a reply to a request), `reminder` (a line with no request within 60 s of a due reminder), `greeting` (never since the voice's hello on `voice/arrival` went, #2825: no program says `voice/arrival`, and pai-world no longer reads it, 21 Dec 2026), `other` | `voice/line`, `schedule/due` |
-| `conversation_open` | The lamp listens to a line it knows to be its own, thinks of an answer or speaks (as the voice said within 3 s), the window open, a call let out within its 15 s carry, or somebody is saying a line of that talk: one that began while it was open, or in which the lamp was called. Such a line keeps it open until `call/verdict` says whom it was for (contract 0.318). Any other line, a television's too, opens nothing | `voice/state`, `name/heard`, `hearing/turn`, `call/verdict` |
+| `conversation_open` | The lamp listens to a line it knows to be its own, thinks of an answer or speaks (as the voice said within 3 s), the window open, a call let out within its 15 s carry (until the mind says that the line it came in wasn't for the lamp), or somebody is saying a line of that talk: one that began while it was open, or in which the lamp was called. Such a line keeps it open until `call/verdict` says whom it was for (contract 0.318). Any other line, a television's too, opens nothing | `voice/state`, `hearing/turn`, `call/verdict` |
 | `window_left_ms` | What is left of the voice's 20 s window after the lamp's newest words, as pai-voice runs it under `PAI_SIMPLE_CALL`: after answers and after its own reminders alike (the product owner, #9133). 20,000 while the lamp speaks, 0 when shut. A voice gone or begun again takes its window with it | as `lamp_last_spoke_ms_ago` |
 | `tasks_running` | Agent tasks working, starting or installing | `tasks/status` |
-| `privacy` | The microphone slide: `open`, `closed`, or `unknown` when not read within the last second or read with a fault. Only a reading the voice's own reader would take counts (`MicrophonePrivacy::from_message` on this boot's clock): an unsound lease, another boot's, or one whose message and lease disagree is refused. Never guessed open | `voice/privacy` |
-| `muted` | A person's mute as the gate has it, apart from the slide, as said within its 3 s; not said, not muted | `gate/muted` |
+| `privacy` | The privacy slide: `open`, `closed`, or `unknown` when the gate hasn't said it within 1.5 s or can't read it. A lamp shut by a mute alone has its slide `open`. Never guessed open | `gate/senses` |
+| `muted` | Asleep or muted as the gate has it, as said within its 3 s: by a person's mute, or asleep while the slide is closed (0.274); not said, not muted | `gate/muted` |
 | `quiet_hours` | Inside the owner's quiet hours from the app (off by default: never), in the lamp's own zone | `pai_local_time::quiet_hours`, `--zone system` |
 | `room` | `busy` once 3 lines not for the lamp fall within 60 s (2 in a room known to be quiet), until 60 s after the last of them, or after the first line for the lamp since. `quiet` then, and after 5 minutes with none. `unknown` before. A line said over the lamp's own words goes on with a busy room's talk and makes none | the same two |
 | `at_ms`, `seq` | When the snapshot was made (the lamp's monotonic clock, ms) and its number since pai-world began | |
@@ -139,8 +139,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `body` | `{at_us, score, keypoints}`: the surest body in view. It names nobody: the eyes don't match a body to a face | `humans/bodies/tracked` |
 | `turn` | the line being said, and the newest one once it ended, until the voice goes or begins again: its id, state and, at its end, whether it had words | `hearing/turn` |
 | `line` | the line being said, with its words so far, so that the mind can begin on it (contract 0.158). Gone once its final words are there: those are in `happened`, and only they count | `hearing/line`, not final |
-| `name` | `{began_us, at_us, sure}`: the lamp's name, from its first sign. `sure` once it was the name; a near miss stays unsure | `name/rising`, `name/heard` |
-| `nearly_name` | `{began_us, at_us}`: something like its name, from its first sign, whatever it became (contract 0.259). Never a call | `name/nearing` |
+| `name` | `{hearing, began_us, at_us, sure_percent, rising}`: something like the lamp's name, from its first sign, and how sure `pai-name` is of it so far, 0 to 100 (contract 0.342). Whether it is a call is `verdict`'s to say | `name/heard` |
 | `verdict` | the newest word on a line, an early one too | `call/verdict`, from `pai-mind` alone |
 | `stop` | `{id, by, said_us, at_us}`: the newest stop asked for, `said` or `touch`. It ends what was asked before `said_us`, and nothing asked after: when the press began, or, for one said, when its line ended, or when it was heard in a line still open; never when its line began. What to do about it is `pai-gate`'s, which takes each `id` once | `call/verdict`, `controls/state` |
 | `stop_heard` | `{at_us, score, ago_ms, word}`: the stop model's newest hearing | `stop/heard`, from `pai-stop` alone |
@@ -159,7 +158,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `talk` | `{line, since_us, said, withheld}`: the person's line the lamp answers now, since when, and the answer so far (contract 0.162): the one the talk says that it is at, else the one `voice/now` names, each within its 3 s. `said` is `talk/state`'s when that is about the same line, else empty, and empty once memory forgot something since it began. Each new word is a new moment | `voice/now`, `talk/state` |
 | `looking` | `[{line, since_us}]`: the lines something is looked up on the web for, and since when (contract 0.315), from the look's start until the talk has told what came or let go of it, also while the lamp answers nobody. No words | `talk/state` |
 
-`signals`, `happened` and `memory` stay on the lamp, and `pai-skills` takes them out of `world/state` before a skill sees it. No model is told `signals` as a whole: the mind names each field it takes. A message is never longer than the bus takes: the oldest entries of `happened` go first.
+`signals` and `happened` stay on the lamp, and `pai-skills` takes them out of `world/state` before a skill sees it. No model is told `signals` as a whole: the mind names each field it takes. A message is never longer than the bus takes: the oldest entries of `happened` go first.
 
 **What happened, with the words: `happened`** (`pai_msgs::WorldHappened`, contract 0.149; `happened.rs`). A `said` whose words no record may have (`mind/decision`'s `withheld`) says so as `withheld`, and whoever keeps the list leaves them out (contract 0.235). One list in `world/state`, so that no program has to put the moment together from the senses' own topics. An entry is a line heard (`heard`), `pai-mind`'s word on it (`judged`), what the lamp said (`said`), what an act came to (`outcome`), or a change in the room as `world/events` has it. What is about somebody's face has `face{n, away_s}` (contract 0.284), written once: `n` is that very face's number, as in `people[].face.n`, since `ref` may be the first id of somebody who has another by now; `away_s`, with `known`, is how long they had been away. `at_us` is when it was over, and `since_us` when it began: a line's first word; for an act, when it was asked for. So a line that began between an act's two times came over it, and the act was cut there if its `outcome` is `cut`. For words, the time to their first sound is between the two as well: a line that began then came before the lamp was heard, and is no interruption.
 
@@ -211,7 +210,7 @@ An ask's id comes from the time of the message that started it (`body-<at_us>`, 
 - **What was said, and how it sounded:** every line heard while the lamp is awake is said, to the lamp or not, and the final one carries `words` (from `voice/heard`) and `sound` (how long, and its loudest over the room's quiet by `ears/level`), for `pai-thought`. What gets answered isn't decided here. The lamp's own words heard back are left out (`own_echo.rs`), and words whose line was never open are a line of their own.
 - **A mute and the privacy slide stop it:** when `gate/muted` says muted, or the voice's lease (`voice/privacy`) is closed, silent for 2 s or, on a lamp whose privacy route is on, not yet said, the open line ends, the lines still waiting are said with no words, and nothing more is said until the microphones are open. Words that come later for a line from before the mute are dropped.
 - This program never reads the words. Line ids are this process's start tag and a count (`<tag>-line-<n>`), so they're new after a restart.
-- The name and the touch are read from `name/heard` and `controls/touch` (a touch with touch controls off is not a call).
+- A call by its name is `call/verdict`'s, and the touch is read from `controls/touch` (a touch with touch controls off is not a call).
 
 pai-world reads the voice's `hearing/turn`, which the world view's `turn` shows, and of `hearing/line` only its id, whether it is over, whether it had words and whether it was `faced`, for `faced_line`. What was said goes to `happened` alone.
 

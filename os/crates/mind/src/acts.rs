@@ -113,6 +113,9 @@ pub const NOT_ANY_MORE: &str = "not_any_more";
 /// Beside its number, the ask of memory that number stands for
 /// ([`crate::remembered::Remembered::takes_back`]): the mind writes it, null for no such number.
 pub(crate) const TAKES: &str = "takes";
+/// Whether a [`FROM_NOW_ON`] is that the light stays on while nobody is there: the model's to say, as
+/// the skill that lets it go out reads no words.
+const LIGHT_STAYS_ON: &str = "light_stays_on";
 /// Why a [`FORGET`] did nothing: memory had nothing of it.
 pub const NOTHING_FOUND: &str = "nothing_found";
 /// The most words that name what to forget.
@@ -174,6 +177,10 @@ pub const POSES: &[&str] = &["normal", "lower", "sit"];
 /// which says it to every program.
 pub const STOP: &str = "stop";
 
+/// A person's "go to sleep", by the one list's name (`pai_msgs::RobotTool`): asked of `pai-gate`
+/// once the answer has been said ([`crate::aloud`]).
+pub const GO_TO_SLEEP: &str = "go_to_sleep";
+
 /// The function an act of the library is asked by.
 pub const ACT: &str = "act";
 
@@ -227,6 +234,11 @@ pub const GATE_ASK_STOP: Service = Service {
 };
 /// Everything about them forgotten (contract 0.297).
 pub use crate::forget_me::{FORGET_ME, FORGET_SESSIONS};
+pub const GATE_MUTE: Service = Service {
+    name: pai_msgs::GateMuteRequest::SERVICE,
+    stem: pai_msgs::GateMuteRequest::STEM,
+    private: true,
+};
 /// One of the lamp's settings changed (contract 0.167).
 pub use pai_msgs::SET_SETTING;
 /// A skill turned off or on (contract 0.296).
@@ -249,6 +261,7 @@ pub fn is_a_persons(name: &str) -> bool {
         REMEMBER_FACE,
         FORGET_FACE,
         KEEP_PHOTO_FACE,
+        GO_TO_SLEEP,
         TURN_SKILLS,
         crate::app_phrases::START_APP,
         crate::tasks::START_TASK,
@@ -626,6 +639,9 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
                 "number": {"type": "integer",
                     "description": "the number, under \"What they asked of you\", of the one this \
                                     takes the place of; left out when it takes nobody's place"},
+                LIGHT_STAYS_ON: {"type": "boolean",
+                    "description": "true when what they ask is that your light stays on while nobody \
+                                    is there; left out for anything else"},
             }, "required": ["text"]}),
         ),
         function(
@@ -664,8 +680,11 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
     if acts.acts.is_empty() {
         tools.retain(|tool| tool["function"]["name"] != ACT);
     }
-    let look = pai_msgs::RobotTool::named(LOOK);
-    tools.extend(look.and_then(|look| look.declared(pai_msgs::ToolCaller::Talk)));
+    tools.extend(
+        [LOOK, GO_TO_SLEEP].into_iter().filter_map(|name| {
+            pai_msgs::RobotTool::named(name)?.declared(pai_msgs::ToolCaller::Talk)
+        }),
+    );
     if !skills.is_empty() {
         tools.retain(|tool| tool["function"]["name"] != "run_skill");
         tools.extend(skills.iter().map(|skill| skill.declared.clone()));
@@ -714,6 +733,7 @@ fn fixed(name: &str) -> bool {
             | FORGET_ME
             | SET_POSE
             | STOP
+            | GO_TO_SLEEP
     )
 }
 
@@ -735,11 +755,11 @@ fn until_of(args: &Value) -> Result<Option<u64>, &'static str> {
 }
 
 /// Whether a call is harmless when it is asked twice, unlike a timer or a note: a move, a height,
-/// a stop or a look at what is there.
+/// a stop, a sleep or a look at what is there.
 pub fn is_harmless_twice(name: &str) -> bool {
     matches!(
         name,
-        ACT | LOOK | SET_POSE | STOP | crate::see::NAME | crate::remembered::RECALL
+        ACT | LOOK | SET_POSE | STOP | GO_TO_SLEEP | crate::see::NAME | crate::remembered::RECALL
     )
 }
 
@@ -857,6 +877,19 @@ pub fn stop(actors: &dyn Actors, line: &str, said_us: u64, ask: &str) -> Value {
     }
 }
 
+/// The lamp put to sleep, as a person asked: the gate shuts the senses until a hand lifts it. Asked
+/// again under the same id if it didn't answer. An `Err` is a short code why it stays awake.
+pub fn sleep(actors: &dyn Actors, ask: &str) -> Result<(), String> {
+    let body = json!(pai_msgs::GateMuteRequest {
+        muted: true,
+        reason: Some(pai_msgs::MuteReason::Sleep),
+        muted_by: Some(pai_msgs::MutedBy::Sleep),
+        by: pai_msgs::GateMuteBy::Said,
+    });
+    let asked = || actors.ask(GATE_MUTE, ask, &body);
+    asked().or_else(|_| asked()).map(drop)
+}
+
 /// One call the model made: the ask it becomes, its act for the decision, and what the model is
 /// told. `ask` is the act's id (the decision's id and its place), `cause` the line's id.
 pub fn act(
@@ -972,9 +1005,12 @@ pub fn act(
             let text = ends.map_or(text.to_owned(), |ends| format!("{text} (until {ends})"));
             let keep = Keep::of(call.args[SPEAKER].as_str(), at_unix_ms, &text);
             let keep = match keep {
-                Ok(keep) => keep.until(until),
+                Ok(keep) => keep.until(until).light(call.args[LIGHT_STAYS_ON] == true),
                 Err(why) => return refused(why),
             };
+            if !keep.fits() {
+                return refused("too_long");
+            }
             let kept = actors.ask(MEMORY_REMEMBER, ask, &json!(keep));
             // Asked in the words it already has, the new one is the old one, and stays.
             let same = |old: &TakeBack| kept.as_ref().is_ok_and(|kept| kept["id"] == old.id);
@@ -1132,7 +1168,7 @@ fn servers(service: Service) -> &'static [Writer] {
         ACT
     } else if service == SCHEDULE_CALL {
         pai_schedule::client::SERVER
-    } else if service == GATE_ASK_STOP {
+    } else if [GATE_ASK_STOP, GATE_MUTE].contains(&service) {
         GATE
     } else if [WORK_TOLD, WORK_WORD, FORGET_SESSIONS].contains(&service) {
         pai_msgs::TasksProgress::WRITERS
@@ -1149,8 +1185,8 @@ impl BusActors {
             // How the words went is told on `robot/outcome` and `act/progress`: no result is read here.
             let client = pai_bus::action::Client::asking_private(
                 &self.bus,
-                "voice/say",
-                "pai_msgs/Say",
+                pai_msgs::SAY_ACTION,
+                pai_msgs::SAY_TYPE,
                 crate::bus_door::SOURCE,
             )
             .map_err(|error| code(&error))?;
@@ -1247,6 +1283,7 @@ impl BusActors {
                 EYES,
             ),
             "gate/ask_stop" => private(bus, "gate/ask_stop", GATE_ASK_STOP.stem, service),
+            "gate/mute" => private(bus, "gate/mute", GATE_MUTE.stem, service),
             "tasks/work_told" => private(bus, "tasks/work_told", WORK_TOLD.stem, service),
             "tasks/get_observation" => {
                 private(bus, "tasks/get_observation", WORK_WORD.stem, service)

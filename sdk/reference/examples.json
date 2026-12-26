@@ -551,18 +551,6 @@
    "seconds": 4.0,
    "type": "pai_msgs/NameHeard"
   },
-  "name/near": {
-   "count": 0,
-   "lamp_kind": "event",
-   "seconds": 4.0,
-   "type": "pai_msgs/NameHeard"
-  },
-  "name/rising": {
-   "count": 0,
-   "lamp_kind": "event",
-   "seconds": 4.0,
-   "type": "pai_msgs/NameHeard"
-  },
   "output/caps": {
    "count": 5,
    "lamp_kind": "latest",

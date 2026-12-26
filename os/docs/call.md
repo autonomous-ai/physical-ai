@@ -38,7 +38,7 @@ the detector missed: the bridge.
 | `voice/line`, `robot/outcome` | a line that `voice/state` never shows as speech, on purpose: a hello, a remark, a skill's words. `voice/line` tells that it begins, and for which ask, and the voice's outcome for that ask that it is over; so do the next line, an answer that begins, and a voice that starts anew. Until then the lamp speaks, as over an answer. Its words are never read |
 | `body/now`, `body/posture`, `body/lease`, `act/now`, `skills/events` | whether it does what somebody or something set going: a move that plays, standing up or folding, a computer that holds the body and moves it, an act somebody asked for or a program began (also one of light alone), a skill. A stop is for that too, never for its breath (contract 0.128). The first and the third from `pai-body` alone, the fourth from `pai-act` alone |
 | `stop/heard` | a stop or a pause, from the stop model (`word`; without one, whichever the words tell), and what it was said over (`over`: words, a move, both or nothing). From `pai-stop` alone, which holds its bar and says it at once: `pai-gate` holds the motors by it, without this judge |
-| `hearing/line` | the final line's words: the backup when no model heard the name, a stop or a pause. Never kept or logged |
+| `hearing/line` | the final line's words: the backup when no model heard the name, a stop or a pause. An open line's settled words so far: whether they open with the name (contract 0.350), and what is asked at a pause. Never kept or logged |
 | `world/state` | the room and what was said before, for the question about a line nothing called |
 
 On a verdict of kind `pause`, `pai-voice` cuts the lamp's speech at once and
@@ -47,7 +47,9 @@ On a verdict of kind `pause`, `pai-voice` cuts the lamp's speech at once and
 It says `call/verdict` as `{line, called: {open, why}, score, waited_ms,
 at_us, kind, settled}`. **Early ones** come from the sound, to act on at once:
 the call, a stop or a pause, and the name when it is heard in a line something
-else called first. **One `settled: true`** follows for every line (contract
+else called first. The name in an open line's first words is one too (contract 0.350): `pai-hear`
+reads the line better meanwhile, and the lamp looks up while they still speak. If the whole words open with
+another name, and its sound was not heard, the line is judged like any that nothing called. **One `settled: true`** follows for every line (contract
 0.114), once its final `hearing/line` is read and its call is known: what the
 line was, for good. It repeats what was said before it and cuts nothing: a
 stop or a pause always has a verdict of its own first, so who acts on one passes
@@ -248,7 +250,10 @@ The voice says the words so far of a line still open when whoever began it pause
 `until_us`). The judge then asks two short questions at once: have they finished (`at_a_pause.md`),
 and whom did they say it to (`for_me.md`; not of a line its name or a hand has called). The first
 answer goes to the voice on `call/pause`: the line ends there, or stays open. After a "no" it is asked
-again while they stay quiet, and told how often it has waited and how long that has been. The second is kept: a line over with the
+again while they stay quiet, and told how often it has waited and how long that has been. From then on it has a third
+answer beside "done" and "go on waiting" (`at_a_longer_pause.md`): it is time to say something. That ends the line as
+"done" does, and the talk answers the words there are ("Who wrote what?"), so nobody who trails off, or whose last word
+speech to text lost, stands before a silent lamp. The second is kept: a line over with the
 same words is settled by it. With no model in reach it says `not_known`, and the sound decides.
 
 ## A typed line

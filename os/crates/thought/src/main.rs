@@ -180,13 +180,14 @@ fn with_skills(opening: &str, skills: Option<&str>) -> String {
 }
 
 /// The acts the lamp can do, closing the opening after the skills (contract 0.197): none adds
-/// nothing.
+/// nothing. No example in it does one that isn't there.
 fn with_acts(opening: &str, acts: &pai_msgs::ActLibrary) -> String {
+    let opening = pai_thought::record::taught(opening, acts);
     match pai_mind::library::told(acts) {
         Some(acts) => {
             format!("{opening}\n\nYour acts, by name, and what each shows:\n{acts}")
         }
-        None => opening.to_owned(),
+        None => opening,
     }
 }
 
@@ -347,6 +348,23 @@ fn is_secret(line: &SaidLine, secrets: &std::collections::VecDeque<String>) -> b
     (line.answers.iter().chain(&line.ask)).any(|of| secrets.contains(of))
 }
 
+/// Why the voice left a talk of the thinking's unsaid, by its code ([`pai_mind::moment::quiet`]), where that
+/// is no failure.
+fn why_not_said(code: &str) -> Option<&'static str> {
+    use pai_mind::moment::quiet;
+    match code {
+        quiet::ALREADY_SAID => Some("not said: they had heard it from you already"),
+        quiet::UNSAID => Some(
+            "not said: they had heard it from you already, or it no longer fitted what was going on",
+        ),
+        quiet::SUPERSEDED => Some("not said: they spoke first"),
+        quiet::ON_A_CALL => Some("not said: they are on the phone"),
+        // The guest's question at the wording (core-loop-m2): nothing is said into others' talk.
+        "others_are_talking" => Some("not said: they are talking with each other"),
+        _ => None,
+    }
+}
+
 /// How an act ended, whichever part's, and one that never began too: told in every moment, once,
 /// with what came of it.
 /// `run` marks this start's own steps, so an ask that was the model's own is told as that. Of any
@@ -376,6 +394,12 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
     let own = outcome.ask.starts_with(&format!("{run}-"));
     if own {
         went.push_str(", your ask");
+    }
+    // Of a talk of its own its voice says why it isn't said: as a code it read as a voice that had failed,
+    // and what they had just heard was said again (the test lamp, 26 Dec).
+    let of_its_voice = own && outcome.who == Actor::Voice && what == "talk";
+    if let Some(why) = (outcome.why.as_deref().filter(|_| of_its_voice)).and_then(why_not_said) {
+        went = why.to_owned();
     }
     fresh.did.push(stream::Did {
         at_us: now_us,
@@ -408,8 +432,17 @@ fn line_told(message: &Message, now_us: u64) -> Option<Told> {
     }
     let mut told = message.json().ok()?;
     let fields = told.as_object_mut()?;
-    // Its `face` is an id for programs, as the times are.
-    for not_told in ["start_us", "end_us", "at_us", "final", "face"] {
+    // Its `face` is an id for programs, as the times are, and `again` is a word between programs. `person_sure` is for
+    // the mind, which judges whom the line was for: its verdict is what is told here.
+    for not_told in [
+        "start_us",
+        "end_us",
+        "at_us",
+        "final",
+        "face",
+        "again",
+        "person_sure",
+    ] {
         fields.remove(not_told);
     }
     if !line.called.open {
@@ -457,6 +490,11 @@ fn fresh_latest(bus: &Bus, topic: &str) -> Option<Value> {
         .flatten()
         .filter(|message| !message.expired)
         .and_then(|message| message.json().ok())
+}
+
+/// Whether everybody here may hear every reminder's words, as `pai-mind` has it.
+fn private_room() -> bool {
+    pai_env::var("PAI_PRIVATE_ROOM").as_deref() == Ok("on")
 }
 
 /// The view from the newest world state and the online word.
@@ -1155,6 +1193,7 @@ fn run(args: Args) -> Result<(), String> {
             let mut clock = None;
             if let (Some(zone), Some(wall)) = (&zone, wall) {
                 view.time = pai_thought::stream::time_told(wall, zone);
+                view.timers = pai_thought::stream::timers_told(&view.world, private_room(), wall);
                 clock = Some((wall, zone));
                 if let Some((minute, weekday)) = pai_thought::stream::clock(wall, zone) {
                     view.due = pai_thought::day::due(&routines, minute, weekday);
@@ -1377,6 +1416,45 @@ mod tests {
         assert!(!is_secret(&line("answers", "d-1-line"), &secrets));
     }
 
+    /// That a line is read a second time, and how sure the ears are of a person in it, is between programs: the model is
+    /// told what it would be told without them, and the call only once.
+    #[test]
+    fn nothing_is_told_of_a_second_reading() {
+        let root =
+            std::path::PathBuf::from(format!("/tmp/pai-thought-again-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap();
+        let mut lines = bus.subscribe(HearingLine::TOPIC, "test").unwrap();
+        let mut says =
+            (bus.publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "test"))
+                .unwrap();
+        let mut line = serde_json::json!({"line": "l-1", "final": true, "called": {"open": false, "why": null},
+            "who": null, "start_us": 1, "words": "Play some jazz.",
+            "sound": {"for_ms": 900, "heard_by": "parakeet"}});
+        says.publish_json(1, &line).unwrap();
+        line["again"] = "coming".into();
+        line["person_sure"] = 5.into();
+        says.publish_json(2, &line).unwrap();
+        let mut told = || {
+            let message = lines.recv(Duration::from_secs(5)).unwrap().unwrap();
+            line_told(&message, 9).unwrap().told
+        };
+        assert_eq!(told(), told());
+
+        let verdict = |again: Option<&str>| -> CallVerdict {
+            serde_json::from_value(
+                serde_json::json!({"line": "l-1", "called": {"open": true, "why": "name"},
+                "score": 0.9, "waited_ms": 40, "at_us": 6, "settled": true, "again": again}),
+            )
+            .unwrap()
+        };
+        let mut fresh = Fresh::default();
+        fresh.judged(verdict(None));
+        fresh.judged(verdict(Some("had")));
+        assert_eq!(fresh.called.len(), 1);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// The voice says a line again to a `pai-call` that came back: the model is
     /// told once of what the person said once.
     #[test]
@@ -1575,6 +1653,24 @@ mod tests {
                 ("set_timer", "failed, no_answer"),
             ]
         );
+        // A talk of its own that was left unsaid is told with why, and one the voice couldn't say as before.
+        for (why, told) in [
+            (
+                "already_said",
+                "not said: they had heard it from you already",
+            ),
+            ("superseded", "not said: they spoke first"),
+            (
+                "others_are_talking",
+                "not said: they are talking with each other",
+            ),
+            ("on_a_call", "not said: they are on the phone"),
+            ("late", "dropped, late, your ask"),
+        ] {
+            let talk = ended("run-5-3", "voice", "talk", "dropped", Some(why));
+            outcome_told(&talk, "run", 9, &mut fresh);
+            assert_eq!(fresh.did.pop().unwrap().went, told);
+        }
         // None is among those that start a step.
         assert!(fresh.events.is_empty() && fresh.own.is_empty());
         // A skill's run says what of it wasn't done.

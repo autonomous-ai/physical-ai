@@ -23,6 +23,7 @@
 //! #4333, `docs/owner-place.md`) goes to the same helper as the names, with
 //! `PAI_OWNER_PLACE=on` beside the switch above, rounded here first
 //! ([`place_line`]). Its clear needs only the helper ([`PLACE_CLEAR_KIND`]).
+use pai_ipc::speak::{self, Ended, Line, Says};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
@@ -358,38 +359,38 @@ pub fn voice_line(kind: &str, data: &Value) -> Result<String, String> {
 
 /// The app's voice preview (#7485, V1's `tts.preview`:
 /// `{"text", "provider"?, "voice"?, "language"?, "speed"?}`), with the same
-/// switch as [`VOICE_KINDS`]: the lamp says `text` once in that voice
-/// through the voice's say action on the bus (`voice/say`), and nothing is
+/// switch as [`VOICE_KINDS`]: the lamp says `text` once in that voice,
+/// asked of `pai-act` as every line of a part's is, and nothing is
 /// kept. Answered
 /// `starting`, then `success` once played whole or `failure` with why.
 pub const PREVIEW_KIND: &str = "tts.preview";
 
-/// The asker's name in the say line.
-pub const PREVIEW_SKILL: &str = "voice-preview";
-
 /// How long a preview may wait to begin: the voice holds an exact line
 /// while someone is talking with the lamp, and past this it is `busy`.
-pub const PREVIEW_EXPIRES_MS: u64 = 15_000;
+const PREVIEW_BEGINS_WITHIN: Duration = Duration::from_secs(15);
 
-/// How long the say action is waited on in all: the wait to begin, the
-/// speech service's render (`pai-voice`'s 30 s at most) and the line.
-const PREVIEW_WAIT: Duration = Duration::from_millis(PREVIEW_EXPIRES_MS + 30_000 + 30_000);
+/// How long its end is waited for in all: the wait to begin, the
+/// speech service's render (30 s at most) and the line.
+const PREVIEW_WAIT: Duration = PREVIEW_BEGINS_WITHIN.saturating_add(Duration::from_secs(60));
 
 /// The longest preview text, in characters, as the character words are.
 pub const PREVIEW_MOST: usize = 200;
 
-/// The voice's say socket, `PAI_SAY_SOCKET` unless the default: the app's
-/// mute lift alone ([`crate::lamp`]); the preview asks on the bus.
-pub const SAY_SOCKET: &str = "/run/pai-say/say.sock";
-
 /// Why a preview that couldn't begin in time failed.
 pub const PREVIEW_BUSY: &str = "the lamp is busy; try again in a moment";
 
-/// The say line for the app's `tts.preview` `data`, or why not.
+/// Words to be heard once in a voice, or in the lamp's own.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Preview {
+    text: String,
+    voice: Option<String>,
+}
+
+/// What the app's `tts.preview` `data` asks for, or why not.
 /// `language` is taken and left alone; `speed` is checked as V1 does
 /// (0.25 to 4.0) and the line said at the voice's own. No error holds the
 /// text.
-pub fn preview_line(data: &Value) -> Result<Value, String> {
+pub fn preview(data: &Value) -> Result<Preview, String> {
     if !matches!(data.get("provider"), None | Some(Value::Null))
         && data.get("provider").and_then(Value::as_str) != Some("elevenlabs")
     {
@@ -419,81 +420,42 @@ pub fn preview_line(data: &Value) -> Result<Value, String> {
                 .is_some_and(|speed| (0.25..=4.0).contains(&speed)) => {}
         Some(_) => return Err("speed must be from 0.25 to 4.0".into()),
     }
-    let mut line = json!({
-        "skill": PREVIEW_SKILL,
-        "text": text,
-        "exact": true,
-        "expires_in_ms": PREVIEW_EXPIRES_MS,
-    });
-    if let Some(voice) = voice {
-        line["voice"] = json!(voice);
-    }
-    Ok(line)
+    Ok(Preview {
+        text: text.to_owned(),
+        voice,
+    })
 }
 
-/// The say action's end of a preview (its result's `outcome`), as the
-/// app's result: `spoken` is a success, `expired` is busy, anything else a
-/// failure. The action's result holds a fixed outcome name alone, never the
-/// voice's reason (its topics are public), so a failure names none.
-pub fn preview_result(outcome: &str) -> Result<Option<Value>, String> {
-    match outcome {
-        "spoken" => Ok(None),
-        "expired" => Err(PREVIEW_BUSY.into()),
-        "dropped" | "cancelled" => Err("not played whole".into()),
-        "refused" | "unsaid" => Err("not played".into()),
+/// How a preview ended, as the app's result: said whole is a success, one that couldn't begin in time is busy, anything
+/// else a failure, and one refused says why.
+pub fn preview_result(ended: &Ended) -> Result<Option<Value>, String> {
+    match (ended.outcome, ended.why.as_deref()) {
+        (Ended::SPOKEN, _) => Ok(None),
+        ("expired", _) | ("refused", Some("busy" | "expired" | "late")) => Err(PREVIEW_BUSY.into()),
+        ("refused", why) => Err(format!("not played: {}", why.unwrap_or_default())),
+        ("dropped", _) if ended.begun => Err("not played whole".into()),
+        ("dropped", _) => Err("not played".into()),
         _ => Err("the lamp's voice did not answer".into()),
     }
 }
 
-/// A goal the say action refused before taking it, as the app's result:
-/// `busy` (its queue is full) and `expired` are busy, any other names why.
-fn preview_refused(reason: &str) -> Result<Option<Value>, String> {
-    match reason {
-        "busy" | "expired" => Err(PREVIEW_BUSY.into()),
-        reason => Err(format!("not played: {reason}")),
-    }
-}
-
-/// Asks a preview's `line` as a goal on the voice's say action on `bus`
-/// (`voice/say`, which takes `pai-cloud.service` as `pai`) and waits for
-/// its result, past its `begun`, at most [`PREVIEW_WAIT`]. With no bus, or
-/// no action to ask, the voice is not running.
-fn say_preview(bus: Option<&pai_bus::Bus>, line: &Value) -> Result<Option<Value>, String> {
-    use std::sync::atomic::AtomicU64;
-    static NEXT: AtomicU64 = AtomicU64::new(0);
+/// Has a preview said, asked of `pai-act`, and waits for its end, at most [`PREVIEW_WAIT`]. With nobody to ask, the voice
+/// is not running.
+fn say_preview(bus: Option<&pai_bus::Bus>, trial: &Preview) -> Result<Option<Value>, String> {
     let gone = || "the lamp's voice is not running".to_owned();
-    let bus = bus.ok_or_else(gone)?;
-    // The result is subscribed here, before the goal, so it can't be missed.
-    let mut client = pai_bus::action::Client::new_private(
-        bus,
-        crate::onboarding_page::SAY_ACTION,
-        crate::onboarding_page::SAY_STEM,
-        crate::onboarding_page::SAY_SOURCE,
-    )
-    .map_err(|_| gone())?;
-    let call = format!(
-        "cloud-preview-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    );
-    let goal = match client.goal(&call, line, Duration::from_secs(5)) {
-        Ok(Ok(goal)) => goal,
-        Ok(Err(reason)) => return preview_refused(&reason),
-        Err(_) => return Err(gone()),
+    let line = Line {
+        part: crate::onboarding_page::SAY_PART,
+        says: Says::Words(&trial.text),
+        waits: PREVIEW_BEGINS_WITHIN,
+        first: false,
+        voice: trial.voice.as_deref(),
     };
     let until = Instant::now() + PREVIEW_WAIT;
-    while Instant::now() < until {
-        match client.result(Duration::from_millis(50)) {
-            Ok(Some(result)) if result.goal_id == goal => {
-                return preview_result(result.body["outcome"].as_str().unwrap_or(""));
-            }
-            Ok(_) => {}
-            // A read that fails at once would spin this loop for the whole
-            // wait (hear-m2's P3 on #11787): it waits as a quiet one does.
-            Err(_) => std::thread::sleep(Duration::from_millis(50)),
-        }
+    let name = crate::onboarding_page::BUS_NAME;
+    match speak::ask(bus.ok_or_else(gone)?, name, &line, until) {
+        Ok(ended) => preview_result(&ended),
+        Err(_) => Err(gone()),
     }
-    Err("the lamp's voice did not answer".into())
 }
 
 /// The keys helper's socket (`deploy/product/pai-setup-keys.socket`).
@@ -1423,7 +1385,7 @@ impl Changes {
     /// voice on a thread of its own; its result is kept for [`Self::take`].
     /// One at a time: a second while one plays fails at once.
     pub fn start_preview(&self, data: &Value) -> Result<(), String> {
-        let line = preview_line(data)?;
+        let trial = preview(data)?;
         let kind = PREVIEW_KIND;
         if self.preview_busy.swap(true, Ordering::SeqCst) {
             return Err(PREVIEW_BUSY.into());
@@ -1434,7 +1396,7 @@ impl Changes {
             self.done.clone(),
         );
         std::thread::spawn(move || {
-            let result = say_preview(bus.as_ref(), &line);
+            let result = say_preview(bus.as_ref(), &trial);
             busy.store(false, Ordering::SeqCst);
             if let Ok(mut done) = done.lock() {
                 done.push(Outcome {
@@ -3590,23 +3552,24 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// #7485: `tts.preview` in V1's shape becomes one exact line for the
-    /// say action, in the voice named or the one in use; a bad field is
-    /// refused with no text in the reason.
+    /// #7485: `tts.preview` in V1's shape becomes one line, in the voice
+    /// named or the one in use; a bad field is refused with no text in the
+    /// reason.
     #[test]
-    fn a_preview_becomes_one_exact_line_in_the_voice_named() {
-        let line = |data: Value| -> Value { preview_line(&data).unwrap() };
+    fn a_preview_becomes_one_line_in_the_voice_named() {
+        let trial = |text: &str, voice: Option<&str>| Preview {
+            text: text.into(),
+            voice: voice.map(str::to_owned),
+        };
         assert_eq!(
-            line(
-                json!({"text": " Hello there. ", "voice": "Adam", "speed": 1.5, "language": "en"})
+            preview(
+                &json!({"text": " Hello there. ", "voice": "Adam", "speed": 1.5, "language": "en"})
             ),
-            json!({"skill": "voice-preview", "text": "Hello there.", "exact": true,
-                   "expires_in_ms": PREVIEW_EXPIRES_MS, "voice": "Adam"})
+            Ok(trial("Hello there.", Some("Adam")))
         );
         assert_eq!(
-            line(json!({"text": "Hi", "provider": "elevenlabs", "voice": "", "speed": null})),
-            json!({"skill": "voice-preview", "text": "Hi", "exact": true,
-                   "expires_in_ms": PREVIEW_EXPIRES_MS}),
+            preview(&json!({"text": "Hi", "provider": "elevenlabs", "voice": "", "speed": null})),
+            Ok(trial("Hi", None)),
             "no voice is the voice in use"
         );
         for (data, why) in [
@@ -3638,65 +3601,31 @@ mod tests {
                 "speed must be from 0.25 to 4.0",
             ),
         ] {
-            assert_eq!(preview_line(&data).unwrap_err(), why, "{data}");
+            assert_eq!(preview(&data).unwrap_err(), why, "{data}");
         }
     }
 
-    /// #7485: the say action's outcome is the app's result: spoken is a
-    /// success, expired is busy, anything else a failure. A goal refused
-    /// before it is taken is busy for `busy` and `expired`, else names why.
+    /// #7485, on the bus: a preview is asked of `pai-act` word for word and in its voice, and how it ends is the app's
+    /// result; a second one while it plays is busy at once, and with no bus the voice isn't running.
     #[test]
-    fn a_previews_outcome_is_the_apps_result() {
-        assert_eq!(preview_result("spoken"), Ok(None));
-        assert_eq!(preview_result("expired"), Err(PREVIEW_BUSY.into()));
-        assert_eq!(preview_result("refused"), Err("not played".into()));
-        assert_eq!(preview_result("unsaid"), Err("not played".into()));
-        assert_eq!(preview_result("dropped"), Err("not played whole".into()));
-        assert_eq!(
-            preview_result("unavailable"),
-            Err("the lamp's voice did not answer".into())
-        );
-        assert_eq!(preview_refused("busy"), Err(PREVIEW_BUSY.into()));
-        assert_eq!(preview_refused("expired"), Err(PREVIEW_BUSY.into()));
-        assert_eq!(
-            preview_refused("invalid say line"),
-            Err("not played: invalid say line".into())
-        );
-    }
-
-    /// #7485, on the bus: a preview is the say line, word for word, as a
-    /// goal on `voice/say`; it waits past `begun` for the result and keeps
-    /// it for the app; a second one while it plays is busy at once, a
-    /// refused goal says why, and no bus is the voice not running.
-    #[test]
-    fn a_preview_is_said_on_the_say_action_one_at_a_time() {
-        use pai_bus::action::{Outcome as Ended, Server};
-        use pai_bus::service::{Caller, Writer};
+    fn a_preview_is_asked_of_pai_act_one_at_a_time() {
         let root = format!("/tmp/lcoprev{}", std::process::id());
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let bus = pai_bus::Bus::new(&root).unwrap();
-        // Bound private, as pai-voice binds it. The product's writer is
-        // `pai-cloud.service` as `pai`; `root` is a user every test
-        // machine has.
-        let mut voice = Server::bind_private_for_test(
-            &bus,
-            crate::onboarding_page::SAY_ACTION,
-            crate::onboarding_page::SAY_STEM,
-            "voice",
-            &[Writer::new("pai-cloud.service", "root")],
-            Caller {
-                pid: 1,
-                uid: 0,
-                unit: Some("pai-cloud.service".into()),
-            },
-        )
-        .unwrap();
+        let ends = [
+            ("spoken", Ok(None)),
+            ("late", Err(PREVIEW_BUSY.to_owned())),
+            ("refused:busy", Err(PREVIEW_BUSY.to_owned())),
+            ("refused:shut", Err("not played: shut".to_owned())),
+            ("not_made", Err("not played".to_owned())),
+        ];
+        let mut how = ends.clone().into_iter().map(|(how, _)| how);
+        let asks =
+            pai_ipc::speak::fake_act(&bus, "pai-cloud.service", move |_| how.next().unwrap());
         let changes = Changes::new("/nowhere/settings.sock", WAIT)
             .taking_the_voice(true)
-            .previewing_on(Some(bus.clone()));
-        let identity = identity();
-        let wait = Duration::from_secs(10);
+            .previewing_on(Some(bus));
         let take = |changes: &Changes| {
             let started = Instant::now();
             loop {
@@ -3707,44 +3636,33 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(10));
             }
         };
-        changes
-            .start_preview(&json!({"text": "Hello there.", "voice": "Adam"}))
-            .unwrap();
-        assert_eq!(
-            changes.start_preview(&json!({"text": "Again."})),
-            Err(PREVIEW_BUSY.into()),
-            "one at a time"
-        );
-        let goal = voice.recv_goal(wait).unwrap().expect("a goal");
-        assert_eq!(
-            goal.body,
-            json!({"skill": PREVIEW_SKILL, "text": "Hello there.", "exact": true,
-                   "expires_in_ms": PREVIEW_EXPIRES_MS, "voice": "Adam"})
-        );
-        let id = voice.accept(goal).unwrap();
-        voice
-            .feedback(&id, &json!({"event": "begun", "at_us": 1}))
-            .unwrap();
-        voice
-            .finish(&id, Ended::Succeeded, &json!({"outcome": "spoken"}))
-            .unwrap();
-        let reply = take(&changes).reply(&identity, "t");
-        assert_eq!(reply["kind"], PREVIEW_KIND);
-        assert_eq!(reply["status"], "success");
-        assert!(!reply.to_string().contains("Hello there."));
-        // Free again; a refused goal says why.
-        changes.start_preview(&json!({"text": "Hi."})).unwrap();
-        let goal = voice.recv_goal(wait).unwrap().expect("a goal");
-        voice.refuse(goal, "not allowed").unwrap();
-        assert_eq!(take(&changes).result, Err("not played: not allowed".into()));
-        // Taken, then failed: no reason rides the result.
-        changes.start_preview(&json!({"text": "Hi."})).unwrap();
-        let goal = voice.recv_goal(wait).unwrap().expect("a goal");
-        let id = voice.accept(goal).unwrap();
-        voice
-            .finish(&id, Ended::Failed, &json!({"outcome": "refused"}))
-            .unwrap();
-        assert_eq!(take(&changes).result, Err("not played".into()));
+        for (how, result) in ends {
+            changes
+                .start_preview(&json!({"text": "Hello there.", "voice": "Adam"}))
+                .unwrap();
+            assert_eq!(
+                changes.start_preview(&json!({"text": "Again."})),
+                Err(PREVIEW_BUSY.into()),
+                "one at a time"
+            );
+            let outcome = take(&changes);
+            assert_eq!(outcome.result, result, "{how}");
+            let reply = outcome.reply(&identity(), "t");
+            assert_eq!(reply["kind"], PREVIEW_KIND);
+            assert!(!reply.to_string().contains("Hello there."));
+            let ask = asks.recv().unwrap();
+            assert_eq!(
+                (ask.source(), ask.voice()),
+                (Some("part:app"), Some("Adam"))
+            );
+            assert_eq!(ask.piece.unwrap().text, "Hello there.");
+        }
+        let cut = Ended {
+            begun: true,
+            outcome: "dropped",
+            why: Some("user_interrupted".into()),
+        };
+        assert_eq!(preview_result(&cut), Err("not played whole".into()));
         // With no bus, the voice is not running.
         let off = Changes::new("/nowhere/settings.sock", WAIT).taking_the_voice(true);
         off.start_preview(&json!({"text": "Hi."})).unwrap();

@@ -65,7 +65,8 @@ ends `failed` with nothing handed over, its reason in the task's `code`
 
 Each `tasks/run` goal ends with exactly one `robot/outcome` (Brain v3,
 #11875): `who` `tasks`, `what` `run`, `ask` the goal's `call_id`, and
-`cause` the confirm's, when it carries one. `prepare` and `confirm` take an
+`cause` the confirm's, when it carries one. The work it began carries the same
+`ask` on `tasks/progress` for as long as it is told there (0.217). `prepare` and `confirm` take an
 optional `cause` and `claim` (contract 0.6); neither changes the work, and a
 malformed `claim` is refused `bad_request`.
 
@@ -7294,7 +7295,7 @@ The reply is the usual `ok` envelope with
 | `unconfirmed` | The abort was sent, and no confirmed end came within `direct::STOP_CONFIRM_MOST` (30 s); or the adapter gave up following the run with no end from its engine (`Outcome::Aborted { confirmed: false }`) | Without a confirmed end nothing is marked: the task stays at work (`working`, never `stopped`), its run still followed, and a later stop tries again. Journal: `tasks: <id>: the person's stop was sent; no confirmation in <s> s, left to its engine`. Only an adapter that gave up following ends the task, `stopped` with no `stopped_by_person` (below) |
 | `unresolved` | A direct task whose send may have reached the gateway, and no run of it is known to abort (Hermes, below) | Nothing was sent to the engine. The task stays at work (`working`), the session sends no other turn until it resolves or expires, and the same stop again answers `unresolved` at once |
 | `not_started` | Prepared, or queued for its hand-over | Dropped as `cancel` drops it (`cancelled`), never handed over; the same request again gets the same answer |
-| `stopped`, on a computer | Work this lamp started on a paired computer (contract [0.333](contract/0.333.md)) | The stop is kept in the store, then carried out before anything new starts: one `harness close --now` of the machine and the agent this store recorded, with the tries and the pauses of any close. Closed, or gone already: the task ends `stopped`, `stopped_by_person`. Until then, and when the tries are used up, `unconfirmed`: it goes on. While it is still being started there, the stop waits for its agent |
+| `stopped`, on a computer | Work this lamp started on a paired computer (contract [0.333](contract/0.333.md)) | The stop is kept in the store, then carried out before anything new starts: one `harness close --now` of the machine and the agent this store recorded, with the tries and the pauses of any close. Closed, or gone already: the task ends `stopped`, `stopped_by_person`. Until then `unconfirmed`. When the tries are used up, or Harness refuses, it goes on, and whoever asked is told that once (`not_stopped` in `tasks/progress`). While it is still being started there, the stop waits for its agent |
 | `remote` | Harness has it on another computer and it isn't this lamp's to close: the person's own session it only typed into, an agent in the cloud, or a dispatch whose agent never became known | Nothing is sent |
 | `cannot_stop` | Harness says it isn't this lamp's to close; or the lamp's own agent with no direct session owning its work (a named session, which goes to Harness and never the direct path, or its direct run gone here, pruned or from before a restart), and no end read; or still being created | Nothing is sent: the lamp cannot stop it, and it is never said to be on a computer or finished. A missing direct entry alone is never an end (the Reviewer's P2 6 on #8996) |
 | `not_running` | No such task, or it already ended (answered, failed, stopped, given on) | Nothing changes |
@@ -10661,6 +10662,11 @@ its seconds went. `pai-tasks serve` says, always (no switch,
 - `ended`: a direct turn's end as its engine told it (`Direct::after_wait`:
   `answered`, `failed`, `aborted`, `stopped`, `lost`), and `harness watch`'s.
 
+A step of a task names it, `task` and `store_id` as `tasks/status` does: a
+direct turn has its number from the start (`Run::work`), and what is handed to
+a computer, seen there and ended there is said as the task's being worked on
+(`agent_steps::of_task`). A skill's own run and a make are no task.
+
 pai-skills says a `skill_call` and pai-cloud a `model_call`. Names, numbers,
 ids and codes only: never the words handed over or answered, a tool's
 arguments, or the command that asked for leave. What runs inside a computer's
@@ -10948,6 +10954,7 @@ while it has asked something), `line_us`, `cause`, `person`, `goal` and
 - **`why`** (contract 0.261) is the dispatch's `code` for work that failed
   before its agent had it, which has no `note`: `folder_missing`,
   `busy`. What is refused at `prepare` never becomes work: its code goes to whoever asked.
+  Of work under way it is `not_stopped` (contract 0.333) until whoever asked for its stop was told that it goes on.
 - **`unsure`** (contract 0.281) is work that was handed over while nobody can tell whether it began (`start_unsure`):
   it may be going on there, so it is never told as failed.
 - **A forget** (`forget_sessions`, or memory's own word, contract 0.242) clears `person`, `goal` and `note` of the

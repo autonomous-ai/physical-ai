@@ -4683,7 +4683,7 @@ mod tests {
             ),
             (
                 "pai-voice.service",
-                include_str!("../../../deploy/product/pai-voice.service"),
+                include_str!("../../../crates/voice/pai-voice.service"),
             ),
         ] {
             let slice = text

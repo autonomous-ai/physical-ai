@@ -76,7 +76,6 @@ pub mod reach_map;
 pub mod readback;
 pub mod rest;
 pub mod runtime;
-pub mod seat_say;
 pub mod targets;
 pub mod trajectory;
 mod travel;

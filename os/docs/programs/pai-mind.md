@@ -42,10 +42,10 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `body/lease` | kept | `pai-body` |
 | `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
-| `call/verdict` | kept | – |
+| `call/verdict` | kept | `pai-hear` |
 | `consent/state` | – | `pai-setup` |
 | `controls/touch` | – | `pai-controls` |
-| `gate/senses` | kept | `pai-gate` |
+| `gate/senses` | kept | `pai-gate`, `pai-hear` |
 | `hearing/line` | event | `pai-voice` |
 | `hearing/turn` | kept | `pai-voice` |
 | `memory/ahead` | kept | `pai-memory` |
@@ -55,8 +55,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `memory/week` | kept | `pai-memory` |
 | `mind/moment` | – | by the design, not seen in the code: `pai-skills` |
 | `name/heard` | – | `pai-name` |
-| `name/near` | – | `pai-name` |
-| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `robot/pause` | – | – |
 | `schedule/due` | – | `pai-schedule` |
 | `skills/changed` | kept | `pai-skills` |
@@ -66,13 +65,13 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `tasks/progress` | kept | `pai-tasks` |
 | `thought/step` (the design's; not seen in the code) | event | `pai-thought` |
 | `voice/care` | – | `pai-voice` |
-| `voice/line` | – | `pai-voice` |
+| `voice/line` | – | `pai-speak`, `pai-voice` |
 | `voice/link` | – | `pai-voice` |
-| `voice/now` | – | `pai-voice` |
+| `voice/now` | – | `pai-speak`, `pai-voice` |
 | `voice/playout` | – | `pai-voice` |
-| `voice/say` | – | by the design, not seen in the code: `pai-gate` |
+| `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
 | `voice/sentence` | event | `pai-voice` |
-| `voice/state` | – | `pai-voice` |
+| `voice/state` | – | `pai-speak`, `pai-voice` |
 | `voice/turn` | – | `pai-voice` |
 | `world/doing` | kept | `pai-world` |
 | `world/state` | kept | `pai-world` |
@@ -81,13 +80,13 @@ The lamp's words, what it does because a person asked, and whether each line was
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-skills`, `pai-thought`, `pai-voice` |
+| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-voice` |
 | `apps/call` | – | `pai-control` |
 | `apps/trigger` | – | `pai-control` |
-| `call/pause` | event | `pai-voice` |
-| `call/verdict` | kept | `pai-act`, `pai-body`, `pai-cloud`, `pai-eyes`, `pai-gate`, `pai-tasks`, `pai-thought`, `pai-voice`, `pai-world` |
-| `hearing/line` | event | `pai-eyes`, `pai-memory`, `pai-skills`, `pai-thought`, `pai-world` |
-| `mind/decision` | event | `pai-act`, `pai-skills`, `pai-thought`, `pai-world` |
+| `call/pause` | event | `pai-hear`, `pai-voice` |
+| `call/verdict` | kept | `pai-act`, `pai-body`, `pai-cloud`, `pai-eyes`, `pai-gate`, `pai-hear`, `pai-speak`, `pai-tasks`, `pai-thought`, `pai-voice`, `pai-world` |
+| `hearing/line` | event | `pai-act`, `pai-eyes`, `pai-memory`, `pai-skills`, `pai-thought`, `pai-world` |
+| `mind/decision` | event | `pai-act`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-world` |
 | `mind/thread` (not yet) | kept | not yet: `pai-learn`, `pai-memory` |
 | `mind/turn` (the design's; not seen in the code) | event | by the design, not seen in the code: `pai-world` |
 | `talk/state` | kept | `pai-world` |
@@ -97,7 +96,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 
 | It answers | Asked by |
 |---|---|
-| `mind/hear` | `pai-voice` |
+| `mind/hear` | `pai-cloud`, `pai-voice` |
 | `mind/moment` | `pai-act` |
 
 | It asks | Answered by |
@@ -107,6 +106,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `camera/glimpse` | `pai-eyes` |
 | `eyes/who` | `pai-eyes` |
 | `gate/ask_stop` | `pai-gate` |
+| `gate/mute` | `pai-gate` |
 | `memory/forget` | `pai-memory` |
 | `memory/recall` | `pai-memory` |
 | `memory/remember` | `pai-memory` |
@@ -121,7 +121,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `tasks/status` (not yet) | `pai-tasks` |
 | `tasks/targets` | `pai-tasks` |
 | `tasks/work_told` | `pai-tasks` |
-| `voice/say` | `pai-voice` |
+| `voice/say` (the design's; not seen in the code) | `pai-voice` |
 
 ## Its code and tests
 

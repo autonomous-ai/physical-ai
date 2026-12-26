@@ -63,6 +63,11 @@ impl Again {
         Coming { line, sound }
     }
 
+    /// Whether `line`, not over yet, is to be read again once it is: it was called already.
+    pub fn comes(&self, line: &str) -> bool {
+        self.called.iter().any(|called| called == line)
+    }
+
     fn begins(&mut self, at: usize) -> Coming {
         let over = &mut self.over[at];
         over.line.again = Some(ReadAgain::Coming);

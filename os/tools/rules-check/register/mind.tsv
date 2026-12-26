@@ -1,6 +1,7 @@
 mind/acts.rs FACE_LIMIT	plumbing	pai-act's wait for the eyes to learn a face, and the answer's way back
 mind/aloud.rs LOOK_EVERY	plumbing	how often a wait for the words' own outcome looks whether a newer line came
 mind/aloud.rs MOST_SAY_BYTES	plumbing	the most bytes one `voice/say` takes, the voice's own limit; a longer answer goes in parts
+mind/aloud.rs ONLINE_EVERY	plumbing	how often the wait for the internet to be back looks, as robot/online itself is said once a second; what ends the wait is that word, not a time
 mind/aloud.rs READ_EVERY	plumbing	the reader thread's longest wait for one message
 mind/app_phrases.rs TAKEN_WITHIN	plumbing	how long a start is waited on; pai-control lets go of an offer after the same time
 mind/bus_door.rs READ_EVERY	plumbing	how often a thread that keeps a topic read looks at it, or whether anyone still needs it; an answer reads for itself at once
@@ -13,6 +14,7 @@ mind/care.rs don't say it or any number.	safety	the safety read's own words for 
 mind/care.rs never end the conversation;	safety	the safety read's own words for what may mean self-harm (#7689, #7752); kept word for word, ruled c8050758809
 mind/care.rs never promise or mention secrecy;	safety	the safety read's own words for what may mean self-harm (#7689, #7752); kept word for word, ruled c8050758809
 mind/care.rs never say you are calling or telling anyone;	safety	the safety read's own words for what may mean self-harm (#7689, #7752); kept word for word, ruled c8050758809
+mind/for_me.rs OR_NOBODY	plumbing	wording: two sentences of the judge's question, said otherwise once the ears have told how sure they are that a person spoke, so that "nobody" is an answer too; the model decides
 mind/held.rs ASKED_KEPT	plumbing	how many answered lines are kept, to look one up by its id when the voice says nobody heard its answer
 mind/held.rs OFFERS_KEPT	plumbing	how many lines offered to an app, and lines one took, are kept, to look one up by its id
 mind/lib.rs MOST_ROUNDS	plumbing	a loop's end: a model that never stops calling is let go after 8 rounds; what an ask takes is 2 to 4
@@ -44,5 +46,6 @@ mind/see.rs WITHIN	plumbing	how long the eyes have to make a picture; past it th
 mind/sounding.rs JOIN_US	plumbing	how long after the newest piece of the lamp's own sound nothing sounds any more
 mind/status.rs WITHIN	plumbing	how long an ask of another program waits, as every ask of an actor
 mind/tasks.rs PAGE_LIMIT	plumbing	the selected agent's maximum page-writing time plus the two private socket round trips
+mind/timers.rs HOUR_MS	plumbing	within the hour a timer's time is told as how long until then alone, later than that with its clock time too: only how it is worded (core-loop-m2's count, 26 Dec)
 mind/typed.rs ANSWER_WITHIN	plumbing	The longest the command that types a line waits for the running mind to say it was taken.
 mind/typed.rs ASKED_WITHIN	plumbing	The longest the mind waits for the one line of whoever opened its socket.

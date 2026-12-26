@@ -12,6 +12,8 @@ use std::time::Duration;
 
 /// How work stands that ended as somebody stopped it.
 pub(crate) const STOPPED: &str = "stopped, as somebody asked";
+/// How work stands that goes on though its stop was asked for.
+pub(crate) const NOT_STOPPED: &str = "is still under way: its stop was asked for and didn't work";
 
 /// How work stands that was handed over while nobody can tell whether it began.
 pub(crate) const UNSURE: &str =
@@ -73,6 +75,7 @@ fn line(work: &TaskWork, theirs: bool, now_us: u64, answered: Option<&Answered>)
         (false, _) => "work somebody asked for, whose words are theirs alone".to_owned(),
     };
     let stands = match (work.status, work.waits_for) {
+        _ if work.why.as_deref() == Some(TaskWork::NOT_STOPPED) => NOT_STOPPED,
         (WorkStatus::Started, Some(WaitsFor::Person)) => {
             "waits for an answer, which it hasn't got yet"
         }
@@ -82,10 +85,11 @@ fn line(work: &TaskWork, theirs: bool, now_us: u64, answered: Option<&Answered>)
         (WorkStatus::Unsure, _) => UNSURE,
         (WorkStatus::Stopped, _) => STOPPED,
     };
+    let why = work.why.clone().filter(|why| why != TaskWork::NOT_STOPPED);
     // The question is answered: what they said of it is how it stands.
     let (stands, note) = match answered {
         Some(answered) => (answered.told.as_str(), None),
-        None => (stands, note.or_else(|| quoted(&work.why))),
+        None => (stands, note.or_else(|| quoted(&why))),
     };
     let note = note.map_or_else(String::new, |note| format!(": {note}"));
     format!(
@@ -148,6 +152,19 @@ mod tests {
         (work.status, work.why) = (WorkStatus::Unsure, None);
         let said = told(&[work], To::Room, 12 * MIN_US, None);
         assert!(said.ends_with("may be going on there or not"), "{said}");
+    }
+
+    /// Its stop didn't work, whatever else it waits for: never told as over, nor as a code.
+    #[test]
+    fn work_that_could_not_be_stopped_goes_on() {
+        let mut work = work().remove(1);
+        work.note = None;
+        work.why = Some(TaskWork::NOT_STOPPED.to_owned());
+        for waits_for in [None, Some(WaitsFor::Person)] {
+            (work.status, work.waits_for) = (WorkStatus::Started, waits_for);
+            let said = told(&[work.clone()], To::Room, 12 * MIN_US, None);
+            assert!(said.ends_with(NOT_STOPPED), "{said}");
+        }
     }
 
     /// Whose work it is may be unknown, and so may who speaks: neither makes them the same person.

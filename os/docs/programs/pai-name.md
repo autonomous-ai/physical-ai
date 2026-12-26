@@ -6,11 +6,12 @@ It hears "Hey Lamp" and "Lamp ơi" in the sound itself, before there are any
 words. It owns:
 
 - **the score:** how sure the name model is, many times a second;
-- **what is one hearing:** a run of high scores is one call, said once on
-  `name/heard` with its best score and how long ago it was;
-- **the first sign,** `name/rising`, said as soon as the score reaches the bar,
-  so that the lamp can react before the name is over;
-- **the near miss,** `name/near`, for a score under the bar.
+- **what is one hearing:** a run of scores is one call. It is told on
+  `name/heard` from its first sign, while the word is still being said, again
+  each time it is surer, and once when it is over.
+
+It has no bar for what is a name: it says how sure it is, and who reads it
+decides what is sure enough for the light, the head or the talk.
 
 It keeps no sound: a fraction of a second, then only numbers.
 
@@ -32,20 +33,20 @@ It keeps no sound: a fraction of a second, then only numbers.
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `mic2/audio` | – | `pai-voice` |
-| `voice/line` | – | `pai-voice` |
+| `mic2/audio` | – | `pai-sound`, `pai-voice` |
+| `speaker/played` | – | `pai-hear`, `pai-sound` |
+| `voice/line` | – | `pai-speak`, `pai-voice` |
 | `voice/playout` | – | `pai-voice` |
 | `voice/said` | – | `pai-voice` |
+| `voice/saying` | event | `pai-speak` |
 | `voice/sentence` | event | `pai-voice` |
 
 ## What it writes
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `name/heard` | – | `pai-body`, `pai-control`, `pai-mind`, `pai-voice`, `pai-world` |
-| `name/near` | – | `pai-mind` |
-| `name/nearing` | – | `pai-world` |
-| `name/rising` | – | `pai-voice`, `pai-world` |
+| `name/heard` | – | `pai-act`, `pai-mind`, `pai-voice`, `pai-world`; by the design, not seen in the code: `pai-body` |
+| `name/rising` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-voice`, `pai-world` |
 
 ## Its code and tests
 
@@ -53,7 +54,7 @@ It keeps no sound: a fraction of a second, then only numbers.
 - **On a lamp:** `os/deploy/product/pai-name.service`
 - **Tests:** beside the code and in `os/crates/name/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-name`
-- **Scenes that check a topic it writes:** `act-turns`
+- **Scenes that check a topic it writes:** none
 
 <!-- /facts -->
 

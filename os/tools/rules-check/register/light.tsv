@@ -5,3 +5,6 @@ light/jobs.rs PATTERNS	plumbing	the names of the ways a light may move, as the m
 light/jobs.rs WARMTH	plumbing	the names of the three warm-to-cool shades a step moves along when somebody asks for warmer or cooler
 light/jobs.rs WAYS	plumbing	the words the light tool takes beside the colours and levels, as the model is offered them
 light/requests.rs PROGRAMS	plumbing	the bridge's service, whose programs still ask for a light on the topic until it asks pai-act too
+light/ring.rs FRAME_US	plumbing	how often the ring's authority is renewed and a face asked for: one frame of the ring
+light/ring.rs on_the_lamp::AGAIN	plumbing	how soon the ring's device is asked for again while another writer has it
+light/ring.rs on_the_lamp::LOOK	plumbing	the pause between two looks at the bus while the lamp may not hear

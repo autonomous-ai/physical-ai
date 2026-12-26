@@ -6779,7 +6779,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
     if let Err(error) = crate::night_routines::start(&bus, &config.dir) {
         eprintln!("[pai-tasks] the night's tidy is off: {error}");
     }
-    if let Err(error) = crate::agent_steps::start(&bus) {
+    if let Err(error) = crate::agent_steps::start(&bus, engine.store_id()) {
         eprintln!("tasks: the agents' steps aren't said: {error}");
     }
     let mut diagnostic =
@@ -6931,7 +6931,9 @@ fn serve_with_port<C: Clock, A: Adapter>(
                                             || {
                                                 let skills =
                                                     || crate::skill_page::client(&skills_bus);
-                                                launch_skill(&adapter, skills, &job)
+                                                crate::agent_steps::of_task(job.task_id, || {
+                                                    launch_skill(&adapter, skills, &job)
+                                                })
                                             },
                                         )
                                     }),
@@ -6953,7 +6955,9 @@ fn serve_with_port<C: Clock, A: Adapter>(
                                 Outcome::Status(machine, result)
                             }
                             Job::Close(job) => {
-                                let result = close_told(&adapter, &job);
+                                let result = crate::agent_steps::of_task(job.task_id, || {
+                                    close_told(&adapter, &job)
+                                });
                                 Outcome::Close(job, result)
                             }
                             Job::Check(job, cancel) => {
@@ -10170,6 +10174,7 @@ mod tests {
             id,
             prepared_digest: prepared["prepared_digest"].as_str().unwrap().into(),
             session_id: engine.session_id().into(),
+            ask: None,
             cause: None,
             claim: None,
             line_us: None,
@@ -10280,6 +10285,7 @@ mod tests {
                 id,
                 prepared_digest: prepared["prepared_digest"].as_str().unwrap().into(),
                 session_id: engine.session_id().into(),
+                ask: None,
                 cause: None,
                 claim: None,
                 line_us: None,
@@ -10888,6 +10894,7 @@ mod tests {
                 id,
                 prepared_digest: prepared["prepared_digest"].as_str().unwrap().into(),
                 session_id: engine.session_id().into(),
+                ask: None,
                 cause: None,
                 claim: None,
                 line_us: None,

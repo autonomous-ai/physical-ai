@@ -343,7 +343,9 @@ impl Tools {
         Ok(json!({"answer": answer}))
     }
 
-    /// The moves in the order given, each once the one before it has ended. The
+    /// The moves in the order given, each once the one before it has ended: its
+    /// height, or an act of the library's. With a name that is neither nothing
+    /// moves, and the answer has the names there are. The
     /// row goes on past one that came up short, and tells it. One refused, cut
     /// or dropped ends the row there, told with those done.
     fn moves(&self, call: &Going, args: &Value) -> Value {
@@ -355,13 +357,33 @@ impl Tools {
             }
             told
         };
-        for asked in args["moves"].as_array().into_iter().flatten() {
-            let name = asked["name"].as_str().unwrap_or_default();
-            let (body, share) = pai_msgs::body_move(name);
-            let level = asked.get("level").cloned();
-            let args = (level.map(|level| ("level".to_owned(), level)).into_iter())
-                .chain(share.map(|share| (ActRequest::SHARE.to_owned(), json!(share))));
-            match self.act(call, ActionKind::Body, body, args.collect(), true) {
+        let row = args["moves"].as_array().into_iter().flatten();
+        let row: Vec<&str> = row.filter_map(|asked| asked["name"].as_str()).collect();
+        let Some(library) = self.acts.library() else {
+            return failed("away");
+        };
+        let there = |name: &str| pai_msgs::stand_move(name).is_some() || library.has_move(name);
+        if let Some(name) = row.iter().find(|name| !there(name)) {
+            let mut said = failed("unknown_act");
+            said["result"] =
+                json!({"done": [], "at": name, "moves": status::moves(&library)["moves"]});
+            return said;
+        }
+        for name in row {
+            let ended = match pai_msgs::stand_move(name) {
+                Some((height, share)) => {
+                    let share = share.map(|share| (ActRequest::SHARE.to_owned(), json!(share)));
+                    self.act(
+                        call,
+                        ActionKind::Body,
+                        height,
+                        share.into_iter().collect(),
+                        true,
+                    )
+                }
+                None => self.act(call, ActionKind::Act, name, Map::new(), true),
+            };
+            match ended {
                 Ended::Done(_) | Ended::Lit(..) => done.push(name),
                 Ended::Short(why) => short.push(json!({"name": name, "why": why})),
                 Ended::Not(why, _) => {
@@ -420,6 +442,10 @@ impl Tools {
                     .is_some_and(|gate| gate.open),
                 self.kept(ConsentState::TOPIC).as_ref(),
             ),
+            status::MOVES => match self.acts.library() {
+                Some(library) => status::moves(&library),
+                None => return failed("away"),
+            },
             status::COMPUTER => match asked(&self.computers, json!({})) {
                 Ok(answer) => status::computer(&answer),
                 Err(_) => return failed("away"),
@@ -965,7 +991,7 @@ impl Drop for Going<'_> {
 pub(crate) mod tests {
     use super::*;
     use pai_bus::service::{Caller, Server, Writer};
-    use pai_msgs::ActNow;
+    use pai_msgs::{ActLibrary, ActNow, NamedAct};
 
     /// In tests both are root's units, as the kernel would name them on a
     /// lamp (`pai` has no uid on a Mac).
@@ -1101,6 +1127,24 @@ pub(crate) mod tests {
             let mut now = bus
                 .publisher_declared(ActNow::TOPIC, &ActNow::declaration(), "act")
                 .unwrap();
+            let mut library = bus
+                .publisher_declared(ActLibrary::TOPIC, &ActLibrary::declaration(), "act")
+                .unwrap();
+            let acts_there = ActLibrary {
+                acts: ["nod", "bob", "headshake", "happy_wiggle", "whisper"]
+                    .map(|name| NamedAct {
+                        name: name.into(),
+                        line: format!("What {name} shows."),
+                        digest: "0".repeat(64),
+                        open: false,
+                        voice: None,
+                        voice_only: name == "whisper",
+                        says: Vec::new(),
+                    })
+                    .into(),
+            };
+            let mut tell = move || library.publish_json(pai_bus::monotonic_us(), &acts_there);
+            tell().unwrap();
             let asked = Arc::new(Mutex::new(Vec::new()));
             let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
             let (seen, over) = (asked.clone(), stop.clone());
@@ -1134,6 +1178,7 @@ pub(crate) mod tests {
                             "skills": {"now": null, "waiting": []}}))
                         .unwrap();
                         now.publish_json(pai_bus::monotonic_us(), &has).unwrap();
+                        tell().unwrap();
                     }
                     if let Some(call) = server.recv(Duration::from_millis(5)).unwrap() {
                         let request: ActRequest =
@@ -1226,8 +1271,7 @@ pub(crate) mod tests {
     fn a_row_of_moves_is_answered_once_the_last_has_ended() {
         let act = Act::new(Duration::from_millis(80), given, did);
         let began = Instant::now();
-        let moves =
-            json!({"moves": [{"name": "nod"}, {"name": "sit", "level": 2}, {"name": "lower"}]});
+        let moves = json!({"moves": [{"name": "nod"}, {"name": "sit"}, {"name": "lower"}]});
         let said = act.call(Some(7), "move", &moves);
         assert_eq!(
             said,
@@ -1237,7 +1281,9 @@ pub(crate) mod tests {
         let asked = act.asked();
         let whats: Vec<_> = asked.iter().map(|a| a.action.what.as_str()).collect();
         assert_eq!(whats, ["nod", "fold", "stand"]);
-        assert_eq!(asked[1].action.args["level"], json!(2));
+        let kinds: Vec<_> = asked.iter().map(|a| a.action.kind).collect();
+        assert_eq!(kinds, [ActionKind::Act, ActionKind::Body, ActionKind::Body]);
+        assert!(asked[0].action.args.is_empty() && asked[1].action.args.is_empty());
         assert_eq!(asked[2].share(), Some(60));
         // Who asks and for what work is the door's word.
         assert!(
@@ -1246,6 +1292,33 @@ pub(crate) mod tests {
                 .all(|a| a.from == ActFrom::Agent && a.task == Some(7) && a.asked_by.is_none())
         );
         assert!(act.tools.open.lock().unwrap().is_empty());
+    }
+
+    /// The body has a `peek` and a `recoil` of its own: with no act of that name in the library no agent
+    /// has them, and it is told what there is. `whisper` is only how words are said, and no move.
+    #[test]
+    fn a_move_the_library_does_not_have_moves_nothing() {
+        let act = Act::new(Duration::ZERO, given, did);
+        let there = act.call(Some(7), "status", &json!({"of": "moves"}))["result"]["moves"].take();
+        let all = [
+            "stand",
+            "lower",
+            "sit",
+            "nod",
+            "bob",
+            "headshake",
+            "happy_wiggle",
+        ];
+        assert_eq!(there, json!(all));
+        for name in ["peek", "recoil", "fold", "aim_desk", "backflip", "whisper"] {
+            let row = json!({"moves": [{"name": "nod"}, {"name": name}]});
+            assert_eq!(
+                act.call(Some(7), "move", &row),
+                json!({"ok": false, "why": "unknown_act",
+                    "result": {"done": [], "at": name, "moves": there}})
+            );
+        }
+        assert!(act.asked().is_empty());
     }
 
     #[test]
@@ -2043,7 +2116,6 @@ pub(crate) mod tests {
             ("start_task", json!({"task": "write"})),
             // The person's own light has no end.
             ("light", json!({"to": "warm"})),
-            ("move", json!({"moves": [{"name": "backflip"}]})),
             ("move", json!({"moves": [{"name": "nod", "task": 9}]})),
             ("fly", json!({})),
         ] {

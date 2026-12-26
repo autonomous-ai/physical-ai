@@ -697,7 +697,11 @@ fn a_pause_is_asked_on_the_open_line_and_answered_on_a_topic_of_its_own() {
     let mut short = line.clone();
     short["until_us"] = json!(4);
     assert_eq!(open(short).check(), Ok(()));
+    let mut sure = line.clone();
+    sure["person_sure"] = json!(4);
+    assert_eq!(open(sure).check(), Ok(()));
     for (key, value) in [
+        ("person_sure", json!(101)),
         ("final", json!(true)),
         ("words", Value::Null),
         ("until_us", json!(0)),
@@ -839,6 +843,7 @@ fn a_call_verdict_says_once_per_line_whether_it_was_called_and_why() {
     declared("call/verdict", CallVerdict::declaration());
     declared("voice/phrase", pai_msgs::VoicePhrase::declaration());
     declared("voice/sentence", pai_msgs::VoiceSentence::declaration());
+    declared("voice/saying", pai_msgs::VoiceSaying::declaration());
     declared("voice/now", pai_msgs::VoiceNow::declaration());
     declared("voice/care", pai_msgs::VoiceCare::declaration());
 }

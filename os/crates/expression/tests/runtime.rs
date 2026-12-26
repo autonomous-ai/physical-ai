@@ -1,8 +1,8 @@
 use pai_bus::{Bus, Header, Kind, Message};
 use pai_expression::{Catalogue, runtime};
 use pai_msgs::{
-    ClockStamp, Diagnostic, ExpressionBody, ExpressionLight, ExpressionState, JointState, Light,
-    Voice, VoiceEvent, VoiceTiming,
+    ClockStamp, Diagnostic, ExpressionBody, ExpressionLight, ExpressionState, GateSenses,
+    JointState, Light, Voice, VoiceEvent, VoiceTiming,
 };
 use std::{
     fs,
@@ -706,9 +706,9 @@ mod sleep_name {
                 signals: json!({}),
                 head: head.then(|| {
                     bus.publisher_declared(
-                        pai_msgs::MicrophonePrivacy::TOPIC,
-                        &pai_msgs::MicrophonePrivacy::declaration(),
-                        "voice",
+                        pai_msgs::GateSenses::TOPIC,
+                        &pai_msgs::GateSenses::declaration(),
+                        "gate",
                     )
                     .unwrap()
                 }),
@@ -720,28 +720,11 @@ mod sleep_name {
             }
         }
 
-        /// `voice/privacy` with the switch closed or open, read at the next
+        /// `gate/senses` with the switch closed or open, read at the next
         /// look.
         fn switch(&mut self, closed: bool) {
-            let at = self.now_us;
-            let privacy = self.head.as_mut().expect("with the head");
-            let lease = pai_msgs::MicrophonePrivacy {
-                stamp: ClockStamp {
-                    clock_id: "test".into(),
-                    at_us: at,
-                    sequence: at,
-                },
-                session_id: "0123456789abcdef".into(),
-                controller_boot: "0123456789abcdef0123456789abcdef".into(),
-                microphone_generation: 1,
-                observed_us: at - 10_000,
-                expires_at_us: at + 30_000,
-                permitted: false,
-                physical_muted: Some(closed),
-                no_slide: false,
-            };
-            lease.check().unwrap();
-            privacy.publish_json(987_654_321, &lease).unwrap();
+            let gate = self.head.as_mut().expect("with the head");
+            gate.publish_json(987_654_321, &slide(closed)).unwrap();
         }
 
         /// [`Self::switch`], then a tap on the head, both read at the next
@@ -875,7 +858,7 @@ mod sleep_name {
             // It began 400 ms ago, and the world tells it at the next step.
             let now = self.now_us;
             self.signals["name"] = json!({
-                "began_us": now - 400_000 - TICK_US, "at_us": now, "sure": true,
+                "began_us": now - 400_000 - TICK_US, "at_us": now, "sure_percent": 96,
             });
         }
 
@@ -912,8 +895,6 @@ mod sleep_name {
 
     #[test]
     fn a_privacy_read_error_refuses_a_tap_until_a_valid_open_lease() {
-        use pai_msgs::MicrophonePrivacy;
-
         let mut lamp = SleepingService::with_head(|service| service, true);
         let bus = Bus::new(&lamp._root.0).unwrap();
         for _ in 0..5 {
@@ -922,28 +903,9 @@ mod sleep_name {
         let switch = |lamp: &mut SleepingService, closed: bool| {
             let at = lamp.now_us;
             let publisher = lamp.head.as_mut().unwrap();
-            let lease = MicrophonePrivacy {
-                stamp: ClockStamp {
-                    clock_id: "test".into(),
-                    at_us: at,
-                    sequence: publisher.totals().published + 1,
-                },
-                session_id: publisher.boot().to_owned(),
-                controller_boot: "0123456789abcdef0123456789abcdef".into(),
-                microphone_generation: 1,
-                observed_us: at,
-                expires_at_us: at + 50_000,
-                permitted: !closed,
-                physical_muted: Some(closed),
-                no_slide: false,
-            };
-            lease.check().unwrap();
-            publisher.publish_json(at, &lease).unwrap();
-            let message = bus.latest(MicrophonePrivacy::TOPIC).unwrap().unwrap();
-            assert_eq!(message.header.boot, lease.session_id);
-            assert_eq!(message.header.seq, lease.stamp.sequence);
-            assert_eq!(message.header.at_us, at);
-            assert_eq!(message.parse::<MicrophonePrivacy>().unwrap(), lease);
+            publisher.publish_json(at, &slide(closed)).unwrap();
+            let message = bus.latest(GateSenses::TOPIC).unwrap().unwrap();
+            assert_eq!(message.parse::<GateSenses>().unwrap(), slide(closed));
         };
 
         switch(&mut lamp, true);
@@ -952,9 +914,9 @@ mod sleep_name {
 
         // The retained envelope cannot be read. This is an actual Bus error,
         // distinct from no publisher or a parseable envelope with a bad payload.
-        fs::write(lamp._root.0.join("voice/privacy/latest"), b"broken\n").unwrap();
+        fs::write(lamp._root.0.join("gate/senses/latest"), b"broken\n").unwrap();
         assert_eq!(
-            bus.latest(MicrophonePrivacy::TOPIC).unwrap_err().kind(),
+            bus.latest(GateSenses::TOPIC).unwrap_err().kind(),
             std::io::ErrorKind::InvalidData
         );
         lamp.tap();
@@ -974,9 +936,9 @@ mod sleep_name {
 
         // No new tap: an unreadable envelope during that accepted look must
         // end it with the same bounded ease-out as a valid closed lease.
-        fs::write(lamp._root.0.join("voice/privacy/latest"), b"broken\n").unwrap();
+        fs::write(lamp._root.0.join("gate/senses/latest"), b"broken\n").unwrap();
         assert_eq!(
-            bus.latest(MicrophonePrivacy::TOPIC).unwrap_err().kind(),
+            bus.latest(GateSenses::TOPIC).unwrap_err().kind(),
             std::io::ErrorKind::InvalidData
         );
         let steps = (0..20)
@@ -1238,80 +1200,48 @@ fn each_scope_holds_the_lamps_own_acts_by_their_output() {
 }
 
 /// #711: with `--head-touch`, a request from the head is weighed with the
-/// last `voice/privacy` said: closed, unknown or invalid counts as closed
-/// however late (no sender's trouble reads as open, the reviewer on #1282
-/// and #1301); only a valid open lease, or nothing ever said, is open.
+/// last `gate/senses` said: a slide closed or not known, and a word that
+/// can't be, count as closed however late (no sender's trouble reads as open,
+/// the reviewer on #1282 and #1301); only an open slide, or nothing ever
+/// said, is open.
 #[test]
-fn a_closed_switch_reads_from_the_last_privacy_lease_said() {
+fn a_closed_switch_reads_from_the_last_word_of_the_gate() {
     let root = Root::new();
     let bus = Bus::new(&root.0).unwrap();
-    let latest = || bus.latest(pai_msgs::MicrophonePrivacy::TOPIC).unwrap();
+    let latest = || bus.latest(GateSenses::TOPIC).unwrap();
     assert!(!runtime::privacy_muted_in(latest()));
     let mut out = bus
-        .publisher_declared(
-            pai_msgs::MicrophonePrivacy::TOPIC,
-            &pai_msgs::MicrophonePrivacy::declaration(),
-            "voice",
-        )
+        .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "gate")
         .unwrap();
-    let lease = |sequence, physical_muted: Option<bool>| pai_msgs::MicrophonePrivacy {
-        stamp: ClockStamp {
-            clock_id: "boot".into(),
-            at_us: 1_000_000,
-            sequence,
-        },
-        session_id: "0123456789abcdef".into(),
-        controller_boot: "0123456789abcdef0123456789abcdef".into(),
-        microphone_generation: 1,
-        observed_us: if physical_muted.is_some() { 990_000 } else { 0 },
-        expires_at_us: 1_030_000,
-        permitted: false,
-        physical_muted,
-        no_slide: false,
-    };
-    for (sequence, physical_muted, closed) in [
-        (1, Some(true), true),
-        (2, Some(false), false),
-        (3, None, true),
-    ] {
-        let said = lease(sequence, physical_muted);
-        said.check().unwrap();
-        out.publish_json(sequence, &said).unwrap();
-        assert_eq!(
-            runtime::privacy_muted_in(latest()),
-            closed,
-            "{physical_muted:?}"
-        );
+    for (at, (open, why, closed)) in (1..).zip([
+        (false, Some("slide"), true),
+        (true, None, false),
+        (false, Some("slide_fault"), true),
+        (false, Some("controls_gone"), true),
+        // A mute closes no slide, and a lamp without one has none to close.
+        (false, Some("muted"), false),
+        (false, Some("put_to_sleep"), false),
+        (true, Some("no_slide"), false),
+        // Shut with no reason is no word of the gate's.
+        (false, None, true),
+    ]) {
+        let why = why.map(str::to_owned);
+        out.publish_json(at, &GateSenses { open, why }).unwrap();
+        assert_eq!(runtime::privacy_muted_in(latest()), closed, "{at}");
     }
-    // Closed, then past the lease's 50 ms and the bus's 50 ms of grace:
-    // still closed, until an open one replaces it.
-    out.publish_json(4, &lease(4, Some(true))).unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(150));
-    assert!(latest().unwrap().expired);
-    assert!(runtime::privacy_muted_in(latest()));
-    out.publish_json(5, &lease(5, Some(false))).unwrap();
-    assert!(!runtime::privacy_muted_in(latest()));
-    // A lease that fails its check, said after an open one: closed, the
-    // safe side (the reviewer on #1301).
-    let mut bad = lease(6, Some(false));
-    bad.microphone_generation = 0;
-    assert!(bad.check().is_err());
-    out.publish_json(6, &bad).unwrap();
-    assert!(runtime::privacy_muted_in(latest()));
-    // A lamp with no slide (`no-slide`): its valid lease is open, muted by
-    // software or not, since it has no switch to close, as a lamp without
-    // the route. Its unknown lease, with the Controls word stale, is closed.
-    for (sequence, permitted) in [(7, true), (8, false)] {
-        let mut no_slide = lease(sequence, None);
-        no_slide.no_slide = true;
-        no_slide.observed_us = 990_000;
-        no_slide.permitted = permitted;
-        no_slide.check().unwrap();
-        out.publish_json(sequence, &no_slide).unwrap();
-        assert!(!runtime::privacy_muted_in(latest()), "{permitted}");
+    // Closed, and nothing said since for longer than it lasts: still closed.
+    out.publish_json(9, &slide(true)).unwrap();
+    let mut old = latest().unwrap();
+    old.expired = true;
+    assert!(runtime::privacy_muted_in(Some(old)));
+}
+
+/// The gate's word with the slide closed or open.
+fn slide(closed: bool) -> GateSenses {
+    GateSenses {
+        open: !closed,
+        why: closed.then(|| "slide".to_owned()),
     }
-    out.publish_json(9, &lease(9, None)).unwrap();
-    assert!(runtime::privacy_muted_in(latest()));
 }
 
 /// The journal says the liveliness the idle layer takes from the feeling, first and on a change
@@ -1336,6 +1266,7 @@ mod feeling_light {
     use pai_bus::{Publisher, Subscriber};
     use pai_expression::{feeling, glow, notice};
     use pai_msgs::{ActFrom, ActNow, ActRequest, ActionKind, FeltKind, WorldState};
+    use pai_msgs::{ActLibrary, BodyMoveRequest};
     use serde_json::{Value, json};
     use std::time::Duration;
 
@@ -1370,6 +1301,9 @@ mod feeling_light {
         voice_says: bool,
         /// What `pai-act` says has the head; none, and it says nothing.
         turns: Option<ActNow>,
+        library: Publisher,
+        /// The acts there are, until they are said: the topic keeps them.
+        there: Option<Vec<&'static str>>,
         now: Publisher,
         _root: Root,
     }
@@ -1407,6 +1341,8 @@ mod feeling_light {
             let own_light = level.map(|level| Light::new(true, "white", level).unwrap());
             Self {
                 now: publisher(ActNow::TOPIC, ActNow::declaration(), "act"),
+                library: publisher(ActLibrary::TOPIC, ActLibrary::declaration(), "act"),
+                there: Some(BodyMoveRequest::NAMED.to_vec()),
                 voice: publisher(VoiceTiming::TOPIC, VoiceTiming::declaration(), "voice"),
                 joints: publisher(JointState::TOPIC, JointState::declaration(), "body"),
                 world: world_from(&bus, WorldState::SOURCE),
@@ -1472,6 +1408,13 @@ mod feeling_light {
             self.joints.publish_json(self.now_us, &joints).unwrap();
             if let Some(turns) = &self.turns {
                 self.now.publish_json(self.now_us, turns).unwrap();
+            }
+            let act =
+                |name: &&str| json!({"name": name, "line": "A move.", "digest": "0a".repeat(32)});
+            if let Some(there) = self.there.take() {
+                let acts: Vec<Value> = there.iter().map(act).collect();
+                let library = json!({"acts": acts});
+                self.library.publish_json(self.now_us, &library).unwrap();
             }
             let now = self.now_us;
             let output = self.service.step(|| now, wall);
@@ -1661,6 +1604,29 @@ mod feeling_light {
         lamp.turns = Some(ActNow::default());
         lamp.run(20);
         assert!(lamp.acts.is_empty(), "{:?}", lamp.acts);
+    }
+
+    /// It asks for an act there is, by `act/library`. With none that shows it, the feeling has its light
+    /// and its posture, and nobody is asked for a move that isn't there.
+    #[test]
+    fn a_feelings_move_is_one_the_lamp_has() {
+        for (there, asked) in [
+            (vec!["droop", "fear"], vec!["droop"]),
+            (vec!["laugh", "fear"], vec![]),
+            (vec![], vec![]),
+        ] {
+            let mut lamp = Lamp::new(NOON);
+            lamp.there = Some(there);
+            let mut steps = lamp.feel(json!({"id": "t-1", "kind": "sad", "strength": "big"}));
+            steps.extend(lamp.run(20));
+            let acts: Vec<&str> = lamp
+                .acts
+                .iter()
+                .map(|ask| ask.action.what.as_str())
+                .collect();
+            assert_eq!(acts, asked);
+            assert!(steps.iter().any(|step| !step.asks.is_empty()));
+        }
     }
 
     /// Whatever keeps the head from showing the feeling keeps the ring from

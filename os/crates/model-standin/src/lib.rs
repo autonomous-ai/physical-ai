@@ -96,6 +96,9 @@ pub struct Turn {
     pub holds: Vec<String>,
     #[serde(default)]
     pub ends: Option<String>,
+    /// Words the request's first message holds: which question it is, when one model is asked several.
+    #[serde(default)]
+    pub first: Option<String>,
     #[serde(default)]
     pub role: Option<String>,
     #[serde(default)]
@@ -198,6 +201,10 @@ impl Turn {
         self.role.as_deref().is_none_or(|role| role == last.role)
             && self.when.as_deref().is_none_or(|words| last.holds(words))
             && self.holds.iter().all(|words| last.holds(words))
+            && self
+                .first
+                .as_deref()
+                .is_none_or(|words| last.first.contains(words))
             && self.ends.as_deref().is_none_or(|words| {
                 let text = last.text.trim_end().to_lowercase();
                 text.ends_with(&words.to_lowercase())
@@ -244,6 +251,8 @@ pub struct Asked {
 struct Last {
     role: String,
     text: String,
+    /// The request's first message.
+    first: String,
 }
 
 impl Last {
@@ -269,7 +278,12 @@ impl Last {
                 .join(" "),
             _ => String::new(),
         };
-        Self { role, text }
+        let first = body["messages"][0]["content"].as_str().unwrap_or("");
+        Self {
+            role,
+            text,
+            first: first.to_owned(),
+        }
     }
 }
 

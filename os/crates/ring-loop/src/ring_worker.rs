@@ -728,6 +728,10 @@ fn service(
         if let Some(head) = head.as_mut() {
             face.hand(head.tick(at));
         }
+        if let Some(button) = button.as_mut() {
+            let began = button.began();
+            face.finger(button.tick(at).is_some(), began);
+        }
         if at.saturating_sub(peak_said_at) >= RING_SAID_WINDOW_US {
             peak_said_at = at;
             let (peak, fades) = (ring.take_peak(), ring.take_fades());

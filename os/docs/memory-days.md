@@ -922,9 +922,8 @@ number; there is no default. No schema or store change. After the frozen
 note, a session's 300 ms also covers one `kept` for the room's rules and
 one for the known person's; rules that could not be read in what is left
 are not told, and the note is otherwise unchanged. A rule kept or
-forgotten re-reads both within the call's 1.5 s. Either way
-`pai_msgs::Rules` is handed to a background thread that publishes the
-newest on `memory/rules`, so the bus's file work is outside both budgets.
+forgotten re-reads both within the call's 1.5 s. `memory/rules` is
+`pai-memory`'s own to say.
 Each `append_linked` also carries `rule_ids` (omitted when empty): the
 rules of the person's own rules scope that the session was told, kept or
 listed. The store checks they are kept entries of `Person::rules()` of

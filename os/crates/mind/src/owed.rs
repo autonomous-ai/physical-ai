@@ -266,6 +266,7 @@ const WAITS: &str = "waits for your answer";
 /// sounded like another lamp (the PM's test, 25 Dec).
 fn work_item(work: &TaskWork, theirs: bool) -> Value {
     let stands = match (work.status, work.waits_for) {
+        _ if work.why.as_deref() == Some(TaskWork::NOT_STOPPED) => crate::work::NOT_STOPPED,
         (_, Some(WaitsFor::Person)) => WAITS,
         (WorkStatus::Failed, _) => "failed",
         (WorkStatus::Unsure, _) => crate::work::UNSURE,
@@ -279,7 +280,11 @@ fn work_item(work: &TaskWork, theirs: bool) -> Value {
     };
     let mut item = json!({"kind": WORK, "stands": stands, "by": by, "asked": words(&work.goal),
         "text": words(&work.note)});
-    if let Some(why) = &work.why {
+    if let Some(why) = work
+        .why
+        .as_ref()
+        .filter(|why| *why != TaskWork::NOT_STOPPED)
+    {
         item["why"] = json!(why);
     }
     item
@@ -2041,6 +2046,14 @@ mod tests {
             ..of(None)
         };
         assert_eq!(work_item(&stopped, false)["stands"], crate::work::STOPPED);
+        let goes_on = TaskWork {
+            status: WorkStatus::Started,
+            why: Some(TaskWork::NOT_STOPPED.into()),
+            ..of(None)
+        };
+        let item = work_item(&goes_on, false);
+        assert_eq!(item["stands"], crate::work::NOT_STOPPED);
+        assert!(item["why"].is_null(), "a code is no word for them");
     }
 
     /// A line that isn't for the lamp, or has no words, keeps it no longer than its verdict; and one

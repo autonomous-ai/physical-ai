@@ -186,7 +186,7 @@ truncated in place, their rotated copies removed, and each folder of
 person's folder `/etc/pai/person`, emptied whole and kept with its owner
 and mode (the name, `/etc/pai/person/name`, the owner's place from the app,
 `/etc/pai/person/place`, #4333, and anything a write left beside them, one
-plan path, #7771, so the plan keeps within its bound, `reset::MOST_WIPES`), the lamp's name in the app given after setup (`/etc/pai/setup/display-name`, #1959), the owner's chosen voice and character words from the app (`/etc/pai/setup/voice` and `/etc/pai/setup/character`, #5394) and the energy kept with the words (`/etc/pai/setup/energy`, #6893), the backend's link (`/etc/pai/setup/backend.json`, with the broker's password, #1396) and `pai-cloud`'s rotated login (`/var/lib/pai-cloud`, the same), the developer-deployed apps (`/var/lib/pai-bridge`, Bridge's StateDirectory), pai-control's certificate and paired computers (`/var/lib/pai-control`) and the owner's developer setting, its drop-in (`/etc/systemd/system/pai-control.service.d/developer.conf`, `control.set`), and the owner's local agent switch, its drop-in (`/etc/systemd/system/pai-control.service.d/agent.conf`, `control.set_agent`), the owner's dev monitor, pai-peek's drop-in (`/etc/systemd/system/pai-peek.service.d/monitor.conf`, `monitor.set`, #5883), and the turns it kept with their words (`/var/lib/pai-peek`, its `StateDirectory`, #9211, peek.md), the owner's Auto update turned off (`/etc/lampOS/setup/auto-update-off`, `update.auto`, #8769: after a reset Auto update is on again), the owner's Loudness boost, the speaker unit's drop-in (`/etc/systemd/system/pai-cmedia-speaker.service.d/zzz-loudness-boost.conf`, `speaker_boost`: after a reset the speaker is at the image's or the factory's level again from the next boot), the owner's quiet hours (`/etc/pai/setup/quiet-hours`, `quiet.set`: after a reset they are off again), pai-seen's record of the opt-in said back (`/var/lib/pai-seen`, #6543), pai-npu's models fetched from the Store (`/var/lib/pai-npu`, #7415: a reset wipes the model with the service's state; the eyes' `faces` and `mesh` models, #8964, are kept there too), the person's linked services' tokens (`/var/lib/pai-services`, `pai-services`' store, Queue #4710), the answer on reports (`/etc/pai/setup/reports.json`), setup's Wi-Fi joins counted (`/etc/pai/setup/wifi-setup.json`, #6256 F8) and `pai-cloud`'s later record of it and its queue of reports (in `/var/lib/pai-cloud` too, #1683), the Wi-Fi configuration (`/etc/wpa_supplicant/wpa_supplicant-wlan0.conf`), what a
+plan path, #7771, so the plan keeps within its bound, `reset::MOST_WIPES`), the lamp's name in the app given after setup (`/etc/pai/setup/display-name`, #1959), the owner's chosen voice and character words from the app (`/etc/pai/setup/voice` and `/etc/pai/setup/character`, #5394) and the energy kept with the words (`/etc/pai/setup/energy`, #6893), the backend's link (`/etc/pai/setup/backend.json`, with the broker's password, #1396) and `pai-cloud`'s rotated login (`/var/lib/pai-cloud`, the same), the developer-deployed apps (`/var/lib/pai-bridge`, Bridge's StateDirectory), pai-control's certificate and paired computers (`/var/lib/pai-control`) and the owner's developer setting, its drop-in (`/etc/systemd/system/pai-control.service.d/developer.conf`, `control.set`), and the owner's local agent switch, its drop-in (`/etc/systemd/system/pai-control.service.d/agent.conf`, `control.set_agent`), the owner's dev monitor, pai-peek's drop-in (`/etc/systemd/system/pai-peek.service.d/monitor.conf`, `monitor.set`, #5883), and the turns it kept with their words (`/var/lib/pai-peek`, its `StateDirectory`, #9211, peek.md), the owner's Auto update turned off (`/etc/lampOS/setup/auto-update-off`, `update.auto`, #8769: after a reset Auto update is on again), the owner's Loudness boost, the speaker unit's drop-in (`/etc/systemd/system/pai-cmedia-speaker.service.d/zzz-loudness-boost.conf`, `speaker_boost`: after a reset the speaker is at the image's or the factory's level again from the next boot), the owner's quiet hours (`/etc/pai/setup/quiet-hours`, `quiet.set`: after a reset they are off again), the lamp's own few lines as `pai-speak` keeps their sound, in what may be the person's own voice (`/var/lib/pai-speak`, its `StateDirectory`, hear-and-speak.md), pai-seen's record of the opt-in said back (`/var/lib/pai-seen`, #6543), pai-npu's models fetched from the Store (`/var/lib/pai-npu`, #7415: a reset wipes the model with the service's state; the eyes' `faces` and `mesh` models, #8964, are kept there too), the person's linked services' tokens (`/var/lib/pai-services`, `pai-services`' store, Queue #4710), the answer on reports (`/etc/pai/setup/reports.json`), setup's Wi-Fi joins counted (`/etc/pai/setup/wifi-setup.json`, #6256 F8) and `pai-cloud`'s later record of it and its queue of reports (in `/var/lib/pai-cloud` too, #1683), the Wi-Fi configuration (`/etc/wpa_supplicant/wpa_supplicant-wlan0.conf`), what a
 new lamp has met (`/var/lib/pai-setup/meeting.json`) and the setup marker. Kept: the
 software, its releases, the update key, the touch calibration and other
 per-lamp facts (the servos' daily load and temperature peaks in
@@ -590,8 +590,7 @@ pinhole's short press", below); the ring shows setup's white from 1 s to 4 s
 and the red only from 4 s, and a release from 4 s to under 5 s does nothing.
 Let go after, `reset-now` first says
 `pai_msgs::RESET_STARTING`, "Factory reset starting.", in the owner's
-language from the voice's speech cache (so with no network too), through the
-say service as the shutdown's last words (`reset::said_then_reset`,
+language, asked of `pai-act` as the shutdown's last words are (`reset::said_then_reset`,
 `shutdown::say_through`), waited for at most `reset::SAY_WITHIN` (6 s); only
 then the journal, the marker, the stop and the wipe. A line not said (no
 voice, the privacy switch, a pause, not in time) is journalled and the reset
@@ -617,10 +616,10 @@ follows the rule agreed on #2060, so a reset is all or nothing:
   journalled, the marker stays and nothing is wiped. `reset-now`,
   `resume-reset` and `check` exit 2 with the reason in the journal.
   `watch-reset` keeps watching instead: each 5 s hold is logged as refused and
-  the person is told "Nothing was wiped. Update me, then reset again." through
-  the voice's say service (skill `reset`, `docs/speaking-first.md`). That is
-  the reset's only line to the person: words for the voice's model, so said
-  only while the lamp has a network and `PAI_SAY=on`, with no recording.
+  the person is told "Nothing was wiped. Update me, then reset again.", asked
+  of `pai-act` (`from: part`, `part:reset`) and said as written. That is
+  the reset's only line to the person: its sound is made on the network, so it is
+  said only while the lamp has one, with no recording.
 - A bad known value, an empty `wipe`, or JSON that doesn't read is still
   refused (`reset::Refused::Bad`), as before.
 
@@ -1257,10 +1256,9 @@ new network until a reboot. Nothing tried again. The lost line was silent
 because the `wifi_lost` clip is not rendered yet. Now it is said in plain words
 when the voice lacks the clip.
 
-**The lamp says what happened**, through the voice's say service (`PAI_SAY`,
-`speaking-first.md`) from the skill `wifi`, never the network's name or
-password. The two lines said while online go as `text`, words for the voice's
-model: "I'm on the new Wi-Fi now."; "I couldn't join that one, so I've gone
+**The lamp says what happened**, asked of `pai-act` as a part's own line
+(`from: part`, `part:wifi`, [brain-v3-contract.md](brain-v3-contract.md)), never the network's name or
+password. The two lines said while online are said as written: "I'm on the new Wi-Fi now."; "I couldn't join that one, so I've gone
 back to the old Wi-Fi.". With neither network back, "I can't reach any Wi-Fi.
 If you changed your Wi-Fi's name or password, push a paperclip into the hole
 marked reset on the back of my base and hold it for five seconds. That erases
@@ -1301,17 +1299,13 @@ no network the voice cannot reach its model, so this one line is never words
 for it. It is recorded once at build time in the lamp's own voice and played
 by the voice:
 
-- **Asked** as `{"skill":"wifi","recording":"wifi_lost","priority":7,"expires_in_ms":60000}`.
-  The say service takes only the names it knows (`wifi_lost` and
-  `wifi_recovering`), and only from
-  the Wi-Fi helper: the socket's peer must be root (`SO_PEERCRED`, read on
-  Linux), so a skill, under any name, is refused ("recording is asked by the
-  Wi-Fi helper only") and cannot say there is no Wi-Fi while the lamp is
-  online (`say::Caller`). Its samples are
-  played as a skill's sound is (`play_skill_sound`): a turn of the lamp's own,
-  on the head cue's speaker path at the recorded level, with the same gates
-  (not paused, muted, speaking, listening or owing an answer; 15 s after the
-  last turn; one sound in 30 s). Nothing goes to the provider.
+- **Asked** of `pai-act` as a `talk` with `args.file`, the recording's whole path
+  (`SayService::play_recording`). The recordings are in English. A lamp that speaks another
+  language has the words said in its own (`pai_msgs::setup_lines`), and plays the
+  recording only if they are not. `pai-act` takes a part's line only from set-up's
+  own units, run as root, so no skill can say there is no Wi-Fi while the lamp is
+  online. `pai-speak` plays it, from its own folders alone, in its turn as words
+  are. Nothing goes to the provider.
 - **Where it lives:** the failure notice `wifi_lost` (`failure-notices.md`) in
   `/opt/pai/voice/notices`, placed by `lamp-update install` from
   `deploy/product/models.json` (#1844): `manifest.json` names `wifi-lost.en-US.wav`
@@ -1623,7 +1617,7 @@ its only way back once its package carries the unit.
   `"recovery": true` while it runs with its switch on, so the app names the
   hotspot only to a lamp that will open one (Fourteen's ecm-sds-mobile#50).
 - **Spoken** (#3743, the words agreed with Sixth): as the hotspot first opens
-  for a loss, `recover` asks the voice's say service for the recording
+  for a loss, `recover` asks `pai-act` to have the voice play the recording
   `wifi_recovering`, "I can't reach my Wi-Fi, so I've opened setup. I'll
   keep trying it, or set my Wi-Fi again in the app." (`recover::SAY_OPENED`).
   It names no control and sends nobody to the reset, and says that the lamp

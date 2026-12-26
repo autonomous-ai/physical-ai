@@ -430,14 +430,11 @@ Off unless `pai-expression serve --head-touch`, and Controls runs with
     it looks up ends the look, eased as usual. Muted means either of these:
     - **A person's mute:** `gate/muted` muted, not `sleep`. The
       voice's sleep is not this: a tap still wakes it.
-    - **The privacy switch closed:** `voice/privacy` with `physical_muted`.
-      Only the Controls privacy route (`PAI_PRIVACY_CONTROLS=on`, or
-      `no-slide`, whose leases say `no_slide` and are never closed) says
-      `voice/privacy`, and `gate/muted` leaves the switch out. So with the
-      route off, on every lamp today, a closed switch still gets a look-up
-      (the reviewer on #1282).
-    - **Read without subscribing:** the lease is said every 10 ms, so it is
-      read once at each request from the head and at each step of a look.
+    - **The privacy switch closed:** `gate/senses` with the slide closed or
+      not known (`pai_msgs::GateSenses::slide`). A lamp with no slide has none
+      to close, and `gate/muted` leaves the switch out.
+    - **Read without subscribing:** once at each request from the head and at
+      each step of a look.
     - **The last word holds**, however late, until a word replaces it. So a
       sender that stops, or a voice ending or restarting while muted, never
       reads as open. The switch is open only when the last lease said is

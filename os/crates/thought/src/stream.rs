@@ -37,6 +37,7 @@ pub use pai_mind::now::{Chosen, Now, Posture, Waiting, for_how_long};
 pub use pai_msgs::StepCause as Cause;
 use pai_msgs::memory_record::Withheld;
 use pai_msgs::{ActionKind, ThoughtListening, ThoughtStep};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -144,16 +145,9 @@ impl Talk {
     fn of(state: &Value) -> Option<Self> {
         let talk =
             serde_json::from_value::<pai_msgs::WorldTalk>(state["signals"]["talk"].clone()).ok()?;
-        let heard = (state["happened"]["entries"].as_array().into_iter())
-            .flatten()
-            .find(|told| told["kind"] == "heard" && told["ref"] == talk.line.as_str())
-            .map(|told| &told["heard"]);
-        let care = heard.is_some_and(|heard| heard["care"] == true);
+        let (words, care) = heard_as(state, &talk.line);
         Some(Self {
-            words: (heard.and_then(|heard| heard["words"].as_str()))
-                .unwrap_or_default()
-                .trim()
-                .to_owned(),
+            words,
             said: talk.said.trim().to_owned(),
             withheld: talk.withheld.or(care.then_some(Withheld::Care)),
             forgot_us: (!talk.said.is_empty()).then(|| talk.forgot_us.unwrap_or(0)),
@@ -176,6 +170,159 @@ impl Talk {
         text
     }
 }
+
+/// An answer its voice still owes somebody: the one that said "let me look" is over long before.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Owed {
+    /// What they asked, from `happened`; empty when that isn't told.
+    pub words: String,
+    /// Since when its voice looks it up, or its agent works on it.
+    pub since_us: u64,
+    pub from: OwedFrom,
+    /// They asked in a care turn.
+    pub care: bool,
+}
+
+/// Where what its voice will tell them comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OwedFrom {
+    /// Its voice looks it up on the web (`signals.looking`, contract 0.315).
+    Web,
+    /// Its agent works on it (`tasks/progress`).
+    Agent,
+    /// Its agent has said something while the work stands so, and they weren't told it yet: they may be out
+    /// of the room.
+    AgentSaid(pai_msgs::WorkStatus),
+    /// Its agent asks them something, and they weren't told that yet.
+    Question,
+    /// Its agent asked them something, and they were told that.
+    TheirAnswer,
+}
+
+/// Told after what its voice will tell them: only that is the voice's. Without it a pan on fire beside a
+/// look-up was spoken of in 1 of 8, with it in 8 of 8 (core-loop-m2, 26 Dec).
+const THE_REST: &str = "Anything else you see or think of is yours to say, now as ever.\n";
+
+impl Owed {
+    /// Those in `world/state`, the oldest first.
+    fn of(state: &Value) -> Vec<Self> {
+        let looking = Vec::<pai_msgs::TalkLook>::deserialize(&state["signals"]["looking"]);
+        (looking.unwrap_or_default().into_iter())
+            .map(|look| {
+                let (words, care) = heard_as(state, &look.line);
+                Self {
+                    words,
+                    since_us: look.since_us,
+                    from: OwedFrom::Web,
+                    care,
+                }
+            })
+            .collect()
+    }
+
+    /// The work people asked for by a line that its agent is at, or that is over and not told them yet:
+    /// it had answered one of these itself, and wrongly (on the lamp, 26 Dec). A skill's is told as the
+    /// lamp's own doing ([`Stream::under_way`]).
+    fn of_the_agent(view: &View) -> impl Iterator<Item = Self> + '_ {
+        use pai_msgs::{WaitsFor::Person, WorkStatus::Started};
+        let works = (view.works.iter()).flat_map(|works| &works.tasks);
+        works
+            .filter(|work| work.skill.is_none())
+            .filter_map(|work| {
+                if work.status != Started && work.untold.is_none() {
+                    return None;
+                }
+                let (words, care) = heard_as(&view.world, work.cause.as_deref()?);
+                Some(Self {
+                    words,
+                    since_us: work.line_us,
+                    from: match (work.untold, work.waits_for) {
+                        (Some(_), Some(Person)) => OwedFrom::Question,
+                        (Some(_), None) => OwedFrom::AgentSaid(work.status),
+                        (None, Some(Person)) => OwedFrom::TheirAnswer,
+                        (None, None) => OwedFrom::Agent,
+                    },
+                    care,
+                })
+            })
+    }
+
+    fn told(&self, now_us: u64) -> String {
+        let whom = match self.words.is_empty() {
+            true => "somebody who asked".to_owned(),
+            false => format!("\"{}\"", quoted(&self.words)),
+        };
+        // Work from before the lamp's start has no time ([`pai_msgs::TaskWork::BEFORE_THIS_START`]).
+        let long = match self.since_us {
+            0 => "a long time".to_owned(),
+            since_us => for_how_long(now_us.saturating_sub(since_us)),
+        };
+        let how = match self.from {
+            OwedFrom::Web => {
+                format!("it has been looking it up for {long}, and tells them itself what it finds")
+            }
+            OwedFrom::Agent => format!(
+                "your agent is still at it, for {long} now, and your voice tells them itself what comes \
+                 of it"
+            ),
+            // How the work stands: told only that there is something for them, it called work that still
+            // went on ready (the test lamp, 26 Dec).
+            OwedFrom::AgentSaid(status) => {
+                use pai_msgs::WorkStatus::{Done, Failed, Started, Stopped, Unsure};
+                let stands = match status {
+                    Started => "your agent is still at it and has said how it goes",
+                    Done => "your agent is done with it",
+                    Failed => "your agent couldn't do it",
+                    Unsure => "whether your agent began with it isn't known",
+                    Stopped => "it was stopped",
+                };
+                format!("{stands}, and your voice tells them itself as soon as they are there")
+            }
+            OwedFrom::Question => {
+                "your agent asks them something back, and your voice asks them that itself as soon as \
+                 they are there"
+                    .to_owned()
+            }
+            OwedFrom::TheirAnswer => {
+                "your agent asked them something back, your voice has asked them that, and their answer \
+                 is still to come"
+                    .to_owned()
+            }
+        };
+        format!("Your voice is answering {whom}: {how}.\n")
+    }
+}
+
+/// The words of the line `line` as `world/state` has them, and whether it was said in a care turn.
+fn heard_as(state: &Value, line: &str) -> (String, bool) {
+    let heard = (state["happened"]["entries"].as_array().into_iter())
+        .flatten()
+        .find(|told| told["kind"] == "heard" && told["ref"] == line)
+        .map(|told| &told["heard"]);
+    let words = heard.and_then(|heard| heard["words"].as_str());
+    let care = heard.is_some_and(|heard| heard["care"] == true);
+    (words.unwrap_or_default().trim().to_owned(), care)
+}
+
+/// What its voice keeps for people, and says at its time ([`pai_mind::timers`]), at `wall_ms`:
+/// `private` is a private room, where everybody may hear everything. One that is due is among those to come no
+/// more, and its voice is at it until they have heard it (`signals.due`).
+pub fn timers_told(world: &Value, private: bool, wall_ms: u64) -> String {
+    use pai_mind::timers::{To, of, voices};
+    let to = match private {
+        true => To::Room,
+        false => To::One(None),
+    };
+    let mut told = of(world).map_or_else(String::new, |ahead| voices(&ahead, to, wall_ms));
+    if world["signals"]["due"].is_object() {
+        told.push_str(DUE_NOW);
+    }
+    told
+}
+
+/// What the thinking is told while a timer or a reminder is due and not heard yet.
+const DUE_NOW: &str =
+    "A timer or a reminder is due now. Your voice tells them by itself, as soon as it can.\n";
 
 /// The lamp as the newest `world/state`, the sleep rule and `robot/online` have it.
 #[derive(Clone, Debug, Default)]
@@ -205,6 +352,10 @@ pub struct View {
     pub voice: Option<(u64, Vec<String>)>,
     /// The talk its voice is in now (`world/state`'s `signals.talk`, contract 0.162).
     pub talk: Option<Talk>,
+    /// What its voice looks up for somebody and has yet to tell them (`signals.looking`, contract 0.315).
+    pub owes: Vec<Owed>,
+    /// The timers and reminders its voice keeps, in words ([`timers_told`]).
+    pub timers: String,
     /// The lamp's local time ([`time_told`]), "09:32 on Tuesday"; empty when the clock isn't set.
     pub time: String,
     /// The routines on the person's page due now (`day::due`), told after the time.
@@ -271,6 +422,8 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         works: None,
         voice: None,
         talk: Talk::of(state),
+        owes: Owed::of(state),
+        timers: String::new(),
         time: String::new(),
         due: Vec::new(),
         asked: Vec::new(),
@@ -339,7 +492,8 @@ pub struct Fresh {
 
 impl Fresh {
     /// Takes `pai-call`'s word on a line: a call at once, a "not called" only once it is settled.
-    /// An early one is no no: the stream itself may still take that line as for the lamp.
+    /// An early one is no no: the stream itself may still take that line as for the lamp. That a line's second
+    /// reading was had (contract 0.265) is nothing new about it.
     pub fn judged(&mut self, verdict: pai_msgs::CallVerdict) {
         // The line itself comes before `pai-gate`'s word on it.
         if verdict.kind == Some(pai_msgs::CallKind::Stop) {
@@ -350,7 +504,10 @@ impl Fresh {
         } else if verdict.called.open || verdict.kind == Some(pai_msgs::CallKind::Pause) {
             self.is_over(verdict.at_us, "they spoke to you");
         }
-        if !verdict.line.is_empty() && (verdict.settled || verdict.called.open) {
+        if verdict.again.is_none()
+            && !verdict.line.is_empty()
+            && (verdict.settled || verdict.called.open)
+        {
             self.called.push((verdict.line, verdict.called));
         }
     }
@@ -1859,6 +2016,16 @@ impl Stream {
         if let Some(talk) = &view.talk {
             text.push_str(&talk.told());
         }
+        let owes: Vec<Owed> = (view.owes.iter().cloned())
+            .chain(Owed::of_the_agent(view))
+            .collect();
+        for owed in &owes {
+            text.push_str(&owed.told(now_us));
+        }
+        if !owes.is_empty() {
+            text.push_str(THE_REST);
+        }
+        text.push_str(&view.timers);
         if let Some(eyes) = self.eyes(now_us) {
             text.push_str(&eyes);
             text.push('\n');
@@ -2170,7 +2337,9 @@ impl Stream {
         }
         // The talk's words are told too, and may come here before the line itself does.
         let talk = view.talk.as_ref().and_then(|talk| talk.withheld);
-        if let Some(why) = fresh.care.then_some(Withheld::Care).or(talk) {
+        let care = fresh.care
+            || (view.owes.iter().cloned().chain(Owed::of_the_agent(view))).any(|owed| owed.care);
+        if let Some(why) = care.then_some(Withheld::Care).or(talk) {
             self.withheld = Some(why);
             self.carried_us = None;
         }

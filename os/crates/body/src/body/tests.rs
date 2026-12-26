@@ -3614,13 +3614,9 @@ fn lamp_74ff_replay_lifted(from: Duration, lift: u8) -> (Vec<(Duration, usize, u
 
 /// lamp-74ff's elbow standing as it did on 16 Nov (`PAI_74FF_WARMTH` from
 /// 6 s on, and `then`), under the strain guard with the seat's cooling:
-/// what each step said, and each line its seat would say (`SeatSay`, out
-/// of the quiet hours). The elbow is [`PAI_74FF_LIFT`] warmer, as
+/// what each step said. The elbow is [`PAI_74FF_LIFT`] warmer, as
 /// [`lamp_74ff_replay`] plays it.
-fn lamp_74ff(
-    then: Vec<(Duration, usize, u8)>,
-    ends: Duration,
-) -> (BodyReport, SeatSeen, Vec<&'static str>) {
+fn lamp_74ff(then: Vec<(Duration, usize, u8)>, ends: Duration) -> (BodyReport, SeatSeen) {
     lamp_74ff_lifted(PAI_74FF_LIFT, then, ends)
 }
 
@@ -3629,7 +3625,7 @@ fn lamp_74ff_lifted(
     lift: u8,
     then: Vec<(Duration, usize, u8)>,
     ends: Duration,
-) -> (BodyReport, SeatSeen, Vec<&'static str>) {
+) -> (BodyReport, SeatSeen) {
     let (mut lamp, mut clock) = folded(ends);
     lamp.arm_moves = true;
     lamp.overload_clears = 3;
@@ -3643,8 +3639,6 @@ fn lamp_74ff_lifted(
     let time = clock.time.clone();
     let news = move || Some((Mood::Listening, 100));
     let mut seen = Vec::new();
-    let mut say = crate::seat_say::SeatSay::default();
-    let mut lines = Vec::new();
     let report = run_alive(
         &mut lamp,
         &mut clock,
@@ -3669,10 +3663,9 @@ fn lamp_74ff_lifted(
                 glimpse.seated,
                 glimpse.seat_rests,
             ));
-            lines.extend(say.step(glimpse.seated.is_some(), glimpse.seat_rests, || false));
         },
     );
-    (report, seen, lines)
+    (report, seen)
 }
 
 /// #8828: lamp-74ff's own journal of 16 Nov, standing at 61 to 63, sat it
@@ -3681,11 +3674,10 @@ fn lamp_74ff_lifted(
 #[test]
 fn lamp_74ff_standing_at_61_to_63_is_never_sat_down_hot() {
     let (_, under) = lamp_74ff_replay_lifted(Duration::from_secs(6), 0);
-    let (report, seen, lines) = lamp_74ff_lifted(0, Vec::new(), under);
+    let (report, seen) = lamp_74ff_lifted(0, Vec::new(), under);
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     assert!(report.retreats.is_empty(), "{:?}", report.retreats);
     assert!(seen.iter().all(|(_, _, seated, _)| seated.is_none()));
-    assert!(lines.is_empty(), "{lines:?}");
 }
 
 /// #7281, lamp-74ff's seat at 16:22:19 replayed: seated hot, it says it
@@ -3696,7 +3688,7 @@ fn lamp_74ff_standing_at_61_to_63_is_never_sat_down_hot() {
 fn lamp_74ff_hot_seat_at_16_22_stands_again_after_five_cool_minutes() {
     let (_, under) = lamp_74ff_replay(Duration::from_secs(6));
     let ends = under + StrainGuard::COOL_FOR + Duration::from_secs(30);
-    let (report, seen, lines) = lamp_74ff(Vec::new(), ends);
+    let (report, seen) = lamp_74ff(Vec::new(), ends);
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     assert!(
         report
@@ -3722,14 +3714,12 @@ fn lamp_74ff_hot_seat_at_16_22_stands_again_after_five_cool_minutes() {
             .contains(&stood),
         "{stood:?}, under 50 from {under:?}"
     );
-    assert_eq!(lines, [crate::seat_say::RESTS]);
 }
 
 /// #7281, 74ff's numbers: stood by itself after its seat, its elbow warms
 /// back to 74ff's standing 61 to 62 (a degree each 10 s from 48, then the
 /// journal again), and the hot seat that follows within the hour waits for
-/// a person through the same cooling and five minutes more; its line says
-/// so, once.
+/// a person through the same cooling and five minutes more.
 #[test]
 fn a_hot_seat_after_standing_by_itself_within_the_hour_stays_seated() {
     let (_, under) = lamp_74ff_replay(Duration::from_secs(6));
@@ -3741,7 +3731,7 @@ fn a_hot_seat_after_standing_by_itself_within_the_hour_stays_seated() {
     let again_from = stands + Duration::from_secs(140);
     let (replay, under_again) = lamp_74ff_replay(again_from);
     let ends = under_again + StrainGuard::COOL_FOR + Duration::from_secs(30);
-    let (report, seen, lines) = lamp_74ff(warm.into_iter().chain(replay).collect(), ends);
+    let (report, seen) = lamp_74ff(warm.into_iter().chain(replay).collect(), ends);
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     let (_, stood) = seated_then_stood(&seen);
     let stood = stood.expect("stood by itself");
@@ -3763,7 +3753,6 @@ fn a_hot_seat_after_standing_by_itself_within_the_hour_stays_seated() {
         "{:?}",
         after.last()
     );
-    assert_eq!(lines, [crate::seat_say::RESTS, crate::seat_say::WAITS]);
 }
 
 /// #7281: a seat for a strain never stands by itself, cool as it is.

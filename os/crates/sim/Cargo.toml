@@ -21,6 +21,8 @@ pai-model-standin = { path = "../model-standin" }
 pai-bus = { path = "../bus" }
 pai-ipc = { path = "../ipc" }
 pai-msgs = { path = "../msgs" }
+# A scene's `mute`, asked of the gate as the button asks it.
+pai-controls = { path = "../controls" }
 pai-volume = { path = "../volume" }
 # The ring as the lamp draws it (`ring_film.rs`): the lamp's own face, no worker and no device.
 pai-ring = { path = "../ring" }
