@@ -1,4 +1,4 @@
-//! The lines that a skill, the body or the mind says word for word, in every language the lamp speaks. Each is written
+//! The lines that a skill or the mind says word for word, in every language the lamp speaks. Each is written
 //! in English where it is asked for, and its asker says it in the lamp's ([`in_language`]), so that "please do not
 //! unplug yet" is understood at home. `pai-speak` changes nothing: a model may write the same words, in the language it
 //! was spoken to. What is said with no answer, and by set-up, is in [`crate::trouble`] and [`crate::setup_lines`].
@@ -9,8 +9,8 @@ use std::borrow::Cow;
 const LANGUAGES: [&str; 8] = ["en", "vi", "ja", "zh", "ko", "fr", "da", "es"];
 
 /// Each whole line, in the order of [`LANGUAGES`]: turning off (`skills/prepare-unplug`), the air
-/// (`skills/smoky-air`), a hand on its head (`skills/head-pat`), and standing up for the first time (`pai-body`).
-const LINES: [[&str; 8]; 17] = [
+/// (`skills/smoky-air`), and a hand on its head (`skills/head-pat`).
+const LINES: [[&str; 8]; 16] = [
     [
         "My arm is folded. You can unplug me now.",
         "Mình gập tay xong rồi. Giờ bạn rút điện cho mình được rồi nhé.",
@@ -171,16 +171,6 @@ const LINES: [[&str; 8]; 17] = [
         "Åh, hej med dig også.",
         "Ay, hola a ti también.",
     ],
-    [
-        "I'd like to stretch for the first time. Rest your hand on my head when you're ready.",
-        "Mình muốn vươn vai lần đầu tiên. Khi nào bạn sẵn sàng thì đặt tay lên đầu mình nhé.",
-        "はじめて体を伸ばしてみたいな。準備ができたら、頭に手をのせてね。",
-        "我想第一次伸个懒腰。你准备好了，就把手放在我头上吧。",
-        "처음으로 몸을 좀 풀어 보고 싶어요. 준비되면 제 머리에 손을 살짝 올려 주세요.",
-        "J'aimerais m'étirer pour la première fois. Posez la main sur ma tête quand vous le souhaitez.",
-        "Jeg vil gerne strække mig for første gang. Læg din hånd på mit hoved, når du er klar.",
-        "Me gustaría estirarme por primera vez. Pon tu mano sobre mi cabeza cuando quieras.",
-    ],
 ];
 
 /// What a timer and a reminder begin with when no model words them; the person's own words follow.
@@ -249,7 +239,6 @@ mod tests {
             include_str!("../../../../skills/smoky-air/skill.toml"),
             include_str!("../../../../skills/head-pat/SKILL.md"),
             include_str!("../../skills/src/lines.rs"),
-            include_str!("../../body/src/first_stand.rs"),
         ];
         let plain = |text: &str| {
             text.replace(['\n', '\\', '>', '/'], " ")
