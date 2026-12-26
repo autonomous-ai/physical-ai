@@ -5752,7 +5752,7 @@ Example values (made up from the type, not from a lamp):
 The lamp's own engines' health and readiness and the engine choice (#10724 step 1, tasks.md): `default`, the lamp's default agent as last read (absent until one is read), and for each engine with a direct session in `pai-tasks` (at most 8, `TASK_ENGINES_MOST`, each once) its `engine`, `ready`, and when not ready `why` (`EngineNotReady`: `not_ready`, `refused`, `lost`, `timed_out`, `busy`, `resetting`, `other`) and `since_unix_ms`. Published by `pai-tasks serve --progress` at start and on each change. Names from fixed lists and numbers only. No skill may read it (`pai-skills` `NEVER_READ`). `tasks_topics()` lists it
 
 - **Published by:** `pai-tasks serve --progress` (#10724 step 1): the lamp's default agent (the engine choice) and each direct engine's `ready`, `why` (a fixed list) and `since_unix_ms`, at start and on each change, looked at every 250 ms without reading a file (tasks.md)
-- **Listened to by:** No reader in lampOS yet (later steps of #10724); `pai-bus latest tasks/engines`. Names and numbers only, never the gateway's words. No skill may read it (`pai-skills` `NEVER_READ`)
+- **Listened to by:** `pai-mind`, for which agent it runs on, when somebody asks (mind.md, `status`); `pai-bus latest tasks/engines`. Names and numbers only, never the gateway's words. No skill may read it (`pai-skills` `NEVER_READ`)
 
 Fields of `TaskEngines` (`crates/msgs/src/tasks.rs`):
 

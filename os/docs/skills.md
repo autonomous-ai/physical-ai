@@ -11305,24 +11305,18 @@ line no longer cuts `wellbeing_nudges` or `set_pose` to its name alone.
   that it is never an account to link, and that the app's page for the lamp
   shows its agents and lets the owner choose the one it uses
   ([cloud.md](cloud.md), "The lamp's agents" and "The lamp's default
-  agent"). The voice adds what this lamp has now beside a `lamp_help` call
-  with `topic` `agent` or `about`, under `this_lamp_now`
-  (`crates/voice/src/faq_now.rs`, from `tools::told_ran`): "Read from this
-  lamp's own settings now: the lamp's agent is OpenClaw; its text model is
-  DeepSeek's deepseek-flash, through Autonomous's relay." The agent is the
-  `lamp` target's engine in pai-tasks' `targets` answer, its default, as
-  the voice reads it every 30 s with the tasks part
-  (`agent_tasks::lamp_agent_name`); the model is the second route's chat as
-  it started, its name and whose key or relay, never a key or URL
-  (`second_provider::worker::text_model_said`, kept by `services`; a
-  person's own key is "with the owner's own key"). What can't be read (no
-  targets read yet, no `lamp` target, or the Gemini Live route, which keeps
-  no text model) is said "couldn't be read just now", and the section tells
-  the model to say it can't tell then, never guess a name. Linked accounts
+  agent"). What this lamp has now the talk
+  reads with its own `status`, of `yourself` ([mind.md](mind.md)):
+  `language_model`, the model that answers the talk, with "with their own
+  key" when it is a person's, and `agent_on_you`, `tasks/engines`' default.
+  Never a key or an address. The section says where to read it, so asked
+  straight or by way of the FAQ it is the same answer. One that isn't known
+  is named in `not_known_just_now`, and the section tells the model to say it
+  can't tell then, never guess a name. Linked accounts
   never takes an agent either: `pai-services` answers a call naming one
   (`OpenClaw`, `Hermes`, `Claude Code`, `Codex`, …) with
   `serve::AGENT_NOT_LINKED`, not `CANT_LINK`
-  ([services.md](services.md)). Tests: `faq_now::tests`, `pai-services`'
+  ([services.md](services.md)). Tests: `pai-mind`'s `status`, `pai-services`'
   `an_agent_named_as_a_service_is_never_sent_to_linked_accounts`, and the
   evals below. Not yet shown on a lamp: the agent and model asks by voice.
 - **Kept true.** `crates/skills/tests/it/faq.rs`: each `PAI_*` the file

@@ -3100,6 +3100,41 @@ async fn a_skills_note_is_worded_by_the_talker() {
     assert!(told.contains("it dances"), "{told}");
 }
 
+/// "Which agent runs on you?" by way of the FAQ: its page says that it is read with `status`, and the
+/// answer that words the page can still read it.
+#[tokio::test]
+async fn the_faqs_page_sends_it_to_its_own_settings_in_the_same_answer() {
+    let page = include_str!("../../../../skills/faq/knowledge.md");
+    let agent = page.split("\n## ").find(|part| part.starts_with("agent\n"));
+    let stage = Stage {
+        skills: json!({
+            "tools": [{"name": "lamp_help", "description": "How to use this lamp."}],
+            "skills": {"lamp_help": "faq"},
+        }),
+        ..Stage::default()
+    }
+    .answering(
+        SKILLS_RUN,
+        Ok(json!({"accepted": true, "next": agent.unwrap()})),
+    )
+    .ending(SKILLS_RUN, Duration::ZERO, Went::Did, None);
+    let (mind, model, ..) = acting(
+        vec![
+            Turn::says(&[]).calling("lamp_help", json!({"topic": "agent"})),
+            Turn::says(&[]).calling(status::NAME, json!({"of": status::YOURSELF})),
+            Turn::says(&["Hermes."]),
+        ],
+        stage,
+    );
+    let (_, out) = hear(&mind, line("l-74", "which agent runs on you")).await;
+    assert_eq!(out.concat().trim(), "Hermes.");
+    let asked = model.asked();
+    assert_eq!(asked.len(), 3);
+    assert!(asked[1].tools.iter().any(|tool| tool == status::NAME));
+    let told = asked[1].messages.last().unwrap()["content"].to_string();
+    assert!(told.contains("I read with status, of yourself"), "{told}");
+}
+
 /// A developer's skill that lights for half a minute beside its note, with nothing said yet: the
 /// note is worded without waiting for the skill to end.
 #[tokio::test]
@@ -8995,6 +9030,9 @@ async fn what_is_set_up_is_read_and_worded_in_the_same_answer() {
             self.1.lock().unwrap().push(of.to_owned());
             json!({"ok": true, "volume": 40})
         }
+        fn agent(&self) -> Option<String> {
+            Some("hermes".to_owned())
+        }
         fn accounts(&self, line: &str) -> Value {
             self.1.lock().unwrap().push(format!("accounts in {line}"));
             json!({"ok": true, "linked": ["Gmail"]})
@@ -9003,6 +9041,7 @@ async fn what_is_set_up_is_read_and_worded_in_the_same_answer() {
     let model = Scripted::new(vec![
         Turn::says(&[])
             .calling(status::NAME, json!({"of": "settings"}))
+            .calling(status::NAME, json!({"of": "yourself"}))
             .calling(status::NAME, json!({"of": "accounts"}))
             .calling(status::NAME, json!({"of": "the weather"})),
         Turn::says(&["I'm at forty."]),
@@ -9028,6 +9067,8 @@ async fn what_is_set_up_is_read_and_worded_in_the_same_answer() {
         told_of_acts(&model),
         [
             json!({"ok": true, "volume": 40}),
+            // The scripted model has no name.
+            json!({"ok": true, "agent_on_you": "hermes", "not_known_just_now": ["language_model"]}),
             json!({"ok": true, "linked": ["Gmail"]}),
             json!({"ok": false, "why": status::why::UNKNOWN})
         ]
@@ -9089,6 +9130,27 @@ fn the_set_area_is_read_from_the_bus_until_it_is_cleared() {
         let set = SetupPlace { name: name.clone() };
         setup.publish_json(pai_bus::monotonic_us(), &set).unwrap();
         assert_eq!(senses.area(), name);
+    }
+}
+
+/// The agent on the robot, as `pai-tasks` says it, and again once another is chosen in the app.
+#[test]
+fn the_agent_it_runs_on_is_read_from_the_bus() {
+    use pai_msgs::TaskEngines;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    assert_eq!(senses.agent(), None);
+    let mut tasks = bus
+        .publisher_declared(TaskEngines::TOPIC, &TaskEngines::declaration(), "tasks")
+        .unwrap();
+    for name in [None, Some("hermes"), Some("openclaw")] {
+        let said = TaskEngines {
+            default: name.map(str::to_owned),
+            engines: Vec::new(),
+        };
+        tasks.publish_json(pai_bus::monotonic_us(), &said).unwrap();
+        assert_eq!(senses.agent().as_deref(), name);
     }
 }
 

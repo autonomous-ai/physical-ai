@@ -8,6 +8,9 @@
 //! - `settings`: the volume (`speaker/volume`, `pai-actions`), the language and the voice
 //!   (`setup/language`, `setup/voice`, setup), whether the camera is open (`gate/senses`, `pai-gate`), and the two yeses about
 //!   looking (`consent/state`, `pai-voice`), each as what it allows.
+//! - `yourself` ([`runs_on`]): the model that answers this talk, which the mind knows itself, and the
+//!   agent its longer work goes to on the robot (`tasks/engines`, `pai-tasks`). Who asks what it is
+//!   doesn't ask for a setting: named among them, it looked for 11 of 22 (26 Dec).
 //! - `accounts`: asked of `pai-services` (`services/linked`), which keeps the links and says no when
 //!   nobody can tell that it is their owner who asks. For a person's line alone.
 //! - `computer`: asked of `pai-tasks` ([`COMPUTERS`]), which knows the sign-in and each computer.
@@ -19,6 +22,8 @@ use std::time::Duration;
 
 /// The function's name, as the model calls it.
 pub const NAME: &str = "status";
+/// What it runs on itself, which the mind alone can tell: beside [`OF`].
+pub const YOURSELF: &str = "yourself";
 /// The computer's whole wait: `pai-tasks` answers from what it holds.
 pub const WITHIN: Duration = crate::acts::ASK_LIMIT;
 
@@ -26,14 +31,16 @@ pub const WITHIN: Duration = crate::acts::ASK_LIMIT;
 pub fn tool() -> Value {
     json!({"type": "function", "function": {
         "name": NAME,
-        "description": "Read what is set up, when someone asks about it. \"accounts\": which of their \
+        "description": "Read what is set up, and what you run on yourself, when someone asks about it. \"accounts\": which of their \
             accounts are linked to you, as mail, calendar or notes; they link one in the app. \"computer\": whether \
             Harness is signed in, the computers and agents work can go to, which are on, and where \
             new work goes now. \
             \"usage_reports\": whether you send health and crash reports to Autonomous. \
             \"settings\": your volume, your language, which voice you speak in, whether your camera is open, and whether \
-            you may notice what people do and read their faces.",
-        "parameters": {"type": "object", "properties": {"of": {"type": "string", "enum": OF}},
+            you may notice what people do and read their faces. \
+            \"yourself\": which language model you think with, and which agent (Hermes, OpenClaw) does your longer jobs.",
+        "parameters": {"type": "object", "properties": {"of": {"type": "string",
+                "enum": ([&OF[..], &[YOURSELF]].concat())}},
             "required": ["of"]},
     }})
 }
@@ -53,10 +60,70 @@ pub fn told(mut answer: Value) -> Value {
     answer
 }
 
+/// `yourself`: the `model` that would answer now, whether it is a person's own `by_their_key`, and the
+/// robot's own `agent`. One nobody can name is in `not_known_just_now`: the model named a wrong one with
+/// nothing to go by (#8729).
+pub fn runs_on(model: &str, by_their_key: bool, agent: Option<String>) -> Value {
+    let model = (!model.is_empty()).then(|| match by_their_key {
+        true => format!("{model}, with their own key"),
+        false => model.to_owned(),
+    });
+    let (mut told, mut away) = (json!({"ok": true}), Vec::new());
+    for (what, name) in [("language_model", model), (AGENT, agent)] {
+        match name {
+            Some(name) => told[what] = json!(name),
+            None => away.push(what),
+        }
+    }
+    if !away.is_empty() {
+        told["not_known_just_now"] = json!(away);
+    }
+    told
+}
+
+/// `computer` with the robot's own agent beside it: that is who has the work when it goes to `robot`.
+pub fn with_agent(mut computer: Value, agent: Option<String>) -> Value {
+    if computer["ok"] == true
+        && let Some(agent) = agent
+    {
+        computer[AGENT] = json!(agent);
+    }
+    computer
+}
+
+/// The robot's own agent, as the model is told it.
+const AGENT: &str = "agent_on_you";
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    #[test]
+    fn what_it_runs_on_is_named_or_told_as_not_known() {
+        assert_eq!(
+            runs_on("deepseek-flash", false, Some("hermes".into())),
+            json!({"ok": true, "language_model": "deepseek-flash", "agent_on_you": "hermes"})
+        );
+        assert_eq!(
+            runs_on("gpt-5-mini", true, None),
+            json!({"ok": true, "language_model": "gpt-5-mini, with their own key",
+                "not_known_just_now": ["agent_on_you"]})
+        );
+        assert_eq!(
+            runs_on("", false, None)["not_known_just_now"],
+            json!(["language_model", "agent_on_you"])
+        );
+        let computer = || json!({"ok": true, "work_goes_to": "robot"});
+        assert_eq!(
+            with_agent(computer(), Some("hermes".into())),
+            json!({"ok": true, "work_goes_to": "robot", "agent_on_you": "hermes"})
+        );
+        assert_eq!(with_agent(computer(), None), computer());
+        assert_eq!(
+            with_agent(none(why::AWAY), Some("hermes".into())),
+            none(why::AWAY)
+        );
+    }
     /// The journal's codes never reach the model: it took `away` for itself.
     #[test]
     fn no_answer_is_told_in_words_and_every_other_answer_as_it_is() {

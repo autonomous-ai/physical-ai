@@ -1471,6 +1471,11 @@ impl Senses for BusSenses {
         }
     }
 
+    fn agent(&self) -> Option<String> {
+        let engines = self.kept::<pai_msgs::TaskEngines>(pai_msgs::TaskEngines::TOPIC);
+        engines.filter(|engines| engines.check().is_ok())?.default
+    }
+
     fn accounts(&self, line: &str) -> Value {
         use crate::status::{self, why};
         use pai_msgs::ServicesLinkedReply;

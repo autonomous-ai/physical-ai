@@ -902,6 +902,11 @@ pub trait Senses: Send + Sync + 'static {
     fn status(&self, _of: &str) -> Value {
         status::none(status::why::AWAY)
     }
+    /// The agent on the robot that its longer work goes to (`tasks/engines`): none by default, or
+    /// before one was read.
+    fn agent(&self) -> Option<String> {
+        None
+    }
     /// Which accounts are linked, asked for the person's line `line` ([`status::ACCOUNTS`]): away by
     /// default. Blocking, as [`Senses::status`].
     fn accounts(&self, _line: &str) -> Value {
@@ -3651,18 +3656,23 @@ impl Mind {
     /// A `status` the model called: what is set up, as the program that holds it says. A read, as a
     /// search is.
     async fn status(&self, line: &Line, call: &Call) -> Value {
-        let Some(of) = status::OF
-            .into_iter()
+        let Some(of) = (status::OF.into_iter())
+            .chain([status::YOURSELF])
             .find(|of| call.args["of"].as_str() == Some(of))
         else {
             return status::none(status::why::UNKNOWN);
         };
         let (senses, asked_in) = (self.senses.clone(), line.line.clone());
+        let model = self.model.clone();
         // Nobody asked in a program's note, so there is nobody to tell of their accounts.
         let nobodys = line.is_note();
         let read = tokio::task::spawn_blocking(move || match of {
             status::ACCOUNTS if nobodys => status::none(status::why::NOT_THEIRS),
             status::ACCOUNTS => senses.accounts(&asked_in),
+            status::YOURSELF => {
+                status::runs_on(&model.name(), model.by_their_key(), senses.agent())
+            }
+            status::COMPUTER => status::with_agent(senses.status(of), senses.agent()),
             _ => senses.status(of),
         });
         let answer = read
