@@ -1,0 +1,39 @@
+name: Skill receipt checks on build 7-t
+on:
+  push:
+    branches: [customize/receipt-7t]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 36
+    defaults:
+      run:
+        working-directory: os
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libasound2-dev libclang-dev
+      - name: Receipt, helper and opt-out tests
+        run: |
+          cargo test --locked -p pai-skills --lib -- page_counts forget_counts
+      - name: Voice and app retries
+        if: success() || failure()
+        run: cargo test --locked -p pai-tasks --lib skill_make::pages
+      - name: Report privacy
+        if: success() || failure()
+        run: cargo test --locked -p pai-cloud --lib -- reports::skills reports::tests::no_secret_planted --test-threads=2
+      - name: Formatting
+        if: success() || failure()
+        run: cargo fmt --check -p pai-skills -p pai-tasks -p pai-cloud
+      - name: Lints
+        if: success() || failure()
+        run: cargo clippy --locked -p pai-skills -p pai-tasks -p pai-cloud --all-targets --message-format=short -- -D warnings
