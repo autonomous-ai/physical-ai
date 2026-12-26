@@ -96,7 +96,7 @@ From the hardware: microphone 2.
 | `hearing/line` | event | `pai-act`, `pai-body`, `pai-eyes`, `pai-memory`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 | `hearing/turn` | kept | `pai-light`, `pai-mind`, `pai-speak`, `pai-world` |
 | `light/reached` | – | `pai-light`, `pai-skills` |
-| `memory/rules` | – | no program |
+| `memory/rules` (the design's; not seen in the code) | – | no program |
 | `mic1/audio` | – | `pai-control`, `pai-ears`, `pai-hear`, `pai-name`, `pai-sound` |
 | `mic2/audio` | – | `pai-eyes`, `pai-name`, `pai-selftest` |
 | `mic2/over_voice` | – | `pai-stop` |

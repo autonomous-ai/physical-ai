@@ -26,6 +26,7 @@ The design also gives it `voice/say` to ask, which is not in the code yet.
 | `call/verdict` | kept | `pai-hear`, `pai-mind` |
 | `controls/state` | – | `pai-controls` |
 | `controls/touch` | – | `pai-controls` |
+| `gate/muted` | kept | – |
 | `stop/heard` | event | `pai-stop` |
 | `voice/state` | – | `pai-speak`, `pai-voice` |
 
