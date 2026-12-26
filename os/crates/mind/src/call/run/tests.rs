@@ -325,6 +325,24 @@ async fn where_the_talks_model_gives_no_answer_the_judges_own_is_asked_in_its_wo
     assert_eq!(own[0].system, crate::for_me::AT_A_PAUSE.trim_end());
 }
 
+/// The talk's model took a line for a person's, and is gone when it is asked once more. The judge's own isn't asked that: it
+/// takes nearly every line that nobody answered. The first word holds.
+#[tokio::test]
+async fn nobody_steps_in_for_the_second_look_at_a_line() {
+    let own = Scripted::new(vec![Turn::says(&["lamp"])]);
+    let talks = Scripted::new(vec![Turn::says(&["person"])]);
+    let within = Some(Duration::from_millis(200));
+    let (streams, first) = (
+        Some(own.clone() as Arc<dyn Model>),
+        Some(talks.clone() as Arc<dyn Model>),
+    );
+    let mut lamp = Lamp::looking_for_answers("talks-gone-again", streams, first, None, within);
+    lamp.room();
+    lamp.says("l-1", "Can it fly?");
+    assert!(!lamp.settled("l-1").await.called.open);
+    assert_eq!((own.asked().len(), talks.asked().len()), (0, 2));
+}
+
 /// Only the judge sees the ambiguous transcript. The same spelling can address
 /// someone across the table. A greeting can also start an ordinary request.
 #[tokio::test]

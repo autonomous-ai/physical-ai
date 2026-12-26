@@ -104,7 +104,7 @@ A line is called, in this order:
    spoke calls nothing by itself. No rule of this program's weighs the answer. **So a line it takes
    wrongly as the lamp's is answered.** `pai-mind` starts its answer on the settled verdict.
 
-**With `--judge talk`, one for somebody else is asked about once more if nobody answers it.** Without it nothing waits: the
+**With `--judge talk`, as the lamp's unit has it, one for somebody else is asked about once more if nobody answers it.** Without it nothing waits: the
 stream's model alone says yes to nearly every line that nobody answered. Whoever isn't sure that they were meant waits a
 moment, and answers if nobody else does. So a line the model took for a person's, or for the phone, itself, a pet or a
 radio is not settled yet. As soon as anybody says a word, the lamp too, it is, as not called. When nobody has for 3.4 s, the time in
@@ -281,7 +281,8 @@ first in its own words (`at_a_pause_yours.md`): with the room's earlier lines be
 middle of a sentence, and went on saying so, and the line stayed open for up to half a minute. A "done" is about
 the very words it was asked of: at a later pause of the line with no other word and no other voice it holds, and is said at
 once (a radio that goes on in the line makes one pause after the other). That it is time to say something isn't kept so. When the
-talk's model gives no answer to either question, the judge's own is asked at once, in its own words for it. The answer to whom is kept: a line over with the
+talk's model gives no answer to either question, the judge's own, the one the line in `robots/lamp/models` names, is asked at once, in the words counted
+for that one; but not for the second look at a line nobody has answered, of which it takes nearly every one. The answer to whom is kept: a line over with the
 same words is settled by it. With no model in reach it says `not_known`, and the sound decides.
 
 ## While they still speak

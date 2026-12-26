@@ -364,7 +364,9 @@ impl Asking {
             Some(talks) if !heard.sounds.stop => (Arc::clone(talks), for_me::YOURS_FIRST),
             _ => (Arc::clone(&model), for_me::QUESTION),
         };
-        let by_talks = self.talks.is_some() && !heard.sounds.stop;
+        // Not for the second look at a line nobody has answered: the judge's own takes nearly every one of those. With no
+        // answer to it the first word holds.
+        let by_talks = self.talks.is_some() && !heard.sounds.stop && !again;
         let by_sound = talk
             .as_ref()
             .is_some_and(|line| line.why == Some(pai_msgs::CalledWhy::Name));
