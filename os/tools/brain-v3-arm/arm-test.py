@@ -239,8 +239,8 @@ class Refused(unittest.TestCase):
     def test_the_stream_with_the_voice_on_the_lamp(self):
         self.refused("pai-thought needs pai-voice swapped", swap=("pai-world",), new=("pai-thought",))
 
-    def test_the_old_voice_goes_for_the_three_together_or_stays(self):
-        together = "pai-sound, pai-hear, pai-speak together"
+    def test_the_old_voice_goes_for_the_four_together_or_stays(self):
+        together = "pai-sound, pai-hear, pai-speak, pai-same-voice together"
         self.refused(together, swap=("pai-world",), stop=("pai-voice",))
         self.refused(together, swap=("pai-world",), stop=("pai-voice",), new=("pai-mind", "pai-sound", "pai-hear"))
         self.refused(together, new=("pai-mind", "pai-speak"))

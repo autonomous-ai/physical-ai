@@ -35,7 +35,7 @@ one picture for one ask, is.
 | `body/joint_states` | – | `pai-body` |
 | `call/verdict` | kept | `pai-hear`, `pai-mind` |
 | `gate/senses` | kept | `pai-gate`, `pai-hear` |
-| `hearing/line` | event | `pai-mind`, `pai-voice` |
+| `hearing/line` | event | `pai-hear`, `pai-mind`, `pai-voice` |
 | `humans/bodies/tracked` | – | – |
 | `humans/hands/wanted` | – | `pai-control` |
 | `mic2/audio` | – | `pai-sound`, `pai-voice` |

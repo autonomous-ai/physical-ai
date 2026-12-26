@@ -160,6 +160,8 @@ class topics:
     """Whether the voice's software mute is on (`muted`), and why: `reason: 'sleep'` when a hold (the head's, the button's or the base's, #9036) or a spoken 'go to sleep' put the lamp to sleep, absent for…"""
     gate_senses = Topic("gate/senses")
     """Whether the senses may take anything in: `open`, `why` (always when shut)"""
+    hearing_heard = Topic("hearing/heard")
+    """Up to which moment `pai-hear` has decided about what it hears (0.331): `until_us`, on `mic2/audio`'s clock, and `line` (`id`, `start_us`), the open one, if one is."""
     hearing_turn = Topic("hearing/turn")
     """Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known."""
     humans_bodies_tracked = Topic("humans/bodies/tracked")

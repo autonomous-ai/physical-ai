@@ -857,6 +857,7 @@ lamp too (#11774). The open PR that moves a caller is given beside it.
 | `npu/look`, `npu/asd`, `npu/body`, `npu/activity` | pai-npu, `pai` | pai-eyes as `pai` | pai-eyes | none |
 | `npu/app` | pai-npu, `pai` | pai-control as `pai` | pai-control | none |
 | `ears/somebody` | pai-ears, `pai` | pai-hear as `pai` | pai-hear, at each pause of a line, with the line's own sound ([contract 0.306](contract/0.306.md)) | none: it is new |
+| `voices/whose` | pai-same-voice, `pai` | pai-hear as `pai` | pai-hear, once for each line, with the start of its sound ([contract 0.332](contract/0.332.md)) | the old voice's own child, `pai-same-voice serve` |
 | `hearing/open` | pai-hear, `pai` | pai-control as `pai` | pai-control, when a paired computer asks for a turn ([contract 0.316](contract/0.316.md)) | `turn: start` on the old voice's `say.sock`, once `pai-control` asks here |
 | `camera/reauthorize` | pai-eyes-camera-helper, root | pai-eyes as `pai` | pai-eyes | none: `camera.sock` is gone (#11729) |
 

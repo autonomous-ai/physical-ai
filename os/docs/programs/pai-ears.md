@@ -55,7 +55,7 @@ From the hardware: microphone 1.
 
 | It answers | Asked by |
 |---|---|
-| `ears/somebody` | `pai-hear` |
+| `ears/somebody` | no program |
 
 ## Its code and tests
 

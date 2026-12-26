@@ -2906,13 +2906,9 @@ fn judged(message: &pai_bus::Message) -> Option<pai_msgs::CallVerdict> {
 
 /// Whether the stream's timer is the talker's to set: every line said to the lamp goes to the talker,
 /// which sets what it asks by itself, and the stream hears the same line and may ask it too. One only
-/// the stream could tell was for the lamp (`for_me`) does as well, since 24 Dec. A program's note
-/// asks for none.
+/// the stream could tell was for the lamp (`for_me`) does as well, since 24 Dec.
 fn talker_has_it(request: &ActRequest, called: Option<(pai_msgs::CalledWhy, u64)>) -> bool {
-    use pai_msgs::CalledWhy;
-    called.is_some_and(|(why, at_us)| {
-        why != CalledWhy::Computer && request.at_us.saturating_sub(at_us) <= TALKERS_LINE_US
-    })
+    called.is_some_and(|(_, at_us)| request.at_us.saturating_sub(at_us) <= TALKERS_LINE_US)
 }
 
 /// The stream's timers: those just asked, and those set and still running.
@@ -4202,8 +4198,8 @@ mod tests {
             (Some((CalledWhy::Name, 17_000_000)), true),
             (Some((CalledWhy::Window, 17_000_000)), true),
             (Some((CalledWhy::Name, 4_000_000)), false),
-            // A program's note, which asks no timer.
-            (Some((CalledWhy::Computer, 17_000_000)), false),
+            // A person's, in a turn a computer opened.
+            (Some((CalledWhy::Computer, 17_000_000)), true),
         ] {
             assert_eq!(talker_has_it(&timer, called), talkers, "{called:?}");
         }

@@ -1098,22 +1098,26 @@ async fn what_a_person_says_in_a_computers_turn_is_no_note() {
     assert_eq!(journalled, 1, "it is kept");
 }
 
-/// Why the voice took the line is kept from its ask: with nobody's verdict on it, a note only for `computer`.
-#[test]
-fn only_a_computers_line_is_a_note() {
-    use pai_msgs::CalledWhy;
-    for (why, note) in [
-        (CalledWhy::Computer, true),
-        (CalledWhy::Name, false),
-        (CalledWhy::Window, false),
-        (CalledWhy::Touch, false),
-    ] {
-        let asked = Line {
-            why: Some(why),
-            ..line("l-1", "hello")
-        };
-        assert_eq!(asked.is_note(), note, "{why:?}");
-    }
+/// A computer opened the line, and a person says "forget what I said" in it: it is theirs to ask, as any line they say.
+#[tokio::test]
+async fn a_line_a_computer_opened_is_still_a_persons() {
+    let stage =
+        Stage::default().answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "removed": 1})));
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&[]).calling("forget", json!({"words": ["party"]})),
+            Turn::says(&["It's gone."]),
+        ],
+        stage,
+    );
+    let theirs = Line {
+        why: Some(pai_msgs::CalledWhy::Computer),
+        ..line("l-1", "Forget what I said about the party.")
+    };
+    assert!(!theirs.is_note() && note("n-1", "The wash is done.").is_note());
+    hear(&mind, theirs).await;
+    assert!(model.asked()[0].tools.iter().any(|tool| tool == "forget"));
+    assert_eq!(stage.asked().len(), 1, "{:?}", stage.asked());
 }
 
 /// A lamp whose clock reads a known time: the world view and memory as [`lamp`]'s.
@@ -1369,6 +1373,7 @@ pub(crate) fn line(id: &str, words: &str) -> Line {
         line: id.to_owned(),
         words: words.to_owned(),
         why: None,
+        note: false,
         who: None,
         face: None,
         start_us: 1,
@@ -1384,6 +1389,7 @@ pub(crate) fn line(id: &str, words: &str) -> Line {
 pub(crate) fn note(id: &str, words: &str) -> Line {
     Line {
         why: Some(pai_msgs::CalledWhy::Computer),
+        note: true,
         ..line(id, words)
     }
 }
@@ -12828,6 +12834,7 @@ async fn the_sound_that_cut_the_answer_is_told_once_its_verdict_is_settled() {
 async fn a_note_and_a_persons_line_are_never_one() {
     let note = || Line {
         why: Some(pai_msgs::CalledWhy::Computer),
+        note: true,
         start_us: crate::clock::now_us(),
         ..line("voice-1.2-0", "Tell them the poem is ready.")
     };

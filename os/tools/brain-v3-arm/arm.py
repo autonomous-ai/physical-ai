@@ -59,8 +59,9 @@ NEW = ["pai-posture", "pai-gate", "pai-attention", "pai-mind", "pai-learn", "pai
 # choice, pai-choice, is gone too: pai-act carries the stream's acts out, so no B carries a decider.
 STOP = ["pai-policy", "pai-mood", "pai-call"]
 # What does the old voice's job without it (docs/hear-and-speak.md): its microphone and speaker, its hearing, its
-# speech. With --new-voice they are added and it is stopped, as both want the same devices and topics.
-NEW_VOICE = ["pai-sound", "pai-hear", "pai-speak"]
+# speech, and whose voice said a line, which pai-hear asks (contract 0.332); that one reads the model of the lamp's own
+# pai-voice folder. With --new-voice they are added and it is stopped, as both want the same devices and topics.
+NEW_VOICE = ["pai-sound", "pai-hear", "pai-speak", "pai-same-voice"]
 # And whose program they need beside them: pai-hear reads a line from the plain microphone, which pai-ears gives.
 VOICE_SWAP = ["pai-ears"]
 TOOLS = ["pai-bus"]
