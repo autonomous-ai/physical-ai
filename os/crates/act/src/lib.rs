@@ -3137,9 +3137,7 @@ mod tests {
         let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
         let (holds, _) = act_ends::Holds::on(&bus, "light").unwrap();
         let soon = std::time::Instant::now() + Duration::from_secs(9);
-        holds
-            .takes(has("lit", pai_msgs::Actor::Light), soon)
-            .unwrap();
+        assert!(holds.takes(has("lit", pai_msgs::Actor::Light), soon));
         let light = |id: &str| Ended {
             ask: id.to_owned(),
             cause: None,
