@@ -22,7 +22,7 @@
 //! from the mind (`person` only with a cause).
 
 use super::{State, locked, tell, tell_worded, utter};
-use crate::phonon_say::Phonon;
+use crate::{brain::Break, phonon_say::Phonon};
 use pai_bus::{
     Bus, Publisher,
     action::{Goal, Outcome, Server},
@@ -39,7 +39,7 @@ use std::{
     io,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc,
     },
     thread,
@@ -205,14 +205,16 @@ struct Voices {
     bus: Bus,
     phonon: Option<Arc<Phonon>>,
     /// Where a talk's words and phrases are told, and its request number.
-    talks: Arc<Mutex<TalkTopics>>,
+    talks: Arc<TalkTopics>,
+    /// The answer that sounds now, where a call may come in between its sentences.
+    answer: Arc<Mutex<Option<Arc<Break>>>>,
 }
 
 struct TalkTopics {
-    said: Publisher,
-    phrases: Publisher,
-    sound: crate::brain::Sound,
-    request: u64,
+    said: Mutex<Publisher>,
+    phrases: Mutex<Publisher>,
+    sound: Mutex<crate::brain::Sound>,
+    request: AtomicU64,
 }
 
 /// A talk whose pieces are still coming.
@@ -228,6 +230,10 @@ struct Talk {
     next: u32,
     words: crate::brain::Answer,
     ended: Option<AnswerEnd>,
+    /// Nothing may come between its sentences.
+    unbroken: bool,
+    /// It may come between two sentences of an answer ([`comes_between`]).
+    between: bool,
 }
 
 impl Talk {
@@ -243,6 +249,7 @@ impl Talk {
         self.words.marks.extend(piece.marks);
         self.words.words.push_str(&piece.text);
         self.ended = piece.ended;
+        self.unbroken |= piece.unbroken;
         Ok(())
     }
 }
@@ -289,7 +296,8 @@ fn speak(
     let own = body["skill"] == "mind" && !body["answers_line"].is_string();
     let quiet = its_moment(ask, voices);
     let ready = || !own || late() || quiet();
-    let Some(_turn) = its_turn(&turn, cancelled, ready) else {
+    let between = comes_between(body, ask).then_some(voices);
+    let Some(_turn) = its_turn(&turn, cancelled, ready, between) else {
         return not_begun("cancelled", None);
     };
     if late() {
@@ -297,7 +305,7 @@ fn speak(
     }
     let at_us = voices.bus.now().monotonic_us;
     tell(&voices.lines, body, ask.map(|ask| ask.id.as_str()), at_us);
-    let stopped = uttered(body, cancelled, voices, &mut || {});
+    let stopped = uttered(body, cancelled, voices, &mut || {}, None);
     let over_us = voices.bus.now().monotonic_us;
     let ask = ask.map(|ask| ask.id.as_str());
     tell_worded(&voices.lines, body, ask, over_us, stopped.is_some());
@@ -343,7 +351,7 @@ fn speak_for_an_act(
     let sound = json!({"text": line.text, "exact": true});
     Ended {
         begun: true,
-        stopped: uttered(&sound, cancelled, voices, &mut || {}),
+        stopped: uttered(&sound, cancelled, voices, &mut || {}, None),
         heard: None,
     }
 }
@@ -360,15 +368,9 @@ fn make_a_sound(sound: OwnSound, cancelled: &Arc<AtomicBool>, voices: &Voices) -
         OwnSound::Hm => HM_MS,
         OwnSound::Breath => OwnSound::BREATH_MS,
     };
-    {
-        let mut state = locked(&voices.state);
-        state.saying = Some(Arc::clone(cancelled));
-        state.stopped = false;
-    }
+    locked(&voices.state).sounds(cancelled);
     super::wait(Duration::from_millis(ms.into()), cancelled);
-    let mut state = locked(&voices.state);
-    state.saying = None;
-    let by_a_person = std::mem::take(&mut state.stopped);
+    let by_a_person = locked(&voices.state).over(cancelled);
     let cut = cancelled.load(Ordering::SeqCst).then_some("cancelled");
     Ended {
         begun: true,
@@ -455,12 +457,43 @@ fn anothers_line(bus: &Bus, answers: &str) -> bool {
     }
 }
 
-/// The voice's turn once it is `ready`, one line at a time; none when `cancelled` first.
+/// Whether an ask may come between two sentences of an answer, as `pai-speak`'s door reads it (contract 0.401): `pai-act`
+/// grants it so, or the mind owes it to a person and it answers no line.
+fn comes_between(body: &Value, ask: Option<&Ask>) -> bool {
+    let for_person = (ask.and_then(|ask| ask.claim.as_ref()))
+        .is_some_and(|claim| claim.priority == Priority::Person);
+    body["between"] == true || (body["answers"] == false && for_person)
+}
+
+/// The voice's turn: its own, or a break in the answer that sounds, which goes on once this is over.
+enum Turn<'a> {
+    Own {
+        _held: std::sync::MutexGuard<'a, ()>,
+    },
+    Between {
+        answer: Arc<Break>,
+        bus: Bus,
+    },
+}
+
+impl Drop for Turn<'_> {
+    fn drop(&mut self) {
+        if let Self::Between { answer, bus } = self {
+            answer.goes_on(bus.now().monotonic_us);
+        }
+    }
+}
+
+/// The voice's turn once it is `ready`, one line at a time; none when `cancelled` first. One that may come `between` two
+/// sentences takes its turn at the end of the one that sounds, if the answer may give way.
 fn its_turn<'a>(
     turn: &'a Mutex<()>,
     cancelled: &AtomicBool,
     mut ready: impl FnMut() -> bool,
-) -> Option<std::sync::MutexGuard<'a, ()>> {
+    between: Option<&Voices>,
+) -> Option<Turn<'a>> {
+    // The answer it waits for, and the end of the sentence that sounded when it was ready.
+    let mut after: Option<(Arc<Break>, u64)> = None;
     loop {
         if cancelled.load(Ordering::SeqCst) {
             return None;
@@ -470,24 +503,57 @@ fn its_turn<'a>(
             continue;
         }
         match turn.try_lock() {
-            Ok(guard) => return Some(guard),
-            Err(std::sync::TryLockError::Poisoned(poisoned)) => return Some(poisoned.into_inner()),
-            Err(std::sync::TryLockError::WouldBlock) => thread::sleep(POLL),
+            Ok(held) => return Some(Turn::Own { _held: held }),
+            Err(std::sync::TryLockError::Poisoned(poisoned)) => {
+                return Some(Turn::Own {
+                    _held: poisoned.into_inner(),
+                });
+            }
+            Err(std::sync::TryLockError::WouldBlock) => {
+                if let Some(voices) = between
+                    && let Some(answer) = locked(&voices.answer).clone()
+                {
+                    let now_us = voices.bus.now().monotonic_us;
+                    if !(after.as_ref()).is_some_and(|(of, _)| Arc::ptr_eq(of, &answer)) {
+                        let end_us = answer.next_end(now_us);
+                        after = end_us.map(|end_us| (Arc::clone(&answer), end_us));
+                    }
+                    if let Some((_, end_us)) = &after
+                        && answer.gives_way(*end_us, now_us)
+                    {
+                        return Some(Turn::Between {
+                            answer,
+                            bus: voices.bus.clone(),
+                        });
+                    }
+                }
+                thread::sleep(POLL);
+            }
         }
     }
 }
 
-/// Speaks `body`'s line in the turn it holds, and gives what stopped it.
+/// Speaks `body`'s line in the turn it holds, and gives what stopped it. An `answer` that gave way lasts as much longer.
 fn uttered(
     body: &Value,
     cancelled: &Arc<AtomicBool>,
     voices: &Voices,
     begun: &mut dyn FnMut(),
+    answer: Option<&Break>,
 ) -> Option<&'static str> {
     locked(&voices.state).begin(body, cancelled);
+    let from_us = voices.bus.now().monotonic_us;
     begun();
     utter(body, cancelled, voices.phonon.as_deref());
-    let by_a_person = locked(&voices.state).end();
+    if let Some(answer) = answer {
+        let over_us = voices.bus.now().monotonic_us.max(from_us);
+        while !cancelled.load(Ordering::SeqCst)
+            && answer.its_time(voices.bus.now().monotonic_us) < over_us
+        {
+            thread::sleep(POLL);
+        }
+    }
+    let by_a_person = locked(&voices.state).end(cancelled);
     if by_a_person {
         Some(INTERRUPTED)
     } else {
@@ -523,29 +589,30 @@ fn speak_talk(
         moment = !anothers_line(&voices.bus, &talk.line) && (!talk.remark || quiet());
         moment || late()
     };
-    let Some(_turn) = its_turn(&turn, cancelled, ready) else {
+    let between = talk.between.then_some(voices);
+    let Some(_turn) = its_turn(&turn, cancelled, ready, between) else {
         return not_begun("cancelled", Some(0));
     };
     if !moment {
         return not_begun("expired", Some(0));
     }
-    let mut topics = locked(&voices.talks);
-    topics.request += 1;
     let TalkTopics {
         said,
         phrases,
         sound,
         request,
-    } = &mut *topics;
+    } = &*voices.talks;
+    let request = request.fetch_add(1, Ordering::Relaxed) + 1;
     let marks = crate::brain::marks_of_trimmed(&talk.words);
     let answer = crate::brain::Said {
         of: &talk.line,
         remark: talk.remark,
         words,
         marks: &marks,
-        request: *request,
+        request,
         ask: ask.map(|ask| ask.id.as_str()),
     };
+    let gives_way = Arc::new(Break::default());
     let told = crate::brain::Told {
         bus: &voices.bus,
         said,
@@ -558,10 +625,28 @@ fn speak_talk(
         },
         phrases,
         sound,
+        gives_way: &gives_way,
     };
+    // Only on a scene's clock, where nothing sounds: a computer's own speech can't be held and go on.
+    let may = !talk.remark
+        && !talk.between
+        && !talk.unbroken
+        && voices.bus.this_boot() == Some(crate::scene::BOOT_ID);
     let mut stopped = None;
     let (_, heard) = crate::brain::say_answer(told, &answer, |begun| {
-        stopped = uttered(&json!({"text": words}), cancelled, voices, begun);
+        let mut begins = || {
+            begun();
+            if may {
+                gives_way.begins(voices.bus.now().monotonic_us, words);
+                *locked(&voices.answer) = Some(Arc::clone(&gives_way));
+            }
+        };
+        let body = json!({"text": words});
+        stopped = uttered(&body, cancelled, voices, &mut begins, Some(&*gives_way));
+        if may {
+            gives_way.ends();
+            *locked(&voices.answer) = None;
+        }
         stopped.is_none()
     });
     Ended {
@@ -774,7 +859,8 @@ fn serve_on(
         state,
         bus: bus.clone(),
         phonon,
-        talks: Arc::new(Mutex::new(talk_topics(bus)?)),
+        talks: Arc::new(talk_topics(bus)?),
+        answer: Arc::default(),
     };
     let mut now = Now::on(bus)?;
     let (done, ended) = mpsc::channel::<(String, Ended)>();
@@ -925,6 +1011,9 @@ fn take(
     }
     let id = door.server.accept(goal).ok()?;
     let cancel = Arc::new(AtomicBool::new(false));
+    if let Some(talk) = &mut talk {
+        talk.between = comes_between(&body, ask.as_ref());
+    }
     if talk.is_some() {
         let taken = Taken {
             goal: id,
@@ -1004,10 +1093,10 @@ fn talk_topics(bus: &Bus) -> io::Result<TalkTopics> {
     said.stamp_monotonic_clock();
     phrases.stamp_monotonic_clock();
     Ok(TalkTopics {
-        said,
-        phrases,
-        sound: crate::brain::Sound::on(bus)?,
-        request: 0,
+        said: Mutex::new(said),
+        phrases: Mutex::new(phrases),
+        sound: Mutex::new(crate::brain::Sound::on(bus)?),
+        request: AtomicU64::new(0),
     })
 }
 

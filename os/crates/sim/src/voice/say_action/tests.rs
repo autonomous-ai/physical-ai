@@ -507,7 +507,8 @@ fn a_line_spoken_over_is_told_once_theirs_is_over() {
         state: super::super::standing(&bus, false, None).unwrap(),
         bus: bus.clone(),
         phonon: None,
-        talks: Arc::new(Mutex::new(talk_topics(&bus).unwrap())),
+        talks: Arc::new(talk_topics(&bus).unwrap()),
+        answer: Arc::default(),
     };
     let mut turns = bus
         .publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "voice")
