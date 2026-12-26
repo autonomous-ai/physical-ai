@@ -17,7 +17,7 @@ use std::io;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError, TrySendError};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// One thing a step asks to know.
 #[derive(Clone, PartialEq, Eq)]
@@ -180,13 +180,13 @@ const SERVE_WAIT: Duration = Duration::from_secs(1);
 /// ([`thought_found`]): the thinking says that it wants to tell them, and one program words what the web
 /// said, its own finds and these. A forget empties it.
 #[derive(Clone, Default)]
-pub struct Shelf(Arc<Mutex<Vec<(String, Value)>>>);
+pub struct Shelf(Arc<Mutex<Vec<(String, Instant, Value)>>>);
 
 impl Shelf {
     fn put(&self, ask: &Ask, results: Value) {
         if let Ok(mut kept) = self.0.lock() {
             let told = json!({"query": ask.words, "results": results});
-            kept.push((ask.id.clone(), told));
+            kept.push((ask.id.clone(), Instant::now(), told));
         }
     }
 
@@ -196,13 +196,14 @@ impl Shelf {
         }
     }
 
-    /// The answer to one ask.
+    /// The answer to one ask, with how long ago it was found: a talk may wait until somebody turns to it.
     pub fn answer(&self, body: &Value) -> Result<Value, String> {
         let id = body["id"].as_str().unwrap_or_default();
         let kept = self.0.lock().map_err(|_| GONE.to_owned())?;
-        (kept.iter().find(|(of, _)| of == id))
-            .map(|(_, found)| found.clone())
-            .ok_or_else(|| GONE.to_owned())
+        let (_, came, found) = (kept.iter().find(|(of, ..)| of == id)).ok_or(GONE)?;
+        let mut found = found.clone();
+        found["found_s_ago"] = json!(came.elapsed().as_secs());
+        Ok(found)
     }
 
     /// Answers `pai-mind` on a thread of its own, until the bus goes.
@@ -354,7 +355,6 @@ impl Lookups {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Instant;
 
     fn ask(words: &str) -> Ask {
         Ask {
@@ -434,13 +434,30 @@ mod tests {
         lookups.ask(ask("gold price"));
         assert!(next(&mut lookups)[0].came.is_ok());
         let asked = json!({"id": "1-0"});
-        let given = json!({"query": "gold price", "results": told});
-        assert_eq!(lookups.shelf.answer(&asked), Ok(given));
+        let given = lookups.shelf.answer(&asked).unwrap();
+        assert_eq!(given["query"], "gold price");
+        assert_eq!(given["results"], told);
+        assert!(given["found_s_ago"].as_u64().is_some_and(|ago| ago < 20));
         for none in [json!({"id": "1-1"}), json!({})] {
             assert_eq!(lookups.shelf.answer(&none), Err(GONE.to_owned()), "{none}");
         }
+        // Neither those there nor one still on its way when it was forgotten.
+        lookups.ask(Ask {
+            id: "2-0".into(),
+            ..ask("silver price")
+        });
         lookups.forget();
-        assert_eq!(lookups.shelf.answer(&asked), Err(GONE.to_owned()));
+        lookups.ask(Ask {
+            id: "3-0".into(),
+            ..ask("tin price")
+        });
+        while lookups.shelf.answer(&json!({"id": "3-0"})).is_err() {
+            assert!(!next(&mut lookups).is_empty());
+        }
+        for gone in ["1-0", "2-0"] {
+            let asked = json!({"id": gone});
+            assert_eq!(lookups.shelf.answer(&asked), Err(GONE.to_owned()));
+        }
     }
 
     /// The words of a step that may be kept nowhere never reach the asking side, and the stream is

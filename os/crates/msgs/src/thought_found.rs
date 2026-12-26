@@ -3,7 +3,7 @@
 //! and in no journal: `pai-thought` keeps them ([`SERVER`]), `pai-mind` alone may ask ([`CALLERS`]).
 //!
 //! The ask is `{id}`, the look-up a talk names in its [`crate::MindTalk::LOOKED_UP`]; the answer
-//! `{query, results: [{title, url, text, date}]}`, as the talk is told a look-up of its own. A look-up
+//! `{query, found_s_ago, results: [{title, url, text, date}]}`, as the talk is told a look-up of its own. A look-up
 //! forgotten since, or none of that name, is refused [`GONE`].
 use pai_bus::Writer;
 

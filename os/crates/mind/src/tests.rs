@@ -3982,7 +3982,7 @@ impl Senses for LookedUp {
     }
     fn thinking_found(&self, id: &str) -> Option<Value> {
         (id == "s-1-0").then(|| {
-            json!({"query": "gold price", "results": [{"title": "Gold", "url": "https://g.invalid",
+            json!({"query": "gold price", "found_s_ago": 7200, "results": [{"title": "Gold", "url": "https://g.invalid",
                 "text": "3,645 dollars.", "date": "2026-12-26"}]})
         })
     }
@@ -4015,6 +4015,11 @@ async fn a_talk_about_the_thinkings_look_up_is_worded_from_its_pages() {
         let asked = &model.asked()[0].words;
         assert_eq!(asked.contains("\"date\":\"2026-12-26\""), pages, "{asked}");
         assert_eq!(asked.contains("2,627"), !pages, "{asked}");
+        assert_eq!(
+            asked.contains("of your own accord, 2 h ago"),
+            pages,
+            "{asked}"
+        );
         assert!(asked.contains("write only [quiet]"), "{asked}");
     }
 }
