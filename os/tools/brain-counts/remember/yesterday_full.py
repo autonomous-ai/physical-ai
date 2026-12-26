@@ -93,6 +93,12 @@ def remembered(args):
         if first <= YESTERDAY <= (args.get("to") or first):
             return {"ok": True, "found": [under(THAT_DAY, [*KEPT, *TALK, *(full_day.line(e) for e in full_day.DAY["entries"] if e["at"][:10] == YESTERDAY)])], **how_much(args)}
         return {"ok": False, "why": "nothing_found"}
+    if os.environ.get("FIND") and args.get("words"):  # what the words find, as memory does, and not always the two with "remember"
+        words = [word for word in re.findall(r"\w+", args["words"].lower()) if len(word) > 2]
+        has = lambda lines: [line for line in lines if any(word in line.lower() for word in words)]
+        days = [(BEFORE, has([OTHER_DAY])), (THAT_DAY, has([*KEPT, *TALK, *(full_day.line(e) for e in full_day.DAY["entries"] if e["at"][:10] == YESTERDAY)]))]
+        found = [under(day, lines) for day, lines in days if lines]
+        return {"ok": True, "found": found, **how_much(args)} if found else {"ok": False, "why": "nothing_found"}
     return {"ok": True, "found": by_itself(), **how_much(args)} if args.get("words") else {"ok": False, "why": "nothing_named"}
 
 
@@ -159,7 +165,7 @@ def play(line):
 def main():
     rows = []
     for run in range(int(os.environ.get("RUNS", "3"))):
-        for line in os.environ["LINES"].split("|") if os.environ.get("LINES") else ASKED:
+        for line in os.environ["ASKING"].split("|") if os.environ.get("ASKING") else ASKED:
             row = {"run": run, "line": line}
             try:
                 row.update(play(line))
