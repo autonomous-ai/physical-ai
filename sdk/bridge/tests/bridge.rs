@@ -4197,9 +4197,13 @@ fn a_pid_given_to_another_process_is_never_ended() {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
-/// The bridge's binary on `port`, its bus, runtime and apps under `root`.
+/// The bridge's binary on `port`, its bus, runtime and apps under `root`, once it says it serves:
+/// until then the port may still be a listener's that a child started by another test holds until
+/// it execs, and a client let in there is cut off. Its own log is kept beside them.
 fn bridge_binary(root: &Path, port: u16) -> std::process::Child {
-    std::process::Command::new(env!("CARGO_BIN_EXE_pai-bridge"))
+    let path = root.join(format!("bridge-{port}.log"));
+    eprintln!("the bridge's log: {}", path.display());
+    let mut bridge = std::process::Command::new(env!("CARGO_BIN_EXE_pai-bridge"))
         .args(["--port", &port.to_string(), "--bind", "127.0.0.1"])
         .arg("--bus-root")
         .arg(root.join("bus"))
@@ -4207,9 +4211,22 @@ fn bridge_binary(root: &Path, port: u16) -> std::process::Child {
         .arg(root.join("run"))
         .arg("--apps")
         .arg(root.join("apps"))
-        .stderr(std::process::Stdio::null())
+        .stderr(std::fs::File::create(&path).unwrap())
         .spawn()
-        .unwrap()
+        .unwrap();
+    let until = Instant::now() + WAIT;
+    loop {
+        let log = std::fs::read_to_string(&path).unwrap();
+        if log.contains("serving http:// and ws://") {
+            return bridge;
+        }
+        let ended = bridge.try_wait().unwrap();
+        if ended.is_some() || Instant::now() > until {
+            let _ = bridge.kill();
+            panic!("the bridge doesn't serve on {port}, ended {ended:?}: {log}");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }
 
 /// A service call crosses the real WebSocket and Unix-socket boundaries;
