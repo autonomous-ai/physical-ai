@@ -237,6 +237,8 @@ async fn a_line_nobody_answers_is_asked_about_once_more_and_told_so() {
     // Meanwhile the voice knew that it needn't wait for the line.
     let said = answer(&mut pauses).expect("told that it was for others");
     assert_eq!((said.line.as_str(), said.to_others), ("l-1", Some(true)));
+    // The world says the room again and again; an old one is none, and nobody is asked without it.
+    lamp.room();
     lamp.says("l-2", "Did you feed the cat?");
     tokio::time::sleep(Duration::from_millis(300)).await;
     lamp.says("l-3", "This morning.");
