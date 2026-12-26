@@ -135,7 +135,7 @@ def play(folder, case):
         time.sleep(case["delay_ms"] / 1000)
         lamp.mark(cue=case["line"])
         send("hear", "Hey Lamp, " + case["line"] + ".")
-        time.sleep(16)
+        time.sleep(19)
         assert sim.poll() is None and search.poll() is None
         lamp.mark(over=True)
     finally:
