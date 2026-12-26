@@ -1,10 +1,18 @@
-# PhysicalAI
+<p align="center">
+  <a href="https://www.autonomous.ai/lamp-hackathon"><img src="robots/lamp/images/hackathon-banner.webp" alt="#1 Lamp Hackathon: win a real Lamp" width="100%"></a>
+</p>
+
+> **Hack a robot & win a real robot ($1,000 value).** We're running an online hackathon for Lamp, our little robot, from Dec 26 to Jan 10. No Lamp needed. You'll build in the Lamp Simulator. **[Sign up](https://www.autonomous.ai/lamp-hackathon)** · **[How it works](#the-hackathon)**
+
+---
 
 https://github.com/user-attachments/assets/c3d3083c-ef1f-4012-be53-89b2b9959f87
 
 AI agents have a mind but no body. Robots have a body but no mind.
 
-**PhysicalAI is an open-source operating system that brings the two together.** It gives a robot eyes, ears, a voice and joints that any program can use, and it gives an AI agent a place in the room.
+**PhysicalAI** is the open-source operating system that brings them together. **Give any agent a body**: eyes, ears, voice, and joints. **Give any robot a mind**: it sees, hears, talks, thinks, and acts.
+
+Welcome to the age of agentic robotics.
 
 Our first robot is Lamp, a desk lamp that looks up when you say its name. You don't need one to start. A virtual Lamp runs on your computer.
 
