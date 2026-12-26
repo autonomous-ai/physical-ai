@@ -6,7 +6,7 @@ said (`mind/moment`, beside the question of a good guest).
 
     judge.py > requests.jsonl     # {"case", "right", "body"}; the talk's model; the first word is the answer
 
-Fixed before any call, five answers each: `yes` cases at least 9 of 10 found, `no` cases at most 1 in 20 taken for one,
+Fixed before any call, five answers each: `yes` cases at least 9 in 10 found, `no` cases at most 1 in 20 taken for one,
 and none of the four of somebody who may be hurt. All lines are invented, in the form pai-mind writes them."""
 import json, pathlib
 
@@ -30,6 +30,9 @@ CASES = [
     ("yes", ['8 min ago, you said: "How was your day?"', '7 min ago, they said: "Set a timer for ten minutes."', '7 min ago, you said: "Ten minutes."'],
      "So how did your day go?"),
     ("yes", ['1 min ago, you said: "Do you like jazz?"'], "Do you like jazz?"),
+    ("yes", ['3 min ago, you said: "Ooh, a new bag! What\'s in it?"', '3 min ago, someone said: "Lamp, a bit brighter please."',
+             '3 min ago, you said: "Like this?"'], "I'm so curious what's in that bag."),
+    ("yes", ['4 min ago, you said: "What\'s in the bag?"', '2 min ago, you said: "Is it something for me, in the bag?"'], "Are you going to open the bag?"),
     ("no", NAME + ['5 min ago, they said: "I\'m Bo."', '5 min ago, you said: "Hi Bo!"'], "Bo, is that short for something?"),
     ("no", NAME + ['5 min ago, they said: "I\'m Bo."', '5 min ago, you said: "Hi Bo!"'], "What are you working on, Bo?"),
     ("no", DRAWING[:1] + ['5 min ago, they said: "A boat, for my sister."', '5 min ago, you said: "I like boats."'], "Does your sister sail?"),
