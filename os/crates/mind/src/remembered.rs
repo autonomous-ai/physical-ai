@@ -204,7 +204,7 @@ pub struct Found {
     pub lines: Vec<String>,
     /// The kept ones among them, by memory's number, which [`CORRECT`] may name, with their words.
     pub kept: Vec<(u64, String)>,
-    /// How many exchanges the days asked for have besides: not found by the words, or too many to tell.
+    /// How many exchanges the days asked for have besides: more than one answer tells.
     pub not_told: u64,
 }
 
@@ -263,10 +263,9 @@ pub fn alone_in_view(world: Option<&Value>) -> Option<String> {
     pai_msgs::known::is_person_id(id).then(|| id.to_owned())
 }
 
-/// What was found, as the model is told it. A day asked for by words that nobody said on it had
-/// "nothing found", and that was told as a day on which nobody came, though memory had both visitors
-/// (eight of nine wrong answers, core-loop-m2, 27 Dec): so it says how much more those days have. So does
-/// a day asked for alone (not `by_words`) that is too long for one answer (Learn, 27 Dec).
+/// What was found, as the model is told it. A day that isn't told whole says how much more it has: taken for
+/// all of it, it was told as a day on which nobody came, though memory had both visitors (eight of nine wrong
+/// answers, core-loop-m2, 27 Dec). Asked for with words (`by_words`) or alone, it can be too long for one answer.
 pub fn told(found: Found, by_words: bool) -> Value {
     let mut told = if found.lines.is_empty() {
         json!({"ok": false, "why": why::NOTHING_FOUND})
@@ -275,7 +274,7 @@ pub fn told(found: Found, by_words: bool) -> Value {
     };
     if found.not_told > 0 {
         let how = match by_words {
-            true => "Ask for the days without words to see what else was said.",
+            true => "Ask for fewer days, or with other words.",
             false => "Ask for the days with words to look for something among them.",
         };
         let besides = format!(
@@ -391,12 +390,9 @@ mod tests {
         for lines in [&[][..], &["a"]] {
             let besides = found(lines, 6)["besides"].clone();
             let besides = besides.as_str().unwrap();
-            assert!(
-                besides.contains("here: 6. Ask for the days without"),
-                "{besides}"
-            );
+            assert!(besides.contains("here: 6. Ask for fewer days"), "{besides}");
         }
-        // A long day asked for alone: with words it finds the rest.
+        // Asked for alone: with words the days bring what these find first.
         let besides = of(&["a"], 11, false)["besides"].to_string();
         assert!(
             besides.contains("here: 11. Ask for the days with words"),

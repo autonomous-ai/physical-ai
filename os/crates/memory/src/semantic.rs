@@ -1899,7 +1899,7 @@ mod tests {
     const SAM: &str = "p-00000000000000aa";
     const MIA: &str = "p-00000000000000bb";
 
-    /// A day is asked for its own closest lines: as many lines as the ask takes
+    /// A day is asked for its own closest lines first: as many lines as the ask takes
     /// are closer, and none of them is of that day.
     #[test]
     fn a_day_is_found_by_meaning_among_its_own_lines() {
@@ -1916,9 +1916,9 @@ mod tests {
         }
         on_with_exchanges(&mut store);
         caught_up(&mut store);
-        let mut find = |day: Option<&str>| -> Vec<String> {
+        let mut find = |day: Option<&str>, limit: u64| -> Vec<String> {
             let mut ask = json!({"op": "recall", "query": "which dish", "fused": true,
-                "with_room": true, "limit": 2, "max_bytes": 32768, "recall_v2": true});
+                "with_room": true, "limit": limit, "max_bytes": 32768, "recall_v2": true});
             if let Some(day) = day {
                 ask["day_from"] = json!(day);
                 ask["day_to"] = json!(day);
@@ -1929,10 +1929,13 @@ mod tests {
             entries.iter().map(heard).collect()
         };
         assert_eq!(
-            find(None),
+            find(None, 2),
             ["the crab salad was lovely", "I like crab for dinner"]
         );
-        assert_eq!(find(Some("2026-10-12")), ["somebody made a meal"]);
+        let day = Some("2026-10-12");
+        assert_eq!(find(day, 1), ["somebody made a meal"]);
+        // What else was said on it comes too where there is room.
+        assert_eq!(find(day, 2), ["somebody made a meal", "the car is blue"]);
         drop(store);
         fs::remove_dir_all(dir).unwrap();
     }
