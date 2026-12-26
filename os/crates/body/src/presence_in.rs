@@ -37,11 +37,17 @@ impl Read {
         self.here.as_ref().map(|here| here.someone)
     }
 
-    fn still(&self) -> bool {
-        self.signals
-            .as_ref()
-            .is_some_and(|signals| signals.in_need_us.is_some())
+    fn still(&self, now_us: u64) -> bool {
+        (self.signals.as_ref())
+            .and_then(|signals| signals.in_need_us)
+            .is_some_and(|said_us| pai_care::still_in_need(said_us, now_us))
     }
+}
+
+/// Whether the lamp keeps still by `message`, the world's last word, however old: a world that is gone hasn't said
+/// that they are well.
+fn still_in(message: &Message, now_us: u64) -> bool {
+    message.parse::<Read>().is_ok_and(|read| read.still(now_us))
 }
 
 /// What `message`, read at `now_us`, says while it is fresh; `None` when nothing is known.
@@ -97,7 +103,7 @@ impl PresenceIn {
         self.someone
     }
 
-    /// Whether the lamp keeps still for somebody. A world that says nothing more lets it go.
+    /// Whether the lamp keeps still for somebody, by the world's last word ([`still_in`]).
     pub fn still(&mut self) -> bool {
         self.look();
         self.still
@@ -119,9 +125,9 @@ impl PresenceIn {
                 message.expired = message.header.expired_by(&now);
                 now_us = now.monotonic_us;
             }
+            self.still = said.as_ref().is_some_and(|said| still_in(said, now_us));
             let said = said.as_ref().and_then(|message| read(message, now_us));
             self.someone = said.as_ref().and_then(Read::someone);
-            self.still = said.as_ref().is_some_and(Read::still);
         }
     }
 }
@@ -181,20 +187,20 @@ mod tests {
         }
     }
 
-    /// It keeps still as long as the world passes the mind's word on, and no longer than the world lives.
+    /// It keeps still by the world's last word, also when the world is gone, for as long as the need lasts.
     #[test]
     fn it_keeps_still_while_the_world_says_so() {
         let at = 10_000_000;
-        let lasts = WorldState::LASTS.as_micros() as u64;
-        let still =
-            |value: Value, now_us| read(&said(at, value), now_us).is_some_and(|said| said.still());
+        let half_an_hour = pai_care::HOLD.as_micros() as u64;
+        let still = |value: Value, now_us| still_in(&said(at, value), now_us);
         let world =
             |signals: Value| json!({"here": {"someone": true, "since_us": 1}, "signals": signals});
-        assert!(still(world(json!({"in_need_us": 5})), at + lasts));
-        assert!(
-            !still(world(json!({"in_need_us": 5})), at + lasts + 1),
-            "old"
-        );
+        assert!(still(world(json!({"in_need_us": at})), at));
+        assert!(still(
+            world(json!({"in_need_us": at})),
+            at + half_an_hour - 1
+        ));
+        assert!(!still(world(json!({"in_need_us": at})), at + half_an_hour));
         assert!(!still(world(json!({})), at) && !still(here(true), at));
         // As `pai-world` writes it.
         let signals = pai_msgs::WorldSignals {

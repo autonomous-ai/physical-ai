@@ -458,6 +458,18 @@ impl Grown {
         );
     }
 
+    /// `act` is an act of the library's: the ends already here of its pieces go, as [`Self::outcome`] lets none
+    /// of them in once it knows the act.
+    fn no_piece_of(&mut self, act: &str) {
+        let of_it = |cause: &Option<String>| cause.as_deref() == Some(act);
+        self.last.retain(|one| !of_it(&one.cause));
+        self.passed.retain(|one| !of_it(&one.cause));
+        for ask in self.happened.no_piece_of(act) {
+            self.events
+                .retain(|event| event.r#ref.as_ref() != Some(&ask));
+        }
+    }
+
     /// The eyes had stopped looking: somebody may have been here since the last one left.
     pub(crate) fn not_looked(&mut self) {
         self.left_us = None;
@@ -1672,6 +1684,8 @@ impl World {
         {
             return;
         }
+        // Told on another topic than its pieces' ends, so one of those may have come first.
+        self.grown.no_piece_of(&turn.id);
         // One act plays at a time, so an older one than those told has no piece left to end.
         self.grown.acts.push_back(turn.id.clone());
         while self.grown.acts.len() > WorldSelf::LAST_MOST {
