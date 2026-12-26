@@ -6230,11 +6230,14 @@ pub(crate) mod tests {
     fn a_send_only_gmail_sign_in_reads_nothing_and_sends_through_the_api() {
         let dir = tempfile::tempdir().unwrap();
         let services = api_services(dir.path());
-        // Not linked, or linked: a read is told plainly it can't be.
-        for _ in 0..2 {
+        // Linked, a read is told plainly it can't be; before that, that nothing is linked.
+        for why in [
+            format!("Gmail {NOT_LINKED}"),
+            reads::GMAIL_APP_NO_READS.to_owned(),
+        ] {
             let answer =
                 run(services.tool(&read_line(json!({"service":"gmail-app","what":"recent"}))));
-            assert_eq!(answer["error"], reads::GMAIL_APP_NO_READS);
+            assert_eq!(answer["error"], why);
             run(services.admin(&gmail_app(
                 "planted-app-4710",
                 json!({"user_email":"me@work.test"}),

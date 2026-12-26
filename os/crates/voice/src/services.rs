@@ -3316,6 +3316,10 @@ mod tests {
             write.description, parameters["properties"]["action"]["description"]
         );
         for (code, actions) in pai_services::writes::ACTIONS {
+            // Each service by its one name (contract 0.383).
+            if pai_services::catalog::asked_as(code) != *code {
+                continue;
+            }
             // Gmail and Calendar edit things here, so their lines are the short ones.
             let actions = match *code {
                 "gmail" => pai_services::writes::GMAIL_ACTIONS_SHORT,
