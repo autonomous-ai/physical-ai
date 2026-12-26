@@ -1914,6 +1914,19 @@ async fn camera_image_is_told_only_while_the_gate_is_open() {
     client.data(1).await;
     let stamp = say();
     assert_eq!(client.data(1).await["stamp"], stamp);
+    // Who asks now is answered at once with the one kept: well within the second that a program's
+    // `latest` waits.
+    for _ in 0..3 {
+        let mut late = Client::connect(&lamp).await;
+        let asked = Instant::now();
+        late.subscribe(1, "camera/image").await;
+        assert_eq!(late.data(1).await["stamp"], stamp);
+        assert!(
+            asked.elapsed() < Duration::from_millis(500),
+            "{:?}",
+            asked.elapsed()
+        );
+    }
     // Silent: its last word grows old, and with it what was kept.
     drop(gate);
     tokio::time::sleep(Duration::from_millis(3_500)).await;

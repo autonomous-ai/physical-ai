@@ -278,6 +278,8 @@ pub struct Feeds {
     /// The words on the two mutes, read from the bridge's start
     /// ([`Self::mutes`]).
     mutes: OnceLock<Arc<Mutex<OldMute>>>,
+    /// The gate's words, read from the bridge's start ([`Self::gate`]).
+    gate: OnceLock<Arc<Gate>>,
 }
 
 impl Default for Feeds {
@@ -296,6 +298,7 @@ impl Feeds {
             stopping: Arc::new(AtomicBool::new(false)),
             marks: OnceLock::new(),
             mutes: OnceLock::new(),
+            gate: OnceLock::new(),
         }
     }
 
@@ -420,13 +423,34 @@ impl Feeds {
         })
     }
 
-    /// The feed of the camera's newest frame ([`look`]), the gate's words
-    /// heard while it runs ([`Gate`]): none if they can't be subscribed to.
+    /// What the gate says of the senses and of the mute: from the first call on, which the bridge
+    /// makes as it starts, read until the feeds stop, so who asks for the camera is answered at
+    /// once.
+    pub fn gate(&self, bus: &Bus, from: GateFrom) -> io::Result<Arc<Gate>> {
+        if let Some(gate) = self.gate.get() {
+            return Ok(gate.clone());
+        }
+        let heard = from.subscribe(bus)?;
+        let made = Arc::new(Gate::default());
+        let gate = self.gate.get_or_init(|| made.clone()).clone();
+        if Arc::ptr_eq(&gate, &made) {
+            for (subscriber, word) in heard.into_iter().zip([Gate::slide, Gate::mute]) {
+                let (gate, stopping) = (made.clone(), self.stopping.clone());
+                thread::Builder::new()
+                    .name("gate".into())
+                    .spawn(move || word(&gate).follow(subscriber, from, &stopping))?;
+            }
+        }
+        Ok(gate)
+    }
+
+    /// The feed of the camera's newest frame ([`look`]), behind the gate
+    /// ([`Self::gate`]): none if its words can't be subscribed to.
     pub fn camera(&self, camera: Camera) -> io::Result<Arc<Feed>> {
+        let gate = self.gate(&camera.bus, camera.gate)?;
         self.hold(Held::Camera, |_| {
-            let heard = camera.gate.subscribe(&camera.bus)?;
             Ok(Box::new(move |told, stop| {
-                by_the_gate(heard, camera.gate, |gate| watch(&camera, gate, told, stop))
+                watch(&camera, &gate, told, stop)
             }))
         })
     }
@@ -434,31 +458,36 @@ impl Feeds {
     /// The feed of `camera/image`, the eyes' word on each frame, behind the same gate as the frames:
     /// while it isn't open nothing is told, and nothing said before is kept for who joins.
     pub fn image(&self, camera: Camera) -> io::Result<Arc<Feed>> {
-        self.hold(Held::Image, |_| {
-            let heard = camera.gate.subscribe(&camera.bus)?;
+        let gate = self.gate(&camera.bus, camera.gate)?;
+        self.hold(Held::Image, |told| {
             let mut images = camera.bus.subscribe(pai_msgs::ImageRef::TOPIC, NAME)?;
+            let kept = |images: &mut Subscriber, told: &Told| {
+                if let Ok(Some(message)) = images.latest()
+                    && !message.expired
+                {
+                    told.tell(&message);
+                }
+            };
+            let mut was_open = open(&camera, &gate);
+            if was_open {
+                kept(&mut images, told);
+            }
             Ok(Box::new(move |told, stop| {
-                by_the_gate(heard, camera.gate, |gate| {
-                    let mut was_open = false;
-                    while !stop.now() {
-                        let said = images.recv(WAIT);
-                        let is_open = open(&camera, gate);
-                        if !is_open {
-                            told.kept().take();
-                        } else if let Ok(Some(message)) = &said {
-                            told.tell(message);
-                        } else if !was_open
-                            && let Ok(Some(message)) = images.latest()
-                            && !message.expired
-                        {
-                            told.tell(&message);
-                        }
-                        was_open = is_open;
-                        if said.is_err() {
-                            thread::sleep(WAIT);
-                        }
+                while !stop.now() {
+                    let said = images.recv(WAIT);
+                    let is_open = open(&camera, &gate);
+                    if !is_open {
+                        told.kept().take();
+                    } else if let Ok(Some(message)) = &said {
+                        told.tell(message);
+                    } else if !was_open {
+                        kept(&mut images, told);
                     }
-                })
+                    was_open = is_open;
+                    if said.is_err() {
+                        thread::sleep(WAIT);
+                    }
+                }
             }))
         })
     }
@@ -842,7 +871,7 @@ impl GateFrom {
 /// What the gate last said of the senses and of the mute, as pai-control's
 /// watch judges them: each closed until it was heard, when it says so, when
 /// it can't be read, and once it is old.
-struct Gate {
+pub struct Gate {
     slide: Word,
     mute: Word,
 }
@@ -859,6 +888,14 @@ impl Default for Gate {
 }
 
 impl Gate {
+    fn slide(&self) -> &Word {
+        &self.slide
+    }
+
+    fn mute(&self) -> &Word {
+        &self.mute
+    }
+
     /// Whether the slide is open and the lamp not muted at `now_us`.
     fn open(&self, now_us: u64) -> bool {
         self.slide.open(now_us) && self.mute.open(now_us)
@@ -907,30 +944,6 @@ impl Word {
                 Err(_) => thread::sleep(WAIT),
             }
         }
-    }
-}
-
-/// `work`, with the gate's words `heard` followed for as long as it runs.
-fn by_the_gate(heard: [Subscriber; 2], from: GateFrom, work: impl FnOnce(&Gate)) {
-    let gate = Gate::default();
-    let done = AtomicBool::new(false);
-    thread::scope(|scope| {
-        for (subscriber, word) in heard.into_iter().zip([&gate.slide, &gate.mute]) {
-            let done = &done;
-            scope.spawn(move || word.follow(subscriber, from, done));
-        }
-        // However the work ends, a panic too, the two let go.
-        let _done = Done(&done);
-        work(&gate);
-    });
-}
-
-/// Sets its flag when it goes.
-struct Done<'a>(&'a AtomicBool);
-
-impl Drop for Done<'_> {
-    fn drop(&mut self) {
-        self.0.store(true, Ordering::Release);
     }
 }
 
