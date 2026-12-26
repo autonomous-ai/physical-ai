@@ -145,8 +145,8 @@ struct Room {
     up: Option<bool>,
     /// What it does because a person asked: who carries it out, and what.
     asked: Vec<(String, String)>,
-    /// A hand pushes its body.
-    hand: bool,
+    /// A hand pushes its body, and whether one is on its head, as far as anybody can say.
+    hand: (bool, Option<bool>),
     /// Whether its eyes and ears are shut in, as the world says it.
     privacy: Option<Value>,
 }
@@ -184,7 +184,10 @@ impl Room {
             ),
             up: (body.posture).map(|body| matches!(&*body.stand, "standing" | "rising")),
             asked: asked.map(|(who, what, ..)| (who, what)).collect(),
-            hand: body.hand.is_some(),
+            hand: (
+                body.hand.is_some(),
+                world.and_then(|world| world["signals"]["head"]["hand"].as_bool()),
+            ),
             privacy: world.and_then(|world| world.get("privacy").cloned()),
         }
     }

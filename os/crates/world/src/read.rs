@@ -444,7 +444,7 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
             .parse::<BodyPosture>()
             .map(|v| world.posture(&v, at)),
         Input::Touch => message.parse::<TouchEvent>().map(|v| {
-            world.signals.touch(&v);
+            world.signals.touch(&v, at);
             world.touch(&v, at);
         }),
         Input::Press => message

@@ -7093,6 +7093,26 @@ fn with_nobody_seen_the_talker_is_told_the_last_face_and_the_last_words() {
     );
 }
 
+/// The talk is told of a hand on its head, and that there is none: told neither, it said that it felt
+/// one (a lamp, 26 Dec). The thinking isn't told yet, and an older `pai-world` says neither.
+#[test]
+fn the_talk_is_told_when_no_hand_is_on_its_head() {
+    let at = |head: serde_json::Value| json!({"at_ms": 725_000, "signals": {"head": head}});
+    let off = at(json!({"hand": false, "since_us": 5_000_000}));
+    assert_eq!(
+        now_note(&off),
+        "\nNo hand is on your head now, and you have felt none there for 12 min."
+    );
+    let on = at(json!({"hand": true, "since_us": 722_000_000}));
+    assert_eq!(now_note(&on), "\nA hand is on your head now, for 3 s.");
+    assert_eq!(
+        now_note(&at(json!({}))),
+        "\nYou can't tell now whether a hand is on your head."
+    );
+    assert_eq!(now_note(&at(serde_json::Value::Null)), "");
+    assert_eq!(now::Now::of(&off).words(725_000_000), "");
+}
+
 /// A height the Pose skill doesn't have is refused before any ask.
 #[tokio::test]
 async fn a_height_pose_does_not_have_asks_nothing() {
@@ -10510,6 +10530,51 @@ async fn two_lines_taken_together_get_one_answer_to_both() {
             let said = stage.said.lock().unwrap().clone();
             assert_eq!(said.len(), 1, "{said:?}");
         }
+    }
+}
+
+/// A question whose answer had no word yet as a short sound came for a line: 5.4 s in the making, in its
+/// third round with the model (the main test lamp, 26 Dec 14:31). Looked something up for it or done it,
+/// the next answer knows of it.
+#[tokio::test]
+async fn a_question_whose_answer_had_not_begun_is_told_with_the_next_line() {
+    let timer = json!({"label": "tea", "seconds": 60});
+    for (name, args, done) in [
+        ("list_reminders", json!({}), false),
+        ("set_timer", timer, true),
+    ] {
+        let stage = Stage {
+            settings: vec![json!({"name": name})],
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        }
+        .answering(acts::SCHEDULE_CALL, Ok(json!({"ok": true, "result": {}})))
+        .answering(ACTIONS_CALL, Ok(json!({"ok": true, "result": {}})));
+        let (stage, room) = (Arc::new(stage), Arc::new(Room::default()));
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(name, args),
+            Turn::says(&["At nine."]).every(Duration::from_millis(900)),
+            Turn::says(&["The dentist, at nine."]),
+        ]);
+        let mind = Mind::new(
+            model.clone(),
+            room,
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let asked = said_ago("h-1.2-3", "what's up for me today?", 4);
+        let short = async {
+            while model.asked().len() < 2 {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            mind.hear_aloud(said_ago("h-1.2-4", "Of course.", 0)).await
+        };
+        tokio::join!(mind.hear_aloud(asked), short);
+        let last = model.asked().pop().unwrap();
+        assert!(last.words.contains("Of course."), "{name}: {}", last.words);
+        let told = format!("{}{}", last.system, last.words);
+        assert!(told.contains("what's up for me today?"), "{name}: {told}");
+        assert_eq!(told.contains("done twice"), done, "{name}: {told}");
     }
 }
 
@@ -14340,7 +14405,7 @@ async fn a_talk_begun_at_a_pause_is_not_the_answer_once_what_it_was_told_is_no_l
                     "goal": "sort the files"}]}})
     };
     type Change = fn(&mut Value);
-    let cases: [(&str, &str, Change, usize); 13] = [
+    let cases: [(&str, &str, Change, usize); 14] = [
         ("nothing", "Where are my keys?", |_| (), 1),
         (
             "it rises",
@@ -14420,6 +14485,12 @@ async fn a_talk_begun_at_a_pause_is_not_the_answer_once_what_it_was_told_is_no_l
                 world["self"]["hand"] =
                     json!({"pushed": true, "since_us": world["at_ms"].as_u64().unwrap() * 1_000})
             },
+            2,
+        ),
+        (
+            "a hand comes to its head",
+            "Do you feel my hand?",
+            |world| world["signals"]["head"] = json!({"hand": true, "since_us": 1}),
             2,
         ),
         (
