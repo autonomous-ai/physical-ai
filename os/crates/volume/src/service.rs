@@ -360,7 +360,11 @@ impl<M: Mixer> Speaker<M> {
                 (_, Some(why @ ("bad_request" | "not_allowed"))) => (Went::Dropped, Some(why)),
                 (_, why) => (Went::Failed, Some(why.unwrap_or("uncertain"))),
             };
+            // A change's reply says when it was so already; whatever else it did is one.
+            let effect =
+                pai_msgs::Effect::of_reply(&reply["result"]).unwrap_or(pai_msgs::Effect::Changed);
             pai_ipc::robot_outcome::begin_at(&told_as, ask.as_deref(), cause.as_deref(), began_us)
+                .with_effect(Some(effect))
                 .end(went, why, None);
             eprintln!(
                 "pai-volume: {name}: {} in {} ms",

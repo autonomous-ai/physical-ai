@@ -464,7 +464,10 @@ fn act_in_words(act: &HappenedAct, list: &WorldHappened) -> Option<String> {
     let name = act.what.strip_prefix("act.").unwrap_or(&act.what);
     let why = (act.why.as_deref()).map_or_else(String::new, |why| format!(" ({why})"));
     let went = match act.outcome {
-        Went::Did => format!("you did {name}"),
+        Went::Did => match act.effect.and_then(pai_msgs::Effect::in_words) {
+            Some(effect) => format!("you did {name}, {effect}"),
+            None => format!("you did {name}"),
+        },
         Went::Cut => format!("your {name} was cut short{why}"),
         Went::Failed => format!("your {name} didn't work{why}"),
         Went::Dropped => format!("your {name} didn't start{why}"),
@@ -528,6 +531,27 @@ mod tests {
             now_us: 1_000 * S,
         };
         note(own, &told)
+    }
+
+    /// "Did you turn it down?" is answered by what came of it, not by its having been asked.
+    #[test]
+    fn an_act_that_changed_nothing_is_told_so() {
+        let dimmer = |effect: Value| {
+            let world = world(&[went(990, "light", "light.dimmer", "did", effect)]);
+            told(&[], &world, &[], 0)
+        };
+        for (effect, behind) in [
+            (json!({}), ""),
+            (json!({"effect": "changed"}), ""),
+            (
+                json!({"effect": "already"}),
+                ", and nothing changed: it was so already",
+            ),
+        ] {
+            let told = dimmer(effect);
+            let line = format!("you did light.dimmer{behind}\n");
+            assert!(format!("{told}\n").contains(&line), "{told}");
+        }
     }
 
     #[test]

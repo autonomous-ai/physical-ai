@@ -361,6 +361,37 @@ fn an_outcome_is_the_contracts_one_event_for_every_actor() {
     ] {
         assert!(bad.check().is_err(), "{bad:?}");
     }
+    // What it changed is said of an act that was done, and stands on its progress and in the list alike.
+    for (effect, name) in [
+        (Effect::Changed, "changed"),
+        (Effect::Already, "already"),
+        (Effect::Partly, "partly"),
+        (Effect::Nothing, "nothing"),
+    ] {
+        let done = RobotOutcome {
+            outcome: Went::Did,
+            why: None,
+            by: None,
+            effect: Some(effect),
+            ..read.clone()
+        };
+        assert_eq!(done.check(), Ok(()));
+        let told = ActProgress::of(&done).unwrap();
+        assert_eq!(told.check(), Ok(()));
+        assert_eq!(serde_json::to_value(&told).unwrap()["effect"], name);
+        assert_eq!(told.end().unwrap().effect, Some(effect));
+        assert_eq!(HappenedAct::from(&done).effect, Some(effect));
+        assert_eq!(Effect::of_reply(&json!({ "effect": name })), Some(effect));
+        let cut = RobotOutcome {
+            outcome: Went::Cut,
+            ..done
+        };
+        assert!(cut.check().is_err(), "{name}");
+        assert!(ActProgress::of(&cut).unwrap().check().is_err(), "{name}");
+    }
+    let already = json!({"already": true});
+    assert_eq!(Effect::of_reply(&already), Some(Effect::Already));
+    assert_eq!(Effect::of_reply(&json!({"value": 3})), None);
     // `by` is the claim's source: a part, or a skill as `skill:<name>`.
     let outranked = RobotOutcome {
         outcome: Went::Dropped,

@@ -392,8 +392,11 @@ mod tests {
         assert!(went.accepted);
         assert_eq!(went.ends, Some(Went::Did));
         assert_eq!(went.result, Some(off("usage_reports")));
+        assert_eq!(went.effect(), None);
         // Off already: said so, and nothing is asked.
-        let again = set(&bus).result.unwrap();
+        let again = set(&bus);
+        assert_eq!(again.effect(), Some(pai_msgs::Effect::Already));
+        let again = again.result.unwrap();
         assert_eq!(
             again,
             json!({"name": "usage_reports", "value": "off", "already": true})

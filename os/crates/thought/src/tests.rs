@@ -4422,7 +4422,7 @@ fn the_moment_says_what_the_light_shows_whose_it_is_and_since_when() {
         "on": true, "colour": "warm", "level": 3, "whose": "lamp", "ask": "run-4-0",
         "since_us": now - 40_000_000, "drawn": true,
     }}});
-    let told = "Your light now: warm at level 3, the light you asked for, since 40 s ago.\n";
+    let told = "Your light now: warm at level 3 of 5, the light you asked for, since 40 s ago.\n";
     assert_eq!(Now::of(&world).words(now), told);
     // In words alone: the picture holds no ask's id and no monotonic time.
     let seen = view(Some(&world), Some(true));
