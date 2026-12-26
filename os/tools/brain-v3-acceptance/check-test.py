@@ -3241,7 +3241,7 @@ def made_holds_test():
             r.stop(stop, "s1")
         if words:
             r.add(words[0], "voice/heard", {"text": words[1], "finished": True})
-        r.files = {"cases.json": json.dumps({"cases": [{"how": how, "words": how in ("in a sentence", "a late stop")}]})}
+        r.files = {"cases.json": json.dumps({"cases": [{"how": how, "words": how in ("in a sentence", "a late stop", "beside a radio")}]})}
         return r.world(40.0).run("made-holds", "--cases", "{dir}/cases.json")
     expect("made-holds: nobody's, let go at once, passes", run(), 0, "CASE ok hold-1: nobody: free 0.6 s after it could be known")
     expect("made-holds: a clock of 3 s is bad", run(free=23.0), 1, "CASE bad hold-1: nobody: held for 3.0 s more after it could be known")
@@ -3258,6 +3258,11 @@ def made_holds_test():
     expect("made-holds: not before its sound is read", run("in a sentence", words=(24.0, "the bus and the stop are both gone"), read=22.0, early=21.0, free=22.5), 1, "let go 1.0 s before its words were in")
     expect("made-holds: read, and held till the line is over, is bad", run("in a sentence", words=(24.0, "the bus and the stop are both gone"), read=20.5, free=24.2), 1, "held for 3.7 s more")
     expect("made-holds: a stop read in its sound is one", run("a late stop", words=late, read=20.5, free=21.3, stop=21.2), 0, "as a stop")
+    expect("made-holds: a stop over its own words passes", run("only in its own sound", read=20.5, free=21.3, stop=21.2), 0, "CASE ok hold-1: only in its own sound: free 0.8 s")
+    expect("made-holds: let go, and the word forgotten, is bad", run("only in its own sound", read=20.5, free=21.3), 1, "its own sound said stop, and none was asked")
+    radio = (24.0, "and now the weather for the weekend")
+    expect("made-holds: a stop beside a radio passes", run("beside a radio", words=radio, read=20.5, free=21.3, stop=21.2), 0, "as a stop")
+    expect("made-holds: the radio's line has no say in it", run("beside a radio", words=radio, read=20.5, free=21.3), 1, "its own sound said stop, and none was asked")
     expect("made-holds: the mind gone may take longer", run("the mind starts again", free=27.0), 0, "CASE ok hold-1: the mind starts again: free 7.0 s")
     expect("made-holds: the mind gone, and held for ever, is bad", run("the mind starts again", free=None), 1, "held for ever")
 
