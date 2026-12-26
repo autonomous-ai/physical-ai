@@ -545,13 +545,14 @@ WORLD = "lamp_world"   # the name `pai-world` signs with (`WorldState::SOURCE`; 
 
 def still_says(was, now):
     """Whether an entry says what it did. Who said a line may be read only after it was told, so an entry that names nobody may get its `face`, `who` and
-    `person` later (contract 0.354), and `unseen`, that nobody in view said it, may come and go until then (0.373). A name that was told stays."""
+    `person` later (contract 0.354), and with them that face's number beside them, and `unseen`, that nobody in view said it, may come and go until then (0.373). A name that was told stays."""
     def parts(entry):
         heard = dict(entry.get("heard") or {})
         by = {part: heard.pop(part, None) for part in ("face", "who", "person", "unseen")}
-        return {**entry, "heard": heard}, by
+        by["number"] = entry.get("face")
+        return {**entry, "heard": heard, "face": None}, by
     (was, had), (now, has) = parts(was), parts(now)
-    return was == now and (had == has or had["face"] is None)
+    return was == now and (had == has or had["face"] is None and had["number"] is None)
 
 
 def happened_once(messages, report):
