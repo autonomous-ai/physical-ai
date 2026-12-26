@@ -325,7 +325,7 @@ fn light(
         _ => word,
     };
     // Its time is all the tool takes beside the word: anything else the model put there goes.
-    args.retain(|name, _| name == SECONDS || name == "pattern");
+    args.retain(|name, _| [SECONDS, "pattern", UNTIL_SOMEONE].contains(&name.as_str()));
     RobotTool::check("light", &light_call(&to, args), ToolCaller::Thinking)
         .map_err(|_| Refused(NOT_A_LIGHT))?;
     Ok(to)
@@ -333,6 +333,9 @@ fn light(
 
 /// For how long, in the `light` tool's inputs and a light action's `args`.
 pub const SECONDS: &str = "seconds";
+
+/// A light for while nobody is there, in the same place: it ends as somebody comes.
+const UNTIL_SOMEONE: &str = "until_someone";
 
 /// A light action with its time as the `light` tool's inputs.
 pub fn light_call(to: &str, args: &std::collections::BTreeMap<String, Value>) -> Value {
