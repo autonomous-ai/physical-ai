@@ -7,7 +7,7 @@ permissions:
   actions: read
 jobs:
   play:
-    name: ${{ matrix.build.name }}
+    name: ${{ matrix.build.name }}, ${{ matrix.part }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
@@ -15,6 +15,8 @@ jobs:
       matrix:
         build:
           - {name: o3, run: 51988863828, ref: cf4d8e6ff2a0b3a6b2f8a9c8c60664581303b3cf}
+          - {name: five, run: 52006070488, ref: c27a286823f3c9c9d82348899fa83a20ab9aa766}
+        part: [1, 2, 3]
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -33,12 +35,12 @@ jobs:
           PAI_BUS_SIM_ORDER: another:3
         run: |
           cat > "$RUNNER_TEMP/a.py" <<'P'
-          import sys,json,collections
+          import sys,json,collections,base64
           rows=[]
           for l in open(sys.argv[1]):
               try: r=json.loads(l)
               except Exception: continue
-              p=r.get('payload')
+              p=base64.b64decode(r['payload_b64']).decode('utf-8','replace') if 'payload_b64' in r else r.get('payload')
               if isinstance(p,str):
                   try: p=json.loads(p)
                   except Exception: pass
@@ -56,7 +58,7 @@ jobs:
               for t,s,a,n,p in rows:
                   if t in ('gate/hold','gate/stop','stop/heard','act/turns','act/request','act/progress') and x-1500000<=a<=y+300000: print('LOOK N',a,s,t,json.dumps(p)[:300])
           P
-          for k in 1 2 3; do
+          for k in 1 2 3 4; do
             python3 -B -I os/tools/brain-v3-acceptance/run-scene.py go-on-after-wait --root "$HOME/.p" --no-build 2>&1 | grep -E "^FAIL" | cut -c1-200 | sed "s/^/LOOK $k /" || true
             d=$(ls -dt "$HOME"/.p/rs-* | head -1); python3 "$RUNNER_TEMP/a.py" $d/rec.jsonl
           done
