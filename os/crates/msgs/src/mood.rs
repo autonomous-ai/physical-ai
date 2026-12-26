@@ -98,8 +98,8 @@ impl FeltKind {
             Self::Excited => (1.0, 1.0, 1.0),
             Self::Happy => (0.9, 1.0, 1.0),
             Self::Amused => (0.7, 1.0, 0.0),
-            // As amused, and a little toward whoever it plays with.
-            Self::Playful => (0.7, 1.0, 0.4),
+            // Livelier than amused, and a little toward whoever it plays with.
+            Self::Playful => (0.8, 1.0, 0.4),
             Self::Surprised => (0.9, 0.0, -1.0),
             Self::Scared => (0.9, -1.0, -1.0),
             Self::Shy => (0.15, 1.0, -1.0),
@@ -108,10 +108,38 @@ impl FeltKind {
             Self::Confused => (0.5, 0.0, 0.0),
         };
         Dials {
-            energy,
-            warmth,
-            direction,
+            comes: self.comes(),
+            ..Dials::new(energy, warmth, direction)
         }
+    }
+
+    /// How it comes. The four glad ones are nearly the same by the three numbers alone, and readers took
+    /// them for each other; told how each comes, they didn't (#12964, 26 Dec).
+    const fn comes(self) -> Comes {
+        match self {
+            Self::Curious | Self::Playful => Comes::Around,
+            Self::Amused => Comes::InBursts,
+            _ => Comes::Steady,
+        }
+    }
+}
+
+/// How a feeling comes over time (contract 0.327), whatever it is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Comes {
+    /// It goes on as it is: a joy, a sadness.
+    #[default]
+    Steady,
+    /// It goes from one side to the next: looking about, or playing.
+    Around,
+    /// A few quick beats, then a rest: a laugh.
+    InBursts,
+}
+
+impl Comes {
+    fn is_steady(&self) -> bool {
+        *self == Self::Steady
     }
 }
 
@@ -125,9 +153,22 @@ pub struct Dials {
     pub warmth: f32,
     /// Away, neutral or toward, -1 to 1. From or to what, the lamp's attention says.
     pub direction: f32,
+    /// How it comes. Left out when steady.
+    #[serde(default, skip_serializing_if = "Comes::is_steady")]
+    pub comes: Comes,
 }
 
 impl Dials {
+    /// One that comes steadily.
+    pub const fn new(energy: f32, warmth: f32, direction: f32) -> Self {
+        Self {
+            energy,
+            warmth,
+            direction,
+            comes: Comes::Steady,
+        }
+    }
+
     /// How tall it stands and how bright it is, from 0, sunk, through 0.5, as at rest, to 1. The
     /// energy says it, but one that pulls away goes low however lively it is.
     pub fn height(&self) -> f32 {
@@ -473,14 +514,32 @@ mod felt_tests {
         assert_eq!(breath.phase_at(0), 0.25, "before it was said");
     }
 
+    /// Steady is left out, so a message from before 0.327 is read as steady.
+    #[test]
+    fn how_a_feeling_comes_is_said_unless_it_is_steady() {
+        for (kind, name) in FeltKind::NAMED {
+            let said = serde_json::to_value(kind.dials()).unwrap();
+            let comes = match name {
+                "curious" | "playful" => Some("around"),
+                "amused" => Some("in_bursts"),
+                _ => None,
+            };
+            assert_eq!(said.get("comes").and_then(|comes| comes.as_str()), comes);
+            assert_eq!(
+                serde_json::from_value::<Dials>(said).unwrap(),
+                kind.dials(),
+                "{name}"
+            );
+        }
+        let before = r#"{"energy": 0.9, "warmth": 1.0, "direction": 1.0}"#;
+        let read: Dials = serde_json::from_str(before).unwrap();
+        assert_eq!(read, FeltKind::Happy.dials());
+    }
+
     #[test]
     fn a_mood_out_of_its_bounds_is_refused() {
         let made_of = |energy, warmth, direction| Felt {
-            dials: Some(Dials {
-                energy,
-                warmth,
-                direction,
-            }),
+            dials: Some(Dials::new(energy, warmth, direction)),
             ..Felt::named(FeltKind::Happy, 30_000_000)
         };
         assert!(mood(Some(made_of(1.0, -1.0, 1.0))).check().is_ok());

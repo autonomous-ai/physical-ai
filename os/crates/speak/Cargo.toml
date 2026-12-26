@@ -16,6 +16,8 @@ pai-msgs = { path = "../msgs" }
 pai-bus = { path = "../bus" }
 pai-env = { path = "../pai-env" }
 pai-ipc = { path = "../ipc" }
+pai-care = { path = "../care" }
+sha2.workspace = true
 serde.workspace = true
 hound.workspace = true
 rustix = { version = "1.1", features = ["fs"] }

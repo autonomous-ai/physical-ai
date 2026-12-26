@@ -194,3 +194,25 @@ pub fn region_from(
                 .map(str::to_owned)
         })
 }
+
+/// Where this lamp is, for an owner who speaks `language`: [`region_from`] of what this program is told
+/// ([`REGION_ENVIRONMENT`], [`REGION_FILE_ENVIRONMENT`]) and the lamp's own time zone.
+pub fn region_here(language: &str) -> Option<String> {
+    let zone = pai_local_time::LocalTime::zone("system").ok();
+    let placement = pai_env::var_os(REGION_FILE_ENVIRONMENT)
+        .and_then(|file| std::fs::read_to_string(file).ok());
+    region_from(
+        pai_env::var(REGION_ENVIRONMENT).ok().as_deref(),
+        placement.as_deref(),
+        zone.and_then(|zone| zone.name()).as_deref(),
+        language,
+    )
+}
+
+/// The line this lamp says now to an owner who speaks `language`.
+pub fn line_here(language: &str) -> String {
+    let region = region_here(language);
+    CareLines::installed()
+        .line(region.as_deref(), language)
+        .to_owned()
+}

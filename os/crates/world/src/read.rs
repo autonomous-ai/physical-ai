@@ -12,8 +12,8 @@ use pai_msgs::{
     GateSenses, Hand, HeadPet, Health, HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture,
     Light, LightShow, MemoryForgot, MemoryForgotOne, MindState, NameHeard, RoomActivity,
     RoomPresence, SaidLine, ScheduleDue, ScheduleNext, SetupMeeting, SetupZone, SoundClasses,
-    Speech, StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn, TaskStatus, TasksProgress,
-    TouchEvent, TouchState, VoiceMute, VoiceNow, VoicePlayout, VoiceState,
+    SpeakerPlayed, Speech, StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn, TaskStatus,
+    TasksProgress, TouchEvent, TouchState, VoiceMute, VoiceNow, VoicePlayout, VoiceState,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -65,6 +65,7 @@ pub enum Input {
     Said,
     Line,
     Playout,
+    Played,
     Mute,
     Senses,
     Tasks,
@@ -149,7 +150,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 62] = [
+    pub const ALL: [Input; 63] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -171,6 +172,7 @@ impl Input {
         Input::Said,
         Input::Line,
         Input::Playout,
+        Input::Played,
         Input::Mute,
         Input::Senses,
         Input::Tasks,
@@ -230,6 +232,7 @@ impl Input {
             Input::Turns if cfg!(target_os = "linux") => Some(ActTurn::WRITERS),
             Input::Progress if cfg!(target_os = "linux") => Some(ActProgress::WRITERS),
             Input::StopHeard if cfg!(target_os = "linux") => Some(StopHeard::WRITERS),
+            Input::Played if cfg!(target_os = "linux") => Some(SpeakerPlayed::WRITERS),
             Input::Camera if cfg!(target_os = "linux") => Some(GateSenses::WRITERS),
             Input::Mind if cfg!(target_os = "linux") => Some(MindState::WRITERS),
             Input::Talk if cfg!(target_os = "linux") => Some(TalkState::WRITERS),
@@ -301,6 +304,7 @@ impl Input {
             Input::Said => (Speech::TOPICS[1], Speech::TYPE),
             Input::Line => (SaidLine::TOPIC, SaidLine::TYPE),
             Input::Playout => (VoicePlayout::TOPIC, VoicePlayout::TYPE),
+            Input::Played => (SpeakerPlayed::TOPIC, SpeakerPlayed::TYPE),
             Input::Mute => (VoiceMute::GATE_TOPIC, VoiceMute::TYPE),
             Input::Senses => (GateSenses::TOPIC, GateSenses::TYPE),
             Input::Tasks => (TaskStatus::TOPIC, TaskStatus::TYPE),
@@ -374,6 +378,10 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
     if message.publisher_restarted && input == Input::VoiceState {
         world.voice_gone(at);
     }
+    // A mind begun again too fast to have been gone: it says how its talk stands each second.
+    if message.publisher_restarted && matches!(input, Input::Talk | Input::Verdict) {
+        world.mind_gone();
+    }
     let read = match input {
         Input::Senses => return senses(world, message, clock, counts),
         Input::Faces => message.parse::<FacesAged>().map(|v| {
@@ -418,6 +426,11 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         Input::Playout => message
             .parse::<VoicePlayout>()
             .map(|v| world.playout(&v, at)),
+        Input::Played => message.parse::<SpeakerPlayed>().map(|v| {
+            if v.check().is_ok() {
+                world.played(&v, at);
+            }
+        }),
         Input::Mute => message.parse::<VoiceMute>().map(|v| {
             world.signals.mute(&v, at);
             world.mute(&v, at);
@@ -515,7 +528,7 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         }),
         // Said by the voice (`pai-voice`'s `hearing.rs`).
         Input::HearingTurn => message.parse::<HearingTurn>().map(|v| {
-            world.signals.turn(&v, at);
+            world.hearing_boot(&message.header.boot);
             world.hearing_turn(&v, at);
         }),
         Input::HearingLine => message
@@ -658,6 +671,8 @@ pub fn gone(world: &mut World, input: Input, now_us: u64) {
     match input {
         Input::VoiceState => world.voice_gone(now_us),
         Input::Camera => world.signals.camera_gone(),
+        Input::HearingTurn => world.hearing_gone(),
+        Input::Verdict | Input::Talk => world.mind_gone(),
         _ => {}
     }
 }
@@ -725,7 +740,13 @@ pub fn look_on(
             .rev()
             .find(|notice| matches!(notice, Notice::SourceGone | Notice::SourceBack))
             == Some(Notice::SourceGone);
-        if gone_now {
+        // A hearing begun again too fast to have been gone, in the middle of a line.
+        let another = input == Input::HearingTurn
+            && ready.is_none()
+            && world.owed_by_hearing().is_some_and(|owes| {
+                (subscriber.sources()).is_ok_and(|all| all.iter().all(|one| one.boot != owes))
+            });
+        if gone_now || another {
             gone(world, input, now().0);
         }
     }

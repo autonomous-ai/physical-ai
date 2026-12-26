@@ -6,12 +6,14 @@
 //! for its talk, and nothing else differs.
 
 use crate::moment::LineEnd;
-use crate::{BEGINS_WITHIN, Heard, Line, Mind, SPOKEN_CHARS, WordMarks, clock, new_id};
+use crate::{
+    BEGINS_WITHIN, Decision, Heard, Line, Mind, SPOKEN_CHARS, WordMarks, clock, new_id, quiet,
+};
 use crate::{CutHeard, EarlierLine, LineWas};
 use pai_bus::service::Server;
 use pai_msgs::{
     AnswerEnd, CallKind, CallVerdict, Called, CalledWhy, HeardBy, HearingLine, MindHearRequest,
-    ReadAgain, TalkPiece, Went,
+    ReadAgain, TalkPiece, Went, trouble,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -22,6 +24,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, oneshot};
 
+/// How often `robot/online` is said again.
+const ONLINE_EVERY: Duration = Duration::from_secs(1);
 /// How often a wait for a part's end looks whether a newer line came.
 const LOOK_EVERY: Duration = Duration::from_millis(100);
 
@@ -100,6 +104,7 @@ pub fn serve(
     const READ_EVERY: Duration = Duration::from_millis(500);
     let mut verdicts = crate::bus_door::subscribe_calls(bus, "mind_answers")?;
     let mut settled: VecDeque<String> = VecDeque::new();
+    let began_us = clock::now_us();
     while !stop.load(Ordering::SeqCst) {
         let verdict = match verdicts.recv(READ_EVERY) {
             Ok(Some(message)) => message.parse::<CallVerdict>().ok(),
@@ -159,7 +164,13 @@ pub fn serve(
         let Some(line) = heard.and_then(|heard| line_of(heard, &verdict)) else {
             eprintln!("pai-mind: line {id}: said to the lamp, and its words aren't here");
             mind.drop_begun(id, "no_words");
-            let (id, why) = (id.to_owned(), verdict.called.why);
+            // One judged before this mind began is `pai-act`'s: it told them while no mind was there, or
+            // `pai-voice` did.
+            let why = match verdict.at_us < began_us {
+                true => Some(CalledWhy::ForMe),
+                false => verdict.called.why,
+            };
+            let id = id.to_owned();
             runtime.spawn(async move { mind.has_no_answer(&id, why).await });
             continue;
         };
@@ -346,6 +357,15 @@ fn is_read_again(heard: &HearingLine) -> bool {
     }
 }
 
+/// A sleep a person asked for, until the answer that says so is over.
+pub(crate) struct ToSleep {
+    /// The line it was asked in.
+    pub(crate) line: String,
+    /// The model's id of the call, and the ask's.
+    pub(crate) call: String,
+    pub(crate) ask: String,
+}
+
 /// What becomes of a line that waited, once its second reading is over.
 enum Reread {
     Answered(Line),
@@ -458,6 +478,15 @@ pub(crate) struct Told {
     pub heard: oneshot::Receiver<bool>,
 }
 
+/// What was said in an answer's stead, or at its end, as the model failed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Trouble {
+    /// One of the lamp's own lines ([`trouble`]), by its English words.
+    Line(&'static str),
+    /// The line with a place to turn.
+    Said,
+}
+
 /// How a talk went.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Said {
@@ -498,7 +527,8 @@ impl Mind {
             line,
             at_us: clock::now_us(),
         }]);
-        if start_us > self.newest_start_us() {
+        // A program's note is nobody's word: it waits for the end of what is being said.
+        if !note && start_us > self.newest_start_us() {
             self.newest.fetch_add(1, Ordering::SeqCst);
             self.turned.notify_waiters();
         }
@@ -776,6 +806,7 @@ impl Mind {
             id: &id,
             answers: &answers,
             called,
+            asked: called && !line.is_note(),
             care: line.care,
             lines,
             marks: marks.clone(),
@@ -805,6 +836,9 @@ impl Mind {
                 self.keep_cut(&answers, said);
                 self.keep_said(&answers, said_us, said);
                 let _ = heard_tx.send(matches!(said, Said::Whole | Said::Cut(_)));
+                let whole = matches!(said, Said::Whole | Said::Nothing);
+                let whole = whole && newest() && !ended();
+                self.sleep_after(&answers, whole, newest).await;
             }
         );
         if care && newest() {
@@ -856,6 +890,51 @@ impl Mind {
             };
             mind.hear_aloud(note).await;
         });
+    }
+
+    /// Puts the lamp to sleep, if somebody asked for that in `line` and its answer was said `whole`. The
+    /// gate is asked only now: a mute ends every answer begun before it ([`Self::ended_since`]), and
+    /// what a person asked for that waits for the voice, a timer that is due, so that is told first. A
+    /// stop meanwhile ends that one, and the lamp sleeps: they had heard its good night. With a newer
+    /// line, no longer `newest`, they talk with it again, and it stays awake; a program's note is no line
+    /// of theirs. That line is told so, as is the next one of an answer that was cut or a gate that refused.
+    async fn sleep_after(&self, line: &str, whole: bool, newest: impl Fn() -> bool) {
+        let Some(sleep) = (self.to_sleep.lock().ok())
+            .and_then(|mut asked| asked.take_if(|asked| asked.line == line))
+        else {
+            return;
+        };
+        if whole && self.asked_beside(line).await {
+            const WAITS: &str = "you have said good night, and sleep once something they asked for before has been \
+                 told. If they speak to you before that, as now, you are still awake and stay so.";
+            self.held.not_done(line, &sleep.call, "waits", Some(WAITS));
+            while newest() && self.asked_beside(line).await {
+                tokio::time::sleep(LOOK_EVERY).await;
+            }
+            if !newest() {
+                eprintln!("pai-mind: line {line}: asked to sleep, and a newer line came first");
+                return;
+            }
+        }
+        let slept = if whole {
+            let (actors, ask) = (self.actors.clone(), sleep.ask);
+            tokio::task::spawn_blocking(move || crate::acts::sleep(actors.as_ref(), &ask))
+                .await
+                .unwrap_or_else(|_| Err("failed".to_owned()))
+        } else {
+            Err(crate::rules::why::CUT.to_owned())
+        };
+        if let Err(why) = slept {
+            eprintln!("pai-mind: line {line}: asked to sleep, and still awake: {why}");
+            let awake = if whole {
+                "you said you would sleep and did not: you are still awake, and hear and see as before."
+            } else {
+                "your answer was cut before its end, so you are still awake."
+            };
+            self.held.not_done(line, &sleep.call, &why, Some(awake));
+        } else {
+            self.held.done(line, &sleep.call);
+        }
     }
 
     /// The answer to `line`, for whoever is asked before the voice has told its line. One cut is
@@ -936,6 +1015,7 @@ impl Mind {
             written: Some(written),
             end: None,
             went_out: String::new(),
+            trouble: None,
         };
         // What was heard of the parts before this one.
         let (mut part, mut heard) = (1, 0);
@@ -1039,6 +1119,19 @@ impl Mind {
                 if let Some(line) = place.as_deref() {
                     self.place_begins(line);
                 }
+                let failed = (left.end.as_ref()).is_none_or(|end| end.end == AnswerEnd::Failed);
+                if failed && place.is_some() {
+                    left.trouble = Some(Trouble::Said);
+                } else if failed && talk.asked && self.senses.care().is_none() {
+                    let limit = left.end.as_ref().and_then(|end| end.limit);
+                    let begun = !(left.went_out.clone() + &left.text).trim().is_empty();
+                    let (line, words) = self.trouble_of_the_model(begun, limit);
+                    if begun {
+                        left.text.push_str("... ");
+                    }
+                    left.text.push_str(&words);
+                    left.trouble = Some(Trouble::Line(line));
+                }
             }
             if !on() {
                 break Ends::Off;
@@ -1052,12 +1145,14 @@ impl Mind {
             left.went_out.push_str(&text);
             let ended = match left.end.as_ref().map_or(AnswerEnd::Failed, |end| end.end) {
                 _ if given.is_empty() && !talk.called => AnswerEnd::Whole,
+                _ if left.trouble.is_some() => AnswerEnd::Whole,
                 ended => ended,
             };
             // The part before it had the last words there were.
             if part > 1 && last && given.trim().is_empty() && ended == AnswerEnd::Whole {
                 return Part::Over(Said::Whole);
             }
+            // `pai-voice` words it, while it runs.
             let limit = left
                 .end
                 .as_ref()
@@ -1143,6 +1238,21 @@ impl Mind {
             }
         };
         left.words.close();
+        if let Some((Went::Failed, heard)) = went
+            && (talk.asked || place.is_some())
+            && on()
+        {
+            let said = self
+                .say_what_is_kept(talk, left.trouble, heard, place.as_deref())
+                .await;
+            if said && place.is_some() {
+                return Part::Over(Said::Whole);
+            }
+        } else if let Some((Went::Did, _)) = went
+            && left.trouble == Some(Trouble::Line(trouble::OFFLINE))
+        {
+            self.say_when_online_again();
+        }
         Part::Over(match went {
             Some((Went::Dropped, _)) => Said::Unheard,
             _ if given.is_empty() => Said::Nothing,
@@ -1184,21 +1294,162 @@ impl Mind {
         }
     }
 
+    /// What whoever called the lamp is told of a model that failed, its answer `begun` or not: which of
+    /// the lamp's lines, and its words in the owner's language. `limit`: its service has given all it
+    /// gives for now, until then.
+    fn trouble_of_the_model(
+        &self,
+        begun: bool,
+        limit: Option<Option<i64>>,
+    ) -> (&'static str, String) {
+        let language = self.senses.place().1;
+        let line = match limit {
+            Some(_) => trouble::LIMIT,
+            None if begun => pai_msgs::TURN_LOST,
+            None => self.trouble_now(),
+        };
+        let until = limit.flatten().and_then(|until| {
+            let now_ms = clock::wall_ms()?;
+            let zone = pai_local_time::LocalTime::zone("system").ok()?;
+            let offset = zone.offset_minutes_at(now_ms) * 60;
+            trouble::limit_until(&language, until, (now_ms / 1_000) as i64, offset)
+        });
+        let plain = || trouble::in_language(line, &language).to_owned();
+        (line, until.unwrap_or_else(plain))
+    }
+
+    /// Why nothing answers now: the internet can't be reached, or only what the lamp asks there.
+    fn trouble_now(&self) -> &'static str {
+        match self.senses.online() {
+            Some(false) => trouble::OFFLINE,
+            _ => trouble::SLOW,
+        }
+    }
+
+    /// The words of `talk` couldn't be made into sound, but for the `heard` characters: one line follows
+    /// whose sound the voice keeps, so that nobody who called sits before a silent lamp. The line with a
+    /// `place` to turn before any other. Whether it was heard whole. `pai-voice`, while it runs, does
+    /// this itself.
+    async fn say_what_is_kept(
+        &self,
+        talk: &Talk<'_>,
+        trouble: Option<Trouble>,
+        heard: Option<u32>,
+        place: Option<&str>,
+    ) -> bool {
+        if self.senses.care().is_some() {
+            return false;
+        }
+        let line = match trouble {
+            Some(Trouble::Line(line)) => line,
+            _ if heard.is_some_and(|heard| heard > 0) => pai_msgs::TURN_LOST,
+            _ => self.trouble_now(),
+        };
+        let words = place
+            .map(str::to_owned)
+            .unwrap_or_else(|| trouble::in_language(line, &self.senses.place().1).to_owned());
+        eprintln!(
+            "pai-mind: {}: it couldn't be said: a line that is kept is",
+            talk.id
+        );
+        let said = self.say_line(talk.answers, talk.lines, words).await;
+        if said && place.is_none() && line == trouble::OFFLINE {
+            self.say_when_online_again();
+        }
+        said
+    }
+
+    /// Says `words`, all there is of a talk of its own that answers `line`, and tells whether they were
+    /// heard whole.
+    async fn say_line(&self, line: &str, lines: &[String], words: String) -> bool {
+        let id = new_id("d");
+        let talk = Talk {
+            id: &id,
+            answers: line,
+            called: true,
+            asked: true,
+            care: false,
+            lines,
+            marks: None,
+        };
+        let piece = TalkPiece {
+            talk: id.clone(),
+            n: 1,
+            text: words,
+            marks: Vec::new(),
+            ended: Some(AnswerEnd::Whole),
+            why: None,
+            back_at: None,
+            withheld: None,
+        };
+        if self.say_piece(&talk, piece).await.is_err() {
+            return false;
+        }
+        let within = Duration::from_micros(crate::acts::ANSWER_START_WITHIN_US);
+        let by = Mutex::new(Some(Instant::now() + within));
+        let first = crate::moment::say_id(&id, 1);
+        matches!(
+            self.over(&first, Some(line), &by).await,
+            Some((Went::Did, _))
+        )
+    }
+
+    /// The lamp said that it can't reach the internet and will be back: once it can again, it says so,
+    /// if somebody is there to hear it. Not when a line was said to it since: that one's answer shows it.
+    fn say_when_online_again(&self) {
+        let Some(mind) = self.me.upgrade() else {
+            return;
+        };
+        let turn = self.newest.load(Ordering::SeqCst);
+        tokio::spawn(async move {
+            while mind.senses.online() != Some(true) {
+                tokio::time::sleep(ONLINE_EVERY).await;
+                if mind.newest.load(Ordering::SeqCst) != turn {
+                    return;
+                }
+            }
+            let there = mind.world().await;
+            if there.is_some_and(|world| world["people_in_view"].as_u64().unwrap_or(0) > 0) {
+                let words = trouble::in_language(trouble::BACK_ONLINE, &mind.senses.place().1);
+                mind.say_line("", &[], words.to_owned()).await;
+            }
+        });
+    }
+
     /// Tells the voice that `line` gets no words, by a talk of one empty piece: the lamp thinks of
     /// its answer no longer.
     async fn nothing_to_say(&self, line: &str) {
         self.ends_with(line, AnswerEnd::Whole).await;
     }
 
-    /// `line` was said to the lamp and its words aren't here, after a restart or a forget: whoever
-    /// called the lamp by it is told that there is no answer, and for one only the stream took as
-    /// for the lamp nothing is said.
+    /// `line` was said to the lamp and its words aren't here, after a forget: whoever called the lamp by
+    /// it is told that there is no answer, and for one only the stream took as for the lamp nothing is
+    /// said.
     async fn has_no_answer(&self, line: &str, why: Option<CalledWhy>) {
-        let ended = match why {
-            Some(CalledWhy::ForMe) => AnswerEnd::Whole,
-            _ => AnswerEnd::Failed,
-        };
-        self.ends_with(line, ended).await;
+        let mut said = false;
+        if why == Some(CalledWhy::ForMe) {
+            self.nothing_to_say(line).await;
+        } else if self.senses.care().is_some() {
+            self.ends_with(line, AnswerEnd::Failed).await;
+        } else {
+            let words = trouble::in_language(pai_msgs::TURN_LOST, &self.senses.place().1);
+            said = self
+                .say_line(line, &[line.to_owned()], words.to_owned())
+                .await;
+        }
+        // That talk may be refused before the voice has it. This says of the line what is said of every other.
+        self.publish(Decision {
+            id: new_id("d"),
+            cause: "line".to_owned(),
+            cause_id: line.to_owned(),
+            also: Vec::new(),
+            acts: Vec::new(),
+            said,
+            says: Vec::new(),
+            quiet: (!said).then(|| quiet::NO_WORDS.to_owned()),
+            withheld: None,
+        })
+        .await;
     }
 
     /// Ends `line`'s answer, so, by a talk of one empty piece.
@@ -1208,6 +1459,7 @@ impl Mind {
             id: &id,
             answers: line,
             called: false,
+            asked: false,
             care: false,
             lines: &[],
             marks: None,
@@ -1338,6 +1590,8 @@ struct Talk<'a> {
     answers: &'a str,
     /// Somebody called the lamp by that line, so they are told when it has no answer.
     called: bool,
+    /// Somebody said it, so they wait for an answer: not a note of the lamp's own or a program's.
+    asked: bool,
     /// The line may mean harm to themselves: its answer is said in one ([`Mind::gives_way`]).
     care: bool,
     /// Every line it answers.
@@ -1360,6 +1614,9 @@ struct Left {
     end: Option<Written>,
     /// The words the voice was given, those of the parts before this one with them: each once.
     went_out: String,
+    /// What it says of the model that failed, once it has, whichever part it stands in: these words are
+    /// whole.
+    trouble: Option<Trouble>,
 }
 
 impl Left {

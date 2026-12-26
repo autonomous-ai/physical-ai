@@ -3,7 +3,10 @@
 //!
 //! An answer keeps the voice it goes on in: once one couldn't make a sentence of it, the later ones
 //! go to the next at once, and don't wait for the first again. The next answer begins with the first.
-use crate::service::{Fault, Provider, Service, Sound};
+use crate::{
+    keep::Keep,
+    service::{Fault, Provider, Service, Sound},
+};
 use std::{
     io,
     sync::{
@@ -56,6 +59,7 @@ pub struct Making {
     speaks: Arc<AtomicUsize>,
     news: mpsc::Sender<News>,
     on: Handle,
+    keep: Option<Keep>,
     parts: JoinSet<()>,
 }
 
@@ -72,15 +76,22 @@ impl Making {
             speaks: Arc::default(),
             news,
             on,
+            keep: None,
             parts: JoinSet::new(),
         }
+    }
+
+    /// Words whose sound is in `keep` are said from there: at once in the voice they were made in, and in
+    /// any other's place once no voice can make them.
+    pub fn keeping(self, keep: Option<Keep>) -> Self {
+        Self { keep, ..self }
     }
 
     /// Make the sound of part `nth`. Parts are made at the same time, so that each is ready as the
     /// one before it ends.
     pub fn make(&mut self, nth: usize, words: String) {
         let (voices, speaks) = (self.voices.clone(), self.speaks.clone());
-        let (ask, news) = (self.ask.clone(), self.news.clone());
+        let (ask, news, keep) = (self.ask.clone(), self.news.clone(), self.keep.clone());
         self.parts.spawn_on(
             async move {
                 let tell = |made| {
@@ -88,6 +99,13 @@ impl Making {
                     // Nobody listens any more: the program is ending.
                     let _ = news.send(News { ask, nth, made });
                 };
+                let kept = keep.as_ref().and_then(|keep| {
+                    keep.sound(&words, voices.get(speaks.load(Ordering::Relaxed))?)
+                });
+                if let Some(sound) = kept {
+                    tell(Made::Sound(sound));
+                    return tell(Made::Whole);
+                }
                 let end = match begin(&voices, &speaks, &words, &tell).await {
                     Ok((mut sound, mut next)) => loop {
                         match next {
@@ -99,7 +117,13 @@ impl Making {
                             Err(fault) => break Made::Lost(fault),
                         };
                     },
-                    Err(fault) => Made::Lost(fault),
+                    Err(fault) => match keep.and_then(|keep| keep.any(&words)) {
+                        Some(sound) => {
+                            tell(Made::Sound(sound));
+                            Made::Whole
+                        }
+                        None => Made::Lost(fault),
+                    },
                 };
                 tell(end);
             },
@@ -109,7 +133,7 @@ impl Making {
 }
 
 /// `words` in the first voice that can say them, from the first of their sound on.
-async fn begin(
+pub(crate) async fn begin(
     voices: &[Arc<Service>],
     speaks: &AtomicUsize,
     words: &str,
@@ -148,6 +172,18 @@ async fn begin(
         }
     }
     Err(why)
+}
+
+/// All the sound of a part that has begun.
+pub(crate) async fn whole(
+    (mut sound, mut next): (Sound, Option<Vec<i16>>),
+) -> Result<Vec<i16>, Fault> {
+    let mut all = Vec::new();
+    while let Some(samples) = next {
+        all.extend(samples);
+        next = sound.next().await?;
+    }
+    Ok(all)
 }
 
 #[cfg(test)]

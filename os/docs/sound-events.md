@@ -19,8 +19,9 @@ not music or laughter.
 The same model answers one private call ([contract 0.306](contract/0.306.md)),
 on a thread of its own, so that a long line never holds up the room's sounds.
 `pai-hear` attaches a line's sound from `mic2/audio`. It is heard a second at a
-time, a patch each half second and the last one at its end; a sound shorter than
-a patch (982 ms) has silence before it. The answer is the surest of Speech,
+time, a patch each half second and the last one at its end. A sound shorter than
+a patch (982 ms) is heard three times, at the end, in the middle and at the
+begin of a second of silence. The answer is the surest of Speech,
 Child speech, Conversation, Narration and Whispering in the surest patch.
 
 It is answered only while the microphones are open. It needs no yes to room

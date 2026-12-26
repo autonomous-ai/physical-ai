@@ -42,11 +42,10 @@ pub use asked::opens_with;
 
 use crate::{aloud::same_words, for_me::Sounds};
 use pai_msgs::{
-    CallKind, CallPause, CallVerdict, Called, CalledWhy, Finished, HearingLine, OpenedBy, OverWhat,
-    StopOver, TurnState, Voice,
+    CallKind, CallPause, CallVerdict, Called, CalledWhy, Finished, HearingLine, NameHeard,
+    OpenedBy, OverWhat, StopOver, TurnState, Voice,
 };
 use std::collections::VecDeque;
-use std::time::Duration;
 
 /// The bus name the judge publishes under.
 pub const PUBLISHER: &str = "call";
@@ -74,14 +73,10 @@ pub const NEAR_SCORE: f32 = 0.8;
 /// into them. After the name's start it is a stop: in a quick "Hey Lamp,
 /// stop" by a computer's voice it was heard 0.04 to 0.23 s after it.
 const BEFORE_THE_NAME_US: u64 = 500_000;
-/// The name counts for a line if it began to be heard no more than this
-/// before the line began: the name is the first thing said, and the voice
-/// takes a moment to be sure someone is speaking. The voice's own.
-pub const NAME_BEFORE_US: u64 = 1_500_000;
-/// How far into a line a hearing of the name may begin and still be its
-/// opening: the voice's widest, for "Hey, … Lamp." with a pause in it (a
-/// played one was heard 1.93 s in, 26 Nov).
-pub const NAME_AT_THE_START_US: u64 = 2_500_000;
+/// [`NameHeard::BEFORE_US`]: `pai-act` goes by the same, while no mind is there.
+pub const NAME_BEFORE_US: u64 = NameHeard::BEFORE_US;
+/// [`NameHeard::AT_THE_START_US`].
+pub const NAME_AT_THE_START_US: u64 = NameHeard::AT_THE_START_US;
 /// A bare "stop" begun within this of where the lamp's words ended is still for them, and is not
 /// answered (the owner's third, 23 Dec). It calls no line.
 pub const WINDOW_US: u64 = 20_000_000;
@@ -147,8 +142,8 @@ struct Pause {
     heard: HearingLine,
     until_us: u64,
     to: ToWhom,
-    /// How long they had been quiet each time the model said they were in the middle of it.
-    waited: Vec<Duration>,
+    /// The model has said of it that they were in the middle.
+    waited: bool,
     /// Somebody has spoken since, in the same line.
     over: bool,
     /// The model is being asked whether they have finished.
@@ -161,8 +156,8 @@ pub struct AtAPause {
     /// The line as it stood, with its words so far.
     pub line: HearingLine,
     pub until_us: u64,
-    /// How long they had been quiet each time the model said they were in the middle of it.
-    pub waited: Vec<Duration>,
+    /// The model has said of it that they were in the middle: it is asked again, as they are quiet still.
+    pub waited: bool,
     /// Ask too whom it was said to: nothing else calls it, and that wasn't asked yet.
     pub to_whom: bool,
 }
@@ -335,7 +330,7 @@ impl Call {
             ask.push(AtAPause {
                 line: pause.heard.clone(),
                 until_us: pause.until_us,
-                waited: pause.waited.clone(),
+                waited: pause.waited,
                 to_whom,
             });
         }
@@ -344,6 +339,8 @@ impl Call {
 
     /// `heard`, a line still open, came with what they had said when they paused. The same pause again
     /// says that they are quiet still and it was another voice that spoke: a radio's.
+    /// The one told last is the line's newest, though it be an earlier moment: beside a radio, what the
+    /// asker said is told alone once their voice is gone, which can be before the line's last quiet.
     fn paused(&mut self, heard: &HearingLine) {
         let Some(until_us) = heard.until_us else {
             return;
@@ -353,8 +350,8 @@ impl Call {
         let Some(line) = line.filter(|line| !line.heard) else {
             return;
         };
-        if let Some(pause) = (line.pause.as_mut()).filter(|pause| pause.until_us >= until_us) {
-            if pause.until_us == until_us && std::mem::take(&mut pause.over) && !pause.asked {
+        if let Some(pause) = (line.pause.as_mut()).filter(|pause| pause.until_us == until_us) {
+            if std::mem::take(&mut pause.over) && !pause.asked {
                 self.pauses.push(heard.line.clone());
             }
             return;
@@ -363,7 +360,7 @@ impl Call {
             heard: heard.clone(),
             until_us,
             to: ToWhom::NotKnown,
-            waited: Vec::new(),
+            waited: false,
             over: false,
             asked: false,
         });
@@ -371,13 +368,12 @@ impl Call {
     }
 
     /// What the model said at `now_us` of the pause at `until_us` in `line`: whether they had
-    /// finished, when they had been quiet for `quiet`. Gives what to tell the voice, if the line is
-    /// still open. Not finished and all quiet since, it is asked again, and told that it waited.
+    /// finished. Gives what to tell the voice, if the line is still open. Not finished and all quiet
+    /// since, it is asked again.
     pub fn finished(
         &mut self,
         line: &str,
         until_us: u64,
-        quiet: Duration,
         finished: Finished,
         now_us: u64,
     ) -> Option<CallPause> {
@@ -388,7 +384,7 @@ impl Call {
         }
         pause.asked = false;
         if finished == Finished::No {
-            pause.waited.push(quiet);
+            pause.waited = true;
             if !pause.over {
                 self.pauses.push(line.id.clone());
             }
@@ -1032,8 +1028,7 @@ impl Line {
     /// Whether a name begun at `began_us` can be this line's opening: not one
     /// begun once the line was over.
     fn may_open_at(&self, began_us: u64) -> bool {
-        began_us.saturating_add(NAME_BEFORE_US) >= self.start_us
-            && began_us <= self.start_us.saturating_add(NAME_AT_THE_START_US)
+        NameHeard::opens(began_us, self.start_us)
             && self.ended_us.is_none_or(|ended_us| began_us <= ended_us)
     }
 }

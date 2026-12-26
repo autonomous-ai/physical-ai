@@ -31,12 +31,10 @@
 //!   last connection, a revoke) has its connection shut, and the voice
 //!   drops it: no cue and no window for a computer gone.
 //!   `turn.end` → `turn: "end"` with that id, answered once the voice says.
-//! - `listen.set` → the voice's say socket as `listen`: `false` holds one
-//!   connection for the computer, which holds the voice's mute while it is
-//!   open; `true` lifts it on that connection and closes it. The door
-//!   closes it too when the computer is gone (its last connection, a
-//!   revoke), so a computer gone never leaves the lamp deaf. A hand on the
-//!   head lifts it in the voice, told to the computer as a `done`.
+//! - `listen.set` → the gate, which keeps a person's mute, as the computers' own
+//!   (`crate::computers_mute`): `false` holds it for the computer, `true` lets it go, and
+//!   so does the computer's going (its last connection, a revoke). A hand at the lamp lifts
+//!   it, told to the computer as a `done`.
 //!   A `stop` ends neither a computer's turn (`turn.end` does) nor its
 //!   mute (`listen.set true` does).
 //! - `express` → the `feelings` skill's own move for it, sent whole as
@@ -103,21 +101,20 @@ const SAY_CANCEL_WITHIN: Duration = Duration::from_millis(100);
 /// longer listed was stopped.
 type Says = Arc<std::sync::Mutex<HashMap<String, HashMap<u64, Option<UnixStream>>>>>;
 
-/// How long the voice's first answer to a `turn.end` or a `listen` may
-/// take: it waits at most 10 s on an end (`say::TURN_END_EXPIRY_MS`) and
-/// 5 s to take a mute (`control_mute::TAKE_WITHIN`).
+/// How long the voice's first answer to a `turn.end` may
+/// take: it waits at most 10 s on an end (`say::TURN_END_EXPIRY_MS`).
 pub const VOICE_ANSWER_WITHIN: Duration = Duration::from_secs(15);
 /// What a voice says of a line it doesn't know: a field it doesn't take,
-/// so a voice from before turns and a computer's mute.
+/// so a voice from before turns.
 pub const NOT_ITS_PROTOCOL: &str = "not a say request";
 /// A `turn.start` or `turn.end` an older voice refused.
 pub const NO_TURNS: &str = "the voice here doesn't take turns from a computer";
-/// A `listen.set` an older voice refused.
-pub const NO_MUTE: &str = "the voice here doesn't take a computer's mute";
+/// A `listen.set` nobody took, or that the gate refused.
+pub const NO_MUTE: &str = "the lamp didn't take this computer's mute";
 /// A `turn.end` with no turn of this computer's to end, the voice's words.
 pub const NOT_THIS_TURN: &str = "not this computer's turn";
-/// A `listen.set` asked while this computer's last is still with the voice.
-pub const MUTE_BEING_TAKEN: &str = "this computer's mute is still being taken by the voice";
+/// A `listen.set` asked while this computer's last is still with the gate.
+pub const MUTE_BEING_TAKEN: &str = "this computer's mute is still being taken";
 
 /// Where the events of actions that end later go: the client, and the
 /// event (`done`).
@@ -251,6 +248,8 @@ pub struct Lamp {
     /// `agent.task`'s way to pai-tasks, and the tasks it started
     /// ([`Lamp::telling_tasks`]).
     agent_tasks: Option<crate::agent_tasks::AgentTasks>,
+    /// The computers' mute, kept by the gate: none without the bus.
+    mute: Option<crate::computers_mute::ComputersMute>,
 }
 
 /// What each computer has going on the voice.
@@ -264,8 +263,7 @@ struct Voice {
     /// by this id; replaced only by a newer turn's `begun`, forgotten once
     /// a `turn.end` used it. A stale id is harmless: the voice refuses it.
     begun: HashMap<String, Begun>,
-    mutes: HashMap<String, Mute>,
-    /// Numbers each turn and mute, so a thread that ends one never ends a
+    /// Numbers each turn, so a thread that ends one never ends a
     /// newer one in its place.
     last: u64,
 }
@@ -282,15 +280,6 @@ impl Voice {
             .get_mut(client)?
             .iter_mut()
             .find(|turn| turn.seq == seq)
-    }
-
-    /// Forgets `client`'s mute numbered `seq`: whether it was still held.
-    fn forget_mute(&mut self, client: &str, seq: u64) -> bool {
-        let ours = self.mutes.get(client).is_some_and(|mute| mute.seq == seq);
-        if ours {
-            self.mutes.remove(client);
-        }
-        ours
     }
 }
 
@@ -311,13 +300,6 @@ struct Turn {
 struct Begun {
     id: u64,
     re: u64,
-}
-
-/// A computer's mute: the say socket's connection holding it, once the
-/// voice has taken it.
-struct Mute {
-    seq: u64,
-    held: Option<UnixStream>,
 }
 
 impl Lamp {
@@ -343,6 +325,7 @@ impl Lamp {
             microphone: None,
             speaker: None,
             asking: None,
+            mute: None,
             asking_app: None,
             agent_tasks: None,
         }
@@ -456,6 +439,12 @@ impl Lamp {
         } else {
             Err(full("the body"))
         }
+    }
+
+    /// With the computers' mute, for `listen.set`.
+    pub fn muting(mut self, mute: crate::computers_mute::ComputersMute) -> Self {
+        self.mute = Some(mute);
+        self
     }
 
     /// The computers' own clips, kept under `folder` (the door's
@@ -1164,81 +1153,6 @@ impl Lamp {
         })))
     }
 
-    /// `listen.set`: `false` holds this computer's mute on one say socket
-    /// connection, answered once the voice took it; again while held, the
-    /// same. `true` lifts it on that connection and closes it; with none
-    /// held, nothing is asked.
-    fn listen(&self, client: &str, re: u64, on: bool) -> Result<Reply, Error> {
-        let mut voice = self.voice.lock().expect("voice");
-        match voice.mutes.get(client) {
-            Some(Mute { held: None, .. }) => {
-                return Err(Error::new(ErrorCode::Busy, MUTE_BEING_TAKEN));
-            }
-            Some(Mute { held: Some(_), .. }) if !on => {
-                return Ok(Reply::Now(json!({"mute": "held"})));
-            }
-            Some(Mute { held: Some(_), .. }) => {
-                if let Some(Mute {
-                    held: Some(held), ..
-                }) = voice.mutes.remove(client)
-                {
-                    lift(&held);
-                }
-                return Ok(Reply::Now(json!({"mute": "lifted"})));
-            }
-            None if on => return Ok(Reply::Now(json!({"mute": "nothing_held"}))),
-            None => {}
-        }
-        let Some(path) = self.say.clone() else {
-            return Err(not_here("the voice"));
-        };
-        let seq = voice.next();
-        voice
-            .mutes
-            .insert(client.to_owned(), Mute { seq, held: None });
-        drop(voice);
-        let (voice, events, client) = (self.voice.clone(), self.events.clone(), client.to_owned());
-        Ok(Reply::Later(Box::new(move || {
-            let asked = ask_voice(&path, &json!({"skill": "control", "listen": false}));
-            let reader = match asked {
-                Ok((reader, said)) if said["outcome"] == "muted" => reader,
-                Ok((_, said)) => {
-                    voice.lock().expect("voice").forget_mute(&client, seq);
-                    return Err(refusal_of(&said, NO_MUTE));
-                }
-                Err(error) => {
-                    voice.lock().expect("voice").forget_mute(&client, seq);
-                    return Err(error);
-                }
-            };
-            {
-                let mut held = voice.lock().expect("voice");
-                let kept = reader.get_ref().try_clone();
-                match (held.mutes.get_mut(&client), kept) {
-                    (Some(mute), Ok(kept)) if mute.seq == seq => mute.held = Some(kept),
-                    // Gone while the voice took it (its last connection, a
-                    // revoke), or no way to keep it: let go at once.
-                    (_, kept) => {
-                        held.forget_mute(&client, seq);
-                        drop(held);
-                        let _ = reader.get_ref().shutdown(Shutdown::Both);
-                        return Err(Error::new(
-                            ErrorCode::Refused,
-                            match kept {
-                                Ok(_) => "this computer went as the voice took its mute".to_owned(),
-                                Err(error) => {
-                                    format!("the mute's connection can't be kept: {error}")
-                                }
-                            },
-                        ));
-                    }
-                }
-            }
-            std::thread::spawn(move || watch_mute(reader, &voice, &client, seq, re, &events));
-            Ok(json!({"mute": "held"}))
-        })))
-    }
-
     /// A line to the voice for `client`'s action `re`, kept for its `stop`
     /// (`{"cancel":true}` on the same connection) until its outcome comes.
     fn say_to_voice(&mut self, client: &str, re: u64, line: Value) -> Result<Value, Error> {
@@ -1475,49 +1389,6 @@ fn refusal_of(said: &Value, older: &str) -> Error {
     }
 }
 
-/// Lifts a held mute: `listen: true` on its own connection, then closed,
-/// which lifts it too if the line didn't reach the voice.
-fn lift(held: &UnixStream) {
-    let _ = held.set_write_timeout(Some(Duration::from_millis(200)));
-    let mut out = held;
-    let _ = writeln!(out, "{}", json!({"skill": "control", "listen": true}));
-    let _ = held.shutdown(Shutdown::Both);
-}
-
-/// Reads a held mute's connection until it ends. Ended by the voice (a
-/// hand on the head lifted it, or the voice let the connection go) while
-/// still this computer's, it is forgotten and the computer told, a `done`
-/// naming the `listen.set` that asked for it, `cut_short` with the voice's
-/// why. Ended by the door (`listen.set true`, the computer gone), nothing
-/// is told.
-fn watch_mute(
-    mut reader: BufReader<UnixStream>,
-    voice: &Mutex<Voice>,
-    client: &str,
-    seq: u64,
-    re: u64,
-    events: &Events,
-) {
-    let _ = reader.get_ref().set_read_timeout(None);
-    let mut why = "the voice let it go".to_owned();
-    for line in (&mut reader).lines() {
-        let Ok(line) = line else { break };
-        if let Ok(said) = serde_json::from_str::<Value>(&line)
-            && said["outcome"] == "lifted"
-        {
-            why = said["why"].as_str().unwrap_or("lifted").to_owned();
-            break;
-        }
-    }
-    if voice.lock().expect("voice").forget_mute(client, seq) {
-        eprintln!("pai-control: {client}'s mute was lifted by the voice: {why}");
-        events(
-            client,
-            json!({"ev": "done", "re": re, "how": "cut_short", "why": why}),
-        );
-    }
-}
-
 /// The named light nearest a computer's own pixels, for a ring that draws
 /// none and for `light/drawn`: the tint nearest their mean colour, at the
 /// level nearest their brightness (the brightest channel of the brightest
@@ -1724,7 +1595,10 @@ impl Parts for Lamp {
     fn reply(&mut self, client: &str, re: u64, op: &Op, now_us: u64) -> Result<Reply, Error> {
         match op {
             Op::TurnEnd {} => self.turn_end(client),
-            Op::ListenSet { on } => self.listen(client, re, *on),
+            Op::ListenSet { on } => match &self.mute {
+                Some(mute) => mute.listen(client, re, *on),
+                None => Err(Error::new(ErrorCode::Refused, NO_MUTE)),
+            },
             Op::Pose { jpeg } => self.pose(client, jpeg),
             Op::ToolCall { name, args, task } => {
                 let tools = self
@@ -1796,7 +1670,7 @@ impl Parts for Lamp {
         }
     }
 
-    /// As `stop`, and its mute's connection closed, which lifts it, and
+    /// As `stop`, and its mute let go, and
     /// the connection of each turn start still waiting for the voice
     /// shut, which drops it there: no cue and no window for a computer
     /// gone or revoked. A begun turn is left to its `turn.end` and the
@@ -1810,18 +1684,12 @@ impl Parts for Lamp {
     fn gone(&mut self, client: &str, now_us: u64) {
         self.agent_taken(client);
         self.stop(client, now_us);
-        let (held, turns) = {
-            let mut voice = self.voice.lock().expect("voice");
-            (voice.mutes.remove(client), voice.turns.remove(client))
-        };
+        if let Some(mute) = &self.mute {
+            mute.gone(client);
+        }
+        let turns = self.voice.lock().expect("voice").turns.remove(client);
         for waiting in turns.into_iter().flatten().filter_map(|turn| turn.waiting) {
             let _ = waiting.shutdown(Shutdown::Both);
-        }
-        if let Some(Mute {
-            held: Some(held), ..
-        }) = held
-        {
-            let _ = held.shutdown(Shutdown::Both);
         }
     }
 
@@ -3280,13 +3148,6 @@ mod tests {
         writeln!(out, "{line}").unwrap();
     }
 
-    fn now(reply: Result<Reply, Error>) -> Value {
-        match reply.unwrap() {
-            Reply::Now(with) => with,
-            Reply::Later(_) => panic!("a reply now was wanted"),
-        }
-    }
-
     /// The part's wait, on a thread as the door runs it.
     fn later(reply: Result<Reply, Error>) -> std::thread::JoinHandle<Result<Value, Error>> {
         match reply.unwrap() {
@@ -3503,7 +3364,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// The voice's refusals of an end or a mute, in the protocol's words.
+    /// The voice's refusals of an end, in the protocol's words.
     #[test]
     fn the_voices_refusals_are_the_protocols() {
         let refused = |why: &str| json!({"outcome": "refused", "why": why});
@@ -3517,8 +3378,6 @@ mod tests {
             (older.code, older.why.as_str()),
             (ErrorCode::Refused, NO_TURNS)
         );
-        let older = refusal_of(&refused("not a say request"), NO_MUTE);
-        assert_eq!(older.why, NO_MUTE);
         let muted = refusal_of(&refused("the lamp is muted"), NO_TURNS);
         assert_eq!(
             (muted.code, muted.why.as_str()),
@@ -3528,161 +3387,6 @@ mod tests {
             refusal_of(&json!({"outcome": "expired"}), NO_TURNS).why,
             "expired"
         );
-    }
-
-    /// docs/control.md, "Turns and listening": a computer's mute is one say
-    /// socket connection held for it, `listen: false` on it; `true` is said
-    /// on that same connection and it closes; the computer gone closes it
-    /// (a `stop` doesn't); a hand on the head lifting it is the computer's
-    /// `done`; an older voice's refusal is said as that.
-    #[test]
-    fn a_computers_mute_is_one_held_connection_let_go_as_it_goes() {
-        let dir = dir("mute");
-        let path = dir.join("say.sock");
-        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
-        let (events, told) = kept();
-        let mut lamp = Lamp::new(Some(path), events);
-        let off = op(r#"{"id":5,"op":"listen.set","on":false}"#);
-        let on = op(r#"{"id":6,"op":"listen.set","on":true}"#);
-        let closed = |stream: &UnixStream| {
-            let mut rest = String::new();
-            BufReader::new(stream).read_line(&mut rest).unwrap() == 0
-        };
-        // Nothing held: said so, the voice not asked.
-        assert_eq!(
-            now(lamp.reply("c_1", 6, &on, 0)),
-            json!({"mute": "nothing_held"})
-        );
-        untouched(&listener);
-        let taking = later(lamp.reply("c_1", 5, &off, 0));
-        let (held, line) = accepted(&listener);
-        assert_eq!(line, json!({"skill": "control", "listen": false}));
-        // While the voice takes it, another is busy.
-        let busy = lamp.reply("c_1", 6, &on, 0).unwrap_err();
-        assert_eq!(
-            (busy.code, busy.why.as_str()),
-            (ErrorCode::Busy, MUTE_BEING_TAKEN)
-        );
-        say(&held, r#"{"outcome":"muted"}"#);
-        assert_eq!(taking.join().unwrap().unwrap(), json!({"mute": "held"}));
-        // Again while held: nothing new.
-        assert_eq!(now(lamp.reply("c_1", 7, &off, 0)), json!({"mute": "held"}));
-        untouched(&listener);
-        // Lifted on its own connection, which then closes.
-        assert_eq!(now(lamp.reply("c_1", 6, &on, 0)), json!({"mute": "lifted"}));
-        let mut line = String::new();
-        BufReader::new(&held).read_line(&mut line).unwrap();
-        assert_eq!(
-            serde_json::from_str::<Value>(&line).unwrap(),
-            json!({"skill": "control", "listen": true})
-        );
-        assert!(closed(&held));
-
-        // Held again; a stop leaves it, the computer gone closes it.
-        let taking = later(lamp.reply("c_1", 8, &off, 0));
-        let (held, _) = accepted(&listener);
-        say(&held, r#"{"outcome":"muted"}"#);
-        taking.join().unwrap().unwrap();
-        lamp.stop("c_1", 0);
-        held.set_read_timeout(Some(Duration::from_millis(100)))
-            .unwrap();
-        let mut nothing = String::new();
-        assert!(BufReader::new(&held).read_line(&mut nothing).is_err());
-        held.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-        lamp.gone("c_1", 0);
-        assert!(closed(&held));
-        assert_eq!(
-            now(lamp.reply("c_1", 6, &on, 0)),
-            json!({"mute": "nothing_held"})
-        );
-
-        // Gone while the voice takes it: let go as soon as it's taken.
-        let taking = later(lamp.reply("c_1", 9, &off, 0));
-        let (held, _) = accepted(&listener);
-        lamp.gone("c_1", 0);
-        say(&held, r#"{"outcome":"muted"}"#);
-        assert_eq!(taking.join().unwrap().unwrap_err().code, ErrorCode::Refused);
-        assert!(closed(&held));
-
-        // A hand on the head lifts it: the computer is told, it's forgotten.
-        let taking = later(lamp.reply("c_1", 10, &off, 0));
-        let (held, _) = accepted(&listener);
-        say(&held, r#"{"outcome":"muted"}"#);
-        taking.join().unwrap().unwrap();
-        say(&held, r#"{"outcome":"lifted","why":"a hand on the head"}"#);
-        drop(held);
-        until_told(&told, 1);
-        assert_eq!(
-            told.lock().unwrap()[0],
-            (
-                "c_1".to_owned(),
-                json!({"ev": "done", "re": 10, "how": "cut_short", "why": "a hand on the head"})
-            )
-        );
-        assert_eq!(
-            now(lamp.reply("c_1", 6, &on, 0)),
-            json!({"mute": "nothing_held"})
-        );
-
-        // A voice from before a computer's mute.
-        let taking = later(lamp.reply("c_1", 11, &off, 0));
-        let (held, _) = accepted(&listener);
-        say(&held, r#"{"outcome":"refused","why":"not a say request"}"#);
-        let older = taking.join().unwrap().unwrap_err();
-        assert_eq!(
-            (older.code, older.why.as_str()),
-            (ErrorCode::Refused, NO_MUTE)
-        );
-        assert_eq!(
-            now(lamp.reply("c_1", 6, &on, 0)),
-            json!({"mute": "nothing_held"})
-        );
-        assert_eq!(told.lock().unwrap().len(), 1);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// A mute held on a fresh connection to a fake voice.
-    fn held_mute(
-        dir: &std::path::Path,
-    ) -> (Lamp, Told, std::os::unix::net::UnixListener, UnixStream) {
-        let path = dir.join("say.sock");
-        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
-        let (events, told) = kept();
-        let mut lamp = Lamp::new(Some(path), events);
-        let off = op(r#"{"id":5,"op":"listen.set","on":false}"#);
-        let taking = later(lamp.reply("c_1", 5, &off, 0));
-        let (held, line) = accepted(&listener);
-        assert_eq!(line, json!({"skill": "control", "listen": false}));
-        say(&held, r#"{"outcome":"muted"}"#);
-        assert_eq!(taking.join().unwrap().unwrap(), json!({"mute": "held"}));
-        (lamp, told, listener, held)
-    }
-
-    #[test]
-    fn a_dropped_connection_ends_the_mute() {
-        let here = dir("mute-drop");
-        let (_lamp, told, listener, held) = held_mute(&here);
-        drop(held);
-        until_told(&told, 1);
-        assert_eq!(told.lock().unwrap()[0].1["how"], "cut_short");
-        untouched(&listener);
-        let _ = std::fs::remove_dir_all(&here);
-    }
-
-    #[test]
-    fn a_hands_lift_ends_the_mute() {
-        let here = dir("mute-hand");
-        let (_lamp, told, listener, held) = held_mute(&here);
-        say(&held, r#"{"outcome":"lifted","why":"a hand on the head"}"#);
-        drop(held);
-        until_told(&told, 1);
-        assert_eq!(
-            told.lock().unwrap()[0].1,
-            json!({"ev": "done", "re": 5, "how": "cut_short", "why": "a hand on the head"})
-        );
-        std::thread::sleep(Duration::from_millis(400));
-        untouched(&listener);
-        let _ = std::fs::remove_dir_all(&here);
     }
 
     /// docs/control.md, "Turns and listening": a computer gone (its last
