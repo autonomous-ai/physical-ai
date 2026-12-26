@@ -57,6 +57,8 @@ mod service_call;
 mod services_linked;
 pub mod status;
 pub mod timer_tool;
+/// What the lamp says when it has no answer to give.
+pub mod trouble;
 pub use service_call::{ServiceCall, ServiceResult};
 pub use services_linked::*;
 
@@ -2316,6 +2318,22 @@ impl NameHeard {
     /// contract 0.259), as [`Self::RISING_TOPIC`] is the name's own: said while the word is still
     /// being said. Nothing takes it for a call: the light lifts at it and lets go again.
     pub const NEARING_TOPIC: &str = "name/nearing";
+    /// The name counts for a line if it began to be heard no more than this
+    /// before the line began: the name is the first thing said, and the voice
+    /// takes a moment to be sure someone is speaking.
+    pub const BEFORE_US: u64 = 1_500_000;
+    /// How far into a line a hearing of the name may begin and still be its
+    /// opening: for "Hey, … Lamp." with a pause in it (a played one was heard
+    /// 1.93 s in, 26 Nov).
+    pub const AT_THE_START_US: u64 = 2_500_000;
+
+    /// Whether a name begun at `began_us` can open a line begun at `start_us`.
+    /// One begun once the line was over can't: that is the reader's to know.
+    pub fn opens(began_us: u64, start_us: u64) -> bool {
+        began_us.saturating_add(Self::BEFORE_US) >= start_us
+            && began_us <= start_us.saturating_add(Self::AT_THE_START_US)
+    }
+
     /// Each hearing is over when it has been sent. None is promised.
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)

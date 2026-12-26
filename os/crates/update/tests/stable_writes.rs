@@ -725,6 +725,14 @@ const EDITED: &[(&str, &str, &str)] = &[
          # The pictures the lamp's agent was given, in memory (install.md, \"Hermes on the lamp\").\n\
          InaccessiblePaths=-/run/pai-hermes-pictures\n",
     ),
+    // The lamp's own lines as pai-speak keeps their sound, closed to the bridge as every part's state is.
+    (
+        "product/pai-bridge.service",
+        "InaccessiblePaths=-/var/lib/pai-thought\n",
+        "InaccessiblePaths=-/var/lib/pai-thought\n\
+         # The lamp's own few lines as sound, in what may be a person's own voice (hear-and-speak.md).\n\
+         InaccessiblePaths=-/var/lib/pai-speak\n",
+    ),
     // pai-cloud's state folder closed to pai-skills, which asks the relay's
     // day used on cloud/day_used now (#10709 A43, the app team's P3 on #12156).
     (

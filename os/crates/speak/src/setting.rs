@@ -86,6 +86,14 @@ impl Files {
         Ok(voices)
     }
 
+    /// The lines whose sound is kept, in the lamp's language: what it says when it has no answer, and
+    /// the line with a place to turn.
+    pub fn kept_lines(&self) -> Vec<String> {
+        let language = line(&self.language).unwrap_or_else(|| "en".to_owned());
+        let lines = pai_msgs::trouble::all(&language).map(str::to_owned);
+        lines.chain([pai_care::line_here(&language)]).collect()
+    }
+
     /// The voice of the person's own, if there is one that speaks the lamp's language.
     fn own(&self, lamps: &Setting) -> Option<Setting> {
         let folder = self.own.as_ref()?;
