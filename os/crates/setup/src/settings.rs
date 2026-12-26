@@ -138,9 +138,14 @@ fn watch(folder: &Path, by_default: bool, on: bool) -> Kept {
         } else {
             was != [false; 2]
         },
-        // pai-seen says what it will look for, and only then: a stop's one
-        // answer is the lamp's own (`said_back.rs`).
-        note: (on && !was[0]).then(|| "what you look for is being said in your voice".to_owned()),
+        // The person who asked hears this in the talker's one answer. Give it the facts
+        // on a repeat too, in case the first answer never played.
+        note: on.then(|| {
+            "In your one reply, say that you glance over now and then to notice meals, drinks, \
+             how they sit and their expression. With extra noticing on you can also notice \
+             breaks, yawns, stretches, celebrations and what they work on. If asked about storage, you keep none of the pictures."
+                .to_owned()
+        }),
     })
 }
 

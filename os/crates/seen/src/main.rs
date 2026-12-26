@@ -212,7 +212,13 @@ fn subscribe_senses(bus: &Bus) -> io::Result<Subscriber> {
     bus.subscribe_typed(GateSenses::TOPIC, BUS_NAME, GateSenses::TYPE)
 }
 
+#[cfg(all(target_os = "linux", not(test)))]
+const TALKER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-speak.service", "pai")];
+
 struct Inputs {
+    progress: Subscriber,
+    replies: Subscriber,
+    answering: Subscriber,
     privacy: Subscriber,
     presence: Subscriber,
     faces: Subscriber,
@@ -232,9 +238,54 @@ struct Came {
 }
 
 impl Inputs {
+    /// Take every event, since an unrelated act or line may follow the one we need.
+    fn spoken_change(&mut self, back: &mut SaidBack) -> io::Result<()> {
+        // Read the current obligation before draining played replies. A
+        // transition to idle can follow a reply in the same pass.
+        if let Some(now) = newest::<pai_msgs::VoiceNow>(&mut self.answering) {
+            back.answering(now);
+        }
+        for _ in 0..DRAIN {
+            let Some(msg) = self.progress.recv(Duration::ZERO)? else {
+                break;
+            };
+            if let Ok(act) = msg.parse::<pai_msgs::ActProgress>() {
+                back.setting(act);
+            }
+        }
+        for _ in 0..DRAIN {
+            let Some(msg) = self.replies.recv(Duration::ZERO)? else {
+                break;
+            };
+            if let Ok(line) = msg.parse::<pai_msgs::SaidLine>() {
+                back.reply(&line);
+            }
+        }
+        Ok(())
+    }
+
     fn subscribe(bus: &Bus) -> io::Result<Self> {
         let typed = |topic, type_name| bus.subscribe_typed(topic, BUS_NAME, type_name);
         Ok(Self {
+            progress: pai_ipc::act_ends::subscribe(bus, "seen_desk")?,
+            #[cfg(all(target_os = "linux", not(test)))]
+            replies: bus.subscribe_from(
+                pai_msgs::SaidLine::TOPIC,
+                BUS_NAME,
+                pai_msgs::SaidLine::TYPE,
+                TALKER,
+            )?,
+            #[cfg(not(all(target_os = "linux", not(test))))]
+            replies: typed(pai_msgs::SaidLine::TOPIC, pai_msgs::SaidLine::TYPE)?,
+            #[cfg(all(target_os = "linux", not(test)))]
+            answering: bus.subscribe_from(
+                pai_msgs::VoiceNow::TOPIC,
+                BUS_NAME,
+                pai_msgs::VoiceNow::TYPE,
+                TALKER,
+            )?,
+            #[cfg(not(all(target_os = "linux", not(test))))]
+            answering: typed(pai_msgs::VoiceNow::TOPIC, pai_msgs::VoiceNow::TYPE)?,
             privacy: subscribe_senses(bus)?,
             presence: typed(RoomPresence::TOPIC, RoomPresence::TYPE)?,
             faces: typed(Faces::TOPIC, Faces::TYPE)?,
@@ -560,6 +611,7 @@ fn serve_following(
         // At once on a change, else once a second: the eyes count visits
         // only while it says yes, and it is this fail-closed gate.
         opt_in_out.say(opted_in, monotonic_us());
+        inputs.spoken_change(&mut said_back)?;
         let step = match owed {
             Some(on) => said_back.step(on, &kept, &record, &mut mouth, monotonic_us()),
             None => said_back::Step::Idle,
