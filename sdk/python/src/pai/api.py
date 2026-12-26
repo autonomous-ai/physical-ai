@@ -258,8 +258,6 @@ class topics:
     robot_online = Topic("robot/online")
     """`online` true, false or absent (nobody knows), `from` the part whose link said so, `down_for_s` while offline"""
     lamp_online = robot_online
-    robot_outcome = Topic("robot/outcome")
-    """How one act went, exactly one per ask an actor took: `ask`, `cause` (null when none), `who` (`voice`, `body`, `light`, `actions`, `skills`, `tasks`), `what` (the act's name: `say`, `say.<skill>`, ``…"""
     robot_pause = Topic("robot/pause")
     """Whether the lamp is paused, as `pai-keeper pause` or `resume` last said; kept until the next, read with `latest` by each part that honours it (keeper.md, 'Named states and the pause')"""
     lamp_pause = robot_pause

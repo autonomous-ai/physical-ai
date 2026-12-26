@@ -24,7 +24,7 @@ without the bus, the voice does not start: it never falls back to another mind.
 The voice asks the mind for nothing: the mind hears the line on `hearing/line`
 and answers it by `voice/say`, a piece at a time as it writes (contract 0.153;
 [mind.md](mind.md), "What it answers"). The door hands each piece to this route
-by the voice's own private ask `voice/talk`, and the talk's `robot/outcome`
+by the voice's own private ask `voice/talk`, and the talk's `act/progress`
 says how much of it was heard. A line only the stream called (`for_me` on
 `call/verdict`) and a remark have no turn of the voice: one is opened for
 their talk. A typed line is the mind's from the start ([call.md](call.md#a-typed-line)).

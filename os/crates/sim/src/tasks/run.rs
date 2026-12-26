@@ -166,7 +166,7 @@ impl Door {
         }
     }
 
-    /// The ask's one `robot/outcome`, as pai-tasks' `tell` says it.
+    /// The ask's one end on `act/progress`, as pai-tasks' `tell` says it.
     fn tell(&mut self, ask: &Ask, went: Went, why: Option<&str>) {
         let at_us = self.clock.now().monotonic_us;
         let outcome = RobotOutcome {

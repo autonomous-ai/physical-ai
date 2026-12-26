@@ -4691,7 +4691,7 @@ struct Round {
     done: Option<Duration>,
 }
 
-/// Whether a function's act ends with a `robot/outcome`: one that only reads has none.
+/// Whether a function's act ends with a `act/progress`: one that only reads has none.
 fn has_outcome(name: &str) -> bool {
     !pai_schedule::tools::is_tool(name) || pai_schedule::tools::changes(name)
 }

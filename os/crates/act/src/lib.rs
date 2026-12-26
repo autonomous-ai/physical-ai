@@ -19,7 +19,7 @@
 //! It decides nothing about meaning: no word lists, no paces, no caps (the
 //! product owner, 23 Dec 2026). Only safety and privacy hold: an unheard or
 //! stale gate, a `gate/hold`, the mute and the slide. Each act's outcome
-//! comes on `robot/outcome` under the request's id, and `act/turns` says
+//! comes on `act/progress` under the request's id, and `act/turns` says
 //! what became of each request, with codes and never words.
 //!
 //! A person's app and paired computer ask the volume here too; their light and
@@ -376,7 +376,7 @@ pub struct Act {
     said: Option<(ActNow, u64)>,
     /// The last word of the `pai-act` before this one, until what it left open is ended.
     left: Option<ActNow>,
-    /// `robot/outcome`, for an act no part will tell the end of.
+    /// `act/progress`, for an act no part will tell the end of.
     ended: pai_ipc::act_ends::ActEnds,
     /// `policy/decisions`, written until 10 January for the SDK's apps.
     decisions: pai_bus::Publisher,
@@ -447,7 +447,7 @@ pub struct Act {
 
 impl Act {
     /// Opens its readers (`act/request` from its writers alone, the gate,
-    /// `world/state`, `call/verdict` from `pai-call` alone, `robot/outcome`)
+    /// `world/state`, `call/verdict` from `pai-call` alone, `act/progress`)
     /// and its writers (`light/request`, `act/turns`, and the asks' thread)
     /// on `bus`. `note` is told what is worth a journal line: codes, never
     /// words.
@@ -1450,7 +1450,7 @@ impl Act {
         next
     }
 
-    /// The one end of an act no part will tell: `act/progress` and `robot/outcome` under its id.
+    /// The one end of an act no part will tell: `act/progress` under its id.
     fn end(&mut self, ended: Ended, went: Went, why: &str, now_us: u64) {
         self.tell_end(&ended.outcome(went, why, now_us), now_us);
     }
@@ -1462,7 +1462,7 @@ impl Act {
             Err(error) => Err(io::Error::new(io::ErrorKind::InvalidData, error.0)),
         };
         if let Err(error) = said {
-            (self.note)(format!("robot/outcome {}: not said: {error}", outcome.ask));
+            (self.note)(format!("act/progress {}: not said: {error}", outcome.ask));
         }
     }
 
@@ -1493,7 +1493,7 @@ impl Act {
     }
 
     /// What became of a request, on `act/turns`; one passed over ends there, so the mind that
-    /// asked is told on `robot/outcome` too. One already asked (`seen`) ends as its part says.
+    /// asked is told on `act/progress` too. One already asked (`seen`) ends as its part says.
     fn tell(&mut self, request: &ActRequest, turn: &str, why: Option<&str>, now_us: u64) {
         if turn == "passed" && why != Some("seen") {
             self.pieces.over(&request.id);
@@ -2444,7 +2444,7 @@ impl Parts {
 }
 
 /// A thread that asks one part each of its acts in turn. What became of each
-/// goes back as an [`Answer`]; how it went comes on `robot/outcome`.
+/// goes back as an [`Answer`]; how it went comes on `act/progress`.
 fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
     let (asks_in, asks) = mpsc::channel::<turns::Ask>();
     let _ = thread::Builder::new().name(name.into()).spawn(move || {
@@ -4871,13 +4871,7 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
         let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
-        let mut heard = bus
-            .subscribe_typed(
-                pai_msgs::RobotOutcome::TOPIC,
-                "test",
-                pai_msgs::RobotOutcome::TYPE,
-            )
-            .unwrap();
+        let mut heard = pai_ipc::act_ends::ends(&bus, "test").unwrap();
         let ask = |value: Value| -> ActRequest {
             let request: ActRequest = serde_json::from_value(value).unwrap();
             assert_eq!(request.check(), Ok(()));
@@ -5200,9 +5194,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
-        let mut ends = bus
-            .subscribe(pai_msgs::RobotOutcome::TOPIC, "ends")
-            .unwrap();
+        let mut ends = pai_ipc::act_ends::ends(&bus, "ends").unwrap();
         let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
         let gate = turns::Gate {
             may_say: Some(all()),
@@ -5288,13 +5280,7 @@ mod tests {
             },
         )
         .unwrap();
-        let mut ends = bus
-            .subscribe_typed(
-                pai_msgs::RobotOutcome::TOPIC,
-                "test",
-                pai_msgs::RobotOutcome::TYPE,
-            )
-            .unwrap();
+        let mut ends = pai_ipc::act_ends::ends(&bus, "test").unwrap();
         let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
         let gate = turns::Gate {
             may_say: Some(all()),
@@ -5538,7 +5524,7 @@ mod tests {
         );
     }
 
-    /// Seam 3 (contract 0.115): an ask passed over ends with one `robot/outcome` under its id, so
+    /// Seam 3 (contract 0.115): an ask passed over ends with one end on `act/progress` under its id, so
     /// the mind that asked is told; the same id again, already asked, gets no second end.
     #[test]
     fn an_ask_passed_over_ends_with_one_outcome_under_its_id() {
@@ -5547,13 +5533,7 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
         let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
-        let mut heard = bus
-            .subscribe_typed(
-                pai_msgs::RobotOutcome::TOPIC,
-                "test",
-                pai_msgs::RobotOutcome::TYPE,
-            )
-            .unwrap();
+        let mut heard = pai_ipc::act_ends::ends(&bus, "test").unwrap();
         let request = |id: &str, kind: &str, what: &str| -> ActRequest {
             serde_json::from_value(
                 json!({"id": id, "at_us": 5, "cause": "9", "from": "thought",
@@ -5615,13 +5595,7 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
         let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
-        let mut heard = bus
-            .subscribe_typed(
-                pai_msgs::RobotOutcome::TOPIC,
-                "test",
-                pai_msgs::RobotOutcome::TYPE,
-            )
-            .unwrap();
+        let mut heard = pai_ipc::act_ends::ends(&bus, "test").unwrap();
         let (answers_in, answers) = mpsc::channel();
         act.answers = answers;
         let talk = |id: &str| Ended {
@@ -5739,13 +5713,7 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
         let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
-        let mut heard = bus
-            .subscribe_typed(
-                pai_msgs::RobotOutcome::TOPIC,
-                "test",
-                pai_msgs::RobotOutcome::TYPE,
-            )
-            .unwrap();
+        let mut heard = pai_ipc::act_ends::ends(&bus, "test").unwrap();
         let talk = |id: &str| Ended {
             ask: id.to_owned(),
             cause: Some("9".to_owned()),
@@ -6341,9 +6309,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
-        let mut ends = bus
-            .subscribe(pai_msgs::RobotOutcome::TOPIC, "test")
-            .unwrap();
+        let mut ends = pai_ipc::act_ends::ends(&bus, "test").unwrap();
         let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
         let settle: ActRequest =
             serde_json::from_value(json!({"id": "l-1", "at_us": 5, "cause": "w",

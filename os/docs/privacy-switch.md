@@ -649,7 +649,7 @@ lamp` when it is done; the run's whole line goes to the journal, which
 stays on the lamp. That run's moves are asked with no `cause`, one of its own as `unnamed`, and its light is asked on `light/request`, and
 said on `light/reached`, as `skill:unnamed`. Still told to a client: the
 skill's name on `skills/events` and its counts on `skills/holds`, and, on
-`robot/outcome`, that a skill asked a move; the breath's
+`act/progress`, that a skill asked a move; the breath's
 period on `light/request`; and the timing (when a run's moves and light
 begin and end, and when it is done), which can tell one feeling from
 another. A

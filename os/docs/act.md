@@ -41,7 +41,7 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
     its asks go inside that turn, so nothing of a lower rank comes in between two moves. With no move the head is
     let go as any turn is, and the act goes on; another act of a lower rank is still `busy`. A newer move of its own takes the
     place of the one before. Its light, asked again under one id, holds until the act ends and is then given
-    back. `robot/outcome` has one end under the act's id, `act.NAME`: `did`, `failed` (`script` when the script itself broke, `not_begun`), or
+    back. `act/progress` has one end under the act's id, `act.NAME`: `did`, `failed` (`script` when the script itself broke, `not_begun`), or
     `cut` (`stopped`, `outranked`, `instead`, `withdrawn`). `by` says who cut it: `person` for a stop or a "wait", else the asker whose
     ask took its place. `by_ask` has that ask, the gate's for a stop. An act that waited for a move somebody else
     had the body for ends as that move did, for its reason and with its `by`: `dropped` when nothing of the act was seen. An act that only lights has the head too.
@@ -106,7 +106,7 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   `talk`, `skills/run`, `tasks/stop`, plus `act/turns`, what became of each request,
   `act/now`, what holds the head, the voice and the skills and what waits for
   each (on a change and each second; ids and names, never a talk's words),
-  `robot/outcome` and `act/progress` for an act no part will tell the end of (below), and,
+  `act/progress` for an act no part will tell the end of (below), and,
   until 10 January 2027, `policy/decisions` for the SDK's apps.
 
 ## `act/request`
@@ -117,7 +117,7 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
 
 - The type is `pai_msgs::ActRequest`, beside the stream's step (`action` is a
   step's own `StepAction`, never an `intention`).
-- `id` is the act's own: its part's `robot/outcome` names it as `ask`, and so
+- `id` is the act's own: its part's `act/progress` names it as `ask`, and so
   does `act/turns`. A step's act is `<step id>-<n>`, with the step as `cause`.
 - `what` is a name or short text: the move, the light's word, what to say,
   the skill. `args` are its settings (a light's `level`, a skill's
@@ -222,7 +222,7 @@ before that.
   the act it is `behind`; or `refused` with `why`, always a code: the
   part's own, or for a call that failed `not_there`, `no_answer`,
   `not_allowed` or `busy`, else `refused`. How it ended is on
-  `robot/outcome` under the same id. `kind: call` is a setting
+  `act/progress` under the same id. `kind: call` is a setting
   or a function by its name (`what` its name, `args` its arguments). A talk, a note
   and a marked act don't come this way (`not_carried`). Each part has its own
   thread, so a talk being worded holds up no move the talker asks meanwhile.
@@ -366,7 +366,7 @@ before that.
     is never cut by a mark, and one that waits goes before the next mark (`busy`);
   - once its speech is over with its phrase never begun, it is
     `speech_over`. A talk given up before its first word (`expired`, `cancelled`) has no phrase, so the
-    voice tells no end of one: its ask's `robot/outcome` is that end, unless a newer talk answers the same line. A phrase begun before the end keeps its move, so a mark at
+    voice tells no end of one: its ask's `act/progress` is that end, unless a newer talk answers the same line. A phrase begun before the end keeps its move, so a mark at
     the very end plays, unless one before it still does; a speech that is `cut` keeps none. One asked after that
     end waits: it is for another answer to the same line, which the talker
     writes after a cut. Asked more than
@@ -382,13 +382,13 @@ before that.
   `<talk>-m1`, `-m2`, … and `<talk>-light`. Each has its own turn and its own
   holds, so a muted lamp still nods, and after a stop nothing plays. A talk
   asked again leaves none.
-- **A turn holds** until its act's `robot/outcome`, its refusal, or its
+- **A turn holds** until its act's `act/progress`, its refusal, or its
   claim's length: 20 s for a move (`MOVE_HOLDS_US`), so v1's longest moves
   (`scanning` 11.3 s) play whole even from a fold, which stands first, and
   10 s for the rest (`HOLDS_US`). `args.lasts_ms` shortens it, never past that;
   a move's counts from when the body plays it (`body/now`), as a folded lamp stands up first.
 - **An act no part will tell the end of ends here** (contract 0.115), so the
-  mind that asked is told: one `robot/outcome` under the act's id.
+  mind that asked is told: one end on `act/progress` under the act's id.
   - Passed over: `dropped`, with the `why` of `act/turns`. A `seen` one was
     asked before, so it ends as its part says. A `note` has none: no actor
     plays it.
@@ -552,7 +552,7 @@ them into the parts' names. That is translation, not meaning:
 ## The day's record
 
 For the lamp's own record (contract 0.124, `act/src/record.rs`): `turn`, what became of each ask;
-`did`, every `robot/outcome`, whoever asked; `said`, each line of `voice/line`, with its words only
+`did`, every `act/progress`, whoever asked; `said`, each line of `voice/line`, with its words only
 when no model's answer has them; `light`, each change of `light/show`; `verdict` and `stop`, each `call/verdict` and each stop. It reads those two topics
 for this alone, and `pai-memory` keeps the rows for a day. It acts as well without them.
 
@@ -631,10 +631,10 @@ This is a rule, and it holds only while no model can choose. It asks once for ea
 stood up, as the lamp's own (`from: expression`, the lowest rank), so anything a person asks goes
 before it. Once something else has had or held the head since (another's move, a stop's hold), it
 asks again, so a fold that was dropped isn't lost. The ask's `cause` is `nobody-can-choose-` and why:
-that `why`. So its turn and its `robot/outcome` both say what it was for.
+that `why`. So its turn and its end on `act/progress` both say what it was for.
 
 `act/now`'s `posture` keeps the last `stand` or `fold` that was done, with the line a person asked
-it in, if one did. One that ends on `robot/outcome` under an ask that isn't `pai-act`'s is taken as
+it in, if one did. One that ends on `act/progress` under an ask that isn't `pai-act`'s is taken as
 asked in the line that is its `cause`. It is forgotten once `body/posture` shows the lamp the other way; an arm that settles a
 little lower, which `body/posture` says as `folding` and then `standing`, is no other way. It is
 lost when `pai-act` starts again.

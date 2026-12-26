@@ -1020,7 +1020,7 @@ fn run(args: Args) -> Result<(), String> {
                     // otherwise start the next step at once), and not the `talking`, `paused`
                     // and `conversation` every line in a busy room brings.
                     if event.kind == WorldEventKind::Outcome {
-                        // Told below from `robot/outcome` itself, which says what and why.
+                        // Told below from `act/progress` itself, which says what and why.
                         continue;
                     }
                     fresh.turned |= event.kind == WorldEventKind::Facing;

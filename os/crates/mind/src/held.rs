@@ -381,7 +381,7 @@ pub struct StillOpen {
 struct Called {
     /// The model's id of the call.
     id: String,
-    /// The id its actor is asked under, which its end names (`robot/outcome`).
+    /// The id its actor is asked under, which its end names (`act/progress`).
     ask: String,
     /// The call, as the model wrote it.
     act: String,
