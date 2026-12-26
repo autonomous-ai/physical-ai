@@ -1344,6 +1344,7 @@ const NOT_TOLD: [&str; 29] = [
     "/here/since_us",
     "/here/nobody_since_us",
     "/here/heard_us",
+    "/here/felt_us",
     "/here/unseen_since_us",
     "/here/last_sign_us",
     "/turn",
