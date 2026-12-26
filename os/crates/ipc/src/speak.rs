@@ -210,7 +210,7 @@ pub fn follow(
 }
 
 /// A program's `line`, asked by the program `asker`, and its end. Once `left` says that whoever asked is gone, it is
-/// taken back.
+/// taken back; one that has begun is said to its end.
 pub fn ask_for_a_program(
     bus: &Bus,
     asker: &str,
@@ -223,9 +223,10 @@ pub fn ask_for_a_program(
     let piece = Some(whole(&id, line.words));
     let says = (ActionKind::Talk, "say");
     let asked = request(ActFrom::Program, &id, says, args, piece)?;
-    said(bus, asker, &asked, until, |_| match left() {
-        true => Look::Back,
-        false => Look::Goes,
+    said(bus, asker, &asked, until, |begun| match (left(), begun) {
+        (false, _) => Look::Goes,
+        (true, false) => Look::Back,
+        (true, true) => Look::Enough,
     })
 }
 
@@ -426,6 +427,45 @@ mod tests {
         assert_eq!(asked.recv().unwrap().voice(), Some("Sarah"));
         let enough = follow(&bus, "setup", &in_hers, until, |_| Look::Enough);
         assert_eq!(enough.unwrap(), Ended::of(false, Ended::NOT_YET, None));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_program_that_leaves_has_its_line_taken_back_only_before_it_begins() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let root = std::path::PathBuf::from(format!("/tmp/spp-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let asks = fake_act(&bus, "pai-bridge.service", |_| "held");
+        let line = ProgramsLine {
+            program: "x",
+            words: "Hi.",
+            waits: Duration::from_secs(9),
+        };
+        let until = Instant::now() + Duration::from_secs(5);
+        let waited = ask_for_a_program(&bus, "bridge", &line, until, &|| true);
+        assert_eq!(waited.unwrap().to_string(), "dropped (withdrawn)");
+        assert_eq!(asks.recv().unwrap().source(), Some("program:x"));
+        let left = AtomicBool::new(false);
+        let told = ActProgress::declaration();
+        let mut starts = (bus.publisher_declared(ActProgress::TOPIC, &told, "act")).unwrap();
+        let begun = std::thread::scope(|scope| {
+            let said = scope.spawn(|| {
+                ask_for_a_program(&bus, "bridge", &line, until, &|| {
+                    left.load(Ordering::Acquire)
+                })
+            });
+            let ask = asks.recv().unwrap();
+            let now_us = crate::monotonic_us();
+            let what = "say".to_owned();
+            let started =
+                ActProgress::started((&ask.id, None), pai_msgs::Actor::Voice, what, now_us, 1);
+            starts.publish_json(now_us, &json!(started)).unwrap();
+            std::thread::sleep(LOOK * 10);
+            left.store(true, Ordering::Release);
+            said.join().unwrap()
+        });
+        assert_eq!(begun.unwrap(), Ended::of(true, Ended::NOT_YET, None));
         let _ = std::fs::remove_dir_all(root);
     }
 }
