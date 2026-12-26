@@ -2811,6 +2811,11 @@ def made_timers_test():
     expect("made-timers: called off and told all the same is bad", run(soup_until=82, soup_told=True), 1, "CASE bad soup: called off, and it ran on to its end; called off, and told 1 time(s)")
     expect("made-timers: one never set is bad", run(given=cases + [{"timer": "cake", "seconds": 20, "set_s": 30, "off": False}]), 1, "CASE bad cake: never set")
     expect("made-timers: no cases is no count", run(given=None), 1, "FAIL")
+    # Muted from 30 to 46: due at 34, and to be told after that.
+    muted = [{**cases[0], "held_until_s": 46, "where": "muted"}]
+    expect("made-rings: told once the mute is over passes", run(tells=(48.0,), given=muted), 0, "CASE ok muted, tea: told once, 2.0 s after its time")
+    expect("made-rings: told while muted is bad", run(tells=(36.0,), given=muted), 1, "CASE bad muted, tea: told while muted")
+    expect("made-rings: told long after the mute is bad", run(tells=(60.0,), given=muted), 1, "CASE bad muted, tea: told 14.0 s after its time")
 
 
 def made_timers_steps_test():

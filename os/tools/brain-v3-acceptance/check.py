@@ -43,7 +43,7 @@ HELLO_ANSWERED = "good to be back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-settings-more", "made-wishes", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-rings", "made-mutes", "made-settings", "made-settings-more", "made-wishes", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
            "made-timers-restarted", "made-timers-steps", "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-arrivals",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-dance-mind-gone", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-called", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
@@ -5015,9 +5015,10 @@ def scene_made_timers(messages, report, args, requests):
     nexts, lines, spans = on(messages, "schedule/next"), lines_of_its_own(messages), speaking_spans(messages)
     late = []
     for case in the_cases(report, args):
-        name, wrong = case["timer"], never_begun_again(messages, case)
-        kept = [(m, item) for m in nexts for item in m.payload.get("items") or [] if item.get("text") == name]
-        told = [m for m in lines if f"your {name} timer is done" in m.payload["text"].lower()]
+        thing, wrong = case["timer"], never_begun_again(messages, case)
+        name = f"{case['where']}, {thing}" if case.get("where") else thing
+        kept = [(m, item) for m in nexts for item in m.payload.get("items") or [] if item.get("text") == thing]
+        told = [m for m in lines if f"your {thing} timer is done" in m.payload["text"].lower()]
         if not kept:
             one_case(report, name, [f"never set; told {len(told)} time(s)"], "")
             continue
@@ -5037,6 +5038,12 @@ def scene_made_timers(messages, report, args, requests):
             wrong.append(f"told {len(told)} time(s)")
         if told:
             pause = next((end for start, end in spans if start <= due_us < end), due_us)
+            # Muted, or with its slide closed, it can't be told before that is over.
+            if case.get("held_until_s"):
+                held_us = first.at_us + (case["held_until_s"] - case["set_s"]) * 1_000_000
+                pause = max(pause, held_us)
+                if told[0].at_us < held_us - 1_500_000:
+                    wrong.append(f"told while {case['where']}")
             after = (told[0].at_us - due_us) / 1e6
             late.append((told[0].at_us - pause) / 1e6)
             if after < -1.5:
@@ -5161,6 +5168,7 @@ def scene_made_reminders(messages, report, args, requests):
 
 
 scene_made_timers_restarted = scene_made_timers
+scene_made_rings = scene_made_timers
 
 
 def scene_made_mutes(messages, report, args, requests):

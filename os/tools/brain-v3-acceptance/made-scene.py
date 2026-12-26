@@ -59,6 +59,41 @@ def timers(draw):
     return events, turns, cases
 
 
+def rings(draw):
+    """Eight timers that fall due where telling them isn't easy, one each: in the quiet, while somebody talks to somebody, over the lamp's
+    own answer, while it is muted, while its slide is closed, as somebody asks it something, and two in the same second."""
+    quiet, talked, answer, muted, slide, asked, one, two = things = draw.sample(THINGS, 8)
+    a_bit = lambda: draw.choice((0, 0.5, 1, 1.5))
+    events, turns, cases = [(4, "arrive"), (7, "sit")], [], []
+    due = {quiet: 84, talked: 97 + a_bit(), answer: 113 + a_bit(), muted: 130 + a_bit(), slide: 150 + a_bit(), one: 174, two: 174, asked: 192 + a_bit()}
+    held = {muted: (127, 127 + draw.choice((6, 8, 10)), "muted"), slide: (147, 147 + draw.choice((7, 9, 11)), "its slide is closed")}
+    where = {quiet: "in the quiet", talked: "somebody talks", answer: "over its own answer", asked: "as it is asked something",
+             one: "two at once", two: "two at once"}
+    now = 14
+    for thing in draw.sample(things, 8):
+        # Two of the same second are set for the same second.
+        seconds = round(due[thing] - now)
+        events.append((now, f"say Hey Lamp, set a timer of {seconds} seconds for the {thing}."))
+        turns.append({"when": f"seconds for the {thing}", "first_ms": 400, "say": f"Okay, the {thing}.",
+                      "calls": [{"name": "set_timer", "arguments": {"text": thing, "seconds": seconds}}]})
+        case = {"timer": thing, "seconds": seconds, "set_s": now, "off": False, "where": where.get(thing)}
+        if thing in held:
+            case["held_until_s"], case["where"] = held[thing][1:]
+        cases.append(case)
+        now += 8
+    events += [(95, f"talk {at(100 + draw.choice((1, 2, 3)))}"), (110, "say Hey Lamp, tell me about the sea."),
+               (held[muted][0], "mute"), (held[muted][1], "unmute"), (held[slide][0], "slide closed"), (held[slide][1], "slide open"),
+               (190, f"speak {at(194 + a_bit())} Hey Lamp, what day is it?"), (215, "end")]
+    had = [{"when": f'What is due: a timer: "{thing}"', "holds": [f"Your {thing} timer is done"], "again": True, "first_ms": 200,
+            "say": "yes"} for thing in things]
+    turns.append({"when": "you to tell them is due now", "again": True, "first_ms": 400, "each": [
+        {"when": f'"text":"{thing}"', "say": f"Your {thing} timer is done."} for thing in things]})
+    turns.append({"when": "about the sea", "first_ms": 400, "say": "The sea is wide and salty, and it never lies still. Far out it is so deep that "
+                  "no light comes down, and there live fish that carry their own. I would like to see one of those some day."})
+    return events, had + [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"}] + turns + [
+        {"again": True, "first_ms": 300, "say": "Okay."}], cases
+
+
 def mutes(draw):
     """Ten mutes: in the quiet, right after a question, over the lamp's own words, and a short one after another."""
     events, turns, cases = [(4, "arrive"), (7, "sit")], [], []
@@ -642,7 +677,7 @@ def arrivals(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
-KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "rings": rings, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "stops": stops, "returns": returns}
 
 
