@@ -3010,6 +3010,15 @@ impl Mind {
             if let Some(previous) = answer.task_starts.get(&key) {
                 return (None, previous.clone());
             }
+            // Different words or an agent name can still send the same work to the same
+            // computer. An omitted destination could be that computer too.
+            for ((on, _), previous) in &answer.task_starts {
+                if previous["state"] == "unconfirmed"
+                    && same_computer(on.as_deref(), ask.on.as_deref())
+                {
+                    return (None, previous.clone());
+                }
+            }
             let started = blocking(move || tasks.start(&ask, &task)).await;
             start_key = Some(key);
             ("run", started.map(Some))
@@ -3390,6 +3399,15 @@ enum Publish {
     /// A decision, and who waits for it to have gone out.
     Decision(Option<Decision>, Option<tokio::sync::oneshot::Sender<()>>),
     Talk(pai_msgs::TalkState),
+}
+
+fn same_computer(first: Option<&str>, next: Option<&str>) -> bool {
+    let (Some(first), Some(next)) = (first, next) else {
+        // Only the task service knows the default destination.
+        return true;
+    };
+    let computer = |on: &str| pai_msgs::GoesTo::said(on).map(|to| to.computer);
+    first == next || computer(first) == computer(next)
 }
 
 /// One answer as it is made: where its clauses go, what is still to be cut, and what it did.

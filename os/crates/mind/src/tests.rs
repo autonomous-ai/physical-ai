@@ -6601,6 +6601,49 @@ async fn task_start_repeated_in_one_answer_is_handed_over_once() {
 }
 
 #[tokio::test]
+async fn task_start_unconfirmed_holds_reworded_retries_to_that_computer() {
+    for (first, other) in [
+        (Some("office"), Some("office")),
+        (Some("office"), Some("codex on OFFICE")),
+        (Some("office"), None),
+        (None, Some("office")),
+        (None, None),
+    ] {
+        let handed = Handed::answering(Err("uncertain".to_owned()));
+        let request = |work: &str, on: Option<&str>| {
+            let mut args = json!({"task":work});
+            if let Some(on) = on {
+                args["on"] = json!(on);
+            }
+            Turn::says(&[]).calling(START_TASK, args)
+        };
+        let (mind, model, _) = tasked(
+            vec![
+                request("list the files", first),
+                request("list the files in the folder", other),
+                request("run tests", Some("robot")),
+                Turn::says(&["I couldn't confirm the start."]),
+            ],
+            &handed,
+        );
+        hear(
+            &mind,
+            said_by("l-47", "List the files and test on the robot.", Some(1)),
+        )
+        .await;
+        let asks = handed.asks();
+        assert_eq!(asks.len(), if first.is_some() { 2 } else { 1 });
+        if first.is_some() {
+            assert_eq!(asks[1].1.on.as_deref(), Some("robot"));
+        }
+        let asked = model.asked();
+        let told = |n: usize| asked[n].messages.last().unwrap()["content"].clone();
+        assert_eq!(told(1), told(2));
+        assert!(told(2).as_str().unwrap().contains("unconfirmed"));
+    }
+}
+
+#[tokio::test]
 async fn task_starts_keep_different_work_and_destinations_separate() {
     let handed = Handed::answering(Ok(()));
     let request =
