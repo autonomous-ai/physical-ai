@@ -494,10 +494,16 @@ fn a_pause_is_judged_by_who_reads_the_words() {
     let knock = room.over_in_quiet();
     assert_eq!((knock.line.as_str(), knock.words), ("run-line-3", None));
 
-    // A judge that hangs says neither: over without it.
+    // A judge that says it is asking is waited for. Then it hangs, and says neither: over without it.
     room.hears(1_000, true);
     room.hears(1_000, false);
-    assert_eq!(paused(&mut room).line, "run-line-4");
+    let asked = paused(&mut room);
+    assert_eq!(asked.line, "run-line-4");
+    for _ in 0..3 {
+        says(&mut room, &asked, Finished::Asked);
+        room.hears(1_000, false);
+        nothing(&mut room);
+    }
     room.hears(1_000, false);
     assert_eq!(room.over().line, "run-line-4");
     // Over by its quiet, and not because the gate's word had lapsed: it hears on.

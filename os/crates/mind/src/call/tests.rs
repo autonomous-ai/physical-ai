@@ -1906,6 +1906,39 @@ fn what_is_told_before_the_answer_ends_no_asking() {
     assert_eq!(call.pauses_to_ask().len(), 1);
 }
 
+/// While the model is asked it is said so, at once and again, until it has answered: the line waits for it. Not of a line
+/// that goes on or is over, nor once it said "no", as the line stays open for that.
+#[test]
+fn that_a_pause_is_being_asked_about_is_said_again_until_there_is_an_answer() {
+    let every = CallPause::EVERY.as_micros() as u64;
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    let at = 102 * S;
+    at_a_pause(&mut call, "l-1", "Can you set a timer for", at);
+    assert!(call.being_asked(at).is_empty(), "nobody was asked yet");
+    assert_eq!(asked_at_pauses(&mut call, at), [(at, true)]);
+    let said = call.being_asked(at + 1);
+    assert_eq!(said.len(), 1);
+    assert_eq!((said[0].finished, said[0].until_us), (Finished::Asked, at));
+    assert_eq!(said[0].check(), Ok(()));
+    assert!(call.being_asked(at + every).is_empty(), "too soon");
+    assert_eq!(call.being_asked(at + 1 + every).len(), 1);
+    // They go on: another pause is asked about for itself.
+    call.turn("l-1", TurnState::Resumed, 103 * S);
+    assert!(call.being_asked(at + 9 * every).is_empty());
+    let next = 104 * S;
+    at_a_pause(&mut call, "l-1", "Can you set a timer for ten", next);
+    assert_eq!(call.pauses_to_ask().len(), 1);
+    assert_eq!(call.being_asked(next + 1)[0].until_us, next);
+    call.finished("l-1", next, QUIET, Finished::No, next + 2);
+    assert_eq!(
+        call.pauses_to_ask().len(),
+        1,
+        "quiet still, it is asked again"
+    );
+    assert!(call.being_asked(next + 9 * every).is_empty());
+}
+
 /// More was said after the pause: the answer for its words is not the line's.
 #[test]
 fn a_line_with_more_words_than_at_its_pause_is_asked_about_anew() {

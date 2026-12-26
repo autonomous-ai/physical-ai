@@ -29,6 +29,8 @@ msgs/brain_v3.rs BodyMotors::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs BodyMotors::LASTS	plumbing	how long a message is good for once its writer is gone
 msgs/brain_v3.rs BodyNow::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs BodyNow::LASTS	plumbing	three periods: a body that is gone plays nothing
+msgs/brain_v3.rs CallPause::EVERY	plumbing	how often it is said again that the question is being asked
+msgs/brain_v3.rs CallPause::LASTS	plumbing	three periods: a mind that hangs says it no more
 msgs/brain_v3.rs HearingHeard::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs HearingHeard::LASTS	plumbing	how long a message is good for once its writer is gone; whether it is gone is the bus's own sign of life
 msgs/brain_v3.rs StopSettled::EVERY	plumbing	how often it is said again with nothing new, so that one lost message holds nobody

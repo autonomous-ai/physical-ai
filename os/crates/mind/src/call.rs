@@ -153,6 +153,8 @@ struct Pause {
     over: bool,
     /// The model is being asked whether they have finished.
     asked: bool,
+    /// When that was last said ([`Call::being_asked`]).
+    said_us: Option<u64>,
 }
 
 /// A pause to ask the model about ([`Call::pauses_to_ask`]).
@@ -437,6 +439,7 @@ impl Call {
             waited: Vec::new(),
             over: false,
             asked: false,
+            said_us: None,
         });
         self.pauses.push(heard.line.clone());
     }
@@ -492,6 +495,28 @@ impl Call {
             finished,
             at_us: now_us,
         })
+    }
+
+    /// The pauses the model is being asked about for the first time, said at once and then again while no answer is
+    /// there ([`CallPause::EVERY`]): the line waits for it. After a "no" it stays open anyhow.
+    pub fn being_asked(&mut self, now_us: u64) -> Vec<CallPause> {
+        let every = CallPause::EVERY.as_micros() as u64;
+        let open = (self.lines.iter_mut()).filter(|line| !line.heard && line.ended_us.is_none());
+        let asked = |line: &mut Line| {
+            let pause = line.pause.as_mut()?;
+            let due = pause.said_us.is_none_or(|at| now_us >= at + every);
+            if !pause.asked || pause.over || !pause.waited.is_empty() || !due {
+                return None;
+            }
+            pause.said_us = Some(now_us);
+            Some(CallPause {
+                line: line.id.clone(),
+                until_us: pause.until_us,
+                finished: Finished::Asked,
+                at_us: now_us,
+            })
+        };
+        open.filter_map(asked).collect()
     }
 
     /// The model is still being asked of that pause, and gave no answer the last time: what the voice

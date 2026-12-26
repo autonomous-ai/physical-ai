@@ -864,6 +864,13 @@ pub fn serve(
                 let _ = pauses.publish_json(now_us, &said);
             }
         }
+        // A model that takes a moment cuts nobody off (contract 0.377). One that gave no answer the last time isn't waited
+        // for: how it sounded decides, as was just said.
+        if in_reach {
+            for asked in call.being_asked(now_us) {
+                let _ = pauses.publish_json(now_us, &asked);
+            }
+        }
         // An answer begun at that pause gives way to one for the better words.
         for line in call.read_better() {
             let talk = (call.if_for_me(&line.line, now_us))
