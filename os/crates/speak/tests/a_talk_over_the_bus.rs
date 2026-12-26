@@ -8,8 +8,8 @@ use pai_bus::{
 };
 use pai_msgs::{
     ActRequest, CallVerdict, Diagnostic, GateHold, GateStop, HearingTurn, LineSource, MindDecision,
-    PlayedEnd, RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, StopBy, TurnState, Voice,
-    VoiceNow, VoicePhrase, VoiceSaying, VoiceState,
+    RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, StopBy, TurnState, Voice, VoiceNow,
+    VoicePhrase, VoiceSaying, VoiceState,
 };
 use pai_speak::{
     serve::{Doors, NAME, SAY, Serve},
