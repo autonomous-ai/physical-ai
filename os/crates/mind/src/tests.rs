@@ -17918,3 +17918,83 @@ fn air_unavailable_is_told_to_the_talk() {
     let world = json!({"air_unavailable":"no_reading_now"});
     assert_eq!(told_world(&world)["air_unavailable"], "no_reading_now");
 }
+
+/// Runs an answer the voice finds no moment for, twenty times at most; `meanwhile` runs after the first.
+#[cfg(test)]
+async fn waits_on(meanwhile: impl AsyncFn(&Arc<Mind>, &Room)) -> usize {
+    let (mind, _, room, stage, _) = in_a_room(
+        Room::default(),
+        None,
+        vec![
+            Turn::says(&["Your code is four two."]),
+            Turn::says(&["The pan is on fire!"]),
+        ],
+    );
+    *room.world.lock().unwrap() = Some(json!({"here": {"someone": true}}));
+    let voice = async {
+        let mut done = 0;
+        for n in 0..200 {
+            let ask = stage
+                .said
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|s| s.1.contains("code"))
+                .nth(done)
+                .map(|s| s.0.clone());
+            if let Some(ask) = ask {
+                if done == 1 {
+                    meanwhile(&mind, &room).await;
+                }
+                done += 1;
+                let end = json!({"ask": ask, "who": "voice", "what": "say", "at_us": 1, "took_ms": 1,
+                    "outcome": "dropped", "why": "expired"});
+                stage.outcomes.keep(serde_json::from_value(end).unwrap());
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            let _ = n;
+        }
+    };
+    let asked = mind.hear_aloud(said_ago("h-1.2-3", "what is my code?", 1));
+    tokio::select! { _ = asked => {}, () = voice => {} }
+    let said = stage
+        .said
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|s| s.1.contains("code"))
+        .count();
+    said
+}
+
+#[tokio::test]
+async fn bl_forget_ends_it() {
+    let said = waits_on(async |_, room| {
+        room.forgot_us
+            .store(crate::clock::now_us(), Ordering::SeqCst);
+    })
+    .await;
+    assert!(said <= 2, "asked {said} times, after the forget too");
+}
+
+#[tokio::test]
+async fn bl_not_to_somebody_else() {
+    let said = waits_on(async |_, room| {
+        *room.world.lock().unwrap() =
+            Some(json!({"here": {"someone": true}, "people": [{"id": "p-ben", "name": "Ben"}]}));
+    })
+    .await;
+    assert!(said <= 2, "asked {said} times, with only Ben there");
+}
+
+#[tokio::test]
+async fn bl_a_danger_gets_out() {
+    waits_on(async |mind, _| {
+        let talk = json!({"id": "s-7-1", "what": "tell them the pan is on fire"});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(2);
+        let decision = mind.talk_by(talk, by, |_| {}).await;
+        assert!(decision.said, "quiet: {:?}", decision.quiet);
+    })
+    .await;
+}
