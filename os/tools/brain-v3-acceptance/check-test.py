@@ -2959,6 +2959,33 @@ def made_new_lamp_test():
     expect("made-new-lamp: a line never heard is bad", run(hear=False), 1, "CASE bad new-lamp: a line was never heard")
 
 
+def made_news_test():
+    def run(tells=((30.0, "did"),), faces=((29.0, 1),), muted=None, owed=False, done=True):
+        r = Recording().world(4.0)
+        r.add(10.0, "tasks/progress", {"tasks": [{"id": 1, "status": "started"}]})
+        if done:
+            r.add(25.0, "tasks/progress", {"tasks": [{"id": 1, "status": "done", "untold": 2}]})
+        for at, many in faces:
+            r.add(at, "humans/faces/tracked", {"faces": [{"id": 1}] * many})
+        if muted:
+            r.add(muted, "voice/mute", {"muted": True})
+        for number, (at, went) in enumerate(tells):
+            r.add(at, "voice/line", {"text": "Your notes are tidy.", "by": "lamp", "ask": f"d-{number}-s1"})
+            r.add(at, "robot/outcome", {"ask": f"d-{number}-s1", "who": "voice", "what": "talk", "outcome": went, "at_us": int(at * 1e6), "took_ms": 1000})
+        if done and not owed:
+            r.add(38.0, "tasks/progress", {"tasks": [{"id": 1, "status": "done"}]})
+        r.files = {"cases.json": json.dumps({"cases": [{"at_s": 9, "when": "quiet", "work": "tidy my notes", "says": "Your notes are tidy."}]})}
+        return r.world(40.0).run("made-news", "--cases", "{dir}/cases.json")
+    expect("made-news: told once, whole, passes", run(), 0, "CASE ok news-1: quiet: told once")
+    expect("made-news: cut and then told whole passes", run(tells=((28.0, "cut"), (30.0, "did"))), 0, "CASE ok news-1")
+    expect("made-news: never told is bad", run(tells=()), 1, "CASE bad news-1: told whole 0 time(s), 0 cut")
+    expect("made-news: told twice is bad", run(tells=((30.0, "did"), (34.0, "did"))), 1, "CASE bad news-1: told whole 2 time(s)")
+    expect("made-news: told to an empty room is bad", run(faces=((29.0, 0),)), 1, "told to nobody")
+    expect("made-news: told while muted is bad", run(muted=29.8), 1, "told while muted")
+    expect("made-news: owed for good is bad", run(owed=True), 1, "FAIL nothing-stays-owed")
+    expect("made-news: work that never ended is no count", run(done=False), 1, "FAIL all-work-done")
+
+
 def made_mutes_test():
     def run(shut=20.4, opens=26.4, slip=None, says=None, mutes=((20.0, 26.0),)):
         r = Recording().world(4.0)
@@ -4053,6 +4080,7 @@ def main():
     made_timers_test()
     made_timers_steps_test()
     made_mutes_test()
+    made_news_test()
     restarts_test()
     made_reminders_test()
     made_settings_test()
