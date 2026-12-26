@@ -11,7 +11,7 @@ every twentieth without a speaker, as a voice nobody saw. DAYS (10) days from th
 OUT/pages.md is to be read: is each entry right by its lines, and is it about the person whose page it stands on?
 OUT/pages.jsonl is the same for a program. The counts printed are what a program can tell: entries that rest on another
 person's line, or on a line of nobody's, which must both be 0. Nothing here says that an entry is right."""
-import collections, json, os, socket, sqlite3, subprocess, sys, tempfile, time
+import collections, datetime, json, os, socket, sqlite3, subprocess, sys, tempfile, time
 
 DAY = 86_400_000
 NOBODY = "nobody known"
@@ -77,17 +77,29 @@ def main(memory, voice, broker, month, out, days="10"):
             if ask(door, line)["ok"] is not True:
                 sys.exit("night_pages: the memory refused a line")
         found, ends = {}, collections.Counter()
+        store = os.path.join(out, "store", "memory-days.sqlite3")
+        env = {**os.environ, **AS_ON_THE_LAMP, "PAI_VOICE_LOOPBACK_SERVICES": "on"}
         with open(os.path.join(out, "nights.log"), "w") as nights:
             for day in sorted(talk)[:int(days)]:
                 for name in sorted(talk[day]):
                     ran = subprocess.run([voice, "probe-tools", "-", config, "--nightly", "--socket", door, "--person", ids[name], "--day", day],
-                                         stdout=subprocess.PIPE, stderr=nights, text=True, env={**os.environ, **AS_ON_THE_LAMP, "PAI_VOICE_LOOPBACK_SERVICES": "on"})
+                                         stdout=subprocess.PIPE, stderr=nights, text=True, env=env)
                     nights.write(ran.stdout)
                     looks = [line for line in ran.stdout.splitlines() if line.startswith("day ")]
                     unread = any("ended Un" in line for line in looks)  # Unread, Unanswered: the model gave nothing to keep
                     ends["not read" if ran.returncode or not any("accepted" in line for line in looks) else "read in part" if unread else "read"] += 1
                     # Now, not at the end: a plan's day may pass, and an entry may give way to a newer one.
-                    found.update((entry["rid"], entry) for entry in written(os.path.join(out, "store", "memory-days.sqlite3"), ids))
+                    found.update((entry["rid"], entry) for entry in written(store, ids))
+            # Then each whole week of those days, as its text is told to them: only a week that is over has one.
+            read = sorted(talk)[:int(days)]
+            for monday in sorted({datetime.date.fromisoformat(day) - datetime.timedelta(datetime.date.fromisoformat(day).weekday()) for day in read}):
+                if str(monday + datetime.timedelta(6)) > read[-1]:
+                    continue
+                for name in sorted({who for day in read if str(monday) <= day for who in talk[day]}):
+                    ran = subprocess.run([voice, "probe-tools", "-", config, "--nightly", "--socket", door, "--person", ids[name], "--chapters", "--week", str(monday)],
+                                         stdout=subprocess.PIPE, stderr=nights, text=True, env=env)
+                    nights.write(ran.stdout)
+            found.update((entry["rid"], entry) for entry in written(store, ids))
     finally:
         server.terminate()
         server.wait()

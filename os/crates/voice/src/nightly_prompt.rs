@@ -55,6 +55,7 @@ const CHAPTER: &str = "You read what a lamp kept about one person over one week 
 
 Rules:
 - Only what the items say: never add a person, place, event or feeling they do not name. Reuse their words.
+- Write nothing about somebody that you would not tell them.
 - At most 600 bytes, two to four sentences, about the person (\"you\" or their name as the items have it).
 - Leave out health, medicine, money and other people's private matters.
 - Point at the item ids the chapter rests on in \"cites\" (1 to 16).
@@ -65,8 +66,17 @@ Schema: {\"chapter\":{\"text\":\"at most 600 bytes\",\"cites\":[ID]}}";
 
 /// The weekly chapter's system prompt (`PAI_MEMORY_WEEKLY_CHAPTERS`).
 pub fn chapter_system() -> &'static str {
-    CHAPTER
+    // For counting alone, never to be merged: as in [`system`].
+    static BEFORE: std::sync::LazyLock<String> =
+        std::sync::LazyLock::new(|| CHAPTER.replace(THE_LINE, ""));
+    match std::env::var("NIGHT_PAGES_ARM").as_deref() {
+        Ok("before") => &BEFORE,
+        _ => CHAPTER,
+    }
 }
+
+/// What `NIGHT_PAGES_ARM=before` asks without.
+const THE_LINE: &str = "- Write nothing about somebody that you would not tell them.\n";
 
 /// The weekly chapter's user message: Days' week input, as quoted,
 /// untrusted data.
@@ -109,10 +119,7 @@ pub fn summary_user(input: &Value) -> String {
 pub fn system(switches: Switches) -> String {
     // For counting alone, never to be merged: the night's ask as it was before the line.
     let mut prompt = match std::env::var("NIGHT_PAGES_ARM").as_deref() {
-        Ok("before") => OPENING.replace(
-            "- Write nothing about somebody that you would not tell them.\n",
-            "",
-        ),
+        Ok("before") => OPENING.replace(THE_LINE, ""),
         _ => String::from(OPENING),
     };
     if switches.feelings {
@@ -252,6 +259,7 @@ mod tests {
         let prompt = chapter_system();
         for rule in [
             "Only what the items say",
+            "Write nothing about somebody that you would not tell them.",
             "At most 600 bytes",
             "Leave out health, medicine, money",
             "\"cites\"",

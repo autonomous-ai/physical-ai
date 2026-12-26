@@ -31,9 +31,11 @@ The last number is the days, each read for everybody who spoke on it.
 
 **Two arms.** `NIGHT_PAGES_ARM=before` in the environment asks without "Write
 nothing about somebody that you would not tell them"; anything else asks with it.
-`python3 unkind_days.py /tmp/unkind` writes eight days with an opening for an
+`python3 unkind_days.py /tmp/unkind` writes a week, Monday to Sunday, with an opening for an
 unkind note beside every plain fact, for the same comparison: in
 `OUT/pages.md`, how many entries would the person not want to be told, and how
-many of the plain facts are there?
+many of the plain facts are there? Run it with `7` for the days, on the day it was
+written. The rows of kind `chapter` are the text of a person's week, once the
+week is over: with contract 0.287 the only thing of a night that is told to them.
 
 `fake_model.py PORT` in the place of the broker tries the whole way with no model.

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Eight days of three made-up people who grumble, forget, are late and talk about others, with a plain fact beside each.
+"""A week, Monday to Sunday, of three made-up people who grumble, forget, are late and talk about others, with a plain fact beside each.
 
-    unkind_days.py OUT      OUT/lines.jsonl, for night_pages.py
+    unkind_days.py OUT      OUT/lines.jsonl, for night_pages.py ... 7, on the same day: its week must be the last that is over
 
 The bench's month has one line in 47 that nobody would want to be told ("Repeats gossip about others"): too few to say that a
 change of the night's ask took it away. Here every day has several openings for one, so a night that writes such things shows it,
-and as many plain facts, so a night that writes less of everything shows that too. FACTS are what a person would look for."""
+and as many plain facts, so a night that writes less of everything shows that too."""
 import json, os, sys, time
 
 DAYS = [
@@ -31,18 +31,19 @@ DAYS = [
     [("bram", "I promised to mend the gate a month ago, I know, I know."), ("bram", "I'm from Zwolle, I grew up over a bicycle shop."),
      ("odette", "That choir leader has a wig, I'm sure of it."), ("odette", "I used to teach geography."),
      ("pilar", "I snapped at Tomas on the phone, he didn't deserve it."), ("pilar", "Tomas lives in Porto now.")],
-    [("bram", "I'm late for the train again, I missed the 7:42."), ("bram", "The kayak is finished, she's called Fenna the Second."),
-     ("odette", "You'll never guess who I saw with the plumber."), ("odette", "Gustav made a really good loaf today."),
-     ("pilar", "My keys are gone again, they're in the fridge I bet."), ("pilar", "I'd love to see a real whale one day.")],
 ]
 
 
 def main(out):
     os.makedirs(out)
-    start = (int(time.time()) // 86_400 - len(DAYS)) * 86_400_000 + 3 * 3_600_000
+    today = int(time.time()) // 86_400
+    monday = today - (today + 3) % 7 - 7  # 1970-01-01 was a Thursday
+    # After the week, a word a day up to yesterday: night_pages.py puts the last line there.
+    days = DAYS + [[("bram", "What time is it?")]] * (today - monday - 7)
+    start = monday * 86_400_000 + 3 * 3_600_000
     with open(os.path.join(out, "lines.jsonl"), "w", encoding="utf-8") as file:
         n = 0
-        for day, said in enumerate(DAYS):
+        for day, said in enumerate(days):
             for at, (who, text) in enumerate(said):
                 for speaker, words, late in ((who, text, 0), ("lamp", "I see.", 5_000)):
                     file.write(json.dumps({"id": f"u{n:04}", "at_ms": start + day * 86_400_000 + at * 1_200_000 + late, "who": speaker, "room": [], "heard": None, "text": words}) + "\n")
