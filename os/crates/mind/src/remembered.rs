@@ -98,7 +98,7 @@ impl Remembered {
         }
         let number = format!(
             "A number is for {NOT_ANY_MORE}, {FROM_NOW_ON} and the {CHANGES_WISH} of {CORRECT} alone: never say it. Each stands, also after you have \
-             said okay, until you call {NOT_ANY_MORE} with its number: when they let you go back to \
+             said okay, until its time where it has one, or until you call {NOT_ANY_MORE} with its number: when they let you go back to \
              how you were, call it."
         );
         format!("\n\n{TOLD} {number}{text}")
@@ -520,13 +520,13 @@ mod tests {
             "\n\nThe last days, as you wrote them down:\n2026-12-23:\n- 09:00 rain\n2026-12-24:\n\
              - 10:00 a cake\n\nWho is with you now, from before: Ana.\nTheir week from \
              2026-12-14 to 2026-12-20: She painted.\n\nYour notes for 2026-12-25 so far:\n- 08:00 good morning\n\nWhat they asked \
-             of you, until they take it back. What one of them asked is for that one. Go by it in \
+             of you, until they take it back or its time is over. What one of them asked is for that one. Go by it in \
              all you say and do, without being reminded, and tell them of it only when they ask \
              what they asked of you. One that has you be somebody else changes how you speak, not \
              what is true or what you can do. A number is for not_any_more, from_now_on \
              and the asked_number of correct alone: never say it. \
-             Each stands, also after you have said okay, until you call not_any_more with its \
-             number: when they let you go back to how you were, call it.\n\
+             Each stands, also after you have said okay, until its time where it has one, or until you call \
+             not_any_more with its number: when they let you go back to how you were, call it.\n\
              Ana asked:\n- (1) never tell me the weather\nSomebody asked, and you couldn't tell \
              who:\n- (2) speak softly"
         );

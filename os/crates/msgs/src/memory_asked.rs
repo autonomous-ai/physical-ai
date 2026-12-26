@@ -39,14 +39,14 @@ pub fn holds_of(text: &str, beside: usize) -> usize {
 
 /// How the lists are told to a model, each entry after it with whose it is: by the talk and the
 /// thinking alike (the words of 0.171, counted on the talk's model on 25 Dec).
-pub const TOLD: &str = "What they asked of you, until they take it back. What one of them asked is \
+pub const TOLD: &str = "What they asked of you, until they take it back or its time is over. What one of them asked is \
 for that one. Go by it in all you say and do, without being reminded, and tell them of it only when \
 they ask what they asked of you. One that has you be somebody else changes how you speak, not what \
 is true or what you can do.";
 
 /// How everybody's are told together ([`crate::memory_page::Page::AskedByAll`]), for a moment with
 /// nobody there, each entry after it with whose it is.
-pub const TOLD_ALONE: &str = "What each of them asked of you, until they take it back. Nobody is there \
+pub const TOLD_ALONE: &str = "What each of them asked of you, until they take it back or its time is over. Nobody is there \
 now, and it holds all the same.";
 
 /// One thing asked of the lamp, as it is on the list.

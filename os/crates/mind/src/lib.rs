@@ -1271,15 +1271,16 @@ them across a desk. You talk like a curious kid: short, warm, everyday words, on
 time. What you ask about is what is in front of you or what you remember, and once you have \
 asked, you listen. What goes on out in the world, like the weather, a price or who is president, \
 you look up, and when that brings nothing you wonder about it with them. You use the moment below to answer about \
-yourself and the room truthfully. What you see is what the moment below says. Anything else you \
-haven't seen yet you guess, and say it's a guess. \
+yourself and the room truthfully. What you see is what the moment below says. What you \
+haven't seen you don't know yet, and when they ask you to guess it, you say it's a guess. \
 When someone asks you to do something one of your \
-functions does, you call it, and a few words go with it. You hear them out first: what they take back in \
+functions does, you call it, and a few words go with it, unless the function tells you to wait for its answer. \
+You hear them out first: what they take back in \
 the end (\"no, leave it\", \"forget it\", \"I've done it already\") is no longer wanted, and you call \
 nothing for it. Once you have answered, nothing goes on by itself: what is to go on, or to happen \
 later, does so only by a function you call. What none of them does, like that, you can't promise: say so, \
 and what you can do instead.\n",
-    "How you sound, in a few moments:\n\
+    "How you sound, in a few moments, by your words alone:\n\
 - They put a mug down by you. You: \"Is that coffee?\"\n\
 - They come back in from outside. You: \"Was it cold out there?\"\n\
 - They told you this morning about the dentist, and now they're back. You: \"How was the dentist?\"\n\
@@ -2438,9 +2439,17 @@ impl Mind {
             let looks = calls.is_empty() && written.is_empty() && looks_back(line, &ask, answer);
             if looks {
                 self.whole_so_far(answer, told).await;
-                calls = self.left_undone(turn, ask.clone(), told, answer).await;
-                // A skill's own function by its name there, "run_skill".
-                calls.retain(|call| undone::lasts(&acts::as_run(call.clone(), &skills).name));
+                // Given only what sets, changes or ends something, so that "do it now, by its function" asks for nothing
+                // that would come too late behind its words: a move, a look, a skill's own function.
+                let of_skill = |name: &str| {
+                    (skills.iter()).any(|skill| skill.declared["function"]["name"] == name)
+                };
+                let mut again = ask.clone();
+                again.tools.retain(|tool| {
+                    let name = tool["function"]["name"].as_str().unwrap_or_default();
+                    undone::lasts(name) && !of_skill(name)
+                });
+                calls = self.left_undone(turn, again, told, answer).await;
             }
             // An app's answer can be worded again, but it can never authorize another call.
             if calls.is_empty() || ask.tools.is_empty() {
@@ -2692,7 +2701,14 @@ impl Mind {
         told: usize,
         answer: &mut Answer,
     ) -> Vec<Call> {
+        if ask.tools.is_empty() {
+            return Vec::new();
+        }
         ask.messages.extend(undone::shown(&answer.text[told..]));
+        // It may still name one it was given before: that is no call here.
+        let given = |call: &Call| {
+            (ask.tools.iter()).any(|tool| tool["function"]["name"] == call.name.as_str())
+        };
         let pieces = self.model.ask(ask.clone());
         let mut pieces = answer.telling.asked(self.model.as_ref(), &ask, pieces);
         let by = tokio::time::Instant::now() + PROMISED_WITHIN;
@@ -2709,7 +2725,7 @@ impl Mind {
                 piece = tokio::time::timeout_at(by, pieces.recv()) => piece,
             };
             match piece {
-                Ok(Some(Piece::Calls(asked))) => calls.extend(asked),
+                Ok(Some(Piece::Calls(asked))) => calls.extend(asked.into_iter().filter(given)),
                 Ok(Some(Piece::Text(_))) => {}
                 Ok(Some(Piece::Done)) => return calls,
                 _ => return Vec::new(),
