@@ -60,6 +60,50 @@ def timers(draw):
     return events, turns, cases
 
 
+# Half a minute of the lamp's own words: its first and its last tell which part of it was said.
+STORY = ("Once there was a small whale. She lived where the water is green and warm. Every morning she counted the boats above her. "
+         "One day there was a boat with a little lamp on it. The lamp looked down, and the whale looked up. They told each other what they saw. "
+         "The lamp told her about roofs and rain. The whale told it about the dark deep below. And that is why they still wave to each other.")
+
+
+def stories(draw):
+    """Nine timers that are due in the middle of a long story: one alone, two at almost the same moment, one while the lamp is muted, and one
+    just after a "stop" (Hearing on #12992, 26 Dec: contract 0.275)."""
+    kinds = ["one", "one", "one", "two", "two", "mute", "mute", "stop", "stop"]
+    draw.shuffle(kinds)
+    things = iter(draw.sample(THINGS, 11))
+    events, turns, cases, now, named = [(4, "arrive"), (7, "sit")], [], [], 14.0, []
+    for kind in kinds:
+        mine = [next(things) for _ in range(2 if kind == "two" else 1)]
+        # Set one after the other, both to be due some eight seconds into the story.
+        for n, thing in enumerate(mine):
+            seconds = 20 if n == 0 and len(mine) == 2 else 15
+            events.append((now + 6 * n, f"say Hey Lamp, set a timer of {WORDS[seconds]} seconds for the {thing}."))
+            turns.append({"when": f"seconds for the {thing}", "first_ms": 400, "say": f"Okay, the {thing}.",
+                          "calls": [{"name": "set_timer", "arguments": {"text": thing, "seconds": seconds}}]})
+        due = now + 6 * (len(mine) - 1) + 15
+        story = due - 8 + draw.choice((0, 1, 2))
+        events.append((story, "say Hey Lamp, tell me a story."))
+        case = {"when": kind, "timers": mine, "first_s": 14.0, "story_s": story, "due_s": due}
+        if kind == "mute":
+            events += [(due - 1, "mute"), (due + 5, "unmute")]
+            case["unmute_s"] = due + 5
+        if kind == "stop":
+            events.append((due - 1, "stop sound stop"))
+        now = story + 62
+        cases.append(dict(case, until_s=now))
+        named += mine
+    events.append((now, "end"))
+    tells = [{"when": f'"text":"{thing}"', "say": f"Your {thing} timer is done."} for thing in named]
+    had = [{"when": f'What is due: a timer: "{thing}"', "holds": [f"Your {thing} timer is done"], "again": True, "first_ms": 200,
+            "say": "yes"} for thing in named]
+    turns = had + [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"}] + turns + [
+        {"when": "you to tell them is due now", "again": True, "first_ms": 400, "each": tells},
+        {"when": "tell me a story", "again": True, "first_ms": 600, "every_ms": 30, "say": STORY},
+        {"again": True, "first_ms": 300, "say": "Okay."}]
+    return events, turns, cases
+
+
 def mutes(draw):
     """Ten mutes: in the quiet, right after a question, over the lamp's own words, and a short one after another."""
     events, turns, cases = [(4, "arrive"), (7, "sit")], [], []
@@ -81,6 +125,7 @@ def mutes(draw):
     return events, turns, cases
 
 
+DUE_ALONE, DUE_TOGETHER = "you to tell them is due now", "are waiting for the person together"
 ASLEEP = ("alarm", "timer", "reminder", "mute", "slide")
 
 
@@ -99,6 +144,8 @@ def asleep(kind, now_s=None):
         "timer": ([("Set a timer of forty seconds for the eggs. Good night.", [timer, good_night])], "eggs", "Your eggs timer is done", 54),
         "reminder": ([(f"Remind me at {clock} to take my pill.", [at_clock("take my pill")]), ("Good night.", [good_night])],
                      "take my pill", "It's time to take your pill", first - now_s),
+        "daily": ([(f"Wake me every day at {clock}. Good night.", [{"name": "repeat_reminder", "arguments": {"text": "wake up", "every": "daily",
+                  "time": clock}}, good_night])], "wake up", "Good morning, time to get up", first - now_s),
     }.get(kind, ([("Set a timer of forty seconds for the eggs.", [timer])], "eggs", "Your eggs timer is done", 54))
     events, turns, at_s = [(4, "arrive"), (7, "sit")], [], 14.0
     for words, calls in asks:
@@ -161,6 +208,89 @@ def updates(draw):
                      "On most days it was calm, and on one it was quite busy."},
              {"again": True, "first_ms": 300, "say": "Okay."}]
     return events, turns, cases
+
+
+WHOLE = ("night", "at once", "changed", "cancelled", "in a story")
+
+
+def timers_whole(number, now_s=None):
+    """Timers and alarms, whole: twenty scenes, four of each kind in turn. An alarm in the night; several at once; one changed; one cancelled; one that is due
+    while the lamp tells a long story. All of it asked for by voice, and each told once, at its time."""
+    kind, turn = WHOLE[(number - 1) % 5], (number - 1) // 5 % 4
+    if kind == "night":
+        return asleep(("alarm", "timer", "reminder", "daily")[turn], now_s)
+    now_s = time.time() if now_s is None else now_s
+    first = (int(now_s + 200) // 60 + 1) * 60
+    clock = lambda s: time.strftime("%H:%M", time.localtime(s))
+    timer = lambda text, seconds: {"name": "set_timer", "arguments": {"text": text, "seconds": seconds}}
+    reminder = lambda text, at_s: {"name": "set_reminder", "arguments": {"text": text, "time": clock(at_s)}}
+    change = lambda **how: {"name": "change_timer", "arguments": {"id": 1, **how}}
+    cancel = lambda **which: {"name": "cancel_reminder", "arguments": which}
+    done = lambda text: f"Your {text} timer is done"
+    events, asks, cases, said, until = [(4, "arrive"), (7, "sit")], [], [], {}, 0
+    # (when it is said, the words, the calls); a case: the item's words, the words that tell it, how often, and how its end came: its last
+    # length, or how much later than it was first set.
+    def case(text, told, times=1, **how):
+        cases.append({"case": f"{kind} {turn + 1}: {text}", "text": text, "told": told, "times": times, **how})
+        said[text] = told
+    if kind == "at once":
+        if turn == 0:
+            asks = [(14, "set a timer of forty seconds for the eggs.", [timer("eggs", 40)]), (22, "set a timer of thirty two seconds for the tea.", [timer("tea", 32)])]
+        elif turn == 1:
+            asks = [(14, "set a timer of forty seconds for the eggs and one of forty for the tea.", [timer("eggs", 40), timer("tea", 40)])]
+        elif turn == 2:
+            asks = [(14, "set timers for the eggs, the tea and the rice, half a minute each.", [timer("eggs", 30), timer("tea", 30), timer("rice", 30)])]
+        else:
+            asks = [(14, f"remind me at {clock(first)} to take my pill, and at {clock(first)} to call Ana.", [reminder("take my pill", first), reminder("call Ana", first)])]
+        for text in [call["arguments"]["text"] for _, _, calls in asks for call in calls]:
+            case(text, {"take my pill": "It's time to take your pill", "call Ana": "Time to call Ana"}.get(text, done(text)))
+        until = 80 if turn < 3 else first - now_s + 30
+    elif kind == "changed":
+        how, words, later = (({"more_seconds": 20}, "twenty more seconds for the eggs.", 20), ({"more_seconds": -20}, "twenty seconds less for the eggs.", -20),
+                             ({"left_seconds": 30}, "make it half a minute from now for the eggs.", None), (None, None, 60))[turn]
+        if how:
+            asks = [(14, "set a timer of one minute for the eggs.", [timer("eggs", 60)]), (24, words, [change(**how)])]
+            case("eggs", done("eggs"), **({"later_s": later} if later else {"length_s": 30}))
+            until = 120
+        else:
+            asks = [(14, f"remind me at {clock(first)} to take my pill.", [reminder("take my pill", first)]),
+                    (24, f"make that {clock(first + 60)}.", [{"name": "move_reminder", "arguments": {"id": 1, "time": clock(first + 60), "day": "today"}}])]
+            case("take my pill", "It's time to take your pill", later_s=60)
+            until = first + 60 - now_s + 30
+    elif kind == "cancelled":
+        asks = [(14, "set a timer of forty five seconds for the eggs.", [timer("eggs", 45)]), (22, "and one of fifty seconds for the tea.", [timer("tea", 50)])]
+        gone, words, call = (("eggs", "forget the eggs.", [cancel(text="eggs")]), ("tea", "cancel the second one.", [cancel(id=2)]),
+                             (None, "no timers after all, please.", [cancel(id=1), cancel(id=2)]), ("eggs", "cancel the eggs, and set the tea to ten seconds more.",
+                              [cancel(id=1), {"name": "change_timer", "arguments": {"id": 2, "more_seconds": 10}}]))[turn]
+        asks.append((32, words, call))
+        for text in ("eggs", "tea"):
+            case(text, done(text), 0 if gone in (text, None) else 1, **({"later_s": 10} if turn == 3 and text == "tea" else {}))
+        until = 125
+    else:
+        # The stand-in voice says half a minute of a line at most.
+        length = (14, 20, 26, 32)[turn]
+        asks = [(14, f"set a timer of {length} seconds for the eggs.", [timer("eggs", length)]), (24, "tell me a long story.", [])]
+        case("eggs", done("eggs"), story=True)
+        until = 95
+    # What was asked for, for the check to hold the lamp's own list against: a timer's first length, a reminder's last clock time.
+    firsts = {call["arguments"]["text"]: call["arguments"] for _, _, calls in reversed(asks) for call in calls if "text" in call["arguments"]}
+    for one in cases:
+        asked = firsts[one["text"]]
+        one.update({"set_s": asked["seconds"]} if "seconds" in asked else {"clock": clock(first + one.get("later_s", 0))})
+    turns = [{"when": f'What is due: a {"timer" if told.startswith("Your") else "reminder"}: "{text}"', "holds": [told], "again": True, "first_ms": 200, "say": "yes"}
+             for text, told in said.items()]
+    turns.append({"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"})
+    turns.append({"when": "you to tell them is due now", "again": True, "first_ms": 400, "each": [{"when": f'"text":"{text}"', "say": f"{told}."} for text, told in said.items()]})
+    for when, words, calls in asks:
+        events.append((when, f"say Hey Lamp, {words}"))
+        turns.append({"when": words, "first_ms": 400, "say": LONG_STORY if not calls else "Okay.", **({"calls": calls} if calls else {"every_ms": 10})})
+    events.append((until, "end"))
+    return events, turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases
+
+
+# Half a minute of a story, Quiet 2's.
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../crates/sim/scenes/story-due.model.json")) as story:
+    LONG_STORY = json.load(story)["turns"][0]["say"]
 
 
 # How a person asks for each setting: the words, the setting, and the value the talk's model asks for.
@@ -911,16 +1041,20 @@ def skills(draw):
 
 
 KINDS = {"asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
-         "forgets-more": forgets_more, "company": company, "stops": stops, "beside": beside, "touches": touches, "slides": slides, "returns": returns, "skills": skills}
+         "forgets-more": forgets_more, "company": company, "stops": stops, "beside": beside, "touches": touches, "slides": slides, "returns": returns, "skills": skills, "timers-whole": timers_whole, "stories": stories}
 
 
 def make(kind, seed, folder):
     # Some have a page of yesterday's too, some the thinking's own script.
     # Asleep there are five things to see, one after another by the number: none is left to luck.
-    draw = ASLEEP[(int(seed) - 1) % len(ASLEEP)] if kind == "asleep" else random.Random(f"{kind}-{seed}")
+    # Of the timers, whole, twenty.
+    draw = int(seed) if kind == "timers-whole" else ASLEEP[(int(seed) - 1) % len(ASLEEP)] if kind == "asleep" else random.Random(f"{kind}-{seed}")
     if kind == "skills":
         draw.number = int(seed)
     events, turns, cases, yesterday, thoughts = (*KINDS[kind](draw), None, None)[:5]
+    # What is due is told by itself, or with whatever else waits: asked in other words then (`mind::owed`), answered alike.
+    turns = [each for turn in turns for each in (
+        [turn, dict(turn, when=DUE_TOGETHER)] if turn.get("when") == DUE_ALONE else [turn])]
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))
