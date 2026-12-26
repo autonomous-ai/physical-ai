@@ -32,7 +32,9 @@ most once every 5 minutes, and once at the start, so it never holds up a reply:
   The learner uses `said_by` to find personal ids and `said_after` with that id to read just their lines.
   No speaker means no list entry. Today's events stay in the journal. The old room list stays on disk.
 - **What's new** starts after the last exchange processed for that speaker. The learner reads up to 6,400
-  lines in groups of 100, with local times. On startup it reads the newest 200 per person. It skips the
+  lines per round in groups of 100, with local times. With a saved list it resumes on startup
+  from the newest 200 lines. With no list it begins at the oldest surviving line, continuing
+  from the last batch written in the next quiet round. It skips the
   model call when there is nothing new. A failure for one person leaves the others free to update.
 - **A conversation at a time** (a pause of over 5 min ends one; at most 40
   lines), since small pieces are learned better, oldest first, each asked with the list the one
@@ -54,9 +56,9 @@ most once every 5 minutes, and once at the start, so it never holds up a reply:
   the lists' one mark on. `pai-learn` takes
   the mark (`{op: "learned", begin: true}`) before it reads the talk and gives it
   back with the list, so memory refuses a list made across a forget
-  (`forgotten`). When it finds the mark moved, or memory started again, it reads
-  the newest 200 lines of each again as at a start, so the lists come back from what's
-  left. Each round that made any is one journal line:
+  (`forgotten`). When the mark changes it discards each speaker's progress and retries.
+  Each missing list is rebuilt from that speaker's remaining history, as on first install.
+  Each round that made any is one journal line:
   the entry count, line count and elapsed milliseconds.
 - **Both readers** ask for the same `learned` page by id. The talker reads it for a known speaker or
   a sole known addressee when the lamp initiates a remark. The thinking reads it for a known person alone
@@ -81,7 +83,9 @@ pai-learn list --second-config second.json [--model NAME] < new.json > list.json
 Every field may be left out. Each request covers one speaker. `who` is their name from
 the learned page reply, or `null` when memory has no name or omits the field. Every
 `heard` line belongs to that speaker, even when it names somebody else. The speaker's
-internal id stays on the lamp. `list` holds strings. `talk` lines carry `heard` and `said`, and
+internal id stays on the lamp. Even without a display name, all the lines belong to
+one speaker. A name in their story can refer to someone else. The list keeps relationships
+and the speaker's own news. `list` holds strings. `talk` lines carry `heard` and `said`, and
 `notes` carry `text`. `at` and `feeling` are passed on as text when given, and any other field
 is dropped. A line or note with no words is dropped. Each side is cut at 1,000 characters,
 each kept entry at 200, and only the newest 200 lines and 200 notes are sent.

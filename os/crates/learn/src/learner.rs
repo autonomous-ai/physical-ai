@@ -18,8 +18,8 @@ pub const MOST_PAGES: usize = 64;
 /// at a time ([`Talk::batches`]), each asked with the list the one before made (Reviewer 4 on
 /// #12783: a busy day must not lose its oldest lines).
 pub const MOST_LINES: usize = MOST_PAGES * PAGE_LIMIT as usize;
-/// The most lines of talk the first list after a start reads: the newest. What came before was
-/// read by the lists made before the start, which the `learned` page holds.
+/// How far back to begin on a restart when the person's list still holds earlier work.
+/// An empty page has no such history. Rebuild it from the first surviving exchange.
 pub const FIRST_LINES: usize = crate::list::MOST_NEW;
 /// Two lines further apart than this are two conversations.
 pub const TALK_GAP_MS: u64 = 300_000;
@@ -185,9 +185,7 @@ impl Learner {
         let mark = begun["from"].as_u64().ok_or("memory gave no mark")?;
         if self.mark != Some(mark) {
             self.mark = Some(mark);
-            for place in self.each.values_mut() {
-                place.after = 0;
-            }
+            self.each.clear();
         }
         let said = world.recall(json!({"op": "said_by", "back": FIRST_LINES}))?;
         let start: BTreeMap<&str, u64> = said["said"]
@@ -249,12 +247,21 @@ impl Place {
         scope: &str,
         start: u64,
     ) -> Result<Option<Made>, String> {
-        let mut talk = if self.after == 0 {
-            // Near the newest, never through the whole store.
-            Talk::after(start, FIRST_LINES)
-        } else {
-            Talk::after(self.after, MOST_LINES)
+        // The recent window assumes an earlier list. At migration or after a forget,
+        // start at the beginning if that person's page is empty. Keep the same page
+        // for the first batch. On later rounds an idle speaker needs no page read.
+        let page = memory_page::Page::LearnedOf(scope.to_owned());
+        let read_page = |world: &mut dyn World| -> Result<_, String> {
+            let reply = world.page(page.ask())?;
+            let list = listed(reply["text"].as_str().unwrap_or_default());
+            Ok((list, reply["who"].as_str().map(str::to_owned)))
         };
+        let saved = (self.after == 0).then(|| read_page(world)).transpose()?;
+        let after = match &saved {
+            Some((list, _)) if !list.is_empty() => start,
+            _ => self.after,
+        };
+        let mut talk = Talk::after(after, MOST_LINES);
         for _ in 0..MOST_PAGES {
             let ask = json!({"op": "said_after", "after": talk.newest,
                              "limit": PAGE_LIMIT, "person": scope});
@@ -266,9 +273,10 @@ impl Place {
         if talk.lines.is_empty() {
             return Ok(None);
         }
-        let page = memory_page::Page::LearnedOf(scope.to_owned());
-        let learned = world.page(page.ask())?;
-        let mut list = listed(learned["text"].as_str().unwrap_or_default());
+        let (mut list, who) = match saved {
+            Some(saved) => saved,
+            None => read_page(world)?,
+        };
         let mut made = Made {
             entries: list.len(),
             lines: talk.lines.len(),
@@ -277,7 +285,7 @@ impl Place {
         for batch in talk.batches() {
             let mut input = input(world.told(None), &list, &batch, |at| world.told(Some(at)));
             // Memory gives the name for this id, or no name on an older build. Keep ids local.
-            input["who"] = json!(learned["who"].as_str());
+            input["who"] = json!(who);
             let new = match world.engine(&input) {
                 Ok(new) if taken(&list, &new) => new,
                 no => {
@@ -362,15 +370,19 @@ mod tests {
             let after = body["after"].as_u64().unwrap();
             self.read.push(after);
             let talk = if theirs { &self.ana } else { &self.talk };
-            let exchanges: Vec<Value> = talk
+            let limit = body["limit"].as_u64().unwrap() as usize;
+            let mut exchanges: Vec<Value> = talk
                 .iter()
                 .filter(|(id, _)| *id > after)
+                .take(limit + 1)
                 .map(|(id, heard)| {
                     // Each line ten minutes on: a conversation of its own.
                     json!({"id": id, "at_unix_ms": id * 600_000, "heard": heard, "said": ""})
                 })
                 .collect();
-            Ok(json!({"ok": true, "exchanges": exchanges, "more": false}))
+            let more = exchanges.len() > limit;
+            exchanges.truncate(limit);
+            Ok(json!({"ok": true, "exchanges": exchanges, "more": more}))
         }
         fn remember(&mut self, body: Value) -> Result<Value, String> {
             if body["begin"] == true {
@@ -532,13 +544,29 @@ mod tests {
     }
 
     #[test]
-    fn the_first_round_begins_near_the_newest_line() {
+    fn a_missing_list_recovers_older_facts_on_upgrade_and_after_a_forget() {
+        let (mut desk, mut learner) = (desk(), Learner::default());
+        desk.talk
+            .extend((4..=FIRST_LINES as u64 + 4).map(|id| (id, "later")));
+        learner.round(&mut desk).unwrap().unwrap();
+        assert_eq!(desk.read, [0, PAGE_LIMIT, 2 * PAGE_LIMIT]);
+        assert_eq!(&desk.list[..3], ["dog", "job", "party"]);
+        desk.forget("party");
+        learner.round(&mut desk).unwrap().unwrap();
+        assert_eq!(&desk.list[..2], ["dog", "job"]);
+        assert!(!desk.list.iter().any(|s| s == "party"));
+        assert_eq!(learner.round(&mut desk), Ok(None));
+    }
+
+    #[test]
+    fn a_restart_with_a_saved_list_begins_near_the_newest_line() {
         let (mut desk, mut learner) = (desk(), Learner::default());
         desk.talk = (1..=FIRST_LINES as u64).map(|id| (id, "new")).collect();
+        desk.list.push("already learned".into());
         desk.talk.splice(0..0, [(0, "long ago")]);
         desk.talk.iter_mut().for_each(|(id, _)| *id += 6_000);
         learner.round(&mut desk).unwrap().unwrap();
-        assert_eq!(desk.read, [6_000]);
+        assert_eq!(desk.read, [6_000, 6_000 + PAGE_LIMIT]);
         assert!(!desk.list.iter().any(|line| line == "long ago"));
     }
 
