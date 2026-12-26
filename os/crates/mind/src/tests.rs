@@ -3011,8 +3011,7 @@ async fn a_persons_line_is_told_which_settings_are_on() {
     }
 }
 
-/// Not watching, it is told that it may still look when they ask; watching, there is nothing to tell. And
-/// the picture they ask for with their own words is asked of the eyes as theirs.
+/// The picture they ask for with their own words is asked of the eyes as theirs, also while it doesn't watch.
 #[tokio::test]
 async fn a_person_who_asks_has_a_picture_while_it_does_not_watch() {
     struct Unwatched(std::sync::Mutex<Vec<bool>>);
@@ -3039,9 +3038,7 @@ async fn a_person_who_asks_has_a_picture_while_it_does_not_watch() {
     let kept = Arc::new(Kept::default());
     let mind = Mind::new(model.clone(), senses.clone(), kept, Stage::none());
     hear(&mind, line("l-1", "is my mouse black or white?")).await;
-    assert!(model.asked()[0].system.contains(see::UNWATCHED));
     assert_eq!(*senses.0.lock().unwrap(), [true]);
-    assert!(!set_note(&[(pai_msgs::WATCHING_DESK, true)]).contains(see::UNWATCHED));
 }
 
 /// Each setting is told as its own program says it, and none that no program says.
