@@ -21,6 +21,7 @@ fn said(cut: bool) -> (Vec<crate::say::Answer>, Vec<pai_msgs::VoicePhrase>, Stri
             id: id.into(),
             at,
             voice: None,
+            holds: false,
         })
         .to_vec();
     let (says, line, answered) =

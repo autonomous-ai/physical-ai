@@ -1,12 +1,12 @@
 //! The stand-in's ops played against the action layer's own client
-//! (`pai_act::tasks::Work`): offered, run on a yes, and the run told on
-//! `robot/outcome` as pai-tasks tells it.
-use super::super::{Doors, RUN, RUN_TYPE, Store};
+//! (`pai_act::tasks::Work`) and a mind's asks: run, stopped, and each run's end told
+//! as pai-tasks tells it.
+use super::super::{Doors, Store};
 use pai_act::tasks::{TaskAsk, Work};
 use pai_act::turns::Which;
 use pai_bus::service::Caller;
-use pai_bus::{Bus, action, service};
-use pai_msgs::{Actor, AgentStep, Claim, Priority, RobotOutcome, TaskStatus, Went};
+use pai_bus::{Bus, service};
+use pai_msgs::{Actor, AgentStep, RobotOutcome, TaskStatus, Went};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -29,26 +29,18 @@ fn rooted(callers: &[pai_bus::Writer]) -> Vec<pai_bus::Writer> {
     callers.iter().map(root).collect()
 }
 
-/// One ask about work by one known person: its id, the line it answers, a claim at the
-/// person's priority.
+/// One ask about work by one known person: its id and the line it answers.
 fn ask(id: &str, line: &str) -> TaskAsk {
     TaskAsk {
         id: id.to_owned(),
         cause: Some(line.to_owned()),
-        line_us: Some(pai_bus::monotonic_us()),
+        line_us: Some(5),
         person: Some("p-00000000000000aa".to_owned()),
-        on: None,
-        claim: Claim {
-            source: "pai-act".to_owned(),
-            priority: Priority::Person,
-            clock_id: "boot".to_owned(),
-            until_us: pai_bus::monotonic_us() + 3_000_000,
-        },
     }
 }
 
 #[test]
-fn a_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
+fn work_asked_for_runs_and_is_told_once_as_pai_tasks_tells_it() {
     // A short root of its own under /tmp: a bus socket's path must fit a Unix socket name.
     let dir = std::path::Path::new("/tmp").join(format!("strun-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -56,30 +48,17 @@ fn a_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
     let mut outcomes = bus
         .subscribe_typed(RobotOutcome::TOPIC, "world", RobotOutcome::TYPE)
         .unwrap();
-    let mut doors = Doors::bind(
-        &bus,
-        |name, type_name, callers| {
-            service::Server::bind_private_for_test(
-                &bus,
-                name,
-                type_name,
-                "tasks",
-                &rooted(callers),
-                act(),
-            )
-        },
-        |callers| {
-            action::Server::bind_private_for_test(
-                &bus,
-                RUN,
-                RUN_TYPE,
-                "tasks",
-                &rooted(callers),
-                act(),
-            )
-        },
-    );
-    assert_eq!((doors.reads.len(), doors.runs.is_some()), (10, true));
+    let mut doors = Doors::bind(&bus, |name, type_name, callers| {
+        service::Server::bind_private_for_test(
+            &bus,
+            name,
+            type_name,
+            "tasks",
+            &rooted(callers),
+            act(),
+        )
+    });
+    assert_eq!((doors.reads.len(), doors.runs.is_some()), (8, true));
     let store = Arc::new(Mutex::new(Store {
         next: 1,
         ..Store::default()
@@ -106,22 +85,46 @@ fn a_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
         senses.publish_json(now, &open).unwrap();
         hold.publish_json(now, &held).unwrap();
     };
-    let (skill_bus, skill_store) = (bus.clone(), Arc::clone(&store));
+    let (mind_bus, mind_store) = (bus.clone(), Arc::clone(&store));
     let asking = bus.clone();
     let asker = std::thread::spawn(move || {
         let work = Work::new(asking);
-        // Work asked for starts, where the person's work goes, and is said to have begun there.
+        let topic = pai_msgs::TasksRequest::TOPIC;
+        let declared = pai_msgs::TasksRequest::declaration();
+        let mut starts = mind_bus
+            .publisher_declared(topic, &declared, "mind")
+            .unwrap();
+        // How much work there is once `ask` was taken.
+        let mut start = |ask: serde_json::Value| {
+            let there = || mind_store.lock().unwrap().started.len();
+            let before = there();
+            starts.publish_json(pai_bus::monotonic_us(), &ask).unwrap();
+            let begun = Instant::now() + Duration::from_secs(3);
+            while there() == before && Instant::now() < begun {
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        };
         let to = work.goes_to("d-0-a1", "claude on office")?;
         assert_eq!(to["value"], "claude on office");
-        let started = |ask: &TaskAsk, words: &str| work.start(ask, words).map_err(|not| not.why);
-        let on = started(&ask("d-2-a1", "l-2"), "tidy my notes")?;
-        assert_eq!(on, "office");
+        // Work asked for starts where the person's work goes.
+        start(
+            serde_json::json!({"id": "d-2-a1", "at_us": 9, "from": "talk", "words": "tidy my notes",
+            "cause": "l-2", "person": "p-00000000000000aa"}),
+        );
         assert_eq!(work.goes_to("d-0-a2", "robot")?["value"], "robot");
-        let nobody_known = TaskAsk {
-            person: None,
-            ..ask("d-4-a1", "l-4")
+        // Whoever asked for this one isn't known.
+        start(
+            serde_json::json!({"id": "d-4-a1", "at_us": 9, "from": "talk", "on": "robot",
+            "words": "water the plants", "cause": "l-4"}),
+        );
+        let places = |store: &Store| -> Vec<_> {
+            store.started.values().map(|work| work.on.clone()).collect()
         };
-        started(&nobody_known, "water the plants")?;
+        let places = places(&mind_store.lock().unwrap());
+        assert_eq!(
+            places,
+            [Some("office".to_owned()), Some("robot".to_owned())]
+        );
         // Two going and none named: neither is stopped. Named, that one is.
         let which = work.stop(&ask("d-5-a1", "l-5"), Which::Only).unwrap_err();
         let going = which.going.ok_or(which.why)?;
@@ -134,20 +137,10 @@ fn a_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
         assert_eq!(stopped["stop"], "stopped");
         assert!(stopped["work"].is_null());
         // A skill asked for by name starts too, and a stop ends it. It is the third work here.
-        let topic = pai_msgs::TasksRequest::TOPIC;
-        let declared = pai_msgs::TasksRequest::declaration();
-        let mut skills = skill_bus
-            .publisher_declared(topic, &declared, "mind")
-            .unwrap();
-        let skill = serde_json::json!({"id": "d-7-a1", "at_us": 9, "from": "talk", "skill": "act-it-out",
-            "words": "be a cat waking up", "cause": "l-7", "person": "p-00000000000000aa"});
-        skills
-            .publish_json(pai_bus::monotonic_us(), &skill)
-            .unwrap();
-        let begun = Instant::now() + Duration::from_secs(3);
-        while skill_store.lock().unwrap().started.len() < 3 && Instant::now() < begun {
-            std::thread::sleep(Duration::from_millis(2));
-        }
+        start(
+            serde_json::json!({"id": "d-7-a1", "at_us": 9, "from": "talk", "skill": "act-it-out",
+            "words": "be a cat waking up", "cause": "l-7", "person": "p-00000000000000aa"}),
+        );
         let stopped = work
             .stop(&ask("d-8-a1", "l-8"), Which::Task(3))
             .map_err(|not| not.why)?;
@@ -208,79 +201,6 @@ fn a_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
         "what was started ends once: the two stopped at once, the other by itself"
     );
     assert!(outcomes.recv(Duration::from_millis(100)).unwrap().is_none());
-    drop((doors, outcomes, bus));
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn a_goal_that_is_no_confirm_is_dropped_naming_no_cause_as_pai_tasks_drops_it() {
-    let dir = std::path::Path::new("/tmp").join(format!("strun2-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let bus = Bus::new(&dir).unwrap();
-    let mut outcomes = bus
-        .subscribe_typed(RobotOutcome::TOPIC, "world", RobotOutcome::TYPE)
-        .unwrap();
-    let mut doors = Doors::bind(
-        &bus,
-        |name, type_name, callers| {
-            service::Server::bind_private_for_test(
-                &bus,
-                name,
-                type_name,
-                "tasks",
-                &rooted(callers),
-                act(),
-            )
-        },
-        |callers| {
-            action::Server::bind_private_for_test(
-                &bus,
-                RUN,
-                RUN_TYPE,
-                "tasks",
-                &rooted(callers),
-                act(),
-            )
-        },
-    );
-    let store = Mutex::new(Store {
-        next: 1,
-        ..Store::default()
-    });
-    let publisher = |topic, declaration| {
-        Arc::new(Mutex::new(
-            bus.publisher_declared(topic, &declaration, "tasks")
-                .unwrap(),
-        ))
-    };
-    let steps = publisher(AgentStep::TOPIC, AgentStep::declaration());
-    let status = publisher(TaskStatus::TOPIC, TaskStatus::declaration());
-    let asking = bus.clone();
-    let client = std::thread::spawn(move || {
-        let mut run = action::Client::new_private(&asking, RUN, RUN_TYPE, "mind").unwrap();
-        run.goal(
-            "d-1-a1",
-            &serde_json::json!({"op": "prepare", "cause": "l-1"}),
-            Duration::from_secs(3),
-        )
-        .unwrap()
-    });
-    while !client.is_finished() {
-        doors.tick(&store, &steps, &status);
-        std::thread::sleep(Duration::from_millis(2));
-    }
-    assert_eq!(client.join().unwrap(), Err("wrong_operation".to_owned()));
-    let message = outcomes.recv(Duration::from_secs(3)).unwrap().expect("one");
-    let outcome: RobotOutcome = message.parse().unwrap();
-    assert_eq!(
-        (
-            outcome.ask.as_str(),
-            outcome.cause,
-            outcome.outcome,
-            outcome.why.as_deref()
-        ),
-        ("d-1-a1", None, Went::Dropped, Some("wrong_operation"))
-    );
     drop((doors, outcomes, bus));
     let _ = std::fs::remove_dir_all(&dir);
 }

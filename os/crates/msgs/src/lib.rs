@@ -66,6 +66,8 @@ pub use services_change::*;
 pub use services_linked::*;
 pub use services_read::*;
 
+mod act_holds;
+pub use act_holds::*;
 mod act_progress;
 pub use act_progress::*;
 mod expression;
@@ -333,7 +335,10 @@ pub use consent_state::*;
 mod computers;
 mod own_face;
 mod setting;
-pub use computers::{Computer, OFFICE, OWN_TARGET, ROBOT, computers, work_goes_to};
+pub use computers::{
+    Computer, NO_AGENT, NO_COMPUTER, OFFICE, OWN_TARGET, ROBOT, computer_for, computers,
+    work_goes_to,
+};
 pub use own_face::*;
 pub use setting::*;
 mod output_caps;
@@ -467,7 +472,7 @@ pub mod consent;
 pub mod privacy_light;
 
 /// Whether Harness's own self-update is held: on the stable feed and any
-/// other, not on the pai-voice feed (the canary, #6300). Decided here for
+/// other, not on the lamp-voice feed (the canary, #6300). Decided here for
 /// pai-tasks and lamp-update both.
 pub mod harness_hold;
 
@@ -506,9 +511,8 @@ pub const SLEEP_LINE: &str = "Going to sleep. Tap my head to wake me.";
 /// keyed by these exact words.
 pub const BACK_LINE: &str = "I'm back and listening.";
 
-/// What `pai-mind` asks the voice to say for a timer that is due, before the timer's own text, when
-/// no model words it (contract 0.177). The voice says it in the owner's language
-/// (`pai_voice::language::ring_said`) and keeps the whole line rendered (`pai_voice::ring_clips`).
+/// What `pai-mind` has said for a timer that is due, before the timer's own text, when no model
+/// words it (contract 0.177).
 pub const RING_TIMER_DONE: &str = "Your timer is done.";
 /// [`RING_TIMER_DONE`] for a reminder.
 pub const RING_REMINDER_DUE: &str = "You have a reminder.";
@@ -576,7 +580,7 @@ impl Audio {
     /// the microphone's fixed 20 ms.
     pub const SPEAKER_TOPIC: &str = "speaker/audio";
     /// The sound the VOICE plays, put on the bus instead of into a sound card
-    /// (`pai-voice --speaker-device bus:speaker1`, for a developer's computer
+    /// (`pai-sound --speaker bus:speaker1`, for a developer's computer
     /// beside pai-sim): the voice publishes it and a simulator plays it. The
     /// reverse of [`Audio::SPEAKER_TOPIC`], which carries a computer's sound
     /// into the voice. The same header and `json+pcm` payload, 24 kHz mono
@@ -2376,6 +2380,8 @@ impl NameHeard {
     /// opening: for "Hey, … Lamp." with a pause in it (a played one was heard
     /// 1.93 s in, 26 Nov).
     pub const AT_THE_START_US: u64 = 2_500_000;
+    /// How long before it was heard to begin the name can have been begun: "Hey".
+    pub const SAID_BEFORE_US: u64 = 500_000;
 
     /// Whether a name begun at `began_us` can open a line begun at `start_us`.
     /// One begun once the line was over can't: that is the reader's to know.

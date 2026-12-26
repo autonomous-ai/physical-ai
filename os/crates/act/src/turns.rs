@@ -290,25 +290,21 @@ pub enum Ask {
     Note(Note),
     /// What the lamp feels (`expression/feel`).
     Feel { id: String, feel: pai_msgs::FeelAsk },
-    /// Work for the lamp's agent (`pai-tasks`): `work` started, unless it is a
-    /// `stop`, a `sign_in` or an `answer`. `line` is the person's line that asked: the yes.
+    /// Work for the lamp's agent (`pai-tasks`) stopped, a `sign_in`, or an `answer` to its question. `line`
+    /// is the person's line that asked.
     Task {
         id: String,
         line: Option<String>,
-        /// When that line ended, when that is known.
-        line_us: Option<u64>,
-        work: String,
         /// Work under way to stop, for the person: which, or the only one going.
         stop: Option<Which>,
         /// Signing the person's computer in: what is asked of it.
         sign_in: Option<SignIn>,
-        /// `work` is what the person said to this question.
+        /// What the person said to a question of its agent's.
         answer: Option<AnswerTo>,
+        /// When that line ended, on the bus's clock.
+        line_us: Option<u64>,
         /// Memory's id of who asks, when the talk knows them.
         person: Option<String>,
-        /// Where the person said this work goes.
-        on: Option<String>,
-        priority: Priority,
     },
 }
 
@@ -353,11 +349,13 @@ impl SignIn {
 }
 
 /// The question a person's words answer ([`ActRequest::ANSWER`]), and whether those were a yes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct AnswerTo {
     pub task: u64,
     pub word: u64,
     pub yes: bool,
+    /// What they said, in their words.
+    pub words: String,
 }
 
 /// The work a stop is for.
@@ -1200,6 +1198,7 @@ impl Turns {
         self.answer = line.map(|(line, at_us)| ActHeld {
             id: line.to_owned(),
             from: ActFrom::Talk,
+            kind: None,
             asked_by: Some(line.to_owned()),
             cause: None,
             what: None,
@@ -2004,6 +2003,7 @@ impl Turns {
             None => Some(ActHeld {
                 id: end.ask.clone(),
                 from: ActFrom::Talk,
+                kind: None,
                 asked_by: end.cause.clone(),
                 cause: end.cause.clone(),
                 what: Some(name.to_owned()),
@@ -2269,37 +2269,28 @@ impl Turns {
                     Some(asked) if request.from == ActFrom::Talk => Some(SignIn::of(asked)?),
                     Some(_) => return None,
                 };
-                let work = request.work.as_deref().unwrap_or_default().trim();
                 // Only the talk hears what a person says to a question.
                 let answer = match action.args.get(ActRequest::ANSWER) {
                     None => None,
-                    Some(said) if request.from == ActFrom::Talk && !work.is_empty() => {
-                        Some(AnswerTo::deserialize(said).ok()?)
+                    Some(said) if request.from == ActFrom::Talk => {
+                        let said = AnswerTo::deserialize(said).ok()?;
+                        Some(said).filter(|said| !said.words.trim().is_empty())
                     }
                     Some(_) => return None,
                 };
-                let hands_over = stop.is_none() && sign_in.is_none();
-                (!hands_over || !work.is_empty()).then(|| Ask::Task {
+                let asks = stop.is_some() || sign_in.is_some() || answer.is_some();
+                asks.then(|| Ask::Task {
                     id,
-                    // The person's line, which is the yes `pai-tasks` asks for.
                     line: heard_line(request).or(cause),
-                    // Nobody said when the line ended: when it was asked for here, so a stop since ends it.
-                    line_us: line_us.or(Some(request.at_us)),
-                    work: work.to_owned(),
                     stop,
                     sign_in,
                     answer,
+                    line_us: self.line_us(request),
                     person: action
                         .args
                         .get(ActRequest::PERSON)
                         .and_then(Value::as_str)
                         .map(str::to_owned),
-                    on: action
-                        .args
-                        .get(ActRequest::ON)
-                        .and_then(Value::as_str)
-                        .map(str::to_owned),
-                    priority,
                 })
             }
         }
@@ -2466,6 +2457,7 @@ fn act_of(request: &ActRequest, since_us: u64) -> ActHeld {
     ActHeld {
         id: request.id.clone(),
         from: request.from,
+        kind: Some(action.kind),
         asked_by: request.asked_by.clone().or_else(|| action.answers.clone()),
         cause: request.cause.clone(),
         what: what.filter(|name| pai_msgs::RobotOutcome::act("run", Some(name)).is_some()),
@@ -3234,31 +3226,26 @@ mod tests {
     /// it: anything else is taken as no act, never as work to start.
     #[test]
     fn an_agents_question_is_answered_by_the_talk_alone() {
-        let asked = |from: &str, words: &str, said: Value| {
+        let asked = |from: &str, said: Value| {
             let mut ask = req("d0-a1", "line-1", from, "task", "answer");
             ask.asked_by = Some("line-1".into());
-            ask.work = Some(words.into());
             ask.action.args.insert(ActRequest::ANSWER.into(), said);
             match Turns::new().request(&ask, &open(), &judged, 60) {
-                Taken::Given(Ask::Task { answer, work, .. }) => answer.map(|answer| (answer, work)),
+                Taken::Given(Ask::Task { answer, .. }) => answer,
                 _ => None,
             }
         };
-        let yes = json!({"task": 7, "word": 5, "yes": true});
-        assert_eq!(
-            asked("talk", "Yes, send it.", yes.clone()),
-            Some((
-                AnswerTo {
-                    task: 7,
-                    word: 5,
-                    yes: true
-                },
-                "Yes, send it.".into()
-            ))
-        );
-        assert_eq!(asked("talk", "", yes.clone()), None);
-        assert_eq!(asked("talk", "Yes.", json!({"task": 7})), None);
-        assert_eq!(asked("thought", "Yes.", yes), None);
+        let said = |words: &str| json!({"task": 7, "word": 5, "yes": true, "words": words});
+        let answer = AnswerTo {
+            task: 7,
+            word: 5,
+            yes: true,
+            words: "Yes, send it.".into(),
+        };
+        assert_eq!(asked("talk", said("Yes, send it.")), Some(answer));
+        assert_eq!(asked("talk", said(" ")), None);
+        assert_eq!(asked("talk", json!({"task": 7, "words": "Yes."})), None);
+        assert_eq!(asked("thought", said("Yes.")), None);
     }
 
     #[test]

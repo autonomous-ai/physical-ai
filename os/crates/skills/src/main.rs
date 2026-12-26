@@ -14,12 +14,12 @@ macro_rules! eprintln {
     };
 }
 
-use pai_bus::{Bus, Declaration, Kind, Publisher, Subscriber};
+use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
-    ActFor, ActNow, ActionKind, Drawn, DrawnMove, DrawnPath, GateSenses, Hand, HearingLine,
-    LampDid, Light, LightOutranked, LightReached, MessageOut, Pause, RequestedAudioContext,
-    RequestedAudioOperation, RobotOutcome, RoomPresence, SeenBy, SkillEvent, SkillStage,
-    SkillsRunRequest, Speech, Undone, Voice, VoiceState, Went,
+    ActFor, ActNow, ActProgress, ActionKind, Drawn, DrawnMove, DrawnPath, GateSenses, Hand,
+    HearingLine, LampDid, Light, LightOutranked, LightReached, MessageOut, Pause,
+    RequestedAudioContext, RequestedAudioOperation, RobotOutcome, RoomPresence, SeenBy, SkillEvent,
+    SkillStage, SkillsRunRequest, Speech, Undone, Voice, VoiceState, Went,
 };
 use pai_skills::glow::{Glow, Glows};
 use pai_skills::impulses::{RunCut, RunWent};
@@ -2135,9 +2135,6 @@ thread_local! {
 /// `skills/run`: the choice's go (and the mind's), answered at once.
 const SKILLS_RUN: &str = "skills/run";
 const SKILLS_RUN_TYPE: &str = "pai_msgs/SkillsRun";
-/// `robot/outcome`, in the contract's type.
-const ROBOT_OUTCOME: &str = "robot/outcome";
-const ROBOT_OUTCOME_TYPE: &str = "pai_msgs/RobotOutcome";
 /// How long the main loop has to answer an ask its server thread passed on.
 const RUN_ANSWER_WITHIN: Duration = Duration::from_secs(1);
 /// How long a person's ask waits for the lamp's own run of that skill to end, once that run's
@@ -2217,15 +2214,17 @@ struct RunAsk {
     answer: mpsc::Sender<serde_json::Value>,
     /// As it reached the main loop.
     since: Instant,
+    /// Until when its asker waits for the answer.
+    deadline: Instant,
 }
 
 /// The program's side of the impulses: what is raised, the `skills/run`
-/// asks, and the runs they let through, each told on `robot/outcome` when it
+/// asks, and the runs they let through, each told on `act/progress` when it
 /// ends.
 struct ImpulseSide {
     impulses: pai_skills::impulses::Impulses,
     topic: Publisher,
-    outcomes: Publisher,
+    outcomes: pai_ipc::act_ends::ActEnds,
     asks: mpsc::Receiver<RunAsk>,
     /// A person's asks waiting for the lamp's own run of that skill to end ([`Self::waits`]).
     waiting: Vec<RunAsk>,
@@ -2285,6 +2284,7 @@ impl ImpulseSide {
                                 body: request.body.clone(),
                                 answer,
                                 since: Instant::now(),
+                                deadline: request.deadline,
                             };
                             if asks_in.send(ask).is_err() {
                                 return;
@@ -2323,11 +2323,7 @@ impl ImpulseSide {
             &pai_msgs::Impulses::declaration(),
             "skills",
         )?;
-        let mut outcomes = bus.publisher_declared(
-            ROBOT_OUTCOME,
-            &Declaration::new(ROBOT_OUTCOME_TYPE, 1, Kind::Event),
-            "skills",
-        )?;
+        let mut outcomes = pai_ipc::act_ends::ActEnds::on(bus, "skills")?;
         if clock::follows() {
             // Stamped on the scene's clock, so a reader on it judges them by
             // it, and the scene's checks see one clock (`one-clock`).
@@ -2347,7 +2343,7 @@ impl ImpulseSide {
             pending_direct: HashMap::new(),
             pending: Vec::new(),
             running: HashMap::new(),
-            heard: bus.subscribe(ROBOT_OUTCOME, "skills_impulses")?,
+            heard: pai_ipc::act_ends::subscribe(bus, "skills_impulses")?,
             minds: bus.subscribe("mind/decision", "skills_impulses")?,
             decided: HashMap::new(),
         })
@@ -2420,6 +2416,25 @@ impl ImpulseSide {
         self.tell_outcome(at_us, &told);
     }
 
+    /// `ask` is this part's from here on, until its end is told. Whether its asker still waits.
+    fn takes(&self, ask: &RunAsk) -> bool {
+        if ask.body["id"]
+            .as_str()
+            .is_none_or(|id| !pai_msgs::is_id(id))
+        {
+            return true;
+        }
+        let asked = Asked::of(&ask.body, ask.body["impulse"].as_str());
+        let held = pai_msgs::ActHeldAsk {
+            id: asked.ask,
+            cause: asked.cause.filter(|cause| pai_msgs::is_id(cause)),
+            who: pai_msgs::Actor::Skills,
+            what: "run".into(),
+            at_us: clock::stamp_us().max(1),
+        };
+        self.outcomes.holds().takes(held, ask.deadline)
+    }
+
     /// A `skills/run` ask refused (`answer` not `accepted`), told at once:
     /// the contract's "an ask that cannot be taken reports `dropped`", as
     /// the other parts do for a call they refuse. Under the ask's own id and
@@ -2431,14 +2446,14 @@ impl ImpulseSide {
         self.tell_outcome(at_us, &told);
     }
 
-    /// `told` on `robot/outcome`, checked as the contract's `RobotOutcome`.
+    /// `told` on `act/progress`, checked as the contract's `RobotOutcome`.
     fn tell_outcome(&mut self, at_us: u64, told: &pai_msgs::RobotOutcome) {
         if let Err(error) = told.check() {
-            eprintln!("pai-skills: robot/outcome not in the contract's shape: {error}");
+            eprintln!("pai-skills: an end not in the contract's shape: {error}");
             return;
         }
-        if let Err(error) = self.outcomes.publish_json(at_us, told) {
-            eprintln!("pai-skills: robot/outcome not written: {error}");
+        if let Err(error) = self.outcomes.tell(at_us, told) {
+            eprintln!("pai-skills: act/progress not written: {error}");
         }
     }
 
@@ -2816,8 +2831,9 @@ impl ImpulseSide {
         if !went.undone.is_empty() {
             told["undone"] = json!(went.undone);
         }
-        if let Err(error) = self.outcomes.publish_json(at_us, &told) {
-            eprintln!("pai-skills: robot/outcome not written: {error}");
+        match serde_json::from_value(told) {
+            Ok(told) => self.tell_outcome(at_us, &told),
+            Err(error) => eprintln!("pai-skills: a run's end not told: {error}"),
         }
         if let Some(impulse) = &asked.impulse {
             if went.spoken == Some(true) {
@@ -3337,17 +3353,14 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
             }
         }
         while let Ok(Some(message)) = side.heard.recv(Duration::ZERO) {
-            let Ok(told) = serde_json::from_slice::<serde_json::Value>(&message.payload) else {
+            let Ok(told) = message.parse::<pai_msgs::ActProgress>() else {
                 continue;
             };
-            let spoken = told["who"] == "voice"
-                || told["what"]
-                    .as_str()
-                    .is_some_and(|what| what.starts_with("say"));
-            if told["outcome"] != "did" || !spoken {
+            let spoken = told.kind == pai_msgs::ActSort::Speech || told.what.starts_with("say");
+            if told.status != pai_msgs::ActStatus::Done || !spoken {
                 continue;
             }
-            if let Some(cause) = told["cause"].as_str() {
+            if let Some(cause) = told.cause.as_deref() {
                 let impulse = side
                     .decided
                     .get(cause)
@@ -3373,7 +3386,15 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
             }
         }
         let mut asks = std::mem::take(&mut side.waiting);
-        asks.extend(side.asks.try_iter());
+        while let Ok(ask) = side.asks.try_recv() {
+            if side.takes(&ask) {
+                asks.push(ask);
+                continue;
+            }
+            let answer = json!({"accepted": false, "why": "too_late"});
+            side.told_refused(&ask.body, &answer);
+            let _ = ask.answer.send(answer);
+        }
         for ask in asks {
             if side.waits(&ask, runs) {
                 side.waiting.push(ask);
@@ -3445,18 +3466,21 @@ fn as_heard(line: &HearingLine, message: &pai_bus::Message) -> Option<pai_bus::M
     Some(message)
 }
 
-/// Whether anybody is there, out of a `world/state`, as a skill reads it on `room/presence`: seen or
-/// heard. The eyes' own word of that name is sight alone (contract 0.324), and somebody beside the lamp
+/// Whether anybody is there, out of a `world/state`, as a skill reads it on `room/presence`: seen,
+/// heard, or felt by their hand on it. The eyes' own word of that name is sight alone (contract 0.324), and somebody beside the lamp
 /// is there too. Nobody is there from their last sign on, though the world holds a stay a minute longer:
 /// a skill that watches an empty desk has to know who comes within that minute.
 fn as_presence(message: &pai_bus::Message) -> Option<pai_bus::Message> {
     let world = message.parse::<pai_msgs::WorldView>().ok()?;
     let here = world.here?;
     let gone_us = (here.last_sign_us).or((!here.someone).then_some(here.since_us));
-    // With somebody else in view, that one is seen.
-    let by = match here.heard_us.is_some() && world.state.people_in_view == 0 {
-        true => SeenBy::Voice,
-        false => SeenBy::Face,
+    // With somebody else in view, that one is seen. A hand on it is neither a face nor a voice: whoever
+    // it was, they were at the lamp, and not only heard near it.
+    let by = match (here.felt_us, here.heard_us) {
+        _ if world.state.people_in_view > 0 => Some(SeenBy::Face),
+        (Some(_), _) => None,
+        (None, Some(_)) => Some(SeenBy::Voice),
+        (None, None) => Some(SeenBy::Face),
     };
     let presence = RoomPresence {
         someone: gone_us.is_none(),
@@ -3465,7 +3489,7 @@ fn as_presence(message: &pai_bus::Message) -> Option<pai_bus::Message> {
             let gone_s = message.header.at_us.saturating_sub(gone_us) / 1_000_000;
             u32::try_from(gone_s).unwrap_or(u32::MAX)
         }),
-        by: gone_us.is_none().then_some(by),
+        by: by.filter(|_| gone_us.is_none()),
     };
     let mut message = message.clone();
     message.header.topic = RoomPresence::TOPIC.to_owned();
@@ -4142,7 +4166,14 @@ fn mark_words(bus: &Bus) -> [Option<Subscriber>; 3] {
     [
         subscribe(LightOutranked::TOPIC, LightOutranked::TYPE),
         subscribe(LightReached::TOPIC, LightReached::TYPE),
-        subscribe(RobotOutcome::TOPIC, RobotOutcome::TYPE),
+        pai_ipc::act_ends::subscribe(bus, "skills_watch")
+            .map_err(|error| {
+                eprintln!(
+                    "pai-skills: {} not subscribed to: {error}",
+                    ActProgress::TOPIC
+                )
+            })
+            .ok(),
     ]
 }
 
@@ -4185,10 +4216,11 @@ fn watch_look(out: &mut Publisher, runner: &Runner) {
 fn mark_signs(watching: &mut Watching, out: &mut Publisher, now_us: u64) -> Outs {
     let mut said: Vec<(String, bool, Option<String>)> = Vec::new();
     let mut ended: Vec<RobotOutcome> = Vec::new();
-    if let Some([outranked, reached, outcomes]) = &mut watching.signs {
-        if let Some(outcomes) = outcomes {
-            while let Ok(Some(message)) = outcomes.recv(Duration::ZERO) {
-                ended.extend(message.parse::<RobotOutcome>().ok());
+    if let Some([outranked, reached, acts]) = &mut watching.signs {
+        if let Some(acts) = acts {
+            while let Ok(Some(message)) = acts.recv(Duration::ZERO) {
+                let act = message.parse::<ActProgress>().ok();
+                ended.extend(act.and_then(|act| act.end()));
             }
         }
         if let Some(outranked) = outranked {
@@ -6320,11 +6352,11 @@ impl RunOver {
     }
 }
 
-/// A move of the run's asked of `pai-act`, which tells its one end on `robot/outcome` under the ask's
+/// A move of the run's asked of `pai-act`, which tells its one end on `act/progress` under the ask's
 /// id. A move that waits for its turn is under way too.
 struct Sent {
     id: String,
-    /// `robot/outcome`, subscribed to before the ask.
+    /// `act/progress`, subscribed to before the ask.
     ends: Option<Subscriber>,
     /// The `pai-act` that took it, by the boot `act/now` is said under, once it is known.
     layer: Option<String>,
@@ -6333,6 +6365,8 @@ struct Sent {
     what: String,
     /// It only looks at who is there: nothing after it needs it done.
     look: bool,
+    /// It was told to have started.
+    begun: bool,
 }
 
 impl Sent {
@@ -6342,14 +6376,14 @@ impl Sent {
         let name = format!("skills_move_{number}");
         Self {
             id: pai_ipc::call_id::call_id("skill"),
-            ends: bus
-                .subscribe_typed(RobotOutcome::TOPIC, &name, RobotOutcome::TYPE)
-                .map_err(|error| eprintln!("pai-skills: robot/outcome not subscribed to: {error}"))
+            ends: pai_ipc::act_ends::subscribe(bus, &name)
+                .map_err(|error| eprintln!("pai-skills: act/progress not subscribed to: {error}"))
                 .ok(),
             layer: None,
             words: words.to_owned(),
             what: act_name(call),
             look: matches!(call, Call::Gaze { .. }),
+            begun: false,
         }
     }
 
@@ -6363,10 +6397,11 @@ impl Sent {
             .as_mut()
             .and_then(|ends| ends.recv(Duration::ZERO).ok().flatten())
         {
-            let Ok(told) = message.parse::<RobotOutcome>() else {
-                continue;
-            };
-            if told.ask == self.id {
+            let act = message.parse::<ActProgress>().ok();
+            let its = act.filter(|act| act.id == self.id);
+            self.begun |=
+                (its.as_ref()).is_some_and(|act| act.status == pai_msgs::ActStatus::Started);
+            if let Some(told) = its.and_then(|act| act.end()) {
                 return Some((told.outcome != Went::Did).then(|| self.not_done(told)));
             }
         }
@@ -7432,19 +7467,10 @@ fn said_by_act(
             "not_reached",
         )
     };
-    // Both are read from before the ask, so nothing told of it is missed.
+    // Read from before the ask, so nothing told of it is missed.
     let number = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let listens =
-        |of: &str, topic, name| bus.subscribe_typed(topic, &format!("skills_{of}_{number}"), name);
-    use pai_msgs::ActProgress;
-    let both = listens("line", RobotOutcome::TOPIC, RobotOutcome::TYPE).and_then(|ends| {
-        Ok((
-            ends,
-            listens("goes", ActProgress::TOPIC, ActProgress::TYPE)?,
-        ))
-    });
-    let (ends, mut goes) = match both {
-        Ok(both) => both,
+    let ends = match pai_ipc::act_ends::subscribe(bus, &format!("skills_line_{number}")) {
+        Ok(ends) => ends,
         Err(error) => return Some(not_reached(error)),
     };
     let mut sent = Sent {
@@ -7454,6 +7480,7 @@ fn said_by_act(
         words: String::new(),
         what: what.to_owned(),
         look: false,
+        begun: false,
     };
     if let Err(error) = rest_permits.iter().try_for_each(Permit::check) {
         return Some(not_reached(io::Error::other(error)));
@@ -7474,17 +7501,11 @@ fn said_by_act(
     if handle.is_some_and(SayHandle::was_taken_back) {
         take_back_of_act(acts, &id);
     }
-    let started = |goes: &mut Subscriber| {
-        let told = std::iter::from_fn(|| goes.recv(Duration::ZERO).ok().flatten());
-        let mut told = told.filter_map(|message| message.parse::<ActProgress>().ok());
-        told.any(|told| told.id == id && told.status == pai_msgs::ActStatus::Started)
-    };
     let mut was_begun = false;
     let mut until = Instant::now() + say_reads_within(false);
     loop {
-        // Its end is looked at first: a start told before it is read below all the same.
         let end = sent.end(bus);
-        if !was_begun && started(&mut goes) {
+        if !was_begun && sent.begun {
             was_begun = true;
             until = Instant::now() + say_reads_within(true);
             if let Some(handle) = handle {
@@ -10471,12 +10492,16 @@ mod tests {
         let any = receive(&mut told, Duration::from_secs(5)).unwrap();
         // A world that doesn't say whether anybody is there tells nothing of it.
         assert!(as_presence(&any).is_none());
-        for (heard, line) in [
+        let at_it = "someone was at the lamp for 1 min, at ten";
+        for (heard, felt, line) in [
             (
                 true,
+                false,
                 "someone was heard near the lamp, not seen, for 1 min, at ten",
             ),
-            (false, "someone was at the lamp for 1 min, at ten"),
+            (false, false, at_it),
+            (false, true, at_it),
+            (true, true, at_it),
         ] {
             let mut visits = pai_skills::visits::Visits::default();
             let mut here = |at_us: u64, someone: bool, since_us: u64| {
@@ -10484,7 +10509,8 @@ mod tests {
                 message.header.at_us = at_us;
                 let mut view: serde_json::Value = any.parse().unwrap();
                 view["here"] = json!({"someone": someone, "since_us": since_us,
-                    "heard_us": (heard && someone).then_some(since_us)});
+                    "heard_us": (heard && someone).then_some(since_us),
+                    "felt_us": (felt && someone).then_some(since_us)});
                 message.payload = serde_json::to_vec(&view).unwrap();
                 let said = as_presence(&message).unwrap();
                 assert_eq!(said.header.topic, "room/presence");
@@ -13071,7 +13097,7 @@ mod tests {
             [
                 LightOutranked::TOPIC,
                 LightReached::TOPIC,
-                RobotOutcome::TOPIC,
+                ActProgress::TOPIC,
             ]
             .map(|topic| bus.subscribers(topic).unwrap().len())
         };

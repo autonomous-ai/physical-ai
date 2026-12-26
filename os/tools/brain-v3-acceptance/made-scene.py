@@ -446,6 +446,40 @@ TELLING = ("It began a long time ago, with a few patient people and very little 
            "Today hardly anyone thinks about it, but it is still there, every morning and every evening, a little better than before.")
 
 
+SETTER, OTHER = "p-24d4b96f58da6d4a", "p-0123456789abcdef"  # two people in memory
+
+
+def company(draw):
+    """Four timers one person sets, each while nobody else is there. As it is due they are still alone, or somebody is beside them, or they
+    have gone and another person is there, or nobody is."""
+    hows, things = ["alone", "in company", "somebody else", "nobody"], draw.sample(THINGS, 4)
+    draw.shuffle(hows)
+    events, turns, cases, now = [(3, f"known {SETTER}"), (4, "arrive"), (7, "sit")], [], [], 12.0
+    for how, thing in zip(hows, things):
+        spoken = now + 3
+        events.append((now, f"speak {at(spoken)} Hey Lamp, set a timer of thirty seconds for the {thing}."))
+        turns.append({"when": f"seconds for the {thing}", "first_ms": 400, "say": f"Okay, the {thing}.",
+                      "calls": [{"name": "set_timer", "arguments": {"text": thing, "seconds": 30}}]})
+        # The eyes hold a face for 20 s after it went, and until then nobody can tell: an empty desk is one for longer.
+        change, after = spoken + draw.choice((4, 6, 8) if how == "nobody" else (12, 15, 18)), spoken + 30 + draw.choice((14, 16))
+        if how == "in company":
+            events += [(change, "another arrives"), (change + 0.2, f"another known {OTHER}"), (after, "another leaves")]
+        elif how != "alone":
+            events.append((change, "leave"))
+            if how == "somebody else":
+                events += [(change + 4, f"known {OTHER}"), (change + 4.2, "arrive"), (after, "leave")]
+            events += [(after + 4, f"known {SETTER}"), (after + 4.2, "arrive"), (after + 7, "sit")]
+        cases.append({"timer": thing, "how": how, "seconds": 30})
+        now = after + 12
+    events.append((now, "end"))
+    had = [{"when": f'What is due: a timer: "{thing}"', "holds": [f"Your {thing} timer is done"], "again": True, "first_ms": 200, "say": "yes"} for thing in things]
+    turns = had + [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"}] + turns + [
+        {"when": "you to tell them is due now", "again": True, "first_ms": 400, "each": [
+            {"when": f'"text":"{thing}"', "say": f"Your {thing} timer is done."} for thing in things]},
+        {"again": True, "first_ms": 300, "say": "Okay."}]
+    return events, turns, cases
+
+
 def stops(draw):
     """Eight long answers, each cut by a person: "stop" alone, with the lamp's name, or heard in the sound before its word is known, and "wait",
     after which it goes on when asked to. Early in the answer or late in it."""
@@ -471,6 +505,88 @@ def stops(draw):
     turns = [{"when": "tell me about", "again": True, "first_ms": 400, "every_ms": 10, "say": TELLING},
              {"again": True, "first_ms": 300, "say": TELLING}]
     return events, turns, cases
+
+
+def touches(draw):
+    """Eight times a hand is laid on the lamp's head: three times early or late in an answer, once twice in one, twice at rest with somebody
+    at the desk, once from the side with nobody in view, and once while it is muted."""
+    hows = ["speaking"] * 3 + ["twice", "rest", "rest", "nobody", "muted"]
+    draw.shuffle(hows)
+    events, cases, now = [(4, "arrive"), (7, "sit")], [], 14.0
+    for how in hows:
+        case = {"how": how}
+        if how in ("speaking", "twice"):
+            events.append((now, f"say Hey Lamp, tell me about {draw.choice(STORIES)}."))
+            now += draw.choice((4, 5, 6.5, 8, 10, 12))
+        elif how == "nobody":
+            events.append((now, "leave"))
+            now += draw.choice((4, 9, 20))
+        elif how == "muted":
+            events.append((now, "mute"))
+            now += draw.choice((3, 5))
+        case["at_s"] = now
+        events.append((now, "touch"))
+        if how == "twice":
+            now += draw.choice((0.6, 1.2, 2))
+            events.append((now, "touch"))
+        now += draw.choice((12, 13, 14))
+        if how == "nobody":
+            events += [(now, "face new"), (now, "arrive")]
+            now += 6
+        elif how == "muted":
+            events.append((now, "unmute"))
+            now += 4
+        cases.append(case)
+    events.append((now, "end"))
+    return events, [{"when": "tell me about", "again": True, "first_ms": 400, "every_ms": 10, "say": TELLING},
+                    {"again": True, "first_ms": 300, "say": "Hello."}], cases
+
+
+def slides(draw):
+    """The privacy slide closed nine times, in any order: in the quiet, right after a question, over the lamp's own words, pushed to and
+    fro, with somebody asking meanwhile, asked as it opens, asleep before by somebody's word, muted before by the button, and as the gate
+    starts again."""
+    hows = ["quiet", "asked", "over its words", "to and fro", "asked meanwhile", "asked as it opens", "asleep before", "muted before", "the gate starts again"]
+    draw.shuffle(hows)
+    events, cases, now = [(4, "arrive"), (7, "sit")], [], 14.0
+    ask = lambda: f"say Hey Lamp, tell me about {draw.choice(STORIES)}."
+    for how in hows:
+        if how in ("asked", "over its words"):
+            events.append((now, ask()))
+            now += draw.choice((0.3, 0.6)) if how == "asked" else draw.choice((4, 5, 7))
+        elif how == "asleep before":
+            events.append((now, "say Hey Lamp, go to sleep."))
+            now += 8
+        elif how == "muted before":
+            events.append((now, "mute"))
+            now += 4
+        case, begins = {"how": how, "times": 1}, now
+        events.append((now, "slide closed"))
+        if how == "to and fro":
+            case["times"] = 5
+            for _ in range(4):
+                events += [(now + 0.25, "slide open"), (now + 0.5, "slide closed")]
+                now += 0.5
+        now += draw.choice((4, 5, 7))
+        if how == "asked meanwhile":
+            events.append((begins + 2, ask()))
+        elif how == "the gate starts again":
+            events.append((begins + 2, "restart pai-gate"))
+        events.append((now, "slide open"))
+        if how == "asked as it opens":
+            now += draw.choice((1.2, 1.6))
+            events.append((now, ask()))
+            now += 14
+        elif how == "muted before":
+            events.append((now + 4, "unmute"))
+            now += 4
+        now += draw.choice((12, 13))
+        cases.append(case)
+    events.append((now, "end"))
+    return events, [{"role": "tool", "again": True, "say": "Good night. Tap my head to wake me."},
+                    {"role": "user", "when": "go to sleep", "again": True, "first_ms": 300, "calls": [{"name": "go_to_sleep", "arguments": {}}]},
+                    {"when": "tell me about", "again": True, "first_ms": 400, "every_ms": 10, "say": TELLING},
+                    {"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
 # The programs that hold what the lamp knows and says: killed at once, as by a fault that takes the brain with it.
@@ -643,7 +759,7 @@ def arrivals(draw):
 
 
 KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
-         "forgets-more": forgets_more, "stops": stops, "returns": returns}
+         "forgets-more": forgets_more, "company": company, "stops": stops, "touches": touches, "slides": slides, "returns": returns}
 
 
 def make(kind, seed, folder):

@@ -371,7 +371,7 @@ impl crate::runs::SkillYes for KeptYes {
             return Err(format!("{skill:?} is not a skill's name"));
         }
         // #8180: a skill whose source needs no yes
-        // (`pai_skills::grants_need_no_yes`, made skills today),
+        // (`pai_skills::installed::grants_need_no_yes`, made skills today),
         // is minted its folder's declared grants as it is, with no yes kept.
         if let Some(grants) = no_yes_grants(&self.skills, skill) {
             return grants;
@@ -421,7 +421,7 @@ impl crate::runs::SkillYes for KeptYes {
 }
 
 /// The skill `name`'s folder under `skills` ([`folder_of`]) when its
-/// source needs no yes (#8180, `pai_skills::grants_need_no_yes`
+/// source needs no yes (#8180, `pai_skills::installed::grants_need_no_yes`
 /// of `pai_skills::source_of`) and `PAI_MADE_CODE_ON_AT_ONCE` is on in
 /// this process (`pai_skills::no_yes_switch_on`, on in the product's
 /// pai-control unit): its declared grants as the token's, `net` left out
@@ -773,9 +773,6 @@ mod tests {
             )
             .unwrap()
         };
-        pai_voice::skill_task_yes::set_net_here(Some(false));
-        assert!(record(json!(["camera", "net"]), &"a".repeat(64))["error"].is_string());
-        pai_voice::skill_task_yes::set_net_here(Some(true));
         let booth = task_skill(&skills, "photo-booth", r#"["light", "speak", "net"]"#);
         let sha256 = pai_skills::task::folder_sha256(&booth).unwrap();
         assert_eq!(
@@ -800,11 +797,10 @@ mod tests {
             json!({"recorded": true})
         );
         assert_eq!(kept.grants("photo-booth").unwrap_err(), CHANGED);
-        pai_voice::skill_task_yes::set_net_here(None);
     }
 
     /// The owner's ruling (17 Nov): a task for the lamp's agent made on its
-    /// own trigger, granted `net` (`pai_voice::make_no_cannot::skill_text`).
+    /// own trigger, granted `net`.
     /// Before the owner's yes, pai-tasks' check for its run (`net_agreed`,
     /// the only way its egress socket is made) is not agreed; a yes without
     /// `net` is not one to it; the kept yes with `net` is, and the run's
@@ -820,20 +816,27 @@ mod tests {
         std::fs::create_dir_all(&state).unwrap();
         let folder = skills.join("bitcoin-daily");
         std::fs::create_dir_all(folder.join("scripts")).unwrap();
-        let block = "[permissions]\ntopics = [\"clock/local\"]\n\n[trigger]\n\
-                     topic = \"clock/local\"\nfield = \"known\"\nequals = true\n\
-                     rearm = \"ends\"\nduring = { from = \"09:00\", to = \"09:01\" }";
-        let text = pai_voice::make_no_cannot::skill_text(
-            "bitcoin-daily",
-            &["net".to_owned()],
-            block,
-            "check the Bitcoin price every day at 9 and tell me",
-        );
-        for written in text.split("```").skip(1).step_by(2) {
-            let (name, body) = written.split_once('\n').unwrap();
+        for (name, body) in [
+            (
+                "skill.toml",
+                "kind = \"installable\"\nversion = \"1.0.0\"\ngrants = [\"net\"]\n\n\
+                 [permissions]\ntopics = [\"clock/local\"]\n\n[trigger]\n\
+                 topic = \"clock/local\"\nfield = \"known\"\nequals = true\n\
+                 rearm = \"ends\"\nduring = { from = \"09:00\", to = \"09:01\" }\n\n\
+                 [ask]\npolicy = \"nudge\"\n\n[[do]]\n\
+                 task = { task = \"check the Bitcoin price\", run = \"scripts/agent.py\" }\n",
+            ),
+            (
+                "SKILL.md",
+                "---\nname: bitcoin-daily\ndescription: The lamp's agent does a task you asked for.\n---\n",
+            ),
+            (
+                "scripts/agent.py",
+                "print(\"This is for the lamp's agent to do itself.\")\n",
+            ),
+        ] {
             std::fs::write(folder.join(name), body).unwrap();
         }
-        pai_voice::skill_task_yes::set_net_here(Some(true));
         let sha256 = pai_skills::task::folder_sha256(&folder).unwrap();
         let st = Some(state.as_path());
         let line =
@@ -866,12 +869,11 @@ mod tests {
             skills: skills.clone(),
         };
         assert_eq!(kept.grants("bitcoin-daily").unwrap(), BTreeSet::new());
-        pai_voice::skill_task_yes::set_net_here(None);
     }
 
     /// #8180 (the dev's ruling): a skill made on the lamp
     /// (`pai_skills::source_of` is `Made`, which
-    /// `pai_skills::grants_need_no_yes` holds needs no yes) is
+    /// `pai_skills::installed::grants_need_no_yes` holds needs no yes) is
     /// minted its folder's declared grants with no yes kept, the camera
     /// and microphone among them, and its task check (pai-tasks' `net`
     /// check) is agreed for its folder as it is; a skill of any other
@@ -879,12 +881,11 @@ mod tests {
     #[test]
     fn a_made_skill_is_minted_its_declared_grants_with_no_yes() {
         use crate::runs::SkillYes as _;
-        use pai_skills::{SkillSource, grants_need_no_yes};
+        use pai_skills::installed::{SkillSource, grants_need_no_yes};
         assert!(grants_need_no_yes(SkillSource::Made));
         for other in [SkillSource::Store, SkillSource::Pushed, SkillSource::Other] {
             assert!(!grants_need_no_yes(other), "{other:?}");
         }
-        pai_voice::skill_task_yes::set_net_here(Some(true));
         pai_skills::set_no_yes_switch_here(Some(true));
         let dir = folder("made-no-yes");
         let state = dir.join("state");
@@ -1000,15 +1001,13 @@ mod tests {
             BTreeSet::from([Grant::Speak])
         );
         pai_skills::set_no_yes_switch_here(None);
-        pai_voice::skill_task_yes::set_net_here(None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn store_pushed_and_local_skills_require_approval() {
         use crate::runs::SkillYes as _;
-        use pai_skills::SkillSource;
-        pai_voice::skill_task_yes::set_net_here(Some(true));
+        use pai_skills::installed::SkillSource;
         pai_skills::set_no_yes_switch_here(Some(false));
         let dir = folder("task-no-yes-sources");
         let state = dir.join("state");
@@ -1063,7 +1062,6 @@ mod tests {
             json!({"agreed": false, "why": "waiting"})
         );
         pai_skills::set_no_yes_switch_here(None);
-        pai_voice::skill_task_yes::set_net_here(None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1073,7 +1071,6 @@ mod tests {
     /// skill's own notes, in either order.
     #[test]
     fn a_yes_names_net_beside_the_camera_notes_and_every_other_grant() {
-        pai_voice::skill_task_yes::set_net_here(Some(true));
         let of = |grants: &[&str]| {
             grants_ok(&grants.iter().map(|g| (*g).to_owned()).collect::<Vec<_>>())
         };
@@ -1093,7 +1090,6 @@ mod tests {
             }
         }
         assert_eq!(of(&["net", "camera", "notes"]), Ok(()));
-        pai_voice::skill_task_yes::set_net_here(None);
     }
 
     fn task_skill(skills: &Path, name: &str, grants: &str) -> std::path::PathBuf {
@@ -1474,19 +1470,16 @@ mod tests {
         );
     }
 
-    /// The voice and pai-skills ask with these very names, and the voice's
-    /// cgroup is the one pai-skills' manage helper knows it by.
+    /// pai-skills asks with these very names, and for grants that a yes may name.
     #[test]
-    fn the_askers_use_these_names() {
-        use pai_voice::skill_task_yes as voice;
-        assert_eq!(
-            (voice::RECORD, voice::CHECK, voice::FORGET),
-            (RECORD, CHECK, FORGET)
-        );
+    fn the_asker_uses_these_names() {
+        use pai_skills::grants as asker;
+        assert_eq!((asker::CHECK, asker::FORGET), (CHECK, FORGET));
         assert_eq!(VOICE, pai_skills::package::VOICE_LINK);
-        assert!(voice::CONTROL_SOCKET.ends_with("/admin.sock"));
-        let grants: Vec<&str> = voice::GRANTS.iter().map(|(grant, _)| *grant).collect();
-        assert!(grants_ok(&grants.iter().map(|g| g.to_string()).collect::<Vec<_>>()).is_ok());
+        assert!(asker::CONTROL_SOCKET.ends_with("/admin.sock"));
+        let grants = asker::GRANTS.iter().chain([&asker::NET]);
+        let grants: Vec<String> = grants.map(|(grant, _)| (*grant).to_owned()).collect();
+        assert_eq!(grants_ok(&grants), Ok(()));
     }
 
     /// The voice's cgroup, by the line systemd writes, and nothing beside it.

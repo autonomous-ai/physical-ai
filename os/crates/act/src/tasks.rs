@@ -1,10 +1,7 @@
 //! Long work for the lamp's agent (`pai-tasks`), asked for either half of the mind. It moved here
 //! whole from `pai-mind`, with the requests the voice sends (`crates/voice/src/agent_tasks.rs`).
 //!
-//! - A start: `tasks/status` for the store's guard, `tasks/prepare` with the work, and the
-//!   `tasks/run` goal, a `confirm` of what was prepared, all for one ask. The line that asked is the
-//!   yes, and the confirm names it. It names no target: `pai-tasks` knows where the person's work
-//!   goes, and says so.
+//! Its start is no act: `pai-mind` asks `pai-tasks` for it itself (`tasks/request`, contract 0.217).
 //!
 //! - A stop, asked for by a person: `tasks/tasks_now` for the work going, `tasks/get_task` for what
 //!   each is, then `tasks/stop`. With several going and none named, nothing is stopped and the asker
@@ -17,8 +14,8 @@
 //! Where work goes is set here too (`set_setting`'s `work_goes_to`).
 use crate::BUS_NAME;
 use crate::turns::{AnswerTo, SignIn, Which};
-use pai_bus::{Bus, Writer, action};
-use pai_msgs::{AgentState, Claim, GoesTo, OFFICE, OWN_TARGET, ROBOT};
+use pai_bus::{Bus, Writer};
+use pai_msgs::{AgentState, GoesTo};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -26,7 +23,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// The longest one call about work (a start with its prepare, or a stop) waits for
+/// The longest one call about work (a stop with its reads, say) waits for
 /// pai-tasks, every try included: a copy of the voice's `agent_tasks::DEADLINE`, longer than
 /// pai-tasks' own 1.1 s so that a change it is unsure of can be asked for again.
 pub const TASK_LIMIT: Duration = Duration::from_millis(3_500);
@@ -38,33 +35,15 @@ const AGAIN_AFTER: Duration = Duration::from_millis(100);
 /// pai-tasks, the one server whose answers about work are taken (`deploy/product/pai-tasks.service`).
 const TASKS: &[Writer] = &[Writer::new("pai-tasks.service", "pai")];
 
-/// One ask about work: its id, the line it came from, and its claim.
+/// One ask about work: its id, the line it came from, and who asks.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TaskAsk {
     pub id: String,
     pub cause: Option<String>,
-    /// When that line ended, on the bus's clock, when that is known: a stop said since holds the work.
+    /// When that line ended, on the bus's clock.
     pub line_us: Option<u64>,
     /// Memory's id of who asks, when the talk knows them.
     pub person: Option<String>,
-    /// Where the person said this work goes: the robot, or a computer as `status` names it.
-    pub on: Option<String>,
-    pub claim: Claim,
-}
-
-/// Why work wasn't started, with pai-tasks' own code or one of these.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NotStarted {
-    pub why: String,
-    /// Whether the goal was sent: pai-tasks then tells its end on `robot/outcome` itself.
-    pub sent: bool,
-}
-
-/// Work pai-tasks prepared: its id and digest, which the confirm names, and where it goes.
-struct Ready {
-    id: u64,
-    digest: String,
-    target: String,
 }
 
 /// Why no work was stopped, or may not have been.
@@ -85,93 +64,6 @@ pub struct Work {
 impl Work {
     pub fn new(bus: Bus) -> Self {
         Self { bus }
-    }
-
-    /// The work, in the person's words (private: only on the ask), started for the line that asked:
-    /// where it goes, as the asker may name it, or why nothing began.
-    pub fn start(&self, ask: &TaskAsk, work: &str) -> Result<String, NotStarted> {
-        let not_sent = |why: String| NotStarted { why, sent: false };
-        let until = Instant::now() + TASK_LIMIT;
-        let ready = self.prepare(until, ask, work).map_err(not_sent)?;
-        // The prepare moved the store on. Nothing ran before this status answers.
-        let status = self
-            .ask(until, &format!("{}-c", ask.id), "status", &json!({}))
-            .map_err(|_| not_sent("no_status".to_owned()))?;
-        let confirm = confirm(&status, ask, &ready).map_err(not_sent)?;
-        let mut run =
-            action::Client::new_private(&self.bus, "tasks/run", "pai_msgs/TasksRun", BUS_NAME)
-                .map_err(|_| not_sent("not_there".to_owned()))?;
-        // One try: a goal under another call id would be an ask nobody named.
-        let left = until.saturating_duration_since(Instant::now());
-        match run.goal(&ask.id, &confirm, left) {
-            Ok(Ok(_)) => Ok(ready.target),
-            Ok(Err(why)) => Err(NotStarted { why, sent: true }),
-            // pai-tasks is away: the goal never left.
-            Err(error) if error.kind() == io::ErrorKind::NotConnected => {
-                Err(not_sent("not_there".to_owned()))
-            }
-            Err(error) => Err(NotStarted {
-                why: refusal(&error),
-                sent: true,
-            }),
-        }
-    }
-
-    /// The work prepared by pai-tasks, or its short refusal code. pai-tasks chooses where it goes, by what the person set (`work_goes_to`), unless they named a place for this work: then
-    /// it goes there or is refused, never somewhere else.
-    fn prepare(&self, until: Instant, ask: &TaskAsk, work: &str) -> Result<Ready, String> {
-        let id = &ask.id;
-        let mut known = None;
-        let named = match ask.on.as_deref() {
-            None => None,
-            Some(ROBOT) => Some((OWN_TARGET.to_owned(), None)),
-            Some(on) => {
-                let to = GoesTo::said(on).ok_or_else(|| "no_such_computer".to_owned())?;
-                let (alias, agent) = there(known.insert(self.computers(until, id)?), &to)?;
-                Some((alias, Some(agent)))
-            }
-        };
-        let status = self.ask(until, &format!("{id}-s"), "status", &json!({}))?;
-        let mut body = json!({"guard": guard(&status, "p")?, "text": work, "cause": ask.cause,
-            "claim": ask.claim});
-        if let Some(person) = &ask.person {
-            body["person"] = json!(person);
-        }
-        if let Some((target, agent)) = &named {
-            body["target"] = json!(target);
-            if let Some(agent) = agent {
-                body["engine"] = json!(agent);
-            }
-        }
-        // The ask's bus call id is its ask id (contract 0.6).
-        let prepared = (self.ask(until, id, "prepare", &body)).map_err(|code| {
-            // A lamp that runs no agent of its own.
-            let none_here = code == "target" && ask.on.as_deref() == Some(ROBOT);
-            if none_here { NO_AGENT.to_owned() } else { code }
-        })?;
-        let (Some(task), Some(digest)) = (
-            prepared["id"].as_u64(),
-            prepared["prepared_digest"].as_str(),
-        ) else {
-            return Err("not_prepared".to_owned());
-        };
-        let alias = prepared["target_alias"].as_str().unwrap_or(OWN_TARGET);
-        let target = match alias {
-            OWN_TARGET | OFFICE => alias.to_owned(),
-            // Its alias is made from its own name, which is not told.
-            _ => (known.or_else(|| self.computers(until, id).ok()))
-                .and_then(|answer| {
-                    let computers = pai_msgs::computers(&answer);
-                    let on = computers.iter().find(|computer| computer.alias == alias)?;
-                    Some(on.name.clone())
-                })
-                .unwrap_or_else(|| "their computer".to_owned()),
-        };
-        Ok(Ready {
-            id: task,
-            digest: digest.to_owned(),
-            target,
-        })
     }
 
     /// The person's stop of work under way: what pai-tasks answered, `{stop, work}`.
@@ -304,9 +196,9 @@ impl Work {
     }
 
     /// What the person said to the question their work waits with (`ask_person`, contract 0.312).
-    pub fn answer(&self, ask: &TaskAsk, to: AnswerTo, words: &str) -> Result<Value, String> {
+    pub fn answer(&self, ask: &TaskAsk, to: &AnswerTo) -> Result<Value, String> {
         let line_us = ask.line_us.ok_or_else(|| "no_yes".to_owned())?;
-        let said = json!({"id": to.task, "word": to.word, "words": words, "yes": to.yes,
+        let said = json!({"id": to.task, "word": to.word, "words": to.words, "yes": to.yes,
             "line_us": line_us});
         let mut told = self.ask(Instant::now() + TASK_LIMIT, &ask.id, "answer_ask", &said)?;
         if let Some(told) = told.as_object_mut() {
@@ -323,7 +215,7 @@ impl Work {
         let kept = match GoesTo::said(value) {
             None => self.ask(until, id, "remote_default_clear", &json!({}))?,
             Some(to) => {
-                let (alias, agent) = there(&before, &to)?;
+                let (alias, agent) = pai_msgs::computer_for(&before, &to)?;
                 let set = json!({"computer": alias, "agent": agent});
                 self.ask(until, id, "remote_default", &set)?
             }
@@ -346,7 +238,7 @@ impl Work {
             .collect();
         let stem = format!("pai_msgs/Tasks{named}");
         let name = format!("tasks/{op}");
-        // The person's words go on `prepare`: on a lamp, only pai-tasks' reply is taken.
+        // A work's words are private: on a lamp, only pai-tasks' reply is taken.
         let mut client = pai_ipc::private_call::client(&self.bus, &name, &stem, BUS_NAME, TASKS)
             .map_err(|_| "unavailable".to_owned())?;
         tried(until, call, |id, left| match client.call(id, body, left) {
@@ -357,23 +249,6 @@ impl Work {
             Err(error) => Err(refusal(&error)),
         })
     }
-}
-
-/// No agent there that could do the work.
-const NO_AGENT: &str = "no_agent_there";
-
-/// The computer a person named, by pai-tasks' own name for it, and the agent on it that does the
-/// work: the one they named, else its own.
-fn there(answer: &Value, to: &GoesTo) -> Result<(String, String), String> {
-    let computers = pai_msgs::computers(answer);
-    let computer = (computers.iter().find(|one| one.name == to.computer))
-        .ok_or_else(|| "no_such_computer".to_owned())?;
-    let agent = match &to.agent {
-        Some(named) => computer.agents.iter().find(|agent| *agent == named),
-        None => computer.agents.first(),
-    };
-    let agent = agent.ok_or_else(|| NO_AGENT.to_owned())?;
-    Ok((computer.alias.to_owned(), (*agent).to_owned()))
 }
 
 /// How much of a work's own words its asker is given to name it by.
@@ -438,24 +313,6 @@ fn guard(status: &Value, step: &str) -> Result<Value, String> {
     }
 }
 
-/// The `tasks/run` goal's confirm, from a fresh status, with the ask's cause and claim (contract
-/// 0.6): refused before it is sent when the status has no store or no session, as the voice refuses.
-fn confirm(status: &Value, ask: &TaskAsk, ready: &Ready) -> Result<Value, String> {
-    let session = status["summary"]["session_id"]
-        .as_str()
-        .ok_or_else(|| "no_session".to_owned())?;
-    let mut confirm = json!({"op": "confirm", "guard": guard(status, "r")?, "id": ready.id,
-        "prepared_digest": ready.digest, "session_id": session, "cause": ask.cause,
-        "claim": ask.claim});
-    if let Some(line_us) = ask.line_us {
-        confirm["line_us"] = json!(line_us);
-    }
-    if let Some(person) = &ask.person {
-        confirm["person"] = json!(person);
-    }
-    Ok(confirm)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -466,7 +323,7 @@ mod tests {
     };
 
     /// pai-tasks as far as an ask reaches it, on a bus of its own. Each request is kept, and
-    /// `says` answers a prepare and a goal.
+    /// `says` answers it.
     struct Agent {
         bus: Bus,
         root: std::path::PathBuf,
@@ -478,7 +335,6 @@ mod tests {
     type Says = fn(&str, usize) -> Result<Value, &'static str>;
 
     impl Agent {
-        /// `says("prepare", n)` for the nth prepare, `says("run", n)` for the nth goal.
         fn new(name: &str, says: Says) -> Self {
             let root = std::path::PathBuf::from(format!("/tmp/pact-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&root);
@@ -489,7 +345,6 @@ mod tests {
                 Server::bind_private(&bus, &format!("tasks/{op}"), stem, "tasks", &callers).unwrap()
             };
             let mut status = bind("status", "pai_msgs/TasksStatus");
-            let mut prepare = bind("prepare", "pai_msgs/TasksPrepare");
             let mut reads = [
                 (bind("tasks_now", "pai_msgs/TasksTasksNow"), "now"),
                 (bind("get_task", "pai_msgs/TasksGetTask"), "get"),
@@ -513,34 +368,17 @@ mod tests {
                     "signed",
                 ),
             ];
-            let mut run = action::Server::bind_private(
-                &bus,
-                "tasks/run",
-                "pai_msgs/TasksRun",
-                "tasks",
-                &callers,
-            )
-            .unwrap();
             let seen = Arc::new(Mutex::new(Vec::new()));
             let stop = Arc::new(AtomicBool::new(false));
             let serving = std::thread::spawn({
                 let (seen, stop) = (seen.clone(), stop.clone());
                 move || {
-                    let (mut prepares, mut goals) = (0, 0);
                     while !stop.load(Ordering::SeqCst) {
                         let tick = Duration::from_millis(2);
                         if let Some(request) = status.recv(tick).unwrap() {
                             let answer = json!({"ok": true, "store_id": "s", "revision": 1,
                                 "summary": {"session_id": "sess"}});
                             status.reply(request, Ok(answer)).unwrap();
-                        }
-                        if let Some(request) = prepare.recv(tick).unwrap() {
-                            let answer = says("prepare", prepares).map_err(str::to_owned);
-                            prepares += 1;
-                            seen.lock()
-                                .unwrap()
-                                .push((request.call_id.clone(), request.body.clone()));
-                            prepare.reply(request, answer).unwrap();
                         }
                         for (server, what) in &mut reads {
                             while let Some(request) = server.recv(Duration::ZERO).unwrap() {
@@ -552,18 +390,6 @@ mod tests {
                                 let answer = says(what, id).map_err(str::to_owned);
                                 server.reply(request, answer).unwrap();
                             }
-                        }
-                        if let Some(goal) = run.recv_goal(tick).unwrap() {
-                            let kept = (goal.call_id.clone(), goal.body.clone());
-                            seen.lock().unwrap().push(kept);
-                            match says("run", goals) {
-                                Ok(said) => {
-                                    let key = run.accept(goal).unwrap();
-                                    run.feedback(&key, &said).unwrap();
-                                }
-                                Err(why) => run.refuse(goal, why).unwrap(),
-                            }
-                            goals += 1;
                         }
                     }
                 }
@@ -596,15 +422,9 @@ mod tests {
         TaskAsk {
             id: id.to_owned(),
             cause: Some(line.to_owned()),
-            line_us: Some(90),
+            line_us: Some(5),
             person: Some(ANA.to_owned()),
-            on: None,
-            claim: crate::claim(pai_msgs::Priority::Person),
         }
-    }
-
-    fn prepared() -> Result<Value, &'static str> {
-        Ok(json!({"ok": true, "id": 9, "prepared_digest": "d"}))
     }
 
     const ANA: &str = "p-00000000000000aa";
@@ -735,32 +555,6 @@ mod tests {
         );
     }
 
-    /// Work is prepared and run for one ask: both name the line that asked, which is the yes, and the
-    /// goal goes under the ask's own id, by which its end is told.
-    #[test]
-    fn work_starts_on_the_line_that_asked() {
-        let agent = Agent::new("tk", |_, _| prepared());
-        let work = Work::new(agent.bus.clone());
-        let target = work.start(&ask("a-1", "l-1"), "tidy my notes");
-        assert_eq!(target.as_deref(), Ok(OWN_TARGET));
-        let seen = agent.seen();
-        let ids: Vec<_> = seen.iter().map(|(id, _)| id.as_str()).collect();
-        assert_eq!(ids, ["a-1", "a-1"]);
-        let (made, run) = (&seen[0].1, &seen[1].1);
-        assert_eq!(made["text"], "tidy my notes");
-        assert_eq!(made.get("target"), None, "pai-tasks chooses where");
-        assert_eq!(made["claim"]["source"], crate::SOURCE);
-        assert_eq!(
-            (&made["cause"], &run["cause"]),
-            (&json!("l-1"), &json!("l-1"))
-        );
-        assert_eq!(
-            (&run["id"], &run["prepared_digest"]),
-            (&json!(9), &json!("d"))
-        );
-        assert_eq!((&run["line_us"], &run["person"]), (&json!(90), &json!(ANA)));
-    }
-
     /// A person's stop ends a skill in its agent, once, though it came before pai-tasks said the skill,
     /// and the end of that ask names the stop.
     #[test]
@@ -848,100 +642,6 @@ mod tests {
         assert_eq!(next(), ("n-3".to_owned(), ActStatus::Waits, false, None));
     }
 
-    /// What pai-tasks refuses is told as it said it: a goal it was sent has its end from pai-tasks, and
-    /// work it wouldn't prepare was never run.
-    #[test]
-    fn work_that_didnt_start_is_told_as_pai_tasks_said_it() {
-        let agent = Agent::new("tg", |on, n| match (on, n) {
-            ("prepare", 0) => Err("target"),
-            ("run", 0) => Err("conflict"),
-            ("run", _) => Err("uncertain"),
-            _ => prepared(),
-        });
-        let work = Work::new(agent.bus.clone());
-        for (id, why, sent) in [
-            ("s-1", "target", false),
-            ("s-2", "conflict", true),
-            ("s-3", "uncertain", true),
-        ] {
-            let not = work.start(&ask(id, id), "tidy my notes").unwrap_err();
-            assert_eq!((not.why.as_str(), not.sent), (why, sent));
-        }
-        let runs = agent.seen().into_iter();
-        let runs = runs.filter(|(_, body)| body["op"] == "confirm");
-        let runs: Vec<_> = runs.map(|(id, _)| id).collect();
-        assert_eq!(runs, ["s-2", "s-3"]);
-    }
-
-    /// Work that goes to a computer is said to go there by the name status lists it under.
-    #[test]
-    fn work_for_a_computer_is_told_by_its_listed_name() {
-        let agent = Agent::new("tl", |on, _| match on {
-            "targets" => paired(),
-            _ => Ok(json!({"ok": true, "id": 9, "prepared_digest": "d",
-                "target_alias": "ana-s-mac"})),
-        });
-        let on = Work::new(agent.bus.clone()).start(&ask("o-1", "l-1"), "Build me a weather app");
-        assert_eq!(on.as_deref(), Ok("computer 2"));
-    }
-
-    /// Work a person named a place for goes there, with the agent there; one that isn't there is
-    /// refused, and nothing is prepared anywhere else.
-    #[test]
-    fn work_named_for_a_place_goes_there_or_nowhere() {
-        let agent = Agent::new("on", |on, n| match (on, n) {
-            ("targets", _) => paired(),
-            ("prepare", 3) => Err("target"),
-            _ => Ok(json!({"ok": true, "id": 9, "prepared_digest": "d",
-                "target_alias": "ana-s-mac"})),
-        });
-        let work = Work::new(agent.bus.clone());
-        let start = |id: &str, on: &str| {
-            let on = Some(on.to_owned());
-            let went = work.start(
-                &TaskAsk {
-                    on,
-                    ..ask(id, "l-1")
-                },
-                "tidy my notes",
-            );
-            went.map_err(|not| not.why)
-        };
-        for (n, on) in ["computer 2", "claude on computer 2"].iter().enumerate() {
-            let went = start(&format!("o-{n}"), on);
-            assert_eq!(went.as_deref(), Ok("computer 2"));
-        }
-        for (id, on, why) in [
-            ("o-2", "computer 7", "no_such_computer"),
-            ("o-3", "claude on office", "no_agent_there"),
-        ] {
-            assert_eq!(start(id, on), Err(why.to_owned()));
-        }
-        start("o-4", "robot").unwrap();
-        // A lamp with no agent of its own.
-        assert_eq!(start("o-5", "robot"), Err("no_agent_there".to_owned()));
-        let seen = agent.seen();
-        let made = seen.iter().filter(|(_, body)| body["op"] != "confirm");
-        let went: Vec<_> = made
-            .map(|(id, body)| {
-                (
-                    id.as_str(),
-                    body["target"].as_str(),
-                    body["engine"].as_str(),
-                )
-            })
-            .collect();
-        assert_eq!(
-            went,
-            [
-                ("o-0", Some("ana-s-mac"), Some("codex")),
-                ("o-1", Some("ana-s-mac"), Some("claude")),
-                ("o-4", Some("lamp"), None),
-                ("o-5", Some("lamp"), None),
-            ]
-        );
-    }
-
     fn paired() -> Result<Value, &'static str> {
         Ok(
             json!({"ok": true, "targets": [{"alias": "lamp", "engine": "hermes"},
@@ -979,19 +679,5 @@ mod tests {
             work.goes_to("s-3", "robot"),
             Ok(json!({"name": "work_goes_to", "value": "robot", "already": true}))
         );
-    }
-
-    /// A prepare pai-tasks is unsure of is asked again, whole, under a call id of its own.
-    #[test]
-    fn an_unsure_prepare_is_asked_again_exactly() {
-        let agent = Agent::new("ta", |on, n| match (on, n) {
-            ("prepare", 0) => Err("uncertain"),
-            _ => prepared(),
-        });
-        let work = Work::new(agent.bus.clone());
-        work.start(&ask("o-1", "l-1"), "tidy my notes").unwrap();
-        let seen = agent.seen();
-        assert_eq!((seen[0].0.as_str(), seen[1].0.as_str()), ("o-1", "o-1-a1"));
-        assert_eq!(seen[0].1, seen[1].1, "the same body, its guard with it");
     }
 }

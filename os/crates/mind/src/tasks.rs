@@ -1,11 +1,13 @@
-//! Long work for the lamp's agent (`pai-tasks`), handed over by the action layer (`pai-act`).
+//! Long work for the lamp's agent (`pai-tasks`).
 //!
-//! - [`START_TASK`] starts the work, by `act/ask` (`crates/act/src/tasks.rs`): the person's asking is
-//!   the yes, as for a skill ([`START_SKILL`]). The model is told that it has begun, or why it hasn't.
-//! - [`STOP_TASK`] stops work under way, by `act/ask` too, on the person's word alone. With several
+//! - [`START_TASK`] and [`START_SKILL`] start it, by one message to `pai-tasks` itself
+//!   (`tasks/request`, contract 0.217): the person's asking is the yes. The ask's id is the work's
+//!   number, so asked again it is the same work. The model is told that it has begun, or why it hasn't.
+//! - [`STOP_TASK`] stops work under way, by the action layer (`act/ask`, `crates/act/src/tasks.rs`), on the person's word alone. With several
 //!   going, the model is given them and asks which.
 use crate::asked_first::Reply;
 use crate::bus_door::SOURCE;
+use crate::outcomes::Began;
 use pai_bus::Bus;
 use pai_bus::service::Writer;
 use pai_msgs::{ActAskReply, ActFrom, ActRequest, Claim, TasksRequest};
@@ -13,11 +15,26 @@ use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// Long work handed to the lamp's agent: it starts at once.
+/// Long work handed to the lamp's agent. Its answer is there at once, so what the person hears of it
+/// comes from that: told to say what the agent does with the call, the talk had it begun in 12 of 20
+/// starts that were only asked for (Bench M2 (b)'s count, 26 Dec), and once with no call at all.
 pub const START_TASK: &str = "start_agent_task";
 /// What the talk is told of work it has just handed over.
 pub const WORK_BEGUN: &str = "Your agent is doing it now. You are told when it is over, with what \
                               came of it.";
+/// What it is told of work `pai-tasks` hasn't answered for yet.
+pub const WORK_ASKED: &str = "Your agent has been asked, and hasn't said yet that it began. Once it \
+                              has, it is among the work you are told of; if it can't, you are told \
+                              that too.";
+/// Why nothing was started: such work is going already. The model is given it.
+pub const UNDER_WAY: &str = "already_under_way";
+/// What the talk is told then. Whether they want it a second time, or mean other work, is the
+/// model's to say, and it says it by asking again ([`BESIDE`]).
+pub const WORK_UNDER_WAY: &str = "Nothing new was started: this is going already. If it is what they \
+                                  mean, tell them how it stands. If they want it once more, or this \
+                                  is other work, call again with `beside` true.";
+/// The argument by which work is started beside what is going.
+pub const BESIDE: &str = "beside";
 /// Starts a skill the agent does by its page (contracts 0.200 and 0.217).
 pub const START_SKILL: &str = "start_skill";
 /// What the talk is told of a skill it has just started. With "ok" alone it played its own version
@@ -136,6 +153,11 @@ pub fn changes_skill(name: &str) -> bool {
     matches!(name, MAKE_SKILL | REMOVE_SKILL)
 }
 
+fn beside() -> Value {
+    json!({"type": "boolean", "description": "Only after you were told that work is going already, \
+        and they want this as well. Leave it out otherwise."})
+}
+
 /// The task functions the model is offered, with the voice's names and wire.
 pub fn tools() -> Vec<Value> {
     vec![
@@ -153,14 +175,17 @@ pub fn tools() -> Vec<Value> {
             START_TASK,
             "Start long work the person asks for (writing or changing code, research, making a \
          file or an app): the lamp's agent does it, and they are told when it is done. Call it \
-         when they ask for such work, or say yes to it, with the work in their words, whole. It \
-         starts at once: say in a few words what your agent is doing. If you aren't sure what \
-         they want, ask first. Never do the work yourself.",
+         when they ask for such work, or say yes to it, with the work in their words, whole. Its \
+         answer says whether the work began: tell them from that, in a few words, and say nothing of \
+         it before. If you aren't sure what they want, ask first. Never do the work yourself.",
             json!({"type": "object", "properties": {
                 "task": {"type": "string", "description": "The work, as the person asked for it."},
                 "on": {"type": "string", "description": "Only when they said where this work is to be \
                     done: \"robot\" for yourself, or a computer as your status names it \
-                    (\"office\", \"claude on computer 2\"). Leave it out otherwise."}},
+                    (\"office\", \"claude on computer 2\"). Leave it out otherwise."},
+                "tell": {"type": "boolean", "description": "True only when they asked to be told as \
+                    it ends (\"let me know when it's done\"). Leave it out otherwise."},
+                BESIDE: beside()},
                 "required": ["task"]}),
         ),
         function(
@@ -252,7 +277,9 @@ pub fn skill_tool(pages: &[Paged]) -> Option<Value> {
             &format!(
                 "Start a skill that takes you a while, when the person asks for what it does. It \
                  starts now, unless they asked you to do it later or again and again: then say when. \
-                 For a reminder to do something themselves use a reminder instead. The skills:\n{}",
+                 For a reminder to do something themselves use a reminder instead. Its answer says \
+                 whether it began: tell them from that, in a few words, and say nothing of it before. \
+                 The skills:\n{}",
                 lines.join("\n")
             ),
             json!({"type": "object", "properties": {
@@ -266,7 +293,8 @@ pub fn skill_tool(pages: &[Paged]) -> Option<Value> {
                         "weekday":{"type":"string","description":"For weekly only, lowercase, such as monday."}
                     }, "required":["kind"], "additionalProperties":false},
                 "task": {"type": "string",
-                    "description": "What they asked for, whole, in their words."}},
+                    "description": "What they asked for, whole, in their words."},
+                BESIDE: beside()},
                 "required": ["skill", "task"]}),
         )
     })
@@ -398,6 +426,8 @@ pub struct TaskAsk {
     pub person: Option<String>,
     /// Where they said this work goes ([`pai_msgs::GoesTo::place`]); None when they named no place.
     pub on: Option<String>,
+    /// They asked to be told as it ends.
+    pub tell: bool,
     pub claim: Claim,
 }
 
@@ -409,17 +439,33 @@ pub struct NotStopped {
     pub going: Option<Value>,
 }
 
-/// Where long work goes: the action layer on the bus, or a test's list. Blocking: the mind calls it
+/// What asking for work came to, when it wasn't refused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Start {
+    /// It began, there, as `status` names the place.
+    Begun(Option<String>),
+    /// `pai-tasks` has the ask and hasn't said yet what came of it.
+    Asked,
+}
+
+/// Where long work goes: the parts on the bus, or a test's list. Blocking: the mind calls it
 /// off its answer's task. Each answer is Ok, or a short refusal code.
 pub trait Tasks: Send + Sync + 'static {
-    /// The work, in the person's words (private: only on the ask), started under the ask's id: where
-    /// it goes.
-    fn start(&self, ask: &TaskAsk, task: &str) -> Result<String, String>;
+    /// The work, in the person's words (private: only on the ask), started under the ask's id: a
+    /// `skill`, or with none any other.
+    fn start(&self, ask: &TaskAsk, skill: Option<&str>, task: &str) -> Result<Start, String>;
+    /// The asks that came to [`Start::Asked`] and of which `pai-tasks` has said nothing yet.
+    fn unanswered(&self) -> Vec<TasksRequest> {
+        Vec::new()
+    }
+    /// Those of them it has refused since, each once and with why. One that was lost is asked again
+    /// under its number, and one from before `forgot_us` is let go.
+    fn refused_since(&self, _forgot_us: u64) -> Vec<(TasksRequest, String)> {
+        Vec::new()
+    }
     fn change_skill(&self, _ask: &TaskAsk, _what: &str, _work: &str) -> Result<Value, String> {
         Err("unavailable".to_owned())
     }
-    /// `skill` started for what the person asked, `task`, in their words.
-    fn skill(&self, ask: &TaskAsk, skill: &str, task: &str) -> Result<(), String>;
     /// Work under way stopped: the one numbered `task`, or the only one going. What came of it, or a
     /// short code, with the work going when the person has to say which.
     fn stop(&self, ask: &TaskAsk, task: Option<u64>) -> Result<Value, NotStopped>;
@@ -444,17 +490,33 @@ pub fn short_code(code: &str) -> String {
     }
 }
 
-/// The longest `pai-act` takes for one ask about work: a copy of its `tasks::TASK_LIMIT`.
+/// `asked`, of which `pai-tasks` has said nothing yet, in words: its own only to whoever asked (`to`).
+pub fn not_known_yet(asked: &TasksRequest, to: crate::timers::To<'_>, now_us: u64) -> String {
+    let theirs = match to {
+        crate::timers::To::Room => true,
+        crate::timers::To::One(person) => person.is_some() && asked.person.as_deref() == person,
+    };
+    let what = match theirs {
+        true => json!(asked.words).to_string(),
+        false => "work somebody asked for, whose words are theirs alone".to_owned(),
+    };
+    let ago = crate::ago(Duration::from_micros(now_us.saturating_sub(asked.at_us)));
+    format!("- {what}, asked for {ago}: your agent hasn't said yet that it began")
+}
+
+/// The longest one ask about work is waited for: a copy of `pai-act`'s `tasks::TASK_LIMIT`.
 const TASK_LIMIT: Duration = Duration::from_millis(3_500);
 
-/// Long work asked of `pai-act` (`act/ask`), which asks pai-tasks. The ask's id is the act's, so
-/// `robot/outcome` names it. A skill is asked of pai-tasks itself (`tasks/request`).
+/// Long work asked of `pai-tasks` itself (`tasks/request`), and its stop of `pai-act` (`act/ask`). The
+/// ask's id is the act's, so its end names it.
 pub struct ActTasks {
     bus: Bus,
-    /// What the asks came to, a skill's start among them.
+    /// What the asks came to, a start among them.
     outcomes: Arc<crate::outcomes::Kept>,
-    /// `tasks/request`, kept from the first skill on.
+    /// `tasks/request`, kept from the first start on.
     starts: Mutex<Option<pai_bus::Publisher>>,
+    /// The asks the talk told as asked ([`Start::Asked`]), until what came of them is known.
+    asked: Mutex<Vec<TasksRequest>>,
 }
 
 impl ActTasks {
@@ -463,10 +525,11 @@ impl ActTasks {
             bus,
             outcomes,
             starts: Mutex::new(None),
+            asked: Mutex::default(),
         }
     }
 
-    /// Asks for a skill: whether anybody was there to take it.
+    /// Asks for work: whether anybody was there to take it.
     fn send(&self, request: &TasksRequest) -> std::io::Result<bool> {
         request.check().map_err(std::io::Error::other)?;
         let mut held = self
@@ -475,7 +538,7 @@ impl ActTasks {
             .map_err(|_| std::io::Error::other("busy"))?;
         let publisher = match held.as_mut() {
             Some(publisher) => publisher,
-            // A skill may be asked for as soon as pai-tasks is up.
+            // Work may be asked for as soon as pai-tasks is up.
             None => held.insert(
                 self.bus
                     .clone()
@@ -579,46 +642,87 @@ impl Tasks for ActTasks {
         }
     }
 
-    fn start(&self, ask: &TaskAsk, task: &str) -> Result<String, String> {
-        let mut args = by(ask);
-        if let Some(on) = &ask.on {
-            args[ActRequest::ON] = json!(on);
-        }
-        // `work` holds it whole, however long; `what` only names it.
-        let reply = self.ask(
-            ask,
-            json!({"action": {"kind": "task", "what": "start", "args": args}, "work": task}),
-        )?;
-        match reply.turn.as_str() {
-            "given" => (reply.result.as_ref())
-                .and_then(|result| result["target"].as_str())
-                .map(str::to_owned)
-                .ok_or_else(|| "no_answer".to_owned()),
-            _ => Err(reply.why.unwrap_or_else(|| "refused".to_owned())),
-        }
-    }
-
-    fn skill(&self, ask: &TaskAsk, skill: &str, task: &str) -> Result<(), String> {
-        let request = TasksRequest {
+    fn start(&self, ask: &TaskAsk, skill: Option<&str>, task: &str) -> Result<Start, String> {
+        let until = Instant::now() + TASK_LIMIT;
+        let mut request = TasksRequest {
             id: ask.id.clone(),
-            at_us: crate::clock::now_us().max(1),
+            at_us: 0,
             from: ActFrom::Talk,
-            skill: skill.to_owned(),
+            skill: skill.map(str::to_owned),
+            on: ask.on.clone(),
             words: task.to_owned(),
             cause: ask.cause.clone(),
             line_us: ask.line_us,
             person: ask.person.clone(),
+            tell: ask.tell,
         };
-        match self.send(&request) {
-            Ok(true) => {}
-            Ok(false) => return Err("not_there".to_owned()),
-            Err(error) => {
-                eprintln!("pai-mind: {}: {error}", TasksRequest::TOPIC);
-                return Err("bad_request".to_owned());
+        loop {
+            request.at_us = crate::clock::now_us().max(1);
+            match self.send(&request) {
+                Ok(true) => {}
+                Ok(false) => return Err("not_there".to_owned()),
+                Err(error) => {
+                    eprintln!("pai-mind: {}: {error}", TasksRequest::TOPIC);
+                    return Err("bad_request".to_owned());
+                }
+            }
+            match self.outcomes.began(&ask.id, request.at_us, until) {
+                Some(Began::Begun(on)) => return Ok(Start::Begun(on)),
+                Some(Began::Not(why)) => return Err(why),
+                // Under the same number: work that did begin is not begun a second time.
+                Some(Began::Lost) => {}
+                None => {
+                    if let Ok(mut asked) = self.asked.lock() {
+                        asked.push(request);
+                    }
+                    return Ok(Start::Asked);
+                }
             }
         }
-        let until = Instant::now() + TASK_LIMIT;
-        (self.outcomes.began(&ask.id, until)).unwrap_or_else(|| Err("no_answer".to_owned()))
+    }
+
+    fn unanswered(&self) -> Vec<TasksRequest> {
+        let asked = self.asked.lock().map(|asked| asked.clone());
+        let mut asked = asked.unwrap_or_default();
+        asked.retain(|request| !self.outcomes.has(&request.id));
+        asked
+    }
+
+    fn refused_since(&self, forgot_us: u64) -> Vec<(TasksRequest, String)> {
+        let mut refused = Vec::new();
+        let Ok(mut asked) = self.asked.lock() else {
+            return refused;
+        };
+        asked.retain_mut(|request| {
+            // Work `pai-tasks` has is told of from there, its end too.
+            if request.at_us <= forgot_us || self.outcomes.has(&request.id) {
+                return false;
+            }
+            match self
+                .outcomes
+                .began(&request.id, request.at_us, Instant::now())
+            {
+                Some(Began::Begun(_)) => return false,
+                Some(Began::Not(why)) => {
+                    refused.push((request.clone(), why));
+                    return false;
+                }
+                Some(Began::Lost) => {
+                    let at_us = crate::clock::now_us().max(1);
+                    let again = TasksRequest {
+                        at_us,
+                        ..request.clone()
+                    };
+                    // Nobody there to take it: it stays lost, and is asked at the next look.
+                    if self.send(&again).unwrap_or_default() {
+                        *request = again;
+                    }
+                }
+                None => {}
+            }
+            true
+        });
+        refused
     }
 
     fn sign_in(&self, ask: &TaskAsk, what: Value) -> Result<Value, String> {
@@ -635,8 +739,9 @@ impl Tasks for ActTasks {
     fn answer(&self, ask: &TaskAsk, to: Value, words: &str) -> Result<(), String> {
         let mut args = by(ask);
         args[ActRequest::ANSWER] = to;
+        args[ActRequest::ANSWER]["words"] = json!(words);
         let action = json!({"kind": "task", "what": "answer", "args": args});
-        let reply = self.ask(ask, json!({"action": action, "work": words}))?;
+        let reply = self.ask(ask, json!({"action": action}))?;
         match reply.turn.as_str() {
             "given" => Ok(()),
             _ => Err(reply.why.unwrap_or_else(|| "refused".to_owned())),

@@ -37,8 +37,8 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 
 | Topic | Kind | Read by |
 |---|---|---|
+| `act/progress` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-world` |
 | `agent/step` | – | `pai-control` |
-| `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-world` |
 | `skills/tasks` | – | no program |
 | `tasks/engines` | – | no program |
 | `tasks/progress` | kept | `pai-act`, `pai-control`, `pai-mind`, `pai-thought`, `pai-world` |
@@ -49,9 +49,8 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 
 | It answers | Asked by |
 |---|---|
-| `tasks/prepare` | `pai-act`, `pai-cloud`, `pai-control`; not yet: `pai-mind` |
-| `tasks/run` | `pai-act`, `pai-cloud`, `pai-control`; not yet: `pai-mind` |
-| `tasks/status` | `pai-act`, `pai-cloud`, `pai-control`; not yet: `pai-mind` |
+| `tasks/run` | `pai-act`, `pai-cloud`, `pai-control` |
+| `tasks/stop` | `pai-act`, `pai-cloud`, `pai-control` |
 
 | It asks | Answered by |
 |---|---|
@@ -66,7 +65,7 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 - **On a lamp:** `os/deploy/product/pai-tasks.service`
 - **Tests:** beside the code and in `os/crates/tasks/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-tasks`
-- **Scenes that check a topic it writes:** `act-nod-called`, `act-sounds-stop`, `act-sounds-talk`, `act-turns`, `act-two-marks`, `answer-noise`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `go-on-after-wait`, `idle-shift`, `mind-both-know`, `model-gone`, `power-gone`, `reminder`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `setting-not-kept`, `settings`, `skill-look`, `skill-start-stop`, `slide-job`, `slide-sleeps`, `task`, `task-long`, `task-stop`, `thought-feeling-acts`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-skill-asked`, `thought-skill-twice`, `thought-tools`, `thought-welcome`, `told-to-sleep`, `unplug-asks`
+- **Scenes that check a topic it writes:** `act-two-marks`, `task-long`, `thought-skill-twice`
 
 <!-- /facts -->
 

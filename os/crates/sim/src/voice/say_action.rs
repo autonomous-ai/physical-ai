@@ -1,5 +1,5 @@
 //! The stand-in voice's `voice/say` on the bus, as the real voice serves it
-//! (`crates/voice/src/say/action.rs`), for the virtual lamp's own parts: the
+//! (`pai-speak`), for the virtual lamp's own parts: the
 //! mind's words at a moment above all, which have no other way to be said.
 //! A goal is a line (`text`), taken and said in its turn, one line at a time
 //! with the say socket's. A goal with a `cause` or a `claim` is a Brain v3
@@ -51,7 +51,7 @@ pub const NAME: &str = pai_msgs::SAY_ACTION;
 pub const TYPE: &str = "pai_msgs/Say";
 /// A say's act, by name, on `robot/outcome`, as the real voice names it.
 const WHAT: &str = "say";
-/// Who may ask it, as the real voice lists them (`crates/voice/src/say/action.rs`). A caller let in
+/// Who may ask it, as the real voice lists them. A caller let in
 /// as the same user has no unit, and an action's goal can be ended only by the unit that asked it.
 const CALLERS: [Writer; 8] = [
     Writer::new("pai-control.service", "pai"),
@@ -86,6 +86,23 @@ pub(super) struct Ask {
 /// where the bus knows none (macOS), as `pai-mind` names it.
 fn host_clock() -> &'static str {
     pai_bus::kernel_boot_id().unwrap_or("host")
+}
+
+impl Ask {
+    /// The ask of a goal that is refused, however little of it can be read.
+    fn named(goal: &Goal) -> Option<Self> {
+        let given = |field: &str| goal.body.get(field).filter(|value| !value.is_null());
+        let cause = given("cause");
+        (pai_msgs::is_id(&goal.call_id) && (cause.is_some() || given("claim").is_some())).then(
+            || Self {
+                id: goal.call_id.clone(),
+                cause: (cause.and_then(Value::as_str))
+                    .filter(|cause| pai_msgs::is_id(cause))
+                    .map(str::to_owned),
+                claim: None,
+            },
+        )
+    }
 }
 
 /// The ask goal `call_id`'s `body` carries, checked at `now_us` on the
@@ -265,10 +282,8 @@ fn speak(
                 .as_u64()
                 .is_some_and(|ms| taken.elapsed() >= Duration::from_millis(ms))
     };
-    // The mind's own line, which answers nobody, waits while anyone is heard (`exact_answers` in
-    // `crates/voice/src/say.rs`), for as long as it may begin.
-    // What a person asked to be told of, as a due reminder, starts in a pause of the talk
-    // (`starts_in_a_pause`, there).
+    // The mind's own line, which answers nobody, waits while anyone is heard, for as long as it may begin.
+    // What a person asked to be told of, as a due reminder, starts in a pause of the talk.
     let own = body["skill"] == "mind" && !body["answers_line"].is_string();
     let quiet = its_moment(ask, voices);
     let ready = || !own || late() || quiet();
@@ -291,8 +306,8 @@ fn speak(
     }
 }
 
-/// Says an act's own sound (contract 0.256), as the real voice does: now, or not at all
-/// (`may_play_act_sound` in `crates/voice/src/say.rs`). It is told without its tags.
+/// Says an act's own sound (contract 0.256), as the real voice does: now, or not at all.
+/// It is told without its tags.
 fn speak_for_an_act(
     body: &Value,
     ask: Option<&Ask>,
@@ -347,8 +362,7 @@ fn not_begun(why: &'static str, heard: Option<u32>) -> Ended {
     }
 }
 
-/// The pause the real voice starts its words for a person in (`ANSWER_PAUSE_US` in
-/// `crates/voice/src/say.rs`).
+/// The pause the real voice starts its words for a person in.
 const ANSWER_PAUSE: Duration = Duration::from_millis(300);
 
 /// Whether words that answer no line may begin now: nobody is heard, or they are for a person
@@ -532,6 +546,30 @@ struct Door {
 }
 
 impl Door {
+    /// `ask` is the voice's until its end is told, as `pai-voice` keeps it.
+    fn takes(&self, ask: &Ask, deadline: Instant) -> bool {
+        let held = pai_msgs::ActHeldAsk {
+            id: ask.id.clone(),
+            cause: ask.cause.clone(),
+            who: Actor::Voice,
+            what: WHAT.into(),
+            at_us: self.bus.now().monotonic_us,
+        };
+        self.outcomes.holds().takes(held, deadline)
+    }
+
+    /// Says no to `goal` and tells that end when it is an ask, as `pai-voice` does (contract 0.336). A
+    /// talk's later piece is none: the talk has the end.
+    fn refuse(&mut self, goal: Goal, why: &str, by: Option<String>) {
+        let ask = Ask::named(&goal);
+        let _ = self.server.refuse(goal, why);
+        if let Some(ask) = ask {
+            let now_us = self.bus.now().monotonic_us;
+            let end = (Went::Dropped, Some(why.to_owned()), by);
+            self.tell(&ask, end, now_us, None);
+        }
+    }
+
     fn tell(
         &mut self,
         ask: &Ask,
@@ -763,7 +801,7 @@ fn take(
     if body.get("talk").is_some_and(|talk| !talk.is_null()) {
         let piece = TalkPiece::deserialize(&body).ok();
         let Some(piece) = piece.filter(|piece| piece.check().is_ok()) else {
-            let _ = door.server.refuse(goal, "invalid_piece");
+            door.refuse(goal, "invalid_piece", None);
             return None;
         };
         let of = |taken: &&mut Taken| taken.talk.as_ref().is_some_and(|had| had.id == piece.talk);
@@ -772,7 +810,7 @@ fn take(
             return None;
         }
         if piece.n != 1 {
-            let _ = door.server.refuse(goal, "cut");
+            door.refuse(goal, "cut", None);
             return None;
         }
         let remark = body["answers_line"].is_null();
@@ -782,7 +820,7 @@ fn take(
             body["answers_line"].as_str()
         };
         let Some(line) = line.filter(|line| pai_msgs::is_id(line)) else {
-            let _ = door.server.refuse(goal, "invalid_line");
+            door.refuse(goal, "invalid_line", None);
             return None;
         };
         let mut begun = Talk {
@@ -800,13 +838,13 @@ fn take(
             .as_str()
             .is_none_or(|text| text.trim().is_empty())
     {
-        let _ = door.server.refuse(goal, "no_text");
+        door.refuse(goal, "no_text", None);
         return None;
     }
     let ask = match admit(&goal.call_id, &body, pai_ipc::monotonic_us()) {
         Ok(ask) => ask,
         Err(why) => {
-            let _ = door.server.refuse(goal, why);
+            door.refuse(goal, why, None);
             return None;
         }
     };
@@ -817,14 +855,14 @@ fn take(
             pai_ipc::monotonic_us(),
         )
     {
-        let by = holder.source.clone();
-        let _ = door.server.refuse(goal, "outranked");
-        door.tell(
-            ask,
-            (Went::Dropped, Some("outranked".to_owned()), Some(by)),
-            asked_us,
-            None,
-        );
+        let by = Some(holder.source.clone());
+        door.refuse(goal, "outranked", by);
+        return None;
+    }
+    if let Some(ask) = &ask
+        && !door.takes(ask, goal.deadline)
+    {
+        door.refuse(goal, "too_late", None);
         return None;
     }
     let id = door.server.accept(goal).ok()?;
@@ -874,7 +912,7 @@ fn more(
         talk.take(piece)
     };
     if let Err(why) = took {
-        let _ = door.server.refuse(goal, why);
+        door.refuse(goal, why, None);
         return;
     }
     if let Ok(id) = door.server.accept(goal) {

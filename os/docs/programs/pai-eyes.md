@@ -59,7 +59,7 @@ From the hardware: the camera.
 | `humans/gestures` | – | `pai-world` |
 | `humans/hands/tracked` | – | no program |
 | `room/activity` | – | `pai-seen`, `pai-skills`, `pai-voice`, `pai-world` |
-| `room/presence` | – | `pai-act`, `pai-seen`, `pai-skills`, `pai-world` |
+| `room/presence` | – | `pai-seen`, `pai-skills`, `pai-world` |
 | `room/stood_up` | – | `pai-seen`, `pai-skills`, `pai-world` |
 
 ## Asks

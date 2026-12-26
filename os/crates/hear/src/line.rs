@@ -7,6 +7,12 @@
 use pai_msgs::{
     Called, HeardBy, HeardSound, HearingLine, HearingTurn, OpenLine, OpenedBy, ReadAgain, TurnState,
 };
+use std::collections::VecDeque;
+
+/// What one level is of (`ears/level`).
+const LEVEL_US: u64 = 100_000;
+/// How many are kept from before a line is known: a second's.
+const LEVELS_KEPT: usize = 10;
 
 /// How the reading of a whole line went.
 #[derive(Clone, Debug, PartialEq)]
@@ -34,12 +40,33 @@ struct Told {
     person_sure: Option<u8>,
     /// Whose voice it is, by its passing number.
     voice: Option<u64>,
+    /// The loudest 100 ms of it over the room's own quiet.
+    over_room_db: Option<u8>,
     opened: OpenedBy,
 }
 
 impl Told {
+    /// Whether the 100 ms that end at `end_us` have some of its speech, as far as it is told.
+    fn sounds(&self, end_us: u64) -> bool {
+        let spoke_us = match self.state {
+            TurnState::Pausing => self.since_us,
+            TurnState::Ended => self.spoke_us,
+            _ => u64::MAX,
+        };
+        self.start_us < end_us && end_us < spoke_us.saturating_add(LEVEL_US)
+    }
+
+    /// The room was so loud in those 100 ms.
+    fn level(&mut self, end_us: u64, over_db: u8) {
+        if self.sounds(end_us) {
+            self.over_room_db = self.over_room_db.max(Some(over_db));
+        }
+    }
+
     fn line(&self) -> HearingLine {
         HearingLine {
+            since_name: false,
+            another_voice: false,
             line: self.line.clone(),
             r#final: false,
             called: Called {
@@ -78,7 +105,7 @@ impl Told {
         let for_ms = spoke_us.saturating_sub(self.start_us) / 1_000;
         HeardSound {
             for_ms: u32::try_from(for_ms).unwrap_or(u32::MAX),
-            over_room_db: None,
+            over_room_db: self.over_room_db,
             heard_by: Some(self.by),
             early: false,
             voice: self.voice,
@@ -122,6 +149,8 @@ pub struct Lines {
     open: Option<Told>,
     /// Over, and waiting for their words.
     ended: Vec<Told>,
+    /// How loud the room was lately, by when: a line is known a little after its first speech.
+    levels: VecDeque<(u64, u8)>,
 }
 
 impl Lines {
@@ -131,6 +160,7 @@ impl Lines {
             count: 0,
             open: None,
             ended: Vec::new(),
+            levels: VecDeque::new(),
         }
     }
 
@@ -146,7 +176,7 @@ impl Lines {
         by: HeardBy,
         opened: OpenedBy,
     ) -> (HearingLine, HearingTurn) {
-        let told = Told {
+        let mut told = Told {
             line: self.next(),
             start_us: spoke_us,
             spoke_us,
@@ -156,12 +186,28 @@ impl Lines {
             by,
             person_sure: None,
             voice: None,
+            over_room_db: None,
             opened,
         };
+        for (end_us, over_db) in &self.levels {
+            told.level(*end_us, *over_db);
+        }
         self.count += 1;
         let said = (told.line(), told.turn(None));
         self.open = Some(told);
         said
+    }
+
+    /// The 100 ms of the room that ended at `end_us` were `over_db` louder than its own quiet, and the lamp was silent. It is
+    /// a line's by when it was, not by when it is told: a word can be over by then.
+    pub fn level(&mut self, end_us: u64, over_db: u8) {
+        if self.levels.len() == LEVELS_KEPT {
+            self.levels.pop_front();
+        }
+        self.levels.push_back((end_us, over_db));
+        for told in self.open.iter_mut().chain(&mut self.ended) {
+            told.level(end_us, over_db);
+        }
     }
 
     /// Who hears the open line.
@@ -172,6 +218,45 @@ impl Lines {
     /// The open line's id.
     pub fn open(&self) -> Option<&str> {
         self.open.as_ref().map(|told| told.line.as_str())
+    }
+
+    /// When the open line began.
+    pub fn start_us(&self) -> Option<u64> {
+        self.open.as_ref().map(|told| told.start_us)
+    }
+
+    /// Whether the open line is said by a voice that was there already as somebody asked.
+    pub fn is_beside(&self) -> bool {
+        (self.open.as_ref()).is_some_and(|told| told.state == TurnState::GoesOn)
+    }
+
+    /// The open line is said by such a voice since `since_us`, or it is somebody's who may ask.
+    pub fn beside(&mut self, beside: bool, since_us: u64) -> Option<HearingTurn> {
+        let told = self.open.as_mut()?;
+        (told.state, told.since_us) = if beside {
+            (TurnState::GoesOn, since_us)
+        } else {
+            (TurnState::Speaking, since_us)
+        };
+        Some(told.turn(None))
+    }
+
+    /// What was heard in the open line from the lamp's name on until `until_us`, whoever said it.
+    /// `another_voice`: whoever speaks there is plainly somebody else than who called.
+    pub fn since_name(
+        &self,
+        until_us: u64,
+        words: &str,
+        another_voice: bool,
+    ) -> Option<HearingLine> {
+        let told = self.open.as_ref()?;
+        Some(HearingLine {
+            words: Some(kept(words)?),
+            until_us: Some(until_us),
+            since_name: true,
+            another_voice,
+            ..told.line()
+        })
     }
 
     /// The lines whose last message is still to come, the oldest first: those over, and the open one.
@@ -239,6 +324,10 @@ impl Lines {
     /// They pause since `since_us`, or went on at it.
     pub fn pauses(&mut self, pauses: bool, since_us: u64) -> Option<HearingTurn> {
         let told = self.open.as_mut()?;
+        // A radio's pauses are nobody's.
+        if told.state == TurnState::GoesOn {
+            return None;
+        }
         told.state = if pauses {
             TurnState::Pausing
         } else {
@@ -303,6 +392,7 @@ impl Lines {
 
     /// The senses shut: every line not told whole is over, with no words.
     pub fn shut(&mut self, now_us: u64) -> Vec<(HearingLine, HearingTurn)> {
+        self.levels.clear();
         if let Some(open) = &self.open {
             self.ended(open.spoke_us, now_us);
         }
@@ -316,6 +406,34 @@ impl Lines {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// How loud a line was, by when the room was so loud: also what was told before the line was known, and after its only
+    /// word was over ("8."). What sounded before it, in its pause or after it is not its own.
+    #[test]
+    fn a_line_is_as_loud_as_the_room_was_while_they_spoke() {
+        const MS: u64 = 1_000;
+        let mut lines = Lines::new("run".into());
+        for (end_us, over_db) in [(900, 60), (1_000, 50), (1_100, 21)] {
+            lines.level(end_us * MS, over_db);
+        }
+        lines.began(1_000 * MS, HeardBy::Parakeet, OpenedBy::Person);
+        lines.pauses(true, 1_250 * MS);
+        // Told late, of its last speech, then of a door in the pause.
+        lines.level(1_300 * MS, 27);
+        lines.level(1_400 * MS, 70);
+        let paused = lines.paused(1_250 * MS, "8.").unwrap();
+        assert_eq!(paused.sound.unwrap().over_room_db, Some(27));
+        lines.ended(1_250 * MS, 1_900 * MS);
+        lines.level(1_800 * MS, 71);
+        let (line, _) = lines.read("run-line-1", Read::Words("8.".into())).unwrap();
+        assert_eq!(line.sound.unwrap().over_room_db, Some(27));
+
+        // Over the lamp's own voice nobody says a level: it isn't known. And nothing outlives a mute.
+        lines.began(5_000 * MS, HeardBy::Parakeet, OpenedBy::Person);
+        let (line, _) = lines.shut(5_500 * MS).remove(0);
+        assert_eq!(line.sound.unwrap().over_room_db, None);
+        assert!(lines.levels.is_empty());
+    }
 
     fn checked((line, turn): (HearingLine, HearingTurn)) -> (HearingLine, HearingTurn) {
         line.check().unwrap();

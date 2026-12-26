@@ -134,9 +134,35 @@ pub fn told(work: &[TaskWork], to: To<'_>, now_us: u64, answered: Option<&Answer
     );
     for one in work {
         let answered = answered.filter(|answered| answered.id == one.id);
+        told.push('\n');
         told.push_str(&line(one, is_theirs(one, to), now_us, answered));
     }
     told
+}
+
+/// How one work stands, with its words if they are for whoever is told (`to`).
+pub fn each(work: &TaskWork, to: To<'_>, now_us: u64) -> String {
+    line(work, is_theirs(work, to), now_us, None)
+}
+
+/// Whether what `whose` asked for is another's than `who`'s, for all that is known of the two.
+pub fn another_person(whose: Option<&str>, who: Option<&str>) -> bool {
+    whose.zip(who).is_some_and(|(whose, who)| whose != who)
+}
+
+/// The work that is going as a person asks for more (`cause`, their line): of that `skill`, or with none the
+/// agent's other work. Not what the same line asked for, nor another known person's.
+pub fn under_way<'a>(
+    work: &'a [TaskWork],
+    skill: Option<&str>,
+    cause: Option<&str>,
+    person: Option<&str>,
+) -> impl Iterator<Item = &'a TaskWork> {
+    work.iter().filter(move |one| {
+        let another = another_person(one.person.as_deref(), person);
+        let same_line = cause.is_some() && one.cause.as_deref() == cause;
+        one.status == WorkStatus::Started && one.skill.as_deref() == skill && !another && !same_line
+    })
 }
 
 fn line(work: &TaskWork, theirs: bool, now_us: u64, answered: Option<&Answered>) -> String {
@@ -158,6 +184,9 @@ fn line(work: &TaskWork, theirs: bool, now_us: u64, answered: Option<&Answered>)
         (WorkStatus::Started, Some(WaitsFor::Person)) => {
             "waits for an answer, which it hasn't got yet"
         }
+        (WorkStatus::Started, Some(WaitsFor::Turn)) => {
+            "asked for, not begun yet: it waits its turn"
+        }
         (WorkStatus::Started, None) => "under way",
         (WorkStatus::Done, _) => "done",
         (WorkStatus::Failed, _) => "failed",
@@ -176,7 +205,7 @@ fn line(work: &TaskWork, theirs: bool, now_us: u64, answered: Option<&Answered>)
         false => String::new(),
     };
     format!(
-        "\n- {whose} (number {}), asked for {since}: {stands}{note}{more}",
+        "- {whose} (number {}), asked for {since}: {stands}{note}{more}",
         work.id
     )
 }
@@ -243,7 +272,7 @@ mod tests {
         let mut work = work().remove(1);
         work.note = None;
         work.why = Some(TaskWork::NOT_STOPPED.to_owned());
-        for waits_for in [None, Some(WaitsFor::Person)] {
+        for waits_for in [None, Some(WaitsFor::Person), Some(WaitsFor::Turn)] {
             (work.status, work.waits_for) = (WorkStatus::Started, waits_for);
             let said = told(&[work.clone()], To::Room, 12 * MIN_US, None);
             assert!(said.ends_with(NOT_STOPPED), "{said}");

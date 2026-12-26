@@ -144,6 +144,8 @@ jobs:
           name: brain-v3-scenes-build
           path: |
             /home/runner/.lampsim/**/check.log
+            /home/runner/.lampsim/**/chain.log
+            /home/runner/.lampsim/**/chain.json
             /home/runner/.lampsim/**/sim.log
             /home/runner/.lampsim/**/topics.txt
             /home/runner/.lampsim/**/rec.log
@@ -661,6 +663,8 @@ jobs:
           name: brain-v3-scenes-${{ matrix.part }}
           path: |
             /home/runner/.lampsim/**/check.log
+            /home/runner/.lampsim/**/chain.log
+            /home/runner/.lampsim/**/chain.json
             /home/runner/.lampsim/**/sim.log
             /home/runner/.lampsim/**/topics.txt
             /home/runner/.lampsim/**/rec.log

@@ -1,7 +1,7 @@
 //! A paired computer's own clips (docs/control.md, "Sounds"): uploaded in
 //! parts with `sound.upload`, checked whole, and kept in the state folder's
 //! `sounds/<client>/<name>.wav`, which the voice plays from
-//! (`pai_voice::say::read_clip`, its `say::DEFAULT_CLIPS`). Then `sound` with
+//! (`pai_speak::recording::read`, from the folder its unit names). Then `sound` with
 //! the clip's name plays it, `sound.list` lists the computer's own, and
 //! `sound.remove` deletes one.
 //!
@@ -31,15 +31,15 @@ use crate::protocol::{Error, ErrorCode};
 /// The folder in the state folder the clips are kept in, one folder for
 /// each computer.
 pub const SOUNDS_FOLDER: &str = "sounds";
-/// A clip's rate: the voice's speaker path's (`pai_voice::say::SOUND_RATE`).
+/// A clip's rate: the speaker's (`pai_msgs::Audio::SPEAKER_SAMPLE_RATE`).
 pub const CLIP_RATE: u32 = 24_000;
-/// A clip's longest, in frames: 30 s (`pai_voice::say::CLIP_MOST_FRAMES`).
+/// A clip's longest, in frames: 30 s, as `pai-speak` plays it.
 pub const CLIP_MOST_FRAMES: u32 = CLIP_RATE * 30;
-/// A clip's largest file (`pai_voice::say::CLIP_MOST_BYTES`).
+/// A clip's largest file.
 pub const CLIP_MOST_BYTES: usize = 44 + 2 * CLIP_MOST_FRAMES as usize + 4_096;
-/// No sample past this (`pai_voice::say::SOUND_PEAK_DBFS`).
+/// No sample past this, as a skill's sound (`pai_skills::wav::SOUND_PEAK_DBFS`).
 pub const PEAK_DBFS: f64 = -12.0;
-/// No 10 ms louder than this, as RMS (`pai_voice::say::SOUND_LOUDEST_DBFS`).
+/// No 10 ms louder than this, as RMS, as a skill's sound (`pai_skills::wav::SOUND_LOUDEST_DBFS`).
 pub const LOUDEST_DBFS: f64 = -30.0;
 /// The window the loudness is measured over: 10 ms.
 const WINDOW: usize = 240;
@@ -299,8 +299,8 @@ pub(crate) fn safe_client(client: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-/// The voice's checks of a clip, said at upload so a computer learns of a
-/// clip the voice would refuse then, not when it plays: 16-bit mono PCM at
+/// The checks of a clip, made at upload, so that a computer learns of one the lamp refuses then and not when it plays.
+/// Nobody asks later how loud it is: 16-bit mono PCM at
 /// [`CLIP_RATE`], 1 to [`CLIP_MOST_FRAMES`] frames, no sample past
 /// [`PEAK_DBFS`] and no 10 ms louder than [`LOUDEST_DBFS`] RMS. Its frames.
 pub fn check_clip(bytes: &[u8]) -> Result<u32, String> {
@@ -426,35 +426,47 @@ mod tests {
         last
     }
 
-    /// The voice's own constants, so a clip pai-control keeps is one the
-    /// voice plays, and one it refuses is refused at upload.
+    /// A clip kept here is one `pai-speak` plays, from the folder its unit names, and as loud at most as a skill's sound.
     #[test]
-    fn the_checks_are_the_voices_own() {
-        assert_eq!(CLIP_RATE, pai_voice::say::SOUND_RATE);
-        assert_eq!(CLIP_MOST_FRAMES, pai_voice::say::CLIP_MOST_FRAMES);
-        assert_eq!(CLIP_MOST_BYTES as u64, pai_voice::say::CLIP_MOST_BYTES);
-        assert_eq!(PEAK_DBFS, pai_voice::say::SOUND_PEAK_DBFS);
-        assert_eq!(LOUDEST_DBFS, pai_voice::say::SOUND_LOUDEST_DBFS);
+    fn a_clip_that_is_kept_is_one_the_speaker_plays() {
+        use pai_skills::wav::{SOUND_LOUDEST_DBFS, SOUND_PEAK_DBFS, decode_sound_with_limit};
+        assert_eq!(CLIP_RATE, pai_msgs::Audio::SPEAKER_SAMPLE_RATE);
         assert_eq!(
-            pai_voice::say::DEFAULT_CLIPS,
-            format!("/var/lib/pai-control/{SOUNDS_FOLDER}")
+            (PEAK_DBFS, LOUDEST_DBFS),
+            (SOUND_PEAK_DBFS, SOUND_LOUDEST_DBFS)
         );
-        for samples in [
-            vec![1_000_i16; 4_800],
-            vec![1_100_i16; 4_800],
-            vec![0_i16; CLIP_MOST_FRAMES as usize + 1],
-            {
-                let mut clicks = vec![0_i16; 4_800];
-                clicks[10] = i16::MAX;
-                clicks
-            },
+        let unit = include_str!("../../../deploy/product/pai-speak.service");
+        assert!(unit.contains(&format!(
+            "--recordings /var/lib/pai-control/{SOUNDS_FOLDER} "
+        )));
+        let clicks = [vec![0_i16; 10], vec![i16::MAX], vec![0; 4_789]].concat();
+        let dir = folder("played");
+        std::fs::create_dir_all(&dir).unwrap();
+        let plays = |bytes: &[u8]| {
+            let path = dir.join("clip.wav");
+            std::fs::write(&path, bytes).unwrap();
+            pai_speak::recording::read(&path, std::slice::from_ref(&dir)).ok()
+        };
+        let most = CLIP_MOST_FRAMES as usize;
+        for (samples, loud) in [
+            (vec![1_000_i16; 4_800], false),
+            (vec![1_000_i16; most], false),
+            (vec![1_100_i16; 4_800], true),
+            (clicks, true),
+            (vec![0_i16; most + 1], false),
         ] {
             let bytes = wav(&samples);
-            assert_eq!(
-                check_clip(&bytes).map(drop),
-                pai_voice::say::decode_clip(&bytes).map(drop),
-            );
+            let kept = check_clip(&bytes).is_ok();
+            let of_a_skill = decode_sound_with_limit(&bytes, CLIP_MOST_FRAMES);
+            assert_eq!(kept, of_a_skill.is_ok(), "{} frames", samples.len());
+            // It takes one that is too loud: that is asked here alone.
+            assert_eq!(plays(&bytes).is_some(), kept || loud);
+            if kept {
+                assert_eq!(plays(&bytes), Some(samples));
+                assert!(bytes.len() <= CLIP_MOST_BYTES);
+            }
         }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
