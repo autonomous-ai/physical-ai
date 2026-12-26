@@ -14,7 +14,9 @@ use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// Long work handed to the lamp's agent: it starts at once.
+/// Long work handed to the lamp's agent. Its answer is there at once, so what the person hears of it
+/// comes from that: told to say what the agent does with the call, the talk had it begun in 12 of 20
+/// starts that were only asked for (Bench M2 (b)'s count, 26 Dec), and once with no call at all.
 pub const START_TASK: &str = "start_agent_task";
 /// What the talk is told of work it has just handed over.
 pub const WORK_BEGUN: &str = "Your agent is doing it now. You are told when it is over, with what \
@@ -124,9 +126,9 @@ pub fn tools() -> Vec<Value> {
             START_TASK,
             "Start long work the person asks for (writing or changing code, research, making a \
          file or an app): the lamp's agent does it, and they are told when it is done. Call it \
-         when they ask for such work, or say yes to it, with the work in their words, whole. It \
-         starts at once: say in a few words what your agent is doing. If you aren't sure what \
-         they want, ask first. Never do the work yourself.",
+         when they ask for such work, or say yes to it, with the work in their words, whole. Its \
+         answer says whether the work began: tell them from that, in a few words, and say nothing of \
+         it before. If you aren't sure what they want, ask first. Never do the work yourself.",
             json!({"type": "object", "properties": {
                 "task": {"type": "string", "description": "The work, as the person asked for it."},
                 "on": {"type": "string", "description": "Only when they said where this work is to be \
@@ -203,8 +205,9 @@ pub fn skill_tool(pages: &[Paged]) -> Option<Value> {
         function(
             START_SKILL,
             &format!(
-                "Start a skill that takes you a while, when the person asks for what it does. It \
-                 starts at once: say in a few words what you are doing. The skills:\n{}",
+                "Start a skill that takes you a while, when the person asks for what it does. Its \
+                 answer says whether it began: tell them from that, in a few words, and say nothing \
+                 of it before. The skills:\n{}",
                 lines.join("\n")
             ),
             json!({"type": "object", "properties": {
