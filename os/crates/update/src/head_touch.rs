@@ -31,8 +31,10 @@ pub(crate) const NEW_PINS: &str = "/etc/pai/controls/controls-pins.json";
 #[derive(Clone, Copy)]
 pub(crate) struct Layout {
     controls: &'static str,
-    /// The old voice, which read the pads itself. The programs in its place are told by `pai-gate`.
-    voice: Option<&'static str>,
+    voice: &'static str,
+    /// Whether the voice's unit has to be there. The programs in its place are told of the pads by `pai-gate`, and a lamp
+    /// that still has the old one is held to it.
+    voice_there: bool,
     expression: &'static str,
     body: &'static str,
     pins: &'static str,
@@ -47,7 +49,8 @@ pub(crate) struct Layout {
 
 const ORIGINAL: Layout = Layout {
     controls: CONTROLS,
-    voice: Some(VOICE),
+    voice: VOICE,
+    voice_there: true,
     expression: EXPRESSION,
     body: BODY,
     pins: PINS,
@@ -61,7 +64,8 @@ const ORIGINAL: Layout = Layout {
 };
 const PRODUCT: Layout = Layout {
     controls: "pai-controls.service",
-    voice: None,
+    voice: "pai-voice.service",
+    voice_there: false,
     expression: "pai-expression.service",
     body: "pai-body.service",
     pins: NEW_PINS,
@@ -412,7 +416,7 @@ fn no_mode_overrides(
                 let text = inputs.text(&path)?.unwrap_or_default();
                 // The no-slide route still needs fresh controls/state and a
                 // persistent mute. Never accept a generic privacy override.
-                if Some(name) == layout.voice
+                if name == layout.voice
                     && base == "etc/systemd/system"
                     && folder == format!("{name}.d")
                     && path.file_name() == Some("reachy-privacy.conf".as_ref())
@@ -705,11 +709,14 @@ fn legacy(
     carried: &BTreeMap<String, String>,
 ) -> Result<bool, String> {
     let layout = inputs.layout();
+    let voice = reader(inputs, root, units, carried, layout.voice)?;
+    if voice.is_none() && layout.voice_there {
+        return Err(format!("head touch needs installed {}", layout.voice));
+    }
     let mut text = |name: &str| {
         reader(inputs, root, units, carried, name)?
             .ok_or_else(|| format!("head touch needs installed {name}"))
     };
-    let voice = layout.voice.map(&mut text).transpose()?;
     let (expression, controls) = (text(layout.expression)?, text(layout.controls)?);
     let on = flag(&expression, "--head-touch");
     let controls = bus_root(layout, &controls, Some("--bus-root"), true)?;
