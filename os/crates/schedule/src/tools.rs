@@ -1859,8 +1859,8 @@ fn committed(request: &Request, reply: &Value) -> Result<Value, Failure> {
                 result["message"] =
                     json!("The remaining reminders for that day are back. The series continues.");
             } else {
-                result["message"] =
-                    json!("The series continues. Only the times listed in skipped are left out.");
+                // Keep the pause in the message. The talk rewrites "say"
+                // when it puts the next due time into words.
                 // The store appends exactly this break. The next due time
                 // might precede it, and an older skip may be later still.
                 let added = reply["skipped"]
@@ -1874,11 +1874,11 @@ fn committed(request: &Request, reply: &Value) -> Result<Value, Failure> {
                 }
                 if let Some(last) = pause.last_silent_day() {
                     result["last_silent_day"] = json!(last);
-                    result["say"] = json!(format!(
-                        "Name the last day this reminder is paused, {last}, inclusive. The series continues."
+                    result["message"] = json!(format!(
+                        "The last day off for this reminder is {last}. The series continues."
                     ));
                 } else {
-                    result["say"] = json!(format!(
+                    result["message"] = json!(format!(
                         "Only the occurrence on {} is skipped. The series continues.",
                         pause.days()
                     ));

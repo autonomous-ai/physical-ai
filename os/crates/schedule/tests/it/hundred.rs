@@ -373,7 +373,11 @@ fn the_answer_names_the_end_of_this_pause_even_with_other_dates_left_out() {
             json!({"id":1,"day":"today","through":last}),
         );
         assert_eq!(pause["last_silent_day"], named);
-        assert!(pause["say"].as_str().unwrap().contains(named));
+        assert!(pause.get("say").is_none());
+        assert_eq!(
+            pause["message"],
+            format!("The last day off for this reminder is {named}. The series continues.")
+        );
         assert_eq!(pause["due_unix_ms"], ms(next));
         let back = call(
             "skip_reminder",
@@ -383,7 +387,7 @@ fn the_answer_names_the_end_of_this_pause_even_with_other_dates_left_out() {
         let single = call("skip_reminder", json!({"id":1,"day":"next"}));
         assert!(single.get("last_silent_day").is_none());
         assert!(
-            single["say"]
+            single["message"]
                 .as_str()
                 .unwrap()
                 .contains("Wednesday 2026-12-30 at 10:00")
