@@ -101,3 +101,6 @@ msgs/tasks.rs TaskWork::BEFORE_THIS_START	plumbing	the `line_us` of work from be
 msgs/tasks.rs TaskWork::NEVER_BEGAN	plumbing	the number `untold` has for work that never began and so has no last word
 msgs/trouble.rs LANGUAGES	plumbing	the languages the lamp speaks, naming the columns of LINES; never matched against a person's words
 msgs/trouble.rs LINES	plumbing	the lamp's own words for when no model can word anything, in each language it speaks: said, never matched; they were pai-voice's
+msgs/word_for_word.rs BEGINNINGS	signal	Wording: what a timer and a reminder begin with when no model answers, in each language; the person's own words follow. Nothing is decided by it.
+msgs/word_for_word.rs LANGUAGES	plumbing	The order of the two tables' columns, as in trouble.rs.
+msgs/word_for_word.rs LINES	signal	Wording: lines whose askers have them in English alone, in each language the lamp speaks. A line that isn't here is said as it comes.
