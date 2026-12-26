@@ -1046,7 +1046,7 @@ fn a_persons_ask_starts_a_skills_work_and_the_lamps_own_never_does() {
     assert!(note.contains("think it over"), "{note}");
 }
 
-/// The lamp may read its owner the day's calendar at a moment it picks itself (contract CONTRACTNO); the
+/// The lamp may read its owner the day's calendar at a moment it picks itself (contract 0.326); the
 /// check that they are there, alone, is the read's own. A person's ask for one isn't answered here.
 #[test]
 fn a_skill_that_reads_a_linked_service_runs_when_the_lamp_picks_it() {

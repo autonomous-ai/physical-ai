@@ -723,7 +723,7 @@ blue?". It has said so far: "Blue light scatters"`. What to do about it is the m
 
 ## Does a skill fit this moment
 
-Which skill runs by itself, and when, is one question (contract CONTRACTNO), a short one of its own beside the steps (`fits.rs`, `deploy/robots/lamp/thought/fits.md`), so no step waits for it.
+Which skill runs by itself, and when, is one question (contract 0.326), a short one of its own beside the steps (`fits.rs`, `deploy/robots/lamp/thought/fits.md`), so no step waits for it.
 
 - **What it is given:** each skill's own sentence on what it is for, the pages memory gives of the day (a wish of the person's is there), the day so far, and how things are now: how long they have sat, what is under way, who is there. No picture: what was seen comes as what happened. A skill that is turned off isn't on the list, nor one that starts by itself (`by_itself`, the smoke warning) or still waits for its owner's yes to the camera (`camera_waits`).
 - **When it is asked:** when what it would be told has changed since the last time, one question at a time. How long somebody has sat is told in whole minutes, so with somebody there that is about once a minute; with nothing new it isn't asked at all. The time of day and the lamp's own acts are told, but they are no change. There is no clock behind it, no pause after a skill and no count of a day.

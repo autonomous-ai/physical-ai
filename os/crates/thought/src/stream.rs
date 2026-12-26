@@ -2132,7 +2132,7 @@ impl Stream {
         self.fitted = (fits, self.fitted.1 + 1);
         let (skills, page) = &self.skills;
         let n = self.fitted.1;
-        let (fitting, ask) = crate::fits::Fitting::ask(&self.model, skills, page, text, n, now_us);
+        let (fitting, ask) = crate::fits::Fitting::ask(&self.model, skills, page, text, n);
         let forgot_us = view.forgot_us();
         let about = self.record.as_ref().map(|(record, model)| {
             let mut about = record.about(&self.fit_id(n));

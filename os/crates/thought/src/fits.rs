@@ -1,4 +1,4 @@
-//! Whether one of the lamp's skills fits this moment (contract CONTRACTNO): a short question of its own to
+//! Whether one of the lamp's skills fits this moment (contract 0.326): a short question of its own to
 //! the stream's model, beside the steps, so no step waits for it. It is given each skill's own sentence
 //! on what it is for, the day so far and the facts of now, and answers with a name or none. Asked when
 //! those facts have changed, never by a clock: how long somebody has sat is one of them, in whole
@@ -76,8 +76,6 @@ fn named<'a>(answer: &str, mut names: impl Iterator<Item = &'a str>) -> Option<&
 pub(crate) struct Fitting {
     /// Its number, for its id.
     pub n: u64,
-    /// When it was asked.
-    pub at_us: u64,
     /// The day and the facts it was told, for the question about the step.
     moment: String,
     page: String,
@@ -103,12 +101,10 @@ impl Fitting {
         page: &str,
         moment: String,
         n: u64,
-        at_us: u64,
     ) -> (Self, Ask) {
         let ask = asked(&opening(skills, page), &moment);
         let asking = Self {
             n,
-            at_us,
             moment,
             page: page.to_owned(),
             of: None,
