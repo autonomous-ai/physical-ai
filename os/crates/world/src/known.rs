@@ -107,9 +107,12 @@ impl Eyes {
             .spawn(move || {
                 let mut answers = None;
                 loop {
-                    let went = keep_asking(&root, &kept, &tell, &mut answers);
-                    // Eyes that don't answer know nobody.
-                    keep(&kept, &tell, Heard::default());
+                    let (went, late) = keep_asking(&root, &kept, &tell, &mut answers);
+                    // Eyes that are gone know nobody. Of eyes that are late the last word stands as
+                    // long as any does (`FRESH`): one slow answer takes nobody away.
+                    if !late {
+                        keep(&kept, &tell, Heard::default());
+                    }
                     if answers != Some(false) {
                         answers = Some(false);
                         eprintln!("pai-world: the eyes don't say whose a face is: {went}");
@@ -141,17 +144,25 @@ impl Eyes {
     }
 }
 
-/// Waits on the eyes again and again until a wait is not answered: why.
-fn keep_asking(root: &Path, last: &Last, tell: &UnixStream, answers: &mut Option<bool>) -> String {
+/// Waits on the eyes again and again until a wait is not answered: why, and whether they were only late.
+fn keep_asking(
+    root: &Path,
+    last: &Last,
+    tell: &UnixStream,
+    answers: &mut Option<bool>,
+) -> (String, bool) {
     let mut rev = None;
     loop {
         let within = pai_msgs::known::WAIT_WITHIN;
         let said = match pai_ipc::eyes_who::wait(root, crate::PUBLISHER, rev, within) {
             Ok(said) => said,
-            Err(error) => return error.kind().to_string(),
+            Err(error) => {
+                let late = error.kind() == io::ErrorKind::TimedOut;
+                return (error.kind().to_string(), late);
+            }
         };
         let Some(answer) = known_answer(&said.to_string()).filter(|said| said.rev.is_some()) else {
-            return "not an answer to a wait".into();
+            return ("not an answer to a wait".into(), false);
         };
         rev = answer.rev;
         if *answers != Some(true) {

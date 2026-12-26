@@ -1,6 +1,6 @@
 # The same, but they talk over the lamp before it comes to its question, and leave: nobody was asked, so the eyes don't let the
-# face go. When they are back the lamp asks once more, whole (Reviewer 6 and Rooms A's 3 on #12964, 26 Dec). Run it with
-# `pai-sim run DIR --full --brain --mind-script photo-cut.model.json --thought-script photo-question.thought.json`.
+# face go. When they are back they say good morning into it, and it is still due: heard whole, they were asked (Reviewer 6 and
+# Rooms A's 3 on #12964, 26 Dec). Run it with `pai-sim run DIR --full --brain --mind-script photo-cut.model.json --thought-script photo-question.thought.json`.
 0:03 photo Lan
 0:03 arrive
 0:05.5 speak 0:07.5 Hey Lamp, turn the light on.
