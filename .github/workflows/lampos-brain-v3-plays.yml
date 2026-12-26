@@ -5,7 +5,7 @@ name: lampOS brain v3 plays
 
 on:
   push:
-    branches: ['b4-light-3/plays-*']
+    branches: ['fourth/plays-*']
 
 permissions:
   contents: read
@@ -67,6 +67,16 @@ jobs:
           wait; uptime
           for lamp in $LAMPS; do cat "$HOME/.p/$lamp.txt"; gzip -1 "$HOME/.p/$lamp/ring-film.jsonl" "$HOME/.p/$lamp/sim.log" || true; done
           python3 -B -I os/tools/light-at-call/read.py -v $(for lamp in $LAMPS; do echo "$HOME/.p/$lamp"; done) | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -B -I os/tools/light-at-call/strict.py $(for lamp in $LAMPS; do echo "$HOME/.p/$lamp"; done) | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -B -I os/tools/light-at-call/flicker.py $(for lamp in $LAMPS; do echo "$HOME/.p/$lamp"; done) | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: the first count's films, for the same question
+        uses: actions/download-artifact@v4
+        with:
+          pattern: plays-*
+          path: ${{ runner.temp }}/first
+          run-id: 51871566630
+          github-token: ${{ github.token }}
+      - run: python3 -B -I os/tools/light-at-call/flicker.py $(find "$RUNNER_TEMP/first" -name cases.json -exec dirname {} \; | sort)
       - name: keep the films and the recordings
         if: always()
         uses: actions/upload-artifact@v4

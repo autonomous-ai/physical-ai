@@ -52,3 +52,7 @@ LAMPS["pilot"] = [dict(kind="rest", before="quiet", light=("white", 5)),
                   dict(kind="show", before="show", light=("warm", 2), act="light_show_calm", wait=8.0),
                   dict(kind="dark", before="quiet", light=("warm", 1)),
                   NOBODY[0], dict(NOBODY[2], topic="desert")]
+# The 17 calls into a light show again, twice each, on Light's head with "one call, one light".
+shows = [c for c in CALLS if c["kind"] == "show"]
+again = shows + [dict(c, wait=round(random.Random(n).uniform(3, 12), 1)) for n, c in enumerate(shows)]
+LAMPS.update({f"s{n}": again[n::6] for n in range(6)})
