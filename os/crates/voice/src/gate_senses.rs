@@ -99,7 +99,7 @@ struct Newest {
     open: bool,
     why: Option<String>,
     /// When the gate began saying this shut, with this why: its republishes
-    /// keep it, a change of why or a gap past its 3 s begins it again.
+    /// keep it, a change of why or a gap past [`GateSenses::LASTS`] begins it again.
     shut_since_us: u64,
 }
 
@@ -262,7 +262,7 @@ impl Senses {
                 }
             }
             // Whatever ended the reads, nothing stale can open meanwhile: a
-            // value is good only for its 3 s from when it was read.
+            // value is good only for `GateSenses::LASTS` from when it was read.
             thread::sleep(RETRY_EVERY);
         }
     }
@@ -324,7 +324,7 @@ mod tests {
         }
     }
 
-    const LASTS_US: u64 = 3_000_000;
+    const LASTS_US: u64 = GateSenses::LASTS.as_micros() as u64;
 
     /// Not started, nothing is asked of the gate: the direct GPIO route and
     /// a test of the voice without a gate open as before.
@@ -344,10 +344,10 @@ mod tests {
         assert_eq!(senses.word(10_000_000), Word::Unheard);
     }
 
-    /// A fresh open opens; it goes stale after its 3 s, as a killed gate's
+    /// A fresh open opens; it goes stale after its time, as a killed gate's
     /// does, and a fresh open after that opens again.
     #[test]
-    fn a_fresh_open_opens_for_three_seconds_and_a_return_reopens() {
+    fn a_fresh_open_opens_for_its_time_and_a_return_reopens() {
         let senses = Senses::asked_for_test();
         let at = 1_000_000;
         senses.heard(Some(&said(true, None)), at);
