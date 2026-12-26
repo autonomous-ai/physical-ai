@@ -429,9 +429,23 @@ A begun talk that isn't used is one more call of the model, thrown away. The jou
 line), `answered` (the line had its answer already), `no_words` (its second reading found none), `said_on` (begun at a pause,
 and then the person went on: a new one is begun with all their words), `asked_again` (nobody could say at the pause whether it
 was for the lamp, and that is asked once more with the same words: a new one is begun too), `a_forget`,
-`another_line` (an older line waits with it now), `who_said_it` (the eyes know by now who it is), `something_said` (the lamp or
+`who_said_it` (the eyes know by now who it is), `something_said` (the lamp or
 a person said more meanwhile; the oldest of the last lines falling out, by number or by age, is no news) or `the_care_line` (who
-says the line with a place to turn has changed). After the last five the line is asked anew:
+says the line with a place to turn has changed), what the model was told of the room and is no longer so (`the_light`,
+`a_timer`, `the_work`, `a_sign_in`, `a_setting`, `who_is_in_view`, `how_it_stands` (up or folded),
+`what_was_asked_of_it` (a dance a person asked for ended), `a_hand`, `its_privacy`: held against as the world keeps it,
+so time alone changes nothing, nor the lamp's own small moves or where they look), or what of the line itself the model would be told otherwise:
+`other_words` (its better reading asks something else: see below), `called_otherwise` (its name was heard, and isn't in its words: how it was called makes no other answer
+where the model is told the same), `an_older_line` (one waits with it now, or no longer), `the_last_answer` (cut meanwhile),
+`said_over`, `a_face`, `words_as_first_heard`, `care` or `another_line`. After all of these from `a_forget` on the line is
+asked anew.
+
+A better reading often has other words and still asks the same: a word is misheard, or a number is written otherwise.
+By the letters 90 of 136 begun talks were thrown away on the test lamp on 26 Dec. So when the words alone
+differ, the line is asked anew at once, and beside it the model is asked whether both say the same request
+(`SAME_ASK`). On a clear yes the talk already begun is the answer. With any other word, no answer, or a yes that comes after the
+new answer's first words, the new answer is said. Nothing is asked when the name was misheard (`called_otherwise`): told that
+its name isn't in the words, the talk begun may speak to "Halen". Nobody waits for the question, and nothing is said before it is settled:
 
     pai-mind: line h-1.2-3: the talk begun beside the question is thrown away: not_called
     pai-mind: line h-1.2-4: its talk was begun beside the question, 640 ms ago

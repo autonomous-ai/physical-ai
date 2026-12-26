@@ -163,18 +163,53 @@ impl Line {
         self.note
     }
 
-    /// Whether an answer to `other` is told the same: all of the line but when it ended, and its words
-    /// but for their marks. A talk is begun at a pause, before anybody knows that the line ends there.
-    fn tells_as(&self, other: &Self) -> bool {
-        let told = |line: &Self| Self {
-            words: String::new(),
-            was: line.was.clone().map(|was| LineWas {
-                ended_us: None,
-                ..was
-            }),
-            ..line.clone()
-        };
-        aloud::same_words(&self.words, &other.words) && told(self) == told(other)
+    /// What an answer to `other`, this same line later, is told otherwise than one to it, as the journal
+    /// says it. Nothing when it is told the same: a talk is begun at a pause, before anybody knows that
+    /// the line ends there or that its name was heard, and what is only known by then and told to
+    /// nobody makes no other answer.
+    fn told_otherwise(&self, other: &Self) -> Option<&'static str> {
+        // Each by its name, so that a new one can't be left out unseen.
+        let Self {
+            line,
+            words,
+            why: _,
+            note,
+            who,
+            face,
+            start_us,
+            cut,
+            earlier,
+            care,
+            was,
+            early,
+        } = self;
+        // When it ended is told to nobody.
+        let over = |was: &Option<LineWas>| (was.clone()).map(|was| (was.over, was.stop_sound));
+        [
+            (!aloud::same_words(words, &other.words), "other_words"),
+            (!self.called_as(other), "called_otherwise"),
+            (*earlier != other.earlier, "an_older_line"),
+            (*cut != other.cut, "the_last_answer"),
+            (over(was) != over(&other.was), "said_over"),
+            ((who, face) != (&other.who, &other.face), "a_face"),
+            (*early != other.early, "words_as_first_heard"),
+            (*care != other.care, "care"),
+            (*note != other.note, "another_line"),
+            (
+                (line, start_us) != (&other.line, &other.start_us),
+                "another_line",
+            ),
+        ]
+        .into_iter()
+        .find_map(|(otherwise, what)| otherwise.then_some(what))
+    }
+
+    /// Whether an answer to `other` is told the same of how it was called ([`Self::why`]).
+    fn called_as(&self, other: &Self) -> bool {
+        self.why == other.why
+            || self.worded()
+                && self.is_note() == other.is_note()
+                && name_note(self) == name_note(other)
     }
 
     /// Whether words of it came.
