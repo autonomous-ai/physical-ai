@@ -188,7 +188,7 @@ fn every_tool_changes_or_reads_the_real_store() {
     let actions = schedule.actions();
     let names: Vec<_> = catalog().iter().map(|tool| tool.name).collect();
     let mut offered = NAMES.to_vec();
-    offered.extend(["move_reminder", "change_timer"]);
+    offered.extend(["move_reminder", "change_timer", "skip_reminder"]);
     assert_eq!(names, offered);
     let timer = actions.call("set_timer", json!({"text":"Check the pasta","seconds":600}));
     assert_eq!(timer["result"]["status"], "committed");
@@ -283,12 +283,102 @@ fn published_catalog_routes_relative_reminders_to_elapsed_timers() {
 }
 
 #[test]
+fn skip_one_series_by_text_or_id_and_show_whats_left_out() {
+    let schedule = Schedule::new();
+    let a = schedule.actions();
+    for text in ["Drink water", "Vitamins"] {
+        a.call(
+            "repeat_reminder",
+            json!({"text":text,"time":"10:00","every":"daily"}),
+        );
+    }
+    a.call("set_timer", json!({"text":"Tea","seconds":180}));
+    let before = a.call("list_reminders", json!({}));
+    let skipped = a.call("skip_reminder", json!({"text":"water","day":"today"}));
+    assert_eq!(skipped["result"]["status"], "committed", "{skipped}");
+    assert_eq!(skipped["result"]["id"], 1);
+    assert_eq!(skipped["result"]["due_unix_ms"], WALL + 26 * 3600000);
+    let skipped = a.call(
+        "skip_reminder",
+        json!({"id":1,"day":"friday","through":"sunday"}),
+    );
+    assert_eq!(skipped["result"]["status"], "committed", "{skipped}");
+    let after = a.call("list_reminders", json!({}));
+    let items = &after["result"]["items"];
+    assert_eq!(items[0]["id"], 1);
+    assert_eq!(items[0]["repeat"]["kind"], "daily");
+    assert_eq!(
+        items[0]["skipped"],
+        json!([{"from":"2026-10-14","through":"2026-10-14"},{"from":"2026-10-16","through":"2026-10-18"}])
+    );
+    assert_eq!(items[0]["due_unix_ms"], WALL + 26 * 3600000);
+    assert_eq!(items[1], before["result"]["items"][1]);
+    assert_eq!(items[2], before["result"]["items"][2]);
+    for args in [
+        json!({"id":3,"day":"next"}),
+        json!({"id":2,"day":"yesterday"}),
+        json!({"id":2,"day":"today","time":"12:00"}),
+        json!({"id":2,"day":"tomorrow","through":"9999-12-31"}),
+        json!({"id":2,"day":"tomorrow","through":"today"}),
+        json!({"id":2,"text":"Water","day":"next"}),
+    ] {
+        let refused = a.call("skip_reminder", args);
+        assert_ne!(refused["result"]["status"], "committed", "{refused}");
+    }
+    assert_eq!(a.call("list_reminders", json!({})), after);
+}
+
+#[test]
+fn skip_requires_one_visible_series_and_a_move_cannot_drop_a_skip() {
+    let schedule = Schedule::new();
+    let a = schedule.actions();
+    let ann = caller(Some(ANN), false);
+    let bo = caller(Some(BO), false);
+    for text in ["Drink water", "Water plants"] {
+        let set = a.call_as(
+            "repeat_reminder",
+            json!({"text":text,"time":"10:00","every":"daily"}),
+            ann.clone(),
+        );
+        assert_eq!(set["ok"], true, "{set}");
+    }
+    let before = a.app("list_reminders", json!({}));
+    let ambiguous = a.call_as(
+        "skip_reminder",
+        json!({"text":"water","day":"today"}),
+        ann.clone(),
+    );
+    assert_eq!(ambiguous["result"]["skipped"], false, "{ambiguous}");
+    let hidden = a.call_as("skip_reminder", json!({"id":1,"day":"next"}), bo);
+    assert_eq!(hidden["ok"], false, "{hidden}");
+    assert_eq!(a.app("list_reminders", json!({})), before);
+    let saved = a.call_as(
+        "skip_reminder",
+        json!({"id":1,"day":"tomorrow"}),
+        ann.clone(),
+    );
+    assert_eq!(saved["result"]["status"], "committed", "{saved}");
+    let moved = a.call_as(
+        "move_reminder",
+        json!({"id":1,"day":"today","time":"11:00"}),
+        ann,
+    );
+    assert_eq!(moved["result"]["moved"], false, "{moved}");
+    let after = a.app("list_reminders", json!({}));
+    assert_eq!(
+        after["result"]["items"][0]["skipped"],
+        saved["result"]["skipped"]
+    );
+    assert_eq!(after["result"]["items"][1], before["result"]["items"][1]);
+}
+
+#[test]
 fn new_schemas_use_the_small_provider_vocabulary() {
     let tools = serde_json::to_value(catalog()).unwrap();
     let encoded = tools.to_string();
     assert!(!encoded.contains("additionalProperties"));
     assert!(!encoded.contains("maxLength"));
-    assert_eq!(tools.as_array().unwrap().len(), 8);
+    assert_eq!(tools.as_array().unwrap().len(), 9);
     for tool in tools.as_array().unwrap() {
         assert_eq!(tool["parameters"]["type"], "object");
         assert!(tool["parameters"]["properties"].is_object());

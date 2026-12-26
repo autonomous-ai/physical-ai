@@ -27,12 +27,13 @@ pub struct Function {
 pub const MOVE: &str = "move_reminder";
 /// The tool [`with_move`] adds after that one.
 pub const CHANGE_TIMER: &str = "change_timer";
-/// Those [`with_move`] adds after [`NAMES`].
-const ADDED: [&str; 2] = [MOVE, CHANGE_TIMER];
+/// Leave out occurrences without ending their series.
+pub const SKIP: &str = "skip_reminder";
+const ADDED: [&str; 3] = [MOVE, CHANGE_TIMER, SKIP];
 /// The one tool that only reads.
 pub const LIST: &str = "list_reminders";
 
-/// `catalog` with `move_reminder` and `change_timer` after the six.
+/// The schedule tools that change an existing timer or reminder.
 pub fn with_move(mut catalog: Vec<Function>) -> Vec<Function> {
     let time = json!({"type":"string","description":"The new local time in exact HH:MM, 00:00 through 23:59."});
     catalog.push(Function {
@@ -53,6 +54,39 @@ pub fn with_move(mut catalog: Vec<Function>) -> Vec<Function> {
             "more_seconds":{"type":"integer","description":"So much longer than now, in whole seconds; less than 0 for shorter."},
             "left_seconds":{"type":"integer","minimum":1,"description":"So long from now, in whole seconds, whatever was left."}
         },"required":["id"]})),
+    });
+    catalog.push(Function {
+        name: SKIP,
+        description: "Leave out part of a repeating reminder and keep the series. Use this for a temporary stop, including 'no water reminders today', 'skip tomorrow' or 'not this week'. Choose by id from the list or by text. A day without a time skips every occurrence that day. Give through for a range, including the last day. To resume on Friday, skip through Thursday.",
+        parameters: Some(json!({
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The series id from the list."
+            },
+            "text": {
+              "type": "string",
+              "description": "What the reminder is for, when its id is unknown."
+            },
+            "day": {
+              "type": "string",
+              "description": "next for just the next occurrence, today, tomorrow, this_week for the rest of this week, a weekday in lowercase or YYYY-MM-DD. The first day for a range."
+            },
+            "through": {
+              "type": "string",
+              "description": "Last day to skip, inclusive. Use tomorrow, a weekday in lowercase or YYYY-MM-DD."
+            },
+            "time": {
+              "type": "string",
+              "description": "HH:MM only for one particular time on the specified day."
+            }
+          },
+          "required": [
+            "day"
+          ]
+        })),
     });
     catalog
 }
@@ -240,7 +274,7 @@ pub fn catalog_with(every: bool) -> Vec<Function> {
         ),
         function(
             NAMES[4],
-            "Cancel a timer or a whole reminder series the person set, only when asked, as in \"cancel my water reminder\". Give its id from the current list (read without pending_only), or its text if no id is known. By text, only a single matching item is cancelled. With several matches or none, you are told and nothing is cancelled. For a timer, cancel only an item whose kind is timer. For a reminder, only one whose kind is reminder. Leave the lamp's own hints to its skills.",
+            "Permanently cancel a timer or reminder the person set. If the person names a break and wants the series to continue, use skip_reminder. For a permanent cancellation, as in \"cancel my water reminder\", give its id from the current list (read without pending_only), or its text if no id is known. By text, only a single matching item is cancelled. With several matches or none, you are told and nothing is cancelled. For a timer, cancel only an item whose kind is timer. For a reminder, only one whose kind is reminder. Leave the lamp's own hints to its skills.",
             json!({"id":id,"text":{"type":"string","description":"What the reminder or timer is for, in the person's words (\"drink water\"), when no id is known."}}),
             json!([]),
         ),
@@ -494,6 +528,33 @@ impl<'a> Tools<'a> {
                 when,
                 person: caller.and_then(|caller| caller.setter.clone()),
             },
+            Call::Skip(skip) => {
+                let id = match skip.id {
+                    Some(id) => id,
+                    None => {
+                        let text = skip.text.as_deref().ok_or(Failure::BadArguments)?;
+                        let matches = self.matching(|item| by_text(item, text), false, caller)?;
+                        match matches.as_slice() {
+                            [one] => one["id"].as_u64().ok_or(Failure::Unavailable)?,
+                            [] => return Err(Failure::NotFound),
+                            _ => {
+                                return Ok(
+                                    json!({"skipped":false, "next":"More than one matches. Ask which reminder to skip. Nothing changed."}),
+                                );
+                            }
+                        }
+                    }
+                };
+                self.its_own(id, caller)?;
+                Request::Skip {
+                    guard,
+                    id,
+                    day: skip.day,
+                    through: skip.through,
+                    time: skip.time,
+                    asker,
+                }
+            }
             Call::Cancel { id } => Request::Cancel { guard, id, asker },
             Call::Snooze { id, seconds } => {
                 let delivery = match before["said_delivery"].as_u64() {
@@ -660,6 +721,12 @@ impl Tools<'_> {
         };
         if self.work.is_some() && one["yours"] != true {
             return Err(Failure::NotYours);
+        }
+        // A move replaces the item. Never discard exceptions by replacing a series.
+        if one.get("skipped").is_some() {
+            return Ok(
+                json!({"moved":false, "id":one["id"], "next":"This reminder has dates set aside. Its time stays the same until those dates pass."}),
+            );
         }
         let not_by_clock = || {
             Ok(
@@ -1154,6 +1221,8 @@ enum Failure {
     NotFound,
     /// An agent's work asked for one it did not set itself.
     NotYours,
+    SkipsFull,
+    NotSeries,
     NotPending,
     /// A one-time reminder said longer ago than it may be snoozed or
     /// cancelled ([`SAID_TOO_LONG_AGO`]).
@@ -1193,6 +1262,14 @@ fn failure(why: Failure) -> Value {
             "not_yours",
             "This work did not set that one. It changes only what it set itself, marked yours in the list; the person can change any of theirs by asking the robot.",
         ),
+        Failure::SkipsFull => (
+            "skips_full",
+            "No more dates fit beside this reminder. The series and all its skips are unchanged.",
+        ),
+        Failure::NotSeries => (
+            "not_series",
+            "Choose a repeating reminder that isn't snoozed. Nothing changed.",
+        ),
         Failure::NotPending => (
             "not_pending",
             "That exact reminder is not currently due. Please list the current reminders before choosing one to snooze.",
@@ -1222,6 +1299,8 @@ fn refused(reply: &Value, mutation: bool) -> Failure {
     match reply["error"].as_str() {
         Some("conflict" | "bad_guard") => Failure::Conflict,
         Some("not_found") => Failure::NotFound,
+        Some("skips_full") => Failure::SkipsFull,
+        Some("not_series") => Failure::NotSeries,
         Some("stale_delivery") => Failure::NotPending,
         Some("bad_time") => Failure::BadTime,
         Some("full") => Failure::Full,
@@ -1234,7 +1313,18 @@ fn refused(reply: &Value, mutation: bool) -> Failure {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Skip {
+    id: Option<u64>,
+    text: Option<String>,
+    day: String,
+    through: Option<String>,
+    time: Option<String>,
+}
+
 enum Call {
+    Skip(Skip),
     Set {
         wake: bool,
         text: String,
@@ -1570,6 +1660,18 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
                 (None, Some(_)) => return Err(Failure::BadArguments),
             }
         }
+        SKIP => {
+            let a: Skip = decode(value)?;
+            match (a.id, &a.text) {
+                (Some(id), None) if id != 0 => {}
+                (None, Some(text)) if valid_text(text) => {}
+                _ => return Err(Failure::BadArguments),
+            }
+            if let Some(time) = &a.time {
+                calendar(time, None)?;
+            }
+            Call::Skip(a)
+        }
         MOVE => {
             let a: Move = decode(value)?;
             if a.day.as_deref().is_some_and(|d| !day(d)) {
@@ -1679,6 +1781,14 @@ fn committed(request: &Request, reply: &Value) -> Result<Value, Failure> {
             let (due, local) = resolved(reply)?;
             Ok(
                 json!({"status":"committed","id":id,"delivery":delivery,"due_unix_ms":due,"local":local,"clock":clock_of(local),"message":"The timer or reminder is saved.","say":SAY_CLOCK}),
+            )
+        }
+        Request::Skip { id: asked, .. }
+            if *asked == id && reply["skipped"].as_array().is_some_and(|s| !s.is_empty()) =>
+        {
+            let (due, local) = resolved(reply)?;
+            Ok(
+                json!({"status":"committed","id":id,"delivery":delivery,"skipped":reply["skipped"],"local":local,"clock":clock_of(local),"due_unix_ms":due,"message":"The series continues. Only the times listed in skipped are left out."}),
             )
         }
         Request::Cancel { id: asked, .. } if *asked == id && reply["cancelled"] == true => Ok(
@@ -1833,6 +1943,9 @@ fn page(
         }
         previous = i.id;
         let mut one = json!({"id":i.id,"kind":i.kind,"text":i.text,"state":i.state,"local":i.local,"clock":clock_of(&i.local),"due_unix_ms":i.due_unix_ms,"repeat":i.repeat,"snoozed":i.snoozed,"late":i.late});
+        if let Some(skipped) = value.get("skipped") {
+            one["skipped"] = skipped.clone();
+        }
         let (set_day, set_clock) = set_at(&i);
         one["set_day"] = json!(set_day);
         one["set_clock"] = json!(set_clock);

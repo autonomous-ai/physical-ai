@@ -11,7 +11,7 @@
 //!   that person's, whatever its output, and no scope holds what a person asked (contract 0.9 and
 //!   0.10). What the lamp says or does by itself is weighed by the part that begins it.
 //! - **Only the lamp's own settings reach the model** (R11, R12). Of the settings' catalogs,
-//!   the model is given only the lamp's volume, its light and the six timer and reminder
+//!   the model is given only the lamp's volume, its light and the timer and reminder
 //!   functions. Those go through `pai-act` to their part; the voice's volume keeps the night's limits. Anything else
 //!   offered there (a send, a forget, a rename, an install) is neither given
 //!   nor asked: an act in a person's name needs that person's own yes at its tool, and a new one
@@ -47,9 +47,12 @@ pub fn lamps_own(name: &str) -> bool {
         || pai_msgs::is_their_face(name)
         || name == pai_light::jobs::LIGHT
         || SCHEDULE.contains(&name)
-        // Moving one of the lamp's own reminders to another time, and how long a timer still
-        // runs: pai-schedule's seventh and eighth functions, as Schedule keeps the night's limits for them too.
-        || [pai_schedule::tools::MOVE, pai_schedule::tools::CHANGE_TIMER].contains(&name)
+        || [
+            pai_schedule::tools::MOVE,
+            pai_schedule::tools::CHANGE_TIMER,
+            pai_schedule::tools::SKIP,
+        ]
+        .contains(&name)
 }
 
 /// The settings on offer that the model may be given.

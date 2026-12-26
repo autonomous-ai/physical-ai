@@ -3968,6 +3968,7 @@ mod tests {
             "volume_up",
             "cancel_reminder",
             "change_timer",
+            "skip_reminder",
             "move_reminder",
             "repeat_reminder",
             "set_reminder",

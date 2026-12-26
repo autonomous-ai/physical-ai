@@ -1,3 +1,4 @@
 schedule/door.rs WITHIN	plumbing	How long the app and a skill's step wait for the answer to an ask, past pai-schedule's own limit for giving one. It was 1.25 s and 2 s in two places.
 schedule/engine.rs LOCAL_MINUTE	plumbing	the width of a written time up to its minute
-schedule/tools.rs ADDED	plumbing	The names of the two functions its catalog adds after the six, so that the catalog's readers and its own service know the same ones. It decides nothing: with the names in two places the service refused one it offered.
+schedule/engine.rs MAX_SKIPPED	plumbing	Bound the encoded exceptions so a full reminder and all its dates fit in one 4080-byte tool result, even with an escaped label.
+schedule/tools.rs ADDED	plumbing	The names of the three functions its catalog adds after the six, so that the catalog's readers and its own service know the same ones. It decides nothing: with the names in two places the service refused one it offered.
