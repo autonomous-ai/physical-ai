@@ -203,7 +203,7 @@ socket's 12 to 22 µs and 30 to 110 µs (Linux in a container on an M-series
 Mac, release builds, 3 rounds of 500 each, `permit::tests::grant_latency`, a
 bench run by hand; #10152). The topic adds its header, the publisher's look
 at `subs/` and the
-subscriber's checks: some 30 µs, against the 3 s a grant lasts and the
+subscriber's checks: some 30 µs, against the 1.5 s a grant lasts and the
 eyes' loop, which acts on a no at its next turn. A lamp's numbers are its
 kit's.
 
@@ -3600,7 +3600,7 @@ product.
   every turn), never the bus. A no stops the counting at once: from that
   turn nothing is counted, written or said, and `humans/familiar` says
   `null` once, so mood and the world drop the level now, not after its
-  5 s. A yes lasts 3 s from its stamp, as the camera's grant does
+  5 s. A yes lasts 3 s from its stamp, as the camera's grant lasts 1.5 s
   (`permit::given_at`): a `pai-seen` that stopped or failed lets visits go
   within 3 s, and a yes that waited behind a newer no never undoes it.
   The numbers already kept stay as they are while off ("forget my face"
@@ -5959,7 +5959,7 @@ interrupted, and one that returns past the budget is reported as expired. A
 close always closes the file, but releases the buffers first only when the
 stream stopped cleanly; after a failed or late stop it skips the release and
 relies on the close. The eyes do not look at the stop's result. An open can
-outlast the 3 s permission, or the permission can be taken back while it
+outlast the 1.5 s permission, or the permission can be taken back while it
 blocks: so the permission is checked again as soon as the open returns, and a
 camera opened without it is closed at once, before any frame is read, kept or
 published. A blocked open is not interrupted; it is closed when it returns.
