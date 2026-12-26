@@ -39,8 +39,8 @@ pub fn with_move(mut catalog: Vec<Function>) -> Vec<Function> {
             "id":{"type":"integer","minimum":1,"description":"An exact ID from list_reminders; never guess one."},
             "text":{"type":"string","description":"What the reminder is for, in the person's words (\"go home\"), when no id is known."},
             "time":time,
-            "day":{"type":"string","description":"For a one-time reminder only: today, tomorrow, next, or exact YYYY-MM-DD; omitted means the next strictly future occurrence."}
-        },"required":["time"]})),
+            "day":{"type":"string","description":"The day it is to come on, from the time now: today, tomorrow or exact YYYY-MM-DD. For one that repeats it changes nothing."}
+        },"required":["time","day"]})),
     });
     catalog
 }
