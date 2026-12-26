@@ -1087,7 +1087,7 @@ fn a_name_said_into_an_open_line_begins_another() {
 struct WithRadio {
     room: Room,
     names: Publisher,
-    _judge: Subscriber,
+    judge: Option<Subscriber>,
 }
 
 const RADIO: u8 = 3;
@@ -1131,7 +1131,7 @@ impl WithRadio {
         Self {
             room,
             names: names.unwrap(),
-            _judge: judge,
+            judge: Some(judge),
         }
     }
 
@@ -1246,6 +1246,23 @@ fn who_called_the_lamp_goes_on_after_the_mind_said_no() {
     let last = with.paused();
     assert_eq!(last.line, paused.line, "still theirs");
     assert!(last.until_us.unwrap() > more.until_us.unwrap() + 2_000_000);
+}
+
+/// The mind can't say, or it is gone: their line is over all the same, as after any other pause.
+#[test]
+fn who_called_the_lamp_has_finished_when_nobody_can_say() {
+    for gone in [false, true] {
+        let mut with = WithRadio::new(if gone { "nobody" } else { "cannot" });
+        with.asks(1, 3_000);
+        let paused = with.paused();
+        if gone {
+            with.judge = None;
+        } else {
+            with.says(&paused, Finished::NotKnown);
+        }
+        let over = with.told(|line| line.r#final && line.line == paused.line);
+        assert_eq!(over.words, paused.words);
+    }
 }
 
 /// The radio's own quiet ends the line before anybody has said that they finished: with their words alone too.

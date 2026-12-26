@@ -375,14 +375,13 @@ impl Ear {
             return;
         }
         match finished {
-            Finished::Yes => self.asker_finished(),
+            // With no judgement a pause ends its line after 0.6 s, and of the other's voice more than that is heard by now.
+            Finished::Yes | Finished::NotKnown => self.asker_finished(),
             Finished::No => {
                 if let Some(until) = self.voices.as_mut().and_then(Voices::not_all) {
                     self.reads_the_asker(until);
                 }
             }
-            // It ends once it is quiet.
-            Finished::NotKnown => {}
         }
     }
 
@@ -615,7 +614,7 @@ impl Ear {
                 self.say_line(&line);
                 self.asked = Some((until_us, judges));
             }
-            None => self.turn.judged(until_us, Finished::NotKnown),
+            None => self.finished(until_us, Finished::NotKnown),
         }
     }
 
@@ -625,8 +624,9 @@ impl Ear {
             return;
         };
         if !self.judges().iter().any(|judge| asked.contains(judge)) {
-            self.turn.judged(*until_us, Finished::NotKnown);
+            let until_us = *until_us;
             self.asked = None;
+            self.finished(until_us, Finished::NotKnown);
         }
     }
 

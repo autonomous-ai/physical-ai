@@ -177,7 +177,8 @@ which of the two goes on, who called the lamp or who spoke before (`voices/goes_
 `goes_on.rs`). Where the caller's voice went is a pause of theirs: their words alone are read and said with `until_us`, and
 the mind says whether they have finished. On its yes, or once their words are of self-harm, the line is over there, and the
 rest is a line of its own. On its no the piece is read to its end and asked about once more. If they speak again, the pause
-was one. While nobody can say, the line goes on as it did.
+was one. While nobody can say whose voice goes on, the line goes on as it did. When nobody can say whether they have
+finished, it is over, as after any other pause.
 Counted off the lamp with the real model (`examples/asker_stops.rs`, 26 Dec): 40 questions into a newsreader who talks on, five
 computer voices each behind each other's: found in 38, never before they had stopped, 0.9 s after it in the middle, 2.7 s at
 worst. With no radio, 80 questions of people who had spoken just before, or heard somebody else do so: 1 was thought over in
