@@ -26,6 +26,7 @@ The design also gives it `voice/say` to ask, which is not in the code yet.
 |---|---|---|
 | `call/verdict` | kept | `pai-mind` |
 | `controls/state` | – | `pai-controls` |
+| `gate/muted` | kept | – |
 
 ## What it writes
 
