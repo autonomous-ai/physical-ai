@@ -110,7 +110,7 @@ pub fn fixture(mode: &str) -> ExitCode {
             fs::write("opened.txt", opened.page).unwrap();
             let mut tell = |status: &str| {
                 let now = pai_ipc::monotonic_us();
-                progress.publish_json(now,&json!({"store_id":"a".repeat(32),"tasks":[{"id":7,"status":status,"line_us":now,"cause":req.cause}]})).unwrap();
+                progress.publish_json(now,&json!({"store_id":"a".repeat(32),"tasks":[{"id":7,"status":status,"ask":req.id,"skill":req.skill,"line_us":req.line_us.unwrap_or(req.at_us),"cause":req.cause}]})).unwrap();
             };
             tell("started");
             std::thread::sleep(Duration::from_millis(240));
@@ -122,7 +122,7 @@ pub fn fixture(mode: &str) -> ExitCode {
             )
             .unwrap();
             let ask = json!({"id":"page-effect","at_us":pai_ipc::monotonic_us(),"from":"agent","task":7,
-                "action":{"kind":"call","what":"light","args":{"light":{"on":true,"colour":c["colour"],"level":c["level"]}}}});
+                "action":{"kind":"light","what":c["colour"],"args":{"level":c["level"]}}});
             let done = act.call("page-effect", &ask, Duration::from_secs(5));
             eprintln!("page light {done:?}");
             fs::write("page-call.txt", format!("{done:?}")).unwrap();

@@ -14104,3 +14104,15 @@ async fn skill_wishes_use_the_persons_words_and_the_named_package() {
         assert_eq!(asks[0].2, format!("{op}: {work}"));
     }
 }
+
+#[test]
+fn a_personal_page_decision_names_the_operation_without_the_request() {
+    for verb in [tasks::MAKE_SKILL, tasks::REMOVE_SKILL] {
+        let act = pai_msgs::MindAct {
+            actor: pai_msgs::Actor::Tasks,
+            verb: verb.into(),
+            setting: Some("accepted".into()),
+        };
+        act.check().unwrap();
+    }
+}

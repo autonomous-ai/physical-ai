@@ -69,13 +69,13 @@ pub const READY_EVERY: Duration = Duration::from_secs(60);
 /// The newest [`ready`] answer, read by `system.info`'s `can` with no wait.
 static READY: AtomicBool = AtomicBool::new(false);
 
-/// Why making a skill isn't ready when pai-tasks's app-make socket
+/// Why making a skill isn't ready when the task agent's app-make socket
 /// doesn't answer: pai-tasks isn't up yet, or the switch is off in its
 /// unit.
-pub const NOT_ANSWERING: &str = "pai-tasks's maker isn't answering yet";
+pub const NOT_ANSWERING: &str = "the skill agent isn't answering yet";
 
 /// Why, when pai-tasks answers `ready` with neither yes nor a reason.
-pub const NOT_SAID: &str = "pai-tasks's maker didn't say it's ready";
+pub const NOT_SAID: &str = "the skill agent didn't say it's ready";
 
 /// Whether the agent selected for the lamp takes a page request now.
 pub fn readiness(socket: &Path) -> Result<(), String> {
@@ -110,7 +110,7 @@ pub fn ready_line(readiness: &Result<(), String>) -> String {
 }
 
 /// Asks [`readiness`] at once and every [`READY_EVERY`] on a thread of its
-/// own, so `can` names `skills.make` only while pai-tasks's maker answers
+/// own, so `can` names `skills.make` only while the skill agent answers
 /// ready (fourteen-P15). The journal says each change ([`ready_line`]),
 /// never more.
 pub fn watch(socket: PathBuf) {
@@ -303,7 +303,7 @@ mod tests {
         (socket, lines)
     }
 
-    /// `ready` (fourteen-P15): yes only for pai-tasks's `{"ready": true}`;
+    /// `ready` (fourteen-P15): yes only for the task agent's `{"ready": true}`;
     /// its no, an answer of another shape, or no pai-tasks is no.
     #[test]
     fn ready_only_when_the_voice_says_so() {
@@ -344,7 +344,7 @@ mod tests {
         );
         assert_eq!(
             ready_line(&Err(NOT_ANSWERING.to_owned())),
-            "pai-cloud: making a skill is not ready: pai-tasks's maker isn't answering yet"
+            "pai-cloud: making a skill is not ready: the skill agent isn't answering yet"
         );
         for line in [ready_line(&Ok(())), ready_line(&Err(NOT_ANSWERING.into()))] {
             assert!(
@@ -427,7 +427,7 @@ mod tests {
     }
 
     /// 19 Nov (#7245): the app's words are counted in characters,
-    /// pai-tasks's own bound for a skill's request, so a Vietnamese ask
+    /// the task agent's own bound for a skill's request, so a Vietnamese ask
     /// is as long as an English one; in bytes, four a letter at most, for
     /// an app that still counts bytes. #8630: one large safety bound,
     /// 7,500, held equal on both paths here, told to the app by
@@ -498,11 +498,11 @@ mod tests {
         let _ = std::fs::remove_dir_all(socket.parent().unwrap());
     }
 
-    /// From `skills.make` through pai-tasks's own app-make socket
+    /// From `skills.make` through the task agent's own app-make socket
     /// (`pai_voice::app_make::serve`, not a stand-in): 5,000 letters of
     /// Vietnamese, about 6,900 bytes (#8630), pass pai-cloud's bound and
-    /// pai-tasks's, are taken and reach its maker, here with no model to
-    /// ask, so not kept, and why (pai-tasks's own tests make one into a
+    /// the task agent's, are taken and reach its maker, here with no model to
+    /// ask, so not kept, and why (the task agent's own tests make one into a
     /// kept skill through the same socket with a scripted model). One
     /// letter past the bound is refused here.
     #[test]
