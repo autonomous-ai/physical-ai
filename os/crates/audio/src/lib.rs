@@ -24,7 +24,6 @@ pub mod ownership;
 pub mod pcm;
 #[cfg(unix)]
 mod pcm_types;
-pub mod place;
 pub mod playout;
 pub mod process_wav;
 pub mod qualification;
