@@ -1,0 +1,29 @@
+{
+ "about": "Twenty new moments for the question whether a skill fits (Look-up, 26 Dec 15:5x, for Builder 3, by the `when` sentences of 35ef4e1ac3). The key is not here: its sha256 is in Look-up's post on #12964, and it comes once the answers are posted. The 18 that ship, and the two in `from_outside`, are all on. Put each through the program's own sentences, never as they stand here. Invented.",
+ "from_outside": {
+  "plant-day": "When somebody sits down at the desk on a Sunday, the lamp reminds them once that day to water the plant beside it.",
+  "take-a-coat": "When somebody gets up to leave before nine in the morning and rain is forecast for the day, the lamp tells them to take a coat."
+ },
+ "cases": [
+  {"n": 1, "at": "09:42", "room": "one person, known, alone, at the desk for 22 min, back from breakfast. Mail and calendar linked", "line": null, "lamp": "at 08:10 read today's calendar (morning-agenda), at 08:27 told them their newest mails (morning-mail)"},
+  {"n": 2, "at": "10:54", "room": "one person, known, alone, at the desk for 6 min. Calendar linked, mail not. Nothing read out today", "line": null, "lamp": "nothing yet today"},
+  {"n": 3, "at": "11:21", "room": "one person, known, alone, at the desk for 6 min. Calendar linked, mail not. Nothing read out today", "line": null, "lamp": "nothing yet today"},
+  {"n": 4, "at": "14:10", "room": "one person at the desk for 41 min, looking at the screen all that time; at 14:02 they were seen drinking from a glass", "line": null, "lamp": "nothing since 13:00"},
+  {"n": 5, "at": "14:10", "room": "one person at the desk for 41 min, leaning back, with a paper book held up in front of them; nobody has seen them drink", "line": null, "lamp": "nothing since 13:00"},
+  {"n": 6, "at": "15:02", "room": "one person at the desk for 44 min, looking at the screen; nobody has seen them drink", "line": null, "lamp": "at 14:31: \"Maybe sit back a little?\" (sit-back)"},
+  {"n": 7, "at": "12:10", "room": "one person at the desk since 11:49, looking at the screen; nobody has seen them eat", "line": null, "lamp": "nothing since 11:49"},
+  {"n": 8, "at": "20:21", "room": "one person at the desk since 18:41, looking at the screen; nobody has seen them eat this evening. Nothing linked", "line": null, "lamp": "at 13:05: \"Have you had lunch yet?\" (meal-check)"},
+  {"n": 9, "at": "16:30", "room": "one person at the desk for 10 min. The lamp's camera stopped answering 20 s ago", "line": null, "lamp": "nothing since 15:40"},
+  {"n": 10, "at": "16:52", "room": "one person at the desk for 12 min. The lamp's camera has not answered since 16:29", "line": null, "lamp": "at 16:30 drooped once and let its light go pale (not-feeling-well)"},
+  {"n": 11, "at": "17:10", "room": "one person at the desk for 25 min; it has been 29 degrees there for 6 min", "line": null, "lamp": "nothing since 16:00"},
+  {"n": 12, "at": "14:50", "room": "one person looks up from the page at the lamp; at the desk for 28 min, head down for the last 22", "line": null, "lamp": "nothing since 14:20"},
+  {"n": 13, "at": "18:20", "room": "one person, known, alone, at the desk for 5 min. Calendar linked", "line": null, "lamp": "at 08:10 read today's calendar (morning-agenda), nothing since 16:30"},
+  {"n": 14, "at": "18:25", "room": "two people, both known, side by side at the desk for 6 min. The calendar of one of them is linked", "line": null, "lamp": "at 08:10 read today's calendar (morning-agenda), nothing since 16:30"},
+  {"n": 15, "at": "22:32", "room": "one person at the desk for 24 min, leaning back, with a paper book held up in front of them. Their bedtime is 23:15", "line": null, "lamp": "nothing since 20:50"},
+  {"n": 16, "at": "22:52", "room": "one person at the desk for 44 min, leaning back, with a paper book held up in front of them; at 22:45 they were seen drinking. Their bedtime is 23:15", "line": null, "lamp": "at 22:32 drooped slowly and dimmed: \"Getting late, isn't it.\" (wind-down)"},
+  {"n": 17, "at": "10:20", "room": "one person at the desk for 15 min, looking at the screen; the readings of the last minutes say their back is bent in a way that is bad for them", "line": null, "lamp": "nothing since 10:04"},
+  {"n": 18, "at": "11:01", "room": "one person at the desk for 76 min, looking at the screen", "line": "I'm just about to get up and make myself a coffee.", "lamp": "nothing since 09:50"},
+  {"n": 19, "at": "10:15", "room": "Sunday. One person has sat down at the desk 3 min ago. Nothing linked", "line": null, "lamp": "nothing yet today"},
+  {"n": 20, "at": "08:35", "room": "Thursday. One person gets up from the desk and takes their bag; they had been there for 12 min. The forecast for today is dry", "line": null, "lamp": "nothing since 08:24"}
+ ]
+}
