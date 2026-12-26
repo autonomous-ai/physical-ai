@@ -235,9 +235,10 @@ impl Desk {
         self.owed.take_if(|(line, _)| answered(line));
     }
 
-    /// What the mind made of a line: one it says nothing to gets no answer.
+    /// What the mind made of a line: one it says nothing to gets no answer, and none is owed once its
+    /// answer is over, also when none of it came here.
     pub fn decided(&mut self, decision: &MindDecision) {
-        if decision.cause == MindCause::Line && !decision.said {
+        if decision.cause == MindCause::Line && (!decision.said || decision.over.is_some()) {
             self.no_longer_owed(|line| {
                 decision.cause_id == line || decision.also.iter().any(|also| also == line)
             });
@@ -383,13 +384,17 @@ impl Desk {
         (!quiet).then_some(&mut first.words)
     }
 
-    /// The person's line it answers, from when that answer is asked until it is over.
+    /// The person's line it answers, or owes an answer: from when it is settled that the line was said to
+    /// the lamp until that answer is over, or it is known that none comes (contract 0.120). What it said
+    /// only once the answer was asked let a remark of the lamp's own come between the two.
     pub fn answers(&self) -> Option<&str> {
         let lines = self
             .asks
             .iter()
             .filter_map(|saying| saying.ask.line.as_ref());
-        lines.filter_map(|line| line.answers.as_deref()).next()
+        let owed = self.owed.as_ref().filter(|(_, settled)| *settled);
+        (lines.filter_map(|line| line.answers.as_deref()).next())
+            .or(owed.map(|(line, _)| line.as_str()))
     }
 
     /// The ask that sounds.
