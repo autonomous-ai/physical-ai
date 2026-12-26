@@ -490,7 +490,7 @@ impl Mind {
             // Only a person's line hands work over, starts a skill or a sign-in, or stops one: their ask
             // is the yes.
             if !line.is_note() {
-                tools.extend(tasks::tools());
+                tasks::extend(&mut tools);
                 tools.push(sign_in::tool());
                 tools.extend(tasks::skill_tool(&read.paged));
             }

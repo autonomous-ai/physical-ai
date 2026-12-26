@@ -13270,3 +13270,22 @@ fn a_made_skill_is_available_even_when_it_is_the_only_entry() {
             .contains("sunset now")
     );
 }
+
+#[test]
+fn there_is_one_switch_for_a_made_skill() {
+    for mut offered in [vec![], vec![json!({"function":{"name":"turn_skills"}})]] {
+        tasks::extend(&mut offered);
+        let names: Vec<_> = offered
+            .iter()
+            .filter_map(|t| t["function"]["name"].as_str())
+            .collect();
+        assert_eq!(
+            names
+                .iter()
+                .filter(|s| matches!(**s, "turn_skills" | "turn_off_skill"))
+                .count(),
+            1
+        );
+        assert!(names.contains(&"make_skill") && names.contains(&"remove_skill"));
+    }
+}
