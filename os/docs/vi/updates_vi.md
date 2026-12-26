@@ -1188,6 +1188,28 @@ trên đĩa là của bộ công cụ, theo kiểu v1, nhưng lần chuyển man
 kiểu v2 và cất trình đọc đi. Máy v1 không có những thứ này và được chuyển
 như trước.
 
+**Máy HAT v2 đang đọc công tắc trượt bằng sơ đồ chân của v1 được nối lại theo
+đúng bo mạch của nó** (`apply::follow_board`, trong mỗi lần cập nhật thường).
+Vòng cập nhật hỏi bo mạch một lần rồi báo cho `lamp-update-apply` trong yêu cầu
+(`hat_v2`), nên tệp được ghi đúng là tệp mà vòng khởi động lại Controls để đọc.
+Máy HAT v2 mới được thiết lập từ ứng dụng không có tệp nào của bộ công cụ,
+nên trước khi bo mạch được hỏi, nó đã tự đổi tên với pin v1 của bản dựng
+(#12192): bật riêng tư lại bị đọc thành mở. Vì vậy, khi mục `privacy` trong
+tệp pin giống hệt của bản dựng và không phải của v2, trình cập nhật hỏi bo
+mạch (`hat_board.rs`). Bo mạch trả lời rõ ràng là v2 thì máy nhận công tắc
+của v2 (`active_low: false`) và `button_chip` thay cho `buttons` và `reset`
+v1 của bản dựng. Các nút được giữ nguyên nếu có nút là của riêng máy, hoặc
+nếu một unit không phải của bộ công cụ đang giữ BT_3; công tắc trượt vẫn được
+sửa. Các điểm chạm trên đầu được thay khi có điểm nằm trên một đường không phải
+điểm chạm của bo v2 (đường 37 tắt tiếng ampli, 96 là tốc độ quạt, 97 là chân bật
+12 V): điểm chạm duy nhất của v2, Touch 2 trên đường 98, mức thấp khi chạm, nhận
+tên của điểm đầu tiên nên `controls.json` vẫn gọi đúng tên, còn hiệu chỉnh đo
+trên các đường của v1 thì bỏ. Mọi mục khác được giữ. Bo mạch v1, bo mạch không xác định được hoặc không có thì không đổi
+gì; bo mạch không xác định được sẽ được hỏi lại ở bản dựng sau. Nếu bản cập
+nhật bị hoàn tác, tệp cũ trở lại, nên công tắc lại bị đọc ngược cho đến khi
+một bản dựng được giữ. Việc bật tiếng ampli không nằm trong thay đổi này, nhưng
+đường 37 đã được nhả cho chương trình làm việc đó.
+
 Giấy phép phát hành ổn định không thay thế được. Lệnh không chuyển sản phẩm hay lưu phê duyệt.
 
 Người vận hành máy kiểm thử chạy tác vụ độc lập với quyền root bên ngoài
