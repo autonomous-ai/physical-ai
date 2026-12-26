@@ -9,8 +9,8 @@
 //! The clip is 16 kHz, one channel, 16 bits, raw or WAV, and holds one word.
 use pai_bus::{Bus, Subscriber, monotonic_us};
 use pai_msgs::{
-    Audio, BodyPosture, CallVerdict, ClockStamp, Speech, StopHeard, VoicePlayout, VoiceSentence,
-    VoiceState,
+    Audio, BodyPosture, CallVerdict, ClockStamp, MicrophoneSound, Speech, StopHeard, VoicePlayout,
+    VoiceSentence, VoiceState,
 };
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -45,6 +45,17 @@ fn without_the_front_end_it_says_why_and_fails() {
 /// while the lamp says `lamp` (its sound beginning with the silence) and its
 /// body, when `moving` tells of it, moves or is still. `placed` is where the voice says a sentence of it lies. The hearings, and how long after the clip's first sample each came.
 fn played(
+    name: &str,
+    lamp: &str,
+    moving: Option<bool>,
+    placed: Option<VoiceSentence>,
+) -> (Vec<(StopHeard, Duration)>, Vec<serde_json::Value>) {
+    played_as(None, name, lamp, moving, placed)
+}
+
+/// The same, the microphone's program saying whether the sound is the lamp's `own`.
+fn played_as(
+    own: Option<bool>,
     name: &str,
     lamp: &str,
     moving: Option<bool>,
@@ -172,12 +183,13 @@ fn played(
         if speaks {
             playout.publish_json(monotonic_us(), &piece).unwrap();
         }
-        let header = Audio {
+        let audio = Audio {
             sample_rate: 16_000,
             channels: 1,
             sample_format: Audio::S16LE.into(),
             sequence: count as u64,
         };
+        let header = MicrophoneSound { audio, own };
         microphone
             .publish_bytes(
                 monotonic_us(),
@@ -209,6 +221,13 @@ fn a_persons_stop_is_heard_once_and_the_lamps_own_is_not() {
     assert_eq!(persons.len(), 1);
     assert_eq!(persons[0].0.check(), Ok(()));
     assert_eq!(persons[0].0.word, None);
+    let (persons, _) = played_as(Some(false), "known", story, Some(false), None);
+    println!("known not to be the lamp's: {persons:?}");
+    assert_eq!(persons.len(), 1);
+    // The same word as the lamp's own sound left over, though no word it says is like it.
+    let (own, _) = played_as(Some(true), "left", story, Some(false), None);
+    println!("known to be the lamp's: {own:?}");
+    assert!(own.is_empty());
     let (own, asked) = played(
         "own",
         "The little boat waited, and the river went on.",

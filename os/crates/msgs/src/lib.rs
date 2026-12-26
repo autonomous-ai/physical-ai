@@ -366,6 +366,8 @@ mod action_evidence;
 pub use action_evidence::*;
 mod requested_audio;
 pub use requested_audio::*;
+mod microphone_sound;
+pub use microphone_sound::*;
 mod speaker_play;
 pub use speaker_play::*;
 mod speaker_state;
