@@ -46,6 +46,8 @@ webpki-roots = "1"
 tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync", "io-util"] }
 
 [dev-dependencies]
+# The world's own picture, told by the note a line is answered with.
+pai-world = { path = "../world" }
 tempfile = "3"
 # The day's record handed to a test in memory's place (`DayRecord::for_test`).
 pai-ipc = { path = "../ipc", features = ["test-seam"] }

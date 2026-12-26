@@ -1995,6 +1995,17 @@ fn who_comes_back_has_how_long_they_were_away_and_is_told_as_known_once_a_stay()
         .filter(|told| told.0 == WorldEventKind::Known)
         .map(|told| told.1.as_deref());
     assert_eq!(told.collect::<Vec<_>>(), [Some("f1"), Some("f1")]);
+    // The list has each by the number of the face it was, and the time away with the second alone.
+    let list = run.world.view(T0 + 639 * S, false).happened.unwrap();
+    let known = (list.entries.iter()).filter(|one| one.kind == WorldEventKind::Known);
+    let known: Vec<_> = known.map(|one| one.face.unwrap()).collect();
+    assert_eq!([known[0].away_s, known[1].away_s], [None, Some(601)]);
+    assert!(known[0].n < known[1].n, "{known:?}");
+    let gone = (list.entries.iter()).find(|one| one.kind == WorldEventKind::FaceGone);
+    assert_eq!(
+        gone.and_then(|one| one.face).map(|face| face.n),
+        Some(known[0].n)
+    );
 }
 
 /// A look in which the eyes say by their print who was here before: this look's id, and that one's.

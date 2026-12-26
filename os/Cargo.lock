@@ -3459,6 +3459,7 @@ dependencies = [
  "pai-msgs",
  "pai-schedule",
  "pai-volume",
+ "pai-world",
  "reqwest",
  "rustix",
  "rustls",
