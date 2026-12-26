@@ -1098,7 +1098,16 @@ impl Publisher {
                 at += 1;
                 continue;
             }
-            match link.send(datagram) {
+            #[cfg(feature = "sim-paths")]
+            let sent =
+                if crate::sim_order::hold(&self.header.topic, &link.name, &link.socket, datagram) {
+                    Sent::Delivered
+                } else {
+                    link.send(datagram)
+                };
+            #[cfg(not(feature = "sim-paths"))]
+            let sent = link.send(datagram);
+            match sent {
                 Sent::Delivered => {
                     link.delivered += 1;
                     outcome.delivered += 1;
@@ -1184,6 +1193,8 @@ impl Drop for Publisher {
     /// a half-written value is cleared away, and this publisher's entry, so
     /// that it is seen to have gone at once and not a lease later.
     fn drop(&mut self) {
+        #[cfg(feature = "sim-paths")]
+        crate::sim_order::settle();
         if self.header.kind == wire::Kind::Latest && self.seq > 0 {
             let _ = crate::files::remove(&self.root, &self.writing);
         }
