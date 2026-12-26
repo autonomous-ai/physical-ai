@@ -5833,6 +5833,7 @@ async fn a_word_a_stop_or_a_mute_ends_what_it_keeps() {
         });
         if let Some(kind) = kind {
             verdict["kind"] = json!(kind);
+            verdict["called"] = json!({"open": false});
         }
         let mut fresh = Fresh::default();
         fresh.judged(serde_json::from_value(verdict).unwrap());
@@ -5854,6 +5855,7 @@ async fn a_word_a_stop_or_a_mute_ends_what_it_keeps() {
         (after(2_400_000, "they muted you"), "they muted you"),
         (line(Some("stop")), "they stopped you"),
         (line(None), "they spoke to you"),
+        (line(Some("pause")), "they spoke to you"),
         (said_one(2_400_000), "you have spoken since"),
         (after(900_000, "they stopped you"), ""),
         (said_one(900_000), ""),

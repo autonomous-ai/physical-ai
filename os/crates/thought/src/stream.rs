@@ -293,7 +293,9 @@ impl Fresh {
                 verdict.ended_us.unwrap_or(verdict.at_us),
                 "they stopped you",
             );
-        } else if verdict.called.open {
+        } else if verdict.called.open
+            || verdict.kind == Some(pai_msgs::CallKind::Pause) && !verdict.unsure
+        {
             self.is_over(verdict.at_us, "they spoke to you");
         }
         if !verdict.line.is_empty() && (verdict.settled || verdict.called.open) {
