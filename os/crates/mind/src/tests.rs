@@ -4759,6 +4759,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
     );
     let (out, mut rx) = mpsc::channel(16);
     let mut answer = Answer {
+        several: crate::whose::Several::default(),
         feeling: None,
         held: None,
         feels: 0,
