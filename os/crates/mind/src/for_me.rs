@@ -19,6 +19,15 @@ use tokio::sync::mpsc;
 
 /// The question.
 pub const QUESTION: &str = include_str!("for_me.md");
+/// The same question, with what goes on from the lamp's own words first: asked of the talk's model where that is asked
+/// ([`super::call::run::Asking::talks`]). In the words above it let go of lines right after the lamp's own, 16 of 24;
+/// in these of none (Quiet 2's words, Bench M2 (b)'s count, #12992, 26 Dec).
+pub const YOURS_FIRST: &str = include_str!("for_me_yours.md");
+/// The same question to the stream's model, once nobody has answered a line that the talk's took for somebody else's.
+/// The one falls out of a talk that goes on, the other talks its way into others'. One after the other, with what is
+/// new between them, they lost 2 and 5 of 64 lines and took 20 and 21 of 150; the stream's alone 6 and 51 (Quiet 2's
+/// words, core-loop-m2's `twice.py`, #12992, 26 Dec).
+pub const NOBODY_ANSWERED: &str = include_str!("for_me_again.md");
 /// What it says instead once the ears have said how sure they are that a person spoke: asked who somebody spoke to, the
 /// model named one for 20 of 20 noises of the lamp's motors, whatever it was told of the sound; asked so, for 4
 /// (core-loop-m2's words and count on #12964, 26 Dec). With nothing from the ears it is asked as ever.
@@ -112,6 +121,9 @@ pub struct Heard {
     pub person_sure: Option<u8>,
     /// What the lamp itself was saying as the line was heard: its last words aren't among those before until it is over.
     pub saying: Option<String>,
+    /// Nobody has said anything since, for so long: told only as the model is asked once more of a line that it took for
+    /// somebody else's.
+    pub unanswered: Option<Duration>,
 }
 
 /// Room evidence for a provisional verdict. Keep neither the words of earlier
@@ -288,6 +300,7 @@ impl Heard {
             sounds: Sounds::default(),
             person_sure: line.person_sure,
             saying: None,
+            unanswered: None,
         })
     }
 }
@@ -492,6 +505,13 @@ pub fn told(heard: &Heard) -> String {
             quoted(own)
         ),
     };
+    if let Some(quiet) = heard.unanswered {
+        let _ = write!(
+            text,
+            "\nNobody has answered it, for {:.0} s.",
+            quiet.as_secs_f32()
+        );
+    }
     text
 }
 
@@ -518,7 +538,12 @@ pub fn told_at_a_pause(heard: &Heard, waited: &[Duration], quiet: Duration) -> S
 
 /// The whole ask.
 pub fn ask_of(heard: &Heard) -> Ask {
-    let (question, text) = (QUESTION.trim_end(), told(heard));
+    asked_in(QUESTION, heard)
+}
+
+/// The same, with the question in the words of `question`.
+fn asked_in(question: &str, heard: &Heard) -> Ask {
+    let (question, text) = (question.trim_end(), told(heard));
     let Some(sure) = heard.person_sure else {
         return Ask::line(question, &text, Vec::new());
     };
@@ -551,7 +576,12 @@ fn first_word(text: &str, over: bool) -> Option<&str> {
 
 /// Asks who the line was said to.
 pub async fn ask(model: &dyn Model, heard: &Heard) -> Result<To, NoAnswer> {
-    let word = one_word(model, ask_of(heard)).await?;
+    ask_in(QUESTION, model, heard).await
+}
+
+/// The same, in the words of `question`.
+pub async fn ask_in(question: &str, model: &dyn Model, heard: &Heard) -> Result<To, NoAnswer> {
+    let word = one_word(model, asked_in(question, heard)).await?;
     To::of(&word)
         .filter(|to| match to {
             To::Own => heard.sounds.stop && heard.saying.is_some(),
@@ -738,7 +768,36 @@ mod tests {
             sounds: Sounds::default(),
             person_sure: None,
             saying: None,
+            unanswered: None,
         }
+    }
+
+    /// Both wordings have the sentences that change once the ears have said how sure they are.
+    #[test]
+    fn either_question_can_say_that_nobody_spoke() {
+        for question in [QUESTION, YOURS_FIRST, NOBODY_ANSWERED] {
+            for (as_ever, _) in OR_NOBODY {
+                assert_eq!(question.matches(as_ever).count(), 1, "{as_ever}");
+            }
+        }
+    }
+
+    /// Asked once more, it is told what is new, behind the line and before what the ears say of it.
+    #[test]
+    fn that_nobody_has_answered_is_told_behind_the_line() {
+        let heard = Heard {
+            person_sure: Some(97),
+            unanswered: Some(Duration::from_millis(3_410)),
+            ..logo()
+        };
+        let asked = ask_of(&heard).messages[1]["content"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert!(
+            asked.contains("said: \"The one on the box.\"\nNobody has answered it, for 3 s.\nBy the sound alone"),
+            "{asked}"
+        );
     }
 
     /// The caller's words are found by their letters, wherever they begin. Words that weren't heard, or none, are no answer.
@@ -1045,6 +1104,7 @@ mod tests {
             sounds: Sounds::default(),
             person_sure: None,
             saying: None,
+            unanswered: None,
         };
         assert_eq!(
             told(&heard),

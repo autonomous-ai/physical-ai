@@ -61,8 +61,10 @@ fn told(
         }
         let words = heard.words.as_deref().filter(|_| !heard.care);
         let whom = whom(said_to);
-        // Until the judge has spoken, nobody says it wasn't to the lamp.
-        let judged = lately::said_to_it(entry, heard, &list).is_some();
+        // Until the judge has spoken, nobody says it wasn't to the lamp. It has once the model took it for somebody else's,
+        // though it is seen first whether they answer it.
+        let judged = said_to.is_some_and(To::for_others)
+            || lately::said_to_it(entry, heard, &list).is_some();
         if let (Some(words), Some(whom), true) = (words, whom, judged) {
             let since = Duration::from_micros(now_us.saturating_sub(entry.at_us));
             lines.push(format!("- {}, {whom}: {}", ago(since), quoted(words)));
@@ -218,7 +220,8 @@ mod tests {
                 heard(60, "l-0", "good morning", Some(false)),
                 heard(70, "l-9", "Hey Lamp, what time is it?", Some(true)),
                 heard(80, "l-1", "Say \"when\".", Some(false)),
-                heard(90, "l-2", "Is the window open?", Some(false)),
+                // Not settled: whether they answer it is still to be seen.
+                heard(90, "l-2", "Is the window open?", None),
                 heard(94, "l-3", "Hm hm.", Some(false)),
                 heard(96, "l-4", "I think so.", Some(false)),
                 heard(98, "l-5", "Can you close it?", None),
