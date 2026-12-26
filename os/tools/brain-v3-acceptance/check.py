@@ -3937,7 +3937,10 @@ def scene_thought_gave_way(messages, report, args, requests):
     if not need(report, asked, "asked", "his question"):
         return
     ends = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "voice"]
-    gave = [m for m in ends if m.payload.get("outcome") == "dropped" and m.payload.get("why") == "user_interrupted"]
+    # Let go by the voice that had it, or by the mind that was still wording it: his line came first, the thinking is told the same.
+    gave = [m for m in ends if m.payload.get("outcome") == "dropped" and m.payload.get("why") in ("user_interrupted", "superseded")]
+    gave += [m for m in on(messages, "act/progress") if m.payload.get("kind") == "speech" and m.payload.get("status") == "stopped"
+             and m.payload.get("began") is False and m.payload.get("why") == "superseded"]
     if not report.check(bool(gave), "gave-way", "the remark was let go unheard as he spoke" if gave
                         else "no words let go as he spoke: the remark came too early or too late, or it was said"):
         return

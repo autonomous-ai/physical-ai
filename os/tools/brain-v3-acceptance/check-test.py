@@ -963,7 +963,9 @@ def first_minute_test():
         return r.run("thought-said", "--thought-asked", "{dir}/thought.jsonl")
     def gave_way_scene(let_go=True, told=True, remarks=1, remark_first=False):
         r = Recording().world(4.0)
-        if let_go:
+        if let_go == "worded":
+            r.add(23.4, "act/progress", {"id": "s1-0", "status": "stopped", "kind": "speech", "what": "talk", "why": "superseded", "began": False})
+        elif let_go:
             r.outcome(23.4, "d-1-s1", "d-1", who="voice", what="say.mind", outcome="dropped", why="user_interrupted")
         r.add(23.5, "voice/heard", {"text": "Hey Lamp, what time is it?", "finished": True})
         burning = {"text": "Careful, something is burning by the desk.", "by": "lamp", "source": "mind", "request": 2}
@@ -1056,6 +1058,7 @@ def first_minute_test():
     expect("thought-reply-over: not called fails", reply_scene(over=True, why=None, answered=False), 1, "FAIL called-for-me")
 
     expect("thought-gave-way: let go, answered, told why and said after it, passes", gave_way_scene(), 0, "PASS said-after-s")
+    expect("thought-gave-way: let go while it was worded, passes", gave_way_scene(let_go="worded"), 0, "PASS gave-way")
     expect("thought-gave-way: a remark that wasn't let go fails", gave_way_scene(let_go=False), 1, "FAIL gave-way")
     expect("thought-gave-way: a code in place of the reason fails", gave_way_scene(told=False), 1, "FAIL told-why")
     expect("thought-gave-way: a remark that is lost fails", gave_way_scene(remarks=0), 1, "FAIL said-after")

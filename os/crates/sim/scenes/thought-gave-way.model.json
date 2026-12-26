@@ -2,6 +2,13 @@
   "model": "lamp-mind",
   "turns": [
     {
+      "when": "The thought: ",
+      "again": true,
+      "first_ms": 200,
+      "every_ms": 10,
+      "say": "no"
+    },
+    {
       "when": "smells like it is burning",
       "first_ms": 1400,
       "every_ms": 10,
