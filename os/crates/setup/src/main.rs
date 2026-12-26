@@ -741,7 +741,7 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
     // Only pai-cloud may ask on the socket, as for the keys, pai-skills
     // for the unplug's turn-off alone (#5747), pai-voice for the
     // language or the voice asked out loud alone, and pai-mind for the
-    // person's name and town gone alone (contract 0.297): any other peer is
+    // person's town gone alone (contract 0.297): any other peer is
     // refused before its line is read.
     let not_the_cloud = pai_setup::keys::socket_peer_refused();
     let turn_off_only = not_the_cloud && pai_setup::keys::peer_is_turn_off_asker();
