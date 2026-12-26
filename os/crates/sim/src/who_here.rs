@@ -14,8 +14,8 @@ use pai_bus::{
 };
 use pai_eyes::bus_out::Ids;
 use pai_eyes::who::{
-    Ask, Held, NEAR_ENOUGH, NotTaken, People, RECOGNISE_EVERY, REFOUND_RETRY, Refused, Remembered,
-    Taking, ask_of, plain_name,
+    Ask, Held, NEAR_ENOUGH, People, RECOGNISE_EVERY, REFOUND_RETRY, Refused, Remembered, Taking,
+    Whose, ask_of, plain_name,
 };
 use std::{
     path::{Path, PathBuf},
@@ -328,13 +328,12 @@ impl Recognition {
                 apart,
                 known_only,
                 of,
-            }) => match of.map(|said| ids.print_of(&said)) {
-                // As the eyes answer: no print of theirs from before they said it.
-                Some(None) => serde_json::json!({"error": NotTaken::NotThem.code()}),
-                of => {
-                    return self.take(name, Some((replace, known_only, of.flatten())), apart, call);
-                }
-            },
+            }) => {
+                let of = of.map_or(Whose::Anybody, |said| {
+                    (ids.print_of(&said)).map_or(Whose::NoPrint, Whose::Theirs)
+                });
+                return self.take(name, Some((replace, known_only, of)), apart, call);
+            }
             // The waits are `eyes/known`'s, as on a lamp.
             Some(Ask::KnownWait(_)) => serde_json::json!({"error": "not_understood"}),
             // The speaker-bound, photo and visits asks are the product's; the simulator keeps none of them.
@@ -346,7 +345,7 @@ impl Recognition {
     fn take(
         &mut self,
         name: String,
-        one_face: Option<(bool, bool, Option<Vec<f32>>)>,
+        one_face: Option<(bool, bool, Whose)>,
         apart: bool,
         call: Request,
     ) {

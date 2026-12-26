@@ -810,7 +810,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         kept::Presence,
         picture::Picture,
         sight::choose,
-        who::{self, Ask, NEAR_ENOUGH, NotTaken, People, Recogniser, Taking, plain_name},
+        who::{self, Ask, NEAR_ENOUGH, People, Recogniser, Taking, Whose, plain_name},
     };
     use pai_turn_owner::{BootId, MonoTime};
     use std::{
@@ -2413,19 +2413,13 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             taking.one_face = Some(replace);
                             taking.apart = apart;
                             taking.known_only = known_only;
-                            // Whoever said it, by a print read as they did. With none, nobody can
-                            // tell that a face is theirs, and none is kept.
-                            let print = (of.as_ref()).map(|said| bus_out.as_ref()?.print_of(said));
-                            match print {
-                                Some(None) => {
-                                    serde_json::json!({"error": NotTaken::NotThem.code()})
-                                }
-                                print => {
-                                    taking.of = print.flatten();
-                                    who.taking = Some((taking, to));
-                                    continue;
-                                }
-                            }
+                            // Whoever said it, by a print read as they did.
+                            taking.of = of.map_or(Whose::Anybody, |said| {
+                                (bus_out.as_ref().and_then(|bus| bus.print_of(&said)))
+                                    .map_or(Whose::NoPrint, Whose::Theirs)
+                            });
+                            who.taking = Some((taking, to));
+                            continue;
                         }
                         None => serde_json::json!({"error": "not_a_name"}),
                     },
