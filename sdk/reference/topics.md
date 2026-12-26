@@ -829,7 +829,7 @@ What the lamp hears, sees and feels: microphones, sounds, its name, touch, butto
 
 | Topic | Type | Kind | Rate | Seen | What it is |
 |---|---|---|---|---|---|
-| [`air/state`](#topic-air-state) | `pai_msgs/AirState` | latest | at least every 5 s | 2 in 4 s | The air at the lamp's sensor, from pai-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), carbon dioxide (ppm)… |
+| [`air/state`](#topic-air-state) | `pai_msgs/AirState` | latest | at least every 5 s | 2 in 4 s | The air at the lamp's sensor, from pai-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), fine dust by PM2.5 (… |
 | [`camera/decoded`](#topic-camera-decoded) | `pai_msgs/CameraDecoded` | latest | at least every 1 s; each good for 1 s | not seen on the lamp read | The vision split's announce (contract 0.13, vision-split.md), from the ring's holder (`pai-eyes` until step 11, then `pai-eyes-capture`) to the vision programs: `gen` (the ring's generation, from 1… |
 | [`camera/image`](#topic-camera-image) | `pai_msgs/ImageRef` | latest | up to about 15 a second, the camera's own rate bounding it (declared: at least every 500 ms) | not seen on the lamp read | The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. |
 | [`camera/jpeg`](#topic-camera-jpeg) | `foxglove.CompressedImage` | event | up to 5 a second on a lamp: each new camera/image frame, at most 5 a second, as the camera made it (1280 by 960 on the product), while the camera is open, the kit is on, the lamp is not private and the ring shows the camera's mark (1.67 a second from the eyes' sight file before #10152) | not seen on the lamp read | The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus). |
@@ -860,7 +860,7 @@ What the lamp hears, sees and feels: microphones, sounds, its name, touch, butto
 
 **Type** `pai_msgs/AirState` v1 · **Kind** latest · **Rate** at least every 5 s · **Seen** 2 in 4 s
 
-The air at the lamp's sensor, from pai-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), carbon dioxide (ppm) and how the air would feel from it (`feel`)
+The air at the lamp's sensor, from pai-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), fine dust by PM2.5 (`dust` and `pm2_5_times_dust_mark`), carbon dioxide (ppm) and stuffiness by CO₂ alone (`feel`)
 
 Fields of `AirState` (`crates/msgs/src/air.rs`):
 
@@ -874,7 +874,8 @@ Fields of `AirState` (`crates/msgs/src/air.rs`):
 | `temperature` | number (may be absent) | °C | Air temperature in degrees Celsius inside the base, where heat from the robot can raise the reading above room temperature. |
 | `co2_ppm` | integer (may be absent) | ppm | Carbon dioxide concentration in parts per million. |
 | `feel` | one of `fresh`, `fine`, `stuffy`, `very_stuffy`, `unknown` | — | How stuffy the air feels based on carbon dioxide alone, or `unknown` before the first reading. |
-| `dust` | one of `not_elevated`, `dusty` (may be absent) | — | Fine dust alone. |
+| `dust` | one of `not_elevated`, `dusty` (may be absent) | — | `dusty` when `pm2_5` exceeds 35 and `not_elevated` otherwise, independent of CO₂. |
+| `pm2_5_times_dust_mark` | number (may be absent) | — | Ratio of `pm2_5` to the lamp's dust reference of 35, so a reading of 70 gives 2. |
 
 Example, as a lamp sent it (redacted):
 

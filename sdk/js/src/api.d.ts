@@ -23,7 +23,7 @@ export declare const topics: {
   readonly actions_done: Topic<"actions/done", ActionDone>;
   /** One step of an agent's job, said once done by whoever did it (contract 0.340): `what` (`handed`, `doing`, `asked_leave`, `skill_start`, `skill_call`, `model_call`, `stopped`, `ended`), `engine` (`o`… */
   readonly agent_step: Topic<"agent/step", AgentStep>;
-  /** The air at the lamp's sensor, from pai-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), carbon dioxide (ppm)… */
+  /** The air at the lamp's sensor, from pai-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), fine dust by PM2.5 (… */
   readonly air_state: Topic<"air/state", AirState>;
   /** A tool call the model made, as checked by whoever answered the line, the voice or `pai-mind`: its own `call` id (`app-<boot>-<request>-<n>`, never reused), its `line` as `hearing/line` names it (0.… */
   readonly apps_call: Topic<"apps/call", AppCall>;
@@ -573,7 +573,7 @@ export type AirDust = "not_elevated" | "dusty";
 export type AirFeel = "fresh" | "fine" | "stuffy" | "very_stuffy" | "unknown";
 
 /** What the air sensor read last (`air/state`). */
-export type AirState = { pm1_0?: number | null; pm2_5?: number | null; pm4_0?: number | null; pm10?: number | null; humidity?: number | null; temperature?: number | null; co2_ppm?: number | null; feel: AirFeel; dust?: AirDust | null };
+export type AirState = { pm1_0?: number | null; pm2_5?: number | null; pm4_0?: number | null; pm10?: number | null; humidity?: number | null; temperature?: number | null; co2_ppm?: number | null; feel: AirFeel; dust?: AirDust | null; pm2_5_times_dust_mark?: number | null };
 
 /** How an answer that was said ended (`MindDecision::over`). */
 export type AnswerOver = "whole" | "cut";

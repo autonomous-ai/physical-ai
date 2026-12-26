@@ -84,10 +84,12 @@ pub struct AirState {
     /// How stuffy the air feels based on carbon dioxide alone, or `unknown` before the
     /// first reading.
     pub feel: AirFeel,
-    /// Fine dust alone. Absent on an older publisher or while the sensor is warming up.
+    /// `dusty` when `pm2_5` exceeds 35 and `not_elevated` otherwise, independent of CO₂.
+    /// Absent before a reading or on older publishers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dust: Option<AirDust>,
-    /// A ratio for this one sample. Absent before a reading or on older publishers.
+    /// Ratio of `pm2_5` to the lamp's dust reference of 35, so a reading of 70 gives 2.
+    /// Absent before a reading or on older publishers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pm2_5_times_dust_mark: Option<f32>,
 }
