@@ -1,1 +1,10 @@
-{"build_run": 0, "build": "", "row": "", "scene": "made-timers", "machines": 4, "plays_each": 3, "first_seed": 1}
+{
+  "build_run": 51930025379,
+  "build": "23b1d64d875e95ef3ab979f9cac197c1feea4797",
+  "row": "A name goes with the face",
+  "scene": "made-new-lamp",
+  "machines": 4,
+  "plays_each": 7,
+  "first_seed": 315,
+  "case": 15
+}
