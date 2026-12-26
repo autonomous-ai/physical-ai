@@ -5728,6 +5728,107 @@ mod tests {
         assert_eq!(untold(&engine, None), None);
     }
 
+    /// The same hour on the task service's clock. Reload the serialized store with
+    /// the answer pending, with it already saved, or while the computer can't
+    /// answer. Only an agent known gone may turn that last case into a failure.
+    #[test]
+    fn an_hour_of_work_over_a_restart_and_a_late_return() {
+        #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+        enum AtRestart {
+            Working,
+            AnswerSaved,
+            Offline,
+            Gone,
+        }
+        use AtRestart::*;
+        let pending = |engine: &Engine<Memory>, time| {
+            let progress = engine.progress(&clock(time), &BTreeSet::new(), None);
+            progress.check().unwrap();
+            assert_eq!(progress.tasks.len(), 1);
+            progress.tasks.into_iter().next().unwrap()
+        };
+        for kind in [Working, AnswerSaved, Offline, Gone] {
+            for minutes in [1, 15, 30, 58, 59] {
+                let (mut engine, store) = opened();
+                let id = accepted(&mut engine, 0);
+                let mut state = engine.state.clone();
+                let asked = state.tasks[0].asked.as_mut().unwrap();
+                asked.cause = Some("line-1".into());
+                asked.person = Some("p-24d4b96f58da6d4a".into());
+                engine.save(state).unwrap();
+                let hour = 3_600_000;
+                let restart = if kind == AnswerSaved {
+                    observe(&mut engine, id, "The night train.", hour);
+                    hour + minutes * 60_000
+                } else {
+                    minutes * 60_000
+                };
+                drop(engine);
+                let mut engine =
+                    Engine::open(store.clone(), targets(), STORE, RESTART, &clock(restart))
+                        .unwrap();
+                // pai-tasks.service starts the engine with --close-told every time.
+                engine.close_told(true);
+                assert!(engine.begin_launch(&clock(restart)).unwrap().is_none());
+                if kind != AnswerSaved {
+                    let work = pending(&engine, restart);
+                    assert_eq!(work.status, WorkStatus::Started);
+                    assert!(work.untold.is_none());
+                    assert!(engine.watched(&clock(hour)).iter().any(|w| w.task_id == id));
+                }
+                if matches!(kind, Offline | Gone) {
+                    for i in 0..=3 {
+                        let time = hour + i * WATCH_LATER_MS;
+                        let read = request_read(&mut engine, id, time);
+                        let why = if kind == Gone { HARNESS_GONE } else { RUN_GONE };
+                        engine.observation_failed(&read, why, &clock(time)).unwrap();
+                        if i < 3 || kind == Offline {
+                            assert_eq!(pending(&engine, time).status, WorkStatus::Started);
+                        }
+                    }
+                }
+                if kind == Offline || kind == Working {
+                    let time = if kind == Offline {
+                        hour + 4 * WATCH_LATER_MS
+                    } else {
+                        hour
+                    };
+                    observe(&mut engine, id, "The night train.", time);
+                }
+                let back = 9 * hour;
+                let work = pending(&engine, back);
+                assert_eq!(work.id, id);
+                assert_eq!(work.person.as_deref(), Some("p-24d4b96f58da6d4a"));
+                assert_eq!(work.cause.as_deref(), Some("line-1"));
+                if kind == Gone {
+                    assert_eq!(work.status, WorkStatus::Failed);
+                } else {
+                    assert_eq!(work.status, WorkStatus::Done);
+                    assert_eq!(work.note.as_deref(), Some("The night train."));
+                }
+                let word = work.untold.expect("still owed on return");
+                let told = Request::WorkTold {
+                    store_id: engine.store_id().into(),
+                    id,
+                    word,
+                };
+                assert_eq!(
+                    engine.handle(&told, &clock(back), true).unwrap()["told"],
+                    true
+                );
+                drop(engine);
+                let again =
+                    Engine::open(store, targets(), STORE, SESSION, &clock(back + 1)).unwrap();
+                assert!(pending(&again, back + 1).untold.is_none());
+                assert_eq!(again.state.tasks[0].observations.len(), 1);
+                eprintln!(
+                    "{kind:?} restart_ms={restart} end={:?} told once",
+                    work.status
+                );
+            }
+        }
+    }
+
     /// The lamp began again while an agent did what they had asked for: it is still named, and its end
     /// is owed until they heard it, whether it came before the lamp began again or after. Nothing else
     /// of that time is: what they were told, what nobody asked for aloud, and what a build before this
