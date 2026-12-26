@@ -66,6 +66,29 @@ pub const MADE_TOPICS: [&str; 7] = [
     pai_msgs::RoomState::TOPIC,
 ];
 
+/// The lamp's own topics a program may publish on: what it wishes of the light and the body. Each has
+/// its own checks, and the lamp's own parts weigh it.
+const WISHES: [&str; 4] = [
+    "light/command",
+    "light/request",
+    pai_msgs::body_command::GAZE_TOPIC,
+    pai_msgs::body_command::MOOD_TOPIC,
+];
+
+/// Why no program publishes on `topic` `on_a_lamp`, if so: there the lamp's own parts alone say what
+/// the lamp hears, sees and does. On the virtual lamp, where nothing else senses, a program may play
+/// their part. A name the lamp doesn't have is free on both.
+pub fn the_lamps_alone(topic: &str, on_a_lamp: bool) -> Option<String> {
+    let lamps = pai_msgs::declaration_of(topic).is_some() || MADE_TOPICS.contains(&topic);
+    (on_a_lamp && lamps && !WISHES.contains(&topic)).then(|| {
+        format!(
+            "{topic}: on a real lamp only the lamp itself can say this; try it on the virtual \
+             lamp, or use a name of your own, as my/{}",
+            topic.rsplit('/').next().unwrap_or(topic)
+        )
+    })
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct Channel {
     pub id: u32,
@@ -461,6 +484,33 @@ mod tests {
         for channel in table.all() {
             let read: Value = serde_json::from_str(channel.schema).unwrap();
             assert_eq!(read["type"], "object", "{}", channel.topic);
+        }
+    }
+
+    #[test]
+    fn on_a_lamp_a_program_says_only_its_wishes_and_its_own_names() {
+        for topic in [
+            "body/joint_states",
+            "voice/state",
+            "humans/faces/tracked",
+            CAMERA_TOPIC,
+        ] {
+            let why = the_lamps_alone(topic, true).expect(topic);
+            assert!(why.starts_with(&format!("{topic}: on a real lamp only the lamp")));
+            assert_eq!(
+                the_lamps_alone(topic, false),
+                None,
+                "{topic} on the virtual lamp"
+            );
+        }
+        for topic in WISHES.iter().chain(&["my/event", "kit/state"]) {
+            assert_eq!(the_lamps_alone(topic, true), None, "{topic}");
+        }
+        for wish in WISHES {
+            assert!(
+                pai_msgs::declaration_of(wish).is_some(),
+                "{wish} is the lamp's"
+            );
         }
     }
 

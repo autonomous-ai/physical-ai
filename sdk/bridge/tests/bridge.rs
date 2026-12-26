@@ -1627,7 +1627,7 @@ async fn what_the_lamp_feels_never_reaches_a_client() {
 /// A topic of the lamp's own catalogue that isn't on the bus yet (after a
 /// boot, or a part that is off) is never declared for a client's ask:
 /// pai-bus has no undeclare, so the part's own publisher would be refused
-/// until a reboot. The client still publishes on it, undeclared.
+/// until a reboot. Nor does the client publish on it: on a lamp the lamp alone says it.
 #[tokio::test]
 async fn a_lamp_topic_not_yet_on_the_bus_is_never_declared_for_a_client() {
     let topic = pai_msgs::JointState::TOPIC;
@@ -1642,9 +1642,18 @@ async fn a_lamp_topic_not_yet_on_the_bus_is_never_declared_for_a_client() {
     );
     let mut client = Client::connect(&lamp).await;
     client.send(advertise(1, topic, Some("latest"))).await;
-    client.publish(1, json!({"name": []})).await;
-    client.channel_of_kind(topic, "unknown").await;
+    assert_eq!(
+        status(&mut client).await,
+        "body/joint_states: on a real lamp only the lamp itself can say this; try it on the \
+         virtual lamp, or use a name of your own, as my/joint_states"
+    );
     assert_eq!(lamp.bus.declaration(topic).unwrap(), None);
+    // A name of its own is free.
+    client
+        .send(advertise(2, "my/joint_states", Some("latest")))
+        .await;
+    client.publish(2, json!({"name": []})).await;
+    client.channel("my/joint_states").await;
 }
 
 #[tokio::test]

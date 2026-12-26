@@ -600,6 +600,11 @@ impl Client {
             self.status(wire::ERROR, &why).await;
             return;
         }
+        let on_a_lamp = !pai_bus::sim_units::SIM_PATHS;
+        if let Some(why) = crate::channels::the_lamps_alone(&channel.topic, on_a_lamp) {
+            self.status(wire::ERROR, &why).await;
+            return;
+        }
         let bus = self.shared.config.bus.clone();
         // The body takes only typed, short-lived targets. Even a first
         // advertisement must use the product declaration, never ClientJson.
