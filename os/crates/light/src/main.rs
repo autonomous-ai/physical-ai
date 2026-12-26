@@ -6,13 +6,13 @@
 //! until SIGTERM or SIGINT, and then says that it stops on purpose.
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
 use pai_bus::{Bus, kernel_boot_id, monotonic_us};
+use pai_light::ring::Drawing;
 use pai_light::{Asks, Calls, SOURCE, SceneClock};
 use pai_msgs::{Diagnostic, Level};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::thread::JoinHandle;
 use std::time::Duration;
 
 /// The part's name in its `diagnostics` reports.
@@ -58,10 +58,18 @@ fn run(root: PathBuf, scene: Option<SceneClock>, draws: Option<u16>) -> std::io:
         calls.taken_back(|source, of| asks.take_back(source, of));
         // After it: a light just asked for by name is settled in this look.
         asks.look(now_us);
+        // Dead, it takes this program along, which systemd starts again.
+        let drawn = match ring.as_ref().map_or(Ok(true), Drawing::draws) {
+            // It ended because it was told to.
+            Err(_) if stop.load(Ordering::Relaxed) => break,
+            drawn => drawn?,
+        };
         if said_at.is_none_or(|at| now_us.saturating_sub(at) >= DIAGNOSTIC_US) {
             let counts = asks.counts;
             let trouble = counts.unreadable + counts.unsaid + counts.not_theirs;
-            let diagnostic = if trouble > trouble_said {
+            let diagnostic = if !drawn {
+                Diagnostic::new(Level::Warn, HEALTH_NAME, "the ring is not drawn")
+            } else if trouble > trouble_said {
                 Diagnostic::new(
                     Level::Warn,
                     HEALTH_NAME,
@@ -91,7 +99,7 @@ fn run(root: PathBuf, scene: Option<SceneClock>, draws: Option<u16>) -> std::io:
     }
     asks.stop(monotonic_us());
     if let Some(ring) = ring {
-        let _ = ring.join();
+        ring.end();
     }
     // Stopped on purpose: pai-health forgets the part rather than count its
     // silence as a part that stopped working.
@@ -101,13 +109,13 @@ fn run(root: PathBuf, scene: Option<SceneClock>, draws: Option<u16>) -> std::io:
 }
 
 #[cfg(target_os = "linux")]
-fn drawing(bus: &Bus, ceiling: u16, stop: &Arc<AtomicBool>) -> std::io::Result<JoinHandle<()>> {
+fn drawing(bus: &Bus, ceiling: u16, stop: &Arc<AtomicBool>) -> std::io::Result<Drawing> {
     eprintln!("pai-light: draws the ring, at most {ceiling}");
     pai_light::ring::start(bus, ceiling, Arc::clone(stop))
 }
 
 #[cfg(not(target_os = "linux"))]
-fn drawing(_: &Bus, _: u16, _: &Arc<AtomicBool>) -> std::io::Result<JoinHandle<()>> {
+fn drawing(_: &Bus, _: u16, _: &Arc<AtomicBool>) -> std::io::Result<Drawing> {
     Err(std::io::Error::other("only the lamp has a ring to draw"))
 }
 

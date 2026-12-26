@@ -124,12 +124,14 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
     let priority = claim.as_ref().map(|claim| claim.priority);
     let whose = whose(unit, priority, cause.is_some()).ok_or("claim_not_allowed")?;
     let number = |field| body.get(field).and_then(Value::as_u64);
-    let waits = number("expires_in_ms").map(|ms| now_us.saturating_add(ms.saturating_mul(1_000)));
-    let by_us = [
-        waits,
+    let ms_from_now = |ms: u64| now_us.saturating_add(ms.saturating_mul(1_000));
+    let (lasts, begins_by) = (
+        number("expires_in_ms").map(ms_from_now),
         number("start_before_us"),
-        claim.as_ref().map(|claim| claim.until_us),
-    ];
+    );
+    // How long it may wait, as its asker said it: a line in one way, an answer in the other.
+    let waits = lasts.is_some() || is_talk && begins_by.is_some();
+    let by_us = [lasts, begins_by, claim.as_ref().map(|claim| claim.until_us)];
     let by_us = by_us.into_iter().flatten().min().ok_or("no_deadline")?;
     if by_us <= now_us {
         return Err("expired");
@@ -184,7 +186,7 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
         whose,
         asked_us: now_us,
         by_us,
-        waits: waits.is_some() && !gives_way,
+        waits: waits && !gives_way,
         voice,
         line,
         gives_way,
@@ -217,7 +219,7 @@ mod tests {
     }
 
     #[test]
-    fn a_line_waits_as_long_as_its_asker_said_and_a_talk_does_not() {
+    fn a_line_and_an_answer_wait_as_long_as_their_asker_said() {
         let line = json!({"skill": "body", "text": "Hi.", "exact": true, "expires_in_ms": 2_000});
         let ask = first(&line, "pai-body.service").unwrap();
         assert_eq!(
@@ -233,7 +235,7 @@ mod tests {
         let ask = first(&talk, "pai-act.service").unwrap();
         assert_eq!(
             (ask.by_us, ask.waits, ask.whose),
-            (4 * S, false, ActFor::Person)
+            (4 * S, true, ActFor::Person)
         );
         assert_eq!(ask.source.as_deref(), Some("mind"));
         assert_eq!(first(&talk, "pai-cloud.service"), Err("not_allowed"));

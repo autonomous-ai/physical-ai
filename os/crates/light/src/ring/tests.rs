@@ -45,11 +45,16 @@ struct Lamp {
     film: Film,
     stop: Arc<AtomicBool>,
     ring: Option<std::thread::JoinHandle<io::Result<()>>>,
-    _root: tempfile::TempDir,
+    root: tempfile::TempDir,
 }
 
 impl Lamp {
     fn on() -> Self {
+        Self::with(|_| Senses::default())
+    }
+
+    /// With what else the loop reads from this bus.
+    fn with(senses: impl Fn(&std::path::Path) -> Senses) -> Self {
         let root = tempfile::tempdir().unwrap();
         let bus = Bus::new(root.path()).unwrap();
         let named = |topic: &str| {
@@ -63,7 +68,7 @@ impl Lamp {
             film: Film::default(),
             stop: Arc::default(),
             ring: None,
-            _root: root,
+            root,
         };
         let mut told = told(&bus);
         lamp.may_hear(true, None);
@@ -73,10 +78,11 @@ impl Lamp {
             told.look();
         }
         let (film, stop) = (lamp.film.clone(), Arc::clone(&lamp.stop));
+        let senses = senses(lamp.root.path());
         lamp.ring = Some(std::thread::spawn(move || {
             let boot = BootId::new([7; 16]).unwrap();
             let link = Awake::new(&mut told, boot, 30, stop);
-            run_with_sink_senses(link, boot, film, Some(30), Senses::default())
+            run_with_sink_senses(link, boot, film, Some(30), senses)
         }));
         lamp
     }
@@ -92,10 +98,11 @@ impl Lamp {
         self.voice.publish_json(monotonic_us(), &said).unwrap();
     }
 
-    /// 20 ms of its voice sounded, this loud. The gate goes on saying that it may hear.
+    /// 20 ms of its voice sounded, this loud. The gate and the voice go on saying theirs.
     fn sounds(&mut self, from: u64, level: f32) {
         if from.is_multiple_of(25) {
             self.may_hear(true, None);
+            self.speaks(Voice::Speaking);
         }
         let end_us = monotonic_us();
         let played = SpeakerPlayed {
@@ -231,4 +238,166 @@ fn the_gates_word_says_which_face_shows() {
     }
     let later = monotonic_us() + GateSenses::LASTS.as_micros() as u64 + 1;
     assert_eq!(told.hears(later), Hears::No, "the gate fell silent");
+}
+
+/// The button as Controls has it: a finger on it for so long, or none.
+fn button(at_us: u64, held_us: Option<u64>) -> pai_msgs::TouchSourceState {
+    pai_msgs::TouchSourceState {
+        source: pai_msgs::TouchSource::Primary,
+        name: "button".into(),
+        reader_session_id: Some("test".into()),
+        ready: true,
+        fault: None,
+        observed_us: Some(at_us),
+        armed: true,
+        active: Some(held_us.is_some()),
+        contact_id: held_us.map(|_| 1),
+        began_us: held_us.map(|held| at_us - held),
+        held_us,
+        active_mask: Some(u16::from(held_us.is_some())),
+        active_names: Vec::new(),
+        position: None,
+        toward_pad: None,
+        distance: 0.0,
+        speed: 0.0,
+    }
+}
+
+/// A press on the button of 40 ms, over before the loop may have looked: the ring answers within 200 ms of the finger.
+#[test]
+fn a_short_press_lights_the_ring_within_200_ms() {
+    use pai_msgs::{ClockStamp, TouchSource, TouchState};
+    use pai_ring_loop::ring_head::RingHead;
+    let mut lamp = Lamp::with(|root| Senses {
+        button: Some(RingHead::on_source(root, TouchSource::Primary).unwrap()),
+        ..Senses::default()
+    });
+    let bus = Bus::new(lamp.root.path()).unwrap();
+    let mut controls = bus
+        .publisher_declared(TouchState::TOPIC, &TouchState::declaration(), "controls")
+        .unwrap();
+    let mut sequence = 0;
+    let mut says = |held_us: Option<u64>| {
+        sequence += 1;
+        let at_us = monotonic_us();
+        let state = TouchState {
+            stamp: ClockStamp {
+                clock_id: "test".into(),
+                at_us,
+                sequence,
+            },
+            session_id: "test".into(),
+            enabled: true,
+            sources: vec![button(at_us, held_us)],
+            latest: Vec::new(),
+            event_sequence: 0,
+            rejected_inputs: 0,
+        };
+        state.check().unwrap();
+        controls.publish_json(at_us, &state).unwrap();
+    };
+    let mut slowest = Duration::ZERO;
+    for _ in 0..5 {
+        lamp.may_hear(true, None);
+        says(None);
+        std::thread::sleep(Duration::from_millis(1_500));
+        lamp.may_hear(true, None);
+        let calm = lamp.drawn(Instant::now() - Duration::from_millis(100)).0;
+        let pressed = Instant::now();
+        says(Some(0));
+        std::thread::sleep(Duration::from_millis(40));
+        says(None);
+        std::thread::sleep(Duration::from_millis(300));
+        let film = lamp.film.0.lock().unwrap();
+        let first = film
+            .iter()
+            .find(|(at, peak)| *at >= pressed && *peak > calm + 1);
+        slowest = slowest.max(first.expect("the ring felt nothing").0 - pressed);
+    }
+    println!("the slowest of five: {slowest:?}");
+    assert!(slowest < Duration::from_millis(200), "{slowest:?}");
+}
+
+/// Somebody speaks to it and it can't reach the internet: the offline breath, so they see that they were heard. With the
+/// internet there, or the line over, its own light.
+#[test]
+fn a_line_said_to_a_lamp_offline_gets_the_offline_breath() {
+    use pai_ring_loop::ring_face::Mood;
+    let root = tempfile::tempdir().unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let named = |topic: &str, declared: pai_bus::Declaration| {
+        bus.publisher_declared(topic, &declared, "test").unwrap()
+    };
+    let mut gate = named(GateSenses::TOPIC, GateSenses::declaration());
+    let mut line = named(HearingTurn::TOPIC, HearingTurn::declaration());
+    let mut health = named(Online::TOPIC, Online::declaration());
+    let mut told = told(&bus);
+    for (online, state, shows) in [
+        (Some(false), TurnState::Speaking, Some(Mood::Offline)),
+        (Some(false), TurnState::Pausing, Some(Mood::Offline)),
+        (Some(false), TurnState::Ended, None),
+        (Some(true), TurnState::Speaking, None),
+        (None, TurnState::Speaking, None),
+    ] {
+        let now = monotonic_us();
+        let said = Online {
+            online,
+            from: online.map_or(String::new(), |_| "reach".into()),
+            down_for_s: None,
+        };
+        health.publish_json(now, &said).unwrap();
+        let turn = HearingTurn {
+            line: "one".into(),
+            state,
+            since_us: now,
+            request: None,
+            words: None,
+        };
+        line.publish_json(now, &turn).unwrap();
+        let senses = GateSenses {
+            open: true,
+            why: None,
+        };
+        gate.publish_json(now, &senses).unwrap();
+        let begun = Instant::now();
+        while begun.elapsed() < Duration::from_millis(100) {
+            told.look();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let boot = BootId::new([7; 16]).unwrap();
+        let mut ring = Awake::new(&mut told, boot, 30, Arc::default());
+        ring.receive_control().unwrap();
+        let frame = ring.receive_frame().unwrap();
+        assert_eq!(
+            frame.map(|frame| frame.mood()),
+            shows,
+            "{online:?} {state:?}"
+        );
+    }
+}
+
+/// A dead drawing is no secret: the program is told, and one that only waits for the ring says that it draws nothing.
+#[test]
+fn a_drawing_that_died_is_an_error_and_one_that_waits_says_it_is_dark() {
+    let soon = |drawing: &Drawing, wanted: fn(&io::Result<bool>) -> bool| {
+        let begun = Instant::now();
+        while !wanted(&drawing.draws()) {
+            assert!(begun.elapsed().as_secs() < 5, "{:?}", drawing.draws());
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    };
+    let (go, goes) = std::sync::mpsc::channel::<()>();
+    let drawing = Drawing::of(move |dark| {
+        dark.store(true, Ordering::Relaxed);
+        let _ = goes.recv();
+        dark.store(false, Ordering::Relaxed);
+        let _ = goes.recv();
+        panic!("a fault in the drawing");
+    })
+    .unwrap();
+    soon(&drawing, |now| matches!(now, Ok(false)));
+    go.send(()).unwrap();
+    soon(&drawing, |now| matches!(now, Ok(true)));
+    drop(go);
+    soon(&drawing, Result::is_err);
 }

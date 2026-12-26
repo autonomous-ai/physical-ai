@@ -194,10 +194,17 @@ pub fn with_reach(online: Online, verdict: Option<bool>) -> Online {
 /// internet not answering is offline from `reach` with the link up too: on
 /// the second route as the only voice the link stays ready until a turn
 /// fails, so the lamp would say online through an outage nobody spoke in.
+/// With no part that says how its link is, as without the old voice, the
+/// probe alone knows, and what it found is the answer.
 pub fn with_idle_reach(online: Online, verdict: Option<bool>) -> Online {
     match (online.online, verdict) {
         (Some(true), Some(false)) => Online {
             online: Some(false),
+            from: "reach".into(),
+            down_for_s: None,
+        },
+        (None, Some(answered)) => Online {
+            online: Some(answered),
             from: "reach".into(),
             down_for_s: None,
         },
@@ -1811,6 +1818,15 @@ mod tests {
             down_for_s: None,
         };
         assert_eq!(with_reach(unknown.clone(), Some(false)), unknown);
+        // Without the old voice nobody has a link: the probe of the internet says it.
+        for answered in [true, false] {
+            let found = with_idle_reach(unknown.clone(), Some(answered));
+            assert_eq!(
+                (found.online, found.from.as_str()),
+                (Some(answered), "reach")
+            );
+        }
+        assert_eq!(with_idle_reach(unknown.clone(), None), unknown);
     }
 
     #[test]

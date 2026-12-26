@@ -5,7 +5,8 @@
 //! [`Talk::to_ask`] gives, hands the sound back, and says [`Talk::way`]'s blocks on `speaker/play`.
 use crate::{cut::Cut, way::Way};
 use pai_msgs::{
-    AnswerEnd, Audio, PhrasesEnd, PlayedEnd, SpeakerPlayed, TalkPiece, VoicePhrase, WordMark,
+    AnswerEnd, Audio, PhrasesEnd, PlayedEnd, SpeakerPlayed, TalkPiece, VoicePhrase, VoiceSaying,
+    WordMark,
 };
 
 /// Why a piece isn't taken.
@@ -55,6 +56,16 @@ struct Part {
     samples: u64,
     /// All of it did.
     over: bool,
+    /// Where it lies was told: not, as it began, or with its end.
+    told: Told,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Told {
+    #[default]
+    Nothing,
+    Begun,
+    Whole,
 }
 
 #[derive(Debug)]
@@ -222,6 +233,38 @@ impl Talk {
         if self.written.is_some() {
             self.way.whole();
         }
+    }
+
+    /// What the ask `of` says and where it lies in its sound, as far as that is known and wasn't told:
+    /// each part as its sound begins to come, and once more with its end.
+    pub fn saying(&mut self, of: &str) -> Vec<VoiceSaying> {
+        let (mut at, mut from) = (0, 0);
+        let mut new = Vec::new();
+        for part in &mut self.parts {
+            let now = match (part.over, part.samples) {
+                (_, 0) => Told::Nothing,
+                (false, _) => Told::Begun,
+                (true, _) => Told::Whole,
+            };
+            let to = from + part.samples;
+            if part.told != now && !part.words.trim().is_empty() {
+                part.told = now;
+                new.push(VoiceSaying {
+                    of: of.to_owned(),
+                    at,
+                    words: part.words.clone(),
+                    from,
+                    to: part.over.then_some(to),
+                });
+            }
+            // Where the next one begins isn't known before this one has all its sound.
+            if !part.over {
+                break;
+            }
+            at += part.words.chars().count() as u32;
+            from = to;
+        }
+        new
     }
 
     /// `speaker/played` came: the phrases that begin to sound with it, each with its time.

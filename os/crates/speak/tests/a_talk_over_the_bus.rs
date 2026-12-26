@@ -9,7 +9,7 @@ use pai_bus::{
 use pai_msgs::{
     ActRequest, CallVerdict, Diagnostic, GateHold, GateStop, HearingTurn, LineSource, MindDecision,
     PlayedEnd, RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, StopBy, TurnState, Voice,
-    VoicePhrase, VoiceState,
+    VoiceNow, VoicePhrase, VoiceSaying, VoiceState,
 };
 use pai_speak::{
     serve::{Doors, NAME, SAY, Serve},
@@ -149,6 +149,7 @@ struct Lamp {
     lines: Subscriber,
     states: Subscriber,
     phrases: Subscriber,
+    sayings: Subscriber,
     over: Arc<AtomicBool>,
     /// What the program says of itself.
     is: Arc<Mutex<Diagnostic>>,
@@ -188,6 +189,7 @@ impl Lamp {
             lines: bus.subscribe(SaidLine::TOPIC, "test").unwrap(),
             states: bus.subscribe(VoiceState::TOPIC, "test").unwrap(),
             phrases: bus.subscribe(VoicePhrase::TOPIC, "test").unwrap(),
+            sayings: bus.subscribe(VoiceSaying::TOPIC, "test").unwrap(),
             bus,
             heard,
             over,
@@ -305,6 +307,18 @@ fn a_talk_is_heard_and_ends_once() {
         phrases.push(phrase.mark);
     }
     assert_eq!(phrases, [Some("m-1".to_owned()), None]);
+    // What it says and where, each piece whole by its end.
+    let mut words = String::new();
+    while let Some(message) = lamp.sayings.recv(Duration::ZERO).unwrap() {
+        let saying: VoiceSaying = message.parse().unwrap();
+        saying.check().unwrap();
+        assert_eq!(saying.of, "c-1");
+        if saying.to.is_some() {
+            assert_eq!(saying.at as usize, words.chars().count());
+            words.push_str(&saying.words);
+        }
+    }
+    assert_eq!(words, "Hello. I am here.");
     // Its words, as they ended, and that it spoke.
     let line = lamp.line().unwrap();
     assert_eq!((line.text.as_str(), line.cut), ("Hello. I am here.", false));
@@ -506,4 +520,36 @@ fn it_is_silent_only_while_somebody_can_say_why() {
     assert_eq!(lamp.goal("c-1", own()), Err("held".to_owned()));
     thread::sleep(GateHold::LASTS);
     lamp.goal("c-2", own()).unwrap();
+}
+
+/// While an answer isn't over it says whose line that answers, again and again: without it the mind
+/// takes an answer longer than its turn for lost, and takes it back in the middle.
+#[test]
+fn it_says_which_line_it_answers_until_the_answer_is_over() {
+    let mut lamp = Lamp::new();
+    let mut now = lamp.bus.subscribe(VoiceNow::TOPIC, "test").unwrap();
+    let line = json!({"answers_line": "l-1"});
+    lamp.goal("c-1", talk(1, "Hello. I", line)).unwrap();
+    let from = Instant::now();
+    let mut said = Vec::new();
+    while from.elapsed() < Duration::from_millis(2_500) {
+        if let Some(message) = now.recv(Duration::from_millis(50)).unwrap() {
+            said.push(message.parse::<VoiceNow>().unwrap());
+        }
+    }
+    let answers = said
+        .iter()
+        .filter(|now| now.answers.as_deref() == Some("l-1"));
+    assert!(answers.count() >= 2, "{said:?}");
+    lamp.goal("c-2", talk(2, " am here.", json!({"ended": "whole"})))
+        .unwrap();
+    assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did);
+    let mut last = None;
+    while let Some(message) = now.recv(Duration::from_millis(300)).unwrap() {
+        last = Some(message.parse::<VoiceNow>().unwrap().answers);
+        if last == Some(None) {
+            break;
+        }
+    }
+    assert_eq!(last, Some(None));
 }

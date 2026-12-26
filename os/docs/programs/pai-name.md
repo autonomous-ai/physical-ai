@@ -33,9 +33,11 @@ It keeps no sound: a fraction of a second, then only numbers.
 | Topic | Kind | Written by |
 |---|---|---|
 | `mic2/audio` | – | `pai-voice` |
+| `speaker/played` | – | – |
 | `voice/line` | – | `pai-voice` |
 | `voice/playout` | – | `pai-voice` |
 | `voice/said` | – | `pai-voice` |
+| `voice/saying` | event | `pai-speak` |
 | `voice/sentence` | event | `pai-voice` |
 
 ## What it writes
