@@ -2700,9 +2700,7 @@ impl Mind {
             }
             if call.name == acts::FORGET_ME {
                 let ask = answer.ask_id(at);
-                let (act, result) = self.forget_them(line, call, ask, turn, answer).await;
-                answer.acts.extend(act);
-                results.push(result);
+                results.push(self.forget_them(line, call, ask, turn, answer).await);
                 continue;
             }
             if call.name == app_phrases::START_APP {
@@ -2852,9 +2850,9 @@ impl Mind {
         ask: String,
         turn: u64,
         answer: &mut Answer,
-    ) -> (Option<Act>, Value) {
+    ) -> Value {
         let Some(person) = self.who_said(answer).await else {
-            return (None, forget_me::nobody());
+            return forget_me::nobody();
         };
         let asked = (answer.may_forget.as_ref())
             .filter(|asked| asked.person == person && call.args["yes"] == true);
@@ -2864,7 +2862,7 @@ impl Mind {
         };
         // It can't be undone: with anything said since the yes, it isn't done.
         if yes && (answer.out.is_closed() || self.newest.load(Ordering::SeqCst) != turn) {
-            return (None, acts::not_taken(rules::why::CUT));
+            return acts::not_taken(rules::why::CUT);
         }
         if !yes {
             let page = self.remembered(Some(person.clone())).await.person;
@@ -2875,7 +2873,7 @@ impl Mind {
                 said: false,
                 question: String::new(),
             });
-            return (None, forget_me::ask_first(page.map(|page| page.owner)));
+            return forget_me::ask_first(page.map(|page| page.owner));
         }
         let actors = self.actors.clone();
         let told =
@@ -2884,12 +2882,8 @@ impl Mind {
                 .unwrap_or_else(|_| serde_json::json!({"ok": false, "why": "failed"}));
         // The yes and what is said to it are kept no more than what went.
         answer.forgot |= told.get("gone").is_some();
-        let setting = match told["ok"] == true {
-            true => "accepted",
-            false => "not_all",
-        };
-        let act = Act::new("memory", acts::FORGET_ME, Some(setting.to_owned()));
-        (Some(act), told)
+        // As anything else asked of memory, it is no actor's act (`mind/decision`).
+        told
     }
 
     /// Which of `calls`, asked for `line`, were not done, for the line after one whose answer
