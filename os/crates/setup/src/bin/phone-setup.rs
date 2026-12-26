@@ -90,6 +90,7 @@ struct Radio {
     expected: String,
     path: PathBuf,
     elapsed: u64,
+    delay_ms: u64,
 }
 impl Host for Radio {
     fn read_conf(&mut self) -> io::Result<Option<Vec<u8>>> {
@@ -108,7 +109,7 @@ impl Host for Radio {
         Ok(())
     }
     fn internet(&mut self) -> bool {
-        self.elapsed >= 3_000
+        self.elapsed >= self.delay_ms
             && fs::read_to_string(&self.path).ok().as_ref() == Some(&self.expected)
     }
     fn current_ssid(&mut self) -> Option<String> {
@@ -152,6 +153,7 @@ async fn main() {
         ssid: ssid.clone(),
         path: root.0.join("test-radio"),
         elapsed: 0,
+        delay_ms: args.next().unwrap().parse().unwrap(),
     };
     let mut status = serve::start(
         &config,
