@@ -46,10 +46,10 @@ def row(*cols):
     print("|" + "|".join(map(str, cols)) + "|")
 
 
-for topic, s in end["topics"].items():
+# Use the last hourly boundary, not the few extra seconds while the scene exits.
+window = times[-1]
+for topic, s in window["topics"].items():
     hourly = [t["topics"][topic]["n"] for t in times]
-    # Include the opening observations in the first hour.
-    hourly[0] = 0
     diffs = [b - a for a, b in zip(hourly, hourly[1:])]
     gap = "–" if s["n"] < 2 else "%.3f" % (s["gap_ms"] / 1000)
     order = " / ".join(str(s.get(k, 0)) for k in ["nonincreasing", "lost", "back"])
@@ -58,7 +58,7 @@ for topic, s in end["topics"].items():
         old = str(s.get("stale", 0)) + "/" + str(s["matched"])
     row(
         "`" + topic + "`",
-        s["n"],
+        sum(diffs),
         " ".join(map(str, diffs)),
         gap,
         s.get("same", 0),
@@ -74,7 +74,7 @@ row(
     "**Cumulative restarts by sample**",
     "",
 )
-for name, peak in end["peak_kib"].items():
+for name, peak in window["peak_kib"].items():
     rss = " ".join(
         "%.1f" % (t["rss_kib"][name] / 1024) if name in t["rss_kib"] else "–"
         for t in times
