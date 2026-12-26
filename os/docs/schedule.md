@@ -753,8 +753,9 @@ an earlier day were dropped with only a journal line: due at 23:58 with the
 power back at 00:01, nobody ever heard of it. The limits came from a one-minute
 timer that rang 18.4 hours late, as a lamp woke, as if it were over just now
 (#5258, #5219). What was wrong there was how it was told: `pai-mind` tells the
-model how long ago it was due, counted as it is told and not as it was read
-(`late_by`, `owed.rs`). Said without the model, in the words made ahead ("Your
+model how long ago it was due (`late_by`, `owed.rs`), and asks `pai-schedule` for
+that as it is told, not as it fell due: of one that comes every hour, another is
+meant after a night asleep. Said without the model, in the words made ahead ("Your
 timer is done."), a late one still sounds like one that is over now.
 
 `dropped_late` in the store is what older builds dropped. None is added; it is

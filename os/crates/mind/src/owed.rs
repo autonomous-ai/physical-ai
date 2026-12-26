@@ -149,21 +149,18 @@ fn occurrence(item: &Value) -> Option<Occurrence> {
     Some((item["id"].as_u64()?, item["delivery"].as_u64()?))
 }
 
-/// What the model is told of an item at `now_ms` by the wall clock: the person's words, when it was for, and how late that is
-/// by now, not as it was read. A lamp that slept through it read it the evening before.
-fn told_of(item: &Value, now_ms: Option<u64>) -> Value {
+/// What the model is told of an item: the person's words, when it was for, and how late that is, both as `pai-schedule` has
+/// them now ([`Mind::owed_as_it_is`]). Nothing of it is counted here.
+fn told_of(item: &Value) -> Value {
     let mut told = json!({"kind": item["kind"], "text": item["text"], "local": item["local"]});
-    // Set before a power cut by a lamp that didn't know the time: `pai-schedule` has lost count, and its clock time is a guess.
-    if item["late"] == true && item["late_by_ms"].is_null() {
-        told["local"].take();
-        told["late_by"] = json!("not known: the power was gone, and it may even be early");
-        return told;
-    }
-    let due_ms = item["due_unix_ms"].as_u64();
-    let late_ms = now_ms.zip(due_ms).map(|(now, due)| now.saturating_sub(due));
-    let late_s = late_ms.or(item["late_by_ms"].as_u64()).unwrap_or(0) / 1_000;
-    if late_s > 0 {
-        told["late_by"] = json!(crate::timers::length(late_s));
+    match item["late_by_ms"].as_u64() {
+        Some(ms) if ms >= 1_000 => told["late_by"] = json!(crate::timers::length(ms / 1_000)),
+        // Set before a power cut by a lamp that didn't know the time: it has lost count, and its clock time is a guess.
+        None if item["late"] == true => {
+            told["local"].take();
+            told["late_by"] = json!("not known: the power was gone, and it may even be early");
+        }
+        _ => {}
     }
     told
 }
@@ -510,6 +507,36 @@ pub(crate) fn end_of(world: &Value, begins: &str, ask: &str) -> Option<RobotOutc
 }
 
 impl Mind {
+    /// What is due with the talk `id`, as `pai-schedule` has it now: it was read as it fell due, and may be told after a night
+    /// asleep. Of one that repeats another is meant by then, and how late each is changes all the time. With no answer it
+    /// stays as it was read.
+    pub(crate) async fn owed_as_it_is(&self, id: &str) {
+        let due = self.owed.lock().is_ok_and(|owed| {
+            let this = owed.iter().find(|one| one.request.id == id);
+            this.is_some_and(|one| one.of == Of::Schedule)
+        });
+        if !due {
+            return;
+        }
+        let actors = Arc::clone(&self.actors);
+        let read = tokio::task::spawn_blocking(move || {
+            ask_schedule(&*actors, &json!({"op": "list", "pending_only": true}))
+        });
+        let Ok(Ok(listed)) = read.await else { return };
+        let now = listed["items"].as_array().map_or(&[][..], Vec::as_slice);
+        let Ok(mut owed) = self.owed.lock() else {
+            return;
+        };
+        let Some(one) = owed.iter_mut().find(|one| one.request.id == id) else {
+            return;
+        };
+        for kept in std::iter::once(&mut one.item).chain(&mut one.also) {
+            if let Some(now) = now.iter().find(|now| occurrence(now) == occurrence(kept)) {
+                kept.clone_from(now);
+            }
+        }
+    }
+
     /// How to word the talk `id`, if it is the one that is due.
     pub(crate) fn owed_wording(&self, id: &str) -> Option<Wording> {
         let away = self.senses.voice_away();
@@ -541,12 +568,11 @@ impl Mind {
         if let Some(written) = &owed.written {
             return Some(Wording::Again(written.clone()));
         }
-        let now_ms = clock::wall_ms();
-        let told = told_of(&owed.item, now_ms);
+        let told = told_of(&owed.item);
         let mut also = String::new();
         for item in &owed.also {
             also.push_str(if also.is_empty() { ALSO } else { "" });
-            also.push_str(&format!("\n{}", told_of(item, now_ms)));
+            also.push_str(&format!("\n{}", told_of(item)));
         }
         owed.sent_with = with;
         Some(Wording::Ask(format!(
@@ -886,18 +912,22 @@ impl Mind {
         }
     }
 
-    /// One call of `pai-schedule`, under an id no other has: the bus keeps the answer to an id, a
-    /// refusal too, and gives it back to the next call that has it.
     fn schedule(&self, body: &Value) -> Result<Value, String> {
-        static CALLS: AtomicU64 = AtomicU64::new(0);
-        let call = CALLS.fetch_add(1, Ordering::SeqCst);
-        let id = format!("due-call-{}-{call}", clock::now_us());
-        let reply = self.actors.ask(SCHEDULE_CALL, &id, body)?;
-        if reply["ok"] == true {
-            return Ok(reply);
-        }
-        Err(reply["error"].as_str().unwrap_or("refused").to_owned())
+        ask_schedule(&*self.actors, body)
     }
+}
+
+/// One call of `pai-schedule`, under an id no other has: the bus keeps the answer to an id, a
+/// refusal too, and gives it back to the next call that has it.
+fn ask_schedule(actors: &dyn crate::acts::Actors, body: &Value) -> Result<Value, String> {
+    static CALLS: AtomicU64 = AtomicU64::new(0);
+    let call = CALLS.fetch_add(1, Ordering::SeqCst);
+    let id = format!("due-call-{}-{call}", clock::now_us());
+    let reply = actors.ask(SCHEDULE_CALL, &id, body)?;
+    if reply["ok"] == true {
+        return Ok(reply);
+    }
+    Err(reply["error"].as_str().unwrap_or("refused").to_owned())
 }
 
 /// Reads `schedule/due` until `stop`, and has what was looked up told ([`crate::looked`]).
@@ -976,6 +1006,15 @@ mod tests {
     use crate::{Decision, Decisions, Senses, acts};
     use std::sync::Mutex;
 
+    /// When one is due, and how late it is: on time, if nothing else is said.
+    #[derive(Clone, Copy)]
+    struct Stands(&'static str, Option<u64>);
+    impl Default for Stands {
+        fn default() -> Self {
+            Self("17:00", Some(0))
+        }
+    }
+
     #[derive(Default)]
     struct Room {
         world: Mutex<Value>,
@@ -994,6 +1033,8 @@ mod tests {
         /// How much of its words the voice says were heard.
         heard: Mutex<Option<u32>>,
         no_schedule: AtomicBool,
+        /// When each that is due was for, and how late it is, as `pai-schedule` has it now.
+        stands: Mutex<Stands>,
         no_call: AtomicBool,
         /// The voice's newest line, and its verdict on it.
         line: Mutex<Option<pai_msgs::HearingTurn>>,
@@ -1041,9 +1082,10 @@ mod tests {
                 return Err("no_answer".into());
             }
             self.0.told.lock().unwrap().push(body.clone());
+            let Stands(local, late_ms) = *self.0.stands.lock().unwrap();
             let item = |id: u64, text: &str| {
                 json!({"id": id, "delivery": 1, "kind": "reminder", "text": text,
-                    "due_unix_ms": 1_000, "local": "17:00", "late": false, "late_by_ms": 0})
+                    "local": local, "late": late_ms != Some(0), "late_by_ms": late_ms})
             };
             let (ana, cat) = (item(4, "call Ana"), item(5, "feed the cat"));
             Ok(match body["op"].as_str() {
@@ -1814,33 +1856,48 @@ mod tests {
         }
     }
 
-    /// The lamp slept through it: it was read on time, and is told hours later. How late it is counts then.
+    /// The lamp slept through it: it was read on time, and is told hours later. When it was for and how late it is are as
+    /// `pai-schedule` has them then: of one that comes every hour the newest, and of a time that was a guess the real one.
     #[tokio::test]
-    async fn how_late_one_is_counts_as_it_is_told() {
-        let item = json!({"kind": "timer", "text": "tea", "local": "21:49", "due_unix_ms": 5_000,
-            "late": false, "late_by_ms": 0});
-        assert_eq!(told_of(&item, Some(5_900)).get("late_by"), None);
-        assert_eq!(told_of(&item, Some(66_245_000))["late_by"], "18 h 24 min");
-        // Its time isn't known: as it was read.
-        let read = json!({"kind": "timer", "text": "tea", "late": true, "late_by_ms": 90_000});
-        assert_eq!(told_of(&read, None)["late_by"], "1 min 30 s");
+    async fn how_late_one_is_is_asked_as_it_is_told() {
+        for (stands, told_so) in [
+            (Stands("17:00", Some(0)), vec!["17:00"]),
+            (Stands("08:00", Some(600_000)), vec!["08:00", "10 min 0 s"]),
+            (
+                Stands("21:49", Some(66_240_000)),
+                vec!["21:49", "18 h 24 min"],
+            ),
+            // It has lost count: said so, and no time made up.
+            (Stands("03:12", None), vec!["not known"]),
+        ] {
+            let (room, mind, model) = lamp(vec![Turn::says(&["Time to call Ana."])]);
+            mind.due(&several(4, 2));
+            *room.stands.lock().unwrap() = stands;
+            let ask = room.asked.lock().unwrap()[0].clone();
+            assert!(worded(&mind, &ask).await.said);
+            let told = model.asked()[0].messages.last().unwrap().to_string();
+            for words in &told_so {
+                assert_eq!(
+                    told.matches(words).count(),
+                    2,
+                    "both that are due, {words}: {told}"
+                );
+            }
+            assert_eq!(told.contains("late_by\\"), stands.1 != Some(0), "{told}");
+            assert!(!told.contains("03:12"), "a guess is no time: {told}");
+        }
+    }
 
-        // Nobody can tell: said so, and no number made up.
-        let lost = json!({"kind": "timer", "text": "tea", "local": "21:49", "due_unix_ms": 5_000,
-            "late": true, "late_by_ms": null});
-        let told = told_of(&lost, Some(66_245_000));
-        assert!(told["late_by"].as_str().unwrap().starts_with("not known"));
-        assert!(told["local"].is_null());
-
+    /// `pai-schedule` doesn't answer as it is told: it is told all the same, as it was read.
+    #[tokio::test]
+    async fn with_no_answer_it_is_told_as_it_was_read() {
         let (room, mind, model) = lamp(vec![Turn::says(&["Time to call Ana."])]);
         mind.due(&one(1));
+        room.no_schedule.store(true, Ordering::SeqCst);
         let ask = room.asked.lock().unwrap()[0].clone();
         assert!(worded(&mind, &ask).await.said);
         let told = model.asked()[0].messages.last().unwrap().to_string();
-        assert!(
-            told.contains("late_by"),
-            "read on time, due in 1970: {told}"
-        );
+        assert!(told.contains("17:00"), "{told}");
     }
 
     /// A forget while the model still writes: it was given what memory recalled before that.
