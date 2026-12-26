@@ -647,8 +647,7 @@ mod implementation {
             | VoiceCommand::Marked
             | VoiceCommand::TurnTimes
             | VoiceCommand::Stalls
-            | VoiceCommand::ProbeCascade
-            | VoiceCommand::ProbeTools => None,
+            | VoiceCommand::ProbeCascade => None,
             // The voice's workers, by its own list: `second` (the second
             // voice's worker) was missing from a copy kept here before, and
             // refused every hourly check on lamp-4ace from 2026-10-15 14:01.
