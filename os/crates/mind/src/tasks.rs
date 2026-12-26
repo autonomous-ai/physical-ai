@@ -375,7 +375,10 @@ impl Tasks for ActTasks {
         // The call is private. A reply means the installer finished, never
         // just that a worker accepted the request.
         let call = || -> std::io::Result<Value> {
-            let socket = if pai_env::var("LAMPOS_CONTAINER").as_deref() == Ok("1") {
+            // A simulated talker uses the scene's socket. Keep the simulated
+            // unit identities for acts, just as the product uses its units.
+            let unit = pai_bus::sim_units::unit_of_part(self.bus.root(), std::process::id());
+            let socket = if unit.as_deref() == Some("pai-mind.service") {
                 self.bus.root().with_file_name("skill-make.sock")
             } else {
                 "/run/pai-tasks/skill-make.sock".into()
