@@ -2710,7 +2710,7 @@ fn scheduled_skill_includes_the_last_day_then_ends_across_restarts() {
         );
         let answer = e.answer(set.clone(), &now(0)).unwrap();
         assert_eq!(answer["until"], "2026-10-16");
-        assert_eq!(schema(), 6);
+        assert_eq!(schema(), 3);
         e = open(disk.clone(), &now(0));
         assert_eq!(e.answer(set, &now(0)).unwrap(), answer);
         for day in 0..3 {

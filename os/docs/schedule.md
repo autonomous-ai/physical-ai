@@ -33,7 +33,11 @@ Use a date like `2027-01-01` to name a particular Friday. The schedule resolves 
 once in the repeat’s time zone and returns the date as `until`. If the first start falls
 after that day, or the request has no repeat, the schedule refuses the end date.
 The last day limits new starts. Work already handed to the agent can finish.
-A restart after that day retires any remaining occurrence without sending it.
+After that day no new run starts. A final start missed while off or blocked and unheard
+stays as a private notice until the lamp tells the person. An offer that might already
+have started gets no failure notice. The private `skill_news` reply marks a missed
+start with `installed`. Only the lamp’s own installed schedule can be named to the
+whole room when the person who asked is unknown.
 
 `schedule/due` carries separate notices for speech and work. A skill can start while the lamp waits for a chance to say a reminder.
 Only `pai-tasks` can ask for `get_skill` with the store, id and delivery. It gets the instruction only while that occurrence is pending.
@@ -52,7 +56,7 @@ Before the work is due, `schedule/next` gives the talker its name, time, repeat 
 The full instruction stays in the private store.
 
 A weekday repeat uses Monday through Friday in the time zone where it was set.
-A repeat set in conversation that fell due while the lamp was off comes up once on return and advances to the next future time after acknowledgement.
+A repeat set in conversation that fell due while the lamp was off and is still in date comes up once on return and advances to the next future time after acknowledgement.
 The list shows the skill by name. Cancellation removes a future run and forgetting the person removes their schedules.
 The store writes schema 3 while it contains a skill or a weekday repeat. Older builds set that store aside on downgrade.
 With ordinary timers and reminders alone the store still uses schema 1 or 2.
@@ -88,8 +92,10 @@ A start already offered before shutdown keeps its delivery for recovery. A block
 After two hours or on the next local day, whichever comes first, the lamp names the missed skill and explains what blocked it.
 Its next scheduled run has its own delivery. Hearing about a missed run cannot cancel that next one.
 
-An installed skill’s own time needs schema 4. A list of days needs schema 5. A repeat with an end date needs schema 6. The lamp
-uses the oldest schema that fits. A build too old to read the schema sets the whole
+An installed skill’s own time needs schema 4. A list of days needs schema 5. The lamp
+uses the oldest schema that fits. An end date lives in the stored skill object. Earlier
+readers that understand skills but lack end dates keep that object unread, so they
+cannot run it past the cutoff. A build too old to read the schema sets the whole
 store aside, including ordinary reminders. Reading older stores still works.
 
 ## Who asks, and how

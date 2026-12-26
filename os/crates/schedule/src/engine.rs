@@ -28,14 +28,10 @@ mod stored;
 /// 3: a scheduled skill or a Monday-to-Friday repeat.
 /// 4: an installed page's own time, started only while the page is on.
 /// 5: one repeat on a list of local days.
-/// 6: the inclusive last day of a repeat.
-const SCHEMA: u32 = 6;
+const SCHEMA: u32 = 5;
 
 /// Write the oldest schema whose readers understand the whole schedule.
 fn written_schema(state: &State) -> u32 {
-    if state.items.iter().any(|i| i.until.is_some()) {
-        return 6;
-    }
     if state
         .items
         .iter()
@@ -201,19 +197,30 @@ enum Content {
         skill: String,
         words: String,
         cause: String,
+        // An older reader rejects unknown fields here, but ignores them
+        // on Item. Keep a bounded job unread rather than run it forever.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        until: Option<String>,
     },
 }
 
 impl Content {
-    fn new(request: &Request, text: &str) -> Self {
+    fn new(request: &Request, text: &str, until: Option<String>) -> Self {
         let words = text.trim().to_owned();
         match request {
             Request::SetSkill { skill, cause, .. } => Self::Skill {
                 skill: skill.clone(),
                 words,
                 cause: cause.clone(),
+                until,
             },
             _ => Self::Speech(words),
+        }
+    }
+    fn until(&self) -> Option<&str> {
+        match self {
+            Self::Skill { until, .. } => until.as_deref(),
+            _ => None,
         }
     }
     fn spoken(&self) -> bool {
@@ -235,6 +242,7 @@ impl Content {
                 skill,
                 words,
                 cause,
+                ..
             } => pai_msgs::is_skill(skill) && pai_msgs::is_id(cause) && valid_text(words),
         }
     }
@@ -251,9 +259,6 @@ struct Missed {
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Item {
-    /// Inclusive civil date in the repeat's own zone.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    until: Option<String>,
     /// For a page, the missed start is independent of the next one.
     /// A bounded skill keeps only the notice after its last day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -296,20 +301,20 @@ impl Item {
 
     fn set_reply(&self) -> Value {
         let mut reply = json!({"id":self.id,"delivery":1,"due_unix_ms":self.deadline.unix_ms,"local":self.deadline.local});
-        if let Some(day) = &self.until {
+        if let Some(day) = self.text.until() {
             reply["until"] = json!(day);
         }
         reply
     }
 
     fn ended(&self) -> bool {
-        self.until.is_some() && self.missed.is_some()
+        self.text.until().is_some() && self.missed.is_some()
     }
 
     /// Only an unstarted occurrence needs news. An unconfirmed offer
     /// might already be running, and a heard refusal is already known.
     fn close_repeat(&mut self, now: &ClockSample) -> Result<bool, Error> {
-        let (Some(day), Some(repeat)) = (&self.until, &self.deadline.repeat) else {
+        let (Some(day), Some(repeat)) = (self.text.until(), &self.deadline.repeat) else {
             return Ok(false);
         };
         if self.ended() || !repeat.past(day, now).map_err(bad_time)? {
@@ -656,11 +661,9 @@ impl State {
                 return Err(invalid());
             }
             item.deadline.check().map_err(|_| invalid())?;
-            if let Some(day) = &item.until {
+            if let Some(day) = item.text.until() {
                 let repeat = item.deadline.repeat.as_ref().ok_or_else(invalid)?;
-                if !matches!(item.text, Content::Skill { .. })
-                    || repeat.last_day(day, item.created_unix_ms).as_ref().ok() != Some(day)
-                {
+                if repeat.last_day(day, item.created_unix_ms).as_deref().ok() != Some(day) {
                     return Err(invalid());
                 }
             }
@@ -698,17 +701,15 @@ impl State {
                     if item.id != self.next_id - 1
                         || item.request_id != guard.request_id
                         || item.person != *person
-                        || item.text != Content::new(&receipt.request, text)
                         || item.delivery != 1
                         || item.snooze.is_some()
                         || !valid_text(text)
                     {
                         return Err(invalid());
                     }
-                    if last_day(&receipt.request, &item.deadline, item.created_unix_ms)
-                        .map_err(|_| invalid())?
-                        != item.until
-                    {
+                    let until = last_day(&receipt.request, &item.deadline, item.created_unix_ms)
+                        .map_err(|_| invalid())?;
+                    if item.text != Content::new(&receipt.request, text, until) {
                         return Err(invalid());
                     }
                     item.set_reply()
@@ -1350,8 +1351,8 @@ impl<P: Persistence> Engine<P> {
         };
         let following = time::next_ahead(&item.deadline, now).map_err(bad_time)?;
         match following.filter(|d| {
-            item.until
-                .as_ref()
+            item.text
+                .until()
                 .is_none_or(|day| d.repeat.as_ref().is_some_and(|repeat| repeat.through(day)))
         }) {
             Some(deadline) => {
@@ -1392,7 +1393,7 @@ impl<P: Persistence> Engine<P> {
             "repeat": item.deadline.repeat, "snoozed": item.snooze.is_some(),
             "remaining_ms": remaining.map(|r| r.max(0)), "late": late, "late_by_ms": late_by_ms
         });
-        if let Some(day) = &item.until {
+        if let Some(day) = item.text.until() {
             view["until"] = json!(day);
         }
         view
@@ -1782,8 +1783,9 @@ impl<P: Persistence> Engine<P> {
             | Request::SetSkill {
                 text, when, person, ..
             } => {
-                let content = Content::new(&request, text);
-                if !content.spoken() && !content.valid() {
+                if let Request::SetSkill { skill, cause, .. } = &request
+                    && (!pai_msgs::is_skill(skill) || !pai_msgs::is_id(cause))
+                {
                     return Err(err(
                         "bad_request",
                         "A scheduled skill needs a skill, a line and its words.",
@@ -1834,8 +1836,7 @@ impl<P: Persistence> Engine<P> {
                     .ok_or_else(|| err("full", "Schedule identifiers are exhausted."))?;
                 let item = Item {
                     id,
-                    until: last_day(&request, &deadline, now.unix_ms)?,
-                    text: content,
+                    text: Content::new(&request, text, last_day(&request, &deadline, now.unix_ms)?),
                     missed: None,
                     created_unix_ms: now.unix_ms,
                     request_id: guard.request_id.clone(),
