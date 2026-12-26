@@ -142,6 +142,7 @@ impl Marked {
                 args: Default::default(),
             },
             when: when.filter(|_| self.timed()).map(ActWhen::Phrase),
+            withheld: None,
             forgot_us: None,
             drawn: None,
             work: None,

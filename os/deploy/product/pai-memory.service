@@ -6,8 +6,8 @@ PartOf=pai.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/pai-setup/done
 After=local-fs.target
-StartLimitIntervalSec=600
-StartLimitBurst=5
+# Started again for as long as it takes (docs/keeper.md, "Restart limits"): the lamp remembers nothing and nobody while it is gone.
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple

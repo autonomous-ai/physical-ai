@@ -843,14 +843,14 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `apps/call` | — | control | events |
 | `apps/called` | — | mind, voice | events |
 | `apps/context` | — | — | events |
-| `apps/help` | — | — | kept value |
+| `apps/help` | — | mind | kept value |
 | `apps/installed` | — | — | kept value |
 | `apps/remember` | — | voice | — |
 | `apps/remembered` | — | — | events |
-| `apps/took` | — | voice | events |
+| `apps/took` | — | mind | events |
 | `apps/tools` | control | control | kept value |
-| `apps/trigger` | — | control | events |
-| `apps/triggers` | — | — | kept value |
+| `apps/trigger` | mind | control | events |
+| `apps/triggers` | — | mind | kept value |
 | `attention/addressed` | — | policy | — |
 | `board/heat` | health | — | kept value |
 | `board/state` | health | control | kept value |
@@ -871,7 +871,7 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `camera/image` | eyes | — | kept value |
 | `character/energy` | cloud | — | kept value |
 | `cloud/model_calls` | cloud | — | events |
-| `consent/state` | voice | eyes_consent, seen_consent, skills_consent | kept value |
+| `consent/state` | setup | eyes_consent, seen_consent, skills_consent | kept value |
 | `controls/gesture` | controls | control, expression, mood, voice_hand | events |
 | `controls/pet` | — | control, skills | events |
 | `controls/state` | controls | mood, skills, voice_hand, voice_privacy | kept value |

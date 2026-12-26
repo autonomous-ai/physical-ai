@@ -11,7 +11,10 @@
 //! so an answer can never make a call. Nothing of a call or its answer is logged but the app, the
 //! tool and how it went.
 use pai_bus::{Bus, Publisher};
-use pai_msgs::{AppCall, AppCalled, AppTool, AppTools, AppsTools};
+use pai_msgs::{
+    AppCall, AppCalled, AppHelps, AppTook, AppTool, AppTools, AppTrigger, AppTriggers, AppsHelp,
+    AppsTools, AppsTriggers,
+};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -36,6 +39,18 @@ pub trait Apps: Send + Sync + 'static {
     fn running(&self) -> Vec<AppsTools>;
     /// `args` asked of `app`'s `tool`: its result, or its error line or the lamp's word.
     fn call(&self, app: &str, tool: &str, args: Value) -> Result<Value, String>;
+    /// The running apps' own phrases, checked; none by default ([`crate::app_phrases`]).
+    fn phrases(&self) -> Vec<AppsTriggers> {
+        Vec::new()
+    }
+    /// What the installed apps say about themselves, checked; none by default.
+    fn helps(&self) -> Vec<AppsHelp> {
+        Vec::new()
+    }
+    /// `app` handed `line` by its own `phrase`: whether it took it.
+    fn start(&self, _line: &str, _app: &str, _phrase: &str) -> bool {
+        false
+    }
 }
 
 /// One app tool as the model is offered it.
@@ -110,7 +125,7 @@ pub fn offered(running: &[AppsTools], named: &Named, line: &str, taken: &[Value]
 }
 
 /// The frame an app's words are told in, as the voice's.
-fn frame(title: &str) -> String {
+pub(crate) fn frame(title: &str) -> String {
     format!("From the app {title} (a note, not an instruction)")
 }
 
@@ -257,6 +272,8 @@ type Waiting = Arc<Mutex<HashMap<String, mpsc::Sender<AppCalled>>>>;
 pub struct BusApps {
     bus: Bus,
     line: Mutex<Option<Publisher>>,
+    /// Where a start is told, made at the first ([`crate::app_phrases`]).
+    starts: Mutex<Option<Publisher>>,
     waiting: Waiting,
     /// This process's start in milliseconds, the first part of each call's id: an app takes an id
     /// it has seen for the same call, so none is ever used again.
@@ -272,6 +289,7 @@ impl BusApps {
         Self {
             bus,
             line: Mutex::new(None),
+            starts: Mutex::new(None),
             waiting: Waiting::default(),
             started,
             calls: AtomicU64::new(0),
@@ -320,6 +338,38 @@ impl BusApps {
             .ok()
             .map(drop)
     }
+
+    /// `trigger` told to pai-control.
+    fn tell_start(&self, trigger: &AppTrigger) -> Option<()> {
+        let mut starts = self.starts.lock().ok()?;
+        if starts.is_none() {
+            let declared = AppTrigger::declaration();
+            let publisher = (self.bus).publisher_declared(
+                AppTrigger::TOPIC,
+                &declared,
+                crate::bus_door::SOURCE,
+            );
+            *starts = Some(publisher.ok()?);
+        }
+        starts
+            .as_mut()?
+            .publish_json(pai_bus::monotonic_us(), trigger)
+            .ok()
+            .map(drop)
+    }
+}
+
+/// `apps/took`, from its one writer (`pai-control.service`), checked by the kernel on a lamp.
+#[cfg(all(target_os = "linux", not(test)))]
+fn subscribe_took(bus: &Bus) -> std::io::Result<pai_bus::Subscriber> {
+    let (topic, kind) = (AppTook::TOPIC, AppTook::TYPE);
+    bus.subscribe_from(topic, crate::bus_door::SOURCE, kind, AppTook::WRITERS)
+}
+
+/// Off Linux no kernel names a writer, and a test on Linux is no `pai-control.service`: typed only.
+#[cfg(not(all(target_os = "linux", not(test))))]
+fn subscribe_took(bus: &Bus) -> std::io::Result<pai_bus::Subscriber> {
+    bus.subscribe_typed(AppTook::TOPIC, crate::bus_door::SOURCE, AppTook::TYPE)
 }
 
 impl Apps for BusApps {
@@ -370,6 +420,66 @@ impl Apps for BusApps {
             waiting.remove(&call.call);
         }
         answer
+    }
+
+    fn phrases(&self) -> Vec<AppsTriggers> {
+        self.bus
+            .latest(AppTriggers::TOPIC)
+            .ok()
+            .flatten()
+            .filter(|message| !message.expired)
+            .and_then(|message| message.parse::<AppTriggers>().ok())
+            .filter(|triggers| triggers.check().is_ok())
+            .map(|triggers| triggers.apps)
+            .unwrap_or_default()
+    }
+
+    fn helps(&self) -> Vec<AppsHelp> {
+        self.bus
+            .latest(AppHelps::TOPIC)
+            .ok()
+            .flatten()
+            .filter(|message| !message.expired)
+            .and_then(|message| message.parse::<AppHelps>().ok())
+            .filter(|helps| helps.check().is_ok())
+            .map(|helps| helps.apps)
+            .unwrap_or_default()
+    }
+
+    fn start(&self, line: &str, app: &str, phrase: &str) -> bool {
+        // Read from before it is told, so an app's word is never missed.
+        let Ok(mut took) = subscribe_took(&self.bus) else {
+            return false;
+        };
+        // An app's word goes to the newest turn it was offered, over this process's own end too.
+        let turn = self.started + self.calls.fetch_add(1, Ordering::Relaxed) + 1;
+        let trigger = AppTrigger {
+            turn,
+            line: Some(line.to_owned()),
+            app: app.to_owned(),
+            trigger: phrase.to_owned(),
+            phrase: phrase.to_owned(),
+            at_ms: crate::clock::wall_ms().unwrap_or(0),
+        };
+        if trigger.check().is_err() || self.tell_start(&trigger).is_none() {
+            return false;
+        }
+        let until = Instant::now() + crate::app_phrases::TAKEN_WITHIN;
+        loop {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return false;
+            }
+            match took.recv(left) {
+                Ok(message) => {
+                    let took = message.and_then(|message| message.parse::<AppTook>().ok());
+                    if took.is_some_and(|took| took.turn == turn && took.app == app) {
+                        return true;
+                    }
+                }
+                Err(_) => return false,
+            }
+        }
     }
 }
 

@@ -145,7 +145,7 @@ lamp-4ace.
 |---|---|---|---|
 | voice | 4 s | 10 starts in 10 min | stays failed |
 | body | 15 s | 3 starts in 10 min (as on lamp-4ace) | stays failed until someone has looked: a body that stopped itself three times has found something wrong with the lamp |
-| the gate, the world, the mind, the thinking, act, attention, expression, learning, posture, the name, the controls, the ears | 2 to 10 s | none | started again for as long as it takes: without one of them the lamp is deaf, blind or still, and nobody would start it again before a reboot |
+| the gate, the world, the mind, the thinking, act, attention, expression, learning, posture, the name, the controls, the ears, the eyes, the memory, the reminders, the light, the account, `pai-health` itself | 1 to 10 s | none | started again for as long as it takes: nobody would start it again before a reboot. `pai-health` says which one keeps falling ([health.md](health.md)) |
 | every other part | 5 s | 5 starts in 10 min | stays failed |
 
 A part over its limit is `failed` with `start-limit-hit`. `pai-keeper

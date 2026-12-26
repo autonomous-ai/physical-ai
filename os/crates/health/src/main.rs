@@ -438,6 +438,7 @@ mod tests {
             "attention",
             "learn",
             "posture",
+            "setup",
             "tasks",
         ];
         assert_eq!(here(), core);
@@ -470,6 +471,7 @@ mod tests {
             std::fs::read_to_string(product.join(format!("pai-{unit}.service"))).unwrap()
         };
         let health = read("health");
+        assert!(health.contains("\nStartLimitIntervalSec=0\n"));
         for unit in [
             "gate",
             "world",
@@ -483,6 +485,10 @@ mod tests {
             "name",
             "controls",
             "ears",
+            "eyes",
+            "memory",
+            "schedule",
+            "light",
         ] {
             let text = read(unit);
             let has = |line: &str| text.lines().any(|had| had == line);
