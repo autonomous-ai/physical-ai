@@ -591,9 +591,10 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
         function(
             FROM_NOW_ON,
             "Keep what the person asks of you for good: who you are to be, how you are to speak or \
-             behave with them, or what you are to leave out. Playing along in one answer keeps \
-             nothing: without this you have forgotten it by the next. Not for this one answer, and \
-             not for something about them, which is remember. For a time is for good until then: \
+             behave with them, what you are to leave out, or what of theirs you are to keep between \
+             the two of you. Playing along in one answer keeps nothing: without this you have \
+             forgotten it by the next. Not for this one answer, and not for something about them, \
+             which is remember. For a time is for good until then: \
              asked to be quiet for an hour or until seven, saying nothing now is not enough, you \
              would speak again at the next thing you notice. When it changes one they asked before, \
              give that one's number: this takes its place, and without it the old one still holds. \
@@ -601,7 +602,9 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
              are to be quiet.",
             json!({"type": "object", "properties": {
                 "text": {"type": "string",
-                    "description": "one short sentence to yourself, with every condition they gave"},
+                    "description": "one short sentence to yourself, with every condition they gave. \
+                                    You read it beside others too: of what stays between the two of \
+                                    you it says only when they told you and from whom to keep it"},
                 UNTIL: {"type": "string",
                     "description": "only when they said for how long: the day and time it ends, by \
                                     your clock, as YYYY-MM-DDTHH:MM"},
