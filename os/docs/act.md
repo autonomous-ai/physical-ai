@@ -145,6 +145,11 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
 - `kind: withdraw` from an agent with its own work's number as `what` ends that work here: its move under
   way and its light end, what waits leaves its queue, and nothing asked for it later gets a turn. Any
   other `what` is an act of the same work.
+- `kind: withdraw` from a computer with the id of its own line as `what` and as `asked_by` ends that line here
+  ([0.335](contract/0.335.md)): the talk that answers it, its moves and its light end, whoever asked them, what waits leaves its
+  queue, its skills on the robot end, and nothing asked for it later gets a turn (`withdrawn`). `call/verdict` says whose line it
+  is: one that somebody else said is refused as `not_theirs`, and in one not judged yet nothing ends until its verdict says that it is the
+  computer's. It is no person's stop: nothing else on the robot ends, and nothing is held.
 - `drawn` is a move a skill drew, whole, from `skill` alone: `pai-act` passes it
   to `body/move` unread, and `what` only names it. Every move goes with when it
   was asked (`asked_at_us`), so none asked before a stop plays after it.
