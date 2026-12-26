@@ -54,8 +54,29 @@ impl Mind {
 
 /// The list, oldest first. Empty when there is nothing in it.
 pub fn note(own: &[Own], told: &Told<'_>) -> String {
+<<<<<<< a479d06f17ee90f014f38f6f5bc71ef18d53a0b1
     let lines = own.iter().map(|line| (line.ago, own_line(line, told)));
     let mut all: Vec<(Duration, String)> = lines.chain(happened(own, told)).collect();
+=======
+    note_with(own, told, None)
+}
+
+fn note_with(own: &[Own], told: &Told<'_>, mind: Option<&Mind>) -> String {
+    // Words of a care turn, and the lamp's answer to them, are for whoever said them alone. Where nobody
+    // can tell who speaks now they stay: the one who said them must never be asked what they mean.
+    let lines = own.iter().filter_map(|line| {
+        let in_need = mind.and_then(|mind| mind.said_in_need(&line.of));
+        let theirs = in_need.map(|by| is_now(&by, told));
+        let mut words = own_line(line, told);
+        match theirs {
+            Some(Some(false)) => return None,
+            Some(None) if line.theirs => words.push_str(crate::care::TO_YOU_ALONE),
+            _ => {}
+        }
+        Some((line.ago, words))
+    });
+    let mut all: Vec<(Duration, String)> = lines.chain(happened(own, told, mind)).collect();
+>>>>>>> 5994ed7841d7a91dad8ad64afa8d95610ae9c195
     if all.is_empty() {
         return String::new();
     }
