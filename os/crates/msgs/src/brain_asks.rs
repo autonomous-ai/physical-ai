@@ -172,6 +172,10 @@ pub struct TalkPiece {
     /// of its memory and its summary. Absent when any may.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub withheld: Option<crate::memory_record::Withheld>,
+    /// Which of the lamp's own fixed sentences the talk is, when no model wrote its words: with the
+    /// first piece. The voice says it on `voice/line` ([`crate::SaidLine::own`]). Absent for any other.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own: Option<crate::OwnLine>,
 }
 
 impl TalkPiece {

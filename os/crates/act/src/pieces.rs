@@ -116,6 +116,7 @@ mod tests {
             why: None,
             back_at: None,
             withheld: None,
+            own: None,
         }
     }
 

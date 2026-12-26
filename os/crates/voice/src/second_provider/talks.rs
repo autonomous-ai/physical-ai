@@ -322,6 +322,7 @@ impl Talks {
             why: None,
             back_at: None,
             withheld: None,
+            own: None,
         };
         let _ = self.take(failed, Some(line), Some(now_us + stall_us), now_us);
     }
