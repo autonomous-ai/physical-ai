@@ -123,7 +123,10 @@ pub const MOST_ACTS: usize = 4;
 /// things of the model's: of 235 answers that did one thing, 71 did it without a word and asked the
 /// model again only to say so, twice as long until the first word (the test lamp, 26 Dec).
 pub const SAY: &str = "say";
-const SAY_IS: &str = "What they hear as you do it: a few warm words of yours that fit it.";
+/// Told only of a few words that fit, it left out what else they had asked in 14 of 20 ("tell me a joke
+/// and dim the light"), and in none with the second half.
+const SAY_IS: &str = "What they hear as you do it: a few warm words of yours that fit it, and with \
+them your answer to anything else they asked.";
 /// The most bytes of a setting the decision names.
 const MOST_SETTING: usize = 32;
 
