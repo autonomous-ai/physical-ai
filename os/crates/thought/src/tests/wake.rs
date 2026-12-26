@@ -32,6 +32,10 @@ const CASES: [(&str, &str); 10] = [
 ];
 
 fn situation(words: &str, reply: Option<&str>) -> (View, Fresh) {
+    spoken(words, reply, true)
+}
+
+fn spoken(words: &str, reply: Option<&str>, wake: bool) -> (View, Fresh) {
     let mut fresh = reply.map_or_else(Fresh::default, |answer| worded(RANG + 1_000_000, answer));
     fresh.said.push(Said {
         at_us: RANG,
@@ -42,7 +46,13 @@ fn situation(words: &str, reply: Option<&str>) -> (View, Fresh) {
         own: true,
     });
     let mut world = json!({"people_in_view":0, "signals":{}});
-    if reply.is_none() {
+    if !wake {
+        world["people_in_view"] = json!(1);
+        world["signals"]["desk"] = json!({
+            "state":"at_desk","since_us":1,"sitting_since_us":1,
+            "seen_more":{"work":{"what":"reading","last_us":RANG,"for_s":90}}
+        });
+    } else if reply.is_none() {
         world["signals"]["rang"] = json!({"at_us":RANG,"due_unix_ms":1798354800000_i64});
     }
     let mut view = crate::stream::view(Some(&world), Some(true));
@@ -118,7 +128,7 @@ async fn waiting_keeps_the_unanswered_call_but_calling_again_spends_it() {
         !model.asked()[2].messages.last().unwrap()["content"]
             .as_str()
             .unwrap()
-            .contains("Were they counting on you to wake them?")
+            .contains("They asked you to wake them")
     );
 }
 
@@ -127,30 +137,69 @@ async fn waiting_keeps_the_unanswered_call_but_calling_again_spends_it() {
 #[tokio::test]
 async fn wake_later_moments() {
     for (n, (words, _)) in CASES.into_iter().enumerate() {
-        let wait = Turn::says(&["thought: wait\nmy notes: PREVIOUS_NOTES\nactions: none"]);
-        let model = Scripted::new(vec![wait; 5]);
-        let mut stream = Stream::new(model.clone(), DEFAULT_OPENING.into());
-        let (view, fresh) = situation(words, None);
-        let now = RANG + (n as u64 + 2) * 1_000_000;
-        stream.poll(now, &view, fresh);
-        for elapsed in [4, 10, 20, 35] {
-            let at = now + elapsed * 1_000_000;
-            let out = until_said(&mut stream, at, &view).await;
-            let [Out::Step(_, _)] = out.as_slice() else {
-                panic!("{out:?}")
-            };
-        }
-        let _ = until_said(&mut stream, now + 36 * 1_000_000, &view).await;
-        let asks = model.asked();
-        assert_eq!(asks.len(), 5);
-        for (index, ask) in asks.iter().enumerate().skip(1) {
+        later(n, words, true).await;
+    }
+    for (n, words) in [
+        "Your tea is ready.",
+        "Your timer for the pasta has finished.",
+        "Remember to take the bins out.",
+        "It's seven. Time to send your notes.",
+        "It's time to water the plants.",
+        "Your ten-minute break is over.",
+        "Time to check the bread in the oven.",
+        "Your meeting starts in five minutes.",
+        "Your timer for the laundry just rang.",
+        "It's time to put out the recycling.",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        later(n, words, false).await;
+    }
+}
+
+async fn later(n: usize, words: &str, wake: bool) {
+    let wait = Turn::says(&["thought: wait\nmy notes: PREVIOUS_NOTES\nactions: none"]);
+    let model = Scripted::new(vec![wait; 5]);
+    let mut stream = Stream::new(model.clone(), DEFAULT_OPENING.into());
+    let (view, fresh) = spoken(words, None, wake);
+    let now = RANG + (n as u64 + 2) * 1_000_000;
+    stream.poll(now, &view, fresh);
+    for elapsed in [4, 10, 20, 35] {
+        let at = now + elapsed * 1_000_000;
+        let out = until_said(&mut stream, at, &view).await;
+        let [Out::Step(_, _)] = out.as_slice() else {
+            panic!("{out:?}")
+        };
+    }
+    let _ = until_said(&mut stream, now + 36 * 1_000_000, &view).await;
+    let asks = model.asked();
+    assert_eq!(asks.len(), 5);
+    for (index, ask) in asks.iter().enumerate() {
+        if !wake {
             let text = json!(ask.messages).to_string();
-            assert!(text.contains("PREVIOUS_NOTES") && text.contains(MindTalk::WAKE_AGAIN));
+            assert!(!text.contains(MindTalk::WAKE_AGAIN));
             println!(
-                "LATER {}",
+                "QUIET {}",
                 json!({"pair":n+1,"step":index+1,"messages":&ask.messages[1..]})
             );
+            continue;
         }
+        if index == 0 {
+            continue;
+        }
+        let text = json!(ask.messages).to_string();
+        assert!(text.contains("PREVIOUS_NOTES") && text.contains(MindTalk::WAKE_AGAIN));
+        let elapsed = [4, 10, 20, 35][index - 1] + n + 2;
+        assert!(
+            text.contains(&format!("has sounded once, {elapsed} s ago.")),
+            "{text}"
+        );
+        assert!(!text.contains("Nothing new since your last step"));
+        println!(
+            "LATER {}",
+            json!({"pair":n+1,"step":index+1,"messages":&ask.messages[1..]})
+        );
     }
 }
 
