@@ -72,7 +72,7 @@ pub const NEAR_SCORE: f32 = 0.8;
 /// 0.2 to 0.3 s into those lines, and the name's start told as 0.4 to 0.5 s
 /// into them. After the name's start it is a stop: in a quick "Hey Lamp,
 /// stop" by a computer's voice it was heard 0.04 to 0.23 s after it.
-const BEFORE_THE_NAME_US: u64 = 500_000;
+const BEFORE_THE_NAME_US: u64 = NameHeard::SAID_BEFORE_US;
 /// [`NameHeard::BEFORE_US`]: `pai-act` goes by the same, while no mind is there.
 pub const NAME_BEFORE_US: u64 = NameHeard::BEFORE_US;
 /// [`NameHeard::AT_THE_START_US`].
