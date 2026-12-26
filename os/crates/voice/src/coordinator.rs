@@ -4513,7 +4513,7 @@ thread_local! {
     /// `TEST_CAMERA_FOLLOWS_EYES`: the process's environment is shared.
     static TEST_SIMPLE_CALL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's lamp's name heard at the start of this many of the
-    /// next lines begun offline, as `name/rising` would tell it (#9697
+    /// next lines begun offline, as `name/heard` would tell it (#9697
     /// c7650733667): the loop reads hearings only from the bus.
     static TEST_NAMED_LINES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     /// A loop test's room busy with other people's talk, for the busy-room
@@ -5068,8 +5068,9 @@ fn conversation_with_gate_inner(
     let mut rising_in = rig
         .call_wait_blocks
         .is_some()
-        .then(|| crate::bus_out::NameIn::from_environment_on(pai_msgs::NameHeard::RISING_TOPIC))
-        .flatten();
+        .then(crate::bus_out::NameIn::from_environment)
+        .flatten()
+        .map(crate::bus_out::NameIn::rising);
     leases.keep(rig, owner, &mut stalls)?;
     // A pause said over the lamp, as `pai-call` judged it.
     let mut pauses = crate::pause_in::PauseIn::from_environment();
@@ -5112,8 +5113,9 @@ fn conversation_with_gate_inner(
     let mut asker_shadow: Option<(u64, u64, u64)> = None;
     let mut asker_named = asker_first
         .is_some()
-        .then(|| crate::bus_out::NameIn::from_environment_on(pai_msgs::NameHeard::RISING_TOPIC))
-        .flatten();
+        .then(crate::bus_out::NameIn::from_environment)
+        .flatten()
+        .map(crate::bus_out::NameIn::rising);
     if asker_first.is_some() {
         eprintln!(
             "pai-voice: asker first{}: for {} s while an answer is awaited, speech more than {:.0} dB under the asker's takes no turn; {}",
@@ -5127,7 +5129,7 @@ fn conversation_with_gate_inner(
             if asker_named.is_some() {
                 "the lamp's name said in it still does"
             } else {
-                "the lamp's name is not heard here (no name/rising on the bus)"
+                "the lamp's name is not heard here (no name/heard on the bus)"
             }
         );
     }
@@ -5157,7 +5159,7 @@ fn conversation_with_gate_inner(
             json!({"kind":"call_wait_policy","at_us":monotonic_us(),
                 "wait_ms":u64::from(blocks) * 10,
                 "most_speech_ms":u64::from(crate::activity::CALL_SPEECH_BLOCKS) * 10,
-                "basis":"the first sign of the lamp's name from pai-name on the bus (name/rising) in an utterance that is only that so far"}),
+                "basis":"the first sign of the lamp's name from pai-name on the bus (name/heard) in an utterance that is only that so far"}),
         )?;
     }
     // The end sent early, if that is switched on: the request is ended to
@@ -12026,7 +12028,7 @@ fn commit_written_turn(
     Ok(snapshot)
 }
 
-/// The first sign of the lamp's name as it is said (`name/rising`), for a
+/// The first sign of the lamp's name as it is said (`name/heard`), for a
 /// call's wait (#782): an utterance that is only the call so far waits for
 /// the rest, and the record says so. When the name began, if it was heard.
 fn hear_the_call(

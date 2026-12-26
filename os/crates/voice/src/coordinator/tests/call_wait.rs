@@ -1,5 +1,5 @@
 //! A bare call ends nothing (#782), through the coordinator's own handling
-//! of `name/rising` on a real bus in a temporary directory. The first sign
+//! of `name/heard` on a real bus in a temporary directory. The first sign
 //! is published when `pai-name` would send it on lamp-4ace: as its score
 //! reaches the bar, 0.32 to 0.40 s before a 600 ms window ended "Hey Lamp,"
 //! on 2026-10-15 (23:02 to 23:05). The final `name/heard` came 0.08 to
@@ -26,11 +26,10 @@ fn hey_lamp_then_quiet(
     sign: Sign,
 ) -> (u16, Option<u64>, usize) {
     let bus = pai_bus::Bus::new(root).unwrap();
-    let mut rising =
-        crate::bus_out::NameIn::on_topic(root, pai_msgs::NameHeard::RISING_TOPIC).unwrap();
+    let mut rising = crate::bus_out::NameIn::on(root).unwrap().rising();
     let mut says = bus
         .publisher_declared(
-            pai_msgs::NameHeard::RISING_TOPIC,
+            pai_msgs::NameHeard::TOPIC,
             &pai_msgs::NameHeard::declaration(),
             "name",
         )
@@ -46,8 +45,10 @@ fn hey_lamp_then_quiet(
         says.publish_json(
             1,
             &pai_msgs::NameHeard {
+                hearing: 0,
                 score: 0.93,
                 ago_ms: 0,
+                rising: true,
             },
         )
         .unwrap();

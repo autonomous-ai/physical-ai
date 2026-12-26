@@ -2339,8 +2339,9 @@ drop-in.
 
 ## Turning to a call
 
-With `--look-at-name on` the body reads `name/heard` on the bus
-([name.md](name.md)): the lamp's name, heard, subscribed to as `body`
+With `--look-at-name on` the body reads `call/verdict` on the bus: a line
+`pai-mind` says was for the lamp. The first sign of its name turns the head
+by `pai-attention` ([contract 0.342](contract/0.342.md)). It is subscribed to as `body`
 whether or not `PAI_BUS` is on; a bus it cannot use is said once in its
 log and no call is taken. On unless given `off` (the product passes
 `--look-at-name on`); off, a call changes nothing the body writes (test

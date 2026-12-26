@@ -1285,6 +1285,7 @@ impl World {
         if verdict.again.is_some() {
             return;
         }
+        self.called(verdict, at_us);
         self.judged(verdict, at_us);
         self.grown.happened.judged(verdict);
         self.signals.verdict(verdict);
