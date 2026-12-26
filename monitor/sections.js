@@ -190,6 +190,19 @@ $("sayform").addEventListener("submit", async e => {
   follow();
 });
 
+// -- the agents' jobs: who had it, what it did in its order, and how long each thing took ------------------------------------
+const FOR = {spoken: "asked aloud", skill_task: "for a skill", make: "making a skill", new: "on a computer", reply: "on a computer, an answer"};
+function renderJobs(t){
+  const {jobs, untold} = M.jobs(t), s = ms => ms == null ? "…" : (ms / 1000).toFixed(1) + " s";
+  if (!jobs.length && !untold.length) return;
+  const did = d => `<span class="${d.good ? "" : "bad"}">${esc(d.what)}${d.good ? "" : " (" + esc(plain(d.outcome || "not taken")) + ")"}</span> <span class="mono q">${s(d.ms)}</span>`;
+  const how = j => j.end == null ? `<span class="q">at it</span>` : `<span class="${["answered", "done"].includes(j.outcome) ? "ok" : "bad"}">${esc(plain(j.outcome))}</span>`;
+  setHtml("jobs", `<table><thead><tr><th>Handed over</th><th>Agent</th><th>For</th><th>Took</th><th>End</th><th>What it did</th></tr></thead><tbody>` +
+    jobs.map(j => `<tr><td class="mono">${esc(clock(j.from))}</td><td>${esc(j.engine || "?")}</td><td>${esc(FOR[j.made_for] || j.made_for || "")}</td>` +
+      `<td class="mono">${s((j.end == null ? t : j.end) - j.from)}</td><td>${how(j)}</td><td>${j.did.map(did).join(", ") || `<span class="q">nothing yet</span>`}</td></tr>`).join("") + `</tbody></table>` +
+    (untold.length ? `<h3>In no job, or in one of several</h3><p>${untold.map(d => `<span class="mono q">${esc(clock(d.from))}</span> ` + did(d)).join(", ")}</p>` : ""));
+}
+
 // -- every step in a table, cut ones too: click one to open it -----------------------------------------------------------
 function renderRest(t){
   const all = M.thoughts().filter(x => x[0] <= t && x[0] > t - WINDOW_MS);
@@ -359,7 +372,7 @@ function stopAfter(t0, until){
 function renderBar(t){
   const from = t - WINDOW_MS, out = [];
   // "Hey Lamp" answered within 3 s
-  const calls = (M.topics.get("name/heard") || []).filter(x => x[0] > from && x[0] <= t);
+  const calls = (M.topics.get("name/heard") || []).filter(x => x[0] > from && x[0] <= t && (x[1].score || 0) >= 0.9);
   const callMs = [], missed = [];
   let lastCall = -1e15;
   for (const [at] of calls){
@@ -432,6 +445,7 @@ function renderSections(t, force){
   if (isOpen("d-happened")) renderHappened(t);
   if (isOpen("d-talk")) renderTalk(t);
   if (isOpen("d-steps")){ renderRest(t); renderSteps(t); }
+  if (isOpen("d-jobs")) renderJobs(t);
   if (isOpen("d-record")) renderRecord();
   if (isOpen("d-numbers")){ renderBar(t); renderAct(t); renderBody(t); renderCurious(t); }
 }

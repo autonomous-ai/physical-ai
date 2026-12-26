@@ -244,12 +244,12 @@ mod tests {
         for root in ["../../deploy", "../update/src", "../../scripts"] {
             text_files(&here.join(root), &mut files);
         }
-        // An empty walk cannot pass: it found the product's own voice unit.
+        // An empty walk cannot pass: it found the unit of the product's sound card.
         assert!(
             files
                 .iter()
-                .any(|(path, _)| path.ends_with("product/pai-voice.service")),
-            "the walk did not find deploy/product/pai-voice.service ({} files)",
+                .any(|(path, _)| path.ends_with("product/pai-sound.service")),
+            "the walk did not find deploy/product/pai-sound.service ({} files)",
             files.len()
         );
         for (path, text) in &files {

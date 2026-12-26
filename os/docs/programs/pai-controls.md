@@ -14,8 +14,8 @@ It turns hands on the lamp into messages. It owns:
 
 ## What it never does
 
-- It does not stop or mute the lamp. `pai-gate` says the stop. The mute is still
-  kept by `pai-voice`; the design's `gate/mute` ask is not in this code yet.
+- It does not stop or mute the lamp. `pai-gate` says the stop. It asks for
+  the mute, or its lift, on `gate/mute`; `pai-gate` keeps it.
 - It does not open or close a microphone or the camera. `pai-voice` gives that
   permission, from the slide it reads here.
 - It does not turn the lamp off or reset it. `pai-setup` does, when asked.
@@ -29,6 +29,7 @@ It turns hands on the lamp into messages. It owns:
 | Topic | Kind | Written by |
 |---|---|---|
 | `body/hand` | – | `pai-body` |
+| `gate/muted` | kept | `pai-gate` |
 
 From the hardware: touch pads, button, slide.
 
@@ -36,10 +37,10 @@ From the hardware: touch pads, button, slide.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `controls/gesture` | – | `pai-control`, `pai-voice`, `pai-world` |
-| `controls/pet` | – | `pai-control`, `pai-skills`, `pai-world` |
+| `controls/gesture` | – | `pai-voice`, `pai-world` |
+| `controls/pet` | – | `pai-skills`, `pai-world` |
 | `controls/state` | – | `pai-body`, `pai-gate`, `pai-selftest`, `pai-skills`, `pai-voice`, `pai-world` |
-| `controls/touch` | – | `pai-control`, `pai-gate`, `pai-mind`, `pai-setup`, `pai-voice`, `pai-world` |
+| `controls/touch` | – | `pai-gate`, `pai-mind`, `pai-setup`, `pai-voice`, `pai-world` |
 | `controls/touch_state` | – | `pai-body`, `pai-selftest`, `pai-voice`, `pai-world` |
 | `robot/shutdown_request` | – | `pai-setup` |
 
@@ -47,7 +48,7 @@ From the hardware: touch pads, button, slide.
 
 | It asks | Answered by |
 |---|---|
-| `gate/mute` (the design's; not seen in the code) | `pai-gate` |
+| `gate/mute` | `pai-gate` |
 
 ## Its code and tests
 

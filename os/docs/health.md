@@ -53,7 +53,7 @@ own chat of it (`PAI_HEALTH_FACTS`); both are gone.
 | `--run` | Where the clock's state is read | `/run` |
 | `--disk` | Any path on the disk whose free room is watched | `/` |
 | `--clock` | Who says whether the clock is set: `timesync`, systemd-timesyncd's marker under `--run`; or `kernel`, the kernel's own answer (`adjtimex`, as `timedatectl`'s `NTPSynchronized`), which any time client sets, with the marker still believed first (#830, [offline.md](offline.md)) | `timesync` |
-| `--online` | `on` to publish `robot/online` too, once each report's time: whether the lamp can reach the internet, from the voice's `link` fact on `diagnostics` (`ready` and `connecting` are online, `down` is not, a voice not reporting or stale, or saying `closed` while it waits with its microphones off (#1371), is unknown), with its `down_for_s` (#830, [offline.md](offline.md)) | `off` |
+| `--online` | `on` to publish `robot/online` too, once each report's time: whether the lamp can reach the internet, from the voice's `link` fact on `diagnostics` (`ready` and `connecting` are online, `down` is not, with none reporting, or one saying `closed` while it waits with its microphones off (#1371), what the probe found), with its `down_for_s` (#830, [offline.md](offline.md)) | `off` |
 | `--reach-probe` | With `--online on`, test TCP connectivity every 30 seconds and retry every 5 seconds after failure. Each probe has a four-second deadline. Health publishes the verdict on `robot/online`, including between conversations ([offline.md](offline.md)). | `off` outside the product unit |
 
 At startup, if `/etc/pai/robot.toml` exists, `serve` checks the part markers
@@ -63,7 +63,8 @@ listener shares the voice marker because it uses the voice microphone.
 For example, on a robot with no eyes marker, a silent camera cannot cause
 a missing report. With no markers, the product still checks board, actions,
 memory, schedule, tasks and the programs of Brain v3 that need no part: gate,
-world, call (the mind), thought, act, attention, learn and posture. The Harness check for tasks still applies.
+world, call (the mind), thought, act, attention, learn, posture and setup (the
+yeses and the settings). The Harness check for tasks still applies.
 Actual reports are always considered. Older lamps without a robot file keep
 every expectation. If checking the files fails with a permissions error,
 `serve` logs the error and exits with 1.
@@ -134,6 +135,14 @@ time go in, a `Health` comes out):
 
 - **A part that has reported** has the level and the message it gave, and
   `age_ms`, how long ago its newest report came.
+- **Keeps falling.** Most programs are started again for as long as it takes
+  ([keeper.md](keeper.md), "Restart limits"), so one that falls again and
+  again still says that it is well in between. Its reports then come from
+  another process each time, and systemd says that it started it after a fall
+  (`NRestarts`; a start or a restart somebody asks for is none). From the
+  second fall on it is `warn` at least, `keeps falling, started again N
+  times`, until its present run has outlived the longest of those between its
+  falls. How long it had run before the first doesn't count. One that falls before it can say anything is stale or missing.
 - **Stale.** A part that was well and is not heard from for longer than
   the stale time (more than 5000 ms, to the millisecond) is `stale`, and
   its message is `not heard from for N s`, in whole seconds, not rounded

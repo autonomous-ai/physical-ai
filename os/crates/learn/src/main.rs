@@ -1,7 +1,11 @@
 //! pai-learn: in each quiet, makes the list of what the lamp has learned about the people it
 //! talks with, and keeps it as pai-memory's `learned` pages (`docs/learn.md`, contract 0.100).
-//! `world/state`'s `happened` tells it when somebody was heard. It runs until SIGTERM or SIGINT,
+//! And once a day is over it has it read and written down, for each person who spoke on it
+//! ([`by_night`], contract 0.295). `world/state`'s `happened` tells it when somebody was heard, and
+//! `gate/senses` whether the privacy slide is open. It runs until SIGTERM or SIGINT,
 //! and then says that it stops on purpose.
+mod by_night;
+
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
 use pai_learn::{Heard, PUBLISHER, SUBSCRIBER, World};
 use pai_msgs::{Diagnostic, Level, WorldView};
@@ -24,8 +28,7 @@ const USAGE: &str = "usage: pai-learn [--bus-root ABSOLUTE_DIR] --second-config 
   stdin, the new list as JSON on stdout, asked of the model the second route's\n\
   settings file reaches (DeepSeek on a lamp; --model over its name)\n\
   (docs/learn.md, \"The list\")";
-/// Nothing waiting: rest this long before looking again. The quiet it times is a minute long: a
-/// tenth of a second is nothing to it.
+/// Longest wait with no news, so it still checks the slide, diagnostics and stop flag.
 const REST: Duration = Duration::from_millis(100);
 /// The most messages taken before it reports.
 const MOST_AT_ONCE: usize = 64;
@@ -79,7 +82,13 @@ fn run(root: PathBuf, config: PathBuf) -> std::io::Result<()> {
     diagnostics.stamp_monotonic_clock();
     // When the last line was heard, for the learner's quiet.
     let heard_us = Arc::new(AtomicU64::new(0));
+    let (mut slide, open) = by_night::Slide::new(&bus)?;
     // Never joined: a stop is not held up by a model's answer on its way.
+    let _night = {
+        let (root, config) = (root.clone(), config.clone());
+        let (heard_us, stop) = (Arc::clone(&heard_us), Arc::clone(&stop));
+        thread::spawn(move || by_night::run(root, config, heard_us, open, stop))
+    };
     let _learner = {
         let (heard_us, stop) = (Arc::clone(&heard_us), Arc::clone(&stop));
         thread::spawn(move || learning(root, config, heard_us, stop))
@@ -101,6 +110,7 @@ fn run(root: PathBuf, config: PathBuf) -> std::io::Result<()> {
                 _ => false,
             }
         });
+        slide.look();
         let now = monotonic_us();
         if said_at.is_none_or(|at| now.saturating_sub(at) >= DIAGNOSTIC_US) {
             let trouble = counts.unreadable + counts.failing;
@@ -116,7 +126,7 @@ fn run(root: PathBuf, config: PathBuf) -> std::io::Result<()> {
             let _ = diagnostics.publish_json(now, &diagnostic);
             said_at = Some(now);
         }
-        if !any {
+        if !any && pai_bus::wait([&world, &slide.senses], REST).is_err() {
             thread::sleep(REST);
         }
     }
@@ -166,18 +176,23 @@ fn list(args: &[String]) -> ExitCode {
 }
 
 /// The engine's model, from the second route's settings file, as `pai-mind` reaches its own:
-/// `model` over its name, asked at [`pai_learn::list::TEMPERATURE`].
-fn chat(config: &Path, model: Option<String>) -> Result<pai_mind::model::ChatModel, String> {
+/// `model` over its name, asked at `temperature`, or with none sent.
+fn chat(
+    config: &Path,
+    model: Option<String>,
+    temperature: Option<f64>,
+) -> Result<pai_mind::model::ChatModel, String> {
     use pai_mind::model::{ChatModel, Settings};
     let settings = Settings::read(config).map_err(|error| error.to_string())?;
     let mut route = settings.route().map_err(|error| error.to_string())?;
     if let Some(model) = model {
         route.model = model;
     }
-    route.extra.insert(
-        "temperature".into(),
-        serde_json::json!(pai_learn::list::TEMPERATURE),
-    );
+    route.extra.remove("temperature");
+    if let Some(temperature) = temperature {
+        let temperature = serde_json::json!(temperature);
+        route.extra.insert("temperature".into(), temperature);
+    }
     Ok(
         ChatModel::new(route, &settings.key().map_err(|error| error.to_string())?)
             .map_err(|error| error.to_string())?
@@ -185,42 +200,47 @@ fn chat(config: &Path, model: Option<String>) -> Result<pai_mind::model::ChatMod
     )
 }
 
-/// The new list for `input`, asked of `chat` on `runtime`: its whole answer within
-/// [`LIST_WITHIN`], read by [`pai_learn::list::read`].
+/// The whole of what `chat` answers to `messages`, within [`LIST_WITHIN`].
+async fn whole_answer(
+    chat: &pai_mind::model::ChatModel,
+    messages: Vec<serde_json::Value>,
+) -> Result<String, String> {
+    use pai_mind::model::{Ask, Model, Piece};
+    let mut pieces = chat.ask(Ask {
+        messages,
+        tools: Vec::new(),
+    });
+    let mut text = String::new();
+    let whole = tokio::time::timeout(LIST_WITHIN, async {
+        while let Some(piece) = pieces.recv().await {
+            match piece {
+                Piece::Text(more) => text.push_str(&more),
+                Piece::Done => return Ok(()),
+                Piece::Failed(why) => return Err(why),
+                Piece::UsageLimit(_) => {
+                    return Err(pai_mind::model::USAGE_LIMIT_WHY.to_owned());
+                }
+                Piece::Calls(_) => {}
+            }
+        }
+        Err("the answer was cut".to_owned())
+    })
+    .await;
+    match whole {
+        Ok(Ok(())) => Ok(text),
+        Ok(Err(why)) => Err(why),
+        Err(_) => Err(format!("no whole answer in {} s", LIST_WITHIN.as_secs())),
+    }
+}
+
+/// The new list for `input`, asked of `chat` on `runtime`, read by [`pai_learn::list::read`].
 fn ask_list(
     runtime: &tokio::runtime::Runtime,
     chat: &pai_mind::model::ChatModel,
     input: &serde_json::Value,
 ) -> Result<Vec<String>, String> {
-    use pai_mind::model::{Ask, Model, Piece};
     let messages = pai_learn::list::ask(input)?;
-    let answer = runtime.block_on(async {
-        let mut pieces = chat.ask(Ask {
-            messages,
-            tools: Vec::new(),
-        });
-        let mut text = String::new();
-        let whole = tokio::time::timeout(LIST_WITHIN, async {
-            while let Some(piece) = pieces.recv().await {
-                match piece {
-                    Piece::Text(more) => text.push_str(&more),
-                    Piece::Done => return Ok(()),
-                    Piece::Failed(why) => return Err(why),
-                    Piece::UsageLimit(_) => {
-                        return Err(pai_mind::model::USAGE_LIMIT_WHY.to_owned());
-                    }
-                    Piece::Calls(_) => {}
-                }
-            }
-            Err("the answer was cut".to_owned())
-        })
-        .await;
-        match whole {
-            Ok(Ok(())) => Ok(text),
-            Ok(Err(why)) => Err(why),
-            Err(_) => Err(format!("no whole answer in {} s", LIST_WITHIN.as_secs())),
-        }
-    })?;
+    let answer = runtime.block_on(whole_answer(chat, messages))?;
     pai_learn::list::read(&answer)
 }
 
@@ -244,7 +264,7 @@ fn list_once(config: &Path, model: Option<String>) -> Result<serde_json::Value, 
     let input: serde_json::Value =
         serde_json::from_slice(&input).map_err(|_| "stdin is not JSON".to_owned())?;
     pai_learn::list::ask(&input)?;
-    let chat = chat(config, model)?;
+    let chat = chat(config, model, Some(pai_learn::list::TEMPERATURE))?;
     let told = chat.told();
     let started = std::time::Instant::now();
     let list = ask_list(&runtime()?, &chat, &input)?;
@@ -262,8 +282,8 @@ const LEARN_LOOK: Duration = Duration::from_secs(5);
 const MEMORY_WITHIN: Duration = Duration::from_secs(5);
 
 /// The learner (contract 0.100), on a thread of its own, so an answer on its way holds up no stop:
-/// in each quiet ([`pai_learn::learner::due`]) the talk journalled since the last list and
-/// today's new notes go to the engine with the list as it is, and the new list replaces memory's
+/// in each quiet ([`pai_learn::learner::due`]) each known speaker's new lines go to the engine
+/// with their current list, and the new list replaces that speaker's
 /// `learned` page. `heard_us` is when the last line was heard, 0 for
 /// none yet.
 fn learning(root: PathBuf, config: PathBuf, heard_us: Arc<AtomicU64>, stop: Arc<AtomicBool>) {
@@ -317,10 +337,9 @@ fn learning(root: PathBuf, config: PathBuf, heard_us: Arc<AtomicU64>, stop: Arc<
             Ok(Some(made)) => {
                 said = None;
                 eprintln!(
-                    "pai-learn: the list: {} entries, from {} lines and {} notes, in {} ms",
+                    "pai-learn: the list: {} entries, from {} lines in {} ms",
                     made.entries,
                     made.lines,
-                    made.notes,
                     started.elapsed().as_millis()
                 );
             }
@@ -367,7 +386,8 @@ impl pai_learn::learner::World for Lamp {
         memory(&mut self.page, body)
     }
     fn engine(&mut self, input: &serde_json::Value) -> Result<Vec<String>, String> {
-        ask_list(&self.runtime, &chat(&self.config, None)?, input)
+        let chat = chat(&self.config, None, Some(pai_learn::list::TEMPERATURE))?;
+        ask_list(&self.runtime, &chat, input)
     }
     fn told(&self, at_unix_ms: Option<u64>) -> Option<String> {
         match at_unix_ms {

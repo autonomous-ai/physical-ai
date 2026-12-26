@@ -384,11 +384,16 @@ fn the_owners_place_is_kept_rounded_beside_the_name_and_null_clears_it() {
     let (reply, done) = answer(&line, &config, true);
     let kept = json!({"name": "Ba Dinh, Hanoi", "lat": 21.04, "lon": 105.83, "set_at": "2026-10-29T08:30:00Z"});
     assert_eq!(reply, json!({ "done": kept }));
-    assert_eq!(done.unwrap().said, "the owner's place was set");
+    let done = done.unwrap();
+    assert_eq!(done.said, "the owner's place was set");
     let written = fs::read_to_string(&place).unwrap();
     assert_eq!(serde_json::from_str::<Value>(&written).unwrap(), kept);
     assert!(!written.contains("21.035") && !written.contains("Street"));
     assert_eq!(mode(&place), 0o600);
+    // On the bus goes the name alone, at once.
+    assert!(done.publish);
+    let said = || serde_json::to_value(pai_setup::place_topic::read(&config)).unwrap();
+    assert_eq!(said(), json!({"name": "Ba Dinh, Hanoi"}));
     // The voice reads it as kept.
     assert_eq!(
         pai_msgs::owner_place::read(&place).map(|place| (place.lat, place.lon)),
@@ -418,20 +423,25 @@ fn the_owners_place_is_kept_rounded_beside_the_name_and_null_clears_it() {
     assert_eq!(root.files(), before);
     let (reply, done) = answer(r#"{"owner_place": null}"#, &config, true);
     assert_eq!(reply, json!({"done": {"cleared": true}}));
-    assert_eq!(done.unwrap().said, "the owner's place was cleared");
+    let done = done.unwrap();
+    assert_eq!(done.said, "the owner's place was cleared");
+    assert!(done.publish);
+    assert_eq!(said(), json!({"name": null}));
     assert!(!place.exists());
     let (reply, _) = answer(r#"{"owner_place": null}"#, &config, true);
     assert_eq!(reply, json!({"done": {"cleared": true}}));
     // The binary's journal: what changed, never the name or where.
     let (reply, journal) = run(&config, true, &line);
     assert_eq!(reply, json!({ "done": kept }));
+    let last = |journal: &str| journal.lines().last().unwrap().to_owned();
     assert_eq!(
-        journal.trim(),
+        last(&journal),
         "pai-setup: change: the owner's place was set"
     );
+    assert!(!journal.contains("Ba Dinh"), "{journal}");
     let (_, journal) = run(&config, true, r#"{"owner_place": null}"#);
     assert_eq!(
-        journal.trim(),
+        last(&journal),
         "pai-setup: change: the owner's place was cleared"
     );
     // Off, refused as every change is.
@@ -1220,9 +1230,9 @@ fn a_restart_from_the_app_waits_for_the_voice_to_rest() {
         now: 0,
         at: Box::new(|_| vec![Heard::State(Voice::Resting)]),
     };
-    let said = change::when_rested(&mut ears, "pai-voice.service", || Ok(()));
+    let said = change::when_rested(&mut ears, "pai-speak.service", || Ok(()));
     assert_eq!(ears.now, 5 * S);
-    assert_eq!(said, "the voice rested; pai-voice.service restarted");
+    assert_eq!(said, "the voice rested; pai-speak.service restarted");
 }
 
 /// A person may change the language or the voice as often as they like: such a restart never counts
@@ -1248,13 +1258,13 @@ fn a_restart_a_person_asked_for_is_never_counted_as_a_failing_voice() {
     assert_eq!(
         runs.1,
         [
-            "reset-failed pai-voice.service",
-            "try-restart pai-voice.service"
+            "reset-failed pai-speak.service",
+            "try-restart pai-speak.service"
         ]
     );
     let mut down = Script(true, Vec::new());
     assert_eq!(change::restart_voice_asked(&mut down), Ok(()));
-    assert_eq!(down.1, ["try-restart pai-voice.service"]);
+    assert_eq!(down.1, ["try-restart pai-speak.service"]);
 }
 
 /// The binary as its unit runs it: one line in on standard input, one
@@ -1404,31 +1414,29 @@ fn a_reply_to_a_caller_gone_is_not_taken_and_not_an_error() {
     assert_eq!(taken, b"{\"done\":{\"language\":\"es\"}}\n");
 }
 
-/// pai-voice may ask the language or the voice, one of them, as the
-/// person at the lamp asked out loud, and no other change.
+/// "Forget everything about me" (contract 0.297): the mind has the town cleared, and can neither set
+/// it nor change anything else.
 #[test]
-fn lamp_voice_may_ask_only_the_language_or_the_voice() {
+fn the_mind_may_only_clear_the_town() {
+    let clear = "{\"owner_place\": null}\n";
+    assert!(change::mind_asker_may(clear));
+    let root = Root::new();
+    let (reply, _) = run(&root.config(), true, clear);
+    assert_eq!(reply, json!({"done": {"cleared": true}}));
     for line in [
+        r#"{"person_name":"Lan"}"#,
+        r#"{"person_name":""}"#,
+        r#"{"person_name":null}"#,
+        r#"{"person_name":" "}"#,
+        r#"{"owner_place":{"name":"Hue","lat":16.5,"lon":107.6,"set_at":1}}"#,
+        r#"{"person_name":"","owner_place":null}"#,
+        r#"{"display_name":""}"#,
         r#"{"language":"fr"}"#,
-        "{\"language\": \"es\"}\n",
-        r#"{"voice":"Adam"}"#,
-    ] {
-        assert!(change::voice_asker_may(line), "{line}");
-    }
-    for line in [
-        r#"{"language":"fr","voice":"Adam"}"#,
-        r#"{"language":1}"#,
-        r#"{"voice":true}"#,
-        r#"{"character":"cheerful"}"#,
         r#"{"shutdown":"lamp"}"#,
-        r#"{"restart":"lamp"}"#,
-        r#"{"person_name": "Lan"}"#,
-        r#"{"time_zone": "Asia/Ho_Chi_Minh"}"#,
-        r#"["language","fr"]"#,
+        r#"["person_name",""]"#,
         "",
-        "garbage",
     ] {
-        assert!(!change::voice_asker_may(line), "{line}");
+        assert!(!change::mind_asker_may(line), "{line}");
     }
 }
 
@@ -1516,7 +1524,7 @@ fn the_products_reset_wipes_the_lamps_name_and_the_unit_runs_the_helper() {
         std::path::Path::new(pai_msgs::chosen_voice::ENERGY_FILE)
     );
     assert!(
-        include_str!("../../../../deploy/product/pai-voice.service")
+        include_str!("../../../../crates/voice/pai-voice.service")
             .contains("Environment=PAI_LANGUAGE_FILE=/etc/pai/setup/language\n")
     );
     let unit = include_str!("../../../../deploy/product/pai-setup-change@.service");

@@ -250,9 +250,9 @@ Wiped:
   file (and any half-written `.new`) is deleted, and a write waiting for that
   service is forgotten.
 - **The owner's voice print** (`/var/lib/pai-eyes/owner-voice.json`,
-  same-voice.md, "The owner's voice print") is no token: it is wiped by the
-  reset plan, by the owner's "forget everything" and by a sign-out, never by
-  removing a service.
+  same-voice.md, "The owner's voice print") is no token. Nothing makes one or
+  goes by one any more, and the eyes remove an old one once the update is final; the reset
+  plan still names it.
 - **Factory reset:** `/var/lib/pai-services` is one of the reset plan's
   paths (`crates/setup/fixtures/reset-plan-product.json`, hash added to
   `RESET_PLAN_SHIPPED`; [setup.md](setup.md)).
@@ -1982,7 +1982,7 @@ publishes, every 250 ms:
 | Holds when | Read from | Otherwise |
 |---|---|---|
 | An owner face is enrolled | The owner's typed setup name, asked of memory's private `memory/person` once, the first time the read's gate is judged (#10709's A42: a name passes between programs only as a private service; up to 2 s, and memory down or slow is no name; `memory.md` "The owner's name") and the eyes, asked on the bus's `eyes/who` (pai-skills' own bus root; in place of their known file since #10152) | "no owner's face enrolled": skipped at once (an empty name too) |
-| Not private: the microphones known open, the lamp not asleep or muted | `routine::kept_asleep`, `voice/privacy` (`permitted`) | "private" |
+| Not private: the microphones known open, the lamp not asleep or muted | `routine::kept_asleep`, `gate/senses` (`open`) | "private" |
 | Not paused (the lamp's stand-in for do-not-disturb) | `robot/pause` | "paused" |
 | Not quiet hours: the owner's from the app (off by default), or the skill's `[quiet]`; an unknown local time counts as quiet while either is set | `pai_local_time::quiet_hours` | "quiet hours" |
 | One face in view, at most (`faces_at_most = 1`) | `humans/faces/tracked`, fresh within 3 s | "not alone" |

@@ -931,13 +931,7 @@ impl Days {
         let speaker = speaker_of(person, speaker)?;
         let on = on.and_then(|on| kept_day(on, at, &self.local));
         let text = self.kept_text(person, text, from)?;
-        if once
-            && let Some(id) = self.kept_already(
-                person,
-                &text,
-                speaker == Some(pai_msgs::known::GUEST_SPEAKER),
-            )?
-        {
+        if once && let Some(id) = self.kept_already(person, &text, speaker)? {
             let tx = self.db.transaction()?;
             link_sources(&tx, person, id, from)?;
             let rid: i64 = tx.query_row(
@@ -1145,6 +1139,38 @@ impl Days {
         Ok(text)
     }
 
+    /// What `speaker` told the lamp, kept in `person`'s scope, or, when they
+    /// said the same words before, the newer version of that kept thing
+    /// ([`Self::remember_replacing`]). So there is one, of the last time it was
+    /// said: "the dentist is on Friday", said again, is another Friday. A guest's
+    /// words that the household keeps stay the household's.
+    pub fn keep(
+        &mut self,
+        person: &Person,
+        at: u64,
+        text: &str,
+        speaker: Option<&str>,
+    ) -> Result<u64> {
+        let guests = speaker == Some(pai_msgs::known::GUEST_SPEAKER);
+        let text = self.kept_text(person, text, &[])?;
+        match self.kept_already(person, &text, speaker_of(person, speaker)?)? {
+            None => self
+                .remember_on_by(person, at, &text, &[], false, None, speaker)
+                .map(|(id, _)| id),
+            Some(old) if guests && !self.guest_ids(person)?.contains(&old) => Ok(old),
+            Some(old)
+                if self
+                    .record(person, old)?
+                    .is_some_and(|record| record.at_unix_ms > at) =>
+            {
+                Ok(old)
+            }
+            Some(old) => {
+                self.remember_replacing_on_by(person, at, &text, &[], old, &[old], None, speaker)
+            }
+        }
+    }
+
     /// The id of this person's active kept thing with `text`, the same by
     /// [`once_text`]. Never an app's fact (#7415): a person's own line in
     /// its words is their own, and stays when the app goes. Never a guest's
@@ -1152,15 +1178,24 @@ impl Days {
     /// on #8903): the household's keep of a guest's words is its own, kept
     /// unmarked beside the guest's, and never expires with it at 30 days. A
     /// guest's keep of the household's words finds the household's, as before.
-    fn kept_already(&self, person: &Person, text: &str, guest: bool) -> Result<Option<u64>> {
+    /// What somebody says of themselves is found only where they said it: the
+    /// same words of somebody else, or of nobody known, are another thing.
+    fn kept_already(
+        &self,
+        person: &Person,
+        text: &str,
+        speaker: Option<&str>,
+    ) -> Result<Option<u64>> {
         let wanted = once_text(person, text);
+        let guest = speaker == Some(pai_msgs::known::GUEST_SPEAKER);
         let mut statement = self.db.prepare(
-            "SELECT id,text FROM entries WHERE person=?1 AND kind='kept' AND active=1 AND rid NOT IN (SELECT rid FROM app_facts) AND (?2 OR rid NOT IN (SELECT rid FROM speakers WHERE speaker=?3)) ORDER BY id",
+            "SELECT id,text FROM entries WHERE person=?1 AND kind='kept' AND active=1 AND rid NOT IN (SELECT rid FROM app_facts) AND (?2 OR rid NOT IN (SELECT rid FROM speakers WHERE speaker=?3)) AND (?2 OR (SELECT speaker FROM speakers WHERE speakers.rid=entries.rid) IS ?4) ORDER BY id",
         )?;
         let mut rows = statement.query(params![
             person.as_str(),
             guest,
-            pai_msgs::known::GUEST_SPEAKER
+            pai_msgs::known::GUEST_SPEAKER,
+            speaker
         ])?;
         while let Some(row) = rows.next()? {
             let kept: String = row.get(1)?;
@@ -2730,6 +2765,15 @@ impl Days {
         self.unsent = crate::history_unsent::joined(self.unsent, unsent);
         self.forget_set_aside()?;
         Ok(count)
+    }
+    /// Whether the room has words with nobody beside them: said while the lamp saw nobody it knew, so
+    /// they stay when somebody has theirs forgotten ([`Self::forget_said`]).
+    pub fn said_unseen(&self) -> Result<bool> {
+        Ok(self.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM entries e WHERE e.person=?1 AND (e.kind='kept' OR e.heard!='') AND NOT EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid))",
+            [Person::EVERYONE],
+            |r| r.get(0),
+        )?)
     }
     pub fn forget_last(&mut self, person: &Person, only: Option<Kind>) -> Result<Option<Removed>> {
         self.forget_mark(person)?;

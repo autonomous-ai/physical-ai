@@ -1,6 +1,6 @@
-//! Nightly summaries (#9395, behind the voice's
-//! `PAI_MEMORY_NIGHTLY_SUMMARY`, on in the product, #9674): one short "who this person is" summary
-//! per known person, rewritten by the voice's night thread after that
+//! Nightly summaries (#9395), written by nobody since contract 0.295 and read by the old voice
+//! alone: one short "who this person is" summary
+//! per known person, rewritten after that
 //! person's day was applied, from the previous summary and the person's
 //! current nightly items (what pass B already checked and kept), never from
 //! an exchange.
@@ -89,8 +89,8 @@ pub const SUMMARY_ITEMS: usize = 64;
 pub const SUMMARY_INPUT_BYTES: usize = 32 * 1024;
 /// A summary's cites at most.
 pub const SUMMARY_CITES: usize = 32;
-/// The kinds a summary is made from; feelings only when the voice sends
-/// `feelings:true` (its `PAI_MEMORY_NIGHTLY_FEELINGS`).
+/// The kinds a summary is made from; feelings only with
+/// `feelings:true`.
 const FROM: &str = "('episode','fact','profile','ahead')";
 const FROM_FEELINGS: &str = "('episode','fact','profile','ahead','feeling')";
 

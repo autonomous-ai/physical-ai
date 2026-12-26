@@ -142,7 +142,8 @@ class Attention:
             "speaking",
         ):
             self.voice, self.voice_at = msg["state"], now
-        elif topic == "name/heard" and fraction(msg.get("score")):
+        # How sure it is that this was its name: at once from 0.9 on, as Lamp turns its head.
+        elif topic == "name/heard" and fraction(msg.get("score")) and msg["score"] >= 0.9:
             self.heard = now
         elif topic == "world/state":
             for part in ("self", "mood"):

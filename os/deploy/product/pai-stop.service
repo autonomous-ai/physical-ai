@@ -1,0 +1,44 @@
+# lampOS stop (Brain v3, the Dec 22 build; docs/stop-word.md): hears "stop", "wait" and "hold on" in
+# what the microphone hears (mic2/over_voice) and says so at once on stop/heard, for pai-mind, which decides.
+# It reads the lamp's own words and when they sound (voice/saying, voice/line, speaker/played), so a
+# "wait" in the lamp's story is not taken for a person's, and it writes none of them down. The two
+# front-end models are pai-name's own; the stop model is in the program. It runs them only while the
+# lamp speaks, moves or runs a skill, and for 5 s after.
+[Unit]
+Description=lampOS stop (pai-stop)
+# A robot with parts of its own says whether it hears and speaks; one without that list does.
+ConditionPathExists=|!/etc/pai/robot.toml
+ConditionPathExists=|/etc/pai/parts/voice
+PartOf=pai.target
+# Not before setup has finished (#806). The target's own condition holds back none of its parts.
+ConditionPathExists=/var/lib/pai-setup/done
+After=pai-sound.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=pai
+Group=pai
+Slice=pai-parts.slice
+CPUAffinity=6 7
+Nice=5
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/pai-eyes-image
+ExecStart=/opt/pai/stop/current/pai-stop --models /opt/pai/name/models --bus-root /run/pai-bus
+Restart=on-failure
+RestartSec=5s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pai-stop
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus
+ProtectHome=yes
+PrivateTmp=yes
+# The bus alone: no network.
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=pai.target

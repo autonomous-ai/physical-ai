@@ -418,37 +418,42 @@ fn a_reset_line_not_said_still_resets() {
     );
 }
 
-/// #5929, Reviewer-two's P2 on #5941: with the real say helper, a voice
-/// that never takes its connections (its queue full) holds no part of the
-/// reset past `reset::SAY_WITHIN`: the line is not said and the reset runs.
+/// #5929, Reviewer-two's P2 on #5941: with the real say helper, a voice that takes the ask and never answers holds no
+/// part of the reset past `reset::SAY_WITHIN`: the line is not said and the reset runs.
 #[test]
 fn a_voice_that_never_answers_does_not_hold_the_reset() {
-    use rustix::net::{AddressFamily, SocketAddrUnix, SocketType};
     let root = Root::new();
     let plan = lamp(&root);
-    let socket = root.0.join("say.sock");
-    let address = SocketAddrUnix::new(&socket).unwrap();
-    let listener = rustix::net::socket(AddressFamily::UNIX, SocketType::STREAM, None).unwrap();
-    rustix::net::bind(&listener, &address).unwrap();
-    rustix::net::listen(&listener, 0).unwrap();
-    // Fill the queue, never accepted: a blocking connect now waits on Linux.
-    let mut queued = Vec::new();
-    for _ in 0..8 {
-        let one = std::os::unix::net::UnixStream::from(
-            rustix::net::socket(AddressFamily::UNIX, SocketType::STREAM, None).unwrap(),
-        );
-        one.set_nonblocking(true).unwrap();
-        if rustix::net::connect(&one, &address).is_err() {
-            break;
-        }
-        queued.push(one);
-    }
+    let bus = pai_bus::Bus::new(root.0.join("bus")).unwrap();
+    let caller = pai_bus::service::Caller {
+        pid: 1,
+        uid: 0,
+        unit: Some("pai-setup-wipe.service".into()),
+    };
+    // Its asks are never read.
+    let _stuck = pai_bus::service::Server::bind_private_for_test(
+        &bus,
+        pai_msgs::ActAskReply::SERVICE,
+        pai_msgs::ActAskReply::STEM,
+        "act",
+        &[pai_bus::service::Writer::new(
+            "pai-setup-wipe.service",
+            "root",
+        )],
+        caller,
+    )
+    .unwrap();
+    let voice = pai_setup::wifi_change::SayService {
+        bus: Some(bus),
+        recordings: "/opt/pai/voice/notices".into(),
+        language: String::new(),
+    };
     let mut lines = Vec::new();
     let started = Instant::now();
     let steps = reset::said_then_reset(
         &plan,
         &mut Fake::default(),
-        |line, within| pai_setup::shutdown::say_through(&socket, line, within),
+        |line, within| voice.say_through(line, within),
         |line| lines.push(line.to_owned()),
     )
     .unwrap();
@@ -1645,7 +1650,7 @@ ExecStart=/bin/tool InaccessiblePaths=/var/lib/argument-store
 
 /// What a crate's code keeps under `/var/lib` and the reset leaves, each
 /// for a reason (#7771).
-const KEPT_IN_CODE: [(&str, &str); 15] = [
+const KEPT_IN_CODE: [(&str, &str); 14] = [
     // PARKED (#8906, #8671): the ring clips' folder before #8671, no plan
     // path. The voice's start removes it
     // (`ring_clips::OLD_DIR`), so a reset run before that start leaves it
@@ -1661,7 +1666,6 @@ const KEPT_IN_CODE: [(&str, &str); 15] = [
         "which language line was said",
     ),
     ("/var/lib/pai/voice/tts-cache", "the system's own lines"),
-    ("/var/lib/pai/voice/update-cue", "the update's ring cue"),
     // #8125's fallback (Friday, 19:00 on #7771): its epoch is how the voice
     // notices a reset and sends the account's delete a failed reset left
     // owed; it holds hashes and turn ids, never words, and empties itself.
@@ -2937,13 +2941,14 @@ fn a_refused_shutdown_leaves_the_next_hold_acted_on() {
 /// The parts whose code reads `PAI_SHUTDOWN`, each with the product units
 /// that run it: setup's reader is `watch-reset` only, not `serve` or the
 /// change helper (the app's request is pai-cloud's to refuse). The ring's
-/// loop is a library, which the voice's unit runs.
+/// loop is a library, which `pai-light` runs.
 const SHUTDOWN_READERS: &[(&str, &[&str])] = &[
     ("cloud", &["pai-cloud.service"]),
     ("controls", &["pai-controls.service"]),
-    ("ring-loop", &["pai-voice.service"]),
+    ("ring-loop", &["pai-light.service"]),
     ("setup", &["pai-setup-reset.service"]),
-    ("voice", &["pai-voice.service"]),
+    // The old voice's, which no unit of the product runs.
+    ("voice", &[]),
 ];
 
 /// The switch census for `PAI_SHUTDOWN` (the first builder, 22:1x on 30

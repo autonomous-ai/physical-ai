@@ -142,6 +142,14 @@ On the first run (Brain Mind, Mac 2, debug builds with `sim-paths`, `first/brain
 
 **It goes wrong: `task-fails`.** The agent can't do it (`--tasks-fail`). The run ends `failed`, once, before he asks (`run-failed`), `world/state` says none running (`news-settled`), and asked "how did it go?" the talk is told that it failed, never that it is done (`told-that-it-failed`).
 
+## Told to go to sleep: `told-to-sleep`
+
+"Hey Lamp, go to sleep." It says good night, and how to wake it, to the end (`good-night`). Only then `gate/muted` is muted for sleep (`sleeps-after`) and `gate/senses` shuts (`senses-shut`). A hand lifts it (`unmute`, asked of the gate as the button's; `a-hand-wakes-it`), and the next line is answered (`answers-again`). The model is scripted, so it says nothing of how often a real one takes a line for this.
+
+## The privacy slide: `slide-sleeps`
+
+A question answered, then the slide closed. `gate/muted` is muted for sleep (`asleep`), the senses stay shut all the while (`senses-shut`) `expression/state` is asleep (`settles`) and the body folds (`lies-down`). Opened again, it is awake before the next line (`awake-again`), stands (`gets-up`) and answers it (`answers-again`). Nobody touches it or tells it to wake.
+
 ## What the scenes need
 
 Read against `first/brain-v3` at `f17fc0daab` and the drafts open at 14:45. These are for the pieces named. The checker doesn't change for them.
@@ -169,6 +177,8 @@ Read against `first/brain-v3` at `f17fc0daab` and the drafts open at 14:45. Thes
 **Settings by voice (`settings`, contract 0.167):** six asked for in one talk after another: stop watching the desk, stop the reports, send them again, speak up, speak Spanish, watch the desk again. `pai-sim run DIR --brain --settings` plays the settings' keepers (`crates/sim/src/kept_settings.rs`: the voice's `voice/set` and its `consent/state`, `pai-cloud`'s `reports/state`); `pai-act` and the volume are the lamp's own. The model is a scripted one, so the scene shows what comes of a setting asked for, never that the lamp picks the right one. Its checks, for each line: `kept` (its keeper says it is so within 5 s, or that nothing changed); `ended` (one end, of the right kind); `told` (the talk is told done only when it was, and else why not); `spoken`. And `told-now`: the next line's talk is told that both are off. The reports can be started again only in the app, and nothing keeps a language here, so those two must be told as not done. With `--setup-helper` too, as in the made settings scenes, the language and the voice are kept and said on `setup/language` and `setup/voice`.
 
 **The hello on a return (`thought-welcome`):** someone sits, leaves for five and a half minutes and sits down again. `welcome-back`'s trigger only offers its run; a step of the stream names the skill (`thought-welcome.thought.json`), and the hello is said once. Its checks: `came-back`; `not-before` (nothing of the skill before the return); `offered`; `picked`; `let-through`; `said-once` (one `say` outcome of the skills, the step's own). It plays with `--kit --full` at real time: faster, `aim-each-look` misses.
+
+**A hello waits (`thought-hello-waits`, contract 0.288):** one comes in turned aside and turns to the lamp 7 s later; the next passes through and never turns; the third comes in turned to it. The thinking keeps a hello for the first two. Its checks: `kept-each`; `at-the-turn` (the first is asked of the voice within 0.5 s of the turn); `let-go` (the second never); `one-hello` (one line said in all, none before the turn); `told-it-keeps-it` and `told-let-go`.
 
 **Scenes 3 and 4 are here:** `crates/sim/scenes/reminder.scene` and `reminder-stalled.scene` (the same events; `reminder-stalled.model.json` is scene 4's model, every turn silent: pass it as `pai-sim run DIR --brain --mind-script crates/sim/scenes/reminder-stalled.model.json`). The reminder is set at 0:00 and falls due at 0:30; the person talks from 0:25 to 0:40; it plays at real time (`--speed 1`, since the schedule keeps the host's time), so a run takes a minute. A test (`the_reminder_scenes_fall_due_while_the_person_talks`) pins the times. **The player's `remind` is refused on Linux** (`pai-schedule`'s `schedule/call` takes the developer's own processes off Linux only, `crates/schedule/src/runtime.rs` `CALLERS`): `pai-sim scene` answers "not allowed" there, so these two scenes are played on a Mac until the schedule admits the virtual lamp's player on Linux too.
 

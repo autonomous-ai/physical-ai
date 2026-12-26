@@ -30,7 +30,8 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   - **Who runs it:** `pai-act-run@.service`, which systemd starts for each connection of `pai-act`'s to
     `/run/pai-act-run/run.sock`: a user of its own, no bus, no network, nothing to write. Not a child of
     `pai-act`, which the bus would take for `pai-act` itself. The virtual lamp has no systemd, so there `pai-act`
-    starts the same command (no `--acts-socket`).
+    starts the same command (no `--acts-socket`). One is always started ahead and waits for its first line, so an act
+    begins without waiting for a program's start (0.23 to 0.60 s on a lamp); within a second of it the next one waits.
   - **What they say,** a line of JSON each way. In: `{act, args}` or `{list: true}`, then `{id, begins: true}` as
     the body begins a move of the act's, and `{id, went, why?}` for each ask's end. A script that times a light or a
     word by its move waits for that beginning (`robot.begins(move)`, `Flow.at`): the lamp may first look to who called. Out: `{id, action, drawn?, with?}` for each ask, and last `{done: true}` or `{failed: why, id?}`, `id` the ask it couldn't go on without.
@@ -148,6 +149,11 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
 - `kind: withdraw` from an agent with its own work's number as `what` ends that work here: its move under
   way and its light end, what waits leaves its queue, and nothing asked for it later gets a turn. Any
   other `what` is an act of the same work.
+- `kind: withdraw` from a computer with the id of its own line as `what` and as `asked_by` ends that line here
+  ([0.335](contract/0.335.md)): the talk that answers it, its moves and its light end, whoever asked them, what waits leaves its
+  queue, its skills on the robot end, and nothing asked for it later gets a turn (`withdrawn`). `call/verdict` says whose line it
+  is: one that somebody else said is refused as `not_theirs`, and in one not judged yet nothing ends until its verdict says that it is the
+  computer's. It is no person's stop: nothing else on the robot ends, and nothing is held.
 - `drawn` is a move a skill drew, whole, from `skill` alone: `pai-act` passes it
   to `body/move` unread, and `what` only names it. Every move goes with when it
   was asked (`asked_at_us`), so none asked before a stop plays after it.
@@ -202,8 +208,12 @@ before that.
   the act already answers: a call's light says its line (`args.line`, [0.279](contract/0.279.md)), as attention's turn does. The light for a newer
   call goes, under a name of its own at the ring, and the act's light is there again after it.
 - **The developer kit's bridge** (`pai-bridge`) asks `act/ask` too, and `pai-act` takes from it the
-  volume's, timers' and reminders' changes and `light {to}` as an app's own, for nobody by name, and nothing else
-  (`not_allowed`): a laptop's program gains no talk, move, skill or other call by it. The light is what the bridge
+  volume's, timers' and reminders' changes and `light {to}` as an app's own, for nobody by name. In a program's own
+  name (`from: computer`) it takes a light, a move the program drew, and a gesture, which is the library's act of
+  that name, for its moves alone (`args.moves_alone`, [0.347](contract/0.347.md)), as the ring is the
+  program's own to light: `body/gesture` tells it `began` with its first move and `over` once it is done, or
+  `dropped` with why, once each, also when `act/now` has it no longer and no end was said, as when `pai-act`
+  went away (`sdk/bridge/src/gestures.rs`). Nothing else (`not_allowed`): a laptop's program gains no talk, skill or other call by it. The light is what the bridge
   makes of the seven light functions of `actions/call`, which programs already out call by name.
 - **An ask that answers a person comes by `act/ask`** (private; `pai-mind`,
   person keeps, `pai-control` for a computer or an agent, `pai-tasks` for an agent, `pai-cloud` for the app, and
@@ -383,9 +393,11 @@ before that.
     its words (`mind/decision`'s `says`; the talker's answer names the first,
     `say`). `did` when each was, else as the first that wasn't, so one cut by
     a stop is `cut`, by the `person`, and one whose rest was dropped is `cut`
-    too. The voice says one after the other: a talk before one that is over,
-    with the rest of it not heard of, ends as its first words did, and with
-    nothing heard of those is `failed`, `not_known`. One the talker
+    too. It ends by its own asks alone: how another talk went says nothing of
+    it. A voice that began again (another `boot` on `voice/now`) tells no end
+    of what the last one had: that is `failed`, `not_known`, or `cut` when words
+    before it were said. A talker that began again names no more asks, so the
+    last one's talk ends as its first words do. One the talker
     gave no answer for may still be said, so nothing is told.
   - A light that could not be sent: `failed`, `not_sent`.
   - A move the body took and can't tell the end of any more: `failed`, `not_known`, once `body/now`
@@ -431,10 +443,11 @@ before that.
   timer or a reminder to `pai-schedule` on `schedule/call`, any other to
   `pai-actions` on `actions/call`. `remember_face` and `forget_face` go to `pai-eyes` on
   `eyes/who`, the forget by memory's id of who said the line (contract 0.202); so does `keep_photo_face`, for the face
-  they asked about (0.268). `set_setting {name, value}` goes to the program
+  they asked about (0.268). `turn_skills {skills, to?}`, a skill turned off, on or off until tomorrow, or only asked
+  about, goes to `pai-skills` on `skills/turn` ([contract 0.296](contract/0.296.md)). `set_setting {name, value}` goes to the program
   that keeps that setting ([contract 0.167](contract/0.167.md)): the volume to `pai-voice` on `volume/call`, the
   reports to `pai-cloud` on `reports/request`, being looked at, the
-  language and the voice to `pai-voice` on `voice/set`, and where work goes to `pai-tasks` on
+  language and the voice to `pai-setup settings` on `voice/set`, and where work goes to `pai-tasks` on
   `tasks/remote_default`. A language or a voice that wasn't changed is answered with what it still
   is, from `setup/language` and `setup/voice` (contract 0.226). It
   takes no turn.
@@ -491,8 +504,8 @@ Only safety and privacy, never a pace:
   (`world/state`) hold the lamp's own speech.
 - A talk that answers a line waits for `pai-mind`'s verdict on that line,
   which comes just after the stream's step, and goes only if the line was for
-  the lamp. A pause `pai-mind` is still `unsure` of is no verdict: "Hey Lamp"
-  itself can sound like a stop, so the talk waits for the next one. With no
+  the lamp. A stop heard in the sound alone has no verdict yet: "Hey Lamp"
+  itself can sound like one, so the talk waits for the words'. With no
   verdict within 8 s it's passed over.
 - **Attention's turn to who called, or is heard, waits for a hold to lift** (`held`,
   `world_holds`). Who calls within the three seconds after a stop
@@ -513,7 +526,10 @@ them into the parts' names. That is translation, not meaning:
   with spaces or not ("look down"). `look` is `look_at_face`, a `glance` goes
   `look_left` then `look_right` at level 1, the small look, and `turn away` is `look_down`. `look` and
   `lean` go toward the person, so another aim after them ("look away", "lean
-  back") is passed over as `unknown_move`. The body's own curious moves (`peek`, `tilt`,
+  back") is passed over as `unknown_move`. The thinking asks this way only for the body's own words
+  (`BodyMoveRequest::is_own`): how the lamp stands and sits, and where it looks. Any other move it writes
+  is asked for as the `act` of that name in the library, and so is a move left from a talk nobody could
+  hear. The body's own curious moves (`peek`, `tilt`,
   `perk_up`, `bob`, #12592; since 24 Dec the models aren't told of `perk_up`,
   which the body mostly can't make from where it stands) go by their names the same way, and `args.level`
   from 1 to 5 goes with any move as `body/move`'s `level`. So does `shift`

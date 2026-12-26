@@ -21,6 +21,7 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 | `gate/senses` | `pai-gate` | shut, or not said for 1.5 s: it takes nothing in, ends its open line without words, and forgets the sound it holds |
 | `call/verdict` | `pai-mind` | a line called, or a talk going on: which speech to text hears it (below); and that it has a second reading's words |
 | `call/pause` | `pai-mind` | whether the person has finished (contract 0.249) |
+| `setup/language` | `pai-setup` | the language the owner chose: every line from the next on is heard in it, with no new start. None chosen, or English: what the settings file names (`stt_language`), or English |
 
 ## What it says
 
@@ -53,10 +54,14 @@ acts on those; only the comparison reads them.
 2. **Speech to text** gets the sound as it comes. The room's lines go to Parakeet, a talk's lines to Nova
    (the product owner's split). A room's line that is called is read again whole by Nova (contract 0.265).
 3. **At a pause** it asks speech to text for what it has, and says it with `until_us` once speech to text
-   has listened that far.
+   has listened as far as they spoke. An answer that stops short of that is asked for again: Nova is 0.5 to 1 s
+   behind at times. If the next one goes no further, some of the sound never got there, and the line is read whole (6).
+   The sound goes there in blocks of 10 ms, as it was heard. In the trial of 26 Dec the start of each line went as one
+   message, of which Parakeet kept 0.12 s: "Hey Lamp" was lost, and no answer ever reached the end.
    If nobody speaks after that, these are the line's words, and nothing is asked for a second time.
-4. **It ends** when the mind says the person has finished. Once the mind is asked, no quiet ends the line, however
-   long. With no words, no mind, or a mind that can't say, how it sounded decides: Smart Turn, or the quiet alone.
+4. **It ends** when the mind says the person has finished. When it says they haven't, no quiet ends the line, however
+   long. While it has said nothing, the line stays open for as long as it does at most by its sound (1.5 s): a model
+   that hangs said nothing for 8 s, and nor did the lamp. With no words, no mind, or a mind that can't say, how it sounded decides: Smart Turn, or the quiet alone.
    Whether there is a mind to ask, `pai-hear` sees by who reads its lines. Beside the old voice nobody does.
 5. **Its words** are said on the final line as soon as they are there. **Each line stands for itself:** a
    later line never waits for an earlier one's words.
@@ -67,9 +72,12 @@ acts on those; only the comparison reads them.
 
 The canceller leaves scraps of it in the sound, and the detector hears them as speech. A block that `pai-sound` says is
 the lamp's own counts as none: it begins no line and keeps none open, and nothing else changes. While the lamp speaks and
-the canceller hasn't lined up the speaker with the microphone yet, and for 0.3 s after its last word, nobody knows whose
-the sound is. Then nobody knows that a person spoke: such sound begins no line, and only keeps one open that a person
-began. The old voice counted it so too.
+the canceller hasn't lined up the speaker with the microphone yet, nobody knows whose the sound is. Then nobody knows that
+a person spoke: such sound begins no line, and only keeps one open that a person began. The old voice counted it so too.
+
+A lamp that speaks so quietly that its own microphone doesn't hear it is never lined up. That is known as well: once it
+has spoken for one to two seconds, every delay has been tried and its voice explains the microphone's sound at none
+(`EchoObserver::unheard`). Then what is heard isn't the lamp's, and a person who speaks begins a line as ever.
 
 Counted on the test lamp's own recordings (25 December, `mic2`, the lamp telling a story for 204 s):
 
@@ -84,9 +92,11 @@ And what "not known begins no line" does, on the same three recordings (`lines_o
 
 | | Before | Now |
 |---|---:|---:|
-| 32 answers of about 8 s, each as the first after a start, nobody else in the room: how many open a line | 8 | 5 |
-| Of those lines, 150 ms and longer | 5 | 1 |
-| Somebody speaks over it, 90 sentences: how many have a line at them | 63 | 58 |
+| 32 answers of about 8 s, each as the first after a start, nobody else in the room: how many open a line | 8 | 6 |
+| Of those lines, 150 ms and longer | 5 | 2 |
+| Somebody speaks over it, 90 sentences: how many have a line at them | 63 | 59 |
+| "Yes", "no", "stop" and "okay" by six voices, begun with its last word: how many of 24 have a line. From 0.1 s after it all have one | 24 | 24 |
+| It speaks unheard, 19 minutes of people beside it: of their 71 lines of 0.6 s and longer, how many are found | 71 | 70 |
 
 ## Two microphones
 
@@ -139,6 +149,15 @@ Today the voice brings the better words on `mind/hear`, with `again` or `none_he
 beside them it wrote "Hey Lamp" right in 1 of 11 calls as a lamp heard them, without them in 7, and the acts' own words
 came out nearly as well (the PM's count, 26 Dec).
 
+**Does a person speak in it?** The detector that begins a line hears the lamp's own motors as speech now and then, and
+speech to text makes words of them. `pai-ears` has a sound model that knows a person from a motor, so at each pause
+`pai-hear` hands it the line's own sound (`ears/somebody`, contract 0.306). What it answers goes with the line as
+`person_sure`, 0 to 100, at the pause and on the final line, and the mind tells it to the model that judges whom the
+line was for. `pai-hear` compares it with nothing and drops nothing. No words wait for it: a line whose answer isn't
+there yet goes without. Counted by Sounds on one lamp's recordings of a morning (26 Dec), the surest second of a whole
+line: 52 lines of a person 95 or more, 15 lines of the motors 37 or less. The lamp's own voice is a voice too, and isn't
+told apart by this.
+
 **The sound after a mute.** The live connection is cut, and what still waited to go out is thrown away, in the program and
 in the system's own buffer. A line that was over before the mute and is being read whole at that moment is given up too, but
 what the system had already taken of that one request may still go out.
@@ -162,7 +181,8 @@ what the system had already taken of that one request may still go out.
    line with what it is saying and drops it. `pai-hear` drops nothing. The mind knows what the lamp was saying and when; is that enough for it to know its own words?
 
 3. **The motors in the head** sound like speech in `mic2/audio` at times: 48 moves in 16 minutes with nobody there opened 15
-   lines. They are the lamp's own sound, as its voice is, so whoever cleans `mic2/audio` would have to say `own` of them too.
+   lines. They are the lamp's own sound, as its voice is, so whoever cleans `mic2/audio` would have to say `own` of them too. Until then
+   `person_sure` (above) tells the mind that hardly a person spoke; the line is there all the same.
 
 ## The comparison
 

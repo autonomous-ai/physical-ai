@@ -186,6 +186,12 @@ pub fn with_reach(online: Online, verdict: Option<bool>) -> Online {
             from: "reach".into(),
             ..online
         },
+        // No part has a link that stays: the probe alone says it.
+        (None, Some(answers)) => Online {
+            online: Some(answers),
+            from: "reach".into(),
+            down_for_s: None,
+        },
         _ => online,
     }
 }
@@ -215,7 +221,7 @@ pub fn is_name(name: &str) -> bool {
 }
 
 /// A message as it is kept: on one line, and cut where it is too long.
-fn one_line(message: &str) -> String {
+pub(crate) fn one_line(message: &str) -> String {
     let line: String = message
         .trim()
         .chars()
@@ -546,7 +552,7 @@ pub fn mark_stopped(
 
 /// The items sorted worst first, and the lamp's level and message from
 /// them and `missing`, as [`health`] works them out.
-fn relevel(health: &mut Health) {
+pub(crate) fn relevel(health: &mut Health) {
     health.items.sort_by(|a, b| {
         b.level
             .rank()
@@ -1798,7 +1804,7 @@ mod tests {
         let pending = with_reach(down.clone(), None);
         assert_eq!(pending.online, None);
         pending.check().unwrap();
-        // A link up, or nobody knowing: as given.
+        // A link up: as given.
         let up = Online {
             online: Some(true),
             from: "voice".into(),
@@ -1810,7 +1816,17 @@ mod tests {
             from: String::new(),
             down_for_s: None,
         };
-        assert_eq!(with_reach(unknown.clone(), Some(false)), unknown);
+        assert_eq!(with_reach(unknown.clone(), None), unknown);
+        // `pai-hear` and `pai-speak` open a link for each talk and keep none: the probe says it.
+        for answers in [false, true] {
+            let by_probe = with_reach(unknown.clone(), Some(answers));
+            assert_eq!(
+                (by_probe.online, by_probe.from.as_str()),
+                (Some(answers), "reach")
+            );
+            by_probe.check().unwrap();
+            assert_eq!(with_idle_reach(unknown.clone(), Some(answers)), by_probe);
+        }
     }
 
     #[test]

@@ -12,8 +12,8 @@ use crate::model::{Ask, Piece};
 use crate::remembered::{Found, Remembered};
 use crate::{
     Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, app_tools, aware_note, care, clock,
-    earlier_note, early_note, learned_note, name_note, over_note, person_of, prompt_remembering,
-    repair, rules, search, set_note, sign_in, status, tasks, timed, timers, who_note, work,
+    earlier_note, early_note, name_note, over_note, person_of, prompt_remembering, repair, rules,
+    set_note, sign_in, status, tasks, timed, timers, who_note, work,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -33,10 +33,15 @@ struct Read {
     settings: Vec<Value>,
     skills: Vec<SkillFunction>,
     paged: Vec<tasks::Paged>,
+    turnable: Vec<(String, String)>,
+    search: Value,
     running: Vec<pai_msgs::AppsTools>,
+    /// The running apps' own phrases, and the installed ones' help ([`crate::app_phrases`]).
+    phrases: Vec<pai_msgs::AppsTriggers>,
+    helps: Vec<pai_msgs::AppsHelp>,
     aware: Option<String>,
     own: Vec<Own>,
-    learned: Vec<String>,
+    learned: String,
     took: [Duration; READS.len()],
 }
 
@@ -71,6 +76,8 @@ struct Left {
     held: Option<Held>,
     /// The work going, when somebody was asked which to stop, and who says this line.
     which: Option<(tasks::AskedWhich, Option<String>)>,
+    /// Somebody was asked whether everything about them is to be forgotten ([`crate::forget_me`]).
+    forget: Option<crate::forget_me::Asked>,
 }
 
 /// What the line is told of the last answer.
@@ -157,6 +164,16 @@ impl Mind {
     /// Begins the talk for `line` on `runtime`, while somebody is asked whether it was said to the
     /// lamp. Its settled verdict takes it up ([`Self::first_of`]) or lets it go ([`Self::drop_begun`]).
     pub fn begin(self: &Arc<Self>, line: Line, runtime: &tokio::runtime::Handle) {
+        // If the word we would send depends on who they called, wait for that
+        // one answer. A real person's name goes only to the judge.
+        if matches!(
+            line.why,
+            Some(pai_msgs::CalledWhy::ForMe | pai_msgs::CalledWhy::Name)
+        ) && crate::call::address(&line.words).is_some()
+        {
+            self.drop_begun(&line.line, "awaiting_address");
+            return;
+        }
         let (mind, of) = (Arc::clone(self), line.clone());
         let task = runtime.spawn(async move { mind.begun(of).await });
         if let Ok(mut begun) = self.begun.lock() {
@@ -178,7 +195,7 @@ impl Mind {
 
     async fn begun(&self, line: Line) -> Begun {
         let (at, forgot_us) = (Instant::now(), self.senses.forgot_us());
-        let line = self.with_the_waiting(line);
+        let line = self.with_the_waiting(line).for_talk(self);
         let read = self.read_for(&line).await;
         let own = read.own.clone();
         let whose = whose(&line, read.world.as_ref());
@@ -279,7 +296,7 @@ impl Mind {
         let forgot_us = self.senses.forgot_us();
         let world = timed(self.world()).await;
         let person = person_of(line, world.0.as_ref());
-        let (time, (remembered, recalled), offered, aware, own, learned) = tokio::join!(
+        let (time, (remembered, recalled), offered, own, learned) = tokio::join!(
             timed(self.time()),
             self.remembered_and(
                 person.clone(),
@@ -290,18 +307,20 @@ impl Mind {
                     self.settings(),
                     self.skills(),
                     self.apps_running(),
-                    self.paged()
+                    self.app_phrases(),
+                    self.skills_listed(),
+                    self.search_tool()
                 )
             }),
-            timed(self.aware()),
             timed(self.last_lines(&answering)),
-            self.learned()
+            self.learned(person.clone())
         );
-        let took = [world.1, time.1, recalled.1, offered.1, aware.1, own.1];
+        let took = [world.1, time.1, recalled.1, offered.1, own.1];
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
-        let (offered, catalog, running, paged) = offered.0;
+        let (offered, catalog, running, (phrases, helps), listed, search) = offered.0;
         let settings = rules::settings(&offered);
         Read {
+            aware: self.aware(world.0.as_ref()),
             world: world.0,
             person,
             forgot_us,
@@ -311,8 +330,11 @@ impl Mind {
             skills: acts::skill_functions(&catalog, &settings),
             settings,
             running,
-            paged,
-            aware: aware.0,
+            phrases,
+            helps,
+            paged: listed.paged,
+            turnable: listed.turnable,
+            search,
             own: own.0,
             learned,
             took,
@@ -338,14 +360,23 @@ impl Mind {
             self.may_say_a_sign_in(secret, answer);
         }
         let which = self.asked_which(line);
+        let forget = self.asked_to_forget(line);
+        answer.may_forget.clone_from(&forget);
         // Words that didn't come may be the answer to that: they can be said again.
-        if !line.is_note()
-            && line.worded()
-            && let Ok(mut asked) = self.which.lock()
-        {
-            *asked = None;
+        if !line.is_note() && line.worded() {
+            if let Ok(mut asked) = self.which.lock() {
+                *asked = None;
+            }
+            if let Ok(mut asked) = self.to_forget.lock() {
+                *asked = None;
+            }
         }
-        Left { which, cut, held }
+        Left {
+            which,
+            forget,
+            cut,
+            held,
+        }
     }
 
     /// The same, only looked at.
@@ -364,6 +395,7 @@ impl Mind {
         );
         Left {
             which: self.asked_which(line),
+            forget: self.asked_to_forget(line),
             cut: cut.is_some(),
             held: Held::of(held, unheard),
         }
@@ -378,6 +410,20 @@ impl Mind {
         let asked = self.which.lock().ok()?.clone()?;
         (asked.at_us > self.senses.forgot_us())
             .then(|| (asked, person_of(line, self.senses.world().as_ref())))
+    }
+
+    /// Who was asked before `line` whether everything about them is to be forgotten, as
+    /// [`Self::asked_which`]: none when nobody heard the question, or the lamp said something else
+    /// since.
+    fn asked_to_forget(&self, line: &Line) -> Option<crate::forget_me::Asked> {
+        if line.is_note() {
+            return None;
+        }
+        let asked = self.to_forget.lock().ok()?.clone()?;
+        let stands = asked.at_us > self.senses.forgot_us()
+            && !self.held.nobody_heard(&asked.line)
+            && !asked.spoken_past(&self.senses.own_lines(), clock::now_us());
+        stands.then_some(asked)
     }
 
     /// How to answer words that may mean harm, and whether the line with a place to turn follows by
@@ -447,7 +493,7 @@ impl Mind {
             system.push_str("\n\n");
             system.push_str(&told);
         }
-        system.push_str(&learned_note(&read.learned));
+        system.push_str(&read.learned);
         let answering: Vec<&str> = (line.earlier.iter())
             .map(|earlier| earlier.line.as_str())
             .chain([line.line.as_str()])
@@ -491,13 +537,16 @@ impl Mind {
         }
         // What the lamp can't know itself (the weather, the news) is looked up through pai-cloud's
         // search, and told in a turn of its own (`looked`): never an agent's task.
-        tools.push(search::tool());
+        tools.push(read.search);
         tools.push(status::tool());
         tools.push(crate::remembered::tool());
         tools.push(crate::time::tool());
         // A program's note has no question that eyes could answer: the thinking saw for itself.
         if !line.is_note() {
+            tools.push(crate::forget_me::tool());
             tools.extend(crate::see::tool());
+            tools.extend(acts::turn_skills(&read.turnable));
+            tools.extend(crate::app_phrases::functions(&read.phrases, &read.helps));
             // A call with nothing in it that can be read is offered nothing, below.
             if !line.all_words().trim().is_empty() {
                 system.push_str(crate::see::TOLD);
@@ -514,6 +563,10 @@ impl Mind {
             app_tools::offered(&read.running, &named, &line.all_words(), &taken)
         };
         tools.extend(app_tools::functions(&apps));
+        if let Some(asked) = &left.forget {
+            system.push_str("\n\n");
+            system.push_str(&crate::forget_me::note(asked, clock::now_us()));
+        }
         if self.tasks.is_some() {
             if let Some((asked, person)) = &left.which {
                 system.push_str("\n\n");

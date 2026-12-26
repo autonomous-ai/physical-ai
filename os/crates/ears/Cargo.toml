@@ -22,6 +22,9 @@ sha2.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 alsa = "=0.12.1"
 
+[dev-dependencies]
+pai-bus = { path = "../bus", features = ["test-seam"] }
+
 [lints]
 workspace = true
 

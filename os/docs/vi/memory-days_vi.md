@@ -2102,9 +2102,8 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
   lần áp dụng nào đọc tới, ngày cũ nhất trước, tối đa 32. `after_id` là bản
   ghi cuối đã đọc của ngày đó (`nightly_read`), 0 khi chưa đọc: lần
   `nightly_prepare` sau đi tiếp từ đó, nên ngày đọc dở trước khi khởi động
-  lại vẫn được đọc nốt. Chỉ id và ngày, không bao giờ kèm chữ. Voice hỏi, với
-  `PAI_NIGHTLY_ANY_QUIET=on`, ở lần nhìn đầu tiên của luồng đêm, khi sang
-  ngày mới và sau mỗi ngày đọc xong; memory cũ trả `unknown_op`. Ngày do bản
+  lại vẫn được đọc nốt. Chỉ id và ngày, không bao giờ kèm chữ. `memory/night`
+  hỏi nó mỗi khi `pai-learn` hỏi còn nợ gì (contract 0.295); memory cũ trả `unknown_op`. Ngày do bản
   trước `nightly_read` đọc được coi là đã đọc khi có dòng `nightly_nights`
   hoặc một mục của đêm đó.
 - **Câu nói là của ai** (contract 0.278): đêm đọc một câu theo người đã nói
@@ -2331,21 +2330,16 @@ Dòng hồ sơ vào dải sở
 thích của ghi chú phiên (P3, #5043); các loại khác không bao giờ vào ghi chú
 phiên. Không có gì được nói ra hay hiển thị.
 
-`PAI_MEMORY_NIGHTLY`, cùng `PAI_MEMORY_NIGHTLY_PATTERNS` và
-`PAI_MEMORY_NIGHTLY_FEELINGS`, bật trong unit voice của bản sản phẩm từ 5/11,
-theo quyết định của người phụ trách trí nhớ. Mỗi ngày đã qua mà chưa ai đọc,
-dù đã bao lâu, của mỗi người đã biết được gửi qua relay tới mô hình một lần
-nữa, ngày cũ nhất trước, và Days giữ những gì qua được kiểm tra, từng mục
-một. Lượt đêm chạy bên cạnh các câu trả lời, không bao giờ cản chúng, nên
-không chờ yên lặng: nó chỉ không bắt đầu khi có người đang nói với đèn hoặc
-đang được trả lời, khi công tắc riêng tư đóng, hoặc khi đã hết ngân sách của ngày
-(16 lần gọi, 1 MiB, 200 nghìn token). Lần gọi đã bắt đầu thì chỉ công tắc
-riêng tư mới dừng được; những gì nó đọc được đưa cho Days khi không còn ai
-đang được trả lời. Trong lúc còn ngày chờ, nhật ký nói nó
-đang chờ và vì sao, mỗi lần đổi lý do một dòng. Một ngày chỉ được coi là đã
-đọc khi đọc được câu trả lời của mô hình: lần gọi hỏng thì không áp dụng gì,
-và ngày đó được hỏi lại vào ngày hôm sau. Không nói hay hiện gì; nhật ký chỉ
-có số đếm.
+Đêm là của `pai-learn` (contract [0.295](../contract/0.295.md); [learn.md](../learn.md), "The night"),
+không còn là của voice. Mỗi ngày đã qua mà chưa ai đọc, dù đã bao lâu, của mỗi
+người đã biết được gửi qua relay tới mô hình, ngày cũ nhất trước, và Days giữ
+những gì qua được kiểm tra, từng mục một. Memory nói còn nợ ngày nào, kiểm tra
+và giữ; `pai-learn` chỉ hỏi mô hình. Nó chỉ bắt đầu khi đã yên lặng và công tắc
+riêng tư mở; đóng công tắc thì dừng cả lần gọi đang chạy. Điều mô hình đã nói chỉ
+được đưa cho memory khi không còn ai đang nói chuyện với đèn. Một ngày chỉ được
+coi là đã đọc khi đọc được câu trả lời của mô hình: hỏng hai lần thì không áp
+dụng gì, và ngày đó được hỏi lại vào ngày hôm sau. Không nói hay hiện gì; nhật
+ký chỉ có số đếm.
 
 ## Tìm theo nghĩa (`semantic`, `PAI_MEMORY_SEMANTIC`, #9388, bật trong sản phẩm)
 
@@ -2503,21 +2497,18 @@ trong unit pai-memory (đèn chưa có model thì nói ra và tìm theo chữ).
   mục, và một vector làm ra lúc bật không bao giờ được so.
 - **Còn lại.** Backend đám mây. Xong khi, theo #9388: một hàng corpus với nó bật.
 
-## Chương tuần (B2, `PAI_MEMORY_WEEKLY_CHAPTERS`, C109)
+## Chương tuần (B2, C109)
 
 Kế hoạch trích xuất của người phụ trách trí nhớ, B2, sau lượt ban đêm B: mỗi
 tuần một lần, một chương ngắn về tuần địa phương (thứ Hai đến Chủ nhật) của
-một người đã biết, do cùng luồng ban đêm viết từ những gì lượt B đã kiểm tra
+một người đã biết, do cùng đêm đó viết từ những gì lượt B đã kiểm tra
 và giữ trong tuần đó. Chương không bao giờ đọc một lượt trao đổi; nó dẫn các
-mục nó dựa vào (`crates/memory/src/chapters.rs`, `nightly.rs` của voice).
+mục nó dựa vào (`crates/memory/src/chapters.rs`, `night.rs` của `pai-learn`).
 
-- **Khi nào:** `PAI_MEMORY_WEEKLY_CHAPTERS=on` của voice, cùng với
-  `PAI_MEMORY_NIGHTLY=on` (tắt nếu không đặt; bật trong unit sản phẩm từ lời
-  đồng ý của chủ sở hữu ngày 16/11). Mỗi người đã biết được nghe
-  trong một tuần được xếp hàng cho tuần đó (chỉ trong bộ nhớ, như các ngày);
-  sau khi các ngày của đêm đó xong, một tuần đã qua được một lần gọi, trong
-  cùng giờ, yên lặng, công tắc riêng tư và ngân sách đêm như một ngày. Tuần
-  được bỏ sau lần gọi, hoặc 7 ngày sau Chủ nhật của nó.
+- **Khi nào:** khi tuần đã qua và các ngày của nó đã được đọc, trong 7 ngày sau Chủ
+  nhật của nó. Kho nói còn nợ tuần nào (`Days::weeks_owed`: ai có điều đã giữ trong
+  tuần đó, không còn ngày nào của tuần chưa đọc, và chưa có chương của tuần), nên
+  khởi động lại không làm mất tuần nào.
 - **`weekly_prepare`** `{"person","week"}` (`week` là một thứ Hai,
   `YYYY-MM-DD`, của một tuần đã qua; nếu không thì `bad_day`): các tập,
   sự kiện, việc sắp tới, khuôn mẫu và cảm xúc hiện hành của người đó có ngày
@@ -2555,21 +2546,16 @@ mục nó dựa vào (`crates/memory/src/chapters.rs`, `nightly.rs` của voice)
 - **Tắt:** không gửi lệnh tuần hay `chapters`; không có dòng chương nào, mọi
   câu trả lời giữ nguyên từng byte. pai-memory cũ trả lời `unknown_op`.
 
-## Tóm tắt hằng đêm (#9395, `PAI_MEMORY_NIGHTLY_SUMMARY`)
+## Tóm tắt hằng đêm (#9395)
 
-Tắt nếu không đặt; bật trong sản phẩm (`pai-voice.service`, hồ sơ memory đã đo của #9674). Mỗi người
-đã biết có một bản tóm tắt ngắn "người này là ai", do luồng ban đêm viết lại
-sau khi một ngày của họ được áp dụng, từ bản tóm tắt trước và các mục ban đêm
-hiện hành của họ, không bao giờ từ một lượt trao đổi
-(`crates/memory/src/summaries.rs`, `nightly.rs` và `nightly_summary.rs` của
-voice).
+**Từ contract 0.295 không ai viết nữa.** Mỗi người đã biết có một bản tóm tắt ngắn
+"người này là ai", do đêm của voice cũ viết lại sau khi một ngày của họ được áp
+dụng, từ bản tóm tắt trước và các mục ban đêm hiện hành của họ, không bao giờ từ
+một lượt trao đổi (`crates/memory/src/summaries.rs`).
 
-- **Khi nào:** `PAI_MEMORY_NIGHTLY_SUMMARY=on` của voice (bật trong sản phẩm (#9674)), cùng với
-  `PAI_MEMORY_NIGHTLY=on`. Một người có lượt áp dụng ngày giữ được ít nhất
-  một mục trong đêm đó thì đến lượt; khi không còn ngày nào của họ chờ, một
-  lần gọi cho bản tóm tắt của họ, trong cùng giờ, yên lặng, công tắc riêng tư
-  và ngân sách đêm (16 lần gọi, 1 MiB, 200k token), trước mọi chương tuần.
-  Tối đa một bản mỗi người mỗi đêm.
+- **Khi còn được viết:** một người có lượt áp dụng ngày giữ được ít nhất một mục
+  trong đêm đó thì đến lượt, khi không còn ngày nào của họ chờ. Tối đa một bản mỗi
+  người mỗi đêm.
 - **Chủ sở hữu trước:** ngày của chủ sở hữu (`person::owner_ids()`) được xử
   lý trước mọi người, rồi đến bản tóm tắt của họ. Khi bản của chủ sở hữu vẫn
   có thể được hỏi trong đêm, lần gọi cuối của đêm là của họ. Không có chủ sở

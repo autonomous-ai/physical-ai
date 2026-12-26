@@ -33,7 +33,7 @@ From the hardware: the air sensor.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `air/state` | – | `pai-cloud`, `pai-control`, `pai-skills`, `pai-voice`, `pai-world` |
+| `air/state` | – | `pai-cloud`, `pai-voice`, `pai-world` |
 
 ## Its code and tests
 

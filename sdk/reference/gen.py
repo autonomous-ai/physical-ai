@@ -1620,7 +1620,7 @@ def plainly(text: str) -> str:
 OFF_ON_PRODUCT: dict[str, tuple[str, str | None, str]] = {
     "ears/body": ("pai-ears.service", None, "reserved without a body sound publisher"),
     "stop/heard": ("pai-name.service", None, "reserved without a stop model publisher"),
-    "mic2/sleep_audio": ("pai-voice.service", None,
+    "mic2/sleep_audio": ("pai-sound.service", None,
                          "reserved for compatibility, with no sleep capture publisher"),
 }
 
@@ -1698,7 +1698,7 @@ UNPLUG_TOPICS: dict[str, dict] = {
         "rate": "while the ring shows it: each value lasts 500 ms",
         "meaning": "The ring's receipt that it drew the unplug picture, after its writer accepted the frame: "
                    "`{request, asleep: true}`.",
-        "who": ("the voice's ring writer", "the unplug skill")},
+        "who": ("`pai-light`, which draws the ring", "the unplug skill")},
 }
 
 # About how many topics a lamp lists (`pai topic ls`): 131 on the rc1 run, 3 Dec. It

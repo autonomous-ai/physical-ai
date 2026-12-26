@@ -30,17 +30,14 @@ pub const ABSENT_FOR_US: u64 = 3_000_000;
 pub const LEFT_AFTER_US: u64 = 5_000_000;
 /// A sound class's score that counts as heard.
 pub const SOUND_BAR: f64 = 0.5;
-/// A privacy lease not handed on this long is private: a voice that stalls
-/// stops renewing it, and the microphone is then closed to everyone else.
-/// The bus thread hands a repeat on every [`REPEAT_EVERY_US`] and the check
-/// runs every 250 ms, so that is 0.75 to 1.25 s after the last lease heard
-/// (the Reviewer-lead's P3 on #4041).
-pub const PRIVACY_LAPSE_US: u64 = 1_000_000;
+/// A `gate/senses` not handed on this long is private: a gate that stalls stops saying it, and the
+/// microphone is then closed to everyone else. As long as each one is good for.
+pub const PRIVACY_LAPSE_US: u64 = pai_msgs::GateSenses::LASTS.as_micros() as u64;
 /// A `gate/muted` not handed on this long counts as muted: the voice says it
 /// every second, each good for 3 s (`pai_msgs::VoiceMute::declaration`).
 pub const MUTE_LAPSE_US: u64 = 3_000_000;
 /// The bus thread hands on a repeated state message at least this often, so
-/// [`Watch::lapse`] knows the privacy lease is still renewed.
+/// [`Watch::lapse`] knows the gate still says it.
 pub const REPEAT_EVERY_US: u64 = 250_000;
 /// A hand not heard of this long is gone: `humans/hands/tracked` sends one
 /// message per look that sees a hand, and none without one (Ten's topic).
@@ -227,6 +224,9 @@ impl Hand {
     }
 }
 
+/// How sure `pai-name` is, from 0 to 1, when a program outside the lamp is told `name.heard`.
+const ITS_NAME: f64 = 0.9;
+
 /// The newest of everything the door reads.
 #[derive(Debug, Default)]
 pub struct Watch {
@@ -250,7 +250,7 @@ pub struct Watch {
     unmuted: bool,
     /// When `gate/muted` was last heard; none before the first.
     mute_us: Option<u64>,
-    /// When the privacy lease was last heard; none before the first.
+    /// When `gate/senses` was last heard; none before the first.
     privacy_us: Option<u64>,
     asleep: bool,
     /// The voice's mute is the restart guard's, put on after a fault and not by
@@ -370,16 +370,14 @@ impl Watch {
     }
 
     /// What [`Watch::take`] reads from a state topic's message, for the bus
-    /// thread to pass over one that says nothing new: `voice/privacy` comes
-    /// a hundred times a second (its lease, `.every(10 ms)`), and each one
+    /// thread to pass over one that says nothing new: the voice's
+    /// privacy lease came a hundred times a second, and each one
     /// parsed and handed to the runtime was pai-control's idle CPU on
     /// lamp-75c9 (2% of a core). None for a topic whose every message is
     /// news (an event, or the faces, whose leaving is timed).
     pub fn kept_of(topic: &str, payload: &Value) -> Option<Value> {
         match topic {
-            "voice/privacy" => Some(json!(
-                payload["permitted"] == false || payload["physical_muted"] == true
-            )),
+            "gate/senses" => Some(json!(payload["open"] != true)),
             "robot/pause" => Some(json!(payload["paused"] == true)),
             // Three readings of one message, `[asleep, muted after a fault,
             // unmuted]`: a change in any is news.
@@ -434,6 +432,16 @@ impl Watch {
             // so a program can set its own bar: a sound like the name can
             // reach the lamp's (Queue #5385, 9 Nov 15:00 and 15:36). Left
             // out when the bus gives none.
+            // Once for each, when it is over. The event says that its name was heard, as it always
+            // did: what `pai-name` is less sure of is no news to a program outside the lamp.
+            "name/heard"
+                if payload["rising"] == true
+                    || payload["score"]
+                        .as_f64()
+                        .is_some_and(|score| score < ITS_NAME) =>
+            {
+                Vec::new()
+            }
             "name/heard" => vec![Out::Event(
                 EventKind::NameHeard,
                 match payload["score"].as_f64() {
@@ -586,7 +594,7 @@ impl Watch {
                 }
                 out
             }
-            "voice/privacy" => {
+            "gate/senses" => {
                 self.privacy_us = Some(now_us);
                 let private = Self::kept_of(topic, payload) == Some(json!(true));
                 self.flag(private, |watch| &mut watch.private, LeaseWhy::Private)
@@ -622,10 +630,8 @@ impl Watch {
         sent.is_some_and(|(last, at)| last == key && now_us.saturating_sub(*at) < REPEAT_EVERY_US)
     }
 
-    /// Time passing with no message: a privacy lease last handed on
-    /// [`PRIVACY_LAPSE_US`] ago or more is private, later than the voice's
-    /// own microphone gate closes (harness-reviewer's P3 on #4031). Before the
-    /// first lease nothing lapses: a lamp whose voice doesn't publish one
+    /// Time passing with no message: a `gate/senses` last handed on
+    /// [`PRIVACY_LAPSE_US`] ago or more is private. Before the first nothing lapses: a lamp with no gate
     /// isn't private forever.
     ///
     /// A hand not heard of for [`HAND_GONE_US`] is gone, and one held back
@@ -768,7 +774,7 @@ impl Watch {
     }
 
     /// Whether the privacy slide counts as closed for a computer's camera,
-    /// microphone and speaker: the lamp private, or no privacy lease heard
+    /// microphone and speaker: the lamp private, or no `gate/senses` heard
     /// yet.
     pub fn slide_shut(&self) -> bool {
         self.private || self.privacy_us.is_none()
@@ -1055,24 +1061,24 @@ mod tests {
             .collect()
     }
 
-    /// A voice that stops renewing its privacy lease leaves the lamp private
-    /// once [`PRIVACY_LAPSE_US`] passes, and a lease heard again opens it.
+    /// A gate that stops saying the senses leaves the lamp private once
+    /// [`PRIVACY_LAPSE_US`] passes, and one heard again opens it.
     #[test]
-    fn a_privacy_lease_that_stops_coming_is_private() {
-        let open = json!({"permitted": true, "physical_muted": false});
+    fn a_gate_that_stops_saying_the_senses_is_private() {
+        let open = json!({"open": true});
         let mut watch = Watch::new();
         assert!(
             watch.lapse(10 * S).is_empty(),
-            "no lease yet: nothing lapses"
+            "nothing said yet: nothing lapses"
         );
-        assert!(watch.take("voice/privacy", &open, 10 * S).is_empty());
+        assert!(watch.take("gate/senses", &open, 10 * S).is_empty());
         assert!(watch.lapse(10 * S + PRIVACY_LAPSE_US - 1).is_empty());
         let out = watch.lapse(10 * S + PRIVACY_LAPSE_US);
         assert_eq!(out[0], Out::Lose(None, LeaseWhy::Private));
         assert_eq!(watch.state(StateKind::Lamp)["private"], true);
         assert!(watch.lapse(20 * S).is_empty(), "lost once, not every tick");
         assert_eq!(
-            kinds(&watch.take("voice/privacy", &open, 20 * S)),
+            kinds(&watch.take("gate/senses", &open, 20 * S)),
             [EventKind::LampChanged]
         );
         assert_eq!(watch.state(StateKind::Lamp)["private"], false);
@@ -1198,10 +1204,10 @@ mod tests {
     fn a_state_message_with_the_same_key_changes_nothing() {
         let pairs = [
             (
-                "voice/privacy",
-                json!({"permitted": true, "physical_muted": false, "stamp": {"sequence": 1}}),
-                json!({"permitted": true, "physical_muted": false, "stamp": {"sequence": 2}}),
-                json!({"permitted": false, "stamp": {"sequence": 3}}),
+                "gate/senses",
+                json!({"open": true}),
+                json!({"open": true, "why": "no_slide"}),
+                json!({"open": false, "why": "slide"}),
             ),
             (
                 "robot/pause",
@@ -1477,9 +1483,9 @@ mod tests {
         // Private, paused, asleep or talking: none, and back when each ends.
         for (topic, on, off) in [
             (
-                "voice/privacy",
-                json!({"permitted": false}),
-                json!({"permitted": true}),
+                "gate/senses",
+                json!({"open": false, "why": "slide"}),
+                json!({"open": true}),
             ),
             (
                 "robot/pause",
@@ -1532,13 +1538,13 @@ mod tests {
             [EventKind::LampChanged]
         );
         assert_eq!(
-            watch.take("voice/privacy", &json!({"permitted": false}), S)[0],
+            watch.take("gate/senses", &json!({"open": false, "why": "slide"}), S)[0],
             Out::Lose(None, LeaseWhy::Private)
         );
-        // The privacy topic comes every 10 ms: only its edge counts.
+        // Said again each second: only its edge counts.
         assert!(
             watch
-                .take("voice/privacy", &json!({"permitted": false}), S)
+                .take("gate/senses", &json!({"open": false, "why": "slide"}), S)
                 .is_empty()
         );
         assert_eq!(
@@ -2104,29 +2110,35 @@ mod tests {
             json!({"score": 1.0})
         );
         assert_eq!(heard(&mut watch, json!({"ago_ms": 75})), json!({}));
+        // Still being said, or only like it: no program outside the lamp hears of either.
+        for less in [
+            json!({"score": 0.95, "rising": true}),
+            json!({"score": 0.89}),
+        ] {
+            assert!(watch.take("name/heard", &less, S).is_empty(), "{less}");
+        }
     }
 
     /// Unheard counts as closed: a computer's camera, microphone and speaker
-    /// open only once both the mute and the lease were heard, and lately.
+    /// open only once both the mute and the senses were heard, and lately.
     #[test]
     fn an_unheard_or_stale_mute_or_slide_is_closed() {
         const S: u64 = 1_000_000;
-        let open = json!({"permitted": true, "physical_muted": false});
+        let open = json!({"open": true});
         let unmuted = json!({"muted": false});
         let mut watch = Watch::new();
         assert!(watch.voice_muted() && watch.slide_shut());
-        watch.take("voice/privacy", &open, S);
+        watch.take("gate/senses", &open, S);
         assert!(watch.voice_muted() && !watch.slide_shut());
         let mut watch = Watch::new();
         watch.take("gate/muted", &unmuted, S);
         assert!(!watch.voice_muted() && watch.slide_shut());
-        watch.take("voice/privacy", &open, S);
+        watch.take("gate/senses", &open, S);
         assert!(!watch.voice_muted() && !watch.slide_shut());
-        watch.lapse(S + PRIVACY_LAPSE_US);
-        assert!(watch.slide_shut(), "a stale lease");
-        assert!(!watch.voice_muted(), "the mute is good for longer");
-        watch.lapse(S + MUTE_LAPSE_US);
-        assert!(watch.voice_muted(), "a stale mute");
+        watch.lapse(S + PRIVACY_LAPSE_US - 1);
+        assert!(!watch.slide_shut() && !watch.voice_muted());
+        watch.lapse(S + PRIVACY_LAPSE_US.max(MUTE_LAPSE_US));
+        assert!(watch.slide_shut() && watch.voice_muted(), "stale words");
         watch.take("gate/muted", &unmuted, S + MUTE_LAPSE_US);
         assert!(!watch.voice_muted());
         watch.take("gate/muted", &json!({}), S + MUTE_LAPSE_US);

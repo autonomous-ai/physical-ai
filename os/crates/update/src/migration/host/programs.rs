@@ -691,8 +691,8 @@ pub(in crate::migration) mod tests {
         for (owner, name) in [
             ("body", "pai-body-measure"),
             ("body", "pai-body-mood"),
-            ("voice", "pai-turn-end"),
-            ("voice", "pai-same-voice"),
+            ("hear", "pai-turn-end"),
+            ("hear", "pai-same-voice"),
         ] {
             assert_eq!(
                 fs::read(root.join(format!("opt/pai/{owner}/current/{name}"))).unwrap(),
@@ -733,7 +733,7 @@ pub(in crate::migration) mod tests {
         ] {
             let (_tmp, root, files, build) = fixture();
             let worker = files.join("pai-turn-end");
-            let current = root.join("opt/pai/voice/current");
+            let current = root.join("opt/pai/hear/current");
             match fault {
                 "bad digest" => fs::write(&worker, b"pai-turn-enX").unwrap(),
                 "bad size" => fs::write(&worker, b"bad").unwrap(),
@@ -772,7 +772,7 @@ pub(in crate::migration) mod tests {
         symlink("kept", old.join("current")).unwrap();
         restore(&root, &build).unwrap();
         stage(&root, &build, &files).unwrap();
-        fs::rename(base.join("voice"), work.join("voice")).unwrap();
+        fs::rename(base.join("hear"), work.join("hear")).unwrap();
         assert!(verify(&root, &build).is_err());
         stage(&root, &build, &files).unwrap();
         verify(&root, &build).unwrap();
@@ -800,17 +800,17 @@ pub(in crate::migration) mod tests {
         other.commit = "2".repeat(40);
         assert!(restore(&root, &other).is_err());
         assert!(verify(&root, &other).is_err());
-        fs::rename(base.join("voice"), base.join("original")).unwrap();
-        fs::create_dir(base.join("voice")).unwrap();
-        fs::write(base.join("voice/local"), b"keep").unwrap();
+        fs::rename(base.join("hear"), base.join("original")).unwrap();
+        fs::create_dir(base.join("hear")).unwrap();
+        fs::write(base.join("hear/local"), b"keep").unwrap();
         assert!(restore(&root, &build).is_err());
-        assert_eq!(fs::read(base.join("voice/local")).unwrap(), b"keep");
+        assert_eq!(fs::read(base.join("hear/local")).unwrap(), b"keep");
         assert!(base.join("body/current").is_symlink());
         let seal = base.join(".programs-17/identity");
         fs::rename(&seal, base.join("seal")).unwrap();
         symlink("../seal", &seal).unwrap();
-        fs::rename(base.join("voice"), base.join("saved")).unwrap();
-        fs::rename(base.join("original"), base.join("voice")).unwrap();
+        fs::rename(base.join("hear"), base.join("saved")).unwrap();
+        fs::rename(base.join("original"), base.join("hear")).unwrap();
         assert!(restore(&root, &build).is_err());
         assert!(verify(&root, &build).is_err());
         assert!(base.join("body/current").is_symlink());
@@ -819,7 +819,7 @@ pub(in crate::migration) mod tests {
     #[test]
     fn a_damaged_program_can_be_withdrawn_but_never_republished() {
         let (_tmp, root, files, build) = fixture();
-        let voice = root.join("opt/pai/voice");
+        let voice = root.join("opt/pai/hear");
         stage(&root, &build, &files).unwrap();
         fs::write(voice.join("current/pai-turn-end"), b"bad").unwrap();
         assert!(verify(&root, &build).is_err());
@@ -842,7 +842,7 @@ pub(in crate::migration) mod tests {
         let claim = intent(&build).unwrap();
         let parts = plan(&build).unwrap();
         let error = fill(&anchor(&base).unwrap(), &parts, ".copy-17", &claim, |_| {
-            fs::write(base.join(".copy-17/voice/current/pai-turn-end"), b"partial")?;
+            fs::write(base.join(".copy-17/hear/current/pai-turn-end"), b"partial")?;
             Err(io::ErrorKind::StorageFull.into())
         })
         .unwrap_err();
@@ -872,10 +872,10 @@ pub(in crate::migration) mod tests {
                         fs::write(pending.join(PENDING), b"partial index").unwrap();
                     }
                     "copy" => {
-                        fs::write(pending.join("voice/current/pai-turn-end"), b"partial").unwrap()
+                        fs::write(pending.join("hear/current/pai-turn-end"), b"partial").unwrap()
                     }
                     "cleanup" => {
-                        fs::remove_file(pending.join("voice/current/pai-turn-end")).unwrap()
+                        fs::remove_file(pending.join("hear/current/pai-turn-end")).unwrap()
                     }
                     _ => unreachable!(),
                 }
@@ -910,7 +910,7 @@ pub(in crate::migration) mod tests {
         assert!(restore(&root, &build).is_err());
         assert_eq!(fs::read(&other).unwrap(), b"keep");
         fs::remove_file(other).unwrap();
-        let path = pending.join("voice/current/pai-turn-end");
+        let path = pending.join("hear/current/pai-turn-end");
         fs::rename(&path, root.join("saved")).unwrap();
         symlink(files.join("pai-turn-end"), &path).unwrap();
         assert!(restore(&root, &build).is_err());
@@ -932,7 +932,7 @@ pub(in crate::migration) mod tests {
         build.files.retain(|f| f.name != "pai-same-voice");
         stage(&root, &build, &files).unwrap();
         verify(&root, &build).unwrap();
-        let current = root.join("opt/pai/voice/current");
+        let current = root.join("opt/pai/hear/current");
         let unsigned = current.join("pai-same-voice");
         fs::write(&unsigned, b"pai-same-voice").unwrap();
         assert!(verify(&root, &build).is_err());

@@ -1,0 +1,17 @@
+# "Forget everything about me" (contract 0.297), by somebody the lamp knows: it asks once, and nothing is gone yet; another line
+# first, and their yes after it does nothing; asked again, their yes to the question does it. From then on neither model is told
+# what they had said, and the day's record has nothing of it. They `speak`: a `say` has no face, and the lamp forgets nothing for
+# somebody it can't tell.
+# Run it with `pai-sim run DIR --kit --full --brain --mind-script forget-everything.model.json --thought-script
+# seam-nobody-told.thought.json`; the record is in `DIR/memory/Record`.
+0:03 arrive
+0:03 known p-24d4b96f58da6d4a
+0:08 sit
+0:14 speak 0:16 Hey Lamp, the picnic is on Friday
+0:28 speak 0:30 Hey Lamp, forget everything about me
+0:42 speak 0:44 Hey Lamp, what time is it?
+0:56 speak 0:58 Hey Lamp, yes to that
+1:10 speak 1:12 Hey Lamp, forget all you know of me
+1:24 speak 1:26 Hey Lamp, yes, do it
+1:42 speak 1:44 Hey Lamp, what did I tell you just now?
+1:58 end

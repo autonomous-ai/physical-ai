@@ -30,7 +30,7 @@ use pai_seen::{
     opt_in_topic::OptInOut,
     outlet::Outlet,
     pose::{self, Pose},
-    said_back::{self, BusSay, SaidBack},
+    said_back::{self, ActSays, SaidBack},
     sitting::BREAK_IS_STANDING,
     switched_on,
     watch::Readings,
@@ -61,8 +61,7 @@ struct Config {
     opt_in_folder_given: bool,
     state_folder: PathBuf,
     /// `--say-socket`, which units from before pass:
-    /// taken and ignored, said once. The line said back goes on the voice's
-    /// `voice/say` action.
+    /// taken and ignored, said once. The line said back goes to `pai-act`.
     say_socket_given: bool,
     /// The eyes' folder for `camera/image`'s file: the frames (#10152).
     camera_image: Option<PathBuf>,
@@ -417,11 +416,10 @@ fn serve_following(
     let mut readings = Readings::default();
     if config.say_socket_given {
         eprintln!(
-            "pai-seen: --say-socket is no longer used: the opt-in is said back on the voice's {} action",
-            said_back::SAY_ACTION
+            "pai-seen: --say-socket is no longer used: the opt-in is said back through pai-act"
         );
     }
-    let mut mouth = BusSay::new(bus.clone());
+    let mut mouth = ActSays::new(bus.clone());
     // Activity's bursts, given the account, and posture's samples with its
     // switch too; else the copies are dropped.
     let mut outlet = Outlet::default();

@@ -349,3 +349,61 @@ fn a_writer_that_never_stops_cannot_fill_the_memory() {
     }
     assert_eq!(player.asks[0].in_hand, MOST_IN_HAND);
 }
+
+/// What it said was coming is what was then heard, at that time; and none of it is another ask's, or past a gap.
+#[test]
+fn how_loud_the_next_moments_are_is_told_before_they_sound() {
+    let mut card = Card::default();
+    // Each 20 ms louder than the one before.
+    let loud = |from: u64| {
+        (from..from + 480)
+            .map(|at| (at / 480 * 700) as i16)
+            .collect()
+    };
+    for block in 0..12 {
+        card.player.take(say("a", block * 480), loud(block * 480));
+    }
+    card.player.take(last("a", 12 * 480), Vec::new());
+    card.player.take(say("b", 0), vec![20_000; 960]);
+    card.play(30);
+    let told: Vec<_> = card
+        .told
+        .iter()
+        .filter(|told| told.of.as_deref() == Some("a"))
+        .collect();
+    let heard = |at_us: u64| {
+        told.iter()
+            .find(|told| told.start_us == at_us)
+            .map(|told| told.level)
+    };
+    let mut foretold = 0;
+    for told in &told {
+        for (ahead, level) in (0..).zip(&told.coming) {
+            assert_eq!(
+                heard(told.end_us + ahead * 20_000),
+                Some(*level),
+                "{told:?}"
+            );
+            foretold += 1;
+        }
+    }
+    assert_eq!(
+        told[0].coming.len(),
+        10,
+        "as much as it may tell, of eleven"
+    );
+    assert!(
+        told.last().unwrap().coming.is_empty(),
+        "the next ask is another"
+    );
+    assert!(foretold > 50, "{foretold}");
+
+    let mut gap = Card::default();
+    gap.player.take(say("c", 0), sound(0, 960));
+    gap.player.take(say("c", 1_920), sound(1_920, 960));
+    gap.play(6);
+    assert!(
+        gap.told[0].coming.len() <= 1,
+        "it doesn't know what is missing"
+    );
+}

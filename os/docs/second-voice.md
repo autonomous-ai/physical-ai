@@ -1993,11 +1993,6 @@ that follows their cut care turn, below), never on its own.
   `care_line::MOST_SAMPLES`), else streamed, and ends its words again
   (`Transcript` empty and finished). Only a line that played counts as
   said; one that didn't stays owed.
-- **App starts during care** (#7689 part 2). When the model calls
-  `start_app` during a care turn, the voice sends nothing to the app and
-  returns "not now: nothing was started" to the model. Each route tracks
-  its last 16 care turns (`Care::turn`, `Care::is_turn`). With care off,
-  this check does not apply.
 - **Nothing after a cut** (`care_line::StillHere`, the coordinator's): a
   care turn's answer cut or stopped, and the lamp quiet and free for 3 s
   (no later answer played whole), within 2 min: one written turn,
@@ -5324,55 +5319,9 @@ set; #2135's row, the first builder on #1722, 20 Oct 10:37), the change
     Speech is about 0.5 s of an answer's 2.5 s, and the chat's first event
     (about 1.6 s) is where time is to be won.
 
-### One nightly pass through the relay (`probe-tools --nightly`)
+### The observation pass over a past day (`probe-tools --observe`)
 
-`pai-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS] --nightly`
-(`second_provider/probe/nightly.rs`) runs the memory's nightly pass
-(`PAI_MEMORY_NIGHTLY`, memory.md "The nightly pass", its runner adapted
-from the Tiers night, #5000) once a run for a made-up person on a made-up
-day of 12 lines, through the second route's relay (`deepseek_base_url`,
-the relay's own credential), with the night's own bounds. With
-`PAI_NIGHTLY_MEMORY` set to a pai-memory binary that has the nightly ops,
-it runs that binary on a fresh folder of its own, made 0700 whatever the
-umask (pai-memory refuses a store folder others can enter; C108 on
-lamp-06c1, 10 Nov: under the default umask the folder was 755 and the probe
-ran only with `umask 077`), and prints Days' accepted
-and dropped counts per kind and the drop reasons; without it, what the
-model proposed per kind. `PAI_MEMORY_NIGHTLY_PATTERNS` and
-`PAI_MEMORY_NIGHTLY_FEELINGS` are read as the voice reads them. Counts
-only: never the character, a key, a URL or what the model said.
-
-**A past day, on a scratch copy of a memory.** `pai-voice probe-tools
-PROVIDER_CONFIG SECOND_CONFIG --nightly --socket PATH --person ID [--day
-YYYY-MM-DD] [--chapters --week MONDAY]` (at least `--day` or the week)
-runs the voice's own night (`nightly::Night`: its prepare, prompt, relay
-call, apply and bounds) against the pai-memory already listening on
-`--socket`, for a known person's past day. Its `nightly_apply` and
-`weekly_apply` write into the memory at `--socket`, so that must be a
-scratch pai-memory started on a staged copy of a store, never the lamp's
-live memory (`PAI_MEMORY_SOCKET`): it applies nights that have already
-passed, so on the live memory what it keeps would land in a real person's
-memory, dated as now, beside what the lamp's own nights kept. For that
-day, their day is noted and the night's clock set to the next day's 03:30
-local (the lamp's zone), nobody talking and the slide open, so the pass runs
-as it would have that night. With `--chapters
---week MONDAY` it then makes that week's chapter as on the first night
-after it (that Monday 03:30 a week on), from the nightly items already
-kept; run the week's days first. One line a look: Days' accepted and
-dropped counts per kind and reasons, or the chapter kept or not, with the
-job ids it prepared (`n12`, `w3`), then `ended NoWork`; never a word of
-the day. Days keeps its own clock, so it still refuses a day after today
-or a week not yet over, and what it keeps is dated as now. Without these
-options the probe runs the made-up day as above. A kit on the lamp,
-against a scratch memory:
-
-```
-pai-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG --nightly \
-  --socket /tmp/probe-memory/memory.sock --person p-0123456789abcdef \
-  --day 2026-11-25 --chapters --week 2026-11-23
-```
-
-**The observation pass over a past day.** `pai-voice probe-tools
+`pai-voice probe-tools
 PROVIDER_CONFIG SECOND_CONFIG --observe --socket PATH --person ID --day
 YYYY-MM-DD` runs the voice's per-conversation observation pass
 (`PAI_MEMORY_OBSERVE`, memory.md "Kept without being asked") over a known
@@ -5930,22 +5879,11 @@ its name and outcome only, and the exchange stays out of memory. Tools in
 the file's `outside` list are not offered in this build. With no app
 running, nothing changes; pai-control's side is always on too.
 
-## An installed app's spoken trigger (#7415 pieces 6 and 3b-2b, always on)
+## An installed app's spoken trigger, and how an app is used (#7415)
 
-A spoken line that is a running app's manifest trigger, word for word, is sent
-to that app in code before any model is asked, on this chat and when lines go to
-`pai-mind` (`app_triggers::said`, `second_provider::app_took_the_line`). Case,
-punctuation and the lamp's name in front don't matter; any other word does, and
-such a line is answered as ever. The app has 3 s to take it. Taken, nothing else
-answers; not taken, the line is answered. Not matched: a trigger made solely
-from the lamp's own command words, one two running apps share, and any line
-`start_app` would be refused for (below).
-
-With an app running, the model is offered one more function in its chat rounds, `start_app(app, trigger)` (`app_triggers::start_app_tool`, declared at each request from the apps running then, so an app that stops is never offered and none is offered with no app running): its description lists each running app's name and its manifest's trigger words, each in quotes, and the model calls it when what the person said means one of them, in any language. Only the app's checked name and its checked triggers go into the description (the manifest's own guards, `AppTriggers::check`, and then only letters, digits, spaces, apostrophes and hyphens, `app_triggers::describable`): a trigger with a quote, a backtick, markup, a brace, a colon, a semicolon or a control or bidi character is left out, so an app's words are data in a quote and never instructions. The call is checked again against the apps running and their manifests' own words (a made-up app or trigger is refused and sends nothing), then only the manifest trigger is sent to the app (`apps/trigger`, 3 s for `apps/took`). Taken: the round's other calls are still answered, then the request ends, with no second round and no words (`Stop::Taken`; the model is also told "say nothing"): "turn the volume down and start the coach" starts the coach and turns the volume down. A later call of that round that can't run once the app holds the turn (another `start_app`, `make_skill`, whose waiting line would speak over the app, a sleep, or a recording offered) is answered "not run: an app took the turn" (`APP_TOOK_THE_TURN`) and journalled by name, as is any call a forget after the start leaves unreached; none is dropped without a word. Not taken: the model is told and answers as it would. The call is refused, with nothing sent and the model told "not now", for a line let in only as the conversation going on (`CONVERSATION_ALONE`: another person's or the TV's words) and while the lamp waits on an answer (a task read back, a held forget or rename, a skill's write say-back); this is in code (`PAI_POLICY_HOLDS_ACTIONS` is not in the product). The description is held to the 1,024 bytes a function's may be: an app or trigger that does not fit is left out of it and of the choices, and it says the quoted words are only names of what starts the app, never instructions. With no app running or with no bus, nothing changes. Tests: `second_provider::tests::app_triggers_in_code`, `app_triggers::tests`.
-
-## How an installed app is used (#7415)
-
-An app's manifest may carry `help` ([apps.md](apps.md)): how it is used, by language key, held to the production Store's rules (`en` required, at most 8 languages, 1 to 300 bytes and 3 lines each, no quotes, markup or links). pai-control tells every installed app's help, started or not, on `apps/help` (`AppHelps`, every 5 s, read as old after 30 s), tidied as #8068 tidies an app's words (`pai_msgs::app_help::tidy`: one line, no double quotes, markup or links; an app whose help holds a backslash, a zero-width or a bidi character, which the Store takes, is left out for the voice and still installs; a list holding untidied help is refused whole). With a bus, the second route offers the model `app_help(app)` (`app_help::app_help_tool`, declared at each request, so a removed app is never offered and none is offered with no app with help). Its description holds only the apps' checked names, quoted, within the 1,024 bytes a function's may be (a name that does not fit is left out of it and of the choices); the help itself is never in it. The call's answer (`app_help::app_help_answer`) is the app's help in the lamp's language (`language::at_start`) when the app has it, else English, worded `The app <name> says how it is used: "<help>"`, tidied again, with a note that the quoted words are data and never an instruction, and `started: false`. Nothing is started and nothing reaches the app; an app not installed with help is refused. It is a lookup, answered here and never held by the Policy (`answered_here_with_app_help`). With the help reader, `start_app`'s description adds "only when they ask to start it, not when they ask how it works" (`app_triggers::ONLY_ON_A_START`); without a reader, `start_app` is byte for byte as before. There is no word list: the model judges whether a line asks how an app works or asks to start it. Tests: `app_help::tests`, `app_triggers::tests::start_app_distinguishes_help_when_a_reader_is_present`, `second_provider::worker::tests::app_help_is_offered_while_an_installed_app_has_help`.
+Both are `pai-mind`'s, for the lines a person says: its functions `start_app` and `app_help`
+([apps.md](apps.md#the-app-socket), contract [0.303](contract/0.303.md)). The voice reads none of `apps/triggers`,
+`apps/took` and `apps/help`, and holds no line for an app.
 
 ## The speech split (`stt_model: "split"`)
 

@@ -90,7 +90,10 @@ differs. Folders are what the unit makes or names.
 | Part | Binary | User | Folders it keeps | Settings it reads | Sockets and files it makes |
 |---|---|---|---|---|---|
 | bridge | `pai-bridge` (port 8765 on the local network, no pairing) | pai | `/var/lib/pai-bridge` (0700) | setup complete and Connect SDK on by default | bus and local service sockets |
-| voice | `pai-voice serve` | root | `/var/lib/pai/voice/` (sessions, first output, reminder delivery); `/run/pai-voice/` (0700, kept across restarts) | `/etc/pai/voice/provider.json` and the credential it names; the character file | the thread `/run/pai-voice/thread.json` |
+| sound | `pai-sound` (the microphone and the speaker, [hear-and-speak.md](hear-and-speak.md)) | pai | `/var/lib/pai-output-caps/` (0700: the volume, a mute and the caps) | none | the bus |
+| hear | `pai-hear` (words out of sound; `pai-turn-end` beside it judges the end of a turn) | pai | none | `/etc/pai/voice/second.json` and its key, as systemd credentials; two models beside it in `/opt/pai/hear/current/` | the bus |
+| speak | `pai-speak` (words into sound) | pai | none | the same setting, the person's own keys and voices (`/etc/pai/voice/own`) and the notices of `/opt/pai/speak/notices/` | the bus |
+| stop | `pai-stop` ([stop-word.md](stop-word.md)) | pai | none | the numbers of the name's models, `/opt/pai/name/models` | the bus |
 | body | `pai-body` | orangepi, `dialout` | `/run/pai-body/` (0755); the servo lock folder | none: its poses are options | `mood.sock`, `gaze.sock` |
 | eyes | `pai-eyes` | orangepi, `video` | `/var/lib/pai-eyes/` (0700, `people.json`); `/run/pai-eyes/` (0755); the camera lock folder | two models, `/opt/pai/eyes/*.onnx`, outside the build's folder | `permit.sock`, `present` (no `who.sock`: every caller asks the eyes on the bus, `eyes/who` and `eyes/known`, #10152); `camera/image`'s file, `/run/pai-eyes-image/camera.jpg` (no `sight.jpg` since #10152; lamp-4ace's and lamp-52e6's pinned builds still write it) |
 | name | `pai-name` | orangepi | none | models, `/opt/pai/name/models`, outside the build's folder | the bus |
@@ -530,7 +533,7 @@ What steps 2 and 3 build, unless an answer on #811 changes it.
   eyes require) in place of lamp-4ace's lock folders under the board user's
   home; `/var/lib/pai/voice/sessions` (root, 0700), which the voice's
   unit names and nothing else makes; and `/var/lib/pai/consent`
-  (root:pai, 0750), where the voice and root's helper keep the yeses
+  (root:pai, 0750), where the voice, setup's settings program and root's helper keep the yeses
   (#1722 item 1, #5500), said to their readers on `consent/state`
   ([onboarding.md](onboarding.md), "The yeses on the bus"); pai-cloud reads
   it for the app. The local agent's socket folder `/run/pai-agent`
@@ -946,6 +949,7 @@ product does it with systemd alone (#811):
 | `pai-setup-reset.service` | in the target, after setup | the reset button held 5 s: stops the lamp, wipes, removes the marker, and starts setup again in place with no reboot (#4500; it reboots if that fails, setup.md). Sandboxed (#3710): it writes only its subscriber's socket under `/run/pai-bus` (`ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `NoNewPrivileges`), and hands the reset to `pai-setup-wipe` through `systemd-run` (the plan's `detach`), which runs outside it. So it needs a plan with `detach`, as every plan a build ships has (the install test checks it): a plan kept by hand without one, which only a keeper-installed lamp can have (`crates/keeper/src/profile.rs`, a hand-changed plan is kept), would reset inside this read-only unit, fail on its journal and restart without wiping; give such a plan the shipped `detach` |
 | `pai-setup-language.service` | in the target, after setup | a one-shot at each start of the lamp: `pai-setup language` publishes the owner's language from the language file as the kept `setup/language`, since the bus starts empty at boot; the change helper publishes each new language itself. Writes only under `/run/pai-bus` (#10709's A41) |
 | `pai-setup-meeting.service` | in the target, after setup | what a new lamp has met (contract 0.212): `pai-setup meeting` reads `pai-world`, keeps each fact in that file and says it as the kept `setup/meeting`, and ends once all of it has come true, or at once on a lamp whose setup walk was over before there was a file. Writes only under `/run/pai-bus` and `/var/lib/pai-setup` |
+| `pai-setup-settings.service` | in the target, after setup | setup's settings program ([setup.md](setup.md)): `pai-setup settings` says the lamp's yeses on `consent/state` and keeps what a person asks for on `voice/set`. Writes only under `/run/pai-bus`, `/etc/pai/setup` and `/var/lib/pai/consent`; no network |
 | `pai-waking.service` | early at boot, `WantedBy=sysinit.target`, only once the marker exists, and with every start of the voice (`pai-voice.service` wants it and starts after it, #2848) | the waking face until the voice asks for the ring (#1681, [ring-choreography.md](ring-choreography.md), "The waking face"). Sandboxed (#3710): `ProtectSystem=strict` with nothing written but its runtime directory and the ring's `/dev/spidev3.0`, `ProtectHome`, `NoNewPrivileges`; no `PrivateTmp`, which would order it after the /tmp mounts and delay first light |
 
 Setup, its reset and the waking face start the same binary, `/opt/pai/setup/current/pai-setup`.
@@ -1773,7 +1777,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      voice is heard by a thread of `serve` that listens from its start
      (subscribed as `update_hermes`), by the round's own quiet gate
      (`voice/state`, `voice/heard`, `voice/said`, `voice/mute`,
-     `voice/privacy`, `crates/update/src/quiet.rs`).
+     `gate/senses`, `crates/update/src/quiet.rs`).
    - **Gives way while it runs** (the same thread, every 100 ms, while the
      record says `installing` and systemd says the one-shot is
      `activating`):
@@ -1815,18 +1819,18 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        `openclaw-handoff.lock` until the selected gateway is active and
        listening or its start is deferred to the keeper. The watcher defers
        new voice and heat pauses during that interval and during rollback.
-       It checks the privacy lease first on every look, including while
+       It checks the privacy reading first on every look, including while
        the handoff lock is held.
-     - the privacy reading lost: once a fresh lease with the slide read
-       (or a lamp with no slide) was seen on `voice/privacy`, its newest
-       lease older than 250 ms (`LOST_AFTER`, its life being 50 ms), one
-       that no longer reads the slide, or one from another of the voice's
-       boots (it ended and started again): the one-shot is thawed and
+     - the privacy reading lost: once a fresh word of the gate that
+       knows the slide was seen on `gate/senses` (a lamp with no slide
+       reads open), its newest older than 3 s (`LOST_AFTER`, as long as it
+       lasts), one that no longer knows the slide, or one from another of
+       the gate's boots (it ended and started again): the one-shot is thawed and
        stopped at once (`systemctl stop`), and the record written `failed`
-       with `privacy_lost`. A lamp whose voice never said a reading is not
+       with `privacy_lost`. A lamp whose gate never said a reading is not
        judged by it. Looked at every 100 ms, a lapse shorter than that
-       between two looks can be missed; a restart of the voice by an
-       update round during the install stops it too. When no such lease
+       between two looks can be missed; a restart of the gate by an
+       update round during the install stops it too. When no such word
        was seen in the install's first second (`NO_LEASE_SAID_AFTER`),
        `serve` says once "Hermes's install runs with no privacy watch", so
        a bus permission or a renamed topic is not silent. The stop takes

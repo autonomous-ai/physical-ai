@@ -257,7 +257,7 @@ stream`, `microphone.stream`, privacy rules) run on them unchanged.
   its 14.9 MB data, and the name's three files) are fetched once, on first use, into `models/` by the product's own pins in
   `deploy/product/models.json` (size and SHA-256 kept or not kept, as for `--faces`).
   A call is answered as a lamp answers it: with them running the real pai-body is given `--look-at-name on` (the product
-  unit's own flag, `deploy/product/pai-body.service`), so it turns to a fresh `name/heard` and takes the call as being spoken
+  unit's own flag, `deploy/product/pai-body.service`), so it turns to a line `pai-mind` says was for it (`call/verdict`) and takes the call as being spoken
   to for 2 s (`body.rs` `CALLED_FOR`), at most one call in 10 s; the real
   pai-expression already reads `name/heard`. With `--real-voice` the voice also gets the unit's switches for hearing a call
   (`real_voice.rs` `NAME_SWITCHES`: "Hey Lamp" at a line's start, a line within 20 s of the lamp's words, the name's near and
@@ -320,7 +320,7 @@ written: the prints stay in the voice's memory and go with it.
 
 The camera (with `--camera`; in the container `--body mujoco` gives it): the real `pai-gate` says on
 `gate/senses` whether the camera may be open, which pai-sim's stand-in eyes subscribe to with
-no writer list. A real voice says `voice/camera_permit` beside it, for the thinking and the world view. They (`crates/sim/src/eyes.rs`, on every lamp) say `camera/image` with the eyes' own code (`pai_eyes::camera_image`): while
+no writer list. A real voice says `voice/camera_permit` beside it, for a released program (`pai-bridge`). They (`crates/sim/src/eyes.rs`, on every lamp) say `camera/image` with the eyes' own code (`pai_eyes::camera_image`): while
 the camera is permitted, each new picture of the lamp's camera (`DIR/sight.jpg`, the MuJoCo head camera's while the gate is open) is written to
 `DIR/run/pai-eyes-image/camera.jpg` and said by `eyes`. A desktop has no `/run` of the lamp's: `DIR/run` stands for it. The voice takes no picture
 itself any more: a look is `pai-mind`'s ([mind.md](mind.md)).

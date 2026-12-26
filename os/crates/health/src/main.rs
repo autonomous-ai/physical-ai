@@ -293,8 +293,10 @@ fn expected_here(expected: &[String], config: &Path) -> io::Result<Vec<String>> 
     let mut here = Vec::new();
     for name in expected {
         let installed = match name.as_str() {
-            // The name listener reads the voice's microphone stream.
-            "name" | "voice" => markers.join("voice").try_exists()?,
+            // One marker for all that hears and speaks.
+            "name" | "sound" | "hear" | "speak" | "stop" | "voice" => {
+                markers.join("voice").try_exists()?
+            }
             "ears" | "eyes" | "body" | "light" | "air" | "expression" | "controls" => {
                 markers.join(name).try_exists()?
             }
@@ -438,13 +440,18 @@ mod tests {
             "attention",
             "learn",
             "posture",
+            "setup",
             "tasks",
         ];
         assert_eq!(here(), core);
         fs::create_dir(&markers).unwrap();
         assert_eq!(here(), core);
         fs::write(markers.join("voice"), []).unwrap();
-        let with_voice = [&["board", "voice", "name"][..], &core[1..]].concat();
+        let with_voice = [
+            &["board", "sound", "hear", "speak", "stop", "name"][..],
+            &core[1..],
+        ]
+        .concat();
         assert_eq!(here(), with_voice);
         for part in [
             "eyes",
@@ -470,6 +477,7 @@ mod tests {
             std::fs::read_to_string(product.join(format!("pai-{unit}.service"))).unwrap()
         };
         let health = read("health");
+        assert!(health.contains("\nStartLimitIntervalSec=0\n"));
         for unit in [
             "gate",
             "world",
@@ -483,6 +491,10 @@ mod tests {
             "name",
             "controls",
             "ears",
+            "eyes",
+            "memory",
+            "schedule",
+            "light",
         ] {
             let text = read(unit);
             let has = |line: &str| text.lines().any(|had| had == line);

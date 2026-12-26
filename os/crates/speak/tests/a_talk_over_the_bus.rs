@@ -7,9 +7,9 @@ use pai_bus::{
     service::Caller,
 };
 use pai_msgs::{
-    ActRequest, CallVerdict, Diagnostic, GateHold, GateStop, HearingTurn, LineSource, MindDecision,
-    RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, StopBy, TurnState, Voice, VoiceNow,
-    VoicePhrase, VoiceSaying, VoiceState,
+    ActRequest, CallVerdict, Diagnostic, GateHold, GateSenses, GateStop, HearingTurn, LineSource,
+    MindDecision, RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, StopBy, TurnState, Voice,
+    VoiceNow, VoicePhrase, VoiceSaying, VoiceState,
 };
 use pai_speak::{
     serve::{Doors, NAME, SAY, Serve},
@@ -251,8 +251,10 @@ fn serve(root: &Path, services: Vec<String>) -> Serve {
         played: typed(SpeakerPlayed::TOPIC, SpeakerPlayed::TYPE),
         stops: typed(ActRequest::TOPIC, ActRequest::TYPE),
         hold: typed(GateHold::TOPIC, GateHold::TYPE),
+        senses: typed(GateSenses::TOPIC, GateSenses::TYPE),
         turns: typed(HearingTurn::TOPIC, HearingTurn::TYPE),
         verdicts: typed(CallVerdict::TOPIC, CallVerdict::TYPE),
+        decisions: typed(MindDecision::TOPIC, MindDecision::TYPE),
     };
     let of = |base_url: &String| Setting {
         provider: Provider::ElevenLabs,
@@ -285,6 +287,7 @@ fn talk(n: u32, text: &str, more: Value) -> Value {
 #[test]
 fn a_talk_is_heard_and_ends_once() {
     let mut lamp = Lamp::new();
+    let mut handed = lamp.bus.subscribe(SpeakerPlay::TOPIC, "test").unwrap();
     let mark = json!({"marks": [{"id": "m-1", "at": 9}]});
     lamp.goal("c-1", talk(1, "Hello. I", mark)).unwrap();
     // Asked twice: it is one talk.
@@ -336,6 +339,19 @@ fn a_talk_is_heard_and_ends_once() {
     }
     states.dedup();
     assert_eq!(states.last(), Some(&Voice::Resting));
+    // Each piece of its sound was handed over once.
+    let mut from = Vec::new();
+    while let Some(message) = handed.recv(Duration::ZERO).unwrap() {
+        let (header, _) = SpeakerPlay::split(&message.payload).unwrap();
+        from.extend(header.of.map(|_| header.from));
+    }
+    let pieces = from.len();
+    from.dedup();
+    assert!(
+        pieces > 20 && from.len() == pieces,
+        "{} of {pieces}",
+        from.len()
+    );
     assert!(lamp.outcomes.recv(Duration::ZERO).unwrap().is_none());
 }
 
@@ -386,7 +402,7 @@ fn a_refused_voice_is_told_and_the_next_one_speaks() {
 fn a_named_voice_says_its_line_alone() {
     let mut lamp = Lamp::speaking_at(vec![service(), service()]);
     let line = |voice: &str| {
-        json!({"skill": "app-preview", "text": "Hello.", "exact": true, "voice": voice,
+        json!({"skill": "app", "text": "Hello.", "exact": true, "voice": voice,
             "expires_in_ms": 9_000})
     };
     let nobodys = lamp.goal("c-1", line("Nobody"));
@@ -394,6 +410,36 @@ fn a_named_voice_says_its_line_alone() {
     lamp.goal("c-2", line("Rachel")).unwrap();
     assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did);
     assert_eq!(*lamp.heard.lock().unwrap(), [100]);
+}
+
+/// Muted once a line was asked for and before it is heard: it stays silent, and its asker is told why.
+#[test]
+fn a_line_not_heard_yet_stays_silent_once_the_lamp_is_muted() {
+    let mut lamp = Lamp::new();
+    let declared = GateSenses::declaration();
+    let mut gate = (lamp
+        .bus
+        .publisher_declared(GateSenses::TOPIC, &declared, "gate"))
+    .unwrap();
+    let mut says = |open: bool| {
+        let senses = GateSenses {
+            open,
+            why: (!open).then(|| "muted".to_owned()),
+        };
+        gate.publish_json(monotonic_us(), &senses).unwrap();
+    };
+    let line = || json!({"skill": "app", "text": "Hello.", "exact": true, "expires_in_ms": 9_000});
+    says(false);
+    lamp.goal("c-1", line()).unwrap();
+    let end = lamp.outcome();
+    assert_eq!(
+        (end.outcome, end.why.as_deref()),
+        (pai_msgs::Went::Dropped, Some("shut"))
+    );
+    assert!(lamp.heard.lock().unwrap().is_empty());
+    says(true);
+    lamp.goal("c-2", line()).unwrap();
+    assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did);
 }
 
 /// A recording sounds as it is in its file; one that isn't there fails.
@@ -584,6 +630,54 @@ fn it_says_which_line_it_answers_until_the_answer_is_over() {
         .unwrap();
     assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did);
     assert_eq!(lamp.remarks(), [true]);
+}
+
+/// A line is said to the lamp, the mind thinks, and its answer is heard: whoever listens is told of it
+/// at once, and again and again. A mind that ends takes the thought with it.
+#[test]
+fn it_says_that_it_thinks_until_its_answer_is_heard() {
+    let verdict: CallVerdict = serde_json::from_value(json!({"line": "l-1",
+        "called": {"open": true, "why": "name"}, "waited_ms": 0, "at_us": 1, "settled": true}))
+    .unwrap();
+    for answered in [true, false] {
+        let mut lamp = Lamp::new();
+        let bus = lamp.bus.clone();
+        let mut states = bus.subscribe(VoiceState::TOPIC, "test").unwrap();
+        let mut verdicts = bus
+            .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "mind")
+            .unwrap();
+        let mut mind = bus
+            .publisher_declared(MindDecision::TOPIC, &MindDecision::declaration(), "mind")
+            .unwrap();
+        mind.alive().unwrap();
+        thread::sleep(Duration::from_millis(1_100));
+        let mut until = |is: Voice, most: Duration| -> usize {
+            let from = Instant::now();
+            let mut thought = 0;
+            while from.elapsed() < most {
+                let Some(message) = states.recv(Duration::from_millis(20)).unwrap() else {
+                    continue;
+                };
+                let now = message.parse::<VoiceState>().unwrap().state;
+                if now == is {
+                    return thought;
+                }
+                thought += usize::from(now == Voice::Thinking);
+            }
+            panic!("never {is:?}");
+        };
+        verdicts.publish_json(monotonic_us(), &verdict).unwrap();
+        until(Voice::Thinking, Duration::from_millis(200));
+        thread::sleep(Duration::from_millis(1_500));
+        if answered {
+            let whole = json!({"ended": "whole", "answers_line": "l-1"});
+            lamp.goal("c-1", talk(1, "Hello.", whole)).unwrap();
+            assert!(until(Voice::Speaking, Duration::from_secs(3)) > 0);
+        } else {
+            drop(mind);
+        }
+        until(Voice::Resting, Duration::from_secs(5));
+    }
 }
 
 /// It dies in the middle of a sentence, and speaks again once it has started: the rest that never

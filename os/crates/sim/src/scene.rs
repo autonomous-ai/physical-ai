@@ -57,10 +57,10 @@
 //!   `heard`; the Dec 22 build, piece 16).
 //! - `knock`: a short sound out of the room's quiet, as the ears say it (`ears/sudden`): a knock, a clap, something
 //!   dropped.
-//! - `camera open`, `camera shut`: the camera's permission, as the voice gives it (`voice/camera_permit`, said twice a
-//!   second while it holds), and its newest frame, the kit's test picture, given to the stream on `camera/glimpse` by the
-//!   eyes' own code. Before the first, no camera: the stream sees nothing. A scene with either plays at real time, since a
-//!   permission's life is the host's.
+//! - `camera open`, `camera shut`: the privacy slide opened or closed, which the gate goes by (`gate/senses`), and with it
+//!   the camera's newest frame, the kit's test picture, given to the stream on `camera/glimpse` by the eyes' own code.
+//!   Before the first, no camera: the stream sees nothing. A scene with either plays at real time, since a permission's
+//!   life is the host's.
 //! - `far`, `near`: they stand across the room, their face a tenth of the picture tall, or at the desk again. Said after
 //!   they arrive; whoever arrives is at the desk.
 //! - `look away`, `look back`: their face turns from the lamp, or back to it
@@ -72,11 +72,8 @@
 //!   then on, its pose with each look. No pose is said before the first.
 //!   A scene with neither word passes on the real `pai-body`'s pose and
 //!   limits, stamped with the scene's clock.
-//! - `mute`, `unmute`: the voice's mute, as a long press of the button
-//!   does it: `voice/mute`, at once and every second, from the scene's start
-//!   on. The stand-in voice says none meanwhile ([`Clock::says_the_mute`]), so
-//!   the topic keeps one writer, and `pai-gate` takes it as the voice's. A
-//!   `say` while muted is heard by nobody
+//! - `mute`, `unmute`: a person's mute, and its lift, asked of `pai-gate` as
+//!   the button's (`gate/mute`). A `say` while muted is heard by nobody
 //! - `slide open`, `slide closed`: the lamp's privacy slide, moved. The
 //!   player only leaves the word beside the clock ([`Clock::slide`]); the
 //!   virtual lamp's stand-in voice (`voice/privacy`) and `controls/state`
@@ -104,10 +101,10 @@ use pai_bus::{Bus, Publisher, Subscriber, Writer};
 use pai_eyes::known_now::{KnownNow, Of, Waiters};
 use pai_msgs::known::KnownAnswer;
 use pai_msgs::{
-    Activity, BodyLimits, CallKind, EyesNear, Face, Faces, FacesAged, JointLimits, JointState,
-    MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence, SeenBy, SoundClasses,
-    SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard,
-    SuddenSound, VoiceMute,
+    Activity, BodyLimits, CallKind, EyesNear, Face, Faces, FacesAged, GateMuteBy, GateMuteRequest,
+    JointLimits, JointState, MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence,
+    SeenBy, SoundClasses, SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech,
+    StoodUp, StopHeard, SuddenSound,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -288,26 +285,6 @@ impl Clock {
         self.path.with_file_name("scene-press")
     }
 
-    /// Whether a scene that mutes says `voice/mute` now, in place of the stand-in voice.
-    pub fn says_the_mute(&self) -> bool {
-        self.mute_path().exists()
-    }
-
-    /// Leaves beside the clock whether the scene says `voice/mute`, for [`Self::says_the_mute`].
-    fn leave_mute(&self, says: bool) -> io::Result<()> {
-        if says {
-            return fs::write(self.mute_path(), "");
-        }
-        match fs::remove_file(self.mute_path()) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-            _ => Ok(()),
-        }
-    }
-
-    fn mute_path(&self) -> PathBuf {
-        self.path.with_extension("mute")
-    }
-
     fn slide_path(&self) -> PathBuf {
         self.path.with_file_name("scene-slide")
     }
@@ -411,12 +388,13 @@ pub enum Act {
     LampStands(bool),
     /// The lamp's privacy slide, moved.
     Slide(Slide),
-    /// The voice muted (true), as a long press of the button does it, or open again.
+    /// Muted (true) by a person's hand, or open again.
     Mute(bool),
     /// The base's button pressed for a moment, which is a stop.
     Press,
     /// One of the lamp's programs killed and started again, as after a fault of its own.
-    Restart(String),
+    /// A program killed, and started again after so many seconds.
+    Restart(String, u8),
     /// A reminder due at that scene time, of that text.
     Remind(Duration, String),
     End,
@@ -554,10 +532,17 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("mute", "") => Act::Mute(true),
             ("unmute", "") => Act::Mute(false),
             ("press", "") => Act::Press,
-            ("restart", program) => match a_program(program) {
-                true => Act::Restart(program.to_owned()),
-                false => return Err(bad("restart takes one of the lamp's programs, as pai-mind")),
-            },
+            ("restart", rest) => {
+                let (program, gone) = rest.split_once(' ').unwrap_or((rest, "0"));
+                match gone.parse::<u8>() {
+                    Ok(gone) if a_program(program) => Act::Restart(program.to_owned(), gone),
+                    _ => {
+                        return Err(bad(
+                            "restart takes one of the lamp's programs, and the seconds it is gone, as pai-mind 5",
+                        ));
+                    }
+                }
+            }
             ("lamp", "stands") => Act::LampStands(true),
             ("lamp", "folds") => Act::LampStands(false),
             ("stand", "") => Act::Stand,
@@ -565,7 +550,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, knock, camera open, camera shut, look away, look back, face new, known ID, known nobody, another known ID, another known nobody, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, knock, camera open, camera shut, look away, look back, face new, known ID, known nobody, another known ID, another known nobody, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
                 ));
             }
         };
@@ -588,7 +573,7 @@ fn a_program(word: &str) -> bool {
 }
 
 /// The file in the lamp's folder `dir` that has `program` killed and started again by the shell it
-/// runs under (`main.rs` `watched`), which takes the file away.
+/// runs under (`main.rs` `watched`), which takes the file away. In it: how many seconds it is gone.
 pub fn again_path(dir: &Path, program: &str) -> PathBuf {
     dir.join(format!("again-{program}"))
 }
@@ -757,8 +742,8 @@ struct Out {
     sudden: Option<Publisher>,
     /// The camera, only for a scene with a `camera` word.
     camera: Option<Camera>,
-    /// `voice/mute`, made at the first `mute` or `unmute`.
-    mute: Option<Publisher>,
+    /// Who asks the gate for a mute, made at the first `mute` or `unmute`.
+    mute: Option<pai_controls::mute_ask::Asker>,
 }
 
 impl Out {
@@ -1035,23 +1020,20 @@ pub fn play_after(
     )
 }
 
-/// The scene's camera: the voice's permission on the scene's clock, and the eyes' newest frame for `camera/glimpse`, a
-/// call, so on the host's (its server and the shelf it answers from are the eyes' own, `pai_eyes::glimpse`).
+/// The scene's camera: the eyes' newest frame for `camera/glimpse`, a call, so on the host's clock (its server and the
+/// shelf it answers from are the eyes' own, `pai_eyes::glimpse`). Whether it may be open is the gate's to say.
 struct Camera {
-    permit: Publisher,
     shelf: pai_eyes::glimpse::Shelf,
     open: std::sync::Arc<std::sync::atomic::AtomicBool>,
     picture: Vec<u8>,
-    /// The last permission said, and when.
-    said: Option<(u64, bool)>,
 }
 
 /// The one hold of the permission a scene's frames are read under.
 const CAMERA_HOLD: u64 = 1;
 
 impl Camera {
-    fn on(bus: &Bus, host: &Bus) -> io::Result<Self> {
-        use pai_msgs::{CameraPermit, camera_glimpse};
+    fn on(host: &Bus) -> io::Result<Self> {
+        use pai_msgs::camera_glimpse;
         let mut server = pai_bus::service::Server::bind_private(
             host,
             camera_glimpse::SERVICE,
@@ -1060,15 +1042,9 @@ impl Camera {
             camera_glimpse::CALLERS,
         )?;
         let camera = Self {
-            permit: stamped(bus.publisher_declared(
-                CameraPermit::TOPIC,
-                &CameraPermit::declaration(),
-                "voice",
-            ))?,
             shelf: pai_eyes::glimpse::Shelf::default(),
             open: std::sync::Arc::default(),
             picture: crate::kit_stand_ins::test_card()?,
-            said: None,
         };
         let (shelf, open) = (camera.shelf.clone(), std::sync::Arc::clone(&camera.open));
         std::thread::Builder::new()
@@ -1082,32 +1058,19 @@ impl Camera {
         Ok(camera)
     }
 
-    /// The permission opened or taken back: said at once.
-    fn set(&mut self, open: bool, now_us: u64) -> io::Result<()> {
+    /// Opened, or shut with every frame it had.
+    fn set(&self, open: bool) {
         self.open.store(open, std::sync::atomic::Ordering::SeqCst);
         if !open {
             self.shelf.closed();
         }
-        self.say(open, now_us)
     }
 
-    fn say(&mut self, allowed: bool, now_us: u64) -> io::Result<()> {
-        self.permit
-            .publish_json(now_us, &pai_msgs::CameraPermit { allowed })?;
-        self.said = Some((now_us, allowed));
-        Ok(())
-    }
-
-    /// Each look: a new frame while it is open, and the yes said again in time.
-    fn look(&mut self, now_us: u64) -> io::Result<()> {
-        let Some((at, true)) = self.said else {
-            return Ok(());
-        };
-        self.shelf.frame(&self.picture, 0, CAMERA_HOLD);
-        if now_us.saturating_sub(at) >= pai_msgs::CameraPermit::PERIOD.as_micros() as u64 {
-            self.say(true, now_us)?;
+    /// Each look: a new frame while it is open.
+    fn look(&self) {
+        if self.open.load(std::sync::atomic::Ordering::SeqCst) {
+            self.shelf.frame(&self.picture, 0, CAMERA_HOLD);
         }
-        Ok(())
     }
 }
 
@@ -1199,7 +1162,7 @@ pub fn play_with(
         let host = options.camera.as_ref().ok_or_else(|| {
             io::Error::other("camera needs the lamp's bus: run the scene with `pai-sim scene`")
         })?;
-        out.camera = Some(Camera::on(bus, host)?);
+        out.camera = Some(Camera::on(host)?);
     }
     if events
         .iter()
@@ -1245,7 +1208,6 @@ pub fn play_with(
     let mut limits_said: Option<u64> = None;
     // Muted or not once a scene says so, and when it was last said: on change and every second, as the voice says it.
     let mut muted: Option<bool> = None;
-    let mut mute_said: Option<(u64, bool)> = None;
     let mut elapsed = Duration::ZERO;
     let mut passes_until: Option<Duration> = None;
     loop {
@@ -1263,7 +1225,7 @@ pub fn play_with(
                 }
                 Act::Another(here) => person.another = *here,
                 Act::Sit => person.sat_us = Some(now_us),
-                // As the voice: a muted lamp hears no line.
+                // A muted lamp hears no line.
                 Act::Say(_)
                 | Act::StopSound(_)
                 | Act::Speak(..)
@@ -1301,6 +1263,11 @@ pub fn play_with(
                             score: 0.95,
                             ago_ms: 0,
                             word: None,
+                            // A scene plays one to stop what the lamp is at.
+                            over: pai_msgs::StopOver {
+                                words: true,
+                                r#move: true,
+                            },
                         };
                         let mut heard = serde_json::to_value(heard)?;
                         // Which one, when the model can tell: `pai-mind` reads it beside the score.
@@ -1313,8 +1280,10 @@ pub fn play_with(
                 Act::Say(text) => {
                     if calls_the_lamp(text) {
                         let heard = NameHeard {
+                            hearing: 0,
                             score: 0.95,
                             ago_ms: 400,
+                            rising: false,
                         };
                         out.name.publish_json(now_us, &heard)?;
                         played.names += 1;
@@ -1368,8 +1337,9 @@ pub fn play_with(
                 }
                 Act::Camera(open) => {
                     if let Some(camera) = &mut out.camera {
-                        camera.set(*open, now_us)?;
+                        camera.set(*open);
                     }
+                    clock.leave_slide(if *open { Slide::Open } else { Slide::Closed })?;
                 }
                 Act::Laugh(until) => {
                     person.laughing_until_us = Some(start_us + until.as_micros() as u64);
@@ -1399,19 +1369,25 @@ pub fn play_with(
                 Act::Pass(until) => passes_until = Some(*until),
                 Act::Slide(slide) => clock.leave_slide(*slide)?,
                 Act::Press => clock.leave_press(Some(now_us))?,
-                Act::Restart(program) => {
+                Act::Restart(program, gone) => {
                     fs::write(
                         again_path(clock.path.parent().unwrap_or(Path::new(".")), program),
-                        "",
+                        gone.to_string(),
                     )?;
                 }
                 Act::Mute(on) => {
                     if out.mute.is_none() {
-                        out.mute = Some(stamped(bus.publisher_declared(
-                            VoiceMute::TOPIC,
-                            &VoiceMute::declaration(),
-                            "voice",
-                        ))?);
+                        // Served on the host's clock, as every ask is.
+                        let hosts = Bus::new(bus.root())?;
+                        out.mute = Some(pai_controls::mute_ask::Asker::start(&hosts)?);
+                    }
+                    if let Some(gate) = &out.mute {
+                        gate.ask(GateMuteRequest {
+                            muted: *on,
+                            reason: None,
+                            muted_by: on.then_some(MutedBy::Button),
+                            by: GateMuteBy::Button,
+                        });
                     }
                     muted = Some(*on);
                 }
@@ -1423,19 +1399,6 @@ pub fn play_with(
                 }
                 Act::End => {}
             }
-        }
-        if let (Some(on), Some(mute)) = (muted, out.mute.as_mut())
-            && mute_said.is_none_or(|(at, was)| was != on || now_us.saturating_sub(at) >= 1_000_000)
-        {
-            let said = VoiceMute {
-                muted: on,
-                reason: None,
-                muted_by: on.then_some(MutedBy::Button),
-                control: false,
-                hears_name: false,
-            };
-            mute.publish_json(now_us, &said)?;
-            mute_said = Some((now_us, on));
         }
         // The real body's pose before the look, so that a place in the room is seen from where the head points now.
         if let (Some(real), Some(body)) = (real_body.as_mut(), out.body.as_mut()) {
@@ -1590,7 +1553,7 @@ pub fn play_with(
             played.laughing += u64::from(laughing);
         }
         if let Some(camera) = &mut out.camera {
-            camera.look(now_us)?;
+            camera.look();
         }
         // The lamp's own body, with each look once a pose is said; its limits
         // at once and every ten seconds, as `pai-body` says them.
@@ -1757,7 +1720,7 @@ fn sets_a_reminder(events: &[Event]) -> bool {
         .any(|event| matches!(event.act, Act::Remind(..)))
 }
 
-/// Whether the scene mutes (`mute`, `unmute`): it says the mute as the voice does.
+/// Whether the scene mutes (`mute`, `unmute`).
 fn mutes(events: &[Event]) -> bool {
     events.iter().any(|event| matches!(event.act, Act::Mute(_)))
 }
@@ -1785,7 +1748,7 @@ fn passed(events: &[Event], at: Duration) -> Duration {
 /// virtual lamp that attaches to that clock reads the scene's time.
 pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
     let text = fs::read_to_string(file)?;
-    let mut events = parse(&text).map_err(io::Error::other)?;
+    let events = parse(&text).map_err(io::Error::other)?;
     let root = crate::real_voice::bus_root(dir, std::env::var_os("XDG_RUNTIME_DIR").as_deref());
     fs::create_dir_all(&root)?;
     let clock = match Clock::attach(&clock_path(dir)) {
@@ -1793,21 +1756,16 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
         Err(_) => make_clock(dir)?,
     };
     let bus = clock.bus(&root)?;
-    // The schedule takes a reminder only from pai-voice, and pai-gate a mute: a
+    // The schedule takes a reminder only from pai-voice, and pai-gate a mute from pai-controls: a
     // scene with either goes in the parts' table as that part (units.rs), as it
     // must on Linux, where a process pai-sim did not start is in no row and is
     // refused.
-    let mutes = mutes(&events);
-    if mutes {
-        let open = Event {
-            at: Duration::ZERO,
-            act: Act::Mute(false),
-        };
-        events.insert(0, open);
-    }
-    clock.leave_mute(mutes)?;
-    if mutes || sets_a_reminder(&events) {
+    if sets_a_reminder(&events) {
         crate::units::started_outside(&fs::canonicalize(&root)?, std::process::id(), "pai-voice")?;
+    }
+    if mutes(&events) {
+        let button = &GateMuteRequest::CALLERS[0];
+        crate::units::standing_in_too(&fs::canonicalize(&root)?, button.unit, button.user)?;
     }
     // `stop/heard` is read from pai-stop alone: a scene with a stop sound says it as that part too.
     if events
@@ -1818,13 +1776,10 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
             crate::units::standing_in_too(&fs::canonicalize(&root)?, writer.unit, writer.user)?;
         }
     }
-    // The stream takes the camera's permission from the voice alone, and a picture from the eyes alone.
+    // The stream takes a picture from the eyes alone.
     let sees = uses_the_camera(&events);
     if sees {
-        for writer in pai_msgs::CameraPermit::WRITERS
-            .iter()
-            .chain(pai_msgs::camera_glimpse::SERVER)
-        {
+        for writer in pai_msgs::camera_glimpse::SERVER {
             crate::units::standing_in_too(&fs::canonicalize(&root)?, writer.unit, writer.user)?;
         }
         if speed.is_some_and(|speed| speed > 1.0) {
@@ -1852,7 +1807,7 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
         real_body: Some(Bus::new(&root)?),
         camera: Some(Bus::new(&root)?),
     };
-    let played = play_with(&events, &clock, &bus, &options, |at| {
+    play_with(&events, &clock, &bus, &options, |at| {
         // At most `speed` times real time: a recorder reading every topic
         // then keeps up (`pai-bus record-all` misses messages when a scene
         // goes as fast as it can).
@@ -1861,9 +1816,7 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
             wait_for(&clock, due, began, speed);
         }
         true
-    });
-    clock.leave_mute(false)?;
-    played
+    })
 }
 
 /// Waits for the next look, `due` after `began`. At real speed the clock goes on meanwhile, so that what is told by it (how
@@ -1976,16 +1929,20 @@ mod tests {
             "restart bash",
             "restart pai-",
             "restart pai-../x",
+            "restart pai-mind soon",
             "press hard",
         ] {
             assert!(parse(&format!("0 {bad}\n1 end\n")).is_err(), "{bad}");
         }
         let dir = folder("again");
-        let events = parse("0 arrive\n1 restart pai-mind\n2 press\n3 end\n").unwrap();
+        let events =
+            parse("0 arrive\n1 restart pai-mind 5\n1 restart pai-gate\n2 press\n3 end\n").unwrap();
         let clock = Clock::create(&clock_path(&dir), 1_000_000, 1_766_000_000_000).unwrap();
         let bus = clock.bus(&dir.join("bus")).unwrap();
         play(&events, &clock, &bus, |_| true).unwrap();
-        assert!(again_path(&dir, "pai-mind").exists());
+        for (program, gone) in [("pai-mind", "5"), ("pai-gate", "0")] {
+            assert_eq!(fs::read_to_string(again_path(&dir, program)).unwrap(), gone);
+        }
         assert_eq!(clock.pressed_us(), Some(3_000_000));
         let _ = fs::remove_dir_all(&dir);
     }
@@ -2008,10 +1965,11 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    /// `mute` puts the voice's mute on `voice/mute`, as the button's long press does, said at once and each second; a line said
-    /// then is on no topic, and one after `unmute` is.
+    /// `mute` and `unmute` ask the gate, as the button does; a line said while muted is on no topic, and one after
+    /// `unmute` is.
     #[test]
-    fn a_muted_scene_says_so_each_second_and_hears_no_line() {
+    fn a_muted_scene_asks_the_gate_and_hears_no_line() {
+        use pai_bus::service::{Server, Writer};
         let dir = folder("mute");
         let events = parse(
             "0 arrive\n0:01 mute\n0:02 say hello there\n0:04 unmute\n0:05 say thanks\n0:06 end\n",
@@ -2019,75 +1977,38 @@ mod tests {
         .unwrap();
         let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
         let bus = clock.bus(&dir.join("bus")).unwrap();
-        let mut mutes = bus
-            .subscribe_typed(VoiceMute::TOPIC, "scene_test", VoiceMute::TYPE)
-            .unwrap();
+        let mut gate = Server::bind_private(
+            &Bus::new(dir.join("bus")).unwrap(),
+            GateMuteRequest::SERVICE,
+            GateMuteRequest::STEM,
+            "gate",
+            &[Writer::same_user()],
+        )
+        .unwrap();
         let mut heard = bus
             .subscribe_typed(Speech::TOPICS[0], "scene_test", Speech::TYPE)
             .unwrap();
-        let (mut told, mut lines) = (Vec::new(), Vec::new());
-        play_with(&events, &clock, &bus, &Options::default(), |_| {
-            while let Some(said) = mutes.recv(Duration::ZERO).unwrap() {
-                let mute: VoiceMute = said.parse().unwrap();
-                assert!(mute.check().is_ok());
-                assert_eq!(mute.muted_by, mute.muted.then_some(MutedBy::Button));
-                told.push((said.header.at_us / 1_000_000 - 1, mute.muted));
+        let (mut asked, mut lines) = (Vec::new(), Vec::new());
+        let mut serve = |within: Duration| {
+            while let Some(request) = gate.recv(within).unwrap() {
+                let ask: GateMuteRequest = serde_json::from_value(request.body.clone()).unwrap();
+                assert_eq!((ask.by, ask.check()), (GateMuteBy::Button, Ok(())));
+                asked.push(ask.muted);
+                let kept = serde_json::json!({"muted": ask.muted, "kept": true});
+                gate.reply(request, Ok(kept)).unwrap();
             }
+        };
+        play_with(&events, &clock, &bus, &Options::default(), |_| {
+            serve(Duration::from_millis(20));
             while let Some(said) = heard.recv(Duration::ZERO).unwrap() {
                 lines.push(said.parse::<Speech>().unwrap().text);
             }
             true
         })
         .unwrap();
-        assert_eq!(
-            told,
-            [
-                (1, true),
-                (2, true),
-                (3, true),
-                (4, false),
-                (5, false),
-                (6, false)
-            ]
-        );
+        serve(Duration::from_millis(500));
+        assert_eq!(asked, [true, false]);
         assert_eq!(lines, ["thanks"]);
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    /// A scene that mutes says so from its start, open, and the stand-in voice's word on it rests till the scene is over.
-    #[test]
-    fn a_scene_that_mutes_is_the_one_that_says_the_mute() {
-        let dir = folder("mute-run");
-        let clock = make_clock(&dir).unwrap();
-        let root =
-            crate::real_voice::bus_root(&dir, std::env::var_os("XDG_RUNTIME_DIR").as_deref());
-        fs::create_dir_all(&root).unwrap();
-        let mut mutes = clock
-            .bus(&root)
-            .unwrap()
-            .subscribe_typed(VoiceMute::TOPIC, "scene_test", VoiceMute::TYPE)
-            .unwrap();
-        let file = dir.join("one.scene");
-        fs::write(&file, "0 arrive\n0:03 mute\n0:05 unmute\n0:06 end\n").unwrap();
-        let watched = Clock::attach(&clock_path(&dir)).unwrap();
-        let done = std::sync::atomic::AtomicBool::new(false);
-        let (mut said, mut its_own) = (Vec::new(), false);
-        std::thread::scope(|scope| {
-            scope.spawn(|| {
-                let played = run(&file, &dir, Some(4.0));
-                done.store(true, std::sync::atomic::Ordering::SeqCst);
-                played.unwrap();
-            });
-            while !done.load(std::sync::atomic::Ordering::SeqCst) {
-                its_own |= watched.says_the_mute();
-                while let Some(one) = mutes.recv(Duration::from_millis(5)).unwrap() {
-                    said.push(one.parse::<VoiceMute>().unwrap().muted);
-                }
-            }
-        });
-        said.dedup();
-        assert_eq!(said, [false, true, false]);
-        assert!(its_own && !watched.says_the_mute());
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -2571,7 +2492,7 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    /// The camera's permission is said while it is open, twice a second, and its no at once.
+    /// The camera's word moves the slide the gate goes by, at once.
     #[test]
     fn a_camera_is_open_until_it_is_shut() {
         assert!(parse("0 camera").is_err());
@@ -2583,33 +2504,22 @@ mod tests {
             play(&events, &clock, &bus, |_| true).is_err(),
             "no bus to answer camera/glimpse on"
         );
-        let mut permits = bus
-            .subscribe_typed(
-                pai_msgs::CameraPermit::TOPIC,
-                "check",
-                pai_msgs::CameraPermit::TYPE,
-            )
-            .unwrap();
         let mut said = Vec::new();
         let options = Options {
             camera: Some(Bus::new(dir.join("bus")).unwrap()),
             ..Options::default()
         };
         play_with(&events, &clock, &bus, &options, |at| {
-            while let Ok(Some(message)) = permits.recv(Duration::ZERO) {
-                let permit = message.parse::<pai_msgs::CameraPermit>().unwrap();
-                said.push((at, permit.allowed));
+            if said.last().is_none_or(|(_, was)| *was != clock.slide()) {
+                said.push((at, clock.slide()));
             }
             true
         })
         .unwrap();
-        let (yes, no): (Vec<_>, Vec<_>) = said.iter().partition(|(_, allowed)| *allowed);
-        assert!((3..=5).contains(&yes.len()), "{said:?}");
-        assert!(
-            yes.iter()
-                .all(|(at, _)| (Duration::from_secs(1)..Duration::from_secs(3)).contains(at))
-        );
-        assert_eq!(no.len(), 1, "{said:?}");
+        let slides: Vec<_> = said.iter().map(|(_, slide)| *slide).collect();
+        assert_eq!(slides, [Slide::NotWired, Slide::Open, Slide::Closed]);
+        assert!((Duration::from_millis(900)..Duration::from_millis(1_200)).contains(&said[1].0));
+        assert!((Duration::from_millis(2_900)..Duration::from_millis(3_200)).contains(&said[2].0));
         let _ = fs::remove_dir_all(&dir);
     }
 

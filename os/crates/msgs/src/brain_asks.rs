@@ -248,16 +248,18 @@ pub struct MindTalk {
     /// it prepared, asks the person whether to start it, and keeps the offer for their yes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task: Option<String>,
+    /// [`crate::ActRequest::withheld`], as the ask for it had it (contract 0.162).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub withheld: Option<crate::memory_record::Withheld>,
     /// [`crate::ActRequest::forgot_us`], as the ask for it had it (contract 0.238).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub forgot_us: Option<u64>,
 }
 
 impl MindTalk {
-    /// The most bytes of `what`: a step's own bound on an action's text
-    /// ([`crate::ThoughtStep::TEXT_MOST`]), so every talk a step may ask
-    /// is one the mind takes.
-    pub const WHAT_MOST: usize = crate::ThoughtStep::TEXT_MOST;
+    /// The most bytes of `what`: as many as a skill's note may have, and more than a step writes
+    /// ([`crate::ThoughtStep::TEXT_MOST`]), so every talk that may be asked is one the mind takes.
+    pub const WHAT_MOST: usize = TalkPiece::MOST_BYTES;
     /// How the lamp feels saying it, in one word.
     pub const FEELING: &str = "feeling";
     /// The moves that would go with it, by name.
@@ -699,6 +701,22 @@ impl BodyMoveRequest {
         Self::FELT[5],
         Self::FELT[6],
     ];
+    /// Whether `name` is the body's own word: how it stands and sits, its looks, and its head's small
+    /// turns. They go by where the lamp stands and who is there, which no file can hold. Every other
+    /// move is an act of the library (`act/library`), asked for by its name there.
+    pub fn is_own(name: &str) -> bool {
+        [
+            Self::STAND,
+            Self::FOLD,
+            Self::SHIFT,
+            "glance",
+            "turn away",
+            "look",
+        ]
+        .contains(&name)
+            || (Self::NAMED.contains(&name)
+                && (name.starts_with("look_") || name.starts_with("aim_")))
+    }
     /// What a surprise, a fright, shyness, a deep sadness, a great surprise, a great joy and a terror each do by themselves (contract 0.164), drawn for one
     /// feeling each and asked by `pai-expression`. No model is offered them: it names the
     /// feeling. The stream reads by these names how the lamp's own act ended, and one it writes is played.
@@ -848,6 +866,9 @@ pub struct SkillListed {
     /// refused with `camera_not_allowed`. Absent is no.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub camera_waits: bool,
+    /// How it stands (contract 0.296). Absent for one that is part of the robot itself, which nobody turns off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turned: Option<crate::SkillTurn>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on: Vec<String>,
     /// What `skills/run` takes in `args` for it, checked there as listed
@@ -1001,6 +1022,14 @@ pub fn brain_ask_topics() -> Vec<(&'static str, Declaration)> {
         (BodyMoveReply::TOPIC, BodyMoveReply::declaration()),
         (SkillsBriefRequest::TOPIC, SkillsBriefRequest::declaration()),
         (SkillsBriefReply::TOPIC, SkillsBriefReply::declaration()),
+        (
+            crate::SkillsTurnRequest::TOPIC,
+            crate::SkillsTurnRequest::declaration(),
+        ),
+        (
+            crate::SkillsTurnReply::TOPIC,
+            crate::SkillsTurnReply::declaration(),
+        ),
         (
             crate::VoiceSetRequest::TOPIC,
             crate::VoiceSetRequest::declaration(),

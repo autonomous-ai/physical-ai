@@ -7,9 +7,8 @@
 //! - [`CLIP_MM`], 22 mm (V1's `SAFETY.md` `motion.max_cog_offset_mm`): a
 //!   recording any frame of which takes the centre of gravity farther than
 //!   this off the axis, in any direction, is refused whole before it plays
-//!   (V1 `check_stable`), with a warning from 85% of it. A commanded move is
-//!   cut short before it leans the lamp back past it (V1 `/servo/move`,
-//!   `nudge`).
+//!   (V1 `check_stable`), with a warning from 85% of it. The same measure
+//!   bounds each step, including a stop that departs from the recording.
 //! - [`LOOK_MM`], 16 mm (V1 `MAX_LEAN_BACK_MM`): a pose the lamp takes by
 //!   itself, following a face or a mood, is cut short before it leans the
 //!   lamp back past it (V1 `distribute_pitch`).
@@ -127,20 +126,31 @@ pub fn limit_lean_back(
     target: [f32; JOINT_COUNT],
     ceiling_mm: f64,
 ) -> ([f32; JOINT_COUNT], f32) {
+    limit_step(start, target, ceiling_mm, lean_back_mm)
+}
+
+/// Shorten a step using the same measure for both ends and every trial
+/// point. A pose already past its limit may move back toward the axis.
+pub(crate) fn limit_step(
+    start: [f32; JOINT_COUNT],
+    target: [f32; JOINT_COUNT],
+    ceiling_mm: f64,
+    distance: fn([f32; JOINT_COUNT]) -> f64,
+) -> ([f32; JOINT_COUNT], f32) {
     let along = |share: f32| -> [f32; JOINT_COUNT] {
         std::array::from_fn(|index| start[index] + (target[index] - start[index]) * share)
     };
     if !in_range(target) {
         return (start, 0.0);
     }
-    let limit = ceiling_mm.max(lean_back_mm(start));
-    if lean_back_mm(target) <= limit {
+    let limit = ceiling_mm.max(distance(start));
+    if distance(target) <= limit {
         return (target, 1.0);
     }
     let (mut low, mut high) = (0.0f32, 1.0f32);
     for _ in 0..10 {
         let middle = (low + high) / 2.0;
-        if lean_back_mm(along(middle)) <= limit {
+        if distance(along(middle)) <= limit {
             low = middle;
         } else {
             high = middle;

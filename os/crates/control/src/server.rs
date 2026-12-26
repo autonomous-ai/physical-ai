@@ -3255,7 +3255,7 @@ pub const TOPICS: [&str; 24] = [
     "voice/state",
     "robot/pause",
     "gate/muted",
-    "voice/privacy",
+    "gate/senses",
     "light/state",
     "light/drawn",
     "world/state",
@@ -3269,13 +3269,8 @@ pub const TOPICS: [&str; 24] = [
     "diagnostics",
 ];
 
-/// Who may say the mute and the privacy lease, which gate a computer's
-/// camera, microphone and speaker: the gate's service alone and the voice's
-/// alone, as the kernel names each message's sender.
-const VOICE: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-voice.service", "root")];
-
-/// A subscription to `topic`: for the mute and the lease, one `checked`
-/// makes against its one writer. A simulator's parts are run by no service, so
+/// A subscription to `topic`: for the mute and the senses, which gate a computer's camera, microphone
+/// and speaker, one `checked` makes against their one writer, as the kernel names each sender. A simulator's parts are run by no service, so
 /// there it is a plain one, for [`heard_from`].
 fn watched(
     bus: &pai_bus::Bus,
@@ -3290,7 +3285,7 @@ fn watched(
 ) -> std::io::Result<pai_bus::Subscriber> {
     let (type_name, writers) = match topic {
         "gate/muted" => (pai_msgs::VoiceMute::TYPE, pai_msgs::VoiceMute::GATE_WRITERS),
-        "voice/privacy" => (pai_msgs::MicrophonePrivacy::TYPE, VOICE),
+        "gate/senses" => (pai_msgs::GateSenses::TYPE, pai_msgs::GateSenses::WRITERS),
         _ => return bus.subscribe(topic, "control"),
     };
     if simulator {
@@ -3300,12 +3295,19 @@ fn watched(
     }
 }
 
+/// A person's mute as the gate says it, for the computers' own (`crate::computers_mute`).
+pub fn gates_mute(bus: &pai_bus::Bus, simulator: bool) -> std::io::Result<pai_bus::Subscriber> {
+    let topic = pai_msgs::VoiceMute::GATE_TOPIC;
+    watched(bus, topic, simulator, |bus, topic, type_name, writers| {
+        bus.subscribe_from(topic, "control", type_name, writers)
+    })
+}
+
 /// Whether a message on `topic` is heard: in a simulator, the mute and the
-/// lease only from a publisher that names itself the gate and the voice.
+/// senses only from a publisher that names itself the gate.
 fn heard_from(topic: &str, simulator: bool, source: &str) -> bool {
     let writer = match topic {
-        "gate/muted" => "gate",
-        "voice/privacy" => "voice",
+        "gate/muted" | "gate/senses" => "gate",
         _ => return true,
     };
     !simulator || source == writer
@@ -3334,7 +3336,7 @@ pub fn watch_bus(
             let mut unread_said = false;
             // What `watch` last read from this topic, and when: a state
             // message that says the same is passed over here, not handed on
-            // (lamp-75c9's idle CPU was `voice/privacy`'s hundred a second),
+            // (lamp-75c9's idle CPU was a privacy lease said a hundred times a second),
             // but a repeat still goes on now and then for `Watch::lapse`.
             let mut kept: Option<(Value, u64)> = None;
             loop {
@@ -3376,7 +3378,7 @@ pub fn watch_bus(
         });
     }
     tokio::spawn(async move {
-        // A privacy lease that stops coming lapses with no message to say
+        // A `gate/senses` that stops coming lapses with no message to say
         // so: checked every LEASE_TICK, and only once every message already
         // come is taken (`biased`), so a stall never judges a lease before
         // its renewal waiting in the queue.
@@ -3494,11 +3496,11 @@ mod tests {
     }
 
     #[test]
-    fn a_simulator_takes_the_mute_and_lease_by_their_writers_names() {
+    fn a_simulator_takes_the_mute_and_the_senses_by_their_writers_name() {
         assert!(super::heard_from("gate/muted", true, "gate"));
         assert!(!super::heard_from("gate/muted", true, "voice"));
-        assert!(super::heard_from("voice/privacy", true, "voice"));
-        assert!(!super::heard_from("voice/privacy", true, "bridge"));
+        assert!(super::heard_from("gate/senses", true, "gate"));
+        assert!(!super::heard_from("gate/senses", true, "voice"));
         assert!(super::heard_from("voice/state", true, "bridge"));
     }
 
@@ -3872,7 +3874,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&apps_dir);
     }
 
-    /// #7415 piece 3b-2b: a trigger the voice holds is offered to an app only
+    /// #7415 piece 3b-2b: a trigger the mind tells is offered to an app only
     /// when apps are on, the app is running and its manifest has those exact
     /// words; the app's `app.took` within 3 s, once, is told to the voice.
     #[test]
@@ -3930,7 +3932,7 @@ mod tests {
         assert_eq!(event["ev"], "app.trigger");
         assert_eq!(event["turn"], "7");
         assert_eq!(event["trigger"], "start english practice");
-        // The app takes it: told to the voice once, a second took is not.
+        // The app takes it: told once, a second took is not.
         let t0 = std::time::Instant::now();
         let took = |turn: &str, at: u64| {
             let apps_dir = shared.apps_dir.lock().unwrap().clone();
@@ -4075,7 +4077,7 @@ mod tests {
     }
 
     /// #7415 piece 3b-2b on a real bus: the running app's triggers are said on
-    /// `apps/triggers`, the voice's `apps/trigger` reaches the app as
+    /// `apps/triggers`, the mind's `apps/trigger` reaches the app as
     /// `app.trigger`, and a turn the app took is said on `apps/took`.
     #[test]
     fn the_bus_side_says_the_triggers_offers_one_and_tells_a_took() {

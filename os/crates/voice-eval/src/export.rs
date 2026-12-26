@@ -153,6 +153,7 @@ const PARTS: &[&str] = &[
     "pai-eyes-camera-helper",
     "pai-gate",
     "pai-health",
+    "pai-hear",
     "pai-keeper-restart",
     "pai-learn",
     "pai-light",
@@ -178,9 +179,13 @@ const PARTS: &[&str] = &[
     "pai-setup-meeting",
     "pai-setup-recover",
     "pai-setup-reset",
+    "pai-setup-settings",
     "pai-setup-wifi",
     "pai-setup-wifi-restore",
     "pai-skills",
+    "pai-sound",
+    "pai-speak",
+    "pai-stop",
     "pai-tasks",
     "pai-thought",
     "lamp-update",
@@ -725,6 +730,7 @@ const BUS_TOPICS: &[&str] = &[
     "act/progress",
     "act/request",
     "act/turns",
+    "agent/step",
     "actions/coverage",
     "actions/done",
     "addon/ask",
@@ -763,11 +769,6 @@ const BUS_TOPICS: &[&str] = &[
     "body/stand_asked",
     "body/unplug_request",
     "body/unplug_state",
-    "brain/calls",
-    "brain/config",
-    "brain/cut",
-    "brain/reply",
-    "brain/turn",
     "call/pause",
     "call/verdict",
     "camera/decoded",
@@ -777,7 +778,6 @@ const BUS_TOPICS: &[&str] = &[
     "character/energy",
     "chat/in",
     "chat/out",
-    "cloud/model_calls",
     "consent/state",
     "controls/gesture",
     "controls/pet",
@@ -890,6 +890,7 @@ const BUS_TOPICS: &[&str] = &[
     "selftest/speaker/request",
     "setup/language",
     "setup/meeting",
+    "setup/place",
     "setup/voice",
     "setup/zone",
     "skills/ask",
@@ -907,6 +908,8 @@ const BUS_TOPICS: &[&str] = &[
     "skills/run/request",
     "skills/tools",
     "skills/tasks",
+    "skills/turn/reply",
+    "skills/turn/request",
     "speaker/audio",
     "speaker/play",
     "speaker/played",
@@ -914,9 +917,8 @@ const BUS_TOPICS: &[&str] = &[
     "speaker/volume",
     "speaker1/play",
     "stop/heard",
-    "tasks/approvals",
     "tasks/engines",
-    "brain/run",
+    "talk/state",
     "tasks/progress",
     "tasks/request",
     "tasks/sign_in",
@@ -2083,6 +2085,8 @@ mod tests {
                 Some(tag.trim().to_owned())
             })
             .collect();
+        // The old voice, in the journals from before the programs in its place.
+        units.push("pai-voice".to_owned());
         units.sort();
         units.dedup();
         let mut parts: Vec<String> = PARTS.iter().map(|part| (*part).to_owned()).collect();

@@ -58,8 +58,8 @@ const OURS: [(&str, [f32; 3]); 4] = [
     ("cower", [0.9, -1.0, -1.0]),
 ];
 
-/// A move and how it is made: how far it goes and how quickly, 1 as its file draws it. The same act
-/// small and large is read as two feelings: `happy_wiggle` whole as excited, at half its size as happy.
+/// A move and how it is made: how far it goes and how quickly, 1 as its file draws it. One act small
+/// and slow, or small and quick, is read as two feelings: `delight` as happy and as excited.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Move {
     pub name: &'static str,
@@ -80,21 +80,20 @@ impl Move {
 
 /// What a feeling of medium strength does, with what each looks like: energy, warmth, direction. Those
 /// of a joy, an excitement, an amusement, a sadness and a sleepiness are the ones that readers who
-/// weren't told took for it (pictures of the 3D lamp, 26 Dec); the others are authored from the design's
-/// table. `confused` and `playful` are the animation designer's and are made whole, as drawn (the PM,
-/// 26 Dec, #12964). By the movement alone those readers mostly took them for curious and happy: the
-/// ring and the words tell them apart. None goes further than its file draws it.
+/// weren't told took for it (pictures of the 3D lamp, 26 Dec); the others are authored from the
+/// design's table. The animation designer's own (`confused`, `playful`, and all of [`DRAWN`]) are made
+/// whole, as drawn, at every strength (the PM, 26 Dec, #12964): only moves drawn for a feeling here
+/// are made smaller. None goes further than its file draws it.
 const AT_MEDIUM: [(Move, [f32; 3]); 12] = [
     (Move::new("delight", 0.6, 1.6), [1.0, 1.0, 1.0]),
-    (Move::new("happy_wiggle", 0.5, 1.0), [0.9, 1.0, 1.0]),
+    (Move::new("delight", 0.5, 0.8), [0.9, 1.0, 1.0]),
     (Move::whole("peek"), [0.75, 1.0, 1.0]),
     (Move::whole("lean"), [0.5, 1.0, 1.0]),
     (Move::whole("playful"), [0.7, 1.0, 0.4]),
     (Move::whole("bob"), [0.7, 1.0, 0.0]),
     (Move::whole("confused"), [0.5, 0.0, 0.0]),
     (Move::new("droop", 0.5, 1.0), [0.15, -1.0, 0.0]),
-    // v1's `sad` is read as nodding off, small as well as whole.
-    (Move::new("sad", 0.6, 1.0), [0.0, 1.0, 0.0]),
+    (Move::whole("doze"), [0.0, 1.0, 0.0]),
     (Move::whole("recoil"), [1.0, 0.0, -1.0]),
     (Move::whole("shrink"), [1.0, -1.0, -1.0]),
     (Move::whole("hide"), [0.0, 1.0, -1.0]),
@@ -143,8 +142,8 @@ pub fn prepare() {
     all();
 }
 
-/// The gestures for a feeling made of `felt`, the nearest first.
-pub fn nearest(felt: Dials) -> Vec<&'static str> {
+/// Every gesture and where it sits: ours, then v1's.
+fn placed() -> impl Iterator<Item = (&'static str, Dials)> {
     let ours = OURS.iter().map(|(name, [energy, warmth, direction])| {
         let dials = Dials {
             energy: *energy,
@@ -153,7 +152,12 @@ pub fn nearest(felt: Dials) -> Vec<&'static str> {
         };
         (*name, dials)
     });
-    by_nearness(felt, ours.chain(all().iter().copied()))
+    ours.chain(all().iter().copied())
+}
+
+/// The gestures for a feeling made of `felt`, the nearest first.
+pub fn nearest(felt: Dials) -> Vec<&'static str> {
+    by_nearness(felt, placed())
 }
 
 /// The move for a feeling of medium strength made of `felt`: the nearest, with any other that is as
@@ -173,6 +177,44 @@ pub fn nearest_at_medium(felt: Dials) -> Vec<Move> {
         .into_iter()
         .filter(|(_, dials)| apart(&felt, dials) <= least);
     near.map(|(made, _)| made).collect()
+}
+
+/// Whether a move made of `read` shows a feeling made of `felt`: of the feelings that have a name, the
+/// nearest to both is the same.
+fn shows(read: &Dials, felt: &Dials) -> bool {
+    let named = pai_msgs::FeltKind::NAMED.map(|(kind, _)| kind.dials());
+    let least = |of: &Dials| {
+        let far = named.iter().map(|kind| apart(of, kind));
+        far.fold(f32::INFINITY, f32::min)
+    };
+    let (to_read, to_felt) = (least(read), least(felt));
+    (named.iter()).any(|kind| apart(read, kind) <= to_read && apart(felt, kind) <= to_felt)
+}
+
+/// [`nearest`], of the acts there are (`has`, by `act/library`). When the nearest left shows another
+/// feeling, only those that show this one: a laugh for a fright is worse than none.
+pub fn nearest_there(felt: Dials, has: impl Fn(&str) -> bool) -> Vec<&'static str> {
+    let there: Vec<_> = placed().filter(|(name, _)| has(name)).collect();
+    let near = by_nearness(felt, there.clone());
+    let shows =
+        |name: &str| (there.iter()).any(|(there, dials)| *there == name && shows(dials, &felt));
+    match near.first() {
+        Some(first) if !shows(first) => near.into_iter().filter(|name| shows(name)).collect(),
+        _ => near,
+    }
+}
+
+/// [`nearest_at_medium`], of the acts there are; without one of its own, a whole gesture that shows
+/// the feeling.
+pub fn nearest_at_medium_there(felt: Dials, has: impl Fn(&str) -> bool) -> Vec<Move> {
+    let own: Vec<_> = (nearest_at_medium(felt).into_iter())
+        .filter(|made| has(made.name))
+        .collect();
+    if !own.is_empty() {
+        return own;
+    }
+    let near = nearest_there(felt, has).into_iter();
+    near.map(Move::whole).collect()
 }
 
 fn by_nearness(
@@ -254,7 +296,7 @@ mod tests {
         use pai_msgs::FeltKind as Kind;
         let designed = [
             (Kind::Curious, "lean"),
-            (Kind::Happy, "happy_wiggle"),
+            (Kind::Happy, "delight"),
             (Kind::Excited, "delight"),
             (Kind::Amused, "bob"),
             (Kind::Playful, "playful"),
@@ -262,18 +304,57 @@ mod tests {
             (Kind::Scared, "shrink"),
             (Kind::Shy, "hide"),
             (Kind::Sad, "droop"),
-            (Kind::Sleepy, "sad"),
+            (Kind::Sleepy, "doze"),
             (Kind::Confused, "confused"),
         ];
         assert_eq!(designed.len(), Kind::NAMED.len());
+        let mut made = Vec::new();
         for (kind, name) in designed {
             let near = nearest_at_medium(kind.dials());
             assert_eq!(near.len(), 1, "{kind:?}: {near:?}");
             assert_eq!(near[0].name, name, "{kind:?}");
+            assert!(!made.contains(&near[0]), "{kind:?}: {near:?}");
+            made.push(near[0]);
         }
         for (made, _) in AT_MEDIUM {
-            assert!(pai_msgs::BodyMoveRequest::NAMED.contains(&made.name));
             assert!(made.size <= 1.0, "{made:?}");
+            let designers = DRAWN.iter().any(|drawn| drawn.0 == made.name);
+            assert!(!designers || made == Move::whole(made.name), "{made:?}");
+        }
+    }
+
+    /// The acts left on a lamp when some were taken out (26 Dec): a feeling asks for one that is there and
+    /// shows it, else for none. Before, 12 of these 22 asked for an act there wasn't, and nothing moved.
+    #[test]
+    fn a_feeling_asks_only_for_an_act_there_is() {
+        use pai_msgs::FeltKind as Kind;
+        let left = "acknowledge confused curious fear goodbye happy_wiggle headshake laugh listening nod \
+            playful sad shock shy sleepy stretching sway";
+        let has = |name: &str| left.split_whitespace().any(|there| there == name);
+        for (kind, medium, big) in [
+            (Kind::Curious, "curious", "curious"),
+            (Kind::Happy, "playful", "playful"),
+            (Kind::Excited, "happy_wiggle", "happy_wiggle"),
+            (Kind::Amused, "laugh", "laugh"),
+            (Kind::Playful, "playful", ""),
+            (Kind::Surprised, "shock", "shock"),
+            (Kind::Scared, "fear", "fear"),
+            (Kind::Shy, "shy", "shy"),
+            (Kind::Sad, "sleepy", "sleepy"),
+            (Kind::Sleepy, "sad", "sad"),
+            (Kind::Confused, "confused", "confused"),
+        ] {
+            let first = nearest_at_medium_there(kind.dials(), has)
+                .into_iter()
+                .next();
+            assert_eq!(first.map_or("", |made| made.name), medium, "{kind:?}");
+            let first = nearest_there(kind.dials(), has).into_iter().next();
+            assert_eq!(first.unwrap_or(""), big, "{kind:?}");
+            // With no act at all it has its posture and its light.
+            assert!(nearest_at_medium_there(kind.dials(), |_| false).is_empty());
+            assert!(nearest_there(kind.dials(), |_| false).is_empty());
+            // With all of them it is as designed.
+            assert_eq!(nearest_there(kind.dials(), |_| true), nearest(kind.dials()));
         }
     }
 

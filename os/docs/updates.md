@@ -329,6 +329,14 @@ and a new one only gets its name once it is whole.
   ([brain-build.md](brain-build.md), "Restarting the voice"). The first
   builder's `quiet_gate.sh` is not in the repository; its rule is taken from
   that page, judged from what the voice says on the bus.
+- **Without the old voice** a talk goes through several programs, and
+  any of them ends it as it restarts. So a round judges the same quiet moment
+  once, before its first part restarts, whichever that is, and all restart
+  together in it. A put-back restarts the part that failed at once, and the
+  others together between two turns. With `pai-speak` down
+  nobody can be cut off, and the round doesn't wait. The app's "restart the
+  lamp" (`pai-keeper restart-asked`) waits by the same rule for five seconds
+  after a turn, at most 45 s in all.
 - [The surround](surround.md) has a fuller design: TUF through `tough`,
   whole release sets of voice, body and eyes, and a supervisor that closes
   the voice's admission and proves the body at rest before a switch. It is
@@ -1419,9 +1427,12 @@ each under the quiet rule. A round
    Not run with `--apply off`.
 7. **The quiet moment.** Before anything is switched: the voice says on
    the bus that it is resting (`voice/state`, said once a second, at most
-   3 s old), nothing was heard or said (`hearing/line` with words, `voice/line`) and the
+   3 s old), it said nothing (`voice/line`), nobody was in the middle of a line of a
+   talk with it (`world/state`: a talk is open and the line isn't over) and the
    voice was in no other state for 45 s, and the program has watched that
-   long. Listening means it hears someone, so only resting is quiet. A
+   long. Only resting is quiet. People who talk to each other, or a television,
+   hold nothing up, nor does a `pai-world` that says nothing: the build that
+   mends it has to come through. A
    lamp asleep or muted for privacy says no state, only its mute
    (`gate/muted`, once a second, at most 3 s old, #3770): muted, with the
    reason `sleep` or none, is quiet at once, since its microphones are
@@ -1438,10 +1449,9 @@ each under the quiet rule. A round
    cannot be judged. The
    privacy slide closed is quiet at once too (the first builder on #4710):
    its mute isn't `gate/muted`'s, and a voice it muted says no state, so a
-   lamp left on privacy took no update. The round reads the voice's newest
-   lease (`voice/privacy`, renewed every 10 ms) without subscribing, as
-   pai-control does; a valid one at most 3 s old with `physical_muted`
-   true is quiet, under the same "not while a fresh `voice/state` says a
+   lamp left on privacy took no update. The round reads the gate's newest
+   word (`gate/senses`, said twice a second) without subscribing; a valid
+   one at most 1.5 s old, shut for the slide, is quiet, under the same "not while a fresh `voice/state` says a
    turn" (`quiet.rs`, `world.rs`'s `BusEars::slide`). A
    voice that says nothing on the bus cannot be judged and is not switched;
    a voice whose unit is not running hears nobody and is no reason to wait.
@@ -4373,10 +4383,12 @@ The yeses on `consent/state` are another. A reader from before the topic
 folder itself, which the voice and root's helper still keep as before, so
 a new voice changes nothing for it; under a new unit, which hides the
 folder, it would read no, the safe side, but the update brings each unit
-with its build. A new reader beside an old voice hears
+with its build. Since 26 Dec 2026 the topic comes from
+`pai-setup-settings.service`, and a new reader takes it from that alone. Beside
+an old voice, or before that unit runs, it hears
 no message and takes every yes for no (no face read, no room sounds
 classified, no desk picture, no gaze for skills, the four seen reactions
-shown not allowed on the app's skills page, #10709) until the new voice says
+shown not allowed on the app's skills page, #10709) until the unit says
 it, within a second of its start: the safe side. Root's helper no longer
 restarts pai-ears after the app's room sounds yes (pai-ears follows the
 topic); an old pai-ears beside a new helper, which read that yes only at

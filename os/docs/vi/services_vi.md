@@ -278,9 +278,9 @@ Bị xoá khi:
   đó (và mọi `.new` ghi dở) bị xoá, và một lần ghi đang chờ cho dịch vụ đó bị
   quên.
 - **Dấu giọng của chủ đèn** (`/var/lib/pai-eyes/owner-voice.json`,
-  same-voice.md, "The owner's voice print") không phải token: nó bị xoá bởi
-  kế hoạch reset, bởi "quên mọi thứ" của chủ đèn và bởi việc đăng xuất, không
-  bao giờ bởi việc gỡ một dịch vụ.
+  same-voice.md, "The owner's voice print") không phải token. Không còn
+  gì tạo ra hay dùng đến nó nữa, và mắt đèn xoá bản cũ khi bản cập nhật đã chắc chắn; kế hoạch
+  reset vẫn nêu tên nó.
 - **Khôi phục cài đặt gốc:** `/var/lib/pai-services` là một trong các đường
   dẫn của kế hoạch reset (`crates/setup/fixtures/reset-plan-product.json`,
   hash được thêm vào `RESET_PLAN_SHIPPED`; [setup.md](../setup.md)).
@@ -2077,7 +2077,7 @@ hai lần bị mô hình trả về thành thêm một khóa bên trong, bị t�
 | Đạt khi | Đọc từ | Nếu không |
 |---|---|---|
 | Đã đăng ký khuôn mặt chủ đèn | Tên chủ đèn gõ lúc cài đặt, hỏi dịch vụ riêng `memory/person` của memory một lần, khi cổng của việc đọc được xét lần đầu (A42 của #10709: tên chỉ đi giữa các chương trình qua một dịch vụ riêng; tối đa 2 giây, memory tắt hoặc chậm là không có tên; `memory.md` "The owner's name") và mắt, được hỏi trên `eyes/who` của bus (bus root riêng của pai-skills; thay cho tệp known từ #10152) | "no owner's face enrolled": bỏ qua ngay (cả khi tên rỗng) |
-| Không riêng tư: micro được biết là mở, đèn không ngủ hay tắt tiếng | `routine::kept_asleep`, `voice/privacy` (`permitted`) | "private" |
+| Không riêng tư: micro được biết là mở, đèn không ngủ hay tắt tiếng | `routine::kept_asleep`, `gate/senses` (`open`) | "private" |
 | Không tạm dừng (thay cho chế độ không làm phiền) | `robot/pause` | "paused" |
 | Không trong giờ yên lặng: giờ chủ đèn đặt trong app (mặc định tắt), hoặc `[quiet]` của kỹ năng; giờ địa phương không rõ thì tính là yên lặng khi một trong hai được đặt | `pai_local_time::quiet_hours` | "quiet hours" |
 | Tối đa một khuôn mặt trong tầm nhìn (`faces_at_most = 1`) | `humans/faces/tracked`, mới trong 3 s | "not alone" |

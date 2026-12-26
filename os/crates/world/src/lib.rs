@@ -8,6 +8,7 @@ mod changes;
 pub mod contract;
 mod happened;
 pub mod known;
+mod open_line;
 pub mod outcome;
 pub mod read;
 pub mod replay;
@@ -40,10 +41,10 @@ pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
 use std::collections::VecDeque;
 
 use pai_msgs::{
-    AgentState, CallVerdict, Faces, FacesAged, HearingLine, HumanFamiliar, LineBy, LineSource,
-    MicrophonePrivacy, OverWhat, OwnVoiceEvidence, ReadAgain, RoomPresence, SaidLine, ScheduleDue,
-    SlideState, SoundClasses, Speech, SpokeKind, TalkingTo, TaskStatus, Voice, VoiceMute,
-    VoicePlayout, VoiceState, WorldState,
+    AgentState, CallKind, CallVerdict, CalledWhy, Faces, FacesAged, GateSenses, HearingLine,
+    HumanFamiliar, LineBy, LineSource, OverWhat, OwnVoiceEvidence, ReadAgain, RoomPresence,
+    SaidLine, ScheduleDue, SlideState, SoundClasses, SpeakerPlayed, Speech, SpokeKind, TalkingTo,
+    TaskStatus, Voice, VoiceMute, VoicePlayout, VoiceState, WorldState,
 };
 
 /// The voice's follow-on window after the lamp's words
@@ -60,9 +61,8 @@ pub const VOICES_US: u64 = 60_000_000;
 pub const VERDICT_US: u64 = 30_000_000;
 /// Faces, a recognition or a sound score older than this mean nothing.
 pub const SEEN_US: u64 = 5_000_000;
-/// The slide's reading is published many times a second: older than this,
-/// it is not known.
-pub const SLIDE_US: u64 = 1_000_000;
+/// The gate's word on the slide older than this is not known.
+pub const SLIDE_US: u64 = pai_msgs::GateSenses::LASTS.as_micros() as u64;
 /// At most this many lines wait to be judged.
 const PENDING_MOST: usize = 16;
 /// A reminder due this recently makes the lamp's next words a reminder.
@@ -108,10 +108,16 @@ pub struct World {
     words_end_at: Option<u64>,
     words_kind: Option<SpokeKind>,
     called_at: Option<u64>,
+    /// The line that called it by its name last.
+    called_line: Option<String>,
     heard_at: Option<u64>,
     line_heard_at: Option<u64>,
     /// The lines said aloud that nobody has judged yet.
     pending: VecDeque<String>,
+    /// The line somebody is saying, and those whose judgment the talk waits for.
+    open_lines: open_line::OpenLines,
+    /// Which start of the hearing said the newest turn.
+    hearing_boot: String,
     /// Whether the newest judged one was for the lamp, and when that was said.
     verdict: Option<(u64, bool)>,
     speech_score_at: Option<u64>,
@@ -191,10 +197,22 @@ impl World {
         self.grown.presence(presence.someone, nobody_since, at_us);
     }
 
-    /// pai-name heard its name: the call a line may be let out on, and
-    /// the start of its 15 s carry. Each is news, also in a conversation.
-    pub fn name_heard(&mut self, at_us: u64) {
+    /// A line called it by its name, as `pai-mind` says (`call/verdict`): the call a line may be let
+    /// out on, and the start of its 15 s carry. Each is news, also in a conversation, and one that
+    /// is said again none.
+    fn called(&mut self, verdict: &CallVerdict, at_us: u64) {
+        let by_name = verdict.kind == Some(CallKind::Start)
+            && verdict.called.open
+            && verdict.called.why == Some(CalledWhy::Name);
+        if by_name && self.called_line.as_ref() != Some(&verdict.line) {
+            self.called_line = Some(verdict.line.clone());
+            self.name_heard(at_us);
+        }
+    }
+
+    fn name_heard(&mut self, at_us: u64) {
         self.called_at = Some(at_us);
+        self.open_lines.called(at_us);
         self.grown.called(at_us);
     }
 
@@ -239,12 +257,19 @@ impl World {
                 None | Some(ReadAgain::Coming) if words || line.again.is_some() => {
                     self.pending.retain(|pending| *pending != line.line);
                     self.pending.push_back(line.line.clone());
-                    if self.pending.len() > PENDING_MOST {
-                        self.pending.pop_front();
+                    if self.pending.len() > PENDING_MOST
+                        && let Some(oldest) = self.pending.pop_front()
+                    {
+                        self.line_done(&oldest);
                     }
                 }
                 // Read a second time and nobody said a word: there is no line to judge.
-                Some(_) if !words => self.pending.retain(|pending| *pending != line.line),
+                Some(_) if !words => {
+                    self.pending.retain(|pending| *pending != line.line);
+                    self.line_done(&line.line);
+                }
+                // Nobody said a word in it, and nothing follows.
+                None => self.line_done(&line.line),
                 // The same line, judged already or still waiting.
                 _ => {}
             }
@@ -257,8 +282,51 @@ impl World {
         }
     }
 
+    /// Nothing more is to come of `line`: it keeps no talk open any more.
+    fn line_done(&mut self, line: &str) {
+        self.open_lines.done(line);
+    }
+
+    /// How long the lamp still listens for more after its own words. The window runs from the newest
+    /// of them, unless the voice that kept it has gone since.
+    fn window_left_us(&self, now_us: u64) -> u64 {
+        if self
+            .voice
+            .is_some_and(|(_, voice)| voice == Voice::Speaking)
+        {
+            return WINDOW_US;
+        }
+        self.words_end_at
+            .filter(|end| self.voice_gone_at.is_none_or(|gone| *end > gone))
+            .map_or(0, |end| {
+                WINDOW_US.saturating_sub(now_us.saturating_sub(end))
+            })
+    }
+
+    /// Whether a talk with the lamp is open: its voice is at one, it still listens after its words or
+    /// after a call, or somebody says a line of that talk.
+    fn talk_open(&self, now_us: u64) -> bool {
+        // "Listening" is the old voice's word for the very line being said.
+        self.voice
+            .is_some_and(|(_, voice)| voice == Voice::Listening)
+            || self.of_a_talk(now_us)
+            || self.open_lines.keep_the_talk(now_us)
+    }
+
+    /// Whether a line begun now is one of a talk with the lamp: by what the lamp does and by a call,
+    /// and never by the line before it, or a television's would hand the talk from one to the next.
+    fn of_a_talk(&self, now_us: u64) -> bool {
+        self.voice
+            .is_some_and(|(_, voice)| matches!(voice, Voice::Thinking | Voice::Speaking))
+            || self.window_left_us(now_us) >= 1_000
+            || (self.called_at).is_some_and(|at| now_us.saturating_sub(at) <= CALL_CARRIES_US)
+    }
+
     /// Whom a line said aloud was for (`call/verdict`), once that is settled.
     fn judged(&mut self, verdict: &CallVerdict, at_us: u64) {
+        if verdict.settled {
+            self.line_done(&verdict.line);
+        }
         let line = self.pending.iter().position(|line| *line == verdict.line);
         let Some((line, to_it)) = line.zip(verdict.to_the_lamp()) else {
             return;
@@ -309,24 +377,22 @@ impl World {
         self.words_end(at_us, None);
     }
 
+    /// The same without the old voice: what was heard of the lamp's sound. An end tells of none.
+    pub fn played(&mut self, played: &SpeakerPlayed, at_us: u64) {
+        if played.to > played.from {
+            self.words_end(at_us, None);
+        }
+    }
+
     pub fn mute(&mut self, mute: &VoiceMute, at_us: u64) {
         self.mute = Some((at_us, mute.muted));
     }
 
-    /// The slide as the voice reads it, from a reading already checked as
-    /// the voice checks it ([`read::feed`]). A closed or unknown slide is
-    /// never taken as open, and an older reading never replaces a newer one.
-    pub fn privacy(&mut self, privacy: &MicrophonePrivacy, at_us: u64) {
-        if self.slide.is_some_and(|(newest, _)| at_us < newest) {
-            return;
+    /// The slide, as the gate tells it with the senses. An older word never replaces a newer one.
+    pub fn senses(&mut self, senses: &GateSenses, at_us: u64) {
+        if self.slide.is_none_or(|(newest, _)| at_us >= newest) {
+            self.slide = Some((at_us, senses.slide()));
         }
-        let state = match privacy.physical_muted {
-            Some(true) => SlideState::Closed,
-            Some(false) => SlideState::Open,
-            None if privacy.no_slide && privacy.permitted => SlideState::Open,
-            None => SlideState::Unknown,
-        };
-        self.slide = Some((at_us, state));
     }
 
     pub fn tasks(&mut self, status: &TaskStatus) {
@@ -425,23 +491,6 @@ impl World {
         };
         let voice = self.voice.map(|(_, voice)| voice);
         let speaking = voice == Some(Voice::Speaking);
-        // The window runs from the lamp's newest words, unless the voice
-        // that kept it has gone since.
-        let window_from = self
-            .words_end_at
-            .filter(|end| self.voice_gone_at.is_none_or(|gone| *end > gone));
-        let window_left_us = if speaking {
-            WINDOW_US
-        } else {
-            window_from.map_or(0, |end| {
-                WINDOW_US.saturating_sub(now_us.saturating_sub(end))
-            })
-        };
-        let call_carries = self.called_at.is_some_and(|at| fresh(at, CALL_CARRIES_US));
-        let in_turn = matches!(
-            voice,
-            Some(Voice::Listening | Voice::Thinking | Voice::Speaking)
-        );
         let (lamp_last_spoke_ms_ago, lamp_last_spoke_kind) = match self.words_end_at {
             Some(end) => (
                 Some(if speaking {
@@ -458,7 +507,7 @@ impl World {
             Some((at, state)) if fresh(at, SLIDE_US) => state,
             _ => SlideState::Unknown,
         };
-        let window_left_ms = u32::try_from(window_left_us / 1_000).unwrap_or(u32::MAX);
+        let window_left_ms = u32::try_from(self.window_left_us(now_us) / 1_000).unwrap_or(u32::MAX);
         WorldState {
             people_in_view,
             known_in_view,
@@ -468,7 +517,7 @@ impl World {
             voices_recent,
             lamp_last_spoke_ms_ago,
             lamp_last_spoke_kind,
-            conversation_open: in_turn || window_left_ms > 0 || call_carries,
+            conversation_open: self.talk_open(now_us),
             window_left_ms,
             tasks_running: self.tasks_running,
             privacy,

@@ -123,10 +123,9 @@ about its manner that never changes the rules above it
 
 The person at the lamp can also change the voice by asking for it: "Lamp,
 use Brian's voice". `pai-act` does it, with `set_setting {name: voice}`
-([contract 0.167](contract/0.167.md)): it asks the voice on `voice/set`, and
-the voice (`crates/voice/src/language_asked.rs`) sends the app's own
-`{"voice": name}` line to root's helper, which takes it from
-`pai-voice.service` ([setup.md](setup.md), "The helper"). The voice in use
+([contract 0.167](contract/0.167.md)): it asks setup's settings program
+on `voice/set`, which keeps it by the same steps as the app's own change
+([setup.md](setup.md), "The settings program"). The voice in use
 again changes nothing.
 
 ## Where they are kept, and when they take
@@ -186,10 +185,9 @@ V1's `tts.preview` over the same data path, and the same switch on
 |---|---|---|
 | `tts.preview` | `{"text", "provider"?, "voice"?, "language"?, "speed"?}`. `text` is required: one line, at most 200 characters. `voice` is one of the lamp's names, as `voice.set` takes; absent, `null` or `""` is the voice in use. `provider` absent or `"elevenlabs"`. `speed` is checked as V1 does (0.25 to 4.0) and the line is said at the voice's own; `language` is taken and left alone | none |
 
-`pai-cloud` answers `starting` at once and asks the line as a goal on the
-voice's say action on the bus (`voice/say`, private, which takes
-`pai-cloud.service` as `pai`), as an exact `text` with `voice`, skill
-`voice-preview`. The voice renders that line alone in that voice,
+`pai-cloud` answers `starting` at once and asks the line of `pai-act`, as
+every line of a part's is (`from: part`, `part:app`, with `args.voice`,
+contract 0.325). The voice renders that line alone in that voice,
 through the speech service it speaks with, never kept in the speech cache,
 and plays it as any exact line: it waits while someone is talking with the
 lamp and is refused while the lamp is muted or paused. The voice in use,

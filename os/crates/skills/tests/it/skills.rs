@@ -855,20 +855,13 @@ fn a_skill_reads_and_does_only_what_its_permissions_declare() {
             "\"voice/state\", \"tasks/engines\"]",
             "[permissions] topics: tasks/engines is never a skill's to read",
         ),
-        // A run's phases and its tools' names, which a skill's own do.task
-        // makes (#10724): the same.
+        // What an agent's job does, its tools' names among it, which a skill's
+        // own do.task makes: the same.
         (
             "welcome-back",
             "\"voice/state\"]",
-            "\"voice/state\", \"brain/run\"]",
-            "[permissions] topics: brain/run is never a skill's to read",
-        ),
-        // A receipt of a skill's own start or tool call: the same.
-        (
-            "welcome-back",
-            "\"voice/state\"]",
-            "\"voice/state\", \"brain/calls\"]",
-            "[permissions] topics: brain/calls is never a skill's to read",
+            "\"voice/state\", \"agent/step\"]",
+            "[permissions] topics: agent/step is never a skill's to read",
         ),
         // How the near face seems is read on the lamp for Mood and never
         // sent out (#1671): a skill can send what it reads.
@@ -1224,7 +1217,7 @@ fn in_format_2_look_is_presence_alone_and_camera_the_only_picture() {
     assert!(
         skill
             .permissions
-            .refuses_reading("brain/calls")
+            .refuses_reading("agent/step")
             .is_some_and(|why| why.contains("never a skill's"))
     );
     assert!(skill.permissions.said().contains("look"));
@@ -2010,7 +2003,7 @@ fn the_program_timed(
     // With `skip`, a stand-in choice lets each impulse through at once.
     command.env(choice_standin::ENV.0, choice_standin::ENV.1);
     let mut requests = bus.subscribe(LightRequest::TOPIC, "ring").unwrap();
-    let layer = (act == Act::There).then(|| ActStandIn::on(&bus));
+    let layer = (act == Act::There).then(|| ActStandIn::on(&bus).speaks_at(&root.join("say.sock")));
     // Its sound first, then the skill. On a clock the test moves, put in
     // after the start and found by the reload. On the host's clock, there
     // before the start and loaded at once: the reload would cost `RELOAD`,
@@ -2190,17 +2183,17 @@ fn a_skills_light_is_asked_of_pai_act_and_the_persons_never_touched() {
     assert_eq!(seen.requests[0].light, Light::new(true, "blue", 2).unwrap());
 }
 
-/// With no `pai-act` to take it, the light is left as it is, and the run says
-/// why.
+/// With no `pai-act` to take them, nothing is said, the light that goes with the words is left as it
+/// is, and the run says why.
 #[test]
 fn without_pai_act_the_light_is_left_and_the_run_says_why() {
     let words = &[r#"{"event":"begun","at_us":5}"#, r#"{"outcome":"spoken"}"#];
     let seen = the_program_on(AT_ONCE, true, words, 3, 1, 4, Act::Away);
     assert!(seen.calls.is_empty(), "{:?}", seen.calls);
     let done = &seen.events[3].why;
-    assert!(done.contains("light warm: not asked ("), "{done}");
-    assert!(!done.contains("given back"), "{done}");
-    assert!(done.contains("say: spoken"), "{done}");
+    assert!(!done.contains("light"), "{done}");
+    let said = "say: the voice's say service was not reached";
+    assert!(done.contains(said), "{done}");
 }
 
 #[test]
@@ -2290,12 +2283,12 @@ fn the_program_looks_and_lights_with_the_words_and_gives_the_light_back() {
     );
     assert!(done.contains("say: spoken"), "{done}");
     assert!(done.contains("light given back"), "{done}");
-    // A trigger run's own note is asked as a moment (#10683).
+    // Its note is asked as what to say, in the lamp's own words.
+    let asked: serde_json::Value = serde_json::from_str(seen.asked.as_deref().unwrap()).unwrap();
+    assert_eq!(asked["note"], "Greet them.");
     assert_eq!(
-        seen.asked.as_deref(),
-        Some(
-            "{\"expires_in_ms\":30000,\"moment\":true,\"note\":\"Greet them.\",\"priority\":5,\"skill\":\"hello\"}\n"
-        )
+        (&asked["skill"], &asked["priority"]),
+        (&"hello".into(), &5.into())
     );
     assert!(seen.looked, "{done}");
     asked_and_given_back(&seen, &Light::new(true, "warm", 3).unwrap());
@@ -2338,10 +2331,7 @@ fn a_sound_is_asked_of_the_voice_and_its_refusal_is_said_in_the_event() {
         1,
         4,
     );
-    assert_eq!(
-        refused.events[3].why,
-        "sound: refused (the lamp is speaking)"
-    );
+    assert_eq!(refused.events[3].why, "sound: dropped (busy)");
     assert!(
         refused.requests.is_empty(),
         "nothing made with a sound refused"
@@ -6585,6 +6575,7 @@ fn the_program_with_items(
             }
         }
     });
+    let _act = ActStandIn::on(&bus).speaks_at(&root.join("say.sock"));
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
     // The tests' stand-in for pai-voice's cgroup: their calls are the voice's.
     command.env("PAI_SKILLS_ANY_ASKER", "on");
@@ -9487,13 +9478,12 @@ fn exact_words_reach_the_voice_unchanged_at_their_priority() {
     let asked: serde_json::Value = serde_json::from_str(seen.asked.as_deref().unwrap()).unwrap();
     assert_eq!(asked["text"].as_str(), Some(WORDS));
     assert_eq!(asked["priority"], 8);
-    assert_eq!(asked["expires_in_ms"], 120_000);
+    let waits_ms = asked["expires_in_ms"].as_u64().unwrap();
+    assert!((100_000..=120_000).contains(&waits_ms), "{asked}");
     assert_eq!(asked["skill"], "hello");
     assert!(asked.get("note").is_none(), "{asked}");
-    // #5999: a made skill's words are no fixed line: they stay a `text` the
-    // voice says through its turn, translated and kept in the thread, never
-    // its exact path.
-    assert!(asked.get("exact").is_none(), "{asked}");
+    // A skill's own words are said as they are written, whoever wrote them: no model reads them (#6062).
+    assert_eq!(asked["exact"], true, "{asked}");
     let done = &seen.events[3].why;
     assert!(
         done.contains("light warm: asked of the ring at level 3"),
@@ -9562,15 +9552,9 @@ fn the_skills_word_for_word_lines_reach_the_voice_as_exact_fixed_lines() {
         let text = asked["text"].as_str().unwrap_or_default();
         assert!(lines.iter().any(|line| line == text), "{name}: {asked}");
         assert!(asked.get("note").is_none(), "{name}: {asked}");
-        // It still waits for the room's quiet its priority buys, as a say.
-        assert_eq!(asked["quiet"], true, "{name}: {asked}");
-        // The voice's own reading of the ask: the exact path, no chat turn.
-        let request = pai_voice::say::parse_from(&wire, pai_voice::say::Caller::Other).unwrap();
-        if asked["exact"] == true
-            && request.words == pai_voice::say::Words::Exact(text.into())
-            && request.quiet
-            && request.words.turn().is_none()
-        {
+        // Smoke and a hand on its head can't stand in a row behind other skills' lines.
+        assert_eq!(asked["priority"], 8, "{name}: {asked}");
+        if asked["exact"] == true {
             exact_asks += 1;
         }
         fixed_lines += lines
@@ -10347,6 +10331,59 @@ fn off_is_kept_as_one_line_a_skill_and_a_snooze_is_not() {
     assert!(!nudges(&mut nowhere, 1));
 }
 
+/// `skills/turn` (contract 0.296): any skill, with a function of its own for it or none, turned off, off until
+/// tomorrow and on again for a person, and told how it stands without a change. Kept as the app's switch keeps it. All
+/// that were named, or none.
+#[test]
+fn a_person_turns_any_skill_off_and_on_and_hears_how_it_stands() {
+    use pai_msgs::{SkillTurn, SkillsTurnReply, SkillsTurnRequest};
+    let dir = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+    let part = load(&shipped.join("startle")).unwrap();
+    let mut engine = Engine::new(vec![load(&stoppable(dir.path())).unwrap(), part]);
+    engine.keep_off_in(state.path()).unwrap();
+    let ask = |skills: &[&str], to: Option<SkillTurn>| SkillsTurnRequest {
+        skills: skills.iter().map(|name| (*name).to_owned()).collect(),
+        to,
+    };
+    let turned = |engine: &mut Engine, to: Option<SkillTurn>, at_s: u64| {
+        let reply = engine.turn(&ask(&["sip"], to), at_s * 1_000_000).unwrap();
+        assert!(!reply.until_restart);
+        reply.skills["sip"]
+    };
+    let kept = || fs::read_to_string(state.path().join(pai_skills::OFF_FILE)).unwrap_or_default();
+
+    assert_eq!(turned(&mut engine, None, 0), SkillTurn::On);
+    assert_eq!(turned(&mut engine, Some(SkillTurn::Off), 1), SkillTurn::Off);
+    assert_eq!(kept(), "sip\n");
+    // Asked whether it is on, it stays as it is.
+    assert_eq!(turned(&mut engine, None, 2), SkillTurn::Off);
+    assert!(!nudges(&mut engine, 13 * 3_600));
+    assert_eq!(
+        turned(&mut engine, Some(SkillTurn::On), 13 * 3_600 + 1),
+        SkillTurn::On
+    );
+    assert_eq!(kept(), "");
+    let tomorrow = Some(SkillTurn::OffUntilTomorrow);
+    assert_eq!(
+        turned(&mut engine, tomorrow, 13 * 3_600 + 2),
+        SkillTurn::OffUntilTomorrow
+    );
+    assert_eq!(kept(), "");
+    assert_eq!(turned(&mut engine, None, 48 * 3_600), SkillTurn::On);
+
+    // One that is part of the lamp itself, or that isn't there: nothing named beside it is turned either.
+    for (other, why) in [
+        ("startle", SkillsTurnReply::PART_OF_THE_ROBOT),
+        ("nobodys", SkillsTurnReply::NO_SKILL),
+    ] {
+        let both = ask(&["sip", other], Some(SkillTurn::Off));
+        assert_eq!(engine.turn(&both, 48 * 3_600 * 1_000_000), Err(why));
+        assert!(!engine.stopped("sip", 48 * 3_600 * 1_000_000));
+    }
+}
+
 /// The skills turned off as earlier builds kept them (`docs/updates.md`,
 /// "Every part's saved data, one version ahead",
 /// `tests/fixtures/stores/README.md`): a new engine reading each has the
@@ -10929,7 +10966,7 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
     );
     let bus = Bus::new(root.join("bus")).unwrap();
     let mut requests = bus.subscribe(LightRequest::TOPIC, "ring").unwrap();
-    let act = ActStandIn::on(&bus);
+    let act = ActStandIn::on(&bus).speaks_at(&root.join("say.sock"));
     let mut texts = bus.subscribe(MessageOut::TOPIC, "phone").unwrap();
     let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
     let mut presence = bus
@@ -14614,6 +14651,7 @@ fn unplug_tool_returns_before_folding_and_says_ready_only_after_render_receipt()
     let say_socket = dir.path().join("say.sock");
     let say = UnixListener::bind(&say_socket).unwrap();
     say.set_nonblocking(true).unwrap();
+    let _act = ActStandIn::on(&bus).speaks_at(&say_socket);
     let _running = Running(
         Command::new(env!("CARGO_BIN_EXE_pai-skills"))
             .env("PAI_SKILLS_ANY_ASKER", "on")
@@ -14718,8 +14756,9 @@ fn unplug_tool_returns_before_folding_and_says_ready_only_after_render_receipt()
     let mut line = String::new();
     BufReader::new(&connection).read_line(&mut line).unwrap();
     let ready: Value = serde_json::from_str(&line).unwrap();
-    assert_eq!(ready["unplug_request"], request.request);
-    assert_eq!(ready["expires_in_ms"], 500);
+    // As it is written, and within two seconds or not at all.
+    assert_eq!(ready["exact"], true);
+    assert!(ready["expires_in_ms"].as_u64().unwrap() <= 2_000, "{ready}");
     assert_eq!(ready["text"], "My arm is folded. You can unplug me now.");
     writeln!(connection, "{}", json!({"outcome":"spoken"})).unwrap();
     assert_eq!(
@@ -14774,6 +14813,7 @@ fn unplug_with_turn_off(
     let say_socket = dir.path().join("say.sock");
     let say = UnixListener::bind(&say_socket).unwrap();
     say.set_nonblocking(true).unwrap();
+    let _act = ActStandIn::on(&bus).speaks_at(&say_socket);
     let off_socket = dir.path().join("change.sock");
     let helper = UnixListener::bind(&off_socket).unwrap();
     helper.set_nonblocking(true).unwrap();

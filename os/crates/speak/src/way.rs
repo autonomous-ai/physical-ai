@@ -2,10 +2,11 @@
 //! hand and what `speaker/played` told.
 //!
 //! The sound that is ahead stays here, and only a little is handed over ([`AHEAD`]), so that a stop
-//! has little to drop. Asked each [`BLOCK`], it says what is due, and where nothing new is, its newest
-//! again: one message lost, or a `pai-sound` that started anew, can't leave the ask without an end.
-//! `pai-sound` tells the same block by its `from` and passes it over, and an ask it doesn't know that
-//! doesn't begin at its first sample it ends as failed.
+//! has little to drop. Each piece goes once, as the bus says whether it arrived. Its newest goes again
+//! ([`Way::again`]) only once nothing is told of it any more: what told its end was lost, or `pai-sound`
+//! started anew, and neither may leave the ask without an end. `pai-sound` tells the same block by its
+//! `from` and passes it over, and an ask it doesn't know that doesn't begin at its first sample it ends
+//! as failed.
 use pai_msgs::{Audio, PlayedEnd, SpeakerPlay, SpeakerPlayed};
 
 const A_MS: usize = Audio::SPEAKER_SAMPLE_RATE as usize / 1_000;
@@ -45,6 +46,8 @@ pub struct Way {
     /// `pai-sound` was handed the `last`.
     last_sent: bool,
     dropped: bool,
+    /// `pai-sound` was handed the drop.
+    drop_sent: bool,
     /// What went last, to say again.
     newest: Option<Block>,
     ended: Option<PlayedEnd>,
@@ -61,6 +64,7 @@ impl Way {
             whole: false,
             last_sent: false,
             dropped: false,
+            drop_sent: false,
             newest: None,
             ended: None,
         }
@@ -131,9 +135,20 @@ impl Way {
             return None;
         }
         if self.dropped {
+            return (!self.drop_sent).then(|| self.block(0, false, true));
+        }
+        self.next()
+    }
+
+    /// What went last, to be said again, as nothing is told of it any more.
+    pub fn again(&self) -> Option<Block> {
+        if self.ended.is_some() {
+            return None;
+        }
+        if self.dropped {
             return Some(self.block(0, false, true));
         }
-        self.next().or_else(|| self.newest.clone())
+        self.newest.clone()
     }
 
     fn next(&self) -> Option<Block> {
@@ -165,8 +180,8 @@ impl Way {
 
     /// `pai-sound` took `block`, which [`Way::due`] gave.
     pub fn taken(&mut self, block: Block) {
-        // Said again, or a drop: nothing new went.
-        if block.header.drop || self.newest.as_ref() == Some(&block) {
+        self.drop_sent |= block.header.drop;
+        if block.header.drop {
             return;
         }
         let samples = block.samples.len() / 2;

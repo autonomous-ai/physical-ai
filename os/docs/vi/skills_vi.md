@@ -7364,9 +7364,9 @@ của pai-voice (`/pai.slice/pai-voice.slice/pai-voice.service`,
   ("Requested audio is disabled or has no spoken context.").
 - `audio_authorize` và `audio_finish` bị từ chối (`watch::NOT_THE_VOICE`).
 - Một `call` chỉ được phục vụ khi có tín hiệu riêng tư còn mới và cho phép
-  thu âm (`routine::private_for_others`): lease `voice/privacy` mới nhất hợp
-  lệ, theo đồng hồ của lần khởi động này và chưa hết hạn, cho phép với công
-  tắc đọc là mở (hoặc đèn không có công tắc trượt), và giọng nói không bị tắt
+  thu âm (`routine::private_for_others`): `gate/senses` mới nhất hợp
+  lệ, chưa quá 3 s, nói các giác quan đang mở (đèn không có công tắc trượt
+  đọc là mở), và giọng nói không bị tắt
   mic vì riêng tư cũng không đang ngủ. Ngược lại nó bị từ chối kèm lý do
   (`watch::PRIVATE_FOR_OTHERS`); tín hiệu thiếu hoặc đã cũ ("the privacy
   reading is not known") được coi là riêng tư, không phải mở, như chính giọng
@@ -7374,8 +7374,8 @@ của pai-voice (`/pai.slice/pai-voice.slice/pai-voice.service`,
   đây: giọng nói tự giữ các lượt của nó theo quyền riêng tư.
 
 Mỗi `call` từ một bên không phải giọng nói (lệnh `pai-tasks skill call` của
-một brain) được báo trên `brain/calls` sau khi đã trả lời (#10724 bước 4,
-`skill_call`): bên gọi theo unit của nó (`openclaw`, `hermes`, `tasks`,
+một brain) là một bước của việc nó đang làm, được báo trên `agent/step` sau khi đã
+trả lời (`skill_call`): bên gọi theo unit của nó (`openclaw`, `hermes`, `tasks`,
 `other`), `ok`, `refused` (lệnh gọi bị từ chối, hoặc công cụ đã chạy và trả
 về lỗi), `timeout` hoặc `failed`, số byte vào và ra và số
 mili giây; không bao giờ có tên công cụ, tham số hay câu trả lời. Một hàng đợi
@@ -8365,8 +8365,8 @@ tính từ lần thử đó, không trả lại gì và không thử lại sau 3
 lần sau theo bộ hẹn giờ của chính nó, không bao giờ ngay khi nắp mở; nhật ký
 ghi `SKILL's line went unheard behind the privacy slide or a mute: let pass,
 its cooldown spent, not tried again`. Nắp được đọc như `drops_kept` của các
-phản ứng seen-* (`voice/privacy` mới nhất trong 3 s: đóng trừ khi
-`permitted`, không có thì coi là đóng). Một câu không ai nghe vì lý do khác
+phản ứng seen-* (`gate/senses` mới nhất trong 1,5 s: đóng trừ khi
+`open`, không có thì coi là đóng). Một câu không ai nghe vì lý do khác
 (giọng nói đang bận) vẫn được báo `Engine::unsaid` như trước và thử lại sau
 30 s (kiểm thử
 `a_wellbeing_line_unheard_behind_the_slide_is_let_pass_and_with_it_open_retries_at_30_s`,
@@ -8428,12 +8428,9 @@ và vùng xấu nhiều nhất) ([msgs.md](../msgs.md)). `pai-seen` sẽ phát c
 và vì sao, #7757), `voice/exchange` (trao đổi của một lượt với model: các
 tool theo thứ tự gọi và thời gian từng chặng, #9211),
 `tasks/engines` (độ sẵn sàng của các engine, trạng thái brain của chủ,
-#10724) cùng các bản sao của bộ não `brain/turn`, `brain/reply` và
-`brain/run` (#10724, chính `do.task` của một kỹ năng tạo ra cả ba, nên kỹ
-năng bị chúng kích sẽ bị chính lượt chạy của mình kích), các biên nhận của
-những gì lượt chạy của kỹ năng tạo ra (`brain/calls`: lúc kỹ năng bắt đầu và
-các lần gọi tool của nó, `cloud/model_calls`, `brain/cut`, `tasks/approvals`),
-`brain/config` (cấu hình của bộ não theo các file của nó), `humans/seems` (khuôn mặt gần trông thế nào; từ ngày
+#10724) cùng `agent/step` (một việc của agent làm những gì; chính `do.task` của một kỹ
+năng tạo ra các bước đó, nên kỹ năng bị chúng kích sẽ bị chính lượt chạy của
+mình kích), `humans/seems` (khuôn mặt gần trông thế nào; từ ngày
 24/12/2026 không còn phần nào gửi ra nữa, #1671), `humans/doing_now` (người ở bàn đang làm gì, do mắt của
 chính đèn đọc, ở lại trên đèn, #10529), `world/doing` (cùng loại đó, do thế giới
 của Brain v3 chuyển riêng cho mind, contract 0.5), `voice/level` (người đang
@@ -8476,12 +8473,12 @@ builder ngày 18/11): `seen-drink`, `seen-eat`, `seen-tired` và
 và không phải kỹ năng được đẩy, nghe chủ đề này như thể tên của nó có trong
 `seen_more` khi lời đồng ý để ý bàn làm việc của chủ đèn còn đó, nhận từ
 `consent/state` như pai-seen nhận (`seen_activity` của
-`pai_msgs::ConsentState`, chỉ từ `pai-voice.service` chạy dưới root,
+`pai_msgs::ConsentState`, chỉ từ `pai-setup-settings.service` chạy dưới root,
 subscriber `skills_consent`; không có tin, tin đã hết hạn hay một lời không
 đều là tắt), được hỏi lại ở mỗi vòng của vòng lặp chính
-(`Engine::set_desk_noticing`). Vì vậy khi giọng nói im hơn 3 giây (lúc khởi
-động lại), các kỹ năng này thôi nghe cho đến tin kế tiếp của giọng nói, tin
-này bật lại trong vòng một giây sau khi giọng nói chạy. Ở đây không bao giờ đọc thư mục đồng ý;
+(`Engine::set_desk_noticing`). Vì vậy khi chương trình đó im hơn 3 giây,
+các kỹ năng này thôi nghe cho đến tin kế tiếp của nó, tin
+này bật lại trong vòng một giây sau khi nó chạy. Ở đây không bao giờ đọc thư mục đồng ý;
 danh sách kỹ năng của pai-cloud cũng nhận lời đồng ý này trên chủ đề cho ứng
 dụng (subscriber `cloud_consent`, #10709, [cloud.md](../cloud.md)). pai-seen chỉ phát chủ đề này khi câu bật có
 nêu mệt, việc ở bàn và ăn mừng đã bắt đầu được nói cho lời đồng ý đó
@@ -8703,12 +8700,11 @@ bỏ, nắp riêng tư, một lời nhận xét vào ban đêm và một câu kh
 `crates/skills/tests/it/seen.rs`. Khóa `[[while]]` mới
 `drops_kept = true` (#6543): chỉ trên `voice/privacy`, phép thử của một
 trường, không có `for` hay `unknown` (nếu không, kỹ năng bị từ chối).
-pai-skills khi đó không đăng ký `voice/privacy` (giọng nói gia hạn nó mỗi 10
-ms): chương trình đọc giá trị mới nhất trên bus như các watch, nhưng báo
-cho kỹ năng toàn bộ `permitted` của nó (`closed_for_skills`: đóng trừ khi
-`permitted` là true, nên chế độ tắt mic bằng phần mềm, lamp không có nắp và
-trạng thái vật lý chưa rõ cũng tính là đóng; không có giá trị nào trong 3 s
-cũng là đóng, nghiêng về im lặng; các watch vẫn đọc `physical_muted`) và chỉ báo cho kỹ năng khi nó đổi (`Engine::privacy`); khi một tin của chủ đề
+pai-skills khi đó không đăng ký chủ đề nào: chương trình đọc `gate/senses`
+mới nhất trên bus như các watch, và báo cho kỹ năng `open` của nó dưới tên
+`permitted` (`closed_for_skills`: đóng trừ khi `open` là true, nên chế độ tắt
+mic bằng phần mềm và trạng thái vật lý chưa rõ cũng tính là đóng; không có
+giá trị nào trong 1,5 s cũng là đóng, nghiêng về im lặng) và chỉ báo cho kỹ năng khi nó đổi (`Engine::privacy`); khi một tin của chủ đề
 đó không thỏa, mọi cơ hội mà trigger của kỹ năng đang giữ cho `wait` bị bỏ
 ngay, ghi một lần vào nhật ký, và một `rise` quên các lần đọc trước đó; một
 cơ hội bị nó giữ lại thì bị bỏ, không bao giờ được giữ. Hai điều pai-skills thêm cho chúng
@@ -8893,6 +8889,7 @@ Reminders, Welcome back, Music sway và bốn phản ứng khi thấy (Seen drin
 - **Seen drink** là ý **own** của đèn **có lời**: bộ chọn nhờ mind nói thành lời vào lúc thích hợp (`mind/moment`), còn kỹ năng chỉ quay về phía khuôn mặt (`args.say = false`). Dữ kiện duy nhất của nó là thứ đã thấy (`seen: drink`), không có con số, và không có lời thường (không nợ gì: mind chậm thì im lặng). Nó sống ba phút (`SEEN_FOR_US`, đúng `wait = "3m"` của kỹ năng). Thời gian nghỉ của nó và giờ, ngày của nhóm wellbeing được tính khi điều kiện kích hoạt đúng, như trước, và chỉ được trả lại khi câu nói không bao giờ bắt đầu. Hiện nguồn dữ liệu của nó đang tắt trên đèn sản phẩm (`install::NOT_PRODUCT_SKILLS`).
 - **Seen eat** (`seen-eat`) được nêu giống như Seen drink, với dữ kiện `seen: eat` (`impulses::seen_of`, một bảng chung cho các phản ứng khi thấy). **Seen tired** (`seen-tired`) cũng vậy, với dữ kiện là điều kiện kích hoạt đã xảy ra: `seen: yawn` hoặc `seen: stretch` (`tired` chỉ khi không biết), để mind nói đúng điều đã thấy. Và **Seen celebrate** (`seen-celebrate`), với dữ kiện `seen: celebrate`.
 - **`skills/brief`** (riêng tư, chỉ `pai-mind` hỏi; contract 0.7): `{skill}` trả về `{brief}`, dòng `brief` trong manifest của kỹ năng như đang nạp, hoặc `{"brief": null}` nếu kỹ năng không có. Mỗi `brief` là một dòng từ 1 đến 300 byte, không ký tự điều khiển; dài hơn thì kỹ năng không nạp được. Bốn phản ứng khi thấy có `brief`, cùng quy tắc với `say` của chúng. Nhật ký chỉ ghi tên kỹ năng, không bao giờ ghi nội dung `brief`.
+- **`skills/turn`** (riêng tư, chỉ `pai-act` hỏi, và người dùng của chính pai-skills như với `skills/brief`; contract 0.296; `Engine::turn`): `{skills, to?}` đặt mọi kỹ năng được nêu tên thành `on`, `off` hoặc `off_until_tomorrow`, rồi trả lời từng kỹ năng đang thế nào; không có `to` thì không gì thay đổi. `off` là công tắc trong app, giữ trong cùng một tệp; `off_until_tomorrow` hết vào buổi sáng hoặc khi khởi động lại; `on` bỏ cả hai. `busy` nghĩa là chưa làm: lời hỏi chưa được bắt đầu trong một giây thì bị bỏ, và về sau không bao giờ được thực hiện (`AnsweredAsk`). Hoặc tất cả, hoặc không kỹ năng nào: tên chưa nạp là `no_skill`, kỹ năng có quyền core (`package::cannot_turn_off`) là `part_of_the_robot`. Lần chạy nó đã đề nghị cũng mất khi nó bị tắt, bằng giọng nói hay trong app.
 - **Kỹ năng chỉ là một trang** (`page = true` trong `skill.toml`, contract 0.200): agent của đèn làm nó theo `SKILL.md`, bằng các công cụ của chính robot. Nó không có trigger, hàm hay bước nào; bên cạnh đó `skill.toml` chỉ có `format`, `enabled`, `needs`, `kind`, `version` và `permissions`, và dưới phần đầu của `SKILL.md` phải có nội dung, nếu không thì nó không được nạp. `skills/brief` đánh dấu nó (`page: true`), `skills/open` mở nó, `skills/run` trả lời `not_runnable`. Với `[permissions] camera = true`, nó chờ chủ đồng ý cho dùng camera ([skill-format.md](../skill-format.md)).
 - **`skills/open`** (riêng tư, chỉ `pai-tasks` hỏi: `pai-tasks.service` với người dùng pai, và người dùng của chính pai-skills như với `skills/brief`; contract 0.188; `opened.rs`): `{skill}` trả về `{page, folder}`, toàn bộ `SKILL.md` như lúc này và đường dẫn tuyệt đối tới thư mục của kỹ năng, khi lần chạy bắt đầu. Từ chối bằng một mã: `no_skill` (hiện không được nạp), `skill_off` (đang tắt hoặc tạm hoãn), `camera_not_allowed` (kỹ năng có nhìn, mà chủ chưa đồng ý cho dùng camera), `unreadable`, `bad_request`, hoặc `busy`.
 - **Bốn kỹ năng không bao giờ nêu xung lực mà hỏi thẳng bộ phận thực hiện** (contract 0.7, `impulses::direct`): Laugh glance (phản xạ, `look`), Watch you leave (`move`) và Light out (`light`), những việc làm khi không có ai, và Smoky air, một lời cảnh báo (`say`, mức ưu tiên `safety`, đúng nguyên văn của nó). Mỗi lần chạy do điều kiện kích hoạt tạo ra có id riêng và kết thúc bằng một `robot/outcome` mà `ask` và `cause` là id đó. `gate/hold` được đọc một lần, ở nơi mọi lần chạy của đèn bắt đầu (`start()`, `pai_skills::gate::holds`, quy tắc duy nhất của gate trong pai-skills): nó giữ bốn việc này như mọi lần chạy của đèn, lời cảnh báo thì không bao giờ. Việc bị giữ được báo một lần, `dropped`, `held`, `by` `pai-gate`, dưới id riêng của nó. Id của nó chờ cho tới khi lần chạy bắt đầu, lúc đó mới mở: lần chạy Policy giữ lại hay không bao giờ bắt đầu thì không để lại gì. Mỗi lần một việc: nếu một trong bốn kích hoạt khi lần chạy trước còn mở thì không chạy, `dropped`, `under_way`. **Mỗi việc một kết quả:** lần chạy mà phía xung lực đã báo (một `skills/run` được cho đi, hoặc một trong bốn) không báo thêm `robot/outcome` riêng cho các việc của nó; một việc trực tiếp bị từ chối lúc bắt đầu thì được kết thúc ở đó, `dropped`. Lần chạy bị giữ thì không làm và kết thúc ngay, `dropped`, `gate_holds`. **Mỗi yêu cầu `skills/run` một kết quả:** yêu cầu bị từ chối, vì bất cứ lý do gì, được báo ngay trên `robot/outcome`, `dropped`, dưới id và `cause` của chính yêu cầu (không có `cause` thì là xung lực nó thuộc về), `what` là `run`, `why` là mã từ chối (`refused` nếu không phải mã) và `by` là `pai-gate` khi gate giữ nó (`ImpulseSide::told_refused`; hợp đồng: "an ask that cannot be taken reports `dropped`").

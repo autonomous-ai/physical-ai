@@ -227,6 +227,17 @@ the light answers first (`crates/expression/src/notice.rs`).
   (stale, or never said), there is no arrival. The ring lifts one level over the
   person's light in that tick, with the ring's own quick ease (no `fade_ms`:
   the contract keeps those for a second or more), for 1.5 s.
+- **Someone joins them.** The same lift answers a new `face_came` in
+  `world/state.happened` while the person it names and another person are in
+  view. The world already tracks a stay through a lost picture. The ring
+  takes each event once, starting after the first fresh picture. Recognition
+  of that face later does not lift the light twice. If `away_s` says the
+  lamp last saw a reader during this stay, looking up from the page is
+  still a look. The lamp cannot tell that apart from a familiar person
+  leaving and coming back while someone else stays. Neither gets a new
+  arrival lift. For a stranger there is no absence to compare, so a new
+  track after a long gap can still be a new arrival. The thought stream gets
+  the event and each person's time here and decides whether to speak.
 - **A look:** a person turning back to the lamp. A face that looks at it for
   0.6 s (its eyes where they were read, else its head turned to it) after 4 s
   or more of looking elsewhere, or of no face in view, lifts it the same way
@@ -419,14 +430,11 @@ Off unless `pai-expression serve --head-touch`, and Controls runs with
     it looks up ends the look, eased as usual. Muted means either of these:
     - **A person's mute:** `gate/muted` muted, not `sleep`. The
       voice's sleep is not this: a tap still wakes it.
-    - **The privacy switch closed:** `voice/privacy` with `physical_muted`.
-      Only the Controls privacy route (`PAI_PRIVACY_CONTROLS=on`, or
-      `no-slide`, whose leases say `no_slide` and are never closed) says
-      `voice/privacy`, and `gate/muted` leaves the switch out. So with the
-      route off, on every lamp today, a closed switch still gets a look-up
-      (the reviewer on #1282).
-    - **Read without subscribing:** the lease is said every 10 ms, so it is
-      read once at each request from the head and at each step of a look.
+    - **The privacy switch closed:** `gate/senses` with the slide closed or
+      not known (`pai_msgs::GateSenses::slide`). A lamp with no slide has none
+      to close, and `gate/muted` leaves the switch out.
+    - **Read without subscribing:** once at each request from the head and at
+      each step of a look.
     - **The last word holds**, however late, until a word replaces it. So a
       sender that stops, or a voice ending or restarting while muted, never
       reads as open. The switch is open only when the last lease said is
