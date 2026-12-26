@@ -530,7 +530,7 @@ pub fn touched(world: &Value) -> Option<String> {
 }
 
 /// The hand on its head and the newest touch, a line each, as the thinking is told them (contract
-/// 0.403): it plays the acts, so it is told what one does while the hand is there, and that the hand
+/// 0.404): it plays the acts, so it is told what one does while the hand is there, and that the hand
 /// has let go. Nothing of a head that no hand has touched, nor while nobody can say.
 pub fn hand_told(world: &Value, now_us: u64) -> String {
     let felt = &world["signals"]["head"];

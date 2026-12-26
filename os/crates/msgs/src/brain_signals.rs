@@ -196,7 +196,7 @@ pub struct HeadFelt {
     /// nobody can say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since_us: Option<u64>,
-    /// With none there, when the last one let go (contract 0.403). None when none was felt since
+    /// With none there, when the last one let go (contract 0.404). None when none was felt since
     /// `pai-world` began: that the pads are read from now on is no hand that left.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub left_us: Option<u64>,
