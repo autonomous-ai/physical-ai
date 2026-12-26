@@ -24,8 +24,8 @@ const UNIX_MS: u64 = 1_900_000_000_000;
 /// Every sense speaks once a second for so long, so that what builds up is there: music, a rising count.
 /// What comes once comes in the last of them.
 const SECONDS: u64 = 12;
-/// The last time they spoke: half a second before the moment is told.
-const SAID_US: u64 = NOW_US - 500_000;
+/// The last time they spoke: just before the moment is told, as the shortest word lasts a third of a second.
+const SAID_US: u64 = NOW_US - 50_000;
 
 struct Sense {
     input: Input,
@@ -358,15 +358,17 @@ fn fields() -> BTreeMap<String, Option<bool>> {
         }
     }
     // One that fits only with others is told or untold with them.
-    let with_others: Vec<String> = (senses.iter())
-        .flat_map(|one| {
-            one.together
-                .iter()
-                .map(|field| (one.input.topic_and_type().0, field))
+    let with_others = |field: &str| {
+        senses.iter().any(|one| {
+            let topic = one.input.topic_and_type().0;
+            let field = field
+                .strip_prefix(topic)
+                .and_then(|field| field.strip_prefix(' '));
+            let root = field.and_then(|field| field.split(['.', '[']).next());
+            root.is_some_and(|root| one.together.contains(&root))
         })
-        .map(|(topic, field)| format!("{topic} {field}"))
-        .collect();
-    all.retain(|field, told| told.is_some() || !with_others.contains(field));
+    };
+    all.retain(|field, told| told.is_some() || !with_others(field));
     all
 }
 
@@ -385,7 +387,9 @@ fn every_field_of_a_sense_is_told_or_says_why_not() {
             (Some(true), Some(_)) => {
                 wrong.push(format!("{field}: it is told now, so its reason goes"))
             }
-            (None, _) => wrong.push(format!(
+            // Always the same, for the reason given.
+            (None, Some(_)) => {}
+            (None, None) => wrong.push(format!(
                 "{field}: it was never swapped: give it two values that fit"
             )),
         }
@@ -398,11 +402,161 @@ fn every_field_of_a_sense_is_told_or_says_why_not() {
     assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
 }
 
+/// Whether what `pai-world` reads there is a sense, or why it is none. A new topic of its doesn't compile
+/// until it stands here, and a sense is red until it is played above.
+fn is_a_sense(input: Input) -> Result<(), &'static str> {
+    match input {
+        Input::Faces
+        | Input::Bodies
+        | Input::Familiar
+        | Input::Presence
+        | Input::NameHeard
+        | Input::Press
+        | Input::Hands
+        | Input::StopHeard
+        | Input::Desk
+        | Input::StoodUp
+        | Input::Pat
+        | Input::Senses
+        | Input::Sound
+        | Input::Gesture
+        | Input::Posture
+        | Input::Touch
+        | Input::Air
+        | Input::HearingTurn
+        | Input::HearingLine
+        | Input::Health
+        | Input::DoingNow
+        | Input::Doing
+        | Input::DoingMore
+        | Input::HowTheySit
+        | Input::Hand
+        | Input::Motors
+        | Input::HandRaised
+        | Input::Sudden
+        | Input::EyesLight => Ok(()),
+        Input::Controls => {
+            Err("the switches as they stand: a press is told as it is made, the slide by the gate")
+        }
+        Input::Camera => Err("gate/senses, read a second time"),
+        Input::VoiceState
+        | Input::Line
+        | Input::Playout
+        | Input::Played
+        | Input::Answers
+        | Input::Mind
+        | Input::Talk
+        | Input::Decision => Err("what it says and thinks itself"),
+        Input::BodyNow | Input::Turns | Input::Progress | Input::Impulses | Input::GateHold => {
+            Err("what it does, or is held from")
+        }
+        Input::OwnLight | Input::LightShow | Input::LightDrawn | Input::LightState => {
+            Err("its own light")
+        }
+        Input::Mood | Input::Focus => Err("what it feels, and whom it attends to"),
+        Input::Tasks | Input::Work | Input::SignIn | Input::Due | Input::Next => {
+            Err("what it was asked for")
+        }
+        Input::Mute | Input::Consent | Input::Forgot | Input::ForgotOne | Input::Verdict => {
+            Err("what may be taken in, and what is to be let go")
+        }
+        Input::Zone | Input::Meeting | Input::Account => Err("what set-up and the app say"),
+    }
+}
+
+#[test]
+fn every_sense_is_played() {
+    let senses = senses(SAID_US, SECONDS - 1);
+    for input in Input::ALL {
+        let played = senses.iter().any(|sense| sense.input == input);
+        assert_eq!(played, is_a_sense(input).is_ok(), "{input:?}");
+    }
+}
+
 fn stamp(sequence: u64, at_us: u64) -> ClockStamp {
     ClockStamp {
         clock_id: format!("clock-{sequence}"),
         at_us,
         sequence,
+    }
+}
+
+/// A line somebody just said to the lamp.
+fn line(at_us: u64, id: &str, words: Option<&str>) -> HearingLine {
+    HearingLine {
+        line: id.into(),
+        r#final: true,
+        called: Called {
+            open: true,
+            why: Some(CalledWhy::Name),
+        },
+        who: None,
+        face: None,
+        faced: false,
+        start_us: at_us - 1_000_000,
+        words: words.map(Into::into),
+        until_us: None,
+        sound: None,
+        person_sure: None,
+        opened: None,
+        care: false,
+        harm: false,
+        cut_answer: false,
+        words_unknown: false,
+        again: None,
+    }
+}
+
+fn pressed(
+    at_us: u64,
+    n: u64,
+    source: ControlSource,
+    gesture: Gesture,
+    intent: ControlIntent,
+    duration_us: u64,
+) -> ControlGesture {
+    ControlGesture {
+        stamp: stamp(n, at_us - n),
+        session_id: format!("s{n}"),
+        source,
+        name: format!("button{n}"),
+        gesture,
+        intent,
+        duration_us,
+        released_us: at_us - 10 * n,
+        enabled: n == 1,
+    }
+}
+
+/// A hand that rests on the lamp now.
+fn held(at_us: u64, n: u64, source: TouchSource) -> TouchState {
+    let strip = source == TouchSource::Strip;
+    TouchState {
+        stamp: stamp(n, at_us - n),
+        session_id: format!("s{n}"),
+        enabled: n == 1,
+        sources: vec![TouchSourceState {
+            source,
+            name: format!("place{n}"),
+            reader_session_id: Some(format!("r{n}")),
+            ready: true,
+            fault: None,
+            observed_us: Some(at_us - 10 * n),
+            armed: true,
+            active: Some(true),
+            contact_id: Some(n),
+            began_us: Some(at_us - 2_000_000 * n),
+            held_us: Some(1_000_000 * n),
+            active_mask: Some(n as u16),
+            active_names: (!strip).then(|| "pad1".into()).into_iter().collect(),
+            position: strip.then_some(0.2 * n as f32),
+            toward_pad: strip.then_some(n as u8),
+            distance: if strip { 0.3 * n as f32 } else { 0.0 },
+            speed: if strip { 0.4 * n as f32 } else { 0.0 },
+        }],
+        latest: Vec::new(),
+        event_sequence: n,
+        rejected_inputs: n,
     }
 }
 
@@ -479,6 +633,60 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
             NameHeard { hearing: 4, score: 0.9, ago_ms: 100, rising: true },
             NameHeard { hearing: 5, score: 0.6, ago_ms: 300, rising: false },
         ], checked!(NameHeard)).once(),
+        sense(Input::Press, [
+            pressed(at_us, 1, ControlSource::Button, Gesture::Tap, ControlIntent::Stop, 100_000),
+            pressed(at_us, 2, ControlSource::Base, Gesture::Tap, ControlIntent::Stop, 200_000),
+        ], checked!(ControlGesture)).once(),
+        sense(Input::Press, [
+            pressed(at_us, 1, ControlSource::Button, Gesture::Tap, ControlIntent::Stop, 100_000),
+            pressed(at_us, 2, ControlSource::Button, Gesture::LongPress, ControlIntent::SoftwareMute, 2_500_000),
+        ], checked!(ControlGesture)).together(&["gesture", "intent", "duration_us"]).once(),
+        sense(Input::Hands, [
+            held(at_us, 1, TouchSource::Strip),
+            held(at_us, 2, TouchSource::Strip),
+        ], checked!(TouchState)),
+        sense(Input::Hands, [
+            held(at_us, 1, TouchSource::Strip),
+            held(at_us, 1, TouchSource::Head),
+        ], checked!(TouchState)).together(&["sources"]),
+        sense(Input::HearingTurn, [
+            HearingTurn { line: "l-1".into(), state: TurnState::Speaking, since_us: ago(2_000), request: Some(1), words: None },
+            HearingTurn { line: "l-2".into(), state: TurnState::Pausing, since_us: ago(9_000), request: Some(2), words: None },
+        ], checked!(HearingTurn)),
+        sense(Input::HearingTurn, [
+            HearingTurn { line: "l-1".into(), state: TurnState::Ended, since_us: ago(2_000), request: None, words: Some(true) },
+            HearingTurn { line: "l-1".into(), state: TurnState::Ended, since_us: ago(2_000), request: None, words: Some(false) },
+        ], checked!(HearingTurn)),
+        // Heard whole.
+        sense(Input::HearingLine, [
+            HearingLine { face: Some("7".into()), faced: true, opened: Some(OpenedBy::Person), sound: Some(HeardSound { for_ms: 900, over_room_db: Some(12), heard_by: Some(HeardBy::Nova), early: true, voice: Some(1) }),
+                person_sure: Some(90), who: Some(0), ..line(at_us, "l-1", Some("is my tea ready")) },
+            HearingLine { face: Some("8".into()), faced: false, opened: Some(OpenedBy::Touch), sound: Some(HeardSound { for_ms: 2_900, over_room_db: Some(3), heard_by: Some(HeardBy::Parakeet), early: false, voice: Some(2) }),
+                person_sure: Some(20), who: Some(1), start_us: ago(5_000), called: Called { open: false, why: None }, ..line(at_us, "l-2", Some("what a day")) },
+        ], checked!(HearingLine)).together(&["called"]).once(),
+        // Words of need, and a second reading.
+        sense(Input::HearingLine, [
+            HearingLine { care: true, harm: true, again: Some(ReadAgain::Better), ..line(at_us, "l-1", Some("is my tea ready")) },
+            HearingLine { care: true, harm: false, again: Some(ReadAgain::Coming), ..line(at_us, "l-1", Some("is my tea ready")) },
+        ], checked!(HearingLine)).once(),
+        sense(Input::HearingLine, [
+            HearingLine { care: true, ..line(at_us, "l-1", Some("is my tea ready")) },
+            HearingLine { care: false, ..line(at_us, "l-1", Some("is my tea ready")) },
+        ], checked!(HearingLine)).once(),
+        // With no words that could be read.
+        sense(Input::HearingLine, [
+            HearingLine { cut_answer: true, words_unknown: false, ..line(at_us, "l-1", None) },
+            HearingLine { cut_answer: false, words_unknown: true, ..line(at_us, "l-1", None) },
+        ], checked!(HearingLine)).once(),
+        // At a pause.
+        sense(Input::HearingLine, [
+            HearingLine { r#final: false, until_us: Some(ago(300)), ..line(at_us, "l-1", Some("is my tea")) },
+            HearingLine { r#final: false, until_us: Some(ago(100)), ..line(at_us, "l-1", Some("is my tea")) },
+        ], checked!(HearingLine)).once(),
+        sense(Input::HearingLine, [
+            HearingLine { r#final: false, ..line(at_us, "l-1", Some("is my tea")) },
+            line(at_us, "l-1", Some("is my tea")),
+        ], checked!(HearingLine)).once(),
         sense(Input::Pat, [
             HeadPet { stamp: stamp(1, at_us), session_id: "s1".into(), reader_session_id: "r1".into(), enabled: true,
                 contact_id: 1, began_us: ago(3_000), petted_us: ago(2_000), observed_us: ago(100), swaps: 6,
@@ -557,17 +765,17 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
                 ..touched(at_us, 2, TouchSource::Head, TouchGesture::Stroke, TouchIntent::Stroke) },
         ], checked!(TouchEvent)).together(&["gesture", "when_speaking", "when_quiet", "when_asleep", "released_us", "began_us", "observed_us", "active_mask", "active_names"]).once(),
         sense(Input::Air, [
-            AirState { pm1_0: Some(1.0), pm2_5: Some(2.0), pm4_0: Some(3.0), pm10: Some(4.0), humidity: Some(40.0), temperature: Some(21.0), co2_ppm: Some(500), feel: AirFeel::Fresh, dust: Some(AirDust::NotElevated) },
-            AirState { pm1_0: Some(30.0), pm2_5: Some(60.0), pm4_0: Some(80.0), pm10: Some(90.0), humidity: Some(70.0), temperature: Some(29.0), co2_ppm: Some(2_600), feel: AirFeel::VeryStuffy, dust: Some(AirDust::Dusty) },
-        ], checked!(AirState)).together(&["co2_ppm", "feel", "pm2_5", "dust"]),
+            AirState { pm1_0: Some(1.0), pm2_5: Some(2.0), pm4_0: Some(3.0), pm10: Some(4.0), humidity: Some(40.0), temperature: Some(21.0), co2_ppm: Some(500), feel: AirFeel::Fresh, dust: Some(AirDust::NotElevated), pm2_5_times_dust_mark: AirDust::times_mark(Some(2.0)) },
+            AirState { pm1_0: Some(30.0), pm2_5: Some(60.0), pm4_0: Some(80.0), pm10: Some(90.0), humidity: Some(70.0), temperature: Some(29.0), co2_ppm: Some(2_600), feel: AirFeel::VeryStuffy, dust: Some(AirDust::Dusty), pm2_5_times_dust_mark: AirDust::times_mark(Some(60.0)) },
+        ], checked!(AirState)).together(&["co2_ppm", "feel", "pm2_5", "dust", "pm2_5_times_dust_mark"]),
         // Within one band.
         sense(Input::Air, [
-            AirState { pm1_0: None, pm2_5: Some(2.0), pm4_0: None, pm10: None, humidity: None, temperature: None, co2_ppm: Some(500), feel: AirFeel::Fresh, dust: Some(AirDust::NotElevated) },
-            AirState { pm1_0: None, pm2_5: Some(9.0), pm4_0: None, pm10: None, humidity: None, temperature: None, co2_ppm: Some(500), feel: AirFeel::Fresh, dust: Some(AirDust::NotElevated) },
-        ], checked!(AirState)),
+            AirState { pm1_0: None, pm2_5: Some(2.0), pm4_0: None, pm10: None, humidity: None, temperature: None, co2_ppm: Some(500), feel: AirFeel::Fresh, dust: Some(AirDust::NotElevated), pm2_5_times_dust_mark: AirDust::times_mark(Some(2.0)) },
+            AirState { pm1_0: None, pm2_5: Some(9.0), pm4_0: None, pm10: None, humidity: None, temperature: None, co2_ppm: Some(500), feel: AirFeel::Fresh, dust: Some(AirDust::NotElevated), pm2_5_times_dust_mark: AirDust::times_mark(Some(9.0)) },
+        ], checked!(AirState)).together(&["pm2_5", "pm2_5_times_dust_mark"]),
         sense(Input::Air, [
-            AirState { pm1_0: None, pm2_5: None, pm4_0: None, pm10: None, humidity: None, temperature: None, co2_ppm: Some(500), feel: AirFeel::Fresh, dust: None },
-            AirState { pm1_0: None, pm2_5: None, pm4_0: None, pm10: None, humidity: None, temperature: None, co2_ppm: Some(700), feel: AirFeel::Fresh, dust: None },
+            AirState { pm1_0: None, pm2_5: None, pm4_0: None, pm10: None, humidity: None, temperature: None, co2_ppm: Some(500), feel: AirFeel::Fresh, dust: None, pm2_5_times_dust_mark: AirDust::times_mark(None) },
+            AirState { pm1_0: None, pm2_5: None, pm4_0: None, pm10: None, humidity: None, temperature: None, co2_ppm: Some(700), feel: AirFeel::Fresh, dust: None, pm2_5_times_dust_mark: AirDust::times_mark(None) },
         ], checked!(AirState)),
         sense(Input::DoingNow, [
             HumanDoingNow { doing: DoingNow::Working, confidence: 0.9 },
@@ -678,7 +886,36 @@ const UNTOLD: &[(&str, &[&str])] = &[
     ("of the air, one word for the dust and the numbers for the rest are told: the other sizes of dust say no more", &[
         "air/state pm10", "air/state pm1_0", "air/state pm4_0",
     ]),
-    ("how a hand goes on: where it is, and that it pats, is told", &[
+    ("whose message, and when, of the switches, the pads and the turn", &[
+        "controls/gesture name", "controls/gesture released_us", "controls/gesture session_id",
+        "controls/gesture source", "controls/gesture stamp.at_us", "controls/gesture stamp.clock_id",
+        "controls/gesture stamp.sequence", "controls/touch_state event_sequence",
+        "controls/touch_state rejected_inputs", "controls/touch_state session_id",
+        "controls/touch_state sources[].observed_us", "controls/touch_state sources[].reader_session_id",
+        "controls/touch_state stamp.at_us", "controls/touch_state stamp.clock_id",
+        "controls/touch_state stamp.sequence", "hearing/turn line", "hearing/turn request",
+    ]),
+    ("what a press asks for is told by what it did: an act stopped by a hand, a mute", &[
+        "controls/gesture duration_us", "controls/gesture enabled", "controls/gesture gesture+intent+duration_us",
+    ]),
+    ("a touch it still keeps for who asks late, as controls/touch said it", &["controls/touch_state latest"]),
+    ("for whoever judges a line, not for who answers it: the judgment is told (call/verdict)", &[
+        "hearing/line again", "hearing/line called", "hearing/line opened", "hearing/line person_sure",
+        "hearing/line sound.early", "hearing/line sound.for_ms", "hearing/line sound.heard_by",
+        "hearing/line sound.over_room_db", "hearing/line sound.voice", "hearing/line until_us", "hearing/turn words",
+    ]),
+    ("who said it is told by their lips and their voice, over the line's own seconds, and when, by its end", &[
+        "hearing/line face", "hearing/line start_us", "hearing/line who",
+    ]),
+    ("the mind goes by it as it answers: words of harm, an answer that was cut, words it couldn't read", &[
+        "hearing/line cut_answer", "hearing/line harm", "hearing/line words_unknown",
+    ]),
+    ("how a hand goes on: where it is, for how long, and that it pats, is told", &[
+        "controls/pet began_us", "controls/touch_state enabled", "controls/touch_state sources[].active_mask",
+        "controls/touch_state sources[].began_us", "controls/touch_state sources[].contact_id",
+        "controls/touch_state sources[].distance", "controls/touch_state sources[].held_us",
+        "controls/touch_state sources[].name", "controls/touch_state sources[].position",
+        "controls/touch_state sources[].speed", "controls/touch_state sources[].toward_pad",
         "controls/pet petted_us", "controls/pet swaps", "controls/pet swaps_per_second", "controls/touch active_mask",
         "controls/touch began_us", "controls/touch distance", "controls/touch name", "controls/touch position",
         "controls/touch speed", "controls/touch toward_pad",
