@@ -56,8 +56,9 @@ acts on those; only the comparison reads them.
 3. **At a pause** it asks speech to text for what it has, and says it with `until_us` once speech to text
    has listened that far.
    If nobody speaks after that, these are the line's words, and nothing is asked for a second time.
-4. **It ends** when the mind says the person has finished. Once the mind is asked, no quiet ends the line, however
-   long. With no words, no mind, or a mind that can't say, how it sounded decides: Smart Turn, or the quiet alone.
+4. **It ends** when the mind says the person has finished. When it says they haven't, no quiet ends the line, however
+   long. While it has said nothing, the line stays open for as long as it does at most by its sound (1.5 s): a model
+   that hangs said nothing for 8 s, and nor did the lamp. With no words, no mind, or a mind that can't say, how it sounded decides: Smart Turn, or the quiet alone.
    Whether there is a mind to ask, `pai-hear` sees by who reads its lines. Beside the old voice nobody does.
 5. **Its words** are said on the final line as soon as they are there. **Each line stands for itself:** a
    later line never waits for an earlier one's words.
