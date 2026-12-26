@@ -5300,6 +5300,7 @@ Example values (made up from the type, not from a lamp):
       "page": true,
       "camera_waits": true,
       "turned": "on",
+      "by_itself": true,
       "on": [
         "example"
       ],
