@@ -725,6 +725,12 @@ impl Mind {
             system.push_str(repair::CUT_NOTE);
         }
         let mut tools = acts::tools(&acts, &read.settings, &read.skills);
+        // In a care turn the lamp answers the person itself: an act of its own is not offered
+        // either. A gesture still rides in the words, as a mark ([marks]), and look, the light and
+        // sleep have their own functions, untouched here.
+        if line.care {
+            tools.retain(|tool| tool["function"]["name"] != acts::ACT);
+        }
         // A program's note is only worded: nobody asked for anything to be forgotten or
         // changed, or to stop.
         if line.is_note() {
@@ -785,9 +791,17 @@ impl Mind {
             // Only a person's line hands work over, starts a skill or a sign-in, or stops one: their ask
             // is the yes.
             if !line.is_note() {
-                tools.extend(tasks::tools());
-                tools.push(sign_in::tool());
-                tools.extend(tasks::skill_tool(&read.paged));
+                // In a care turn the lamp answers the person itself: a skill and the agent's work
+                // are offered none of it either.
+                if line.care {
+                    tools.extend(tasks::tools().into_iter().filter(|tool| {
+                        !tasks::hands_over(tool["function"]["name"].as_str().unwrap_or_default())
+                    }));
+                } else {
+                    tools.extend(tasks::tools());
+                    tools.push(sign_in::tool());
+                    tools.extend(tasks::skill_tool(&read.paged));
+                }
             }
         }
         let words = if line.worded() {
