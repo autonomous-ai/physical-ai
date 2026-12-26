@@ -3579,6 +3579,13 @@ impl Mind {
             None => self.judging(&asked, words.clone()).await?,
         };
         let mut reply = asked_first::reply(judging.pieces).await;
+        // A word that asked nothing has no answer: theirs is said to the lamp.
+        if tasks::answered(reply).is_some()
+            && let Some(asks) = judging.asks
+            && !asked_first::asks_them(asks).await
+        {
+            return None;
+        }
         // A yes is one once they were told all it is to.
         let (will, told) = judging.will.unwrap_or_default();
         if reply == Reply::Yes && !judging.missing.is_empty() {

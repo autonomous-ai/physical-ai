@@ -680,6 +680,7 @@ pub fn gone(world: &mut World, input: Input, now_us: u64) {
         Input::Camera => world.signals.camera_gone(),
         Input::HearingTurn => world.hearing_gone(),
         Input::Verdict | Input::Talk => world.mind_gone(),
+        Input::Work => world.tasks_gone(),
         _ => {}
     }
 }

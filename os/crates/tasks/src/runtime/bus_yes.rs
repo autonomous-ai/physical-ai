@@ -54,10 +54,13 @@ pub(super) fn subscribe(
     bus.subscribe_typed(topic, name, kind)
 }
 
-/// Whether a verdict can be a yes: a line called for the lamp as a start (or with no kind, as
-/// before `kind`), never a stop or a pause, and never one with no line.
+/// Whether a verdict can be a yes: a line settled as called for the lamp (contract 0.114) as a start (or
+/// with no kind, as before `kind`), never a stop or a pause, and never one with no line. An early one
+/// goes by the sound alone, and may be somebody else's words: `pai-mind` answers no line before it is
+/// settled, so none has to be taken sooner.
 pub(super) fn is_a_yes(verdict: &CallVerdict) -> bool {
-    verdict.called.open
+    verdict.settled
+        && verdict.called.open
         && !verdict.line.is_empty()
         && matches!(verdict.kind, None | Some(CallKind::Start))
 }
@@ -141,7 +144,6 @@ impl Yeses {
         if !open {
             return;
         }
-        // Its settled verdict says again what an early one said (contract 0.114).
         self.called.retain(|(other, _)| *other != line);
         if self.called.len() == CALLED_MOST {
             self.called.pop_front();
@@ -240,7 +242,7 @@ mod late {
             waited_ms,
             at_us: 1,
             kind: None,
-            settled: false,
+            settled: true,
             over: Vec::new(),
             stop_sound: false,
             ended_us: None,
@@ -249,6 +251,16 @@ mod late {
             again: None,
         };
         verdicts.publish_json(1, &verdict("line-7", 2_000)).unwrap();
+        // Early, a line is no yes yet, and settled as somebody else's words it is none at all.
+        for (n, settled, open) in [(6, false, true), (7, true, false)] {
+            let mut other = verdict("line-11", 0);
+            other.settled = settled;
+            other.called.open = open;
+            verdicts.publish_json(n, &other).unwrap();
+            yeses.read();
+            let answered = yeses.sign_in(4, Some("line-11"), Instant::now());
+            assert_eq!(answered, Err("not_called"), "settled: {settled}");
+        }
         // A "stop" and a "wait" on later lines, and a lineless stop: none is a yes.
         for (n, line, kind) in [
             (3, "line-9", CallKind::Stop),

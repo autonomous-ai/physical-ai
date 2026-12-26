@@ -651,6 +651,7 @@ impl Running {
             progress,
             push_wait: false,
             close_told,
+            answer_ended: false,
             targets_newer: None,
             set_up_later: None,
             // Its report every 50 ms, not each second: a test reading it

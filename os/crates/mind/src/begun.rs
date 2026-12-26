@@ -728,11 +728,11 @@ impl Mind {
                 let whose = known.map_or(asked_first::Whose::Anybody, |id| {
                     asked_first::Whose::Person(id.to_owned())
                 });
-                Some(Asked::of_work(
-                    work.id,
-                    work.asks.filter(|_| theirs)?,
-                    whose,
-                ))
+                // A question's number is when it was asked. The last word of work that ended has one of
+                // its own, and is from after the work was asked for.
+                let since_us = work.waits_with().unwrap_or(work.line_us);
+                let word = work.asks.filter(|_| theirs)?;
+                Some(Asked::of_work(work.id, word, whose).from_us(since_us))
             })
         });
         asks.collect()
@@ -744,23 +744,26 @@ impl Mind {
         let (actors, senses) = (self.actors.clone(), self.senses.clone());
         let judge = tokio::task::spawn_blocking(move || {
             let (own, now_us) = (senses.own_lines(), clock::now_us());
-            let mut missing = Vec::new();
+            let (mut missing, mut last) = (Vec::new(), None);
             if let For::Work { id, word } = asked.of {
-                let (question, say) = crate::owed::question(actors.as_ref(), id, word)?;
+                let (question, say, ended) = crate::owed::question(actors.as_ref(), id, word)?;
+                last = ended.then(|| crate::asked_first::to_ask(&question));
                 asked.whether = format!("\"{}\"", question.replace('"', "'"));
                 missing = crate::owed::not_heard(say, &asked.told(&own, now_us));
                 asked.will = Some(question);
             }
             let judge = crate::asked_first::to_judge(&asked, &own, &words, now_us)?;
             let told = asked.told(&own, now_us);
-            Some((judge, missing, asked.will.map(|will| (will, told))))
+            Some((judge, missing, asked.will.map(|will| (will, told)), last))
         });
-        let (judge, missing, will) = judge.await.ok().flatten()?;
+        let (judge, missing, will, last) = judge.await.ok().flatten()?;
         let pieces = self.model.ask(judge);
+        let asks = last.map(|last| self.model.ask(last));
         Some(Judging {
             pieces,
             missing,
             will,
+            asks,
         })
     }
 

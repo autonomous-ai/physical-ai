@@ -767,6 +767,8 @@ impl Tasks for ActTasks {
             match self.outcomes.began(&ask.id, request.at_us, until) {
                 Some(Began::Begun(on)) => return Ok(Start::Begun(on)),
                 Some(Began::Not(why)) => return Err(why),
+                // Its failure is news of its own: here it is only no beginning.
+                Some(Began::Never) => return Ok(Start::Asked),
                 // Under the same number: work that did begin is not begun a second time.
                 Some(Began::Lost) => {}
                 None => {
@@ -800,7 +802,7 @@ impl Tasks for ActTasks {
                 .outcomes
                 .began(&request.id, request.at_us, Instant::now())
             {
-                Some(Began::Begun(_)) => return false,
+                Some(Began::Begun(_) | Began::Never) => return false,
                 Some(Began::Not(why)) => {
                     refused.push((request.clone(), why));
                     return false;

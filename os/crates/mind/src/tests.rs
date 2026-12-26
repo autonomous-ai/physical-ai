@@ -20618,6 +20618,39 @@ async fn an_agents_question_takes_her_own_words_alone_and_none_of_harm() {
     }
 }
 
+/// The last word of work that ended may ask nothing: "Thanks" after a report goes to no agent. Whether it asks is a
+/// question beside what their line is to it, and with no answer to that nothing goes either.
+#[tokio::test]
+async fn thanks_for_a_report_go_to_no_agent() {
+    let word = crate::clock::now_us().saturating_sub(40_000_000);
+    for (last, line, asks, sent) in [
+        ("Your 42 photos are sorted by year.", "Thanks.", "no", 0),
+        ("Pictures or Desktop?", "Pictures.", "yes", 1),
+        ("Pictures or Desktop?", "Pictures.", "hm", 0),
+    ] {
+        let handed = Handed::answering(Ok(()));
+        let model = Scripted::new(vec![
+            Turn::says(&["You're welcome."]),
+            Turn::says(&["answer"]),
+            Turn::says(&[asks]),
+            Turn::says(&["Good."]),
+        ]);
+        let told = json!({"id": 7, "data": {"ask": "Sort my photos.", "answer": last, "say": []}});
+        let mind = Mind::with_tasks(
+            model.clone(),
+            Arc::new(Two(word, false)),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default().answering(acts::WORK_WORD, Ok(told))),
+            handed.clone(),
+        );
+        hear(&mind, said_by("l-1", line, Some(0))).await;
+        assert_eq!(handed.asks().len(), sent, "{last}, {asks}");
+        let asked = model.asked();
+        let wrote = format!("It wrote: \"{last}\"");
+        assert!(asked[2].words.contains(&wrote), "{}", asked[2].words);
+    }
+}
+
 /// A yes to half a mail sends none (core-loop-m2 on #12964, 26 Dec: 0 of 20 such yeses were caught): the talk
 /// is told the whole of it and asks again. With nobody to say whether they were told all, none goes either.
 #[tokio::test]

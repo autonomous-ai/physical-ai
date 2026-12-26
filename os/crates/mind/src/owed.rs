@@ -426,12 +426,23 @@ fn said_last(actors: &dyn Actors, id: u64, word: u64) -> Option<Value> {
 }
 
 /// The question `word` that work `id` waits with, whole, and what of it they have to hear as it stands.
-/// None when `pai-tasks` doesn't say: then nobody knows what they would say yes to.
-pub(crate) fn question(actors: &dyn Actors, id: u64, word: u64) -> Option<(String, Vec<String>)> {
+/// None when `pai-tasks` doesn't say: then nobody knows what they would say yes to. With it, whether it is the last
+/// word of work that ended, which may ask nothing.
+pub(crate) fn question(
+    actors: &dyn Actors,
+    id: u64,
+    word: u64,
+) -> Option<(String, Vec<String>, bool)> {
     let said = said_last(actors, id, word)?;
-    let question = said["ask"].as_str()?.trim();
+    // Of work that ended it is the agent's last word, and `ask` is what it had been asked. With the end
+    // of that missing nobody knows what it asks.
+    if said["truncated"] == true {
+        return None;
+    }
+    let last = said["answer"].as_str();
+    let question = (last.or(said["ask"].as_str()))?.trim();
     let say = serde_json::from_value(said["say"].clone()).unwrap_or_default();
-    (!question.is_empty()).then(|| (question.to_owned(), say))
+    (!question.is_empty()).then(|| (question.to_owned(), say, last.is_some()))
 }
 
 /// What of `say` isn't in the lamp's words they heard, `heard`. Whole: a longer address that holds one
@@ -486,7 +497,7 @@ pub(crate) fn audience(person: Option<&str>, world: &Value, private: bool) -> Op
 /// the status, without the person's words. `None` means the news waits.
 /// A question is for whoever gave the work: with others there and them not, it waits.
 pub fn told_to(work: &TaskWork, world: &Value, private: bool) -> Option<bool> {
-    if work.asks.is_some() && others_alone(work.person.as_deref(), world) {
+    if work.waits_with().is_some() && others_alone(work.person.as_deref(), world) {
         return None;
     }
     audience(work.person.as_deref(), world, private)
@@ -1406,15 +1417,15 @@ impl Mind {
                 let mut item = work_item(work, theirs);
                 // What an agent asks is told to the letter, by the question's own number.
                 if theirs
-                    && work.asks.is_some()
-                    && let Some((whole, say)) = question(self.actors.as_ref(), work.id, *word)
+                    && work.waits_with().is_some()
+                    && let Some((whole, say, _)) = question(self.actors.as_ref(), work.id, *word)
                 {
                     item["text"] = json!(whole);
                     item["say"] = json!(say);
                 }
                 let mut one = Owed::new(of, begins.clone(), item);
-                one.asks = work.asks.is_some();
-                if theirs && work.asks.is_none() && work.goes_on() {
+                one.asks = work.waits_with().is_some();
+                if theirs && work.waits_with().is_none() && work.goes_on() {
                     let read = crate::work::words_of(&*self.actors, &now.store_id, work);
                     one.whole = Some(read.unwrap_or_else(|why| {
                         eprintln!(
@@ -3620,6 +3631,7 @@ mod tests {
     fn an_agents_question_waits_for_whoever_gave_the_work() {
         let work = |asks: Option<u64>| TaskWork {
             asks,
+            status: WorkStatus::Started,
             ..works(Some(3)).tasks.remove(0)
         };
         let ben = json!({"person": "p-00000000000000bb"});
@@ -3634,6 +3646,20 @@ mod tests {
             let world = json!({"people": people});
             assert_eq!(told_to(&work(asks), &world, true), told, "{world}");
         }
+        // The last word of work that ended is told as any, so not to Ben, and only who gave it may answer it.
+        let ended = TaskWork {
+            asks: Some(3),
+            ..works(Some(3)).tasks.remove(0)
+        };
+        let world = json!({"people": [ben]});
+        assert_eq!(told_to(&ended, &world, true), None);
+        assert!(may_answer(&ended, Some(ANA), &world, true));
+        assert!(!may_answer(
+            &ended,
+            Some("p-00000000000000bb"),
+            &world,
+            true
+        ));
     }
 
     /// Refused after the talk had told them that it was asked: they are told it didn't begin and why, once

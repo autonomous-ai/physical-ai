@@ -6695,6 +6695,9 @@ fn the_work_the_lamp_has_is_in_the_view_and_no_skill_is_given_it() {
     run.feed(Input::Work, "tasks", T0 + 61 * S, work("done"));
     let told = tasks(&mut run, T0 + 61 * S).unwrap();
     assert_eq!(told[0].status, pai_msgs::WorkStatus::Done);
+    // With `pai-tasks` gone its last word on it is nobody's.
+    crate::read::gone(&mut run.world, Input::Work, T0 + 62 * S);
+    assert_eq!(tasks(&mut run, T0 + 62 * S), None);
 }
 
 /// `self.timers` (contract 0.189): as `pai-schedule` said them last, none set told as none, and
