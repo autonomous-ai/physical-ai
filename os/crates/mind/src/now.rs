@@ -213,13 +213,14 @@ impl Now {
         if let Some(desk) = &self.desk
             && let Some((side, until)) = desk.left_by.zip(desk.sat_until_us)
         {
-            let side = match side {
-                pai_msgs::Side::Left => "left",
-                pai_msgs::Side::Right => "right",
+            let (side, theirs) = match side {
+                pai_msgs::Side::Left => ("left", "right"),
+                pai_msgs::Side::Right => ("right", "left"),
             };
             let ago = for_how_long(now_us.saturating_sub(until));
             text.push_str(&format!(
-                "Whoever sat at the desk stood up {ago} ago and went off to what was your {side} then.\n"
+                "Whoever sat at the desk stood up {ago} ago and went off to what was your {side} then, \
+                 which was their {theirs} as they faced you.\n"
             ));
         }
         if let Some((state, since)) = &self.turn {
@@ -404,7 +405,10 @@ fn at_the_desk(desk: &pai_msgs::AtDesk, since: u64, now_us: u64) -> String {
     let told = all.iter().filter_map(|(what, at, times)| {
         let often = match times {
             0 | 1 => String::new(),
-            times => format!(" ({times} times that you saw)"),
+            times => format!(
+                " ({times} times that you saw in the last {})",
+                ago(seen.since_us)
+            ),
         };
         Some(format!("{what} {} ago{often}", ago((*at)?)))
     });

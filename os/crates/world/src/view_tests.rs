@@ -5445,28 +5445,21 @@ fn leaning_in_standing_up_and_a_pat_are_told_while_they_last() {
     assert_eq!((later.desk, later.stood_up), (None, None));
 }
 
-/// Which way somebody went is kept for as long as their chair is empty, and is nobody else's: it goes as
-/// the next one sits down, who may leave without being seen to.
+/// Which way somebody went is the eyes' to say, for as long as the chair is empty.
 #[test]
 fn which_way_they_went_is_told_while_their_chair_is_empty() {
     let mut run = Replay::new();
-    let mut desk = |at: u64, state: &str, sitting_s: u32, went: Option<&str>| {
-        if let Some(side) = went {
-            let stood = json!({"sitting_s": sitting_s, "side": side});
-            run.feed(Input::StoodUp, "eyes", at, stood);
-        }
-        let seen = json!({"state": state, "for_s": 0, "sitting_s": sitting_s, "baseline": true});
+    let mut desk = |at: u64, seen: Value| {
         run.feed(Input::Desk, "eyes", at, seen);
         assert_eq!(run.counts.unreadable, 0);
         let desk = run.world.view(at, false).signals.unwrap().desk.unwrap();
         desk.left_by
     };
-    let left = Some(pai_msgs::Side::Left);
-    assert_eq!(desk(T0, "at_desk", 300, None), None);
-    assert_eq!(desk(T0 + S, "away", 0, Some("left")), left);
-    assert_eq!(desk(T0 + 900 * S, "away", 0, None), left);
-    assert_eq!(desk(T0 + 901 * S, "at_desk", 0, None), None);
-    assert_eq!(desk(T0 + 990 * S, "away", 0, None), None);
+    let away =
+        json!({"state": "away", "for_s": 3, "sitting_s": 0, "baseline": false, "left_by": "left"});
+    assert_eq!(desk(T0, away), Some(pai_msgs::Side::Left));
+    let sits = json!({"state": "at_desk", "for_s": 0, "sitting_s": 0, "baseline": false});
+    assert_eq!(desk(T0 + S, sits), None);
 }
 
 /// Whether they sit down for the first time today, and when anybody sat there before: known from what

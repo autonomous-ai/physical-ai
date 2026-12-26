@@ -7135,7 +7135,7 @@ fn when_they_last_drank_and_that_they_sit_down_first_today_are_told_as_far_as_it
     assert_eq!(
         sat(json!({"last_seen": seen, "seen_more": often})),
         format!(
-            "{sitting}.\nYou last saw them drink 4 min ago (3 times that you saw), eat 30 min ago.\n"
+            "{sitting}.\nYou last saw them drink 4 min ago (3 times that you saw in the last 52 min), eat 30 min ago.\n"
         )
     );
 }
@@ -7151,7 +7151,8 @@ fn which_way_they_went_is_told_when_it_was_seen() {
     };
     assert_eq!(
         left(json!("left")),
-        "Whoever sat at the desk stood up 5 min ago and went off to what was your left then.\n"
+        "Whoever sat at the desk stood up 5 min ago and went off to what was your left then, which was \
+         their right as they faced you.\n"
     );
     assert_eq!(left(json!(null)), "");
 }

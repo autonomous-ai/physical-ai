@@ -40,8 +40,6 @@ pub struct Signals {
     sat: Option<(u64, u64)>,
     /// When whoever sat there before that was last seen.
     sat_before_us: Option<u64>,
-    /// When somebody was last seen to stand up and go, and by which side.
-    went: Option<(u64, Option<pai_msgs::Side>)>,
     /// What the one at the desk was last seen doing, and when that was said.
     last_seen: Option<(u64, LastSeen)>,
     seen_more: Option<(u64, SeenMore)>,
@@ -298,10 +296,7 @@ impl Signals {
                 true => self.sat_before_us,
                 false => self.sat.map(|(_, until)| until),
             },
-            // Of the sitting that is over, not of one before it.
-            left_by: (self.went)
-                .filter(|(at, _)| !sits && self.sat.is_some_and(|(began, _)| *at >= began))
-                .and_then(|(_, side)| side),
+            left_by: seen.left_by.filter(|_| !sits),
             first_today: None,
             last_seen: None,
             seen_more: None,
@@ -382,7 +377,6 @@ impl Signals {
 
     pub fn stood_up(&mut self, stood: &StoodUp, at_us: u64) {
         self.now.stood_up = Some(SaidAt { at_us, it: *stood });
-        self.went = Some((at_us, stood.side));
     }
 
     pub fn pat(&mut self, pet: &HeadPet, at_us: u64) {
