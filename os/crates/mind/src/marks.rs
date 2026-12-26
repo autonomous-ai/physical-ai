@@ -536,7 +536,9 @@ pub fn note(acts: &ActLibrary) -> String {
     let feel = format!(
         "\n\nEverything you say has a feeling, and it is yours. Begin each reply with it, in one mark: \
 \"[feel sad] I'm so sorry.\" It is heard in your voice from there on, and seen in your posture, your breath and your \
-light, so one mark is enough for a whole reply. Take it from all of it. What they say now and how they say it comes first: \
+light, so one mark is enough for a whole reply. As it begins, your body makes a gesture for it by itself, or the move \
+you mark right beside it: \"[feel amused] [laugh] Ha!\" Your body does one thing at a time. A move marked further on \
+waits for that gesture to end, and is never made if your words are over first. Take the feeling from all of it. What they say now and how they say it comes first: \
 someone who goes from sad news to a funny story wants you to come along. Then what the two of you said before, and how you \
 felt a moment ago. When a reply turns, from their bad news to a plain question, put the new one where it turns; most \
 replies never turn. Most of what you say is said with [feel calm], your everyday voice: the time, a timer, a fact, a thank \
