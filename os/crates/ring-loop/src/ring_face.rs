@@ -406,8 +406,8 @@ pub struct Face {
     feeling: bool,
     warmth: f32,
     shape: Shape,
-    /// The moving light shown now, with when it came and the ring as it was then: what it fades in from.
-    came: Option<((Lit, u64), u64, [[f32; 3]; PIXEL_COUNT])>,
+    /// The moving light shown now, as it came.
+    came: Option<Came>,
     /// The speaking face's colour and least glow now, eased toward the
     /// feeling's ([`speaking`]).
     speaking: ([f32; 3], f32),
@@ -421,6 +421,15 @@ pub struct Face {
     /// of the last swings of it (a flash's half) began ([`Face::flash_safe`]).
     rest_shown: Option<Shown>,
     swings: std::collections::VecDeque<u64>,
+}
+
+/// A moving light as it came: the light and since when it moves, when the face first drew it, and the ring as it was
+/// then, which it fades in over.
+#[derive(Clone, Copy, Debug)]
+struct Came {
+    what: (Lit, u64),
+    at_us: u64,
+    over: [[f32; 3]; PIXEL_COUNT],
 }
 
 impl Default for Face {
@@ -867,9 +876,13 @@ impl Face {
         // A moving light that comes has its shape at once: it fades in as a whole.
         let new = (self.pattern)
             .map(|(_, since)| (self.lit, since))
-            .filter(|now| self.came.is_none_or(|(before, ..)| before != *now));
+            .filter(|now| self.came.is_none_or(|came| came.what != *now));
         if let Some(now) = new {
-            self.came = Some((now, now_us, self.shown));
+            self.came = Some(Came {
+                what: now,
+                at_us: now_us,
+                over: self.shown,
+            });
         }
         let felt = self.felt.filter(|_| self.feeling);
         let step = if new.is_some() {
@@ -918,9 +931,10 @@ impl Face {
         // A light that moves fades in over the ring as it was. Its own motion isn't slowed by it.
         let faded = (self.came.filter(|_| motion.is_some()))
             .zip(self.fade_us.filter(|_| own))
-            .map(|((_, at, from), fade_us)| {
-                let gone = now_us.saturating_sub(at) as f32 * FADE_EASES / fade_us.max(1) as f32;
-                (1.0 - (-gone).exp(), from)
+            .map(|(came, fade_us)| {
+                let gone =
+                    now_us.saturating_sub(came.at_us) as f32 * FADE_EASES / fade_us.max(1) as f32;
+                (1.0 - (-gone).exp(), came.over)
             });
         let ease = if faded.is_some() {
             follow(step_us, EASE_US)
