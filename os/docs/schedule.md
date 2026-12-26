@@ -22,6 +22,10 @@ For the first, the talker sends `set_skill` on the private `schedule/call` servi
 It names an installed skill, the work in the person's words, the line that asked, the person if known and a time.
 For the second, the lamp says a reminder. A reminder's text never authorizes work.
 
+Use `start_skill.when` only for the time the work should begin. “Find a train for nine tomorrow”
+starts the search now. “At eight tomorrow, find a train for nine” starts the search at eight.
+In both cases the departure time stays in the task.
+
 `schedule/due` carries separate notices for speech and work. A skill can start while the lamp waits for a chance to say a reminder.
 Only `pai-tasks` can ask for `get_skill` with the store, id and delivery. It gets the instruction only while that occurrence is pending.
 It sends `ack_skill` after saving the task. If the answer is lost, the same occurrence keeps its task id on retry.
