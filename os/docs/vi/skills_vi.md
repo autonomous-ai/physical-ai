@@ -7170,20 +7170,19 @@ như trước. Vì vậy không gì của #8773 thay đổi trên đèn sản ph
 ## Khi nào màn trình diễn đèn dừng (`do.show`, #5744)
 
 Một màn trình diễn đèn (Light show, #1679) dừng trước khung kế tiếp, được
-xem mỗi 200 ms, khi thân đèn bị đẩy, đèn bị tạm dừng, hoặc nghe được lời
-(có chữ) của một lượt muộn hơn lượt đã xin màn trình diễn trên `hearing/line`
-(có người nói), giống như một lần tìm kiếm kết thúc (`SearchStop`; pai-skills đọc
-`hearing/line` khi có kỹ năng có màn trình diễn, như với `[search]`, nên lời
-của chính lượt đã xin đến sau lần gọi không làm nó dừng); khi đó
-đèn được trả lại, và nhật ký ghi `show NAME: stopped in frame N of M,
-someone spoke to the lamp`. Chỉ riêng việc giọng nói đang nghe thì không làm
-nó dừng: trên lamp-52e6 một câu tiếng ồn trong phòng, 0 từ nghe được, đã
-dừng một màn trình diễn ở khung thứ ba (#5744); nay màn trình diễn chạy tiếp
-và ghi `show NAME: M frames shown` (kiểm thử
-`a_line_with_no_words_does_not_stop_a_light_show`,
-`a_later_turns_words_stop_a_light_show`,
-`the_asking_turns_late_words_do_not_stop_a_light_show`). Chỉ khi không đọc được
-`hearing/line` thì việc giọng nói đang nghe mới làm nó dừng.
+xem mỗi 200 ms, khi có lệnh dừng của một người theo lời của `pai-gate`, khi thân đèn bị
+đẩy hoặc đèn bị tạm dừng, giống như một lần tìm kiếm kết thúc (`SearchStop`); khi đó
+đèn được trả lại, và nhật ký ghi `show NAME: stopped in frame N of M` cùng lý do.
+Lời nói trong phòng tự nó không làm nó dừng: đó có phải là lệnh dừng hay không là việc của
+`pai-gate` (kiểm thử `what_is_said_over_a_light_show_does_not_stop_it`). Màn trình diễn chạy tiếp
+và ghi `show NAME: M frames shown`.
+
+**Điều một kỹ năng biết về căn phòng đến từ `world/state`** (`src/room.rs`). `pai-skills` không nghe topic
+riêng của giác quan nào. Kỹ năng vẫn nêu tên như trước và được cho biết điều thế giới có, dưới tên đó:
+`humans/faces/tracked`, `room/stood_up`, `room/activity`, `controls/touch`, `room/presence`, `voice/heard`, và
+của `air/state` là cảm giác không khí cùng lượng CO2. Các giác quan khác (`ears/…`, `name/heard`,
+`humans/doing`, `humans/posture`, `controls/pet`, bụi, nhiệt độ và độ ẩm) không có trong thế giới: khởi động chờ
+chúng sẽ không bao giờ đến, và nhật ký nói rõ khi tải kỹ năng.
 
 ## Kỹ năng được gọi theo tên thì chạy trong code (#6772)
 
