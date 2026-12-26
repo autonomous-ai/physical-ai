@@ -290,11 +290,11 @@ impl Owed {
                     Unsure => "whether your agent began with it isn't known",
                     Stopped => "it was stopped",
                 };
-                format!("{stands}, and your voice tells them itself as soon as they are there")
+                format!("{stands}, and your voice tells them itself as soon as they are there, and says hello to them with it")
             }
             OwedFrom::Question => {
                 "your agent asks them something back, and your voice asks them that itself as soon as \
-                 they are there"
+                 they are there, and says hello to them with it"
                     .to_owned()
             }
             OwedFrom::TheirAnswer => {
@@ -335,8 +335,7 @@ pub fn timers_told(world: &Value, private: bool, wall_ms: u64) -> String {
 }
 
 /// What the thinking is told while a timer or a reminder is due and not heard yet.
-const DUE_NOW: &str =
-    "A timer or a reminder is due now. Your voice tells them by itself, as soon as it can.\n";
+const DUE_NOW: &str = "A timer or a reminder is due now. Your voice tells them by itself, as soon as it can. If they are back, it says hello with it.\n";
 
 /// The lamp as the newest `world/state`, the sleep rule and `robot/online` have it.
 #[derive(Clone, Debug, Default)]
