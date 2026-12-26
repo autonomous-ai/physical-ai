@@ -1345,11 +1345,14 @@ second row and column. In office light the camera holds it near 120.
   `dark pictures: N of M looks under 70 (luma median L); P plain, F found a
   face; Q lifted, G found a face`.
 - **The light on the bus**, with `PAI_BUS=on`: `eyes/light`
-  (`pai_msgs::EyesLight`, `{"luma": 23.4}`, [msgs.md](msgs.md)) at the
+  (`pai_msgs::EyesLight`, `{"luma": 23.4, "dark": true}`, [msgs.md](msgs.md)) at the
   first look after the camera opens, then at the first look of each second
   of the clock, and at once when the luma moves by a fifth or more (at least
   3 levels) from what was last said. So each second the eyes look has it. Nothing is said while the camera is shut, and the last value runs
-  out in 3 s. One number: no picture, place or person.
+  out in 3 s. One number and a word: no picture, place or person.
+  `dark` (contract 0.301) is whether that is under 70, the bound of the lift; it turns only once the light
+  is a real change past it (at 56 and at 84), and is said at once when it does. The first look after the camera
+  opens doesn't say it: that picture is black or still coming up. `pai-world` keeps it, and since when ([world.md](world.md)).
 - **What it costs** (`examples/dark_cost.rs`, p50; the dim light kit runs
   it on the lamp):
 
@@ -1750,6 +1753,15 @@ this room" until someone asks to be recognised.
   rest, as the recording names them; scholes-P1's F3), said once the check
   has decided, so a journal shows why a name was kept or let go. Numbers
   and the path only, never a name.
+- **An old print of the owner's voice goes.** Until 10 November 2026 the old
+  voice could keep one beside the faces, for sending a mail in the owner's name
+  ([same-voice.md](same-voice.md)). Nothing makes one or goes by one since only
+  `pai-mind` answers, so the eyes remove `owner-voice.json` and
+  `owner-voice.json.new` (`old_print.rs`), and the journal says so once. They
+  wait until the build is on the lamp to stay: `lamp-update` said the end of a
+  round that came while they ran, with this build switched to or already right
+  (`update/status`). Before that the lamp may still go back to one that reads
+  the print. Without such a file they don't read that topic.
 - **Kept.** `--people FILE` (on lamp-4ace `/var/lib/pai-eyes/people.json`,
   in a directory of mode 0700 and a file of mode 0600). Per person: the
   name, up to five prints and when they were added; with

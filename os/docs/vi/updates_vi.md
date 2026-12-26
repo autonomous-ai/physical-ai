@@ -76,6 +76,11 @@ tượng trưng vào vị trí trống. Đến khi xóa nhật ký, đèn vẫn 
 cùng đích. Khi khôi phục, đèn không dừng slice vì có thể vẫn có dịch vụ
 đang chạy bên trong.
 
+Khi không còn giọng nói cũ, một câu chuyện đi qua nhiều chương trình, và chương trình nào khởi động lại cũng cắt ngang nó.
+Vì vậy mỗi vòng cập nhật chờ yên lặng một lần, trước khi phần đầu tiên khởi động lại, dù là phần nào, rồi tất cả
+khởi động lại cùng lúc đó. Khi trả về bản cũ, phần bị lỗi khởi động lại ngay, các phần còn lại cùng khởi động lại giữa hai lượt nói. Yên lặng nghĩa là đèn không nói gì, `voice/state` là `resting`, và không ai đang nói dở một câu với đèn (`world/state`); người ta nói chuyện với nhau hay tivi không giữ cập nhật lại. Khi `pai-speak` không chạy thì
+không ai bị cắt lời, nên vòng đó không chờ.
+
 ## Giữ nguyên tệp đã cài khi đổi cấu trúc kho mã
 
 Trình cập nhật so sánh toàn bộ nội dung tệp, kể cả chú thích. Vì vậy, đổi

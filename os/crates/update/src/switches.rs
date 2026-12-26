@@ -435,13 +435,13 @@ mod tests {
             found.iter().any(|name| name == "PAI_SKILL_UPLOAD"),
             "{found:?}"
         );
-        // On in the product's voice: a skill made by the lamp's own model.
+        // The agent writes a skill. The voice has no writer of its own.
         let (_, voice) = crate::install::PRODUCT
             .iter()
             .find(|(name, _)| *name == "pai-voice.service")
             .unwrap();
         let voice = switches(voice);
-        assert!(voice.iter().any(|name| name == "PAI_MAKE_SKILL"));
+        assert!(!voice.iter().any(|name| name == "PAI_MAKE_SKILL"));
         // On in the product's voice: only faces at the desk are people at
         // the lamp (the a0ae name-forget report, 2 Nov).
         assert!(voice.iter().any(|name| name == "PAI_FACES_AT_DESK_ONLY"));

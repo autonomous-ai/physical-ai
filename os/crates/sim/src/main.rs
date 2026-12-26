@@ -1086,6 +1086,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         // On a scene's clock pai-sim says `controls/state` itself: the real pai-controls keeps the host's (controls.rs).
         if let Some(clock) = scene {
             let bus = voice_bus.clone();
+            pai_sim::units::standing_in("pai-controls.service", "pai");
             threads.push(spawn_named("scene controls", move || {
                 if let Err(error) = pai_sim::controls::on_a_scene(&bus, &clock) {
                     eprintln!("pai-sim: controls/state on the scene's clock ended: {error}");
@@ -2438,7 +2439,7 @@ static LAMP: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 /// A part of the lamp (`pai-body`, `pai-control`) under a shell that stops it
 /// when pai-sim ends, even killed: the parts never outlive their lamp. A scene's `restart PROGRAM`
 /// leaves a file ([`pai_sim::scene::again_path`]): the shell takes it away, kills the part and
-/// starts it again within a second, as systemd does on a lamp.
+/// starts it again, after the seconds in it, as its unit has systemd do on a lamp (`RestartSec`).
 fn watched(program: PathBuf) -> Command {
     let name = program.file_name().unwrap_or_default().to_string_lossy();
     let again = LAMP.get().map(|dir| pai_sim::scene::again_path(dir, &name));
@@ -2448,8 +2449,8 @@ fn watched(program: PathBuf) -> Command {
             "-c",
             "\"$@\" & F=$!; \
              while kill -0 \"$OWNER\" 2>/dev/null && kill -0 $F 2>/dev/null; do \
-             if [ -n \"$AGAIN\" ] && [ -e \"$AGAIN\" ]; then rm -f \"$AGAIN\"; kill -9 $F; wait $F 2>/dev/null; \
-             \"$@\" & F=$!; echo \"pai-sim: ${1##*/} was killed, and is started again\" >&2; fi; \
+             if [ -n \"$AGAIN\" ] && [ -s \"$AGAIN\" ]; then GONE=$(cat \"$AGAIN\"); rm -f \"$AGAIN\"; kill -9 $F; wait $F 2>/dev/null; \
+             sleep \"$GONE\"; \"$@\" & F=$!; echo \"pai-sim: ${1##*/} was killed, and is started again\" >&2; fi; \
              sleep 1; done; \
              kill $F 2>/dev/null; wait $F 2>/dev/null",
             "lamp-part",
@@ -2633,7 +2634,7 @@ mod tests {
         };
         began(1);
         let again = pai_sim::scene::again_path(dir, "pai-mind");
-        std::fs::write(&again, "").unwrap();
+        std::fs::write(&again, "0").unwrap();
         let text = began(2);
         let pids: Vec<&str> = text.lines().collect();
         assert_ne!(pids[0], pids[1]);

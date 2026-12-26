@@ -46,6 +46,9 @@ const MIND: &str = "pai-mind.service";
 const MIND_READS: &[&str] = &["targets"];
 /// And that somebody was told what came of their work, from the one who tells it.
 const MIND_TOLD: &str = "work_told";
+/// And, once a person has asked it to forget everything about them, that the agents' conversations go
+/// too (contract 0.297).
+const MIND_FORGETS: &str = "forget_sessions";
 /// Signing a person's computer in by a spoken code ([`crate::sign_in`]), for the action layer alone:
 /// the code and the address it gives are for the talk that says them, and an answer needs a person's
 /// line (`yes`).
@@ -271,7 +274,7 @@ fn route(request: &Request, unit: Option<&str>) -> Result<Route, &'static str> {
         }
         Some(CONTROL) if CONTROL_READS.contains(&request.name()) => Ok(Route::Public),
         Some(MIND) if MIND_READS.contains(&request.name()) => Ok(Route::Public),
-        Some(MIND) if request.name() == MIND_TOLD => Ok(Route::Voice),
+        Some(MIND) if [MIND_TOLD, MIND_FORGETS].contains(&request.name()) => Ok(Route::Voice),
         _ => Err("untrusted"),
     }
 }
@@ -297,7 +300,7 @@ fn writers(op: &str) -> Vec<Writer> {
     if CONTROL_READS.contains(&op) {
         writers.push(Writer::new(CONTROL, "pai"));
     }
-    if MIND_READS.contains(&op) {
+    if MIND_READS.contains(&op) || op == MIND_FORGETS {
         writers.push(Writer::new(MIND, "pai"));
     }
     if ACT_OPS.contains(&op) {
@@ -619,7 +622,11 @@ impl Bridge {
                 let guard = guard_now(current, random_id()?)?;
                 match Waiting::submit(
                     owner,
-                    Request::Stop { guard, id: *id },
+                    Request::Stop {
+                        guard,
+                        id: *id,
+                        wait_ms: None,
+                    },
                     Route::Voice,
                     Instant::now() + STOP_REQUEST_DEADLINE,
                 ) {
@@ -830,7 +837,7 @@ mod tests {
             assert!(writers(op).contains(&act), "{op}");
         }
         for op in ["cancel", "forget_sessions", "session", "list", "answer"] {
-            assert!(!writers(op).contains(&mind), "{op}");
+            assert_eq!(writers(op).contains(&mind), op == MIND_FORGETS, "{op}");
             assert!(!writers(op).contains(&act), "{op}");
         }
         let confirm = parse(
@@ -859,13 +866,19 @@ mod tests {
         assert_eq!(claim.as_ref().unwrap().source, "pai-act");
     }
 
-    /// The talker reads the computers for a person's question, and asks nothing else.
+    /// The talker reads the computers for a person's question, and has the agents' conversations
+    /// forgotten when they ask to be. It asks nothing else.
     #[test]
-    fn the_talker_may_read_the_computers_only() {
+    fn the_talker_reads_the_computers_and_has_the_sessions_forgotten() {
         let mind = Writer::new(MIND, "pai");
         for op in READS.iter().chain(VOICE_OPS).chain(APP).chain(&["answer"]) {
-            assert_eq!(writers(op).contains(&mind), *op == "targets", "{op}");
+            let may = ["targets", MIND_FORGETS].contains(op);
+            assert_eq!(writers(op).contains(&mind), may, "{op}");
         }
+        assert_eq!(
+            route(&Request::ForgetSessions {}, Some(MIND)),
+            Ok(Route::Voice)
+        );
         assert_eq!(route(&Request::Targets {}, Some(MIND)), Ok(Route::Public));
         assert!(route(&Request::Status {}, Some(MIND)).is_err());
     }

@@ -130,6 +130,7 @@ flowchart LR
     A --> V["pai-voice<br/>voice/say"]
     A --> SK["skills, tasks, memory, timers"]
     ST["pai-stop<br/>stop/heard"] --> C["pai-mind<br/>call/verdict"]
+    ST --> G["pai-gate<br/>gate/hold"]
     V -- "hearing/line" --> C
     C --> V
     C --> A
@@ -152,7 +153,7 @@ The 17:00 layout. A box with a dashed edge is a program still in a pull request;
 | The shared action, `pai-act` | **The one writer of the parts' asks for the lamp's own minds.** The stream sends each action of a step as `act/request` `{id, at_us, cause, from, action}`, one per action in the record's order (#12568). `pai-act` alone reads it, gives one turn per device (the head, the voice, skills, tasks, memory, timers) by the sender's rank, sends a higher rank at once and answers a lower one `busy`, and says each turn on `act/turns`. The light takes every request. Its only holds are safety and privacy (#12573). The talker takes its asks on `mind/moment` (merged #12543), its worded lines go through it as `from: talk` (#12603), the body takes the lamp's minds' moves from it alone (#12544), memory's notes and timers come from it (#12563), and `pai-choice` retires in the same switch (#12548). People's apps keep their own paths: `pai-control`, `pai-bridge` and `pai-cloud` still write `light/request` | merged #12543. In PRs: #12568, #12573, #12603, #12544, #12563, #12548 (0.52, 0.58) |
 | The rank | 1 a stop and safety, 2 the SDK (a developer's program), 3 turning to you, 4 speaking, 5 the brain's moves and a running skill, 6 breathing. **Every lease follows it:** the SDK keeps the head, the light or the rest while someone talks, speaking takes only the voice, and only a stop cuts the SDK ([brain-v3-layout.md](brain-v3-layout.md)) | the light: merged #12594 (a paired computer's light stays over the lamp's own, below safety). In PRs: #12570 (`body/lease`, 0.59), #12580 (`pai-control`), #12634 (only `pai-control` may name a paired computer's light) |
 | `pai-stop` | The stop model as its own sense: `stop/heard` `{score, ago_ms, word?}` from `mic2/audio` at a score of 0.9, or 0.7 while the lamp speaks and 0.8 while a skill or an act such as a dance moves it, once a word, on the name's own listener code with nothing new to fetch. `word` is left out for now: one score covers "stop", "wait" and "hold on". The lamp's own "wait" is placed by its words and their sound, and not said | in, #12621 with #12796 (0.50). It is on the arm's list with #12798 (#12625) |
-| A stop, and the hold | A recognised stop is met with quiet (merged #12596). A `stop/heard` with no word: `pai-mind` says a pause with `unsure: true`, so the voice goes quiet at once, and `pai-gate` holds `move` on `gate/hold` (`maybe_stop`). The words then decide: "stop" makes it a stop on `act/request`; "wait" or any other ask lifts it; no words lift it after 3 s. **A hold stills the lamp's own moves**, which pause where they are, and the head stops following a face. The SDK's, a person's and safety's moves play on (the PM's 13:35) | merged #12596. In PRs: #12554 (`gate/stop`, `call/verdict`'s `kind`, 0.56 and 0.57), #12617 (the unsure stop, 0.67), #12619 (the body) |
+| A stop, and the hold | A recognised stop is met with quiet (merged #12596). A `stop/heard` with no word: `pai-gate` reads it itself and holds `move` on `gate/hold` (`maybe_stop`) at once, and the voice goes quiet by it (0.308). The words then decide, by `pai-mind`: "stop" makes it a stop on `act/request`; "wait" or any other ask lifts it; no words lift it after 3 s. With no `pai-mind` there to take it back it counts as a stop. **A hold stills the lamp's own moves**, which pause where they are, and the head stops following a face. The SDK's, a person's and safety's moves play on (the PM's 13:35) | merged #12596. In PRs: #12554 (`gate/stop`, `call/verdict`'s `kind`, 0.56 and 0.57), #12617 (the unsure stop, 0.67), #12619 (the body) |
 | The body, lively | The curious moves `peek`, `tilt`, `perk_up` and `bob`, each at the asker's `level` from 1 to 5 (0.64). The lively pace: speed 800 and servo acceleration 150. An empty sight no longer wipes the face `look_at_face` turns to, and a head a paired computer holds isn't moved by the lamp's asks or its gaze | merged #12592, #12587, #12582, #12557, #12576, and v1's recorded moves by v1's names #12606 (0.65). the range #12600 and the base to 42° #12607. In a PR: v1's `goodbye` and `playful` #12640 |
 | The talker | `pai-mind` words every line in the lamp's character. It speaks like a curious kid: plain everyday words and one concrete question | merged #12589 |
 | Looking things up | `search/ask`, served by `pai-search` through the loopback cloud proxy, for the mind's `web_search` (the weather, the news) | in, #12578 with #12801 (0.60), as a unit of the product |
@@ -838,6 +839,7 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | Topic | Published by | Read by | Kind |
 |---|---|---|---|
 | `account/state` | cloud | — | kept value |
+| `agent/step` | cloud, skills, tasks | Robot Monitor | events |
 | `air/state` | air | control, mood | kept value |
 | `apps/call` | — | control | events |
 | `apps/called` | — | mind, voice | events |
@@ -861,15 +863,8 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `body/mood_command` | — | body | — |
 | `body/stand_asked` | — | — | kept value |
 | `body/unplug_state` | — | — | kept value |
-| `brain/calls` | skills, tasks | — | events |
-| `brain/config` | tasks | — | kept value |
-| `brain/cut` | tasks | — | events |
-| `brain/reply` | tasks | — | events |
-| `brain/run` | tasks | — | events |
-| `brain/turn` | tasks | — | events |
 | `camera/image` | eyes | — | kept value |
 | `character/energy` | cloud | — | kept value |
-| `cloud/model_calls` | cloud | — | events |
 | `consent/state` | setup | eyes_consent, seen_consent, skills_consent | kept value |
 | `controls/gesture` | controls | control, expression, mood, voice_hand | events |
 | `controls/pet` | — | control, skills | events |
@@ -886,7 +881,7 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `expression/rest_state` | expression | — | kept value |
 | `expression/sleep_claim` | — | — | kept value |
 | `expression/state` | expression | lamp_seen, skills | kept value |
-| `eyes/light` | eyes | — | kept value |
+| `eyes/light` | eyes | world | kept value |
 | `eyes/near` | — | — | kept value |
 | `humans/bodies/tracked` | — | eyes_presence | kept value |
 | `humans/doing` | — | — | kept value |
@@ -952,7 +947,6 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `speaker/audio` | — | — | events |
 | `speaker/state` | actions | — | kept value |
 | `speaker/volume` | — | control | kept value |
-| `tasks/approvals` | tasks | — | events |
 | `tasks/engines` | tasks | — | kept value |
 | `tasks/status` | tasks | control, skills, voice, world | kept value |
 | `tasks/step` | — | control | — |

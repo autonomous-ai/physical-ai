@@ -4024,7 +4024,8 @@ với `{"id":<id>,"stop":<kết quả>}`, có cả ở cấp ngoài cùng và tr
 | `unconfirmed` | Lệnh hủy đã được gửi, nhưng không có kết thúc được xác nhận nào trong `direct::STOP_CONFIRM_MOST` (30 s); hoặc adapter thôi theo dõi lần chạy mà engine không báo kết thúc (`Outcome::Aborted { confirmed: false }`) | Không có kết thúc được xác nhận thì không đánh dấu gì: việc vẫn đang chạy (`working`, không bao giờ `stopped`), lần chạy vẫn được theo dõi, và một lần dừng sau sẽ thử lại. Journal: `tasks: <id>: the person's stop was sent; no confirmation in <s> s, left to its engine`. Chỉ khi adapter thôi theo dõi thì việc mới kết thúc, ở `stopped` mà không có `stopped_by_person` (bên dưới) |
 | `unresolved` | Một việc trực tiếp mà lần gửi có thể đã tới gateway, và không biết lần chạy nào của nó để hủy (Hermes, bên dưới) | Không gửi gì tới engine. Việc vẫn đang chạy (`working`), phiên không gửi lượt nào khác cho tới khi nó được giải quyết hoặc hết hạn, và hỏi dừng lại thì trả lời `unresolved` ngay |
 | `not_started` | Đã chuẩn bị, hoặc đang xếp hàng chờ giao | Bị bỏ như `cancel` bỏ (`cancelled`), không bao giờ được giao; cùng request đó gửi lại nhận cùng câu trả lời |
-| `remote` | Harness đang giữ nó trên máy tính khác (máy tính đã ghép đôi, hoặc một lần giao tới máy đó còn đang được tạo) | Không gửi gì: đèn không thể dừng nó từ đây |
+| `stopped`, trên máy tính | Việc chính đèn này bắt đầu trên một máy tính đã ghép đôi (hợp đồng [0.333](../contract/0.333.md)) | Lệnh dừng được lưu lại, rồi thực hiện trước mọi việc mới: một lần `harness close --now` cho đúng máy và agent đã ghi. Đã đóng, hoặc không còn nữa: việc kết thúc `stopped`, `stopped_by_person`. Trước đó, và khi đã hết số lần thử, là `unconfirmed`: việc vẫn chạy. Khi việc còn đang được khởi động ở đó, lệnh dừng chờ agent của nó |
+| `remote` | Harness đang giữ nó trên máy tính khác và đèn không được đóng nó: phiên của chính người dùng, agent trên đám mây, hoặc lần giao mà agent chưa bao giờ được biết | Không gửi gì |
 | `cannot_stop` | Agent của chính đèn mà không có phiên trực tiếp nào sở hữu công việc của nó (công tắc trực tiếp tắt, một phiên có tên, vốn đi qua Harness và không bao giờ qua đường trực tiếp, hoặc lần chạy trực tiếp của nó không còn ở đây, đã bị dọn hoặc từ trước một lần khởi động lại), và chưa đọc được kết thúc nào; hoặc còn đang được tạo | Không gửi gì: đèn không dừng được nó, và không bao giờ nói nó ở trên máy tính hay đã xong. Chỉ thiếu mục trực tiếp thì không bao giờ được coi là đã kết thúc (P2 6 của Reviewer trên #8996) |
 | `not_running` | Không có việc đó, hoặc nó đã kết thúc (đã trả lời, thất bại, đã dừng, đã chuyển tiếp) | Không thay đổi gì |
 
@@ -6136,6 +6137,8 @@ tasks (nó truyền `--tasks-reply-named` cho worker), cùng với
     vẫn như cũ. Một lần hand-over hoặc xem session còn đang chạy lúc lệnh
     quên đến có thể ghi lại đúng session đó sau lệnh quên: đó là một lần
     dùng sau khi quên, như mọi lần dùng sau đó.
+    `pai-mind` cũng được hỏi như vậy (hợp đồng [0.297](../contract/0.297.md)), khi người cài đặt đèn đã đồng ý với
+    câu hỏi của nó.
   - Khi đăng xuất: khi `harness auth status` đọc ra là đã đăng xuất
     (`Cli::signed_in_here`), index bỏ các session của máy trong tài khoản, vì
     lần đăng nhập sau có thể là tài khoản khác. Index giữ các session trên id
@@ -6649,68 +6652,41 @@ trong khi các binary test đã thay vào file cài đặt vẫn còn, nên hãy
 `--lock-session`, hoặc `PAI_LOCK_HOLDER` và `PAI_LOCK_SESSION`):
 [tools/played/README.md](../../tools/played/README.md#the-work-records-row-7930-part-1).
 
-## Các bước của brain trên bus (`brain/turn`, `brain/reply`, `brain/run`, #10724 bước 3)
+## Một việc của agent làm những gì (`agent/step`)
 
-`pai-tasks serve` chép mỗi bước giữa đèn và brain lên ba topic sự kiện,
-luôn bật (không có công tắc), bên cạnh đường truyền riêng của bước đó, vẫn
-giữ nguyên (`crates/tasks/src/brain_bus.rs`):
+Mỗi bước của một việc được báo trên một topic duy nhất, `agent/step`
+([`AgentStep`](../msgs.md), contract [0.340](../contract/0.340.md)), bởi phần
+đã làm bước đó, và Robot Monitor cho xem: việc nào, đã làm gì theo thứ tự, và
+thời gian đi đâu. `pai-tasks serve` luôn báo (không có công tắc,
+`crates/tasks/src/agent_steps.rs`):
 
-- `brain/turn`: mỗi lượt một engine trực tiếp nhận (OpenClaw, Hermes, Codex,
-  Claude Code: việc nói, `do.task` của kỹ năng, một lần make; sau khi
-  `Direct::hand_over` gửi xong), và mỗi lần pai-tasks chạy `harness new`,
-  `harness reply` hoặc `harness close`.
-- `brain/reply`: kết thúc của mỗi lượt trực tiếp như engine báo
-  (`Direct::after_wait`: answered, failed, aborted, stopped, lost; kết thúc
-  do chính pai-tasks tạo ra, như huỷ, hết hạn hay đổi agent, không phải lời
-  trả lời của brain nên không được chép), và mỗi lần đọc `harness show` hoặc
-  `harness wait` (kèm id agent khi lệnh nêu một agent).
-- `brain/run`: mỗi bước của một lượt trực tiếp (pha mới, công cụ bắt đầu
-  hoặc xong, số công cụ đã xong; chỉ có chữ mới thì không tính là bước), và
-  mỗi sự kiện `harness watch`.
-
-Các bước Harness là bước của chính đèn (phán quyết c7728352461 của Lead):
-những gì chạy trong phiên của máy tính không được chép. Nội dung chỉ là số,
-id và mã ([`BrainTurn`, `BrainReply`, `BrainRun`](../msgs.md)): không bao giờ
-có lời giao hay lời trả lời, cũng không có đối số của công cụ (phán quyết 2
-của Lead trên #10724).
-
-**Không bao giờ nằm trên đường của lượt.** Mỗi bước chỉ thử đưa vào một
-hàng đợi 64 bản (`try_send`) sau khi bước đã xảy ra; một luồng worker, khởi
-động khi `serve` bắt đầu, giữ ba publisher và làm mọi lần ghi. Hàng đợi đầy,
-bus chậm hoặc không có bus (worker chưa chạy) thì bản chép bị bỏ và không bao
-giờ chờ (worker ghi số bản bị bỏ vào journal vào giây yên đầu tiên sau khi số đó đổi): lượt vẫn được giao và trả lời như trước
-(`a_stalled_bus_never_holds_a_turn`, `a_stalled_or_gone_worker_never_blocks_a_hop`).
-Khai báo topic lỗi lúc khởi động thì tắt các bản chép, phần vẫn chạy.
-
-## Biên nhận và cấu hình của brain trên bus (#10724 bước 4-6)
-
-Cùng hàng đợi và worker đó cũng mang, luôn bật (không có công tắc):
-
-- `brain/calls`: mỗi lần chạy skill được khởi động trên `start.sock`
+- `handed`: một lượt engine trực tiếp nhận (OpenClaw, Hermes, Codex, Claude
+  Code: việc nói, `do.task` của kỹ năng, một lần make), và `harness new` hoặc
+  `harness reply`.
+- `doing`: một lượt trực tiếp đi tiếp (pha mới, công cụ bắt đầu hoặc xong; chỉ
+  có chữ mới thì không tính), và những gì `harness watch` thấy.
+- `asked_leave`: một lời hỏi phê duyệt exec mà fence policy đã quyết cho
+  OpenClaw hoặc Hermes, báo lúc quyết định, trước khi câu trả lời được gửi.
+  Lời hỏi plugin của OpenClaw, do session gateway tự từ chối, không được báo.
+- `skill_start`: một lần chạy skill được khởi động trên `start.sock`
   (`Server::one`, báo khi kết nối kết thúc: `refused`, `claimed` hoặc
-  `started`, bên gọi theo unit của nó), mỗi `harness ps`, `harness machines`
-  và `harness login` pai-tasks chạy (trạng thái và mức sẵn sàng), và mỗi lần
-  ghi file engine của các máy tính (`targets.engines.json`). pai-skills báo
-  mỗi lần brain gọi công cụ skill trên `call.sock` của nó trên cùng topic.
-- `brain/cut`: mỗi lệnh dừng gửi tới lượt chạy của một engine trực tiếp
-  (người dùng dừng, huỷ, lượt bị kẹt, đổi agent), sau khi engine trả lời.
-- `tasks/approvals`: mỗi lời hỏi phê duyệt exec mà fence policy đã quyết cho
-  OpenClaw hoặc Hermes: `allow_once` hoặc `deny`, không bao giờ kèm lệnh. Nó
-  được báo lúc quyết định, trước khi câu trả lời gửi tới engine, nên một câu
-  trả lời engine không nhận được vẫn đọc là đã quyết. Lời hỏi phê duyệt plugin
-  của OpenClaw, do session gateway tự từ chối không qua policy, không được báo.
-- `brain/config`, một giá trị giữ lại: file cấu hình, hướng dẫn
-  (`AGENTS.md`), thư mục skills và thư mục bộ nhớ của từng engine theo đường
-  dẫn (có hay không, kích thước, lần đổi cuối), store của pai-tasks và số
-  bản sao bị mất. Worker xem các file (stat và đếm mục trong thư mục) lúc
-  khởi động và mỗi 30 giây, chỉ đăng khi file hoặc store thay đổi (số bản
-  sao bị mất đi kèm), và ghi lại ở lần xem sau nếu lần ghi trước thất bại;
-  không bao giờ nằm trên đường đi của một lượt.
+  `started`).
+- `stopped`: lệnh dừng gửi tới một lượt trực tiếp (người dùng dừng, huỷ, bị
+  kẹt, đổi agent), sau khi engine trả lời, và `harness close`.
+- `ended`: kết thúc của một lượt trực tiếp như engine báo
+  (`Direct::after_wait`: `answered`, `failed`, `aborted`, `stopped`, `lost`),
+  và của `harness watch`.
 
-pai-cloud báo mỗi lần gọi model và tìm kiếm mà forwarder của nó đã trả lời
-trên `cloud/model_calls` (route, mã trạng thái, số byte, thời gian; không bao
-giờ có body, câu truy vấn hay token), từ một hàng đợi riêng cùng dạng
-(`pai_ipc::receipts`). Mọi payload chỉ là mã, số và đường dẫn.
+pai-skills báo `skill_call`, pai-cloud báo `model_call`. Chỉ có tên, số, id và
+mã: không bao giờ có lời giao hay lời trả lời, đối số của công cụ, hay lệnh đã
+xin phép. Những gì chạy trong phiên của máy tính không được báo, và những lần
+đèn tự xem máy tính (`ps`, `machines`, `login`, `show`, `wait`) cũng không.
+
+**Không bao giờ nằm trên đường của việc.** Mỗi bước chỉ thử vào một hàng đợi 64
+bước (`try_send`) sau khi đã xong, và một worker ghi (`pai_ipc::receipts`).
+Hàng đợi đầy, bus chậm hoặc không có bus thì bước bị bỏ và không bao giờ chờ;
+worker ghi số bước bị bỏ vào journal (`a_stalled_bus_never_holds_a_turn`,
+`a_stalled_or_gone_worker_never_blocks_a_call`).
 
 ## Các bước của agent (`tasks/step`, #7267, khi pai-peek ở chế độ monitor (`peek/monitor`))
 

@@ -137,7 +137,7 @@ fn exists(store: &Days, person: &str, id: u64) -> bool {
 
 /// `speaker` on `append`, `append_linked` and `remember` in the room's
 /// scope: one row for each line written with one, none for a line without,
-/// and none for a `once` that found the kept thing (nothing is written).
+/// and none for a `once` that found their own kept thing (nothing is written).
 /// A speaker that is no known person's id, or on a line of anyone's but
 /// the room's, is `bad_request`, and nothing is written.
 #[test]
@@ -169,17 +169,24 @@ fn a_room_line_with_a_speaker_keeps_their_id_and_one_without_keeps_none() {
         &mut store,
         json!({"op":"append","at_unix_ms":NOW,"heard":"Hello","speaker":null}),
     );
-    // Found already: nothing written, so no row of Lan's on Mai's line.
-    let (again, _) = ask(
-        &mut store,
-        json!({"op":"remember","at_unix_ms":NOW,"text":"the plants need water","once":true,"speaker":LAN}),
-        NOW,
-    );
-    assert_eq!(again, json!({"ok":true,"id":k,"existing":true}));
+    // Mai's own words again are found, and nothing is written. Lan's are Lan's, with no row on Mai's line.
+    let mut once = |who: &str| {
+        let ask_once = json!({"op":"remember","at_unix_ms":NOW,"text":"the plants need water","once":true,"speaker":who});
+        ask(&mut store, ask_once, NOW).0
+    };
+    assert_eq!(once(MAI), json!({"ok":true,"id":k,"existing":true}));
+    let lans = once(LAN)["id"].as_u64().unwrap();
+    assert_eq!(once(LAN), json!({"ok":true,"id":lans,"existing":true}));
     assert_eq!(
         scratch.speakers(),
         (
-            vec![room(a, MAI), room(c, MAI), room(k, MAI), room(l, LAN)],
+            vec![
+                room(a, MAI),
+                room(c, MAI),
+                room(k, MAI),
+                room(l, LAN),
+                room(lans, LAN)
+            ],
             0
         )
     );
@@ -206,7 +213,7 @@ fn a_room_line_with_a_speaker_keeps_their_id_and_one_without_keeps_none() {
             "{refused}"
         );
     }
-    assert_eq!(scratch.speakers().0.len(), 4);
+    assert_eq!(scratch.speakers().0.len(), 5);
 }
 
 /// `forget_said {speaker}` removes the room's lines that speaker said, with

@@ -477,6 +477,12 @@ pub struct Turns {
     store: String,
     /// The agents' newest acts, each with its work's number.
     of_work: VecDeque<(String, u64)>,
+    /// The newest lines judged, each with 1 for one a computer opened, else 0.
+    computers: VecDeque<(String, u64)>,
+    /// The lines whose computer is done with them.
+    lines_over: VecDeque<(String, String)>,
+    /// The newest acts asked in a line, each as it was asked, without what it draws.
+    in_line: VecDeque<(String, ActRequest)>,
     /// The works a person's stop ended, for `pai-tasks` to end in their agents.
     stopped_works: Vec<u64>,
     /// The names of the library's acts.
@@ -639,6 +645,21 @@ impl Turns {
             let agent = request.from == ActFrom::Agent;
             return self.passed_new(request, if agent { "stopped" } else { "held" });
         }
+        if let Some(line) = line_of(request).filter(|_| !request.owed()) {
+            if self.is_over(line) {
+                return self.passed_new(request, "withdrawn");
+            }
+            self.in_line.retain(|(_, asked)| asked.id != request.id);
+            let asked = ActRequest {
+                drawn: None,
+                piece: None,
+                ..request.clone()
+            };
+            self.in_line.push_back((line.to_owned(), asked));
+            while self.in_line.len() > SEEN_MOST {
+                self.in_line.pop_front();
+            }
+        }
         if waits_for_the_lift(request, gate) && !self.seen.contains(&request.id) {
             self.saw(request);
             // It turns to the newest.
@@ -704,6 +725,52 @@ impl Turns {
     /// `line` ended at `at_us`.
     pub fn line_ended(&mut self, line: &str, at_us: u64) {
         keep(&mut self.lines_ended, line, at_us);
+    }
+
+    /// `line` is judged, and whether a computer opened it.
+    pub fn line_judged(&mut self, line: &str, by_a_computer: bool) {
+        keep(&mut self.computers, line, u64::from(by_a_computer));
+    }
+
+    /// A computer is done with `line`, by its withdraw `ask`. False for a line that is somebody else's.
+    /// Of one not judged yet nobody knows whose it is, so nothing ends until its verdict says that a
+    /// computer opened it ([`Self::line_ends`]).
+    pub fn line_over(&mut self, line: &str, ask: &str) -> bool {
+        if found(&self.computers, line) == Some(0) {
+            return false;
+        }
+        self.lines_over.retain(|(known, _)| known != line);
+        self.lines_over.push_back((line.to_owned(), ask.to_owned()));
+        while self.lines_over.len() > SEEN_MOST {
+            self.lines_over.pop_front();
+        }
+        true
+    }
+
+    /// `line` ends now, if a computer opened it and is done with it: nothing asked in it gets a turn
+    /// from now on, and its skills on the robot are over. The id of the withdraw that said so.
+    pub fn line_ends(&mut self, line: &str) -> Option<String> {
+        if !self.is_over(line) {
+            return None;
+        }
+        for run in &mut self.runs {
+            run.stopped |= run.asked_by.as_deref() == Some(line);
+        }
+        self.stop_works(|work| work.skill && work.asked_by.as_deref() == Some(line));
+        let mut over = self.lines_over.iter();
+        over.find(|(known, _)| known == line)
+            .map(|(_, ask)| ask.clone())
+    }
+
+    fn is_over(&self, line: &str) -> bool {
+        let done = self.lines_over.iter().any(|(known, _)| known == line);
+        done && found(&self.computers, line) == Some(1)
+    }
+
+    /// What was asked in `line`, over or not, each as its asker asked it.
+    pub fn asked_in(&self, line: &str) -> Vec<ActRequest> {
+        let its = self.in_line.iter().filter(|(of, _)| of == line);
+        its.map(|(_, asked)| asked.clone()).collect()
     }
 
     /// When the person asked for `request`: the end of the line it is for, when that is known.
@@ -1400,7 +1467,11 @@ impl Turns {
             .into_iter()
             .flatten()
             .enumerate()
-            .filter_map(|(n, what)| act(format!("{}-m{}", talk.id, n + 1), ActionKind::Body, what))
+            .filter_map(|(n, what)| {
+                let own = body_word(what.as_str()?).filter(|word| BodyMoveRequest::is_own(word));
+                let kind = own.map_or(ActionKind::Act, |_| ActionKind::Body);
+                act(format!("{}-m{}", talk.id, n + 1), kind, what)
+            })
             .collect();
         if let Some(mut light) = args
             .get("light")
@@ -2372,6 +2443,13 @@ fn heard_in(request: &ActRequest) -> Option<&str> {
 pub(crate) fn heard_line(request: &ActRequest) -> Option<String> {
     let line = request.action.answers.as_ref();
     line.or(request.asked_by.as_ref()).cloned()
+}
+
+/// The line `request` was asked in, or whose words it goes with.
+pub(crate) fn line_of(request: &ActRequest) -> Option<&str> {
+    let line = (request.action.answers.as_ref()).or(request.asked_by.as_ref());
+    line.or(request.phrase().map(|when| &when.of))
+        .map(String::as_str)
 }
 
 /// A request as `pai-call`'s verdict on its line leaves it; none before the
@@ -5170,7 +5248,8 @@ mod tests {
     /// lamp still nods; the light keeps its level, and is no more than that.
     #[test]
     fn a_talk_passed_over_leaves_its_moves_and_its_light() {
-        let package = json!({"moves": ["nod", "look at him"], "light": "warm",
+        // A move is the library's act, one the body has no name for too; a look is the body's.
+        let package = json!({"moves": ["sway", "look at him"], "light": "warm",
             "level": 2, "feeling": "happy"});
         let mut talk = req("s1-0", "s1", "thought", "talk", "greet him");
         talk.action.args = serde_json::from_value(package).unwrap();
@@ -5179,11 +5258,17 @@ mod tests {
             ..open()
         };
         let mut turns = Turns::new();
+        turns.library = std::iter::once("sway".to_owned()).collect();
         assert_eq!(
             turns.request(&talk, &muted, &unjudged, 0),
             Taken::Passed("world_holds")
         );
         let left = turns.left_of(&talk, "world_holds");
+        let kinds: Vec<_> = left.iter().map(|act| act.action.kind).collect();
+        assert_eq!(
+            kinds,
+            [ActionKind::Act, ActionKind::Body, ActionKind::Light]
+        );
         let told: Vec<_> = left
             .iter()
             .map(|act| (act.id.as_str(), act.action.what.as_str()))
@@ -5191,7 +5276,7 @@ mod tests {
         assert_eq!(
             told,
             [
-                ("s1-0-m1", "nod"),
+                ("s1-0-m1", "sway"),
                 ("s1-0-m2", "look at him"),
                 ("s1-0-light", "warm")
             ]
@@ -5206,7 +5291,7 @@ mod tests {
             matches!(
                 &taken[..],
                 [
-                    Taken::Given(Ask::Move { .. }),
+                    Taken::Given(Ask::Act(_)),
                     Taken::Follows,
                     Taken::Given(Ask::Light { .. })
                 ]

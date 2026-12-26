@@ -349,7 +349,10 @@ impl Days {
     /// Who has enough kept of the week just over for a chapter, and none yet, with that week's Monday.
     /// Whoever still has an unread day in it waits: a chapter is written once, and would never learn of that
     /// day. Asked of the store each time, so that a restart in the week loses no chapter.
-    pub fn weeks_owed(&self) -> Result<Vec<(String, String)>> {
+    pub(crate) fn weeks_owed(
+        &self,
+        unread: &[(String, String, u64)],
+    ) -> Result<Vec<(String, String)>> {
         let Some(sunday) = Day::at(self.now, &self.local).and_then(|today| {
             (1..=7)
                 .filter_map(|back| today.before(back))
@@ -360,7 +363,6 @@ impl Days {
         let Some(monday) = sunday.before(6).map(|day| day.to_string()) else {
             return Ok(vec![]);
         };
-        let unread = self.unread_days()?;
         let sunday = sunday.to_string();
         let waits = |person: &str| {
             (unread.iter()).any(|(who, day, _)| who == person && (&monday..=&sunday).contains(&day))

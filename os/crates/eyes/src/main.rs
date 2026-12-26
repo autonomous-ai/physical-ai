@@ -1464,6 +1464,14 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         Some((model, people_path)) => {
             let recogniser = Recogniser::load(model)?;
             let people = People::open(people_path.clone())?;
+            let cleared = pai_bus::Bus::from_environment()
+                .and_then(|bus| pai_eyes::old_print::clear_once_it_stays(&bus, people_path));
+            if let Err(error) = cleared {
+                eprintln!(
+                    "pai-eyes: the old print of the owner's voice stays for now: {}",
+                    error.kind()
+                );
+            }
             // Visitor naming permission (#1997): those who said yes, as they are now.
             let mut known_now = pai_eyes::known_now::KnownNow::default();
             known_now.keep_tellable(&people.tellable());

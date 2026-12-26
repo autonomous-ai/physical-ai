@@ -5865,7 +5865,7 @@ fn conversation_with_gate_inner(
                 // that its words say what it was.
                 let mut said = Vec::new();
                 if spoken_pause
-                    && asked.no_line
+                    && asked.by_its_sound
                     && !(stop || muted || gap_cut || head_stop)
                     && let Some(undecided) = admission.undecided()
                 {

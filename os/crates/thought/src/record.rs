@@ -10,7 +10,7 @@
 //! The record is the contract's own types (`pai_msgs::StepAnswers`, `StepAction`, `ActionKind`,
 //! contract 0.33), so what [`parse`] gives is what `thought/step` carries.
 pub use pai_msgs::{ActionKind as Kind, StepAction as Action, StepAnswers as Answers};
-use pai_msgs::{AttendsTo, MindTalk, RobotTool, ThoughtStep, ToolCaller};
+use pai_msgs::{AttendsTo, BodyMoveRequest, MindTalk, RobotTool, ThoughtStep, ToolCaller};
 use serde_json::{Map, Value};
 
 /// A step's record.
@@ -194,7 +194,7 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
         Kind::Light => light(&what, &mut args)?,
         Kind::Body => {
             let (step, at) = body_move(&what).ok_or(Refused(NOT_A_MOVE))?;
-            if !at.is_empty() {
+            if !at.is_empty() && BodyMoveRequest::is_own(step) {
                 args.entry("at".to_owned())
                     .or_insert_with(|| Value::from(at));
             }
@@ -202,10 +202,15 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
         }
         _ => what,
     };
-    // An act by its name in the library, which `pai-act` knows; how it stands and its head's own
-    // small turns are the body's, and no file's (contract 0.197).
+    // An act by its name in the library, which `pai-act` knows; how it stands and where it looks
+    // are the body's, and no file's (contract 0.197). Whichever of the two kinds it was written as.
     let (kind, what) = match kind {
-        Kind::Act => match body_move(&what).filter(|(step, _)| OWN.contains(step)) {
+        Kind::Body if !BodyMoveRequest::is_own(&what) => {
+            // Its file takes no aim and no level.
+            args.retain(|name, _| ["size", "speed"].contains(&name.as_str()));
+            (Kind::Act, what)
+        }
+        Kind::Act => match body_move(&what).filter(|(step, _)| BodyMoveRequest::is_own(step)) {
             Some((step, at)) => {
                 if !at.is_empty() {
                     args.entry("at".to_owned())
@@ -230,9 +235,9 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
     Ok(Some(action))
 }
 
-/// The body's moves, as the opening names them (`record.md`): the five it had, then the curious
-/// ones (contract 0.64, #12592), which the body plays by these names (`perk up` as `perk_up`), and how
-/// it stands (contract 0.119) and sits (0.148).
+/// The words a move may begin with, whatever follows it. How the lamp stands (contract 0.119) and
+/// sits (0.148) and where it looks are the body's (`BodyMoveRequest::is_own`); the others are asked
+/// for as the library's acts of these names (`perk up` as `perk_up`).
 pub const MOVES: [&str; 12] = [
     pai_msgs::BodyMoveRequest::STAND,
     pai_msgs::BodyMoveRequest::FOLD,
@@ -246,16 +251,6 @@ pub const MOVES: [&str; 12] = [
     "tilt",
     "perk up",
     "bob",
-];
-
-/// The body's words that are no act of the library: how it stands and sits, and its head's small
-/// turns.
-const OWN: [&str; 5] = [
-    pai_msgs::BodyMoveRequest::STAND,
-    pai_msgs::BodyMoveRequest::FOLD,
-    pai_msgs::BodyMoveRequest::SHIFT,
-    "glance",
-    "turn away",
 ];
 
 /// An act's name as its file has it: `Happy wiggle.` is `happy_wiggle`.

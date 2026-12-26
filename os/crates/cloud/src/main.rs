@@ -90,7 +90,7 @@ fn main() -> ExitCode {
     let mut bus_root = None;
     let mut control_socket = None;
     let mut arguments = std::env::args().skip(1);
-    // The played check's own ask of pai-voice's app-make socket, as the
+    // The played check's own ask of pai-tasks' skill-make socket, as the
     // app's `skills.make` and `skills.made` make it (#2813): no switch,
     // since it is run by hand, as lampos (pai-cloud's own user, so the
     // socket's group is what lets it in), on a lamp under test.
@@ -196,7 +196,7 @@ fn main() -> ExitCode {
         None => pai_bus::Bus::from_environment().ok(),
     };
     // Each model call and search through the forwarder said on
-    // `cloud/model_calls` (#10724 step 5), off the request's path.
+    // `agent/step`, off the request's path.
     if let Some(bus) = &bus
         && let Err(error) = pai_cloud::hermes_llm::receipts_on(bus)
     {
@@ -398,7 +398,7 @@ fn main() -> ExitCode {
         devices: pai_cloud::devices::on_from_environment().then(Default::default),
         apps: pai_cloud::apps::Apps::from_environment().map(std::sync::Arc::new),
     };
-    // `can` names skills.make only while pai-voice's maker has a computer (fourteen-P15).
+    // `can` names skills.make only while the selected agent is ready (fourteen-P15).
     if let Some(socket) = &lamp.make_skill {
         pai_cloud::make_skill::watch(socket.clone());
     }

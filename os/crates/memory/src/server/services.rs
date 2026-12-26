@@ -23,7 +23,8 @@ const CONTROL: Writer = Writer::new("pai-control.service", "pai");
 /// 21:18 item 3 on #12464), and has one thing of the room's forgotten when a
 /// person asks (`forget_about`, contract 0.105). It also keeps what a person
 /// asks of the lamp from then on (`asked`) and takes one back (`asked_back`,
-/// `crate::asked`). No other forget.
+/// `crate::asked`), and has everything of one person's forgotten when they ask
+/// ([`forgets_them`], contract 0.297). No other forget.
 const MIND: Writer = Writer::new("pai-mind.service", "pai");
 /// `memory/person`'s one caller (#10709's A42): `pai-skills`, run as `pai`,
 /// for a skill's read gate.
@@ -161,10 +162,11 @@ impl Operation {
                 None | Some("remember") if object.contains_key("replaces") => {
                     object.insert("op".into(), "correct".into());
                 }
-                None => {
-                    object.insert("op".into(), "remember".into());
+                // What somebody says again in the same words is one kept thing, of the last time.
+                None | Some("remember") => {
+                    object.insert("op".into(), "keep".into());
                 }
-                Some("remember" | "append" | "whose") => {}
+                Some("append" | "whose") => {}
                 Some(_) => return Err(denied()),
             },
             // `pai-learn`'s two reads of the store: the talk after the last
@@ -173,9 +175,10 @@ impl Operation {
             // Its `learned` write never reaches the store (`Server::call`).
             Self::Recall
                 if unit == Some(LEARN.unit) && matches!(op, Some("said_after" | "said_by")) => {}
-            // One thing of the room's, by its key words, and no other forget.
+            // One thing of the room's, by its key words, or all of the person's who asks, and no
+            // other forget.
             Self::Forget if unit == Some(MIND.unit) => {
-                if op != Some("forget_about") || forgotten_subjects(object).is_none() {
+                if forgets_them(object).is_none() && forgotten_subjects(object).is_none() {
                     return Err(denied());
                 }
             }
@@ -213,7 +216,7 @@ impl Operation {
             value
                 .as_object_mut()
                 .ok_or("bad response")?
-                .retain(|key, _| matches!(key.as_str(), "ok" | "removed" | "rules"));
+                .retain(|key, _| matches!(key.as_str(), "ok" | "removed" | "rules" | "unseen"));
         }
         Ok(value)
     }
@@ -238,6 +241,18 @@ fn forgotten_subjects(ask: &serde_json::Map<String, Value>) -> Option<Vec<Vec<St
             .iter()
             .all(|words| words.len() <= 6 && words.iter().all(|word| word.len() <= 64));
     fits.then_some(subjects)
+}
+
+/// Whose everything the mind has forgotten, at their own "forget everything about me":
+/// `{"op": "forget_person", "person": "p-…", "said": true}` exactly, so what they said in the room
+/// goes too. None for any other shape.
+fn forgets_them(ask: &serde_json::Map<String, Value>) -> Option<&str> {
+    let person = ask.get("person")?.as_str()?;
+    (ask.len() == 3
+        && ask.get("op")?.as_str()? == "forget_person"
+        && ask.get("said") == Some(&Value::Bool(true))
+        && pai_msgs::known::is_person_id(person))
+    .then_some(person)
 }
 
 /// `pai-learn`'s `learned` ask.
@@ -624,6 +639,23 @@ impl Server {
             }
             return !read;
         }
+        // The talker gets one bit, never the setup name (0.298).
+        if op == Operation::Recall
+            && let Some(id) = request.body.get("is_owner")
+        {
+            let result = if request.caller.unit.as_deref() == Some(MIND.unit) {
+                let owner = self
+                    .who_set_up()
+                    .is_some_and(|(owner, _)| Some(owner.as_str()) == id.as_str());
+                Ok(serde_json::json!({"owner":owner}))
+            } else {
+                Err("not allowed".to_owned())
+            };
+            if self.services[index].1.reply(request, result).is_err() {
+                log("memory service reply failed");
+            }
+            return false;
+        }
         // A recall asked `ahead`: what was kept for the line, never the store,
         // on the watcher's own clock (`crate::ahead::watch`).
         if op == Operation::Recall
@@ -674,6 +706,15 @@ impl Server {
             && request.caller.unit.as_deref() == Some(MIND.unit))
         .then(|| request.body.as_object().and_then(forgotten_subjects))
         .flatten();
+        // Whether who asked is the one who set the lamp up: what was typed in then is theirs too, and
+        // memory alone holds that name.
+        let owner = (request.body.as_object())
+            .filter(|_| op == Operation::Forget && unit == Some(MIND.unit))
+            .and_then(forgets_them)
+            .map(|person| {
+                let owner = self.who_set_up();
+                owner.is_some_and(|(owner, _)| owner == person)
+            });
         let mut forgot = None;
         let mut changes = false;
         let mut result = op
@@ -699,6 +740,9 @@ impl Server {
                 if op == Operation::Recall {
                     self.name_speakers(&mut value);
                 }
+                if let Some(owner) = owner {
+                    value["owner"] = owner.into();
+                }
                 value
             });
         // Told once the store is done, even if the pages then fail or nothing was found: what the
@@ -721,10 +765,13 @@ impl Server {
                 None => {}
             }
         }
+        // Before the answer too: who asked says that it is gone.
+        if !self.pages_forget(forgot.as_ref(), log) {
+            result = Err("failed".to_owned());
+        }
         if self.services[index].1.reply(request, result).is_err() {
             log("memory service reply failed");
         }
-        self.pages_forget(forgot.as_ref(), log);
         // What is told is without it first: a part told of the forget reads it again.
         if op == Operation::Forget {
             self.tell_what_is_known(store, clock(), log);
@@ -743,8 +790,15 @@ impl Server {
     fn name_speakers(&self, reply: &mut Value) {
         let nobody = crate::told::Names::new();
         let names = self.told.as_ref().map_or(&nobody, |told| told.names());
-        let owner = (self.pages.as_ref()).and_then(|pages| crate::told::owner_of(pages, names));
+        let owner = self.who_set_up();
         named(reply, |id| crate::told::who_is(id, owner.as_ref(), names).0);
+    }
+
+    /// The id and name of the one who set the lamp up: also of one the eyes have under a new name.
+    fn who_set_up(&self) -> Option<(String, String)> {
+        let nobody = crate::told::Names::new();
+        let names = self.told.as_ref().map_or(&nobody, |told| told.names());
+        (self.pages.as_ref()).and_then(|pages| crate::told::owner_of(pages, names))
     }
 }
 
