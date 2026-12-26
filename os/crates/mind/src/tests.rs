@@ -3018,8 +3018,7 @@ async fn a_persons_line_is_told_which_settings_are_on() {
     }
 }
 
-/// Not watching, it is told that it may still look when they ask; watching, there is nothing to tell. And
-/// the picture they ask for with their own words is asked of the eyes as theirs.
+/// The picture they ask for with their own words is asked of the eyes as theirs, also while it doesn't watch.
 #[tokio::test]
 async fn a_person_who_asks_has_a_picture_while_it_does_not_watch() {
     struct Unwatched(std::sync::Mutex<Vec<bool>>);
@@ -3046,9 +3045,7 @@ async fn a_person_who_asks_has_a_picture_while_it_does_not_watch() {
     let kept = Arc::new(Kept::default());
     let mind = Mind::new(model.clone(), senses.clone(), kept, Stage::none());
     hear(&mind, line("l-1", "is my mouse black or white?")).await;
-    assert!(model.asked()[0].system.contains(see::UNWATCHED));
     assert_eq!(*senses.0.lock().unwrap(), [true]);
-    assert!(!set_note(&[(pai_msgs::WATCHING_DESK, true)]).contains(see::UNWATCHED));
 }
 
 /// Each setting is told as its own program says it, and none that no program says.
@@ -10549,6 +10546,79 @@ async fn the_talk_says_that_it_looks() {
         assert!(out[..before].concat().ends_with(". "), "{out:?}");
         assert_eq!(model.asked()[1].messages[2]["content"], heard);
     }
+}
+
+/// An earlier answer is told as said from a picture when it was, and only then: not one whose picture was
+/// refused, nor one that asked for none.
+#[tokio::test]
+async fn an_answer_that_came_from_a_picture_is_told_as_that() {
+    use std::sync::atomic::AtomicBool;
+    /// A picture where the slide is open, and the lamp's last lines.
+    struct Desk(AtomicBool, Mutex<Vec<Own>>);
+    impl Senses for Desk {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn own_lines(&self) -> Vec<Own> {
+            self.1.lock().unwrap().clone()
+        }
+        fn see(&self, _: u64, _: bool) -> Result<see::Seen, &'static str> {
+            if !self.0.load(Ordering::SeqCst) {
+                return Err(see::why::CLOSED);
+            }
+            let glimpse = pai_msgs::camera_glimpse::Glimpse {
+                width: 640,
+                height: 480,
+                at_us: 2,
+                at_unix_ms: 1,
+                changed_pct: None,
+            };
+            Ok(see::Seen {
+                glimpse,
+                jpeg: b"desk".to_vec(),
+            })
+        }
+    }
+    let looks = || Turn::says(&[""]).calling(see::NAME, json!({"say": "Let me look."}));
+    let model = Scripted::new(vec![
+        looks(),
+        Turn::says(&["Two keyboards."]),
+        looks(),
+        Turn::says(&["I can't see now."]),
+        Turn::says(&["Seven."]),
+        Turn::says(&["Yes."]),
+    ]);
+    let senses = Arc::new(Desk(AtomicBool::new(true), Mutex::default()));
+    let kept = Arc::new(Kept::default());
+    let mind = Mind::new(model.clone(), senses.clone(), kept, Stage::none());
+    let said = |ago: u64, of: &str, text: &str| Own {
+        ago: Duration::from_secs(ago),
+        theirs: false,
+        by: Sayer::default(),
+        text: text.into(),
+        cut: false,
+        as_is: false,
+        of: vec![of.into(), format!("d-{of}-s1")],
+        unheard: String::new(),
+    };
+    hear(&mind, line("l-1", "how many keyboards are there?")).await;
+    senses.0.store(false, Ordering::SeqCst);
+    hear(&mind, line("l-2", "and is the mug still there?")).await;
+    hear(&mind, line("l-3", "what is three and four?")).await;
+    *senses.1.lock().unwrap() = vec![
+        said(30, "l-1", "Two keyboards."),
+        said(20, "l-2", "I can't see now."),
+        said(10, "l-3", "Seven."),
+    ];
+    let from_it = "you took a picture, and said from it: \"Two keyboards.\"";
+    hear(&mind, line("l-4", "is one of them white?")).await;
+    let told = model.asked().last().unwrap().system.clone();
+    assert!(told.contains(from_it), "{told}");
+    assert!(told.contains("you said: \"I can't see now.\""), "{told}");
+    assert!(told.contains("you said: \"Seven.\""), "{told}");
 }
 
 /// After a picture, or what memory brought, a reminder may still be set in the same answer, and no

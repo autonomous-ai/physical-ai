@@ -1499,8 +1499,7 @@ pub fn prompt_remembering(
 
 /// What is on and off now of what the lamp does by itself, by the names `set_setting` takes. Told
 /// nothing, the talker took "stop watching my desk" for talk and said that it had stopped, and "send
-/// the reports again" for a stop (the main test lamp, 25 Dec). While it doesn't watch it is also told what is
-/// still so of a look they ask for: what else it is told then says that its eyes are shut.
+/// the reports again" for a stop (the main test lamp, 25 Dec).
 pub fn set_note(set: &[(&str, bool)]) -> String {
     if set.is_empty() {
         return String::new();
@@ -1508,15 +1507,11 @@ pub fn set_note(set: &[(&str, bool)]) -> String {
     let each: Vec<String> = (set.iter())
         .map(|(name, on)| format!("{name} is {}", if *on { "on" } else { "off" }))
         .collect();
-    let mut note = format!(
+    format!(
         "\n\nYour settings now: {}. Only {} changes one.",
         each.join(", "),
         acts::SET_SETTING
-    );
-    if set.contains(&(pai_msgs::WATCHING_DESK, false)) {
-        note.push_str(see::UNWATCHED);
-    }
-    note
+    )
 }
 
 /// What the talker is told when the stream has said nothing of what it sees. Told nothing, it made
@@ -4208,7 +4203,11 @@ impl Mind {
                 } else {
                     let words: String = just.text.chars().take(OWN_CHARS).collect();
                     let words = words.replace('"', "'").replace(['\n', '\r'], " ");
-                    format!("you were saying: \"{words}\" (nobody told you yet how much was heard)")
+                    let pictured = self.held.from_a_picture(std::slice::from_ref(&just.line));
+                    let (you, it) = held::you(pictured);
+                    format!(
+                        "{you} were saying{it}: \"{words}\" (nobody told you yet how much was heard)"
+                    )
                 },
                 cut: false,
                 as_is: !just.whole,
@@ -4307,6 +4306,7 @@ impl Mind {
                 let told = see::told(&seen.glimpse, line.said_us(), there, world.as_ref());
                 let bytes = seen.jpeg.len();
                 answer.pictures.insert(call.id.clone(), seen.jpeg);
+                self.held.took_a_picture(&line.line, line.said_us());
                 (told, bytes)
             }
             Ok(Err(why)) => (serde_json::json!({"ok": false, "why": why}), 0),
