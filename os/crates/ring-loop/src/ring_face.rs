@@ -1204,7 +1204,7 @@ impl Shape {
     fn of(felt: Dials) -> Self {
         let share = |yes: bool| f32::from(u8::from(yes));
         let bursts = share(felt.comes == Comes::InBursts);
-        let quicker = ((felt.energy - LIVELY) / (1.0 - LIVELY)).max(0.0);
+        let quicker = ((felt.energy - QUICKER) / (1.0 - QUICKER)).max(0.0);
         Self {
             away: (-felt.direction).max(0.0),
             around: share(felt.comes == Comes::Around),
@@ -1237,8 +1237,10 @@ impl Shape {
     }
 }
 
-/// From this energy on a feeling beats wholly, and quicker, up to twice as quick with all the energy there is.
+/// From this energy on a feeling beats wholly.
 const LIVELY: f32 = 0.8;
+/// And from this on quicker, up to twice as quick with all the energy there is: joy stays apart from excitement.
+const QUICKER: f32 = 0.9;
 /// The beats in one breath of a lively feeling: about one a second, as a body bounces with joy. With all the energy
 /// there is they are two a second: under the three from which flashes trouble some people's eyes ([`Face::flash_safe`]).
 const BEATS: f32 = 4.0;
@@ -3110,8 +3112,8 @@ mod tests {
         for (kind, many) in [
             (FeltKind::Excited, 8),
             (FeltKind::Happy, 4),
-            (FeltKind::Surprised, 6),
-            (FeltKind::Scared, 6),
+            (FeltKind::Surprised, 4),
+            (FeltKind::Scared, 4),
             (FeltKind::Playful, 4),
             (FeltKind::Amused, 4),
             (FeltKind::Curious, 0),
