@@ -350,7 +350,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("4bcf332181d3780935f256550b2de919fc2b569335206c17b1d193ea438cc409")
         }
         "product/pai-thought.service" => {
-            Some("131d54973fa19ef5f1d3a0a6ba90bc60fd7e4ce20caa82c8910283a1bb10192a")
+            Some("b20106768bc19b5ffb0f21d206ba6cc8c6970a45c5c6fe06d8c9a955db5f820c")
         }
         // The mind's web look-ups, from its crate's folder (#12578).
         "product/pai-search.service" => {
