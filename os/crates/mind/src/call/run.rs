@@ -13,9 +13,9 @@ use crate::{Line, Mind, aloud};
 use pai_bus::{Bus, Message, Subscriber};
 use pai_msgs::{
     ActNow, Acting, Actor, AgainHad, BodyLease, BodyNow, BodyPosture, CallKind, CallPause,
-    CallVerdict, Diagnostic, Finished, GateHold, GateStop, HearingHeard, HearingLine, HearingTurn,
-    Level, LineSource, MindHearRequest, NameHeard, ReadAgain, RobotOutcome, SaidLine, SkillEvent,
-    StopHeard, StopSettled, StopWord, TouchEvent, TouchGesture, TouchSource, VoiceState,
+    CallVerdict, Diagnostic, Finished, GateHold, HearingHeard, HearingLine, HearingTurn, Level,
+    LineSource, MindHearRequest, NameHeard, ReadAgain, RobotOutcome, SaidLine, SkillEvent,
+    StopHeard, StopSettled, StopWord, TouchEvent, TouchGesture, TouchSource, TurnState, VoiceState,
     WorldState, WorldView,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -104,7 +104,7 @@ fn held(bus: &Bus) -> std::io::Result<Subscriber> {
         GateHold::TOPIC,
         SUBSCRIBER,
         GateHold::TYPE,
-        GateStop::WRITERS,
+        pai_msgs::GateStop::WRITERS,
     )
 }
 
