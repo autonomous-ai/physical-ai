@@ -121,8 +121,18 @@ microphone blanked for a while in nineteen places of seven recordings, in the fi
 | 100 to 160 s | 6.9 to 11.0 | at most 0.2 |
 | 220 s | 15.1 to 15.2 | at most 0.3 |
 
-A test plays ten minutes of quiet behind the real ring. The nine recordings count as before: 7 leaks,
-5 and 28 lines, 186 "stop"s, 4 false ones.
+**Only both beats together tell a silence** (Sounds found it): they are one buffer's, which stays within
+its bounds, and one beat alone carries the place away for good, 1.6 ms a second. While one isn't known, as
+after a first answer of eight seconds or on a chip whose beats are 3% longer, the place stays through a
+silence where the lamp was heard last. A test plays such answers and quiets of up to ten minutes behind
+the real ring: never further off than staying, and with both known at most 1.5 ms.
+
+**What nobody can know yet:** a microphone opened afresh only gives at first, 12 or 13 blocks in some 42 s,
+until its buffer is full; one that was open just before takes from the start. So in a silence in that first
+minute the echo moves away by up to 72 ms, and is found again within about a second of the next answer, as
+without any beat.
+
+The nine recordings count as before: 5 leaks, 7 and 31 lines, 183 "stop"s, 3 false ones.
 
 **Microphone 1 can't say whose a scrap is.** It stands still, and hears the lamp so much
 louder than a person that it takes most people's lines for the lamp's too (60 of 81).
