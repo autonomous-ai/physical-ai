@@ -130,8 +130,21 @@ struct Begun {
 
 /// One on its way, or waiting for its line's verdict. Dropped, its call of the model ends.
 pub(crate) struct Beginning {
-    line: String,
+    line: Line,
     task: JoinHandle<Begun>,
+}
+
+impl Beginning {
+    /// Why it gives way to one begun for `line`, the same line later. Its words may be the same: then
+    /// nobody could say at the pause whether it was for the lamp, and that is asked once more.
+    fn gives_way_to(&self, line: &Line) -> &'static str {
+        // A question mark that came with the line's end is no word more.
+        let words = |line: &Line| line.words.replace(['?', '？', '؟'], " ");
+        match crate::aloud::same_words(&words(&self.line), &words(line)) {
+            true => "asked_again",
+            false => "said_on",
+        }
+    }
 }
 
 impl Drop for Beginning {
@@ -144,12 +157,18 @@ impl Mind {
     /// Begins the talk for `line` on `runtime`, while somebody is asked whether it was said to the
     /// lamp. Its settled verdict takes it up ([`Self::first_of`]) or lets it go ([`Self::drop_begun`]).
     pub fn begin(self: &Arc<Self>, line: Line, runtime: &tokio::runtime::Handle) {
-        let (mind, id) = (Arc::clone(self), line.line.clone());
-        let task = runtime.spawn(async move { mind.begun(line).await });
+        let (mind, of) = (Arc::clone(self), line.clone());
+        let task = runtime.spawn(async move { mind.begun(of).await });
         if let Ok(mut begun) = self.begun.lock() {
             // More was said since it was begun at a pause: that one answers half a line.
-            begun.retain(|begun| begun.line != id);
-            begun.push_back(Beginning { line: id, task });
+            begun.retain(|begun| {
+                let other = begun.line.line != line.line;
+                if !other {
+                    thrown_away(&line.line, begun.gives_way_to(&line));
+                }
+                other
+            });
+            begun.push_back(Beginning { line, task });
             // Each line's verdict takes its own out: this only bounds what a lost one leaves.
             while begun.len() > LINES_KEPT {
                 begun.pop_front();
@@ -183,7 +202,7 @@ impl Mind {
 
     fn take_begun(&self, line: &str) -> Option<Beginning> {
         let mut begun = self.begun.lock().ok()?;
-        let at = begun.iter().position(|begun| begun.line == line)?;
+        let at = begun.iter().position(|begun| begun.line.line == line)?;
         begun.remove(at)
     }
 
@@ -191,7 +210,7 @@ impl Mind {
     #[cfg(test)]
     pub(crate) fn has_a_talk_begun(&self, line: &str) -> bool {
         let begun = self.begun.lock().unwrap();
-        begun.iter().any(|begun| begun.line == line)
+        begun.iter().any(|begun| begun.line.line == line)
     }
 
     /// Drops the talk begun for `line`, if there is one: it won't be said, for `why`.
@@ -564,4 +583,29 @@ fn nothing_new(before: &[Own], now: &[Own]) -> bool {
 /// A call of the model that nobody hears, counted by its line in the journal.
 fn thrown_away(line: &str, why: &str) {
     eprintln!("pai-mind: line {line}: the talk begun beside the question is thrown away: {why}");
+}
+
+#[cfg(test)]
+mod begun_again {
+    use super::*;
+
+    /// Whether a person went on after the pause is told by the words alone.
+    #[tokio::test]
+    async fn a_begun_talk_gives_way_to_more_words_or_to_the_same_asked_again() {
+        let line = |words: &str| Line {
+            words: words.to_owned(),
+            ..crate::tests::line("l-1", "")
+        };
+        for (now, why) in [
+            ("where are my keys?", "asked_again"),
+            ("Where are my keys", "asked_again"),
+            ("where are my keys? I need them", "said_on"),
+        ] {
+            let begun = Beginning {
+                line: line("where are my keys?"),
+                task: tokio::spawn(std::future::pending()),
+            };
+            assert_eq!(begun.gives_way_to(&line(now)), why, "{now}");
+        }
+    }
 }
