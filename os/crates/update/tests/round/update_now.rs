@@ -40,6 +40,8 @@ struct TellingEars {
     silent: u64,
     /// When, from the ask on, it is in the middle of an answer to somebody.
     answers: std::ops::Range<u64>,
+    /// When, from the ask on, the voice says nothing on the bus any more.
+    lost: u64,
     asked: Vec<u64>,
     taken_back: usize,
 }
@@ -51,6 +53,9 @@ impl Ears for TellingEars {
         let tells = self.told() == Some(ActStatus::Started);
         if since.is_some_and(|ms| tells && ms < self.silent || self.answers.contains(&ms)) {
             heard.push(Heard::State(Voice::Speaking));
+        }
+        if since.is_some_and(|ms| ms >= self.lost) {
+            heard.clear();
         }
         heard
     }
@@ -93,6 +98,17 @@ fn told_after_an_answer(
     answers: std::ops::Range<u64>,
     lamp: &mut Lamp,
 ) -> (u64, TellingEars) {
+    told_until_lost(goes, silent, answers, u64::MAX, lamp)
+}
+
+/// As [`told_after_an_answer`], by a voice that says nothing on the bus from `lost` on.
+fn told_until_lost(
+    goes: &[(u64, ActStatus)],
+    silent: u64,
+    answers: std::ops::Range<u64>,
+    lost: u64,
+    lamp: &mut Lamp,
+) -> (u64, TellingEars) {
     build_two(lamp);
     let act = lamp.systemd.units["lamp-voice.service"].clone();
     lamp.systemd.units.insert("pai-act.service".into(), act);
@@ -112,6 +128,7 @@ fn told_after_an_answer(
         goes: goes.to_vec(),
         silent,
         answers,
+        lost,
         asked: Vec::new(),
         taken_back: 0,
     };
@@ -204,6 +221,30 @@ fn update_now_isnt_held_by_a_voice_that_never_ends() {
     let (took, ears) = told_after_an_answer(&[(0, ActStatus::Waits)], 0, 0..600_000, &mut lamp);
     assert!((20_000..22_000).contains(&took), "{took}");
     assert_eq!(ears.taken_back, 1);
+}
+
+/// A voice that breaks after its first word, with nobody to tell the end of it: whether it says for good that it speaks
+/// or nothing at all any more, the update that mends it comes (Reviewer 5).
+#[test]
+fn update_now_isnt_held_by_a_voice_that_breaks_in_its_words() {
+    for (silent, lost) in [(u64::MAX, u64::MAX), (6_000, 6_000), (5_000, 5_000)] {
+        for begins in [4_000, 9_000] {
+            let mut lamp = Lamp::new();
+            let goes = [(0, ActStatus::Waits), (begins, ActStatus::Started)];
+            let (took, ears) = told_until_lost(&goes, silent, 0..0, lost, &mut lamp);
+            let most = begins + 10_000;
+            assert!(
+                (most..most + 3_000).contains(&took),
+                "{begins} {lost}: {took}"
+            );
+            assert_eq!(ears.taken_back, 1);
+        }
+    }
+    // After an answer that had it wait already: its moment isn't given a third time.
+    let mut lamp = Lamp::new();
+    let goes = [(0, ActStatus::Waits), (14_000, ActStatus::Started)];
+    let (took, _) = told_after_an_answer(&goes, u64::MAX, 6_000..13_000, &mut lamp);
+    assert!((24_000..27_000).contains(&took), "{took}");
 }
 
 /// Not begun when its moment is over: taken back, so it isn't said by a lamp that is back already.

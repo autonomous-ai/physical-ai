@@ -2278,6 +2278,7 @@ are by the step that says them, with `…` for what changes (`round.rs`'s
 | `Update now: no quiet in 10 s (…); switching anyway` | an Update now round's 10 s for the voice passed without 3 s of quiet: the switch goes on anyway |
 | `Update now: the lamp said so; switching` | the lamp told whoever is there that it is being updated, to its end: the switch goes on |
 | `Update now: the lamp is silent; switching` | the lamp had begun to tell it, nobody told how that ended, and it has been silent for 3 s: the switch goes on |
+| `Update now: begun, and no end of it in 10 s; switching anyway` | the lamp had begun to tell it, nobody told how that ended, and it was never silent for 3 s, or the voice says nothing on the bus any more: the switch goes on |
 | `Update now: not said in 10 s; switching anyway` | those words were still to come after the 10 s, or after 20 s when the lamp wasn't quiet yet at 10: the updater takes them back, and the switch goes on |
 | `Auto update is on: the switch waits for no quiet moment` | the owner's Auto update (#8769, "Auto update" below) takes this round's switch: it gives way as Update now does, then `Auto update: the voice gave way; switching` or `Auto update: no quiet in 10 s (…); switching anyway` |
 | `not switched: Auto update is off: the new build waits for the owner's Update now` | the owner turned Auto update off (#8769): the round ends `not-quiet` and only Update now switches |
@@ -2471,7 +2472,7 @@ whoever is there that the lamp is being updated (contract 0.322), and
 switches when that was said. Was it let go (nobody there, muted), it gives the voice
 `update_now::GIVE_WAY_QUIET` (3 s) of quiet, watched afresh. All of it takes
 `GIVE_WAY_MOST` (10 s) at most, but for a sentence that has begun by then (`act/progress`), which
-ends first, and once more as long when the lamp hasn't been quiet for those 3 s as it ends; then it switches, said or not, quiet or not, and is not asked quiet again
+has as long anew to end, and once more as long when the lamp hasn't been quiet for those 3 s as it ends; then it switches, said or not, quiet or not, and is not asked quiet again
 at the voice's own boundary. A lamp asleep or muted is quiet at once. The
 setup walk still holds it (pai-cloud refuses Update now during the walk),
 and so do the reset journal and the first 180 s after a boot.
