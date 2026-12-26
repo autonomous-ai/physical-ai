@@ -15,6 +15,7 @@ pub mod acts;
 pub mod aloud;
 pub mod app_phrases;
 pub mod app_tools;
+pub mod asked_first;
 mod begun;
 pub mod bus_door;
 pub mod call;
@@ -24,6 +25,7 @@ pub mod clauses;
 pub mod clock;
 pub mod door;
 pub mod for_me;
+pub mod forget_me;
 pub mod held;
 pub mod http;
 pub mod lately;
@@ -1071,6 +1073,8 @@ pub struct Mind {
     /// The work going, for the next line, once somebody was asked which to stop
     /// ([`tasks::which_note`]).
     which: std::sync::Mutex<Option<tasks::AskedWhich>>,
+    /// What somebody was asked for their yes to, for the next line ([`asked_first::note`]).
+    asked_first: std::sync::Mutex<Option<asked_first::Asked>>,
     /// The reminder or timer that is due, and the ended work they weren't told of ([`owed`]).
     owed: std::sync::Mutex<Vec<owed::Owed>>,
     /// What is looked up on the web and not told yet ([`looked`]).
@@ -1554,6 +1558,7 @@ impl Mind {
             withheld_us: std::sync::Mutex::default(),
             untold: std::sync::Mutex::default(),
             which: std::sync::Mutex::default(),
+            asked_first: std::sync::Mutex::default(),
             owed: std::sync::Mutex::default(),
             owed_line_us: AtomicU64::new(0),
             looked: looked::LookedUp::default(),
@@ -1864,6 +1869,8 @@ impl Mind {
             reads: None,
             started: asked,
             which: None,
+            asks_first: None,
+            was_asked: None,
             person: None,
             face_n,
             kept: Vec::new(),
@@ -1935,6 +1942,15 @@ impl Mind {
             && let Ok(mut which) = self.which.lock()
         {
             *which = Some(asked);
+        }
+        // What waits for their yes: so too.
+        if let Some(mut asked) = answer.asks_first.take()
+            && ended == ended::WHOLE
+            && asked.said
+            && let Ok(mut open) = self.asked_first.lock()
+        {
+            asked.question.clone_from(&answer.text);
+            *open = Some(asked);
         }
         // Said by the mind's own asks, it is said only once the voice has: words nobody heard are no
         // answer, and memory doesn't keep them as one.
@@ -2417,6 +2433,9 @@ impl Mind {
         if visible && let Some(which) = &mut answer.which {
             which.said = true;
         }
+        if visible && let Some(asked) = &mut answer.asks_first {
+            asked.said = true;
+        }
         let begins = visible && !answer.said;
         answer.said |= visible;
         // Before its words go: the voice and the body each have the mark no later than its phrase.
@@ -2641,7 +2660,8 @@ impl Mind {
                 Some(rules::why::SUPERSEDED)
             } else if answer.ask_first && tasks::hands_over(&call.name)
                 || answer.pictured
-                    && ([acts::FORGET, app_phrases::START_APP].contains(&call.name.as_str())
+                    && ([acts::FORGET, acts::FORGET_ME, app_phrases::START_APP]
+                        .contains(&call.name.as_str())
                         || apps.iter().any(|app| app.function == call.name))
             {
                 Some(tasks::ASK_FIRST)
@@ -2688,6 +2708,13 @@ impl Mind {
                 results.push(found);
                 continue;
             }
+            if call.name == acts::FORGET_ME {
+                let ask = answer.ask_id(at);
+                let (act, result) = self.forget_them(line, call, ask, turn, answer).await;
+                answer.acts.extend(act);
+                results.push(result);
+                continue;
+            }
             if call.name == app_phrases::START_APP {
                 let (act, took, result) = self.start_app(line, call).await;
                 answer.acts.extend(act);
@@ -2699,6 +2726,26 @@ impl Mind {
                 results.push(self.app_help(call).await);
                 continue;
             }
+            // A skill that asks first runs with their yes alone (contract 0.320).
+            let with_yes = match call.args[acts::ASKS_FIRST].as_object() {
+                None => None,
+                Some(first) => {
+                    let word = |key: &str| first[key].as_str().unwrap_or_default().to_owned();
+                    let (function, whether) = (word("function"), word("whether"));
+                    let asked = (function.as_str(), whether.as_str(), None);
+                    let refused = match self.their_yes(line, call, asked, turn, answer).await {
+                        Yes::Said => None,
+                        Yes::Cut => Some(acts::not_taken(rules::why::CUT)),
+                        Yes::AskFirst => Some(asked_first::ask_first(&whether)),
+                    };
+                    if let Some(told) = refused {
+                        results.push(told);
+                        continue;
+                    }
+                    Some(acts::with_their_yes(call))
+                }
+            };
+            let call = with_yes.as_ref().unwrap_or(call);
             if let Some(app) = apps.iter().find(|app| app.function == call.name) {
                 let (act, result) = self.app_call(app, call).await;
                 answer.acts.extend(act);
@@ -2824,6 +2871,78 @@ impl Mind {
             Some(person) => Some(person),
             None => person_with(answer.face_n, self.world().await.as_ref()),
         }
+    }
+
+    /// Everything about who said `answer`'s line forgotten, or what they are to be asked first
+    /// ([`forget_me`]).
+    async fn forget_them(
+        &self,
+        line: &Line,
+        call: &Call,
+        ask: String,
+        turn: u64,
+        answer: &mut Answer,
+    ) -> (Option<Act>, Value) {
+        let Some(person) = self.who_said(answer).await else {
+            return (None, forget_me::nobody());
+        };
+        let whose = Some(person.clone());
+        let asked = (acts::FORGET_ME, forget_me::WHETHER, whose);
+        match self.their_yes(line, call, asked, turn, answer).await {
+            Yes::Said => {}
+            Yes::Cut => return (None, acts::not_taken(rules::why::CUT)),
+            Yes::AskFirst => return (None, forget_me::ask_first()),
+        }
+        let actors = self.actors.clone();
+        let told =
+            tokio::task::spawn_blocking(move || forget_me::forget(actors.as_ref(), &person, &ask))
+                .await
+                .unwrap_or_else(|_| serde_json::json!({"ok": false, "why": "failed"}));
+        // The yes and what is said to it are kept no more than what went.
+        answer.forgot |= told.get("gone").is_some();
+        let setting = match told["ok"] == true {
+            true => "accepted",
+            false => "not_all",
+        };
+        let act = Act::new("memory", acts::FORGET_ME, Some(setting.to_owned()));
+        (Some(act), told)
+    }
+
+    /// Whether `line` is their yes to what `call`'s function asks first: the function, what they are
+    /// asked, and who, when only their own yes counts ([`asked_first`]). With none they are asked in
+    /// this answer.
+    async fn their_yes(
+        &self,
+        line: &Line,
+        call: &Call,
+        (function, whether, person): (&str, &str, Option<String>),
+        turn: u64,
+        answer: &mut Answer,
+    ) -> Yes {
+        let asked = (answer.was_asked.as_ref()).filter(|asked| {
+            asked.function == function && asked.person == person && call.args["yes"] == true
+        });
+        let yes = match asked {
+            Some(asked) => asked_first::is_yes(&*self.model, asked, &line.all_words()).await,
+            None => false,
+        };
+        // It can't be undone: with anything said since the yes, it isn't done.
+        if yes && (answer.out.is_closed() || self.newest.load(Ordering::SeqCst) != turn) {
+            return Yes::Cut;
+        }
+        if yes {
+            return Yes::Said;
+        }
+        answer.asks_first = Some(asked_first::Asked {
+            function: function.to_owned(),
+            whether: whether.to_owned(),
+            person,
+            line: answer.cause_id.clone(),
+            at_us: clock::now_us(),
+            said: false,
+            question: String::new(),
+        });
+        Yes::AskFirst
     }
 
     /// Which of `calls`, asked for `line`, were not done, for the line after one whose answer
@@ -3385,6 +3504,15 @@ enum Publish {
     Talk(pai_msgs::TalkState),
 }
 
+/// What came of asking somebody first ([`asked_first`]).
+enum Yes {
+    Said,
+    /// More was said since, or the voice let the answer go.
+    Cut,
+    /// They haven't said it: they are asked in this answer.
+    AskFirst,
+}
+
 /// One answer as it is made: where its clauses go, what is still to be cut, and what it did.
 struct Answer {
     out: mpsc::Sender<String>,
@@ -3417,6 +3545,10 @@ struct Answer {
     started: std::time::Instant,
     /// The work going, when a stop in this answer has to be told which.
     which: Option<tasks::AskedWhich>,
+    /// What somebody is asked for their yes to in this answer.
+    asks_first: Option<asked_first::Asked>,
+    /// What they were asked before this line, which may be their yes.
+    was_asked: Option<asked_first::Asked>,
     /// Memory's id of who said its line, found as the line came: they may be out of view by the
     /// time it is kept. With the newest forget then: one since may have been of them.
     person: Option<(String, u64)>,

@@ -93,7 +93,7 @@ From the hardware: microphone 2.
 | `apps/said` | – | no program |
 | `chat/out` | – | `pai-cloud` |
 | `devices/ask` | – | `pai-cloud` |
-| `hearing/line` | event | `pai-body`, `pai-eyes`, `pai-memory`, `pai-mind`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-update`, `pai-world` |
+| `hearing/line` | event | `pai-eyes`, `pai-memory`, `pai-mind`, `pai-setup`, `pai-thought`, `pai-update`, `pai-world` |
 | `hearing/turn` | kept | `pai-mind`, `pai-world` |
 | `light/reached` | – | `pai-light`, `pai-skills` |
 | `memory/rules` | – | `pai-skills` |
@@ -111,7 +111,7 @@ From the hardware: microphone 2.
 | `voice/exchange` | – | `pai-peek` |
 | `voice/heard` | – | `pai-control`, `pai-peek` |
 | `voice/level` (not yet) | kept | not yet: `pai-light` |
-| `voice/line` | – | `pai-act`, `pai-body`, `pai-control`, `pai-mind`, `pai-name`, `pai-peek`, `pai-setup`, `pai-stop`, `pai-thought`, `pai-world` |
+| `voice/line` | – | `pai-act`, `pai-control`, `pai-mind`, `pai-name`, `pai-peek`, `pai-setup`, `pai-stop`, `pai-thought`, `pai-world` |
 | `voice/link` | – | `pai-mind` |
 | `voice/mute` | – | `pai-gate` |
 | `voice/now` | – | `pai-act`, `pai-mind`, `pai-world` |

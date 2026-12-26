@@ -32,7 +32,7 @@ It says what it is given, at once, stops when told, and tells what was heard.
 | `act/request`, a stop, from `pai-gate` | Somebody said or pressed stop: it ends its words |
 | `hearing/turn` | Somebody talks over it: it ends its words. `own: true` says the sound was the lamp's own, and ends nothing |
 | `speaker/played` | How much was really heard, and when |
-| `/run/pai-say/say.sock`, with its protocol as it is | People's own programs through `pai-bridge`, `pai-control`, `pai-cloud`, `pai-skills`, `pai-seen` and the body's first stand: none of them needs a change |
+| `/run/pai-say/say.sock`, with its protocol as it is | People's own programs through `pai-bridge`, `pai-control`, `pai-cloud`, `pai-skills`, `pai-seen` and the body: none of them needs a change |
 | The kept voice and language (setup) | Whose voice it is. A change is taken at the next talk |
 
 | It says | What |

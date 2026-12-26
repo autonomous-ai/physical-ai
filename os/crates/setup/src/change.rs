@@ -1225,6 +1225,13 @@ pub fn reply_sent(out: &mut impl io::Write, reply: &Value) -> bool {
     writeln!(out, "{reply}").is_ok() && out.flush().is_ok()
 }
 
+/// What the mind (`keys::MIND_UNIT`) may ask the helper: the person's town gone, exactly as the
+/// app sends it for none. It can't set one.
+pub fn mind_asker_may(line: &str) -> bool {
+    serde_json::from_str::<Value>(line.trim_end_matches(['\n', '\r']))
+        .is_ok_and(|value| value == json!({"owner_place": null}))
+}
+
 /// The reply to a restart or shutdown that `line` asks, read against
 /// lamp-update's lock in `records`, and the lock to hold while acting when
 /// it is to act; `None` when `line` asks neither. Off (no `--enable`),

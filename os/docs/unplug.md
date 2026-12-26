@@ -89,12 +89,12 @@ below). An ordinary bedtime request belongs to the bedtime skill.
 6. Skills requires all three fresh, matching receipts before asking Voice for
    the skill's `ready` line, “My arm is folded. You can unplug me now.”
    Every line it says is the skill's own, in `skills/prepare-unplug/skill.toml`'s
-   `[unplug]` (`ready`, `failed`, `stay`, `timeout`, `check`, `not_off`, `ask_off`, `updating`), read only
+   `[unplug]` (`ready`, `failed`, `stay`, `timeout`, `check`, `not_off`, `updating`), read only
    with its core grant (#940, the first move of "Everything is a skill",
    21 Oct). Every line but `ready` goes to Voice as exact words (`text` with
    `"exact": true`, say.rs): rendered as written, never a turn for the chat
    model, and held while the lamp speaks or owes an answer rather than dropped
-   (#5777: on lamp-52e6, 10 Nov 12:43, the model refused the `ask_off` line,
+   (#5777: on lamp-52e6, 10 Nov 12:43, the model refused the turn-off question it had then,
    "it isn't mine to say", and the `stay` note was dropped as
    `user_interrupted`). A conversation going on doesn't hold them, as it holds
    a computer's exact line: they answer the person's own unplug conversation
@@ -120,22 +120,17 @@ below). An ordinary bedtime request belongs to the bedtime skill.
    remain authoritative.
 7. **With `PAI_UNPLUG_OFF_SOCKET` set** (the product's pai-skills unit:
    `/run/pai-setup-change/change.sock`, root:pai 0660), the `ready`
-   line is never asked. At the same three receipts Skills says the skill's
-   `ask_off` line ("My arm is folded. Shall I turn myself off now? Say yes,
-   and I will."), said before anything turns off, and waits 30 s
-   (`OFF_YES_WAIT`) for a spoken yes, the lamp's one spoken yes
-   (`first_stand::is_yes`, as the first stand's, body.md): a short line
-   opening with yes, heard 1.5 s or more after the ask's words ended (never
-   their echo), in a room that isn't busy (`world/state`'s `room`). The first finished
-   line after the ask decides; any other words, a busy room, no line within
-   the wait, or an owner's language other than English (the yes is heard by
-   English words only) are no yes: Skills says `stay` and stands up, as a
-   "never mind" does (on a heard no, a line of five words or fewer opening
-   with "no", "nope", "nah", "not", "never" or a "-n't" word, the cancel
-   before `stay`, which may never begin; any other words keep the line
-   first; see "Never mind" below), and never powers off (#5774's P2: a TV's
-   "I'm unplugging you" or "I'm unplugging the kettle" folds the arm, then
-   stands up after its line). Only on the yes, Ready read once more,
+   line is never said, and the lamp asks before anything folds (contract
+   [0.320](contract/0.320.md)). `tools.json` says so (`asks_first`, from the
+   skill's own `asks_first`), and `pai-mind` asks whether to fold up and turn
+   off, in its own words and the person's language (`mind/src/asked_first.rs`).
+   Their next line is judged by the model alone, by one question; only a yes
+   sends the run, with `said_yes`, which `pai-act` passes on from the talk
+   for a person's line and from nobody else. Without it Skills refuses the
+   run (`no_yes`), whoever asks and by whichever door: nothing moves (#5774's
+   P2: a TV's "I'm unplugging you" or "I'm unplugging the kettle" folded the
+   arm, then asked). With it the lamp folds, and at the same three receipts,
+   Ready read once more,
    Skills sends setup's change helper `{"shutdown":"lamp"}`, the app's Turn
    off (shutdown.md, "The ways a person asks"), and waits 2 s for its answer.
    The helper takes this one request from `pai-skills.service`, by its
@@ -167,21 +162,16 @@ below). An ordinary bedtime request belongs to the bedtime skill.
    A "never mind" before
    the helper's yes cancels as below; after it, the lamp is turning off, as
    after the app's Turn off, and comes back at its power-up. About 30 s from
-   the ask to the power-off: the fold (6.7 s on lamp-52e6, 20 Oct) and the
+   the yes to the power-off: the fold (6.7 s on lamp-52e6, 20 Oct) and the
    app's Turn off (20 to 26 s to the lamp gone silent on lamp-0c89, #3698).
    Not yet: the runner waits only up to 10 s for a ringing alarm to be
    heard, and nothing checks for a timer due soon before turning off
-   (a follow-up); and nothing tells who said the yes, so a TV's short
-   "Yes." right after a fold the TV itself caused would turn the lamp off
-   (two coincidences; it needs the voice to tell a person from a speaker).
-   pai-skills reads the owner's language from setup's kept
-   `setup/language` on the bus (#10709's A41; none kept is English, as no
-   language file was), where the voice still reads `PAI_LANGUAGE_FILE`. Tests:
-   `a_lamp_with_a_turn_off_socket_turns_off_at_the_fold_only_after_a_spoken_yes`,
-   `a_fold_that_hears_no_yes_stands_up_and_never_turns_off`,
+   (a follow-up). Anybody's yes counts, on the line right after the question.
+   Tests:
+   `a_lamp_with_a_turn_off_socket_folds_and_turns_off_only_after_a_yes`,
+   `a_skill_that_asks_first_runs_with_their_yes_alone` (`pai-mind`),
+   `a_yes_goes_on_to_a_skill_from_the_talk_alone` (`pai-act`),
    `a_turn_off_held_by_an_update_stands_up_at_once_and_asks_to_be_told_again`,
-   `a_yes_in_a_busy_room_stands_up_and_never_turns_off`,
-   `a_yes_in_the_echo_tail_is_not_taken_and_the_wait_ends_standing_up`,
    `a_refused_turn_off_says_not_to_unplug_yet_and_never_says_unplug_me_now`,
    `a_turn_off_not_taken_says_not_off_then_stands`,
    `a_turn_off_not_taken_stands_even_when_its_note_expires`;
@@ -329,20 +319,18 @@ Skills checks first that the latch is in force and the body's own state is
 fresh (500 ms), names that request, and is Folding (spoken only) or Ready,
 never Failed. It then asks Voice for the line ("Okay, I'll stay." or the
 timeout's) at priority 8, and publishes the cancel only once Voice says the
-line has begun. For the timeout, and for silence, a yes not taken or other
-words at the turn-off ask (a TV, someone else talking), a line that never
+line has begun. For the timeout, a line that never
 begins cancels nothing: someone may be unplugging it quietly, hands at the
-arm (the Reviewer-lead's P2 on #6519). A spoken "never mind" and a heard no
-at the turn-off ask publish the cancel
-first, then ask for the line, which plays when the voice is free or never
+arm (the Reviewer-lead's P2 on #6519). A spoken "never mind" publishes the cancel
+first, then asks for the line, which plays when the voice is free or never
 (expired, the voice not reached): the person is there and said so, so the
 lamp stands at once. On lamp-52e6 (build 12130) a "No." whose `stay` line
 expired cancelled nothing, and a "never mind" 75 s later, past the ask, with
 the request still kept, did not stand it either. On build 12200 the voice
 model answered the "No." with its own turn, which held the exact line until
 it expired (30 s), and a cancel published after the line kept the arm down
-that long while the lamp said it was standing back up (#6515). A heard "no",
-a "never mind" and the timeout for the same request (the model may call
+that long while the lamp said it was standing back up (#6515). A
+"never mind" and the timeout for the same request (the model may call
 `stay_plugged_in` on the same "No.") say the line once: one that finds the
 request cancelled, or another's line still being asked, says nothing (a
 "never mind" still publishes its cancel then). A cancel that failed before

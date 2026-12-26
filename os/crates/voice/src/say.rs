@@ -3605,7 +3605,7 @@ fn prepare(
                 pieces,
             };
         }
-        // A fixed line asked as text, the first stand's (#4710),
+        // A fixed line asked as text (#4710),
         // in the owner's words (#4473 (c)).
         Words::Text(text) => {
             if let Some(owners) = crate::language::now().and_then(|language| language.fixed(text)) {
@@ -6305,15 +6305,14 @@ mod tests {
         }
     }
 
-    /// #9766, the Lead's decision: the first stand's line (pai-body's
-    /// priority-5 text, the owner's words swapped in as it is taken) is the
-    /// lamp's own, not an answer to the person, so a talk holds it by design:
+    /// #9766, the Lead's decision: a line of the lamp's own at priority 5
+    /// (pai-body's, the owner's words swapped in as it is taken) is not an answer to the person, so a talk holds it by design:
     /// not begun within the minute after the talk, begun once it is over.
     #[test]
-    fn the_first_stands_line_is_held_by_a_talk_by_design_and_said_after() {
-        use pai_body::first_stand::{GOING, SAY_EXPIRES_MS, SKILL};
-        let line = json!({"skill": SKILL, "text": GOING, "priority": 5,
-            "expires_in_ms": SAY_EXPIRES_MS});
+    fn the_lamps_own_line_is_held_by_a_talk_by_design_and_said_after() {
+        const SKILL: &str = "body_seat";
+        let line = json!({"skill": SKILL, "text": pai_body::seat_say::RESTS, "priority": 5,
+            "expires_in_ms": 120_000});
         let request = parse_from(&line.to_string(), Caller::Other).unwrap();
         let (mut one, _answered) = asked(SKILL, NORMAL_PRIORITY, 600 * S);
         one.request = request;
