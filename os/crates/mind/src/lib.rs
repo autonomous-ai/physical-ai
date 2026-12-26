@@ -1463,7 +1463,8 @@ pub fn prompt_remembering(
         // Lynn": the main test lamp, 23 Dec).
         text.push_str(
             "\n\nWhat memory holds that may bear on this line, oldest first. These are from \
-             everyone who has talked with you. A line says whose it is when that is known; a name \
+             everyone who has talked with you. What they said there was answered then, and none of \
+             it waits for you now. A line says whose it is when that is known; a name \
              in one that isn't from the person here now may be somebody else's:",
         );
         for line in recalled {

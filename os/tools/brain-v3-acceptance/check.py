@@ -352,7 +352,7 @@ def request_text(request):
 # view as one JSON object. Recalled memory comes after it, under RECALL_IN_PROMPT, and may hold a copy
 # of an old prompt, so the view is looked for only before that header.
 WORLD_IN_PROMPT = "The moment, from the lamp's own senses and body (the world view, counts and states only):\n"
-RECALL_IN_PROMPT = "\n\nWhat memory holds that may bear on this line, oldest first:"
+RECALL_IN_PROMPT = "\n\nWhat memory holds that may bear on this line, oldest first"
 
 
 def world_in_call(request):
