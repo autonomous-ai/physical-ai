@@ -743,7 +743,7 @@ fn a_talk_is_over_when_the_program_that_owes_its_last_line_begins_again() {
         while counts.received == 0 || started.elapsed() < Duration::from_millis(50) {
             assert!(started.elapsed() < Duration::from_secs(2), "no mind heard");
             thinks.alive().unwrap();
-            look(&mut world, &mut ears, None, &mut counts);
+            look(&mut world, &mut ears, &mut counts);
         }
         let (now, line) = (monotonic_us(), format!("l-{hears_again}"));
         world.name_heard(now - 16 * S);
