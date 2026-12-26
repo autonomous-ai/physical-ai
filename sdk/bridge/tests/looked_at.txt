@@ -187,7 +187,7 @@ skills/run/request: id cause claim renews skill impulse args said_us
 skills/tools: file
 speaker/play: of from last drop
 speaker1/play: sample_rate channels sample_format sequence
-stop/heard: score ago_ms word over
+stop/heard: score ago_ms word over word_us
 tasks/engines: default engines
 think/slow/events:
 update/check: retry now
