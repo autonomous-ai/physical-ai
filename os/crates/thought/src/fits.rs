@@ -314,6 +314,11 @@ mod tests {
             "\n- sip-of-water: A hint to drink. You last did it 17 min ago.\n- posture: They sit badly.\n"
         ));
         assert!(told.contains("Once a morning. You last asked to start it 17 min ago."));
-        assert!(told.ends_with("or with: none\n\nWhat they asked of you:\n1. No water."));
+        let without_page = opening(&skills, last, "");
+        assert!(without_page.contains("or with: none"));
+        assert_eq!(
+            told,
+            format!("{without_page}\n\nWhat they asked of you:\n1. No water.")
+        );
     }
 }
