@@ -18,6 +18,7 @@
 use crate::{
     camera_topic, channels,
     old_mute::{Ears, OldMute},
+    talk_lines::Talk,
 };
 use base64::Engine as _;
 use pai_bus::{Bus, Header, Kind, Message, Now, Subscriber};
@@ -250,6 +251,7 @@ enum Held {
     Camera,
     Mood,
     Mute,
+    Talk(&'static str),
     Gestures,
 }
 
@@ -398,6 +400,22 @@ impl Feeds {
                     ears.listen(&mut mute);
                     let now = bus.now();
                     if let Some(message) = mute.tells(now.monotonic_us, now.unix_ms) {
+                        told.tell(&message);
+                    }
+                }
+            }))
+        })
+    }
+
+    /// The feed of `voice/heard` or `voice/said` ([`Talk`]).
+    pub fn talk(&self, bus: &Bus, topic: &'static str, from: VoiceFrom) -> io::Result<Arc<Feed>> {
+        self.hold(Held::Talk(topic), |told| {
+            told.names
+                .store(crate::names::tells(topic), Ordering::Release);
+            let mut talk = Talk::on(bus, topic, from)?;
+            Ok(Box::new(move |told, stop| {
+                while !stop.now() {
+                    for message in talk.next() {
                         told.tell(&message);
                     }
                 }

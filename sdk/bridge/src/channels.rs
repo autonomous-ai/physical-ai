@@ -43,6 +43,8 @@ pub enum Source {
     Mood,
     /// `voice/mute`, told by the bridge from the gate's mute and the old voice's ([`crate::old_mute`]).
     Mute,
+    /// `voice/heard` or `voice/said` ([`crate::talk_lines`]).
+    Talk(&'static str),
     /// A deployed app's lines, `apps/<name>/log`.
     AppLog,
 }
@@ -52,10 +54,12 @@ pub enum Source {
 pub const MOOD_STATE_TOPIC: &str = "mood/state";
 
 /// The channels the bridge makes, whose names a bus topic cannot have here.
-pub const MADE_TOPICS: [&str; 3] = [
+pub const MADE_TOPICS: [&str; 5] = [
     CAMERA_TOPIC,
     crate::slow::EVENTS_TOPIC,
     pai_msgs::VoiceMute::TOPIC,
+    crate::talk_lines::TOPICS[0],
+    crate::talk_lines::TOPICS[1],
 ];
 
 #[derive(Debug, PartialEq, Eq)]
@@ -128,6 +132,13 @@ impl Table {
             PERMISSIVE,
             Source::Mute,
         );
+        for topic in crate::talk_lines::TOPICS {
+            table.add(
+                &Found::new(topic, pai_msgs::Speech::TYPE, EVENT),
+                PERMISSIVE,
+                Source::Talk(topic),
+            );
+        }
         table
     }
 

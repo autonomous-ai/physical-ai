@@ -46,6 +46,7 @@ mod ring;
 pub mod services;
 pub mod skills;
 pub mod slow;
+mod talk_lines;
 pub mod version;
 mod wire;
 
