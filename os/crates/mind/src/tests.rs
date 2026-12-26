@@ -5777,6 +5777,11 @@ impl Tasks for Handed {
             None => json!({"sign_in": "answered", "id": 7}),
         })
     }
+    fn answer(&self, ask: &TaskAsk, to: Value, words: &str) -> Result<(), String> {
+        let kept = ("answer", ask.clone(), format!("{to} {words}"));
+        self.asks.lock().unwrap().push(kept);
+        self.answer.clone()
+    }
     /// Two works are going, 7 and 9: one has to be named.
     fn stop(&self, ask: &TaskAsk, task: Option<u64>) -> Result<Value, NotStopped> {
         let named = task.map(|task| task.to_string()).unwrap_or_default();
@@ -6013,6 +6018,74 @@ async fn work_is_stopped_once_the_person_has_said_which() {
     assert_eq!(acts[0], [task("stop", "which")]);
     assert_eq!(acts[1], [task("stop", "accepted")]);
     assert!(acts[2].is_empty());
+}
+
+/// "Shall I send it?" is the agent's question. What the person says to it goes to the agent word for
+/// word, with whether it was a yes by a question of its own; a line from before they were asked, or of
+/// somebody else, brings none, and with nothing waiting there is no such function.
+#[tokio::test]
+async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
+    use crate::tasks::ANSWER_AGENT;
+    const ANA: &str = "p-0123456789abcdef";
+    struct Asks(Value, &'static str);
+    impl Senses for Asks {
+        fn world(&self) -> Option<Value> {
+            let mut world = standing();
+            world["people"] = json!([{"person": self.1, "face": {"n": 1, "ids": ["f1"]}}]);
+            world["self"]["tasks"] = json!([self.0]);
+            Some(world)
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+    }
+    let work = |more: Value| {
+        let mut work = json!({"id": 7, "status": "started", "line_us": 1, "person": ANA,
+            "goal": "answer Ben's mail", "waits_for": "person", "asks": 5,
+            "note": "To Ben: I'll be there at ten. Shall I send it?"});
+        work.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        work
+    };
+    let call = || Turn::says(&[]).calling(ANSWER_AGENT, json!({"task": 7}));
+    let last = || Turn::says(&["It's on its way."]);
+    for (work, who, judged, brought) in [
+        (work(json!({})), ANA, Some("yes"), Some(true)),
+        (work(json!({})), ANA, Some("No."), Some(false)),
+        (work(json!({"untold": 5})), ANA, None, None),
+        (work(json!({})), "p-00000000000000bb", None, None),
+    ] {
+        let handed = Handed::answering(Ok(()));
+        let turns = [
+            Some(call()),
+            judged.map(|word| Turn::says(&[word])),
+            Some(last()),
+        ];
+        let model = Scripted::new(turns.into_iter().flatten().collect());
+        let mind = Mind::with_tasks(
+            model.clone(),
+            Arc::new(Asks(work, who)),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            handed.clone(),
+        );
+        hear(&mind, said_by("l-1", "Yes, send it.", Some(0))).await;
+        let asked = model.asked();
+        let offered = asked[0].tools.contains(&ANSWER_AGENT.to_owned());
+        assert_eq!(offered, who == ANA);
+        let asks = handed.asks();
+        let to = |yes: bool| json!({"task": 7, "word": 5, "yes": yes});
+        assert_eq!(
+            asks.first().map(|ask| (ask.0, ask.2.clone())),
+            brought.map(|yes| ("answer", format!("{} Yes, send it.", to(yes)))),
+        );
+        if brought.is_some() {
+            assert!(asked[1].system.contains("Did they say yes to it"));
+            let given = asked[1].messages.last().unwrap().to_string();
+            assert!(given.contains("Shall I send it?"), "{given}");
+        }
+    }
 }
 
 /// "Connect my computer": the code to say, then the account they are asked about once they approved

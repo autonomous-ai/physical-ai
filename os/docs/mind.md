@@ -270,6 +270,10 @@ their call. The work's own words are for whoever asked, once they are in view, o
 that work is done, failed or waits is said. `tasks/progress` has at most 300 characters of them; a longer answer is read whole of `pai-tasks`
 (`tasks/get_observation`, contract [0.312](contract/0.312.md)) before it is told. Work that failed before its agent had it has no words: `why` says what stood in its way. Work nobody can tell of whether it began (`unsure`, contract [0.281](contract/0.281.md)) is told as that, never as failed.
 
+**What an agent asks them** (`ask_person`, contract [0.312](contract/0.312.md)) is told in the same way, and only to whoever gave the work: while
+another is there and they aren't, it waits. While it waits, the talk has `answer_agent {task}`: their line goes to the agent as it was heard, by `pai-act`, with
+whether it was a yes, which the model is asked by itself.
+
 ## Its rules
 
 Checked in code, before any ask, never left to the prompt ([the twelve rules](brain-v3-rules-in-code.md)):

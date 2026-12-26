@@ -430,6 +430,10 @@ pub struct TaskWork {
     /// nothing to tell, and for work nobody asked for aloud.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub untold: Option<u64>,
+    /// The number of the question its agent waits with (`ask_person`, contract
+    /// 0.312), told or not: an answer names it. Absent when nothing is asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asks: Option<u64>,
 }
 
 impl TaskWork {

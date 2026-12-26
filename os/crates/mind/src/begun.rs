@@ -541,6 +541,10 @@ impl Mind {
                 tools.extend(tasks::tools());
                 tools.push(sign_in::tool());
                 tools.extend(tasks::skill_tool(&read.paged));
+                let work = world.and_then(work::of).unwrap_or_default();
+                if !work::waits_for(work, to).is_empty() {
+                    tools.push(tasks::answer_tool());
+                }
             }
         }
         let words = if line.worded() {

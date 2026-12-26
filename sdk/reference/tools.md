@@ -21,6 +21,7 @@ One list, for the robot's talk, for its thinking and for an agent at work for it
 | [`start_task`](#start_task) | talk, thinking | as it begins |
 | [`status`](#status) | talk, thinking, agent | with what came of it |
 | [`account`](#account) | agent | with what came of it |
+| [`ask_person`](#ask_person) | agent | with what came of it |
 | [`set_setting`](#set_setting) | talk | with what came of it |
 
 An agent is always answered at the end.
@@ -246,6 +247,14 @@ Read in an account the person linked to the robot, such as their calendar. The s
 - `service`: string.
 - `what`: string.
 - `with` (may be left out): object. What that read takes, by its names.
+
+## `ask_person`
+
+Done by `pai-tasks`.
+
+Ask the person who gave you this work something only they can tell you: a choice, or their yes. Ask before you do what can't be undone, such as sending something, with all of it in the question, so that they know what they say yes to. Write it as the robot says it aloud to them. It waits until they have answered, however long that takes, and gives you their words and whether those were a yes.
+
+- `question`: string.
 
 ## `set_setting`
 

@@ -30,6 +30,7 @@ use pai_msgs::{
     Drawn, DrawnLight, DrawnMove, GateHold, Output, Priority, RobotOutcome, Stand, TasksProgress,
     Went, WorkStatus, memory_note::Note, rank,
 };
+use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::collections::{BTreeSet, HashMap, VecDeque};
 
@@ -283,7 +284,7 @@ pub enum Ask {
     /// What the lamp feels (`expression/feel`).
     Feel { id: String, feel: pai_msgs::FeelAsk },
     /// Work for the lamp's agent (`pai-tasks`): `work` started, unless it is a
-    /// `stop` or a `sign_in`. `line` is the person's line that asked: the yes.
+    /// `stop`, a `sign_in` or an `answer`. `line` is the person's line that asked: the yes.
     Task {
         id: String,
         line: Option<String>,
@@ -294,6 +295,8 @@ pub enum Ask {
         stop: Option<Which>,
         /// Signing the person's computer in: what is asked of it.
         sign_in: Option<SignIn>,
+        /// `work` is what the person said to this question.
+        answer: Option<AnswerTo>,
         /// Memory's id of who asks, when the talk knows them.
         person: Option<String>,
         /// Where the person said this work goes.
@@ -337,6 +340,14 @@ impl SignIn {
             _ => None,
         }
     }
+}
+
+/// The question a person's words answer ([`ActRequest::ANSWER`]), and whether those were a yes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub struct AnswerTo {
+    pub task: u64,
+    pub word: u64,
+    pub yes: bool,
 }
 
 /// The work a stop is for.
@@ -2090,6 +2101,14 @@ impl Turns {
                     Some(_) => return None,
                 };
                 let work = request.work.as_deref().unwrap_or_default().trim();
+                // Only the talk hears what a person says to a question.
+                let answer = match action.args.get(ActRequest::ANSWER) {
+                    None => None,
+                    Some(said) if request.from == ActFrom::Talk && !work.is_empty() => {
+                        Some(AnswerTo::deserialize(said).ok()?)
+                    }
+                    Some(_) => return None,
+                };
                 let hands_over = stop.is_none() && sign_in.is_none();
                 (!hands_over || !work.is_empty()).then(|| Ask::Task {
                     id,
@@ -2100,6 +2119,7 @@ impl Turns {
                     work: work.to_owned(),
                     stop,
                     sign_in,
+                    answer,
                     person: action
                         .args
                         .get(ActRequest::PERSON)
@@ -2850,6 +2870,35 @@ mod tests {
 
     /// Signing a computer in is the talk's alone to ask, and only as one of the three things asked of
     /// it: anything else is taken as no act, never as work to start.
+    #[test]
+    fn an_agents_question_is_answered_by_the_talk_alone() {
+        let asked = |from: &str, words: &str, said: Value| {
+            let mut ask = req("d0-a1", "line-1", from, "task", "answer");
+            ask.asked_by = Some("line-1".into());
+            ask.work = Some(words.into());
+            ask.action.args.insert(ActRequest::ANSWER.into(), said);
+            match Turns::new().request(&ask, &open(), &judged, 60) {
+                Taken::Given(Ask::Task { answer, work, .. }) => answer.map(|answer| (answer, work)),
+                _ => None,
+            }
+        };
+        let yes = json!({"task": 7, "word": 5, "yes": true});
+        assert_eq!(
+            asked("talk", "Yes, send it.", yes.clone()),
+            Some((
+                AnswerTo {
+                    task: 7,
+                    word: 5,
+                    yes: true
+                },
+                "Yes, send it.".into()
+            ))
+        );
+        assert_eq!(asked("talk", "", yes.clone()), None);
+        assert_eq!(asked("talk", "Yes.", json!({"task": 7})), None);
+        assert_eq!(asked("thought", "Yes.", yes), None);
+    }
+
     #[test]
     fn a_sign_in_is_asked_by_the_talk_alone() {
         let asked = |from: &str, sign_in: Value| {

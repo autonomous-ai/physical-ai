@@ -30,6 +30,18 @@ pub const SKILL_HAS: &str = "busy with it until it is over: a move of yours now 
 /// Work under way stopped, when the person asks.
 pub const STOP_TASK: &str = "stop_agent_task";
 
+/// What the person said to the question their work waits with, brought to its agent (contract 0.312).
+pub const ANSWER_AGENT: &str = "answer_agent";
+/// What the talk is told once the agent has it.
+pub const AGENT_HAS_IT: &str = "Your agent has what they said, and goes on with it. You are told when \
+                                it is over.";
+/// Was it a yes? A question of its own, with nothing else to do: a model that had to answer, choose a
+/// function and judge the words all at once took a doubt for a yes (5 of 20, and with this question 0
+/// of 60; core-loop-m2 on #12964, 26 Dec).
+pub(crate) const WAS_YES: &str = "You asked somebody something. You are given your question and what \
+they said next. Did they say yes to it? Answer with one word: yes or no. A question about it, a doubt, \
+something they want changed first or another subject isn't a yes.";
+
 /// Whether a function hands work on, or signs a computer in for it. In an answer that has seen a
 /// picture or thought back, none does: the model is told [`ASK_FIRST`], and their yes is a line of its
 /// own. The functions stay on offer: without them the model said that it has no agent, or did the work
@@ -116,6 +128,18 @@ pub fn tools() -> Vec<Value> {
     ]
 }
 
+/// Offered while work of theirs waits for their answer.
+pub fn answer_tool() -> Value {
+    function(
+        ANSWER_AGENT,
+        "Your agent waits with a question for them: bring it what they have just said, word for word. \
+         Call it when they have just answered that question, whatever the answer is, a no or a change \
+         too. When they ask about it first, answer them, and it goes on waiting.",
+        json!({"type": "object", "properties": {"task": {"type": "integer",
+            "description": "The number of the work that waits."}}, "required": ["task"]}),
+    )
+}
+
 /// A skill the lamp's agent does by its page (contract 0.200), as `skills/brief` lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Paged {
@@ -193,7 +217,7 @@ pub fn every_tool() -> Vec<Value> {
     };
     (tools().into_iter())
         .chain(skill_tool(&[any]))
-        .chain([crate::sign_in::tool()])
+        .chain([crate::sign_in::tool(), answer_tool()])
         .collect()
 }
 
@@ -234,6 +258,8 @@ pub trait Tasks: Send + Sync + 'static {
     /// The person's computer signed in ([`ActRequest::SIGN_IN`]): what `pai-tasks` says of it now, the
     /// code or the account with it, or a short code.
     fn sign_in(&self, ask: &TaskAsk, what: Value) -> Result<Value, String>;
+    /// What they said, `words`, to a question: `{task, word, yes}` ([`ActRequest::ANSWER`]).
+    fn answer(&self, ask: &TaskAsk, to: Value, words: &str) -> Result<(), String>;
 }
 
 /// The most bytes of a code the decision and the model are given, as a decision's setting holds.
@@ -382,6 +408,17 @@ impl Tasks for ActTasks {
         let reply = self.ask(ask, json!({"action": action}))?;
         match reply.turn.as_str() {
             "given" => reply.result.ok_or_else(|| "no_answer".to_owned()),
+            _ => Err(reply.why.unwrap_or_else(|| "refused".to_owned())),
+        }
+    }
+
+    fn answer(&self, ask: &TaskAsk, to: Value, words: &str) -> Result<(), String> {
+        let mut args = by(ask);
+        args[ActRequest::ANSWER] = to;
+        let action = json!({"kind": "task", "what": "answer", "args": args});
+        let reply = self.ask(ask, json!({"action": action, "work": words}))?;
+        match reply.turn.as_str() {
+            "given" => Ok(()),
             _ => Err(reply.why.unwrap_or_else(|| "refused".to_owned())),
         }
     }

@@ -27,7 +27,7 @@
 //!   was written before that, or before memory forgot something, is written anew.
 //! - When the model had no words for it, or kept quiet, the next ask is said in plain ones, made from the person's.
 //!   So it is while the voice's own service is away (`voice/link`): those are rendered already.
-use crate::acts::{SCHEDULE_CALL, WORK_TOLD, WORK_WORD};
+use crate::acts::{Actors, SCHEDULE_CALL, WORK_TOLD, WORK_WORD};
 use crate::held::split;
 use crate::model::Ask;
 use crate::timers::To;
@@ -248,12 +248,49 @@ fn work_item(work: &TaskWork, theirs: bool) -> Value {
     item
 }
 
+/// The whole of what `work` said last, if `tasks/progress` has only its beginning. Without an
+/// answer the beginning is told, as what it is.
+pub(crate) fn whole_word(actors: &dyn Actors, work: &TaskWork, word: u64) -> Option<String> {
+    if !work.note_is_cut() {
+        return None;
+    }
+    let call = format!("work-word-{}", clock::now_us());
+    let asked = json!({"id": work.id, "observation_id": word});
+    let said = match actors.ask(WORK_WORD, &call, &asked) {
+        Ok(said) => said,
+        Err(why) => {
+            eprintln!(
+                "pai-mind: work {}: its whole word isn't read: {why}",
+                work.id
+            );
+            return None;
+        }
+    };
+    // What it asks while it waits, as `pai-tasks` gives the note.
+    let of = if work.waits_for.is_some() {
+        "ask"
+    } else {
+        "answer"
+    };
+    let whole = said["data"][of].as_str().map(str::trim);
+    whole.filter(|whole| !whole.is_empty()).map(str::to_owned)
+}
+
 /// Whether somebody is there to be told of `work`, by `world`, and whether its words are theirs: in
 /// a private room anybody's, elsewhere only who asked for it, once they are in view.
 fn told_to(work: &TaskWork, world: &Value, private: bool) -> Option<bool> {
     let people = world["people"].as_array().map_or(&[][..], Vec::as_slice);
     let there = !people.is_empty() || world["voices_recent"].as_u64() > Some(0);
+    let known = |one: &Value| one["person"].is_string();
     match &work.person {
+        // A question is for whoever gave the work: with another there and them not, it waits.
+        Some(asked)
+            if work.asks.is_some()
+                && people.iter().any(known)
+                && !people.iter().any(|one| one["person"] == json!(asked)) =>
+        {
+            None
+        }
         _ if private => there.then_some(true),
         Some(asked) => {
             let asked = json!(asked);
@@ -773,7 +810,7 @@ impl Mind {
             };
             let theirs = there(work) == Some(true);
             let mut item = work_item(work, theirs);
-            if theirs && let Some(whole) = self.whole_word(work, *word) {
+            if theirs && let Some(whole) = whole_word(self.actors.as_ref(), work, *word) {
                 item["text"] = json!(whole);
             }
             let one = Owed::new(of, begins.clone(), item);
@@ -793,32 +830,22 @@ impl Mind {
         }
     }
 
-    /// The whole of what `work` said last, if `tasks/progress` has only its beginning. Without an
-    /// answer the beginning is told, as what it is.
-    fn whole_word(&self, work: &TaskWork, word: u64) -> Option<String> {
-        if !work.note_is_cut() {
-            return None;
-        }
-        let call = format!("work-word-{}", clock::now_us());
-        let asked = json!({"id": work.id, "observation_id": word});
-        let said = match self.actors.ask(WORK_WORD, &call, &asked) {
-            Ok(said) => said,
-            Err(why) => {
-                eprintln!(
-                    "pai-mind: work {}: its whole word isn't read: {why}",
-                    work.id
-                );
-                return None;
-            }
+    /// Whether they were asked the question `work` waits with before a line that ended at `line_us`:
+    /// they had it, or it was begun, or an answer told it.
+    pub(crate) fn asked_them(&self, work: &TaskWork, line_us: Option<u64>) -> bool {
+        let Some(word) = work.untold else {
+            return true;
         };
-        // What it asks while it waits, as `pai-tasks` gives the note.
-        let of = if work.waits_for.is_some() {
-            "ask"
-        } else {
-            "answer"
-        };
-        let whole = said["data"][of].as_str().map(str::trim);
-        whole.filter(|whole| !whole.is_empty()).map(str::to_owned)
+        let line_us = line_us.unwrap_or_else(clock::now_us);
+        let of =
+            |of: &Of| matches!(of, Of::Work { id, word: w, .. } if (*id, *w) == (work.id, word));
+        self.owed.lock().is_ok_and(|owed| {
+            let mut owed = owed.iter().filter(|owed| of(&owed.of));
+            owed.any(|owed| {
+                let begun = !owed.sent.is_empty() && owed.sent_us < line_us;
+                owed.said || !owed.heard.is_empty() || begun
+            })
+        })
     }
 
     /// Lets go of what is owed `of` such, and keeps `one` instead.
@@ -1656,6 +1683,28 @@ mod tests {
         }
         room.no_call.store(false, Ordering::SeqCst);
         assert_eq!(asked(), 0, "on a call");
+    }
+
+    /// A question is for whoever gave the work: while somebody else is there and they aren't, it
+    /// waits, in a private room too. Someone the lamp can't tell may be them.
+    #[test]
+    fn an_agents_question_waits_for_whoever_gave_the_work() {
+        let work = |asks: Option<u64>| TaskWork {
+            asks,
+            ..works(Some(3)).tasks.remove(0)
+        };
+        let ben = json!({"person": "p-00000000000000bb"});
+        let (ana, face) = (json!({"person": ANA}), json!({"person": null}));
+        for (people, asks, told) in [
+            (json!([ben]), Some(3), None),
+            (json!([ben, face]), Some(3), None),
+            (json!([ben, ana]), Some(3), Some(true)),
+            (json!([face]), Some(3), Some(true)),
+            (json!([ben]), None, Some(true)),
+        ] {
+            let world = json!({"people": people});
+            assert_eq!(told_to(&work(asks), &world, true), told, "{world}");
+        }
     }
 
     /// In a private room its words are anybody's who is there; elsewhere those of work nobody is

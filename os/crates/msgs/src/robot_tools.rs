@@ -57,7 +57,7 @@ const AGENT: &[ToolCaller] = &[ToolCaller::Agent];
 const MINDS: &[ToolCaller] = &[ToolCaller::Talk, ToolCaller::Thinking];
 
 /// All of them.
-pub const ROBOT_TOOLS: [RobotTool; 18] = [
+pub const ROBOT_TOOLS: [RobotTool; 19] = [
     RobotTool {
         name: "move",
         line: |caller| match caller {
@@ -414,6 +414,19 @@ pub const ROBOT_TOOLS: [RobotTool; 18] = [
         },
     },
     RobotTool {
+        name: "ask_person",
+        line: |_| {
+            "Ask the person who gave you this work something only they can tell you: a choice, or their yes. Ask \
+             before you do what can't be undone, such as sending something, with all of it in the question, so that \
+             they know what they say yes to. Write it as the robot says it aloud to them. It waits until they have \
+             answered, however long that takes, and gives you their words and whether those were a yes."
+        },
+        parts: &["pai-tasks"],
+        answers: ToolAnswers::Result,
+        callers: AGENT,
+        inputs: |_| object(json!({"question": {"type": "string"}}), &["question"]),
+    },
+    RobotTool {
         name: "set_setting",
         line: |_| "Change one of your settings. Only when asked.",
         parts: &[
@@ -628,6 +641,7 @@ mod tests {
             "timer",
             "status",
             "account",
+            "ask_person",
         ];
         assert_eq!(of(ToolCaller::Agent), agent);
         let mut thinking = of(ToolCaller::Thinking);

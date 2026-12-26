@@ -19,6 +19,21 @@ pub fn of(world: &Value) -> Option<Vec<TaskWork>> {
     Deserialize::deserialize(&world["self"]["tasks"]).ok()
 }
 
+/// Whether `work`'s words are for whoever a line is answered `to`.
+fn theirs(work: &TaskWork, to: To<'_>) -> bool {
+    match to {
+        To::Room => true,
+        To::One(person) => person.is_some() && work.person.as_deref() == person,
+    }
+}
+
+/// The work whose agent waits for an answer of whoever a line is answered `to`.
+pub fn waits_for(work: Vec<TaskWork>, to: To<'_>) -> Vec<TaskWork> {
+    let mut work = work;
+    work.retain(|work| work.asks.is_some() && theirs(work, to));
+    work
+}
+
 /// How the work stands, in words, at `now_us` by the bus's clock.
 pub fn told(work: &[TaskWork], to: To<'_>, now_us: u64) -> String {
     if work.is_empty() {
@@ -33,11 +48,7 @@ pub fn told(work: &[TaskWork], to: To<'_>, now_us: u64) -> String {
          stands now:",
     );
     for one in work {
-        let theirs = match to {
-            To::Room => true,
-            To::One(person) => person.is_some() && one.person.as_deref() == person,
-        };
-        told.push_str(&line(one, theirs, now_us));
+        told.push_str(&line(one, theirs(one, to), now_us));
     }
     told
 }

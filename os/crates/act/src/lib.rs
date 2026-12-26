@@ -1583,6 +1583,7 @@ impl Act {
                 on: None,
                 stop: Some(turns::Which::Task(task)),
                 sign_in: None,
+                answer: None,
                 person: None,
                 priority: Priority::Person,
             });
@@ -2060,15 +2061,17 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                     line,
                     stop,
                     sign_in,
+                    answer,
                     ..
                 } => Some(Ended {
                     ask: id.clone(),
                     cause: line.clone(),
                     who: pai_msgs::Actor::Tasks,
-                    what: match (stop, sign_in) {
-                        (_, Some(_)) => "sign_in",
-                        (Some(_), None) => "stop",
-                        (None, None) => "run",
+                    what: match (stop, sign_in, answer) {
+                        (_, Some(_), _) => "sign_in",
+                        (_, None, Some(_)) => "answer",
+                        (Some(_), None, None) => "stop",
+                        (None, None, None) => "run",
                     }
                     .to_owned(),
                 }),
@@ -2438,6 +2441,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             work,
             stop,
             sign_in,
+            answer,
             person,
             on,
             priority,
@@ -2453,8 +2457,13 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             let tasks = clients
                 .tasks
                 .get_or_insert_with(|| tasks::Work::new(bus.clone()));
-            if let Some(sign_in) = sign_in {
-                return match tasks.sign_in(&asked, sign_in) {
+            let brought = match (sign_in, answer) {
+                (Some(sign_in), _) => Some(tasks.sign_in(&asked, sign_in)),
+                (None, Some(to)) => Some(tasks.answer(&asked, to, &work)),
+                (None, None) => None,
+            };
+            if let Some(told) = brought {
+                return match told {
                     Ok(told) => Replied {
                         result: Some(told),
                         ends: Some(Went::Did),

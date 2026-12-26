@@ -8157,6 +8157,12 @@ used only to say it.
   back (`tasks/work_told`) once they heard it. Its harness is then
   [closed](#closing-a-finished-harness-1390-serve---close-told-on-in-the-product-unit).
   Who is told, and what a cut does, is in [0.261](contract/0.261.md).
+- **What an agent asks the person** (`ask_person`, contract [0.312](contract/0.312.md)).
+  `person_asks.rs` keeps the question, in memory: `tasks/ask_person` and
+  `tasks/asked` from `pai-control`, `tasks/answer_ask` from `pai-act`. On
+  `tasks/progress` the work then waits for the person, with the question as its
+  `note` and its number in `asks`, so it is told as above. After 25 minutes
+  with no answer it is `no_answer`: a run quiet for longer is taken for stuck.
 - **Work typed in the app** is answered there. A thread of the voice
   (`crates/voice/src/task_news.rs`) reads `list`, `get_task` and
   `get_observation` every 10 s while such work is open, and gives what came of

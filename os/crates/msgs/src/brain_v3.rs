@@ -1665,7 +1665,7 @@ pub struct MindAct {
 
 impl MindAct {
     /// The verbs of a tasks act: a `cancel` is a plain no to an offer.
-    pub const TASK_VERBS: [&str; 5] = ["prepare", "run", "stop", "cancel", "sign_in"];
+    pub const TASK_VERBS: [&str; 6] = ["prepare", "run", "stop", "cancel", "sign_in", "answer"];
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_name("verb", &self.verb)?;

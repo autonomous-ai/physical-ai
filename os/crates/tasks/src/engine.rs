@@ -451,7 +451,7 @@ struct Close {
 
 /// `words` as `tasks/progress` has them: `None` when there are none, and
 /// ending in `…` when they are cut ([`pai_msgs::TASK_WORK_MOST_CHARS`]).
-fn shown(words: &str) -> Option<String> {
+pub(crate) fn shown(words: &str) -> Option<String> {
     let words = words.trim();
     let most = pai_msgs::TASK_WORK_MOST_CHARS;
     if words.chars().nth(most).is_none() {
@@ -2485,6 +2485,10 @@ impl<P: Persistence> Engine<P> {
             // The work records are held by the service (#7930,
             // [`crate::works`]): one that reaches here is not read.
             Request::WorkTold { .. } => unreachable!("answered above"),
+            // A question to the person is held by the service ([`crate::person_asks`]).
+            Request::AskPerson { .. } | Request::Asked { .. } | Request::AnswerAsk { .. } => {
+                return Err(err("unsupported", "Questions are held by the service."));
+            }
             Request::Work { .. } | Request::WorkList { .. } => {
                 return Err(err("unsupported", "Work records are held by the service."));
             }
@@ -3838,6 +3842,7 @@ impl<P: Persistence> Engine<P> {
                 why: (task.dispatch.code.clone())
                     .filter(|_| status == WorkStatus::Failed && end.is_none()),
                 untold,
+                asks: None,
             })
         });
         TasksProgress {
@@ -4858,6 +4863,7 @@ mod tests {
             note: None,
             why: None,
             untold: None,
+            asks: None,
         };
         assert_eq!(told.tasks, [work.clone()], "and nothing handed over yet");
         let stopped = engine.progress(&clock(2), &BTreeSet::from([id]), None);

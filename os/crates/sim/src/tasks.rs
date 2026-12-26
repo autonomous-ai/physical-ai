@@ -200,6 +200,7 @@ impl Work {
             note: None,
             why: None,
             untold: self.owed().then_some(LAST_WORD),
+            asks: None,
         }
     }
 

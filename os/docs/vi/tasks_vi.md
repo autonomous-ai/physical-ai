@@ -6294,6 +6294,11 @@ Việc nhờ bằng lời thì `pai-mind` kể, như một lời nhắc đến g
 (`untold`) cho đến khi người nhờ đã nghe, rồi `tasks/work_told` trả số đó lại. Việc gõ trong app thì được trả
 lời ở đó. Xem [0.261](../contract/0.261.md).
 
+**Điều một agent hỏi người dùng** (`ask_person`, hợp đồng [0.312](../contract/0.312.md)): `person_asks.rs` giữ câu hỏi
+trong bộ nhớ, nhận từ `pai-control` (`tasks/ask_person`, `tasks/asked`) và nhận câu trả lời từ `pai-act`
+(`tasks/answer_ask`). Trên `tasks/progress`, việc đó chờ người dùng, `note` là câu hỏi và `asks` là số của nó, nên được kể
+như trên. Sau 25 phút không ai trả lời thì là `no_answer`.
+
 ## Đóng harness của chính đèn khi việc xong, chờ kể tin tối đa một phút (#6530)
 
 Với `serve --close-told` (bật trong unit của sản phẩm), pai-tasks đóng

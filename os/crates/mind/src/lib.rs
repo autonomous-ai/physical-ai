@@ -2698,7 +2698,11 @@ impl Mind {
             if let Some(tasks) = &self.tasks
                 && matches!(
                     call.name.as_str(),
-                    tasks::START_TASK | tasks::START_SKILL | tasks::STOP_TASK | sign_in::SIGN_IN
+                    tasks::START_TASK
+                        | tasks::START_SKILL
+                        | tasks::STOP_TASK
+                        | tasks::ANSWER_AGENT
+                        | sign_in::SIGN_IN
                 )
             {
                 let ask = answer.ask_id(at);
@@ -2931,6 +2935,16 @@ impl Mind {
             let told = sign_in::answered(&said);
             return (Some(Act::new("tasks", "sign_in", Some(setting))), told);
         }
+        if call.name == tasks::ANSWER_AGENT {
+            let said = self.answer_agent(&tasks, call, &ask, line).await;
+            let setting = said.as_ref().err().map(|why| tasks::short_code(why));
+            let told = match &setting {
+                None => serde_json::json!({"ok": true, "now": tasks::AGENT_HAS_IT}),
+                Some(why) => serde_json::json!({"ok": false, "why": why}),
+            };
+            let setting = setting.unwrap_or_else(|| "accepted".to_owned());
+            return (Some(Act::new("tasks", "answer", Some(setting))), told);
+        }
         if call.name == tasks::STOP_TASK {
             // A number that is none is never taken as "the only one going".
             let task = match &call.args["task"] {
@@ -3019,6 +3033,56 @@ impl Mind {
             Some(why) => serde_json::json!({"ok": false, "why": why}),
         };
         (Some(Act::new("tasks", verb, Some(setting))), told)
+    }
+
+    /// What they said in `line` brought to the agent whose question it answers. The words go as they
+    /// were heard, and whether they were a yes the model is asked by itself ([`tasks::WAS_YES`]): with
+    /// no clear yes it was none.
+    async fn answer_agent(
+        &self,
+        tasks: &Arc<dyn Tasks>,
+        call: &Call,
+        ask: &TaskAsk,
+        line: &Line,
+    ) -> Result<(), String> {
+        let world = self.senses.world().unwrap_or_default();
+        let to = match self.senses.private_room() {
+            true => timers::To::Room,
+            false => timers::To::One(ask.person.as_deref()),
+        };
+        let work = work::waits_for(work::of(&world).unwrap_or_default(), to);
+        let task = call.args["task"].as_u64();
+        let work = (work.into_iter().find(|work| Some(work.id) == task))
+            .ok_or_else(|| "nothing_waits".to_owned())?;
+        // A line from before the question reached them answers something else.
+        if !self.asked_them(&work, ask.line_us) {
+            return Err("not_asked_yet".to_owned());
+        }
+        let words = line.all_words();
+        let (actors, of) = (self.actors.clone(), work.clone());
+        let read = move || {
+            owed::whole_word(actors.as_ref(), &of, of.asks.unwrap_or_default())
+                .or(of.note)
+                .ok_or_else(|| "nothing_waits".to_owned())
+        };
+        let question = blocking(read).await?;
+        let quoted = |words: &str| words.trim().replace('"', "'");
+        let judged = format!(
+            "You asked: \"{}\"\nThey said: \"{}\"",
+            quoted(&question),
+            quoted(&words)
+        );
+        let yes = Ask::line(tasks::WAS_YES, &judged, Vec::new());
+        let yes = match for_me::one_word(&*self.model, yes).await {
+            Ok(word) => word.eq_ignore_ascii_case("yes"),
+            Err(why) => {
+                eprintln!("pai-mind: whether it was a yes isn't known: {}", why.0);
+                false
+            }
+        };
+        let (tasks, ask) = (tasks.clone(), ask.clone());
+        let to = serde_json::json!({"task": work.id, "word": work.asks, "yes": yes});
+        blocking(move || tasks.answer(&ask, to, &words)).await
     }
 
     async fn skills(&self) -> Value {
