@@ -31,6 +31,9 @@ jobs:
       - name: Run the setting keepers and the two ways of asking
         if: success() || failure()
         run: cargo test --locked -p pai-speak -p pai-setup -p pai-msgs -p pai-sim -p pai-act -p pai-mind -p pai-volume --no-fail-fast -- --test-threads=3
+      - name: Upgrades recognize the revised factory reset plan
+        if: success() || failure()
+        run: cargo test --locked -p pai-update --test install the_plans_install_shipped_are_listed -- --exact
   plays:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
