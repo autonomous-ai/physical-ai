@@ -152,6 +152,8 @@ struct Work {
     on: Option<String>,
     /// The ask that started it.
     ask: Option<String>,
+    /// They asked to be told as it ends.
+    tell: bool,
     lasts: Duration,
     fails: bool,
     /// [`GOING`], [`STOPPED`], [`ENDED`] or [`FAILED`], set once.
@@ -200,6 +202,7 @@ impl Work {
             note: None,
             why: None,
             untold: self.owed().then_some(LAST_WORD),
+            tell: self.tell,
         }
     }
 
@@ -512,6 +515,7 @@ fn reply(
                         skill: named("skill"),
                         on: named("on"),
                         ask: named("ask"),
+                        tell: request["tell"] == true,
                         lasts: store.lasts,
                         fails: store.fails,
                         stands: Arc::default(),
@@ -821,6 +825,7 @@ mod tests {
             skill: None,
             on: None,
             ask: None,
+            tell: false,
             lasts: LASTS,
             fails: false,
             stands: Arc::default(),
