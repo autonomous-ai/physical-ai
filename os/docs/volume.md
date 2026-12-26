@@ -1,6 +1,6 @@
 # The speaker's volume
 
-`pai-voice` owns it: a thread of the voice serves the private service `volume/call`, and it is the only writer of the speaker's control (contract 0.174). The code is the crate `pai-volume`; the voice starts it in `crates/voice/src/volume.rs`. A run of it that fails is said in the journal and begun again after 2 s, and the voice goes on meanwhile.
+`pai-voice` owns it: a thread of the voice serves the private service `volume/call`, and it is the only writer of the speaker's control (contract 0.174). The code is the crate `pai-volume`; the voice starts it in `crates/voice/src/volume.rs`. A run of it that fails is said in the journal and begun again after 2 s, and the voice goes on meanwhile. `pai-sound` starts the same thread in the same way (`crates/sound/src/volume.rs`, contract 0.266) once it has the speaker in the voice's place.
 
 ## Who asks, and how
 

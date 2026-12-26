@@ -167,7 +167,7 @@ pub fn serve<M: Mixer>(
         let _ = state.start();
     }
     if let Some(why) = speaker.caps.as_ref().and_then(caps_warning) {
-        eprintln!("pai-voice: {why}");
+        eprintln!("pai-volume: {why}");
     }
     let started = now();
     let mut tried: Option<Instant> = None;
@@ -191,7 +191,7 @@ pub fn serve<M: Mixer>(
                 }
                 Ok(None) => {}
                 Err(error) => {
-                    eprintln!("pai-voice: {VOLUME_CALL} not read: {error}");
+                    eprintln!("pai-volume: {VOLUME_CALL} not read: {error}");
                     std::thread::sleep(IDLE);
                 }
             }
@@ -243,11 +243,11 @@ impl<M: Mixer> Speaker<M> {
         match done {
             Ok(()) => {
                 if let Some(owed) = self.owed.take() {
-                    eprintln!("pai-voice: the person's volume is set back: {owed:?}");
+                    eprintln!("pai-volume: the person's volume is set back: {owed:?}");
                 }
             }
             Err(why) if tried.is_none() => {
-                eprintln!("pai-voice: the speaker's volume is not there yet: {why}")
+                eprintln!("pai-volume: the speaker's volume is not there yet: {why}")
             }
             Err(_) => {}
         }
@@ -362,13 +362,13 @@ impl<M: Mixer> Speaker<M> {
             )
             .end(went, why, None);
             eprintln!(
-                "pai-voice: {name}: {} in {} ms",
+                "pai-volume: {name}: {} in {} ms",
                 why.unwrap_or("done"),
                 started.elapsed().as_millis()
             );
         }
         if let Err(error) = server.reply(request, Ok(reply)) {
-            eprintln!("pai-voice: {VOLUME_CALL}: a caller not answered: {error}");
+            eprintln!("pai-volume: {VOLUME_CALL}: a caller not answered: {error}");
         }
         self.say();
     }

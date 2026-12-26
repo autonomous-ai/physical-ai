@@ -7158,6 +7158,7 @@ fn conversation_with_gate_inner(
                 mic.block(
                     &frame.samples,
                     frame.over_voice.as_deref().unwrap_or(&frame.samples),
+                    frame.echo.as_ref().and_then(pai_audio::duplex::own),
                     at,
                 );
             }
