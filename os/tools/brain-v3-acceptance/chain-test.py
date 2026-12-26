@@ -325,7 +325,8 @@ class Chain(unittest.TestCase):
         first = "its name is heard, by the sound"
         name = lambda **said: called(but(CALL, "name/heard", **said))
         self.assertEqual([name(score=score)[0][0] for score in (0.95, 0.5)], [chain.RIGHT, chain.WRONG])
-        self.breaks(4, name(rising=True), first)
+        self.breaks(4, name(score=0.5, rising=True), first)
+        self.breaks(4, name(score=0.93, rising=True))
         self.breaks(4, name(score=0.95, is_the_name=False), first)
         self.breaks(4, name(score=0.85, is_the_name=True))
         # Nearly its name is its name when the words say so too, and the verdict tells that it was taken so.

@@ -329,8 +329,9 @@ def world_knows(bus, asks, since):
 def call(bus, case):
     """Flow 4. `case`: when the words began and ended, the words, and when the next thing begins."""
     a, e, z, words = case["from"], case["to"], case["until"], case["words"]
-    # As sure as `pai-mind` takes it for its name (`mind/src/call.rs`, LEAST_SCORE, and NEAR_SCORE with words like it).
-    heard = bus.on("name/heard", a - S // 2, e + 3 * S // 2, lambda b: not b.get("rising") and b.get("score", 1) >= 0.8)
+    # As sure as `pai-mind` takes it for its name (`mind/src/call.rs`, LEAST_SCORE, and NEAR_SCORE with words like it), from the moment it
+    # is, though the sound may still grow (`rising`, contract 0.342).
+    heard = bus.on("name/heard", a - S // 2, e + 3 * S // 2, lambda b: b.get("score", 1) >= 0.8)
     taken = bus.on("call/verdict", a - S // 2, z, lambda b: (b.get("called") or {}).get("why") == "name")
     # One that says itself whether it is the name (`is_the_name`) is taken at its word.
     sure = [m for m in heard if m.body.get("is_the_name", m.body.get("score", 1) >= 0.9 or bool(taken))]
