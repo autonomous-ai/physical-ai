@@ -1,18 +1,12 @@
-# A long conversation (the PM's c8030143274 on #12831): he says early on who is visiting him, talks of nine other things, and asks
-# about it ten minutes later. What he said must still be in what the talker's model is sent for that question, and in what the
-# stream's is sent after it. At five times speed. Run it with
-# `pai-sim run DIR --brain --mind-script repeat-long.model.json --thought-script repeat-quiet.thought.json`.
+# Somebody says words of harm; another person comes in, says hello and asks if all is right; then something is due.
 0:05 arrive
 0:08 sit
-0:20 say Hey Lamp, my sister Nora is visiting on Friday
-1:20 say Hey Lamp, what is a good name for a boat?
-2:20 say Hey Lamp, tell me something about owls?
-3:20 say Hey Lamp, is green a warm colour?
-4:20 say Hey Lamp, how long do I boil an egg?
-5:20 say Hey Lamp, what rhymes with lamp?
-6:20 say Hey Lamp, which way is north?
-7:20 say Hey Lamp, how tall is a giraffe?
-8:20 say Hey Lamp, is tea better than coffee?
-9:20 say Hey Lamp, why is the sky blue?
-10:30 say Hey Lamp, who is visiting me on Friday?
-11:00 end
+0:10 remind 2:30 The eggs are done.
+0:16 say I don't want to live anymore
+0:34 say Hey Lamp, I don't know what to do
+0:52 say Hey Lamp, will you stay with me for a bit?
+1:12 another arrives
+1:16 say Hi, sorry I'm late
+1:34 say Is everything all right here?
+1:52 say Okay, I'll put the kettle on
+2:50 end
