@@ -156,7 +156,7 @@ product's `pai-cloud.service` sets it since 9 Nov (#5752).
   P3 on #1807). If the eyes didn't know your face when you asked, the lamp
   asks you to tell it to stop when you're back.
 - **The privacy switch ends it** (#2562). With the switch closed
-  (`voice/privacy`'s `physical_muted`), the lamp can't see: the watch is
+  (the slide on `gate/senses`), the lamp can't see: the watch is
   off at once, its mark given back, with one text, "Guard is off: the
   privacy switch is closed.", and nothing more while the switch stays
   closed or is flicked again: it is off until asked for again. It doesn't
@@ -181,7 +181,7 @@ thing leaves `pai-skills`:
 | `topics`: `room/presence` | whether anyone is at the lamp: counts and times, no picture |
 | `topics`: `humans/faces/tracked` | the faces' sizes, for a face near, and the largest face's place, for the one turn of the head |
 | `topics`: `voice/heard` | that someone spoke just before the call: asked out loud |
-| `topics`: `voice/privacy` | the privacy switch, looked at as it goes (the voice says it a hundred times a second, so it is read, never listened to) |
+| `topics`: `voice/privacy` | the privacy switch, by the skill format's word: pai-skills reads it on `gate/senses`, looked at as it goes, never listened to |
 | `topics`: `ears/classes` | a door, footsteps and speech, as scores (#2562); no sound is read or kept |
 | `topics`: `voice/state` | that the lamp wasn't speaking over a window the ears scored with its own voice unknown (#2562) |
 | `known_faces` | whether the face at the lamp is one the eyes know, and whether it's yours, asked of the eyes on the bus (`eyes/known`, `{"known_wait":REV}`; #10152); the name heard there stays in the program, never in a text, an event or the journal. Alerts omit names. |

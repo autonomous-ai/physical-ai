@@ -805,10 +805,11 @@ impl Lamp for Real {
     }
 
     fn mic(&mut self) -> Result<Mic, String> {
-        let privacy = self
-            .latest(pai_msgs::MicrophonePrivacy::TOPIC)
+        let senses = self
+            .latest(pai_msgs::GateSenses::TOPIC)
             .filter(|message| !message.expired)
-            .and_then(|message| message.parse::<pai_msgs::MicrophonePrivacy>().ok());
+            .and_then(|message| message.parse::<pai_msgs::GateSenses>().ok())
+            .filter(|senses| senses.check().is_ok());
         let mute = self
             .latest(pai_msgs::VoiceMute::GATE_TOPIC)
             .and_then(|message| message.parse::<pai_msgs::VoiceMute>().ok())
@@ -821,9 +822,13 @@ impl Lamp for Real {
         });
         Ok(Mic {
             muted: mute.is_some(),
-            hw_switch_muted: privacy.as_ref().and_then(|privacy| privacy.physical_muted),
-            // The voice renews its lease every 10 ms while it runs.
-            available: privacy.is_some(),
+            hw_switch_muted: senses.as_ref().and_then(|senses| match senses.slide() {
+                pai_msgs::SlideState::Closed => Some(true),
+                pai_msgs::SlideState::Open => Some(false),
+                pai_msgs::SlideState::Unknown => None,
+            }),
+            // The gate says it once a second while it runs.
+            available: senses.is_some(),
             muted_by,
             // A sleep that still listens for its name (migrate-P2): said
             // only by a voice whose `gate/muted` checks.
@@ -1730,6 +1735,26 @@ mod tests {
                 json!({"muted": false, "hw_switch_muted": null, "available": false})
             ))
         );
+        // The privacy switch as the gate tells it: a mute alone closes none.
+        let mut gate = (lamp.bus.as_ref().unwrap())
+            .publisher_declared(
+                pai_msgs::GateSenses::TOPIC,
+                &pai_msgs::GateSenses::declaration(),
+                "gate",
+            )
+            .unwrap();
+        for (why, switch) in [
+            ("slide", json!(true)),
+            ("muted", json!(false)),
+            ("controls_gone", Value::Null),
+        ] {
+            gate.publish_json(1, &json!({"open": false, "why": why}))
+                .unwrap();
+            let mic = crate::answer::answer(&mut lamp, "mic.get", &Value::Null);
+            let mic = mic.unwrap().unwrap();
+            assert_eq!(mic["hw_switch_muted"], switch, "{why}");
+            assert_eq!(mic["available"], true, "{why}");
+        }
         let _ = std::fs::remove_dir_all(root);
     }
 

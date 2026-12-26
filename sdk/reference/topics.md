@@ -2820,7 +2820,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/CameraPermit` v1 · **Kind** latest · **Rate** at least every 500 ms; each good for 1.5 s · **Seen** not seen on the lamp read
 
-Whether the camera may be open: the voice's `allowed`, yes every 0.5 s while the microphone is permitted and no at once when it is not. Until 26 Dec 2026 the camera's gate; the eyes go by `gate/senses` now, and `pai-thought` and `pai-world` still read this one, only from `pai-voice.service` run as root, by each datagram's kernel-named sender, never from the kept file
+Whether the camera may be open: the voice's `allowed`, yes every 0.5 s while the microphone is permitted and no at once when it is not. Until 26 Dec 2026 the camera's gate; the eyes, `pai-thought` and `pai-world` go by `gate/senses` now, and `pai-bridge` still reads this one, only from `pai-voice.service` run as root, by each datagram's kernel-named sender, never from the kept file
 
 - **Published by:** Voice, while it is given eyes (`PAI_EYES_PERMIT_SOCKET`; `body_link.rs`, `EyesLink`)
 - **Listened to by:** not said in docs/bus.md

@@ -57,10 +57,10 @@
 //!   `heard`; the Dec 22 build, piece 16).
 //! - `knock`: a short sound out of the room's quiet, as the ears say it (`ears/sudden`): a knock, a clap, something
 //!   dropped.
-//! - `camera open`, `camera shut`: the camera's permission, as the voice gives it (`voice/camera_permit`, said twice a
-//!   second while it holds), and its newest frame, the kit's test picture, given to the stream on `camera/glimpse` by the
-//!   eyes' own code. Before the first, no camera: the stream sees nothing. A scene with either plays at real time, since a
-//!   permission's life is the host's.
+//! - `camera open`, `camera shut`: the privacy slide opened or closed, which the gate goes by (`gate/senses`), and with it
+//!   the camera's newest frame, the kit's test picture, given to the stream on `camera/glimpse` by the eyes' own code.
+//!   Before the first, no camera: the stream sees nothing. A scene with either plays at real time, since a permission's
+//!   life is the host's.
 //! - `far`, `near`: they stand across the room, their face a tenth of the picture tall, or at the desk again. Said after
 //!   they arrive; whoever arrives is at the desk.
 //! - `look away`, `look back`: their face turns from the lamp, or back to it
@@ -1012,23 +1012,20 @@ pub fn play_after(
     )
 }
 
-/// The scene's camera: the voice's permission on the scene's clock, and the eyes' newest frame for `camera/glimpse`, a
-/// call, so on the host's (its server and the shelf it answers from are the eyes' own, `pai_eyes::glimpse`).
+/// The scene's camera: the eyes' newest frame for `camera/glimpse`, a call, so on the host's clock (its server and the
+/// shelf it answers from are the eyes' own, `pai_eyes::glimpse`). Whether it may be open is the gate's to say.
 struct Camera {
-    permit: Publisher,
     shelf: pai_eyes::glimpse::Shelf,
     open: std::sync::Arc<std::sync::atomic::AtomicBool>,
     picture: Vec<u8>,
-    /// The last permission said, and when.
-    said: Option<(u64, bool)>,
 }
 
 /// The one hold of the permission a scene's frames are read under.
 const CAMERA_HOLD: u64 = 1;
 
 impl Camera {
-    fn on(bus: &Bus, host: &Bus) -> io::Result<Self> {
-        use pai_msgs::{CameraPermit, camera_glimpse};
+    fn on(host: &Bus) -> io::Result<Self> {
+        use pai_msgs::camera_glimpse;
         let mut server = pai_bus::service::Server::bind_private(
             host,
             camera_glimpse::SERVICE,
@@ -1037,15 +1034,9 @@ impl Camera {
             camera_glimpse::CALLERS,
         )?;
         let camera = Self {
-            permit: stamped(bus.publisher_declared(
-                CameraPermit::TOPIC,
-                &CameraPermit::declaration(),
-                "voice",
-            ))?,
             shelf: pai_eyes::glimpse::Shelf::default(),
             open: std::sync::Arc::default(),
             picture: crate::kit_stand_ins::test_card()?,
-            said: None,
         };
         let (shelf, open) = (camera.shelf.clone(), std::sync::Arc::clone(&camera.open));
         std::thread::Builder::new()
@@ -1059,32 +1050,19 @@ impl Camera {
         Ok(camera)
     }
 
-    /// The permission opened or taken back: said at once.
-    fn set(&mut self, open: bool, now_us: u64) -> io::Result<()> {
+    /// Opened, or shut with every frame it had.
+    fn set(&self, open: bool) {
         self.open.store(open, std::sync::atomic::Ordering::SeqCst);
         if !open {
             self.shelf.closed();
         }
-        self.say(open, now_us)
     }
 
-    fn say(&mut self, allowed: bool, now_us: u64) -> io::Result<()> {
-        self.permit
-            .publish_json(now_us, &pai_msgs::CameraPermit { allowed })?;
-        self.said = Some((now_us, allowed));
-        Ok(())
-    }
-
-    /// Each look: a new frame while it is open, and the yes said again in time.
-    fn look(&mut self, now_us: u64) -> io::Result<()> {
-        let Some((at, true)) = self.said else {
-            return Ok(());
-        };
-        self.shelf.frame(&self.picture, 0, CAMERA_HOLD);
-        if now_us.saturating_sub(at) >= pai_msgs::CameraPermit::PERIOD.as_micros() as u64 {
-            self.say(true, now_us)?;
+    /// Each look: a new frame while it is open.
+    fn look(&self) {
+        if self.open.load(std::sync::atomic::Ordering::SeqCst) {
+            self.shelf.frame(&self.picture, 0, CAMERA_HOLD);
         }
-        Ok(())
     }
 }
 
@@ -1176,7 +1154,7 @@ pub fn play_with(
         let host = options.camera.as_ref().ok_or_else(|| {
             io::Error::other("camera needs the lamp's bus: run the scene with `pai-sim scene`")
         })?;
-        out.camera = Some(Camera::on(bus, host)?);
+        out.camera = Some(Camera::on(host)?);
     }
     if events
         .iter()
@@ -1344,8 +1322,9 @@ pub fn play_with(
                 }
                 Act::Camera(open) => {
                     if let Some(camera) = &mut out.camera {
-                        camera.set(*open, now_us)?;
+                        camera.set(*open);
                     }
+                    clock.leave_slide(if *open { Slide::Open } else { Slide::Closed })?;
                 }
                 Act::Laugh(until) => {
                     person.laughing_until_us = Some(start_us + until.as_micros() as u64);
@@ -1559,7 +1538,7 @@ pub fn play_with(
             played.laughing += u64::from(laughing);
         }
         if let Some(camera) = &mut out.camera {
-            camera.look(now_us)?;
+            camera.look();
         }
         // The lamp's own body, with each look once a pose is said; its limits
         // at once and every ten seconds, as `pai-body` says them.
@@ -1782,13 +1761,10 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
             crate::units::standing_in_too(&fs::canonicalize(&root)?, writer.unit, writer.user)?;
         }
     }
-    // The stream takes the camera's permission from the voice alone, and a picture from the eyes alone.
+    // The stream takes a picture from the eyes alone.
     let sees = uses_the_camera(&events);
     if sees {
-        for writer in pai_msgs::CameraPermit::WRITERS
-            .iter()
-            .chain(pai_msgs::camera_glimpse::SERVER)
-        {
+        for writer in pai_msgs::camera_glimpse::SERVER {
             crate::units::standing_in_too(&fs::canonicalize(&root)?, writer.unit, writer.user)?;
         }
         if speed.is_some_and(|speed| speed > 1.0) {
@@ -2497,7 +2473,7 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    /// The camera's permission is said while it is open, twice a second, and its no at once.
+    /// The camera's word moves the slide the gate goes by, at once.
     #[test]
     fn a_camera_is_open_until_it_is_shut() {
         assert!(parse("0 camera").is_err());
@@ -2509,33 +2485,22 @@ mod tests {
             play(&events, &clock, &bus, |_| true).is_err(),
             "no bus to answer camera/glimpse on"
         );
-        let mut permits = bus
-            .subscribe_typed(
-                pai_msgs::CameraPermit::TOPIC,
-                "check",
-                pai_msgs::CameraPermit::TYPE,
-            )
-            .unwrap();
         let mut said = Vec::new();
         let options = Options {
             camera: Some(Bus::new(dir.join("bus")).unwrap()),
             ..Options::default()
         };
         play_with(&events, &clock, &bus, &options, |at| {
-            while let Ok(Some(message)) = permits.recv(Duration::ZERO) {
-                let permit = message.parse::<pai_msgs::CameraPermit>().unwrap();
-                said.push((at, permit.allowed));
+            if said.last().is_none_or(|(_, was)| *was != clock.slide()) {
+                said.push((at, clock.slide()));
             }
             true
         })
         .unwrap();
-        let (yes, no): (Vec<_>, Vec<_>) = said.iter().partition(|(_, allowed)| *allowed);
-        assert!((3..=5).contains(&yes.len()), "{said:?}");
-        assert!(
-            yes.iter()
-                .all(|(at, _)| (Duration::from_secs(1)..Duration::from_secs(3)).contains(at))
-        );
-        assert_eq!(no.len(), 1, "{said:?}");
+        let slides: Vec<_> = said.iter().map(|(_, slide)| *slide).collect();
+        assert_eq!(slides, [Slide::NotWired, Slide::Open, Slide::Closed]);
+        assert!((Duration::from_millis(900)..Duration::from_millis(1_200)).contains(&said[1].0));
+        assert!((Duration::from_millis(2_900)..Duration::from_millis(3_200)).contains(&said[2].0));
         let _ = fs::remove_dir_all(&dir);
     }
 

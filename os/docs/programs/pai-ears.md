@@ -31,8 +31,8 @@ sounds only with a person's yes to room sounds. It keeps no sound.
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `gate/senses` | kept | `pai-gate` |
 | `mic1/audio` | – | `pai-voice` |
-| `voice/privacy` | – | `pai-voice` |
 | `voice/state` | – | `pai-voice` |
 
 From the hardware: microphone 1.

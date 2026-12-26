@@ -125,6 +125,27 @@ fn a_slide_the_voice_reads_keeps_the_senses_shut() {
     assert_eq!(shut_why(&gate, S).as_deref(), Some("slide_elsewhere"));
 }
 
+/// Who reads the slide on `gate/senses` has it as the switch stands, muted or not
+/// ([`GateSenses::slide`]).
+#[test]
+fn the_slide_is_told_through_a_mute() {
+    use pai_msgs::SlideState::{Closed, Open, Unknown};
+    for mute in [Mute::Open, Mute::Muted, Mute::PutToSleep] {
+        for (said, slide) in [
+            (controls(Some(switch(Some(true))), false), Closed),
+            (controls(Some(switch(Some(false))), false), Open),
+            (controls(None, true), Open),
+            (controls(Some(switch(None)), false), Unknown),
+            (controls(None, false), Unknown),
+        ] {
+            let mut gate = Gate::new();
+            gate.muted(mute);
+            gate.controls(&said, S);
+            assert_eq!(gate.senses(S).slide(), slide, "{:?}", gate.senses(S));
+        }
+    }
+}
+
 #[test]
 fn a_lamp_nobody_stopped_holds_nothing() {
     let hold = read_unmuted().hold(0);
