@@ -280,8 +280,8 @@ fn the_mind_recalls_keeps_journals_and_forgets_one_thing_alone() {
             .is_ok()
     );
     for (body, op) in [
-        (json!({"text":"x"}), "remember"),
-        (json!({"op":"remember","text":"x"}), "remember"),
+        (json!({"text":"x"}), "keep"),
+        (json!({"op":"remember","text":"x"}), "keep"),
         (json!({"op":"append","heard":"h","said":"s"}), "append"),
     ] {
         let line = Operation::Remember.line(Some(MIND.unit), body).unwrap();
@@ -313,12 +313,15 @@ fn the_mind_recalls_keeps_journals_and_forgets_one_thing_alone() {
     }
 }
 
-/// A thing told twice in the same words is one kept thing, and a wish too. The same words of somebody
-/// else are theirs: each of the two has their own, also where nobody knows who spoke first.
+/// A thing told again in the same words is one kept thing, of the day it was last said, and a recall gives
+/// it with that day. The same words of somebody else, or of nobody known, are another thing. A wish is
+/// kept once.
 #[test]
-fn what_is_said_twice_is_kept_once_for_whoever_said_it() {
+fn what_is_said_again_is_one_thing_of_the_last_time_for_whoever_said_it() {
     use pai_msgs::memory_asked::Keep;
     const OTHER: &str = "p-fedcba9876543210";
+    const DAY: u64 = 86_400_000;
+    const DENTIST: &str = "The dentist is on Friday.";
     let _turn = one_store_at_a_time();
     let dir = PathBuf::from(format!("/tmp/lmt{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
@@ -330,31 +333,64 @@ fn what_is_said_twice_is_kept_once_for_whoever_said_it() {
         local: LocalTime::Offset(0),
     };
     let mut store = Days::open(options, NOW).unwrap();
-    let mut keep = |body: Value| -> u64 {
-        let line = Operation::Remember.line(Some(MIND.unit), body).unwrap();
-        let answer = crate::days_protocol::answer(&mut store, &line, NOW);
-        let answer = Operation::Remember.result(&answer.line).unwrap();
-        answer["id"].as_u64().unwrap()
+    let ask = |store: &mut Days, op: Operation, body: Value| -> Value {
+        let line = op.line(Some(MIND.unit), body).unwrap();
+        let answer = crate::days_protocol::answer(store, &line, NOW);
+        op.result(&answer.line).unwrap()
     };
-    let mut said = |who: Option<&str>, text: &str| {
-        let mut body = json!({"text": text, "at_unix_ms": NOW});
+    let said = |store: &mut Days, who: Option<&str>, at: u64, text: &str| {
+        let mut body = json!({"op": "remember", "text": text, "at_unix_ms": at});
         if let Some(who) = who {
             body["speaker"] = who.into();
         }
-        keep(body)
+        assert_eq!(ask(store, Operation::Remember, body)["ok"], true);
     };
-    let nobodys = said(None, "Drinks tea with lemon.");
-    let first = said(Some(PERSON), "Drinks tea with lemon.");
-    let others = said(Some(OTHER), "Drinks tea with lemon.");
-    assert!(nobodys != first && first != others && others != nobodys);
-    assert_eq!(said(Some(PERSON), "drinks tea  with lemon"), first);
-    assert_eq!(said(Some(OTHER), "Drinks tea with lemon!"), others);
-    assert_ne!(said(Some(PERSON), "Drinks tea with milk."), first);
-    let mut wish =
-        |who, text| keep(serde_json::to_value(Keep::of(who, NOW, text).unwrap()).unwrap());
-    let quiet = wish(Some(PERSON), "Never sing.");
-    assert_eq!(wish(Some(PERSON), "never sing"), quiet);
-    assert_ne!(wish(Some(PERSON), "Always sing."), quiet);
+    let kept = |store: &mut Days| -> Vec<(u64, Value, String)> {
+        let body = json!({"with_room": true, "fused": true, "person": PERSON, "query": "dentist"});
+        let found = ask(store, Operation::Recall, body);
+        let all = found["entries"].as_array().unwrap().iter();
+        let of = |e: &Value| {
+            (
+                e["at_unix_ms"].as_u64().unwrap(),
+                e["speaker"].clone(),
+                e["text"].as_str().unwrap().to_owned(),
+            )
+        };
+        all.filter(|e| e["kind"] == "kept").map(of).collect()
+    };
+    let (first, last) = (NOW - 20 * DAY, NOW - 6 * DAY);
+    said(&mut store, Some(PERSON), first, DENTIST);
+    said(&mut store, Some(PERSON), last, "the dentist is on friday");
+    assert_eq!(
+        kept(&mut store),
+        [(last, json!("this"), "the dentist is on friday".to_owned())]
+    );
+    // Somebody else's Friday, and one nobody was seen to say, are their own.
+    said(&mut store, Some(OTHER), last + 1, DENTIST);
+    said(&mut store, None, last + 2, DENTIST);
+    said(&mut store, None, last + 3, DENTIST);
+    let all = kept(&mut store);
+    let whose: Vec<_> = all
+        .iter()
+        .map(|(at, whose, _)| (*at, whose.clone()))
+        .collect();
+    assert_eq!(
+        whose,
+        [
+            (last, json!("this")),
+            (last + 1, json!("other")),
+            (last + 3, Value::Null)
+        ]
+    );
+    let wish = |store: &mut Days, text| {
+        let keep = serde_json::to_value(Keep::of(Some(PERSON), NOW, text).unwrap()).unwrap();
+        ask(store, Operation::Remember, keep)["id"]
+            .as_u64()
+            .unwrap()
+    };
+    let quiet = wish(&mut store, "Never sing.");
+    assert_eq!(wish(&mut store, "never sing"), quiet);
+    assert_ne!(wish(&mut store, "Always sing."), quiet);
 }
 
 /// What a person asked of the lamp is kept beside their own things, for the mind alone and in its
@@ -2002,7 +2038,7 @@ fn only_the_minds_correction_goes_by_the_number_of_a_line() {
     assert_eq!(op_of(MIND.unit, &ask), "correct");
     assert_eq!(op_of(VOICE.unit, &ask), "remember");
     let plain = json!({"at_unix_ms": NOW, "text": "she is called Hannah"});
-    assert_eq!(op_of(MIND.unit, &plain), "remember");
+    assert_eq!(op_of(MIND.unit, &plain), "keep");
     let itself =
         json!({"op": "correct", "at_unix_ms": NOW, "text": "x", "replaces": 7, "shown": [7]});
     for unit in [MIND.unit, VOICE.unit] {

@@ -241,6 +241,15 @@ enum Extra {
     /// A correction by the number a `with_room` recall gave
     /// (contract 0.239): the text takes the place of that kept thing, in
     /// whosever scope it is. Checked as `remember`'s `replaces`.
+    /// What somebody asked the lamp to remember ([`Days::keep`]).
+    Keep {
+        #[serde(default)]
+        person: Who,
+        at_unix_ms: u64,
+        text: String,
+        #[serde(default)]
+        speaker: Option<String>,
+    },
     Correct {
         at_unix_ms: u64,
         text: String,
@@ -1592,6 +1601,14 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             }
             recalled
         }
+        Extra::Keep {
+            person,
+            at_unix_ms,
+            text,
+            speaker,
+        } => value(Response::Added {
+            id: store.keep(&one(person)?, at_unix_ms, &text, speaker.as_deref())?,
+        }),
         Extra::Correct {
             at_unix_ms,
             text,
@@ -2262,6 +2279,7 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             "said_by",
             "whose",
             "said_after",
+            "keep",
             "correct",
         ];
         const OLD: &[&str] = &[
@@ -2373,7 +2391,7 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             // clear an earlier failure to add a record.
             let wrote = matches!(
                 op.as_str(),
-                "append" | "remember" | "correct" | "append_linked" | "remember_app_fact"
+                "append" | "remember" | "keep" | "correct" | "append_linked" | "remember_app_fact"
             ) && response["existing"] != true;
             (response, outcome, false, wrote)
         }

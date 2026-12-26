@@ -161,10 +161,9 @@ impl Operation {
                 None | Some("remember") if object.contains_key("replaces") => {
                     object.insert("op".into(), "correct".into());
                 }
-                // What somebody said twice in the same words is kept once.
+                // What somebody says again in the same words is one kept thing, of the last time.
                 None | Some("remember") => {
-                    object.insert("op".into(), "remember".into());
-                    object.insert("once".into(), true.into());
+                    object.insert("op".into(), "keep".into());
                 }
                 Some("append" | "whose") => {}
                 Some(_) => return Err(denied()),
