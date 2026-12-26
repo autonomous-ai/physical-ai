@@ -821,6 +821,37 @@ fn a_weak_hearing_of_the_name_begins_the_better_reading_and_calls_nothing() {
     assert!(room.asked.try_recv().is_err(), "read a second time");
 }
 
+/// How loud the room was while they spoke goes with the line, over the room's own quiet. With the lamp's voice in it, or before
+/// the ears know what quiet is, it isn't known.
+#[test]
+fn a_line_says_how_loud_it_was_over_the_room() {
+    let mut room = Room::new("loud");
+    let bus = Bus::new(&room.root).unwrap();
+    let mut ears = bus
+        .publisher_declared(RoomSound::TOPIC, &RoomSound::declaration(), "ears")
+        .unwrap();
+    room.clock = Some(monotonic_us());
+    room.senses(true);
+    for (floor_db, own_voice, over_db) in [
+        (Some(-82.0), false, Some(49)),
+        (Some(-82.0), true, None),
+        (None, false, None),
+    ] {
+        room.hears(500, true);
+        let level = RoomSound {
+            level_db: -33.0,
+            floor_db,
+            own_voice,
+        };
+        ears.publish_json(room.clock.unwrap(), &level).unwrap();
+        thread::sleep(Duration::from_millis(100));
+        room.hears(500, true);
+        room.hears(700, false);
+        let line = room.over();
+        assert_eq!(line.sound.unwrap().over_room_db, over_db, "{level:?}");
+    }
+}
+
 /// The owner chooses Spanish while the lamp runs: the next line is heard in it, live and read again, though a
 /// connection stood ready in the language before. With none chosen, or English, it is the settings file's.
 #[test]
