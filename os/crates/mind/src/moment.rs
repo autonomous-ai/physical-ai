@@ -691,7 +691,6 @@ impl Mind {
             None => (None, false, None),
         };
         let owed = self.owed_wording(&talk.id).or(found);
-        let gone = gone || !self.body_turn_current(&talk.id);
         let due = owed.is_some();
         // What a person asked to be told is as true after somebody's next line: only the lamp's own
         // words are for the moment they were written in.
@@ -733,6 +732,13 @@ impl Mind {
             said: false,
             ..Taken::default()
         };
+        // A queued request can outlive its report, or the voice can close
+        // before it reaches us. Neither is the model choosing silence.
+        if !self.body_turn_current(&talk.id) {
+            return self
+                .quiet(&mut reply, nothing, decide(false, Some(quiet::SUPERSEDED)))
+                .await;
+        }
         // What was looked up, stopped or forgotten since, or with nobody there: told to nobody.
         if gone {
             return self

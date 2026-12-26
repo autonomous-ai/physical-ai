@@ -5585,5 +5585,10 @@ The existing diagnostic text remains available to the journal and older readers.
   gives the observed change, `pose_back_in_range` or `arm_folded`, with the same
   start time. A process exit alone tells us nothing about what moved.
 
+When a refusal to stand calls for a power cycle, the body checks both arm
+temperatures first. If either joint has reached the existing stop temperature,
+the request names that joint and puts cooling first. The journal keeps the
+original reason for refusing to stand.
+
 The [mind](mind.md) words the request. A diagnostic heartbeat keeps the same
 request alive. It does not schedule repeated speech.

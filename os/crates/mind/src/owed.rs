@@ -1228,6 +1228,26 @@ mod tests {
         assert!(room.said.lock().unwrap().is_empty());
     }
 
+    #[tokio::test]
+    async fn body_help_muted_after_queueing_can_still_be_heard_on_return() {
+        use crate::moment::quiet::SUPERSEDED;
+        let (room, mind, model) = lamp(vec![Turn::says(&["Could you gently straighten my head?"])]);
+        room.no_call.store(true, Ordering::SeqCst);
+        let first = body(42, pai_msgs::HelpState::Asking);
+        mind.body_report(&first);
+        let ask = room.asked.lock().unwrap()[0].clone();
+        room.shut.store(true, Ordering::SeqCst);
+        assert_eq!(worded(&mind, &ask).await.quiet.as_deref(), Some(SUPERSEDED));
+        assert!(model.asked().is_empty());
+        *room.end.lock().unwrap() = Some((Went::Dropped, Some(SUPERSEDED)));
+        room.shut.store(false, Ordering::SeqCst);
+        mind.body_report(&first);
+        let next = room.asked.lock().unwrap()[1].clone();
+        assert_ne!(next.id, ask.id);
+        assert!(worded(&mind, &next).await.said);
+        assert_eq!(room.said.lock().unwrap().len(), 1);
+    }
+
     #[test]
     fn body_help_changed_while_wording_invalidates_the_old_request() {
         use pai_msgs::{BodyHelp, BodyNeed, BodyPart, HelpState};

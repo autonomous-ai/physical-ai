@@ -5927,6 +5927,24 @@ pub const WAIT_READ_LATE: Duration = Duration::from_millis(500);
 /// What it says, no longer asking, once `WAIT_ASKING` has passed.
 pub use crate::ask::STOPPED_ASKING;
 
+impl BodyReport {
+    /// The first reason for refusing to stand stays in the journal. Before
+    /// asking for a restart, check both joints for heat, including a joint
+    /// whose fault flag was read first.
+    fn arm_help(&mut self, samples: &[Sample; 5], ask: &'static str, help: (BodyPart, BodyNeed)) {
+        if let Some(hot) = ARM
+            .into_iter()
+            .find(|joint| samples[joint.index()].temperature >= Standing::TEMPERATURE)
+        {
+            self.stand_ask = Some(STAND_WARM);
+            self.stand_help = Some((part(hot), BodyNeed::ArmHotCoolBeforePowerCycle));
+        } else {
+            self.stand_ask = Some(ask);
+            self.stand_help = Some(help);
+        }
+    }
+}
+
 fn part(joint: Joint) -> BodyPart {
     match joint {
         Joint::BaseYaw => BodyPart::BaseYaw,
@@ -7895,8 +7913,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             Some((why, ask, help)) => {
                 standing = None;
                 report.standing_refused = Some(why);
-                report.stand_ask = Some(ask);
-                report.stand_help = Some(help);
+                report.arm_help(&found, ask, help);
                 // An arm that cannot be folded: refused as before.
                 if let Some(why) = refusal.take() {
                     report.stop = refused(why);
@@ -8150,8 +8167,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     "{joint} keeps status {:#04x}",
                     found[joint.index()].status
                 ));
-                report.stand_ask = Some(STAND_FAULT);
-                report.stand_help = Some((part(joint), BodyNeed::ArmFaultPowerCycle));
+                report.arm_help(
+                    &found,
+                    STAND_FAULT,
+                    (part(joint), BodyNeed::ArmFaultPowerCycle),
+                );
             }
         }
     }
@@ -14455,11 +14475,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             "{} is {:.0} counts off the way between folded and stood up after it let go; an arm found off its way is not lowered",
                             ARM[index], off[index]
                         ));
-                        report.stand_ask = Some(STAND_OFF_WAY);
-                        report.stand_help = Some((
-                            part(ARM[index]),
-                            BodyNeed::ArmOffPathGentlyFoldThenPowerCycle,
-                        ));
+                        report.arm_help(
+                            &now,
+                            STAND_OFF_WAY,
+                            (
+                                part(ARM[index]),
+                                BodyNeed::ArmOffPathGentlyFoldThenPowerCycle,
+                            ),
+                        );
                     }
                     None => stand = if lift < 0.05 { 0.0 } else { unsmooth(lift) },
                 }

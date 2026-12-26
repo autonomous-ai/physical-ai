@@ -11254,6 +11254,39 @@ fn an_arm_found_off_its_way_with_a_flagged_elbow_is_not_folded_and_the_lamp_runs
     assert!(report.woke.is_none());
 }
 
+/// A flag on the shoulder must not hide heat there or at the elbow.
+/// The original refusal is still recorded for diagnosis.
+#[test]
+fn an_arm_fault_does_not_ask_to_restart_a_hot_arm() {
+    for joint in ARM {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(2));
+        lamp.servos[1].status = 0x01;
+        lamp.servos[joint.index()].temperature = Standing::TEMPERATURE;
+        let report = run_standing(
+            &mut lamp,
+            &mut clock,
+            Limits::FOLDED,
+            Some(HOME),
+            Some(standing(100, 60)),
+            || None,
+            |_| {},
+        );
+        assert!(report.standing.is_none());
+        assert!(
+            report
+                .standing_refused
+                .as_deref()
+                .unwrap()
+                .contains("status")
+        );
+        assert_eq!(
+            report.stand_help,
+            Some((part(joint), BodyNeed::ArmHotCoolBeforePowerCycle))
+        );
+        assert_eq!(report.stand_ask, Some(STAND_WARM));
+    }
+}
+
 /// #6834: a customer lamp's body ran, moved its head and never stood, and
 /// the only why was in a report nobody read. A run that will not stand says
 /// on the body's diagnostic what the owner can do, as a let-go body's ask
