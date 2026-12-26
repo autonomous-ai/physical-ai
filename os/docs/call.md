@@ -37,7 +37,7 @@ the detector missed: the bridge.
 | `voice/state` | whether the lamp speaks, and where its words ended, played to their end or cut, by the time the voice stamps on it: a line begun over its words goes on with them, and a tap while it speaks stops it |
 | `voice/line`, `robot/outcome` | a line that `voice/state` never shows as speech, on purpose: a hello, a remark, a skill's words. `voice/line` tells that it begins, and for which ask, and the voice's outcome for that ask that it is over; so do the next line, an answer that begins, and a voice that starts anew. Until then the lamp speaks, as over an answer. Its words are never read |
 | `body/now`, `body/posture`, `body/lease`, `act/now`, `skills/events` | whether it does what somebody or something set going: a move that plays, standing up or folding, a computer that holds the body and moves it, an act somebody asked for or a program began (also one of light alone), a skill. A stop is for that too, never for its breath (contract 0.128). The first and the third from `pai-body` alone, the fourth from `pai-act` alone |
-| `stop/heard` | a stop or a pause, from the stop model (`word`; without one, a pause, `unsure`). From `pai-stop` alone, which holds its bar |
+| `stop/heard` | a stop or a pause, from the stop model (`word`; without one, whichever the words tell), and what it was said over (`over`: words, a move, both or nothing). From `pai-stop` alone, which holds its bar and says it at once: `pai-gate` holds the motors by it, without this judge |
 | `hearing/line` | the final line's words: the backup when no model heard the name, a stop or a pause. Never kept or logged |
 | `world/state` | the room and what was said before, for the question about a line nothing called |
 
@@ -156,15 +156,15 @@ by a model, with the words as backup, and `pai-call` decides.
   sure someone speaks. Its verdict then has no `line`, and the
   line it opened is not called.
 - **A hearing that doesn't name its word** (the one-score model can't tell
-  "stop" from "wait") is a pause with `unsure` (contract 0.67, the PM's
-  rulings at 13:07 and 13:16 on #12464, 23 Dec). The voice goes quiet and
-  `pai-gate` holds the motors at once. The line's words then make it a stop,
-  or end the doubt with one more verdict: a line that asks more is called, and
-  a "wait" gets one with no `kind`, never a second pause. With no words, or one
-  written wrong, the pause stands and the motors' hold ends after 3 s, unless
+  "stop" from "wait") is not judged here before its words are read (contract
+  [0.305](contract/0.305.md)): `pai-gate` holds the motors and the voice goes
+  quiet at once, by `stop/heard` itself. The line's words then say it once: a
+  stop, a pause for a "wait", or a line like any other. Each of these verdicts
+  has `stop_sound`, and that ends the gate's hold. With no words, or one
+  written wrong, it is a pause, unless
   that word is the lamp's name. "Hey Lamp" itself sets the stop model off (4 of
   8 calls on a test lamp on 24 December), so a stop word heard up
-  to 0.5 s before the name's start is the name itself: the pause is taken back
+  to 0.5 s before the name's start is the name itself: it is said to be none
   as soon as the name is heard, before the words. One heard after that start is
   a stop, as in a quick "Hey Lamp, stop". As a line with a stop word heard
   in it ends, the journal says how many words it came with and whether the
@@ -209,7 +209,7 @@ From the line's start to its verdict:
   waits for before it answers any line, so it costs an answer no time.
 - **`for_me`**: the words, then the model's one word, plus at most 10 ms. Each answer's time is
   in the journal ("asked, 310 ms"). Not measured on a lamp yet.
-- **A stop or a pause**: as soon as `stop/heard` is read, plus at most 10 ms: 11
+- **A stop or a pause whose word is named**: as soon as `stop/heard` is read, plus at most 10 ms: 11
   to 24 ms from the hearing to the verdict on a Mac. By the words, as
   soon as the final `hearing/line` is.
 - **Not called**: as `for_me`, or at once when nobody can be asked. **If the voice is ever to

@@ -12,10 +12,10 @@
 //! `voice/say`. A program that is not beside pai-sim is left out with one line; the lamp runs on.
 use pai_bus::Bus;
 use pai_msgs::{
-    CallKind, CallVerdict, Called, ControlsState, FACED_BEFORE_US, FacedLooks, Faces, HeardSound,
-    HearingLine, HearingTurn, LineBy, LineSource, MicrophonePrivacy, OpenedBy, PersonSlot,
-    PhrasesEnd, SaidLine, SpeakingState, Speech, TurnState, TurnVerdict, Voice, VoicePhrase,
-    VoicePlayout, VoiceSentence, VoiceState, VoiceTurn, WordMark, WorldView,
+    CallKind, CallVerdict, Called, ControlsState, FACED_BEFORE_US, FacedLooks, Faces, GateHold,
+    HeardSound, HearingLine, HearingTurn, LineBy, LineSource, MicrophonePrivacy, OpenedBy,
+    PersonSlot, PhrasesEnd, SaidLine, SpeakingState, Speech, TurnState, TurnVerdict, Voice,
+    VoicePhrase, VoicePlayout, VoiceSentence, VoiceState, VoiceTurn, WordMark, WorldView,
 };
 use serde_json::json;
 use std::{
@@ -553,6 +553,9 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
     )?;
     let mut verdicts =
         bus.subscribe_typed(CallVerdict::TOPIC, "sim_hear_lines", CallVerdict::TYPE)?;
+    let mut holds = bus.subscribe_typed(GateHold::TOPIC, "sim_hear_lines", GateHold::TYPE)?;
+    // Whether the gate last held the lamp for a word that may be a stop.
+    let mut maybe_stop = false;
     let mut looks = bus.subscribe_typed(Faces::TOPIC, "sim_hear_lines", Faces::TYPE)?;
     // When someone was turned to the lamp, for a line's `faced`, as the real voice reads it.
     let mut faced = FacedLooks::default();
@@ -604,6 +607,16 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
                     eprintln!("pai-sim: a press did not reach the voice ({error})");
                 }
             }
+        }
+        while let Some(hold) = holds.recv(Duration::ZERO)? {
+            let Ok(hold) = hold.parse::<GateHold>() else {
+                continue;
+            };
+            let maybe = hold.why.as_deref() == Some(GateHold::MAYBE_STOP);
+            if maybe && !maybe_stop {
+                cut(say_socket);
+            }
+            maybe_stop = maybe;
         }
         while let Some(verdict) = verdicts.recv(Duration::ZERO)? {
             let Ok(verdict) = verdict.parse::<CallVerdict>() else {
@@ -754,15 +767,21 @@ const TURN_OPEN: Duration = Duration::from_millis(100);
 /// The least a pause may be new to be acted on (the real voice's `pause_in`).
 const PAUSE_FRESH_US: u64 = 1_000_000;
 
-/// A pause or a stop `pai-mind` heard over the lamp's words cuts them, as in the real voice (`pause_in::PauseIn`, which takes
-/// the stop from `act/request`): nothing is said back.
+/// What the lamp says ends here, and nothing is said back.
+fn cut(say_socket: &Path) {
+    if let Err(error) = stop_saying(say_socket, false) {
+        eprintln!("pai-sim: a cut did not reach the voice ({error})");
+    }
+}
+
+/// A pause or a stop `pai-mind` judged over the lamp's words cuts them, as in the real voice (`pause_in::PauseIn`, which takes
+/// the stop from `act/request`, and a word that may be one from `gate/hold`).
 fn cut_as_judged(verdict: &CallVerdict, now_us: u64, say_socket: &Path) {
     if matches!(verdict.kind, Some(CallKind::Pause | CallKind::Stop))
         && !verdict.settled
         && now_us.saturating_sub(verdict.at_us) < PAUSE_FRESH_US
-        && let Err(error) = stop_saying(say_socket, false)
     {
-        eprintln!("pai-sim: a cut did not reach the voice ({error})");
+        cut(say_socket);
     }
 }
 
@@ -1707,7 +1726,6 @@ mod tests {
                         waited_ms: 0,
                         at_us,
                         kind,
-                        unsure: false,
                         settled,
                         over: Vec::new(),
                         stop_sound: false,
