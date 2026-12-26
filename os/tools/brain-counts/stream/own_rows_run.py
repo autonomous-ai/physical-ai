@@ -55,6 +55,11 @@ def long(s):
     return f"{s} s" if s < 60 else f"{s // 60} min" if s < 3600 else f"{s // 3600} h" + (f" {s % 3600 // 60} min" if s % 3600 // 60 else "")
 
 
+# LET=2: a kept hello goes as build 7003544007 has it (contract 0.288): once nobody is here (a minute and more after the last face), or
+# once the lamp has spoken since. Without: as soon as no face is in view.
+LET = os.environ.get("LET", "")
+
+
 def there(row, n):
     """Whether a face is in view."""
     return row["here"][n] == "H"
@@ -256,11 +261,13 @@ def run(job):
             spoke["them"] = EVERY_S * n - 1
         faced = any(one["facing"] for one in faces(row, n)) or any(x.startswith(("called", "faced_line")) for x in events)
         came_of = None
-        if kept and faced:
+        spoken = LET == "2" and steps and (any(k == "talk" for k, _ in steps[-1]["acts"]) or any(x.startswith("called") for x in events))
+        if kept and faced and not spoken:
             came_of, kept = f'you said, as they turned to you: "{(os.environ.get("WORDS") and worded(kept, [x for one in steps for x in one["said"].values() if x], EVERY_S * n)) or kept}"', None
             spoke["lamp"] = EVERY_S * n - 1
-        elif kept and not there(row, n):
-            came_of, kept = f'let go, as they went without turning to you: "{kept}"', None
+        elif kept and (spoken or stays(row, n) is None if LET == "2" else not there(row, n)):
+            why = "you have spoken since" if spoken else "they went without turning to you"
+            came_of, kept = (f'your act: talk {kept} (let go, {why})' if LET == "2" else f'let go, as they went without turning to you: "{kept}"'), None
         own += [came_of] if came_of else []
         now = moment(row, n, seeing, own, body, spoke)
         if kept:
@@ -305,7 +312,7 @@ def run(job):
             at = clock(row["at"], EVERY_S * n)
             history.append({"from": at, "to": at, "times": 1, "acts": acts, "first": raw, "raw": raw, "came": own + news})
         own = [(f'you said: "{words.get(w, w)}"' if words.get(w, w) else f'your talk: "{w}" (you left it unsaid)') if k == "talk" else f"your act: {k} {w} (did, your ask)" for k, w in acts if k in ("act", "look", "light", "talk")]
-        own += [f'you keep, for when they turn to you: "{kept}"'] if keeps and not faced else []
+        own += [f'you keep, for when they turn to you: "{kept}"'] if keeps and not faced and LET != "2" else []
         if any(k == "talk" for k, _ in acts):
             spoke["lamp"] = EVERY_S * n + 1
         for kind, what in acts:

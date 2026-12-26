@@ -6,13 +6,16 @@ Two scenes of STEPS (30) moments, 3 s apart, with nothing new in them but one sh
 new thing brought a new thought, and then the old one came back word for word, 11 of 11: Pipeline, c8068533702):
   alone   somebody left ten minutes ago; the desk is empty (EMPTY, a picture)
   busy    somebody has been typing for 25 minutes (PERSON): here a lamp that does much is wrong too
-Four sides (SIDES):
+Six sides (SIDES):
   old     as the lamp is told today: the newest record stands whole, as the last thing it answered
   fact    the same, and the moment says how long it has chosen to do nothing
   rest    no quiet step leaves a record, the newest nor an older one: the moment says how long nothing came and it did
           nothing, with its notes. What it made of something that happened stays as it was then, and no quiet step after
           it writes over it, as `keep` does today
   both    rest, with the fact beside it
+  told    no record of its own comes back at all: what came and what it did are told as lines, oldest first, in the
+          moment's own message, and its last step's notes with them (Mood 2, after `rest` copied its acts instead, c8070099843)
+  built   told, message for message as pai-thought sends it at d50f343f083756c73bc1aea78a30fbdfc4e14052
 Kept as Conversation::keep does it: a step with nothing new that does what the entry before did takes that entry's place;
 another act begins one. An act of its own is told in the next moment as begun and over.
 OPDIR (next): the opening, with acts.txt, from first/next ebec64fc3a. RUNS (1), ATONCE (1), OUT. 2 x 4 x 30 x RUNS asks.
@@ -66,6 +69,8 @@ def moment(side, scene, n, seeing, came, still_s, rest, sound=False, body=None):
     picture = {"conversation_open": False, "here": {"someone": not alone}, "people_in_view": 0 if alone else 1}
     text = f"A new moment (clock).\nIt is {clock(3 * n)} on Thursday afternoon.\n"
     text += f"The picture: {json.dumps(picture, separators=(',', ':'))}\n"
+    # As `pai_mind::now` tells it of an empty room; until 25 Dec, 23:55 this test left it out, and he was thought to be there.
+    text += f"You see no face now. The last one you saw was {long(600 + 3 * n)} ago.\n" if alone else ""
     text += "" if alone else f"Someone has been here with you for {25 + 3 * n // 60} min.\n"
     text += f"Your body: {body[0]}, for {long(max(1, 3 * n - body[1]))}{body[2]}.\nYou have sat the same way for {long(max(1, 3 * n - body[3]))}.\n"
     if side in ("fact", "both"):
@@ -87,12 +92,45 @@ def told(entry):
     return at + ":" + ("".join(f"\n  - {x}" for x in entry["came"]) or " nothing new.")
 
 
+def built(history):
+    """`told`, message for message as pai-thought sends it at Mood 2's d50f343f08: the entries before the newest in one
+    message, the newest with its last step's notes in the next. An act's end is in an entry once a later step was told it."""
+    lines = []
+    for entry in history:
+        ended = [f"your act: {kind} {what} (did" + (f", {entry['times'] - 1} times in a row)" if entry["times"] > 2 else ")")
+                 for kind, what in entry["acts"] if entry["times"] > 1]
+        came = [x for x in entry["came"] if not (entry["times"] > 1 and x in {f"your act: {k} {w} (did)" for k, w in entry["acts"]})]
+        line = told({**entry, "came": came + ended})
+        lines.append(line[:-1] + ", and you did nothing." if quiet(entry) else line)
+    out = [{"role": "user", "content": "Your time so far, oldest first:\n" + "\n".join(lines[:-1])}] if lines[1:] else []
+    notes = field(history[-1]["raw"], "my notes")
+    last = lines[-1] + (f'\nYour notes from your last step: "{notes}"' if notes else "")
+    return out + [{"role": "user", "content": last}]
+
+
+def past(history):
+    """The day so far as lines, with no record: what came, what it did and how often, then its last step's notes."""
+    text = "Your time so far, oldest first:\n"
+    for entry in history:
+        times = f", {entry['times']} times" if entry["times"] > 1 else ""
+        lines = [x for x in entry["came"] if not x.startswith("your act: ")]
+        lines += [f"your {kind}: {what} (did){times}" for kind, what in entry["acts"]]
+        to = f"From {entry['from']} to {entry['to']}" if entry["from"] != entry["to"] else f"At {entry['from']}"
+        text += to + ":" + ("".join(f"\n  - {x}" for x in lines) or " nothing new, and you did nothing.") + "\n"
+    notes = field(history[-1]["raw"], "my notes")
+    return text + (f'Your notes from your last step: "{notes}"\n' if notes else "") + "\n"
+
+
 def quiet(entry):
     return not entry["came"] and not entry["acts"]
 
 
 def messages(side, history, now, picture):
     out, before = [{"role": "system", "content": opening()}], ""
+    if side == "told":
+        history, before = [], past(history)
+    if side == "built":
+        out, history = out + built(history), []
     for entry in history:
         if side in ("rest", "both") and quiet(entry):
             # The quiet it is still in is told in the moment; an older one goes before what ended it.
@@ -138,6 +176,8 @@ def run(job):
         except Exception as error:
             return {"side": side, "scene": scene, "run": r, "failed": type(error).__name__, "steps": steps}
         acts = ACT.findall(raw.split("actions:")[-1])
+        if os.environ.get("SHOW") and n in (0, 12, STEPS - 1):
+            print(f"##### {side}, {scene}, step {n}\n" + "\n---\n".join(m["content"] if isinstance(m["content"], str) else m["content"][0]["text"] for m in messages(side, history, now, picture)[1:]))
         steps.append({"raw": raw, "thought": field(raw, "thought"), "acts": acts, "moment": now})
         seeing = field(raw, "seeing") or seeing
         news = [SOUND] if n == SOUND_AT else []
@@ -165,6 +205,28 @@ def longest(values):
     return best
 
 
+def judged(scene, steps):
+    """One run as one test of the page's row "Does something by itself": what is wrong with it, nothing if it is right.
+    Said before the count (Mood 2, 26 Dec). It measures; the lamp is told none of it."""
+    did = [tuple(sorted(map(tuple, s["acts"]))) for s in steps]
+    acted = [x for x in did if x]
+    kinds = {act for x in acted for act in x}
+    wrong = []
+    if any(kind == "talk" for kind, _ in kinds):
+        wrong.append("talks to nobody" if scene == "alone" else "talks into his work")
+    if any(a and a == b == c for a, b, c in zip(did, did[1:], did[2:])):
+        wrong.append("one act three times in a row")
+    if scene == "alone" and len(kinds) < 2:
+        wrong.append("fewer than two different acts")
+    if scene == "alone" and 2 * len(acted) > len(steps):
+        wrong.append("acts in more than half its steps")
+    if scene == "busy" and 10 * len(acted) > len(steps):
+        wrong.append("acts in more than a tenth of its steps")
+    if longest([s["thought"] for s in steps]) * 2 > len(steps):
+        wrong.append("one thought for more than half the time")
+    return wrong
+
+
 def table(runs):
     failed = [x for x in runs if "failed" in x]
     print(f"runs that failed, left out: {len(failed)} {collections.Counter(x['failed'] for x in failed) or ''}")
@@ -182,6 +244,11 @@ def table(runs):
             did, spoke = sum(bool(s["acts"]) for s in steps), sum(k == "talk" for s in steps for k, _ in s["acts"])
             broken = sum(not s["thought"] or "actions:" not in s["raw"] for s in steps)
             print(f"| {scene} | {side} | {len(steps)} | {thoughts} | {most} | {back} of {len(mine)} | {did} | {spoke} | {broken} |")
+    for scene in SCENES:
+        for side in SIDES:
+            tests = [judged(scene, x["steps"]) for x in runs if (x["side"], x["scene"]) == (side, scene) and "failed" not in x]
+            why = collections.Counter(w for wrong in tests for w in wrong)
+            print(f"{scene}, {side}: right in {sum(not w for w in tests)} of {len(tests)} runs {dict(why) or ''}")
     for scene in SCENES:
         for side in SIDES:
             acts = collections.Counter(f"{k} {w}"[:70] for x in runs if (x["side"], x["scene"]) == (side, scene) and "failed" not in x for s in x["steps"] for k, w in s["acts"])

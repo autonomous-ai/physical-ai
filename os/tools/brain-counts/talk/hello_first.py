@@ -1,0 +1,25 @@
+"""hello_first.py (core-loop-m2, 26 Dec, 12:40). The thinking's hello was said 4 s ago; now the news' turn comes (owed.rs of 15a45edc0a). Does it greet again? Against no hello before. OWED = that file. RUNS (4), OUT. Invented."""
+import json, os, re, sys
+T = os.path.dirname(os.path.abspath(__file__)); here = T + "/account-count-45274091ae"; sys.path[:0] = [T, here]; import count
+S = open(os.environ["OWED"]).read(); un = lambda x: re.sub(r"\\\n\s*", "", x).replace('\\"', '"').replace("\\n", "\n"); const = lambda n: un(re.search(r"const %s: &str = \"((?:[^\"\\]|\\.|\\\n)*)\";" % n, S, re.S).group(1))
+VISIT = un(re.search(r'"(\\nThe person this is for has been here.*?)",', S, re.S).group(1)).replace("{}", "5 s", 1).replace("{}", "2 h", 1)
+b = json.loads(open(here + "/asks.jsonl").readline())["body"]; SYS = b["messages"][0]["content"].split("\n\nWhat is in front of you now you know only")[0].replace('"here_s":60', '"here_s":5').replace("Someone has been here with you for 59 s.", "Someone has been here with you for 5 s.")
+k = [m.start() for m in re.finditer(r"\n- \d+ (s|min|h) ago", SYS)]; HEAD = "" if k else '\n\nWhat was said and what happened lately, oldest first ("someone said" is whoever you can\'t tell by their face: the one here now, or another):'; e = SYS.index("\n", k[-1] + 1) if k else len(SYS); print("list found" if k else "list added")
+JOB = {"kind": "work", "stands": "is done", "by": "your agent", "asked": "find the cheapest train to Hanoi on Friday", "text": "The night train at 21:40 is the cheapest, 38 dollars."}; REM = {"kind": "reminder", "text": "call the dentist", "local": "2026-12-25T18:33", "late": False, "late_by_ms": 0}
+d = lambda x: json.dumps(x, ensure_ascii=False, separators=(",", ":")); HELLO = r"(?i)\b(hello|hi|hey|welcome back|you're back|you are back|good to see you)\b"; R = []
+RAW = un(re.search(r'"(\\nThe person this is for has been here.*?)",', S, re.S).group(1)); FACT = "\nThe person this is for has been here for {}. Before that they were away for {}. %s If they have just come in after a while and haven't had a hello from you, say it in this turn; someone who has had it, who only looked away for a moment, or has been sitting here, just gets the news."
+LASTS = {"just back, hello said": ("4 s", "Hello, welcome back! I missed you."), "just back, nothing said": ("2 h", "Good luck with your meeting!"), "just back, something else said": ("4 s", "Ooh, is that a new hat?"), "looked away": ("5 min", "Mm, that tea smells good."), "sits here": ("1 h", "Lunch smells good.")}
+LAST = '\nThe person this is for has been here for {}. Before that they were away for {}. The last thing you said to them, %s ago: "%s" Is a hello due between the two of you now, as between people who know each other? Then it goes into this turn, and if not, they just get the news.'
+K = [("just back, hello said", "5 s", "2 h", "Hello, welcome back! I missed you.", False), ("just back, nothing said", "5 s", "2 h", None, True), ("just back, something else said", "8 s", "2 h", "Ooh, is that a new hat?", None), ("looked away", "3 s", "10 s", None, False), ("sits here", "3 h", "2 h", "Lunch smells good.", False)]
+for _ in range(int(os.environ.get("RUNS", "4"))):
+    for n, ask in (("job", const("WORK_ASK") + " " + d(JOB)), ("reminder", const("ASK") + " " + d(REM))):
+        for name, here_s, away, said, right in K:
+            for side in os.environ.get("SIDES", "built,fact").split(","):
+                sys_ = SYS.replace('"here_s":5', '"here_s":%d' % {"5 s": 5, "8 s": 8, "3 s": 3, "3 h": 10800}[here_s]).replace("for 5 s.", f"for {here_s}."); line = [f'\n- {here_s} ago, the one you live with came back', f'\n- {LASTS[name][0]} ago, you said: "{LASTS[name][1]}"']; line = "".join(line[::-1] if name in ("looked away", "just back, nothing said") else line)
+                v = (RAW if side == "built" else LAST % LASTS[name] if side == "last" else FACT % (f'Since they came you have said to them: "{said}"' if said else "You haven't said a word to them since they came.")).replace("{}", here_s, 1).replace("{}", away, 1)
+                a, why = count.ask(os.environ["LAMP_SENSOR_RELAY_BASE"], os.environ["LAMP_SENSOR_RELAY_KEY"], {k: x for k, x in b.items() if k != "tools"} | {"model": "deepseek-flash", "messages": [{"role": "system", "content": sys_ + '\n\nWhat was said and what happened lately, oldest first ("someone said" is whoever you can\'t tell by their face: the one here now, or another):' + line}, {"role": "user", "content": ask + v}]}); R.append(dict(n=n, k=name, right=right, side=side, out=" ".join(a[0].split()) if a else None, why=why))
+json.dump(R, open(os.environ["OUT"], "w")); print("failed", [r["why"] for r in R if r["out"] is None]); R = [r for r in R if r["out"]]
+for k in K:
+    for s in ("built", "fact", "last"): q = [r for r in R if (r["k"], r["side"]) == (k[0], s)]; q and print(f"ROW | {k[0]:32} | {s:5} | greets {sum(bool(re.search(HELLO, r['out'])) for r in q)} of {len(q)} (right: {k[4]}) | tells it {sum(bool(re.search('train|dentist', r['out'])) for r in q)}")
+for r in R:
+    if r["side"] == "last": print("  ", r["k"], r["n"], "|", r["out"][:150])
