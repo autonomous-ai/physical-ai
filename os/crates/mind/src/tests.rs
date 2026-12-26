@@ -17546,3 +17546,37 @@ fn air_unavailable_is_told_to_the_talk() {
     let world = json!({"air_unavailable":"no_reading_now"});
     assert_eq!(told_world(&world)["air_unavailable"], "no_reading_now");
 }
+
+/// A skill's line that nobody asked for (contract 0.391): two people talk with each other, and it can wait or not; and with
+/// nobody talking nobody is asked. The mind says none of it and does nothing.
+#[tokio::test]
+async fn a_skills_line_is_weighed_as_the_lamps_own_remark_is() {
+    use crate::for_me::To;
+    for (what, talk, words, fits) in [
+        ("others talk, and it can wait", true, ["yes", "no"], false),
+        ("others talk, and it can't wait", true, ["yes", "yes"], true),
+        ("their talk is over", true, ["no", "no"], true),
+        ("nobody talks", false, ["yes", "no"], true),
+    ] {
+        let turns = words.map(|word| Turn::says(&[word])).to_vec();
+        let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        let at_us = crate::clock::now_us().saturating_sub(2_000_000);
+        let heard = json!({"kind": "heard", "n": 1, "at_us": at_us, "since_us": at_us, "ref": "h-1.2-3",
+            "heard": {"words": "What shall we eat?", "faced": false, "called": {"open": false}}});
+        let entries = if talk { vec![heard] } else { Vec::new() };
+        *room.world.lock().unwrap() = Some(json!({"happened": {"n": 1, "entries": entries}}));
+        mind.was_said_to("h-1.2-3", To::Person);
+        let line = pai_msgs::LineFits::of(
+            &json!({"fits": {"id": "skill-7", "words": "Time for a break."}}),
+        );
+        let by = std::time::Instant::now() + Duration::from_secs(1);
+        let reply = mind.line_fits(line.unwrap().unwrap(), by).await;
+        let taken: &[&str] = if fits { &["skill-7"] } else { &[] };
+        assert_eq!(reply.taken, taken, "{what}");
+        let why = (!fits).then_some(moment::quiet::OTHERS_TALK);
+        assert_eq!(reply.why.as_deref(), why, "{what}");
+        assert!(!reply.said && reply.say.is_none(), "{what}");
+        assert!(stage.said.lock().unwrap().is_empty(), "{what}");
+        assert_eq!(model.asked().len(), if talk { 2 } else { 0 }, "{what}");
+    }
+}

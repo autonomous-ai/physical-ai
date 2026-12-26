@@ -3836,3 +3836,21 @@ fn a_line_is_read_with_who_the_eyes_saw_saying_it() {
     let seen = own.as_seen_in(&over);
     assert_eq!((seen.who, seen.face.as_deref()), (Some(3), Some("f3")));
 }
+
+/// Whether a skill's line fits is asked in one form (contract 0.391), and anything else in its place is refused.
+#[test]
+fn whether_a_line_fits_is_asked_in_one_form() {
+    use pai_msgs::LineFits;
+    let of = |body: serde_json::Value| LineFits::of(&body);
+    let line = of(serde_json::json!({"fits": {"id": "a-1", "words": "Time for a break."}}));
+    assert_eq!(line.unwrap().unwrap().id, "a-1");
+    assert!(of(serde_json::json!({"impulses": []})).is_none());
+    for bad in [
+        serde_json::json!({"fits": {"id": "a 1", "words": ""}}),
+        serde_json::json!({"fits": {"id": "a-1"}}),
+        serde_json::json!({"fits": {"id": "a-1", "words": "x", "who": "p"}}),
+        serde_json::json!({"fits": {"id": "a-1", "words": "x".repeat(100_000)}}),
+    ] {
+        assert!(of(bad).unwrap().is_err());
+    }
+}

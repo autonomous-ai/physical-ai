@@ -1455,6 +1455,21 @@ impl Mind {
         .unwrap_or_default()
     }
 
+    /// Whether a skill's `line` that nobody asked for may be said now, known by `by`: the question the lamp's own remarks
+    /// go through ([`Mind::may_say`]). A recording has no words to weigh, so of it only the talk counts.
+    pub(crate) async fn line_fits(
+        &self,
+        line: pai_msgs::LineFits,
+        by: Instant,
+    ) -> pai_msgs::MindMomentReply {
+        let fits = self.may_say(&line.words, by).await;
+        pai_msgs::MindMomentReply {
+            taken: fits.then_some(line.id).into_iter().collect(),
+            why: (!fits).then(|| quiet::OTHERS_TALK.to_owned()),
+            ..Default::default()
+        }
+    }
+
     /// Whether an earlier moment said this impulse, or is saying it now.
     fn said_before(&self, impulse: &str) -> bool {
         self.said_impulses
@@ -1578,6 +1593,21 @@ fn serve_with(
                 continue;
             }
         };
+        if let Some(line) = pai_msgs::LineFits::of(&request.body) {
+            let by = request
+                .deadline
+                .checked_sub(MARGIN)
+                .unwrap_or(request.deadline);
+            let (mind, done) = (mind.clone(), done_tx.clone());
+            runtime.spawn(async move {
+                let answer = match line {
+                    Ok(line) => Ok(mind.line_fits(line, by).await),
+                    Err(_) => Err("bad_request".to_owned()),
+                };
+                let _ = done.send((request, answer.map(|answer| json!(answer))));
+            });
+            continue;
+        }
         let asked = serde_json::from_value::<MindMomentRequest>(request.body.clone());
         let asked = match asked {
             Ok(asked) if asked.check().is_ok() => asked,

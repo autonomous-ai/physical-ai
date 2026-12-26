@@ -47,6 +47,8 @@ pub const MOVE_HOLDS_US: u64 = 20_000_000;
 /// the name and a tap call it as it is heard, and any other line is asked of
 /// the model once its words are in.
 pub use pai_ipc::start_asks::VERDICT_WITHIN_US;
+/// Why a skill's line that nobody asked for is left unsaid, as `pai-mind` names it for the lamp's own remark.
+pub const OTHERS_TALK: &str = "others_are_talking";
 /// The level a light takes when the request names only its colour.
 pub const LEVEL: u8 = 3;
 /// How many of the five levels a `dim` goes down: one is hard to see, and the lamp has often just said that it
@@ -237,6 +239,8 @@ pub enum Ask {
         made: bool,
         priority: Priority,
     },
+    /// Whether a skill's line that nobody asked for may be said now: others may be talking with each other.
+    Fits { id: String, words: String },
     /// Stops the talk or the sound asked under `of`, which its asker took back.
     Hush { id: String, of: String },
     Skill {
@@ -362,6 +366,7 @@ impl Ask {
             | Self::Say { id, .. }
             | Self::More { id, .. }
             | Self::Hush { id, .. }
+            | Self::Fits { id, .. }
             | Self::Sound { id, .. }
             | Self::Skill { id, .. }
             | Self::Timer { id, .. }
@@ -452,6 +457,8 @@ pub struct Turns {
     /// Each was promised (a reminder, a warning), so no newer one takes its place, and no stop ends it here:
     /// `pai-skills` takes back those that aren't owed.
     lines: VecDeque<ActRequest>,
+    /// The line `pai-mind` is asked of, whether it fits now, and what it said ([`Self::fits`]).
+    weighed: Option<(String, Option<bool>)>,
     /// The moves of the thinking's newest step, waiting for the head behind everything a person asked
     /// for: a living thing finishes its nod, then peeks. A newer step's take their place.
     idea: VecDeque<ActRequest>,
@@ -689,7 +696,7 @@ impl Turns {
             return Taken::Passed("seen");
         }
         self.saw(request);
-        if a_line(request) && !self.lines.is_empty() {
+        if a_line(request) && (!self.lines.is_empty() || weighed_first(request)) {
             self.line_waits(request);
             return Taken::Waits;
         }
@@ -1412,16 +1419,54 @@ impl Turns {
         self.lines = kept.into();
         let over = over.into_iter();
         let mut done: Vec<_> = (over.map(|line| (Some(line), Taken::Passed("late")))).collect();
-        if self.voice_is_free()
-            && let Some(line) = self.lines.pop_front()
-        {
-            let taken = match held(&line, gate) {
-                Some(why) => Taken::Passed(why),
-                None => self.give(&line, gate, now_us),
-            };
-            done.push((Some(line), taken));
+        if !self.voice_is_free() {
+            // What fitted may fit no more by the time the voice is free.
+            self.weighed.take_if(|(_, fits)| fits.is_some());
+            return done;
         }
+        let Some(line) = self.lines.front().cloned() else {
+            return done;
+        };
+        let mut why = held(&line, gate);
+        if why.is_none() && weighed_first(&line) {
+            match &self.weighed {
+                Some((id, Some(fits))) if *id == line.id => {
+                    why = (!fits).then_some(OTHERS_TALK);
+                }
+                // The answer to this one, or to one that is gone, is to come.
+                Some((_, None)) => return done,
+                _ => {
+                    self.weighed = Some((line.id.clone(), None));
+                    let ask = Ask::Fits {
+                        id: line.id.clone(),
+                        // A recording has none.
+                        words: line
+                            .piece
+                            .as_ref()
+                            .map_or_else(String::new, |piece| piece.text.clone()),
+                    };
+                    done.push((None, Taken::Given(ask)));
+                    return done;
+                }
+            }
+        }
+        self.lines.pop_front();
+        self.weighed.take_if(|(id, _)| *id == line.id);
+        let taken = match why {
+            Some(why) => Taken::Passed(why),
+            None => self.give(&line, gate, now_us),
+        };
+        done.push((Some(line), taken));
         done
+    }
+
+    /// `pai-mind` has said whether the line `id` fits now. With no answer it is said, as the lamp's own remark is.
+    pub fn fits(&mut self, id: &str, fits: Option<bool>) {
+        if let Some((asked, answer)) = &mut self.weighed
+            && asked == id
+        {
+            *answer = Some(fits.unwrap_or(true));
+        }
     }
 
     /// A skill's line waits behind those asked before it; one that goes first, behind such ones alone.
@@ -2670,6 +2715,12 @@ fn unasked(request: &ActRequest) -> bool {
 /// its turn. It is owed ([`ActFor::Owed`]), as the voice weighs it, but a program's, which nobody has weighed.
 fn a_line(request: &ActRequest) -> bool {
     has_its_words(request.from) && request.action.kind == ActionKind::Talk && !by_a_person(request)
+}
+
+/// A skill's line that nobody asked for goes through the question the lamp's own remarks do (contract 0.391): two people
+/// who talk with each other aren't broken into for what can wait. Not one that goes first, for safety.
+fn weighed_first(request: &ActRequest) -> bool {
+    request.from == ActFrom::Skill && a_line(request) && !request.goes_first()
 }
 
 /// Whether what `from` has to say comes with its words, or as a recording: `pai-mind` words nothing of it.
@@ -4610,6 +4661,12 @@ mod tests {
             "{done:?}"
         );
         turns.answering(None);
+        let done = turns.poll(&open(), no, 55);
+        assert!(
+            matches!(&done[..], [(None, Taken::Given(Ask::Fits { id, words }))] if id == "a" && words == "Time for tea."),
+            "nobody asked for it: {done:?}"
+        );
+        turns.fits("a", Some(true));
         let done = turns.poll(&open(), no, 60);
         assert!(
             matches!(&done[..], [(Some(first), Taken::Given(Ask::Say { whose: Some(Whose { skill, .. }), .. }))]
@@ -4621,6 +4678,79 @@ mod tests {
             turns.withdraw("c", ActFrom::Skill),
             Withdrawn::Waited(_)
         ));
+    }
+
+    /// A skill's line that nobody asked for waits for `pai-mind` to say whether it fits: said, or left unsaid while others
+    /// talk. No answer is a yes. An answer to a person goes first, and then it is asked anew. What a person asked for, a
+    /// program's and one for safety are asked of nobody.
+    #[test]
+    fn a_skills_line_nobody_asked_for_is_weighed_first() {
+        let line = |id: &str, from: &str| {
+            let mut line = req(id, "run-1", from, "talk", "say");
+            let piece = json!({"talk": id, "n": 1, "text": "Time for a break.", "ended": "whole"});
+            line.piece = serde_json::from_value(piece).unwrap();
+            let source = (ActRequest::SOURCE.to_owned(), json!(format!("{from}:rest")));
+            line.action.args.extend([source]);
+            line
+        };
+        let asks = |done: &[(Option<ActRequest>, Taken)], of: &str| matches!(done, [(None, Taken::Given(Ask::Fits { id, .. }))] if id == of);
+        for (says, said) in [(Some(true), true), (None, true), (Some(false), false)] {
+            let mut turns = Turns::new();
+            assert_eq!(
+                turns.request(&line("a", "skill"), &open(), &judged, 1),
+                Taken::Waits
+            );
+            assert!(asks(&turns.poll(&open(), &judged, 2), "a"));
+            assert!(turns.poll(&open(), &judged, 3).is_empty(), "asked once");
+            turns.fits("another", Some(true));
+            assert!(
+                turns.poll(&open(), &judged, 4).is_empty(),
+                "not of this one"
+            );
+            turns.fits("a", says);
+            let done = turns.poll(&open(), &judged, 5);
+            let [(Some(one), taken)] = &done[..] else {
+                panic!("{says:?}: {done:?}")
+            };
+            assert_eq!(one.id, "a");
+            assert_eq!(
+                matches!(taken, Taken::Given(Ask::Say { .. })),
+                said,
+                "{taken:?}"
+            );
+            assert_eq!(*taken == Taken::Passed(OTHERS_TALK), !said, "{taken:?}");
+        }
+        // Somebody is answered as the yes comes: later the talk may be another.
+        let mut turns = Turns::new();
+        turns.request(&line("a", "skill"), &open(), &judged, 1);
+        assert!(asks(&turns.poll(&open(), &judged, 2), "a"));
+        turns.answering(Some(("line-2", 2)));
+        turns.fits("a", Some(true));
+        assert!(turns.poll(&open(), &judged, 3).is_empty());
+        turns.answering(None);
+        assert!(asks(&turns.poll(&open(), &judged, 4), "a"));
+        // One that went meanwhile keeps the next from nothing.
+        assert!(matches!(
+            turns.withdraw("a", ActFrom::Skill),
+            Withdrawn::Waited(_)
+        ));
+        turns.request(&line("b", "skill"), &open(), &judged, 5);
+        turns.fits("a", Some(false));
+        assert!(asks(&turns.poll(&open(), &judged, 6), "b"));
+        // Asked of nobody.
+        let mut smoke = line("s", "skill");
+        let safety = (ActRequest::PRIORITY.to_owned(), json!("safety"));
+        smoke.action.args.extend([safety]);
+        for said in [smoke, line("p", "program")] {
+            let taken = Turns::new().request(&said, &open(), &judged, 1);
+            assert!(matches!(taken, Taken::Given(Ask::Say { .. })), "{taken:?}");
+        }
+        assert!(weighed_first(&line("a", "skill")));
+        let asked = ActRequest {
+            asked_by: Some("line-1".into()),
+            ..line("a", "skill")
+        };
+        assert!(!weighed_first(&asked), "a person asked for the skill");
     }
 
     /// Nobody weighed a program's line before it was asked, so what holds the lamp's own words holds it: as it is asked,

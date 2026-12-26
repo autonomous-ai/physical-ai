@@ -151,6 +151,8 @@ struct Replied {
     known: Option<Box<ActProgress>>,
     /// Its answer didn't come, and the list couldn't be read: looked at again.
     look_again: bool,
+    /// Of a line that was weighed, whether it fits now; none within, `pai-mind` didn't say.
+    fits: Option<Option<bool>>,
 }
 
 impl Replied {
@@ -790,7 +792,12 @@ impl Act {
                 }
                 None => {
                     if let turns::Taken::Given(ask) = taken {
-                        (self.note)(format!("act/request {}: the next move goes", ask.id()));
+                        (self.note)(match &ask {
+                            turns::Ask::Fits { id, .. } => {
+                                format!("act/request {id}: does this line fit now?")
+                            }
+                            ask => format!("act/request {}: the next move goes", ask.id()),
+                        });
                         self.send(ask, now_us);
                     }
                 }
@@ -1788,6 +1795,10 @@ impl Act {
             work,
         } in came
         {
+            if let Some(fits) = replied.fits {
+                self.turns.fits(&id, fits);
+                continue;
+            }
             // One its part had and is through with has its end, whatever came of the answer.
             let told = self.over.contains(&id);
             if replied.look_again
@@ -2394,7 +2405,7 @@ impl Parts {
     fn send(&self, ask: turns::Ask) {
         let part = match &ask {
             turns::Ask::Skill { .. } => &self.skills,
-            turns::Ask::Talk { .. } => &self.mind,
+            turns::Ask::Talk { .. } | turns::Ask::Fits { .. } => &self.mind,
             turns::Ask::Timer { .. } => &self.schedule,
             turns::Ask::Unlight { .. } => &self.light,
             turns::Ask::Call { name, args, .. } => {
@@ -2790,6 +2801,25 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
                         ..Replied::failed(&error)
                     }
                 }
+            }
+        }
+        Ask::Fits { id, words } => {
+            // The question's own id: the line itself is asked for later, if it fits.
+            let call = format!("{id}-fits");
+            let asked = json!({pai_msgs::LineFits::ARG: {"id": id, "words": words}});
+            let limit = Duration::from_millis(TALK_WITHIN_MS);
+            let reply = held(clients.mind, || mind_client(bus))
+                .and_then(|client| client.call(&call, &asked, limit));
+            let fits = match reply {
+                Ok(reply) => Some(taken_of(&reply).contains(&id)),
+                Err(_) => {
+                    *clients.mind = None;
+                    None
+                }
+            };
+            Replied {
+                fits: Some(fits),
+                ..Replied::taken()
             }
         }
         Ask::Timer {
