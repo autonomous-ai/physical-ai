@@ -11,6 +11,8 @@ pub const OFFLINE: &str = "Sorry, I can't reach the internet right now. I'll be 
 pub const SLOW: &str = "Sorry, my thoughts are slow just now. Ask me again in a moment.";
 /// The model's service has given all it gives for now ([`limit_until`] says when it does again).
 pub const LIMIT: &str = "I've hit my usage limit.";
+/// The lamp's own account is signed out, and nothing that goes over it answers: somebody has to set it up.
+pub const SIGNED_OUT: &str = "I've been signed out. Please set me up again in the app.";
 /// The internet is there again, for who was told that it wasn't.
 pub const BACK_ONLINE: &str = "I'm back online.";
 
@@ -18,7 +20,7 @@ pub const BACK_ONLINE: &str = "I'm back online.";
 const LANGUAGES: [&str; 8] = ["en", "vi", "ja", "zh", "ko", "fr", "da", "es"];
 
 /// Each line in every language the lamp speaks, in the order of [`LANGUAGES`].
-const LINES: [[&str; 8]; 5] = [
+const LINES: [[&str; 8]; 6] = [
     [
         OFFLINE,
         "Xin lỗi, giờ mình không kết nối được internet. Mình sẽ quay lại sớm thôi.",
@@ -48,6 +50,16 @@ const LINES: [[&str; 8]; 5] = [
         "J'ai atteint ma limite d'utilisation.",
         "Jeg har nået min forbrugsgrænse.",
         "Llegué a mi límite de uso.",
+    ],
+    [
+        SIGNED_OUT,
+        "Mình đã bị đăng xuất. Bạn cài đặt lại cho mình trong ứng dụng nhé.",
+        "サインアウトされちゃった。アプリでもう一度設定してね。",
+        "我已经退出登录了。请在App里重新帮我设置。",
+        "로그아웃됐어요. 앱에서 다시 설정해 주세요.",
+        "J'ai été déconnectée. Configurez-moi à nouveau dans l'application, s'il vous plaît.",
+        "Jeg er blevet logget ud. Sæt mig op igen i appen.",
+        "Se cerró mi sesión. Configúrame de nuevo en la app, por favor.",
     ],
     [
         BACK_ONLINE,
@@ -282,7 +294,7 @@ mod tests {
     #[test]
     fn every_line_has_its_words_in_every_language() {
         for language in LANGUAGES {
-            assert_eq!(all(language).count(), 5);
+            assert_eq!(all(language).count(), 6);
             assert!(all(language).all(|words| !words.trim().is_empty()));
         }
         assert_eq!(in_language(SLOW, "xx"), SLOW);

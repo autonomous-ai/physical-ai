@@ -17,7 +17,7 @@ use pai_ipc::act_ends::ActEnds;
 use pai_msgs::{
     ActProgress, ActRequest, Actor, Audio, CallVerdict, Diagnostic, GateHold, GateSenses, GateStop,
     HearingTurn, Level, MindDecision, PhrasesEnd, RobotOutcome, SaidLine, SpeakerPlay,
-    SpeakerPlayed, TurnState, VoiceNow, VoicePhrase, VoiceSaying, VoiceState, Went,
+    SpeakerPlayed, TurnState, Voice, VoiceNow, VoicePhrase, VoiceSaying, VoiceState, Went,
 };
 use serde_json::json;
 use std::{
