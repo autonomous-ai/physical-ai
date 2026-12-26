@@ -11,14 +11,15 @@
 //! does, the act is `failed`, `away`.
 use crate::acts::{self, Acts, LOOK, SOURCE, new_id};
 use crate::protocol::{Error, ErrorCode};
+use crate::task_yes;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use pai_body::bus_out::JOINTS;
 use pai_bus::{Bus, service::Calls};
 use pai_msgs::{
     ActAskReply, ActFrom, ActRequest, ActionKind, ConsentState, GateSenses, JointState,
     ReportsState, RobotOutcome, RobotTool, ScheduleAsker, ScheduleCaller, ServicesLinkedReply,
-    ServicesLinkedRequest, SetupLanguage, SetupVoice, SpeakerVolume, TasksProgress, ToolCaller,
-    Went, WorkStatus,
+    ServicesLinkedRequest, ServicesReadReply, ServicesReadRequest, SetupLanguage, SetupVoice,
+    SpeakerVolume, TasksProgress, ToolCaller, Went, WorkStatus,
     camera_glimpse::{self, Glimpse},
     status, timer_tool,
 };
@@ -26,6 +27,7 @@ use serde_json::{Map, Value, json};
 use std::{
     collections::BTreeMap,
     io,
+    path::PathBuf,
     sync::{
         Arc, Mutex,
         atomic::{AtomicU64, Ordering},
@@ -63,6 +65,9 @@ const STATUS_WAIT: Duration = Duration::from_millis(1_500);
 /// What a tool call is told on a door given no bus.
 pub const OFF: &str = "this robot's tools are not here";
 
+/// What work is told that asks for an account its skill doesn't name.
+pub const NOT_IN_SKILL: &str = "not_in_skill";
+
 /// What a tool call that names no work is told.
 pub const NO_TASK: &str = "the call names no task: say which work it is for";
 
@@ -74,7 +79,11 @@ pub struct Tools {
     eyes: Calls,
     computers: Calls,
     accounts: Calls,
+    /// A read in one of them, for the skill that names it.
+    account: Calls,
     schedule: Calls,
+    /// Where the skills are, whose own files say which accounts they read.
+    skills: PathBuf,
     /// The calls not over: what an agent's own `stop` ends.
     open: Arc<Mutex<Vec<Open>>>,
     /// The light each work asked for last, by its act's id: its call is over
@@ -90,6 +99,8 @@ struct Work {
     over: bool,
     /// The line it was asked for in.
     line: Option<String>,
+    /// The skill it does, whose file says what it may read.
+    skill: Option<String>,
     /// Who asked for it, by memory's id: whose timers and reminders it hears,
     /// and who one it sets is kept as.
     person: Option<String>,
@@ -148,6 +159,13 @@ impl Tools {
                 SOURCE,
                 ServicesLinkedReply::WRITERS,
             ),
+            Calls::new_private_from(
+                bus,
+                ServicesReadRequest::SERVICE,
+                ServicesReadRequest::STEM,
+                SOURCE,
+                ServicesReadReply::WRITERS,
+            ),
             Calls::new_private_from(bus, SCHEDULE.0, SCHEDULE.1, SOURCE, SCHEDULE_SERVER),
         );
         let mut work =
@@ -180,7 +198,16 @@ impl Tools {
                 let over = work.status != WorkStatus::Started;
                 let line = work.cause.clone();
                 let person = work.person.clone();
-                (work.id, Work { over, line, person })
+                let skill = work.skill.clone();
+                (
+                    work.id,
+                    Work {
+                        over,
+                        line,
+                        skill,
+                        person,
+                    },
+                )
             });
             *self.work.lock().expect("work") = work.collect();
         }
@@ -199,6 +226,7 @@ impl Tools {
         eyes: Calls,
         computers: Calls,
         accounts: Calls,
+        account: Calls,
         schedule: Calls,
     ) -> Self {
         Self {
@@ -207,7 +235,9 @@ impl Tools {
             eyes,
             computers,
             accounts,
+            account,
             schedule,
+            skills: task_yes::SKILLS.into(),
             open: Arc::default(),
             lit: Arc::default(),
             work: Arc::default(),
@@ -264,6 +294,7 @@ impl Tools {
             "see" => self.see(0),
             "look" => self.look(&call, args),
             "status" => self.status(task, args["of"].as_str().unwrap_or_default()),
+            "account" => self.account(task, args),
             "timer" => match timer {
                 Some((name, args)) => self.timer(task, name, args),
                 None => failed("away"),
@@ -385,6 +416,49 @@ impl Tools {
             told.remove("ok");
         }
         json!({"ok": true, "result": told})
+    }
+
+    /// One read in an account the person linked, for a skill whose own file
+    /// names it. `pai-services` keeps the sign-ins and judges whose line the
+    /// work was asked for in. What comes is the account's data.
+    fn account(&self, task: u64, args: &Value) -> Value {
+        let work = self.work.lock().expect("work");
+        // Work is told before it is handed over: not heard of yet.
+        let Some(work) = work
+            .get(&task)
+            .map(|work| (work.skill.clone(), work.line.clone()))
+        else {
+            return failed("away");
+        };
+        let (Some(skill), Some(line)) = work else {
+            return failed(match work.0 {
+                None => NOT_IN_SKILL,
+                Some(_) => ServicesLinkedReply::NOT_THE_OWNER,
+            });
+        };
+        let service = args["service"].as_str().unwrap_or_default();
+        if !task_yes::names_account(&self.skills, &skill, service) {
+            return failed(NOT_IN_SKILL);
+        }
+        let mut read = args["with"].as_object().cloned().unwrap_or_default();
+        read.insert("service".to_owned(), json!(service));
+        read.insert("what".to_owned(), args["what"].clone());
+        let ask = json!({"line": line, "args": read});
+        let said = self
+            .account
+            .call_attached(&new_id(), &ask, None, 0, crate::services::WAIT);
+        let read = said
+            .ok()
+            .and_then(|(said, _)| serde_json::from_value::<ServicesReadReply>(said).ok())
+            .filter(|read| read.check().is_ok());
+        match read {
+            Some(ServicesReadReply {
+                result: Some(result),
+                ..
+            }) => json!({"ok": true, "result": result}),
+            Some(ServicesReadReply { why: Some(why), .. }) => failed(&why),
+            _ => failed("away"),
+        }
     }
 
     /// One of the schedule's functions, for the person who asked for the work:
@@ -815,7 +889,7 @@ pub(crate) mod tests {
                 }),
             );
             let acts = Acts::with_calls(&bus, calls);
-            let tools = Tools::with_calls(
+            let mut tools = Tools::with_calls(
                 acts.clone(),
                 search_calls(&bus),
                 eyes_calls(&bus),
@@ -831,8 +905,15 @@ pub(crate) mod tests {
                     ServicesLinkedRequest::STEM,
                     "pai-services.service",
                 ),
+                calls_as_root(
+                    &bus,
+                    ServicesReadRequest::SERVICE,
+                    ServicesReadRequest::STEM,
+                    "pai-services.service",
+                ),
                 calls_as_root(&bus, SCHEDULE.0, SCHEDULE.1, "pai-schedule.service"),
             );
+            tools.skills = dir.0.join("skills");
             let mut server = Server::bind_private_for_test(
                 &bus,
                 ActAskReply::SERVICE,
@@ -1463,6 +1544,80 @@ pub(crate) mod tests {
         assert_eq!(told["result"]["computers"][0]["computer"], "office");
         assert!(!told.to_string().contains("Sam"));
         computers.join().unwrap();
+        assert!(act.asked().is_empty(), "a read takes no turn");
+    }
+
+    /// An agent reads the accounts its skill's own file names, for the line its work was asked for in,
+    /// and no others.
+    #[test]
+    fn an_account_is_read_for_the_skill_that_names_it() {
+        let act = Act::new(Duration::ZERO, given, did);
+        let skills = act.dir.0.join("skills");
+        for (skill, services) in [("calendar", "google_calendar = \"read\""), ("act", "")] {
+            let folder = skills.join(skill);
+            std::fs::create_dir_all(&folder).unwrap();
+            let page = format!("---\nname: {skill}\ndescription: Someone asks.\n---\nDo it.\n");
+            std::fs::write(folder.join("SKILL.md"), page).unwrap();
+            let file = format!("page = true\n[permissions]\nservices = {{ {services} }}\n");
+            std::fs::write(folder.join("skill.toml"), file).unwrap();
+        }
+        let read = |task: u64, service: &str| {
+            let args = json!({"service": service, "what": "events", "with": {"day": "today", "service": "gmail"}});
+            act.call(Some(task), "account", &args)
+        };
+        assert_eq!(read(7, "google_calendar"), failed("away"), "not heard of");
+        let mut asked = work(&[
+            (7, "started"),
+            (8, "started"),
+            (9, "started"),
+            (10, "started"),
+        ]);
+        for (at, skill, line) in [
+            (0, Some("calendar"), Some("l-9")),
+            (1, Some("act"), Some("l-9")),
+            (2, None, Some("l-9")),
+            (3, Some("calendar"), None),
+        ] {
+            asked.tasks[at].skill = skill.map(str::to_owned);
+            asked.tasks[at].cause = line.map(str::to_owned);
+        }
+        act.tools.work(&asked);
+        assert_eq!(read(7, "gmail"), failed(NOT_IN_SKILL));
+        assert_eq!(read(8, "google_calendar"), failed(NOT_IN_SKILL));
+        assert_eq!(read(9, "google_calendar"), failed(NOT_IN_SKILL));
+        assert_eq!(read(10, "google_calendar"), failed("not_the_owner"));
+
+        let bus = Bus::new(&act.dir.0).unwrap();
+        let mut server = Server::bind_private_for_test(
+            &bus,
+            ServicesReadRequest::SERVICE,
+            ServicesReadRequest::STEM,
+            "test",
+            CONTROL,
+            named("pai-control.service"),
+        )
+        .unwrap();
+        let services = std::thread::spawn(move || {
+            let mut asked = Vec::new();
+            for answer in [
+                json!({"result": {"quoted": [1]}}),
+                json!({"why": "It isn't linked."}),
+            ] {
+                let call = server.recv(Duration::from_secs(5)).unwrap().unwrap();
+                asked.push(call.body.clone());
+                server.reply(call, Ok(answer)).unwrap();
+            }
+            asked
+        });
+        let came = json!({"ok": true, "result": {"quoted": [1]}});
+        assert_eq!(read(7, "google_calendar"), came);
+        assert_eq!(read(7, "google_calendar"), failed("It isn't linked."));
+        // The account that was judged is the one that is asked for.
+        let of = json!({"service": "google_calendar", "what": "events", "day": "today"});
+        assert_eq!(
+            services.join().unwrap(),
+            vec![json!({"line": "l-9", "args": of}); 2]
+        );
         assert!(act.asked().is_empty(), "a read takes no turn");
     }
 

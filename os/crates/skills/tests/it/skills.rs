@@ -541,6 +541,7 @@ fn every_skill_folder_says_its_kind_and_version() {
         [
             "act-it-out",
             "bedtime-morning",
+            "calendar",
             "company-lean",
             "company-look",
             "faq",

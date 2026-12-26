@@ -55,10 +55,12 @@ pub mod kit;
 pub mod lan;
 mod service_call;
 mod services_linked;
+mod services_read;
 pub mod status;
 pub mod timer_tool;
 pub use service_call::{ServiceCall, ServiceResult};
 pub use services_linked::*;
+pub use services_read::*;
 
 mod act_progress;
 pub use act_progress::*;
