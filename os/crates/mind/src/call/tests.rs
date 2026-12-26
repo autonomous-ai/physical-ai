@@ -2109,6 +2109,22 @@ fn a_stop_word_is_told_once_by_its_line_or_by_its_own_sound() {
         );
         assert_eq!(call.settled_us(), known_us, "{answer:?}");
     }
+    // A radio talks on in that line, the lamp has begun something else, and they say it again: told again.
+    for kind in [CallKind::Stop, CallKind::Pause] {
+        let mut call = over_a_story(true, heard_us);
+        for at_us in [heard_us, heard_us + 20 * S] {
+            if at_us != heard_us {
+                stop_heard(&mut call, None, at_us);
+            }
+            assert!(call.word_read(&around(at_us, Some("Stop")), at_us + S));
+            assert_eq!(said(&mut call, at_us + S), []);
+            assert_eq!(call.settled_us(), at_us - 1);
+            call.word_judged(at_us, Answer::Asks(kind), at_us + S);
+            let told = said(&mut call, at_us + S);
+            assert_eq!(told, [("l-1".into(), false, Some(kind))], "at {at_us}");
+            assert_eq!(call.settled_us(), at_us);
+        }
+    }
 }
 
 /// A radio talks beside a story, so a line stays open for minutes (Reviewer 1, 26 Dec). What a stop word in
@@ -2144,9 +2160,6 @@ fn a_stop_word_in_a_line_that_goes_on_is_known_at_its_next_pause() {
         assert_eq!(kinds(&mut call, 105 * S), now, "{said_of_it:?}");
         assert_eq!(call.settled_us(), 102 * S, "{said_of_it:?}");
         assert_eq!(kinds(&mut call, 160 * S), [], "once");
-        if !now.is_empty() {
-            continue;
-        }
         // A second one, a minute on in the same line, is known on its own.
         stop_heard(&mut call, None, 160 * S);
         assert_eq!(call.settled_us(), 160 * S - 1);

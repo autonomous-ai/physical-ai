@@ -579,6 +579,12 @@ impl Call {
         }
         match open {
             Some(index) => {
+                // What the words before it in this line were is known and told: this one begins afresh, as if none had been
+                // heard in it. Beside a radio a line goes on, and they may say "stop" again (Reviewer 5, 26 Dec).
+                let line = &self.lines[index];
+                if !line.sound_open && (1..word_us).contains(&line.words_known_us) {
+                    self.was_no_stop(index);
+                }
                 let line = &mut self.lines[index];
                 line.unsure = unsure && (line.unsure || line.asked.is_none());
                 line.stop_at_us = Some(now_us);
