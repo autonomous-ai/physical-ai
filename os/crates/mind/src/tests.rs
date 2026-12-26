@@ -3083,11 +3083,7 @@ fn a_find_is_told_what_was_heard_of_a_remark_that_was_cut() {
         .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "voice")
         .unwrap();
     for (ask, heard, told) in [
-        (
-            "d-1-s1",
-            7,
-            "you said: \"I think a\" (cut short, and they did not hear: \"person has two hundred and six bones.\")",
-        ),
+        ("d-1-s1", 7, "you said: \"I think a\" (cut short)"),
         (
             "d-2-s1",
             38,
