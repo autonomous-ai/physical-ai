@@ -92,7 +92,7 @@ pai-bus --root BUS pub hearing/line event '{"line":"try-1","final":false,"called
 
 `memory/ahead` then names line `try-1`, with `known` false: the line is placed on nobody, so nothing is recalled. Its services answer only the programs they name, so `pai-bus call` from your shell is refused.
 
-The scene that exercises it best is `python3 os/tools/brain-v3-acceptance/run-scene.py thought-note`. Memory runs beside the lamp. A note of the day must land on today's page, a note about the person on theirs, and yesterday's page must reach the stream. It needs no key: the models are scripted.
+The scene that exercises it best is `python3 os/tools/brain-v3-acceptance/run-scene.py thought-note`. Memory runs beside the lamp. Yesterday's page must reach the stream. Of the two notes the script asks for together, only the day's event may reach the bus and today's page. The old personal note must reach no page. `pai-learn` writes the personal lists. It needs no key: the models are scripted.
 
 ## Start reading here
 

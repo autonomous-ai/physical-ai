@@ -15,7 +15,7 @@
 //!   (1280 by 960 on the product, [`camera_topic`]), read only while the kit
 //!   is on, the privacy slide is open and the lamp is not muted (the PM's
 //!   conditions, c7719145864 ruling 2 and c7962976286 item 4: [`KitGate`],
-//!   [`VoiceFrom`]), and `think/slow/events` ([`slow`]).
+//!   [`GateFrom`]), and `think/slow/events` ([`slow`]).
 //! - **Subscribing** binds one bus subscriber for a topic, shared by every
 //!   client, and sends the topic's kept value first. Sound (`json+pcm`) goes
 //!   as `{"audio": <its header>, "pcm_b64": …}`.
@@ -40,11 +40,14 @@ mod gestures;
 mod http;
 mod light;
 mod names;
+mod old_mute;
 pub mod origin;
 mod ring;
+mod room_state;
 pub mod services;
 pub mod skills;
 pub mod slow;
+mod talk_lines;
 pub mod version;
 mod wire;
 
@@ -54,7 +57,7 @@ pub use apps::{
     AppsConfig, DEFAULT_ROOT as DEFAULT_APPS, NAMESPACE_FLAGS as APP_NAMESPACE_FLAGS,
     ROOT_ENVIRONMENT as APPS_ENVIRONMENT,
 };
-pub use feeds::{KitGate, VoiceFrom};
+pub use feeds::{GateFrom, KitGate};
 pub use services::{Service, Sockets};
 
 use pai_bus::Bus;
@@ -117,9 +120,9 @@ pub struct Config {
     /// Whether the kit is on, asked at every look of the camera: the lamp's
     /// own switch ([`KitGate::lamp`]), or the file `--kit-flag` names.
     pub kit: KitGate,
-    /// Who says the slide is open and the lamp not muted: the voice's
-    /// service, or with `--kit-flag`, a simulator's voice.
-    pub voice: VoiceFrom,
+    /// Who says the slide is open and the lamp not muted: the gate's
+    /// service, or with `--kit-flag`, a simulator's gate.
+    pub gate: GateFrom,
 }
 
 impl Config {
@@ -134,7 +137,7 @@ impl Config {
             unpublished_for: Duration::from_secs(10),
             skills: skills::SkillsConfig::default(),
             kit: KitGate::lamp(),
-            voice: VoiceFrom::Service,
+            gate: GateFrom::Service,
         }
     }
 }
@@ -161,6 +164,8 @@ pub(crate) struct Shared {
     pub dancing: dance::Dancing,
     /// The program's gesture that plays now ([`gestures`]).
     pub(crate) gestures: Arc<gestures::Book>,
+    /// The lasting light programs ask for ([`light`]).
+    pub(crate) lasting: light::Lasting,
     /// This run's id, `sessionId` in `serverInfo`.
     pub session: String,
     /// The deployed apps.
@@ -184,6 +189,7 @@ impl Shared {
             slow: slow::Jobs::default(),
             dancing: dance::Dancing::default(),
             gestures: Arc::default(),
+            lasting: light::Lasting::default(),
             session,
             apps: apps::Apps::default(),
             lamp,
@@ -237,7 +243,7 @@ impl Shared {
             fresh: self.config.camera_fresh,
             wanted: feeds::wanted_file(|name| pai_env::var_os(name)),
             kit: self.config.kit.clone(),
-            voice: self.config.voice,
+            gate: self.config.gate,
             reads: Arc::default(),
         }
     }
@@ -256,6 +262,16 @@ pub async fn serve(
         .to_string();
     let port = listener.local_addr()?.port();
     let shared = Arc::new(Shared::new(config, session, format!("127.0.0.1:{port}")));
+    // Which lines are marked is known from here on, whoever subscribes when.
+    shared
+        .feeds
+        .marks(&shared.config.bus, shared.camera().gate)?;
+    shared
+        .feeds
+        .mutes(&shared.config.bus, shared.camera().gate)?;
+    shared
+        .feeds
+        .gate(&shared.config.bus, shared.camera().gate)?;
     // The first read before the first client, so it sees every topic.
     rescan_once(&shared).await;
     // Every deployed app that was running runs again.

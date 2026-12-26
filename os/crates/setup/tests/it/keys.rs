@@ -984,13 +984,26 @@ fn the_own_voice_keys_are_read_by_the_voice_alone() {
         }
         if text.contains("LoadCredential=own:") {
             assert!(
-                ["pai-speak.service", "own-keys-voice.conf"].contains(&name.as_str()),
+                // What it says, and what it hears by a person's own Deepgram key.
+                [
+                    "pai-hear.service",
+                    "pai-speak.service",
+                    "own-keys-voice.conf"
+                ]
+                .contains(&name.as_str()),
                 "{name} loads the own keys"
             );
         }
     }
     naming.sort();
-    assert_eq!(naming, ["own-keys-voice.conf", "pai-speak.service"]);
+    assert_eq!(
+        naming,
+        [
+            "own-keys-voice.conf",
+            "pai-hear.service",
+            "pai-speak.service"
+        ]
+    );
     let keys_unit = include_str!("../../../../deploy/product/pai-setup-keys@.service");
     assert!(keys_unit.contains("User=root\n"));
     assert!(keys_unit.contains("ConfigurationDirectoryMode=0700\n"));
