@@ -135,7 +135,7 @@ pub trait Lamp {
     fn devices_unsent(&mut self, _req_id: &str) {}
     /// One `devices.*` kind from the cloud: whether the bridge took it
     /// (always `false` when off, so the kind is refused as any unknown one).
-    fn devices_down(&mut self, _kind: &str, _data: &Value, _now_ms: u64) -> bool {
+    fn devices_down(&mut self, _kind: &str, _data: &Value) -> bool {
         false
     }
     /// Health and crash reports (#1683, `crate::reports`): there only with

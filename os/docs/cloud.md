@@ -317,11 +317,10 @@ as questions. Each ask goes on the lamp's own channel in its envelope
 `{device_id, command, data}` (`goto_height` `{value:"110"}`, 60 to 132 cm, or
 `stop`). The cloud's reply comes down as `cmd:"data"` with the same `req_id`:
 `devices.list`, `devices.state`, `devices.command.result` (`ok`, `refused` or
-`error`; `ok` means handed to the desk, not that it moved), and its news as
-`devices.event` (`hydrate.sip`; `desk.height` later). The cloud checks that the
+`error`; `ok` means handed to the desk, not that it moved). The cloud checks that the
 lamp's owner owns the device; the lamp holds no token. `pai-cloud` takes the
 asks from the voice's `devices/ask` and puts the replies on `devices/answer`
-and the news on `devices/event` ([msgs.md](msgs.md), "The devices contract"):
+([msgs.md](msgs.md), "The devices contract"):
 only a device the last list gave is asked about, a `stop` goes first and
 cancels commands still waiting (it has its own limit of 60 a minute, apart from
 the 20 of the others), an ask not answered in 8 s is answered `timeout`, one the

@@ -5,8 +5,7 @@
 //! `devices.state.get`, `devices.command`, each with its `req_id`), and puts
 //! the cloud's reply (`devices.list`, `devices.state`,
 //! `devices.command.result`) on `devices/answer` under the same `req_id`.
-//! The cloud's news (`devices.event`) goes on `devices/event`. Off, nothing
-//! is taken and nothing is sent.
+//! Off, nothing is taken and nothing is sent.
 //!
 //! Only the voice's asks are taken ([`VOICE`], its publisher name). The lamp
 //! asks about and commands only a device the cloud's own list gave it
@@ -24,7 +23,7 @@
 //! every command still waiting (never sent), so no move follows it.
 use pai_msgs::{
     DeviceAnswer, DeviceAsk, DeviceCommand, DeviceRow, DeviceState, DeviceStatus, DeviceType,
-    DevicesAnswer, DevicesAsk, DevicesEvent, NoAnswer,
+    DevicesAnswer, DevicesAsk, NoAnswer,
 };
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -42,7 +41,6 @@ pub const COMMAND: &str = "devices.command";
 pub const LIST: &str = "devices.list";
 pub const STATE: &str = "devices.state";
 pub const COMMAND_RESULT: &str = "devices.command.result";
-pub const EVENT: &str = "devices.event";
 
 /// Whether the environment turns the devices on.
 pub fn on_from_environment() -> bool {
@@ -56,7 +54,7 @@ pub fn on_from(value: Option<&str>) -> bool {
 
 /// Whether `kind` is one the cloud sends down for the devices.
 pub fn is_down(kind: &str) -> bool {
-    matches!(kind, LIST | STATE | COMMAND_RESULT | EVENT)
+    matches!(kind, LIST | STATE | COMMAND_RESULT)
 }
 
 /// Asks waiting for an answer at most.
@@ -65,8 +63,6 @@ pub const MOST_PENDING: usize = 8;
 pub const PER_MINUTE: usize = 20;
 /// Stops in a minute at most: a flood of stops is still a flood.
 pub const STOPS_PER_MINUTE: usize = 60;
-/// The most events passed down in a minute.
-pub const EVENTS_PER_MINUTE: usize = 30;
 /// An ask not answered by then is answered `timeout`, in ms.
 pub const ANSWER_WITHIN_MS: u64 = 8_000;
 /// The most other publishers the journal names, once each.
@@ -116,13 +112,10 @@ pub struct Bridge {
     /// When each ask taken in the last minute was, in ms.
     taken_ms: VecDeque<u64>,
     stops_ms: VecDeque<u64>,
-    events_ms: VecDeque<u64>,
     last: HashMap<(String, String), u64>,
     refused: HashSet<String>,
     /// Answers to put on `devices/answer`, oldest first.
     answers: VecDeque<DevicesAnswer>,
-    /// News to put on `devices/event`.
-    events: VecDeque<DevicesEvent>,
     /// The journal's lines, never an id's owner's name or a reading.
     lines: Vec<String>,
     /// A reply that matched nothing was journalled since the last drain.
@@ -276,13 +269,9 @@ impl Bridge {
         sends
     }
 
-    /// One `devices.*` kind from the cloud with its `data`, at `now_ms`:
-    /// an answer to an ask out, or news.
-    pub fn down(&mut self, kind: &str, data: &Value, now_ms: u64) {
-        if kind == EVENT {
-            self.news(data, now_ms);
-            return;
-        }
+    /// One `devices.*` kind from the cloud with its `data`:
+    /// an answer to an ask out.
+    pub fn down(&mut self, kind: &str, data: &Value) {
         let Some(req_id) = data.get("req_id").and_then(Value::as_str) else {
             return self.stray(kind);
         };
@@ -324,34 +313,6 @@ impl Bridge {
         self.answer(&req_id, answer);
     }
 
-    fn news(&mut self, data: &Value, now_ms: u64) {
-        window(&mut self.events_ms, now_ms);
-        if self.events_ms.len() >= EVENTS_PER_MINUTE {
-            return;
-        }
-        let device_type = match data.get("device_type").and_then(Value::as_str) {
-            Some("desk") => DeviceType::Desk,
-            Some("hydrate") => DeviceType::Hydrate,
-            _ => return,
-        };
-        let text = |key: &str| match data.get(key) {
-            Some(Value::String(text)) => text.clone(),
-            Some(Value::Number(number)) => number.to_string(),
-            _ => String::new(),
-        };
-        let event = DevicesEvent {
-            device_id: text("device_id"),
-            device_type,
-            event: text("event"),
-            at: text("at"),
-            data: data.get("data").cloned().unwrap_or(Value::Null),
-        };
-        if event.check().is_ok() {
-            self.events_ms.push_back(now_ms);
-            self.events.push_back(event);
-        }
-    }
-
     /// A reply that matches nothing out: late, or not ours. Journalled once
     /// until the next drain.
     fn stray(&mut self, kind: &str) {
@@ -368,12 +329,11 @@ impl Bridge {
         });
     }
 
-    /// The answers and news to put on the bus, and the journal's lines.
+    /// The answers to put on the bus, and the journal's lines.
     pub fn drain(&mut self) -> Drained {
         self.stray_said = false;
         Drained {
             answers: self.answers.drain(..).collect(),
-            events: self.events.drain(..).collect(),
             lines: std::mem::take(&mut self.lines),
         }
     }
@@ -404,7 +364,6 @@ impl Bridge {
 #[derive(Debug, Default)]
 pub struct Drained {
     pub answers: Vec<DevicesAnswer>,
-    pub events: Vec<DevicesEvent>,
     pub lines: Vec<String>,
 }
 
@@ -551,7 +510,7 @@ pub fn dropped_line(taken: &Taken) -> Option<String> {
     }
 }
 
-/// The bus side: the voice's asks listened for, the answers and news put
+/// The bus side: the voice's asks listened for, the answers put
 /// back. Made only with `PAI_DEVICES=on` (the lamp has none otherwise, and
 /// listens for nothing).
 #[derive(Default)]
@@ -559,7 +518,6 @@ pub struct Link {
     pub bridge: Bridge,
     asks: Option<pai_bus::Subscriber>,
     answers: Option<pai_bus::Publisher>,
-    events: Option<pai_bus::Publisher>,
 }
 
 /// What [`Link::poll`] hands to the session: what to send up, and the
@@ -584,7 +542,7 @@ impl Link {
                 .subscribe_typed(DevicesAsk::TOPIC, crate::lamp::SOURCE, DevicesAsk::TYPE)
                 .ok();
         }
-        // The answers' and news' publishers exist before the first ask, so
+        // The answers' publisher exists before the first ask, so
         // a voice listening for the answer finds them (a late publisher is
         // found only on the subscriber's next rescan).
         if self.answers.is_none() {
@@ -592,15 +550,6 @@ impl Link {
                 .publisher_declared(
                     DevicesAnswer::TOPIC,
                     &DevicesAnswer::declaration(),
-                    crate::lamp::SOURCE,
-                )
-                .ok();
-        }
-        if self.events.is_none() {
-            self.events = bus
-                .publisher_declared(
-                    DevicesEvent::TOPIC,
-                    &DevicesEvent::declaration(),
                     crate::lamp::SOURCE,
                 )
                 .ok();
@@ -623,10 +572,10 @@ impl Link {
         Polled { sends, lines }
     }
 
-    /// One `devices.*` kind from the cloud: its answer or news is on the
+    /// One `devices.*` kind from the cloud: its answer is on the
     /// bus before this returns.
-    pub fn down(&mut self, bus: &pai_bus::Bus, kind: &str, data: &Value, now_ms: u64) {
-        self.bridge.down(kind, data, now_ms);
+    pub fn down(&mut self, bus: &pai_bus::Bus, kind: &str, data: &Value) {
+        self.bridge.down(kind, data);
         // The journal's lines wait for the next poll.
         let lines = self.flush(bus);
         self.bridge.lines.extend(lines);
@@ -656,22 +605,6 @@ impl Link {
                 drained
                     .lines
                     .push("devices: an answer could not be put on the bus".into());
-            }
-        }
-        for event in drained.events {
-            let out = match &mut self.events {
-                Some(out) => Some(out),
-                empty => bus
-                    .publisher_declared(
-                        DevicesEvent::TOPIC,
-                        &DevicesEvent::declaration(),
-                        crate::lamp::SOURCE,
-                    )
-                    .ok()
-                    .map(|out| empty.insert(out)),
-            };
-            if let Some(out) = out {
-                let _ = out.publish_json(pai_ipc::monotonic_us(), &event);
             }
         }
         drained.lines
@@ -776,7 +709,7 @@ mod tests {
         voice(&mut bridge, seq, ask("l", DeviceAsk::List), T0);
         for send in bridge.due(T0, true) {
             let (kind, data) = cloud.reply(&send);
-            bridge.down(kind, &data, T0);
+            bridge.down(kind, &data);
         }
         let drained = bridge.drain();
         assert!(matches!(
@@ -789,7 +722,7 @@ mod tests {
     fn round(bridge: &mut Bridge, cloud: &FakeCloud, now: u64) -> Vec<DevicesAnswer> {
         for send in bridge.due(now, true) {
             let (kind, data) = cloud.reply(&send);
-            bridge.down(kind, &data, now);
+            bridge.down(kind, &data);
         }
         bridge.drain().answers
     }
@@ -919,7 +852,7 @@ mod tests {
                        "data": {"value": "110"}})
             );
             let (kind, data) = cloud.reply(&sent[0]);
-            bridge.down(kind, &data, T0);
+            bridge.down(kind, &data);
             assert_eq!(
                 bridge.drain().answers,
                 vec![DevicesAnswer {
@@ -1024,7 +957,7 @@ mod tests {
             }]
         );
         let (kind, data) = cloud.reply(&sent[0]);
-        bridge.down(kind, &data, T0 + ANSWER_WITHIN_MS + 1);
+        bridge.down(kind, &data);
         let drained = bridge.drain();
         assert!(drained.answers.is_empty(), "never two answers to one ask");
         assert_eq!(bridge.pending(), 0);
@@ -1076,7 +1009,7 @@ mod tests {
                 json!({"req_id": "m", "device_id": "hyd-1", "status": "ok"}),
             ),
         ] {
-            bridge.down(kind, &data, T0);
+            bridge.down(kind, &data);
         }
         let drained = bridge.drain();
         assert!(drained.answers.is_empty());
@@ -1192,29 +1125,6 @@ mod tests {
     }
 
     #[test]
-    fn the_hydrates_news_is_passed_down_small_and_only_for_kinds_the_lamp_knows() {
-        let mut bridge = Bridge::default();
-        let sip = json!({"device_id": "hyd-1", "device_type": "hydrate", "event": "hydrate.sip",
-                         "at": "2026-11-18T03:00:00Z",
-                         "data": {"ml": 30, "today_ml": 250, "sips_today": 6}});
-        bridge.down(EVENT, &sip, T0);
-        let mut other = sip.clone();
-        other["device_type"] = "toaster".into();
-        bridge.down(EVENT, &other, T0);
-        let mut odd = sip.clone();
-        odd["event"] = "a b".into();
-        bridge.down(EVENT, &odd, T0);
-        let drained = bridge.drain();
-        assert_eq!(drained.events.len(), 1);
-        assert_eq!(drained.events[0].event, "hydrate.sip");
-        assert_eq!(drained.events[0].data["today_ml"], 250);
-        for n in 0..EVENTS_PER_MINUTE + 5 {
-            bridge.down(EVENT, &sip, T0 + n as u64);
-        }
-        assert_eq!(bridge.drain().events.len(), EVENTS_PER_MINUTE - 1);
-    }
-
-    #[test]
     fn an_ask_the_client_would_not_take_is_answered_busy_at_once_not_after_the_timeout() {
         let cloud = FakeCloud::ok();
         let mut seq = 0;
@@ -1251,6 +1161,6 @@ mod tests {
             assert!(!on_from(value), "{value:?}");
         }
         assert!(on_from(Some("on")));
-        assert!(is_down(LIST) && is_down(EVENT) && !is_down("devices.command"));
+        assert!(is_down(LIST) && !is_down("devices.event") && !is_down("devices.command"));
     }
 }

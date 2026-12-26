@@ -125,8 +125,6 @@ export declare const topics: {
   readonly devices_answer: Topic<"devices/answer", DevicesAnswer>;
   /** One question or command by its `req_id`: `list`, `state` of a `device_id`, or a `command` to a desk, `goto_height` (60 to 132 cm) or `stop`. */
   readonly devices_ask: Topic<"devices/ask", DevicesAsk>;
-  /** A device's own news from the cloud (`hydrate.sip`, `desk.height`): `device_id`, `device_type` (`desk` or `hydrate`), `event`, `at` and a small `data`. */
-  readonly devices_event: Topic<"devices/event", DevicesEvent>;
   /** One part's health (`diagnostics`): its level, the part, what is the matter for a person, and a few facts that explain the level. */
   readonly diagnostics: Topic<"diagnostics", Diagnostic>;
   /** Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence, in music the likeliest of four styles… */
@@ -736,9 +734,6 @@ export type DevicesAnswer = { req_id: string } & DeviceAnswer;
 
 /** One question or command, by the id its answer comes back under. */
 export type DevicesAsk = { req_id: string } & DeviceAsk;
-
-/** A device's own news: `hydrate.sip` `{ml, today_ml, sips_today}`, `desk.height` `{height_cm}`. */
-export type DevicesEvent = { device_id: string; device_type: DeviceType; event: string; at: string; data: unknown };
 
 /** One part's health (`diagnostics`): its level, the part, what is the matter for a person, and a few facts that explain the level. */
 export type Diagnostic = { level: Level; name: string; message: string; values: Array<KeyValue> };

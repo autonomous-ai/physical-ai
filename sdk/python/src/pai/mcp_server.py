@@ -94,7 +94,7 @@ voice/sound voice/state voice/timing voice/turn voice/turn_record voice/turn_tim
 PRIVATE_TOPICS = frozenset("""
 body/gaze_command body/mood_command memory/forget_calls skills/folder skills/holds skills/push_kept skills/tools
 apps/call apps/called apps/context apps/said apps/trigger attachments/arrived consent/state
-camera/decoded camera/image camera/jpeg chat/in chat/out devices/answer devices/ask devices/event
+camera/decoded camera/image camera/jpeg chat/in chat/out devices/answer devices/ask
 humans/bodies/tracked humans/doing humans/doing_more humans/doing_seen humans/faces/tracked humans/familiar humans/gestures humans/hands/tracked
 humans/hands/wanted humans/posture memory/forgot memory/rules messages/out mic1/audio
 mic2/audio mic2/over_voice mic2/sleep_audio policy/decisions room/activity room/stood_up schedule/due seen/opt_in
