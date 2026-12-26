@@ -505,6 +505,8 @@ struct Open {
     now: Option<Wait>,
     /// Nobody is here, or somebody else without the one it waits for ([`Waits::look`]).
     without_them: bool,
+    /// The one it waits for is known, and nobody was here since they were last seen: whoever comes then may be anybody.
+    left: bool,
     /// How often all was let go: a question begun before that finds nothing any more.
     let_go: u64,
 }
@@ -531,7 +533,8 @@ impl Waits {
 
     /// Who is here now. While nobody is, or somebody else is known to be here without the one it waits for, it isn't
     /// told: it isn't their turn, and what the first one asked for is theirs to tell. It stands meanwhile: who went
-    /// for a glass of water goes on with the game.
+    /// for a glass of water goes on with the game. After an empty room somebody known has to be seen again for it:
+    /// a visitor nobody can tell from them isn't told what they asked for.
     pub fn look(&self, world: Option<&Value>) {
         let nobody = world.is_some_and(|world| world["here"]["someone"] == false);
         let Ok(mut open) = self.open.lock() else {
@@ -544,7 +547,10 @@ impl Waits {
         let same: Vec<Option<bool>> = (people.into_iter().flatten())
             .map(|one| wait.from.is(&Sayer::in_view(one), world))
             .collect();
-        open.without_them = nobody || same.contains(&Some(false)) && !same.contains(&Some(true));
+        let there = same.contains(&Some(true));
+        let left = !there && (open.left || nobody && wait.from.person.is_some());
+        open.without_them = nobody || !there && (left || same.contains(&Some(false)));
+        open.left = left;
     }
 
     /// It waits for nobody any more: something was forgotten, or somebody is in need.
@@ -575,7 +581,7 @@ impl Waits {
                 && Some(open.let_go) == let_go
             {
                 // Whoever was answered was here.
-                open.without_them = false;
+                (open.without_them, open.left) = (false, false);
                 open.now = now;
             }
         }
@@ -765,6 +771,8 @@ mod tests {
         assert!(told(json!([])));
         waits.look(Some(&json!({"here": {"someone": false}, "people": []})));
         assert_eq!(waits.now(), None, "nobody is here");
+        assert!(!told(json!([one(5, None)])), "it may be anybody");
+        assert!(!told(json!([])), "and a voice alone too");
         assert!(told(json!([one(5, Some(ana))])), "and she is back");
     }
 
