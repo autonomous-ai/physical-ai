@@ -93,7 +93,7 @@ def talk(line):
     for tool in body["tools"]:
         if tool["function"]["name"] == "light":
             tool["function"]["description"] = words(
-                "os/crates/msgs/src/robot_tools.rs", r'name: "light",\s*line: \|caller\| match caller \{\s*ToolCaller::Talk => \{\s*')
+                "os/crates/light/src/jobs.rs", r"name: LIGHT,\s*description: ")
         if tool["function"]["name"] == "from_now_on":
             told = tool["function"]["parameters"]["properties"]
             told.pop("light_stays_on", None)
