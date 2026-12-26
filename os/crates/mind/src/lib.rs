@@ -814,6 +814,11 @@ pub trait Senses: Send + Sync + 'static {
     fn web_search(&self, _query: &str) -> Result<Value, &'static str> {
         Err(search::why::UNAVAILABLE)
     }
+    /// The area a person set in the app for where the lamp stands (`setup/place`): none by default,
+    /// or once they cleared it.
+    fn area(&self) -> Option<String> {
+        None
+    }
     /// The camera's newest picture ([`see`]), taken at `since_us` or later on the host's monotonic
     /// clock (0: whenever), or why there is none: none by default. Blocking.
     fn see(&self, _since_us: u64) -> Result<see::Seen, &'static str> {
@@ -2956,6 +2961,13 @@ impl Mind {
         tokio::task::spawn_blocking(move || actors.settings())
             .await
             .unwrap_or_default()
+    }
+
+    /// `web_search` as the model may call it now ([`search::tool`]).
+    async fn search_tool(&self) -> Value {
+        let senses = self.senses.clone();
+        let placed = tokio::task::spawn_blocking(move || senses.area().is_some()).await;
+        search::tool(placed.unwrap_or_default())
     }
 
     /// The running apps' tools, as pai-control lists them.
