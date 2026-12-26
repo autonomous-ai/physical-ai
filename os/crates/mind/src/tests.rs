@@ -15434,7 +15434,7 @@ async fn what_could_not_be_forgotten_is_said() {
         said[4]
     );
     let not_gone = r#""not_gone":["their reminders and timers"]"#;
-    for (owner, asked) in [(false, 2), (true, 4)] {
+    for (owner, asked) in [(false, 2), (true, 5)] {
         let gone = json!({"ok": true, "removed": 12, "owner": owner});
         let (stage, said) = everything(gone, Err("no_answer".into()), &yes_to_it()).await;
         assert!(said[4].contains(not_gone), "{}", said[4]);
