@@ -77,6 +77,7 @@ impl Company {
         if now_us < self.observed_us {
             return;
         }
+        let last_look = self.observed_us;
         self.observed_us = now_us;
         if forgot_us > self.since_us {
             self.people.clear();
@@ -123,7 +124,9 @@ impl Company {
                 && let Some(age) = one["here_s"].as_u64()
             {
                 let at = now_us.saturating_sub(age.saturating_mul(1_000_000));
-                arrived = Some(at.max(arrived.unwrap_or(0)));
+                // A seat's held track can predate its new occupant (0.270).
+                // They weren't among the people at the preceding look.
+                arrived = Some(at.max(arrived.unwrap_or(last_look)));
             }
             here.push(who);
         }
@@ -423,6 +426,8 @@ mod tests {
         assert_eq!(company.since_us, 904 * S, "somebody else joined them");
         company.observe(&one(face(3, Some(BEN), 2)), 906 * S, 0);
         assert_eq!(company.since_us, 904 * S, "recognition came later");
+        company.observe(&one(face(4, None, 90)), 907 * S, 0);
+        assert_eq!(company.since_us, 906 * S, "a new face in a held seat");
         company.observe(&json!({}), 908 * S, 907 * S);
         assert!(company.people.is_empty());
         assert_eq!(company.since_us, 907 * S);
