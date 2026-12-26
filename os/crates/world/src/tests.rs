@@ -231,26 +231,64 @@ fn a_call_and_an_answer_then_a_follow_up_in_the_window() {
     assert!(!shut.conversation_open, "{shut:?}");
 }
 
-/// Without the old voice, `pai-sound` tells what was heard of the lamp: that is when it last sounded. The end of an ask
-/// that nobody heard more of is no sound.
+fn samples(ask: &str, at_us: u64) -> SpeakerPlayed {
+    let value: SpeakerPlayed = serde_json::from_value(serde_json::json!({
+        "of": ask, "from": 480, "to": 960, "start_us": at_us - 20_000,
+        "end_us": at_us, "level": 0.4,
+    }))
+    .unwrap();
+    value.check().unwrap();
+    value
+}
+
 #[test]
-fn what_was_heard_of_its_sound_is_when_it_last_sounded() {
+fn sound_without_a_line_neither_opens_nor_extends_the_window() {
     let mut world = World::new();
     world.voice_state(&state(Voice::Resting), T0);
-    let mut played = |samples: u64, ended: Option<&str>, at_us: u64| {
-        let value: SpeakerPlayed = serde_json::from_value(serde_json::json!({
-            "of": "a-1", "from": 480, "to": 480 + samples, "start_us": at_us - 20_000 * samples / 480,
-            "end_us": at_us, "level": 0.4, "ended": ended,
-        }))
-        .unwrap();
-        value.check().unwrap();
-        world.played(&value, at_us);
-        world.voice_state(&state(Voice::Resting), at_us);
-        let now = world.snapshot(at_us + S, false);
-        now.lamp_last_spoke_ms_ago
-    };
-    assert_eq!(played(480, None, T0 + S), Some(1_000));
-    assert_eq!(played(0, Some("dropped"), T0 + 3 * S), Some(3_000));
+    world.played(&samples("a-1", T0), T0);
+    let quiet = world.snapshot(T0 + S, false);
+    assert_eq!(
+        (quiet.lamp_last_spoke_ms_ago, quiet.window_left_ms),
+        (None, 0)
+    );
+    world.line(&reply("Of course.", 1), T0 + S);
+    world.played(&samples("a-2", T0 + 18 * S), T0 + 18 * S);
+    let later = world.snapshot(T0 + 22 * S, false);
+    assert_eq!(later.lamp_last_spoke_ms_ago, Some(21_000));
+    assert_eq!(later.window_left_ms, 0);
+    assert!(!later.conversation_open);
+}
+
+#[test]
+fn a_spoken_ask_counts_in_either_order_and_only_its_own_samples() {
+    for words_first in [false, true] {
+        let mut world = World::new();
+        world.voice_state(&state(Voice::Resting), T0);
+        let line = SaidLine {
+            ask: Some("a-1".into()),
+            ..fixed("Dinner is ready.")
+        };
+        if words_first {
+            world.line(&line, T0);
+        }
+        world.played(&samples("a-1", T0 + S), T0 + S);
+        world.played(&samples("a-2", T0 + 2 * S), T0 + 2 * S);
+        if !words_first {
+            world.line(&line, T0);
+        }
+        let mut end = samples("a-1", T0 + 3 * S);
+        end.from = end.to;
+        end.start_us = end.end_us;
+        end.ended = Some(pai_msgs::PlayedEnd::Dropped);
+        end.check().unwrap();
+        world.played(&end, T0 + 3 * S);
+        let after = world.snapshot(T0 + 4 * S, false);
+        assert_eq!(after.lamp_last_spoke_ms_ago, Some(3_000));
+        assert_eq!(after.window_left_ms, 17_000);
+        world.voice_gone(T0 + 5 * S);
+        world.played(&samples("a-1", T0 + 6 * S), T0 + 6 * S);
+        assert_eq!(world.snapshot(T0 + 7 * S, false).window_left_ms, 0);
+    }
 }
 
 /// "Hey Lam" becomes "Hey Lan" once the line is whole, said to somebody else: the mind called the lamp by
