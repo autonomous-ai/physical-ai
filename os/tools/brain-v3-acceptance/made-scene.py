@@ -676,7 +676,7 @@ def wishes20(seed):
     events, turns = [(4, "arrive"), (7, "sit")], []
     def ask(t,key,tool,**arguments):
         events.append((t,"say Hey Lamp, "+key))
-        turns.extend([dict(when=key,calls=[dict(name=tool,arguments=arguments)]),dict(role="tool",say="Okay.")])
+        turns.extend([dict(when=key,calls=[dict(name=tool,arguments=arguments)]),dict(role="tool",say="Your new skill is on." if tool=="make_skill" else "Okay.")])
     if part=="talk":
         ask(13,wish,"make_skill")
     ask(26,label+".","start_skill",skill=name,task=label+".")

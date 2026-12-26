@@ -636,8 +636,6 @@ def run(arguments):
         with open(os.path.join(folder, "owner"), "w") as out:
             out.write(spec["owner"] + "\n")
     environment = child_environment(release_dir)
-    if scene == "made-wishes20":
-        environment["LAMPOS_CONTAINER"]="1"
     recording = os.path.join(folder, "rec.jsonl")
     pids = Pids(folder)
     loads = [os.getloadavg()[0]]

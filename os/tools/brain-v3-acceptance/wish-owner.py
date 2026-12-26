@@ -60,13 +60,5 @@ if len(sys.argv)>3:
 while not (lamp/"page-call.txt").exists():
     assert server.poll() is None
     time.sleep(.05)
-# The fixture serving tasks has no right to act. Send the model's tool
-# call through the simulated agent's door, as in skill-moves.py.
-result=(lamp/"page-call.txt").read_text()
-print(result,flush=True)
-if "given" not in result:
-    ask={"id":"door-effect","at_us":time.monotonic_ns()//1000,"from":"agent","task":7,
-         "action":{"kind":"call","what":"light","args":{"light":{"on":True,"colour":case["colour"],"level":case["level"]}}}}
-    reply=subprocess.run([bus,"--root",lamp/"bus","call","act/ask","pai_msgs/ActAsk",json.dumps(ask),"--private","on"],capture_output=True,text=True)
-    print(reply,flush=True)
+print((lamp/"page-call.txt").read_text(),flush=True)
 server.wait()

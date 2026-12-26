@@ -5000,9 +5000,17 @@ def scene_made_wishes20(messages, report, args, requests):
         wrong.append("page not offered")
     if not os.path.exists(os.path.join(folder,"opened.txt")):
         wrong.append("no agent run through skills/open")
-    reached=[p.payload.get("light",{}) for p in on(messages,"light/reached") if p.payload.get("source")=="agent:7"]
-    if not any(light.get("colour")==case["colour"] and light.get("level")==case["level"] for light in reached):
+    sent = [p for p in on(messages,"light/request") if p.payload.get("id")=="page-effect"]
+    expected = {"on":True,"colour":case["colour"],"level":case["level"]}
+    if not any(p.payload.get("light")==expected and p.n>q.n and
+               p.payload.get("source")==q.payload["claim"]["source"] and q.payload.get("light")==expected
+               for q in sent for p in on(messages,"light/reached")):
         wrong.append("wrong or missing light")
+    decisions=[a.get("verb") for p in on(messages,"mind/decision") for a in p.payload.get("acts",[])]
+    if "remove_skill" not in decisions or (case["part"]=="talk" and "make_skill" not in decisions):
+        wrong.append("missing decision")
+    if case["part"]=="talk" and not any("skill is on" in m.payload["text"] for m in lines_of_its_own(messages)):
+        wrong.append("no spoken confirmation")
     one_case(report,f"{case['part']} | {name}",wrong,f"lamp showed {case['colour']} at {case['level']}, off and removed")
 
 
