@@ -313,6 +313,50 @@ fn the_mind_recalls_keeps_journals_and_forgets_one_thing_alone() {
     }
 }
 
+/// A thing told twice in the same words is one kept thing, and a wish too. The same words of somebody
+/// else are theirs: each of the two has their own, also where nobody knows who spoke first.
+#[test]
+fn what_is_said_twice_is_kept_once_for_whoever_said_it() {
+    use pai_msgs::memory_asked::Keep;
+    const OTHER: &str = "p-fedcba9876543210";
+    let _turn = one_store_at_a_time();
+    let dir = PathBuf::from(format!("/tmp/lmt{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    let scratch = Scratch(dir.clone());
+    fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+    let options = Options {
+        dir: scratch.0.clone(),
+        keep_days: 30,
+        local: LocalTime::Offset(0),
+    };
+    let mut store = Days::open(options, NOW).unwrap();
+    let mut keep = |body: Value| -> u64 {
+        let line = Operation::Remember.line(Some(MIND.unit), body).unwrap();
+        let answer = crate::days_protocol::answer(&mut store, &line, NOW);
+        let answer = Operation::Remember.result(&answer.line).unwrap();
+        answer["id"].as_u64().unwrap()
+    };
+    let mut said = |who: Option<&str>, text: &str| {
+        let mut body = json!({"text": text, "at_unix_ms": NOW});
+        if let Some(who) = who {
+            body["speaker"] = who.into();
+        }
+        keep(body)
+    };
+    let nobodys = said(None, "Drinks tea with lemon.");
+    let first = said(Some(PERSON), "Drinks tea with lemon.");
+    let others = said(Some(OTHER), "Drinks tea with lemon.");
+    assert!(nobodys != first && first != others && others != nobodys);
+    assert_eq!(said(Some(PERSON), "drinks tea  with lemon"), first);
+    assert_eq!(said(Some(OTHER), "Drinks tea with lemon!"), others);
+    assert_ne!(said(Some(PERSON), "Drinks tea with milk."), first);
+    let mut wish =
+        |who, text| keep(serde_json::to_value(Keep::of(who, NOW, text).unwrap()).unwrap());
+    let quiet = wish(Some(PERSON), "Never sing.");
+    assert_eq!(wish(Some(PERSON), "never sing"), quiet);
+    assert_ne!(wish(Some(PERSON), "Always sing."), quiet);
+}
+
 /// What a person asked of the lamp is kept beside their own things, for the mind alone and in its
 /// one shape; the other list is another person's or the room's, and one can't be taken back there.
 #[test]

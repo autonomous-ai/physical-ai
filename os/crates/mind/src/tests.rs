@@ -14132,6 +14132,7 @@ async fn a_forget_says_who_asked_it() {
 
 /// "From now on call me Doctor": the new one is kept, and only then the one it changes goes, as whose
 /// it is. A number that isn't on the list takes nobody's place, and what wasn't kept takes nothing back.
+/// One asked in the words it already has is still the old one, and stays.
 #[tokio::test]
 async fn a_wish_that_changes_one_takes_its_place() {
     use pai_msgs::memory_asked::TakeBack;
@@ -14149,6 +14150,13 @@ async fn a_wish_that_changes_one_takes_its_place() {
         (json!(2), kept(), gone(), Some(TakeBack::of(None, 1)), false),
         (json!(3), kept(), gone(), None, true),
         (Value::Null, kept(), gone(), None, false),
+        (
+            json!(1),
+            Ok(json!({"ok": true, "id": 1})),
+            gone(),
+            None,
+            false,
+        ),
         (json!(1), failed(), gone(), None, false),
         (
             json!(1),
