@@ -858,7 +858,7 @@ mod sleep_name {
             // It began 400 ms ago, and the world tells it at the next step.
             let now = self.now_us;
             self.signals["name"] = json!({
-                "began_us": now - 400_000 - TICK_US, "at_us": now, "sure": true,
+                "began_us": now - 400_000 - TICK_US, "at_us": now, "sure_percent": 96,
             });
         }
 

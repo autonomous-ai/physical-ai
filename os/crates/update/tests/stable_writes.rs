@@ -229,12 +229,11 @@ const CHANGED: &[(&str, &str, &str)] = &[
          # root:pai and pai-skills reads it. With CAP_DAC_OVERRIDE it reads nothing more than before.\n\
          SupplementaryGroups=pai\n",
     ),
-    // #12964: the light lifts at a word so like the lamp's name that it may be it, as it is said
-    // (contract 0.259).
+    // #12964: every hearing of the name is told with how sure it is, on one topic (contract 0.342).
     (
         "product/pai-name.service",
-        " --near 0.5 ",
-        " --near 0.5 --nearing 0.85 ",
+        " --least 0.9 --step-ms 10 --near 0.5 ",
+        " --least 0.5 --step-ms 10 ",
     ),
 ];
 

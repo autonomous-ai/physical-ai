@@ -774,7 +774,7 @@ pub fn serve(
         while let Some(message) = names.recv(Duration::ZERO)? {
             if let Ok(heard) = message.parse::<NameHeard>()
                 && heard.check().is_ok()
-                && heard.score >= NameHeard::LEAST_SCORE
+                && heard.score >= NameHeard::ITS_NAME
             {
                 let ago_us = u64::from(heard.ago_ms) * 1_000;
                 ear.named(message.header.at_us.saturating_sub(ago_us));

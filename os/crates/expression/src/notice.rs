@@ -35,7 +35,7 @@
 //!
 //! **A call** (contract 0.258) is answered over every light, also the one they work by, and over a
 //! dance's: it is for the lamp and for nobody else. The ring lifts at its name's first sign, while
-//! it is still being said, or that of something so like it that it may be it (`name/nearing`),
+//! it is still being said, or that of something so like it that it may be it ([`LIFTS_AT`]),
 //! for a moment; and for as long as a line is said that calls it, or that is said in an open
 //! conversation with it and not after one to somebody else ([`call`]). It takes no face for that:
 //! who calls from behind it, or with the camera shut, is answered like anyone. At the two brightest, where one level more is
@@ -63,6 +63,11 @@ use pai_msgs::{
     ActRequest, CalledWhy, Faces, Light, LightPattern, PatternKind, TurnState, WorldHappened,
     WorldView,
 };
+
+/// How sure `pai-name` is, in percent, when the light lifts at a word like the lamp's name: a person
+/// looks up at such a word too. The PM's choice of 25 Dec (contract 0.259): in a full office about 6
+/// an hour with nobody calling, against 65 at 50.
+const LIFTS_AT: u8 = 85;
 
 /// What it is asked for: its own cause, not the glow's, as the ring keeps one
 /// request per asker (`light/src/requests.rs`).
@@ -122,8 +127,8 @@ impl Said {
                 .and_then(|lamp| lamp.light.as_ref())
                 .map(|shows| shows.light.clone()),
             name: view.signals.as_ref().and_then(|now| {
-                let nearly = now.nearly_name.map(|near| near.at_us);
-                nearly.max(now.name.map(|name| name.at_us))
+                let name = now.name.filter(|name| name.sure_percent >= LIFTS_AT);
+                name.map(|name| name.at_us)
             }),
         }
     }
@@ -631,6 +636,25 @@ mod tests {
         Said {
             name: Some(at_us),
             ..Said::default()
+        }
+    }
+
+    /// A person looks up at a word like their name too, and not at every word.
+    #[test]
+    fn the_light_lifts_at_a_word_like_its_name_from_its_first_sign() {
+        for (sure, rising, lifts) in [(84, true, false), (85, true, true), (96, false, true)] {
+            let view: WorldView = serde_json::from_value(json!({
+                "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0,
+                "someone_talking": true, "talking_to": "unknown", "voices_recent": 0,
+                "lamp_last_spoke_ms_ago": null, "lamp_last_spoke_kind": null,
+                "conversation_open": false, "window_left_ms": 0, "tasks_running": 0,
+                "privacy": "open", "muted": false, "quiet_hours": false, "room": "quiet",
+                "at_ms": 1, "seq": 1, "focus": null,
+                "signals": {"name": {"began_us": S, "at_us": 2 * S,
+                    "sure_percent": sure, "rising": rising}},
+            }))
+            .unwrap();
+            assert_eq!(Said::of(&view).name, lifts.then_some(2 * S), "{sure}");
         }
     }
 

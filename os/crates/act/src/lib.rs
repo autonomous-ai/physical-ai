@@ -348,6 +348,8 @@ pub struct Act {
     alone: alone::Alone,
     heard: Subscriber,
     names: Subscriber,
+    /// Which hearing was the name last ([`pai_msgs::NameHeard::hearing`]).
+    named: u64,
     bus: Bus,
     /// The opening `world/state` last said, when it said one.
     opening_at: Option<(u64, pai_msgs::Opening)>,
@@ -571,6 +573,7 @@ impl Act {
                 BUS_NAME,
                 pai_msgs::NameHeard::TYPE,
             )?,
+            named: 0,
             bus: bus.clone(),
             library: acts::Library::default(),
             looked_us: None,
@@ -1463,7 +1466,13 @@ impl Act {
             }
         }
         while let Ok(Some(message)) = self.names.recv(Duration::ZERO) {
-            if let Ok(name) = message.parse::<pai_msgs::NameHeard>() {
+            // Once for each hearing, as soon as it is surely the name: it is told again as it gets
+            // surer (contract 0.342), and a second time would be taken for the next line's.
+            if let Ok(name) = message.parse::<pai_msgs::NameHeard>()
+                && name.score >= pai_msgs::NameHeard::ITS_NAME
+                && (name.hearing == 0 || name.hearing != self.named)
+            {
+                self.named = name.hearing;
                 let ago_us = u64::from(name.ago_ms) * 1_000;
                 self.alone.named(now_us.saturating_sub(ago_us));
             }
@@ -1496,12 +1505,17 @@ impl Act {
                 self.stop(&stop, now_us);
             }
         }
-        if let Some(voice) = newest::<pai_msgs::VoiceNow>(&mut self.voice, &*self.note)
-            && voice.check().is_ok()
-        {
-            self.voice_at = now_us;
-            let line = voice.answers.as_deref();
-            self.turns.answering(line.map(|line| (line, voice.at_us)));
+        while let Ok(Some(message)) = self.voice.recv(Duration::ZERO) {
+            match message.parse::<pai_msgs::VoiceNow>() {
+                Ok(voice) if voice.check().is_ok() => {
+                    self.talks.voice(&message.header.boot, now_us);
+                    self.voice_at = now_us;
+                    let line = voice.answers.as_deref();
+                    self.turns.answering(line.map(|line| (line, voice.at_us)));
+                }
+                Ok(_) => {}
+                Err(error) => (self.note)(format!("voice/now not read: {error}")),
+            }
         }
         while let Ok(Some(message)) = self.spoken.recv(Duration::ZERO) {
             match message.parse::<Value>() {
@@ -1556,7 +1570,7 @@ impl Act {
                 for line in decision.also.iter().chain([&decision.cause_id]) {
                     self.alone.over(line);
                 }
-                self.talks.decided(decision);
+                self.talks.decided(&message.header.boot, decision, now_us);
             }
         }
         while let Ok(Some(message)) = self.lines_said.recv(Duration::ZERO) {
@@ -1594,7 +1608,7 @@ impl Act {
                     }
                     None => None,
                 };
-                self.talks.answered(talk, say);
+                self.talks.answered(talk, say, now_us);
             }
             if let Some(say) = say.filter(|_| !replied.accepted) {
                 self.pieces.over(&id);
@@ -2992,11 +3006,15 @@ mod tests {
         act.alone.over("h-0");
         let mut said = |id: &str, called: bool, more: Value| -> Option<Value> {
             let now = pai_ipc::monotonic_us();
-            if called {
-                let heard = json!({"score": 0.99, "ago_ms": 900});
+            // Something like its name, and then, if it is `called`, surely: told again as it gets
+            // surer, and that is one call, for this line and not for the next as well.
+            let told = [(0.6, true), (0.95, true), (0.99, true), (0.99, false)];
+            for (score, rising) in &told[..if called { 4 } else { 1 }] {
+                let heard =
+                    json!({"hearing": now, "score": score, "ago_ms": 900, "rising": rising});
                 names.publish_json(now, &heard).unwrap();
-                act.poll(now);
             }
+            act.poll(now);
             let mut line = json!({"line": id, "final": true, "called": {"open": false},
                 "start_us": now, "words": "what time is it"});
             let more = more.as_object().unwrap().clone();
@@ -4879,6 +4897,32 @@ mod tests {
         assert_eq!((end.took_ms, end.at_us), (2_400, 5), "the say's own end");
         act.read(8);
         assert_eq!(next(), None, "ended once");
+        // One the voice never ended: not while that voice is there, at once when another one is.
+        let speaks = || {
+            (bus.publisher_declared(
+                pai_msgs::VoiceNow::TOPIC,
+                &pai_msgs::VoiceNow::declaration(),
+                "voice",
+            ))
+            .unwrap()
+        };
+        let there = json!({"answers": null, "at_us": 9});
+        let mut old = speaks();
+        old.publish_json(9, &there).unwrap();
+        act.talks.asked();
+        (act.talks).answered(talk("10-0"), Some("d-5-s1".to_owned()), 9);
+        let decided = json!({"id": "d-5", "cause": "moment", "cause_id": "10-0", "said": true,
+            "says": ["d-5-s1"]});
+        mind.publish_json(9, &decided).unwrap();
+        act.read(10);
+        old.publish_json(11, &there).unwrap();
+        act.read(11);
+        assert_eq!(next(), None, "it is being said");
+        speaks().publish_json(12, &there).unwrap();
+        act.read(12);
+        let end = next().expect("the talk ends");
+        assert_eq!((end.ask.as_str(), &end.outcome), ("10-0", &Went::Failed));
+        assert_eq!(end.why.as_deref(), Some("not_known"));
         let _ = std::fs::remove_dir_all(&root);
     }
 

@@ -423,8 +423,16 @@ fn an_answer_lets_whoever_goes_on_finish() {
     assert_eq!(room.steps(3), ["a: begun"]);
 }
 
+/// The answer to a person's line, as the door knows it.
+fn for_somebody(id: &str) -> Ask {
+    Ask {
+        whose: ActFor::Person,
+        ..answer(id)
+    }
+}
+
 /// Beside a radio somebody always speaks. Whoever asked is answered all the same, from the first word to the last, also
-/// in the radio's pauses and as its line ends. What the lamp says of its own accord waits, as before.
+/// in the radio's pauses and as its line ends.
 #[test]
 fn an_answer_does_not_wait_for_a_voice_that_was_there_already() {
     let mut room = Room::new();
@@ -432,17 +440,39 @@ fn an_answer_does_not_wait_for_a_voice_that_was_there_already() {
         .talks(of_line("l-1", TurnState::Ended, Some(true)));
     room.desk.judged(&verdict("l-1", true));
     room.desk.talks(of_line("l-2", TurnState::GoesOn, None));
-    room.desk.ask(answer("a"), line("t-a")).unwrap();
+    room.desk.ask(for_somebody("a"), line("t-a")).unwrap();
     assert_eq!(room.steps(4), ["a: begun"]);
     // The radio's line ends, its words are not read yet, and none of that stops the answer.
     room.desk.talks(of_line("l-2", TurnState::Ended, None));
     assert_eq!(room.steps(80), ["a: begun", "a: Did - - 8"]);
     assert_eq!(room.heard(), 9 * 1_600);
+}
 
-    let mut room = Room::new();
-    room.desk.talks(of_line("l-2", TurnState::GoesOn, None));
-    room.desk.ask(waits("own"), line("t-o")).unwrap();
-    assert!(room.steps(20).is_empty());
+/// What a person sent from the app, or what the lamp owes, is said beside a radio, though it is no talk. What it says of its
+/// own accord isn't, though it be one: a hello said into the talk of two people.
+#[test]
+fn beside_that_voice_it_counts_whose_the_words_are_and_not_what_they_are() {
+    for (whose, talk, said) in [
+        (ActFor::Person, false, true),
+        (ActFor::Owed, false, true),
+        (ActFor::Own, false, false),
+        (ActFor::Own, true, false),
+    ] {
+        let mut room = Room::new();
+        room.desk.talks(of_line("l-2", TurnState::GoesOn, None));
+        let ask = if talk { answer("a") } else { ask("a") };
+        let ask = Ask {
+            whose,
+            waits: true,
+            ..ask
+        };
+        room.desk.ask(ask, line("t-a")).unwrap();
+        assert_eq!(
+            !room.steps(20).is_empty(),
+            said,
+            "{whose:?}, a talk: {talk}"
+        );
+    }
 }
 
 /// Somebody who speaks up beside the radio is waited for as ever: by a line of their own, or because the line that went
@@ -452,7 +482,7 @@ fn an_answer_waits_for_whoever_speaks_up_beside_that_voice() {
     for line_of_theirs in ["l-3", "l-2"] {
         let mut room = Room::new();
         room.desk.talks(of_line("l-2", TurnState::GoesOn, None));
-        room.desk.ask(answer("a"), line("t-a")).unwrap();
+        room.desk.ask(for_somebody("a"), line("t-a")).unwrap();
         assert_eq!(room.steps(4), ["a: begun"]);
         room.desk
             .talks(of_line(line_of_theirs, TurnState::Speaking, None));

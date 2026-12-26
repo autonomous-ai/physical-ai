@@ -61,7 +61,7 @@
 | `memory/forgot` | – | `pai-memory` |
 | `mic1/audio` | – | `pai-ears` |
 | `name/heard` | – | `pai-name` |
-| `name/rising` | – | `pai-name` |
+| `name/rising` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-name` |
 | `robot/health` | – | – |
 | `robot/online` | – | – |
 | `room/activity` | – | `pai-eyes` |

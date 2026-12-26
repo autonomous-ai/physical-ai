@@ -12,19 +12,20 @@ use pai_ears::{BLOCK, RATE};
 use pai_ears::{
     Settings,
     classes::{Classified, Model},
+    own_sound::OwnSound,
     privacy::{Capture, CaptureOwner, Emission, PublicationGate, SensesGate},
     somebody,
 };
 use pai_msgs::{
-    Audio, Diagnostic, GateSenses, Level, RoomSound, Somebody, SoundClasses, SuddenSound, Voice,
-    VoiceState,
+    Audio, Diagnostic, GateSenses, Level, RoomSound, Somebody, SoundClasses, SpeakerPlayed,
+    SuddenSound, Voice, VoiceState,
 };
 use std::{
     io,
     path::Path,
     sync::{
         Arc, OnceLock,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc::{self, Receiver, SyncSender, TryRecvError, TrySendError},
     },
     thread,
@@ -148,17 +149,27 @@ struct Shared {
     export: bool,
     pcm: pai_ears::pcm::SharedMailbox,
     publication: PublicationGate,
+    /// The voice says that it speaks. Its state goes with the old voice; the sound itself is below.
     speaking: AtomicBool,
+    /// The lamp itself sounds until then ([`OwnSound`]).
+    sounds_until_us: AtomicU64,
     stop: AtomicBool,
 }
 
 impl Shared {
+    /// Whether what the microphone hears at `now_us` has the lamp's own sound in it.
+    fn own(&self, now_us: u64) -> bool {
+        self.speaking.load(Ordering::Acquire)
+            || now_us < self.sounds_until_us.load(Ordering::Acquire)
+    }
+
     fn new(export: bool) -> Self {
         Self {
             export,
             pcm: pai_ears::pcm::SharedMailbox::new(export),
             publication: PublicationGate::default(),
             speaking: AtomicBool::new(false),
+            sounds_until_us: AtomicU64::new(0),
             stop: AtomicBool::new(false),
         }
     }
@@ -244,6 +255,23 @@ fn subscribe_senses(bus: &Bus) -> io::Result<Subscriber> {
     bus.subscribe_typed(GateSenses::TOPIC, "ears_privacy", GateSenses::TYPE)
 }
 
+/// `speaker/played`, from its one writer (`pai-sound.service`) on a lamp, as [`subscribe_senses`].
+#[cfg(all(target_os = "linux", not(test)))]
+fn subscribe_played(bus: &Bus) -> io::Result<Subscriber> {
+    let writers = SpeakerPlayed::WRITERS;
+    bus.subscribe_from(
+        SpeakerPlayed::TOPIC,
+        "ears_own",
+        SpeakerPlayed::TYPE,
+        writers,
+    )
+}
+
+#[cfg(not(all(target_os = "linux", not(test))))]
+fn subscribe_played(bus: &Bus) -> io::Result<Subscriber> {
+    bus.subscribe_typed(SpeakerPlayed::TOPIC, "ears_own", SpeakerPlayed::TYPE)
+}
+
 fn connected(
     bus: &Bus,
     clock_id: &str,
@@ -254,6 +282,8 @@ fn connected(
     shared: &Shared,
 ) -> io::Result<()> {
     let mut privacy = subscribe_senses(bus)?;
+    let mut played = subscribe_played(bus)?;
+    let mut own = OwnSound::default();
     let mut levels = bus.publisher_declared(RoomSound::TOPIC, &RoomSound::declaration(), NAME)?;
     let mut sudden =
         bus.publisher_declared(SuddenSound::TOPIC, &SuddenSound::declaration(), NAME)?;
@@ -421,6 +451,19 @@ fn connected(
                     };
                     publisher.publish_json(at_us, &classified.classes)?;
                 }
+            }
+        }
+        for _ in 0..BATCH {
+            let Some(message) = played.recv(Duration::ZERO)? else {
+                break;
+            };
+            if let Ok(sound) = message.parse::<SpeakerPlayed>()
+                && sound.check().is_ok()
+            {
+                own.played(&sound, pai_ipc::monotonic_us());
+                shared
+                    .sounds_until_us
+                    .store(own.until_us(), Ordering::Release);
             }
         }
         let now = pai_ipc::monotonic_us();
@@ -840,7 +883,7 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                 match owner.tick_export_while(
                     pai_ipc::monotonic_us,
                     || Device::open(&arguments.device, arguments.bus.as_deref()),
-                    shared.speaking.load(Ordering::Acquire),
+                    shared.own(pai_ipc::monotonic_us()),
                     || seen_fence == shared.publication.generation(),
                     |samples, permit, sequence, captured_at_us| {
                         let stamp = pai_ears::pcm::CaptureStamp {
@@ -860,7 +903,7 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                                 samples,
                                 &shared.publication,
                                 stamp,
-                                shared.speaking.load(Ordering::Acquire),
+                                shared.own(pai_ipc::monotonic_us()),
                                 pai_ipc::monotonic_us(),
                             );
                         }

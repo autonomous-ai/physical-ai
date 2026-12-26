@@ -429,6 +429,16 @@ impl Watch {
             // so a program can set its own bar: a sound like the name can
             // reach the lamp's (Queue #5385, 9 Nov 15:00 and 15:36). Left
             // out when the bus gives none.
+            // Once for each, when it is over. The event says that its name was heard, as it always
+            // did: what `pai-name` is less sure of is no news to a program outside the lamp.
+            "name/heard"
+                if payload["rising"] == true
+                    || payload["score"]
+                        .as_f64()
+                        .is_some_and(|score| (score as f32) < pai_msgs::NameHeard::ITS_NAME) =>
+            {
+                Vec::new()
+            }
             "name/heard" => vec![Out::Event(
                 EventKind::NameHeard,
                 match payload["score"].as_f64() {
@@ -2097,6 +2107,13 @@ mod tests {
             json!({"score": 1.0})
         );
         assert_eq!(heard(&mut watch, json!({"ago_ms": 75})), json!({}));
+        // Still being said, or only like it: no program outside the lamp hears of either.
+        for less in [
+            json!({"score": 0.95, "rising": true}),
+            json!({"score": 0.89}),
+        ] {
+            assert!(watch.take("name/heard", &less, S).is_empty(), "{less}");
+        }
     }
 
     /// Unheard counts as closed: a computer's camera, microphone and speaker

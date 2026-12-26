@@ -247,13 +247,7 @@ class topics:
     mind_moment_request = Topic("mind/moment/request")
     """The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`, and a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own…"""
     name_heard = Topic("name/heard")
-    """The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began."""
-    name_near = Topic("name/near")
-    """Diagnostic event from `pai-name --near` with the peak score and time since crossing its threshold."""
-    name_nearing = Topic("name/nearing")
-    """The first sign of a hearing at `pai-name --nearing`'s bar, while the word is still being said (contract 0.259)."""
-    name_rising = Topic("name/rising")
-    """The same hearing's first sign, as soon as the score reaches the listener's bar and while the name is still being said: the score so far, and how long ago it reached the bar."""
+    """Something like the lamp's name was heard in what its microphone hears (contract 0.342): `hearing`, which one it is, `score`, how sure `pai-name` is, from 0 to 1, how many milliseconds before this w…"""
     output_caps = Topic("output/caps")
     """Actions session, persisted revision and up to eight source-owned light/volume ceilings"""
     peek_monitor = Topic("peek/monitor")

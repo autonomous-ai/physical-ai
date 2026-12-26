@@ -15,7 +15,7 @@
 //! the microphone as the asker was: no more than [`MARGIN`] under the
 //! middle of the asker's own speech blocks. Quieter than that, it is
 //! someone else's talk: it takes no turn, and the lamp keeps the answer.
-//! The lamp's name heard (`name/rising`) still takes the turn. Over the
+//! The lamp's name heard (`name/heard`) still takes the turn. Over the
 //! lamp's own voice nothing changes: talk from across the room is mostly
 //! cancelled with the echo there, and the duplex rule judges what is left.
 //!

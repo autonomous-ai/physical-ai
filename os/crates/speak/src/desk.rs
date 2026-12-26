@@ -350,9 +350,10 @@ impl Desk {
         if saying.ended_by.is_some() || saying.ask.gives_way {
             return false;
         }
-        // Whoever asked waits for no voice that was there already. What the lamp says of its own accord does.
-        let there_already =
-            |line: &String| saying.ask.answers() && self.goes_on.as_ref() == Some(line);
+        // What a person asked for, or is owed, waits for no voice that was there already. What the lamp says of its own
+        // accord does, a talk that it begins itself too.
+        let own = saying.ask.whose == ActFor::Own;
+        let there_already = |line: &String| !own && self.goes_on.as_ref() == Some(line);
         // It may begin in a pause of the very line it answers.
         let talks = self.talks.as_ref().is_some_and(|turn| {
             let pauses = saying.answers(&turn.line) && turn.state == TurnState::Pausing;

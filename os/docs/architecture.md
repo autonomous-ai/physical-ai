@@ -374,7 +374,7 @@ flowchart LR
 flowchart LR
     mic(["mic2"]) --> V["pai-voice<br/>echo cancel"]
     V -- "mic2/audio · event<br/>20 ms blocks, 50 a second" --> N["pai-name<br/>the name model"]
-    N -- "name/rising · event<br/>the first sign" --> VR["pai-voice<br/>holds the line's end<br/>up to 2 s for the rest"]
+    N -- "name/heard · event<br/>its first sign" --> VR["pai-voice<br/>holds the line's end<br/>up to 2 s for the rest"]
     N -- "name/heard · event<br/>score 0 to 1, ago_ms" --> T{{"name/heard"}}
     T --> C["pai-voice: the call rules<br/>a call if heard at the line's start"]
     T --> B["pai-body<br/>turns to the call"]
@@ -387,7 +387,7 @@ flowchart LR
 
 1. **Declared once,** as `NameHeard` in `crates/msgs`: type `pai_msgs/NameHeard` v1, an event, with a score from 0 to 1 and `ago_ms`, how long before sending the name began. Its check refuses a score outside 0 to 1, and a reader asks for that type when it subscribes.
 2. **The sound:** pai-voice publishes mic2's echo-cancelled sound on `mic2/audio`, 16 kHz mono in 20 ms blocks, about 50 a second (`PAI_BUS_AUDIO`, on in the product). pai-name reads it, and so does pai-eyes, for whether someone is talking (`PAI_EYES_SPEECH_OWN=on` in the product unit; [eyes.md](eyes.md)).
-3. **The hearing:** pai-name scores the sound with the name model. While the name is being said it publishes `name/rising`, the first sign, which lets the voice wait up to 2 s for the rest after a bare "Hey Lamp" (`--call-wait-ms 2000`). When the name is over it publishes `name/heard` with the highest score.
+3. **The hearing:** pai-name scores the sound with the name model. It publishes `name/heard` from the first sign, while the name is still being said, again as it gets surer, and once more when it is over, with the highest score. The first sign lets the voice wait up to 2 s for the rest after a bare "Hey Lamp" (`--call-wait-ms 2000`).
 4. **The readers,** each with its own copy on its own socket: pai-voice's call rules (as `second` and `second_wordless`), pai-body, pai-expression, pai-policy, pai-mood, pai-control, pai-skills, pai-world and the voice's first walk (`onboarding`), by the code on 20 Dec.
 5. **Nothing is kept,** which is right for "the name was just said": a late reader must not take an old call for a new one. What a late reader must know, such as whether the voice is listening, is a kept topic (`voice/state`).
 
@@ -409,8 +409,7 @@ sequenceDiagram
     V->>N: mic2/audio: echo-cancelled, 20 ms blocks, all the time
     Note over V: its speech detector opens a line
     V->>R: the line's sound, streamed from its start (speech-to-text)
-    N-->>V: name/rising, then name/heard
-    N-->>B: name/heard
+    N-->>V: name/heard, from its first sign
     B-->>P: reflexes: it looks up and perks up
     V-->>P: the ring shows listening
     Note over N,B: reflexes stay local and instant: no Policy, no network
@@ -576,7 +575,6 @@ flowchart LR
 | Sense topic (from) | Read directly by | What it does for the person |
 |---|---|---|
 | `name/heard` (pai-name) | pai-body, pai-expression, pai-voice's call rules | the lamp looks up and perks up at "Hey Lamp", and the line is answered |
-| `name/rising` (pai-name) | pai-voice | after "Hey Lamp" and a pause, the voice waits up to 2 s for the question |
 | `controls/touch`, `controls/touch_state` (pai-controls, about 10 a second) | pai-expression, pai-voice's hand controls and its first walk, pai-body (standing up after its strain guard), pai-setup (the reset hold) | a touch on the head gets a reaction; a hold puts the lamp to sleep, and a tap wakes it or stops its talk; petting ends the walk's touch step |
 | `controls/state` (pai-controls, about 49 a second) | pai-voice (the privacy slide, the button), pai-skills (head-pat-wiggle) | closing the slide cuts the microphones and the camera at once; the button stops the lamp talking |
 | `humans/faces/tracked` (pai-eyes, about 4 a second) | pai-expression, pai-skills, pai-voice | the lamp looks at the person; a skill speaks only with someone there |
@@ -924,9 +922,6 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `mic2/audio` | voice | eyes_speech, name | events |
 | `mood/nudge` | — | mood | — |
 | `name/heard` | name | body, control, expression, mood, onboarding, policy, second, second_wordless, world | events |
-| `name/near` | name | — | events |
-| `name/nearing` | name | world | events |
-| `name/rising` | name | voice | events |
 | `output/caps` | actions | — | kept value |
 | `peek/monitor` | — | — | kept value |
 | `policy/decisions` | policy | skills | events |

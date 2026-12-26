@@ -1664,9 +1664,15 @@ pub fn run(
                         }
                     }
                     NameHeard::TOPIC => {
-                        hearing.name_heard(now);
+                        // Every hearing is told, with how sure it is (contract 0.342).
+                        let name = message.parse::<NameHeard>().ok().filter(|name| {
+                            !name.rising && name.score >= crate::called::LEAST_SCORE
+                        });
+                        if name.is_some() {
+                            hearing.name_heard(now);
+                        }
                         // Whose voice said it is the one that asks.
-                        if !shut && let Ok(name) = message.parse::<NameHeard>() {
+                        if !shut && let Some(name) = name {
                             crate::asker_gone::name_began(
                                 now.saturating_sub(u64::from(name.ago_ms) * 1_000),
                             );

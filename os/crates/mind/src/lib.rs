@@ -163,18 +163,53 @@ impl Line {
         self.note
     }
 
-    /// Whether an answer to `other` is told the same: all of the line but when it ended, and its words
-    /// but for their marks. A talk is begun at a pause, before anybody knows that the line ends there.
-    fn tells_as(&self, other: &Self) -> bool {
-        let told = |line: &Self| Self {
-            words: String::new(),
-            was: line.was.clone().map(|was| LineWas {
-                ended_us: None,
-                ..was
-            }),
-            ..line.clone()
-        };
-        aloud::same_words(&self.words, &other.words) && told(self) == told(other)
+    /// What an answer to `other`, this same line later, is told otherwise than one to it, as the journal
+    /// says it. Nothing when it is told the same: a talk is begun at a pause, before anybody knows that
+    /// the line ends there or that its name was heard, and what is only known by then and told to
+    /// nobody makes no other answer.
+    fn told_otherwise(&self, other: &Self) -> Option<&'static str> {
+        // Each by its name, so that a new one can't be left out unseen.
+        let Self {
+            line,
+            words,
+            why: _,
+            who,
+            face,
+            start_us,
+            cut,
+            earlier,
+            care,
+            was,
+            early,
+            note,
+        } = self;
+        // When it ended is told to nobody.
+        let over = |was: &Option<LineWas>| (was.clone()).map(|was| (was.over, was.stop_sound));
+        [
+            (!aloud::same_words(words, &other.words), "other_words"),
+            (!self.called_as(other), "called_otherwise"),
+            (*earlier != other.earlier, "an_older_line"),
+            (*cut != other.cut, "the_last_answer"),
+            (over(was) != over(&other.was), "said_over"),
+            ((who, face) != (&other.who, &other.face), "a_face"),
+            (*early != other.early, "words_as_first_heard"),
+            (*care != other.care, "care"),
+            (*note != other.note, "another_line"),
+            (
+                (line, start_us) != (&other.line, &other.start_us),
+                "another_line",
+            ),
+        ]
+        .into_iter()
+        .find_map(|(otherwise, what)| otherwise.then_some(what))
+    }
+
+    /// Whether an answer to `other` is told the same of how it was called ([`Self::why`]).
+    fn called_as(&self, other: &Self) -> bool {
+        self.why == other.why
+            || self.worded()
+                && self.is_note() == other.is_note()
+                && name_note(self) == name_note(other)
     }
 
     /// Whether words of it came.
@@ -1864,6 +1899,7 @@ impl Mind {
             acts: Vec::new(),
             spaced: true,
             after_acts: false,
+            told: 0,
             id: id.clone(),
             cause_id: line.line.clone(),
             asked_us: line.said_us(),
@@ -2070,6 +2106,7 @@ impl Mind {
         // cancel one; what failed, then another way. One that calls nothing is the end.
         for _ in 0..MOST_ROUNDS {
             let told = answer.text.len();
+            answer.told = told;
             let calls = match self.round(turn, ask.clone(), begun.take(), answer).await {
                 Ok(calls) => calls,
                 Err(code) => return code,
@@ -2088,6 +2125,17 @@ impl Mind {
                 .iter()
                 .map(|call| acts::as_run(call.clone(), &skills))
                 .collect();
+            // A look says itself what they hear meanwhile, unless the model has just said it.
+            if answer.stopped.is_none()
+                && answer.text[told..].trim().is_empty()
+                && let Some(say) = search::say_of(&calls)
+            {
+                let mut bits = answer.marks.push(say);
+                bits.extend(answer.marks.finish());
+                if !self.send_bits(answer, bits).await {
+                    return quiet::CUT;
+                }
+            }
             let results = self
                 .act(turn, line, (&settings, &apps), &calls, answer)
                 .await;
@@ -2115,13 +2163,16 @@ impl Mind {
             // Its words went before its acts, and every act did what was asked or is a motion under
             // way: those words were the answer, and another round, which would only say it again,
             // goes. Words of a round before were of what it did then ("Let me see").
-            let worded = !answer.text[told..].trim().is_empty();
+            let said = answer.text[told..].trim().to_owned();
+            let worded = !said.is_empty();
             if worded && acts::said_already(&calls, &results) {
                 return ended::WHOLE;
             }
+            // With what it said as it called: told only the calls, it said "Let me look" again beside
+            // what it saw, in 8 of 12 answers (the test lamp, 26 Dec).
             ask.messages.push(serde_json::json!({
                 "role": "assistant",
-                "content": Value::Null,
+                "content": worded.then_some(said),
                 "tool_calls": asked.iter().map(|call| serde_json::json!({
                     "id": call.id, "type": "function",
                     "function": {"name": call.name, "arguments": call.args.to_string()},
@@ -2683,7 +2734,8 @@ impl Mind {
                 continue;
             }
             if call.name == search::NAME {
-                results.push(self.web_search(line, call).await);
+                let heard = answer.text[answer.told..].to_owned();
+                results.push(self.web_search(line, call, &heard).await);
                 continue;
             }
             if call.name == see::NAME {
@@ -3076,10 +3128,10 @@ impl Mind {
     }
 
     /// `web_search` as the model may call it now ([`search::tool`]).
-    async fn search_tool(&self) -> Value {
+    async fn search_tool(&self, says: bool) -> Value {
         let senses = self.senses.clone();
         let placed = tokio::task::spawn_blocking(move || senses.area().is_some()).await;
-        search::tool(placed.unwrap_or_default())
+        search::tool(placed.unwrap_or_default(), says)
     }
 
     /// The running apps' tools, as pai-control lists them.
@@ -3295,9 +3347,10 @@ impl Mind {
 
     /// A `web_search` the model called: begun, and told when it is there ([`looked`]). A read, not an
     /// act: nothing joins the decision's acts.
-    async fn web_search(&self, line: &Line, call: &Call) -> Value {
+    /// `heard`: what they have heard with the call.
+    async fn web_search(&self, line: &Line, call: &Call, heard: &str) -> Value {
         match search::query_of(&call.args) {
-            Some(query) => self.look_up(line, query).await,
+            Some(query) => self.look_up(line, query, heard).await,
             None => serde_json::json!({"ok": false, "why": search::why::NO_QUERY}),
         }
     }
@@ -3417,6 +3470,8 @@ struct Answer {
     spaced: bool,
     /// The acts have run, and the next words are the first after them.
     after_acts: bool,
+    /// How much of `text` was sent before this round.
+    told: usize,
     id: String,
     cause_id: String,
     /// When its line was asked ([`Line::said_us`]).

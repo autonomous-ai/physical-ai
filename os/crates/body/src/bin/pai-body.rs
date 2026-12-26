@@ -2841,11 +2841,11 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         // On a scene, by its clock: by the host's every call there is one long gone.
         match gate_bus().and_then(|bus| pai_body::name_in::NameIn::on(&bus)) {
             Ok(name) => {
-                eprintln!("pai-body: it turns to a call, from name/heard and call/verdict");
+                eprintln!("pai-body: it turns to a call, from call/verdict");
                 Some(name)
             }
             Err(error) => {
-                eprintln!("pai-body: no call is taken from name/heard: {error}");
+                eprintln!("pai-body: no call is taken from call/verdict: {error}");
                 None
             }
         }

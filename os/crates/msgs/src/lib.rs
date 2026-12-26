@@ -2283,41 +2283,36 @@ impl BoardState {
     }
 }
 
-/// The lamp's name was heard in what its microphone hears (`name/heard`):
+/// Something like the lamp's name was heard in what its microphone hears (`name/heard`):
 /// "Hey Lamp" or "Lamp ơi", as a sound, by a part that listens for
-/// nothing else. It is a sign that the lamp was called and never proof:
-/// a name like the lamp's sets it off, and a call can be missed.
+/// nothing else, and how sure that part is. It is a sign that the lamp was called and never proof:
+/// a name like the lamp's sets it off, and a call can be missed. Who reads it decides how sure is
+/// sure enough for what it does (contract 0.342).
+///
+/// One hearing is told from its first sign, while the word is still being said, again each time
+/// the listener is surer, and once more when it is over, with the surest it was.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct NameHeard {
-    /// How sure the listener was, from 0 to 1: the highest it reached
-    /// while the name was being said.
+    /// Which hearing: when its first sign was told, in microseconds since the host started, the same
+    /// on each message of it. 0 from a writer before 0.342, which says each hearing once.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub hearing: u64,
+    /// How sure the listener is, from 0 to 1: the highest it reached so far.
     pub score: f32,
-    /// How long before this was sent the name began to be heard, in
-    /// milliseconds.
+    /// How long before this was sent the sound was that it is so sure of, in milliseconds.
     pub ago_ms: u32,
+    /// It is still being said, and may get surer. Absent on the hearing's last word.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rising: bool,
 }
 
 impl NameHeard {
     pub const TYPE: &str = "pai_msgs/NameHeard";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "name/heard";
-    /// The same hearing's first sign (#782): said as soon as the score
-    /// reaches the listener's bar, while the name is still being said,
-    /// with the score so far, and `ago_ms` from when it reached it. Its
-    /// final word is still on [`Self::TOPIC`], with the highest score. A
-    /// first sign with no final word was a near miss.
-    pub const RISING_TOPIC: &str = "name/rising";
-    /// A hearing that reached a lower bar than the listener's own
-    /// (`pai-name --near`): said when it is over, with
-    /// the highest score it reached and `ago_ms` from when it reached that
-    /// bar, so its window is from then to the message's time. One that
-    /// reached the listener's bar is said here too. Nothing reads it as
-    /// the name alone.
-    pub const NEAR_TOPIC: &str = "name/near";
-    /// The first sign of something so like the name that it may be it (`pai-name --nearing`,
-    /// contract 0.259), as [`Self::RISING_TOPIC`] is the name's own: said while the word is still
-    /// being said. Nothing takes it for a call: the light lifts at it and lets go again.
-    pub const NEARING_TOPIC: &str = "name/nearing";
+    /// How sure `pai-name` is when a hearing is taken for the lamp's name by itself, whatever the
+    /// words say: by `pai-mind`, by `pai-act` with no mind there, and for a program outside the lamp.
+    pub const ITS_NAME: f32 = 0.9;
     /// The name counts for a line if it began to be heard no more than this
     /// before the line began: the name is the first thing said, and the voice
     /// takes a moment to be sure someone is speaking.
@@ -2328,8 +2323,6 @@ impl NameHeard {
     pub const AT_THE_START_US: u64 = 2_500_000;
     /// How long before it was heard to begin the name can have been begun: "Hey".
     pub const SAID_BEFORE_US: u64 = 500_000;
-    /// The least a hearing scores to call the lamp: the listener's own bar.
-    pub const LEAST_SCORE: f32 = 0.9;
 
     /// Whether a name begun at `began_us` can open a line begun at `start_us`.
     /// One begun once the line was over can't: that is the reader's to know.
@@ -2338,7 +2331,7 @@ impl NameHeard {
             && began_us <= start_us.saturating_add(Self::AT_THE_START_US)
     }
 
-    /// Each hearing is over when it has been sent. None is promised.
+    /// Each is told once and not kept. None is promised.
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
     }
@@ -3770,16 +3763,6 @@ pub fn memory_topics() -> Vec<(&'static str, Declaration)> {
     ]
 }
 
-/// The first sign of each hearing of the lamp's name (`name/rising`, #782),
-/// separate from the original seventeen, where its final word is.
-pub fn name_topics() -> Vec<(&'static str, Declaration)> {
-    vec![
-        (NameHeard::RISING_TOPIC, NameHeard::declaration()),
-        (NameHeard::NEAR_TOPIC, NameHeard::declaration()),
-        (NameHeard::NEARING_TOPIC, NameHeard::declaration()),
-    ]
-}
-
 /// A stop word heard (`stop/heard`, #828), separate from the original
 /// seventeen.
 pub fn stop_topics() -> Vec<(&'static str, Declaration)> {
@@ -3827,7 +3810,6 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(shutdown_topics())
         .chain(body_topics())
         .chain(arbitration_topics())
-        .chain(name_topics())
         .chain(stop_topics())
         .chain(sleep_audio_topics())
         .chain(over_voice_topics())
@@ -5214,8 +5196,10 @@ mod tests {
     #[test]
     fn the_name_heard_is_a_score_and_how_long_ago_it_began() {
         let heard = NameHeard {
+            hearing: 0,
             score: 0.75,
             ago_ms: 640,
+            rising: false,
         };
         let text = "{\"score\":0.75,\"ago_ms\":640}";
         round_trip(&heard, text);
@@ -5228,24 +5212,15 @@ mod tests {
         assert!(odd.check().unwrap_err().0.contains("score"));
         let declared = NameHeard::declaration();
         assert_eq!((declared.kind, declared.period()), (Kind::Event, None));
-        // Its first sign is the same message on a topic of its own, not one
-        // of the original seventeen.
-        assert_eq!(
-            declaration_of(NameHeard::RISING_TOPIC),
-            Some(declared.clone())
-        );
-        assert_eq!(
-            declaration_of(NameHeard::NEAR_TOPIC),
-            Some(declared.clone())
-        );
-        assert_eq!(declaration_of(NameHeard::NEARING_TOPIC), Some(declared));
-        assert!(
-            first_topics()
-                .iter()
-                .all(|(topic, _)| *topic != NameHeard::RISING_TOPIC
-                    && *topic != NameHeard::NEAR_TOPIC
-                    && *topic != NameHeard::NEARING_TOPIC)
-        );
+        assert_eq!(declaration_of(NameHeard::TOPIC), Some(declared));
+        // Still being said: on the same topic, before its last word.
+        let first = NameHeard {
+            hearing: 7,
+            rising: true,
+            ..heard
+        };
+        let text = "{\"hearing\":7,\"score\":0.75,\"ago_ms\":640,\"rising\":true}";
+        round_trip(&first, text);
     }
 
     #[test]

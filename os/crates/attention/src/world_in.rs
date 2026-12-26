@@ -13,6 +13,10 @@
 use crate::Attention;
 use pai_msgs::{Actor, CallKind, MindState, ThoughtAttends, TurnState, WorldSignals, WorldView};
 
+/// How sure `pai-name` is, in percent, when the head turns to a name still being said. The light
+/// lifts sooner; a turn of the head at nobody is seen by the whole room.
+const TURNS_AT: u8 = 90;
+
 /// What was taken from the pictures so far.
 #[derive(Clone, Debug, Default)]
 pub struct WorldIn {
@@ -96,7 +100,8 @@ impl WorldIn {
     ) {
         if let Some(name) = &signals.name
             && another(&mut self.name_at, name.at_us)
-            && !name.sure
+            && name.rising
+            && name.sure_percent >= TURNS_AT
             && !first
         {
             let ago_ms = name.at_us.saturating_sub(name.began_us) / 1_000;
@@ -333,8 +338,7 @@ mod tests {
     /// answers, do not.
     #[test]
     fn a_name_rising_is_taken_once_and_not_from_before_it_began() {
-        let name =
-            |at_us: u64, sure| json!({ "began_us": at_us - 100_000, "at_us": at_us, "sure": sure });
+        let name = |at_us: u64, over: bool| json!({ "began_us": at_us - 100_000, "at_us": at_us, "sure_percent": 95, "rising": !over });
         let (mut attention, mut world) = (Attention::new(), WorldIn::default());
         let mut why = |at_us, sure, now_us| {
             let said = json!({ "faces": someone(now_us), "name": name(at_us, sure) });
@@ -348,6 +352,12 @@ mod tests {
         let over = T0 + 3 * S + crate::RISING_US;
         assert_ne!(why(T0 + 2 * S, false, over), called);
         assert_ne!(why(over, true, over), called);
+        // Something only like it, for which the light lifts, turns no head.
+        let like =
+            json!({ "began_us": over, "at_us": over + 1, "sure_percent": 89, "rising": true });
+        let said = json!({ "faces": someone(over + 1), "name": like });
+        world.feed(&mut attention, &picture(said), over + 1);
+        assert_ne!(attention.focus(over + 1).why, called);
     }
 
     /// "Hey Lamp, ..." is called and settled by its name, in the first picture
@@ -494,8 +504,7 @@ mod tests {
                 if let Some(at_us) = call {
                     let line = format!("l{at_us}");
                     if rising {
-                        signals["name"] =
-                            json!({ "began_us": at_us - 100_000, "at_us": at_us, "sure": false });
+                        signals["name"] = json!({ "began_us": at_us - 100_000, "at_us": at_us, "sure_percent": 95, "rising": true });
                         signals["turn"] =
                             json!({ "line": line, "state": "speaking", "since_us": at_us });
                     } else {

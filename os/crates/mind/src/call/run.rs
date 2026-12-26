@@ -5,7 +5,7 @@
 //! whether it was called and why (`docs/call.md`). A line no name and no hand called it asks a model
 //! about ([`for_me`]), and goes on judging the others meanwhile; with no model it calls none of
 //! those, and still hears a stop.
-use super::{Answer, AtAPause, Call, LEAST_SCORE, PUBLISHER, SUBSCRIBER, opens_with};
+use super::{Answer, AtAPause, Call, PUBLISHER, SUBSCRIBER, opens_with};
 use crate::clock::now_us as clock_now;
 use crate::for_me::{self, Heard, NoAnswer, Sounds};
 use crate::model::Model;
@@ -402,7 +402,6 @@ pub fn serve(
 ) -> std::io::Result<()> {
     let mut turns = bus.subscribe_typed(HearingTurn::TOPIC, SUBSCRIBER, HearingTurn::TYPE)?;
     let mut names = bus.subscribe_typed(NameHeard::TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
-    let mut nears = bus.subscribe_typed(NameHeard::NEAR_TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
     let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, SUBSCRIBER, TouchEvent::TYPE)?;
     let mut voice = bus.subscribe_typed(VoiceState::TOPIC, SUBSCRIBER, VoiceState::TYPE)?;
     let mut said_lines = bus.subscribe_typed(SaidLine::TOPIC, SUBSCRIBER, SaidLine::TYPE)?;
@@ -544,20 +543,11 @@ pub fn serve(
             match message.parse::<NameHeard>() {
                 Ok(heard) if heard.check().is_ok() => {
                     let ago_us = u64::from(heard.ago_ms) * 1_000;
-                    call.heard(heard.score, clock_now().saturating_sub(ago_us));
-                    true
-                }
-                _ => false,
-            }
-        });
-        any |= take(&mut nears, &mut counts, |message| {
-            match message.parse::<NameHeard>() {
-                Ok(heard) if heard.check().is_ok() => {
-                    // One at the bar is on `name/heard` too, with its own start.
-                    if heard.score < LEAST_SCORE {
-                        let ago_us = u64::from(heard.ago_ms) * 1_000;
-                        call.heard(heard.score, clock_now().saturating_sub(ago_us));
-                    }
+                    call.heard(
+                        heard.score,
+                        clock_now().saturating_sub(ago_us),
+                        heard.hearing,
+                    );
                     true
                 }
                 _ => false,

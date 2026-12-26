@@ -391,7 +391,7 @@ Whether a line was said to the lamp is a short question of its own to the stream
 (`mind/src/for_me.rs`, its words in `for_me.md`), at temperature 0. The judge asks it of each line with words that
 no name and no hand called, once the line is over ([call.md](call.md)). It is told who is in view, how the one who spoke stood to the lamp, what
 was said before, the lamp's own words too, and the line. When the start of the line sounded nearly like the
-lamp's name (`name/near`), it is told how near, and that a name at the start of the words may be its own, written down wrong, or somebody's name like it.
+lamp's name (`name/heard`, under 0.9), it is told how near, and that a name at the start of the words may be its own, written down wrong, or somebody's name like it.
 When the stop model heard a stop in the line (`stop/heard`) and its words name none, it is told that the
 sound was much like "stop" or "wait", that the lamp went still for it, and that the words may be written
 wrong. Then it may answer `stop` or `wait` too, and `pai-mind` says that verdict. When the ears have said how
@@ -429,9 +429,22 @@ A begun talk that isn't used is one more call of the model, thrown away. The jou
 line), `answered` (the line had its answer already), `no_words` (its second reading found none), `said_on` (begun at a pause,
 and then the person went on: a new one is begun with all their words), `asked_again` (nobody could say at the pause whether it
 was for the lamp, and that is asked once more with the same words: a new one is begun too), `a_forget`,
-`another_line` (an older line waits with it now), `who_said_it` (the eyes know by now who it is), `something_said` (the lamp or
+`who_said_it` (the eyes know by now who it is), `something_said` (the lamp or
 a person said more meanwhile; the oldest of the last lines falling out, by number or by age, is no news) or `the_care_line` (who
-says the line with a place to turn has changed). After the last five the line is asked anew:
+says the line with a place to turn has changed), what the model was told of the room and is no longer so (`the_light`,
+`a_timer`, `the_work`, `a_sign_in`, `a_setting`, `who_is_in_view`, `how_it_stands` (up or folded),
+`what_was_asked_of_it` (a dance a person asked for ended), `a_hand`, `its_privacy`: held against as the world keeps it,
+so time alone changes nothing, nor the lamp's own small moves or where they look), or what of the line itself the model would be told otherwise:
+`other_words` (its better reading asks something else: see below), `called_otherwise` (its name was heard, and isn't in its words: how it was called makes no other answer
+where the model is told the same), `an_older_line` (one waits with it now, or no longer), `the_last_answer` (cut meanwhile),
+`said_over`, `a_face`, `words_as_first_heard`, `care` or `another_line`. After all of these from `a_forget` on the line is
+asked anew.
+
+A better reading often has other words and still asks the same: the lamp's name was misheard, or a number is written
+otherwise. By the letters 90 of 136 begun talks were thrown away on the test lamp on 26 Dec. So when the words alone
+differ, the line is asked anew at once, and beside it the model is asked whether both say the same request
+(`SAME_ASK`). On a clear yes the talk already begun is the answer. With any other word, no answer, or a yes that comes after the
+new answer's first words, the new answer is said. Nobody waits for the question, and nothing is said before it is settled:
 
     pai-mind: line h-1.2-3: the talk begun beside the question is thrown away: not_called
     pai-mind: line h-1.2-4: its talk was begun beside the question, 640 ms ago
@@ -468,9 +481,10 @@ For current facts, only `pai-mind.service` (pai), `pai-voice.service` (root), `p
 request, rate limits and fallback. The service logs neither questions nor results.
 
 **The talk says that it looks, and tells what it found when it is there** (0.240, `looked.rs`). The call
-only begins the search, and is answered at once; the model says that it looks, unless it just did. When
+only begins the search, and carries the words the person hears meanwhile (`say`): one ask of the model, and no
+"let me look" without a look. They go unsaid when the model wrote words of its own beside the call. When
 the search is over, `pai-mind` asks `pai-act` for a turn to speak, as for a reminder that is due
-(`asked_by`, id `found-…`), and words it then, with the room as it is. That nothing was found is told
+(`asked_by`, id `found-…`). That nothing was found is told
 too, and so is why nothing came: it took too long, too many look-ups were under way, or the search failed.
 
 - **Looks again** (0.250): the turn that tells it has `web_search` too, and no other function. When the pages
@@ -495,7 +509,10 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
 - **The world is told of it** (0.315): `talk/state`'s `looking` has the line and since when, from the call until what came is told or let
   go of. "Let me look" is an answer that is over, so without this the thinking took the question for its own.
 - **After the answers it belongs behind:** "let me look", and any answer made knowing of the look-up, are over
-  before what came is told, also when the web is faster.
+  before what came is told, also when the web is faster. **It is worded meanwhile:** the model is asked as the find
+  comes, told what it would be told in its turn, and its words wait for the end of "let me look" and are said
+  right after it (`word_ahead`). They are written anew when the lamp says something else before that, and not
+  written ahead while other words of the lamp's are still with the voice.
 - **Let go:** by a person's stop, a mute or a forget since the line, or when nobody is there any more.
   After any of the first three no other look goes out either, also when the model was still writing.
 - **Said once:** the thinking may know the answer by itself and say it while the web is asked. What was found

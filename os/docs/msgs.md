@@ -48,8 +48,7 @@ hands to `Bus::publisher_declared`. `first_topics()` keeps the original
 seventeen topics; `expression_topics()` lists the optional Expression
 contracts separately, and `controls_topics()` lists the optional Controls
 contracts, `keeper_topics()` the keeper's pause, `memory_topics()` the
-memory's typed rules, and `name_topics()` the first sign of a hearing of the
-lamp's name (`name/rising`), and `presence_topics()` whether anyone is at
+memory's typed rules, and `presence_topics()` whether anyone is at
 the lamp (`room/presence`), and `heat_topics()` how hot the board is
 (`board/heat`). Touch, Schedule, Ears and privacy have separate
 additive catalogues. `logging_topics()` adds the optional operational log
@@ -117,10 +116,7 @@ publishers declare them with their own `declaration()`.
 | `Health` | `robot/health` | latest | 5 s, means nothing after 15 s | How the whole lamp is: the worst level, one sentence, every part that has reported with its level, message and age, worst first, and the parts that are expected and never reported |
 | `BoardState` | `board/state` | latest | 5 s, means nothing after 15 s | The computer's numbers: each temperature by sensor (°C), load per processor, memory in use and disk free as fractions, uptime, and the Wi-Fi signal and whether the clock is set if they could be asked |
 | `BoardHeat` | `board/heat` | latest | 5 s, means nothing after 15 s | How hot the board is for the work that can wait (#7879, [health.md](health.md#the-boards-heat)): `level` (`ok`, `warm` or `hot`, with hysteresis), `zone` (the hotter processor zone), its temperature `c` and `trip_c`, where that zone's board slows itself down (its second passive trip point, or 90). Said by pai-health from each reading of the board, always, as data; no part reads it yet. A reader with none, one run out or one that fails `check()` takes the board for ok. `heat_topics()` lists it, apart from the first topics |
-| `NameHeard` | `name/heard` | event | none | The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began. A sign, never proof ([name.md](name.md)) |
-| `NameHeard` | `name/rising` | event | none | The same hearing's first sign, as soon as the score reaches the listener's bar and while the name is still being said: the score so far, and how long ago it reached the bar. Its final word, with the highest score, is on `name/heard`; a first sign with none was a near miss (#782, [name.md](name.md)) |
-| `NameHeard` | `name/nearing` | event | none | The first sign of a hearing at `pai-name --nearing`'s bar, while the word is still being said (contract 0.259). It may not be the name: `pai-world` passes it on as `signals.nearly_name`, and only the light's lift reads it |
-| `NameHeard` | `name/near` | event | none | Diagnostic event from `pai-name --near` with the peak score and time since crossing its threshold. A line whose words nearly open with the call ("Hey, Lap") is called by one of 0.8 or more at its start ([call.md](call.md)); otherwise it is used for name-word analysis and shadow measurements. It cannot open a turn on its own ([name.md](name.md)) |
+| `NameHeard` | `name/heard` | event | none | Something like the lamp's name was heard in what its microphone hears (contract 0.342): `hearing`, which one it is, `score`, how sure `pai-name` is, from 0 to 1, how many milliseconds before this was sent the sound was that it is so sure of, and `rising` while it is still being said. One hearing is told from its first sign, again each time it is surer, and once more when it is over. A sign, never proof: who reads it decides what is sure enough ([name.md](name.md)) |
 | `StopHeard` | `stop/heard` | event | none | A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, and `word` (`stop` or `pause`), absent when the listener can't tell which, and `over` (0.308: `words`, `move`, what the lamp was at as it was heard; absent: neither). Read by `pai-gate`, which holds the motors by it, and `pai-mind`. A sign, never proof ([stop-word.md](stop-word.md)) |
 | `ShutdownRequest` | `robot/shutdown_request` | event | none, lasting 2 s | Turn the lamp off (#3697): `stamp` (the asker's boot clock), `source` (`button` from `controls`, the only one: the app asks through setup's change helper) and `reason`. Only `pai-setup watch-reset` acts on it, with `PAI_SHUTDOWN=on`, through `ShutdownRequest::accept`: from its source's own publisher, this boot's clock, under 2 s old ([shutdown.md](shutdown.md#the-request)). `shutdown_topics()` lists it |
 | `Pause` | `robot/pause` | latest | none | Whether the lamp is paused, as `pai-keeper pause` or `resume` last said; kept until the next, read with `latest` by each part that honours it ([keeper.md](keeper.md), "Named states and the pause") |
@@ -164,8 +160,7 @@ the bus's lease needs its publisher to call `alive()`.
 added after that table was written and are not in it: this table is where
 they are listed. `robot/pause` is not one of the first topics either:
 `keeper_topics()` lists it, and `declaration_of()` recognizes it. Nor is
-`memory/rules`, `memory/forget_calls`, `memory/forgot` or `memory/forgot_one`: `memory_topics()` lists them; nor `memory/pages` or `skills/changed`, which `changed_topics()` lists; nor `name/rising`, `name/near` or `name/nearing`, which
-`name_topics()` lists; nor `stop/heard`, which `stop_topics()` lists; nor `mic2/sleep_audio`, which `sleep_audio_topics()` lists; nor `speaker/audio`, `speaker/play` and `speaker/played`, which `speaker_audio_topics()` lists.
+`memory/rules`, `memory/forget_calls`, `memory/forgot` or `memory/forgot_one`: `memory_topics()` lists them; nor `memory/pages` or `skills/changed`, which `changed_topics()` lists; nor `stop/heard`, which `stop_topics()` lists; nor `mic2/sleep_audio`, which `sleep_audio_topics()` lists; nor `speaker/audio`, `speaker/play` and `speaker/played`, which `speaker_audio_topics()` lists.
 `first_topics()` has them with the others. `robot/health` and
 `board/state` are the only first topics with a lifespan: a kept report of
 how things are must not outlive whoever wrote it. Many later topics declare

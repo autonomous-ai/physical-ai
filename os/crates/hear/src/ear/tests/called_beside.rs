@@ -56,8 +56,10 @@ impl WithRadio {
     fn calls(&mut self, voice: u8, ms: u64) {
         self.speaks(voice, 1_000);
         let name = NameHeard {
+            hearing: self.room.clock.unwrap(),
             score: 0.95,
             ago_ms: 500,
+            rising: false,
         };
         (self.names.publish_json(self.room.clock.unwrap(), &name)).unwrap();
         self.speaks(voice, ms - 1_000);

@@ -196,7 +196,7 @@ before that.
 - **The ring is kept by the act a person asked for** (a dance, a light show), from its first light until it is over or
   gives its light back. A light marked in the lamp's words, an idea of the thinking's, and one asked for in the act's own line or
   an older one are passed over as `busy`: each would take the one place the ring has for `pai-act`'s light. So is the light for a call
-  the act already answers: a call's light says its line (`args.line`, [0.279](contract/0.279.md), and since [0.334](contract/0.334.md) which sign of its name it answers), as attention's turn does. The light for a newer
+  the act already answers: a call's light says its line (`args.line`, [0.279](contract/0.279.md), and since [0.344](contract/0.344.md) which sign of its name it answers), as attention's turn does. The light for a newer
   call goes, under a name of its own at the ring, and the act's light is there again after it.
 - **The developer kit's bridge** (`pai-bridge`) asks `act/ask` too, and `pai-act` takes from it the
   volume's, timers' and reminders' changes and the light (`light {to}`, or whole, `light {light}`) as an app's own, for nobody by name, and nothing else
@@ -380,9 +380,11 @@ before that.
     its words (`mind/decision`'s `says`; the talker's answer names the first,
     `say`). `did` when each was, else as the first that wasn't, so one cut by
     a stop is `cut`, by the `person`, and one whose rest was dropped is `cut`
-    too. The voice says one after the other: a talk before one that is over,
-    with the rest of it not heard of, ends as its first words did, and with
-    nothing heard of those is `failed`, `not_known`. One the talker
+    too. It ends by its own asks alone: how another talk went says nothing of
+    it. A voice that began again (another `boot` on `voice/now`) tells no end
+    of what the last one had: that is `failed`, `not_known`, or `cut` when words
+    before it were said. A talker that began again names no more asks, so the
+    last one's talk ends as its first words do. One the talker
     gave no answer for may still be said, so nothing is told.
   - A light that could not be sent: `failed`, `not_sent`.
   - A move the body took and can't tell the end of any more: `failed`, `not_known`, once `body/now`

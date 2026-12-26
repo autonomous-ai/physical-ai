@@ -399,7 +399,7 @@ patches take 15,712 real samples. A window's `start_us`/`end_us` are whole
 20 ms blocks on the capture clock (read-completion time minus 20 ms, and the
 last block's read completion), so they cover the patch's full FFT extent.
 `own_voice` is `present` for a window with a block captured while the
-voice said, freshly, that the lamp was speaking (ears' speaking flag, the
+lamp itself sounded (`speaker/played`), or its voice said, freshly, that it was speaking (ears' speaking flag, the
 one its sudden sounds use), so Laugh glance's and Music sway's `own_voice`
 guards hold at the lamp's own voice (#1757's read, 22 Oct). Otherwise it is `unknown`, never
 `clear`: the flag turns a stale voice state into "not speaking", which is
