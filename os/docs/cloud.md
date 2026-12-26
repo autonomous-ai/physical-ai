@@ -2451,7 +2451,8 @@ It keeps only recent ids and times in memory. It skips the words on the bus.
   person's last speech (`hearing/line`, final `start_us + sound.for_ms × 1000`)
   to the first block of the answer at the speaker (`speaker/played.start_us`).
 - `-1` counts one loss. The answer never sounded or evidence for its first
-  sound was missing. Keep this count separate when computing typical waits.
+  sound was missing. A first sample dated before the end of speech also
+  counts as lost. Keep losses separate when computing typical waits.
 - A deliberate silence, a typed line or the lamp's own remark has no wait.
 
 The reader follows the line through `mind/decision.cause_id`, the decision
