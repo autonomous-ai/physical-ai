@@ -7,7 +7,7 @@
 //!   going, the model is given them and asks which.
 use crate::asked_first::Reply;
 use crate::bus_door::SOURCE;
-use crate::outcomes::Began;
+use crate::outcomes::{Began, Report};
 use pai_bus::Bus;
 use pai_bus::service::Writer;
 use pai_msgs::{ActAskReply, ActFrom, ActRequest, Claim, TasksRequest};
@@ -550,6 +550,8 @@ pub enum Start {
     Asked,
     /// The service has recorded the request, but no start is confirmed.
     Taken { asked_us: u64, taken_us: u64 },
+    /// The report or end reached the talk before the first reply.
+    Reported(Report),
     /// A question on this job has to be answered before the next can begin.
     Blocked(u64),
 }
@@ -810,14 +812,24 @@ impl Tasks for ActTasks {
                     return true;
                 }
                 one.in_call = false;
-                matches!(reply, None | Some(Began::Blocked(_)))
+                matches!(
+                    reply,
+                    None | Some(Began::Blocked(_) | Began::AwaitingFailure)
+                )
             });
             drop(pending);
             match reply {
                 Some(Began::Begun(on)) => return Ok(Start::Begun(on)),
                 Some(Began::Not(why)) => return Err(why),
-                // Its failure is news of its own: here it is only no beginning.
-                Some(Began::Never) => return Ok(Start::Asked),
+                Some(Began::Reported(report)) => return Ok(Start::Reported(report)),
+                // Keep following the request until the report arrives or its publisher leaves.
+                Some(Began::AwaitingFailure) => {
+                    return Ok(Start::Reported(Report {
+                        status: pai_msgs::WorkStatus::Failed,
+                        why: None,
+                        owed: true,
+                    }));
+                }
                 // Under the same number: work that did begin is not begun a second time.
                 Some(Began::Lost) => {}
                 Some(Began::Blocked(id)) => return Ok(Start::Blocked(id)),
@@ -866,7 +878,7 @@ impl Tasks for ActTasks {
                 .outcomes
                 .reply_to(&request.id, request.at_us, Instant::now(), &self.bus)
             {
-                Some(Began::Begun(_) | Began::Never) => return false,
+                Some(Began::Begun(_) | Began::Reported(_)) => return false,
                 Some(Began::Not(why)) => {
                     refused.push((request.clone(), why));
                     return false;
@@ -882,7 +894,7 @@ impl Tasks for ActTasks {
                         *request = again;
                     }
                 }
-                None | Some(Began::Blocked(_)) => {}
+                None | Some(Began::Blocked(_) | Began::AwaitingFailure) => {}
             }
             true
         });

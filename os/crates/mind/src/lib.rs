@@ -2408,6 +2408,7 @@ impl Mind {
         let mut ask = first.ask;
         // Something a round brought in that the person hasn't been told.
         let mut untold = false;
+        let mut correction_of = None;
         // Each round is told what the one before came to, and may call again: read the timers, then
         // cancel one; what failed, then another way. One that calls nothing is the end.
         for _ in 0..MOST_ROUNDS {
@@ -2416,7 +2417,16 @@ impl Mind {
             answer.marks.offered(&ask.tools);
             let mut calls = match with_yes.take() {
                 Some(calls) => calls,
-                None => match self.round(turn, ask.clone(), begun.take(), answer).await {
+                None => match self
+                    .round(
+                        turn,
+                        ask.clone(),
+                        begun.take(),
+                        answer,
+                        correction_of.take(),
+                    )
+                    .await
+                {
                     Ok(calls) => calls,
                     Err(code) => return code,
                 },
@@ -2520,6 +2530,11 @@ impl Mind {
             if looks && results.iter().all(undone::is_done) {
                 return ended::WHOLE;
             }
+            // The look back may need to correct words already spoken. Keep
+            // which words they heard so it cannot replay the same line.
+            correction_of =
+                (looks && worded && calls.iter().any(|call| call.name == tasks::START_TASK))
+                    .then_some(told);
             // With what it said as it called: told only the calls, it said "Let me look" again beside
             // what it saw, in 8 of 12 answers (the test lamp, 26 Dec).
             ask.messages.push(serde_json::json!({
@@ -2568,13 +2583,17 @@ impl Mind {
     /// One round with the model: its text sent on as it comes (the voice cuts its own pieces, so
     /// its first sound waits for a few words, not a clause), and the calls it asked. `begun`: the
     /// pieces of `ask` when it is with the model already ([`begun`]).
+    /// Only a correction to a job announced before handoff waits for its
+    /// last word, to compare with the announcement at `correction_of`.
     async fn round(
         &self,
         turn: u64,
         ask: Ask,
         begun: Option<mpsc::Receiver<Piece>>,
         answer: &mut Answer,
+        correction_of: Option<usize>,
     ) -> Result<Vec<Call>, &'static str> {
+        let mut correction = Vec::new();
         let may_stop = ask
             .tools
             .iter()
@@ -2635,13 +2654,29 @@ impl Mind {
                 // say which: a stop ends the acts too.
                 Some(Piece::Text(text)) => {
                     let bits = answer.marks.push(&text);
-                    if !self.send_bits(answer, bits).await {
+                    if correction_of.is_some() {
+                        correction.extend(bits);
+                    } else if !self.send_bits(answer, bits).await {
                         return Err(quiet::CUT);
                     }
                 }
                 Some(Piece::Calls(asked)) => calls.extend(asked),
                 Some(Piece::Done) => {
-                    let bits = answer.marks.finish();
+                    let mut bits = answer.marks.finish();
+                    if let Some(from) = correction_of {
+                        correction.append(&mut bits);
+                        let words: String = correction
+                            .iter()
+                            .filter_map(|bit| match bit {
+                                marks::Bit::Text(text) => Some(text.as_str()),
+                                _ => None,
+                            })
+                            .collect();
+                        if aloud::same_words(&answer.text[from..], &words) {
+                            correction.retain(|bit| matches!(bit, marks::Bit::Call(_)));
+                        }
+                        bits = correction;
+                    }
                     if answer.stopped.is_none() && !self.send_bits(answer, bits).await {
                         return Err(quiet::CUT);
                     }
@@ -4025,6 +4060,23 @@ impl Mind {
                 serde_json::json!({"ok": true, "state": "asked", "begun": false,
                     "waiting_for_answer_on_task": id}),
             ),
+            Ok(tasks::Start::Reported(report)) => {
+                use pai_msgs::WorkStatus;
+                let status = match report.status {
+                    WorkStatus::Failed => "failed",
+                    WorkStatus::Unsure => "unsure",
+                    WorkStatus::Done => "done",
+                    WorkStatus::Stopped => "stopped",
+                    WorkStatus::Started => "started",
+                };
+                let mut result =
+                    serde_json::json!({"state":status, "reported_separately":report.owed});
+                if let Some(why) = report.why {
+                    result["begun"] = false.into();
+                    result["why"] = tasks::short_code(&why).into();
+                }
+                (status.to_owned(), result)
+            }
             Ok(tasks::Start::Taken { asked_us, taken_us }) => (
                 "asked".to_owned(),
                 serde_json::json!({"state": "taken", "asked_us":asked_us, "taken_us":taken_us,
