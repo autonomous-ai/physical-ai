@@ -820,6 +820,7 @@ impl Days {
                         })
                         .collect()
                 }),
+                takes: None,
             },
         )
     }
@@ -951,6 +952,38 @@ impl Days {
             on_said(on, speaker),
         )
         .map(|id| (id, false))
+    }
+
+    /// What somebody asked of the lamp from then on (`crate::asked`), `text` in their list `person`:
+    /// one there in these words already is that one ([`Self::remember_once_from`]), its id and `true`.
+    /// The one whose place it `takes`, in whosever list it stands, goes in the same write as this one
+    /// comes: failed, neither has changed. When it says that one again it stays.
+    pub(crate) fn asked(
+        &mut self,
+        person: &Person,
+        at: u64,
+        text: &str,
+        takes: Option<(&Person, u64)>,
+    ) -> Result<(u64, bool)> {
+        // As before any forget, and before this one's write: it may fail too.
+        if takes.is_some() {
+            self.forget_set_aside()?;
+        }
+        let text = self.kept_text(person, text, &[])?;
+        if let Some(id) = self.kept_already(person, &text, None)? {
+            // It is there: only the other one's going is still to be written.
+            let kept = self.remember_on_by(person, at, &text, &[], true, None, None)?;
+            if let Some((whose, old)) = takes.filter(|old| *old != (person, id)) {
+                self.forget_linked(whose, old, false)?;
+            }
+            return Ok(kept);
+        }
+        let said = Said {
+            takes,
+            ..on_said(None, None)
+        };
+        let id = self.add(person, at, ("", "", &text), &[], &[], None, said)?;
+        Ok((id, false))
     }
 
     /// A correction (#2510, the voice's `PAI_MEMORY_REPLACES`): `text`
@@ -1197,6 +1230,7 @@ impl Days {
             speaker,
             keeper,
             agent_task,
+            takes,
         }: Said<'_>,
     ) -> Result<u64> {
         if Day::at(at, &self.local).is_none() {
@@ -1355,7 +1389,23 @@ impl Days {
         // exchange's own words too, when the backend takes exchanges.
         let meaning = if text.is_empty() { heard } else { text };
         crate::semantic::index(&mut self.semantic, &tx, person, id, meaning);
+        let went = match takes {
+            Some((whose, old)) => forget_in(
+                &tx,
+                whose,
+                old,
+                false,
+                self.unsent_asked,
+                &self.epoch,
+                false,
+            )?,
+            None => None,
+        };
         tx.commit()?;
+        if let Some((_, gone, unsent)) = went {
+            self.told(gone);
+            self.unsent = crate::history_unsent::joined(self.unsent, unsent);
+        }
         self.said_pending.retain(|(rid, _)| !said.contains(rid));
         Ok(id)
     }
@@ -4371,12 +4421,14 @@ impl Days {
 /// it is about (`event_days`), who said it (`speakers`, #2849), and, for a
 /// room line, the kept things of the one known person whose keep it was
 /// that it cites (`keeper`, [`Days::append_keeper`]), and, for an agent's
-/// task news, what the person asked for (`agent_task`, #10672).
+/// task news, what the person asked for (`agent_task`, #10672). And the kept
+/// thing whose place it `takes`, forgotten with it ([`Days::asked`]).
 struct Said<'a> {
     on: Option<Day>,
     speaker: Option<&'a str>,
     keeper: Option<(&'a Person, &'a [u64])>,
     agent_task: Option<Vec<AgentAsk>>,
+    takes: Option<(&'a Person, u64)>,
 }
 
 /// One task an agent's news tells (#10672, `append_linked`'s `asks`): the
@@ -4414,6 +4466,7 @@ fn on_said(on: Option<Day>, speaker: Option<&str>) -> Said<'_> {
         speaker,
         keeper: None,
         agent_task: None,
+        takes: None,
     }
 }
 

@@ -19470,42 +19470,26 @@ async fn a_forget_says_who_asked_it() {
     }
 }
 
-/// "From now on call me Doctor": the new one is kept, and only then the one it changes goes, as whose
-/// it is. A number that isn't on the list takes nobody's place, and what wasn't kept takes nothing back.
-/// One asked in the words it already has is still the old one, and stays.
+/// "From now on call me Doctor": memory is told in one ask what to keep and whose place it takes, as
+/// whose that is, so neither can be done without the other. A number that isn't on the list takes
+/// nobody's place, and the model is told that the old one holds.
 #[tokio::test]
 async fn a_wish_that_changes_one_takes_its_place() {
     use pai_msgs::memory_asked::TakeBack;
     let kept = || Ok(json!({"ok": true, "id": 9}));
-    let gone = || Ok(json!({"ok": true, "removed": 1}));
-    let failed = || Err("no_answer".to_owned());
-    for (number, keeps, takes, back, still) in [
+    for (number, keeps, takes, still) in [
+        (json!(1), kept(), Some(TakeBack::of(Some(ANA), 1)), false),
+        (json!(2), kept(), Some(TakeBack::of(None, 1)), false),
+        (json!(3), kept(), None, true),
+        (Value::Null, kept(), None, false),
         (
             json!(1),
-            kept(),
-            gone(),
+            Err("no_answer".to_owned()),
             Some(TakeBack::of(Some(ANA), 1)),
             false,
-        ),
-        (json!(2), kept(), gone(), Some(TakeBack::of(None, 1)), false),
-        (json!(3), kept(), gone(), None, true),
-        (Value::Null, kept(), gone(), None, false),
-        (
-            json!(1),
-            Ok(json!({"ok": true, "id": 1})),
-            gone(),
-            None,
-            false,
-        ),
-        (json!(1), failed(), gone(), None, false),
-        (
-            json!(1),
-            kept(),
-            failed(),
-            Some(TakeBack::of(Some(ANA), 1)),
-            true,
         ),
     ] {
+        let failed = keeps.is_err();
         let (mind, model, _, stage) = remembering(
             vec![
                 Turn::says(&[]).calling(
@@ -19514,22 +19498,18 @@ async fn a_wish_that_changes_one_takes_its_place() {
                 ),
                 Turn::says(&["Yes, Doctor!"]),
             ],
-            Stage::default()
-                .answering(acts::MEMORY_REMEMBER, keeps)
-                .answering(acts::MEMORY_FORGET, takes),
+            Stage::default().answering(acts::MEMORY_REMEMBER, keeps),
         );
         hear(&mind, from("7", "from now on call me Doctor")).await;
         let asked: Vec<Value> = stage.asked().into_iter().map(|asked| asked.2).collect();
+        assert_eq!(asked.len(), 1, "{asked:?}");
         assert_eq!(asked[0]["text"], "Call them Doctor.");
         assert!(asked[0].get("number").is_none(), "{asked:?}");
-        let backs: Vec<_> = back.iter().map(|back| json!(back)).collect();
-        assert_eq!(asked[1..], backs);
+        assert_eq!(asked[0].get("takes"), takes.map(|old| json!(old)).as_ref());
         let told = model.asked()[1].messages.last().unwrap()["content"].clone();
-        assert_eq!(
-            told.as_str().unwrap().contains("still_holds"),
-            still,
-            "{told}"
-        );
+        let told = told.as_str().unwrap();
+        assert_eq!(told.contains("still_holds"), still, "{told}");
+        assert_eq!(told.contains("no_answer"), failed, "{told}");
     }
 }
 

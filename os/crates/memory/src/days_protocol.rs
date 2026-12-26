@@ -11,6 +11,14 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// The kept thing whose place another takes, in whosever scope it is.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Takes {
+    person: Who,
+    id: u64,
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Extra {
@@ -247,6 +255,14 @@ enum Extra {
         text: String,
         #[serde(default)]
         speaker: Option<String>,
+    },
+    /// What somebody asked of the lamp from then on ([`Days::asked`], `crate::asked`).
+    Asked {
+        person: Who,
+        at_unix_ms: u64,
+        text: String,
+        #[serde(default)]
+        takes: Option<Takes>,
     },
     /// A correction by the number a `with_room` recall gave
     /// (contract 0.239): the text takes the place of that kept thing, in
@@ -1517,6 +1533,22 @@ fn extra(store: &mut Days, request: Extra) -> Result<Value> {
         } => value(Response::Added {
             id: store.keep(&one(person)?, at_unix_ms, whole(&text)?, speaker.as_deref())?,
         }),
+        Extra::Asked {
+            person,
+            at_unix_ms,
+            text,
+            takes,
+        } => {
+            let takes = match takes {
+                Some(old) => Some((one(old.person)?, old.id)),
+                None => None,
+            };
+            let takes = takes.as_ref().map(|(whose, id)| (whose, *id));
+            match store.asked(&one(person)?, at_unix_ms, whole(&text)?, takes)? {
+                (id, true) => json!({"ok":true,"id":id,"existing":true}),
+                (id, false) => value(Response::Added { id }),
+            }
+        }
         Extra::Correct {
             at_unix_ms,
             text,
@@ -2058,6 +2090,7 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             "said_after",
             "keep",
             "correct",
+            pai_msgs::memory_asked::KEEP,
         ];
         const OLD: &[&str] = &[
             "append",
@@ -2167,7 +2200,13 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             // clear an earlier failure to add a record.
             let wrote = matches!(
                 op.as_str(),
-                "append" | "remember" | "keep" | "correct" | "append_linked" | "remember_app_fact"
+                "append"
+                    | "remember"
+                    | "keep"
+                    | "correct"
+                    | "append_linked"
+                    | "remember_app_fact"
+                    | pai_msgs::memory_asked::KEEP
             ) && response["existing"] != true;
             (response, outcome, false, wrote)
         }
