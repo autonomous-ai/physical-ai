@@ -128,6 +128,7 @@ Long work goes to the lamp's agent because the person asks for it: the asking is
 | `the-ask` | The ask is heard (the first line, or `--line`). |
 | `run-on-the-asking` | Exactly one decision after the ask has an act of the tasks `run`, `accepted`. |
 | `task-did` | The whole recording has exactly one run the tasks ended (`what: run`). It is `did`, its `ask` an act of the ask's decision (`<id>-a<n>`) and its `cause` the line (that decision's `cause_id`). A second run fails it. This is the bench's `task did` on a lamp. |
+| `begun-once` | Each ask on `tasks/request` began one work, by the `ask` that `tasks/progress` names (0.217). |
 | `news-running`, `news-settled` | The agents' news comes back (the System 2 arrows, #11876). After the ask, and before the run's end, `world/state` says a task running (`tasks_running` 1 or more). pai-world reads that from `tasks/status`, where the tasks say the run's task working. A later `world/state` says none running again, once the task settles. |
 
 On the first run (Brain Mind, Mac 2, debug builds with `sim-paths`, `first/brain-v3` at `89dd62897e` with this scene), every one of these passed, and `one-clock` failed: `mind/decision` was on the host's clock until pai-mind takes the scene's (#11992).

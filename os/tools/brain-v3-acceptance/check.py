@@ -441,14 +441,14 @@ def told_answers(messages):
 
 def turnless(messages):
     """Of those, the ones `pai-act` gave no turn: neither the act's own ask nor what caused it is on `act/turns` as `given`
-    or `follows` (the stage 1 seam: `pai-act` the only turn-giver), but for the body's reflexes, the end of work a person stops (a stop is a reflex too) and the answers told. Words the
+    or `follows` (the stage 1 seam: `pai-act` the only turn-giver), but for the body's reflexes, work and its stop (a start moves nothing, 0.217, and a stop is a reflex too) and the answers told. Words the
     talk says for the thinking name its decision, which names the ask that had the turn."""
     told = {id(m) for m in told_answers(messages)}
     turned = {m.payload.get("id") for m in on(messages, "act/turns") if m.payload.get("turn") in ("given", "follows")}
     turned |= {m.payload.get("id") for m in on(messages, "mind/decision") if m.payload.get("cause_id") in turned}
     return [m for m in acts_done(messages) if id(m) not in told and not {m.payload.get("ask"), m.payload.get("cause")} & turned
             and not (m.payload.get("who") == "body" and m.payload.get("what") in BODY_REFLEXES)
-            and not (m.payload.get("who") == "tasks" and m.payload.get("what") == "stop")]
+            and not (m.payload.get("who") == "tasks" and m.payload.get("what") in ("run", "stop"))]
 
 
 # The topics on which the body and the light are asked for an act: `pai-act` alone writes them (contract 0.194).
