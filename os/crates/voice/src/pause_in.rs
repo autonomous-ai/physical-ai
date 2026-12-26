@@ -1,6 +1,8 @@
 //! A pause said over the lamp's words (the brain v3 plan's piece F, #12464):
 //! `pai-call` judges the line one (`call/verdict`'s `kind: "pause"`, contract
-//! 0.56) and the coordinator cuts the speech at once ([`PauseIn`]). That is all
+//! 0.56), or `pai-gate` holds the lamp for a word that may be a stop
+//! (`gate/hold`'s `maybe_stop`, contract 0.308), and the coordinator cuts the
+//! speech at once ([`PauseIn`]). That is all
 //! the voice does: `pai-mind` holds what it was saying, and decides at the
 //! next line whether to go on with it. A stop said is cut in the same place,
 //! from `pai-gate` (`act/request`, contract 0.151), so one that only `pai-call`
@@ -12,8 +14,9 @@ use std::{
     time::Duration,
 };
 
+use pai_body::gate_hold_in::Holds;
 use pai_bus::Bus;
-use pai_msgs::{ActRequest, CallKind, CallVerdict, GateStop, StopBy};
+use pai_msgs::{ActRequest, CallKind, CallVerdict, GateHold, GateStop, StopBy};
 
 /// A verdict older than this when read is not acted on: `call/verdict` is
 /// kept, so a voice that starts late reads an old one.
@@ -50,9 +53,9 @@ pub fn judged_at(now_us: u64) {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Asked {
     pub pause: bool,
-    /// The pause was heard by its sound (`pai-stop`) and is no line's: the
-    /// voice had none open. Its words say whether it was a stop, or neither.
-    pub no_line: bool,
+    /// The pause is `pai-gate`'s, for a word heard by its sound (`pai-stop`):
+    /// no line may have it yet.
+    pub by_its_sound: bool,
     pub stop: Option<GateStop>,
     /// `pai-act` is gone, and nobody else can end what the lamp is saying.
     pub act_left: bool,
@@ -65,12 +68,16 @@ pub fn ends_answer(stop: &GateStop, line: Option<&str>, began_us: Option<u64>) -
     line != Some(stop.id.as_str()) && began_us.is_none_or(|began| began < stop.said())
 }
 
-/// `call/verdict`, read for a pause, a person's stop on `act/request`, and
+/// `call/verdict` and `gate/hold`, read for a pause, a person's stop on `act/request`, and
 /// whether `pai-act` is there.
 pub struct PauseIn {
     act: pai_body::act_in::ActIn,
     verdicts: pai_bus::Subscriber,
     stops: pai_bus::Subscriber,
+    hold: pai_bus::Subscriber,
+    holds: Holds,
+    /// Whether it held for a word that may be a stop at the last look.
+    maybe_stop: bool,
     /// The stop last taken: each is acted on once.
     stopped: String,
     looked_at_us: Option<u64>,
@@ -95,16 +102,28 @@ impl PauseIn {
             ActRequest::TYPE,
             GateStop::WRITERS,
         )?;
+        #[cfg(all(target_os = "linux", not(test)))]
+        let hold = bus.subscribe_from(
+            GateHold::TOPIC,
+            SUBSCRIBER,
+            GateHold::TYPE,
+            GateStop::WRITERS,
+        )?;
         // Off Linux no sender is named, and a test on Linux is neither
         // program, so a writer list would take nothing.
         #[cfg(not(all(target_os = "linux", not(test))))]
         let verdicts = bus.subscribe_typed(CallVerdict::TOPIC, SUBSCRIBER, CallVerdict::TYPE)?;
         #[cfg(not(all(target_os = "linux", not(test))))]
         let stops = bus.subscribe_typed(ActRequest::TOPIC, SUBSCRIBER, ActRequest::TYPE)?;
+        #[cfg(not(all(target_os = "linux", not(test))))]
+        let hold = bus.subscribe_typed(GateHold::TOPIC, SUBSCRIBER, GateHold::TYPE)?;
         Ok(Self {
             act: pai_body::act_in::ActIn::on(bus, None),
             verdicts,
             stops,
+            hold,
+            holds: Holds::default(),
+            maybe_stop: false,
             stopped: String::new(),
             looked_at_us: None,
             taken_at_us: 0,
@@ -156,9 +175,20 @@ impl PauseIn {
             {
                 self.taken_at_us = verdict.at_us;
                 asked.pause = true;
-                asked.no_line = verdict.line.is_empty();
             }
         }
+        for _ in 0..8 {
+            let Ok(Some(message)) = self.hold.recv(Duration::ZERO) else {
+                break;
+            };
+            if let Ok(hold) = message.parse::<GateHold>() {
+                self.holds.take(&hold, now_us);
+            }
+        }
+        let maybe_stop = self.holds.maybe_stop(now_us);
+        asked.by_its_sound = maybe_stop && !self.maybe_stop;
+        asked.pause |= asked.by_its_sound;
+        self.maybe_stop = maybe_stop;
         for _ in 0..8 {
             let Ok(Some(message)) = self.stops.recv(Duration::ZERO) else {
                 break;
@@ -202,7 +232,6 @@ mod tests {
                 waited_ms: 0,
                 at_us,
                 kind,
-                unsure: false,
                 settled: false,
                 over: Vec::new(),
                 stop_sound: false,
@@ -217,33 +246,33 @@ mod tests {
         said(2_000_002, None);
         assert!(!pauses.asked(2_100_000).pause, "no pause among them");
         said(3_000_000, Some(CallKind::Pause));
-        let asked = pauses.asked(3_050_000);
-        assert!(asked.pause && !asked.no_line);
+        assert!(pauses.asked(3_050_000).pause);
         said(3_000_000, Some(CallKind::Pause));
         assert!(!pauses.asked(3_100_000).pause, "the same one said again");
         said(4_000_000, Some(CallKind::Pause));
         assert!(!pauses.asked(5_000_000).pause, "a second old");
-        // One heard with no line open names none.
-        let verdict = CallVerdict {
-            line: String::new(),
-            called: pai_msgs::Called {
-                open: true,
-                why: Some(pai_msgs::CalledWhy::Window),
-            },
-            score: None,
-            waited_ms: 0,
-            at_us: 6_000_000,
-            kind: Some(CallKind::Pause),
-            unsure: true,
-            settled: false,
-            over: Vec::new(),
-            stop_sound: false,
-            ended_us: None,
-            again: None,
+        // A word that may be a stop: as the gate begins to hold for it, and not as it says so again.
+        let mut holds = bus
+            .publisher_declared(GateHold::TOPIC, &GateHold::declaration(), "gate")
+            .unwrap();
+        let mut held = |why: Option<&str>, at_us: u64| {
+            let hold = GateHold {
+                scopes: why.iter().map(|_| "move".to_owned()).collect(),
+                why: why.map(str::to_owned),
+            };
+            holds.publish_json(at_us, &hold).unwrap();
         };
-        call.publish_json(6_000_000, &verdict).unwrap();
-        let asked = pauses.asked(6_050_000);
-        assert!(asked.pause && asked.no_line);
+        let maybe = Some(GateHold::MAYBE_STOP);
+        for (why, at_us, pause) in [
+            (None, 6_000_000, false),
+            (maybe, 6_100_000, true),
+            (maybe, 7_100_000, false),
+            (None, 7_500_000, false),
+            (maybe, 8_000_000, true),
+        ] {
+            held(why, at_us);
+            assert_eq!(pauses.asked(at_us + 50_000).pause, pause, "{at_us}");
+        }
         // A stop said is taken once while fresh; a press is not taken here.
         let mut gate = bus
             .publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), "gate")

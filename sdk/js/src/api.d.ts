@@ -1299,7 +1299,7 @@ export type SpeakerCheckRequest = { id: string; occasion: string };
 export type SpeakerPlay = { of?: string | null; from: number; last?: boolean; drop?: boolean };
 
 /** What of an ask was heard, and when (`speaker/played`): about every 20 ms while it sounds, and as it ends. */
-export type SpeakerPlayed = { of?: string | null; from: number; to: number; start_us: number; end_us: number; level: number; ended?: PlayedEnd | null };
+export type SpeakerPlayed = { of?: string | null; from: number; to: number; start_us: number; end_us: number; level: number; coming?: Array<number>; ended?: PlayedEnd | null };
 
 /** A passive observation, never a request to change the mixer. */
 export type SpeakerState = { stamp: ClockStamp; session_id: string; mute_generation: number; volume_raw?: number | null; muted: boolean };
@@ -1334,7 +1334,10 @@ export type StepKind = "call" | "reply" | "error" | "prompt";
 export type StoodUp = { sitting_s: number; side?: Side | null };
 
 /** "Stop", "wait" or "hold on" was heard in what the microphone hears (`stop/heard`, #828): by `pai-stop`, the stop model (`stop.onnx`) as its own sense (contract 0.50). */
-export type StopHeard = { score: number; ago_ms: number; word?: StopWord | null };
+export type StopHeard = { score: number; ago_ms: number; word?: StopWord | null; over?: StopOver };
+
+/** What a stop word was said over (`StopHeard::over`). */
+export type StopOver = { words: boolean; move: boolean };
 
 /** What a stop word asks: "stop" ends it, "wait" and "hold on" pause it. */
 export type StopWord = "stop" | "pause";

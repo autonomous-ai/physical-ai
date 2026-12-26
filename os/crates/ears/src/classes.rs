@@ -14,7 +14,7 @@
 //! while the person's yes to room sounds holds on `consent/state`
 //! (`pai_msgs::ConsentState`, from the voice's service alone; [`Start::OnYes`]):
 //! with none, capture's blocks are refused before anything is copied
-//! ([`Intake::admit`]) and no model is loaded; a no drops the window within
+//! ([`Intake::admit`]); a no drops the window within
 //! [`YES_EVERY_US`] and says `privacy`, and a later yes starts it again.
 //!
 //! The frontend and patch bounds are the offline probe's (Sixth, 19 October),
@@ -51,7 +51,7 @@ pub enum Start {
     NotOnThisRoute,
     /// On a lamp with no slide it runs only while the person's yes to room
     /// sounds holds on `consent/state` (the lead's decision, First on #1722
-    /// at 07:33): without one it loads no model and holds no sound, and a
+    /// at 07:33): without one it holds no sound, and a
     /// yes given later starts it with no restart.
     OnYes,
     /// It starts.
@@ -110,6 +110,9 @@ const FOOTSTEPS: usize = 48;
 /// AudioSet's Knock, not Door. Tap (354) is left out: desk taps and typing
 /// raise it all day.
 const DOOR_GROUP: [usize; 4] = [348, 351, 352, 353];
+/// The classes that are somebody speaking: Speech, Child speech, Conversation, Narration and
+/// Whispering.
+const VOICES: [usize; 5] = [0, 1, 2, 3, 12];
 const CLASSES: usize = 521;
 /// The styles told, and AudioSet's classes for each: Classical music and
 /// Opera; Hip hop music; Jazz and Swing music; Rock music with its six kinds
@@ -454,7 +457,8 @@ impl Model {
         Ok(Self { plan })
     }
 
-    pub fn score(&self, features: &[f32]) -> Result<Heard, String> {
+    /// The 521 classes' logits for one patch's features.
+    fn logits(&self, features: &[f32]) -> Result<Vec<f32>, String> {
         let input = Tensor::from_shape(&[1, 1, FRAMES, MELS], features)
             .map_err(|error| error.to_string())?;
         let output = self
@@ -467,9 +471,22 @@ impl Model {
         if view.shape() != [1, CLASSES] || !view.iter().all(|x| x.is_finite()) {
             return Err("invalid classifier output".into());
         }
-        let logits = view
-            .as_slice()
-            .ok_or("classifier output is not contiguous")?;
+        view.as_slice()
+            .map(<[f32]>::to_vec)
+            .ok_or_else(|| "classifier output is not contiguous".into())
+    }
+
+    /// How sure it is that somebody speaks in one patch: the surest of [`VOICES`].
+    pub fn somebody(&self, features: &[f32]) -> Result<f32, String> {
+        let logits = self.logits(features)?;
+        Ok(VOICES
+            .iter()
+            .map(|&index| sigmoid(logits[index]))
+            .fold(0.0, f32::max))
+    }
+
+    pub fn score(&self, features: &[f32]) -> Result<Heard, String> {
+        let logits = &self.logits(features)?[..];
         let scores = SoundScores {
             speech: sigmoid(logits[SPEECH]),
             music: sigmoid(logits[MUSIC]),

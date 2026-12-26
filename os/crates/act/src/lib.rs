@@ -1865,15 +1865,18 @@ const KIT: &str = "pai-bridge.service";
 
 /// Whether the developer kit may ask `request`. A laptop's program could change the lamp's volume,
 /// light, timers and reminders before their changes came here, and it gains nothing by their coming:
-/// the volume's and the schedule's named functions and `light {to}`, as an app's own ask for nobody
-/// by name, and nothing else. The light's is what the bridge makes of the seven light functions of
-/// `actions/call`, which programs already out call by name.
+/// the volume's and the schedule's named functions and the light, as an app's own ask for nobody
+/// by name, and nothing else. `light {to}` is what the bridge makes of the seven light functions of
+/// `actions/call`, which programs already out call by name, and `light {light}`, the light whole,
+/// of what they publish on `light/command`.
 fn the_kit_may(request: &ActRequest) -> bool {
     let args = &request.action.args;
     // The one table of who does what.
     let named = match pai_msgs::Actor::of_call(&request.action.what) {
         pai_msgs::Actor::Voice | pai_msgs::Actor::Schedule => true,
-        pai_msgs::Actor::Light => args.len() == 1 && args.contains_key("to"),
+        pai_msgs::Actor::Light => {
+            args.len() == 1 && (args.contains_key("to") || args.contains_key("light"))
+        }
         _ => false,
     };
     request.from == pai_msgs::ActFrom::App
@@ -3213,6 +3216,7 @@ mod tests {
         )
         .unwrap();
         let mut act = Act::open_with(&bus, &bus, door, Box::new(|_| ())).unwrap();
+        let whole = json!({"on": true, "colour": "blue", "level": 3});
         let asks = [
             ("talk", json!({"kind": "talk", "what": "say hello"})),
             ("app", json!({"kind": "talk", "what": "say hello"})),
@@ -3225,6 +3229,10 @@ mod tests {
             (
                 "app",
                 json!({"kind": "call", "what": "light", "args": {"to": "blue", "for_s": 60}}),
+            ),
+            (
+                "app",
+                json!({"kind": "call", "what": "light", "args": {"light": whole, "seconds": 60}}),
             ),
             (
                 "talk",
@@ -3246,6 +3254,10 @@ mod tests {
             (
                 "app",
                 json!({"kind": "call", "what": "light", "args": {"to": "blue"}}),
+            ),
+            (
+                "app",
+                json!({"kind": "call", "what": "light", "args": {"light": whole}}),
             ),
         ];
         let asker = thread::spawn(move || {
@@ -3279,7 +3291,7 @@ mod tests {
         }
         let replies = asker.join().unwrap();
         let _ = std::fs::remove_dir_all(&root);
-        let (others, parts) = replies.split_at(replies.len() - 4);
+        let (others, parts) = replies.split_at(replies.len() - 5);
         for reply in others {
             assert_eq!(reply["why"], "not_allowed", "{reply}");
         }

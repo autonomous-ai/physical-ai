@@ -479,7 +479,7 @@ toàn vẫn chạy tiếp. Mỗi lần `pai-act` mất chỉ xảy ra một lầ
   cầu vẫn chạy,** và vẫn được bắt đầu: lệnh giữ chỉ áp dụng cho
   hành động của chính đèn. Lệnh dừng thật thì ngắt tất cả (ở trên). Động tác an toàn cũng chạy tiếp.
 - **Nhưng khi đèn có thể vừa được bảo dừng thì tất cả đều chờ** (`why: "maybe_stop"`,
-  `Asked::maybe_stop`; 26/12): thứ người ta vừa yêu cầu chính là thứ họ có thể muốn dừng. Động tác do
+  `Asked::maybe_stop`; 26/12; `pai-gate` báo ngay khi `pai-stop` nghe thấy, 0.308): thứ người ta vừa yêu cầu chính là thứ họ có thể muốn dừng. Động tác do
   người hay chương trình yêu cầu tạm ngừng như của chính đèn, rồi chạy tiếp từ chỗ đó khi lời nói cho
   biết không phải lệnh dừng. Động tác được yêu cầu trong lúc ấy không bị từ chối mà bắt đầu sau đó.
   Chỉ động tác an toàn chạy tiếp.

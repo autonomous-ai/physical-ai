@@ -1013,6 +1013,14 @@ class TheRepo(unittest.TestCase):
                 self.assertIn("ListenStream=/run/%s/" % socket, listens)
                 self.assertIn("ExecStart=%s/%s " % (arm.BIN, name), runs)
 
+    def test_the_ring_is_pai_lights_and_never_beside_the_old_voice(self):
+        """The ring has one writer: the build's pai-light draws it, so a trial that leaves the old voice running is refused."""
+        unit = arm.unit_text(arm.ROOT, "pai-light")
+        self.assertIn("\nExecStart=%s/pai-light --bus-root /run/pai-bus --draws 30\n" % arm.BIN, unit)
+        self.assertIn("\nConflicts=pai-voice.service\n", unit)
+        beside = ([], ["pai-light"], [], [], [])
+        self.assertRaisesRegex(arm.Refused, "one writer", arm.make, "/nowhere", arm.ROOT, *beside)
+
     def test_every_program_that_takes_an_added_parts_asks_runs_from_b(self):
         """A program whose code names the unit of a part that asks (pai-mind.service or
         pai-thought.service: a caller it admits) is swapped or added: today's build of it has no

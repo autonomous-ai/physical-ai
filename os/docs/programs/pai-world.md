@@ -79,6 +79,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `setup/meeting` | – | `pai-setup` |
 | `setup/zone` | – | `pai-setup` |
 | `skills/impulses` | kept | `pai-skills` |
+| `speaker/played` | – | `pai-hear`, `pai-sound` |
 | `stop/heard` | event | `pai-stop` |
 | `talk/state` | kept | `pai-mind` |
 | `tasks/progress` | kept | `pai-tasks` |
@@ -87,7 +88,6 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `voice/line` | – | `pai-speak`, `pai-voice` |
 | `voice/now` | – | `pai-speak`, `pai-voice` |
 | `voice/playout` | – | `pai-voice` |
-| `voice/privacy` | – | `pai-voice` |
 | `voice/said` | – | `pai-voice` |
 | `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
 | `voice/state` | – | `pai-speak`, `pai-voice` |

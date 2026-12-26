@@ -33,7 +33,7 @@ pub const FLAG: &str = "--head-touch";
 
 /// Controls says the head's state when it changes, a held hand's time at
 /// most every 20 ms, and every 100 ms otherwise (#1469), inside the 300 ms
-/// it lasts; this looks every 50.
+/// it lasts. This hears each as it is said, and looks at least every 50.
 const LOOK_EVERY_US: u64 = 50_000;
 
 #[derive(Default)]
@@ -41,6 +41,8 @@ struct Found {
     /// The hand's time, and until when the state that said it holds, on
     /// the ring's monotonic clock: a stalled intake lets it expire.
     held: Mutex<Option<(u64, u64)>>,
+    /// A touch began that [`RingHead::began`] hasn't told yet, over by now or not.
+    began: AtomicBool,
     stop: AtomicBool,
 }
 
@@ -66,29 +68,36 @@ impl RingHead {
             }
             _ => None,
         };
+        let mut said = bus.subscribe_typed(TouchState::TOPIC, "ring_touch", TouchState::TYPE)?;
         let found = Arc::new(Found::default());
         let reading = Arc::clone(&found);
         thread::Builder::new()
             .name("voice-ring-head".into())
             .spawn(move || {
-                let mut petted = None;
+                let (mut petted, mut before) = (None, None);
+                let look = Duration::from_micros(LOOK_EVERY_US);
                 while !reading.stop.load(Ordering::Acquire) {
                     while let Some(Ok(Some(message))) =
                         pets.as_mut().map(|pets| pets.recv(Duration::ZERO))
                     {
                         petted = pet_of(&message);
                     }
-                    // A bus that cannot be read is no hand.
-                    let held = bus
-                        .latest(TouchState::TOPIC)
-                        .ok()
-                        .flatten()
-                        .and_then(|message| held_of(&message, source))
-                        .or(petted);
+                    // As it is said, so that a press shorter than a look is felt too. A bus that cannot be read is no hand.
+                    let next = said.recv(look);
+                    if next.is_err() {
+                        thread::sleep(look);
+                    }
+                    let message = next.ok().flatten();
+                    let message = message.or_else(|| bus.latest(TouchState::TOPIC).ok().flatten());
+                    let held = message.and_then(|message| held_of(&message, source));
+                    let held = held.or(petted);
+                    if held.is_some() && before.is_none() {
+                        reading.began.store(true, Ordering::Release);
+                    }
+                    before = held;
                     if let Ok(mut slot) = reading.held.lock() {
                         *slot = held;
                     }
-                    thread::sleep(Duration::from_micros(LOOK_EVERY_US));
                 }
             })?;
         Ok(Self { found })
@@ -103,6 +112,11 @@ impl RingHead {
         let held = *self.found.held.lock().ok()?;
         held.filter(|(_, until)| now_us < *until)
             .map(|(held, _)| held)
+    }
+
+    /// Whether a touch began since this was last asked, over by now or not.
+    pub fn began(&mut self) -> bool {
+        self.found.began.swap(false, Ordering::AcqRel)
     }
 
     /// [`Self::tick`] carried on to `now_us` from Controls' stamp, for a cue

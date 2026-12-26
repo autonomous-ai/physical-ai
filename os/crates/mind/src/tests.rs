@@ -7423,7 +7423,6 @@ fn judged_as(line: &str, kind: pai_msgs::CallKind) -> pai_msgs::CallVerdict {
         waited_ms: 200,
         at_us: 1,
         kind: Some(kind),
-        unsure: false,
         settled: false,
         over: Vec::new(),
         stop_sound: false,
@@ -7458,7 +7457,6 @@ fn a_pause_on_the_bus_reaches_the_mind() {
         waited_ms: 0,
         at_us: 1,
         kind: Some(pai_msgs::CallKind::Pause),
-        unsure: false,
         settled: false,
         over: Vec::new(),
         stop_sound: false,
@@ -10327,7 +10325,6 @@ fn stop_said(line: &str, ago_ms: u32) -> pai_msgs::CallVerdict {
 /// (Reviewer 1 on #12831).
 #[tokio::test]
 async fn a_stop_ends_an_answer_that_has_not_begun_or_is_between_two_parts() {
-    use pai_msgs::CallKind;
     let story: String = (1..=40)
         .map(|night| format!("On night {night} the lamp thought about the moon till dawn. "))
         .collect();
@@ -10353,13 +10350,6 @@ async fn a_stop_ends_an_answer_that_has_not_begun_or_is_between_two_parts() {
     assert_eq!(stage.said.lock().unwrap().len(), 1, "the remark alone");
     // The voice is told, or the lamp would think of the answer on.
     assert_eq!(told_nothing(&stage), ["h-1.2-3"]);
-    // A pause it isn't sure of may be "Hey Lamp" itself: it ends nothing.
-    let unsure = crate::held::Calls::default();
-    unsure.keep(&pai_msgs::CallVerdict {
-        unsure: true,
-        ..judged_as("h-1.2-5", CallKind::Pause)
-    });
-    assert_eq!(unsure.stopped_us(), 0);
     // Between two parts: the part the voice may still have is taken back, and no more is asked.
     let (mind, _, room, stage, _) = in_a_room(Room::default(), None, vec![Turn::says(&[&story])]);
     let stopping = async {
@@ -10820,6 +10810,33 @@ async fn an_answer_nobody_heard_still_waits_and_goes_with_the_next_line() {
     assert!(system.contains("where are my keys?"), "{system}");
 }
 
+/// The first of its words is refused, as while `pai-act` starts again: it had said with them that it answers, and
+/// says then that nothing was said. By that the voice stops thinking of an answer that never came to it.
+#[tokio::test]
+async fn an_answer_that_is_refused_is_told_as_not_said() {
+    let stage = Stage {
+        voice_refuses: Some("busy"),
+        ..says_all()
+    };
+    let turns = vec![Turn::says(&["On the shelf."])];
+    let mut lamp = OnABus::new(stage, turns).await;
+    lamp.heard("h-1.2-3", json!({"words": "where are my keys?"}));
+    lamp.settled("h-1.2-3", Some("name"));
+    let by = std::time::Instant::now() + Duration::from_secs(5);
+    let said = loop {
+        let said: Vec<_> = (lamp.decided.all().iter())
+            .map(|one| (one.cause_id.clone(), one.said))
+            .collect();
+        if said.last().is_some_and(|(_, said)| !said) {
+            break said;
+        }
+        assert!(std::time::Instant::now() < by, "{said:?}");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    };
+    let of = |said| ("h-1.2-3".to_owned(), said);
+    assert_eq!(said, [of(true), of(false)]);
+}
+
 /// On the bus: the settled verdict alone starts it, with the words `hearing/line` had, however the
 /// line was called; a line that wasn't said to the lamp starts nothing.
 #[tokio::test]
@@ -10945,6 +10962,7 @@ struct OnABus {
     bus: pai_bus::Bus,
     mind: Arc<Mind>,
     model: Arc<Scripted>,
+    decided: Arc<Kept>,
     stage: Arc<Stage>,
     voice: pai_bus::Publisher,
     call: pai_bus::Publisher,
@@ -10963,12 +10981,8 @@ impl OnABus {
         let bus = pai_bus::Bus::new(root.path()).unwrap();
         let (model, stage) = (Scripted::new(turns), Arc::new(stage));
         let senses = Arc::new(bus_door::BusSenses::new(bus.clone()));
-        let mind = Mind::new(
-            model.clone(),
-            senses,
-            Arc::new(Kept::default()),
-            stage.clone(),
-        );
+        let decided = Arc::new(Kept::default());
+        let mind = Mind::new(model.clone(), senses, decided.clone(), stage.clone());
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let handle = tokio::runtime::Handle::current();
         let me = [pai_bus::service::Writer::same_user()];
@@ -11001,6 +11015,7 @@ impl OnABus {
             bus,
             mind,
             model,
+            decided,
             stage,
             voice,
             call,
@@ -11785,6 +11800,14 @@ async fn whoever_called_is_told_when_the_words_are_not_here() {
         assert_eq!(ended.len(), n + 1, "{why}");
         assert_eq!(ended[n].0.ended, Some(end), "{why}");
         assert!(ended[n].0.text.is_empty(), "{why}");
+        // Told as every line's end is, by which the voice thinks of it no longer, if that talk never came to it.
+        while lamp.decided.all().len() <= n {
+            assert!(std::time::Instant::now() < by, "{why}: not decided");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let decided = lamp.decided.all();
+        assert_eq!(decided[n].cause_id, format!("h-1.2-{}", n + 3));
+        assert!(!decided[n].said && decided.len() == n + 1, "{why}");
     }
     assert_eq!(lamp.asks_after_a_while().await, 0);
 }

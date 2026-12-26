@@ -40,10 +40,10 @@ pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
 use std::collections::VecDeque;
 
 use pai_msgs::{
-    AgentState, CallVerdict, Faces, FacesAged, HearingLine, HumanFamiliar, LineBy, LineSource,
-    MicrophonePrivacy, OverWhat, OwnVoiceEvidence, ReadAgain, RoomPresence, SaidLine, ScheduleDue,
-    SlideState, SoundClasses, Speech, SpokeKind, TalkingTo, TaskStatus, Voice, VoiceMute,
-    VoicePlayout, VoiceState, WorldState,
+    AgentState, CallVerdict, Faces, FacesAged, GateSenses, HearingLine, HumanFamiliar, LineBy,
+    LineSource, OverWhat, OwnVoiceEvidence, ReadAgain, RoomPresence, SaidLine, ScheduleDue,
+    SlideState, SoundClasses, SpeakerPlayed, Speech, SpokeKind, TalkingTo, TaskStatus, Voice,
+    VoiceMute, VoicePlayout, VoiceState, WorldState,
 };
 
 /// The voice's follow-on window after the lamp's words
@@ -60,9 +60,8 @@ pub const VOICES_US: u64 = 60_000_000;
 pub const VERDICT_US: u64 = 30_000_000;
 /// Faces, a recognition or a sound score older than this mean nothing.
 pub const SEEN_US: u64 = 5_000_000;
-/// The slide's reading is published many times a second: older than this,
-/// it is not known.
-pub const SLIDE_US: u64 = 1_000_000;
+/// The gate's word on the slide older than this is not known.
+pub const SLIDE_US: u64 = pai_msgs::GateSenses::LASTS.as_micros() as u64;
 /// At most this many lines wait to be judged.
 const PENDING_MOST: usize = 16;
 /// A reminder due this recently makes the lamp's next words a reminder.
@@ -309,24 +308,22 @@ impl World {
         self.words_end(at_us, None);
     }
 
+    /// The same without the old voice: what was heard of the lamp's sound. An end tells of none.
+    pub fn played(&mut self, played: &SpeakerPlayed, at_us: u64) {
+        if played.to > played.from {
+            self.words_end(at_us, None);
+        }
+    }
+
     pub fn mute(&mut self, mute: &VoiceMute, at_us: u64) {
         self.mute = Some((at_us, mute.muted));
     }
 
-    /// The slide as the voice reads it, from a reading already checked as
-    /// the voice checks it ([`read::feed`]). A closed or unknown slide is
-    /// never taken as open, and an older reading never replaces a newer one.
-    pub fn privacy(&mut self, privacy: &MicrophonePrivacy, at_us: u64) {
-        if self.slide.is_some_and(|(newest, _)| at_us < newest) {
-            return;
+    /// The slide, as the gate tells it with the senses. An older word never replaces a newer one.
+    pub fn senses(&mut self, senses: &GateSenses, at_us: u64) {
+        if self.slide.is_none_or(|(newest, _)| at_us >= newest) {
+            self.slide = Some((at_us, senses.slide()));
         }
-        let state = match privacy.physical_muted {
-            Some(true) => SlideState::Closed,
-            Some(false) => SlideState::Open,
-            None if privacy.no_slide && privacy.permitted => SlideState::Open,
-            None => SlideState::Unknown,
-        };
-        self.slide = Some((at_us, state));
     }
 
     pub fn tasks(&mut self, status: &TaskStatus) {

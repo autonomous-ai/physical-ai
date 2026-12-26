@@ -1688,6 +1688,45 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
     assert!(page.contains(&format!("`{condition}`")));
 }
 
+/// #2848: every start of `pai-light`, which draws the ring, starts the waking face again, so a restart from the app, an
+/// update round or a crash opens the ring like an eye, as power-on does. The face has started only once its folder is
+/// there (`Type=exec`): `pai-light` is shown that folder as it starts, and asks for the ring in it. It stays outside the
+/// target and unrestarted, so a stop of `pai-light` or a restart of the target leaves it alone.
+#[test]
+fn every_start_of_the_light_opens_the_ring_like_an_eye() {
+    let unit = |wanted: &str| {
+        PRODUCT
+            .iter()
+            .find(|(name, _)| *name == wanted)
+            .map(|(_, text)| *text)
+            .unwrap()
+    };
+    let light = section(unit("pai-light.service"), "Unit");
+    assert!(light.contains(&"Wants=pai-waking.service"), "{light:?}");
+    assert!(light.contains(&"After=pai-waking.service"), "{light:?}");
+    let runs = section(unit("pai-light.service"), "Service");
+    assert!(
+        runs.iter()
+            .any(|line| line.starts_with("ExecStart=") && line.ends_with(" --draws 30"))
+    );
+    let sees = runs.iter().find_map(|line| line.strip_prefix("BindPaths="));
+    assert!(
+        sees.unwrap()
+            .split(' ')
+            .any(|path| path == "-/run/pai-waking")
+    );
+    let waking = unit("pai-waking.service");
+    assert!(
+        !section(waking, "Unit")
+            .iter()
+            .any(|line| line.starts_with("PartOf="))
+    );
+    let waking = section(waking, "Service");
+    for line in ["Type=exec", "RuntimeDirectory=pai-waking", "Restart=no"] {
+        assert!(waking.contains(&line), "{line}");
+    }
+}
+
 /// #3710: each product unit that runs as root has the sandbox its work
 /// needs: a read-only system but for the exact paths it writes, no home,
 /// its own /tmp and no privileges gained. One row a unit, each line once.
@@ -3841,7 +3880,7 @@ fn product_routine_state_is_private_persistent_and_its_switches_owned() {
         assert!(Path::new(path).starts_with(format!("/var/lib/{directory}")));
     }
     // Bedtime and Morning's
-    // night caps are on in Skills and `pai-sound` (#5753).
+    // night caps are on in Skills, which sets them, and in `pai-sound` and `pai-light`, which keep them (#5753).
     for (unit, text) in install::PRODUCT {
         for line in section(text, "Service") {
             assert_eq!(
@@ -3851,7 +3890,12 @@ fn product_routine_state_is_private_persistent_and_its_switches_owned() {
             );
             if line.contains("PAI_OUTPUT_CAPS=on") {
                 assert!(
-                    ["pai-skills.service", "pai-sound.service"].contains(unit),
+                    [
+                        "pai-skills.service",
+                        "pai-sound.service",
+                        "pai-light.service"
+                    ]
+                    .contains(unit),
                     "{line}"
                 );
             }

@@ -385,16 +385,22 @@ impl Notice {
         if !may {
             return None;
         }
-        if sign.is_some() || (calls.is_some() && self.named.is_none()) {
+        if sign.is_some()
+            && let Some(up) = &mut self.named
+        {
+            // Its name said again while the light is up is one ask, asked on, for the light it was: what it went from
+            // may be gone, as a show that the call has ended.
+            up.at_us = now_us;
+            for_line(up, its);
+            self.lifted_at = Some(now_us);
+            return Some(up.clone());
+        }
+        if self.named.is_none() && (sign.is_some() || calls.is_some()) {
             let first = at_first();
             // From the light one sees: over another's the person's own would ask for what is there already.
             let shows = said.light.as_ref().or(person);
             let light = at_its_name(shows.unwrap_or(&first))?;
             let mut ask = lift(CALLED, &light, clock_id, now_us, LOOK_US);
-            // Its name said again while the light is up is one ask, asked on.
-            if let Some(now) = &self.named {
-                ask.id.clone_from(&now.id);
-            }
             for_line(&mut ask, its);
             self.named = Some(ask);
             self.lifted_at = Some(now_us);
@@ -632,6 +638,38 @@ mod tests {
             let wanted = at_its_name(&shows).unwrap();
             assert_eq!(lift, (wanted.colour.as_str(), Some(wanted.level.into())));
         }
+    }
+
+    /// It is called in a light show: at the first sign the lift goes from the show's light, and by the time the name
+    /// itself is there the show is over and their own light shows. It is one call, and one light.
+    #[test]
+    fn the_signs_of_one_call_are_one_light() {
+        let person = Light::new(true, "warm", 3).unwrap();
+        let mut notice = Notice::default();
+        named(&mut notice, (0, S), &Said::default(), &person);
+        let shows = |light: Light, at| Said {
+            light: Some(light),
+            ..signed(at)
+        };
+        let show = shows(Light::new(true, "blue", 3).unwrap(), S);
+        let mut asks = named(&mut notice, (S, S + 120 * MS), &show, &person);
+        let own = shows(person.clone(), S + 120 * MS);
+        asks.extend(named(
+            &mut notice,
+            (S + 120 * MS, S + 400 * MS),
+            &own,
+            &person,
+        ));
+        assert_eq!(asks.len(), 2, "asked on at its name");
+        let of = |n: usize| {
+            let action = &asks[n].2.action;
+            (&asks[n].2.id, &action.what, &action.args["level"])
+        };
+        assert_eq!(of(0), of(1));
+        // Called again once the light is down, it goes from what shows then.
+        let again = shows(person.clone(), 9 * S);
+        let later = named(&mut notice, (9 * S, 9 * S + 100 * MS), &again, &person);
+        assert_eq!(later[0].2.action.what, "warm");
     }
 
     /// Its name lifts every light in the tick its first sign is there, the one they work by too, and

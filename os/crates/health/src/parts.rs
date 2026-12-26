@@ -1825,6 +1825,7 @@ mod tests {
                 (Some(answers), "reach")
             );
             by_probe.check().unwrap();
+            assert_eq!(with_idle_reach(unknown.clone(), Some(answers)), by_probe);
         }
     }
 
