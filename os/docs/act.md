@@ -343,7 +343,9 @@ before that.
   - A turn for a call that what plays already answers is `busy`: the call's line
     (`args.line`) is the one the act was asked in, or ended before it (0.205).
     Somebody who calls from out of view is found once their dance has begun, and
-    the turn would cut it. A newer call takes the head.
+    the turn would cut it. A look for a newer call waits behind what the person asked for.
+    Only the newest look waits. A stop or wait still ends the act itself and clears a pending
+    look, so the end of the act names the interruption that actually stopped it.
   - Through the turn, a move of the thinking's waits, and any other own idea is
     `busy`. It is a turn's length, not a rate.
   - A person's app (2) goes over it, and a paired computer's lease keeps the
