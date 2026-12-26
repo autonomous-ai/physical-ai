@@ -536,6 +536,9 @@ const STORY: [&str; 4] = [
 /// The names are the library's, each with its line, and stand here alone: the `act` function points
 /// to them. An example is told only while the lamp has every act it marks. The feeling vocabulary is independent
 /// of the library.
+/// A marked light holds for a while (`pai-act`'s `SAID_LIGHT_US`), and the function's stays. Not told so, and shown
+/// "[dim] I'll turn my light down for you", the model answered "make your light warm" with a mark alone (the lamp,
+/// 26 Dec).
 pub fn note(acts: &ActLibrary) -> String {
     let names = pai_msgs::FeltKind::NAMED.map(|(_, name)| name).join(", ");
     let feel = format!(
@@ -566,9 +569,10 @@ phrase, write the move's name in square brackets just before that phrase: \"[nod
 that.\" \"Oh! [curious] What's in the box?\" \"[feel happy] [warm] I'm glad you're back.\" In a short \
 answer, one or two is plenty. A story, or anything long, you tell with your whole body: about every \
 second sentence begins with a move or a light that acts out what happens in it, each time another \
-one. {} What you say your body or your light does, its mark does: \
-\"[dim] I'll turn my light down for you.\" The names are never heard. The \
-lights: {}. Your acts, by name, and what each shows:\n{list}\n\n{}",
+one. {} What you say your body does, its mark does. A light you mark is an idea of your own that \
+goes with your words, and half a minute later it goes back by itself: \"[dim] Shh. Listen to the \
+rain.\" The light somebody asks you for is made by your light function, and it stays. The names are \
+never heard. The lights: {}. Your acts, by name, and what each shows:\n{list}\n\n{}",
         story.join(" "),
         LIGHTS.join(", "),
         moments.join("\n")
@@ -655,6 +659,16 @@ mod tests {
         let at: Vec<usize> = found.iter().map(|(_, at)| *at).collect();
         assert_eq!(at, (0..30).map(|n| n * 30).collect::<Vec<_>>());
         assert!(note().contains("A story, or anything long, you tell with your whole body"));
+    }
+
+    /// Every light the note shows is the lamp's own idea: none answers somebody who asked for it.
+    #[test]
+    fn a_light_somebody_asks_for_is_the_functions() {
+        let note = note();
+        assert!(note.contains(
+            "The light somebody asks you for is made by your light function, and it stays."
+        ));
+        assert!(!note.contains("turn my light down"), "{note}");
     }
 
     #[test]
