@@ -23,11 +23,21 @@ pub enum SaidBy {
     NotKnown,
 }
 
+/// A face in view, and what its mouth did.
+#[derive(Clone, Debug)]
+pub struct Mouth {
+    /// The eyes' own id of the face now.
+    pub id: String,
+    /// Whose it is through a line: the eyes give a face they lost and found again another id.
+    pub track: String,
+    pub state: Option<SpeakingState>,
+}
+
 #[derive(Clone, Debug)]
 struct Look {
     at_us: u64,
-    /// The faces in view, nearest first, each with what its mouth did.
-    faces: Vec<(String, Option<SpeakingState>)>,
+    /// The faces in view, nearest first.
+    faces: Vec<Mouth>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -37,11 +47,13 @@ pub struct Mouths {
     faced: FacedLooks,
     /// The newest lines, by their id.
     lines: VecDeque<(String, SaidBy)>,
+    /// When the camera last shut or the eyes began again: nothing seen before counts any more.
+    blind_us: u64,
 }
 
 impl Mouths {
     /// `faces`, nearest first, as the eyes gave them in `look`.
-    pub fn look(&mut self, look: &Faces, faces: Vec<(String, Option<SpeakingState>)>, at_us: u64) {
+    pub fn look(&mut self, look: &Faces, faces: Vec<Mouth>, at_us: u64) {
         self.faced.look(look, at_us);
         while (self.looks.front()).is_some_and(|look| at_us.saturating_sub(look.at_us) > KEPT_US) {
             self.looks.pop_front();
@@ -49,10 +61,13 @@ impl Mouths {
         self.looks.push_back(Look { at_us, faces });
     }
 
-    /// The camera shut, or the eyes began again: an id from before is nobody's.
-    pub fn forget_looks(&mut self) {
+    /// The camera shut, or the eyes began again, at `at_us`: an id from before is nobody's, and of a line
+    /// said meanwhile nobody can tell who said it.
+    pub fn forget(&mut self, at_us: u64) {
         self.looks.clear();
+        self.lines.clear();
         self.faced = FacedLooks::default();
+        self.blind_us = at_us;
     }
 
     /// `line` is being said, since `start_us`.
@@ -85,6 +100,9 @@ impl Mouths {
 
     /// Who the eyes saw speaking from `start_us` to `end_us`.
     fn by(&self, start_us: u64, end_us: u64) -> SaidBy {
+        if start_us <= self.blind_us {
+            return SaidBy::NotKnown;
+        }
         let during: Vec<&Look> = (self.looks.iter())
             .filter(|look| (start_us..=end_us).contains(&look.at_us))
             .collect();
@@ -92,9 +110,9 @@ impl Mouths {
         let from = start_us.saturating_sub(pai_msgs::FACED_BEFORE_US);
         let near = (self.looks.iter()).filter(|look| (from..=end_us).contains(&look.at_us));
         let mut faces: Vec<&str> = Vec::new();
-        for (face, _) in near.flat_map(|look| &look.faces) {
-            if !faces.contains(&face.as_str()) {
-                faces.push(face);
+        for face in near.flat_map(|look| &look.faces) {
+            if !faces.contains(&face.track.as_str()) {
+                faces.push(&face.track);
             }
         }
         if faces.is_empty() {
@@ -105,12 +123,12 @@ impl Mouths {
         }
         let counted = |face: &str| {
             let mouth = |look: &&Look| {
-                let seen = look.faces.iter().find(|(id, _)| id == face);
+                let seen = look.faces.iter().find(|seen| seen.track == face);
                 // Out of view in a look counts against a face, as a still mouth does. One in view
                 // whose mouth wasn't read says nothing.
-                match seen {
-                    None | Some((_, Some(SpeakingState::No))) => Some(false),
-                    Some((_, Some(SpeakingState::Yes))) => Some(true),
+                match seen.map(|seen| seen.state) {
+                    None | Some(Some(SpeakingState::No)) => Some(false),
+                    Some(Some(SpeakingState::Yes)) => Some(true),
                     Some(_) => None,
                 }
             };
@@ -123,14 +141,13 @@ impl Mouths {
         let mut speakers = mouths.iter().filter(spoke);
         match (speakers.next(), speakers.next()) {
             (Some((face, _)), None) => {
-                let place = during.iter().rev().find_map(|look| {
-                    let mut seen = look.faces.iter().take(WorldView::PEOPLE_MOST);
-                    seen.position(|(id, _)| id == face)
+                // By the id they have now, or had last.
+                let last = during.iter().rev().find_map(|look| {
+                    let mut seen = look.faces.iter().take(WorldView::PEOPLE_MOST).enumerate();
+                    let (place, seen) = seen.find(|(_, seen)| seen.track == *face)?;
+                    Some((seen.id.clone(), PersonSlot::try_from(place).ok()?))
                 });
-                match place.and_then(|place| PersonSlot::try_from(place).ok()) {
-                    Some(place) => SaidBy::Face((*face).to_owned(), place),
-                    None => SaidBy::NotKnown,
-                }
+                last.map_or(SaidBy::NotKnown, |(id, place)| SaidBy::Face(id, place))
             }
             (None, _)
                 if mouths
@@ -157,7 +174,12 @@ mod tests {
     fn by(looks: &[&[(&str, Option<SpeakingState>)]]) -> SaidBy {
         let mut mouths = Mouths::default();
         for (n, look) in looks.iter().enumerate() {
-            let faces = look.iter().map(|(id, mouth)| ((*id).to_owned(), *mouth));
+            let faces = look.iter().map(|(id, state)| Mouth {
+                id: (*id).to_owned(),
+                // "f1b" is "f1", found again.
+                track: id[..2].to_owned(),
+                state: *state,
+            });
             let none = Faces { faces: Vec::new() };
             mouths.look(&none, faces.collect(), 10 * S + n as u64 * S / 2);
         }
@@ -211,6 +233,17 @@ mod tests {
                 &[("f1", None)]
             ]),
             SaidBy::NotKnown
+        );
+        // Lost and found again in the middle of it: one person, by the id they have now.
+        let again = SaidBy::Face("f1b".into(), 0);
+        assert_eq!(
+            by(&[
+                &[("f1", YES)],
+                &[("f1", YES)],
+                &[("f1b", YES)],
+                &[("f1b", YES)]
+            ]),
+            again
         );
         // Too few looks to say.
         assert_eq!(by(&[&[("f1", YES)], &[("f1", YES)]]), SaidBy::NotKnown);

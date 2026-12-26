@@ -5425,9 +5425,26 @@ fn a_line_is_told_with_who_the_eyes_saw_saying_it() {
         let line = told(&mut run, at + 3 * S, &id);
         assert_eq!((line.face, line.who, line.person), (None, None, None));
     }
-    // And while it is said.
-    let open =
-        json!({"line": "l-9", "final": false, "called": {"open": false}, "start_us": T0 + 50 * S});
+    // The slide closes in the middle of a line: whoever was seen before it said nothing of it.
+    let at = T0 + 40 * S;
+    let open = json!({"line": "l-shut", "final": false, "called": {"open": false}, "start_us": at});
+    run.feed(Input::HearingLine, "hear", at, open);
+    for half in 0..4 {
+        let now = at + half * 500 * MS;
+        at_the_line(&mut run, "l-shut", "speaking", at, now);
+        let faces = json!({"faces": [face_json("f1", 0.2, true, Some("yes"))]});
+        run.feed(Input::Faces, "eyes", now, faces);
+    }
+    let shut = json!({"open": false, "why": "slide"});
+    run.feed(Input::Camera, "gate", at + 1_700 * MS, shut);
+    let over = json!({"line": "l-shut", "final": true, "called": {"open": false}, "start_us": at,
+        "words": "what did I", "sound": {"for_ms": 1_600}});
+    run.feed(Input::HearingLine, "hear", at + 2 * S, over);
+    let line = told(&mut run, at + 2 * S, "l-shut");
+    assert_eq!((line.face, line.who, line.person), (None, None, None));
+    assert!(!line.faced);
+    // And while it is said; opened by a computer, it is said by whoever says it all the same.
+    let open = json!({"opened": "computer", "line": "l-9", "final": false, "called": {"open": false}, "start_us": T0 + 50 * S});
     run.feed(Input::HearingLine, "hear", T0 + 50 * S, open);
     for half in 0..4 {
         let at = T0 + 50 * S + half * 500 * MS;
@@ -5808,7 +5825,7 @@ fn a_face_is_its_own_whoever_it_is_taken_for() {
     );
     assert_ne!(ana.n, ben.n);
     assert_eq!(ana.ids, ["f3"]);
-    run.world.eyes_boot("again");
+    run.world.eyes_boot("again", T0 + 20 * S);
     desk_second(&mut run, T0 + 21 * S, 0, &sits("f1", None));
     let (_, _, later) = face(&mut run, T0 + 21 * S);
     assert!(![ben.n, ana.n].contains(&later.n));

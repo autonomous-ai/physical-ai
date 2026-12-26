@@ -12,7 +12,7 @@ use crate::contract::{
     WorldTouch, WorldTurn, WorldView, to_code,
 };
 use crate::outcome::Outcomes;
-use crate::speaker::SaidBy;
+use crate::speaker::{Mouth, SaidBy};
 use crate::{World, same};
 use pai_msgs::{
     ActionDone, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, Faces, HappenedFace,
@@ -440,18 +440,23 @@ impl Grown {
         }
     }
 
-    /// The start of the eyes' publisher a look came from: another one counts
-    /// its ids from one again, so the old ids are nobody's.
     /// The faces in view, nearest first, each with what its mouth does.
-    pub(crate) fn mouths(&self) -> Vec<(String, Option<SpeakingState>)> {
+    pub(crate) fn mouths(&self) -> Vec<Mouth> {
         let faces = self.faces.iter().flat_map(|(_, faces)| faces);
-        faces.map(|face| (face.id.clone(), face.speaking)).collect()
+        faces
+            .map(|face| Mouth {
+                id: face.id.clone(),
+                track: face.track.clone(),
+                state: face.speaking,
+            })
+            .collect()
     }
 
-    /// Whether another start of the eyes says the faces now.
+    /// The start of the eyes' publisher a look came from, and whether it is another than before: that one counts
+    /// its ids from one again, so the old ids are nobody's.
     pub(crate) fn eyes_boot(&mut self, boot: &str) -> bool {
-        let another = self.eyes_boot != boot;
-        if another {
+        let another = !self.eyes_boot.is_empty() && self.eyes_boot != boot;
+        if self.eyes_boot != boot {
             self.eyes_boot = boot.into();
             // Who sat there still does: only the ids are over.
             for kept in &mut self.tracks {
@@ -1271,7 +1276,8 @@ impl World {
     /// `line` with who said it and whether somebody was turned to the lamp, by what the eyes saw. The
     /// hearing can't know; the old voice looks for itself, and its own word stands.
     pub(crate) fn seen_said(&mut self, line: &mut pai_msgs::HearingLine, at_us: u64) {
-        if matches!(line.opened, Some(OpenedBy::Computer | OpenedBy::Typed)) {
+        // A computer may open a line; whoever says it says it aloud.
+        if line.opened == Some(OpenedBy::Typed) {
             return;
         }
         let spoke_us = line.sound.map(|sound| u64::from(sound.for_ms) * 1_000);
@@ -1302,7 +1308,7 @@ impl World {
     pub fn camera(&mut self, senses: &pai_msgs::GateSenses, at_us: u64) {
         self.signals.camera(senses, at_us);
         if !senses.open {
-            self.mouths.forget_looks();
+            self.mouths.forget(at_us);
         }
     }
 

@@ -393,7 +393,7 @@ pub fn feed(
     let read = match input {
         Input::Privacy => return slide(world, message, clock, counts),
         Input::Faces => message.parse::<FacesAged>().map(|v| {
-            world.eyes_boot(&message.header.boot);
+            world.eyes_boot(&message.header.boot, at);
             let age_ms = v.age_ms;
             world.look(v, at);
             if let Some(age_ms) = age_ms {

@@ -145,9 +145,9 @@ impl World {
     }
 
     /// Which start of the eyes' publisher the next look came from.
-    pub fn eyes_boot(&mut self, boot: &str) {
+    pub fn eyes_boot(&mut self, boot: &str, at_us: u64) {
         if self.grown.eyes_boot(boot) {
-            self.mouths.forget_looks();
+            self.mouths.forget(at_us);
         }
     }
 
