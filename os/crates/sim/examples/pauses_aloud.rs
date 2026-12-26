@@ -896,10 +896,6 @@ fn main() -> io::Result<()> {
 
     let name = bus.publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")?;
     let name = Arc::new(Mutex::new(name));
-    // Its first sign, while it is still being said: the voice waits by it for what comes after the name.
-    let rising =
-        bus.publisher_declared(NameHeard::RISING_TOPIC, &NameHeard::declaration(), "name")?;
-    let rising = Arc::new(Mutex::new(rising));
     // Somebody says "stop" into each answer over a radio: heard by its sound, its words never written down.
     let stops = std::env::var_os("PAUSES_STOP").is_some();
     // Or says something into it, as the clip has it.
@@ -926,7 +922,7 @@ fn main() -> io::Result<()> {
         // "Hey Lamp" is over about 0.7 s in.
         let named = called.then_some(ask.parts[0].0 + 40);
         let (of, feed) = (ended.clone(), feed.clone());
-        let (names, risings) = (name.clone(), rising.clone());
+        let names = name.clone();
         // Asked for as its answer sounds; then when it was over.
         let over = Arc::new(Mutex::new((false, None::<Instant>)));
         let (saying, tell) = (over.clone(), words.clone());
@@ -942,6 +938,7 @@ fn main() -> io::Result<()> {
         );
         thread::spawn(move || {
             let mut said_last = None;
+            let mut hearing = 0;
             for n in 0..blocks {
                 if said_last.is_none()
                     && saying.lock().unwrap().0
@@ -952,25 +949,21 @@ fn main() -> io::Result<()> {
                     *tell.lock().unwrap() = (loudness(&sound), ask.words.clone());
                 }
                 let block = &ask.blocks[n];
-                if Some(n + 10) == named {
-                    let first = NameHeard {
-                        score: 0.7,
-                        ago_ms: 0,
-                    };
-                    let _ = risings
-                        .lock()
-                        .unwrap()
-                        .publish_json(pai_ipc::monotonic_us(), &first);
-                }
-                if Some(n) == named {
+                // Its first sign while it is still being said, and its last word.
+                let rising = Some(n + 10) == named;
+                if rising || Some(n) == named {
+                    let now_us = pai_ipc::monotonic_us();
+                    if rising {
+                        hearing = now_us;
+                    }
                     let heard = NameHeard {
-                        score: 0.97,
-                        ago_ms: 800,
+                        hearing,
+                        score: if rising { 0.7 } else { 0.97 },
+                        // Dated 0.45 s into "Hey Lamp", as on the test lamp (hear-m2, 24 Dec).
+                        ago_ms: if rising { 150 } else { 350 },
+                        rising,
                     };
-                    let _ = names
-                        .lock()
-                        .unwrap()
-                        .publish_json(pai_ipc::monotonic_us(), &heard);
+                    let _ = names.lock().unwrap().publish_json(now_us, &heard);
                 }
                 feed.give(
                     block
@@ -1025,6 +1018,7 @@ fn main() -> io::Result<()> {
                     score: 0.95,
                     ago_ms: 0,
                     word: None,
+                    over: pai_msgs::StopOver::default(),
                 };
                 stop.publish_json(pai_ipc::monotonic_us(), &heard)
                     .map_err(io::Error::other)?;
