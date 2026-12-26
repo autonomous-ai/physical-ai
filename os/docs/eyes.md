@@ -4426,6 +4426,12 @@ and it is never said.
 
   Photos on a display, not people: a person's eyes move within a line, and
   that is still to be counted at a lamp.
+- **The world view** goes by the same (`Face::turned_to_lamp`): `facing_lamp`,
+  `people[].facing`, and `facing` and `facing_away` on `world/events`. So does
+  the question "was it said to the lamp?" (`pai-mind`), which reads those. Of
+  392 invented lines, in two rounds (core-loop-m2, #12964, 26 Dec), it left alone 169 of 192 lines
+  said to others (142 by the head), and took 188 of 200 said to the lamp for
+  its own (197 by the head): the 9 more were said with the eyes elsewhere.
 - **Who else.** The voice's said-to-me rule reads no
   `looking` (`speaking_faces`), so no line is held on it (second-voice.md).
   Measured per line, laid over

@@ -1273,6 +1273,35 @@ fn a_face_that_comes_turns_and_moves_back_is_told_once_each_and_a_flicker_never(
 }
 
 #[test]
+fn eyes_that_turn_to_the_lamp_are_told_and_not_a_head_that_stays() {
+    use WorldEventKind as Kind;
+    let mut run = Replay::new();
+    let looks = |looking: bool| {
+        let mut face = face_json("f1", 0.3, true, None);
+        face["looking"] = json!(looking);
+        [face]
+    };
+    let mut told = Vec::new();
+    // The head is this way all along: at their work, a look at the lamp, back to it.
+    for (at, looking) in [
+        (0, false),
+        (1, false),
+        (2, true),
+        (3, true),
+        (4, false),
+        (5, false),
+    ] {
+        for (kind, _) in seen(&mut run, T0 + at * S, &looks(looking)) {
+            told.push((at, kind));
+        }
+        let person = &run.world.view(T0 + at * S, false).people[0];
+        assert_eq!(person.facing, looking, "at {at} s");
+    }
+    told.retain(|(_, kind)| matches!(kind, Kind::Facing | Kind::FacingAway));
+    assert_eq!(told, [(3, Kind::Facing), (5, Kind::FacingAway)]);
+}
+
+#[test]
 fn the_lamps_own_voice_in_the_ears_is_nobody_talking() {
     use pai_msgs::OwnVoiceEvidence::{Clear, Present};
     let mut run = Replay::new();
