@@ -123,14 +123,16 @@ impl Rest {
     }
 }
 
-/// A line's connections, opened before it began. A reader decides a word by what comes after it, and whoever is asked for
-/// all the words of a pause has to decide them with nothing after: "Hey, mom." for "Hey Lamp," and a breath. Asked so in the
-/// middle of 175 lines it had 94 of them right to the letter, asked once at their end 121 (hear-m2 on #12992, 27 Dec).
+/// A line's connections, opened before it began; in a talk they have heard the lines before it ([`crate::talk`]).
+///
+/// A reader decides a word by what comes after it, and whoever is asked for all the words of a pause has to decide them with
+/// nothing after: "Hey, mom." for "Hey Lamp," and a breath. Asked so in the middle of 175 lines it had 94 of them right to the
+/// letter, asked once at their end 121 (hear-m2 on #12992, 27 Dec).
 pub struct Live {
     /// Asked at every pause, for whoever needs words there. None when there was none in time.
     pub at_pauses: Option<Stream>,
     /// Hears the same and is asked once, when the line is over: its words are the line's, if the other had to settle some
-    /// before that. It has heard the talk's lines before ([`crate::talk`]). None for a line that the better reader reads whole.
+    /// before that. None for a line that the better reader reads whole.
     pub in_one: Option<Stream>,
 }
 
@@ -318,6 +320,7 @@ pub async fn read(
             if rest.is_none() {
                 why = Some("speech to text takes no more sound".to_owned());
             }
+            stream.over();
             while let Some(rest) = rest.as_mut().filter(|rest| rest.is == Is::Asked)
                 && why.is_none()
             {

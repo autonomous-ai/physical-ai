@@ -141,8 +141,10 @@ pub struct Stream {
     nearer: Option<Nearer>,
     /// The talk's, of which this is one line's part.
     of: Option<Arc<Stream>>,
-    /// Until all of the line has gone in.
+    /// Until all of the line has gone in, and been asked for.
     turn: Option<talk::Turn>,
+    /// Nothing has gone in since it was asked.
+    asked: bool,
 }
 
 impl Stream {
@@ -157,6 +159,7 @@ impl Stream {
             nearer: talk.nearer.clone(),
             of: Some(talk.clone()),
             turn: Some(turn),
+            asked: true,
         })
     }
 
@@ -223,6 +226,7 @@ impl Stream {
             nearer: None,
             of: None,
             turn: None,
+            asked: true,
         })
     }
 
@@ -230,6 +234,7 @@ impl Stream {
     /// 0.12 s and drops the rest without a word, which was the start of each line (hear-m2 on #12964, 26 Dec). False when
     /// the service stopped reading or is gone: never waits.
     pub fn hear(&mut self, samples: &[i16]) -> bool {
+        self.asked = false;
         samples.chunks(BLOCK).all(|block| {
             let bytes = block.iter().flat_map(|s| s.to_le_bytes()).collect();
             self.out.try_send(Out::Sound(bytes)).is_ok()
@@ -238,9 +243,16 @@ impl Stream {
 
     /// Asks for the words of everything sent so far, now. The answer has [`Heard::asked_for`].
     pub fn ask(&mut self) -> bool {
-        let asked = self.out.try_send(Out::Ask).is_ok();
+        self.asked = self.out.try_send(Out::Ask).is_ok();
+        self.asked
+    }
+
+    /// All of the line has gone in. Its words end here, before those of the talk's next line begin.
+    pub fn over(&mut self) {
+        if self.turn.is_some() && !self.asked {
+            self.ask();
+        }
         self.turn = None;
-        asked
     }
 
     /// The line is read, so the service is told that this is all.
@@ -268,10 +280,7 @@ impl Drop for Stream {
         if let Some(carries) = &self.carries {
             carries.abort();
         }
-        // The words of this line end here, before the next one's begin.
-        if self.turn.is_some() {
-            self.ask();
-        }
+        self.over();
     }
 }
 
@@ -473,16 +482,20 @@ mod tests {
     #[tokio::test]
     async fn a_talks_lines_go_through_one_connection_one_after_the_other() {
         let (address, got) = listener(3).await;
-        let (service, talk) = (service(address), talk::Talk::default());
+        let (service, talk) = (service(address), talk::Reader::default());
         let mut first = talk.line(&service).await.unwrap();
         assert!(first.hear(&[7; 16_000]));
         let soon = Duration::from_millis(50);
         assert!(timeout(soon, talk.line(&service)).await.is_err());
         assert!(first.ask());
+        // Asked at a pause, it goes on.
+        assert!(timeout(soon, talk.line(&service)).await.is_err());
+        first.over();
         says(&mut first, SAID[0], 1.0).await;
         first.close();
         let mut second = talk.line(&service).await.unwrap();
         assert!(second.hear(&[7; 8_000]) && second.ask());
+        second.over();
         says(&mut second, SAID[1], 0.5).await;
         assert_eq!(got.lock().unwrap().len(), 1);
         second.failed("no last words in time");
@@ -496,7 +509,7 @@ mod tests {
     async fn a_late_answer_goes_to_the_line_it_is_about() {
         for (length, cut) in [(33_280, false), (80_000, false), (33_280, true)] {
             let (address, _) = late(2, 2).await;
-            let (service, talk) = (service(address), talk::Talk::default());
+            let (service, talk) = (service(address), talk::Reader::default());
             let mut first = talk.line(&service).await.unwrap();
             assert!(first.hear(&vec![7; length]));
             let first = if cut {
@@ -504,6 +517,7 @@ mod tests {
                 None
             } else {
                 assert!(first.ask());
+                first.over();
                 Some(first)
             };
             let mut second = talk.line(&service).await.unwrap();
