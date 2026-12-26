@@ -4946,6 +4946,7 @@ Fields of `MemoryToday` (`crates/msgs/src/memory_told.rs`):
 |---|---|---|---|
 | `day` | string | — | The local day, `YYYY-MM-DD`. |
 | `text` | string | — | The day's page as written, or its newest lines; empty when nothing is on it. |
+| `earlier` | boolean (may be absent) | — | Earlier notes on this day did not fit before the first one shown. |
 | `asked` | list of object, see [`Asked`](#type-asked) (may be absent) | — | What somebody asked of it from then on, when nobody could tell who, until it is taken back. |
 | `forgot` | string | — | The newest forget's mark, as `crate::MemoryPages` has it: this was said after that forget and is without what went. |
 
@@ -4955,6 +4956,7 @@ Example values (made up from the type, not from a lamp):
 {
   "day": "example",
   "text": "example",
+  "earlier": true,
   "asked": [
     {
       "id": 1,
@@ -4983,6 +4985,7 @@ Fields of `MemoryWeek` (`crates/msgs/src/memory_told.rs`):
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `days` | list of object, see [`WeekDay`](#type-weekday) | — | — |
+| `earlier` | boolean (may be absent) | — | Earlier notes in these seven days did not fit, possibly entire days. |
 | `forgot` | string | — | The newest forget's mark, as `crate::MemoryPages` has it: this was said after that forget and is without what went. |
 
 Example values (made up from the type, not from a lamp):
@@ -4995,6 +4998,7 @@ Example values (made up from the type, not from a lamp):
       "text": "example"
     }
   ],
+  "earlier": true,
   "forgot": "example"
 }
 ```
