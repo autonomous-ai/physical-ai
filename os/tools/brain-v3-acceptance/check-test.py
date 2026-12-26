@@ -1284,7 +1284,7 @@ def first_minute_test():
             looked()
         if glance == "waits":
             turn(glance_given, "s1-1", "s1", "given")
-            if glance_given < 7.0:
+            if glance_given <= 7.0:
                 looked()
             r.outcome(glance_given + 1, "s1-1", "s1", who="body", what="move.glance", took_ms=900)
         elif glance == "passed":
@@ -1310,6 +1310,7 @@ def first_minute_test():
            0, "PASS rest-passed")
     expect("act-turns: the glance given inside the turn fails", turns_scene(glance="given"), 1, "FAIL glance-waits")
     expect("act-turns: the glance given before the turn it waits for ended fails", turns_scene(glance_given=6.0), 1, "FAIL glance-waits")
+    expect("act-turns: the glance given in the moment that turn ended, and recorded before its end, passes", turns_scene(glance_given=7.0), 0, "PASS glance-waits")
     expect("act-turns: the glance passed as busy fails", turns_scene(glance="passed"), 1, "FAIL glance-made")
     expect("act-turns: the lean playing on through the call fails", turns_scene(lean_went="did"), 1, "FAIL lean-cut-by-call")
     expect("act-turns: the lean passed over as held by the stop passes", turns_scene(rest_why="held"), 0, "PASS rest-passed")
