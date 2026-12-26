@@ -66,7 +66,8 @@ def before_its_words(rows):
             begun.append((at, body["line"]))
         elif topic == "voice/state" and body.get("state") == "speaking":
             spoke.append(at)
-        elif topic == "call/verdict" and body.get("settled") and (body.get("called") or {}).get("why") == "for_me":
+        # A settled verdict is said again for the line's second reading: each line counts once.
+        elif topic == "call/verdict" and body.get("settled") and (body.get("called") or {}).get("why") == "for_me" and all(line != body["line"] for _, line in taken):
             taken.append((at, body["line"]))
     sooner = 0
     for at, line in taken:

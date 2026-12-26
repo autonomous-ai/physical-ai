@@ -49,7 +49,7 @@ assert "(" not in real.told_text("today", *one, {})
 # Line a is taken and b begins before the lamp speaks; c is taken and the lamp speaks first.
 turn = lambda at, line: (at, "hearing/turn", {"line": line, "state": "speaking"})
 yes = lambda at, line: (at, "call/verdict", {"line": line, "settled": True, "called": {"open": True, "why": "for_me"}})
-rows = [turn(100, "a"), yes(1500, "a"), turn(1800, "b"), (2600, "voice/state", {"state": "speaking"}), turn(20_000, "c"), yes(21_000, "c"), (22_000, "voice/state", {"state": "speaking"}), turn(23_000, "d")]
+rows = [turn(100, "a"), yes(1500, "a"), yes(1600, "a"), turn(1800, "b"), (2600, "voice/state", {"state": "speaking"}), turn(20_000, "c"), yes(21_000, "c"), (22_000, "voice/state", {"state": "speaking"}), turn(23_000, "d")]
 assert then.before_its_words(rows) == (2, 1), then.before_its_words(rows)
 # A line taken is taken back by what follows it; the last of a pair has nothing after it.
 _, _, start, lines = list(loop.plays())[0]
