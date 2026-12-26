@@ -934,7 +934,7 @@ def first_minute_test():
             moment += "\nWhat has happened since, oldest first:\n  - " + ("1 min ago, " if ago else "") + 'you said: "Oh, you\'re back! Nice to see you."'
         r.files = {"thought.jsonl": stream_asked([ask(10.0, "a moment"), ask(15.0, moment), ask(18.0, moment)])}
         return r.run("thought-said", "--thought-asked", "{dir}/thought.jsonl")
-    def curious_scene(dropped=None, overlap=False, past=False, roll_at=None, host_ahead_s=0, yaw=2048, yaw_at=None):
+    def curious_scene(dropped=None, overlap=False, past=False, roll_at=None, host_ahead_s=0, yaw=2048, yaw_at=None, rolled=2250):
         r = Recording().world(4.0)
         r.add(5.4, "thought/step", {"id": "s1", "at_us": int(5.4 * S), "cause": "change", "actions": [],
                                      "answers": {**ANSWERS, "selection": "have a look"}})
@@ -953,7 +953,7 @@ def first_minute_test():
         r.add(4.5, "body/limits", {"joints": lim, "speed": 2000, "acceleration": 8000, "force": None, "heat_stop": 70, "stands": True})
         for k in range(8):
             pitch = 2600 if (past and k == 4) else 2000 + 40 * k
-            roll = 2250 if roll_at is not None and int(roll_at) == 6 + k else 2048
+            roll = rolled if roll_at is not None and int(roll_at) == 6 + k else 2048
             base = yaw if yaw_at == 6 + k else 2048
             r.add(6.0 + k + host_ahead_s, "body/joint_states", {"name": [j["name"] for j in lim],
                   "position": [(c - 2048) * 2 * math.pi / 4096 for c in (base, 2600, 2600, roll, pitch)],
@@ -1049,6 +1049,10 @@ def first_minute_test():
     expect("thought-curious: a playing move's roll past the look's limits, inside its reach, passes", curious_scene(roll_at=7),
            0, "PASS within-limits")
     expect("thought-curious: the same roll with no move playing fails", curious_scene(roll_at=13), 1, "FAIL within-limits")
+    expect("thought-curious: a move's roll of 450 over a base it doesn't turn passes", curious_scene(roll_at=7, rolled=2500), 0, "PASS within-limits")
+    expect("thought-curious: a move's roll past 470 fails", curious_scene(roll_at=7, rolled=2550), 1, "FAIL within-limits")
+    expect("thought-curious: the last reading of a move, received after its end, passes", curious_scene(roll_at=9), 0, "PASS within-limits")
+    expect("thought-curious: the reading after that fails", curious_scene(roll_at=10), 1, "FAIL within-limits")
     expect("thought-curious: joints on the host's clock, a playing move's roll still passes", curious_scene(roll_at=7, host_ahead_s=900),
            0, "PASS within-limits")
     expect("thought-curious: joints on the host's clock, a roll with no move playing still fails",

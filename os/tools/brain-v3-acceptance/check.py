@@ -3313,9 +3313,11 @@ def within_limits(messages, report, since_us=0):
         return
     bounds = {j["name"]: (j["min"], j["max"]) for j in limits[-1].payload.get("joints", [])}
     spans = move_spans(messages)
-    widest, out, found = {}, [], {}
-    for m in states:
-        playing = max((span for span in spans if span[0] - ROUNDING_US <= m.recv_us <= span[1] + ROUNDING_US), default=None)
+    widest, out, found, before = {}, [], {}, states[0].recv_us
+    for m in sorted(states, key=lambda m: m.recv_us):
+        # The last reading taken in a move may arrive after its end, so one counts for all the time since the reading before.
+        playing = max((span for span in spans if span[0] - ROUNDING_US <= m.recv_us and before <= span[1] + ROUNDING_US), default=None)
+        before = m.recv_us
         if playing and "base_yaw" in bounds:
             found.setdefault(playing, turned(m))   # where that move found the base
         for name, rad in zip(m.payload.get("name", []), m.payload.get("position", [])):
