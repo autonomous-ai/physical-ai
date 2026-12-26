@@ -74,6 +74,19 @@ async fn a_pause_whose_words_are_not_said_is_not_known() {
     assert_eq!(of(8).await, Ok(Finished::NotKnown));
 }
 
+/// The same pause told again before the first telling is said is still asked of:
+/// the asker's words are, for as long as another voice goes on.
+#[tokio::test(start_paused = true)]
+async fn a_pause_told_again_at_once_is_still_asked_of() {
+    crate::hearing::opened_as(9_353, "pause-again");
+    let answers = PauseAnswers::new(|| Some(vec![mind("one")]));
+    let asked = [mind("one")];
+    crate::hearing::so_far(9_353, "what time is it", Some(7));
+    crate::hearing::so_far(9_353, "what time is it", Some(7));
+    answers.take(judged("pause-again", 7, Finished::Yes));
+    assert_eq!(answers.of(9_353, 7, &asked, None).await, Finished::Yes);
+}
+
 /// All words up to the pause are in with the last answer asked for, or with a
 /// final result that listened past it; not with an older pause's answer, nor
 /// with words that may still change.

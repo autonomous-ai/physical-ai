@@ -760,9 +760,8 @@ pub trait Senses: Send + Sync + 'static {
     fn remembered(&self, _person: Option<&str>) -> remembered::Remembered {
         remembered::Remembered::default()
     }
-    /// What `pai-learn` has learned about the people, one sentence each (`memory/page`'s
-    /// `learned`, contract 0.100): none by default, before there is a list, or when memory is away.
-    fn learned(&self) -> Vec<String> {
+    /// The list made from this person's own lines.
+    fn learned(&self, _person: &str) -> Vec<String> {
         Vec::new()
     }
     /// The acts the lamp can do ([`library`]): none by default, or before `pai-act` has said them.
@@ -1428,27 +1427,17 @@ pub fn journal_line(
     line
 }
 
-/// What `pai-learn` has learned, as the talker is told it at every line (the PM's 23:28 point 4 on
-/// #12464, 23 Dec: both brains always have the list). It comes after what memory recalled, and
-/// its heading is core-loop-m2's: said to be about one person, who may not be the one speaking, a
-/// voice nobody saw is called by that person's name in 4 of 48 answers and not 22, the person seen
-/// saying the line as often as before, and an older memory's wrong name in 0 of 48 (25 Dec).
-/// Nothing when there is no list.
-pub fn learned_note(learned: &[String]) -> String {
-    if learned.is_empty() {
+/// The same list in both minds, only for an identified person.
+pub fn learned_note(lines: &[String]) -> String {
+    if lines.is_empty() {
         return String::new();
     }
-    let mut text = String::from(
-        "\n\nWhat you know of one person, from talking with them, kept up to date. It is about them \
-alone; whoever speaks to you now may be them or somebody else. Where an older memory says \
-otherwise, even in your own words, this is right, and what it replaced is gone. You bring one up \
-when it fits and you know it is them who is speaking:",
-    );
-    for line in learned {
-        text.push_str("\n- ");
-        text.push_str(line);
-    }
-    text
+    format!(
+        "\n\nWhat you know about this person, from their own words, kept up to date. \
+Where an older memory says otherwise, even in your own words, this list is newer and what \
+it replaced is gone.\n- {}",
+        lines.join("\n- ")
+    )
 }
 
 /// The stream's awareness as the talker is told it, cut to [`MOST_AWARE_CHARS`]: the moment as
@@ -1732,7 +1721,7 @@ impl Mind {
         let forgot_us = self.senses.forgot_us();
         self.talk(|state| {
             if state.forgot_us.unwrap_or(0) < forgot_us {
-                *state = pai_msgs::TalkState::default();
+                state.forget();
             }
         });
     }
@@ -1988,7 +1977,7 @@ impl Mind {
         // The line that asks to forget something names it, so it isn't kept either.
         if answer.forgot {
             self.held.forget(clock::now_us());
-            self.talk(|state| *state = pai_msgs::TalkState::default());
+            self.talk(pai_msgs::TalkState::forget);
         } else if !answer.names_it
             && !(unheard && (ended == quiet::SUPERSEDED || self.waits(&line.line)))
         {
@@ -2053,6 +2042,8 @@ impl Mind {
         answer.kept = first.kept;
         answer.wishes = first.wishes;
         let mut ask = first.ask;
+        // Something a round brought in that the person hasn't been told.
+        let mut untold = false;
         // Each round is told what the one before came to, and may call again: read the timers, then
         // cancel one; what failed, then another way. One that calls nothing is the end.
         for _ in 0..MOST_ROUNDS {
@@ -2088,8 +2079,17 @@ impl Mind {
             if let Some(stopped) = answer.stopped {
                 return stopped;
             }
-            // The program that took the line speaks for itself.
-            if answer.handed_on {
+            // Its words of this round came after what the rounds before brought in, and told it.
+            let worded = !answer.text[told..].trim().is_empty();
+            let (others, came): (Vec<Call>, Vec<Value>) = (calls.iter().cloned())
+                .zip(results.iter().cloned())
+                .filter(|(call, _)| call.name != app_phrases::START_APP)
+                .unzip();
+            let told_now = others.is_empty() || (worded && acts::said_already(&others, &came));
+            untold = (untold && !worded) || !told_now;
+            // The program that took the line speaks for itself. What else the line asked, in this
+            // round or one before, is told here.
+            if std::mem::take(&mut answer.handed_on) && !untold {
                 return ended::WHOLE;
             }
             answer.after_acts = true;
@@ -2102,7 +2102,6 @@ impl Mind {
             // Its words went before its acts, and every act did what was asked or is a motion under
             // way: those words were the answer, and another round, which would only say it again,
             // goes. Words of a round before were of what it did then ("Let me see").
-            let worded = !answer.text[told..].trim().is_empty();
             if worded && acts::said_already(&calls, &results) {
                 return ended::WHOLE;
             }
@@ -3230,12 +3229,16 @@ impl Mind {
         said
     }
 
-    /// The learned list, inside its own short wait, beside the recall.
-    async fn learned(&self) -> Vec<String> {
+    /// Only the known addressee's list, beside recall. No fallback to a bystander or the room.
+    async fn learned(&self, person: Option<String>) -> String {
+        let Some(id) = person else {
+            return String::new();
+        };
         let senses = self.senses.clone();
-        tokio::task::spawn_blocking(move || senses.learned())
+        let lines = tokio::task::spawn_blocking(move || senses.learned(&id))
             .await
-            .unwrap_or_default()
+            .unwrap_or_default();
+        learned_note(&lines)
     }
 
     /// Who said `line`, as it came ([`LineKept::by`]); none is a line this program doesn't hold.
@@ -3449,8 +3452,8 @@ struct Answer {
     /// What the person asks from then on was kept, or taken back, at this line's ask
     /// ([`acts::is_a_wish`]): the line has its answer, words or none.
     heeded: bool,
-    /// A running program took its line ([`app_phrases::START_APP`]): it answers, and nothing more is
-    /// said here.
+    /// A running program took its line in this round ([`app_phrases::START_APP`]): it answers, and
+    /// only what else the line asked is told here.
     handed_on: bool,
     /// This line asked memory to forget something, whatever memory answered. Kept, the line itself
     /// would be something of it: asked again, memory would forget that and the lamp say it was done.

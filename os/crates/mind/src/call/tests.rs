@@ -1723,6 +1723,30 @@ fn a_radio_that_goes_on_is_not_the_one_who_paused() {
     assert!(!again[0].to_whom);
 }
 
+/// Beside a radio the line's own pause is asked about first, and then what the asker said alone: they
+/// had stopped before that pause. The pause told last is the one asked about, whichever was earlier.
+#[test]
+fn the_askers_own_words_are_asked_about_though_they_stopped_before_the_last_pause() {
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    let both = "before noon Hey Lamp, why is the sky blue? In the";
+    at_a_pause(&mut call, "l-1", both, 104 * S);
+    assert_eq!(asked_at_pauses(&mut call, 104 * S), [(104 * S, true)]);
+    let theirs = "Hey Lamp, why is the sky blue?";
+    at_a_pause(&mut call, "l-1", theirs, 103 * S);
+    let ask = call.pauses_to_ask();
+    assert_eq!(ask.len(), 1);
+    assert_eq!(ask[0].until_us, 103 * S);
+    assert_eq!(ask[0].line.words.as_deref(), Some(theirs));
+    // The answer to the pause before it says nothing any more.
+    let of = |call: &mut Call, until_us| {
+        call.finished("l-1", until_us, QUIET, Finished::Yes, 105 * S)
+            .map(|told| told.until_us)
+    };
+    assert_eq!(of(&mut call, 104 * S), None);
+    assert_eq!(of(&mut call, 103 * S), Some(103 * S));
+}
+
 /// The model gave nothing the last time, so the voice is told at once that nobody knows, while it is
 /// being asked. That ends no asking: the same pause said again asks no second time beside it.
 #[test]

@@ -554,6 +554,11 @@ fn asker(from: pai_msgs::ActFrom, id: &str) -> (String, Option<String>) {
     (format!("{from:?}").to_lowercase(), Some(id.to_owned()))
 }
 
+/// Whether `id` is an ask of an act's script ([`Playing::id_of`]).
+pub(crate) fn is_of_an_act(id: &str) -> bool {
+    id.starts_with("act-")
+}
+
 impl Playing {
     /// The script's own name of the ask `id`.
     fn name_of(&self, id: &str) -> String {
@@ -958,6 +963,28 @@ mod tests {
         lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
         let taken = ask(&mut lamp, 20, "thought", &json!({}));
         assert!(matches!(taken, turns::Taken::Given(_)), "{taken:?}");
+    }
+
+    /// A feeling's move is an act as any other: over, its light is given back, and the feeling's own
+    /// light, which breathes on under it, shows again. Kept, the ring stood still for 30 s (26 Dec).
+    #[test]
+    fn the_light_of_a_feelings_act_ends_with_it() {
+        let mut lamp = Lamp::new("a2feel", SWAYS);
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        let now = pai_ipc::monotonic_us();
+        let feels = json!({"id": "feeling-1", "at_us": now, "cause": "s1", "from": "expression",
+            "action": {"kind": "act", "what": "sway"}});
+        lamp.requests.publish_json(now, &feels).unwrap();
+        lamp.until("its first move", |lamp| lamp.moves() == 1);
+        lamp.moved(0);
+        lamp.until("its second", |lamp| lamp.moves() == 2);
+        assert_eq!(lamp.lit.len(), 1, "{:?}", lamp.lit);
+        lamp.moved(1);
+        lamp.until("its end", |lamp| !lamp.end_of("feeling-1").is_empty());
+        lamp.until("its light is over", |lamp| lamp.lit.len() == 2);
+        let of = |n: usize| lamp.lit[n]["claim"]["source"].clone();
+        assert_eq!(of(0), of(1));
+        assert!(lamp.act.lit.is_empty(), "{:?}", lamp.act.lit);
     }
 
     /// A person's stop ends an act whole: its script is gone, its light is given back, and no other

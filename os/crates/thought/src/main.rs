@@ -143,12 +143,8 @@ fn opening_with_day(bus: &Bus, opening: &str) -> (String, pai_thought::day::Day)
 /// Which day's parts the opening holds, in the journal: never their words.
 fn told_day(day: &pai_thought::day::Day) {
     eprintln!(
-        "pai-thought: the opening holds the person's page: {}; yesterday's page: {}",
-        if day.person.trim().is_empty() {
-            "no"
-        } else {
-            "yes"
-        },
+        "pai-thought: the day has routines: {}; yesterday's page: {}",
+        if day.routines.is_empty() { "no" } else { "yes" },
         day.yesterday.as_ref().map_or("no", |(day, _)| day.as_str()),
     );
 }
@@ -655,7 +651,7 @@ fn run(args: Args) -> Result<(), String> {
     let mut day_told = first_day.told();
     // The routines on the person's page (the night's tidy's `## Routines`), so each moment can say
     // which is due now; they follow the page as memory gives it again.
-    let mut routines = pai_thought::day::routines(&first_day.person);
+    let mut routines = first_day.routines.clone();
     let mut asked = first_day.timed.clone();
     let mut skills_had = pai_thought::day::Follow::<(String, u64)>::new();
     type Skills = Result<Option<String>, String>;
@@ -679,6 +675,7 @@ fn run(args: Args) -> Result<(), String> {
     let mut pages_had = pai_thought::day::Follow::<pai_thought::day::PagesMark>::new();
     let mut told_now = pai_thought::day::Told::new(&first_day);
     let mut people = pai_thought::people::People::new(&bus, &asks);
+    let mut learned = pai_thought::people::Learned::new(&asks);
     type Asking = tokio::task::JoinHandle<pai_thought::day::Day>;
     let mut asking: Option<(pai_thought::day::PagesMark, Asking)> = None;
     // A forget in memory, of everything or of one thing (`memory/forgot`, `memory/forgot_one`, from
@@ -962,7 +959,7 @@ fn run(args: Args) -> Result<(), String> {
                 told_now = pai_thought::day::Told::new(&day);
                 pages_had = pai_thought::day::Follow::new();
                 day_told = day.told();
-                routines = pai_thought::day::routines(&day.person);
+                routines.clone_from(&day.routines);
                 asked.clone_from(&day.timed);
                 // An ask under way began before the forget: its answer is never used.
                 if let Some((_, old)) = asking.take() {
@@ -984,9 +981,10 @@ fn run(args: Args) -> Result<(), String> {
                 .as_ref()
                 .map(|pages| &pages.forgot)
                 .filter(|mark| seen.as_ref().is_some_and(|seen| seen.missed(mark)));
-            let memory_spoke = heard.is_some();
+            let memory_pages = heard.as_ref();
             if all_forgotten || one_forgotten || missed.is_some() {
                 people.forget();
+                learned.forget();
                 glimpses.forget();
                 describer.let_go();
                 moments.forget();
@@ -1020,6 +1018,7 @@ fn run(args: Args) -> Result<(), String> {
                     if day.answered {
                         pages_had.has(mark);
                         asked.clone_from(&day.timed);
+                        routines.clone_from(&day.routines);
                     }
                     // The first answer is said, pages or none, so a journal shows that memory
                     // answers once it has missed at the start (Pipeline, #12464).
@@ -1037,7 +1036,6 @@ fn run(args: Args) -> Result<(), String> {
                             told.as_deref(),
                         ));
                         day_told = told;
-                        routines = pai_thought::day::routines(&day.person);
                         eprintln!("pai-thought: the opening takes memory's newer pages");
                     }
                 }
@@ -1163,8 +1161,12 @@ fn run(args: Args) -> Result<(), String> {
                 }
             }
             let in_view = pai_thought::people::in_view(&view.world);
-            people.follow(&in_view, memory_spoke).await;
+            learned.follow(&view.world, memory_pages);
+            people.follow(&in_view, memory_pages.is_some()).await;
             view.who = pai_thought::who::told(&view.world, clock, |person| people.of(person));
+            if let Some(note) = learned.ready().await {
+                view.who.push(note.to_owned());
+            }
             let said = stream.poll(now, &view, fresh);
             macro_rules! say_back {
                 () => {

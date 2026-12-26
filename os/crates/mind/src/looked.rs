@@ -40,6 +40,8 @@ are looking. What comes you tell them yourself, in a line of its own, as soon as
 #[derive(Clone)]
 pub(crate) struct AskedFor {
     line: String,
+    /// When the first look for it began.
+    looks_us: u64,
     /// When its line began, and when it was said.
     began_us: u64,
     said_us: u64,
@@ -213,6 +215,7 @@ impl Mind {
         let world = self.world().await;
         let asked = AskedFor {
             line: line.line.clone(),
+            looks_us: clock::now_us().max(1),
             began_us: line.start_us,
             said_us: line.said_us(),
             person: person_of(line, world.as_ref()),
@@ -223,6 +226,27 @@ impl Mind {
             true => json!({"ok": true, "state": "started", "told": BEGUN}),
             false => json!({"ok": false, "why": search::why::FAILED}),
         }
+    }
+
+    /// Tells the world which lines something is still looked up for, when that has changed
+    /// (`talk/state`, contract 0.315): the thinking answered them itself, not knowing of it.
+    fn tell_looking(&self, looked: std::sync::MutexGuard<'_, Vec<Looked>>) {
+        let mut looking: Vec<pai_msgs::TalkLook> = Vec::new();
+        for one in looked.iter() {
+            if !looking.iter().any(|told| told.line == one.asked.line) {
+                looking.push(pai_msgs::TalkLook {
+                    line: one.asked.line.clone(),
+                    since_us: one.asked.looks_us,
+                });
+            }
+        }
+        let told = |talk: &pai_msgs::TalkState| talk.looking == looking;
+        if !self.talk.lock().is_ok_and(|talk| told(&talk)) {
+            self.talk(|talk| talk.looking = looking);
+        }
+        // Held until it is written: else a look that ends meanwhile is told of first, and this one,
+        // older, stays for good.
+        drop(looked);
     }
 
     /// Begins to look `query` up: whether it did.
@@ -248,7 +272,7 @@ impl Mind {
             return false;
         };
         looked.push(one);
-        drop(looked);
+        self.tell_looking(looked);
         let (senses, mind) = (self.senses.clone(), self.me.clone());
         tokio::task::spawn_blocking(move || {
             let country = || pai_local_time::country_of(senses.world()?["zone"].as_str()?);
@@ -427,6 +451,7 @@ impl Mind {
             }
             true
         });
+        self.tell_looking(looked);
     }
 
     /// How to word the talk `id`, if it tells what was looked up, whether that was asked in a care
@@ -814,6 +839,44 @@ mod tests {
         ends(&room, "did", None, None);
         mind.tell_found();
         assert!(mind.looked.lock().unwrap().is_empty());
+    }
+
+    /// The world is told for which line it looks something up, and since when: from the call, past "let
+    /// me look" and another look, until what came is told, or a person ends it (contract 0.315).
+    #[tokio::test]
+    async fn the_world_is_told_of_a_look_until_what_came_is_told_or_let_go_of() {
+        for stopped in [false, true] {
+            let (room, web, mind, _) = lamp(vec![
+                looks(),
+                Turn::says(&["Let me look."]),
+                Turn::says(&[]).calling(search::NAME, json!({"query": "Hue tonight"})),
+                Turn::says(&["Dry by nine."]),
+            ]);
+            let looking = || mind.talk.lock().unwrap().looking.clone();
+            assert_eq!(looking(), []);
+            asked(&mind).await;
+            let first = looking();
+            assert_eq!(first.len(), 1);
+            assert_eq!(first[0].line, "l-1");
+            let since_us = first[0].since_us;
+            assert!((1..=clock::now_us()).contains(&since_us));
+            mind.tell_found();
+            assert_eq!(looking(), first, "it said that it looks, and still does");
+            web.send(Ok(rain())).unwrap();
+            worded(&mind, &turn_asked(&room, 1).await).await;
+            mind.tell_found();
+            assert_eq!(looking(), first, "another look, since the first");
+            if stopped {
+                room.stopped_us.store(u64::MAX, Ordering::SeqCst);
+            } else {
+                web.send(Ok(rain())).unwrap();
+                assert!(worded(&mind, &turn_asked(&room, 2).await).await.said);
+                ends(&room, "did", None, None);
+            }
+            mind.tell_found();
+            assert_eq!(looking(), []);
+            let _ = web.send(Ok(rain()));
+        }
     }
 
     /// A question about here is searched for the area a person set in the app. The model may ask so
