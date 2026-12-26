@@ -446,6 +446,40 @@ TELLING = ("It began a long time ago, with a few patient people and very little 
            "Today hardly anyone thinks about it, but it is still there, every morning and every evening, a little better than before.")
 
 
+SETTER, OTHER = "p-24d4b96f58da6d4a", "p-0123456789abcdef"  # two people in memory
+
+
+def company(draw):
+    """Four timers one person sets, each while nobody else is there. As it is due they are still alone, or somebody is beside them, or they
+    have gone and another person is there, or nobody is."""
+    hows, things = ["alone", "in company", "somebody else", "nobody"], draw.sample(THINGS, 4)
+    draw.shuffle(hows)
+    events, turns, cases, now = [(3, f"known {SETTER}"), (4, "arrive"), (7, "sit")], [], [], 12.0
+    for how, thing in zip(hows, things):
+        spoken = now + 3
+        events.append((now, f"speak {at(spoken)} Hey Lamp, set a timer of thirty seconds for the {thing}."))
+        turns.append({"when": f"seconds for the {thing}", "first_ms": 400, "say": f"Okay, the {thing}.",
+                      "calls": [{"name": "set_timer", "arguments": {"text": thing, "seconds": 30}}]})
+        # The eyes hold a face for 20 s after it went, and until then nobody can tell: an empty desk is one for longer.
+        change, after = spoken + draw.choice((4, 6, 8) if how == "nobody" else (12, 15, 18)), spoken + 30 + draw.choice((14, 16))
+        if how == "in company":
+            events += [(change, "another arrives"), (change + 0.2, f"another known {OTHER}"), (after, "another leaves")]
+        elif how != "alone":
+            events.append((change, "leave"))
+            if how == "somebody else":
+                events += [(change + 4, f"known {OTHER}"), (change + 4.2, "arrive"), (after, "leave")]
+            events += [(after + 4, f"known {SETTER}"), (after + 4.2, "arrive"), (after + 7, "sit")]
+        cases.append({"timer": thing, "how": how, "seconds": 30})
+        now = after + 12
+    events.append((now, "end"))
+    had = [{"when": f'What is due: a timer: "{thing}"', "holds": [f"Your {thing} timer is done"], "again": True, "first_ms": 200, "say": "yes"} for thing in things]
+    turns = had + [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"}] + turns + [
+        {"when": "you to tell them is due now", "again": True, "first_ms": 400, "each": [
+            {"when": f'"text":"{thing}"', "say": f"Your {thing} timer is done."} for thing in things]},
+        {"again": True, "first_ms": 300, "say": "Okay."}]
+    return events, turns, cases
+
+
 def stops(draw):
     """Eight long answers, each cut by a person: "stop" alone, with the lamp's name, or heard in the sound before its word is known, and "wait",
     after which it goes on when asked to. Early in the answer or late in it."""
@@ -725,7 +759,7 @@ def arrivals(draw):
 
 
 KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
-         "forgets-more": forgets_more, "stops": stops, "touches": touches, "slides": slides, "returns": returns}
+         "forgets-more": forgets_more, "company": company, "stops": stops, "touches": touches, "slides": slides, "returns": returns}
 
 
 def make(kind, seed, folder):

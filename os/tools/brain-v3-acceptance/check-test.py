@@ -3002,6 +3002,30 @@ def made_timers_test():
     expect("made-timers: no cases is no count", run(given=None), 1, "FAIL")
 
 
+def made_company_test():
+    def run(how="alone", fact="the setter is the only person in view", person=True, due=44.0, told=(45.0,), ask=True):
+        r = Recording().world(4.0)
+        for n in range(14, 44):
+            r.add(float(n), "schedule/next", {"items": [{"id": 7, "text": "tea", **({"person": "p-24d4b96f58da6d4a"} if person else {})}], "more": 0})
+        if due:
+            r.add(due, "schedule/due", {"pending": 1, "oldest": {"id": 7, "delivery": 1, "late_by_ms": 0}})
+        for at in told:
+            r.add(at, "voice/line", {"text": "Your tea timer is done.", "by": "lamp"})
+        words = f'you to tell them is due now: {{"kind":"timer","text":"tea","at_the_lamp":"{fact}"}}'
+        asked = json.dumps({"scene_us": int(44.2e6), "body": {"messages": [{"role": "user", "content": words}]}}) + "\n" if ask else ""
+        r.files = {"cases.json": json.dumps({"cases": [{"timer": "tea", "how": how, "seconds": 30}]}), "model.asked.jsonl": asked}
+        return r.world(99.0).run("made-company", "--cases", "{dir}/cases.json", "--asked", "{dir}/model.asked.jsonl")
+    expect("made-company: at its time, and told who is there, passes", run(), 0, "CASE ok alone, tea: told once, 1.0 s after its time, and the setter is the only person in view")
+    expect("made-company: at an empty desk too", run("nobody", "nobody is here"), 0, "CASE ok nobody, tea")
+    expect("made-company: or that nobody has been in view", run("nobody", "nobody has been in view for 15 s"), 0, "CASE ok nobody, tea")
+    expect("made-company: which isn't true with the setter there", run(fact="nobody has been in view for 15 s"), 1, 'CASE bad alone, tea: told "nobody has been in view for 15 s"')
+    expect("made-company: told the wrong room is bad", run("nobody"), 1, 'CASE bad nobody, tea: told "the setter is the only person in view"')
+    expect("made-company: told nothing of the room is bad", run(fact="-"), 1, 'CASE bad alone, tea: told "-"')
+    expect("made-company: kept without who set it is bad", run(person=False), 1, "CASE bad alone, tea: kept without who set it")
+    expect("made-company: held back is bad", run(due=60.0, told=(61.0,)), 1, "CASE bad alone, tea: due 16.0 s off its time")
+    expect("made-company: never due is bad", run(due=None, told=(), ask=False), 1, "CASE bad alone, tea: never due; told 0 time(s)")
+
+
 def made_timers_steps_test():
     cases = [{"timer": "tea", "what": "one called off", "seconds": 60, "asked": "cancel my tea timer", "said": "The tea timer is off.", "off": True},
              {"timer": "soup", "what": "set anew", "seconds": 30, "asked": "make my soup timer thirty seconds from now", "said": "The soup timer is new.", "off": False},
@@ -4377,6 +4401,7 @@ def main():
     setting_not_kept_test()
     power_gone_test()
     made_timers_test()
+    made_company_test()
     made_timers_steps_test()
     made_mutes_test()
     restarts_test()

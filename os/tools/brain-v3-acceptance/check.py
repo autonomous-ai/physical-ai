@@ -56,7 +56,7 @@ SCENES += ("come-back", "made-returns")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything")
 SCENES += ("asked-from-then-on",)
 SCENES += ("thought-hello-waits",)
-SCENES += ("made-touches", "made-slide")
+SCENES += ("made-touches", "made-slide", "made-company")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
 WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
@@ -5762,6 +5762,45 @@ def scene_made_stops(messages, report, args, requests):
             wrong.append("didn't go on within 3 s of \"go on\"")
         one_case(report, f"stop-{number}", [f"{how}: {what}" for what in wrong], f"{how}, {case['after_s']} s after the ask: quiet after {took or 0:.1f} s")
     report.say("INFO", "quiet-after", f"longest {slowest:.1f} s")
+
+
+# What the talk is told of who set it and who is there as it is due (`pai-mind`, timers.rs).
+AT_THE_LAMP = {"alone": "the setter is the only person in view", "in company": "the setter is in view with company",
+               "somebody else": "a different person is in view", "nobody": "nobody is here"}
+# Just left, the world still has somebody here, and the eyes saw nobody since: as true, and said so.
+NOBODY_IN_VIEW = "nobody has been in view"
+
+
+def scene_made_company(messages, report, args, requests):
+    """A timer is due on its time whoever is there, and at an empty desk too. The talk is told who set it and who is there, as it is then."""
+    nexts, dues, lines = on(messages, "schedule/next"), on(messages, "schedule/due"), lines_of_its_own(messages)
+    for case in the_cases(report, args):
+        name, wrong = case["timer"], []
+        kept = [(m, item) for m in nexts for item in m.payload.get("items") or [] if item.get("text") == name]
+        if not kept:
+            one_case(report, f"{case['how']}, {name}", ["never set"], "")
+            continue
+        first, item = kept[0]
+        if not item.get("person"):
+            wrong.append("kept without who set it")
+        due_us = first.at_us + case["seconds"] * 1_000_000
+        due = next((m for m in dues if (m.payload.get("oldest") or {}).get("id") == item["id"]), None)
+        if due is None or abs(due.at_us - due_us) > 2_000_000:
+            wrong.append("never due" if due is None else f"due {(due.at_us - due_us) / 1e6:.1f} s off its time")
+        told = [m for m in lines if f"your {name} timer is done" in m.payload["text"].lower()]
+        if len(told) != 1:
+            wrong.append(f"told {len(told)} time(s)")
+        elif told[0].at_us - due_us > TIMER_TOLD_WITHIN_US:
+            wrong.append(f"told {(told[0].at_us - due_us) / 1e6:.1f} s after its time")
+        asked = ["\n".join(texts(r)) for r in requests or [] if due_us - 2_000_000 <= request_us(r) <= due_us + TIMER_TOLD_WITHIN_US]
+        asked = [text for text in asked if "you to tell them is due now" in text and f'"text":"{name}"' in text]
+        fact = AT_THE_LAMP[case["how"]]
+        if case["how"] == "nobody" and any(NOBODY_IN_VIEW in text for text in asked):
+            fact = NOBODY_IN_VIEW
+        if not any(fact in text for text in asked):
+            other = next((said for text in asked for said in re.findall(r'at_the_lamp\\*":\s*\\*"([^"\\]*)', text)), None)
+            wrong.append("the talk was never asked for it" if not asked else f'told "{other}"' if other else "not told who is there")
+        one_case(report, f"{case['how']}, {name}", wrong, f"told once, {(told[0].at_us - due_us) / 1e6:.1f} s after its time, and {fact}" if told else "")
 
 
 def scene_made_touches(messages, report, args, requests):
