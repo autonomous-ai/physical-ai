@@ -10744,6 +10744,8 @@ struct Room {
     world: Mutex<Option<Value>>,
     /// The line the voice answers now.
     answering: Mutex<Option<String>>,
+    /// The voice has none of the answer to that line: it only owes it.
+    owed: std::sync::atomic::AtomicBool,
     /// Something a person asked for has the voice's turn, or waits for it.
     beside: std::sync::atomic::AtomicBool,
     /// The sentence that sounds: the characters up to its end, and how long until then.
@@ -10795,6 +10797,9 @@ impl Senses for Room {
     }
     fn answering_now(&self) -> Option<String> {
         self.answering.lock().unwrap().clone()
+    }
+    fn voice_has(&self, line: &str) -> bool {
+        !self.owed.load(Ordering::SeqCst) && self.answering_now().as_deref() == Some(line)
     }
     fn asked_beside(&self, _line: &str) -> bool {
         self.beside.load(Ordering::SeqCst)
@@ -11810,6 +11815,23 @@ async fn an_answer_that_waits_behind_a_long_remark_is_not_taken_back() {
     let (heard, early) = tokio::join!(answered, waiting);
     assert!(early.is_empty(), "taken back while it waited: {early:?}");
     assert!(heard.expect("answered").decision.said);
+}
+
+/// An answer taken and then lost on its way to the voice, with no end told: the voice names the line for as long as
+/// it is owed, until the mind says that the answer is over. So the mind says it (Reviewer 5 on #12992).
+#[tokio::test]
+async fn an_answer_lost_on_its_way_is_over_though_the_voice_still_owes_it() {
+    let line = "h-1.2-3";
+    let turns = vec![Turn::says(&["It's three."])];
+    let (mind, _, room, _, _) = in_a_room(Room::default(), None, turns);
+    *room.answering.lock().unwrap() = Some(line.to_owned());
+    room.owed.store(true, Ordering::SeqCst);
+    let most = Duration::from_micros(acts::ANSWER_START_WITHIN_US) + acts::ASK_LIMIT * 8;
+    let heard = tokio::time::timeout(most, mind.hear_aloud(said_ago(line, "What time is it?", 1)));
+    assert!(
+        heard.await.is_ok(),
+        "it waits for a voice that waits for it"
+    );
 }
 
 /// An answer to a line without the lamp's name waits out what the lamp is saying of its own, and
