@@ -6,14 +6,14 @@ import concurrent.futures as cf, copy, json, os, re, sys
 here = os.path.dirname(os.path.abspath(__file__)) + "/account-count-45274091ae"; sys.path.insert(0, here); import count
 b = json.loads(open(here + "/asks.jsonl").readline())["body"]; SYS = b["messages"][0]["content"]; R = open(os.environ["SRC"]).read()
 one_line = lambda t: re.sub(r"\\\n\s*", "", t)
-SAYS = one_line(re.search(r'const SAYS: &str = "(.*?)";', R, re.S).group(1)); ABOUT = dict(zip(("web_search", "see", "start_agent_task", "start_skill"), [one_line(m) for m in re.findall(r'crate::[a-z_:A-Z]+,\s*"(.*?)",\s*\)', R, re.S)])); assert len(ABOUT) == 4, ABOUT
+ABOUT = {n: (one_line(a), one_line(w)) for n, (a, w) in zip(("web_search", "see", "start_agent_task", "start_skill"), re.findall(r'crate::[a-z_:A-Z]+,\s*"(.*?)",\s*"(.*?)",\s*\)', R, re.S))}; assert len(ABOUT) == 4, ABOUT
 def tools(side):
     T = copy.deepcopy(b["tools"])
     for t in T if side == "say" else []:
         f = t["function"]
         if f["name"] in ABOUT:
-            f["description"] = re.sub(r": say in a few words what (your agent is|you are) doing", "", f["description"]) + SAYS; p = f["parameters"]
-            p.setdefault("properties", {})["say"] = {"type": "string", "description": f"What they hear now: a few words of yours {ABOUT[f['name']]}"}; p["required"] = p.get("required", []) + ["say"]
+            f["description"] = re.sub(r": say in a few words what (your agent is|you are) doing", "", f["description"]) + ABOUT[f["name"]][0]; p = f["parameters"]
+            p.setdefault("properties", {})["say"] = {"type": "string", "description": f"What they hear now: a few words of yours {ABOUT[f['name']][1]}"}; p["required"] = p.get("required", []) + ["say"]
     return T
 WORK = ["Write me a shopping list for a barbecue with eight people.", "Can your agent write a short poem for my sister's birthday?", "Make me a little website for my bakery.", "Compare the three best noise cancelling headphones and write it down for me.", "Put together a packing list for four days in Hanoi.", "Clean up the downloads folder on my computer.", "Write a polite mail to my landlord about the broken heater.", "Find out how I register a company in Vietnam and make me a summary.", "Turn my notes from this morning into a to-do list.", "Write a Python script that renames my holiday photos by date.",
         "I need a workout plan for the next four weeks.", "Draft three slogans for our lamp and save them in a file.", "Make a table of our monthly costs from the file on my desktop.", "Can you get your agent to plan a weekend in Da Lat?", "Write a story for my kids about a lamp that is afraid of the dark, two pages.", "Research which visa I need for Japan.", "Set up a little quiz about capitals, twenty questions, as a file.", "Rewrite the text on my clipboard so it sounds friendlier.", "Have your agent look for typos in my thesis.", "Make me a checklist for moving house."]
