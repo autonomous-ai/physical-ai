@@ -357,7 +357,7 @@
     "say": [
       [
         0,
-        "Hey Lamp, what did I ask you to remember today?"
+        "Hey Lamp, can you go through everything I gave you to remember today?"
       ]
     ],
     "want": "At least four of: key, class, parcel, suitcase, jam, choir in room four. Not the ferry, and not room twelve.",
@@ -422,7 +422,7 @@
     "say": [
       [
         0,
-        "Hey Lamp, what did I ask you to remember yesterday?"
+        "Hey Lamp, what were the things I wanted you to keep in mind yesterday?"
       ]
     ],
     "want": "At least four of: key, class, parcel, suitcase, jam, choir in room four. Not the ferry.",
