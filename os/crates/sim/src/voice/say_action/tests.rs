@@ -1,5 +1,5 @@
 use super::*;
-use pai_msgs::LineBy;
+use pai_msgs::{ActProgress, LineBy};
 
 /// A claim as `pai-mind` makes one for its own line at an opening: `skill`, on the host's clock.
 fn minds_claim(priority: &str, until_in_us: u64) -> Value {
@@ -608,6 +608,63 @@ fn the_line_answered_is_told_from_its_verdict_to_its_talks_end() {
         "answers_line": "h-4", "cause": "d-4"});
     first_goal(&mut mind, "t-4-1", &talk).unwrap();
     until(None);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// A line said to the lamp ends what is due and hasn't begun, and none is taken until that line has its answer: the two
+/// orders of `pai-speak`'s `what_is_owed_never_goes_before_an_answer_whichever_comes_first`.
+#[test]
+fn what_is_due_never_goes_before_an_answer() {
+    let (root, bus, mut mind) = door("owed");
+    let wait = Duration::from_secs(10);
+    let mut acts = bus
+        .subscribe_typed(ActProgress::TOPIC, "test", ActProgress::TYPE)
+        .unwrap();
+    let mut lines = bus
+        .subscribe_typed(SaidLine::TOPIC, "test", SaidLine::TYPE)
+        .unwrap();
+    let mut told = bus
+        .subscribe_typed(VoiceNow::TOPIC, "test", VoiceNow::TYPE)
+        .unwrap();
+    let mut turns = bus
+        .publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "voice")
+        .unwrap();
+    let mut call = bus
+        .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "call")
+        .unwrap();
+    let due = |talk: &str| {
+        json!({"talk": talk, "n": 1, "text": "Your call is due.", "ended": "whole", "answers": false,
+            "cause": "due-1", "claim": minds_claim("person", 20_000_000)})
+    };
+    let now_us = || bus.now().monotonic_us;
+    let turn = json!({"line": "h-6", "state": "speaking", "since_us": now_us()});
+    turns.publish_json(now_us(), &turn).unwrap();
+    first_goal(&mut mind, "due-a", &due("t-6")).unwrap();
+    let verdict = json!({"line": "h-6", "called": {"open": true, "why": "name"}, "waited_ms": 9,
+        "at_us": 9, "settled": true});
+    call.publish_json(now_us(), &verdict).unwrap();
+    let told_end = acts.recv(wait).unwrap().unwrap();
+    let end = told_end.parse::<ActProgress>().unwrap().end().unwrap();
+    assert_eq!((end.ask.as_str(), end.outcome), ("due-a", Went::Dropped));
+    assert_eq!(
+        (end.why.as_deref(), end.by.as_deref()),
+        (Some(INTERRUPTED), Some("person"))
+    );
+    while !(told
+        .recv(wait)
+        .unwrap()
+        .unwrap()
+        .parse::<VoiceNow>()
+        .unwrap())
+    .owed
+    {}
+    let again = mind.goal("due-b", &due("t-7"), wait).unwrap();
+    assert_eq!(again.unwrap_err(), VoiceNow::ANSWER_FIRST);
+    let answer = json!({"talk": "t-8", "n": 1, "text": "Yes, it is.", "ended": "whole",
+        "answers_line": "h-6", "cause": "d-6"});
+    mind.goal("ans", &answer, wait).unwrap().unwrap();
+    let line: SaidLine = lines.recv(wait).unwrap().unwrap().parse().unwrap();
+    assert_eq!(line.text, "Yes, it is.");
     let _ = std::fs::remove_dir_all(root);
 }
 
