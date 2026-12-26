@@ -92,6 +92,8 @@ def scenario(seed, handoff):
                 events += [((12600-gap)/1000, 'leave'), (12.6, 'arrive'), (15, 'sit')]
             else:
                 events += [(12.6, 'face new')]
+            if os.environ['PLACE_SHUT']=='yes':
+                events += [(11.8, 'camera shut'), (12.4,'camera open')]
             if os.environ['PLACE_TURN']=='yes':
                 events += [(12.5, 'look away'), (17, 'look back')]
             end=42
@@ -290,6 +292,7 @@ def collect(case, messages, requests, directory, api):
                      (row.split() for row in case['probes'] if row.startswith('sample ')) if int(t)>=start]
             d['switch']=dict(
                 role=arrivals[1][1],gap_frames=len(gaps),same=bool(old and old==new),
+                shut='camera closed during visit' in case['probes'],
                 checked=bool(old and new),named_before=any(0<start-t<=3500000 for t,p in person),
                 first_named=min(moments,default=None),last_named=max(moments,default=None),
                 first_sample=next((ms for ms,role in samples if role!='unavailable'),None),

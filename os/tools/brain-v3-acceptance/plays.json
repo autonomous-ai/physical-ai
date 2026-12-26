@@ -1,10 +1,10 @@
 {
-  "build_run": 51930025379,
-  "build": "23b1d64d875e95ef3ab979f9cac197c1feea4797",
+  "build_run": 51932198660,
+  "build": "523696bc13218733df9e7468ca7272f72d6c5c48",
   "row": "A name goes with the face",
   "scene": "made-new-lamp",
   "machines": 4,
-  "plays_each": 7,
+  "plays_each": 8,
   "first_seed": 315,
   "case": 15
 }

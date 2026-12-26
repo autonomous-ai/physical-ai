@@ -1,4 +1,4 @@
-"""One real enrolment on each hosted worker and seven isolated returns."""
+"""One real enrolment on each hosted worker and eight isolated returns."""
 import json
 import os
 from pathlib import Path
@@ -14,6 +14,7 @@ cases=[
     ('same person',200,True,False),
     ('turned owner',200,True,True),
     ('uninterrupted overlap',0,False,False),
+    ('behind the shutter',600,False,False),
 ]
 
 
@@ -68,11 +69,14 @@ def main(worker):
         try:
             if not first:
                 raise RuntimeError('enrolment not verified')
+            os.environ['PLACE_SHUT']='yes' if label=='behind the shutter' else 'no'
             os.environ.update(PLACE_INDEX=str(i),PLACE_GAP=str(gap),
                               PLACE_OWNER='yes' if owner else 'no',
                               PLACE_TURN='yes' if turn else 'no')
             row['observation']=p=read(h['play'](15,'main',first))
             row['misses']=check(p,gap,owner,turn)
+            if label=='behind the shutter' and not p.get('switch',{}).get('shut'):
+                row['misses'].append('camera closure not observed')
         except Exception as e:
             traceback.print_exc()
             row['misses']=['interrupted '+str(e)]
