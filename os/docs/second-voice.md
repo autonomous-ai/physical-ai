@@ -1180,7 +1180,8 @@ order is kept. A written turn is the same from the chat on.
      the answer (`ProviderInput::Beside`), and tells each piece speech to text has settled as a line of its own,
      which `pai-call` judges as any other: a "stop" in it ends the answer, words of self-harm are marked as such,
      the radio's talk does nothing. The lamp's own words are taken out. What isn't settled when the answer is
-     over begins the next line, so nothing is told twice. **Not found:** a "stop" without the name in the middle
+     over begins the next line, so nothing is told twice. That line is the other voice's too, so an answer to
+     what was said meanwhile waits for none of it. **Not found:** a "stop" without the name in the middle
      of the radio's words, as the line is then more than a stop; `pai-stop` may still hear it by its sound.
 
   It can't be told, and the line ends as before (when that voice stops, or at the longest a line may be):

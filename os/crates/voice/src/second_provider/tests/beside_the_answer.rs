@@ -78,6 +78,18 @@ async fn what_is_said_over_an_answer_is_a_line_and_no_sound_is_lost_or_told_twic
         engine.submit(audio_at(next, sequence, sequence * 10_000));
         tokio::task::yield_now().await;
     }
+    // It is still that voice's: the answer to the person who spoke over the last
+    // one doesn't wait for it.
+    script.answer_ready.notify_one();
+    let ready = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let event = engine.next().await;
+            if let ProviderOutput::AnswerReady { others, .. } = event {
+                break others;
+            }
+        }
+    });
+    assert!(ready.await.expect("the answer needn't wait"));
     engine.submit(end(next));
     turn(&mut engine).await;
     let heard = script.samples_each.lock().unwrap()[1].load(Ordering::SeqCst);
