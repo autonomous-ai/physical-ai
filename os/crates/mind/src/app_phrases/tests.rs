@@ -19,8 +19,8 @@ pub(crate) fn lessons_help() -> AppsHelp {
     }
 }
 
-/// Only what can be started or read is offered, a phrase of two programs is neither's, and one that
-/// could end a quote is never told.
+/// Only what can be started or read is offered, a phrase of two programs with both, and one that could
+/// end a quote is never told.
 #[test]
 fn a_programs_phrases_and_its_help_are_offered_as_they_are() {
     assert!(functions(&[], &[]).is_empty());
@@ -35,8 +35,15 @@ fn a_programs_phrases_and_its_help_are_offered_as_they_are() {
     let given = functions(&[lessons(), coach], &[lessons_help()]);
     let start = &given[0]["function"];
     assert_eq!(start["name"], START_APP);
-    let words = &start["parameters"]["properties"]["words"]["enum"];
-    assert_eq!(*words, json!(["begin my workout"]));
+    let takes = &start["parameters"]["properties"];
+    let words = json!(["start my english lesson", "begin my workout"]);
+    assert_eq!(takes["words"]["enum"], words);
+    assert_eq!(takes["app"]["enum"], json!(["english-lessons", "coach"]));
+    let listed = start["description"].as_str().unwrap();
+    for app in ["english-lessons", "coach"] {
+        let one = format!("\"start my english lesson\": {app}");
+        assert!(listed.contains(&one), "{listed}");
+    }
     let help = &given[1]["function"];
     assert_eq!(help["name"], APP_HELP);
     let apps = &help["parameters"]["properties"]["app"]["enum"];
@@ -54,6 +61,26 @@ fn words_no_program_goes_by_start_nothing() {
     assert_eq!(told["ok"], false);
     assert!(apps.started.lock().unwrap().is_empty());
     assert_eq!(help(&apps, &json!({"app": "coach"}))["ok"], false);
+}
+
+/// Of two that go by the same words the one the model names is asked, and with none named neither: it
+/// is told both, to ask which.
+#[test]
+fn of_two_programs_with_the_same_words_the_named_one_is_asked() {
+    let mut apps = played(Ok(json!({})));
+    let coach = AppsTriggers {
+        app: "coach".into(),
+        ..lessons()
+    };
+    (apps.phrases, apps.takes) = (vec![lessons(), coach], true);
+    let words = "start my english lesson";
+    let (asked, took, told) = start(&apps, "l-1", &json!({"words": words}));
+    assert_eq!((asked, took), (None, false));
+    assert_eq!(told["apps"], json!(["english-lessons", "coach"]));
+    assert!(apps.started.lock().unwrap().is_empty());
+    let named = json!({"words": words, "app": "coach"});
+    let (asked, took, _) = start(&apps, "l-1", &named);
+    assert_eq!((asked.as_deref(), took), (Some("coach"), true));
 }
 
 /// On the bus: the line and the phrase as pai-control reads them, and only the program's word for that

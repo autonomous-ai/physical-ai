@@ -409,8 +409,9 @@ For a person's line, `pai-mind` offers its model the running apps' triggers in o
 (`pai_mind::app_phrases`, contract [0.303](contract/0.303.md)): the model judges whether they asked for one, in
 any words and any language, and the app receives the checked trigger from its manifest on `apps/trigger`. The app
 that takes it speaks for itself and `pai-mind` says nothing more to that line. No line is matched word for word
-in code. A trigger with anything but letters, digits, spaces, apostrophes and hyphens is not offered, and one
-that two running apps have is neither's.
+in code. A trigger with anything but letters, digits, spaces, apostrophes and hyphens is not offered. One
+that two running apps have is offered with both; the model names the app, and when the person didn't say which,
+it asks them.
 
 **Installed apps.** pai-control (`app_triggers::installed_of`) publishes all installed apps on `apps/installed` every 5 s. Each entry includes a name, a tidied title and, when available, the first sentence of `help.en` cut at a word within 120 characters. `pai-mind` does not use this list. `start_app` lists only running apps with triggers.
 
