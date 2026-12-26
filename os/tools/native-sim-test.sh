@@ -86,7 +86,7 @@ logged() { cat "$work/home/.lampsim/native/sim.log"; }
 cp "$work/made/$name/lamp-sim" "$work/lamp-sim.plain"
 cat > "$work/made/$name/lamp-sim" <<'SIM'
 #!/bin/sh
-[ "$1" != voice-keys ] || { [ -z "${FAKE_DOTENV:-}" ] || echo ".env: read from the folder you start in, then ~/.lampos/.env"; echo "relay.key: ${FAKE_RELAY:-not set}"; exit 0; }
+[ "$1" != voice-keys ] || { [ -z "${FAKE_DOTENV:-}" ] || echo ".env: read from the folder you start in, then ~/.lampos/.env"; echo "relay.key: ${FAKE_RELAY:-not set}"; for one in $FAKE_OWN; do echo "own.$one: set (file)"; done; exit 0; }
 shift 4
 echo "ran with $*"
 SIM
@@ -112,6 +112,12 @@ said=$(fetch good --verbose) || fail "--verbose" "$said"
 case $said in *"downloading the virtual lamp"*) ;; *) fail "--verbose says everything" "$said" ;; esac
 said=$(FAKE_RELAY="set (file)" fetch good --page=9) || fail "--page=PORT" "$said"
 case $said in *"ran with "*"--real-voice=second"*) ;; *) fail "--page=PORT keeps the voice" "$said" ;; esac
+# A developer's own keys for all three services are as good as the relay's for the voice; two of them are not.
+said=$(FAKE_OWN="deepseek deepgram openai" fetch good) || fail "own keys" "$said"
+case $said in *"ran with --kit --page --agent --real-voice=second"*) ;; *) fail "the real voice on own keys" "$said" ;; esac
+case $said in *"no relay key"*) fail "a relay key is asked for beside own keys" "$said" ;; esac
+said=$(FAKE_OWN="deepseek deepgram" fetch good) || fail "two own keys" "$said"
+[ "$(ran "$said")" = "ran with --kit --page --agent" ] || fail "two own keys are not enough" "$said"
 # --full also takes memory and the policy.
 said=$(fetch good --full 2>&1) || fail "--full" "$said"
 case $said in *"ran with --kit --page --agent --full"*) ;; *) fail "--full" "$said" ;; esac
