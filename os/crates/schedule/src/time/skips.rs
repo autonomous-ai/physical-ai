@@ -26,18 +26,24 @@ fn day_on_or_after(value: &str, today: Date, start: Date) -> Result<Date, TimeEr
     }
 }
 
+fn named_day(s: &str) -> String {
+    parse_date(s).map_or_else(|_| s.to_owned(), |d| d.strftime("%A %F").to_string())
+}
+
 impl Omission {
+    /// A single skipped time doesn't silence the whole day.
+    pub(crate) fn last_silent_day(&self) -> Option<String> {
+        self.time.is_none().then(|| named_day(&self.through))
+    }
+
     /// As shown beside the series, in its local calendar, even when the
     /// next occurrence hasn't moved.
     pub(crate) fn days(&self) -> String {
-        let day = |s: &str| {
-            parse_date(s).map_or_else(|_| s.to_owned(), |d| d.strftime("%A %F").to_string())
-        };
-        let first = day(&self.from);
+        let first = named_day(&self.from);
         match &self.time {
             Some(t) => format!("{first} at {t}"),
             None if self.from == self.through => first,
-            None => format!("{first} through {}", day(&self.through)),
+            None => format!("{first} through {}", named_day(&self.through)),
         }
     }
 

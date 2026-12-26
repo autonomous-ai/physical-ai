@@ -57,7 +57,7 @@ pub fn with_move(mut catalog: Vec<Function>) -> Vec<Function> {
     });
     catalog.push(Function {
         name: SKIP,
-        description: "Leave out part of a repeating reminder only when asked. Keep the series. To put a skipped day back, give that day and restore=true. Use this for a temporary stop, including 'no water reminders today', 'skip tomorrow' or 'not this week'. Choose by id from the list or by text. A day without a time skips every occurrence that day. Give through for a range, including the last day. To resume on Friday, skip through Thursday.",
+        description: "Leave out part of a repeating reminder only when asked. Keep the series. To put a day back ('I can make it after all, remind me then too'), give the existing series id, that day and restore=true. Its usual times are already set. Use this for a temporary stop, including 'no water reminders today', 'skip tomorrow' or 'not this week'. Choose by id from the list or by text. A day without a time skips every occurrence that day. Give through for a range, including the last day. If they are back on Friday, Thursday is the last day off. Name the last day off when confirming a pause.",
         parameters: Some(json!({
           "type": "object",
           "properties": {
@@ -76,7 +76,7 @@ pub fn with_move(mut catalog: Vec<Function>) -> Vec<Function> {
             },
             "restore": {
               "type":"boolean",
-              "description":"True only to undo a skip for one day, as in 'do remind me today after all'. Omit time and through."
+              "description":"True brings back the usual reminders on one skipped day, as in 'do remind me today after all'. Omit time and through. False leaves that day out."
             },
             "through": {
               "type": "string",
@@ -1854,14 +1854,37 @@ fn committed(request: &Request, reply: &Value) -> Result<Value, Failure> {
                 .is_some_and(|s| *restore || !s.is_empty()) =>
         {
             let (due, local) = resolved(reply)?;
-            let message = if *restore {
-                "The remaining reminders for that day are back. The series continues."
+            let mut result = json!({"status":"committed","id":id,"delivery":delivery,"skipped":reply["skipped"],"restored":restore,"local":local,"clock":clock_of(local),"due_unix_ms":due});
+            if *restore {
+                result["message"] =
+                    json!("The remaining reminders for that day are back. The series continues.");
             } else {
-                "The series continues. Only the times listed in skipped are left out."
-            };
-            Ok(
-                json!({"status":"committed","id":id,"delivery":delivery,"skipped":reply["skipped"],"restored":restore,"local":local,"clock":clock_of(local),"due_unix_ms":due,"message":message}),
-            )
+                result["message"] =
+                    json!("The series continues. Only the times listed in skipped are left out.");
+                // The store appends exactly this break. The next due time
+                // might precede it, and an older skip may be later still.
+                let added = reply["skipped"]
+                    .as_array()
+                    .and_then(|a| a.last())
+                    .ok_or(Failure::Uncertain)?;
+                let pause: crate::time::skips::Omission =
+                    serde_json::from_value(added.clone()).map_err(|_| Failure::Uncertain)?;
+                if !pause.valid() {
+                    return Err(Failure::Uncertain);
+                }
+                if let Some(last) = pause.last_silent_day() {
+                    result["last_silent_day"] = json!(last);
+                    result["say"] = json!(format!(
+                        "Name the last day this reminder is paused, {last}, inclusive. The series continues."
+                    ));
+                } else {
+                    result["say"] = json!(format!(
+                        "Only the occurrence on {} is skipped. The series continues.",
+                        pause.days()
+                    ));
+                }
+            }
+            Ok(result)
         }
         Request::Cancel { id: asked, .. } if *asked == id && reply["cancelled"] == true => Ok(
             json!({"status":"committed","id":id,"cancelled":true,"message":"The selected timer or whole reminder series is cancelled."}),

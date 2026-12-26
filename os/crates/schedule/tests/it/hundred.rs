@@ -347,6 +347,55 @@ fn skip_after_the_last_reminder_in_a_day_or_week_reports_the_next_without_a_writ
 }
 
 #[test]
+fn the_answer_names_the_end_of_this_pause_even_with_other_dates_left_out() {
+    for (last, named, next) in [
+        ("thursday", "Thursday 2026-12-31", "2027-01-01T10:00:00"),
+        ("friday", "Friday 2027-01-01", "2027-01-02T10:00:00"),
+    ] {
+        let lamp = Lamp::new(ms("2026-12-28T08:00:00"), true);
+        let call = |name: &str, args: Value| {
+            lamp.call(&Call {
+                name: name.into(),
+                args,
+            })
+            .unwrap()
+        };
+        call(
+            "repeat_reminder",
+            json!({"text":"water","time":"10:00","every":"daily"}),
+        );
+        // A later exception already exists. Today's next ring is before it.
+        let future = call("skip_reminder", json!({"id":1,"day":"sunday"}));
+        assert_eq!(future["last_silent_day"], "Sunday 2027-01-03");
+        assert_eq!(future["due_unix_ms"], ms("2026-12-28T10:00:00"));
+        let pause = call(
+            "skip_reminder",
+            json!({"id":1,"day":"today","through":last}),
+        );
+        assert_eq!(pause["last_silent_day"], named);
+        assert!(pause["say"].as_str().unwrap().contains(named));
+        assert_eq!(pause["due_unix_ms"], ms(next));
+        let back = call(
+            "skip_reminder",
+            json!({"id":1,"day":"wednesday","restore":true}),
+        );
+        assert!(back.get("last_silent_day").is_none());
+        let single = call("skip_reminder", json!({"id":1,"day":"next"}));
+        assert!(single.get("last_silent_day").is_none());
+        assert!(
+            single["say"]
+                .as_str()
+                .unwrap()
+                .contains("Wednesday 2026-12-30 at 10:00")
+        );
+        assert_eq!(
+            lamp.runs(ms(next), None),
+            [(next.to_owned(), "water".to_owned())]
+        );
+    }
+}
+
+#[test]
 fn restore_one_day_in_a_break_keeps_the_other_days_quiet_across_restart() {
     let lamp = Lamp::new(ms("2026-12-28T08:00:00"), true);
     let call = |name: &str, args: Value| {
@@ -422,6 +471,60 @@ fn restoring_wednesday_then_tuesday_keeps_both_after_a_restart() {
         ]
         .map(|at| (at.to_owned(), "water".to_owned()))
     );
+}
+
+/// Every nonempty ordered subset of Tuesday through Friday (64 plays).
+/// Reopening after every request also catches a good in-memory projection
+/// backed by a deadline that has already passed an earlier skipped day.
+#[test]
+fn a_day_can_be_put_back_in_any_order_within_a_break() {
+    fn play(order: &mut Vec<usize>) -> usize {
+        let days = ["tuesday", "wednesday", "thursday", "friday"];
+        let mut count = 0;
+        for i in 0..days.len() {
+            if order.contains(&i) {
+                continue;
+            }
+            order.push(i);
+            let lamp = Lamp::new(ms("2026-12-28T08:00:00"), true);
+            let call = |name: &str, args: Value| {
+                lamp.call(&Call {
+                    name: name.into(),
+                    args,
+                })
+                .unwrap()
+            };
+            call(
+                "repeat_reminder",
+                json!({"text":"water","time":"10:00","every":"daily"}),
+            );
+            call(
+                "skip_reminder",
+                json!({"id":1,"day":"today","through":"friday"}),
+            );
+            let monday = ms("2026-12-28T11:00:00");
+            lamp.now.set(monday);
+            let tuesday = ms("2026-12-29T10:00:00");
+            let saturday = tuesday + 4 * DAY_MS;
+            let mut expected = vec![(local(saturday), "water".to_owned())];
+            for &back in order.iter() {
+                let reply = call(
+                    "skip_reminder",
+                    json!({"id":1,"day":days[back],"restore":true}),
+                );
+                assert_eq!(reply["restored"], true, "{order:?}: {reply}");
+                expected.push((local(tuesday + back as i64 * DAY_MS), "water".to_owned()));
+                lamp.starts(monday);
+                assert_eq!(lamp.engine.borrow().next().items.len(), 1);
+            }
+            expected.sort();
+            assert_eq!(lamp.runs(saturday, None), expected, "{order:?}");
+            count += 1 + play(order);
+            order.pop();
+        }
+        count
+    }
+    assert_eq!(play(&mut Vec::new()), 64);
 }
 
 #[test]
