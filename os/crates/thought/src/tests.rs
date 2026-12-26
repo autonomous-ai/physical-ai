@@ -3478,6 +3478,18 @@ async fn who_has_just_left_the_desk_and_how_the_air_is_are_told_to_the_skill_que
             air(json!({"feel": "stuffy", "dust":"not_elevated"})),
             "Stuffiness from CO₂: stuffy.\nFine dust is not elevated.\n",
         ),
+        (
+            air(json!({"feel": "fresh", "dust":"not_elevated"})),
+            "Stuffiness from CO₂: not stuffy.\nFine dust is not elevated.\n",
+        ),
+        (
+            air(json!({"feel": "unknown", "dust":"not_elevated"})),
+            "Fine dust is not elevated.\n",
+        ),
+        (
+            air(json!({"feel": "stuffy", "dust":"dusty"})),
+            "Stuffiness from CO₂: stuffy.\nThe air is dusty.\n",
+        ),
         (unknown, ""),
     ] {
         let water = skill("sip-of-water", "A hint to drink.", &[], false);
