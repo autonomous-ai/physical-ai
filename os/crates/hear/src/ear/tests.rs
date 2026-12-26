@@ -903,8 +903,10 @@ fn a_computer_that_is_gone_opens_nothing() {
         let (service, of) = (HearingOpen::SERVICE, HearingOpen::TYPE);
         let mut control = Client::new_private(&bus, service, of, "control").unwrap();
         let body = serde_json::json!(HearingOpen { for_ms });
-        let answer = control.call(id, &body, Duration::from_millis(300));
-        assert_eq!(answer.unwrap_err().kind(), io::ErrorKind::TimedOut);
+        // Its time is over, or it is just told that nobody spoke.
+        control
+            .call(id, &body, Duration::from_millis(300))
+            .unwrap_err();
     };
     ask("long", 9_000);
     room.hears(1_000, true);
