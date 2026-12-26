@@ -393,11 +393,11 @@ impl Grown {
             };
             let since_us = sound.since_us.min(at_us);
             let (names, goes_on) = (sound.names.clone(), sound.what == What::Began);
-            let news = (self.happened).sound(kind, at_us, since_us, names, goes_on);
+            (self.happened).sound(kind, at_us, since_us, names, goes_on);
             match sound.what {
                 What::Sudden => self.is_news(kind, at_us),
-                What::Began if news => {}
-                What::Began | What::Over => continue,
+                What::Began => {}
+                What::Over => continue,
             }
             self.send(WorldEvent {
                 kind,

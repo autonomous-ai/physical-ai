@@ -118,7 +118,7 @@ impl List {
     }
 
     /// A sound, and what it was like. One that wasn't sudden takes the place of the last such one, its own beginning too:
-    /// somebody who types all day is one entry, with when it was heard last. Whether it is news: none like it was in the list.
+    /// somebody who types all day is one entry, with when it was heard last.
     pub(crate) fn sound(
         &mut self,
         kind: WorldEventKind,
@@ -126,7 +126,7 @@ impl List {
         since_us: u64,
         sounded_like: Vec<SoundGuess>,
         goes_on: bool,
-    ) -> bool {
+    ) {
         let of = |list: &[SoundGuess], other: &[SoundGuess]| {
             (list.first()).is_some_and(|surest| other.iter().any(|one| one.name == surest.name))
         };
@@ -134,18 +134,15 @@ impl List {
             told.kind == WorldEventKind::Sound
                 && (of(&told.sounded_like, &sounded_like) || of(&sounded_like, &told.sounded_like))
         };
-        let before = self.entries.len() + self.new.len();
         if kind == WorldEventKind::Sound {
             self.entries.retain(|told| !like(told));
             self.new.retain(|told| !like(told));
         }
-        let news = self.entries.len() + self.new.len() == before;
         self.new.push(Happened {
             sounded_like,
             goes_on,
             ..entry(kind, at_us, since_us, None)
         });
-        news
     }
 
     /// A line that is over, and who said it when that is known. The voice says one again when

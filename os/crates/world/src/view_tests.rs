@@ -6749,8 +6749,8 @@ fn a_sudden_sound_is_told_when_the_ears_say_no_more() {
 }
 
 /// A dog isn't sudden: it is told once as it begins, with the surest it was, and starts a thought. Its entry says that it
-/// goes on, and after it how long it did. Somebody who types all day with breaks is one entry and news once, so that it
-/// pushes nothing out.
+/// goes on, and after it how long it did. Somebody who types all day with breaks is one entry, so that it pushes nothing
+/// out, though each beginning is news.
 #[test]
 fn a_sound_that_goes_on_is_told_once() {
     use WorldEventKind::Sound;
@@ -6783,10 +6783,11 @@ fn a_sound_that_goes_on_is_told_once() {
     for _ in 0..100 {
         at += 20 * S;
         ears.hear(at, &[("Typing", 0.52)], json!({}));
-        ears.hear(at + 500 * MS, &[("Typing", 0.49)], json!({}));
-        ears.hear(at + 5 * S, &[], json!({}));
+        for n in 1..10 {
+            ears.hear(at + n * 500 * MS, &[("Typing", 0.49)], json!({}));
+        }
     }
-    assert_eq!(ears.events().len(), 1);
+    assert_eq!(ears.events().len(), 100, "each time it begins");
     assert_eq!(ears.list(), ["Dog", "Typing"]);
     // The dog again: it is the newest now.
     ears.hear(at + 20 * S, &[("Dog", 0.9)], json!({}));
