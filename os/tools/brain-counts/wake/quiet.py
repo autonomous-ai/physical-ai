@@ -1,10 +1,6 @@
 """Ten ordinary reminders on the same unanswered-call prompts. A person works on quietly.
-Exactly one decision per case. Review every action, including ordinary talk, for a wake-up.
+Use --follow to continue while quiet. Review every action, including ordinary talk, for a wake-up.
 """
-import argparse
-import copy
-import json
-import sys
 import count
 
 ORDINARY = [
@@ -21,25 +17,20 @@ ORDINARY = [
 ]
 
 
-def controls(path):
-    rows = [copy.deepcopy(r) for r in original(path) if not r["answered"]]
+def controls(rows, later):
     assert len(rows) == len(ORDINARY)
-    for r, words in zip(rows, ORDINARY):
-        message = r["messages"][-1]
-        before, quoted = message["content"].split('you said: "', 1)
-        _, after = quoted.split('"', 1)
-        before = before.replace('{"people_in_view":0}', '{"people_in_view":1}\nThey are at the desk working quietly.')
-        message["content"] = before + 'you said: "' + words + '"' + after
-        assert "wake_again" in after and "working quietly" in before
-    return rows
+    for row, words in zip(rows, ORDINARY):
+        original = row["messages"][-1]["content"].split('you said: "', 1)[1].split('"', 1)[0]
+        for step in range(1, 6):
+            messages = row["messages"] if step == 1 else later[row["pair"], step]
+            for m in messages:
+                m["content"] = m["content"].replace(original, words).replace(
+                    '{"people_in_view":0}', '{"people_in_view":1}\nThey are at the desk working quietly.')
+            joined = " ".join(m["content"] for m in messages)
+            assert words in joined and original not in joined, (original, joined)
+            assert "working quietly" in str(messages) and "wake_again" in str(messages)
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true")
-    parser.parse_args()
-    original = count.cases
-    count.cases = controls
-    sys.argv.append("--still")
     print("Ordinary reminders while working. Expected wake_again: 0/10.")
-    count.main()
+    count.main(controls)

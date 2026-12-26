@@ -50,7 +50,7 @@ def continuing(messages, notes):
     return [dict(m, content=m["content"].replace(note, filled)) for m in messages]
 
 
-def main():
+def main(controls=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--from-log", type=Path)
@@ -58,7 +58,7 @@ def main():
     parser.add_argument("--still", action="store_true")
     args = parser.parse_args()
     rows = cases(args.from_log)
-    if args.still:
+    if args.still or controls:
         rows = [row for row in rows if not row["answered"]]
     later = {(r["pair"], r["step"]): r["messages"]
              for r in map(json.loads, LATER.read_text().splitlines())}
@@ -67,6 +67,8 @@ def main():
         assert "PREVIOUS_NOTES" in str(messages)
         assert "PREVIOUS_NOTES" not in str(continuing(messages, ""))
         assert "Still asleep?" in str(continuing(messages, "Still asleep?"))
+    if controls:
+        controls(rows, later)
     system = {"role": "system", "content": opening()}
     _, model, base = next(line.split() for line in (LAMP / "models").read_text().splitlines()
                           if line.startswith("pai-thought "))
@@ -112,7 +114,7 @@ def main():
                 break
     print(calls, "calls. Unparsed records:", unparsed)
     print(f"wake_again selected: still {picks[0]}/10")
-    if not args.still:
+    if not args.still and not controls:
         print(f"answered {picks[1]}/10")
 
 
