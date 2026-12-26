@@ -4913,7 +4913,7 @@ mod tests {
             "the camera is shut"
         );
         let left = world(json!({"someone": false, "since_us": 1}));
-        assert_eq!(why(left), Some("nobody_here"));
+        assert_eq!(why(left), Some("world_holds"));
         let heard = world(json!({"someone": true, "since_us": 1, "heard_us": 1}));
         assert_eq!(why(heard), None, "somebody it only heard");
         let _ = std::fs::remove_dir_all(&root);
