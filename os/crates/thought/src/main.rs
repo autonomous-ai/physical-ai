@@ -232,10 +232,7 @@ fn skills_listed(bus: &Bus, wait: Duration) -> Result<Listed, String> {
             Err(_) => std::thread::sleep(Duration::from_millis(200)),
         }
     };
-    let listed = Listed {
-        told: skills_told(&reply),
-        on: pai_thought::fits::skills(&reply),
-    };
+    let listed = Listed::from_reply(&reply);
     if listed.on.is_empty() {
         eprintln!("pai-thought: the skills' list is empty");
     }
@@ -246,28 +243,45 @@ fn skills_listed(bus: &Bus, wait: Duration) -> Result<Listed, String> {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Listed {
     told: Option<String>,
+    pages: Option<Vec<String>>,
     on: Vec<pai_thought::fits::Skill>,
 }
 
-/// The ordinary step can start work from a page (0.217). Talk already
-/// has the functions for direct requests. The moment picker gets the
-/// full reply separately and uses each skill's `when` (0.326).
-fn skills_told(reply: &Value) -> Option<String> {
-    let pages: Vec<_> = reply["skills"]
-        .as_array()?
-        .iter()
-        .filter(|row| row["page"] == true && row["camera_waits"] != true)
-        .filter(|row| row["turned"].is_null() || row["turned"] == "on")
-        .filter_map(|row| {
-            let name = row["skill"].as_str()?;
-            let does = row["does"].as_str()?;
-            Some(format!("- {name}: {does}"))
-        })
-        .collect();
-    (!pages.is_empty()).then(|| format!(
-        "The skills that take you a while. To start one directly, write `- task: what to do {{\"skill\":\"NAME\"}}` with its name.\n{}",
-        pages.join("\n")
-    ))
+impl Listed {
+    /// Use the same pages for what the step sees and what it may start.
+    /// A page does not need a "when" to be started by name.
+    fn from_reply(reply: &Value) -> Self {
+        let on = pai_thought::fits::skills(reply);
+        let Some(rows) = reply["skills"].as_array() else {
+            return Self {
+                on,
+                ..Self::default()
+            };
+        };
+        let (pages, lines): (Vec<_>, Vec<_>) = rows
+            .iter()
+            .filter(|row| row["page"] == true && row["camera_waits"] != true)
+            .filter(|row| row["turned"].is_null() || row["turned"] == "on")
+            .filter_map(|row| {
+                let name = row["skill"].as_str()?;
+                let does = row["does"].as_str()?;
+                Some((name.to_owned(), format!("- {name}: {does}")))
+            })
+            .unzip();
+        let told = if pages.is_empty() {
+            "No skill is available for a named task.".to_owned()
+        } else {
+            format!(
+                "The skills available for a named task. Use an exact name below in `- task: what to do {{\"skill\":\"NAME\"}}`.\n{}",
+                lines.join("\n")
+            )
+        };
+        Self {
+            on,
+            pages: Some(pages),
+            told: Some(told),
+        }
+    }
 }
 
 /// Asks `act` of `pai-act`: what is told of it when it wasn't there to take it. What the lamp feels is told
@@ -280,7 +294,28 @@ fn ask_act(acts: &mut Publisher, now: u64, act: &ActRequest) -> Option<stream::D
 }
 
 /// Asks `start` of `pai-tasks`: the same.
-fn ask_start(starts: &mut Publisher, now: u64, start: &TasksRequest) -> Option<stream::Did> {
+fn ask_start(
+    starts: &mut Publisher,
+    now: u64,
+    start: &TasksRequest,
+    listed: &Listed,
+) -> Option<stream::Did> {
+    if let Some(name) = &start.skill {
+        let reason = match &listed.pages {
+            None => Some("skill list unavailable"),
+            Some(pages) if !pages.contains(name) => Some("no_skill"),
+            _ => None,
+        };
+        if let Some(why) = reason {
+            return Some(lost(
+                TasksRequest::TOPIC,
+                now,
+                &start.id,
+                name,
+                &format!("{why}: {name}"),
+            ));
+        }
+    }
     let checked = start.check().map_err(|why| why.to_string());
     let error = ask(starts, TasksRequest::READER, now, checked, start).err()?;
     let (topic, what) = (
@@ -1423,7 +1458,7 @@ fn run(args: Args) -> Result<(), String> {
                             not_sent.extend(ask_act(&mut acts, now, &act));
                         }
                         for start in stream::skill_requests(&step, now) {
-                            not_sent.extend(ask_start(&mut starts, now, &start));
+                            not_sent.extend(ask_start(&mut starts, now, &start, &skills_told));
                         }
                         for ask in pai_thought::lookup::asked(&step) {
                             lookups.ask(ask);
@@ -1468,7 +1503,7 @@ fn run(args: Args) -> Result<(), String> {
                             not_sent.extend(ask_act(&mut acts, now, &act));
                         }
                         if let Some(start) = fit.skill_request() {
-                            not_sent.extend(ask_start(&mut starts, now, &start));
+                            not_sent.extend(ask_start(&mut starts, now, &start, &skills_told));
                         }
                     }
                     Out::FitUnknown(why) => {
@@ -1998,7 +2033,10 @@ mod tests {
             {"skill":"pose","asked":true,"does":"Change height.", "takes":[{"name":"pose","about":"How tall to stand.","one_of":["normal","sit"]}]},
             {"skill":"posture","when":"When the person leans in.","does":"Ease the neck.", "on":["neck","trunk"]}
         ]});
-        assert_eq!(skills_told(&reply), None);
+        assert_eq!(
+            Listed::from_reply(&reply).told.as_deref(),
+            Some("No skill is available for a named task.")
+        );
         let picks = pai_thought::fits::skills(&reply);
         assert_eq!(picks.len(), 1);
         assert_eq!(picks[0].name, "posture");
@@ -2015,14 +2053,66 @@ mod tests {
             {"skill":"find","page":true,"does":"Find a thing."},
             {"skill":"sort","page":true,"does":"Sort notes.","turned":"on"}
         ]});
-        let told = skills_told(&reply).unwrap();
+        let told = Listed::from_reply(&reply).told.unwrap();
         let (how, pages) = told.split_once('\n').unwrap();
         assert!(
             how.contains(r#"- task: what to do {"skill":"NAME"}"#),
             "{how}"
         );
         assert_eq!(pages, "- find: Find a thing.\n- sort: Sort notes.");
-        assert_eq!(skills_told(&serde_json::json!({"brief": null})), None);
-        assert_eq!(skills_told(&serde_json::json!({"skills": []})), None);
+        assert_eq!(
+            Listed::from_reply(&serde_json::json!({"brief": null})).pages,
+            None
+        );
+        assert_eq!(
+            Listed::from_reply(&serde_json::json!({"skills": []})).pages,
+            Some(vec![])
+        );
+    }
+    #[test]
+    fn the_step_can_start_only_the_pages_it_was_shown() {
+        let dir = tempfile::tempdir_in("/tmp").unwrap();
+        let bus = Bus::new(dir.path()).unwrap();
+        let mut reader = bus
+            .subscribe_typed(
+                TasksRequest::TOPIC,
+                TasksRequest::READER,
+                TasksRequest::TYPE,
+            )
+            .unwrap();
+        let mut starts = bus
+            .publisher_declared(TasksRequest::TOPIC, &TasksRequest::declaration(), SOURCE)
+            .unwrap();
+        let listed = Listed::from_reply(&serde_json::json!({"skills":[
+            {"skill":"find","does":"Find the notes.","page":true},
+            {"skill":"off","does":"Off.","page":true,"turned":"off"},
+            {"skill":"scan","does":"Scan.","page":true,"camera_waits":true},
+            {"skill":"pose","does":"Move."}
+        ]}));
+        let mut send = |name: &str, list: &Listed| {
+            let start: TasksRequest = serde_json::from_value(serde_json::json!({
+                "id":"thought-1","at_us":9,"from":"thought","skill":name,"words":"find notes"
+            }))
+            .unwrap();
+            ask_start(&mut starts, 9, &start, list)
+        };
+        for name in ["timer", "agent", "off", "scan", "pose"] {
+            let end = send(name, &listed).unwrap();
+            assert!(end.went.contains(&format!("no_skill: {name}")));
+        }
+        assert!(
+            send("find", &Listed::default())
+                .unwrap()
+                .went
+                .contains("unavailable")
+        );
+        assert!(reader.recv(Duration::ZERO).unwrap().is_none());
+        assert!(send("find", &listed).is_none());
+        let one = reader.recv(Duration::from_secs(2)).unwrap().unwrap();
+        assert_eq!(
+            one.parse::<TasksRequest>().unwrap().skill.as_deref(),
+            Some("find")
+        );
+        assert!(reader.recv(Duration::ZERO).unwrap().is_none());
     }
 }

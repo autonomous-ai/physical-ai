@@ -494,6 +494,10 @@ pub(crate) struct OpenAsk {
     pub line_us: u64,
 }
 
+/// A task's phase and observation key, plus the dispatch refusal for
+/// the actor's outcome. No answer text goes into the action.
+pub(crate) type ActionState = (&'static str, Option<u64>, Option<String>);
+
 /// When the line that asked for work ended (now, when no line is named), who
 /// said it, and the ask that started it.
 fn asked_by(
@@ -2389,9 +2393,7 @@ impl<P: Persistence> Engine<P> {
 
     /// A public action carries only state and a private lookup key. Take
     /// these together at the same revision as the rest of the report.
-    pub(crate) fn action_states(
-        &self,
-    ) -> std::collections::BTreeMap<u64, (&'static str, Option<u64>)> {
+    pub(crate) fn action_states(&self) -> std::collections::BTreeMap<u64, ActionState> {
         self.state
             .tasks
             .iter()
@@ -2414,7 +2416,13 @@ impl<P: Persistence> Engine<P> {
                     DispatchState::Prepared => "prepared",
                     _ => "failed",
                 };
-                (task.id, (state, latest.map(|o| o.id)))
+                let why = task
+                    .dispatch
+                    .code
+                    .as_ref()
+                    .filter(|why| state == "failed" && pai_msgs::is_code(why))
+                    .cloned();
+                (task.id, (state, latest.map(|o| o.id), why))
             })
             .collect()
     }
@@ -6471,10 +6479,24 @@ mod tests {
     }
 
     #[test]
+    fn a_page_refused_at_launch_keeps_its_reason_for_the_actor() {
+        let (mut engine, _) = opened();
+        let ask = start(&engine, "a-1", "find a thing", Some("computer 1"));
+        engine.handle(&ask, &clock(1000), true).unwrap();
+        let id = engine.begin_launch(&clock(1000)).unwrap().unwrap().task_id;
+        let refused = LaunchOutcome::NotSent {
+            code: "no_skill".into(),
+        };
+        engine.finish_launch(id, refused, &clock(1001)).unwrap();
+        let state = &engine.action_states()[&id];
+        assert_eq!(state, &("failed", None, Some("no_skill".into())));
+    }
+
+    #[test]
     fn bus_tasks_only_finishes_after_the_answer_and_keeps_words_private() {
         let (mut engine, _) = opened();
         let id = accepted(&mut engine, 10);
-        assert_eq!(engine.action_states()[&id], ("working", None));
+        assert_eq!(engine.action_states()[&id], ("working", None, None));
         let job = request_read(&mut engine, id, 20);
         let mut question = data("");
         question.state = "needs-input".into();
@@ -6482,11 +6504,14 @@ mod tests {
         engine
             .finish_observation(&job, question, &clock(20))
             .unwrap();
-        let (phase, key) = engine.action_states()[&id];
+        let (phase, key, _) = engine.action_states()[&id];
         assert_eq!(phase, "question");
         assert!(key.is_some());
         let answer = observe(&mut engine, id, "private answer", 30);
-        assert_eq!(engine.action_states()[&id], ("answered", Some(answer)));
+        assert_eq!(
+            engine.action_states()[&id],
+            ("answered", Some(answer), None)
+        );
         let read = engine
             .handle(
                 &Request::GetObservation {

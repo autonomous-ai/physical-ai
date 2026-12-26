@@ -232,6 +232,26 @@ fn tell(out: &mut Option<ActEnds>, ask: &RunAsk, went: Went, why: Option<&str>) 
     }
 }
 
+/// The public action result keeps its shape. The part that asked
+/// also needs the reason the work never got under way.
+fn finish_ask(
+    out: &mut Option<ActEnds>,
+    ask: &RunAsk,
+    outcome: Outcome,
+    body: &Value,
+    reason: Option<&str>,
+) {
+    let went = match outcome {
+        Outcome::Succeeded => Went::Did,
+        Outcome::Cancelled => Went::Cut,
+        Outcome::Failed => Went::Failed,
+    };
+    let why = (went != Went::Did)
+        .then(|| reason.or_else(|| body["state"].as_str()))
+        .flatten();
+    tell(out, ask, went, why);
+}
+
 /// Whether a confirm refused with `code` may have been committed all the same.
 fn may_have_begun(code: &str) -> bool {
     matches!(code, "uncertain" | "storage")
@@ -852,22 +872,14 @@ impl Bridge {
             let _ = self.cancel(&cancel.goal_id, owner, current);
         }
         self.active.retain(|key, active| {
-            let Some((outcome, body)) =
+            let Some((outcome, body, reason)) =
                 active.advance(key, &mut self.run, current, &mut self.answers)
             else {
                 return true;
             };
             let _ = self.run.finish(key, outcome, &body);
             if let Some(ask) = self.asks.remove(key) {
-                let went = match outcome {
-                    Outcome::Succeeded => Went::Did,
-                    Outcome::Cancelled => Went::Cut,
-                    Outcome::Failed => Went::Failed,
-                };
-                let why = (went != Went::Did)
-                    .then(|| body["state"].as_str())
-                    .flatten();
-                tell(&mut self.outcomes, &ask, went, why);
+                finish_ask(&mut self.outcomes, &ask, outcome, &body, reason.as_deref());
             }
             false
         });
@@ -881,7 +893,7 @@ impl Active {
         run: &mut action::Server,
         current: &Mutex<Report>,
         answers: &mut VecDeque<(String, Value)>,
-    ) -> Option<(Outcome, Value)> {
+    ) -> Option<(Outcome, Value, Option<String>)> {
         match self {
             Self::Skill {
                 job,
@@ -913,7 +925,7 @@ impl Active {
                     answers.pop_front();
                 }
                 answers.push_back((key.to_owned(), answer));
-                Some((outcome, json!({"answer":"tasks/answer"})))
+                Some((outcome, json!({"answer":"tasks/answer"}), None))
             }
             Self::Task {
                 id,
@@ -926,7 +938,7 @@ impl Active {
                     *stop = None;
                     if matches!(result,Ok(ref v) if matches!(v["stop"].as_str(),Some("stopped"|"not_started")))
                     {
-                        return Some((Outcome::Cancelled, json!({"state":"cancelled"})));
+                        return Some((Outcome::Cancelled, json!({"state":"cancelled"}), None));
                     }
                     let _ = run.refuse_cancel(key, "stop_unconfirmed");
                 }
@@ -937,8 +949,11 @@ impl Active {
                 {
                     return None;
                 }
-                let (state, observation) =
-                    report.actions.get(id).copied().unwrap_or(("missing", None));
+                let (state, observation, why) = report
+                    .actions
+                    .get(id)
+                    .cloned()
+                    .unwrap_or(("missing", None, None));
                 let progress = report
                     .status
                     .as_ref()
@@ -949,9 +964,9 @@ impl Active {
                 });
                 drop(report);
                 match state {
-                    "answered" => Some((Outcome::Succeeded, body)),
-                    "failed" | "missing" => Some((Outcome::Failed, body)),
-                    "cancelled" => Some((Outcome::Cancelled, body)),
+                    "answered" => Some((Outcome::Succeeded, body, None)),
+                    "failed" | "missing" => Some((Outcome::Failed, body, why)),
+                    "cancelled" => Some((Outcome::Cancelled, body, None)),
                     _ => {
                         if *last != body && run.feedback(key, &body).is_ok() {
                             *last = body;
