@@ -10,7 +10,7 @@ BEFORE='Said before, oldest first:\n- 40 s ago, somebody said: "Hey Lamp. How do
 def ask(words,quiet):
     t='In view: nobody.\n'+BEFORE+'Just now, somebody said: "'+words+f'"\nThen silence, {quiet:.1f} s by now.\nBy the sound alone you are 100 of 100 sure that a person spoke just now.'
     b={"model":A.model,"temperature":0,"max_tokens":8,"reasoning_effort":"none","chat_template_kwargs":{"enable_thinking":False},"messages":[{"role":"system","content":NEW},{"role":"user","content":t}]}
-    r=urllib.request.Request(A.url,json.dumps(b).encode(),{"Content-Type":"application/json","Authorization":"Bearer "+KEY})
+    r=urllib.request.Request(A.url,json.dumps(b).encode(),{"Content-Type":"application/json","User-Agent":"lamp-count","Authorization":"Bearer "+KEY})
     return re.sub('[^a-z]','',json.load(urllib.request.urlopen(r,timeout=20))['choices'][0]['message']['content'].lower().split()[0])
 T=collections.defaultdict(collections.Counter)
 for kind,L in (('whole',WHOLE),('open',OPEN)):
