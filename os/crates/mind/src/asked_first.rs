@@ -202,10 +202,17 @@ pub fn note(asked: &Asked, now_us: u64) -> String {
         true => crate::forget_me::MORE,
         false => "",
     };
+    // A yes of somebody it can't tell is none to it, and may well be meant as one (Reviewer 6 on #12964).
+    let or_whose = match asked.whose {
+        Whose::Anybody => "",
+        Whose::Person(_) | Whose::Face(_) => {
+            ", or you can't tell that it came from the one you asked, whose yes alone counts"
+        }
+    };
     format!(
         "(For you to know, not to answer: {ago} you asked them {whether}. A clear yes to that has it done \
          for you, and what came of it stands after their words. With nothing there, what they say now was \
-         no yes, and that isn't done yet: they may ask you about it, want it otherwise, or let it go.{more})"
+         no yes{or_whose}, and that isn't done yet: they may ask you about it, want it otherwise, or let it go.{more})"
     )
 }
 
@@ -333,6 +340,13 @@ mod tests {
         assert!(for_good.stands(&[], now_us), "not told of yet");
         both[1].cut = true;
         assert!(to_judge(&asked, &both, "Yes.", now_us).is_none());
+        // Where one person's yes alone counts, it is told that it may not know whose this was.
+        let theirs = Asked {
+            whose: Whose::Person("ana".into()),
+            ..asked.clone()
+        };
+        let whose = "whose yes alone counts";
+        assert!(note(&theirs, now_us).contains(whose) && !note(&asked, now_us).contains(whose));
         // Said in a talk of its own, only the voice says that it was heard, and names it by the talk.
         let asked = Asked {
             question: String::new(),
