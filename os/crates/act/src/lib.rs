@@ -1284,15 +1284,20 @@ impl Act {
                     .and_then(|request| {
                         self.lights.publish_json(pai_ipc::monotonic_us(), &request)
                     });
-                if let Err(error) = sent {
-                    (self.note)(format!("act/request {id}: light not sent: {error}"));
-                    let ended = Ended {
-                        ask: id,
-                        cause,
-                        who: pai_msgs::Actor::Light,
-                        what: "light".to_owned(),
-                    };
-                    self.end(ended, Went::Failed, "not_sent", now_us);
+                let ended = Ended {
+                    ask: id.clone(),
+                    cause,
+                    who: pai_msgs::Actor::Light,
+                    what: "light".to_owned(),
+                };
+                match sent {
+                    Err(error) => {
+                        (self.note)(format!("act/request {id}: light not sent: {error}"));
+                        self.end(ended, Went::Failed, "not_sent", now_us);
+                    }
+                    // A light given back goes to the ring with no id, so the ring tells no end of it.
+                    Ok(_) if back && !mood => self.end(ended, Went::Did, "", now_us),
+                    Ok(_) => {}
                 }
             }
             turns::Ask::Act(request) => self.begin(*request, now_us),
@@ -5870,6 +5875,37 @@ mod tests {
         assert!(asked.claim.until_us <= pai_ipc::monotonic_us() + 1_500_000);
         assert!(asked.pattern.is_some());
         assert_eq!(asked.fade_ms, Some(1_000));
+    }
+
+    /// The ring never knows whose a `settle` was, so its one end is told here (Pipeline on #12964, 8089385012).
+    #[test]
+    fn a_light_given_back_ends_as_done() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-settle-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut ends = bus
+            .subscribe(pai_msgs::RobotOutcome::TOPIC, "test")
+            .unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let settle: ActRequest =
+            serde_json::from_value(json!({"id": "l-1", "at_us": 5, "cause": "w",
+            "from": "thought", "action": {"kind": "light", "what": "settle"}}))
+            .unwrap();
+        let gate = turns::Gate {
+            senses_open: Some(true),
+            hold: Some(serde_json::from_value(json!({"scopes": []})).unwrap()),
+            ..turns::Gate::default()
+        };
+        let taken = act.weigh(&settle, &gate, 7);
+        assert!(matches!(taken, turns::Taken::Given(_)), "{taken:?}");
+        act.taken(&settle, taken, 7);
+        let end = ends.recv(Duration::from_secs(5)).unwrap().expect("an end");
+        let end: pai_msgs::RobotOutcome = end.parse().unwrap();
+        assert_eq!((&*end.ask, &*end.what), ("l-1", "light"));
+        assert_eq!((end.outcome, end.why), (Went::Did, None));
+        assert!(ends.recv(Duration::ZERO).unwrap().is_none(), "once");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// The world's holds: `hold[]` by scope, and the mute and the slide as a
