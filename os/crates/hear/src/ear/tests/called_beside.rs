@@ -160,8 +160,8 @@ impl WithRadio {
 /// said before is a line of its own, and what it says now is another, of a voice that goes on.
 #[test]
 fn who_called_the_lamp_has_finished_though_a_radio_talks_on() {
+    // No voice service, including on the second call after the lamp spoke.
     let mut with = WithRadio::new("beside-radio");
-    knows_the_voices(&with.bus);
     let from_us = with.room.clock.unwrap();
     with.speaks(RADIO, 4_000);
     let said_us = with.calls(CALLER, 3_000);
@@ -172,6 +172,22 @@ fn who_called_the_lamp_has_finished_though_a_radio_talks_on() {
         }
     };
     assert_eq!(asked.start_us, from_us);
+    assert!(
+        count(&asked).starts_with("news 8 call 6 news"),
+        "{}",
+        count(&asked)
+    );
+    let name = asked.name_in_line.unwrap();
+    assert_eq!((name.before_other, name.after_other), (None, None));
+    assert_eq!(
+        asked
+            .words
+            .as_deref()
+            .unwrap()
+            .split_whitespace()
+            .nth(usize::from(name.word)),
+        Some("call")
+    );
     // Neither waits for the other: what the radio said is read whole, and theirs has its words.
     let both = [(); 2].map(|()| with.told(|line| line.r#final));
     let (radio, theirs): (Vec<_>, Vec<_>) =
@@ -231,7 +247,19 @@ fn who_called_the_lamp_has_finished_though_a_radio_talks_on() {
         called.state,
         TurnState::Speaking | TurnState::Resumed
     ));
-    while with.asked().line != goes_on.line {}
+    loop {
+        let asked = with.asked();
+        assert_eq!(asked.line, goes_on.line);
+        let name = asked.name_in_line.unwrap();
+        assert_eq!((name.before_other, name.after_other), (None, None));
+        assert!(asked.words.as_deref().unwrap().starts_with("news "));
+        if with.reads(&asked) == Finished::Yes {
+            break;
+        }
+    }
+    let second = with.told(|line| line.r#final && line.line != goes_on.line);
+    assert_eq!(count(&second), "call 4");
+    assert!(!second.words_before_name);
 }
 
 /// That somebody else speaks by now is told once it was heard, and not while the caller's words are all there is.
@@ -246,6 +274,9 @@ fn another_voice_after_the_callers_is_told_once_it_is_heard() {
         let words = asked.words.as_deref().unwrap();
         if asked.another_voice {
             assert!(words.ends_with("news"), "{words}");
+            let name = asked.name_in_line.unwrap();
+            assert_eq!(name.before_other, Some(true));
+            assert_eq!(name.after_other, Some(true));
             break;
         }
         with.says(&asked, Finished::No, None);
@@ -291,10 +322,11 @@ fn a_name_in_the_middle_of_ones_own_words_cuts_nothing() {
             if line.since_name {
                 assert!(!line.another_voice, "it is one voice");
                 assert!(!line.words_before_name);
-                // Even a verdict that all the words since the name are a
-                // complete call cannot throw away this speaker's question.
-                let count = line.words.as_ref().unwrap().split_whitespace().count();
-                with.says(&line, Finished::Yes, Some((0, count as u16)));
+                // The judge has the question before the name. Nothing follows
+                // the caller's own words to cut off.
+                let name = line.name_in_line.unwrap();
+                assert!(name.word >= 8);
+                assert_eq!(with.reads(&line), Finished::No);
             } else if line.until_us.is_some() {
                 with.says(&line, Finished::Yes, None);
             }

@@ -248,22 +248,25 @@ impl Lines {
         Some(told.turn(None))
     }
 
-    /// What was heard in the open line from the lamp's name on until `until_us`, whoever said it.
-    /// `another_voice`: whoever speaks there is plainly somebody else than who called.
+    /// The whole line until `until_us`, with the word at the name and both voice comparisons.
     pub fn since_name(
         &self,
         until_us: u64,
         words: &str,
-        another_voice: bool,
+        name: pai_msgs::NameInLine,
     ) -> Option<HearingLine> {
         let told = self.open.as_ref()?;
+        // A clipped transcript would give the judge different word indices.
+        if words.len() > HearingLine::WORDS_MOST {
+            return None;
+        }
         Some(HearingLine {
             words: Some(kept(words)?),
             until_us: Some(until_us),
-            name_in_line: None,
+            name_in_line: Some(name),
             words_before_name: false,
             since_name: true,
-            another_voice,
+            another_voice: name.after_other == Some(true),
             ..told.line()
         })
     }
