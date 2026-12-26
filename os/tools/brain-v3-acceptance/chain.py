@@ -991,10 +991,10 @@ def senses(bus, case):
         if not whole:
             return UNSEEN, "nothing told for a second"
         for what, since in whole:
-            # What the world holds a second later: its last word by then, not its next one, which may tell what came after.
-            then = next((m for m in reversed(worlds) if m.at_us <= since + S), None)
-            if then and tells(then.body) != what:
-                return WRONG, "none of it within a second" if not tells(then.body) else "another one after a second"
+            # Any word of the world's from then on, up to its first one a second later: that one alone may tell what came after.
+            after = next((m for m in worlds if m.at_us >= since + S), None)
+            if after and not any(tells(m.body) == what for m in worlds if since <= m.at_us <= after.at_us):
+                return WRONG, "none of it within a second" if not tells(after.body) else "another one after a second"
         return by_whom(worlds[-1:], "world/state") if worlds else (WRONG, "no world told")
 
     ids = lambda said: tuple(sorted(str(face.get("id")) for face in (said or {}).get("faces") or []))
