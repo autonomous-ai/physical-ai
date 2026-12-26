@@ -1436,6 +1436,7 @@ pub(crate) fn line(id: &str, words: &str) -> Line {
         care: false,
         was: None,
         early: false,
+        voice: None,
     }
 }
 
@@ -1753,6 +1754,11 @@ fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
     // Asked to do something, it does it, not only says it (#12464, 23 Dec: "do a happy wiggle" and
     // "show me how you look when you're curious" were answered in words and no move was asked).
     assert!(speaking.contains("asks you to do something one of your functions does, you call it"));
+    // It called for the first command it read, though it was taken back in the same line, and said the
+    // opposite: 7 of 16 right, told this 15 (core-loop-m2's count, 26 Dec).
+    assert!(speaking.contains("what they take back in the end"));
+    // It promised to watch the door and to record, with nothing that does either (5 of 6).
+    assert!(speaking.contains("What none of them does, like that, you can't promise"));
     for name in ["happy_wiggle", "curious"] {
         assert!(speaking.contains(&format!("You call act with {name}")));
         assert!(
@@ -12902,12 +12908,14 @@ fn a_call_with_no_words_beside_a_newer_line_is_told_as_one() {
         },
         start_us: 1,
         early: false,
+        voice: None,
         face: None,
     }];
-    let told = earlier_note(&newer, None, 3_000_001, |_| None);
-    assert!(
-        told.ends_with("3 s ago, someone called you, and no words of it came to you"),
-        "{told}"
+    let told = all_said(&newer, newer.words.clone(), None, 3_000_001, |_| None);
+    assert_eq!(
+        told,
+        "(3 s ago, someone called you, and no words of it came to you)\n(now, and \
+         nobody can tell whether it was the same voice:) what time is it?"
     );
 }
 
@@ -15078,8 +15086,8 @@ async fn a_missing_name_leaves_the_request_intact() {
     }
 }
 
-/// A request the next line began over comes beside it: the model is told both, with who said the
-/// first and how long ago, it is asked once, and its decision names both.
+/// A request the next line began over stands before it in the talk: the model has both to answer, with
+/// who said the first and how long ago, it is asked once, and its decision names both.
 #[tokio::test]
 async fn a_line_with_an_earlier_one_answers_both() {
     let (mind, model, kept) = lamp(vec![Turn::says(&["Eight degrees, and Lan's at three."])]);
@@ -15095,16 +15103,17 @@ async fn a_line_with_an_earlier_one_answers_both() {
             },
             start_us: clock::now_us(),
             early: true,
+            voice: None,
         }],
         ..said_by("l-2", "when does Lan come?", Some(1))
     };
     let (decision, _) = hear(&mind, line).await;
     let asked = model.asked();
     assert_eq!(asked.len(), 1);
-    assert_eq!(asked[0].words, "when does Lan come?");
-    let told = "ago, someone: \"what's the weather?\" (as first heard: some words may be wrong or \
-                missing)";
-    assert!(asked[0].system.contains(told), "{}", asked[0].system);
+    let told = " s ago, someone, not answered yet:) what's the weather? (as first heard: some words \
+                may be wrong or missing)\n(now, and nobody can tell whether it was the same voice:) when does Lan come?";
+    assert!(asked[0].words.ends_with(told), "{}", asked[0].words);
+    assert!(!asked[0].system.contains("what's the weather?"));
     assert!(!asked[0].system.contains("The words of this line"));
     assert_eq!(decision.cause_id, "l-2");
     assert_eq!(decision.also, ["l-1"]);
@@ -15173,6 +15182,7 @@ async fn two_peoples_lines_with_one_answer_are_kept_as_each_ones_own() {
                 },
                 start_us: clock::now_us(),
                 early: false,
+                voice: None,
             }],
             ..line("l-2", dog)
         };
@@ -15186,20 +15196,81 @@ async fn two_peoples_lines_with_one_answer_are_kept_as_each_ones_own() {
     }
 }
 
+/// What Ana asked to have kept is kept as hers, though Ben's line is the newest: the call says whose line
+/// it is for, and one that doesn't isn't done until it does.
+#[tokio::test]
+async fn what_one_of_two_asked_is_kept_in_their_own_name() {
+    let ben = "p-00000000000000b2";
+    let mut world = standing();
+    world["people"] = json!([{"track": "f1", "ids": ["f1"], "person": ANA, "face": {"n": 1, "ids": ["f1"]}},
+            {"track": "f2", "ids": ["f2"], "person": ben, "face": {"n": 2, "ids": ["f2"]}}]);
+    let (hers, his) = ("Remember that I hate olives.", "What's the time?");
+    let keep = |args: Value| Turn::says(&[]).calling("remember", args);
+    let model = Scripted::new(vec![
+        keep(json!({"text": "hates olives"})),
+        keep(json!({"text": "hates olives", "asked_in": hers})),
+        Turn::says(&["Kept!"]),
+    ]);
+    let stage = Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 9})));
+    let stage = Arc::new(stage);
+    let senses = Given {
+        world: Some(world),
+        recalled: Vec::new(),
+        recall_wait: Duration::ZERO,
+    };
+    let kept = Arc::new(Kept::default());
+    let mind = Mind::new(model.clone(), Arc::new(senses), kept, stage.clone());
+    let line = Line {
+        face: Some("f2".into()),
+        earlier: vec![EarlierLine {
+            line: "l-1".into(),
+            words: hers.into(),
+            who: None,
+            face: Some("f1".into()),
+            called: pai_msgs::Called {
+                open: true,
+                why: Some(pai_msgs::CalledWhy::Name),
+            },
+            start_us: clock::now_us(),
+            early: false,
+            voice: None,
+        }],
+        ..line("l-2", his)
+    };
+    hear(&mind, line).await;
+    let asked: Vec<Value> = stage.asked().into_iter().map(|asked| asked.2).collect();
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert_eq!(asked[0][acts::SPEAKER], ANA);
+    assert!(
+        asked[0]["asked_in"].is_null(),
+        "memory is told whose, not how it is known"
+    );
+    let refused = model.asked()[1].messages.last().unwrap()["content"].to_string();
+    assert!(refused.contains("asked_in"), "{refused}");
+}
+
 /// Who said an earlier line is told by the face, never by the place in the room: one id, or two the
 /// world has under one person, is the same person wherever they stand by now; two it has under two
 /// people in view are two; and of anything else nothing is said.
 #[tokio::test]
 async fn an_earlier_line_is_the_same_persons_only_by_the_face() {
-    let another = "ago, another person, not the one speaking to you now: ";
+    let another = "ago, another person, not the one speaking to you now, not answered yet:) ";
     for (theirs, now, told) in [
-        (Some("f1"), Some("f1"), "ago, the same person: "),
-        (Some("f1"), Some("f4"), "ago, the same person: "),
+        (
+            Some("f1"),
+            Some("f1"),
+            "ago, the same person, not answered yet:) ",
+        ),
+        (
+            Some("f1"),
+            Some("f4"),
+            "ago, the same person, not answered yet:) ",
+        ),
         (Some("f1"), Some("f2"), another),
         // Out of view by now, or their id let go: it may be the same one, come back.
-        (Some("f1"), Some("f9"), "ago, someone: "),
-        (None, Some("f1"), "ago, someone: "),
-        (None, None, "ago, someone: "),
+        (Some("f1"), Some("f9"), "ago, someone, not answered yet:) "),
+        (None, Some("f1"), "ago, someone, not answered yet:) "),
+        (None, None, "ago, someone, not answered yet:) "),
     ] {
         let mut world = standing();
         world["people"] = json!([{"track": "f1", "ids": ["f1", "f4"], "face": {"n": 1, "ids": ["f1", "f4"]}},
@@ -15227,13 +15298,14 @@ async fn an_earlier_line_is_the_same_persons_only_by_the_face() {
                 },
                 start_us: clock::now_us(),
                 early: false,
+                voice: None,
             }],
             ..line("l-2", "and tomorrow?")
         };
         hear(&mind, line).await;
         let asked = model.asked();
-        let system = &asked[0].system;
-        assert!(system.contains(told), "{theirs:?} {now:?}: {system}");
+        let words = &asked[0].words;
+        assert!(words.contains(told), "{theirs:?} {now:?}: {words}");
     }
 }
 
@@ -15764,6 +15836,8 @@ fn what_a_line_is_told_otherwise_has_its_own_name() {
     for (what, change) in changes {
         assert_eq!(of(change), Some(what));
     }
+    // Whose voice it was is told only beside an older line.
+    assert_eq!(of(&|line| line.voice = Some(5)), None);
 }
 
 /// Whose line it is, is looked at again as it is over: the eyes may have known their face only since.

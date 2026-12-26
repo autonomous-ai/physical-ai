@@ -72,6 +72,7 @@ fn line_with(heard: HearingLine, why: Option<CalledWhy>, was: Option<LineWas>) -
         who: heard.who,
         start_us: heard.start_us,
         early: heard.sound.is_some_and(|sound| sound.early),
+        voice: heard.sound.and_then(|sound| sound.voice),
         face: heard.face,
         cut: None,
         earlier: Vec::new(),
@@ -305,6 +306,7 @@ pub(crate) fn take_notes(
             care: note.care,
             was: None,
             early: false,
+            voice: None,
         };
         let mind = Arc::clone(&mind);
         runtime.spawn(async move { mind.hear_aloud(line).await });
@@ -618,6 +620,7 @@ impl Mind {
             care: false,
             was: Some(was),
             early: false,
+            voice: None,
         };
         // A stop pressed while the sound still went on ends it too.
         let begun = Line {
@@ -960,6 +963,7 @@ impl Mind {
                 care: true,
                 was: None,
                 early: false,
+                voice: None,
             };
             mind.hear_aloud(note).await;
         });
@@ -1793,6 +1797,7 @@ fn earlier(line: &Line) -> EarlierLine {
         },
         start_us: line.start_us,
         early: line.early,
+        voice: line.voice,
         face: line.face.clone(),
     }
 }

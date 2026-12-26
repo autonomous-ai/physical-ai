@@ -10,9 +10,10 @@ use crate::acts::{self, SkillFunction};
 use crate::held::{self, Cut};
 use crate::model::{Ask, Piece};
 use crate::remembered::{Found, Remembered};
+use crate::whose::Several;
 use crate::{
-    Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, app_tools, aware_note, care, clock,
-    earlier_note, early_note, name_note, over_note, person_of, prompt_remembering, repair, rules,
+    Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, all_said, app_tools, aware_note,
+    care, clock, early_note, name_note, over_note, person_of, prompt_remembering, repair, rules,
     set_note, sign_in, status, tasks, timed, timers, who_note, work,
 };
 use serde_json::Value;
@@ -54,6 +55,8 @@ pub(crate) struct First {
     pub world: Option<Value>,
     /// Who said the line ([`Answer::person`]).
     pub person: Option<String>,
+    /// The lines it is to, where they may be of more than one ([`Answer::several`]).
+    pub several: Several,
     /// The newest forget as that was read.
     pub forgot_us: u64,
     /// The kept things it tells, by memory's number.
@@ -732,9 +735,6 @@ impl Mind {
             false => self.hard_note(&now, world),
         };
         system.push_str(&hard);
-        system.push_str(&earlier_note(line, world, clock::now_us(), |line| {
-            self.held.moved_for(line)
-        }));
         let told = left
             .held
             .as_ref()
@@ -818,6 +818,8 @@ impl Mind {
                 tasks::offer_skills(&mut tools, &read.paged);
             }
         }
+        let several = Several::of(line, world, read.forgot_us);
+        several.declared(&mut tools);
         let words = if line.worded() {
             line.words.clone()
         } else {
@@ -828,6 +830,8 @@ impl Mind {
             let heard = self.senses.heard_sound(&line.line);
             held::called_no_words(line.why, &held::sound(heard.as_ref(), line.was.as_ref()))
         };
+        let moved_for = |line: &str| self.held.moved_for(line);
+        let words = all_said(line, words, world, clock::now_us(), moved_for);
         First {
             ask: Ask::line(&system, &words, tools),
             settings: read.settings,
@@ -837,6 +841,7 @@ impl Mind {
             world: read.world,
             wishes: read.remembered.takes_back(person.as_deref()),
             person,
+            several,
             forgot_us: read.forgot_us,
             kept: read.recalled.kept,
             unwritten: hard,
