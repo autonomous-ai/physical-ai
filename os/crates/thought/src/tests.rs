@@ -3969,6 +3969,11 @@ async fn a_new_picture_comes_with_what_it_saw_before_and_is_never_nothing_new() 
         (saw.at_us, saw.what.as_str()),
         (4_000_000, "a man at the desk, typing")
     );
+    let people = noticed.people.expect("it said how they looked");
+    assert_eq!(
+        (people.at_us, people.what.as_str()),
+        (4_000_000, "one, the owner")
+    );
     assert!(noticed.aware.is_some());
     stream.afresh("opening".into());
     stream.forget_said();

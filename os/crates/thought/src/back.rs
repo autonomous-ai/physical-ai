@@ -9,6 +9,7 @@ use pai_msgs::{MindNotice, MindState, MindWithheld, ThoughtAttends};
 pub struct Noticed {
     pub aware: Option<MindNotice>,
     pub saw: Option<MindNotice>,
+    pub people: Option<MindNotice>,
     pub withheld: Option<MindWithheld>,
 }
 
@@ -42,6 +43,7 @@ impl Back {
         if let Some(said) = same
             && said.attends.as_ref() == attends
             && (&said.aware, &said.saw) == (&noticed.aware, &noticed.saw)
+            && said.people == noticed.people
             && said.withheld == noticed.withheld
             && now_us.saturating_sub(said.at_us) < MindState::EVERY.as_micros() as u64
         {
@@ -55,6 +57,7 @@ impl Back {
             attends: attends.cloned(),
             aware: noticed.aware,
             saw: noticed.saw,
+            people: noticed.people,
             withheld: noticed.withheld,
         };
         self.said = Some(state.clone());
