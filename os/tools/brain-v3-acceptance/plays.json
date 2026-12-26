@@ -4,11 +4,12 @@
   "row": "You set up a new lamp",
   "scene": "made-new-lamp",
   "machines": 4,
-  "plays_each": 15,
+  "plays_each": 16,
   "first_seed": 301,
   "independent": 20,
   "brief_yes": 20,
   "control_yes": 4,
   "turned": 12,
-  "replacement": 4
+  "replacement": 4,
+  "lean_in": 4
 }
