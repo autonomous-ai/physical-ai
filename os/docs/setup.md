@@ -1007,7 +1007,8 @@ or a setting included, gets the same refusal with nothing changed. The
 third is `pai-mind.service`, by its cgroup (`keys::MIND_CGROUP`), for the
 person's "forget everything about me" (contract
 [0.297](contract/0.297.md)): only exactly `{"owner_place": null}` is taken
-(`change::mind_asker_may`), so it can have the town cleared and set none. A
+(`change::mind_asker_may`), so it can have the town cleared and set none;
+`PAI_SETTINGS_CHANGE` does not gate it. A
 language or a voice asked out loud at the lamp ("Lamp, speak Spanish from now
 on", "use Brian's voice") does not come here: `pai-act` asks the settings
 program for it (below). Neither restarts anything, so a person may change

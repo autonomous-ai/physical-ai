@@ -403,13 +403,15 @@ impl Mind {
     }
 
     /// What somebody was asked for their yes to before `line`, as [`Self::asked_which`]: none when
-    /// nobody heard the question.
+    /// nobody heard the question, or the lamp said something else since.
     fn was_asked_first(&self, line: &Line) -> Option<crate::asked_first::Asked> {
         if line.is_note() {
             return None;
         }
         let asked = self.asked_first.lock().ok()?.clone()?;
-        let stands = asked.at_us > self.senses.forgot_us() && !self.held.nobody_heard(&asked.line);
+        let stands = asked.at_us > self.senses.forgot_us()
+            && !self.held.nobody_heard(&asked.line)
+            && !asked.spoken_past(&self.senses.own_lines(), clock::now_us());
         stands.then_some(asked)
     }
 

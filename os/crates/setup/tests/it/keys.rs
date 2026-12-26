@@ -394,8 +394,8 @@ fn only_the_minds_processes_are_the_mind_asker() {
     assert!(UNIT.lines().any(|line| line == "Slice=pai-parts.slice"));
 }
 
-/// The unplug's turn-off (#5747): pai-skills' processes are the change
-/// helper's one other peer, by their cgroup only, never pai-cloud's as
+/// The unplug's turn-off (#5747): pai-skills' processes are another peer
+/// of the change helper, by their cgroup only, never pai-cloud's as
 /// it nor it as pai-cloud.
 #[test]
 fn only_lamp_skills_processes_are_the_turn_off_asker() {

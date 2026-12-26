@@ -13620,9 +13620,14 @@ struct Remembers {
     left: Arc<std::sync::atomic::AtomicBool>,
     /// Something is forgotten once the model has been asked.
     forgets: bool,
+    /// The lamp's own last lines.
+    own: Mutex<Vec<Own>>,
 }
 
 impl Senses for Remembers {
+    fn own_lines(&self) -> Vec<Own> {
+        self.own.lock().unwrap().clone()
+    }
     fn forgot_us(&self) -> u64 {
         u64::from(self.forgets && self.left.load(Ordering::SeqCst))
     }
@@ -14268,6 +14273,53 @@ async fn nothing_is_forgotten_without_their_own_yes_to_the_question() {
         let gone = json!({"ok": true, "removed": 12, "owner": true});
         let (stage, _) = everything(gone, Ok(json!({"ok": true})), &talk).await;
         assert!(stage.asked().is_empty(), "{what}: {:?}", stage.asked());
+    }
+}
+
+/// "Shall I dim the light?" "Yes": once the lamp said something else after its question, a yes isn't
+/// taken as one to that.
+#[tokio::test]
+async fn a_yes_after_something_else_the_lamp_said_forgets_nothing() {
+    for (of, words, gone) in [
+        ("l-0", "Everything, for good?", true),
+        ("t-9", "Shall I dim the light?", false),
+        // Not a word of it was heard.
+        ("t-9", "", true),
+    ] {
+        let stage = Stage::default()
+            .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true})))
+            .answering(acts::SCHEDULE_CALL, Ok(json!({"ok": true})));
+        let mut turns = yes_to_it().1;
+        if !gone {
+            // Whether it was a yes isn't even asked.
+            turns.remove(3);
+        }
+        let (mind, model, senses, stage) = remembering(turns, stage);
+        let line = |n: &str, words: &str| Line {
+            line: n.into(),
+            ..from("7", words)
+        };
+        hear(&mind, line("l-0", "Forget everything about me")).await;
+        senses.own.lock().unwrap().push(Own {
+            ago: Duration::ZERO,
+            theirs: false,
+            by: Sayer::default(),
+            text: words.into(),
+            cut: words.is_empty(),
+            as_is: false,
+            of: vec![of.into()],
+            misnamed: false,
+            unheard: String::new(),
+        });
+        hear(&mind, line("l-1", "Yes.")).await;
+        assert_eq!(
+            !stage.asked().is_empty(),
+            gone,
+            "{words}: {:?}",
+            stage.asked()
+        );
+        let told = json!(model.asked()[2].messages).to_string();
+        assert_eq!(told.contains(IT_WAS_ASKED), gone, "{words}: {told}");
     }
 }
 

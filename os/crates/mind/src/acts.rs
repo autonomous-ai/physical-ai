@@ -214,7 +214,7 @@ pub const GATE_ASK_STOP: Service = Service {
     stem: pai_msgs::GateAskStopRequest::STEM,
     private: true,
 };
-/// Everything about somebody forgotten (contract 0.297).
+/// Everything about them forgotten (contract 0.297).
 pub use crate::forget_me::{FORGET_ME, FORGET_SESSIONS};
 /// One of the lamp's settings changed (contract 0.167).
 pub use pai_msgs::SET_SETTING;

@@ -2698,6 +2698,13 @@ impl Mind {
                 results.push(found);
                 continue;
             }
+            if call.name == acts::FORGET_ME {
+                let ask = answer.ask_id(at);
+                let (act, result) = self.forget_them(line, call, ask, turn, answer).await;
+                answer.acts.extend(act);
+                results.push(result);
+                continue;
+            }
             if call.name == app_phrases::START_APP {
                 let (act, took, result) = self.start_app(line, call).await;
                 answer.acts.extend(act);
@@ -2707,13 +2714,6 @@ impl Mind {
             }
             if call.name == app_phrases::APP_HELP {
                 results.push(self.app_help(call).await);
-                continue;
-            }
-            if call.name == acts::FORGET_ME {
-                let ask = answer.ask_id(at);
-                let (act, result) = self.forget_them(line, call, ask, turn, answer).await;
-                answer.acts.extend(act);
-                results.push(result);
                 continue;
             }
             // A skill that asks first runs with their yes alone (contract 0.320).
