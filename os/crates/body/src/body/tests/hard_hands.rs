@@ -148,7 +148,11 @@ fn play(case: &Case, below: Option<f32>) -> Went {
         .collect();
     if let (Some(felt), Some(from)) = (went.felt, from) {
         let felt = from + ms(felt.max(0) as u64);
-        let near = |until: Duration| arm.iter().rfind(|(at, _)| *at <= until).map(|(_, goals)| *goals);
+        let near = |until: Duration| {
+            arm.iter()
+                .rfind(|(at, _)| *at <= until)
+                .map(|(_, goals)| *goals)
+        };
         if let (Some(was), Some(is)) = (near(felt - ms(60)), near(felt)) {
             for joint in 0..2 {
                 let way = (is[joint] - was[joint]).signum();
