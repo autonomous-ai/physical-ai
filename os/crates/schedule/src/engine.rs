@@ -1467,29 +1467,26 @@ impl<P: Persistence> Engine<P> {
             .filter(|item| item.pending.is_some() && item.text.spoken() && !item.text.yours())
             .count();
         let ready = ready && !self.failed;
-        let oldest = |of: fn(&Content) -> bool| {
-            ready
-                .then(|| {
-                    self.state
-                        .items
-                        .iter()
-                        .filter(|i| self.active(i) && i.pending.is_some() && of(&i.text))
-                        // By the occurrence each stands for: after time off, a
-                        // repeat's newest missed one, not its stored deadline.
-                        .min_by_key(|i| (Self::shown(i, now).unix_ms, i.id))
-                })
-                .flatten()
-                .map(|item| {
-                    let (late, late_by_ms) = self.late(item, now);
-                    ScheduleNotice {
-                        id: item.id,
-                        delivery: item.delivery,
-                        due_unix_ms: Self::shown(item, now).unix_ms,
-                        late_by_ms,
-                        late,
-                    }
-                })
+        // By the occurrence each stands for: after time off, a repeat's newest missed one, not its stored
+        // deadline.
+        let offered = |of: fn(&Content) -> bool| {
+            let mut due: Vec<&Item> = (self.state.items.iter())
+                .filter(|i| ready && self.active(i) && i.pending.is_some() && of(&i.text))
+                .collect();
+            due.sort_by_key(|i| (Self::shown(i, now).unix_ms, i.id));
+            due
         };
+        let notice = |item: &Item| {
+            let (late, late_by_ms) = self.late(item, now);
+            ScheduleNotice {
+                id: item.id,
+                delivery: item.delivery,
+                due_unix_ms: Self::shown(item, now).unix_ms,
+                late_by_ms,
+                late,
+            }
+        };
+        let oldest = |of| offered(of).first().map(|item| notice(item));
         ScheduleDue {
             stamp,
             store_id: self.state.store_id.clone(),
@@ -1500,7 +1497,7 @@ impl<P: Persistence> Engine<P> {
             waiting_for_clock: waiting as u32,
             oldest: oldest(|text| text.spoken() && !text.yours()),
             skill: oldest(|text| !text.spoken()),
-            yours: oldest(Content::yours),
+            yours: offered(Content::yours).into_iter().map(notice).collect(),
             missed_skill: ready
                 && self.pages_live
                 && self.state.items.iter().any(|i| i.missed.is_some()),

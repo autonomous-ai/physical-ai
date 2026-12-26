@@ -193,83 +193,102 @@ fn occurrence(store: &str, notice: &ScheduleNotice) -> String {
 impl Mind {
     /// `due` with what the model did nothing of as something to be said, once nothing else is.
     pub(crate) fn said_instead(&self, mut due: ScheduleDue) -> ScheduleDue {
-        let of = due.yours.as_ref().zip(due.store_id.get(..8));
-        let of = of.map(|(notice, store)| occurrence(store, notice));
-        let failed = self.doing.lock().is_ok_and(|doing| {
-            (doing.as_ref()).is_some_and(|one| {
-                Some(&one.of) == of.as_ref() && one.stands.now() == Stands::Failed
+        let store = due.store_id.get(..8).unwrap_or_default();
+        let failed = self.doing.lock().ok().and_then(|doing| {
+            due.yours.iter().position(|notice| {
+                let of = occurrence(store, notice);
+                let mut doing = doing.iter();
+                doing.any(|one| one.of == of && one.stands.now() == Stands::Failed)
             })
         });
-        if failed && due.oldest.is_none() {
-            due.oldest = due.yours.take();
+        if let Some(at) = failed.filter(|_| due.oldest.is_none()) {
+            due.oldest = Some(due.yours.remove(at));
             due.pending = 1;
         }
         due
     }
 
-    /// `schedule/due` as it is now: begins what the lamp is to do itself, or tells `pai-schedule` that it
-    /// is over. Blocking, and called each time that is said.
+    /// `schedule/due` as it is now: begins what the lamp is to do itself, one after the other, or tells
+    /// `pai-schedule` that it is over. Blocking, and called each time that is said.
     pub(crate) fn due_yours(self: &Arc<Self>, due: &ScheduleDue, on: &Handle) {
-        let offered = due.yours.as_ref().filter(|_| due.enabled && due.ready);
-        let (Some(notice), Some(store)) = (offered, due.store_id.get(..8)) else {
-            if let Ok(mut doing) = self.doing.lock() {
-                // Told or stopped. One that is under way goes on.
-                doing.take_if(|one| one.stands.now() != Stands::Begun);
-            }
-            return;
-        };
-        let of = occurrence(store, notice);
-        let known = |doing: &Option<Doing>| doing.as_ref().is_some_and(|one| one.of == of);
-        if !self.doing.lock().is_ok_and(|doing| known(&doing)) {
-            let Ok(got) = self.schedule(&json!({"op": "get", "id": notice.id})) else {
-                return;
-            };
-            let now_ms = clock::wall_ms();
-            let at = |ago: &Value| Some(now_ms?.saturating_sub(ago.as_u64()?));
-            let at_ms = at(&got["asked_ago_ms"]).zip(at(&got["due_ago_ms"]));
-            // Due before this mind began: nobody can say that the lamp was open then, or what came of it.
-            let before = at_ms.is_some_and(|(_, due_ms)| Some(due_ms) < self.began_ms);
-            if let Ok(mut doing) = self.doing.lock() {
-                *doing = Some(Doing {
-                    of: of.clone(),
-                    missed: before || got["missed"] == true,
-                    at_ms: at_ms.map(|(asked_ms, due_ms)| [asked_ms, due_ms]),
-                    got,
-                    line: String::new(),
-                    stands: How(Arc::new(Mutex::new(Stands::ToDo))),
-                });
-            }
+        let store = due.store_id.get(..8).unwrap_or_default();
+        let offered = due.yours.iter().filter(|_| due.enabled && due.ready);
+        let offered: Vec<_> = offered
+            .map(|notice| (occurrence(store, notice), notice))
+            .collect();
+        if let Ok(mut doing) = self.doing.lock() {
+            // Told, stopped or forgotten. One that is under way goes on.
+            doing.retain(|one| {
+                one.stands.now() == Stands::Begun || offered.iter().any(|(of, _)| *of == one.of)
+            });
         }
         let open = self.senses.open();
-        let now = self.doing.lock().ok().and_then(|mut doing| {
-            let one = doing.as_mut()?;
-            one.missed |= !open && one.stands.now() == Stands::ToDo;
-            let person = one.got["person"].as_str().map(str::to_owned);
-            Some((one.stands.now(), one.line.clone(), one.missed, person))
-        });
-        // What was missed is only told, so it waits for somebody to tell it to, as any news does.
-        let told_to = |person: Option<&str>| {
-            let world = self.senses.world().unwrap_or_default();
-            crate::owed::audience(person, &world, self.senses.private_room()).is_some()
-        };
-        match now {
+        // Each from when it falls due, also behind one that waits: whether it was missed is seen then.
+        for (of, notice) in &offered {
+            self.falls_due(of, notice);
+        }
+        let world = self.senses.world().unwrap_or_default();
+        let private = self.senses.private_room();
+        let (mut over, mut next, mut under_way) = (Vec::new(), None, false);
+        if let Ok(mut doing) = self.doing.lock() {
+            for (of, notice) in &offered {
+                let Some(one) = doing.iter_mut().find(|one| one.of == *of) else {
+                    continue;
+                };
+                let stands = one.stands.now();
+                one.missed |= !open && stands == Stands::ToDo;
+                // What was missed is only told, so it waits for somebody to tell it to, as any news does.
+                let person = one.got["person"].as_str();
+                let waits = one.missed && crate::owed::audience(person, &world, private).is_none();
+                match stands {
+                    Stands::Over => over.push((*notice, one.line.clone())),
+                    Stands::ToDo if !waits && next.is_none() => next = Some(of.clone()),
+                    _ => {}
+                }
+            }
+            under_way = doing.iter().any(|one| one.stands.now() == Stands::Begun);
+        }
+        for (notice, line) in over {
             // What it looked up is told in a turn of its own, and until then it isn't done.
-            Some((Stands::Over, line, ..)) if !self.looks_for(&line) => {
+            if !self.looks_for(&line) {
                 self.had(due, notice, &line);
             }
-            Some((Stands::ToDo, _, missed, person))
-                if open && !self.somebody_speaks() && (!missed || told_to(person.as_deref())) =>
-            {
-                self.do_it(on);
-            }
-            _ => {}
+        }
+        if let Some(of) = next.filter(|_| open && !under_way && !self.somebody_speaks()) {
+            self.do_it(&of, on);
+        }
+    }
+
+    /// Keeps `notice`, the occurrence `of`, from now on, unless it is kept.
+    fn falls_due(&self, of: &str, notice: &ScheduleNotice) {
+        let known = |doing: &Vec<Doing>| doing.iter().any(|one| one.of == of);
+        if self.doing.lock().is_ok_and(|doing| known(&doing)) {
+            return;
+        }
+        let Ok(got) = self.schedule(&json!({"op": "get", "id": notice.id})) else {
+            return;
+        };
+        let now_ms = clock::wall_ms();
+        let at = |ago: &Value| Some(now_ms?.saturating_sub(ago.as_u64()?));
+        let at_ms = at(&got["asked_ago_ms"]).zip(at(&got["due_ago_ms"]));
+        // Due before this mind began: nobody can say that the lamp was open then, or what came of it.
+        let before = at_ms.is_some_and(|(_, due_ms)| Some(due_ms) < self.began_ms);
+        if let Ok(mut doing) = self.doing.lock() {
+            doing.push(Doing {
+                of: of.to_owned(),
+                missed: before || got["missed"] == true,
+                at_ms: at_ms.map(|(asked_ms, due_ms)| [asked_ms, due_ms]),
+                got,
+                line: String::new(),
+                stands: How(Arc::new(Mutex::new(Stands::ToDo))),
+            });
         }
     }
 
     /// Memory's id of who asked for what the lamp does itself as `line`, though they may not be there.
     pub(crate) fn asked_before(&self, line: &str) -> Option<String> {
         let doing = self.doing.lock().ok()?;
-        let one = doing.as_ref().filter(|one| one.line == line)?;
+        let one = doing.iter().find(|one| one.line == line)?;
         one.got["person"].as_str().map(str::to_owned)
     }
 
@@ -313,9 +332,9 @@ impl Mind {
 
     /// Begins it, as a line made only now: the time in it is this one's, and each try is a line of its own,
     /// since one that a mute ended counts as answered.
-    fn do_it(self: &Arc<Self>, on: &Handle) {
+    fn do_it(self: &Arc<Self>, of: &str, on: &Handle) {
         let begun = self.doing.lock().ok().and_then(|mut doing| {
-            let one = doing.as_mut()?;
+            let one = doing.iter_mut().find(|one| one.of == of)?;
             one.stands.is(Stands::Begun);
             let line = self.line_of(one);
             one.line.clone_from(&line.line);

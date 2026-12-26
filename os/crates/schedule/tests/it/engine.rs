@@ -3615,7 +3615,10 @@ fn what_the_talk_does_itself_is_offered_beside_what_is_to_be_said() {
     e.tick(&at).unwrap();
     let told = due(&e, &at);
     told.check().unwrap();
-    assert_eq!((told.pending, told.yours.unwrap().id), (1, id));
+    assert_eq!(
+        (told.pending, told.yours.len(), told.yours[0].id),
+        (1, 1, id)
+    );
     let said = told.oldest.unwrap().id;
     assert_ne!(said, id);
     let got = e.answer(Request::Get { id }, &at).unwrap();
@@ -3632,7 +3635,7 @@ fn what_the_talk_does_itself_is_offered_beside_what_is_to_be_said() {
     assert!(other.get("person").is_none() && other["item"].get("you_do_it").is_none());
     ack(&mut e, &at, id, 1);
     let told = due(&e, &at);
-    assert!(told.yours.is_none() && told.oldest.is_some());
+    assert!(told.yours.is_empty() && told.oldest.is_some());
     ack(&mut e, &at, said, 1);
     assert!(e.next().items.is_empty());
 }
@@ -3654,6 +3657,6 @@ fn what_the_talk_does_itself_is_missed_when_it_fell_due_while_off() {
     let at = now(90_000);
     let mut e = open(disk, &at);
     e.tick(&at).unwrap();
-    assert_eq!(due(&e, &at).yours.unwrap().id, id);
+    assert_eq!(due(&e, &at).yours[0].id, id);
     assert_eq!(e.answer(Request::Get { id }, &at).unwrap()["missed"], true);
 }

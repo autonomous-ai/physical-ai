@@ -16685,7 +16685,7 @@ fn yours_due(delivery: u64) -> pai_msgs::ScheduleDue {
     let due: pai_msgs::ScheduleDue = serde_json::from_value(json!({
         "stamp": {"sequence": 1, "at_us": 5, "clock_id": "boot-1"}, "store_id": "0a1b2c3d".repeat(4),
         "revision": 7, "enabled": true, "ready": true, "pending": 0, "waiting_for_clock": 0,
-        "yours": {"id": 4, "delivery": delivery, "due_unix_ms": 1_000, "late": false}}))
+        "yours": [{"id": 4, "delivery": delivery, "due_unix_ms": 1_000, "late": false}]}))
     .unwrap();
     due.check().unwrap();
     due
@@ -16933,14 +16933,7 @@ async fn the_lamps_own_job_is_told_when_it_was_for_and_who_is_there() {
         assert_eq!(words.contains("Do nothing of it now"), missed, "{words}");
         assert_eq!(words.contains("Do it now as they asked it"), !missed);
         // What it looks up for them waits for them, though this line may have no face of theirs.
-        let line = mind
-            .doing
-            .lock()
-            .unwrap()
-            .as_ref()
-            .unwrap()
-            .line()
-            .to_owned();
+        let line = mind.doing.lock().unwrap()[0].line().to_owned();
         assert_eq!(mind.asked_before(&line).as_deref(), Some(ana));
         assert!(mind.asked_before("l-1").is_none());
     }
@@ -16973,15 +16966,7 @@ async fn muted_as_it_begins_the_lamps_own_job_is_done_once_it_is_open() {
             .filter(|(_, _, body)| body["op"] == "ack")
             .count()
     };
-    let line = || {
-        mind.doing
-            .lock()
-            .unwrap()
-            .as_ref()
-            .unwrap()
-            .line()
-            .to_owned()
-    };
+    let line = || mind.doing.lock().unwrap()[0].line().to_owned();
     mind.due_yours(&yours_due(1), &on);
     let first = line();
     while model.asked().is_empty() {
@@ -17003,4 +16988,96 @@ async fn muted_as_it_begins_the_lamps_own_job_is_done_once_it_is_open() {
     assert_ne!(line(), first);
     let said = stage.said.lock().unwrap().clone();
     assert_eq!(said.last().unwrap().1, "A film is on.");
+}
+
+/// One that was missed waits for Ana, who is away. Ben's, due since, is done at its time all the same, and
+/// Ana's is told once she is there.
+#[tokio::test]
+async fn a_job_that_waits_to_be_told_holds_no_later_one_up() {
+    /// `pai-schedule` with Ana's, missed, and Ben's.
+    struct Two(Stage);
+    impl acts::Actors for Two {
+        fn ask(&self, service: acts::Service, id: &str, body: &Value) -> Result<Value, String> {
+            let reply = self.0.ask(service, id, body)?;
+            let (text, person, missed) = match body["id"].as_u64() {
+                Some(4) => ("dim your light", "p-00000000000000aa", true),
+                _ => ("look up the news", "p-00000000000000bb", false),
+            };
+            let mut reply = reply;
+            (reply["person"], reply["missed"]) = (json!(person), json!(missed));
+            reply["item"]["text"] = json!(text);
+            Ok(reply)
+        }
+        fn act(&self, request: &pai_msgs::ActRequest) -> Result<pai_msgs::ActAskReply, String> {
+            self.0.act(request)
+        }
+        fn settings(&self) -> Vec<Value> {
+            self.0.settings()
+        }
+        fn say_piece(
+            &self,
+            id: &str,
+            cause: &str,
+            piece: &pai_msgs::TalkPiece,
+            answers: &str,
+        ) -> Result<(), String> {
+            self.0.say_piece(id, cause, piece, answers)
+        }
+        fn outcome(&self, ask: &str, by: std::time::Instant) -> Option<RobotOutcome> {
+            self.0.outcome(ask, by)
+        }
+    }
+    let world = |person: &str| {
+        Some(
+            json!({"people": [{"track": "f1", "ids": ["f1"], "person": person,
+            "face": {"n": 1, "ids": ["f1"]}}]}),
+        )
+    };
+    let model = Scripted::new(vec![Turn::says(&["Done."]), Turn::says(&["I missed it."])]);
+    let stage = Stage {
+        says_end: Some(Went::Did),
+        ..Stage::default()
+    };
+    let two = Arc::new(Two(
+        stage.answering(acts::SCHEDULE_CALL, Ok(schedule_has("")))
+    ));
+    let room = Arc::new(Room {
+        world: Mutex::new(world("p-00000000000000bb")),
+        ..Room::default()
+    });
+    let kept = Arc::new(Kept::default());
+    let mind = Mind::new(model.clone(), room.clone(), kept, two.clone());
+    let on = tokio::runtime::Handle::current();
+    let mut due = yours_due(1);
+    let mut bens = due.yours[0].clone();
+    bens.id = 5;
+    due.yours.push(bens);
+    let acked = |id: u64| {
+        let asked = two.0.asked();
+        let mut asked = asked.iter();
+        asked.any(|(_, _, body)| body["op"] == "ack" && body["id"] == id)
+    };
+    for (id, text) in [(5, "look up the news"), (4, "dim your light")] {
+        for _ in 0..200 {
+            mind.due_yours(&due, &on);
+            if acked(id) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(acked(id), "{text}");
+        assert!(model.asked().last().unwrap().words.contains(text));
+        if id == 5 {
+            assert!(!acked(4), "nobody is there to be told that");
+            assert!(
+                model.asked()[0]
+                    .words
+                    .contains("Do it now as they asked it")
+            );
+            due.yours.retain(|notice| notice.id == 4);
+            *room.world.lock().unwrap() = world("p-00000000000000aa");
+        }
+    }
+    assert_eq!(model.asked().len(), 2);
+    assert!(model.asked()[1].words.contains("Do nothing of it now"));
 }

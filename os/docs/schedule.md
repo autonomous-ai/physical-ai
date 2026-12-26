@@ -96,7 +96,7 @@ store aside, including ordinary reminders. Reading older stores still works.
 
 "At seven, look up what's on at eight" is the lamp's own job then, and not something to be read out
 ([0.382](contract/0.382.md)). Only `pai-mind` can keep one (`set_yours` on `schedule/call`: `text`, `when`, `person`).
-`schedule/due` offers the first of them as `yours`, beside `oldest`, and it isn't in `pending`: what is only to be
+`schedule/due` offers all that are due as `yours`, beside `oldest`, and they aren't in `pending`: what is only to be
 said never waits for it. `get` then has `person`, `asked_ago_ms`, `due_ago_ms` and `missed` (it fell due while this part was off) too, and its item `you_do_it`. The talk acknowledges
 it (`ack`) once it is done and told. It is listed, cancelled, snoozed, forgotten and too late as a reminder is.
 `move_reminder` doesn't move one, as only the talk can set it: it is told to set it anew and cancel the old one.

@@ -1170,7 +1170,7 @@ pub struct Mind {
     /// When this mind began, on its own wall clock.
     began_ms: Option<u64>,
     /// What is due and the lamp does itself ([`yours`]).
-    doing: std::sync::Mutex<Option<yours::Doing>>,
+    doing: std::sync::Mutex<Vec<yours::Doing>>,
     /// What is looked up on the web and not told yet ([`looked`]).
     looked: looked::LookedUp,
     /// The newest line `pai-schedule` knows was said to the lamp ([`owed`]).

@@ -876,7 +876,7 @@ fn serve_bound<C: Clock>(
                 if !ready {
                     state.oldest = None;
                     state.skill = None;
-                    state.yours = None;
+                    state.yours.clear();
                     state.missed_skill = false;
                 }
                 // The value's own stamp stays the schedule's clock; the
