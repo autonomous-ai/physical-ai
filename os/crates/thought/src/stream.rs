@@ -1800,7 +1800,11 @@ impl Stream {
         told.map(|(at_us, line, words)| {
             let to_it = (self.called.iter()).any(|(of, called)| of == line && called.open);
             let what = match words {
-                Some(words) if to_it => format!("they said to you: \"{}\"", quoted(words)),
+                // The talk had the first words, and has these.
+                Some(words) if to_it => format!(
+                    "they said to you, and that is your voice's to answer: \"{}\"",
+                    quoted(words)
+                ),
                 Some(words) => format!("they said: \"{}\"", quoted(words)),
                 None => "it was a sound, and nobody said a word".to_owned(),
             };
