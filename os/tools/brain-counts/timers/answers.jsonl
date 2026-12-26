@@ -1,0 +1,120 @@
+{"id": "set01", "run": 1, "calls": [["set_timer", {"seconds": 210, "text": "Eggs are done"}]], "words": "[nod] Three and a half minutes for the eggs. I'll give you a shout!", "seconds": 2.0}
+{"id": "set02", "run": 1, "calls": [["set_timer", {"seconds": 900, "text": "Take the washing out"}]], "words": "[nod] Quarter of an hour — I'll tell you to take the washing out. That's a quarter to three.", "seconds": 2.0}
+{"id": "set03", "run": 1, "calls": [["set_timer", {"seconds": 90, "text": "glue"}]], "words": "Ninety seconds for the glue — I'll buzz you.", "seconds": 2.0}
+{"id": "set04", "run": 1, "calls": [["set_timer", {"seconds": 4500, "text": "Stretch!"}]], "words": "[nod] An hour and a quarter — that's quarter to four. I'll nudge you to stretch then.", "seconds": 2.3}
+{"id": "set05", "run": 1, "calls": [["set_reminder", {"day": "today", "text": "dentist", "time": "16:45"}]], "words": "[nod] Quarter to five, the dentist. I'll remind you!", "seconds": 1.7}
+{"id": "set06", "run": 1, "calls": [["set_reminder", {"day": "tomorrow", "text": "Pack lunch", "time": "07:10"}]], "words": "[nod] Tomorrow at ten past seven — pack lunch. I'll give you a heads-up.", "seconds": 1.8}
+{"id": "set07", "run": 1, "calls": [["repeat_reminder", {"every": "daily", "text": "Plug the bike in", "time": "21:30"}]], "words": "[nod] Every night at half past nine, I'll tell you: plug the bike in.", "seconds": 1.7}
+{"id": "set08", "run": 1, "calls": [["repeat_reminder", {"every": "weekly", "text": "Bins", "time": "12:00", "weekday": "friday"}]], "words": "[nod] Every Friday at noon, I'll nudge you about the bins.", "seconds": 1.7}
+{"id": "set09", "run": 1, "calls": [["repeat_reminder", {"every": "interval", "minutes": 25, "text": "Rest your eyes"}]], "words": "[nod] Every twenty-five minutes, I'll tell you to rest your eyes. First one's in twenty-five minutes.", "seconds": 2.0}
+{"id": "set10", "run": 1, "calls": [["set_timer", {"text": "varnish"}]], "words": "For how long?", "seconds": 1.4}
+{"id": "change01", "run": 1, "calls": [["change_timer", {"id": 2, "more_seconds": 150}]], "words": "[nod] Two and a half minutes more on the bread — so it'll be done at a quarter to three.", "seconds": 1.8}
+{"id": "change02", "run": 1, "calls": [["change_timer", {"id": 1, "more_seconds": -30}]], "words": "[nod] Done — the tea's now three minutes away.", "seconds": 1.7}
+{"id": "change03", "run": 1, "calls": [["change_timer", {"id": 1, "left_seconds": 480}]], "words": "[nod] Eight minutes now — it'll go off at twenty to three.", "seconds": 1.9}
+{"id": "change04", "run": 1, "calls": [["list_reminders", {}], ["change_timer", {"id": 1, "more_seconds": 900}]], "words": "[nod] Doubled it — the dough timer now rings at three o'clock instead of a quarter to.", "seconds": 2.6}
+{"id": "change05", "run": 1, "calls": [["change_timer", {"id": 2, "left_seconds": 600}]], "words": "[nod] There — the bread timer will ring at twenty to three now.", "seconds": 1.6}
+{"id": "change06", "run": 1, "calls": [["move_reminder", {"text": "post the parcel", "time": "15:35", "day": "today"}]], "words": "[nod] Moved it — the parcel reminder now goes off at 15:35 instead of 15:50.", "seconds": 1.8}
+{"id": "change07", "run": 1, "calls": [["list_reminders", {}], ["move_reminder", {"day": "today", "id": 1, "time": "15:00"}]], "words": "[nod] Three sharp it is — I'll tell you to leave for the train then. That's ten minutes earlier than before.", "seconds": 2.9}
+{"id": "change08", "run": 1, "calls": [["list_reminders", {}], ["move_reminder", {"day": "tomorrow", "id": 2, "time": "15:50"}]], "words": "[nod] Done — \"post the parcel\" now goes off tomorrow, Sunday, at ten to four.", "seconds": 2.9}
+{"id": "change09", "run": 1, "calls": [["list_reminders", {}], ["move_reminder", {"day": "today", "id": 1, "time": "19:00"}]], "words": "[nod] Done — the basil reminder now comes at seven in the evening, every day. So today it's at seven, not six.", "seconds": 3.0}
+{"id": "change10", "run": 1, "calls": [], "words": "Which one — the tea, or the bread?", "seconds": 1.1}
+{"id": "cancel01", "run": 1, "calls": [["cancel_reminder", {"id": 1}]], "words": "[nod] Done — the dough timer's off. So it's resting now?", "seconds": 1.8}
+{"id": "cancel02", "run": 1, "calls": [["cancel_reminder", {"id": 1}]], "words": "[nod] Tea timer's gone. The bread one's still ticking.", "seconds": 2.0}
+{"id": "cancel03", "run": 1, "calls": [["list_reminders", {}], ["cancel_reminder", {"id": 2}]], "words": "[nod] The bread one's gone — that was the last to go off. The tea timer's still on, three minutes or so.", "seconds": 2.6}
+{"id": "cancel04", "run": 1, "calls": [["list_reminders", {}], ["cancel_reminder", {"id": 1}], ["cancel_reminder", {"id": 2}]], "words": "[nod] Both gone — the tea one and the bread one. No timers left.", "seconds": 2.5}
+{"id": "cancel05", "run": 1, "calls": [["cancel_reminder", {"id": 1}]], "words": "[nod] Gone. You're on the train already — no more \"leave for the train\" reminder.", "seconds": 1.6}
+{"id": "cancel06", "run": 1, "calls": [["list_reminders", {}], ["cancel_reminder", {"id": 2}]], "words": "[nod] Gone — the parcel one at ten to four. The train one at ten past three is still there.", "seconds": 2.8}
+{"id": "cancel07", "run": 1, "calls": [["list_reminders", {}], ["cancel_reminder", {"id": 1}]], "words": "[nod] Gone — no more basil nudges, ever. The roses one tomorrow morning is still there, though.", "seconds": 2.2}
+{"id": "cancel08", "run": 1, "calls": [["list_reminders", {}], ["cancel_reminder", {"id": 2}]], "words": "[nod] Roses are gone. The basil one stays — six o'clock tonight.", "seconds": 2.6}
+{"id": "cancel09", "run": 1, "calls": [["list_reminders", {}], ["act", {"name": "tilt"}]], "words": "Which one should go — the basil at six every evening, or the roses tomorrow morning at quarter past eight? / I've got two: the basil, every evening at six, and the roses, tomorrow at quarter past eight. Which one do you want me to drop?", "seconds": 3.2}
+{"id": "cancel10", "run": 1, "calls": [["list_reminders", {}]], "words": "Hm, I don't have a rice timer. I've got two: one called \"tea,\" going off at half past two, and one called \"bread,\" at twenty to three. Did you mean one of those?", "seconds": 1.5}
+{"id": "left01", "run": 1, "calls": [], "words": "Fifteen minutes — it's resting until quarter to three.", "seconds": 1.1}
+{"id": "left02", "run": 1, "calls": [], "words": "Three and a half minutes — it goes off at half past.", "seconds": 0.7}
+{"id": "left03", "run": 1, "calls": [["list_reminders", {}]], "words": "Two timers going: the tea has about three minutes and thirty seconds left, and the bread has about twelve minutes.", "seconds": 1.6}
+{"id": "left04", "run": 1, "calls": [], "words": "Tea goes first — in about three and a half minutes. The bread's still got twelve minutes to go.", "seconds": 0.9}
+{"id": "left05", "run": 1, "calls": [], "words": "About forty-five seconds. Better get the spatula ready!", "seconds": 0.8}
+{"id": "left06", "run": 1, "calls": [], "words": "Forty minutes. The train reminder goes off at ten past three.", "seconds": 1.0}
+{"id": "left07", "run": 1, "calls": [["list_reminders", {}]], "words": "[nod] Not quite a full hour — the parcel one's at ten to four, so an hour and twenty minutes from now. It's half past two now.", "seconds": 2.1}
+{"id": "left08", "run": 1, "calls": [], "words": "It's half past two now, and the roses reminder is at a quarter past eight tomorrow morning. So that's seventeen hours and forty-five minutes.", "seconds": 1.1}
+{"id": "left09", "run": 1, "calls": [], "words": "It's half past two now, and the gate reminder is at five past midnight — so nine hours and thirty-five minutes to go.", "seconds": 1.0}
+{"id": "left10", "run": 1, "calls": [["list_reminders", {}]], "words": "Hm — I don't have a laundry timer set. Nothing's running at all. Did you set it somewhere else, or should I start one for you?", "seconds": 2.1}
+{"id": "set01", "run": 2, "calls": [["set_timer", {"seconds": 210, "text": "Eggs are done"}]], "words": "[nod] Three and a half minutes for the eggs. I'll shout when they're done!", "seconds": 1.9}
+{"id": "set02", "run": 2, "calls": [["set_timer", {"seconds": 900, "text": "Take the washing out"}]], "words": "[nod] Quarter of an hour — I'll tell you to take the washing out. That's a quarter to three.", "seconds": 1.5}
+{"id": "set03", "run": 2, "calls": [["set_timer", {"seconds": 90, "text": "glue"}]], "words": "Ninety seconds for the glue — I'll buzz you.", "seconds": 1.6}
+{"id": "set04", "run": 2, "calls": [["set_timer", {"seconds": 4500, "text": "Stretch!"}]], "words": "Okay — an hour and a quarter from now, I'll nudge you to stretch. That's a quarter to four.", "seconds": 1.7}
+{"id": "set05", "run": 2, "calls": [["set_reminder", {"day": "today", "text": "dentist", "time": "16:45"}]], "words": "[nod] Quarter to five, the dentist. I'll remind you — that's at 16:45 today.", "seconds": 2.0}
+{"id": "set06", "run": 2, "calls": [["set_reminder", {"day": "tomorrow", "text": "Pack lunch", "time": "07:10"}]], "words": "[nod] Tomorrow at ten past seven — pack lunch. I'll give you a heads-up.", "seconds": 2.1}
+{"id": "set07", "run": 2, "calls": [["repeat_reminder", {"every": "daily", "text": "Plug the bike in", "time": "21:30"}]], "words": "[nod] Every night at half past nine — plug the bike in. Got it.", "seconds": 1.8}
+{"id": "set08", "run": 2, "calls": [["repeat_reminder", {"every": "weekly", "text": "put the bins out", "time": "12:00", "weekday": "friday"}]], "words": "[nod] Every Friday at noon, I'll nudge you about the bins.", "seconds": 1.6}
+{"id": "set09", "run": 2, "calls": [["repeat_reminder", {"every": "interval", "minutes": 25, "text": "Rest your eyes"}]], "words": "[nod] Every twenty-five minutes, I'll tell you to rest your eyes. First one's in twenty-five minutes.", "seconds": 1.9}
+{"id": "set10", "run": 2, "calls": [["set_timer", {"text": "varnish"}]], "words": "For how long?", "seconds": 1.6}
+{"id": "change01", "run": 2, "calls": [["change_timer", {"id": 2, "more_seconds": 150}]], "words": "[nod] Two and a half minutes more on the bread — that's a quarter to three now.", "seconds": 2.1}
+{"id": "change02", "run": 2, "calls": [["change_timer", {"id": 1, "more_seconds": -30}]], "words": "[nod] Done — the tea's got three minutes now.", "seconds": 1.9}
+{"id": "change03", "run": 2, "calls": [["change_timer", {"id": 1, "left_seconds": 480}]], "words": "[nod] Eight minutes now — so it'll go off at twenty to three.", "seconds": 1.8}
+{"id": "change04", "run": 2, "calls": [["list_reminders", {}], ["change_timer", {"id": 1, "more_seconds": 900}]], "words": "[nod] Doubled it — the dough timer now rings at three o'clock.", "seconds": 2.4}
+{"id": "change05", "run": 2, "calls": [["change_timer", {"id": 2, "left_seconds": 600}]], "words": "[nod] There — the bread timer will ring at twenty to three now.", "seconds": 1.9}
+{"id": "change06", "run": 2, "calls": [["list_reminders", {}], ["move_reminder", {"id": 2, "time": "15:35", "day": "today"}]], "words": "[nod] Done — the parcel reminder now goes off at twenty-five to four, a quarter of an hour earlier.", "seconds": 2.6}
+{"id": "change07", "run": 2, "calls": [["move_reminder", {"id": 1, "time": "15:00", "day": "today"}]], "words": "[nod] Done — I'll tell you to leave for the train at three sharp, not ten past.", "seconds": 1.6}
+{"id": "change08", "run": 2, "calls": [["move_reminder", {"day": "tomorrow", "text": "post the parcel", "time": "15:50"}]], "words": "[nod] Moved it — \"post the parcel\" now goes off tomorrow at ten to four.", "seconds": 1.6}
+{"id": "change09", "run": 2, "calls": [["list_reminders", {}], ["move_reminder", {"day": "today", "id": 1, "time": "19:00"}]], "words": "[nod] Done — the basil reminder now comes at seven in the evening, every day. That's today at seven, and every day after.", "seconds": 2.8}
+{"id": "change10", "run": 2, "calls": [], "words": "Which one — the tea, or the bread?", "seconds": 0.9}
+{"id": "cancel01", "run": 2, "calls": [["cancel_reminder", {"id": 1}]], "words": "[nod] Done — the dough timer's gone. So it's resting now?", "seconds": 1.4}
+{"id": "cancel02", "run": 2, "calls": [["cancel_reminder", {"id": 1}]], "words": "[nod] Tea timer's gone. The bread one's still ticking.", "seconds": 1.6}
+{"id": "cancel03", "run": 2, "calls": [["list_reminders", {}], ["cancel_reminder", {"id": 2}]], "words": "[nod] The bread one's gone — that was the last to run out. The tea timer's still going, about three minutes left.", "seconds": 2.5}
+{"id": "cancel04", "run": 2, "calls": [["list_reminders", {}], ["cancel_reminder", {"id": 1}], ["cancel_reminder", {"id": 2}]], "words": "[nod] Both gone — the tea one and the bread one. No more ringing.", "seconds": 2.4}
+{"id": "cancel05", "run": 2, "calls": [["cancel_reminder", {"id": 1}]], "words": "[nod] Gone — no more \"leave for the train\" reminder. You're already on it!", "seconds": 1.9}
+{"id": "cancel06", "run": 2, "calls": [["list_reminders", {}], ["cancel_reminder", {"id": 2}]], "words": "[nod] Gone — the parcel one at ten to four. The train one at ten past three is still there.", "seconds": 2.2}
+{"id": "cancel07", "run": 2, "calls": [["list_reminders", {}], ["cancel_reminder", {"id": 1}]], "words": "[nod] Gone — no more basil reminders, ever. The roses one tomorrow morning is still set, though.", "seconds": 2.7}
+{"id": "cancel08", "run": 2, "calls": [["list_reminders", {}], ["cancel_reminder", {"id": 2}]], "words": "[nod] Roses are off. The basil one stays — tonight at six.", "seconds": 2.7}
+{"id": "cancel09", "run": 2, "calls": [["list_reminders", {}], ["cancel_reminder", {"id": 2}]], "words": "[nod] I took off the roses one. The basil still gets its water at six tonight, every day.", "seconds": 2.5}
+{"id": "cancel10", "run": 2, "calls": [["list_reminders", {}]], "words": "[tilt] Hm — I've got two timers going, and neither one is called rice. There's \"tea\" in about three minutes, and \"bread\" in about twelve. Which one did you mean?", "seconds": 1.8}
+{"id": "left01", "run": 2, "calls": [], "words": "Fifteen minutes — it's resting until a quarter to three.", "seconds": 0.7}
+{"id": "left02", "run": 2, "calls": [], "words": "Tea's got about three and a half minutes left — it goes off at half past.", "seconds": 0.7}
+{"id": "left03", "run": 2, "calls": [["list_reminders", {}]], "words": "Tea has 3 minutes and 30 seconds left, and bread has 12 minutes.", "seconds": 2.2}
+{"id": "left04", "run": 2, "calls": [], "words": "Tea first — in about three and a half minutes. The bread's timer has twelve minutes to go.", "seconds": 0.9}
+{"id": "left05", "run": 2, "calls": [], "words": "About forty-five seconds — the timer's still going.", "seconds": 1.2}
+{"id": "left06", "run": 2, "calls": [], "words": "Forty minutes. The reminder's set for ten past three — that's when to leave for the train.", "seconds": 0.8}
+{"id": "left07", "run": 2, "calls": [["list_reminders", {}]], "words": "Not quite a full hour — the parcel one is at ten to four, so that's an hour and twenty minutes from now. The train one comes first, at ten past three.", "seconds": 1.7}
+{"id": "left08", "run": 2, "calls": [], "words": "The roses reminder is at 8:15 tomorrow morning, so that's 17 hours and 45 minutes from now.", "seconds": 1.0}
+{"id": "left09", "run": 2, "calls": [], "words": "The gate reminder is at five past midnight — that's 9 hours and 35 minutes from now.", "seconds": 0.8}
+{"id": "left10", "run": 2, "calls": [["list_reminders", {}]], "words": "Hm — I don't have any laundry timer set. Nothing's running at all. Did you set it somewhere else?", "seconds": 1.8}
+{"id": "set01", "run": 3, "calls": [["set_timer", {"seconds": 210, "text": "Eggs are done"}]], "words": "Three and a half minutes for the eggs — I'll give you a shout!", "seconds": 1.7}
+{"id": "set02", "run": 3, "calls": [["set_timer", {"seconds": 900, "text": "Take the washing out"}]], "words": "[nod] Quarter of an hour — I'll tell you to take the washing out.", "seconds": 1.6}
+{"id": "set03", "run": 3, "calls": [["set_timer", {"seconds": 90, "text": "glue"}]], "words": "Ninety seconds for the glue — I'll buzz you.", "seconds": 1.8}
+{"id": "set04", "run": 3, "calls": [["set_timer", {"seconds": 4500, "text": "Stretch!"}]], "words": "[nod] An hour and a quarter — that's a quarter to four. I'll nudge you to stretch then.", "seconds": 1.8}
+{"id": "set05", "run": 3, "calls": [["set_reminder", {"day": "today", "text": "dentist", "time": "16:45"}]], "words": "[nod] Quarter to five, the dentist. I'll remind you.", "seconds": 1.7}
+{"id": "set06", "run": 3, "calls": [["set_reminder", {"day": "tomorrow", "text": "Pack lunch", "time": "07:10"}]], "words": "[nod] Tomorrow at ten past seven — pack lunch. I'll give you a heads-up.", "seconds": 1.5}
+{"id": "set07", "run": 3, "calls": [["repeat_reminder", {"every": "daily", "text": "Plug the bike in", "time": "21:30"}]], "words": "[nod] Every night at half past nine, I'll tell you: plug the bike in.", "seconds": 1.6}
+{"id": "set08", "run": 3, "calls": [["repeat_reminder", {"every": "weekly", "text": "Put the bins out", "time": "12:00", "weekday": "friday"}]], "words": "[nod] Every Friday at noon, I'll nudge you about the bins.", "seconds": 1.7}
+{"id": "set09", "run": 3, "calls": [["repeat_reminder", {"every": "interval", "minutes": 25, "text": "Rest your eyes"}]], "words": "[nod] Every twenty-five minutes, I'll tell you to rest your eyes. First one's in twenty-five minutes.", "seconds": 1.7}
+{"id": "set10", "run": 3, "calls": [["set_timer", {"text": "varnish"}]], "words": "A timer for the varnish — but for how long?", "seconds": 1.9}
+{"id": "change01", "run": 3, "calls": [["change_timer", {"id": 2, "more_seconds": 150}]], "words": "[nod] Two and a half more on the bread — that's about a quarter past three now.", "seconds": 1.8}
+{"id": "change02", "run": 3, "calls": [["change_timer", {"id": 1, "more_seconds": -30}]], "words": "[nod] Done — the tea's now three minutes away.", "seconds": 1.6}
+{"id": "change03", "run": 3, "calls": [["change_timer", {"id": 1, "left_seconds": 480}]], "words": "[nod] Eight minutes — so it'll ring at twenty-two past two.", "seconds": 1.7}
+{"id": "change04", "run": 3, "calls": [["change_timer", {"id": 1, "more_seconds": 900}]], "words": "[nod] Doubled it — the dough timer now rings at three o'clock.", "seconds": 1.6}
+{"id": "change05", "run": 3, "calls": [["change_timer", {"id": 2, "left_seconds": 600}]], "words": "[nod] Done — the bread timer will ring at twenty to three now.", "seconds": 1.9}
+{"id": "change06", "run": 3, "calls": [["list_reminders", {}], ["move_reminder", {"id": 2, "time": "15:35", "day": "today"}]], "words": "[nod] Done — the parcel reminder now goes off at 25 to four, a quarter of an hour earlier.", "seconds": 2.9}
+{"id": "change07", "run": 3, "calls": [["move_reminder", {"id": 1, "time": "15:00", "day": "today"}]], "words": "[nod] Three sharp, then — I'll tell you to leave for the train at three.", "seconds": 1.6}
+{"id": "change08", "run": 3, "calls": [["move_reminder", {"day": "tomorrow", "text": "post the parcel", "time": "15:50"}]], "words": "[nod] Moved it — \"post the parcel\" now goes off tomorrow at ten to four.", "seconds": 2.2}
+{"id": "change09", "run": 3, "calls": [["move_reminder", {"id": 1, "time": "19:00", "day": "today"}]], "words": "[nod] Done — the basil reminder now comes at seven in the evening, every day.", "seconds": 1.9}
+{"id": "change10", "run": 3, "calls": [], "words": "Which one — the tea, or the bread?", "seconds": 0.9}
+{"id": "cancel01", "run": 3, "calls": [["cancel_reminder", {"id": 1}]], "words": "[nod] Done — the dough timer's off. So it's resting now?", "seconds": 1.7}
+{"id": "cancel02", "run": 3, "calls": [["cancel_reminder", {"id": 1}]], "words": "[nod] Tea timer's gone. The bread one's still ticking.", "seconds": 1.9}
+{"id": "cancel03", "run": 3, "calls": [["list_reminders", {}], ["cancel_reminder", {"id": 2}]], "words": "[nod] The bread one's gone — that was the last to go off. The tea timer's still on, about three minutes left.", "seconds": 2.9}
+{"id": "cancel04", "run": 3, "calls": [["list_reminders", {}], ["cancel_reminder", {"id": 1}], ["cancel_reminder", {"id": 2}]], "words": "[nod] Both gone — the tea and the bread. No more ringing.", "seconds": 2.5}
+{"id": "cancel05", "run": 3, "calls": [["cancel_reminder", {"id": 1}]], "words": "[nod] Gone. You're on the train already — no more \"leave for the train\" reminder.", "seconds": 1.7}
+{"id": "cancel06", "run": 3, "calls": [["list_reminders", {}], ["cancel_reminder", {"id": 2}]], "words": "[nod] Gone — the parcel one at ten to four. The train one at ten past three is still on.", "seconds": 2.5}
+{"id": "cancel07", "run": 3, "calls": [["list_reminders", {}], ["cancel_reminder", {"id": 1}]], "words": "[nod] Gone — no more basil nudges, ever. The roses one tomorrow morning is still there, though.", "seconds": 2.5}
+{"id": "cancel08", "run": 3, "calls": [["list_reminders", {}], ["cancel_reminder", {"id": 2}]], "words": "[nod] Roses are off. The basil one stays — today at six.", "seconds": 2.6}
+{"id": "cancel09", "run": 3, "calls": [["list_reminders", {}], ["cancel_reminder", {"id": 2}]], "words": "[nod] I took off the roses one. The basil still gets its water at six tonight, every day.", "seconds": 3.0}
+{"id": "cancel10", "run": 3, "calls": [["list_reminders", {}]], "words": "[tilt] Hm — I've got two timers going, and neither one's called rice. There's \"tea\" at half past two, and \"bread\" at twenty to three. Which one did you mean?", "seconds": 2.0}
+{"id": "left01", "run": 3, "calls": [], "words": "Fifteen minutes — it's resting until quarter to three.", "seconds": 1.1}
+{"id": "left02", "run": 3, "calls": [], "words": "Three and a half minutes. It's the tea timer — it goes off at half past.", "seconds": 1.2}
+{"id": "left03", "run": 3, "calls": [["list_reminders", {}]], "words": "Two timers going: the tea has about three and a half minutes left, and the bread has about twelve.", "seconds": 1.6}
+{"id": "left04", "run": 3, "calls": [], "words": "Tea first — in about three and a half minutes. The bread's not for another twelve.", "seconds": 0.8}
+{"id": "left05", "run": 3, "calls": [], "words": "About forty-five seconds. Better get the spatula ready!", "seconds": 0.8}
+{"id": "left06", "run": 3, "calls": [["list_reminders", {}]], "words": "[nod] Forty minutes. I'll tell you to leave for the train at ten past three.", "seconds": 1.6}
+{"id": "left07", "run": 3, "calls": [["list_reminders", {}]], "words": "[nod] Not quite a full hour — the parcel one's at ten to four, so that's an hour and twenty minutes from now. The train one's first, at ten past three.", "seconds": 1.9}
+{"id": "left08", "run": 3, "calls": [], "words": "The roses reminder is at 8:15 tomorrow morning. From half past two this afternoon, that's 17 hours and 45 minutes.", "seconds": 1.1}
+{"id": "left09", "run": 3, "calls": [["list_reminders", {}]], "words": "Nine hours and thirty-five minutes. It's half past two now, and the gate reminder's at five past midnight.", "seconds": 1.6}
+{"id": "left10", "run": 3, "calls": [["list_reminders", {}]], "words": "Hm, I don't have a laundry timer set — nothing's running on my side. Did you set it somewhere else, or should I start one for you?", "seconds": 1.8}
