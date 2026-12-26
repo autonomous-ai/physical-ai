@@ -988,6 +988,7 @@ impl Mind {
             system.push_str(&self.last_note(of, world.as_ref()).await);
         }
         system.push_str(&learned);
+        system.push_str(&crate::photo::note(world.as_ref()));
         let lately = self.lately(&own, &sayer, world.as_ref(), &[]);
         system.push_str(&lately);
         // Not the account of a sign-in: it has to be asked, and it goes into no other prompt.
@@ -1294,7 +1295,7 @@ impl Mind {
         let within = by.saturating_duration_since(Instant::now());
         let mut sent = words.clone();
         if matches!(to, SaidFor::Due { .. }) {
-            self.owed_words(&ids, whole.then_some(written.as_str()), &sent);
+            self.owed_words(&ids, id, whole.then_some(written.as_str()), &sent);
             // With a call, what it wrote isn't all it did: it is asked again.
             if whole && calls.is_empty() {
                 self.found_words(&ids, &written);
@@ -1379,7 +1380,7 @@ impl Mind {
                 }
                 if matches!(to, SaidFor::Due { .. }) {
                     let all = format!("{written} {}", rest.join(" "));
-                    self.owed_words(&ids, whole.then_some(all.as_str()), &sent);
+                    self.owed_words(&ids, id, whole.then_some(all.as_str()), &sent);
                 }
                 feeling = last.or(feeling);
                 self.ask_marked_say(id, 2, &marked, worded, &mut acts);

@@ -3,6 +3,7 @@
 //! changes. No name is asked for or kept: the eyes give `pai-world` none, and one that came is let
 //! go here.
 use crate::World;
+use pai_msgs::PhotoAsk;
 use pai_msgs::known::{FRESH, KnownAnswer, is_person_id, known_answer};
 use std::io::{self, Read, Write};
 use std::os::fd::{AsFd, BorrowedFd};
@@ -45,8 +46,47 @@ impl KnownFace {
     }
 }
 
-/// What was last heard, and since when each holds.
-type Last = Arc<Mutex<Vec<(KnownFace, Instant)>>>;
+/// What the eyes said last, and since when each word holds.
+#[derive(Default)]
+struct Heard {
+    known: Vec<(KnownFace, Instant)>,
+    /// The passing id of a face from a photo, and whether its person was asked about it.
+    photo: Option<(String, PhotoAsk, Instant)>,
+}
+
+impl Heard {
+    fn of(answer: KnownAnswer) -> Self {
+        let now = Instant::now();
+        let since = |age| now.checked_sub(age);
+        let photo = answer.photo.as_ref().and_then(|one| {
+            let ask = match one.asked {
+                true => PhotoAsk::Asked,
+                false => PhotoAsk::ToAsk,
+            };
+            Some((
+                one.face.clone(),
+                ask,
+                since(Duration::from_millis(one.age_ms))?,
+            ))
+        });
+        let known = KnownFace::of(answer).into_iter();
+        Self {
+            known: known
+                .filter_map(|(known, age)| Some((known, since(age)?)))
+                .collect(),
+            photo,
+        }
+    }
+
+    /// Whose faces, without how old the words are.
+    fn who(&self) -> (Vec<&KnownFace>, Option<(&String, PhotoAsk)>) {
+        let known = self.known.iter().map(|(known, _)| known).collect();
+        let photo = self.photo.as_ref();
+        (known, photo.map(|(face, ask, _)| (face, *ask)))
+    }
+}
+
+type Last = Arc<Mutex<Heard>>;
 
 /// The eyes, asked on a thread of their own from now until the program ends.
 pub struct Eyes {
@@ -67,9 +107,12 @@ impl Eyes {
             .spawn(move || {
                 let mut answers = None;
                 loop {
-                    let went = keep_asking(&root, &kept, &tell, &mut answers);
-                    // Eyes that don't answer know nobody.
-                    keep(&kept, &tell, Vec::new());
+                    let (went, late) = keep_asking(&root, &kept, &tell, &mut answers);
+                    // Eyes that are gone know nobody. Of eyes that are late the last word stands as
+                    // long as any does (`FRESH`): one slow answer takes nobody away.
+                    if !late {
+                        keep(&kept, &tell, Heard::default());
+                    }
                     if answers != Some(false) {
                         answers = Some(false);
                         eprintln!("pai-world: the eyes don't say whose a face is: {went}");
@@ -89,48 +132,51 @@ impl Eyes {
     pub fn tell(&mut self, world: &mut World) {
         while matches!(self.news.read(&mut [0; 64]), Ok(read) if read > 0) {}
         let last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
-        let known = last
+        let known = (last.known)
             .iter()
             .filter(|(_, since)| since.elapsed() <= FRESH)
             .map(|(known, _)| known.clone())
             .collect();
         world.known_faces(known);
+        let photo = last.photo.as_ref();
+        let photo = photo.filter(|(_, _, since)| since.elapsed() <= FRESH);
+        world.photo_face(photo.map(|(face, ask, _)| (face.clone(), *ask)));
     }
 }
 
-/// Waits on the eyes again and again until a wait is not answered: why.
-fn keep_asking(root: &Path, last: &Last, tell: &UnixStream, answers: &mut Option<bool>) -> String {
+/// Waits on the eyes again and again until a wait is not answered: why, and whether they were only late.
+fn keep_asking(
+    root: &Path,
+    last: &Last,
+    tell: &UnixStream,
+    answers: &mut Option<bool>,
+) -> (String, bool) {
     let mut rev = None;
     loop {
         let within = pai_msgs::known::WAIT_WITHIN;
         let said = match pai_ipc::eyes_who::wait(root, crate::PUBLISHER, rev, within) {
             Ok(said) => said,
-            Err(error) => return error.kind().to_string(),
+            Err(error) => {
+                let late = error.kind() == io::ErrorKind::TimedOut;
+                return (error.kind().to_string(), late);
+            }
         };
         let Some(answer) = known_answer(&said.to_string()).filter(|said| said.rev.is_some()) else {
-            return "not an answer to a wait".into();
+            return ("not an answer to a wait".into(), false);
         };
         rev = answer.rev;
         if *answers != Some(true) {
             *answers = Some(true);
             eprintln!("pai-world: the eyes say whose a face is");
         }
-        keep(last, tell, KnownFace::of(answer));
+        keep(last, tell, Heard::of(answer));
     }
 }
 
 /// Keeps what was heard, and wakes the loop when it is other faces or people than before.
-fn keep(last: &Last, tell: &UnixStream, heard: Vec<(KnownFace, Duration)>) {
-    let now = Instant::now();
-    let heard: Vec<_> = heard
-        .into_iter()
-        .filter_map(|(known, age)| Some((known, now.checked_sub(age)?)))
-        .collect();
+fn keep(last: &Last, tell: &UnixStream, heard: Heard) {
     let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
-    let who = |said: &[(KnownFace, Instant)]| -> Vec<KnownFace> {
-        said.iter().map(|(known, _)| known.clone()).collect()
-    };
-    let another = who(&last) != who(&heard);
+    let another = last.who() != heard.who();
     *last = heard;
     drop(last);
     if another {

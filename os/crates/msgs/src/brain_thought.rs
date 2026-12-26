@@ -1009,6 +1009,9 @@ impl ActRequest {
     /// for the code to say, `"state"` for how far it is and the account to ask about, or
     /// `{id, answer: "yes"|"no"}` for what they answered, by their line.
     pub const SIGN_IN: &str = "sign_in";
+    /// The key that brings what the person said to the question their work waits with (contract
+    /// 0.312): `{task, word, yes, words}`, the question's number, whether it was a yes, and their words.
+    pub const ANSWER: &str = "answer";
     /// The arg of a step's task that names a skill on the robot. It is asked for on
     /// [`crate::TasksRequest`] (contract 0.217).
     pub const SKILL: &str = "skill";

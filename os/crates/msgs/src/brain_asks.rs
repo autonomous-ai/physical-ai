@@ -441,6 +441,10 @@ impl SkillsRunRequest {
     pub const TYPE: &str = "pai_msgs/SkillsRunRequest";
     pub const VERSION: u32 = 1;
     pub const SERVICE: &str = "skills/run";
+    /// In `args`: whether the person said yes to what the skill asks once it began (contract 0.320):
+    /// true, false for a no, and left out when nobody asked them. `pai-act` passes it on from the talk
+    /// alone, for a person's line.
+    pub const SAID_YES: &str = "said_yes";
     pub const STEM: &str = "pai_msgs/SkillsRun";
     pub const TOPIC: &str = "skills/run/request";
 
@@ -1010,6 +1014,22 @@ pub fn brain_ask_topics() -> Vec<(&'static str, Declaration)> {
         (
             crate::ServicesLinkedReply::TOPIC,
             crate::ServicesLinkedReply::declaration(),
+        ),
+        (
+            crate::ServicesReadRequest::TOPIC,
+            crate::ServicesReadRequest::declaration(),
+        ),
+        (
+            crate::ServicesReadReply::TOPIC,
+            crate::ServicesReadReply::declaration(),
+        ),
+        (
+            crate::ServicesChangeRequest::TOPIC,
+            crate::ServicesChangeRequest::declaration(),
+        ),
+        (
+            crate::ServicesChangeReply::TOPIC,
+            crate::ServicesChangeReply::declaration(),
         ),
         (SkillsOpenRequest::TOPIC, SkillsOpenRequest::declaration()),
         (SkillsOpenReply::TOPIC, SkillsOpenReply::declaration()),

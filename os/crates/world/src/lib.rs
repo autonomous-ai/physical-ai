@@ -40,9 +40,9 @@ use std::collections::VecDeque;
 
 use pai_msgs::{
     AgentState, CallKind, CallVerdict, CalledWhy, Faces, FacesAged, GateSenses, HearingLine,
-    HumanFamiliar, LineBy, LineSource, OverWhat, OwnVoiceEvidence, ReadAgain, RoomPresence,
-    SaidLine, ScheduleDue, SlideState, SoundClasses, SpeakerPlayed, SpokeKind, TalkingTo,
-    TaskStatus, Voice, VoiceMute, VoicePlayout, VoiceState, WorldState,
+    HumanFamiliar, LineBy, LineSource, OverWhat, OwnVoiceEvidence, PhotoAsk, ReadAgain,
+    RoomPresence, SaidLine, ScheduleDue, SlideState, SoundClasses, SpeakerPlayed, SpokeKind,
+    TalkingTo, TaskStatus, Voice, VoiceMute, VoicePlayout, VoiceState, WorldState,
 };
 
 /// The voice's follow-on window after the lamp's words
@@ -91,6 +91,8 @@ pub struct World {
     /// The recognised person's level, while recognised.
     familiar_level: Option<pai_msgs::FamiliarLevel>,
     known_faces: Vec<known::KnownFace>,
+    /// The face from a photo in view, by its passing id, and whether its person was asked about it.
+    photo_face: Option<(String, PhotoAsk)>,
     /// When the eyes last said whom they see, and since when nobody has been at the lamp: neither seen
     /// nor heard.
     presence: Option<(u64, Option<u64>)>,
@@ -202,6 +204,12 @@ impl World {
             self.grown.knows(&one.face, &one.person);
         }
         self.known_faces = known;
+    }
+
+    /// The face in view that somebody added from a photo, while its person has not said whether it
+    /// may be kept: its passing id and whether they were asked, as the eyes say ([`known`]).
+    pub fn photo_face(&mut self, face: Option<(String, PhotoAsk)>) {
+        self.photo_face = face;
     }
 
     /// Whom the eyes see (`room/presence`). Nobody at the lamp for a while clears who was talking to

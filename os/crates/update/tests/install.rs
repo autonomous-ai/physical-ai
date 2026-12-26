@@ -2740,9 +2740,8 @@ fn the_product_runs_bedtime_and_morning_with_its_night_caps() {
 
 /// A face from the app's photo is on in the product (#5750): pai-cloud
 /// sends the app's photo to the eyes in parts on the bus's eyes/photo
-/// (#10152), the eyes take its face, and the voice asks its person once at
-/// the lamp. Each needs
-/// the others, so all three are pinned together; the eyes' speaker id
+/// (#10152), the eyes take its face, and `pai-mind` asks its person once at
+/// the lamp (contract 0.300), with no switch of its own. The eyes' speaker id
 /// (`PAI_PHOTO_SPEAKER`) stays off until the voice's yes carries one.
 #[test]
 fn the_product_takes_a_face_from_the_apps_photo_in_all_three_parts() {
@@ -3769,7 +3768,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         .iter()
         .map(|name| pai_skills::load(&root.join(name)).unwrap())
         .collect();
-    assert_eq!(installed.len(), 18);
+    assert_eq!(installed.len(), 20);
     assert!(
         installed
             .iter()
@@ -3795,7 +3794,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     assert!(root.join("bedtime-morning/SKILL.md").is_file());
     let inventory = pai_skills::load_each(&root);
-    assert_eq!(inventory.len(), 18);
+    assert_eq!(inventory.len(), 20);
     assert!(inventory.iter().all(|(_, skill)| skill.is_ok()));
     let listed = pai_skills::package::list(&root).unwrap();
     let row = listed
@@ -3819,7 +3818,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     let (live, errors) = pai_skills::load_all(&root);
     assert!(errors.is_empty(), "{errors:?}");
-    assert_eq!(live.len(), 18);
+    assert_eq!(live.len(), 20);
     assert!(live.iter().any(|skill| skill.name == bedtime.name));
     assert!(installed.iter().all(|skill| skill.enabled));
     assert_eq!(

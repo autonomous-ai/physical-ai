@@ -1463,11 +1463,15 @@ pub struct UnplugLines {
     /// before it says the built-in words.
     #[serde(default = "UnplugLines::built_in_not_off")]
     pub not_off: String,
-    /// Said as written (#5777) at a confirmed fold with a turn-off socket,
-    /// asking whether to turn off: only a spoken yes to it turns the lamp
-    /// off (#5774's P2). A file from before it says the built-in words.
-    #[serde(default = "UnplugLines::built_in_ask_off")]
-    pub ask_off: String,
+    /// With a turn-off socket, what the person is asked as it folds (contract
+    /// 0.320), as it goes on from "You asked somebody": the talk asks it in
+    /// its own words. A file from before it has the built-in one.
+    #[serde(default = "UnplugLines::built_in_asks_then")]
+    pub asks_then: String,
+    /// What pai-skills asked by itself at the fold before 0.320. Read so that
+    /// a lamp's older file still loads, and never said.
+    #[serde(default)]
+    pub ask_off: Option<String>,
     /// Said as written (#5777) when an update holds the turn-off: the lamp
     /// can't turn off yet, stands up and asks to be told again (#5763's
     /// call (a), point 5; #5777's P2: an update restarts pai-skills, so
@@ -1493,7 +1497,8 @@ impl UnplugLines {
             timeout: crate::lines::UNPLUG_TIMEOUT.into(),
             check: crate::lines::UNPLUG_CHECK.into(),
             not_off: Self::built_in_not_off(),
-            ask_off: Self::built_in_ask_off(),
+            asks_then: Self::built_in_asks_then(),
+            ask_off: None,
             updating: Self::built_in_updating(),
         }
     }
@@ -1502,8 +1507,8 @@ impl UnplugLines {
         crate::lines::UNPLUG_NOT_OFF.into()
     }
 
-    fn built_in_ask_off() -> String {
-        crate::lines::UNPLUG_ASK_OFF.into()
+    fn built_in_asks_then() -> String {
+        "whether to turn yourself off now".into()
     }
 
     fn built_in_updating() -> String {
@@ -1520,7 +1525,7 @@ impl UnplugLines {
             ("timeout", &self.timeout),
             ("check", &self.check),
             ("not_off", &self.not_off),
-            ("ask_off", &self.ask_off),
+            ("asks_then", &self.asks_then),
             ("updating", &self.updating),
         ] {
             if line.trim().is_empty()
@@ -2292,9 +2297,11 @@ impl Permissions {
     }
 
     /// Each list's entries well formed, once each.
-    fn check(&self) -> Result<(), String> {
+    fn check(&self, page: bool) -> Result<(), String> {
         // A service a skill may read (#5288), or with the switch write to
-        // (#6066).
+        // (#6066). The agent that does a skill by its `page` changes nothing
+        // there before the person said yes to that very change (contract
+        // 0.328): the switch is for the writes the lamp's own runs make.
         for (service, how) in &self.services {
             match how.as_str() {
                 "read" => {
@@ -2304,7 +2311,7 @@ impl Permissions {
                         ));
                     }
                 }
-                "write" if !service_write::on() => {
+                "write" if !page && !service_write::on() => {
                     return Err(format!(
                         "[permissions] services: {service} = \"write\": a skill's writes are off on this lamp ({} is not on)",
                         service_write::ENVIRONMENT
@@ -3161,6 +3168,7 @@ fn watch_reset(skill: &Skill, trigger: &Trigger, held_us: u64, why: String) -> R
         asked: None,
         picked: false,
         said_us: None,
+        said_yes: None,
         generation: None,
         skill: skill.name.clone(),
         events: vec![event(
@@ -6035,7 +6043,7 @@ fn manifest(
             "version = {version:?}: MAJOR.MINOR.PATCH, three whole numbers (\"1.0.0\")"
         ));
     }
-    file.permissions.check()?;
+    file.permissions.check(file.page)?;
     // A search is a person's ask (#1685): a tool alone starts it, each call
     // is a look, and its first is at the choice's default (the desk).
     let search = match file.search {
@@ -7683,6 +7691,9 @@ pub struct Run {
     /// When what that ask is for was asked, if it said (contract 0.122): a stop asked no later
     /// than it doesn't end the run.
     pub said_us: Option<u64>,
+    /// What the person said to what the skill asks once it began ([`UnplugLines::asks_then`],
+    /// contract 0.320), as `skills/run` brought it: yes, no, or nobody asked them yet.
+    pub said_yes: Option<bool>,
 }
 
 impl Run {
@@ -7700,6 +7711,7 @@ impl Run {
             asked: None,
             picked: false,
             said_us: None,
+            said_yes: None,
             generation: None,
             skill: skill.to_owned(),
             events,
@@ -8088,6 +8100,7 @@ fn wait_dropped_run(skill: &Skill, trigger: &Trigger, held_by: Option<String>) -
         asked: None,
         picked: false,
         said_us: None,
+        said_yes: None,
         generation: None,
         skill: skill.name.clone(),
         events: vec![event(&skill.name, SkillStage::Answered, why, Some(false))],
@@ -8857,6 +8870,7 @@ impl Engine {
                             asked: None,
                             picked: false,
                             said_us: None,
+                            said_yes: None,
                             generation: None,
                             skill: skill.name.clone(),
                             events: Vec::new(),
@@ -9217,6 +9231,7 @@ impl Engine {
                 asked: None,
                 picked: false,
                 said_us: None,
+                said_yes: None,
                 skill: first.clone(),
                 events: vec![event(
                     first,
@@ -9316,6 +9331,7 @@ impl Engine {
             asked: None,
             picked: false,
             said_us: None,
+            said_yes: None,
             held: None,
             skill: targets[0].clone(),
             events: vec![event(
@@ -9824,6 +9840,7 @@ impl Engine {
                         asked: None,
                         picked: false,
                         said_us: None,
+                        said_yes: None,
                         generation: None,
                         skill: skill.name.clone(),
                         events: Vec::new(),
@@ -9978,6 +9995,7 @@ impl Engine {
                 asked: None,
                 picked: false,
                 said_us: None,
+                said_yes: None,
                 generation: None,
                 skill: name.clone(),
                 events: Vec::new(),
@@ -10623,6 +10641,7 @@ impl Engine {
                         asked: None,
                         picked: false,
                         said_us: None,
+                        said_yes: None,
                         generation: None,
                         skill: name.clone(),
                         events: vec![event(
@@ -10669,6 +10688,7 @@ impl Engine {
                     asked: None,
                     picked: false,
                     said_us: None,
+                    said_yes: None,
                     generation: None,
                     skill: skill.name.clone(),
                     events: Vec::new(),
@@ -11291,6 +11311,7 @@ impl Engine {
                             asked: None,
                             picked: false,
                             said_us: None,
+                            said_yes: None,
                             generation: None,
                             skill: skill.name.clone(),
                             events: vec![event(
@@ -11331,6 +11352,7 @@ impl Engine {
                             asked: None,
                             picked: false,
                             said_us: None,
+                            said_yes: None,
                             generation: None,
                             skill: skill.name.clone(),
                             events: vec![event(
@@ -11708,6 +11730,7 @@ impl Engine {
                                 asked: None,
                                 picked: false,
                                 said_us: None,
+                                said_yes: None,
                                 generation: None,
                                 skill: skill.name.clone(),
                                 events: vec![event(
@@ -11749,6 +11772,7 @@ impl Engine {
                                 asked: None,
                                 picked: false,
                                 said_us: None,
+                                said_yes: None,
                                 generation: Some(self.generation.clone()),
                                 skill: skill.name.clone(),
                                 events: vec![event(
@@ -11795,6 +11819,7 @@ impl Engine {
                             asked: None,
                             picked: false,
                             said_us: None,
+                            said_yes: None,
                             generation: None,
                             skill: other.clone(),
                             events: vec![event(other, SkillStage::Answered, why, Some(false))],
@@ -12001,6 +12026,7 @@ impl Engine {
                         asked: None,
                         picked: false,
                         said_us: None,
+                        said_yes: None,
                         generation: None,
                         skill: other.clone(),
                         events: vec![event(
@@ -12134,6 +12160,7 @@ impl Engine {
             asked: None,
             picked: false,
             said_us: None,
+            said_yes: None,
             generation: skill.scheduled_run(None).then(|| self.generation.clone()),
             skill: skill.name.clone(),
             events: vec![event(
@@ -12254,6 +12281,7 @@ impl Engine {
             asked: None,
             picked: false,
             said_us: None,
+            said_yes: None,
             generation: skill.scheduled_run(None).then(|| self.generation.clone()),
             skill: skill.name.clone(),
             events: vec![event(
@@ -12420,6 +12448,7 @@ fn decide(
             asked: None,
             picked: false,
             said_us: None,
+            said_yes: None,
             generation: generation.cloned(),
             skill: skill.name.clone(),
             events,
@@ -12443,6 +12472,7 @@ fn decide(
         asked: None,
         picked: false,
         said_us: None,
+        said_yes: None,
         generation: generation.cloned(),
         skill: skill.name.clone(),
         events,
@@ -12732,6 +12762,9 @@ pub fn tools_file(skills: &[Skill]) -> Value {
 /// `skills` gives, by tool, the skill it runs, for the talker (`pai-mind`),
 /// which asks for it by that name on `skills/run`; a `[stop]` function and
 /// `stay_plugged_in` run no skill and aren't in it.
+/// `asks_then` names, by tool, what the person is asked once it began, whose
+/// answer the next run of it brings: the unplug skill's on a lamp that turns
+/// itself off at the fold.
 /// Body and core metadata follow the same enabled/media filters and first
 /// emitted name as the tools; an omitted definition cannot add a body grant
 /// or core priority.
@@ -12750,6 +12783,7 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
     let mut core: Vec<&str> = Vec::new();
     let mut searches = serde_json::Map::new();
     let mut runs = BTreeMap::new();
+    let mut asks_then = BTreeMap::new();
     for skill in skills.iter().filter(|skill| skill.enabled) {
         if skill.requested_audio().is_some() && !enabled {
             continue;
@@ -12758,6 +12792,10 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
             && !tools.iter().any(|tool| tool["name"] == *name)
         {
             runs.insert(name.as_str(), skill.name.as_str());
+            if skill.prepares_unplug() && unplug::off_socket().is_some() {
+                let lines = skill.unplug.clone().unwrap_or_else(UnplugLines::built_in);
+                asks_then.insert(name.as_str(), lines.asks_then);
+            }
             if skill.permissions.body {
                 moving.push(name);
             }
@@ -13025,6 +13063,10 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
     // For the talker, which runs a skill by its name on `skills/run`.
     if !runs.is_empty() {
         file["skills"] = json!(runs);
+    }
+    // And what it asks the person before it may have one done (contract 0.320).
+    if !asks_then.is_empty() {
+        file["asks_then"] = json!(asks_then);
     }
     if !whens.is_empty() {
         // By name, as the tools are.
@@ -13669,6 +13711,7 @@ mod tests {
             "people.person",
             "people.face",
             "people.face.n",
+            "people.photo",
         ] {
             assert!(reads("world/state", path), "{path}");
         }
@@ -14481,7 +14524,7 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 48);
+        assert_eq!(all.len(), 50);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14493,7 +14536,14 @@ not a name!
         let names: BTreeSet<_> = skills.iter().map(|s| s.name.as_str()).collect();
         assert_eq!(
             names,
-            BTreeSet::from(["ask-grok", "bedtime-morning", "faq", "head-pat"])
+            BTreeSet::from([
+                "ask-grok",
+                "bedtime-morning",
+                "calendar",
+                "faq",
+                "head-pat",
+                "mail"
+            ])
         );
         assert_eq!(journal.len(), all.len() - names.len());
         let absent = ["body", "eyes", "air", "expression"];
@@ -14521,7 +14571,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 48);
+        assert_eq!(skills.len(), 50);
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus
@@ -15116,16 +15166,19 @@ task = { task = "Start a focus session.", run = "scripts/SKILL.md" }
             "write is its skill's only step",
         );
         service_write::set_on_here(Some(false));
-        // Its permission listed with the switch off.
+        // Its permission listed with the switch off. One the agent does by its page has no write of
+        // its own: `pai-services` makes each, once the person said yes to it.
+        let writes = Permissions {
+            services: [("gmail".to_owned(), "write".to_owned())].into(),
+            ..Permissions::default()
+        };
         assert!(
-            Permissions {
-                services: [("gmail".to_owned(), "write".to_owned())].into(),
-                ..Permissions::default()
-            }
-            .check()
-            .unwrap_err()
-            .contains("PAI_SKILL_WRITES")
+            writes
+                .check(false)
+                .unwrap_err()
+                .contains("PAI_SKILL_WRITES")
         );
+        assert_eq!(writes.check(true), Ok(()));
         service_write::set_on_here(None);
     }
 
