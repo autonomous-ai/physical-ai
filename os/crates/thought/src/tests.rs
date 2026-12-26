@@ -4399,9 +4399,12 @@ async fn the_moment_says_whom_its_voice_is_answering_and_what_it_has_said() {
     assert!(!words.contains("in need"), "{words}");
     // Somebody is in need, also when nobody is answered: told, and none of the step's words are kept.
     let mut in_need = world(serde_json::Value::Null, false);
-    in_need["signals"]["in_need"] = true.into();
+    in_need["signals"]["in_need_us"] = 1.into();
     let (words, withheld) = told(in_need).await;
-    assert!(words.contains("Somebody is in need: "), "{words}");
+    assert!(
+        words.contains("Somebody is in need: ") && words.contains(" ago they said words that"),
+        "{words}"
+    );
     assert_eq!(withheld, Some(pai_msgs::memory_record::Withheld::Care));
 }
 

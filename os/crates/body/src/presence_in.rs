@@ -29,8 +29,7 @@ struct Read {
 /// themselves. The body says of it no more than that it was held.
 #[derive(serde::Deserialize)]
 struct Signals {
-    #[serde(default)]
-    in_need: bool,
+    in_need_us: Option<u64>,
 }
 
 impl Read {
@@ -39,7 +38,9 @@ impl Read {
     }
 
     fn still(&self) -> bool {
-        self.signals.as_ref().is_some_and(|signals| signals.in_need)
+        self.signals
+            .as_ref()
+            .is_some_and(|signals| signals.in_need_us.is_some())
     }
 }
 
@@ -189,15 +190,15 @@ mod tests {
             |value: Value, now_us| read(&said(at, value), now_us).is_some_and(|said| said.still());
         let world =
             |signals: Value| json!({"here": {"someone": true, "since_us": 1}, "signals": signals});
-        assert!(still(world(json!({"in_need": true})), at + lasts));
+        assert!(still(world(json!({"in_need_us": 5})), at + lasts));
         assert!(
-            !still(world(json!({"in_need": true})), at + lasts + 1),
+            !still(world(json!({"in_need_us": 5})), at + lasts + 1),
             "old"
         );
         assert!(!still(world(json!({})), at) && !still(here(true), at));
         // As `pai-world` writes it.
         let signals = pai_msgs::WorldSignals {
-            in_need: true,
+            in_need_us: Some(5),
             ..Default::default()
         };
         assert!(still(world(json!(signals)), at));
