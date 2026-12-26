@@ -5,8 +5,9 @@
 //! the whole lamp, one field of one message swapped, and what both models read compared.
 //!
 //! A message is written out whole, with no default: a new field doesn't compile until it has both values,
-//! and is red until it is told, or has its reason in [`UNTOLD`], or stands in [`NOT_YET`] with who tells it
-//! next. One told at last is red until it leaves that list.
+//! and is red until both models are told it, or it has its reason in [`UNTOLD`], or stands in [`NOT_YET`] with who
+//! tells it next. One that only one of them is told stands in a list of its own with why. One told at last is red
+//! until it leaves its list.
 //!
 //! What it doesn't show: every value of a field. It counts as told when two of them read differently.
 use pai_bus::{Header, Kind, Message};
@@ -323,7 +324,7 @@ fn names(value: &Value, at: &str, all: &mut Vec<String>) {
 }
 
 /// Each field of each sense, and whether a model is told it. None for one no swap ever changed.
-fn fields() -> BTreeMap<String, Option<bool>> {
+fn fields() -> BTreeMap<String, Option<[bool; 2]>> {
     let senses = senses(SAID_US, SECONDS - 1);
     let mut all = BTreeMap::new();
     for (n, sense) in senses.iter().enumerate() {
@@ -350,8 +351,13 @@ fn fields() -> BTreeMap<String, Option<bool>> {
                 let as_it_was = told(moment, speak, None);
                 for (field, swapped) in sense.swapped(moment) {
                     let seen = all.entry(format!("{topic} {field}")).or_insert(None);
-                    if *seen != Some(true) && (sense.fits)(&swapped).is_ok() {
-                        *seen = Some(as_it_was != told(moment, speak, Some((n, &field))));
+                    if *seen != Some([true; 2]) && (sense.fits)(&swapped).is_ok() {
+                        let now = told(moment, speak, Some((n, &field)));
+                        let [talk, thinking] = seen.unwrap_or_default();
+                        *seen = Some([
+                            talk || as_it_was[0] != now[0],
+                            thinking || as_it_was[1] != now[1],
+                        ]);
                     }
                 }
             }
@@ -374,31 +380,42 @@ fn fields() -> BTreeMap<String, Option<bool>> {
 
 #[test]
 fn every_field_of_a_sense_is_told_or_says_why_not() {
+    fn listed(
+        lists: &'static [(&'static str, &'static [&'static str])],
+    ) -> BTreeMap<&'static str, &'static str> {
+        let each = lists.iter();
+        each.flat_map(|(why, fields)| fields.iter().map(move |field| (*field, *why)))
+            .collect()
+    }
     let mut wrong = Vec::new();
-    let mut known: BTreeMap<&str, &str> = (UNTOLD.iter().chain(NOT_YET))
-        .flat_map(|(why, fields)| fields.iter().map(move |field| (*field, *why)))
-        .collect();
+    let mut untold = listed(UNTOLD);
+    untold.extend(listed(NOT_YET));
+    let mut one = [listed(THE_TALK_ALONE), listed(THE_THINKING_ALONE)];
     for (field, told) in fields() {
-        match (told, known.remove(field.as_str())) {
-            (Some(true), None) | (Some(false), Some(_)) => {}
-            (Some(false), None) => wrong.push(format!(
-                "{field}: no model is told it, and no reason is given"
-            )),
-            (Some(true), Some(_)) => {
-                wrong.push(format!("{field}: it is told now, so its reason goes"))
-            }
+        let untold = untold.remove(field.as_str()).is_some();
+        let alone = one
+            .each_mut()
+            .map(|one| one.remove(field.as_str()).is_some());
+        let right = match told {
+            Some([talk, thinking]) if talk == thinking => untold != talk && alone == [false, false],
+            Some(told) => !untold && alone == told,
             // Always the same, for the reason given.
-            (None, Some(_)) => {}
-            (None, None) => wrong.push(format!(
-                "{field}: it was never swapped: give it two values that fit"
-            )),
+            None => untold,
+        };
+        if !right {
+            let told = match told {
+                None => "was never swapped: give it two values that fit",
+                Some([true, true]) => "is told to both now, so its reason goes",
+                Some([false, false]) => "is told to no model, and no reason is given",
+                Some([true, false]) => "is told to the talk alone, and nobody says why",
+                Some([false, true]) => "is told to the thinking alone, and nobody says why",
+            };
+            wrong.push(format!("{field} {told}"));
         }
     }
-    wrong.extend(
-        known
-            .keys()
-            .map(|field| format!("{field}: there is no such field")),
-    );
+    for field in untold.keys().chain(one.iter().flat_map(BTreeMap::keys)) {
+        wrong.push(format!("{field}: there is no such field"));
+    }
     assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
 }
 
@@ -496,6 +513,8 @@ fn line(at_us: u64, id: &str, words: Option<&str>) -> HearingLine {
         start_us: at_us - 1_000_000,
         words: words.map(Into::into),
         until_us: None,
+        since_name: false,
+        another_voice: false,
         sound: None,
         person_sure: None,
         opened: None,
@@ -677,6 +696,15 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
         sense(Input::HearingLine, [
             HearingLine { cut_answer: true, words_unknown: false, ..line(at_us, "l-1", None) },
             HearingLine { cut_answer: false, words_unknown: true, ..line(at_us, "l-1", None) },
+        ], checked!(HearingLine)).once(),
+        // The name is said while somebody speaks already.
+        sense(Input::HearingLine, [
+            HearingLine { r#final: false, until_us: Some(ago(300)), since_name: true, another_voice: true, ..line(at_us, "l-1", Some("is my tea")) },
+            HearingLine { r#final: false, until_us: Some(ago(300)), since_name: true, another_voice: false, ..line(at_us, "l-1", Some("is my tea")) },
+        ], checked!(HearingLine)).once(),
+        sense(Input::HearingLine, [
+            HearingLine { r#final: false, until_us: Some(ago(300)), since_name: true, ..line(at_us, "l-1", Some("is my tea")) },
+            HearingLine { r#final: false, until_us: Some(ago(300)), since_name: false, ..line(at_us, "l-1", Some("is my tea")) },
         ], checked!(HearingLine)).once(),
         // At a pause.
         sense(Input::HearingLine, [
@@ -900,9 +928,9 @@ const UNTOLD: &[(&str, &[&str])] = &[
     ]),
     ("a touch it still keeps for who asks late, as controls/touch said it", &["controls/touch_state latest"]),
     ("for whoever judges a line, not for who answers it: the judgment is told (call/verdict)", &[
-        "hearing/line again", "hearing/line called", "hearing/line opened", "hearing/line person_sure",
+        "hearing/line another_voice", "hearing/line called", "hearing/line opened", "hearing/line person_sure",
         "hearing/line sound.early", "hearing/line sound.for_ms", "hearing/line sound.heard_by",
-        "hearing/line sound.over_room_db", "hearing/line sound.voice", "hearing/line until_us", "hearing/turn words",
+        "hearing/line since_name", "hearing/line sound.over_room_db", "hearing/line sound.voice", "hearing/line until_us", "hearing/turn words",
     ]),
     ("who said it is told by their lips and their voice, over the line's own seconds, and when, by its end", &[
         "hearing/line face", "hearing/line start_us", "hearing/line who",
@@ -911,7 +939,7 @@ const UNTOLD: &[(&str, &[&str])] = &[
         "hearing/line cut_answer", "hearing/line harm", "hearing/line words_unknown",
     ]),
     ("how a hand goes on: where it is, for how long, and that it pats, is told", &[
-        "controls/pet began_us", "controls/touch_state enabled", "controls/touch_state sources[].active_mask",
+        "controls/pet began_us", "controls/touch_state sources[].active_mask",
         "controls/touch_state sources[].began_us", "controls/touch_state sources[].contact_id",
         "controls/touch_state sources[].distance", "controls/touch_state sources[].held_us",
         "controls/touch_state sources[].name", "controls/touch_state sources[].position",
@@ -932,9 +960,33 @@ const UNTOLD: &[(&str, &[&str])] = &[
     ("the same as a time told beside it, or always 0", &["humans/doing last", "room/activity yawns"]),
 ];
 
+/// What the talk is told and the thinking isn't, each with why.
+#[rustfmt::skip]
+const THE_TALK_ALONE: &[(&str, &[&str])] = &[
+    ("contract 0.360: a hand on its head now is the thinking's too once its steps are counted with it", &[
+        "controls/touch_state sources",
+    ]),
+    ("the thinking hears of it as it happens (slide_shut, slide_open), and of no state", &["gate/senses open+why"]),
+    ("the thinking reads the lines themselves (hearing/line), beside this view", &[
+        "hearing/line care", "hearing/line words",
+    ]),
+];
+
+/// What the thinking is told and the talk isn't, each with why.
+#[rustfmt::skip]
+const THE_THINKING_ALONE: &[(&str, &[&str])] = &[
+    ("one more touch is one more event to it; the talk is told the newest", &[
+        "controls/touch contact_id", "controls/touch session_id",
+    ]),
+    ("an event names its line, and that somebody faced it as they said it is one", &[
+        "hearing/line faced", "hearing/line line",
+    ]),
+];
+
 /// What a model should be told and isn't yet, with who tells it and in which contract.
 #[rustfmt::skip]
 const NOT_YET: &[(&str, &[&str])] = &[
+    ("World: a second reading brought other words, and the thinking goes on with the first", &["hearing/line again"]),
     ("Sounds, 0.370: what was heard, by name", &[
         "ears/classes kinds[].name", "ears/classes kinds[].score", "ears/classes scores.door",
         "ears/classes scores.footsteps",
