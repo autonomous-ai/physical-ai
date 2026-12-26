@@ -16106,6 +16106,66 @@ async fn a_look_back_ends_with_a_newer_line_and_with_a_cut() {
     }
 }
 
+/// The last exchange goes with what was called in it, and with what came of that: in words alone a "Thanks!" did it a
+/// second time (#12992). After a forget nothing of it is there.
+#[tokio::test]
+async fn the_last_exchange_is_told_with_what_was_done_in_it() {
+    struct Said(Mutex<Vec<Own>>);
+    impl Senses for Said {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn own_lines(&self) -> Vec<Own> {
+            self.0.lock().unwrap().clone()
+        }
+    }
+    let kept = Ok(json!({"ok": true, "id": 3}));
+    let stage = Stage::default().answering(acts::MEMORY_REMEMBER, kept);
+    let model = Scripted::new(vec![
+        Turn::says(&["Tea, noted."]).calling("remember", json!({"text": "I like tea"})),
+        Turn::says(&["You're welcome."]),
+        Turn::says(&["Any time."]),
+    ]);
+    let senses = Arc::new(Said(Mutex::default()));
+    let memory = Arc::new(Kept::default());
+    let mind = Mind::new(model.clone(), senses.clone(), memory, Arc::new(stage));
+    hear(&mind, line("l-1", "Remember that I like tea.")).await;
+    *senses.0.lock().unwrap() = vec![Own {
+        ago: Duration::from_secs(4),
+        theirs: false,
+        by: Sayer::default(),
+        text: "Tea, noted.".into(),
+        cut: false,
+        as_is: false,
+        of: vec!["l-1".into(), "d-1-s1".into()],
+        unheard: String::new(),
+    }];
+    hear(&mind, line("l-2", "Thanks!")).await;
+    let asked = model.asked().last().unwrap().messages.clone();
+    let [_, said, came, theirs] = &asked[..] else {
+        panic!("{asked:?}");
+    };
+    assert_eq!(said["content"], "Tea, noted.");
+    let call = &said["tool_calls"][0];
+    assert_eq!(call["function"]["name"], "remember");
+    assert_eq!(
+        (&came["role"], &came["tool_call_id"]),
+        (&json!("tool"), &call["id"])
+    );
+    assert!(came["content"].as_str().unwrap().contains("true"), "{came}");
+    assert_eq!(theirs["role"], "user");
+    mind.held.forget_asked(u64::MAX);
+    hear(&mind, line("l-3", "Thanks again!")).await;
+    let asked = model.asked().last().unwrap().messages.clone();
+    assert!(
+        asked.iter().all(|one| one["tool_calls"].is_null()),
+        "{asked:?}"
+    );
+}
+
 /// What a look-up says while it looks is not said when the look back asks it: the words are over.
 #[tokio::test]
 async fn a_look_back_says_nothing_aloud() {
