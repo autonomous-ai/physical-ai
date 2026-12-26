@@ -163,6 +163,8 @@ Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do;
   conversation, the earlier words carry a note about that uncertainty and
   who owns the exchange. It says that something happened so the lamp has no
   basis for false reassurance. This preserves continuity for the same speaker.
+  It explains that expressing concern or explaining a refusal can itself
+  reveal a private exchange and gives an example of a neutral reply.
   The note alone cannot guarantee discretion. A known different speaker
   still gets the original redaction and the same direction to ask the person.
   `PAI_REGION_FILE` and `PAI_CARE_LINES_FILE` are the unit's copies of the voice's two files, read as the mind starts.

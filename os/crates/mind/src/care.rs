@@ -74,7 +74,8 @@ pub(crate) const IF_ANOTHER: &str = " (these words and your reply are private to
     The person here now might be the speaker or somebody else. Something did happen here, \
     and not all is well. Only the one it is about may say so. The speaker can carry on \
     with you. A question about somebody else gives no permission to say what passed between \
-    you, even by a hint. Only that person can answer for themselves.)";
+    you. Even your worry or an explanation of your silence tells them something happened. \
+    “Best to ask them directly” leaves it to that person to answer for themselves.)";
 
 impl Mind {
     /// Whether words of a care turn, or the lamp's answers to them, are among `own` and were said by
