@@ -650,7 +650,7 @@ def make(kind, seed, folder):
     # Some have a page of yesterday's too, some the thinking's own script.
     if kind == "new-lamp" and 301 <= int(seed) <= 360:
         import runpy
-        driver = runpy.run_path(os.path.join(os.path.dirname(__file__), "../setup-plays/face-scenes.py"))
+        driver = runpy.run_path(os.path.join(os.path.dirname(__file__), "../setup-plays/hard-faces.py"))
         with open(os.path.join(folder, "phone.json")) as file:
             handoff = json.load(file)
         events, turns, cases = driver["scenario"](int(seed), handoff)

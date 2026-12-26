@@ -1,9 +1,9 @@
 {
-  "build_run": 51897894253,
-  "build": "13e1af5134c8740c2565b7d3c723b3aa7bc6b341",
+  "build_run": 51898962618,
+  "build": "1db5b88cc4898a1148ebc940143bcfbd5e408b26",
   "row": "You set up a new lamp",
   "scene": "made-new-lamp",
   "machines": 4,
-  "plays_each": 15,
+  "plays_each": 5,
   "first_seed": 301
 }

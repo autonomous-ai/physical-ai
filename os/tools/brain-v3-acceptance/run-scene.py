@@ -453,6 +453,8 @@ def free_ports(count, host="127.0.0.1"):
 def run_command(scene, folder, kit_port, listen_port):
     """`pai-sim run`'s arguments for this scene, on the ports found."""
     args = ["run", folder]
+    if os.environ.get("SETUP_TEST_BIN") and scene == "made-new-lamp":
+        args += ["--bin-dir", os.environ["SETUP_TEST_BIN"]]
     for part in SCENES[scene]["run"]:
         args.append(f"--kit={kit_port}" if part == "--kit" else part)
     return args + ["--listen", f"127.0.0.1:{listen_port}"]
@@ -694,6 +696,9 @@ def run(arguments):
         with open(os.path.join(folder, "scene.log"), "w") as scene_log:
             played = subprocess.run([sim, "scene", scene_file, folder, "--speed", f"{speed:g}"], env=environment,
                                     stdout=scene_log, stderr=subprocess.STDOUT, timeout=arguments.timeout)
+        if integrated and os.environ.get("SETUP_INTERRUPT_AT_END") == "yes":
+            pids.cut("lamp")
+            pids.cut("eyes")
         time.sleep(arguments.settle_after)
         if integrated:
             pids.stop("eyes")

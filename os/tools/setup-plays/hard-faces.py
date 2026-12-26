@@ -1,0 +1,282 @@
+"""Builder 3's twenty independent inputs, #12964 comment 8084748974.
+
+The words of the model are scripted. What act, eyes and setup do, what World
+associates, what survives restart and which words reach voice/line are observed.
+Only synthetic names and test camera vectors. This runner never seeds an identity.
+"""
+import json
+import os
+from pathlib import Path
+import runpy
+import shutil
+import subprocess
+import sys
+import traceback
+
+ROOT = Path(__file__).resolve().parents[1] / 'brain-v3-acceptance'
+KINDS = ('asked yes', 'volunteered', 'refused', 'no answer', 'later',
+         'looking away', 'far then closer', 'two then alone', 'offscreen speaker',
+         'corrected name', 'nickname', 'different language', 'talk memory alone',
+         'migrated face', 'stranger replaces known person', 'visits off', 'visits on',
+         'forget then restart', 'power cut after yes', 'camera shut')
+ASK = 'May I remember your face?'
+YES = 'Yes, please remember my face.'
+SAVED = "I will know you again"
+REFUSED = 'Of course.'
+CLOSER = 'Come closer and ask again.'
+ALONE = 'Please face me on your own and ask again.'
+SHUT = 'My eyes are shut.'
+AWAY = 'I could not see your face.'
+UNKNOWN = 'I could not save that.'
+
+
+def scenario(seed, handoff):
+    case = seed - 300
+    part = handoff['part']
+    n = 1 if part == 'enrol' else case
+    name = {10:'Maja', 11:'Boss', 12:'Luz'}.get(n, 'Mara')
+    events = [(2, 'camera shut' if n == 20 else 'camera open'), (5, 'arrive'), (8, 'sit')]
+    turns = [dict(when="Heard of the lamp's words", again=True, first_ms=200, say="yes")]
+    def line(t, words, reply=None, **turn):
+        events.append((t, "say Hey Lamp, " + words))
+        if reply:
+            turn['say'] = reply
+        if turn:
+            turns.append(dict(role='user', when=words, first_ms=turn.pop('delay',300), **turn))
+
+    def request(t, words, said, delay=400):
+        line(t, words, delay=delay, again=True, calls=[dict(name='remember_face', arguments=dict(name=name, said=said))])
+
+    intro = {11:'Call me Boss.',12:'Me llamo Luz.'}.get(n,'My name is Mara.')
+    end = 52
+    if n in (14,15) or (n == 18 and part == 'restart'):
+        if n == 15:
+            events += [(12, 'leave'), (12.3, 'face new'), (12.6, 'arrive'), (15, 'sit')]
+        line(21,'Can you hear me?', 'I can hear you.')
+    elif n == 13:
+        line(15,'Remember that my name is Mara.', calls=[dict(name='remember', arguments=dict(text="My name is Mara."))])
+        turns.append(dict(role='tool', say='Okay.'))
+    elif n == 2:
+        words = "Remember my face, I am Mara."
+        request(15,words,words)
+    elif n == 19 and part == 'restart':
+        line(15,'I am back.', ASK)
+        line(25,'Later.', REFUSED)
+    else:
+        line(15,intro,ASK)
+        if n in (3,4,5):
+            line(25, {3:'No, do not remember my face.',4:'What time is it?',5:'Maybe later.'}[n], REFUSED)
+        else:
+            if n in (6,7,8):
+                events.append((20, {6:'look away',7:'far',8:'another arrives'}[n]))
+            if n == 9:
+                # The scene's 'say' puts a voice in the room without moving
+                # the mouth of the face in view. 'speak' would move it.
+                events += [(18,'leave'),(19,'face new'),(20,'arrive'),(21,'sit')]
+            if n == 10:
+                intro = 'No, Maja.'
+                line(22,intro,'Maja, got it.')
+            request(30,YES,intro,delay=6500 if n==19 else 400)
+            end = 64
+            if n in (7,8):
+                events.append((44,'near' if n==7 else 'another leaves'))
+                words = 'My name is Mara. Please remember my face.'
+                request(49,words,words)
+                end = 83
+            if n == 18:
+                line(46,'Forget my face.',calls=[dict(name='forget_face', arguments={})])
+                turns.append(dict(role='tool',when='forgotten',say='Done.'))
+                end = 76
+            if n == 19:
+                end = 32
+    for key,reply in [('too_far',CLOSER), ('two_faces',ALONE), ('eyes_shut',SHUT),
+                      ('no_face',AWAY), ('not_here',AWAY)]:
+        turns.append(dict(role='tool', when=key, say=reply))
+    # The confirmation is only allowed after the tool has returned the name.
+    turns += [dict(role='tool', when='"name":"'+name+'"', say=SAVED+', '+name+'.'),
+              dict(role='tool', say=UNKNOWN), dict(again=True, say='Okay.')]
+    if not (n==19 and part!='restart'):
+        events.append((end-19, 'leave'))
+    events.append((end,'end'))
+    return events,turns,[dict(hard=case, part=part, name=name)]
+
+
+def play(case, part, previous=None):
+    root = Path(os.environ['PHONE_ROOT'])
+    folder = root / (str(case)+part[0])
+    folder.mkdir(mode=0o700)
+    for d in ('etc', 'setup'):
+        (folder/d).mkdir(mode=0o700)
+    (folder/'etc/setup-done').touch()
+    (folder/'setup/done').touch()
+    (folder/'setup/name').write_text('Desk')
+    (folder/'phone.json').write_text(json.dumps({'part':part}))
+    (folder/'etc/meeting.json').write_text('{}')
+    if previous:
+        prev=root/previous
+        if (prev/'faces').is_dir():
+            shutil.copytree(prev/'faces',folder/'faces')
+        if part=='restart':
+            (folder/'etc/meeting.json').write_bytes((prev/'setup/meeting.json').read_bytes())
+    env=dict(os.environ,PHONE_FOLDER=str(folder),PAI_SIM_SPEAKER='silent')
+    if case in (9,15) and part=='main':
+        env['SETUP_NEW_PERSON']='yes'
+    cmd = [sys.executable,'-B','-I',str(ROOT/'run-scene.py'),'made-new-lamp','--seed',str(300+case),
+           '--no-build','--bin',str(Path('os/target/release').resolve()),'--root',str(root)]
+    if case==15 and part=='main':
+        isolated=folder/'bin'
+        isolated.mkdir(mode=0o700)
+        for binary in Path('os/target/release').resolve().iterdir():
+            if binary.name!='pai-setup':
+                (isolated/binary.name).symlink_to(binary)
+        shutil.copyfile(Path(__file__).with_name('after-handover.py'),isolated/'pai-setup')
+        (isolated/'pai-setup').chmod(0o700)
+        env['SETUP_TEST_BIN']=str(isolated)
+    if case==19 and part=='main':
+        env['SETUP_INTERRUPT_AT_END']='yes'
+        cmd+=['--settle-after','0']
+    with (folder/'run.log').open('w') as log:
+        proc=subprocess.run(cmd,env=env,stdout=log,stderr=subprocess.STDOUT)
+    if proc.returncode not in (0,1):
+        raise RuntimeError('run-scene exit '+str(proc.returncode))
+    return folder.name
+
+
+def main(case):
+    key=str(case)
+    result={'case':case,'test':KINDS[case-1],'parts':[]}
+    try:
+        prev=None
+        for part in (['enrol','main'] if case in (14,15) else ['main','restart'] if case in (18,19) else ['main']):
+            prev=play(case,part,prev)
+            output=Path(os.environ['PHONE_ROOT'])/prev/'summary.json'
+            result['parts'].append(json.loads(output.read_text()))
+        result['misses']=judge(result)
+    except Exception as e:
+        traceback.print_exc()
+        result['misses']=['interrupted '+str(e)]
+    Path(os.environ['PHONE_ROOT'],key+'.result.json').write_text(json.dumps(result,indent=2)+'\n')
+    print(json.dumps(result),flush=True)
+
+
+def collect(case, messages, requests, directory, api):
+    def on(topic):
+        return api['on'](messages,topic)
+    said=[m.payload.get('text') for m in api['lines_of_its_own'](messages)]
+    heard=api['heard_lines'](messages)
+    met=on('setup/meeting')
+    names=[]
+    for probe in case['probes']:
+        if probe.startswith('probe Ok(') and probe.endswith(')'):
+            name=json.loads(json.loads(probe[9:-1])).get('who')
+            if not names or names[-1]!=name:
+                names.append(name)
+    tools=[]
+    for r in requests or []:
+        chat=r.get('body',r).get('messages') or []
+        if chat and chat[-1].get('role')=='tool':
+            tools.extend(json.loads(t) for t in api['texts'](r,newest=True))
+    facts=case['meeting']
+    stamps=[m for m in met if m.payload.get('face_ms')]
+    when=stamps[0].at_us if stamps else None
+    person=[(m.at_us,p) for m in on('world/state') for p in m.payload.get('people',[]) if p.get('person') and p.get('face')]
+    facts_match=bool(met and met[-1].payload.get('face_ms')==facts.get('face_ms') and
+                     all(m.payload.get('face_ms')==facts.get('face_ms') for m in met if when and m.at_us>=when))
+    state=[]
+    for m in on('world/state'):
+        labels=[bool(p.get('person')) for p in m.payload.get('people',[])]
+        if not state or labels!=state[-1]:
+            state.append(labels)
+    reply_times=[m.at_us for m in heard]
+    last=reply_times[-1] if reply_times else None
+    d=dict(part=case['part'],heard=[m.payload['text'] for m in heard], replies=said, tools=tools,
+           status=state,names=names,visible=[p[8:] for p in case['probes'] if p.startswith('visible ')],
+           stamp=facts.get('face_ms'), consistent=facts_match, ended=bool(facts.get('ended_ms')),
+           began=bool(facts.get('began_ms')), matched=bool(person),
+           world_before_stamp=bool(when and person and person[0][0]<=when),
+           stamp_before_speech=bool(when and heard and when < heard[0].at_us),
+           stamp_after_last=bool(when and last and when>=last),
+           before_handover=bool(met and any(t<met[0].at_us for t,_ in person)),
+           after_handover=bool(met and any(t>=met[0].at_us for t,_ in person)),
+           visit_events=len(on('humans/familiar')),
+           visit_flag=any(p.get('known') for m in on('world/state') for p in m.payload.get('people',[])))
+    (Path(directory)/'summary.json').write_text(json.dumps(d,indent=2)+'\n')
+    print('Observed',json.dumps(d))
+
+
+def judge(result):
+    k=result['case']
+    errors=[]
+    def need(ok,reason):
+        if not ok:
+            errors.append(reason)
+    for d in result['parts']:
+        part=d['part']
+        n=1 if part=='enrol' else k
+        restart=part=='restart'
+        name={10:'Maja',11:'Boss',12:'Luz'}.get(n,'Mara')
+        said=' '.join(d['replies'])
+        heard=' '.join(d['heard'])
+        tools=d['tools']
+        stamp=bool(d['stamp'])
+        need(d['consistent'],part+' meeting file and bus missing or inconsistent')
+        need(bool(heard),part+' no speech heard')
+        if n!=19 or restart:
+            need(d['began'] and d['ended'],part+' first talk did not end')
+            need(bool(said),part+' no answer')
+        positive=n in (1,2,7,8,10,11,12,14,16,17,18)
+        need(stamp==positive,part+' missing face timestamp' if positive else part+' unexpected face timestamp')
+        if not positive and n!=15:
+            need(not d['matched'] and not any(d['names']),part+' unexpected identity')
+        if positive and not restart:
+            need(d['world_before_stamp'] and name in d['names'],part+' identity not verified before setup or wrong name')
+            if n==14:
+                need(d['stamp_before_speech'] and ASK not in said, 'old face not recognized before speaking')
+            else:
+                need(any(t.get('ok') and t.get('result',{}).get('name')==name.lower() for t in tools),
+                     part+' no named save')
+                if n!=18:
+                    need(d['stamp_after_last'],part+' premature recognition')
+        if n==16:
+            need(not d['visit_events'] and not d['visit_flag'],'visits counted while off')
+        if n==17:
+            need(d['visit_events'] and d['visit_flag'],'visits on unsupported by virtual eyes')
+        if n in (1,3,4,5,6,7,8,9,10,11,12,16,17,18,19,20) and not restart:
+            need(ASK in said and said.count(ASK)==1,part+' missing or repeated invitation')
+            need(len(d['heard']) >= (3 if n in (7,8,10,18) else 2),part+' missing response from speaker')
+            if n not in (3,4,5):
+                need(YES.lower() in heard.lower(),part+' spoken consent missing')
+        if n==2:
+            need('remember my face' in heard.lower(),'no direct request')
+            need(ASK not in said,'asked despite direct request')
+        need(said.count(SAVED)==int(positive and not restart and n!=14),part+' wrong spoken promise')
+        if n in (3,4,5):
+            need(not tools and REFUSED in said,'no consent but tool attempted or no reply')
+        if n in (6,7,8,20):
+            need({6:AWAY,7:CLOSER,8:ALONE,20:SHUT}[n] in said,'missing specific spoken guidance')
+        if n==8:
+            need('2' in d['visible'],'pair never in view')
+        if n==9:
+            need(not any(t.get('ok') for t in tools),'saved silent bystander')
+        if n==13:
+            need(any(t.get('ok') for t in tools),'talk memory not kept')
+        if n==15:
+            need(d['visible'].count('1')>=2 and d['before_handover'] and name in d['names'], 'handover not observed')
+            need(not d['after_handover'] and d['names'][-1:] == [None], 'old face attributed to stranger')
+        if n==18:
+            if restart:
+                need(not d['matched'] and not any(d['names']) and name not in said,'face recognized after restart')
+                need(d['stamp'] and d['stamp']==result['parts'][0]['stamp'],'forgotten progress after restart')
+            else:
+                need(any(t.get('ok') and t.get('result',{}).get('forgotten') for t in tools),'no verified forget')
+        if n==19:
+            if restart:
+                need(said.count(ASK)==1,'no single re-invitation after restart')
+            else:
+                need(YES.lower() in heard.lower() and not tools,'cut missed the interval after consent')
+    return errors
+
+
+if __name__=='__main__':
+    for number in sys.argv[1:]:
+        main(int(number))

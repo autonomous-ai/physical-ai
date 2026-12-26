@@ -66,34 +66,21 @@ jobs:
             sudo timeout -k 10 180 apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
           fi
           ! ldd os/target/release/pai-* 2>/dev/null | grep "not found"
-      - name: run each phone with its own lamp
+      - name: play the independent setup cases, one lamp at a time
         env:
           MACHINE: ${{ matrix.machine }}
+          PHONE_ROOT: /home/runner/.p
         run: |
-          npm install --prefix "$RUNNER_TEMP/mobile" --ignore-scripts --no-audit --no-fund playwright@1.66.0
-          export NODE_PATH="$RUNNER_TEMP/mobile/node_modules"
-          export PHONE_ROOT="$HOME/.p"
-          export SETUP_BIN="$PWD/os/target/release/phone-setup"
-          runner="$RUNNER_TEMP/mobile/node_modules/.bin/playwright"
-          timeout 360 "$runner" install --with-deps webkit chromium --only-shell || timeout 360 "$runner" install --with-deps webkit chromium --only-shell
-          # Each worker plays one fresh lamp at a time. Rotate engines, distribute
-          # both 10-case recovery groups and both slow groups across the machines.
-          seeds=$(python3 -I - <<'PY'
-          import json, os
-          plan = json.load(open("os/tools/brain-v3-acceptance/plays.json"))
-          print(" ".join(str(plan["first_seed"]+i) for i in range(plan["machines"]*plan["plays_each"])
-                         if (i//2 + 2*(i%2)) % plan["machines"] == int(os.environ["MACHINE"])))
-          PY
-          )
-          node os/tools/setup-plays/phone-face.cjs $seeds
+          python3 -B -I os/tools/setup-plays/hard-faces.py $(seq "$((MACHINE+1))" 4 20)
       - name: keep the logs and the recordings
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: plays-${{ matrix.machine }}
           path: |
-            /home/runner/.p/**/*.png
-            /home/runner/.p/**/phone-result.json
+            /home/runner/.p/*.result.json
+            /home/runner/.p/**/run.log
+            /home/runner/.p/**/summary.json
             /home/runner/.p/**/eyes.log
             /home/runner/.p/**/check.log
             /home/runner/.p/**/cases.json
@@ -121,9 +108,9 @@ jobs:
           path: ${{ runner.temp }}/plays
       - name: the count
         run: |
-          python3 -I os/tools/setup-plays/count-face.py "$RUNNER_TEMP/plays" "$RUNNER_TEMP/evidence" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -I os/tools/setup-plays/count-hard.py "$RUNNER_TEMP/plays" "$RUNNER_TEMP/evidence" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: phone-evidence
+          name: independent-faces
           path: ${{ runner.temp }}/evidence
           retention-days: 7
