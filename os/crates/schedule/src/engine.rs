@@ -28,15 +28,14 @@ mod stored;
 /// 3: a scheduled skill or a Monday-to-Friday repeat.
 /// 4: an installed page's own time, started only while the page is on.
 /// 5: one repeat on a list of local days.
-/// 6: the inclusive last day of a repeat, and what the talk does itself at a time, whose words an older
-/// reader would only say.
+/// 6: the inclusive last day of a repeat.
+/// What the talk does itself at a time needs none: it stands as an object where an older reader wants
+/// words, so that one keeps it as unread and never says it.
 const SCHEMA: u32 = 6;
 
 /// Write the oldest schema whose readers understand the whole schedule.
 fn written_schema(state: &State) -> u32 {
-    let said = state.said.iter().filter_map(|said| said.again.as_deref());
-    let mut items = state.items.iter().chain(said);
-    if items.any(|i| i.until.is_some() || i.text.yours()) {
+    if state.items.iter().any(|i| i.until.is_some()) {
         return 6;
     }
     if state
@@ -1772,6 +1771,8 @@ impl<P: Persistence> Engine<P> {
                     // The talk does it as whoever asked, and tells them when they had.
                     reply["person"] = json!(item.person);
                     reply["set_unix_ms"] = json!(item.created_unix_ms);
+                    let pending = item.pending.as_ref();
+                    reply["missed"] = json!(pending.is_some_and(|p| p.recovered_late));
                 }
                 // The voice reads each occurrence it offers.
                 self.read_for_offer(&[*id], now);

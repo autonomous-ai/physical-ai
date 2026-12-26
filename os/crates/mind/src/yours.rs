@@ -125,16 +125,19 @@ pub(crate) struct Doing {
     of: String,
     /// What `pai-schedule` has of it.
     got: Value,
+    /// The lamp was shut or off at its time.
+    missed: bool,
     /// The id of the line it is done as, once it is begun.
     line: String,
     stands: How,
 }
 
-/// `text` as the line of theirs it is, with what is so by now: when they asked and for when, on a clock
-/// that may have gone on since (`asked`, `due`, `now`), and whether they are there. What that makes of it
-/// is the model's to say: a light to be dimmed at ten is no wish for the next morning, and "tell me if it
-/// rains" has nothing to tell when it doesn't.
-fn words(text: &Value, times: Option<[String; 3]>, away: bool) -> String {
+/// `text` as the line of theirs it is, with what is so by now: when they asked and for when, the time now
+/// (`times`), and whether whoever asked is `away`. `missed`: the lamp was shut or off at that time. Told to
+/// do it if it still made sense, the talk's model dimmed the light "at ten tonight" at eight the next
+/// morning, 12 of 12 (Bench M2 (b)'s count, 26 Dec): so then it does nothing, says so, and they say
+/// whether they still want it.
+fn words(text: &Value, times: Option<[String; 3]>, away: bool, missed: bool) -> String {
     let asked = times.map_or_else(
         || "Before, they asked you to do this about now".to_owned(),
         |[asked, due, now]| format!("It is {now}. At {asked} they asked you to do this at {due}"),
@@ -144,11 +147,15 @@ fn words(text: &Value, times: Option<[String; 3]>, away: bool) -> String {
     } else {
         ""
     };
-    format!(
-        "{asked}: {text}.{away} Do it now as they asked it, if it still makes sense by now. Then tell them \
-         what came of it, if they asked to be told or would want to know; else write only [quiet]. They \
-         have said nothing just now."
-    )
+    let then = if missed {
+        "You were shut or off then, so it hasn't been done, and its time has gone by. Do nothing of it now: \
+         tell them in a few words that you missed it, and ask whether they still want it, if that can \
+         still make sense."
+    } else {
+        "Do it now as they asked it. Then tell them what came of it, if they asked to be told or would want \
+         to know; else write only [quiet]."
+    };
+    format!("{asked}: {text}.{away} {then} They have said nothing just now.")
 }
 
 /// The eyes' own id of the face of `person`, by memory's id, while they are in view.
@@ -218,20 +225,23 @@ impl Mind {
             if let Ok(mut doing) = self.doing.lock() {
                 *doing = Some(Doing {
                     of: of.clone(),
+                    missed: got["missed"] == true,
                     got,
                     line: String::new(),
                     stands: How(Arc::new(Mutex::new(Stands::ToDo))),
                 });
             }
         }
-        let now = self.doing.lock().ok().and_then(|doing| {
-            let one = doing.as_ref()?;
+        let open = self.senses.open();
+        let now = self.doing.lock().ok().and_then(|mut doing| {
+            let one = doing.as_mut()?;
+            one.missed |= !open && one.stands.now() == Stands::ToDo;
             Some((one.stands.now(), one.line.clone()))
         });
         match now {
             // What it looked up is told in a turn of its own, and until then it isn't done.
             Some((Stands::Over, line)) if !self.looks_for(&line) => self.had(due, notice, &line),
-            Some((Stands::ToDo, _)) if self.senses.open() && !self.somebody_speaks() => {
+            Some((Stands::ToDo, _)) if open && !self.somebody_speaks() => {
                 self.do_it(on);
             }
             _ => {}
@@ -251,7 +261,7 @@ impl Mind {
     }
 
     /// `got`, what `pai-schedule` has of it, as their line.
-    fn line_of(&self, of: &str, got: &Value) -> Line {
+    fn line_of(&self, of: &str, got: &Value, missed: bool) -> Line {
         let times = time::zone_now().and_then(|(zone, now_ms)| {
             let at = |ms: &Value| Some(time::at(&zone, ms.as_u64()?));
             let (asked, due) = (&got["set_unix_ms"], &got["item"]["due_unix_ms"]);
@@ -266,6 +276,7 @@ impl Mind {
                 &got["item"]["text"],
                 times,
                 person.is_some() && face.is_none(),
+                missed,
             ),
             // Nobody called the lamp by it, and it is no program's note.
             why: None,
@@ -287,12 +298,17 @@ impl Mind {
         let begun = self.doing.lock().ok().and_then(|mut doing| {
             let one = doing.as_mut()?;
             one.stands.is(Stands::Begun);
-            Some((one.of.clone(), one.got.clone(), one.stands.clone()))
+            Some((
+                one.of.clone(),
+                one.got.clone(),
+                one.missed,
+                one.stands.clone(),
+            ))
         });
-        let Some((of, got, stands)) = begun else {
+        let Some((of, got, missed, stands)) = begun else {
             return;
         };
-        let line = self.line_of(&of, &got);
+        let line = self.line_of(&of, &got, missed);
         if let Ok(mut doing) = self.doing.lock()
             && let Some(one) = doing.as_mut()
         {

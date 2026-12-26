@@ -3581,8 +3581,8 @@ fn installed_page_selected_days_are_checked_and_keep_local_time_across_dst() {
 }
 
 /// What the talk does itself at a time is offered beside what is only to be said, so neither waits for
-/// the other. It keeps who asked and when, over a restart, and only a reader that knows it reads a store
-/// with one: an older one would say its words.
+/// the other. It keeps who asked and when, over a restart, and whether the lamp was off at its time. An
+/// older reader still reads the store, and fails on that one item, so it never says its words.
 #[test]
 fn what_the_talk_does_itself_is_offered_beside_what_is_to_be_said() {
     const ANA: &str = "p-0123456789abcdef";
@@ -3601,7 +3601,12 @@ fn what_the_talk_does_itself_is_offered_beside_what_is_to_be_said() {
         person: Some(ANA.into()),
     };
     let id = e.answer(ask, &now(0)).unwrap()["id"].as_u64().unwrap();
-    assert_eq!(schema(), 6);
+    assert_eq!(schema(), 1);
+    {
+        let state = disk.0.lock().unwrap();
+        let stored: Value = serde_json::from_slice(state.bytes.as_ref().unwrap()).unwrap();
+        assert!(stored["items"][0]["text"].is_string() && stored["items"][1]["text"].is_object());
+    }
     let ahead = e.next().items;
     let yours: Vec<bool> = ahead.iter().map(|item| item.yours).collect();
     assert_eq!(yours, [false, true]);
@@ -3619,6 +3624,7 @@ fn what_the_talk_does_itself_is_offered_beside_what_is_to_be_said() {
         (&json!(ANA), &json!(true))
     );
     assert!(got["set_unix_ms"].is_i64());
+    assert_eq!(got["missed"], false);
     let other = e.answer(Request::Get { id: said }, &at).unwrap();
     assert!(other.get("person").is_none() && other["item"].get("you_do_it").is_none());
     ack(&mut e, &at, id, 1);
@@ -3626,4 +3632,25 @@ fn what_the_talk_does_itself_is_offered_beside_what_is_to_be_said() {
     assert!(told.yours.is_none() && told.oldest.is_some());
     ack(&mut e, &at, said, 1);
     assert!(e.next().items.is_empty());
+}
+
+/// What fell due while this part was off is told as missed: the talk then asks, and doesn't do it late.
+#[test]
+fn what_the_talk_does_itself_is_missed_when_it_fell_due_while_off() {
+    let disk = Disk::default();
+    let mut e = open(disk.clone(), &now(0));
+    e.tick(&now(0)).unwrap();
+    let ask = Request::SetYours {
+        guard: guard(&e),
+        text: "Dim your light".into(),
+        when: When::After { seconds: 60 },
+        person: None,
+    };
+    let id = e.answer(ask, &now(0)).unwrap()["id"].as_u64().unwrap();
+    drop(e);
+    let at = now(90_000);
+    let mut e = open(disk, &at);
+    e.tick(&at).unwrap();
+    assert_eq!(due(&e, &at).yours.unwrap().id, id);
+    assert_eq!(e.answer(Request::Get { id }, &at).unwrap()["missed"], true);
 }

@@ -10776,6 +10776,8 @@ struct Room {
     looks: AtomicU64,
     /// `pai-voice` runs, and says the line with a place to turn itself.
     old_voice: bool,
+    /// Muted, or its slide is closed.
+    shut: std::sync::atomic::AtomicBool,
     /// `robot/online`.
     online: Arc<Mutex<Option<bool>>>,
     /// The time and the day, by a clock that is set.
@@ -10783,6 +10785,9 @@ struct Room {
 }
 
 impl Senses for Room {
+    fn open(&self) -> bool {
+        !self.shut.load(Ordering::SeqCst)
+    }
     fn care(&self) -> Option<pai_msgs::VoiceCare> {
         self.old_voice.then(|| pai_msgs::VoiceCare {
             line: PLACE.into(),
@@ -16855,16 +16860,22 @@ async fn come_due_the_lamp_does_it_and_tells_what_came_of_it() {
 }
 
 /// The line it is done by says what is so: when they asked and for when, the time now, and whether whoever
-/// asked is there. Nothing in it says that now is the time it was for.
+/// asked is there. The lamp was shut or off at that time, as `pai-schedule` says or it saw itself: then it
+/// is told to do nothing of it, to say so, and to ask.
 #[tokio::test]
 async fn the_lamps_own_job_is_told_when_it_was_for_and_who_is_there() {
     let hour = 3_600_000_i64;
-    for there in [true, false] {
+    for (there, off, shut) in [
+        (true, false, false),
+        (false, true, false),
+        (true, false, true),
+    ] {
         let model = Scripted::new(vec![Turn::says(&["[quiet]"])]);
         let now_ms = i64::try_from(crate::clock::wall_ms().unwrap()).unwrap();
         let mut has = schedule_has("dim your light");
         has["set_unix_ms"] = json!(now_ms - 15 * hour);
         has["item"]["due_unix_ms"] = json!(now_ms - 10 * hour);
+        has["missed"] = json!(off);
         let stage = Arc::new(Stage::default().answering(acts::SCHEDULE_CALL, Ok(has)));
         let person = if there {
             "p-00000000000000aa"
@@ -16876,13 +16887,17 @@ async fn the_lamps_own_job_is_told_when_it_was_for_and_who_is_there() {
                 "person": person, "face": {"n": 1, "ids": ["f1"]}}]}))),
             ..Room::default()
         };
+        let room = Arc::new(room);
+        room.shut.store(shut, Ordering::SeqCst);
         let mind = Mind::new(
             model.clone(),
-            Arc::new(room),
+            room.clone(),
             Arc::new(Kept::default()),
             stage.clone(),
         );
         let on = tokio::runtime::Handle::current();
+        mind.due_yours(&yours_due(1), &on);
+        room.shut.store(false, Ordering::SeqCst);
         for _ in 0..200 {
             mind.due_yours(&yours_due(1), &on);
             if !model.asked().is_empty() {
@@ -16900,6 +16915,12 @@ async fn the_lamps_own_job_is_told_when_it_was_for_and_who_is_there() {
         );
         assert!(words.contains(&due), "{words}");
         assert_eq!(words.contains("isn't in view"), !there, "{words}");
+        assert_eq!(
+            words.contains("Do nothing of it now"),
+            off || shut,
+            "{words}"
+        );
+        assert_eq!(words.contains("Do it now as they asked it"), !off && !shut);
         // What it looks up for them waits for them, though this line has no face of theirs.
         let line = mind
             .doing
