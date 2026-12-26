@@ -1966,6 +1966,11 @@ fn that_a_pause_is_being_asked_about_is_said_again_until_there_is_an_answer() {
     assert_eq!(said.len(), 1);
     assert_eq!((said[0].finished, said[0].until_us), (Finished::Asked, at));
     assert_eq!(said[0].check(), Ok(()));
+    // Its service hasn't taken the question: it may not be there at all.
+    assert!(call.being_asked(at + 1 + every).is_empty());
+    call.taken("l-1", at - 1);
+    assert!(call.being_asked(at + 1 + every).is_empty(), "another pause");
+    call.taken("l-1", at);
     assert!(call.being_asked(at + every).is_empty(), "too soon");
     assert_eq!(call.being_asked(at + 1 + every).len(), 1);
     // They go on: another pause is asked about for itself.
@@ -1975,6 +1980,8 @@ fn that_a_pause_is_being_asked_about_is_said_again_until_there_is_an_answer() {
     at_a_pause(&mut call, "l-1", "Can you set a timer for ten", next);
     assert_eq!(call.pauses_to_ask().len(), 1);
     assert_eq!(call.being_asked(next + 1)[0].until_us, next);
+    assert!(call.being_asked(next + 9 * every).is_empty(), "taken anew");
+    call.taken("l-1", next);
     call.finished("l-1", next, QUIET, Finished::No, next + 2);
     assert_eq!(
         call.pauses_to_ask().len(),
@@ -2020,6 +2027,7 @@ fn a_line_for_nobody_is_not_held_open() {
     // Said to nobody first: nobody waits for the other answer, which would hold it for as long as the model takes.
     let mut call = paused();
     assert_eq!(call.being_asked(at + 1).len(), 1);
+    call.taken("l-1", at);
     assert!(call.answered_at_a_pause("l-1", at, Answer::NotForIt));
     let said = call.is_nobodys("l-1", at, at + 1).unwrap();
     assert_eq!(said.finished, Finished::NotKnown);

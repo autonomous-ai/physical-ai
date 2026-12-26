@@ -157,6 +157,8 @@ struct Pause {
     said_us: Option<u64>,
     /// The model had given no answer the last time as it was asked about this one: nobody waits for it.
     unwaited: bool,
+    /// Its service has the question.
+    taken: bool,
 }
 
 /// A pause to ask the model about ([`Call::pauses_to_ask`]).
@@ -443,6 +445,7 @@ impl Call {
             asked: false,
             said_us: None,
             unwaited: false,
+            taken: false,
         });
         self.pauses.push(heard.line.clone());
     }
@@ -526,16 +529,27 @@ impl Call {
         })
     }
 
-    /// The pauses the model is being asked about for the first time, said at once and then again while no answer is
-    /// there ([`CallPause::EVERY`]): the line waits for it. After a "no" it stays open anyhow, and one that is nobody's or
-    /// of which it was said that nobody waits ([`Call::no_answer_yet`]) isn't held.
+    /// The model's service has the question about that pause: from now on an answer is being written.
+    pub fn taken(&mut self, line: &str, until_us: u64) {
+        let line = self.lines.iter_mut().find(|known| known.id == line);
+        let pause = line.and_then(|line| line.pause.as_mut());
+        if let Some(pause) = pause.filter(|pause| pause.until_us == until_us) {
+            pause.taken = true;
+        }
+    }
+
+    /// The pauses the model is being asked about for the first time, said at once, and then again while its service has
+    /// the question and no answer is there ([`CallPause::EVERY`]): the line waits for it. A model that isn't there never
+    /// takes it, and how it sounded decides as soon as the first word is no longer good ([`CallPause::LASTS`]). After a
+    /// "no" the line stays open anyhow. One that is nobody's, or of which it was said that nobody waits
+    /// ([`Call::no_answer_yet`]), isn't held.
     pub fn being_asked(&mut self, now_us: u64) -> Vec<CallPause> {
         let every = CallPause::EVERY.as_micros() as u64;
         let open = (self.lines.iter_mut()).filter(|line| !line.heard && line.ended_us.is_none());
         let asked = |line: &mut Line| {
             let pause = line.pause.as_mut()?;
             let waits = pause.asked && !pause.over && pause.waited.is_empty() && !pause.unwaited;
-            let due = pause.said_us.is_none_or(|at| now_us >= at + every);
+            let due = (pause.said_us).is_none_or(|at| pause.taken && now_us >= at + every);
             if !waits || !due || pause.to == ToWhom::Said(Answer::NotForIt) {
                 return None;
             }

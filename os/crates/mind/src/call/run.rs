@@ -240,6 +240,8 @@ enum Told {
         /// Whether the model answered at all.
         in_reach: bool,
     },
+    /// The model's service has the question whether they have finished.
+    Taken { line: String, until_us: u64 },
 }
 
 /// `line` and the room as it was said, by `now_us`. None with no words, or no world view.
@@ -449,7 +451,12 @@ impl Asking {
         let waited = pause.waited.clone();
         self.runtime.spawn(async move {
             let began = Instant::now();
-            let said = for_me::finished(&*model, &heard, &waited, quiet).await;
+            let (to, of) = (told.clone(), line.clone());
+            let taken = Arc::new(move || {
+                let line = of.clone();
+                let _ = to.send(Told::Taken { line, until_us });
+            });
+            let said = for_me::finished(&*model, &heard, &waited, quiet, taken).await;
             let took = began.elapsed().as_millis();
             let in_reach = said.as_ref().err().is_none_or(for_me::NoAnswer::in_reach);
             let finished = match said {
@@ -525,7 +532,7 @@ pub fn serve(
         diagnostics.stamp_monotonic_clock();
     }
     let mut call = Call::new();
-    // The newest pause the model was asked about, and whether it answered.
+    // When the newest question of a pause that is answered was asked, and whether the model answered it.
     let mut reach = (0, true);
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
@@ -755,6 +762,7 @@ pub fn serve(
                     }
                 }
                 Told::ToWhom { line, answer, .. } => call.answered(&line, answer),
+                Told::Taken { line, until_us } => call.taken(&line, until_us),
                 Told::Word { word_us, answer } => call.word_judged(word_us, answer, clock_now()),
                 Told::Finished {
                     line,
@@ -763,9 +771,10 @@ pub fn serve(
                     finished,
                     in_reach,
                 } => {
-                    // What a later pause has shown isn't undone by an earlier one's.
-                    if until_us >= reach.0 {
-                        reach = (until_us, in_reach);
+                    // What a later question has shown isn't undone by an earlier one's.
+                    let asked_us = until_us + quiet.as_micros() as u64;
+                    if asked_us >= reach.0 {
+                        reach = (asked_us, in_reach);
                     }
                     let now_us = clock_now();
                     let said = call.finished(&line, until_us, quiet, finished, now_us);
@@ -882,7 +891,7 @@ pub fn serve(
                 let _ = pauses.publish_json(now_us, &said);
             }
         }
-        // A model that takes a moment cuts nobody off (contract 0.377).
+        // A model that takes a moment cuts nobody off (contract 0.377), and one that isn't there holds nobody.
         for asked in call.being_asked(now_us) {
             let _ = pauses.publish_json(now_us, &asked);
         }

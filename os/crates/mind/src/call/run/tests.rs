@@ -1080,6 +1080,48 @@ async fn a_pause_never_waits_for_a_model_that_failed_the_last_time() {
     assert_eq!((late.until_us, late.finished), (until_us, Finished::Yes));
 }
 
+/// The mind's own client against a service (Reviewer 5 on #12992, 26 Dec): one that has taken the question and is slow is
+/// waited for; of one that says nothing at all it is said once that it is asked, so it holds nobody.
+#[tokio::test]
+async fn a_service_that_has_the_question_is_waited_for_and_a_silent_one_is_not() {
+    use pai_model_standin::{Script, Standin};
+    for (name, turn, answers) in [
+        ("pause-late", r#""first_ms": 2300, "say": "middle""#, true),
+        ("pause-silent", r#""silent": true"#, false),
+    ] {
+        let script = format!(r#"{{"turns": [{{"again": true, {turn}}}]}}"#);
+        let service = Standin::start(Script::parse(&script).unwrap()).unwrap();
+        let route = crate::model::Route {
+            url: format!("{}/chat/completions", service.base_url()),
+            model: "m".into(),
+            extra: serde_json::Map::new(),
+            deepseek: false,
+        };
+        let model = crate::model::ChatModel::new(route, service.token()).unwrap();
+        let mut lamp = Lamp::new(name, Some(Arc::new(model)));
+        let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+        let mut last_us = pauses_there(&mut lamp, "l-1");
+        let (mut asked, mut said_no) = (0, false);
+        let by = Instant::now() + Duration::from_millis(3_500);
+        while !said_no && Instant::now() < by {
+            let Some(message) = pauses.recv(Duration::from_millis(1)).unwrap() else {
+                tokio::time::sleep(Duration::from_millis(2)).await;
+                continue;
+            };
+            let said: CallPause = message.parse().unwrap();
+            let since = Duration::from_micros(said.at_us - last_us);
+            assert!(since < CallPause::LASTS, "{name}: nothing for {since:?}");
+            last_us = said.at_us;
+            match said.finished {
+                Finished::Asked => asked += 1,
+                said => said_no = said == Finished::No,
+            }
+        }
+        assert_eq!(said_no, answers, "{name}");
+        assert_eq!(asked == 1, !answers, "{name}: {asked} times");
+    }
+}
+
 /// It answered the last time, with a word nobody can use (Reviewer 6 on #12992, 26 Dec): it is in reach, and the next
 /// pause is waited for.
 #[tokio::test]

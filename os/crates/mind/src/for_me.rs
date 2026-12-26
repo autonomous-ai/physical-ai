@@ -9,7 +9,7 @@
 //!
 //! It only says what the model answered. No answer is told as no answer, never as a yes or a no:
 //! what then happens to the line is the caller's.
-use crate::model::{Ask, Model, Piece};
+use crate::model::{Ask, Model, Piece, Taken};
 use pai_msgs::{CallKind, FACED_BEFORE_US, HearingLine, WorldEventKind, WorldView};
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -468,12 +468,14 @@ pub async fn confirm_name(model: &dyn Model, heard: &Heard) -> bool {
 
 /// Asks, of a line whose speaker has said nothing for `quiet`, whether to answer it now: they have finished, or have
 /// been silent for so long in the middle of it that the lamp says something. Which of the two, the talk sees by the words.
-/// `waited`: how long it had been each time the model said that they hadn't finished.
+/// `waited`: how long it had been each time the model said that they hadn't finished. `taken` is called as its service
+/// has the question.
 pub async fn finished(
     model: &dyn Model,
     heard: &Heard,
     waited: &[Duration],
     quiet: Duration,
+    taken: Taken,
 ) -> Result<bool, NoAnswer> {
     let told = told_at_a_pause(heard, waited, quiet);
     let (question, yes, no) = if waited.is_empty() {
@@ -482,7 +484,8 @@ pub async fn finished(
         (AT_A_LONGER_PAUSE, &["done", "ask"][..], "wait")
     };
     let ask = Ask::line(question.trim_end(), &told, Vec::new());
-    match one_word(model, ask).await?.to_ascii_lowercase().as_str() {
+    let word = first_of(model.ask_telling(ask, taken)).await?;
+    match word.to_ascii_lowercase().as_str() {
         word if yes.contains(&word) => Ok(true),
         word if word == no => Ok(false),
         _ => Err(NoAnswer(NoAnswer::ANOTHER_WORD.into())),
@@ -491,7 +494,10 @@ pub async fn finished(
 
 /// The first whole word of the model's answer; what it may write after it isn't waited for.
 pub(crate) async fn one_word(model: &dyn Model, ask: Ask) -> Result<String, NoAnswer> {
-    let mut pieces = model.ask(ask);
+    first_of(model.ask(ask)).await
+}
+
+async fn first_of(mut pieces: mpsc::Receiver<Piece>) -> Result<String, NoAnswer> {
     let mut text = String::new();
     while let Some(piece) = pieces.recv().await {
         match piece {
@@ -519,6 +525,7 @@ pub(crate) async fn one_word(model: &dyn Model, ask: Ask) -> Result<String, NoAn
 mod tests {
     use super::*;
     use crate::model::{End, Scripted, Turn};
+    use std::sync::Arc;
 
     fn voice(id: &str) -> Who {
         Who::Voice(id.into())
@@ -992,7 +999,7 @@ mod tests {
             (then, &["lamp"][..], Err("another word")),
         ] {
             let model = Scripted::new(vec![Turn::says(pieces)]);
-            let said = finished(&*model, &logo(), waited, ms(1_100)).await;
+            let said = finished(&*model, &logo(), waited, ms(1_100), Arc::new(|| {})).await;
             let answer = answer.map_err(|why: &str| NoAnswer(why.into()));
             assert_eq!(said, answer, "{pieces:?}");
             assert!(said.err().is_none_or(|why| why.in_reach()), "{pieces:?}");
@@ -1010,7 +1017,7 @@ mod tests {
     #[tokio::test]
     async fn a_model_that_broke_off_is_out_of_reach() {
         let model = Scripted::new(vec![Turn::says(&[]).ending(End::Failed)]);
-        let why = finished(&*model, &logo(), &[], Duration::ZERO).await;
+        let why = finished(&*model, &logo(), &[], Duration::ZERO, Arc::new(|| {})).await;
         assert!(!why.unwrap_err().in_reach());
     }
 
