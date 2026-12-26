@@ -845,7 +845,7 @@ ROW owed: C151's re-run on lamp-06c1, a start that lands late found,
 followed and closed, from both journals.
 
 `cancel` only cancels a prepared or queued local task before its attempt.
-It returns `remote_cancelled:false`. There is no remote cancel. The product
+It returns `remote_cancelled:false`. Work begun on a computer is stopped by `stop`. The product
 runs the watch (`--watch`, the default) and closes a told harness
 (`--close-told`). Each is below.
 A person can explicitly request a new observation of an accepted agent.
@@ -891,7 +891,7 @@ inspection evidence, not a playback grant.
 | `remote_default_clear` | none | Trusted (#8697): back to the lamp's own agent, the file removed; answers `remote_default: null` |
 | `confirm` | `guard`, `id`, `prepared_digest`, `session_id` | Trusted person's spoken confirmation |
 | `cancel` | `guard`, `id` | Only before dispatch attempt |
-| `stop` | `guard`, `id` | The person's "stop that task", guarded as `cancel` but its revision may be stale: `{"id","stop"}`, also as `data`, with `stopped`, `unconfirmed`, `unresolved`, `not_started`, `remote`, `cannot_stop` or `not_running`; may wait up to 30 s (["A person's stop of a running task"](#a-persons-stop-of-a-running-task-stop)) |
+| `stop` | `guard`, `id`, `wait_ms` (may be left out: how long the asker can wait) | The person's "stop that task", guarded as `cancel` but its revision may be stale: `{"id","stop"}`, also as `data`, with `stopped`, `unconfirmed`, `unresolved`, `not_started`, `remote`, `cannot_stop` or `not_running`; may wait up to 30 s (["A person's stop of a running task"](#a-persons-stop-of-a-running-task-stop)) |
 | `observe` | `guard`, `id` | Explicit `show` of the bound accepted agent |
 | `claim_speech` | `guard`, `id`, `observation_id`, `text`, `session_id` | Trusted one-time playback grant |
 | `ack_speech` | `guard`, `id`, `observation_id`, `claim_id`, `text_digest`, `session_id`, `played:true` | Trusted completed-playout attestation |
@@ -7291,12 +7291,13 @@ The reply is the usual `ok` envelope with
 | `unconfirmed` | The abort was sent, and no confirmed end came within `direct::STOP_CONFIRM_MOST` (30 s); or the adapter gave up following the run with no end from its engine (`Outcome::Aborted { confirmed: false }`) | Without a confirmed end nothing is marked: the task stays at work (`working`, never `stopped`), its run still followed, and a later stop tries again. Journal: `tasks: <id>: the person's stop was sent; no confirmation in <s> s, left to its engine`. Only an adapter that gave up following ends the task, `stopped` with no `stopped_by_person` (below) |
 | `unresolved` | A direct task whose send may have reached the gateway, and no run of it is known to abort (Hermes, below) | Nothing was sent to the engine. The task stays at work (`working`), the session sends no other turn until it resolves or expires, and the same stop again answers `unresolved` at once |
 | `not_started` | Prepared, or queued for its hand-over | Dropped as `cancel` drops it (`cancelled`), never handed over; the same request again gets the same answer |
-| `remote` | Harness has it on another computer (a paired computer, or a dispatch to one still being created) | Nothing is sent: the lamp cannot stop it from here |
-| `cannot_stop` | The lamp's own agent with no direct session owning its work (a named session, which goes to Harness and never the direct path, or its direct run gone here, pruned or from before a restart), and no end read; or still being created | Nothing is sent: the lamp cannot stop it, and it is never said to be on a computer or finished. A missing direct entry alone is never an end (the Reviewer's P2 6 on #8996) |
+| `stopped`, on a computer | Work this lamp started on a paired computer (contract [0.330](contract/0.330.md)) | The stop is kept in the store, then carried out before anything new starts: one `harness close --now` of the machine and the agent this store recorded, with the tries and the pauses of any close. Closed, or gone already: the task ends `stopped`, `stopped_by_person`. Until then, and when the tries are used up, `unconfirmed`: it goes on. While it is still being started there, the stop waits for its agent |
+| `remote` | Harness has it on another computer and it isn't this lamp's to close: the person's own session it only typed into, an agent in the cloud, or a dispatch whose agent never became known | Nothing is sent |
+| `cannot_stop` | Harness says it isn't this lamp's to close; or the lamp's own agent with no direct session owning its work (a named session, which goes to Harness and never the direct path, or its direct run gone here, pruned or from before a restart), and no end read; or still being created | Nothing is sent: the lamp cannot stop it, and it is never said to be on a computer or finished. A missing direct entry alone is never an end (the Reviewer's P2 6 on #8996) |
 | `not_running` | No such task, or it already ended (answered, failed, stopped, given on) | Nothing changes |
 
-A task being handed over right now (`attempting`, or a start being checked)
-is refused `busy`: asked again a moment later, it has one of the outcomes
+A task being handed over right now (`attempting`, or a start being checked),
+other than to a computer, is refused `busy`: asked again a moment later, it has one of the outcomes
 above.
 
 The wait for the engine's confirmation is bounded by
@@ -9130,7 +9131,8 @@ asks `tasks/tasks_now` what is going, `tasks/get_task` what each is, and then
   is `unconfirmed`, never told as stopped; the tasks part goes on with it.
 - **The end is no news.** Work that ends `stopped_by_person` is not told again by
   the task news (`task_asked::says_stopped_by_person`), also when its stop was
-  first told as unconfirmed. Work that failed or finished anyway is told.
+  first told as unconfirmed, but for work on a computer: closed there after the
+  asker's `wait_ms`, that it stopped is told. Work that failed or finished anyway is told.
 - **A stop lost track of is told as such.** A task whose unresolved stop
   expired ends `failed` with pai-tasks' `direct::LOST_TRACK` as its last
   words (matched by that exact text, `task_news::LOST_TRACK_WORDS`: no code
