@@ -290,23 +290,17 @@ pub enum Ask {
     Note(Note),
     /// What the lamp feels (`expression/feel`).
     Feel { id: String, feel: pai_msgs::FeelAsk },
-    /// Work for the lamp's agent (`pai-tasks`): `work` started, unless it is a
-    /// `stop` or a `sign_in`. `line` is the person's line that asked: the yes.
+    /// Work for the lamp's agent (`pai-tasks`) stopped, or a `sign_in`. `line` is the person's line
+    /// that asked.
     Task {
         id: String,
         line: Option<String>,
-        /// When that line ended, when that is known.
-        line_us: Option<u64>,
-        work: String,
         /// Work under way to stop, for the person: which, or the only one going.
         stop: Option<Which>,
         /// Signing the person's computer in: what is asked of it.
         sign_in: Option<SignIn>,
         /// Memory's id of who asks, when the talk knows them.
         person: Option<String>,
-        /// Where the person said this work goes.
-        on: Option<String>,
-        priority: Priority,
     },
 }
 
@@ -1190,6 +1184,7 @@ impl Turns {
         self.answer = line.map(|(line, at_us)| ActHeld {
             id: line.to_owned(),
             from: ActFrom::Talk,
+            kind: None,
             asked_by: Some(line.to_owned()),
             cause: None,
             what: None,
@@ -1994,6 +1989,7 @@ impl Turns {
             None => Some(ActHeld {
                 id: end.ask.clone(),
                 from: ActFrom::Talk,
+                kind: None,
                 asked_by: end.cause.clone(),
                 cause: end.cause.clone(),
                 what: Some(name.to_owned()),
@@ -2253,15 +2249,9 @@ impl Turns {
                     Some(asked) if request.from == ActFrom::Talk => Some(SignIn::of(asked)?),
                     Some(_) => return None,
                 };
-                let work = request.work.as_deref().unwrap_or_default().trim();
-                let hands_over = stop.is_none() && sign_in.is_none();
-                (!hands_over || !work.is_empty()).then(|| Ask::Task {
+                (stop.is_some() || sign_in.is_some()).then(|| Ask::Task {
                     id,
-                    // The person's line, which is the yes `pai-tasks` asks for.
                     line: heard_line(request).or(cause),
-                    // Nobody said when the line ended: when it was asked for here, so a stop since ends it.
-                    line_us: line_us.or(Some(request.at_us)),
-                    work: work.to_owned(),
                     stop,
                     sign_in,
                     person: action
@@ -2269,12 +2259,6 @@ impl Turns {
                         .get(ActRequest::PERSON)
                         .and_then(Value::as_str)
                         .map(str::to_owned),
-                    on: action
-                        .args
-                        .get(ActRequest::ON)
-                        .and_then(Value::as_str)
-                        .map(str::to_owned),
-                    priority,
                 })
             }
         }
@@ -2441,6 +2425,7 @@ fn act_of(request: &ActRequest, since_us: u64) -> ActHeld {
     ActHeld {
         id: request.id.clone(),
         from: request.from,
+        kind: Some(action.kind),
         asked_by: request.asked_by.clone().or_else(|| action.answers.clone()),
         cause: request.cause.clone(),
         what: what.filter(|name| pai_msgs::RobotOutcome::act("run", Some(name)).is_some()),
@@ -2653,6 +2638,8 @@ fn own_remark(request: &ActRequest) -> bool {
 /// remark, a greeting, a skill's words or its light. Not an answer or what goes with its phrases, nor what a
 /// person asked for or set for a time, an app's tap, the light that is owed, or a warning of a part's. A
 /// computer's program lights the lamp and lets it go dark as ever: somebody chose it, and a light says nothing.
+/// What the thinking has to say goes to `pai-mind`, which words it: a danger is said, and by its words alone is
+/// it known for one (`Mind::fits_beside_somebody_in_need`).
 fn unasked(request: &ActRequest) -> bool {
     let lights = match request.action.kind {
         ActionKind::Light => true,
@@ -2668,7 +2655,8 @@ fn unasked(request: &ActRequest) -> bool {
         );
     // Each asker by its name, so that a new one can't go by unweighed.
     let by_itself = match request.from {
-        ActFrom::Thought | ActFrom::Skill | ActFrom::Agent => shows,
+        ActFrom::Thought => shows && request.action.kind != ActionKind::Talk,
+        ActFrom::Skill | ActFrom::Agent => shows,
         ActFrom::Computer | ActFrom::Program => shows && !lights,
         ActFrom::Talk => shows && request.phrase().is_none(),
         ActFrom::Attention | ActFrom::Expression | ActFrom::App | ActFrom::Gate | ActFrom::Part => {
@@ -2851,7 +2839,7 @@ mod tests {
         };
         let own = |from: &str, kind: &str, what: &str| req("a-1", "a", from, kind, what);
         for unasked in [
-            own("thought", "talk", "ask about the box"),
+            own("thought", "body", "stand"),
             own("thought", "act", "happy_wiggle"),
             own("thought", "light", "blue"),
             own("thought", "skill", "dance"),
@@ -2900,6 +2888,8 @@ mod tests {
             own("computer", "call", "settle"),
             own("gate", "body", "stop"),
             own("thought", "note", "today: he was sad"),
+            // It may be of a danger: whoever words it knows.
+            own("thought", "talk", "tell them that the pan is on fire"),
         ] {
             assert_eq!(held(&goes, &in_need), None, "{goes:?}");
         }
@@ -5192,6 +5182,90 @@ mod tests {
             let taken = turns.request(&step(id, run), &leased, no, 1);
             assert_eq!(taken, Taken::Passed("leased"), "{run}");
         }
+    }
+
+    #[test]
+    fn scheduled_skill_code_carries_the_due_ask_to_its_steps_until_stopped() {
+        let gate = Gate {
+            hold: Some(GateHold {
+                scopes: vec!["all".into()],
+                why: Some("quiet".into()),
+                word_us: None,
+                told_to_wait: None,
+            }),
+            ..open()
+        };
+        let ordinary = req("ordinary", "s1", "thought", "skill", "night-light");
+        assert_eq!(
+            Turns::new().request(&ordinary, &gate, &unjudged, 100),
+            Taken::Passed("held")
+        );
+        let mut turns = Turns::new();
+        let due = ActRequest::scheduled_skill(
+            "due.1".into(),
+            "installed-1-1".into(),
+            "night-light".into(),
+            100,
+        );
+        due.check().unwrap();
+        let taken = turns.request(&due, &gate, &unjudged, 100);
+        assert!(
+            matches!(
+                taken,
+                Taken::Given(Ask::Skill {
+                    priority: Priority::Person,
+                    said_us: None,
+                    ..
+                })
+            ),
+            "{taken:?}"
+        );
+        let mut stranger = req("not-linked", "not-this-run", "skill", "light", "blue");
+        stranger.asked_by = Some(due.id.clone());
+        assert_eq!(
+            turns.request(&stranger, &gate, &unjudged, 105),
+            Taken::Passed("held")
+        );
+        let closed = Gate {
+            senses_open: Some(false),
+            ..open()
+        };
+        let mut silent = req("closed", &due.id, "skill", "talk", "Time for the bus.");
+        silent.at_us = 106;
+        assert_eq!(
+            turns.request(&silent, &closed, &unjudged, 106),
+            Taken::Passed("shut")
+        );
+        for (kind, what) in [("light", "blue"), ("talk", "Time for the bus.")] {
+            let mut line = req(kind, &due.id, "skill", kind, what);
+            line.at_us = 107;
+            let taken = turns.request(&line, &gate, &unjudged, 107);
+            assert!(matches!(taken, Taken::Given(_)), "{kind}: {taken:?}");
+        }
+        let mut step = req("first", &due.id, "skill", "body", "look_up");
+        step.at_us = 110;
+        let taken = turns.request(&step, &gate, &unjudged, 110);
+        assert!(
+            matches!(
+                taken,
+                Taken::Given(Ask::Move {
+                    priority: Priority::Person,
+                    ..
+                })
+            ),
+            "{taken:?}"
+        );
+        assert_eq!(
+            turns.now().head.now.unwrap().asked_by.as_ref(),
+            Some(&due.id)
+        );
+        turns.stop(200, 210);
+        let mut late = req("second", &due.id, "skill", "light", "blue");
+        late.at_us = 220;
+        assert_eq!(
+            turns.request(&late, &open(), &unjudged, 220),
+            Taken::Passed("held")
+        );
     }
 
     /// "Stop" ends the run and every step still to come, whenever that step is asked, the lamp's own

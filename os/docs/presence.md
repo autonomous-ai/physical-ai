@@ -12,7 +12,11 @@ Two pieces of #1677, built on 19 October 2026 and not yet run on a lamp:
 - **Light out when you leave** (`skills/light-out/`), a skill: after ten
   minutes with nobody there, the light dims over about 30 s and goes out, as
   something falling asleep would, and comes back as it was the moment
-  someone sits down or speaks (the owner, 19 Oct 07:2x, a core skill).
+  someone sits down or speaks (the owner, 19 Oct 07:2x, a core skill). In Brain
+  v3 no trigger starts it: the lamp's thinking picks it, by its own sentence on
+  when it is for (`when` in its `SKILL.md`,
+  [0.326](contract/0.326.md)), and a wish to keep the light on is told to it
+  in the person's words.
 
 Both are off unless switched on (below). Unprompted behaviour follows
 CLAUDE.md's rule 8 and [creature.md](creature.md): small, slow, never a
@@ -189,7 +193,7 @@ yet, so none acts sooner than before:
 | Reader | Reads | What it does on nobody | Grace before it acts | Since 16 Dec |
 |---|---|---|---|---|
 | The body (`presence_in.rs`) | `world/state`'s `here`, not this topic | A standing lamp may fold, with no `pai-act` to ask it down | 80 s, `pai-world`'s | Its own 120 s until 24 Dec |
-| `pai-act` (`fold.rs`) | `someone`, through `HeldPresence`, only while no fresh `world/state` is there | Asks a standing lamp down when nobody can think for it | 20 s | New, 24 Dec (0.136) |
+| `pai-act` (`fold.rs`) | `world/state`'s `here`, not this topic | Asks a standing lamp down when nobody can think for it | 80 s, `pai-world`'s | New, 24 Dec; until 26 Dec this topic while there was no world (0.136) |
 | Light out (`skills/light-out`) | `nobody_s`, through pai-skills | Fades the light out | 600 s | Unchanged (`HeldPresence`) |
 | Messages (#1673) | none: its news goes to the phone a minute after the texts' reader has it unless the voice told it aloud ([messages.md](messages.md)) | | | No reader of this topic; listed here before by mistake |
 | Who was here (`pai-skills`, `visits.rs`) | `someone`, `nobody_s`, through `HeldPresence` | Ends a spell where the last face or voice was | 20 s | Unchanged |

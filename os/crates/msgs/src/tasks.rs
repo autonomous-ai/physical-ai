@@ -302,56 +302,6 @@ impl TaskStatus {
     }
 }
 
-/// The most bytes of a step's tool name.
-pub const TASK_STEP_MOST_TOOL_BYTES: usize = 40;
-/// The most bytes of a call's or an error's result, cut on a whole
-/// character.
-pub const TASK_STEP_MOST_RESULT_BYTES: usize = 120;
-/// The most bytes of a reply's text (the agent's answer) and of the task's
-/// prompt (step 0), cut on a whole character (#9211).
-pub const TASK_STEP_MOST_ANSWER_BYTES: usize = 4_096;
-
-/// One step an agent took on a task handed over (`tasks/step`, #7267), from
-/// the engine's own session transcript: the tool it called and the start
-/// of its result; step 0 is the task's prompt as handed over, and a reply
-/// is the agent's answer (#9211). Nobody on the lamp
-/// says it since `pai-peek` went (#12964). On the bus `args` and
-/// `result` are always empty ([`TaskStep::without_words`], #9211).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TaskStep {
-    /// The task's number, as `tasks/status` and `voice/decision` give it.
-    pub task: u64,
-    /// Who has the work, as `tasks/status` names it.
-    pub engine: String,
-    /// The step's number in the task, from 1; 0 is the task's prompt
-    /// (#9211).
-    pub n: u32,
-    /// When the engine wrote it, in milliseconds since 1970 UTC.
-    pub at_unix_ms: u64,
-    /// A call, its reply, or an error.
-    pub kind: StepKind,
-    /// The tool called, at most [`TASK_STEP_MOST_TOOL_BYTES`]: required for
-    /// a call, empty allowed for a reply or an error.
-    pub tool: String,
-    /// The start of its arguments, at most [`TASK_STEP_MOST_RESULT_BYTES`],
-    /// cut on a whole character (`crate::cut_whole_chars`).
-    pub args: String,
-    /// The start of its result, at most [`TASK_STEP_MOST_RESULT_BYTES`]; a
-    /// reply's text or a prompt at most [`TASK_STEP_MOST_ANSWER_BYTES`];
-    /// cut on a whole character (`crate::cut_whole_chars`).
-    pub result: String,
-    /// Whether the call succeeded, when the transcript says.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ok: Option<bool>,
-    /// The store whose task it is, as `tasks/status` names it: a store
-    /// made again counts its tasks from 1 again, so the number alone may
-    /// name another store's task (the Reviewer's P2 on #9130). Absent from
-    /// a pai-tasks before it; a reader that routes a step privately
-    /// takes one without it as no task's.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub store_id: Option<String>,
-}
-
 /// Whether `id` is a store's id: 32 lowercase hexadecimal characters.
 pub(crate) fn store_named(id: &str) -> bool {
     id.len() == 32
@@ -372,11 +322,14 @@ pub enum WorkStatus {
     Stopped,
 }
 
-/// Whom started work waits for.
+/// What started work waits for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WaitsFor {
+    /// An answer of the person's.
     Person,
+    /// Its turn to be handed over: `pai-tasks` has it, and it hasn't begun.
+    Turn,
 }
 
 /// The most characters of `goal` and of `note` in a [`TaskWork`]. One that is
@@ -392,9 +345,8 @@ pub struct TaskWork {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits_for: Option<WaitsFor>,
     /// The ask that started it, by which its asker knows that it began and
-    /// what became of it: `tasks/request`'s id for a skill, else the
-    /// `tasks/run` goal's, which is the `act/ask`'s (contract 0.217). None
-    /// for work from a program that names none.
+    /// what became of it: `tasks/request`'s id, else the `tasks/run` goal's.
+    /// None for work from a program that names none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<String>,
     /// When the line that asked for it ended, on the bus's clock; with no
@@ -412,6 +364,10 @@ pub struct TaskWork {
     /// when nobody could tell.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person: Option<String>,
+    /// Where it is done, as `status` names the place: [`crate::ROBOT`] or a computer
+    /// ([`crate::computers()`]). Absent when that computer is paired no more.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<String>,
     /// What it is for, in the words it was started with. Absent once the
     /// person had everything forgotten, as `person` and `note` are.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -432,6 +388,10 @@ pub struct TaskWork {
     /// nothing to tell, and for work nobody asked for aloud.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub untold: Option<u64>,
+    /// They asked to be told as it ends ([`TasksRequest::tell`]): its news is then an
+    /// answer to them, which waits for less than news nobody asked for.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tell: bool,
 }
 
 impl TaskWork {
@@ -549,8 +509,14 @@ pub struct TasksRequest {
     pub at_us: u64,
     /// The mind that asks: [`ActFrom::Talk`] or [`ActFrom::Thought`].
     pub from: ActFrom,
-    pub skill: String,
-    /// What the skill is for: the person's words, or the thinking's own.
+    /// The skill to run. With none it is other work, for a person's line alone, from the talk.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill: Option<String>,
+    /// Where they said that work is to be done ([`crate::GoesTo::place`]); with none it goes where their
+    /// work goes. A skill is done on the robot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<String>,
+    /// What it is for: the person's words, or the thinking's own.
     pub words: String,
     /// The line a person asked for it in; none when the lamp starts it by
     /// itself. `pai-tasks` weighs the thinking's by `call/verdict`.
@@ -562,12 +528,17 @@ pub struct TasksRequest {
     /// Memory's id of who said it ([`crate::known::is_person_id`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person: Option<String>,
+    /// They asked in that line to be told as it ends (contract 0.363).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tell: bool,
 }
 
 impl TasksRequest {
     pub const TYPE: &str = "pai_msgs/TasksRequest";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "tasks/request";
+    /// `pai-tasks`' name on this topic.
+    pub const READER: &str = "tasks_starts";
     /// The two minds, as the kernel names them.
     pub const WRITERS: &[pai_bus::Writer] = &[
         pai_bus::Writer::new("pai-mind.service", "pai"),
@@ -580,17 +551,27 @@ impl TasksRequest {
 
     pub fn check(&self) -> Result<(), Invalid> {
         let ids = [Some(&self.id), self.cause.as_ref()];
-        let no_line = self.cause.is_none() && (self.line_us.is_some() || self.person.is_some());
+        let no_line =
+            self.cause.is_none() && (self.line_us.is_some() || self.person.is_some() || self.tell);
         let person = self.person.as_deref();
+        // The line that asks for work is its yes.
+        let whose = match self.skill.as_deref() {
+            Some(skill) => crate::is_skill(skill),
+            None => self.from == ActFrom::Talk && self.cause.is_some(),
+        };
+        let place = self.on.as_deref().is_none_or(|on| {
+            self.skill.is_none() && crate::GoesTo::place(on).as_deref() == Some(on)
+        });
         if !ids.into_iter().flatten().all(|id| crate::is_id(id))
             || !matches!(self.from, ActFrom::Talk | ActFrom::Thought)
-            || !crate::is_skill(&self.skill)
+            || !whose
+            || !place
             || self.words.trim().is_empty()
             || no_line
             || person.is_some_and(|id| !crate::known::is_person_id(id))
         {
             return Err(Invalid(
-                "tasks/request: an id, a mind, a skill, its words, or who asked in no line".into(),
+                "tasks/request: an id, a mind, its words, a skill or a person's line, a place, or who asked in no line".into(),
             ));
         }
         Ok(())
@@ -658,77 +639,6 @@ impl TaskSignIn {
                 "tasks/sign_in: an id and a time with every sign-in, and why it failed, as a code"
                     .into(),
             ));
-        }
-        Ok(())
-    }
-}
-
-/// What a [`TaskStep`] is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum StepKind {
-    Call,
-    Reply,
-    Error,
-    /// Step 0: the task's prompt as pai-tasks handed it over (#9211,
-    /// `VERSION` 2).
-    Prompt,
-}
-
-impl TaskStep {
-    pub const TYPE: &str = "pai_msgs/TaskStep";
-    /// 2 since #9211: step 0, `prompt`.
-    pub const VERSION: u32 = 2;
-    pub const TOPIC: &str = "tasks/step";
-
-    /// One a step, as it is read: no period is promised.
-    pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
-    }
-
-    /// The same step with no words: its tool, number, kind, time and
-    /// `ok` only, as it goes on the bus (#9211).
-    pub fn without_words(&self) -> Self {
-        Self {
-            args: String::new(),
-            result: String::new(),
-            ..self.clone()
-        }
-    }
-
-    pub fn check(&self) -> Result<(), Invalid> {
-        if self.task == 0 || (self.n == 0) != (self.kind == StepKind::Prompt) {
-            return Err(Invalid(
-                "a task's number is positive, and a step's too but the prompt's, 0".into(),
-            ));
-        }
-        if !engine_named(&self.engine) {
-            return Err(Invalid(
-                "an engine is 1..32 lowercase letters, digits or underscores".into(),
-            ));
-        }
-        if self.at_unix_ms > MOST_UNIX_MS {
-            return Err(Invalid("a time is within years 1970 through 9999".into()));
-        }
-        if self.store_id.as_deref().is_some_and(|id| !store_named(id)) {
-            return Err(Invalid(
-                "a store_id is 32 lowercase hexadecimal characters".into(),
-            ));
-        }
-        // A call names its tool; a reply or an error may not. A reply's
-        // text and the prompt may be longer than a call's result (#9211).
-        let most_result = match self.kind {
-            StepKind::Reply | StepKind::Prompt => TASK_STEP_MOST_ANSWER_BYTES,
-            StepKind::Call | StepKind::Error => TASK_STEP_MOST_RESULT_BYTES,
-        };
-        if (self.kind == StepKind::Call && self.tool.is_empty())
-            || self.tool.len() > TASK_STEP_MOST_TOOL_BYTES
-            || self.result.len() > most_result
-            || self.args.len() > TASK_STEP_MOST_RESULT_BYTES
-        {
-            return Err(Invalid(format!(
-                "a call's tool is 1..{TASK_STEP_MOST_TOOL_BYTES} bytes (a reply's or an error's at most that), its args and result at most {TASK_STEP_MOST_RESULT_BYTES}, a reply's or a prompt's text at most {TASK_STEP_MOST_ANSWER_BYTES}"
-            )));
         }
         Ok(())
     }
@@ -843,10 +753,33 @@ impl TaskEngines {
 pub fn tasks_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (TaskStatus::TOPIC, TaskStatus::declaration()),
-        (TaskStep::TOPIC, TaskStep::declaration()),
         (TasksProgress::TOPIC, TasksProgress::declaration()),
         (TasksRequest::TOPIC, TasksRequest::declaration()),
         (TaskSignIn::TOPIC, TaskSignIn::declaration()),
         (TaskEngines::TOPIC, TaskEngines::declaration()),
     ]
+}
+
+#[cfg(test)]
+mod request_tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    /// Only a person's line can have asked to be told as the work ends; left out, nothing is said of it.
+    #[test]
+    fn only_a_line_asks_to_be_told() {
+        let ask = |cause: Value, tell: bool| {
+            let mut ask = json!({"id": "d-1-a1", "at_us": 1, "from": "talk", "skill": "look-for-things",
+                "words": "Where are my keys?", "cause": cause});
+            if tell {
+                ask["tell"] = json!(true);
+            }
+            serde_json::from_value::<TasksRequest>(ask).unwrap()
+        };
+        assert!(ask(json!("l-1"), true).check().is_ok());
+        assert!(ask(Value::Null, true).check().is_err());
+        let plain = ask(Value::Null, false);
+        assert!(plain.check().is_ok());
+        assert!(json!(plain).get("tell").is_none());
+    }
 }

@@ -17,8 +17,7 @@ use std::{
 
 /// pai-services' tools socket (`pai_services::tools::DIR`, `call.sock`).
 pub const SOCKET: &str = "/run/pai-services/tools/call.sock";
-/// How long a call may take: a mail box or a web service takes seconds, as
-/// the voice's own wait for the same socket (`pai_voice::services::DEADLINE`).
+/// How long a call may take: a mail box or a web service takes seconds.
 pub const WAIT: Duration = Duration::from_secs(20);
 /// The longest answer read: pai-services answers a run in one line under
 /// 7 KiB (`pai_services::serve::RUN_ANSWER_MOST`), a longer read cut to

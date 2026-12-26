@@ -82,13 +82,13 @@ impl Microphone {
                 .flat_map(|sample| sample.to_le_bytes())
                 .collect()
         };
-        let sound = header.block(&bytes(&first.sound, &block.sound))?;
-        self.sound
-            .publish_bytes(block.at_us, Audio::ENCODING, &sound)?;
-        // The same moment of the room, so it is the same one's.
+        // The same moment of the room, so it is the same one's. It goes first: whoever goes by the other finds it there.
         let kept = header.block(&bytes(&first.over_voice, &block.over_voice))?;
         self.over_voice
             .publish_bytes(block.at_us, Audio::ENCODING, &kept)?;
+        let sound = header.block(&bytes(&first.sound, &block.sound))?;
+        self.sound
+            .publish_bytes(block.at_us, Audio::ENCODING, &sound)?;
         Ok(())
     }
 }

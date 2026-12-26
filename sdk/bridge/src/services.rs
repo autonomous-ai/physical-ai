@@ -509,8 +509,8 @@ impl Drop for Left {
     }
 }
 
-/// Why a program's line isn't said while the lamp holds what nobody asked for, as while it sleeps: in the voice's own
-/// words (`pai_voice::say::CARE_HELD`), which say nothing of what holds it.
+/// Why a program's line isn't said while the lamp holds what nobody asked for, as while it sleeps: in
+/// words which say nothing of what holds it.
 const SAY_HELD: &str = "held: the lamp is not taking lines nobody asked for just now";
 
 /// `voice/say` through `pai-act`, the one door to the lamp's voice: the words as they are written, whatever `exact`
@@ -653,7 +653,7 @@ async fn moved(
 }
 
 /// What a line of the schedule's can ask without changing anything.
-const SCHEDULE_READS: [&str; 4] = ["status", "list", "list_set", "get"];
+const SCHEDULE_READS: [&str; 5] = ["status", "list", "list_set", "get", "unscheduled_skills"];
 
 /// The one name under which a program's own line of a change is asked of `act/ask`.
 #[cfg(test)]
@@ -1197,6 +1197,7 @@ mod tests {
             runtime.block_on(schedule_call(&root, &sockets, line))
         };
         assert!(ask(json!({"op": "status"})).is_err());
+        assert!(ask(json!({"op": "unscheduled_skills"})).is_err());
         let said = json!({"ok": false, "code": "conflict", "error": "read again"});
         let answer = json!({"turn": "given", "result": said});
         let act = fake_server(

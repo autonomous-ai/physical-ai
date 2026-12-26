@@ -3769,7 +3769,7 @@ async fn spoken(
                             None => asker.not_all = true,
                         },
                         // As without this: the line ends once it is quiet.
-                        pai_msgs::Finished::NotKnown => {}
+                        pai_msgs::Finished::NotKnown | pai_msgs::Finished::Asked => {}
                     }
                     continue;
                 }

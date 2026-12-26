@@ -3110,8 +3110,8 @@ What the body does with the request:
 - One any frame of which would take the lamp more than 22 mm off its
   base's axis is refused whole ("Not tipping over" below).
 
-**The product runs `--idle off` since 24 December (#12872): at rest a lamp
-breathes, and it moves when something makes it move, never by a clock.**
+The product runs `--idle off` (#12872). A resting lamp breathes and keeps its
+posture until something moves it. Timed shifts are off.
 
 **How it sits at rest** (`crate::rest`, #12872). While it feels nothing and
 nothing has hold of its arm, a standing lamp settles into one of four postures
@@ -3123,10 +3123,10 @@ never the one it left, in 4 s. Asked for another height, or to fold, it goes
 there straight from where it sits: the posture and the breath go with the way
 to that height, so a lamp asked lower never rises first, and never quicker than
 in their own 2 s, so one asked only a little lower comes up out of a low posture
-slowly (`breath::Come`, `asked_lower_from_its_posture_it_never_rises_first`). Asked
-back to the height it sat at before it got to the other one, as by a sleep of a moment, it
-keeps what it has of its posture and its breath
-(`asked_down_for_a_moment_it_keeps_its_seat`). The lamp's own thinking can ask for another too:
+slowly (`breath::Come`, `asked_lower_from_its_posture_it_never_rises_first`). Turned
+back before it got there, as by a sleep of a moment, it comes back by the way it went, with
+its posture and its breath, and never stands above its seat (`breath::Come::back`,
+`asked_down_for_a_moment_it_keeps_its_seat`). The lamp's own thinking can ask for another too:
 `shift` on `body/move` (contract 0.148) takes it out the same way. Asked in a
 talk, it waits until the lamp is at rest again; asked of a folded lamp, it is
 dropped as `not_standing`

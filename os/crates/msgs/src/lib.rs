@@ -62,6 +62,8 @@ pub mod trouble;
 pub use service_call::{ServiceCall, ServiceResult};
 pub use services_linked::*;
 
+mod act_holds;
+pub use act_holds::*;
 mod act_progress;
 pub use act_progress::*;
 mod expression;
@@ -146,6 +148,7 @@ pub use memory_told::{
 /// lamp (`thought/listening` and `call/verdict`, contract 0.53; `mind/turn`, 0.155), what the lamp
 /// remembers of the days (`memory/today`, `memory/week`), the voice's care line (`voice/care`,
 /// contract 0.186), the area a person set for where the lamp stands (`setup/place`, contract 0.302),
+/// how they wrote that they would like the lamp to be (`setup/character`, contract 0.375),
 /// and what the thinking noticed and the talk is saying (`mind/state`, `talk/state`, 0.162).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
@@ -167,6 +170,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     ActLibrary::TOPIC,
     HearingLine::TOPIC,
     HearingLine::BESIDE,
+    HearingHeard::TOPIC,
     HearingWord::TOPIC,
     ThoughtListening::TOPIC,
     CallVerdict::TOPIC,
@@ -182,6 +186,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     VoiceSaying::TOPIC,
     ScheduleNext::TOPIC,
     SetupPlace::TOPIC,
+    SetupCharacter::TOPIC,
     MindState::TOPIC,
     TalkState::TOPIC,
 ];
@@ -325,7 +330,10 @@ pub use consent_state::*;
 mod computers;
 mod own_face;
 mod setting;
-pub use computers::{Computer, OFFICE, OWN_TARGET, ROBOT, computers, work_goes_to};
+pub use computers::{
+    Computer, NO_AGENT, NO_COMPUTER, OFFICE, OWN_TARGET, ROBOT, computer_for, computers,
+    work_goes_to,
+};
 pub use own_face::*;
 pub use setting::*;
 mod output_caps;
@@ -345,6 +353,8 @@ mod setup_meeting;
 pub use setup_meeting::*;
 mod setup_voice;
 pub use setup_voice::*;
+mod setup_character;
+pub use setup_character::*;
 mod setup_place;
 mod setup_zone;
 pub use setup_place::*;
@@ -457,7 +467,7 @@ pub mod consent;
 pub mod privacy_light;
 
 /// Whether Harness's own self-update is held: on the stable feed and any
-/// other, not on the pai-voice feed (the canary, #6300). Decided here for
+/// other, not on the lamp-voice feed (the canary, #6300). Decided here for
 /// pai-tasks and lamp-update both.
 pub mod harness_hold;
 
@@ -496,9 +506,8 @@ pub const SLEEP_LINE: &str = "Going to sleep. Tap my head to wake me.";
 /// keyed by these exact words.
 pub const BACK_LINE: &str = "I'm back and listening.";
 
-/// What `pai-mind` asks the voice to say for a timer that is due, before the timer's own text, when
-/// no model words it (contract 0.177). The voice says it in the owner's language
-/// (`pai_voice::language::ring_said`) and keeps the whole line rendered (`pai_voice::ring_clips`).
+/// What `pai-mind` has said for a timer that is due, before the timer's own text, when no model
+/// words it (contract 0.177).
 pub const RING_TIMER_DONE: &str = "Your timer is done.";
 /// [`RING_TIMER_DONE`] for a reminder.
 pub const RING_REMINDER_DUE: &str = "You have a reminder.";
@@ -554,7 +563,7 @@ impl Audio {
     pub const TOPICS: [&str; 2] = ["mic1/audio", "mic2/audio"];
     /// Microphone 2 at the same moment as `mic2/audio`, cleaned so that a person who speaks while
     /// the lamp does is kept, and more of the lamp's own voice with them. For who listens for one
-    /// word it knows; who asks whether anybody speaks at all reads `mic2/audio`.
+    /// word it knows, or reads what is said; who asks whether anybody speaks at all reads `mic2/audio`.
     pub const OVER_VOICE_TOPIC: &str = "mic2/over_voice";
     /// Legacy 20 ms audio topic. Current voice and name services neither publish nor consume it.
     pub const SLEEP_TOPIC: &str = "mic2/sleep_audio";
@@ -566,7 +575,7 @@ impl Audio {
     /// the microphone's fixed 20 ms.
     pub const SPEAKER_TOPIC: &str = "speaker/audio";
     /// The sound the VOICE plays, put on the bus instead of into a sound card
-    /// (`pai-voice --speaker-device bus:speaker1`, for a developer's computer
+    /// (`pai-sound --speaker bus:speaker1`, for a developer's computer
     /// beside pai-sim): the voice publishes it and a simulator plays it. The
     /// reverse of [`Audio::SPEAKER_TOPIC`], which carries a computer's sound
     /// into the voice. The same header and `json+pcm` payload, 24 kHz mono
@@ -2366,6 +2375,8 @@ impl NameHeard {
     /// opening: for "Hey, … Lamp." with a pause in it (a played one was heard
     /// 1.93 s in, 26 Nov).
     pub const AT_THE_START_US: u64 = 2_500_000;
+    /// How long before it was heard to begin the name can have been begun: "Hey".
+    pub const SAID_BEFORE_US: u64 = 500_000;
 
     /// Whether a name begun at `began_us` can open a line begun at `start_us`.
     /// One begun once the line was over can't: that is the reader's to know.
@@ -4011,6 +4022,7 @@ mod tests {
                 super::ActLibrary::TOPIC,
                 super::HearingLine::TOPIC,
                 super::HearingLine::BESIDE,
+                super::HearingHeard::TOPIC,
                 super::HearingWord::TOPIC,
                 super::ThoughtListening::TOPIC,
                 super::CallVerdict::TOPIC,
@@ -4026,6 +4038,7 @@ mod tests {
                 super::VoiceSaying::TOPIC,
                 super::ScheduleNext::TOPIC,
                 super::SetupPlace::TOPIC,
+                super::SetupCharacter::TOPIC,
                 super::MindState::TOPIC,
                 super::TalkState::TOPIC,
             ]

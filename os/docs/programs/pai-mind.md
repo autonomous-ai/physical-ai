@@ -33,6 +33,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 |---|---|---|
 | `act/library` | – | `pai-act` |
 | `act/now` | – | `pai-act` |
+| `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-thought` |
 | `apps/called` | – | `pai-control` |
 | `apps/help` | – | `pai-control` |
@@ -58,7 +59,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `mind/moment` | – | by the design, not seen in the code: `pai-skills` |
 | `name/heard` | – | `pai-name` |
 | `relay/near` | kept | `pai-cloud` |
-| `robot/outcome` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `robot/outcome` (not yet) | event | `pai-light` |
 | `robot/pause` | – | – |
 | `schedule/due` | – | `pai-schedule` |
 | `skills/changed` | kept | `pai-skills` |
@@ -78,7 +79,6 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `voice/saying` | event | `pai-speak` |
 | `voice/sentence` | event | `pai-voice` |
 | `voice/state` | – | `pai-speak`, `pai-voice` |
-| `voice/turn` | – | `pai-voice` |
 | `world/doing` | kept | `pai-world` |
 | `world/state` | kept | `pai-world` |
 
@@ -91,7 +91,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `apps/trigger` | – | `pai-control` |
 | `call/pause` | event | `pai-hear`, `pai-voice` |
 | `call/verdict` | kept | `pai-act`, `pai-body`, `pai-cloud`, `pai-gate`, `pai-hear`, `pai-speak`, `pai-tasks`, `pai-thought`, `pai-voice`, `pai-world` |
-| `hearing/line` | event | `pai-act`, `pai-body`, `pai-control`, `pai-eyes`, `pai-hear`, `pai-memory`, `pai-skills`, `pai-thought`, `pai-world` |
+| `hearing/line` | event | `pai-act`, `pai-body`, `pai-control`, `pai-hear`, `pai-memory`, `pai-skills`, `pai-thought`, `pai-world` |
 | `mind/decision` | event | `pai-act`, `pai-control`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-world` |
 | `mind/thread` (not yet) | kept | not yet: `pai-learn`, `pai-memory` |
 | `mind/turn` (the design's; not seen in the code) | event | by the design, not seen in the code: `pai-world` |
@@ -121,10 +121,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `services/linked` | `pai-services` |
 | `skills/brief` | `pai-skills` |
 | `tasks/forget_sessions` | `pai-tasks` |
-| `tasks/prepare` (not yet) | `pai-tasks` |
 | `tasks/read` | `pai-tasks` |
-| `tasks/run` (not yet) | `pai-tasks` |
-| `tasks/status` (not yet) | `pai-tasks` |
 | `tasks/targets` | `pai-tasks` |
 | `tasks/work_told` | `pai-tasks` |
 | `voice/say` (the design's; not seen in the code) | `pai-voice` |
@@ -135,7 +132,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 - **On a lamp:** `os/deploy/product/pai-mind.service`
 - **Tests:** beside the code and in `os/crates/mind/tests/call.rs`, `os/crates/mind/tests/full_log.rs`, `os/crates/mind/tests/own_model_health.rs`, `os/crates/mind/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-mind`
-- **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `asked-while-writing`, `company-answered`, `company-unanswered`, `cut-by-sound`, `cut-then-go-on`, `first-faced`, `first-hold-silent`, `first-joke`, `first-pause`, `first-stop`, `first-stop-word`, `first-two-talking`, `first-unnamed`, `idle-shift`, `living-heard`, `reminder-asked`, `seam-answer-waits`, `seam-asked-stop`, `seam-asks-end`, `seam-looks-line`, `seam-offer-yes`, `seam-one-judge`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `skill-dance-mind-gone`, `split-room`, `task`, `task-fails`, `task-stop`, `task-two`, `thought-busy`, `thought-feeling-acts`, `thought-hello-waits`, `thought-hey`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-reply`, `thought-skill-twice`, `thought-tools`, `thought-welcome`, `words-of-harm`
+- **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `asked-while-writing`, `company-answered`, `company-unanswered`, `cut-by-sound`, `cut-then-go-on`, `first-faced`, `first-hold-silent`, `first-joke`, `first-pause`, `first-stop`, `first-stop-word`, `first-two-talking`, `first-unnamed`, `go-on-after-wait`, `idle-shift`, `living-heard`, `reminder-asked`, `seam-answer-waits`, `seam-asked-stop`, `seam-asks-end`, `seam-looks-line`, `seam-offer-yes`, `seam-one-judge`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `skill-dance-mind-gone`, `split-room`, `task`, `task-fails`, `task-stop`, `task-two`, `thought-busy`, `thought-feeling-acts`, `thought-hello-waits`, `thought-hey`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-reply`, `thought-skill-twice`, `thought-tools`, `thought-welcome`, `words-of-harm`
 
 <!-- /facts -->
 

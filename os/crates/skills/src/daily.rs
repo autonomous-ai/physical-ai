@@ -55,6 +55,17 @@ pub struct Window {
     to: u16,
 }
 
+/// "between 22:30 and 03:00"; a window of one minute is a time, "at 22:00".
+impl std::fmt::Display for Window {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let clock = |minute: u16| format!("{:02}:{:02}", minute / 60, minute % 60);
+        if let Some(time) = self.time() {
+            return write!(f, "at {time}");
+        }
+        write!(f, "between {} and {}", clock(self.from), clock(self.to))
+    }
+}
+
 impl Window {
     /// Exact 24-hour `HH:MM` times. Equal endpoints are refused rather than
     /// interpreted as either an empty window or a whole day.
@@ -135,6 +146,11 @@ impl Window {
         Some(minutes * 60_000 + minute_ms)
     }
 
+    /// The time it is, as `HH:MM`, for a window of one minute: a time, not a while.
+    pub fn time(&self) -> Option<String> {
+        ((self.from + 1) % 1440 == self.to).then(|| self.opens())
+    }
+
     /// When it opens, as `HH:MM`.
     pub fn opens(&self) -> String {
         format!("{:02}:{:02}", self.from / 60, self.from % 60)
@@ -164,6 +180,17 @@ impl Window {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Weekdays(u8);
 
+/// "mon, wed, fri".
+impl std::fmt::Display for Weekdays {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let days: Vec<&str> = (Self::NAMES.iter().enumerate())
+            .filter(|(index, _)| self.0 & (1 << index) != 0)
+            .map(|(_, day)| *day)
+            .collect();
+        f.write_str(&days.join(", "))
+    }
+}
+
 impl Weekdays {
     const NAMES: [&'static str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
@@ -191,6 +218,38 @@ impl Weekdays {
             };
         }
         Ok(Self(bits))
+    }
+
+    /// `time` on these days, using the shortest form that names exactly this set.
+    pub fn at(&self, time: String) -> Option<pai_msgs::SkillTime> {
+        use pai_msgs::SkillTime;
+        const LONG: [&str; 7] = [
+            "monday",
+            "tuesday",
+            "wednesday",
+            "thursday",
+            "friday",
+            "saturday",
+            "sunday",
+        ];
+        match self.0 {
+            0b111_1111 => Some(SkillTime::Daily { time }),
+            0b001_1111 => Some(SkillTime::Weekdays { time }),
+            one if one.count_ones() == 1 => Some(SkillTime::Weekly {
+                weekday: LONG[one.trailing_zeros() as usize].to_owned(),
+                time,
+            }),
+            0 => None,
+            mask => Some(SkillTime::Days {
+                days: LONG
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| mask & (1 << i) != 0)
+                    .map(|(_, day)| (*day).to_owned())
+                    .collect(),
+                time,
+            }),
+        }
     }
 
     /// Whether the local day `day` (days since 1970-01-01, a Thursday) is one

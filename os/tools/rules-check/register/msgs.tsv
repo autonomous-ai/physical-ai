@@ -1,4 +1,5 @@
 msgs/account.rs AccountState::LASTS	plumbing	the topic's own lifespan, 15 s as before, by name for its reader
+msgs/act_holds.rs ActHolds::ENDS_KEPT	plumbing	how many told ends a part's list keeps for who asks late, so that the message has a size; an open ask is never left out for it
 msgs/agent_step.rs AGENT_STEP_MOST_AGENT_BYTES	plumbing	an agent's id is a UUID or Harness's cloud id: longer is no id, and is left out
 msgs/agent_step.rs AGENT_STEP_MOST_NAME_BYTES	plumbing	a tool's plain name: longer is more than a name, and is left out, never cut
 msgs/air.rs AirDust::DUSTY_ABOVE	signal	PM2.5 band from docs/air.md (ruled c8088639064), measured independently of CO2
@@ -15,6 +16,7 @@ msgs/brain_act.rs ActNow::EVERY	plumbing	how often the topic is said
 msgs/brain_act.rs ActNow::LASTS	plumbing	how long a message is good for once its writer is gone
 msgs/brain_asks.rs BodyMoveRequest::FELT	plumbing	The names of the moves drawn for a feeling, as NAMED names the rest: the list a model is told leaves them out, since it names the feeling itself.
 msgs/brain_asks.rs BodyMoveRequest::WORDS	plumbing	The words a step may ask the body for in its own way, moved here from pai-act, which reads them: a look by such a word is a move of the body, not an act that can be stopped.
+msgs/brain_asks.rs SkillListed::WHEN_MOST	plumbing	The bound of one line on the bus: what a skill does and its triggers in words, each whole.
 msgs/brain_asks.rs TalkPiece::MOST_BYTES	plumbing	The size limit of one piece on the bus, as any voice/say's; a longer text goes in more pieces
 msgs/brain_happened.rs WorldHappened::ENTRIES_MOST	plumbing	a bound on the message's size: past it the oldest entry goes
 msgs/brain_happened.rs WorldHappened::WORDS_MOST	plumbing	a bound on the message's size, in bytes of words: past it the oldest entry goes
@@ -33,6 +35,8 @@ msgs/brain_v3.rs BodyMotors::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs BodyMotors::LASTS	plumbing	how long a message is good for once its writer is gone
 msgs/brain_v3.rs BodyNow::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs BodyNow::LASTS	plumbing	three periods: a body that is gone plays nothing
+msgs/brain_v3.rs CallPause::EVERY	plumbing	how often it is said again that the question is being asked
+msgs/brain_v3.rs CallPause::LASTS	plumbing	three periods: a mind that hangs says it no more
 msgs/brain_v3.rs HearingHeard::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs HearingHeard::LASTS	plumbing	how long a message is good for once its writer is gone; whether it is gone is the bus's own sign of life
 msgs/brain_v3.rs StopSettled::EVERY	plumbing	how often it is said again with nothing new, so that one lost message holds nobody
@@ -55,6 +59,7 @@ msgs/lib.rs FACE_WIDE_BY_TALL	signal	how wide a whole face is by its height in t
 msgs/lib.rs NameHeard::AT_THE_START_US	signal	how far into a line the name may begin and still be its opening: pai-mind's own, moved here so that pai-act goes by the same while no mind is there
 msgs/lib.rs NameHeard::BEFORE_US	signal	how long before a line the name may begin and still be its opening: pai-mind's own, moved here so that pai-act goes by the same while no mind is there
 msgs/lib.rs NameHeard::ITS_NAME	plumbing	0.9 as before, in one place: it was pai-name's own bar for `name/heard`
+msgs/lib.rs NameHeard::SAID_BEFORE_US	signal	how long before the name's start its "Hey" may begin: pai-mind's own, moved here so that pai-hear hands on the same words
 msgs/lib.rs OwnSound::BREATH_MS	plumbing	How long the old voice's breath sounds; the sound is made to it
 msgs/lib.rs SOMEONE_SURE	signal	How sure the face detector must be for a small face to be one: moved unchanged from pai-eyes (away.rs), where room/presence has gone by it since 5 Dec, so that pai-world reads the same; measured on six empty evenings.
 msgs/lib.rs SOMEONE_TALL	signal	How tall a face counts however unsure the detector is: moved with it, unchanged; measured on 12,685 looks at a desk.

@@ -6,6 +6,7 @@ use pai_bus::{
     monotonic_us,
     service::Caller,
 };
+use pai_ipc::act_ends::{self, Where};
 use pai_msgs::{
     ActRequest, CallVerdict, Diagnostic, GateHold, GateSenses, GateStop, HearingTurn, LineSource,
     MindDecision, RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, StopBy, TurnState, Voice,
@@ -81,6 +82,26 @@ fn refuses() -> String {
             let _ = stream.read(&mut got).unwrap();
             let head = "HTTP/1.1 401 no\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
             stream.write_all(head.as_bytes()).unwrap();
+        }
+    });
+    at
+}
+
+/// It says in words what is wrong, with status 200, as the relay has done.
+fn answers_in_words() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = format!("http://{}", listener.local_addr().unwrap());
+    thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut got = [0; 4_096];
+            let _ = stream.read(&mut got).unwrap();
+            let words = r#"{"error": {"message": "over the limit"}}"#;
+            let head = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                words.len()
+            );
+            let _ = stream.write_all(head.as_bytes());
+            let _ = stream.write_all(words.as_bytes());
         }
     });
     at
@@ -372,6 +393,13 @@ fn a_talk_is_heard_and_ends_once() {
     let other = json!({"skill": "x", "text": "No.", "exact": true,
         "start_before_us": monotonic_us() + 9_000_000});
     assert_eq!(lamp.goal("c-4", other), Err("busy".to_owned()));
+    // A no is that ask's end; one to a later piece of a talk ends nothing.
+    let no = lamp.outcome();
+    assert_eq!(
+        (no.ask.as_str(), no.outcome),
+        ("c-4", pai_msgs::Went::Dropped)
+    );
+    assert_eq!(no.why.as_deref(), Some("busy"));
     let end = lamp.outcome();
     assert_eq!((end.ask.as_str(), end.heard), ("c-1", Some(14)));
     assert_eq!(end.outcome, pai_msgs::Went::Did);
@@ -468,6 +496,28 @@ fn a_refused_voice_is_told_and_the_next_one_speaks() {
     assert_eq!(facts, [("voice", "elevenlabs"), ("refused", "401")]);
 }
 
+/// An error that comes with status 200 is neither heard nor kept as the lamp's voice: the next voice speaks, and what
+/// is kept for a time with no voice is that one's.
+#[test]
+fn an_error_in_words_is_no_voice() {
+    let kept = tempfile::tempdir().unwrap();
+    let services = vec![
+        answers_in_words(),
+        service_of(Arc::new(AtomicU16::new(200))),
+    ];
+    let mut lamp = Lamp::keeping(services, Some(kept.path().to_owned()));
+    let whole = json!({"ended": "whole"});
+    lamp.goal("c-1", talk(1, "Hello there you two.", whole))
+        .unwrap();
+    assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did);
+    assert_eq!(*lamp.heard.lock().unwrap(), [14]);
+    all_kept(kept.path());
+    for file in std::fs::read_dir(kept.path()).unwrap().flatten() {
+        let sound = std::fs::read(file.path()).unwrap();
+        assert!(!sound.starts_with(b"{"), "{:?}", file.file_name());
+    }
+}
+
 /// A line in another voice is heard in that one, also where a person's own voice speaks first; no
 /// other voice says it in its stead.
 #[test]
@@ -479,6 +529,8 @@ fn a_named_voice_says_its_line_alone() {
     };
     let nobodys = lamp.goal("c-1", line("Nobody"));
     assert_eq!(nobodys, Err("no_such_voice".to_owned()));
+    let no = lamp.outcome();
+    assert_eq!((no.ask, no.why), ("c-1".to_owned(), nobodys.err()));
     lamp.goal("c-2", line("Rachel")).unwrap();
     assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did);
     assert_eq!(*lamp.heard.lock().unwrap(), [100]);
@@ -914,10 +966,20 @@ fn it_says_that_it_thinks_until_its_answer_is_heard() {
 #[test]
 fn after_it_died_in_the_middle_it_is_heard_again() {
     let mut lamp = Lamp::new();
+    let at = |lamp: &Lamp, id| act_ends::find(&lamp.bus, act_ends::VOICE, id);
+    assert_eq!(at(&lamp, "c-1"), Where::Nobody);
     lamp.goal("c-1", talk(1, "Hello. I", json!({}))).unwrap();
+    // It is written down before the yes, so whoever got none knows who has it.
+    assert_eq!(at(&lamp, "c-1"), Where::Held);
     lamp.soon(|heard| heard.contains(&2));
     lamp.dies();
+    assert_eq!(at(&lamp, "c-1"), Where::Held);
     lamp.starts();
+    let left = lamp.outcome();
+    assert_eq!(
+        (left.ask.as_str(), left.outcome, left.why.as_deref()),
+        ("c-1", pai_msgs::Went::Failed, Some(act_ends::NOT_KNOWN))
+    );
     lamp.heard.lock().unwrap().clear();
     let again = json!({"talk": "t-2", "ended": "whole"});
     lamp.goal("c-2", talk(1, "Hi.", again)).unwrap();
@@ -927,4 +989,38 @@ fn after_it_died_in_the_middle_it_is_heard_again() {
         ("c-2", pai_msgs::Went::Did)
     );
     assert!(!lamp.heard.lock().unwrap().is_empty());
+    assert!(matches!(at(&lamp, "c-2"), Where::Ended(_)));
+}
+
+/// Each no to an ask is its end, told once: at the door, and where it was written down already. A no to a
+/// later piece of a talk ends nothing. When all is over the list is empty.
+#[test]
+fn an_ask_it_says_no_to_ends_there() {
+    let mut lamp = Lamp::new();
+    let whole = json!({"ended": "whole"});
+    let first = talk(1, "Hello. I am here and I say a long line.", json!({}));
+    lamp.goal("c-1", first).unwrap();
+    let no_line = json!({"text": "Hi.", "expires_in_ms": 900});
+    let busy = json!({"text": "Hi.", "exact": true, "skill": "s",
+        "start_before_us": monotonic_us() + 9_000_000});
+    for (id, body) in [("c-2", no_line), ("c-3", busy)] {
+        let why = lamp.goal(id, body).unwrap_err();
+        let end = lamp.outcome();
+        assert_eq!((end.ask.as_str(), end.why.as_deref()), (id, Some(&*why)));
+        assert_eq!(end.outcome, pai_msgs::Went::Dropped);
+    }
+    let later = json!({"talk": "t-9", "n": 2, "text": "Nobody's."});
+    assert!(lamp.goal("c-4", later).is_err());
+    lamp.goal("c-5", talk(2, "", whole)).unwrap();
+    assert_eq!(lamp.outcome().ask, "c-1");
+    // An end is struck off once it is told.
+    let began = Instant::now();
+    loop {
+        let list = act_ends::held(&lamp.bus, NAME).unwrap().unwrap();
+        if list.asks.is_empty() && list.telling.is_empty() {
+            break;
+        }
+        assert!(began.elapsed() < Duration::from_secs(9), "{list:?}");
+        thread::sleep(Duration::from_millis(5));
+    }
 }

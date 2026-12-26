@@ -82,6 +82,8 @@ pub struct Talk {
     marks: Vec<WordMark>,
     /// How each phrase is to be said, by its place.
     voices: Vec<(usize, String)>,
+    /// How it is said from each place on, up to the next: a feeling, or none.
+    feelings: Vec<(usize, Option<String>)>,
     /// Its last words have come, and whether its writer ended it whole.
     written: Option<bool>,
     stopped: bool,
@@ -100,6 +102,7 @@ impl Talk {
             sounds: 0,
             marks: Vec::new(),
             voices: Vec::new(),
+            feelings: Vec::new(),
             written: None,
             stopped: false,
             way: Way::new(id),
@@ -129,8 +132,10 @@ impl Talk {
         self.next += 1;
         // Before the words they stand in, so that none of these goes out without its mark.
         for mark in piece.marks {
-            if let Some(voice) = &mark.voice {
-                self.voices.push((mark.at as usize, voice.clone()));
+            match &mark.voice {
+                voice if mark.holds => self.feelings.push((mark.at as usize, voice.clone())),
+                Some(voice) => self.voices.push((mark.at as usize, voice.clone())),
+                None => {}
             }
             let after = self.marks.partition_point(|kept| kept.at <= mark.at);
             self.marks.insert(after, mark);
@@ -176,8 +181,18 @@ impl Talk {
             .map(|part| part.words.chars().count())
             .sum();
         let mut asked = String::with_capacity(part.words.len());
+        // Each part is made into sound by itself, so each is told the feeling that lasts.
+        let begins = (part.words.chars().position(|c| !c.is_whitespace())).map(|at| before + at);
         for (at, c) in part.words.chars().enumerate() {
-            for (_, voice) in self.voices.iter().filter(|(of, _)| *of == before + at) {
+            let here = before + at;
+            let changes = self.feelings.iter().any(|(of, _)| *of == here);
+            if changes || begins == Some(here) {
+                let feeling = self.feelings.iter().rev().find(|(of, _)| *of <= here);
+                if let Some((_, Some(voice))) = feeling {
+                    asked.push_str(&format!("[{voice}] "));
+                }
+            }
+            for (_, voice) in self.voices.iter().filter(|(of, _)| *of == here) {
                 asked.push_str(&format!("[{voice}] "));
             }
             asked.push(c);

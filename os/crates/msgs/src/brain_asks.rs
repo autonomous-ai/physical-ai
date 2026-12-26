@@ -55,8 +55,7 @@ fn service_declaration(type_name: &str) -> Declaration {
 }
 
 /// A note the lamp or one of its programs wrote for the talker to word (`mind/hear`, asked by
-/// `pai-voice` and `pai-cloud`, served by `pai-mind`): an app's `voice/say` to be worded, a task's news, a write
-/// read back for a yes. Nobody said it, so it is on no `hearing/line`; a person's line never comes
+/// `pai-cloud`, served by `pai-mind`): a line of the app's set-up page to be worded. Nobody said it, so it is on no `hearing/line`; a person's line never comes
 /// here (contract 0.153). Private, as it carries words. Its answer is a talk whose `answers_line`
 /// is `line`. The one thing said here of a person's line is its second reading (`again`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -142,7 +141,7 @@ pub enum AnswerEnd {
 }
 
 /// One piece of a talk, as the words are written: what a `voice/say` carries beside its line's own
-/// fields, and what `pai-voice` hands on inside itself. The first piece's ask is the whole talk's: its
+/// fields. The first piece's ask is the whole talk's: its
 /// `robot/outcome` is the talk's one, and to cancel it stops the talk.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TalkPiece {
@@ -776,6 +775,17 @@ pub struct SkillsBriefReply {
     pub skills: Vec<SkillListed>,
 }
 
+/// The local time an installed skill asks to run. A date relative to
+/// installation would start over each time the list was read.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum SkillTime {
+    Daily { time: String },
+    Weekdays { time: String },
+    Weekly { weekday: String, time: String },
+    Days { days: Vec<String>, time: String },
+}
+
 /// One skill in the stream's list: its name, what it does, the steps a
 /// `skills/run` may name in `args.on` (none for a skill of one), and what
 /// else it takes in `args` (contract 0.118).
@@ -784,6 +794,12 @@ pub struct SkillListed {
     pub skill: String,
     /// One line of at most [`SkillsBriefReply::BRIEF_MOST`] bytes.
     pub does: String,
+    /// When it is for, for whoever picks its moment (contract 0.326): its author's own line, else what
+    /// it does and then its triggers in words. One line of at most [`SkillListed::WHEN_MOST`] bytes.
+    /// Absent for one whose moment nobody picks: a warning starts itself, another only by a person's
+    /// word or at its set time, and a small act of the robot's own is its thinking's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<String>,
     /// It has a function of its own, so a person can ask for it: the skills the thinking is told of.
     /// The others start by themselves. Absent is no.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -792,6 +808,9 @@ pub struct SkillListed {
     /// (`tasks/request {skill}`), never on `skills/run`. Absent is no.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub page: bool,
+    /// Its own time, while it is on. Absent for a skill without a set time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schedule: Option<SkillTime>,
     /// It needs the camera, and its owner hasn't said yes to that (contract 0.206): started, it is
     /// refused with `camera_not_allowed`. Absent is no.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -822,13 +841,26 @@ pub struct SkillTakes {
 }
 
 impl SkillListed {
+    /// The most bytes of `when`: what it does and its triggers in words, each whole.
+    pub const WHEN_MOST: usize = 2 * SkillsBriefReply::BRIEF_MOST + 2;
+
     pub fn check(&self) -> Result<(), Invalid> {
         check_skill(&self.skill)?;
+        if self.schedule.is_some() && self.turned.is_some_and(|t| t != crate::SkillTurn::On) {
+            return invalid("only an enabled skill has its own schedule".into());
+        }
         if !one_line(&self.does, SkillsBriefReply::BRIEF_MOST) {
             return invalid(format!(
                 "{}: what a skill does is 1 to {} bytes, one line",
                 self.skill,
                 SkillsBriefReply::BRIEF_MOST
+            ));
+        }
+        if (self.when.as_deref()).is_some_and(|when| !one_line(when, Self::WHEN_MOST)) {
+            return invalid(format!(
+                "{}: when a skill is for is 1 to {} bytes, one line",
+                self.skill,
+                Self::WHEN_MOST
             ));
         }
         if self.on.iter().any(|on| !one_line(on, 64)) {

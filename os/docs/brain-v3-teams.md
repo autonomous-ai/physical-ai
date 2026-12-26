@@ -102,9 +102,8 @@ The acceptance scenes ([brain-v3-acceptance.md](brain-v3-acceptance.md)) play on
   - the reports' `UNITS`.
 
   [brain-v3-first-program.md](brain-v3-first-program.md) has the full table.
-- **The B arm** ([`os/tools/brain-v3-arm`](../tools/brain-v3-arm/README.md)) puts a Brain v3 build beside today's on a test lamp. It swaps today's programs to the build's binaries, adds Brain v3's own programs, and stops the ones Brain v3 removed. `back` returns the lamp to today's build, and so does a reboot.
-  - A new program joins B through `arm.py`'s set (`--new`), from its product unit.
-  - A program that takes `pai-mind.service` as a caller must be in B's set, or today's binary refuses the mind.
+- **The B arm** ([`os/tools/brain-v3-arm`](../tools/brain-v3-arm/README.md)) puts a Brain v3 build beside today's on a test lamp. It puts on the build's own units, whole, with their programs, and stops the ones the build no longer has. `back` returns the lamp to today's build, and so does a reboot.
+  - A new program joins B by its product unit, and one that is gone leaves it by the updater's `RETIRED`. There is no list to keep beside them.
 - **B is built from the branch's tip.** It goes on the main test lamp from a script whose SHA-256 a reviewer has read.
 - **The live test** (`os/tools/brain-v3-bench`, `live`) plays real lines aloud every 20 minutes. It records whether each was answered, cut or held, and whether its act was done. It also compares the design's links with the lamp's.
 - **To watch your program think on your own lamp,** run `pai monitor lamp-XXXX` in a checkout: Robot Monitor ([`monitor/`](../../monitor/README.md)). The last 10 minutes are a strip across the top, a cell for each step of its thought. One of them is open below, whole: what it had, what it made of it, and what came of it. It installs nothing on the lamp, and it listens on the lamp's bus as `pai-bus tap` does, so it waits while another holds the lamp under `lamp-lock.sh`. It shows the camera's pictures and the words heard and said, on your own computer alone, for at most 10 minutes.

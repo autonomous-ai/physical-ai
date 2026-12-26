@@ -1,6 +1,7 @@
 ---
 name: dusty-air
 description: When the air at the desk has been dusty for five minutes, the lamp says so once, in one short line of its own words; never at night, never while someone talks to it, and at most once in 30 minutes. It can't tell where the dust comes from and can't sense gas or carbon monoxide.
+when: When the air at the desk has been dusty for about five minutes, the lamp says so in one short line. Once, until the air has been good again.
 ---
 
 # Dusty air

@@ -608,24 +608,24 @@ the run (57 files built in) and taken out again: not committed on this branch.
     (`camera/image`'s message or its file) and nothing sent.
     Test: `with_the_kit_off_no_frame_is_opened_or_sent_until_it_is_on`
     (files opened counted, as pai-control's `Topic::reads`).
-  - **The slide open** (`feeds::Voice`), as pai-control's watch judges it:
-    `voice/privacy`'s newest lease says capture is permitted and the switch is
-    not closed, and was said under 1 s ago. Test:
+  - **The slide open** (`feeds::Gate`), as pai-control's watch judges it:
+    `gate/senses`' newest word says `open` true, and was said under 1.5 s ago.
+    Test:
     `an_unheard_closed_or_stale_slide_opens_and_sends_nothing`.
   - **Not muted**, in place of the ring's mark since the PM's c7962976286,
-    item 4: `voice/mute`'s newest word says `muted` false, and was said under
+    item 4: `gate/muted`'s newest word says `muted` false, and was said under
     3 s ago. Whatever mutes it closes the camera (asleep, a button, the
     restart guard, an app). Test:
     `a_muted_lamp_opens_and_sends_nothing_whatever_muted_it_and_unmuted_frames_flow`.
     One frame already read and handed to the subscribers when the mute comes
     can still arrive; the next look sends nothing.
   Both are closed until heard, so a first frame waits up to a second for the
-  voice's next mute, and when a word can't be read. Both are taken only from
-  `pai-voice.service`, as the kernel names each message's sender
+  gate's next mute, and when a word can't be read. Both are taken only from
+  `pai-gate.service`, as the kernel names each message's sender
   (`Bus::subscribe_from`), so never from the topic's kept file. With
-  `--kit-flag`, a simulator's, no service runs the voice: its word is taken by
-  the name in its header (`VoiceFrom`). Test:
-  `only_the_voice_s_own_word_opens_the_camera`.
+  `--kit-flag`, a simulator's, no service runs the gate: its word is taken by
+  the name in its header (`GateFrom`). Test:
+  `only_the_gate_s_own_word_of_the_mute_opens_the_camera`.
   All three are asked again once a frame is read, before it goes.
 - A frame sent is the camera's own, as it made it: the file's bytes, 1280 by
   960 on the product, with no decode or encode. Scaling it to 320 across, as

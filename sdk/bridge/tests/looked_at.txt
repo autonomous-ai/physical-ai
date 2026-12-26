@@ -9,12 +9,14 @@ apps/took: turn app
 apps/trigger: turn line app trigger phrase at_ms
 body/gesture: name state source why by mark
 body/now: ask reflex other since_us sits_since_us
+gate/hold: scopes why word_us told_to_wait
 hearing/turn: line state since_us request words
 light/mark: claim kind blink
 light/mark_drawn: source clock_id at_us
 light/request: claim light pattern fade_ms pixels drawn id cause
 light/show: person person_at_ms request taken_at_us
 mind/decision: id cause cause_id also acts said says quiet withheld over
+relay/near: read_us chat speech listening
 robot/outcome: ask cause who what outcome why by by_ask from at_us took_ms undone heard
 speaker/played: of from to start_us end_us level coming ended
 voice/activity: stamp session_id turn request speaking
@@ -22,7 +24,7 @@ voice/decision: request kind tools task engine stage first_reply_ms host_request
 voice/exchange: request calls words_ms cue_ms chat_first_ms first_answer_audio_ms sent reply
 voice/heard: text finished locale request
 voice/line: text by source app request cut scope ask own answers
-voice/now: answers at_us
+voice/now: answers at_us owed
 voice/phrase: of mark at_us ended
 voice/playout: stamp session_id turn request start_us end_us level
 voice/progress: stamp session_id turn request state accepting_input event first_audio_us audio_generation held face offline hidden tapped accent
@@ -37,12 +39,12 @@ voice/turn: request verdict
 voice/turn_record: turn at_min heard_to_first_sound_ms cut_ins tool_calls tool_timeouts tool_errors outcome words_heard words_said heard_wrongly name_missed held_then_repeated failed proofs route build epoch seq admission origin terminal provider_wrote local_wrote provider_audio settled provider_complete playback_gaps build_id clock_set cases_truncated proofs_truncated signals_measured
 voice/turn_time: after_ms
 world/events: kind at_us ref since_us
-world/state: people_in_view known_in_view facing_lamp someone_talking talking_to voices_recent lamp_last_spoke_ms_ago lamp_last_spoke_kind conversation_open window_left_ms tasks_running privacy muted quiet_hours room at_ms seq self turn here hold people air focus touch heard seen news watching_s zone
+world/state: people_in_view known_in_view facing_lamp someone_talking talking_to voices_recent lamp_last_spoke_ms_ago lamp_last_spoke_kind conversation_open window_left_ms tasks_running privacy muted quiet_hours room at_ms seq self turn here hold people air focus touch heard seen news watching_s zone air_unavailable
 
 # Shows what the lamp does or what the room sounds like, and names no line: told as it is.
 actions/done: server caller operation outcome reason elapsed_us request_id
 agent/step: what engine agent task store_id name outcome bytes_in bytes_out ms at_unix_ms
-apps/call: call app name args
+apps/call: call app name args line
 apps/called: call app result error
 apps/said: app name words
 body/joint_states: name position velocity effort commanded
@@ -56,7 +58,6 @@ ears/classes:
 ears/level: level_db floor_db own_voice
 expression/body: lease offsets hold
 expression/state: stamp enabled turn request behaviours missing warnings body light asleep mood
-gate/hold: scopes why
 light/command: on colour level
 light/drawn: on colour level
 light/outranked: source by
@@ -70,7 +71,7 @@ mic2/audio: sample_rate channels sample_format sequence
 mic2/over_voice: sample_rate channels sample_format sequence
 mic2/sleep_audio: sample_rate channels sample_format sequence
 policy/decisions: about choice probability answers by took_ms shadow request task arrival ask proposal
-room/activity: state for_s sitting_s baseline yawns
+room/activity: state for_s sitting_s baseline yawns left_by
 room/state: state another_voice
 skills/ask: ask skill act person away_min there_s
 skills/events: skill stage why allowed
@@ -79,14 +80,13 @@ speaker/audio: sample_rate channels sample_format sequence
 speaker/state: stamp session_id mute_generation volume_raw muted
 speaker/volume: volume muted
 tasks/status: store_id run tasks unread settled
-tasks/step: task engine n at_unix_ms kind tool args result ok store_id
 
 # Has nothing to do with a line.
 account/state: signed_out for_s
 act/ask/reply: turn behind why next result
 act/ask/request:
 actions/coverage: version server producer_boot capabilities start_us end_us terminal_sequence published queue_dropped publish_failed rejected coverage_failed source_known unknown_intervals
-air/state: pm1_0 pm2_5 pm4_0 pm10 humidity temperature co2_ppm feel
+air/state: pm1_0 pm2_5 pm4_0 pm10 humidity temperature co2_ppm feel dust pm2_5_times_dust_mark
 apps/context: app name line for_ms
 apps/help: apps
 apps/installed: apps
@@ -117,7 +117,6 @@ controls/touch: stamp session_id reader_session_id enabled source name contact_i
 controls/touch_state: stamp session_id enabled sources latest event_sequence rejected_inputs
 devices/answer: req_id is devices device_id status state reason why
 devices/ask: req_id what device_id command
-devices/event: device_id device_type event at data
 diagnostics: level name message values
 ears/sudden: peak_db floor_db loud_ms short ago_ms
 expression/rest_request: stamp skill skill_session_id expression_session_id episode op valid_until_us
@@ -165,7 +164,7 @@ robot/selftest: occasion started took verdict parts build lamp
 robot/shutdown_request: stamp source reason
 room/presence: someone someone_now nobody_s by
 room/stood_up: sitting_s side
-schedule/due: stamp store_id revision enabled ready pending waiting_for_clock oldest
+schedule/due: stamp store_id revision enabled ready pending waiting_for_clock oldest skill missed_skill
 seen/opt_in: on
 selftest/speaker: id verdict reason rise_db delay_ms cancelled_db cancelled_median_db cancelled_lower_bound turn_age_s
 selftest/speaker/request: id occasion
@@ -185,7 +184,7 @@ skills/run/request: id cause claim renews skill impulse args said_us
 skills/tools: file
 speaker/play: of from last drop
 speaker1/play: sample_rate channels sample_format sequence
-stop/heard: score ago_ms word over
+stop/heard: score ago_ms word_us word over
 tasks/engines: default engines
 think/slow/events:
 update/check: retry now

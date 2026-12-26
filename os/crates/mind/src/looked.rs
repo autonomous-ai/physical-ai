@@ -720,6 +720,7 @@ impl Looked {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::held::SaidTo;
     use crate::model::{End, Scripted, Turn};
     use crate::moment::quiet;
     use crate::tests::{hear, line};
@@ -741,7 +742,7 @@ mod tests {
         private: AtomicBool,
         voice_away: AtomicBool,
         turn: Mutex<Option<pai_msgs::HearingTurn>>,
-        verdict: Mutex<Option<pai_msgs::TurnVerdict>>,
+        said_to: Mutex<Option<SaidTo>>,
         /// What the web says, once it says it.
         web: Mutex<Receiver<Result<Value, &'static str>>>,
         queries: Mutex<Vec<String>>,
@@ -782,8 +783,8 @@ mod tests {
         fn voice_away(&self) -> bool {
             self.0.voice_away.load(Ordering::SeqCst)
         }
-        fn voice_verdict(&self, _: u64) -> Option<pai_msgs::TurnVerdict> {
-            *self.0.verdict.lock().unwrap()
+        fn said_to(&self, _: &str) -> Option<SaidTo> {
+            *self.0.said_to.lock().unwrap()
         }
         fn voice_line(&self) -> Option<(pai_msgs::HearingTurn, bool)> {
             Some((self.0.turn.lock().unwrap().clone()?, false))
@@ -862,7 +863,7 @@ mod tests {
             private: AtomicBool::new(false),
             voice_away: AtomicBool::new(false),
             turn: Mutex::default(),
-            verdict: Mutex::default(),
+            said_to: Mutex::default(),
             web: Mutex::new(comes),
             queries: Mutex::default(),
             area: Mutex::default(),
@@ -1580,7 +1581,7 @@ mod tests {
             let now = crate::clock::now_us();
             let turn = json!({"line": line, "state": "ended", "since_us": now, "request": 7});
             *room.turn.lock().unwrap() = Some(serde_json::from_value(turn).unwrap());
-            *room.verdict.lock().unwrap() = Some(pai_msgs::TurnVerdict::Answered);
+            *room.said_to.lock().unwrap() = Some(SaidTo::TheLamp);
         };
         let none_asked = || {
             mind.tell_found();

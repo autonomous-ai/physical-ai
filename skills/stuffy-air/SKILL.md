@@ -1,6 +1,7 @@
 ---
 name: stuffy-air
 description: When the air at the desk has been stuffy for five minutes, the lamp droops sleepily once and dims its light a shade until the air clears; never at night, never while someone talks to it, and it says one short line about it, with at most one suggestion such as some fresh air.
+when: When the air at the desk has been stuffy for about five minutes, the lamp droops sleepily once, dims its light a shade until the air clears, and says so in one short line. Once, until the air has been good again.
 ---
 
 # Stuffy air

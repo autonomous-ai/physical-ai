@@ -1,0 +1,317 @@
+//! "You set a timer, and it tells you": a hundred wishes (`tests/hundred/cases.json`), each with the calls that are
+//! right for it, by the names the talk has them (`tools::catalog`), and when it has to ring, written by hand. Here the calls are made on the real tools and engine, by a
+//! clock that is moved: what is wrong here stays wrong however well a model understands the words. Whether it does is counted
+//! elsewhere, from the same file.
+use pai_msgs::{ClockStamp, ScheduleCaller};
+use pai_schedule::{
+    engine::{Engine, Persistence},
+    protocol::{Guard, Request, refusal},
+    time::ClockSample,
+    tools::Ask,
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::{
+    cell::{Cell, RefCell},
+    collections::BTreeMap,
+    io,
+    rc::Rc,
+};
+
+const ZONE: &str = "Europe/Berlin";
+const STORE: &str = "0123456789abcdef0123456789abcdef";
+const DAY_MS: i64 = 86_400_000;
+/// It has been on for a day when a case begins.
+const ON_FOR_MS: i64 = DAY_MS;
+
+/// One call of a function, as the talk makes it.
+#[derive(Clone, Deserialize)]
+struct Call {
+    name: String,
+    args: Value,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Case {
+    n: u32,
+    kind: String,
+    say: String,
+    now: String,
+    /// Set earlier, each at its time.
+    #[serde(default)]
+    before: Vec<(String, Call)>,
+    calls: Vec<Call>,
+    /// When it rings, by the room's clock, and with which words.
+    rings: Vec<(String, String)>,
+    /// It asks this, instead or as well: for the model's count.
+    #[serde(default)]
+    asks: Option<String>,
+    /// No power from then to then.
+    #[serde(default)]
+    off: Option<(String, String)>,
+    /// Whether it knows the time.
+    #[serde(default = "yes")]
+    clock: bool,
+    /// It is listened to until then: a day after `now`, if nothing else is said.
+    #[serde(default)]
+    until: Option<String>,
+    /// What is due before `now` waits to be said, and is said after it.
+    #[serde(default)]
+    holds: bool,
+    #[serde(default)]
+    #[allow(dead_code, reason = "for whoever reads the file")]
+    note: Option<String>,
+    /// Why it comes out wrong today.
+    #[serde(default)]
+    wrong: Option<String>,
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[derive(Clone, Default)]
+struct Disk(Rc<RefCell<Option<Vec<u8>>>>);
+impl Persistence for Disk {
+    fn load(&self) -> io::Result<Option<Vec<u8>>> {
+        Ok(self.0.borrow().clone())
+    }
+    fn commit(&mut self, bytes: &[u8]) -> io::Result<()> {
+        *self.0.borrow_mut() = Some(bytes.into());
+        Ok(())
+    }
+}
+
+fn ms(local: &str) -> i64 {
+    let at: jiff::civil::DateTime = local.parse().unwrap();
+    at.in_tz(ZONE).unwrap().timestamp().as_millisecond()
+}
+
+fn local(ms: i64) -> String {
+    let at = jiff::Timestamp::from_millisecond(ms).unwrap();
+    at.in_tz(ZONE).unwrap().datetime().to_string()
+}
+
+/// As the service opens it.
+fn open(disk: &Disk, now: &ClockSample) -> Engine<Disk> {
+    let mut engine = Engine::open(disk.clone(), ZONE, now, STORE).unwrap();
+    engine.allow_every(true);
+    engine
+}
+
+struct Lamp {
+    disk: Disk,
+    engine: RefCell<Engine<Disk>>,
+    now: Cell<i64>,
+    on_since: Cell<i64>,
+    knows: bool,
+}
+
+impl Lamp {
+    fn new(at: i64, knows: bool) -> Self {
+        let disk = Disk::default();
+        let sample = sample(at, at - ON_FOR_MS, knows);
+        Self {
+            engine: RefCell::new(open(&disk, &sample)),
+            disk,
+            now: Cell::new(at),
+            on_since: Cell::new(at - ON_FOR_MS),
+            knows,
+        }
+    }
+
+    fn clock(&self) -> ClockSample {
+        sample(self.now.get(), self.on_since.get(), self.knows)
+    }
+
+    /// The power is back at `at`.
+    fn starts(&self, at: i64) {
+        self.now.set(at);
+        self.on_since.set(at);
+        *self.engine.borrow_mut() = open(&self.disk, &self.clock());
+    }
+
+    fn ask(&self, request: &Request) -> Value {
+        let mut engine = self.engine.borrow_mut();
+        engine
+            .answer(request.clone(), &self.clock())
+            .unwrap_or_else(|error| refusal(error.code, error.message))
+    }
+
+    /// The call, as a private room's: why not, if it wasn't done.
+    fn call(&self, call: &Call) -> Result<Value, String> {
+        let caller = ScheduleCaller {
+            everyone: true,
+            ..ScheduleCaller::default()
+        };
+        let ask = |request: &Request| self.ask(request);
+        // By the service's own line: a tool it doesn't know the name of is refused there, as on a lamp.
+        let line = json!({"op": "call", "name": call.name, "args": call.args, "caller": caller});
+        let told = Ask::of(&line).expect("a tool's line").answer(&ask);
+        match told["ok"] == true {
+            true => Ok(told["result"].clone()),
+            false => Err(told["code"].as_str().unwrap_or_default().to_owned()),
+        }
+    }
+
+    /// Says what is due now, each once: its words.
+    fn says(&self) -> Vec<String> {
+        let mut said = Vec::new();
+        loop {
+            let clock = self.clock();
+            self.engine.borrow_mut().tick(&clock).unwrap();
+            let stamp = ClockStamp {
+                clock_id: "room".into(),
+                at_us: clock.boot_ms * 1_000,
+                sequence: 1,
+            };
+            let due = self.engine.borrow().due(&clock, stamp, true);
+            let Some(notice) = due.oldest else {
+                return said;
+            };
+            let item = self.ask(&Request::Get { id: notice.id });
+            said.push(item["item"]["text"].as_str().unwrap().to_owned());
+            let guard = Guard {
+                store_id: due.store_id,
+                revision: due.revision,
+                request_id: format!("said-{}", due.revision),
+            };
+            let (id, delivery) = (notice.id, notice.delivery);
+            let told = self.ask(&Request::Ack {
+                guard,
+                id,
+                delivery,
+            });
+            assert_eq!(told["ok"], true, "{told}");
+        }
+    }
+
+    /// Everything it says until `until`, with its time.
+    fn runs(&self, until: i64, off: Option<(i64, i64)>) -> Vec<(String, String)> {
+        let mut said = Vec::new();
+        let mut off = off;
+        loop {
+            said.extend(
+                self.says()
+                    .into_iter()
+                    .map(|text| (local(self.now.get()), text)),
+            );
+            let next = self.engine.borrow().next();
+            let next = next.items.first().map_or(i64::MAX, |item| item.due_unix_ms);
+            if let Some((_, back)) = off.filter(|(from, _)| next >= *from) {
+                off = None;
+                self.starts(back);
+                continue;
+            }
+            if next > until {
+                return said;
+            }
+            assert!(next > self.now.get(), "it is due and isn't said");
+            self.now.set(next);
+        }
+    }
+}
+
+fn sample(at: i64, on_since: i64, knows: bool) -> ClockSample {
+    ClockSample {
+        unix_ms: at,
+        boot_ms: u64::try_from(at - on_since).unwrap(),
+        boot_id: format!("boot-{on_since}"),
+        wall_trusted: knows,
+    }
+}
+
+/// What it says after the words, and what was refused.
+fn plays(case: &Case) -> (Vec<(String, String)>, Vec<String>) {
+    let now = ms(&case.now);
+    let first = case.before.first().map_or(now, |(at, _)| ms(at));
+    let lamp = Lamp::new(first, case.clock);
+    let mut refused = Vec::new();
+    for (at, args) in &case.before {
+        lamp.now.set(ms(at));
+        lamp.call(args).unwrap();
+    }
+    if !case.holds {
+        lamp.runs(now, None);
+    }
+    lamp.now.set(now);
+    for args in &case.calls {
+        match lamp.call(args) {
+            Ok(done) if done["moved"] == false || done["cancelled"] == false => {
+                refused.push(done["next"].as_str().unwrap_or_default().to_owned());
+            }
+            Ok(_) => {}
+            Err(why) => refused.push(why),
+        }
+    }
+    let until = case.until.as_deref().map_or(now + DAY_MS * 3 / 2, ms);
+    let off = case.off.as_ref().map(|(from, to)| (ms(from), ms(to)));
+    (lamp.runs(until, off), refused)
+}
+
+#[test]
+fn a_hundred_wishes_ring_when_they_should_but_for_those_known_to_be_wrong() {
+    let cases: Vec<Case> = serde_json::from_str(include_str!("../hundred/cases.json")).unwrap();
+    assert_eq!(cases.len(), 100);
+    let (mut right, mut other) = (BTreeMap::new(), Vec::new());
+    for case in &cases {
+        let (mut said, refused) = plays(case);
+        let mut rings = case.rings.clone();
+        said.sort();
+        rings.sort();
+        let good = said == rings;
+        *right.entry(case.kind.as_str()).or_insert(0) += u32::from(good);
+        if good {
+            assert!(case.asks.is_some() || !case.calls.is_empty() || case.rings.is_empty());
+        } else {
+            println!(
+                "{} {:?}: it says {said:?}, not {rings:?}; refused: {refused:?}",
+                case.n, case.say
+            );
+        }
+        if good != case.wrong.is_none() {
+            other.push(case.n);
+        }
+    }
+    println!("right: {right:?}");
+    assert_eq!(other, [0; 0], "not as the file has it");
+}
+
+/// The same hundred with the calls a model made, judged by when it rings and not by how it was asked for: `CALLS` names a file
+/// `[{"n": 1, "calls": [{"name": "set_timer", "args": {…}}]}, …]`, any number of runs. Those that have to ask something are right here if they
+/// set nothing; whether the question was a good one is for a reader.
+#[test]
+#[ignore = "reads the calls a model made, from the file CALLS names"]
+fn the_calls_a_model_made_ring_when_they_should() {
+    #[derive(Deserialize)]
+    struct Made {
+        n: u32,
+        calls: Vec<Call>,
+    }
+    let cases: Vec<Case> = serde_json::from_str(include_str!("../hundred/cases.json")).unwrap();
+    let made = std::fs::read(std::env::var_os("CALLS").expect("CALLS names no file")).unwrap();
+    let made: Vec<Made> = serde_json::from_slice(&made).unwrap();
+    let mut counts: BTreeMap<&str, [u32; 2]> = BTreeMap::new();
+    for made in made {
+        let mut case = cases[made.n as usize - 1].clone();
+        case.calls = made.calls;
+        let (mut said, refused) = plays(&case);
+        case.rings.sort();
+        said.sort();
+        let at = |rings: &[(String, String)]| -> Vec<String> {
+            rings.iter().map(|(at, _)| at.clone()).collect()
+        };
+        // The words of a label are the model's own.
+        let good = at(&said) == at(&case.rings);
+        let count = counts.entry(&cases[made.n as usize - 1].kind).or_default();
+        count[usize::from(!good)] += 1;
+        if !good {
+            println!(
+                "{} {:?}: rings {said:?}, not {:?}; refused: {refused:?}",
+                case.n, case.say, case.rings
+            );
+        }
+    }
+    println!("right, wrong: {counts:?}");
+}

@@ -124,8 +124,8 @@ pub struct SelfPosture {
     /// A hand left it where it is, as `body/posture` said it (contract 0.82).
     #[serde(default)]
     pub by_hand: bool,
-    /// It lies as it fell or was left and can't get up by itself: somebody has to set it straight
-    /// (contract 0.355).
+    /// It can't get up or move by itself and waits for somebody's help (contract 0.355). What for, the
+    /// body says in `self.unwell`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub waits_for_hand: bool,
 }
@@ -422,9 +422,15 @@ pub struct WorldAir {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dust: Option<crate::AirDust>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pm2_5_times_dust_mark: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inside_warm_lamp_base_celsius: Option<f32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inside_warm_lamp_base_humidity_percent: Option<f32>,
+    /// Since when it has felt so (contract 0.326). Absent when nobody heard it turn: it was so when
+    /// `pai-world` began to hear of the air, or heard of it again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_us: Option<u64>,
 }
 
 /// A hold in force, as `gate/hold` and the actors say it.
@@ -459,8 +465,8 @@ pub struct WorldFocus {
     pub line: Option<String>,
 }
 
-/// Whether someone is at the lamp, seen (`room/presence`) or heard saying something to it, held a
-/// minute past the last sign: out of the camera's view is not a leaving, and one stay
+/// Whether someone is at the lamp, seen (`room/presence`), heard saying something to it or felt by
+/// their hand on it, held a minute past the last sign: out of the camera's view is not a leaving, and one stay
 /// keeps its `since_us` through it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldHere {
@@ -476,12 +482,16 @@ pub struct WorldHere {
     /// since someone came.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heard_us: Option<u64>,
+    /// With someone here: when a hand was last on the lamp with nobody in view, as in a dark room, so
+    /// that whoever it was may still be there. Absent when there was none since someone came.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub felt_us: Option<u64>,
     /// With nobody in view: when the eyes last saw somebody. Absent while they see somebody. Told from
     /// their first word of it on: a look away is told so too, and is no leaving.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unseen_since_us: Option<u64>,
-    /// With nobody in view and nobody heard who may still be there (`heard_us`): the last sign of
-    /// anybody, seen or heard. `someone` goes on for as long as a stay is held, so whoever has to know of
+    /// With nobody in view, and nobody heard or felt who may still be there (`heard_us`, `felt_us`):
+    /// the last sign of anybody. `someone` goes on for as long as a stay is held, so whoever has to know of
     /// an empty desk goes by this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_sign_us: Option<u64>,
@@ -1167,7 +1177,6 @@ impl GateStop {
             withheld: None,
             forgot_us: None,
             drawn: None,
-            work: None,
             piece: None,
             said_us: Some(self.said()),
             caller: None,

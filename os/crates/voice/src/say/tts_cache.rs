@@ -3496,6 +3496,7 @@ mod tests {
             id: "m1".into(),
             at: 9,
             voice: Some("whispers".into()),
+            holds: false,
         };
         let text = "Lean in. I have a secret.";
         let parts = crate::second_provider::sounds::parts(text, &[whispers]).unwrap();

@@ -144,6 +144,8 @@ jobs:
           name: brain-v3-scenes-build
           path: |
             /home/runner/.lampsim/**/check.log
+            /home/runner/.lampsim/**/chain.log
+            /home/runner/.lampsim/**/chain.json
             /home/runner/.lampsim/**/sim.log
             /home/runner/.lampsim/**/topics.txt
             /home/runner/.lampsim/**/rec.log
@@ -237,7 +239,7 @@ jobs:
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-rest --root "$HOME/.lampsim" --no-build
         continue-on-error: true
-      - name: "the hello on a return: the stream picks welcome-back, and it is said once"
+      - name: "a skill that fits somebody who came back: the stream picks sit-back, and it is said once"
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-welcome --root "$HOME/.lampsim" --no-build
         continue-on-error: true
@@ -415,6 +417,10 @@ jobs:
       - name: "wait, said into the hype dance: it ends as with a stop, and the lamp knows that it was told to wait"
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py act-dance-wait --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "wait, a question, go on: the story's rest as it was written, once, and the dance begun again"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py go-on-after-wait --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "a big feeling asks for one act of the library, and it plays whole"
         if: matrix.part == 2 && (success() || failure())
@@ -641,6 +647,8 @@ jobs:
           name: brain-v3-scenes-${{ matrix.part }}
           path: |
             /home/runner/.lampsim/**/check.log
+            /home/runner/.lampsim/**/chain.log
+            /home/runner/.lampsim/**/chain.json
             /home/runner/.lampsim/**/sim.log
             /home/runner/.lampsim/**/topics.txt
             /home/runner/.lampsim/**/rec.log

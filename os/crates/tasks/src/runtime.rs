@@ -2109,6 +2109,7 @@ fn refused_caller(caller: Option<&Caller>) -> String {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Route {
     Public,
+    Scheduled,
     Voice,
     App,
     /// lamp-update's read of the lamp's default engine on the app's socket
@@ -3562,8 +3563,11 @@ fn owner<C: Clock>(
                     if let Some(side) = lamp.as_ref() {
                         engine.set_lamp_engines(lamp_order(side), lamp_default(side));
                     }
-                    let answer =
-                        engine.handle(&work.request, &clock.sample()?, work.route == Route::Voice);
+                    let answer = if work.route == Route::Scheduled {
+                        engine.scheduled(&work.request, &clock.sample()?)
+                    } else {
+                        engine.handle(&work.request, &clock.sample()?, work.route == Route::Voice)
+                    };
                     let answer = with_sign_in(
                         &work.request,
                         answer,
@@ -6415,7 +6419,7 @@ pub fn serve<C: Clock>(
     let ports = (skill_port, page_results);
     let served = serve_with_port(config, clock, stop, ports, move |session| {
         // The update hold (#5229): held, or lifted on a lamp following the
-        // pai-voice feed, the canary (#6300), decided once for every
+        // lamp-voice feed, the canary (#6300), decided once for every
         // writer below.
         let hold =
             pai_msgs::harness_hold::harness_hold(crate::hold::lamp_update_exec_start().as_deref());
@@ -6468,7 +6472,7 @@ pub fn serve<C: Clock>(
                 }
                 if hold == pai_msgs::harness_hold::HarnessHold::Lifted {
                     eprintln!(
-                        "tasks: Harness's own updates not held: this lamp follows the pai-voice feed, the canary for Harness's releases (#6300)"
+                        "tasks: Harness's own updates not held: this lamp follows the lamp-voice feed, the canary for Harness's releases (#6300)"
                     );
                 }
                 // The health line after each start, held or lifted.
@@ -6694,6 +6698,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
         None
     };
     let session_lane = adapter.session_lane();
+    let open = engine.asks_open();
     let current = Arc::new(Mutex::new(Report {
         updated: Instant::now(),
         summary: engine.summary(),
@@ -6720,6 +6725,10 @@ fn serve_with_port<C: Clock, A: Adapter>(
         None => None,
     };
     let bus = Bus::new(&config.bus_root)?;
+    // Read before anything here can tell an end: the work of what the last run was asked may go on.
+    let list = pai_ipc::act_ends::Holds::on(&bus, "tasks")
+        .inspect_err(|error| eprintln!("tasks: what was asked before isn't known: {error}"))
+        .ok();
     // Brain v3: each act asked of the tasks ends with this actor's own
     // robot/outcome (`serve_client`, `TASK_ACTS`).
     if let Err(error) = pai_ipc::robot_outcome::start(&bus, pai_msgs::Actor::Tasks, "tasks") {
@@ -6966,6 +6975,8 @@ fn serve_with_port<C: Clock, A: Adapter>(
             .name("tasks-bus".into())
             .spawn(move || -> io::Result<()> {
                 let mut bridge = bus_tasks::Bridge::bind(&bus, app_enabled, watch, port)?;
+                let (_list, left) = list.unzip();
+                bridge.take_up(open, left.unwrap_or_default());
                 while !stopped.load(Ordering::Acquire) {
                     bridge.tick(&sender, &report);
                     thread::sleep(TICK);
@@ -10915,8 +10926,7 @@ mod tests {
     /// `not_sent` `openclaw_gateway_not_ready` and the fourth passes its
     /// queued life ([`crate::engine::QUEUED_MS`]) and ends `invalidated`
     /// `expired`, said yes to. Each ends once, none left queued; task news
-    /// tells each once (`pai_voice::task_news`'s
-    /// `an_expired_hand_over_said_yes_to_is_told_once`).
+    /// tells each once.
     #[test]
     fn four_tasks_behind_a_gateway_that_never_answers_each_end_once() {
         let root = tempfile::tempdir().unwrap();

@@ -15,11 +15,9 @@
 //!   noise floor at -63 dBFS. The lamp's echo reaches it at -14 dBFS.
 //! - **A person** speaks over the lamp six times, 1.5 s each, at a known
 //!   level against the echo.
-//! - **The voice's side** is the capture-clocked reference as the lamp runs
-//!   it (`--reference-clock capture`): accepted packets into
+//! - **The lamp's side** is a capture-clocked reference: accepted packets into
 //!   `pai_audio::drift::Resampler`, one render block read for each capture
-//!   block at the rate `drift::Controller` asks, as
-//!   `ReferenceAssembly::render_for_capture` does in `crates/voice`.
+//!   block at the rate `drift::Controller` asks.
 //!
 //! Measured: how much of the echo the canceller takes off while only the
 //! lamp speaks, how much of the person it leaves while both speak, and

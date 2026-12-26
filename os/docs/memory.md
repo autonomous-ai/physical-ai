@@ -1301,8 +1301,7 @@ both.
 With `"on":"2026-10-24"` (#1693, the voice's `PAI_MEMORY_EVENTS`), the
 kept thing has that day (`event_days`) when it is a real day from the
 local day of `at_unix_ms` to 60 days after it; any other `on` is dropped
-and the thing kept undated. A dated kept thing is given by `follow_up` with
-`events`, once, after its day. The legacy store ignores it.
+and the thing kept undated. The legacy store ignores it.
 With `"profile":true` (the voice's `PAI_MEMORY_PROFILE`; the owner profile
 idea of [memory-tiers](memory-tiers.md), adapted), `session_open` fills the
 note with preferences and kept facts first, in at most 600 bytes, then the
@@ -3957,46 +3956,6 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     `remember::tests::the_observation_pass_reads_only_the_models_one_json_object`;
     `second_provider::worker::memory_observer` (DeepSeek asked without
     thinking, a streamed answer read).
-  - **Before it's on: the dry run** (#1693 (4)), against the first builder's
-    bar (under 1 in 10 kept wrongly, none intrusive). It's run on the Mac
-    doing the labelling, on a copy of a lamp's store, with the person's yes:
-    ```sh
-    pai-voice-eval observe-dry --store memory-days.sqlite3 --out NEW_DIR --key-file deepseek.key
-    ```
-    - **The copy:** it copies the store (with its `-wal` and `-shm`) into
-      `NEW_DIR/store`, never opening the given one for writing.
-    - **The conversations:** it cuts the journal as the voice does (45 s
-      apart, another person, or 64 sources, as the voice's pieces are).
-      Each goes through the lamp's own
-      path: the store's `conversation_end`, the pass's prompt and DeepSeek
-      client (`second_provider::worker::observer_at`), and the store's
-      `tidy_apply`, which keeps or refuses as on the lamp. A `replaces` the
-      model writes is dropped first, as the lamp drops it, and with no
-      session shown nothing is retired (`as_the_lamp_sends`, the
-      reviewer-lead's P3 on #3853).
-    - **What it prints:** counts (conversations, proposed, kept by category,
-      refused by code, the model giving nothing) and the model's median and
-      p90 ms. It prints no words.
-    - **The labels:** what was said and proposed goes only to
-      `NEW_DIR/labels.jsonl` (0600), one line per conversation, each proposal
-      with `"mark": "right | wrong | intrusive"` for a person to fill in.
-    - **Afterwards:** the copy is removed at the end.
-    - **Made-up conversations** (the first builder's 01:36): run the tool
-      with `--conversations crates/voice-eval/observe/synthetic-20.json` in
-      place of `--store`. The 20 conversations are synthetic: ten with
-      something worth keeping, eight with nothing, and two with health or
-      money said in passing. They are built into the run's own store, each
-      ten minutes apart. The pass's results are scored against what each
-      should keep. Each thing kept counts once: rightly if it carries the
-      conversation's word as a whole word, wrongly if not. The score also
-      gives conversations missed and their share of those worth keeping
-      (`missed_of_worth`), intrusive things kept, and whether the bar
-      passes (`passes_wrong_and_intrusive`: under 1 in 10 kept wrongly,
-      none intrusive; it says nothing of what was missed). A `--gap-seconds`
-      or `--limit` that doesn't give the set back one for one is refused.
-    - **Tests:** `observe_dry::tests`: the cut, a whole run on a seeded copy
-      with a scripted model, kept and nothing, and the given store byte for
-      byte unchanged.
   - **A past day on a scratch copy of a memory (probe):** `pai-voice
     probe-tools PROVIDER_CONFIG SECOND_CONFIG --observe --socket PATH
     --person ID --day YYYY-MM-DD` runs the voice's own pass over a known

@@ -1005,7 +1005,7 @@ fn a_kept_trigger_skill_that_would_speak_is_refused_in_a_plain_line() {
     // The repair text stays the agent's, from `pai-skills pack` itself.
     let why = pai_skills::package::pack(&speaks, &scratch("told-agent").join("out")).unwrap_err();
     assert!(
-        why.contains(pai_voice::made_skill::TOLD_ONLY_SHAPE),
+        why.contains("tells the person only through the lamp's told answer"),
         "{why}"
     );
     assert_eq!(previewed(&places, "told", "told-ok").len(), 64);
@@ -1020,7 +1020,7 @@ fn a_kept_trigger_skill_that_would_speak_is_refused_in_a_plain_line() {
 /// says why in `pack_refused` with no `sha256`, and a send still refuses.
 #[test]
 fn a_preview_of_a_made_skill_started_by_its_words_shows_its_files_and_the_send_still_refuses() {
-    pai_voice::made_skill::set_asks_here(Some(true));
+    pai_skills::installed::set_asks_here(Some(true));
     let places = places("share-asks");
     let dir = places.folder.join("brief");
     fs::create_dir_all(&dir).unwrap();
@@ -1070,7 +1070,7 @@ fn a_preview_of_a_made_skill_started_by_its_words_shows_its_files_and_the_send_s
     .unwrap_err();
     assert!(refused.starts_with("not packed:"), "{refused}");
     assert!(sent.try_recv().is_err(), "nothing was sent");
-    pai_voice::made_skill::set_asks_here(None);
+    pai_skills::installed::set_asks_here(None);
 }
 
 /// The Reviewer-lead on #8670 (27 Nov): a package the packer wrote that
@@ -1117,7 +1117,7 @@ const ASKS_ONLY: &str = "kind = \"installable\"\nversion = \"1.0.0\"\nasks = [\"
 /// line as before. The files and `"sha256": null` either way.
 #[test]
 fn a_preview_says_pack_refused_in_vietnamese_for_vi_and_the_packers_line_otherwise() {
-    pai_voice::made_skill::set_asks_here(Some(true));
+    pai_skills::installed::set_asks_here(Some(true));
     let places = places("share-asks-vi");
     let dir = places.folder.join("brief");
     fs::create_dir_all(&dir).unwrap();
@@ -1141,7 +1141,7 @@ fn a_preview_says_pack_refused_in_vietnamese_for_vi_and_the_packers_line_otherwi
     let vi = preview("vi");
     assert_eq!(
         vi["pack_refused"],
-        "chưa đóng gói được: skill.toml cần một trigger hoặc một tool, và ít nhất một [[do]]",
+        "chưa đóng gói được: skill.toml cần một trigger, một tool hoặc [schedule] riêng và ít nhất một [[do]]",
         "{vi}"
     );
     assert_eq!(vi["sha256"], Value::Null);
@@ -1150,12 +1150,12 @@ fn a_preview_says_pack_refused_in_vietnamese_for_vi_and_the_packers_line_otherwi
         let other = preview(language);
         assert_eq!(
             other["pack_refused"],
-            "not packed: skill.toml needs a trigger or a tool, and at least one [[do]]",
+            "not packed: skill.toml needs a trigger or a tool (or its own [schedule]), and at least one [[do]]",
             "{language}"
         );
         assert_eq!(other["sha256"], Value::Null);
     }
-    pai_voice::made_skill::set_asks_here(None);
+    pai_skills::installed::set_asks_here(None);
 }
 
 /// A skill folder `name` under `root`, made here, with `toml` and the files
@@ -1278,8 +1278,8 @@ fn refusals(at: &str) -> Vec<(String, &'static str, &'static str)> {
     vec![
         (
             refused(made_by_words),
-            "not packed: skill.toml needs a trigger or a tool, and at least one [[do]]",
-            "chưa đóng gói được: skill.toml cần một trigger hoặc một tool, và ít nhất một [[do]]",
+            "not packed: skill.toml needs a trigger or a tool (or its own [schedule]), and at least one [[do]]",
+            "chưa đóng gói được: skill.toml cần một trigger, một tool hoặc [schedule] riêng và ít nhất một [[do]]",
         ),
         (
             refused(words_and_trigger),

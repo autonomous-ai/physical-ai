@@ -1,6 +1,5 @@
 //! What set-up says when there may be no internet: fixed words in every language the lamp speaks, so that `pai-speak` can
-//! keep their sound (`docs/hear-and-speak.md`). They are the old voice's, word for word (`pai_voice::language`), until it
-//! is deleted.
+//! keep their sound (`docs/hear-and-speak.md`).
 use crate::{GOING_TO_SLEEP, RESET_STARTING, SETUP_OPENED};
 
 /// No Wi-Fi can be reached, and what to do if its name or password was changed.

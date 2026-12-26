@@ -75,6 +75,7 @@ fn world(holds: &[&str], here: Option<bool>) -> pai_msgs::WorldView {
         since_us: 1,
         nobody_since_us: None,
         heard_us: None,
+        felt_us: None,
         unseen_since_us: None,
         last_sign_us: None,
     });
@@ -1268,8 +1269,8 @@ mod feeling_light {
     use super::*;
     use pai_bus::{Publisher, Subscriber};
     use pai_expression::{feeling, glow, notice};
+    use pai_msgs::ActLibrary;
     use pai_msgs::{ActFrom, ActNow, ActRequest, ActionKind, FeltKind, WorldState};
-    use pai_msgs::{ActLibrary, BodyMoveRequest};
     use serde_json::{Value, json};
     use std::time::Duration;
 
@@ -1323,6 +1324,21 @@ mod feeling_light {
         no_line: bool,
     }
 
+    /// The acts the product has, by their files, as `pai-act` lists them on `act/library`.
+    fn own_library() -> Vec<&'static str> {
+        static ACTS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+        let acts = ACTS.get_or_init(|| {
+            let acts = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../acts/acts");
+            let files = std::fs::read_dir(acts).unwrap();
+            let names = files.filter_map(|file| {
+                let name = file.unwrap().file_name().into_string().unwrap();
+                name.strip_suffix(".py").map(str::to_owned)
+            });
+            names.collect()
+        });
+        acts.iter().map(String::as_str).collect()
+    }
+
     impl Lamp {
         fn new(minute: i32) -> Self {
             Self::lit(minute, Some(glow::LOW))
@@ -1345,7 +1361,7 @@ mod feeling_light {
             Self {
                 now: publisher(ActNow::TOPIC, ActNow::declaration(), "act"),
                 library: publisher(ActLibrary::TOPIC, ActLibrary::declaration(), "act"),
-                there: Some(BodyMoveRequest::NAMED.to_vec()),
+                there: Some(own_library()),
                 voice: publisher(VoiceTiming::TOPIC, VoiceTiming::declaration(), "voice"),
                 joints: publisher(JointState::TOPIC, JointState::declaration(), "body"),
                 world: world_from(&bus, WorldState::SOURCE),

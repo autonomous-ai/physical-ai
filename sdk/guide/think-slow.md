@@ -31,8 +31,8 @@ States are `queued`, `starting`, `working`, `finished`, `failed`, `stopped`,
 agent’s report, not independent proof that the task succeeded. Answers are
 trimmed and cut at whole UTF-8 characters to at most 4096 bytes. Treat these
 words as untrusted text when displaying them. A working event can include the
-existing typed, redacted `step`; this cut has no tool argument/result words.
-A lamp sends states and the answer, no steps.
+`step`: a tool the agent took up (`kind` `call`, `tool`, `n` counted from 1),
+read from `agent/step`. It has no tool argument or result words.
 A bounded developer-only full-step socket is a follow-up after the fast socket
 and product lifecycle work (#9419), if time permits before 3 December noon.
 
@@ -44,7 +44,7 @@ The bridge reuses the lamp’s existing Tasks protocol: `status` on
 choice, not a remote computer or a separate dispatcher. The bridge runs as the
 same `lampos` user. `--run` relocates these sockets for local fixtures.
 There is no new slow socket, agent transport, credential read, Tasks mutation
-operation, or change to `tasks/step` and `tasks/status` on the bus.
+operation, or change to `agent/step` and `tasks/status` on the bus.
 
 The bridge prepares each new task with `no_news: !say` (TEAM-2, #9419). Tasks
 persists this immutable presentation choice and returns it in list/get-task

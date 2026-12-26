@@ -22,6 +22,8 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `act/now` | – | – |
+| `act/progress` | event | `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `body/lease` | kept | `pai-body` |
 | `body/now` | – | `pai-body` |
@@ -37,8 +39,6 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `name/heard` | – | `pai-name` |
 | `reports/state` | – | `pai-cloud` |
 | `robot/online` | – | – |
-| `robot/outcome` | event | `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice`, `pai-world` |
-| `room/presence` | – | `pai-eyes` |
 | `setup/language` | – | `pai-setup` |
 | `setup/voice` | – | `pai-setup` |
 | `tasks/progress` | kept | `pai-tasks` |
@@ -53,20 +53,19 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 |---|---|---|
 | `act/library` | – | `pai-control`, `pai-expression`, `pai-mind`, `pai-voice` |
 | `act/now` | – | `pai-body`, `pai-cloud`, `pai-control`, `pai-expression`, `pai-mind`, `pai-skills`, `pai-stop`, `pai-thought` |
-| `act/progress` | event | `pai-skills`, `pai-world` |
+| `act/progress` | event | `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-world` |
 | `act/turns` | event | `pai-world` |
 | `body/request` | – | `pai-body` |
 | `body/stand_asked` | – | `pai-body`, `pai-posture` |
 | `light/request` | event | `pai-light` |
 | `policy/decisions` | event | no program |
 | `reports/request` | – | `pai-cloud` |
-| `robot/outcome` | event | `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-world` |
 
 ## Asks
 
 | It answers | Asked by |
 |---|---|
-| `act/ask` | `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills` |
+| `act/ask` | `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks` |
 
 | It asks | Answered by |
 |---|---|
@@ -79,9 +78,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `schedule/call` | `pai-schedule` |
 | `skills/run` | `pai-skills` |
 | `skills/turn` | `pai-skills` |
-| `tasks/prepare` | `pai-tasks` |
-| `tasks/run` | `pai-tasks` |
-| `tasks/status` | `pai-tasks` |
+| `tasks/stop` | `pai-tasks` |
 | `voice/set` | `pai-setup` |
 | `volume/call` | – |
 
@@ -91,7 +88,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 - **On a lamp:** `os/deploy/product/pai-act.service`
 - **Tests:** beside the code and in `os/crates/act/tests/full_log.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-act`
-- **Scenes that check a topic it writes:** `act-added`, `act-dance-called`, `act-nod-called`, `act-sounds-stop`, `act-sounds-talk`, `act-turns`, `act-two-marks`, `answer-noise`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `idle-shift`, `mind-both-know`, `model-gone`, `power-gone`, `reminder`, `seam-asked-stop`, `seam-asks-end`, `seam-looks-line`, `seam-offer-yes`, `seam-one-giver`, `seam-record`, `seam-stand-fold`, `setting-not-kept`, `settings`, `skill-look`, `skill-start-stop`, `slide-job`, `slide-sleeps`, `task`, `task-stop`, `thought-feeling-acts`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-skill-asked`, `thought-skill-twice`, `thought-tools`, `thought-welcome`, `told-to-sleep`
+- **Scenes that check a topic it writes:** `act-added`, `act-dance-called`, `act-nod-called`, `act-turns`, `act-two-marks`, `company-answered`, `first-joke`, `seam-asks-end`, `seam-one-giver`, `seam-stand-fold`, `thought-feeling-acts`, `thought-welcome`
 
 <!-- /facts -->
 

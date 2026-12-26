@@ -69,6 +69,12 @@ with it: somebody who asked isn't left without one because a timer's line sounds
 voice is free and nobody talks, and the asker is told `begun` and one end,
 or that its own time ran out.
 
+**What the lamp had to say of its own, and hadn't begun,** ends as somebody's line turns out to be for it, like an answer
+it hadn't begun. The mind's ask says that it answers nobody (`answers: false`). Before 26 Dec it was said between the
+line and its answer, which then waited for it: 15 of 180 answers on the test lamp, 1 to 11 s each. Its asker reads that
+it wasn't heard. A line somebody is owed, a timer's or a program's, stays as it was: it is said once nobody talks, or
+after the answer if that was asked by then.
+
 **A piece that comes late** leaves a pause, as the sentence before it has ended. If the talk's writer is gone, its end
 is told as failed.
 
@@ -98,7 +104,9 @@ language), said once, as an answer to the line:
 **`pai-speak` keeps the sound of these lines** (`keep.rs`, `--kept DIR`), of the line with a place to turn, and of what set-up says
 with no Wi-Fi or as the lamp goes off (`pai_msgs::setup_lines`). It makes them itself, in the lamp's voice and language, while nothing is said: as it starts, and whenever a voice has just said
 something whole, if one is missing. An ask that comes ends the making. A part whose sound is kept in the voice that
-speaks now sounds at once, with nobody asked. One kept in an older voice is used only when no voice can make it. A lamp
+speaks now sounds at once, with nobody asked. One kept in an older voice is used only when no voice can make it. An answer that
+says it is words (JSON or text) is no sound, whatever its status and whichever the service: it is never heard or kept, and the next
+voice speaks. A lamp
 that has never reached its voice's service has none of them, and stays silent. A factory reset removes
 them, as the voice may be a person's own.
 
@@ -111,7 +119,7 @@ These are taken over as they are, with their code:
 | | Today |
 |---|---|
 | The service, the model, the voice and the speed | as in the voice's own settings on the lamp; the second model and the voice on the lamp (`pai-phonon`) when the first can't be reached |
-| What is asked | one request a sentence, cut at the same places, with the act's own words in brackets (`[whispers]`) |
+| What is asked | one request a sentence, cut at the same places, with the act's own words in brackets (`[whispers]`), and the feeling that lasts (0.337) |
 | The sound | 24 kHz, one channel, 16 bits, twice as loud as it comes, clipped at full scale (`GAIN` in `net/tts.rs`) |
 | Where a reply begins | the same amount of sound in hand first (`--playout-start-ms 350`) |
 
@@ -217,7 +225,7 @@ programs' pages; each reader's code is read before its topic goes.
 | `apps/context`, `apps/said`: a program's live line, what it said aloud | `pai-mind`, beside the programs' tools it has already |
 | `speaker/audio`: a paired computer's sound | `pai-speak`, with its ask on the socket |
 | `selftest/speaker/request`, `selftest/speaker` | `pai-speak` |
-| `voice/now` | `pai-speak`, as the old voice did: which line of a person's is answered, until that answer is over. `pai-mind` takes an answer for lost when nobody says so. By another `boot` on it `pai-act` knows that the voice began again |
+| `voice/now` | `pai-speak`, as the old voice did: which line of a person's is answered or owed an answer, from when it is settled that it was said to the lamp until that answer is over. `pai-mind` takes an answer for lost when nobody says so. By another `boot` on it `pai-act` knows that the voice began again |
 | `voice/progress`, `voice/timing`, `voice/activity`, `voice/sound`, `voice/level`, `light/reached` | `pai-light` and `pai-expression`, from `hearing/turn`, `voice/state` and `speaker/played` |
 | `voice/said`, `voice/sentence`, `voice/playout` | `voice/saying` and `speaker/played`: what is said, where, and how much of it was heard |
 | `voice/heard` | Its readers read `hearing/line` (contract 0.290), and `pai-skills` tells it to the skills. For released programs `pai-bridge` makes the old message from it (the laptop team) |

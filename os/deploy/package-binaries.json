@@ -16,7 +16,7 @@
   ],
   "development": [
     "pai-voice", "pai-audio", "pai-body-inspect", "pai-ipc-probe", "pai-memory-eval", "pai-observer", "pai-sound-fixtures", "pai-tasks-harness-fixture",
-    "pai-voice-eval", "pai-mind-eval", "pai-memory-bench", "pai-memory-fixture", "pai-records-fixture", "pai-station", "pai-sim",
+    "pai-mind-eval", "pai-memory-bench", "pai-memory-fixture", "pai-records-fixture", "pai-station", "pai-sim",
     "pai-memory-tiers-arm", "pai-vision-eval", "pai-eyes-replay",
     "pai-memory-semantic-probe"
   ]
