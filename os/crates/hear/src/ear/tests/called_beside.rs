@@ -223,7 +223,14 @@ fn who_called_the_lamp_has_finished_though_a_radio_talks_on() {
     with.room.hears(300, false);
     assert_eq!(with.turn().state, TurnState::GoesOn);
     with.calls(CALLER, 2_000);
-    assert_eq!(with.turn().state, TurnState::Speaking);
+    // The turn is latest. If the name arrives before the audio reader
+    // catches up after the pause, Resumed has already replaced Speaking.
+    let called = with.turn();
+    assert_eq!(called.line, goes_on.line);
+    assert!(matches!(
+        called.state,
+        TurnState::Speaking | TurnState::Resumed
+    ));
     while with.asked().line != goes_on.line {}
 }
 
