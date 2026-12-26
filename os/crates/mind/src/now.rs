@@ -80,6 +80,8 @@ pub struct Posture {
     pub chosen: Option<Chosen>,
     /// A hand left it where it is.
     pub by_hand: bool,
+    /// It can't get up by itself.
+    pub waits_for_hand: bool,
 }
 
 /// Whose `stand` or `fold` the posture is (contract 0.119).
@@ -130,6 +132,7 @@ impl Now {
             asked: lamp["posture"]["asked"]["share"].as_u64(),
             chosen: None,
             by_hand: lamp["posture"]["by_hand"].as_bool() == Some(true),
+            waits_for_hand: lamp["posture"]["waits_for_hand"].as_bool() == Some(true),
         });
         let hand = (lamp["hand"]["pushed"].as_bool() == Some(true))
             .then(|| since(&lamp["hand"]))
@@ -251,7 +254,21 @@ impl Now {
                 long(since)
             ));
         }
-        if let Some(posture) = &self.posture {
+        // What it waits for the body itself says: that is told here, and not once more among what is unwell.
+        let waits = self.posture.as_ref().is_some_and(|now| now.waits_for_hand);
+        let its_own =
+            |one: &pai_msgs::SelfUnwell| waits && one.part == "body" && !one.says.is_empty();
+        if waits {
+            let needs = match self.unwell.iter().find(|one| its_own(one)) {
+                Some(body) => format!("What you need, as you would say it: {}", body.says),
+                None => {
+                    "What you need is somebody who sets you upright with their hands.".to_owned()
+                }
+            };
+            text.push_str(&format!(
+                "You can't get up or move your body by yourself now. {needs}\n"
+            ));
+        } else if let Some(posture) = &self.posture {
             text.push_str(&format!(
                 "Your body: {}, {}% up",
                 posture.stand, posture.share
@@ -280,7 +297,8 @@ impl Now {
             ));
         }
         let works = |one: &&pai_msgs::SelfUnwell| one.level == pai_msgs::Level::Warn;
-        let (off, down): (Vec<_>, Vec<_>) = self.unwell.iter().partition(works);
+        let unwell = self.unwell.iter().filter(|one| !its_own(one));
+        let (off, down): (Vec<_>, Vec<_>) = unwell.partition(works);
         for (what, parts) in [
             ("Not working in you now", down),
             ("Working in you, but not as it should", off),
