@@ -3,7 +3,8 @@
 Use a synthetic 7-p talk request with the shipped skills and no water reminder.
 Point --day at hear-m2's full_day.py folder. Each pair differs only in the
 named tool descriptions, or in the added speech_speed option and its help.
-Only the first call can be judged. Check saved text by hand on the private machine.
+Use --empty-list for the next call after an empty list, same words and tool
+reply with and without the optional water skill. Inspect the answers locally.
 """
 import argparse
 import collections
@@ -88,6 +89,37 @@ def classify(calls):
     return name
 
 
+def after_empty_list(request, edits):
+    """Two catalogs on the new prompt, differing only by one optional skill."""
+    standard = compare(request, "reminders", edits)
+    extra = copy.deepcopy(standard)
+    tool = next(t["function"] for t in extra["tools"] if t["function"]["name"] == "turn_skills")
+    names = tool["parameters"]["properties"]["skills"]["items"]["enum"]
+    name = "sip-of-water"
+    if name in names or "sit-back" not in names or "\n- sit-back: " not in tool["description"]:
+        raise ValueError("Need the shipped skill list without sip-of-water")
+    description = (Path(__file__).resolve().parents[4] / "skills" / name / "SKILL.md").read_text()
+    line = next(line.removeprefix("description: ") for line in description.splitlines()
+                if line.startswith("description: "))
+    names.insert(names.index("sit-back"), name)
+    tool["description"] = tool["description"].replace(
+        "\n- sit-back: ", f"\n- {name}: {line}\n- sit-back: ", 1)
+    return [standard, extra]
+
+
+def empty_list():
+    # The talk's tool response to an unfiltered list on a lamp with no reminders.
+    result = dict(complete=True, items=[], next_after_id=None, pending_only=False,
+                  said_complete=True, said_recently=[])
+    return [
+        {"role": "assistant", "content": None, "tool_calls": [
+            {"id": "call-0", "type": "function",
+             "function": {"name": "list_reminders", "arguments": "{}"}}]},
+        {"role": "tool", "tool_call_id": "call-0",
+         "content": json.dumps(dict(ok=True, result=result), separators=(",", ":"))},
+    ]
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     for arg in ("request", "day", "key-file", "out"):
@@ -95,7 +127,9 @@ def main():
     p.add_argument("--model")
     p.add_argument("--base")
     p.add_argument("--times", type=int, default=2)
-    p.add_argument("--group", choices=CASES)
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--empty-list", action="store_true")
+    mode.add_argument("--group", choices=CASES)
     p.add_argument("--dry-run", action="store_true")
     a = p.parse_args()
     data = json.loads(a.request.read_text())
@@ -113,30 +147,46 @@ def main():
         if not key:
             p.error("empty key file")
         a.out.touch(mode=0o600, exist_ok=False)
-    for group in ([a.group] if a.group else CASES):
-        bodies = [request, compare(request, group, edits)]
-        print(group, len(CASES[group]) * a.times * 2, "calls planned")
+    cases = {a.group: CASES[a.group]} if a.group else CASES
+    if a.empty_list:
+        cases = {"empty": [("Stop reminding me to drink water.", "inspect"),
+                           ("Cancel the reminder I set to drink water.", "inspect")]}
+    for group, lines in cases.items():
+        bodies = (after_empty_list(request, edits) if a.empty_list
+                  else [request, compare(request, group, edits)])
+        print(group, len(lines) * a.times * 2, "calls planned")
         if a.dry_run:
             continue
         counts = collections.Counter()
         for rep in range(a.times):
-            for pos, (words, expected) in enumerate(CASES[group]):
+            for pos, (words, expected) in enumerate(lines):
                 for variant in ((rep + pos) % 2, (rep + pos + 1) % 2):
                     body = dict(bodies[variant], model=a.model, stream=False)
                     body.pop("stream_options", None)
                     body["messages"] = body["messages"][:-1] + [{"role": "user", "content": words}]
+                    if a.empty_list:
+                        body["messages"].extend(empty_list())
                     q = urllib.request.Request(url, json.dumps(body).encode(), {
                         "Authorization": "Bearer " + key, "Content-Type": "application/json"})
-                    calls = []
+                    calls, message = [], {}
                     try:
                         with urllib.request.urlopen(q, timeout=60) as resp:
-                            calls = json.load(resp)["choices"][0]["message"].get("tool_calls") or []
+                            message = json.load(resp)["choices"][0]["message"]
+                            calls = message.get("tool_calls") or []
                         got = classify(calls)
                     except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
                         got = "error-" + type(exc).__name__
                     which = ("before", "after")[variant]
+                    if a.empty_list:
+                        which = ("stock", "with-sip")[variant]
+                        if got == "turn_skills":
+                            args = json.loads(calls[0]["function"]["arguments"])
+                            if args == {"skills": ["sip-of-water"], "to": "off"}:
+                                got = "sip-of-water:off"
                     counts[which, expected, got] += 1
                     row = dict(words=words, rep=rep, which=which, expected=expected, got=got, calls=calls)
+                    if a.empty_list:
+                        row["answer"] = message.get("content")
                     with a.out.open("a") as log:
                         log.write(json.dumps(row).replace(key, "[hidden]") + "\n")
         for fields, n in sorted(counts.items()):
