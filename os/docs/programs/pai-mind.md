@@ -74,10 +74,9 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `voice/line` | – | `pai-speak`; by the design, not seen in the code: `pai-voice` |
 | `voice/link` | – | – |
 | `voice/now` | – | `pai-speak`; by the design, not seen in the code: `pai-voice` |
-| `voice/playout` | – | by the design, not seen in the code: `pai-voice` |
 | `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
 | `voice/saying` | event | `pai-speak` |
-| `voice/sentence` | event | by the design, not seen in the code: `pai-voice` |
+| `voice/sentence` (the design's; not seen in the code) | event | by the design, not seen in the code: `pai-voice` |
 | `voice/state` | – | `pai-speak`; by the design, not seen in the code: `pai-voice` |
 | `world/doing` | kept | `pai-world` |
 | `world/state` | kept | `pai-world` |

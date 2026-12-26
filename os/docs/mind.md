@@ -283,8 +283,8 @@ of are said at the next ask as they were written, but not past a forget or a mut
 is told that it is due, so "is my tea ready?" has an answer.
 
 **A long talk makes room for it** (`aloud.rs`, `sounding.rs`; contract 0.275). While something a person asked for waits for the
-voice (`act/now`), the mind ends its own talk as the sentence under way ends (`voice/sentence`, `voice/playout`, each taken as it comes; sound whose
-telling was lost on the way has played too, and a pause of the voice has not). What waits has its
+voice (`act/now`), the mind ends its own talk as the sentence under way ends (`voice/saying`, which says where it
+lies in the sound, and `speaker/played`, which of that sound plays when). What waits has its
 turn, and the rest of the talk is said after it as it was written, with the moves that go with it. An answer to words that may mean harm
 makes no room, nor does one that the line with a place to turn is to follow.
 

@@ -591,38 +591,33 @@ impl Reads for Care {
     }
 }
 
-/// Where the sentence that sounds now ends, by `voice/playout` and `voice/sentence`. Each is taken as
+/// Where the sentence that sounds now ends, by `speaker/played` and `voice/saying`. Each is taken as
 /// it comes: a piece of sound is told as it plays and is good for a fifth of a second.
 fn keep_sounding(bus: &Bus) -> Arc<Mutex<crate::sounding::Sounding>> {
-    use pai_msgs::{VoicePlayout, VoiceSentence};
+    use pai_msgs::{SpeakerPlayed, VoiceSaying};
     let sounds: Arc<Mutex<crate::sounding::Sounding>> = Arc::default();
     let on = |topic: &str, kind: &str| {
         let read = bus.subscribe_typed(topic, "mind", kind);
         read.map_err(|error| eprintln!("pai-mind: {topic}: a talk makes no room: {error}"))
             .ok()
     };
-    if let Some(plays) = on(VoicePlayout::TOPIC, VoicePlayout::TYPE) {
-        keep(
-            plays,
-            "mind-playout",
-            Arc::clone(&sounds),
-            |sounds, told| {
-                let piece = told.parse::<VoicePlayout>().ok();
-                if let Some(piece) = piece.filter(|piece| piece.check().is_ok())
-                    && let Ok(mut sounds) = sounds.lock()
-                {
-                    sounds.plays(&piece, told.gap);
-                }
-            },
-        );
+    if let Some(plays) = on(SpeakerPlayed::TOPIC, SpeakerPlayed::TYPE) {
+        keep(plays, "mind-played", Arc::clone(&sounds), |sounds, told| {
+            let piece = told.parse::<SpeakerPlayed>().ok();
+            if let Some(piece) = piece.filter(|piece| piece.check().is_ok())
+                && let Ok(mut sounds) = sounds.lock()
+            {
+                sounds.plays(piece);
+            }
+        });
     }
-    if let Some(sentences) = on(VoiceSentence::TOPIC, VoiceSentence::TYPE) {
+    if let Some(sentences) = on(VoiceSaying::TOPIC, VoiceSaying::TYPE) {
         keep(
             sentences,
-            "mind-sentences",
+            "mind-saying",
             Arc::clone(&sounds),
             |sounds, told| {
-                let one = told.parse::<VoiceSentence>().ok();
+                let one = told.parse::<VoiceSaying>().ok();
                 if let Some(one) = one.filter(|one| one.check().is_ok())
                     && let Ok(mut sounds) = sounds.lock()
                 {

@@ -12,11 +12,11 @@
 //! `voice/say`. A program that is not beside pai-sim is left out with one line; the lamp runs on.
 use pai_bus::Bus;
 use pai_msgs::{
-    ActRequest, CallKind, CallVerdict, Called, ControlsState, FACED_BEFORE_US, FacedLooks, Faces,
-    GateHold, GateStop, HeardSound, HearingHeard, HearingLine, HearingTurn, LineBy, LineSource,
-    MicrophonePrivacy, OpenLine, OpenedBy, PersonSlot, PhrasesEnd, SaidLine, SpeakingState, Speech,
-    StopBy, TurnState, Voice, VoicePhrase, VoicePlayout, VoiceSentence, VoiceState, WordMark,
-    WorldView,
+    ActRequest, Audio, CallKind, CallVerdict, Called, ControlsState, FACED_BEFORE_US, FacedLooks,
+    Faces, GateHold, GateStop, HeardSound, HearingHeard, HearingLine, HearingTurn, LineBy,
+    LineSource, MicrophonePrivacy, OpenLine, OpenedBy, PersonSlot, PhrasesEnd, SaidLine,
+    SpeakerPlayed, SpeakingState, Speech, StopBy, TurnState, Voice, VoicePhrase, VoiceSaying,
+    VoiceState, WordMark, WorldView,
 };
 use serde_json::json;
 use std::{
@@ -962,10 +962,10 @@ pub(crate) struct Sound {
 
 impl Sound {
     pub fn on(bus: &Bus) -> io::Result<Self> {
-        let sentence = VoiceSentence::declaration();
-        let mut sentences = bus.publisher_declared(VoiceSentence::TOPIC, &sentence, "voice")?;
-        let play = VoicePlayout::declaration();
-        let mut plays = bus.publisher_declared(VoicePlayout::TOPIC, &play, "voice")?;
+        let sentence = VoiceSaying::declaration();
+        let mut sentences = bus.publisher_declared(VoiceSaying::TOPIC, &sentence, "voice")?;
+        let play = SpeakerPlayed::declaration();
+        let mut plays = bus.publisher_declared(SpeakerPlayed::TOPIC, &play, "voice")?;
         sentences.stamp_monotonic_clock();
         plays.stamp_monotonic_clock();
         Ok(Self { sentences, plays })
@@ -1005,11 +1005,13 @@ pub(crate) fn say_answer(
     let mut begun_us = bus.now().monotonic_us;
     let (speech, begins) = std::sync::mpsc::channel::<PhraseCue>();
     let (sounds, sounding) = std::sync::mpsc::channel::<PhraseCue>();
+    // The sound of an answer nobody asked for by a number has one of its own.
+    let sound_of = ask.map_or_else(|| format!("sim-{request}"), str::to_owned);
     let spoken = std::thread::scope(|scope| {
         if !marks.is_empty() {
             scope.spawn(|| tell_phrases(bus, of, marks, begins, phrases));
         }
-        scope.spawn(|| tell_sound(bus, words, request, sounding, sound));
+        scope.spawn(|| tell_sound(bus, words, &sound_of, sounding, sound));
         let mut on_begun = || {
             begun_us = bus.now().monotonic_us;
             let _ = said.publish_json(begun_us, &begun);
@@ -1137,12 +1139,12 @@ fn sentences(words: &str) -> Vec<(u32, u32)> {
     found
 }
 
-/// Tells where each sentence of `words` lies in their sound (`voice/sentence`), and that sound as it plays
-/// (`voice/playout`), as the real voice does, at the pace a line with no speech engine is said.
+/// Tells where each sentence of `words` lies in the sound of the ask `of` (`voice/saying`), and that sound as it plays
+/// (`speaker/played`), as `pai-speak` and `pai-sound` do, at the pace a line with no speech engine is said.
 fn tell_sound(
     bus: &Bus,
     words: &str,
-    request: u64,
+    of: &str,
     cues: std::sync::mpsc::Receiver<PhraseCue>,
     sound: &mut Sound,
 ) {
@@ -1151,42 +1153,39 @@ fn tell_sound(
     };
     let from_us = begun_us + SOUND_AFTER_US;
     let lasts_us = phrase_after_us(words.chars().count() as u32);
+    let samples = |us: u64| us * u64::from(Audio::SPEAKER_SAMPLE_RATE) / 1_000_000;
     let mut told_us = 0;
-    let mut sequence = 0;
     while told_us < lasts_us {
         let now_us = bus.now().monotonic_us;
         // A little ahead, as sound handed to a speaker is.
         while told_us < lasts_us && from_us + told_us <= now_us + PLAYS_US {
             let end_us = (told_us + PLAYS_US).min(lasts_us);
-            let piece = VoicePlayout {
-                stamp: pai_msgs::ClockStamp {
-                    clock_id: "sim".into(),
-                    at_us: now_us,
-                    sequence,
-                },
-                session_id: "sim-voice".into(),
-                turn: request,
-                request,
+            let piece = SpeakerPlayed {
+                of: Some(of.to_owned()),
+                from: samples(told_us),
+                to: samples(end_us),
                 start_us: from_us + told_us,
                 end_us: from_us + end_us,
                 level: 0.5,
+                coming: Vec::new(),
+                ended: None,
             };
             let _ = sound.plays.publish_json(now_us, &piece);
             if told_us == 0 {
                 // Its sound is made at once, so each is told with its end.
                 for (at, characters) in sentences(words) {
-                    let sentence = VoiceSentence {
-                        request,
+                    let its = words.chars().skip(at as usize);
+                    let sentence = VoiceSaying {
+                        of: of.to_owned(),
                         at,
-                        characters,
-                        from_ms: phrase_after_us(at) / 1_000,
-                        to_ms: Some(phrase_after_us(at + characters) / 1_000),
+                        words: its.take(characters as usize).collect(),
+                        from: samples(phrase_after_us(at)),
+                        to: Some(samples(phrase_after_us(at + characters))),
                     };
                     let _ = sound.sentences.publish_json(now_us, &sentence);
                 }
             }
             told_us = end_us;
-            sequence += 1;
         }
         match cues.recv_timeout(Duration::from_millis(10)) {
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
@@ -1367,8 +1366,8 @@ mod tests {
         assert_eq!(sentences(""), []);
         let bus = Bus::new(folder("sentences")).unwrap();
         let on = |topic: &str, kind: &str| bus.subscribe_typed(topic, "test", kind).unwrap();
-        let mut told = on(VoiceSentence::TOPIC, VoiceSentence::TYPE);
-        let mut plays = on(VoicePlayout::TOPIC, VoicePlayout::TYPE);
+        let mut told = on(VoiceSaying::TOPIC, VoiceSaying::TYPE);
+        let mut plays = on(SpeakerPlayed::TOPIC, SpeakerPlayed::TYPE);
         let mut sound = Sound::on(&bus).unwrap();
         let (cue, cues) = std::sync::mpsc::channel();
         // Its sound begins as if it had been asked for a second ago.
@@ -1378,31 +1377,43 @@ mod tests {
         let pieces = std::thread::scope(|scope| {
             // Each piece is taken as it comes: it is good for a fifth of a second.
             let hears = scope.spawn(|| {
-                let mut pieces = Vec::<VoicePlayout>::new();
+                let mut pieces = Vec::<SpeakerPlayed>::new();
                 while let Some(message) = plays.recv(Duration::from_millis(500)).unwrap() {
                     pieces.push(message.parse().unwrap());
                 }
                 pieces
             });
-            scope.spawn(|| tell_sound(&bus, words, 7, cues, &mut sound));
+            scope.spawn(|| tell_sound(&bus, words, "a-7", cues, &mut sound));
             std::thread::sleep(Duration::from_millis(300));
             cue.send(PhraseCue::Over(false)).unwrap();
             hears.join().unwrap()
         });
         let mut lie = Vec::new();
         while let Some(message) = told.recv(Duration::from_millis(50)).unwrap() {
-            let one: VoiceSentence = message.parse().unwrap();
+            let one: VoiceSaying = message.parse().unwrap();
             one.check().unwrap();
-            lie.push((one.request, one.at, one.characters, one.from_ms, one.to_ms));
+            assert_eq!(one.of, "a-7");
+            lie.push((one.at, one.words, one.from / 24, one.to.map(|to| to / 24)));
         }
         assert_eq!(
             lie,
-            [(7, 0, 14, 0, Some(980)), (7, 14, 36, 980, Some(3_500))]
+            [
+                (0, "One two three.".to_owned(), 0, Some(980)),
+                (
+                    14,
+                    " Four five six seven eight nine ten.".to_owned(),
+                    980,
+                    Some(3_500)
+                ),
+            ]
         );
         let mut until_us = begun_us + SOUND_AFTER_US;
         for piece in pieces {
             piece.check().unwrap();
-            assert_eq!((piece.request, piece.start_us), (7, until_us));
+            assert_eq!(
+                (piece.of.as_deref(), piece.start_us),
+                (Some("a-7"), until_us)
+            );
             until_us = piece.end_us;
         }
         let played_us = until_us - begun_us - SOUND_AFTER_US;

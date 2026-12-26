@@ -115,11 +115,11 @@ From the hardware: microphone 2.
 | `voice/mute` | – | no program |
 | `voice/now` | – | `pai-act`, `pai-mind`, `pai-world` |
 | `voice/phrase` | event | `pai-act` |
-| `voice/playout` | – | `pai-expression`, `pai-mind`, `pai-name`, `pai-stop`, `pai-world` |
-| `voice/privacy` | – | `pai-seen` |
+| `voice/playout` | – | `pai-expression`, `pai-name`, `pai-stop`, `pai-world` |
+| `voice/privacy` | – | no program |
 | `voice/progress` | kept | `pai-expression`; not yet: `pai-light` |
 | `voice/said` | – | `pai-name`, `pai-stop` |
-| `voice/sentence` | event | `pai-mind`, `pai-name`, `pai-stop` |
+| `voice/sentence` | event | `pai-name`, `pai-stop`; by the design, not seen in the code: `pai-mind` |
 | `voice/sound` | – | `pai-expression` |
 | `voice/state` | – | `pai-body`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-gate`, `pai-light`, `pai-mind`, `pai-selftest`, `pai-setup`, `pai-skills`, `pai-stop`, `pai-world` |
 | `voice/stt` | – | no program |
