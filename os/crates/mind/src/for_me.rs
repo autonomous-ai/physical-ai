@@ -37,8 +37,6 @@ const OR_NOBODY: [(&str, &str); 2] = [
     ),
 ];
 
-/// The question while somebody else speaks on beside whoever called the lamp: which words are the caller's.
-pub const WHOSE_WORDS: &str = include_str!("whose_words.md");
 /// A timed reading from the start of the line, with speech on either side of the name.
 pub const CALLER_WORDS: &str = include_str!("caller_words.md");
 /// The question at a pause.
@@ -637,63 +635,36 @@ pub async fn finished(
     }
 }
 
-/// Which of `words`, all that was heard since the lamp's name was said while somebody else spoke on, are the caller's: from
-/// the first up to, not with, the second number. None while no others' follow, or they haven't finished. `another_voice`: by
-/// the sound somebody else than the caller speaks by now. It is told only where it was heard: with it the model found the
-/// caller's last word in 34 of 48 rows, without it in 20, and told so of one voice alone it cut 4 of 62 short (hear-m2 on
-/// #12964, 26 Dec).
-pub async fn whose_words(
+/// The caller's words in the exact reading hearing kept to cut. None while
+/// the caller may still be speaking or no other words follow.
+pub async fn caller_words(
     model: &dyn Model,
     words: &[&str],
-    another_voice: bool,
-) -> Result<Option<(u16, u16)>, NoAnswer> {
-    caller_words(model, words, another_voice, None).await
-}
-
-/// The one question about the caller, on the exact words hearing has kept to cut.
-/// Without a position these are the earlier reader's words from the name on.
-pub(crate) async fn caller_words(
-    model: &dyn Model,
-    words: &[&str],
-    another_voice: bool,
-    name: Option<pai_msgs::NameInLine>,
+    position: pai_msgs::NameInLine,
 ) -> Result<Option<(u16, u16)>, NoAnswer> {
     #[derive(Deserialize)]
     struct Answer {
         theirs: String,
         finished: bool,
     }
-    let (question, heard) = if let Some(position) = name {
-        let at = usize::from(position.word);
-        let word = words
-            .get(at)
-            .ok_or_else(|| NoAnswer("no word there".into()))?;
-        let voice = |other| match other {
-            Some(true) => "different",
-            Some(false) => "same",
-            None => "unknown",
-        };
-        let heard = format!(
-            "Your name sounded near word {} (counting from one), {}.\nCompared with the caller, the first voice is {} and the latest voice is {}.\nHeard: {}",
-            at + 1,
-            quoted(word),
-            voice(position.before_other),
-            voice(position.after_other),
-            quoted(&words.join(" "))
-        );
-        (CALLER_WORDS, heard)
-    } else {
-        let sound = if another_voice {
-            "By the sound, another voice goes on after theirs.\n"
-        } else {
-            ""
-        };
-        (
-            WHOSE_WORDS,
-            format!("{sound}Heard: \"{}\"", words.join(" ")),
-        )
+    let at = usize::from(position.word);
+    let word = words
+        .get(at)
+        .ok_or_else(|| NoAnswer("no word there".into()))?;
+    let voice = |other| match other {
+        Some(true) => "different",
+        Some(false) => "same",
+        None => "unknown",
     };
-    let ask = Ask::line(question.trim_end(), &heard, Vec::new());
+    let heard = format!(
+        "Your name sounded near word {} (counting from one), {}.\nCompared with the caller, the first voice is {} and the latest voice is {}.\nHeard: {}",
+        at + 1,
+        quoted(word),
+        voice(position.before_other),
+        voice(position.after_other),
+        quoted(&words.join(" "))
+    );
+    let ask = Ask::line(CALLER_WORDS.trim_end(), &heard, Vec::new());
     let mut pieces = model.ask(ask);
     let mut text = String::new();
     loop {
@@ -712,10 +683,10 @@ pub(crate) async fn caller_words(
     let answer = answer.and_then(|(from, to)| text.get(from..=to));
     let answer: Answer = (answer.and_then(|answer| serde_json::from_str(answer).ok()))
         .ok_or_else(|| NoAnswer("no answer it can read".into()))?;
-    if name.is_some() && !answer.finished && answer.theirs.trim().is_empty() {
+    if !answer.finished && answer.theirs.trim().is_empty() {
         return Ok(None);
     }
-    let (from, to) = where_they_stand(&answer.theirs, words, name.map(|p| usize::from(p.word)))?;
+    let (from, to) = where_they_stand(&answer.theirs, words, at)?;
     if to == words.len() || !answer.finished {
         return Ok(None);
     }
@@ -723,11 +694,7 @@ pub(crate) async fn caller_words(
 }
 
 /// Where the `copied` words stand in `words`, by their letters and figures alone.
-fn where_they_stand(
-    copied: &str,
-    words: &[&str],
-    name: Option<usize>,
-) -> Result<(usize, usize), NoAnswer> {
+fn where_they_stand(copied: &str, words: &[&str], name: usize) -> Result<(usize, usize), NoAnswer> {
     let bare = |word: &str| -> String {
         let kept = word.chars().filter(|c| c.is_alphanumeric());
         kept.flat_map(char::to_lowercase).collect()
@@ -757,7 +724,7 @@ fn where_they_stand(
             Some((all[at].0, to))
         });
     matches
-        .min_by_key(|&(from, to)| name.map_or(0, |word| word.abs_diff(word.clamp(from, to - 1))))
+        .min_by_key(|&(from, to)| name.abs_diff(name.clamp(from, to - 1)))
         .ok_or_else(|| NoAnswer("other words".into()))
 }
 
@@ -863,6 +830,11 @@ mod tests {
         let said = |theirs: &str, finished: bool| {
             serde_json::json!({"theirs": theirs, "finished": finished}).to_string()
         };
+        let name = pai_msgs::NameInLine {
+            word: 2,
+            before_other: None,
+            after_other: Some(true),
+        };
         for (copied, theirs) in [
             ("Hey Lamp, who wrote Hamlet?", Ok(Some((1, 7)))),
             ("hey lamp who wrote hamlet", Ok(Some((1, 7)))),
@@ -875,16 +847,10 @@ mod tests {
             ("Hey Lamp, who wrote Macbeth?", Err("other words")),
             ("", Err("other words")),
         ] {
-            for another_voice in [true, false] {
-                let model = Scripted::new(vec![Turn::says(&[&said(copied, true)])]);
-                let answer = whose_words(&*model, &words, another_voice).await;
-                let theirs = theirs.map_err(|why: &str| NoAnswer(why.into()));
-                assert_eq!(answer, theirs, "{copied}");
-                let asked = model.asked();
-                assert_eq!(asked[0].messages[0]["content"], WHOSE_WORDS.trim_end());
-                let told = asked[0].messages[1]["content"].to_string();
-                assert_eq!(told.contains("another voice goes on"), another_voice);
-            }
+            let model = Scripted::new(vec![Turn::says(&[&said(copied, true)])]);
+            let answer = caller_words(&*model, &words, name).await;
+            let theirs = theirs.map_err(|why: &str| NoAnswer(why.into()));
+            assert_eq!(answer, theirs, "{copied}");
         }
         // They stopped in the middle of it, while others talk; or it isn't the answer that was asked for.
         let midway = said("Hey Lamp, who wrote Hamlet?", false);
@@ -900,10 +866,10 @@ mod tests {
         ] {
             let model = Scripted::new(vec![Turn::says(&[text])]);
             let theirs = theirs.map_err(|why: &str| NoAnswer(why.into()));
-            assert_eq!(whose_words(&*model, &words, true).await, theirs, "{text}");
+            assert_eq!(caller_words(&*model, &words, name).await, theirs, "{text}");
         }
         let cut = Scripted::new(vec![Turn::says(&["Hey Lamp,"]).ending(End::Failed)]);
-        assert!(whose_words(&*cut, &words, true).await.is_err());
+        assert!(caller_words(&*cut, &words, name).await.is_err());
     }
 
     /// The comparison is evidence even when only one voice was identified.
@@ -926,7 +892,7 @@ mod tests {
                 let answer =
                     serde_json::json!({"theirs":"What's the weather, hey Lamp?", "finished":true});
                 let model = Scripted::new(vec![Turn::says(&[&answer.to_string()])]);
-                let found = caller_words(&*model, &words, false, Some(name)).await;
+                let found = caller_words(&*model, &words, name).await;
                 assert_eq!(found, Ok(Some((1, 6))));
                 let asked = model.asked();
                 assert_eq!(asked.len(), 1);
@@ -970,10 +936,7 @@ mod tests {
             let words: Vec<_> = text.split_whitespace().collect();
             let answer = serde_json::json!({"theirs":copy, "finished":finished});
             let model = Scripted::new(vec![Turn::says(&[&answer.to_string()])]);
-            assert_eq!(
-                caller_words(&*model, &words, false, Some(name)).await,
-                result
-            );
+            assert_eq!(caller_words(&*model, &words, name).await, result);
         }
     }
 
