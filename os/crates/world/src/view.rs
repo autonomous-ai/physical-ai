@@ -438,6 +438,7 @@ impl Grown {
             since_us: self.unseen_since.take().unwrap_or(at_us),
             nobody_since_us: self.left_us.take(),
             heard_us: None,
+            last_sign_us: None,
         });
         match was {
             Some(false) => self.arrived(at_us),
@@ -1606,6 +1607,7 @@ impl World {
                 .filter(|heard| here.someone && heard.here(now_us)))
             .map(|heard| heard.said_us())
             .filter(|said| *said >= here.since_us),
+            last_sign_us: self.presence.and_then(|(_, nobody_since)| nobody_since),
             ..here
         });
         let people = self.people(&state, now_us);

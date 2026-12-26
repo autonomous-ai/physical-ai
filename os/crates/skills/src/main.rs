@@ -3447,24 +3447,25 @@ fn as_heard(line: &HearingLine, message: &pai_bus::Message) -> Option<pai_bus::M
 
 /// Whether anybody is there, out of a `world/state`, as a skill reads it on `room/presence`: seen or
 /// heard. The eyes' own word of that name is sight alone (contract 0.324), and somebody beside the lamp
-/// is there too.
+/// is there too. Nobody is there from their last sign on, though the world holds a stay a minute longer:
+/// a skill that watches an empty desk has to know who comes within that minute.
 fn as_presence(message: &pai_bus::Message) -> Option<pai_bus::Message> {
     let world = message.parse::<pai_msgs::WorldView>().ok()?;
     let here = world.here?;
-    let gone_s = message.header.at_us.saturating_sub(here.since_us) / 1_000_000;
+    let gone_us = (here.last_sign_us).or((!here.someone).then_some(here.since_us));
     // With somebody else in view, that one is seen.
     let by = match here.heard_us.is_some() && world.state.people_in_view == 0 {
         true => SeenBy::Voice,
         false => SeenBy::Face,
     };
     let presence = RoomPresence {
-        someone: here.someone,
+        someone: gone_us.is_none(),
         someone_now: None,
-        nobody_s: match here.someone {
-            true => 0,
-            false => u32::try_from(gone_s).unwrap_or(u32::MAX),
-        },
-        by: here.someone.then_some(by),
+        nobody_s: gone_us.map_or(0, |gone_us| {
+            let gone_s = message.header.at_us.saturating_sub(gone_us) / 1_000_000;
+            u32::try_from(gone_s).unwrap_or(u32::MAX)
+        }),
+        by: gone_us.is_none().then_some(by),
     };
     let mut message = message.clone();
     message.header.topic = RoomPresence::TOPIC.to_owned();
@@ -10596,6 +10597,64 @@ mod tests {
             let record = visits.told(200 * S, 3_600 * S, |_| "at ten".to_owned(), &words);
             assert!(record.contains(line), "{record}");
         }
+    }
+
+    /// Somebody asks for a watch and leaves, and a stranger comes 40 s later, by the real world: that is a
+    /// visit, though for the talk it is still the same stay.
+    #[test]
+    fn guard_mode_tells_of_who_comes_within_the_minute() {
+        const S: u64 = 1_000_000;
+        const GUARD: &str = "guard-mode";
+        let dir = tempfile::tempdir_in("/tmp").unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let stand_in = the_world::TheWorld::on(&bus);
+        let mut told = (bus.subscribe(pai_msgs::WorldState::TOPIC, "test")).unwrap();
+        stand_in.say(|_, _| ()).unwrap();
+        let any = receive(&mut told, Duration::from_secs(5)).unwrap();
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../skills")
+            .join(GUARD);
+        let guard = pai_skills::load(&folder).unwrap();
+        let mut watches = Watches::hearing(true);
+        watches.replace(std::slice::from_ref(&guard));
+        let words =
+            json!({"text": "keep an eye on things while I'm out", "finished": true}).to_string();
+        watches.observe("voice/heard", words.as_bytes(), 1_000 * S, None);
+        let on = json!({"turn": "on"});
+        watches
+            .tool("keep_watch", &on, 1_001 * S, None, true)
+            .unwrap()
+            .unwrap();
+        watches.ring_said(GUARD, true, None, 1_001 * S);
+        let mut world = pai_world::World::new();
+        let (mut visits, mut one_stay) = (0, true);
+        for second in 1_001..1_100 {
+            // They leave at 1,010 s; somebody else is there from 1,050 s to 1,060 s.
+            let (someone, left) = match second {
+                ..1_010 | 1_050..1_060 => (true, 0),
+                1_010..1_050 => (false, second - 1_009),
+                _ => (false, second - 1_059),
+            };
+            let presence = RoomPresence {
+                someone,
+                someone_now: None,
+                nobody_s: u32::try_from(left).unwrap(),
+                by: someone.then_some(SeenBy::Face),
+            };
+            world.presence(&presence, second * S);
+            let view = world.view(second * S, false);
+            one_stay &= second >= 1_060 || view.here.unwrap().someone;
+            let mut message = any.clone();
+            message.header.at_us = second * S;
+            message.payload = serde_json::to_vec(&view).unwrap();
+            let said = as_presence(&message).unwrap();
+            let at_us = second * S;
+            let outs = watches.observe_said("room/presence", &said.payload, at_us, at_us, None);
+            visits += (outs.iter())
+                .filter(|(_, out)| matches!(out, Out::Text(_)))
+                .count();
+        }
+        assert_eq!((visits, one_stay), (1, true));
     }
 
     /// A line the better reader reads again is said as final two times and more, until the mind has it:

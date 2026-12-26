@@ -416,6 +416,10 @@ pub struct WorldHere {
     /// since someone came.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heard_us: Option<u64>,
+    /// With nobody seen or heard now: the last sign of anybody. Absent while somebody is. `someone`
+    /// holds a stay a minute on from here, so a reader to whom an empty desk is news goes by this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_sign_us: Option<u64>,
 }
 
 /// Where the line a person is saying to the lamp is, as `hearing/turn` says

@@ -1232,6 +1232,7 @@ fn here_and_turn_are_facts_and_the_picture_judges_no_moment() {
             since_us,
             nobody_since_us: None,
             heard_us: None,
+            last_sign_us: (!someone).then_some(T0 - 300 * S),
         })
     };
     assert_eq!(run.world.view(T0, false).here, here(false, T0));
@@ -1274,6 +1275,23 @@ fn here_and_turn_are_facts_and_the_picture_judges_no_moment() {
             WorldEventKind::ConversationOver,
         ]
     );
+}
+
+/// The minute is the stay's. That nobody is there now is told from 20 s on, with their last sign, until
+/// somebody is there again.
+#[test]
+fn an_empty_desk_is_told_while_the_stay_is_still_held() {
+    let mut run = Replay::new();
+    run.presence(T0, true, 0);
+    for s in 1..=100 {
+        run.presence(T0 + s * S, false, u32::try_from(s).unwrap());
+        let here = run.world.view(T0 + s * S, false).here.unwrap();
+        let gone = (s >= 20).then_some(T0);
+        assert_eq!((here.someone, here.last_sign_us), (s < 80, gone), "{s}");
+    }
+    run.presence(T0 + 101 * S, true, 0);
+    let back = run.world.view(T0 + 101 * S, false).here.unwrap();
+    assert_eq!((back.someone, back.last_sign_us), (true, None));
 }
 
 /// Somebody who comes back is told with since when nobody was there: the last sign of whoever left. The
