@@ -141,12 +141,15 @@ impl Company {
             if who.face_n.is_none() && who.person.is_none() && track.is_none() {
                 continue;
             }
-            let age = one["here_s"].as_u64().unwrap_or_default();
-            let at = now_us.saturating_sub(age.saturating_mul(1_000_000));
+            // An undated sighting gives no reason to discard the history.
+            let since_us = one["here_s"].as_u64().map_or(self.since_us, |age| {
+                let at = now_us.saturating_sub(age.saturating_mul(1_000_000));
+                at.max(last_look).max(forgot_us)
+            });
             here.push(Listener {
                 who,
                 track,
-                since_us: at.max(last_look).max(forgot_us),
+                since_us,
             });
         }
         if let Some(speaker) = self.last_speaker(world) {
