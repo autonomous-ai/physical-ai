@@ -301,7 +301,8 @@ before that.
   plan, so one that fails or is cut ends those after it. This
   is the first step of "One turn-giver, and it queues" in
   `brain-v3-contract.md`.
-- **A step's later moves** (the same `cause`, the same rank) follow in order:
+- **A step's later moves** (the same `cause`, the same rank), and the next act of work the
+  lamp began by itself (the same `task`), follow in order:
   each goes once the one before ended `did`. One that ended `cut`, `dropped`
   or `failed` passes over what waited, and so does a higher rank taking the
   head.
