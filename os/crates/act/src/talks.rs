@@ -10,7 +10,7 @@
 //!   that is on none, and has no end, nobody has. So the lists are read first and what was told after:
 //!   the mind's, then its decisions; the voice's, then its ends. Nothing is judged by a time.
 use crate::Ended;
-use pai_ipc::act_ends::NOT_KNOWN;
+use pai_ipc::act_ends::{NOT_KNOWN, Where};
 use pai_msgs::{Actor, MindDecision, RobotOutcome, Went};
 use std::collections::BTreeSet;
 
@@ -114,19 +114,27 @@ impl Talks {
         }
     }
 
-    /// Which asks of the talks' words a voice still has, by its list. Read before its ends, for the same
+    /// Where the asks of the talks' words stand, by the voices' lists. Read before its ends, for the same
     /// reason.
-    pub fn look_at_the_voices(&mut self, has: impl Fn(&str) -> bool) {
-        let nobodys = (self.open.iter())
-            .filter_map(|open| match self.carried(open) {
-                Some(Carried::Asks(asks)) => Some(asks),
-                _ => None,
-            })
-            .flatten()
-            .filter(|ask| self.end(ask).is_none() && !has(ask))
-            .map(str::to_owned)
-            .collect();
+    pub fn look_at_the_voices(&mut self, find: impl Fn(&str) -> Where) {
+        let mut asks = Vec::new();
+        for open in &self.open {
+            if let Some(Carried::Asks(its)) = self.carried(open) {
+                asks.extend(its.into_iter().filter(|ask| self.end(ask).is_none()));
+            }
+        }
+        let (mut nobodys, mut missed) = (BTreeSet::new(), Vec::new());
+        for ask in asks {
+            match find(ask) {
+                Where::Nobody => {
+                    nobodys.insert(ask.to_owned());
+                }
+                Where::Ended(end) => missed.extend(end.end()),
+                Where::Held | Where::NoList | Where::Unreadable => {}
+            }
+        }
         self.nobodys = nobodys;
+        self.ends.extend(missed);
     }
 
     /// `act/progress`'s ends.
@@ -370,11 +378,11 @@ mod tests {
         talks.decided(decision(&["d-4-s1"]));
         talks.decided(decision(&["d-5-s1", "d-5-s2"]));
         talks.decided(decision(&["d-6-s1"]));
-        talks.look_at_the_voices(|_| true);
+        talks.look_at_the_voices(|_| Where::Held);
         talks.ended(&end("d-5-s1", "did", None, None));
         assert!(talks.over(3).is_empty(), "the voice has the rest");
         // Struck off between the look and the read of its end: that end counts.
-        talks.look_at_the_voices(|_| false);
+        talks.look_at_the_voices(|_| Where::Nobody);
         talks.ended(&end("d-6-s1", "did", None, None));
         let over = talks.over(4);
         let ends = [
@@ -395,14 +403,17 @@ mod tests {
             worded(&mut talks, "68-0", "d-4-s1");
             talks.ended(&end("d-4-s1", "did", None, None));
             talks.look_at_the_talkers(|_| true);
-            talks.look_at_the_voices(|_| false);
+            talks.look_at_the_voices(|_| Where::Nobody);
             assert!(
                 talks.over(5).is_empty(),
                 "the talker has yet to name the rest"
             );
             talks.look_at_the_talkers(|_| false);
             talks.decided(decision(&["d-4-s1", "d-4-s2"]));
-            talks.look_at_the_voices(|ask| ask == "d-4-s2" && !lost);
+            talks.look_at_the_voices(|ask| match ask == "d-4-s2" && !lost {
+                true => Where::Held,
+                false => Where::Nobody,
+            });
             if lost {
                 let half = ("68-0", Went::Cut, Some("not_known"));
                 assert_eq!(went(&talks.over(6)[0]), half);
@@ -414,6 +425,26 @@ mod tests {
         }
     }
 
+    /// Its end was told and not heard here: the voice's list still has it. One that can't be read ends
+    /// nothing.
+    #[test]
+    fn an_end_that_was_missed_is_found_on_the_list() {
+        let mut talks = Talks::default();
+        worded(&mut talks, "68-0", "d-4-s1");
+        talks.decided(decision(&["d-4-s1"]));
+        for unknown in [Where::Held, Where::NoList, Where::Unreadable] {
+            talks.look_at_the_voices(|_| unknown.clone());
+            assert!(talks.over(3).is_empty(), "{unknown:?}");
+        }
+        let its = pai_msgs::ActProgress::of(&end("d-4-s1", "cut", Some("stop"), Some("person")));
+        let its = Where::Ended(Box::new(its.unwrap()));
+        talks.look_at_the_voices(|_| its.clone());
+        let over = talks.over(4);
+        assert_eq!(went(&over[0]), ("68-0", Went::Cut, Some("stop")));
+        assert_eq!(over[0].by.as_deref(), Some("person"));
+        assert!(talks.idle());
+    }
+
     /// A talker that is gone names no more asks: its talks end as their first words do, once those
     /// have.
     #[test]
@@ -421,10 +452,10 @@ mod tests {
         let mut talks = Talks::default();
         worded(&mut talks, "68-0", "d-4-s1");
         talks.look_at_the_talkers(|_| true);
-        talks.look_at_the_voices(|_| true);
+        talks.look_at_the_voices(|_| Where::Held);
         assert!(talks.over(2).is_empty(), "it writes on");
         talks.look_at_the_talkers(|_| false);
-        talks.look_at_the_voices(|_| true);
+        talks.look_at_the_voices(|_| Where::Held);
         assert!(talks.over(3).is_empty(), "they are being said");
         talks.ended(&end("d-4-s1", "did", None, None));
         assert_eq!(went(&talks.over(9)[0]), ("68-0", Went::Did, None));
@@ -465,7 +496,7 @@ mod tests {
         let mut its = decision(&["d-4-s1"]);
         its.cause_id = "70-0".into();
         talks.decided(its);
-        talks.look_at_the_voices(|_| true);
+        talks.look_at_the_voices(|_| Where::Held);
         assert!(talks.over(4).is_empty(), "it is being said");
     }
 }

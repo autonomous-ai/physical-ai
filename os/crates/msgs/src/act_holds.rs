@@ -1,6 +1,6 @@
 //! `act/holds/<part>`: the asks a part has and hasn't told the end of, kept by the bus while the part
 //! itself is gone (contract 0.336).
-use crate::{Actor, Declaration, Invalid, Kind, is_id};
+use crate::{ActProgress, Actor, Declaration, Invalid, Kind, is_id};
 use serde::{Deserialize, Serialize};
 
 /// One ask, as its end will name it.
@@ -21,11 +21,20 @@ pub struct ActHeldAsk {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ActHolds {
     pub asks: Vec<ActHeldAsk>,
+    /// How asks ended whose end isn't told yet: written first, so a part that stops here tells the same
+    /// end again as it starts, and no other.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub telling: Vec<ActProgress>,
+    /// The ends told last, the newest at the end, for who didn't hear one as it was told.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ended: Vec<ActProgress>,
 }
 
 impl ActHolds {
     pub const TYPE: &str = "pai_msgs/ActHolds";
     pub const VERSION: u32 = 1;
+    /// How many told ends are kept, so that the list has a size. An open ask is never left out for it.
+    pub const ENDS_KEPT: usize = 64;
 
     /// Where `part` says it, by the name it publishes under.
     pub fn topic(part: &str) -> String {
@@ -37,8 +46,33 @@ impl ActHolds {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
     }
 
+    /// Whether its end is still to come.
     pub fn has(&self, id: &str) -> bool {
-        self.asks.iter().any(|ask| ask.id == id)
+        self.asks.iter().any(|ask| ask.id == id) || self.telling.iter().any(|end| end.id == id)
+    }
+
+    /// The end told of `id`, for as long as it is kept.
+    pub fn end_of(&self, id: &str) -> Option<&ActProgress> {
+        self.ended.iter().rev().find(|end| end.id == id)
+    }
+
+    /// `end` is how its ask ended, to be told next.
+    pub fn ends(&mut self, end: ActProgress) {
+        self.asks.retain(|ask| ask.id != end.id);
+        self.telling.retain(|told| told.id != end.id);
+        self.telling.push(end);
+    }
+
+    /// The end of `id` is told.
+    pub fn told(&mut self, id: &str) {
+        let Some(at) = self.telling.iter().position(|end| end.id == id) else {
+            return;
+        };
+        let end = self.telling.remove(at);
+        self.ended.retain(|told| told.id != id);
+        self.ended.push(end);
+        let over = self.ended.len().saturating_sub(Self::ENDS_KEPT);
+        self.ended.drain(..over);
     }
 }
 

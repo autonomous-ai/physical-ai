@@ -97,7 +97,7 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   - `world/state`, and `light/state`, the person's own light: what a `dim` goes down from;
   - `call/verdict` from `pai-mind` alone, and the ends on `act/progress`;
   - `act/holds/<part>`, what each part has: when a call got no answer, and while a talk is open
-    ([0.336](contract/0.336.md)). Held, its part tells the end. Held by nobody, with no end told since, it ends here.
+    ([0.336](contract/0.336.md)). Held, its part tells the end. Ended already, that is its end. On no list, with no end told since, it ends here.
 - **It writes:** `body/move`, `light/request`, the talker's `mind/moment`
   `talk`, `skills/run`, `tasks/prepare` and `tasks/run`, plus `act/turns`, what became of each request,
   `act/now`, what holds the head, the voice and the skills and what waits for

@@ -82,7 +82,7 @@ const TALKERS_LINE_US: u64 = 15_000_000;
 /// just after the ask. One that names its line waits for that line's own verdict.
 const TIMER_WAITS_US: u64 = 1_000_000;
 /// A kept topic not renewed in this long is taken as gone.
-use pai_ipc::act_ends;
+use pai_ipc::act_ends::{self, Where};
 use pai_ipc::start_asks::{STALE_US, Verdicts, world_holds};
 /// A talk is worded and begun within this or not at all.
 pub const TALK_WITHIN_MS: u64 = 3_000;
@@ -144,6 +144,10 @@ struct Replied {
     ends: Option<Went>,
     /// The part said no itself, so it tells the end.
     told: bool,
+    /// Its answer didn't come, and its part's list has how it ended.
+    known: Option<Box<ActProgress>>,
+    /// Its answer didn't come, and the list couldn't be read: looked at again.
+    look_again: bool,
 }
 
 impl Replied {
@@ -409,7 +413,8 @@ pub struct Act {
     talks: talks::Talks,
     /// The asks whose part hasn't answered yet, and whether their end was told meanwhile.
     awaited: std::collections::HashMap<String, bool>,
-    /// The lights asked for, each with when its claim ends: nobody answers one. Past it none is taken.
+    /// The asks to look up on the lists, each once this time is past: the lights, which nobody answers and
+    /// none is taken once its claim is over, and those whose list couldn't be read.
     unread: Vec<(Ended, u64)>,
     /// Where the parts keep their lists of what they have.
     lists: Bus,
@@ -660,6 +665,10 @@ impl Act {
     /// next move when its turn comes.
     pub fn poll(&mut self, now_us: u64) {
         for (ended, went) in self.left.take().iter().flat_map(Ended::left) {
+            // The last one's own list knows better, if it came to write that end.
+            if let Where::Ended(_) = act_ends::find(&self.lists, &[BUS_NAME], &ended.ask) {
+                continue;
+            }
             (self.note)(format!(
                 "act/request {}: left by the last pai-act",
                 ended.ask
@@ -1296,6 +1305,38 @@ impl Act {
         }
     }
 
+    /// An act ended so, as its part told it: its turn is free, and what waited for it goes on. The move
+    /// that goes next.
+    fn ended_so(
+        &mut self,
+        outcome: &pai_msgs::RobotOutcome,
+        gate: &turns::Gate,
+        now_us: u64,
+    ) -> Option<turns::Ask> {
+        self.turns.stood(outcome, now_us);
+        self.turns.refused(outcome);
+        let next = (self.turns).outcome(&outcome.ask, &outcome.outcome, gate, now_us);
+        self.record.did(outcome, now_us);
+        let by = outcome.by.clone().map(|by| (by, outcome.by_ask.clone()));
+        self.step_over(&outcome.ask, outcome.outcome, outcome.why.as_deref(), by);
+        self.pieces.over(&outcome.ask);
+        if let Some(told) = self.awaited.get_mut(&outcome.ask) {
+            *told = true;
+        }
+        self.unread.retain(|(asked, _)| asked.ask != outcome.ask);
+        self.talks.ended(outcome);
+        // Of a talk given up before its first word the voice begins no phrase, so it tells no end of
+        // one: this is its end.
+        if outcome.who == pai_msgs::Actor::Voice
+            && outcome.outcome != Went::Did
+            && let Some(of) = self.phrases.speech_of_ask(&outcome.ask)
+        {
+            self.phrases.ends(&of, true);
+            self.turns.speech_cut(&of);
+        }
+        next
+    }
+
     /// The one end of an act no part will tell: `act/progress` and `robot/outcome` under its id.
     fn end(&mut self, ended: Ended, went: Went, why: &str, now_us: u64) {
         self.tell_end(&ended.outcome(went, why, now_us), now_us);
@@ -1565,10 +1606,10 @@ impl Act {
                 self.talks.answered(talk, words);
             }
         }
-        let has = |parts: &[&str], ask: &str| act_ends::has(&self.lists, parts, ask);
+        let find = |parts: &[&str], ask: &str| act_ends::find(&self.lists, parts, ask);
         if self.talks.is_open() {
             self.talks
-                .look_at_the_talkers(|ask| has(&["mind"], ask).unwrap_or(true));
+                .look_at_the_talkers(|ask| find(&["mind"], ask) != Where::Nobody);
         }
         while let Ok(Some(message)) = self.minds.recv(Duration::ZERO) {
             if let Ok(decision) = message.parse::<pai_msgs::MindDecision>() {
@@ -1577,50 +1618,44 @@ impl Act {
         }
         if self.talks.is_open() {
             self.talks
-                .look_at_the_voices(|ask| has(act_ends::VOICE, ask).unwrap_or(true));
+                .look_at_the_voices(|ask| find(act_ends::VOICE, ask));
         }
         let now = pai_ipc::monotonic_us();
-        let lapsed: Vec<(Ended, u64)> = self
-            .unread
-            .extract_if(.., |(_, until_us)| *until_us < now)
-            .collect();
-        let untaken: Vec<Ended> = (lapsed.into_iter())
-            .filter(|(asked, _)| has(&["light"], &asked.ask) == Some(false))
-            .map(|(asked, _)| asked)
-            .collect();
+        let (mut nobodys, mut missed) = (Vec::new(), Vec::new());
+        self.unread.retain(|(asked, until_us)| {
+            if *until_us >= now {
+                return true;
+            }
+            match find(lists_of(asked.who), &asked.ask) {
+                Where::Unreadable => return true,
+                // Its part tells the end.
+                Where::Held => {}
+                Where::Ended(end) => missed.push(end),
+                Where::Nobody | Where::NoList => nobodys.push(asked.clone()),
+            }
+            false
+        });
+        missed.extend(
+            came.iter()
+                .filter_map(|answer| answer.replied.known.clone()),
+        );
         let mut told = Vec::new();
         while let Ok(Some(message)) = self.outcomes.recv(Duration::ZERO) {
-            if let Ok(act) = message.parse::<pai_msgs::ActProgress>()
+            if let Ok(act) = message.parse::<ActProgress>()
                 && let Some(outcome) = act.end()
             {
-                self.turns.stood(&outcome, now_us);
-                self.turns.refused(&outcome);
-                next.extend(
-                    self.turns
-                        .outcome(&outcome.ask, &outcome.outcome, &gate, now_us),
-                );
-                self.record.did(&outcome, now_us);
-                let by = outcome.by.clone().map(|by| (by, outcome.by_ask.clone()));
-                self.step_over(&outcome.ask, outcome.outcome, outcome.why.as_deref(), by);
-                self.pieces.over(&outcome.ask);
-                if let Some(told) = self.awaited.get_mut(&outcome.ask) {
-                    *told = true;
-                }
-                self.unread.retain(|(asked, _)| asked.ask != outcome.ask);
-                self.talks.ended(&outcome);
-                told.push(outcome.ask.clone());
-                // Of a talk given up before its first word the voice begins no phrase, so it tells no
-                // end of one: this is its end.
-                if outcome.who == pai_msgs::Actor::Voice
-                    && outcome.outcome != Went::Did
-                    && let Some(of) = self.phrases.speech_of_ask(&outcome.ask)
-                {
-                    self.phrases.ends(&of, true);
-                    self.turns.speech_cut(&of);
-                }
+                next.extend(self.ended_so(&outcome, &gate, now_us));
+                told.push(outcome.ask);
             }
         }
-        for asked in untaken {
+        // Told already, and not heard: how it ended stands on its part's list.
+        for end in missed.iter().filter_map(|end| end.end()) {
+            let heard = told.contains(&end.ask) || self.awaited.get(&end.ask) == Some(&true);
+            if !heard {
+                next.extend(self.ended_so(&end, &gate, now_us));
+            }
+        }
+        for asked in nobodys {
             if !told.contains(&asked.ask) {
                 self.end(asked, Went::Dropped, NO_ANSWER, now_us);
             }
@@ -1645,6 +1680,12 @@ impl Act {
         {
             // One its part had and is through with has its end, whatever came of the answer.
             let told = self.awaited.remove(&id) == Some(true);
+            if replied.look_again
+                && !told
+                && let Some(asked) = say.as_ref().or(work.as_ref())
+            {
+                self.unread.push((asked.clone(), 0));
+            }
             if !replied.accepted {
                 self.timers.running.retain(|timer| timer.id != id);
                 (self.note)(format!("act/request {id}: refused ({})", replied.why));
@@ -2528,10 +2569,10 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
                 Err(error) => {
                     *clients.mind = None;
                     // One that had it and let it go has told its decision.
-                    let never = unanswered(bus, &["mind"], &id, &error);
-                    let known = error.kind() == io::ErrorKind::TimedOut || never.ends.is_none();
+                    let never = error.kind() != io::ErrorKind::TimedOut
+                        && unanswered(bus, &["mind"], &id, &error).ends.is_some();
                     Replied {
-                        worded: (!known).then_some(Worded::Unsaid),
+                        worded: never.then_some(Worded::Unsaid),
                         ..Replied::failed(&error)
                     }
                 }
@@ -2725,18 +2766,42 @@ fn taken_of(reply: &Value) -> Vec<String> {
 }
 
 /// What became of the ask `id` when its call failed with `error`, by the list of the part that was asked.
-/// Held: it is taken, though its yes didn't come. Not held: nobody has it, so it ends here, unless its
-/// part has told its end meanwhile. With no list to look at, a part that only didn't answer may have it.
+/// Held: it is taken, though its yes didn't come. Over already: taken too, and that is its end. On no
+/// list: nobody has it, so it ends here, unless its part has told an end since. Where a part keeps no
+/// list, one that only didn't answer may have it.
 fn unanswered(bus: &Bus, parts: &[&str], id: &str, error: &io::Error) -> Replied {
     use io::ErrorKind::{NotConnected, PermissionDenied, WouldBlock};
     let failed = Replied::failed(error);
-    match act_ends::has(bus, parts, id) {
-        Some(true) => Replied::taken(),
-        Some(false) => failed.ended(Went::Dropped),
-        None if matches!(error.kind(), NotConnected | PermissionDenied | WouldBlock) => {
+    match act_ends::find(bus, parts, id) {
+        Where::Held => Replied::taken(),
+        Where::Ended(end) => Replied {
+            known: Some(end),
+            ..Replied::taken()
+        },
+        Where::Unreadable => Replied {
+            look_again: true,
+            ..Replied::taken()
+        },
+        Where::Nobody => failed.ended(Went::Dropped),
+        Where::NoList if matches!(error.kind(), NotConnected | PermissionDenied | WouldBlock) => {
             failed.ended(Went::Dropped)
         }
-        None => failed,
+        Where::NoList => failed,
+    }
+}
+
+/// The parts an ask of `who` may be with, by the names of their lists.
+fn lists_of(who: pai_msgs::Actor) -> &'static [&'static str] {
+    use pai_msgs::Actor;
+    match who {
+        Actor::Voice => act_ends::VOICE,
+        Actor::Body => &["body"],
+        Actor::Light => &["light"],
+        Actor::Actions => &["actions"],
+        Actor::Schedule => &["schedule"],
+        Actor::Skills => &["skills"],
+        Actor::Tasks => &["tasks"],
+        Actor::Apps => &[],
     }
 }
 
@@ -3034,6 +3099,20 @@ mod tests {
                 assert_eq!((replied.accepted, replied.ends), (held, ends), "{gone:?}");
             }
         }
+        // Over already: taken, and how it ended is on the list.
+        drop(holds);
+        let mut body = act_ends::ActEnds::on(&bus, "body").unwrap();
+        let did = Ended {
+            ask: "m1".to_owned(),
+            cause: None,
+            who: pai_msgs::Actor::Body,
+            what: "move.nod".to_owned(),
+        };
+        let did = did.outcome(Went::Did, "", 5);
+        body.tell(5, &did).unwrap();
+        let replied = of(timed_out());
+        let known = replied.known.and_then(|end| end.end());
+        assert_eq!((replied.accepted, known), (true, Some(did)));
         let _ = std::fs::remove_dir_all(&root);
     }
 

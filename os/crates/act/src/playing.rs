@@ -824,7 +824,11 @@ mod tests {
         let kept = ActNow {
             voice: pai_msgs::ActQueue {
                 now: Some(of("t1", ActionKind::Talk)),
-                waiting: vec![of("t2", ActionKind::Talk), answer],
+                waiting: vec![
+                    of("t2", ActionKind::Talk),
+                    of("t3", ActionKind::Talk),
+                    answer,
+                ],
             },
             skills: pai_msgs::ActQueue {
                 now: Some(of("s1", ActionKind::Skill)),
@@ -840,6 +844,14 @@ mod tests {
         last.publish_json(pai_ipc::monotonic_us(), &kept).unwrap();
         let begun = Act::open(&next, Box::new(|line| eprintln!("{line}"))).unwrap();
         assert_eq!(begun.left, Some(kept.clone()));
+        // One it had ended, with no time left to say on `act/now` that it is gone.
+        let its_end = Ended {
+            ask: "t3".to_owned(),
+            cause: None,
+            who: pai_msgs::Actor::Voice,
+            what: "talk".to_owned(),
+        };
+        lamp.act.end(its_end, Went::Dropped, "busy", 9);
         lamp.act.left = Some(kept);
         for _ in 0..5 {
             lamp.turn();
@@ -851,6 +863,8 @@ mod tests {
         }
         let never = (Went::Dropped, Some("not_known".to_owned()));
         assert_eq!(lamp.end_of("t2"), [never], "it waited");
+        let busy = (Went::Dropped, Some("busy".to_owned()));
+        assert_eq!(lamp.end_of("t3"), [busy], "as it was told, and no other");
         for its in [its.as_str(), "s1", "line-1"] {
             assert_eq!(
                 lamp.end_of(its),
@@ -901,7 +915,7 @@ mod tests {
     /// difference.
     #[test]
     fn a_move_whose_body_started_again_ends() {
-        for (name, says_yes) in [("b7", true), ("b8", false)] {
+        for (name, says_yes) in [("yes", true), ("noyes", false)] {
             let mut lamp = Lamp::without_a_body(name, SWAYS);
             let bus = Bus::new(lamp.root.join("bus")).unwrap();
             let mut door = body_door(&bus);
