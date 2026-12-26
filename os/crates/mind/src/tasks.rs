@@ -35,12 +35,17 @@ pub const ANSWER_AGENT: &str = "answer_agent";
 /// What the talk is told once the agent has it.
 pub const AGENT_HAS_IT: &str = "Your agent has what they said, and goes on with it. You are told when \
                                 it is over.";
+/// What the talk is told of an answer to words that didn't ask it yet: `ask` is the question.
+pub const NOT_HEARD: &str =
+    "They haven't heard the question yet, so nothing is done. Ask them it, whole.";
 /// Was it a yes? A question of its own, with nothing else to do: a model that had to answer, choose a
 /// function and judge the words all at once took a doubt for a yes (5 of 20, and with this question 0
-/// of 60; core-loop-m2 on #12964, 26 Dec).
-pub(crate) const WAS_YES: &str = "You asked somebody something. You are given your question and what \
-they said next. Did they say yes to it? Answer with one word: yes or no. A question about it, a doubt, \
-something they want changed first or another subject isn't a yes.";
+/// of 60; core-loop-m2 on #12964, 26 Dec). It goes by what they heard of the lamp, as they say yes to
+/// that and to nothing it had yet to say.
+pub(crate) const WAS_YES: &str = "You had something to ask somebody. You are given your question, the \
+words of yours that they heard, and what they said next. Did they say yes to all of it? Answer with one \
+word: yes or no. A question about it, a doubt, something they want changed first or another subject isn't \
+a yes. Neither is a yes to words that hadn't told them all of the question yet.";
 
 /// Whether a function hands work on, or signs a computer in for it. In an answer that has seen a
 /// picture or thought back, none does: the model is told [`ASK_FIRST`], and their yes is a line of its

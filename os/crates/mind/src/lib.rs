@@ -2937,10 +2937,15 @@ impl Mind {
         }
         if call.name == tasks::ANSWER_AGENT {
             let said = self.answer_agent(&tasks, call, &ask, line).await;
-            let setting = said.as_ref().err().map(|why| tasks::short_code(why));
+            let setting = said.as_ref().err().map(|(why, _)| tasks::short_code(why));
             let told = match &setting {
                 None => serde_json::json!({"ok": true, "now": tasks::AGENT_HAS_IT}),
-                Some(why) => serde_json::json!({"ok": false, "why": why}),
+                Some(why) => match said.err().and_then(|(_, ask)| ask) {
+                    Some(ask) => {
+                        serde_json::json!({"ok": false, "ask": ask, "now": tasks::NOT_HEARD})
+                    }
+                    None => serde_json::json!({"ok": false, "why": why}),
+                },
             };
             let setting = setting.unwrap_or_else(|| "accepted".to_owned());
             return (Some(Act::new("tasks", "answer", Some(setting))), told);
@@ -3044,7 +3049,8 @@ impl Mind {
         call: &Call,
         ask: &TaskAsk,
         line: &Line,
-    ) -> Result<(), String> {
+    ) -> Result<(), (String, Option<String>)> {
+        let not = |why: &str| (why.to_owned(), None);
         let world = self.senses.world().unwrap_or_default();
         let to = match self.senses.private_room() {
             true => timers::To::Room,
@@ -3053,23 +3059,29 @@ impl Mind {
         let work = work::waits_for(work::of(&world).unwrap_or_default(), to);
         let task = call.args["task"].as_u64();
         let work = (work.into_iter().find(|work| Some(work.id) == task))
-            .ok_or_else(|| "nothing_waits".to_owned())?;
+            .ok_or_else(|| not("nothing_waits"))?;
         // A line from before the question reached them answers something else.
         if !self.asked_them(&work, ask.line_us) {
-            return Err("not_asked_yet".to_owned());
+            return Err(not("not_asked_yet"));
         }
         let words = line.all_words();
-        let (actors, of) = (self.actors.clone(), work.clone());
+        let word = work.asks.unwrap_or_default();
+        let (actors, senses, of) = (self.actors.clone(), self.senses.clone(), work.clone());
         let read = move || {
-            owed::whole_word(actors.as_ref(), &of, of.asks.unwrap_or_default())
-                .or(of.note)
-                .ok_or_else(|| "nothing_waits".to_owned())
+            let question = owed::whole_word(actors.as_ref(), &of, word).or(of.note);
+            let question = question.ok_or_else(|| "nothing_waits".to_owned())?;
+            let since = Duration::from_micros(clock::now_us().saturating_sub(word));
+            Ok((question, owed::heard_since(&senses.own_lines(), since)))
         };
-        let question = blocking(read).await?;
+        let (question, heard) = blocking(read).await.map_err(|why| (why, None))?;
+        if heard.is_empty() {
+            return Err(("not_asked_yet".to_owned(), Some(question)));
+        }
         let quoted = |words: &str| words.trim().replace('"', "'");
         let judged = format!(
-            "You asked: \"{}\"\nThey said: \"{}\"",
+            "Your question: \"{}\"\nThey heard you say: \"{}\"\nThey said: \"{}\"",
             quoted(&question),
+            quoted(&heard),
             quoted(&words)
         );
         let yes = Ask::line(tasks::WAS_YES, &judged, Vec::new());
@@ -3082,7 +3094,8 @@ impl Mind {
         };
         let (tasks, ask) = (tasks.clone(), ask.clone());
         let to = serde_json::json!({"task": work.id, "word": work.asks, "yes": yes});
-        blocking(move || tasks.answer(&ask, to, &words)).await
+        let brought = blocking(move || tasks.answer(&ask, to, &words)).await;
+        brought.map_err(|why| (why, None))
     }
 
     async fn skills(&self) -> Value {

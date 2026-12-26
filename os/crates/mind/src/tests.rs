@@ -6027,7 +6027,13 @@ async fn work_is_stopped_once_the_person_has_said_which() {
 async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
     use crate::tasks::ANSWER_AGENT;
     const ANA: &str = "p-0123456789abcdef";
-    struct Asks(Value, &'static str);
+    /// The work, who is there, and what the lamp said since: what was heard of it, and what wasn't.
+    struct Asks(
+        Value,
+        &'static str,
+        Option<(&'static str, &'static str)>,
+        bool,
+    );
     impl Senses for Asks {
         fn world(&self) -> Option<Value> {
             let mut world = standing();
@@ -6037,6 +6043,15 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
         }
         fn recall(&self, _: &str, _: &str) -> Vec<String> {
             Vec::new()
+        }
+        fn own_lines(&self) -> Vec<Own> {
+            let mut own = Aware(None).own_lines();
+            own.retain_mut(|own| {
+                let (heard, unheard) = self.2.unwrap_or_default();
+                (own.text, own.unheard, own.cut) = (heard.into(), unheard.into(), self.3);
+                self.2.is_some()
+            });
+            own
         }
     }
     let work = |more: Value| {
@@ -6050,11 +6065,23 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
     };
     let call = || Turn::says(&[]).calling(ANSWER_AGENT, json!({"task": 7}));
     let last = || Turn::says(&["It's on its way."]);
-    for (work, who, judged, brought) in [
-        (work(json!({})), ANA, Some("yes"), Some(true)),
-        (work(json!({})), ANA, Some("No."), Some(false)),
-        (work(json!({"untold": 5})), ANA, None, None),
-        (work(json!({})), "p-00000000000000bb", None, None),
+    let all = Some(("Shall I tell Ben you'll be there at ten?", ""));
+    let begun = Some(("Ben", "'s mail: shall I tell him you'll be there at ten?"));
+    for (work, who, heard, judged, brought) in [
+        (work(json!({})), ANA, all, Some("yes"), Some(true)),
+        (work(json!({})), ANA, all, Some("No."), Some(false)),
+        (work(json!({})), ANA, begun, Some("no"), Some(false)),
+        // Cut, and nobody knows where; or nothing said since: they were asked nothing.
+        (
+            work(json!({})),
+            ANA,
+            Some(("Shall I send it?", "")),
+            None,
+            None,
+        ),
+        (work(json!({})), ANA, None, None, None),
+        (work(json!({"untold": 5})), ANA, all, None, None),
+        (work(json!({})), "p-00000000000000bb", all, None, None),
     ] {
         let handed = Handed::answering(Ok(()));
         let turns = [
@@ -6065,7 +6092,7 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
         let model = Scripted::new(turns.into_iter().flatten().collect());
         let mind = Mind::with_tasks(
             model.clone(),
-            Arc::new(Asks(work, who)),
+            Arc::new(Asks(work, who, heard, heard != all)),
             Arc::new(Kept::default()),
             Stage::none(),
             handed.clone(),
@@ -6081,9 +6108,16 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
             brought.map(|yes| ("answer", format!("{} Yes, send it.", to(yes)))),
         );
         if brought.is_some() {
-            assert!(asked[1].system.contains("Did they say yes to it"));
+            assert!(asked[1].system.contains("Did they say yes to all of it"));
             let given = asked[1].messages.last().unwrap().to_string();
             assert!(given.contains("Shall I send it?"), "{given}");
+            // The yes is to what they heard, and that is told apart from what was to be asked.
+            let (heard, unheard) = heard.unwrap();
+            assert!(
+                given.contains(&format!("heard you say: \\\"{heard}\\\"")),
+                "{given}"
+            );
+            assert!(unheard.is_empty() || !given.contains(unheard), "{given}");
         }
     }
 }

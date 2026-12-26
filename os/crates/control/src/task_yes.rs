@@ -26,7 +26,7 @@
 //!   helper). Taking a yes back grants nothing, so any peer may.
 //! - **The one-run token** (#6304, [`KeptYes`]): pai-control mints it
 //!   from [`yes_for_token`] alone, for the folder hashed at that run.
-use crate::protocol::Grant;
+use crate::protocol::{Access, Grant, ServiceGrant};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeSet;
@@ -214,13 +214,55 @@ fn folder_of(skills: &Path, name: &str) -> std::path::PathBuf {
     skills.with_file_name(PUSHED_NAME).join(name)
 }
 
-/// Whether the skill's own file, as it is now, names this account
-/// (`[permissions] services`, contract 0.311). One it writes to it may read
-/// too: an event has to be found before it is moved.
-pub fn names_account(skills: &Path, skill: &str, service: &str) -> bool {
-    name_ok(skill)
-        && pai_skills::load_with(&folder_of(skills, skill), false)
-            .is_ok_and(|skill| skill.permissions.services.contains_key(service))
+/// What work is told that asks for an account its skill doesn't name.
+pub const NOT_IN_SKILL: &str = "not_in_skill";
+/// What work is told whose skill isn't the lamp's own, and whose owner hasn't
+/// said yes to the accounts its file names, for that folder as it is now.
+pub const NOT_AGREED: &str = "not_agreed";
+
+/// Whether work of the skill `name` may reach the account `service`
+/// (contract 0.311): its own file, as it is now, names it (`[permissions]
+/// services`). One it writes to it may read too: an event has to be found
+/// before it is moved.
+///
+/// A core skill comes with the lamp, and neither a package nor a paired
+/// computer brings one. Any other's file is somebody else's word, so it
+/// needs the owner's yes kept in `state` for exactly its folder and the
+/// accounts it names ([`verdict`]), as a skill's run does.
+pub fn reaches_account(
+    state: &Path,
+    skills: &Path,
+    name: &str,
+    service: &str,
+) -> Result<(), &'static str> {
+    if !name_ok(name) {
+        return Err(NOT_IN_SKILL);
+    }
+    let folder = folder_of(skills, name);
+    let skill = pai_skills::load_with(&folder, false).map_err(|_| NOT_IN_SKILL)?;
+    let named = &skill.permissions.services;
+    if !named.contains_key(service) {
+        return Err(NOT_IN_SKILL);
+    }
+    if skill.kind == pai_skills::SkillKind::Core
+        && pai_skills::task::lamp_has_skill_named(skills, name)
+    {
+        return Ok(());
+    }
+    let grant = |(service, how): (&String, &String)| {
+        let access = match how.as_str() {
+            "write" => Access::Write,
+            _ => Access::Read,
+        };
+        Some(Grant::Service(ServiceGrant::of(service, access)?).wire())
+    };
+    let grants: Option<Vec<String>> = named.iter().map(grant).collect();
+    let grants = grants.ok_or(NOT_AGREED)?;
+    let sha256 = pai_skills::task::folder_sha256(&folder).map_err(|_| NOT_AGREED)?;
+    match verdict(state, name, &sha256, &grants) {
+        Verdict::Agreed(_) => Ok(()),
+        Verdict::Waiting | Verdict::Changed => Err(NOT_AGREED),
+    }
 }
 
 /// What a mint for a skill with no yes is told.
@@ -1489,5 +1531,48 @@ mod tests {
         assert_eq!(sensed.len(), 3, "net is no token's: {sensed:?}");
         assert!(asked(&["fly"]).is_err());
         assert!(asked(&[]).unwrap().is_empty());
+    }
+
+    /// The lamp's own skill reaches the accounts its file names. Another's needs the owner's yes, for
+    /// its folder as it is now and all its accounts, also one that a paired computer pushed and that
+    /// calls itself core.
+    #[test]
+    fn a_skill_that_is_not_the_lamps_own_needs_a_yes_to_its_accounts() {
+        let dir = folder("accounts");
+        let (state, skills) = (dir.join("state"), dir.join("skills"));
+        std::fs::create_dir_all(&state).unwrap();
+        let put = |root: &Path, name: &str, kind: &str, services: &str| {
+            let folder = root.join(name);
+            std::fs::create_dir_all(&folder).unwrap();
+            let page = format!("---\nname: {name}\ndescription: Someone asks.\n---\nDo it.\n");
+            std::fs::write(folder.join("SKILL.md"), page).unwrap();
+            let file = format!(
+                "page = true\nkind = \"{kind}\"\n[permissions]\nservices = {{ {services} }}\n"
+            );
+            std::fs::write(folder.join("skill.toml"), file).unwrap();
+        };
+        let (mail, both) = (
+            "gmail = \"read\"",
+            "gmail = \"read\", google_calendar = \"read\"",
+        );
+        put(&skills, "own", "core", mail);
+        put(&skills, "other", "installable", mail);
+        put(&dir.join(PUSHED_NAME), "pushed", "core", mail);
+        let reaches = |name: &str, service: &str| reaches_account(&state, &skills, name, service);
+        assert_eq!(reaches("own", "gmail"), Ok(()));
+        assert_eq!(reaches("own", "google_calendar"), Err(NOT_IN_SKILL));
+        assert_eq!(reaches("../own", "gmail"), Err(NOT_IN_SKILL));
+        for name in ["other", "pushed"] {
+            assert_eq!(reaches(name, "gmail"), Err(NOT_AGREED), "{name}");
+        }
+        let sha256 = pai_skills::task::folder_sha256(&skills.join("other")).unwrap();
+        let yes = json!([{"name": "other", "sha256": sha256, "grants": ["gmail-read"],
+            "agreed_unix_ms": 1}]);
+        std::fs::write(state.join(FILE), yes.to_string()).unwrap();
+        assert_eq!(reaches("other", "gmail"), Ok(()));
+        // It names one more since: that yes was to another file.
+        put(&skills, "other", "installable", both);
+        assert_eq!(reaches("other", "gmail"), Err(NOT_AGREED));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -1,11 +1,14 @@
 //! `services/read` on the bus (`pai_msgs::ServicesReadRequest`, contract 0.311): one read in a linked
 //! account, for the lamp's agent at work a person asked for. `pai-control` asks, and only for an
-//! account that the work's skill names. The same allow-lists, quoting and masks as on the tools'
-//! socket ([`Services::tool`]).
+//! account that the work's skill names. An agent reads as a made skill does ([`Asker::Skill`]): the same
+//! allow-lists and quoting, security mails left out, and no whole text or free-form read
+//! ([`spoken::skill_read_refused`]).
 //!
 //! In a private room whoever speaks is the owner (`PAI_PRIVATE_ROOM`). Without it nobody can say yet
 //! whose line it is, so nothing is read.
-use crate::{linked_asked::AGAIN, mail::Mail, net::Http, serve::Services, tools};
+use crate::{
+    linked_asked::AGAIN, mail::Mail, net::Http, reads::Asker, serve::Services, spoken, tools,
+};
 use pai_bus::{
     Bus, Writer,
     service::{Request, Server},
@@ -118,8 +121,12 @@ async fn answered<H: Http, M: Mail>(
     if !private_room {
         return none(ServicesLinkedReply::NOT_THE_OWNER);
     }
+    let text = |key: &str| ask.args[key].as_str().unwrap_or_default();
+    if let Some(why) = spoken::skill_read_refused(text("service"), text("what")) {
+        return none(&why);
+    }
     let call = json!({"op": "call", "name": tools::READ, "args": ask.args});
-    let mut answer = services.tool(&call.to_string()).await;
+    let mut answer = services.tool_as(&call.to_string(), Asker::Skill).await;
     if answer["ok"] == true {
         json!(ServicesReadReply {
             result: Some(answer["result"].take()),
@@ -167,9 +174,28 @@ mod tests {
         };
         let read = ask(json!({"service": "gmail", "what": "recent"}));
         read.check().unwrap();
-        assert!(read.result.unwrap().to_string().contains("Mom"));
-        let none = ask(json!({"service": "notion", "what": "tools"}));
-        assert!(none.result.is_none() && none.why.unwrap().contains("isn't linked"));
+        let read = read.result.unwrap().to_string();
+        assert!(read.contains("Mom"));
+        // The bank's code isn't an agent's to read, and no mail is read whole for it.
+        assert!(!read.contains("Bank"), "{read}");
+        for (args, why) in [
+            (
+                json!({"service": "gmail", "what": "message", "id": "1"}),
+                "whole text",
+            ),
+            (
+                json!({"service": "google_calendar", "what": "events"}),
+                "isn't linked",
+            ),
+            (
+                json!({"service": "notion", "what": "tools"}),
+                "its own tools",
+            ),
+        ] {
+            let none = ask(args);
+            let told = none.why.unwrap();
+            assert!(none.result.is_none() && told.contains(why), "{told}");
+        }
     }
 
     /// Nobody can tell whose line it is: nothing is read.

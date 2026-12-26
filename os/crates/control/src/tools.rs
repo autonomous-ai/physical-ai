@@ -11,7 +11,7 @@
 //! does, the act is `failed`, `away`.
 use crate::acts::{self, Acts, LOOK, SOURCE, new_id};
 use crate::protocol::{Error, ErrorCode};
-use crate::task_yes;
+use crate::task_yes::{self, NOT_IN_SKILL};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use pai_body::bus_out::JOINTS;
 use pai_bus::{Bus, service::Calls};
@@ -68,9 +68,6 @@ const STATUS_WAIT: Duration = Duration::from_millis(1_500);
 /// What a tool call is told on a door given no bus.
 pub const OFF: &str = "this robot's tools are not here";
 
-/// What work is told that asks for an account its skill doesn't name.
-pub const NOT_IN_SKILL: &str = "not_in_skill";
-
 /// What a tool call that names no work is told.
 pub const NO_TASK: &str = "the call names no task: say which work it is for";
 
@@ -90,6 +87,8 @@ pub struct Tools {
     asked: Calls,
     /// Where the skills are, whose own files say which accounts they read.
     skills: PathBuf,
+    /// Where the owner's yeses to skills are kept ([`task_yes`]).
+    state: PathBuf,
     /// The calls not over: what an agent's own `stop` ends.
     open: Arc<Mutex<Vec<Open>>>,
     /// The light each work asked for last, by its act's id: its call is over
@@ -142,8 +141,8 @@ enum Ended {
 }
 
 impl Tools {
-    pub fn new(bus: &Bus) -> std::io::Result<Self> {
-        let tools = Self::with_calls(
+    pub fn new(bus: &Bus, state: &std::path::Path) -> std::io::Result<Self> {
+        let mut tools = Self::with_calls(
             Acts::new(bus),
             Calls::new_private_from(bus, SEARCH.0, SEARCH.1, SOURCE, SEARCH_SERVER),
             Calls::new_private_from(
@@ -180,6 +179,7 @@ impl Tools {
             [ASK, ASKED]
                 .map(|(name, kind)| Calls::new_private_from(bus, name, kind, SOURCE, TASKS)),
         );
+        tools.state = state.to_owned();
         let mut work =
             bus.subscribe_from(TasksProgress::TOPIC, SOURCE, TasksProgress::TYPE, TASKS)?;
         let told = tools.clone();
@@ -254,6 +254,7 @@ impl Tools {
             account,
             schedule,
             skills: task_yes::SKILLS.into(),
+            state: PathBuf::new(),
             open: Arc::default(),
             lit: Arc::default(),
             work: Arc::default(),
@@ -454,8 +455,8 @@ impl Tools {
             });
         };
         let service = args["service"].as_str().unwrap_or_default();
-        if !task_yes::names_account(&self.skills, &skill, service) {
-            return failed(NOT_IN_SKILL);
+        if let Err(why) = task_yes::reaches_account(&self.state, &self.skills, &skill, service) {
+            return failed(why);
         }
         let mut read = args["with"].as_object().cloned().unwrap_or_default();
         read.insert("service".to_owned(), json!(service));
@@ -1631,7 +1632,9 @@ pub(crate) mod tests {
             std::fs::create_dir_all(&folder).unwrap();
             let page = format!("---\nname: {skill}\ndescription: Someone asks.\n---\nDo it.\n");
             std::fs::write(folder.join("SKILL.md"), page).unwrap();
-            let file = format!("page = true\n[permissions]\nservices = {{ {services} }}\n");
+            let file = format!(
+                "page = true\nkind = \"core\"\n[permissions]\nservices = {{ {services} }}\n"
+            );
             std::fs::write(folder.join("skill.toml"), file).unwrap();
         }
         let read = |task: u64, service: &str| {

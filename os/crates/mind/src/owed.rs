@@ -276,6 +276,18 @@ pub(crate) fn whole_word(actors: &dyn Actors, work: &TaskWork, word: u64) -> Opt
     whole.filter(|whole| !whole.is_empty()).map(str::to_owned)
 }
 
+/// What was heard of the lamp's words, `own`, `since` then, the oldest first. Of a line cut short with
+/// nothing told of where, nobody knows what was heard: none of it counts.
+pub(crate) fn heard_since(own: &[crate::Own], since: Duration) -> String {
+    let own = own.iter().filter(|own| own.lamps() && own.ago < since);
+    let heard = own.filter(|own| !own.cut || !own.unheard.is_empty());
+    let mut heard: Vec<_> = heard.map(|own| (own.ago, own.text.trim())).collect();
+    heard.retain(|(_, words)| !words.is_empty());
+    heard.sort_by_key(|(ago, _)| std::cmp::Reverse(*ago));
+    let words: Vec<&str> = heard.into_iter().map(|(_, words)| words).collect();
+    words.join(" ")
+}
+
 /// Whether somebody is there to be told of `work`, by `world`, and whether its words are theirs: in
 /// a private room anybody's, elsewhere only who asked for it, once they are in view.
 fn told_to(work: &TaskWork, world: &Value, private: bool) -> Option<bool> {

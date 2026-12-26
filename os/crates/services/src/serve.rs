@@ -982,7 +982,7 @@ impl<H: Http, M: Mail> Services<H, M> {
     /// [`Self::tool`] for `asker`: a made skill's read of Gmail leaves a
     /// security mail out where the owner's own masks it
     /// ([`reads::owner_mails_quoted`]).
-    async fn tool_as(&self, line: &str, asker: Asker) -> Value {
+    pub(crate) async fn tool_as(&self, line: &str, asker: Asker) -> Value {
         let answer = match parse_tool(line.trim_end_matches(['\r', '\n'])) {
             Err(why) => Err(why),
             Ok((name, args)) => match name.as_str() {

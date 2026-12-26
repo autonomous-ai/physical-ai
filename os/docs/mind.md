@@ -272,7 +272,8 @@ that work is done, failed or waits is said. `tasks/progress` has at most 300 cha
 
 **What an agent asks them** (`ask_person`, contract [0.312](contract/0.312.md)) is told in the same way, and only to whoever gave the work: while
 another is there and they aren't, it waits. While it waits, the talk has `answer_agent {task}`: their line goes to the agent as it was heard, by `pai-act`, with
-whether it was a yes, which the model is asked by itself.
+whether it was a yes, which the model is asked by itself, beside the words of the lamp's that they heard since the question came: a yes to its first
+words is none to the rest. With nothing heard it goes nowhere, and the talk is given the question to ask.
 
 ## Its rules
 
