@@ -6179,6 +6179,27 @@ fn say_unplug_ready(
             "the skill says no [unplug] words",
         ));
     };
+    if sockets.acts.is_some() {
+        if pai_skills::unplug::read(bus, request, since, clock::now_us())?
+            != pai_skills::unplug::Progress::Ready
+        {
+            return Ok(None);
+        }
+        // It begins to sound within two seconds, which its making takes a part of, or not at all: later the lamp may be
+        // ready no more.
+        let asking = json!({"text": lines.ready, "exact": true,
+            "priority": pai_skills::MOST_SAY_PRIORITY, "expires_in_ms": 2_000});
+        let said = say(
+            &sockets.mouth(),
+            "unplug readiness line",
+            skill,
+            asking,
+            &[],
+            || {},
+        );
+        let spoken = said.ends_with(": spoken");
+        return Ok((!said.ends_with(": expired")).then_some((said, spoken)));
+    }
     let attempt = || -> io::Result<Option<(String, bool)>> {
         let mut stream = UnixStream::connect(&sockets.say)?;
         stream.set_write_timeout(Some(Duration::from_millis(500)))?;
@@ -7361,6 +7382,16 @@ fn say_with(
     {
         return step;
     }
+    if let Some(acts) = &mouth.acts {
+        let taken_back = || handle.is_some_and(SayHandle::was_taken_back);
+        return played(
+            acts.bus(),
+            (what, skill, asking),
+            rest_permits,
+            &mut begun,
+            &taken_back,
+        );
+    }
     let path = mouth.socket.as_path();
     // Whether the voice began it, so an end before its own is `cut` and not `dropped`.
     let was_begun = Cell::new(false);
@@ -7597,6 +7628,50 @@ fn said_by_act(
                 ));
             }
             None => std::thread::sleep(LOOK),
+        }
+    }
+}
+
+/// [`say_with`] for a sound: asked of `pai-speak`, which plays its file.
+fn played(
+    bus: &Bus,
+    (what, skill, mut asking): (&str, &str, serde_json::Value),
+    rest_permits: &[Permit],
+    begun: &mut dyn FnMut(),
+    taken_back: &dyn Fn() -> bool,
+) -> Step {
+    asking["skill"] = json!(skill);
+    if let Some(sound) = asking.as_object_mut().and_then(|ask| ask.remove("sound")) {
+        asking["file"] = sound;
+    }
+    let waits_ms = asking["expires_in_ms"].as_u64();
+    let waits_ms = waits_ms.unwrap_or(pai_skills::SAY_EXPIRES_MS);
+    asking["expires_in_ms"] = json!(waits_ms);
+    if let Some(by_us) = rest_permits.iter().map(Permit::expires_us).min() {
+        asking["start_before_us"] = json!(by_us);
+    }
+    let until = Instant::now() + Duration::from_millis(waits_ms) + say_reads_within(true);
+    let ended = rest_permits
+        .iter()
+        .try_for_each(Permit::check)
+        .map_err(io::Error::other)
+        .and_then(|()| pai_ipc::speak::ask(bus, "skills", &asking, until, begun, taken_back));
+    let undone = |words: String, went: Went, why: &str| {
+        Step::undone(format!("{what}: {words}"), what.to_owned(), went, why)
+    };
+    match ended {
+        Ok(ended) if ended.spoken() => Step::done(format!("{what}: spoken")),
+        Ok(ended) => {
+            let went = if ended.begun {
+                Went::Cut
+            } else {
+                Went::Dropped
+            };
+            undone(ended.to_string(), went, &ended.outcome)
+        }
+        Err(error) => {
+            let words = format!("the voice's say service was not reached ({error})");
+            undone(words, Went::Failed, "not_reached")
         }
     }
 }
@@ -12352,7 +12427,7 @@ mod tests {
                     ..Permissions::default()
                 },
             );
-            let act = ActStandIn::on(&bus);
+            let act = ActStandIn::on(&bus).speaks_at(&sockets.say);
             act.ends(None);
             sockets.acts = Some(pai_skills::acts::Acts::on(&bus));
             let voice = UnixListener::bind(&sockets.say).unwrap();
@@ -12410,7 +12485,7 @@ mod tests {
                     hum.unwrap_or_else(|| panic!("the hum is asked after the stretch: {said}"));
                 assert_eq!(asked["cue"], "hum");
                 assert!(at >= over_at, "the hum waited for the stretch's end");
-                assert!(said.contains("sound: played"), "{said}");
+                assert!(said.contains("sound: spoken"), "{said}");
             } else {
                 assert!(hum.is_none(), "no hum after a dropped stretch: {said}");
                 assert!(said.contains("nothing after it is made"), "{said}");

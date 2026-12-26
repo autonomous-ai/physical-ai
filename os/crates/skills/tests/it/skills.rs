@@ -2338,10 +2338,7 @@ fn a_sound_is_asked_of_the_voice_and_its_refusal_is_said_in_the_event() {
         1,
         4,
     );
-    assert_eq!(
-        refused.events[3].why,
-        "sound: refused (the lamp is speaking)"
-    );
+    assert_eq!(refused.events[3].why, "sound: refused (busy)");
     assert!(
         refused.requests.is_empty(),
         "nothing made with a sound refused"
@@ -14759,8 +14756,9 @@ fn unplug_tool_returns_before_folding_and_says_ready_only_after_render_receipt()
     let mut line = String::new();
     BufReader::new(&connection).read_line(&mut line).unwrap();
     let ready: Value = serde_json::from_str(&line).unwrap();
-    assert_eq!(ready["unplug_request"], request.request);
-    assert_eq!(ready["expires_in_ms"], 500);
+    // As it is written, and within two seconds or not at all.
+    assert_eq!(ready["exact"], true);
+    assert!(ready["expires_in_ms"].as_u64().unwrap() <= 2_000, "{ready}");
     assert_eq!(ready["text"], "My arm is folded. You can unplug me now.");
     writeln!(connection, "{}", json!({"outcome":"spoken"})).unwrap();
     assert_eq!(

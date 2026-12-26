@@ -36,6 +36,7 @@ pub struct ActStandIn {
     starts: Arc<Mutex<Publisher>>,
     /// The pretend voice a line is said at; none, once [`ActStandIn::says`] says.
     voice: Arc<Mutex<Option<PathBuf>>>,
+    bus: Bus,
     over: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
@@ -77,6 +78,7 @@ impl ActStandIn {
             outcomes: Arc::clone(&outcomes),
             starts: Arc::clone(&starts),
             voice: Arc::clone(&voice),
+            bus: bus.clone(),
             over: Arc::clone(&over),
             thread: None,
         };
@@ -159,8 +161,32 @@ impl ActStandIn {
         stand_in
     }
 
-    /// Every line from now on is said at the pretend voice's socket `at`.
+    /// Every line from now on is said at the pretend voice's socket `at`, and every sound played there.
     pub fn speaks_at(self, at: &Path) -> Self {
+        let voice = at.to_owned();
+        drop(pai_ipc::speak::fake_speak(
+            &self.bus,
+            "pai-skills.service",
+            move |ask| {
+                let mut ask = ask.clone();
+                if let Some(file) = ask.as_object_mut().and_then(|ask| ask.remove("file")) {
+                    ask["sound"] = file;
+                }
+                let Ok(mut stream) = UnixStream::connect(&voice) else {
+                    return "dropped";
+                };
+                let _ = writeln!(stream, "{ask}");
+                let told = BufReader::new(stream).lines().map_while(Result::ok);
+                let mut told =
+                    told.filter_map(|line| serde_json::from_str::<serde_json::Value>(&line).ok());
+                let end = told.find_map(|told| told["outcome"].as_str().map(str::to_owned));
+                match end.as_deref() {
+                    Some("spoken" | "said" | "played") => "spoken",
+                    Some("refused") => "refused:busy",
+                    _ => "dropped",
+                }
+            },
+        ));
         *self.voice.lock().unwrap() = Some(at.to_owned());
         self
     }
