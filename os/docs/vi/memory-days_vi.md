@@ -2300,13 +2300,14 @@ trích. Dấu quên vẫn giữ: một lượt nói có lời khác với lệnh
 khác) vẫn không có gì để khớp. Vì vậy mọi lần quên của một người đã biết đánh dấu ngày đó: `forget`,
 `forget_last` (thấy hay không), và `forget_mark {person}` voice gửi sau một
 `forget {about}`, thấy hay không (`{ok:true}`; phạm vi quy tắc
-không đánh dấu; bộ nhớ cũ trả `unknown_op` và voice đi tiếp). Lần quên nhờ ở
-phòng, kể cả `forget_about` của `pai-mind`, đánh dấu phòng: đêm bỏ qua mọi câu
-phòng giữ từ trước đó, ai nói cũng vậy, và không bỏ câu nào của riêng một
-người. Cái giá: đó là câu của mọi người trong mọi ngày chưa đọc, không phải
-một ngày. Với đèn còn chậm một tháng, một lần quên như vậy khiến phần còn lại
-của tháng không có trang nào, cho tất cả mọi người; bản thân các câu vẫn còn
-và vẫn tìm được khi hỏi. Lần bị từ chối (`too_much`) không đánh dấu gì. Dấu của một người tới cả
+không đánh dấu; bộ nhớ cũ trả `unknown_op` và voice đi tiếp). `forget_about`
+của `pai-mind` nói ai đã nhờ (`speaker`) khi biết khuôn mặt, và đánh dấu người
+đó, thấy hay không. Mọi lần quên khác nhờ ở phòng đánh dấu phòng: đêm bỏ qua
+mọi câu phòng giữ từ trước đó, ai nói cũng vậy, và không bỏ câu nào của riêng
+một người. Cái giá là mọi ngày chưa đọc, không phải một ngày: với đèn còn chậm
+một tháng, một lần quên như vậy khiến phần còn lại của tháng không có trang
+nào, cho người đã nhờ, hoặc cho mọi người khi không biết ai nhờ. Bản thân các
+câu vẫn còn và vẫn tìm được khi hỏi. Lần bị từ chối (`too_much`) không đánh dấu gì. Dấu của một người tới cả
 những câu của phòng mà họ đã nói, và `forget_all` của họ đánh dấu các câu đó. Mỗi người, mỗi
 ngày địa phương một hàng `nightly_forgets(person, day, at_unix_ms)`, giờ của
 lần quên mới nhất, tạo `IF NOT EXISTS`, `user_version` vẫn là 1. Mỗi lần

@@ -2602,13 +2602,14 @@ match. So every forget a known
 person asks marks the day: `forget`, `forget_last` (found or not), and the
 voice's `forget_mark {person}` after a `forget {about}`, found or not
 (`{ok:true}`; a rules scope marks nothing; an older memory
-answers `unknown_op` and the voice goes on). A forget asked of the room, also
-`pai-mind`'s `forget_about`, found or not, marks the room: memory isn't told
-who asked, so the night passes over every line the room keeps from before it,
-whoever said it, and over none of a person's own. **The price:** that is
-everybody's lines of every day not yet read, not of one. On a lamp that is a
-month behind, one such forget leaves the rest of that month without pages, for
-everybody; the lines themselves stay and are found when asked. A refused one
+answers `unknown_op` and the voice goes on). `pai-mind`'s `forget_about` says
+who asked it (`speaker`) when their face is known, and marks that person, found
+or not. Any other forget asked of the room marks the room: the night passes
+over every line the room keeps from before it, whoever said it, and over none
+of a person's own. **The price** is every day not yet read, not one: on a lamp
+that is a month behind, such a forget leaves the rest of that month without
+pages, for whoever asked it, or for everybody when nobody known did. The lines
+themselves stay and are found when asked. A refused one
 (`too_much`) marks nothing. A person's mark reaches the room's lines they said as well. The mark is one
 `nightly_forgets(person, day, at_unix_ms)` row per person and local day,
 the latest forget's time, created `IF NOT EXISTS`, `user_version` still 1.

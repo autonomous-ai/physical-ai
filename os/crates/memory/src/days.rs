@@ -2521,7 +2521,15 @@ impl Days {
     /// common that it would take most of what the room has
     /// ([`ROOM_FORGET_FREELY`]) is refused `too_much`, and nothing goes. How
     /// many of the matching records went.
-    pub fn room_forget_about(&mut self, about: &[Vec<String>]) -> Result<u64> {
+    ///
+    /// The night passes over the unread lines of whoever asked it, `asker`,
+    /// for they may say the same in other words; over everybody's when the
+    /// lamp doesn't know who did ([`Self::forget_mark`]).
+    pub fn room_forget_about(
+        &mut self,
+        about: &[Vec<String>],
+        asker: Option<&Person>,
+    ) -> Result<u64> {
         let subjects = crate::service_records::subjects_of(about);
         if subjects.is_empty() {
             return Err(bad("a forget about a thing names its key words"));
@@ -2557,7 +2565,8 @@ impl Days {
                 "the words match most of what the room has kept",
             ));
         }
-        self.forget_mark(&person)?;
+        let known = asker.filter(|who| pai_msgs::known::is_person_id(who.as_str()));
+        self.forget_mark(known.unwrap_or(&person))?;
         let removed = self.forget_each(&person, matching)?;
         Ok(removed + self.pages_forget(&subjects)?)
     }
