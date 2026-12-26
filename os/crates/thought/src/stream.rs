@@ -196,6 +196,11 @@ pub enum OwedFrom {
     TheirAnswer,
 }
 
+/// What is told before a line that was judged not to be for the lamp.
+const NOT_TO_YOU: &str = "Said in the room, not to you";
+/// What is told before a line nobody has judged yet.
+const NOT_KNOWN_YET: &str = "Not known yet to whom";
+
 /// Told after what its voice will tell them: only that is the voice's. Without it a pan on fire beside a
 /// look-up was spoken of in 1 of 8, with it in 8 of 8 (core-loop-m2, 26 Dec).
 const THE_REST: &str = "Anything else you see or think of is yours to say, now as ever.\n";
@@ -1356,8 +1361,9 @@ impl Stream {
     }
 
     /// The lines waiting, each with whether it called the lamp as `pai-call` last said it. One
-    /// `pai-call` has said nothing of is told as `hearing/line` had it: called by a name or a
-    /// touch, or with no word on it.
+    /// `pai-call` has said nothing of is told as `hearing/line` had it if a name or a touch called the
+    /// lamp by it. Else nobody knows yet, and that is told in words, as is a "no": `hearing/line` says
+    /// `open: false` before anyone has judged it, and beside a "no" that read the same.
     fn lines_told(&self) -> Vec<(u64, String)> {
         self.lines
             .iter()
@@ -1368,6 +1374,7 @@ impl Stream {
                     .get(n)
                     .and_then(|id| self.called.iter().find(|(of, _)| of == id))
                     .and_then(|(_, called)| serde_json::to_value(called).ok());
+                let judged = called.is_some();
                 let told = match serde_json::from_str::<Value>(line) {
                     Ok(Value::Object(mut fields)) => {
                         if let Some(called) = called {
@@ -1379,8 +1386,12 @@ impl Stream {
                             .is_some_and(|called| called["open"] == true)
                         {
                             fields.insert(VOICE_ANSWERS.to_owned(), true.into());
+                            Value::Object(fields).to_string()
+                        } else {
+                            fields.remove("called");
+                            let whom = if judged { NOT_TO_YOU } else { NOT_KNOWN_YET };
+                            format!("{whom}: {}", Value::Object(fields))
                         }
-                        Value::Object(fields).to_string()
                     }
                     _ => line.clone(),
                 };

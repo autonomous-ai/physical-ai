@@ -4986,6 +4986,47 @@ async fn a_line_is_told_with_pai_calls_word_on_it() {
     assert!(!told.contains("line-9"), "{told}");
 }
 
+/// A line judged not to be for the lamp, and one nobody has judged yet, are told apart in words:
+/// `hearing/line` says `open: false` of both.
+#[tokio::test]
+async fn a_line_not_for_it_and_one_not_judged_yet_are_told_apart() {
+    let line = |id: &str, words: &str| {
+        json!({"line": id, "called": {"open": false}, "words": words}).to_string()
+    };
+    let rest = "seeing: a man\nlistening: nothing\nactions: none";
+    let model = Scripted::new(vec![Turn::says(&[rest])]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let mut call = Fresh {
+        lines: vec![
+            line("line-1", "The number, one moment."),
+            line("line-2", "It ends with forty two."),
+        ],
+        line_ids: vec!["line-1".into(), "line-2".into()],
+        ..Fresh::default()
+    };
+    let judged = |line: &str, settled: bool| {
+        serde_json::from_value(
+            json!({"line": line, "called": {"open": false}, "waited_ms": 0,
+            "at_us": 1, "settled": settled}),
+        )
+        .unwrap()
+    };
+    call.judged(judged("line-1", true));
+    // Early words of the judge's are no "no".
+    call.judged(judged("line-2", false));
+    stream.poll(1_000_000, &awake(), call);
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let told = &model.asked()[0].words;
+    let first = json!({"line": "line-1", "words": "The number, one moment."});
+    let second = json!({"line": "line-2", "words": "It ends with forty two."});
+    for want in [
+        format!("1: Said in the room, not to you: {first}\n"),
+        format!("2: Not known yet to whom: {second}\n"),
+    ] {
+        assert!(told.contains(&want), "{want} in {told}");
+    }
+}
+
 /// The `listening` line as the answer comes: nothing until it is whole, then whether it says
 /// "for me".
 #[test]
