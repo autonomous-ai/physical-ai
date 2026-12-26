@@ -37,7 +37,7 @@ voice/turn: request verdict
 voice/turn_record: turn at_min heard_to_first_sound_ms cut_ins tool_calls tool_timeouts tool_errors outcome words_heard words_said heard_wrongly name_missed held_then_repeated failed proofs route build epoch seq admission origin terminal provider_wrote local_wrote provider_audio settled provider_complete playback_gaps build_id clock_set cases_truncated proofs_truncated signals_measured
 voice/turn_time: after_ms
 world/events: kind at_us ref since_us
-world/state: people_in_view known_in_view facing_lamp someone_talking talking_to voices_recent lamp_last_spoke_ms_ago lamp_last_spoke_kind conversation_open window_left_ms tasks_running privacy muted quiet_hours room at_ms seq self turn here hold lamp people air focus touch heard seen watching_s
+world/state: people_in_view known_in_view facing_lamp someone_talking talking_to voices_recent lamp_last_spoke_ms_ago lamp_last_spoke_kind conversation_open window_left_ms tasks_running privacy muted quiet_hours room at_ms seq self turn here hold people air focus touch heard seen news watching_s zone
 
 # Shows what the lamp does or what the room sounds like, and names no line: told as it is.
 actions/done: server caller operation outcome reason elapsed_us request_id

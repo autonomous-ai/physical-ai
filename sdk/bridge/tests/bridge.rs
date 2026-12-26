@@ -1076,6 +1076,36 @@ fn every_field_a_program_is_told_has_been_looked_at() {
             assert!(fields.contains(&field), "{LOOK} {topic} {field}");
         }
     }
+    // `world/state` tells more than the catalogue has of it: its fields as `WorldView` names them.
+    let view = include_str!("../../../os/crates/msgs/src/brain_world.rs");
+    let view = view.split("pub struct WorldView {\n").nth(1).unwrap();
+    let view = view.split("\n}").next().unwrap();
+    let told = pai_msgs::FIELDS_STAY_ON_THE_LAMP;
+    let mut named = None;
+    let mut count = 0;
+    for line in view.lines().map(str::trim) {
+        if let Some((_, name)) = line.split_once("rename = \"") {
+            named = name.split('"').next();
+        }
+        let Some(field) = line.strip_prefix("pub ") else {
+            continue;
+        };
+        let field = (named.take()).unwrap_or_else(|| field.split(':').next().unwrap());
+        // `state` is flattened: the catalogue's own.
+        if field != "state" && !told.contains(&("world/state", field)) {
+            count += 1;
+            assert!(
+                looked["world/state"].contains(&field),
+                "{LOOK} world/state {field}"
+            );
+        }
+    }
+    let old = topics["world/state"]["fields"].as_array().unwrap().len();
+    assert_eq!(
+        looked["world/state"].len(),
+        old + count,
+        "world/state: take out what is gone"
+    );
     let gone: Vec<_> = looked
         .keys()
         .filter(|topic| !topics.contains_key(**topic))
@@ -2236,9 +2266,9 @@ async fn camera_image_is_told_only_while_the_gate_is_open() {
     }
     say();
     assert!(silent(&mut client).await, "the gate was never heard");
-    // Open: the one said before comes, then the next.
+    // Open: not the one said before, but the next.
     let gate = Says::open(&lamp.bus);
-    client.data(1).await;
+    assert!(silent(&mut client).await, "said before the gate opened");
     let stamp = say();
     assert_eq!(client.data(1).await["stamp"], stamp);
     // Who asks now is answered at once with the one kept: well within the second that a program's
@@ -2266,6 +2296,8 @@ async fn camera_image_is_told_only_while_the_gate_is_open() {
     );
     // Shut: at once.
     let gate = Says::open(&lamp.bus);
+    assert!(silent(&mut client).await, "said while the gate was silent");
+    say();
     client.data(1).await;
     drop(gate);
     let senses = pai_msgs::GateSenses::declaration();
