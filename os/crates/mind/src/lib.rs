@@ -2069,7 +2069,7 @@ impl Mind {
             stopped: None,
             text: String::new(),
             back_at: None,
-            marks: marks::Marks::of(self.senses.acts()),
+            marks: marks::Marks::of(self.senses.acts(), line.care),
             waiting: Vec::new(),
             goes_on: false,
             feeling: None,
@@ -2273,7 +2273,8 @@ impl Mind {
         self.told_from(&mut answer.telling, first.world.as_ref(), &first.missing);
         answer.telling.leave_out(first.unwritten);
         self.talk_knows(&line.line, answer.telling.known());
-        let (settings, skills, apps) = (first.settings, first.skills, first.apps);
+        let (settings, skills, apps, paged) =
+            (first.settings, first.skills, first.apps, first.paged);
         answer.person = first.person.map(|person| (person, first.forgot_us));
         answer.kept = first.kept;
         answer.wishes = first.wishes;
@@ -2315,7 +2316,7 @@ impl Mind {
                 }
             }
             let results = self
-                .act(turn, line, (&settings, &apps), &calls, answer)
+                .act(turn, line, (&settings, &apps, &paged), &calls, answer)
                 .await;
             for (at, (call, result)) in calls.iter().zip(&results).enumerate() {
                 let ask = answer.ask_id(at);
@@ -2832,7 +2833,7 @@ impl Mind {
         &self,
         turn: u64,
         line: &Line,
-        (settings, apps): (&[Value], &[app_tools::Offered]),
+        (settings, apps, paged): (&[Value], &[app_tools::Offered], &[tasks::Paged]),
         calls: &[Call],
         answer: &mut Answer,
     ) -> Vec<Value> {
@@ -2901,6 +2902,13 @@ impl Mind {
             let persons = acts::is_a_persons(&call.name);
             let of_a_program = call.name == app_phrases::START_APP
                 || apps.iter().any(|app| app.function == call.name);
+            // In a care turn start_skill is let through only for the lamp's own mail, by name and
+            // as one that came with the lamp: a made skill of the same name is never it (0.339).
+            let a_message_home = call.name == tasks::START_SKILL
+                && call.args["skill"] == tasks::MAIL_SKILL
+                && paged
+                    .iter()
+                    .any(|page| page.built_in && page.skill == tasks::MAIL_SKILL);
             let not_asked = if line.is_note() && persons {
                 Some("not_asked")
             } else if !promised && answer.out.is_closed() {
@@ -2913,9 +2921,15 @@ impl Mind {
                         || [acts::FORGET, acts::FORGET_ME].contains(&call.name.as_str()))
             {
                 Some(tasks::ASK_FIRST)
-            } else if of_a_program && (line.care || self.in_care.load(Ordering::SeqCst) > turn) {
-                // The program would speak in the lamp's place, whether these are the words of harm or
-                // they came after the words that promised it.
+            } else if (line.care || self.in_care.load(Ordering::SeqCst) > turn)
+                && !acts::kept_in_care(&call.name, settings)
+                && !a_message_home
+            {
+                // What stays in a care turn is [acts::kept_in_care]'s own word, and a message to
+                // somebody the person names (the lamp's own mail, read out and sent on their yes)
+                // beside it: anything else would answer in the lamp's own place, whether these are
+                // the words of harm or they came after the words that promised it. The same door,
+                // read once with the offer ([begun::first]).
                 Some(app_phrases::ANSWER_THEM)
             } else {
                 None

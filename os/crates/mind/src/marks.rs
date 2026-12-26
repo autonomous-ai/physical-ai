@@ -73,15 +73,18 @@ pub fn at_words(words: &str, marks: &mut [(Marked, usize)], acts: &ActLibrary) -
 }
 
 impl Marked {
-    fn named(name: &str, acts: &ActLibrary) -> Option<Self> {
+    fn named(name: &str, acts: &ActLibrary, care: bool) -> Option<Self> {
         if let Some(feeling) = name.strip_prefix("feel ") {
             let feeling = feeling.trim();
             pai_msgs::FeelAsk::named(feeling)?;
             return Some(Self::Feel(feeling.to_ascii_lowercase()));
         }
         let light = || LIGHTS.iter().copied().find(|known| *known == name);
-        (acts.acts.iter())
-            .find(|act| act.name == name)
+        // In a care turn the lamp answers in its own words: a named act is dropped like any
+        // unknown direction, never danced.
+        (!care)
+            .then(|| (acts.acts.iter()).find(|act| act.name == name))
+            .flatten()
             .map(|act| Self::Act(act.name.clone()))
             .or_else(|| light().map(Self::Light))
             .or_else(|| (name == QUIET).then_some(Self::Quiet))
@@ -179,6 +182,8 @@ pub enum Bit {
 pub struct Marks {
     /// The acts a mark may name.
     acts: Arc<ActLibrary>,
+    /// In a care turn a mark names only a feeling or a light, never an act by name.
+    care: bool,
     /// A `<`, `*` or `[` and what came after it, not yet closed.
     open: String,
     /// Inside `<think>`: `open` holds what has come of it.
@@ -194,9 +199,10 @@ pub struct Marks {
 }
 
 impl Marks {
-    pub fn of(acts: Arc<ActLibrary>) -> Self {
+    pub fn of(acts: Arc<ActLibrary>, care: bool) -> Self {
         Self {
             acts,
+            care,
             ..Self::default()
         }
     }
@@ -323,7 +329,7 @@ impl Marks {
             self.thinking = THINK
                 .iter()
                 .any(|(name, _)| inside.eq_ignore_ascii_case(name));
-            out.extend(Marked::named(&inside, &self.acts).map(Bit::Mark));
+            out.extend(Marked::named(&inside, &self.acts, self.care).map(Bit::Mark));
             return;
         }
         if opener == '*' {
@@ -345,7 +351,7 @@ impl Marks {
             self.maybe = capital(&inside).then_some(inside);
         } else {
             // `[nod]`, as the talker is taught to write them; any other is a direction, dropped.
-            out.extend(Marked::named(&inside, &self.acts).map(Bit::Mark));
+            out.extend(Marked::named(&inside, &self.acts, self.care).map(Bit::Mark));
         }
         self.marked = true;
     }
@@ -400,7 +406,12 @@ fn written(bits: Vec<Bit>) -> String {
 
 /// A whole text's clean words, and each mark with how many characters of them come before it.
 pub fn split(text: &str, acts: &Arc<ActLibrary>) -> (String, Vec<(Marked, usize)>) {
-    let mut marks = Marks::of(acts.clone());
+    split_as(text, acts, false)
+}
+
+/// [split], with the care turn's own door on an act by name.
+pub fn split_as(text: &str, acts: &Arc<ActLibrary>, care: bool) -> (String, Vec<(Marked, usize)>) {
+    let mut marks = Marks::of(acts.clone(), care);
     let mut bits = marks.push(text);
     bits.extend(marks.finish());
     let (mut words, mut found) = (String::new(), Vec::new());
@@ -469,7 +480,7 @@ The feeling names are {names}. To let your own feeling go, write [feel calm]."
             .split('[')
             .skip(1)
             .filter_map(|of| of.split_once(']'));
-        marks.all(|(name, _)| Marked::named(name, acts).is_some())
+        marks.all(|(name, _)| Marked::named(name, acts, false).is_some())
     };
     let story: Vec<&str> = STORY.into_iter().filter(has).collect();
     let moments: Vec<&str> = MOMENTS.lines().filter(has).collect();
@@ -540,7 +551,7 @@ mod tests {
     }
 
     fn all(pieces: &[&str]) -> Vec<Bit> {
-        let mut marks = Marks::of(todays());
+        let mut marks = Marks::of(todays(), false);
         let mut out: Vec<Bit> = Vec::new();
         let bits: Vec<Bit> = pieces.iter().flat_map(|piece| marks.push(piece)).collect();
         for bit in bits.into_iter().chain(marks.finish()) {
@@ -594,7 +605,32 @@ mod tests {
         }
         assert_eq!(split("[quiet]"), (String::new(), vec![(Marked::Quiet, 0)]));
         assert_eq!(split("[thoughtful tilt] Hm."), ("Hm.".into(), Vec::new()));
-        assert_eq!(Marks::of(todays()).cleaned("[nod] Yeah."), "<nod> Yeah.");
+        assert_eq!(
+            Marks::of(todays(), false).cleaned("[nod] Yeah."),
+            "<nod> Yeah."
+        );
+    }
+
+    /// In a care turn an act by name is dropped like any unknown direction: it never dances. A
+    /// feeling still gives its gesture, and without care both go.
+    #[test]
+    fn a_care_turn_never_dances_by_a_mark() {
+        for care in [false, true] {
+            let (words, marks) = super::split_as("[dance_529] I'm here.", &todays(), care);
+            assert_eq!(words, "I'm here.", "{care}");
+            let danced = marks.contains(&(Marked::Act("dance_529".into()), 0));
+            assert_eq!(danced, !care, "{care}: {marks:?}");
+        }
+        for care in [false, true] {
+            let (words, marks) = super::split_as("[feel sad] I'm so sorry.", &todays(), care);
+            assert_eq!(words, "I'm so sorry.", "{care}");
+            assert!(
+                marks
+                    .iter()
+                    .any(|(mark, _)| matches!(mark, Marked::Feel(name) if name == "sad")),
+                "{care}: {marks:?}"
+            );
+        }
     }
 
     #[test]
@@ -722,7 +758,7 @@ mod tests {
             .filter(|name| !LIGHTS.contains(&name.as_str()))
             .filter(|name| {
                 !matches!(
-                    Marked::named(name, &ActLibrary::default()),
+                    Marked::named(name, &ActLibrary::default(), false),
                     Some(Marked::Feel(_))
                 )
             })
