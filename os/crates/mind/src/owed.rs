@@ -333,7 +333,12 @@ fn plain(item: &Value) -> String {
     }
     if item["kind"] == WORK {
         let stands = item["stands"].as_str().unwrap_or_default();
-        return format!("What you asked for {stands}. {text}")
+        let missing = if item[GOES_ON] == true {
+            " I don't have the end of the answer."
+        } else {
+            ""
+        };
+        return format!("What you asked for {stands}.{missing} {text}")
             .trim_end()
             .to_owned();
     }
@@ -3421,24 +3426,36 @@ mod tests {
     /// A lost model reply doesn't lose the end that tasks/read has already given us.
     #[tokio::test]
     async fn a_long_job_keeps_its_last_words_without_the_model() {
-        let (room, mind, _) = lamp(vec![Turn::says(&[]).ending(End::Failed)]);
-        let mut news = long_job(&room);
-        mind.work(&news);
-        let first = room.asked.lock().unwrap()[0].clone();
-        let unsaid = worded(&mind, &first).await;
-        assert_eq!(unsaid.quiet.as_deref(), Some(crate::moment::quiet::MODEL));
-        *room.end.lock().unwrap() = Some((Went::Dropped, Some(crate::moment::quiet::MODEL)));
-        mind.work(&news);
-        let next = room.asked.lock().unwrap().last().unwrap().clone();
-        assert!(worded(&mind, &next).await.said);
-        let said = room.said.lock().unwrap().join(" ");
-        assert!(said.contains("last train leaves at nine"), "{said}");
-        assert!(room.told.lock().unwrap().is_empty());
-        *room.end.lock().unwrap() = Some((Went::Did, None));
-        mind.work(&news);
-        news.tasks[0].untold = None;
-        mind.work(&news);
-        assert_eq!(room.told.lock().unwrap().len(), 1);
+        for (read, cut) in [(true, false), (true, true), (false, false)] {
+            let (room, mind, _) = lamp(vec![Turn::says(&[]).ending(End::Failed)]);
+            let mut news = long_job(&room);
+            if !read {
+                *room.whole.lock().unwrap() = None;
+            } else if cut {
+                room.whole.lock().unwrap().as_mut().unwrap()["cut"] = json!(true);
+            }
+            mind.work(&news);
+            let first = room.asked.lock().unwrap()[0].clone();
+            let unsaid = worded(&mind, &first).await;
+            assert_eq!(unsaid.quiet.as_deref(), Some(crate::moment::quiet::MODEL));
+            *room.end.lock().unwrap() = Some((Went::Dropped, Some(crate::moment::quiet::MODEL)));
+            mind.work(&news);
+            let next = room.asked.lock().unwrap().last().unwrap().clone();
+            assert!(worded(&mind, &next).await.said);
+            let said = room.said.lock().unwrap().join(" ");
+            assert_eq!(said.contains("last train leaves at nine"), read, "{said}");
+            assert_eq!(
+                said.contains("I don't have the end of the answer."),
+                !read || cut,
+                "{said}"
+            );
+            assert!(room.told.lock().unwrap().is_empty());
+            *room.end.lock().unwrap() = Some((Went::Did, None));
+            mind.work(&news);
+            news.tasks[0].untold = None;
+            mind.work(&news);
+            assert_eq!(room.told.lock().unwrap().len(), 1);
+        }
     }
 
     /// A shortened progress report and the full result describe one job. After an interruption
