@@ -45,7 +45,7 @@ pub fn with_move(mut catalog: Vec<Function>) -> Vec<Function> {
 }
 
 /// `move_reminder`'s description.
-const MOVE_DESCRIBED: &str = "Change the time of a reminder the person set, only when asked: \"move my 4 PM reminder to 4:30\", \"make the go-home reminder 5 o'clock\". It keeps the reminder's words and how it repeats (daily stays daily, weekly keeps its weekday) and changes only its time; never cancel and set it again yourself. Give its id from the current list, or, with no id, its text: the words of what it reminds them of. If several match, or none, you are told which and nothing moves: ask which, naming each in a few words. A timer, or a reminder every so many minutes or hours, is not moved by clock: you are told so. Say the change once, with its new time and how it repeats, only after moved is true.";
+const MOVE_DESCRIBED: &str = "Change the time of a reminder or timer the person set, only when asked: \"move my 4 PM reminder to 4:30\", \"make the go-home reminder 5 o'clock\", \"let the timer ring at three\". For later by so much, as \"two more minutes\", use snooze_reminder. It keeps its words and how it repeats (daily stays daily, weekly keeps its weekday) and changes only its time; never cancel and set it again yourself. Give its id from the current list, or, with no id, its text: the words of what it reminds them of. If several match, or none, you are told which and nothing moves: ask which, naming each in a few words. A reminder every so many minutes or hours is not moved by clock: you are told so. Say the change once, with its new time and how it repeats, only after moved is true.";
 /// Told beside a list that left out `hidden` reminders or timers as
 /// someone's own ([`HIDDEN`]): never told as the whole list, and
 /// nothing of them guessed.
@@ -228,12 +228,16 @@ pub fn catalog_with(every: bool) -> Vec<Function> {
         ),
         function(
             NAMES[5],
-            "Postpone the selected currently due occurrence by whole seconds. This preserves a repeating reminder's original schedule. Use an ID from the current list. A one-time reminder just said (said_recently with an id) is set again that many seconds from now. 'Snooze it' with no length is 300 seconds. Never say it is snoozed unless this returns committed.",
-            json!({"id":id,"seconds":seconds}),
-            json!(["id", "seconds"]),
+            SNOOZE_DESCRIBED,
+            json!({"id":id,"text":{"type":"string","description":"What it is for, in the person's words (\"pasta\"), when no id is known."},"seconds":seconds}),
+            json!(["seconds"]),
         ),
     ]
 }
+
+/// `snooze_reminder`'s description. While only one that was due could be put off, "Two more minutes" of a running timer had no
+/// call: the talk said yes and did nothing (Bench M2's count, #12964, 26 Dec).
+const SNOOZE_DESCRIBED: &str = "Make a timer or reminder come later by whole seconds, only when asked: \"two more minutes\" for a timer that runs is 120, \"an hour later\" 3600, and \"snooze it\" with no length is 300. One that is due now or rang already comes again so many seconds from now; one that is still to come, so many seconds later than it would. Give its id from the current list, or, with no id, its text: the words of what it is for. If several match, or none, you are told which and nothing changes: ask which, naming each in a few words. One that is due and repeats keeps its original schedule. Never say it comes later unless this returns committed.";
 
 /// The tools on one store: each of a call's reads and its change goes to `ask`, which gives the
 /// store's reply ([`crate::engine::Engine::answer`], a refusal as [`crate::protocol::refusal`]).
@@ -381,9 +385,13 @@ impl<'a> Tools<'a> {
         // By text: the asker's own list, read as list_reminders reads it,
         // then the one match cancelled by id, as any cancel is.
         let call = match call {
-            Call::Move { by, time, day } => {
-                return self.move_one(by, time, day, caller);
+            Call::Move { by, to } => {
+                return match self.one_of_theirs(&by, caller)? {
+                    Ok(one) => self.moves(&one, to, caller),
+                    Err(found) => Ok(which(&by, &found, "moved")),
+                };
             }
+            Call::Later { by, seconds } => return self.later(&by, seconds, caller),
             Call::CancelText { text } => {
                 let matches = self.matching(|item| by_text(item, &text), true, caller)?;
                 match matches.as_slice() {
@@ -443,6 +451,7 @@ impl<'a> Tools<'a> {
             Call::Set {
                 text,
                 when: When::After { seconds },
+                moved: false,
             },
             Some(_),
         ) = (&call, &asker)
@@ -457,7 +466,7 @@ impl<'a> Tools<'a> {
         let (store_id, revision) = identity(&before)?;
         let guard = guard(store_id, revision, self.work)?;
         let request = match call {
-            Call::Set { text, when } => Request::Set {
+            Call::Set { text, when, .. } => Request::Set {
                 guard,
                 text,
                 when,
@@ -489,8 +498,11 @@ impl<'a> Tools<'a> {
                     asker,
                 }
             }
-            Call::List { .. } | Call::CancelText { .. } | Call::Move { .. } => {
-                unreachable!("list, a cancel by text and a move resolved before mutation")
+            Call::List { .. }
+            | Call::CancelText { .. }
+            | Call::Move { .. }
+            | Call::Later { .. } => {
+                unreachable!("list, a cancel by text, a move and a later resolved before mutation")
             }
         };
         let response = match (self.ask(&request), &request) {
@@ -589,93 +601,24 @@ impl Tools<'_> {
     /// moved with no `day`) its date, as its setter's, then the old one
     /// cancelled. Never neither: a failed set changes nothing. If the cancel
     /// fails, both stay and the person is told (`old_kept`). Several or none
-    /// matching, a timer, or an interval series: told, and nothing changes.
-    fn move_one(
-        &self,
-        by: By,
-        time: String,
-        day: Option<String>,
-        caller: Option<&Caller>,
-    ) -> Result<Value, Failure> {
-        let matches = match &by {
-            By::Id(id) => self.matching(|item| item["id"] == *id, false, caller)?,
-            By::Text(text) => self.matching(|item| by_text(item, text), false, caller)?,
-        };
-        let one = match matches.as_slice() {
-            [one] => one.clone(),
-            _ => {
-                let found: Vec<Value> = matches
-                    .iter()
-                    .map(|item| json!({"id":item["id"],"kind":item["kind"],"text":item["text"],"repeat":item["repeat"],"clock":item["clock"]}))
-                    .collect();
-                let next = match (&by, found.is_empty()) {
-                    (By::Id(_), true) => {
-                        "No reminder they set has that id: list them again, and move nothing."
-                    }
-                    (By::Text(_), true) => {
-                        "Nothing they set matches those words: say so in a few words, and move nothing."
-                    }
-                    _ => {
-                        "More than one matches: ask which, naming each in a few words, and move it by its id once they say."
-                    }
-                };
-                return Ok(json!({"moved": false, "matches": found, "next": next}));
-            }
-        };
+    /// matching, or an interval series: told, and nothing changes. A timer is
+    /// moved too, by so much or to a time of day.
+    fn moves(&self, one: &Value, to: To, caller: Option<&Caller>) -> Result<Value, Failure> {
         if self.work.is_some() && one["yours"] != true {
             return Err(Failure::NotYours);
         }
-        let not_by_clock = || {
-            Ok(
-                json!({"moved": false, "id": one["id"], "text": one["text"], "next": "This is a timer, or a reminder every so many minutes or hours: it is not moved by clock. Say so in a few words, and offer to cancel it and set a new one."}),
-            )
-        };
-        if one["kind"] != "reminder" {
-            return not_by_clock();
-        }
-        // A one-time item's zone and date are in its `local`,
-        // `YYYY-MM-DDTHH:MM:SS+HH:MM[Zone]`: moved with no `day`, it stays on
-        // its own date (the Reviewer-lead's P2 on #8945: "move it to 10"
-        // for tomorrow's must not become today's).
-        let local = one["local"].as_str().unwrap_or_default();
-        let local_zone = local
-            .rsplit_once('[')
-            .and_then(|(_, zone)| zone.strip_suffix(']'))
-            .map(str::to_owned);
-        let local_day = local.get(..10).filter(|d| self::day(d)).map(str::to_owned);
-        let zone = one["repeat"]["zone"].as_str().map(str::to_owned);
-        let (when, repeat) = match one["repeat"]["kind"].as_str() {
-            None if one["repeat"].is_null() => (
-                When::At {
-                    time: time.clone(),
-                    day: day.or(local_day),
-                    zone: local_zone,
-                    fold: None,
-                },
-                "once",
-            ),
-            Some("daily") => (
-                When::Daily {
-                    time: time.clone(),
-                    zone,
-                },
-                "daily",
-            ),
-            Some("weekly") => {
-                let weekday: Weekday = serde_json::from_value(one["repeat"]["weekday"].clone())
-                    .map_err(|_| Failure::Unavailable)?;
-                (
-                    When::Weekly {
-                        weekday,
-                        time: time.clone(),
-                        zone,
-                    },
-                    "weekly",
-                )
+        let repeat = match one["repeat"]["kind"].as_str() {
+            None if one["repeat"].is_null() => "once",
+            Some("daily") => "daily",
+            Some("weekly") => "weekly",
+            Some("every") => {
+                return Ok(
+                    json!({"moved": false, "id": one["id"], "text": one["text"], "next": "This comes every so many minutes or hours: it is not moved. Say so in a few words, and offer to cancel it and set a new one."}),
+                );
             }
-            Some("every") => return not_by_clock(),
             _ => return Err(Failure::Unavailable),
         };
+        let when = self.moved_to(one, repeat, to)?;
         let old = one["id"].as_u64().ok_or(Failure::Unavailable)?;
         let text = one["text"].as_str().ok_or(Failure::Unavailable)?.to_owned();
         // The room's stays the room's: set again by no one (the
@@ -690,6 +633,7 @@ impl Tools<'_> {
             Call::Set {
                 text: text.clone(),
                 when,
+                moved: true,
             },
             room.as_ref().or(caller),
         )?;
@@ -706,6 +650,150 @@ impl Tools<'_> {
             );
         }
         Ok(moved)
+    }
+
+    /// When `one`, which comes `repeat`, comes once it is moved.
+    fn moved_to(&self, one: &Value, repeat: &str, to: To) -> Result<When, Failure> {
+        // A one-time item's zone and date are in its `local`,
+        // `YYYY-MM-DDTHH:MM:SS+HH:MM[Zone]`: moved with no `day`, it stays on
+        // its own date (the Reviewer-lead's P2 on #8945: "move it to 10"
+        // for tomorrow's must not become today's).
+        let local = one["local"].as_str().unwrap_or_default();
+        let zone_of = |local: &str| {
+            let (_, zone) = local.rsplit_once('[')?;
+            zone.strip_suffix(']').map(str::to_owned)
+        };
+        let zone = match one["repeat"]["zone"].as_str() {
+            Some(zone) => Some(zone.to_owned()),
+            None => zone_of(local),
+        };
+        let timer = one["kind"] == "timer";
+        let (time, day) = match to {
+            // What is left of a timer is counted, by no time of day.
+            To::Later(more) if timer => {
+                let reply = self.ask(&Request::Get {
+                    id: one["id"].as_u64().ok_or(Failure::Unavailable)?,
+                })?;
+                let left_ms = reply["item"]["remaining_ms"]
+                    .as_i64()
+                    .and_then(|ms| u64::try_from(ms).ok())
+                    .ok_or(Failure::Unavailable)?;
+                let seconds = (left_ms + 500) / 1_000 + more;
+                self::seconds(seconds).map_err(|_| Failure::BadTime)?;
+                return Ok(When::After { seconds });
+            }
+            To::Later(more) => {
+                let due_ms = one["due_unix_ms"].as_i64().ok_or(Failure::Unavailable)?;
+                let zone = zone.as_deref().ok_or(Failure::Unavailable)?;
+                let (day, time) =
+                    crate::time::later(due_ms, more, zone).map_err(|_| Failure::BadTime)?;
+                (time, Some(day))
+            }
+            // A timer they give a time of day comes at the next one, unless they say the day.
+            To::Clock { time, day } => {
+                let its_own = local
+                    .get(..10)
+                    .filter(|day| !timer && self::day(day))
+                    .map(str::to_owned);
+                (time, day.or(its_own))
+            }
+        };
+        Ok(match repeat {
+            "daily" => When::Daily { time, zone },
+            "weekly" => When::Weekly {
+                weekday: serde_json::from_value(one["repeat"]["weekday"].clone())
+                    .map_err(|_| Failure::Unavailable)?,
+                time,
+                zone,
+            },
+            _ => When::At {
+                time,
+                day,
+                zone,
+                fold: None,
+            },
+        })
+    }
+
+    /// The one item of the asker's that `by` names, or those it names, none too.
+    fn one_of_theirs(
+        &self,
+        by: &By,
+        caller: Option<&Caller>,
+    ) -> Result<Result<Value, Vec<Value>>, Failure> {
+        let mut found = self.matching(|item| by.names(item), false, caller)?;
+        Ok(match found.len() {
+            1 => Ok(found.remove(0)),
+            _ => Err(found),
+        })
+    }
+
+    /// `snooze_reminder`: one that is due comes again so long from now, one still to come so much later than it would,
+    /// and one that rang already is set again.
+    fn later(&self, by: &By, seconds: u64, caller: Option<&Caller>) -> Result<Value, Failure> {
+        if let By::Id(id) = by {
+            match self.perform(Call::Snooze { id: *id, seconds }, caller) {
+                // Still to come.
+                Err(Failure::NotPending) => {}
+                done => return done,
+            }
+        }
+        let one = match self.one_of_theirs(by, caller)? {
+            Ok(one) => one,
+            Err(found) => {
+                let again = match found.is_empty() {
+                    true => self.rang_already(by, seconds, caller)?,
+                    false => None,
+                };
+                return Ok(again.unwrap_or_else(|| which(by, &found, "snoozed")));
+            }
+        };
+        if one["state"] == "pending" {
+            let id = one["id"].as_u64().ok_or(Failure::Unavailable)?;
+            return self.perform(Call::Snooze { id, seconds }, caller);
+        }
+        if !one["repeat"].is_null() {
+            return Ok(
+                json!({"snoozed": false, "id": one["id"], "text": one["text"], "next": "This one repeats and isn't due yet, so nothing changed. Ask in a few words whether they mean every time: then give it its new time with move_reminder."}),
+            );
+        }
+        self.moves(&one, To::Later(seconds), caller)
+    }
+
+    /// "Five more minutes" of one that rang already: it is set again, so long from now. None when nothing they set and heard
+    /// is it. Of several with those words it is the newest.
+    fn rang_already(
+        &self,
+        by: &By,
+        seconds: u64,
+        caller: Option<&Caller>,
+    ) -> Result<Option<Value>, Failure> {
+        let list = Call::List {
+            after_id: 0,
+            pending_only: false,
+        };
+        let listed = self.perform(list, caller)?;
+        let said = listed["said_recently"].as_array();
+        let one = said.into_iter().flatten().find(|one| by.names(one));
+        if let Some(id) = one.and_then(|one| one["id"].as_u64()) {
+            return self.perform(Call::Snooze { id, seconds }, caller).map(Some);
+        }
+        let Some(text) = one.and_then(|one| one["text"].as_str()) else {
+            return Ok(None);
+        };
+        let set = self.perform(
+            Call::Set {
+                text: text.to_owned(),
+                when: When::After { seconds },
+                moved: true,
+            },
+            caller,
+        )?;
+        Ok(Some(
+            json!({"moved": true, "status": "committed", "id": set["id"], "text": text, "repeat": "once",
+                "due_unix_ms": set["due_unix_ms"], "local": set["local"], "clock": set["clock"],
+                "message": "It had rung already, so it is set again, counted from now. Say it once.", "say": SAY_CLOCK}),
+        ))
     }
 
     /// The one-time item `id` just said, from the said record as `asker`'s
@@ -1115,6 +1203,8 @@ enum Call {
     Set {
         text: String,
         when: When,
+        /// In place of one that is moved: never taken for that one asked for again.
+        moved: bool,
     },
     List {
         after_id: u64,
@@ -1127,21 +1217,49 @@ enum Call {
     CancelText {
         text: String,
     },
-    /// A reminder's time changed, its words and repeat kept (#8840).
+    /// When a timer or reminder comes changed, its words and repeat kept (#8840).
     Move {
         by: By,
-        time: String,
-        day: Option<String>,
+        to: To,
     },
     Snooze {
         id: u64,
         seconds: u64,
     },
+    /// One that runs, is due or rang already comes so much later.
+    Later {
+        by: By,
+        seconds: u64,
+    },
+}
+/// When a moved one comes.
+enum To {
+    /// At this time of day, and on this day if one was said.
+    Clock { time: String, day: Option<String> },
+    /// So many seconds later than it would.
+    Later(u64),
 }
 /// Which item a move names: an id from the list, or words of its text.
 enum By {
     Id(u64),
     Text(String),
+}
+impl By {
+    /// By the one of the two that was given.
+    fn given(id: Option<u64>, text: Option<String>) -> Result<Self, Failure> {
+        match (id, text) {
+            (Some(id), None) if id > 0 => Ok(Self::Id(id)),
+            (None, Some(text)) if valid_text(&text) => Ok(Self::Text(text)),
+            _ => Err(Failure::BadArguments),
+        }
+    }
+
+    fn names(&self, item: &Value) -> bool {
+        match self {
+            Self::Id(id) => item["id"] == *id,
+            Self::Text(text) => by_text(item, text),
+        }
+    }
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1211,7 +1329,8 @@ struct Cancel {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Snooze {
-    id: u64,
+    id: Option<u64>,
+    text: Option<String>,
     seconds: u64,
 }
 
@@ -1226,6 +1345,28 @@ fn decode<T: serde::de::DeserializeOwned>(value: &Value) -> Result<T, Failure> {
 }
 /// At most this many list pages are read to find a cancel's text.
 const MOST_TEXT_PAGES: usize = 8;
+
+/// Told when `by` names several of theirs or none (`found`), and nothing is `changed`.
+fn which(by: &By, found: &[Value], changed: &str) -> Value {
+    let matches: Vec<Value> = found
+        .iter()
+        .map(|item| json!({"id":item["id"],"kind":item["kind"],"text":item["text"],"repeat":item["repeat"],"clock":item["clock"],"local":item["local"],"due_unix_ms":item["due_unix_ms"]}))
+        .collect();
+    let next = match (by, found.is_empty()) {
+        (By::Id(_), true) => {
+            "No timer or reminder they set has that id: list them again, and change nothing."
+        }
+        (By::Text(_), true) => {
+            "Nothing they set matches those words: say so in a few words, and change nothing."
+        }
+        _ => {
+            "More than one matches: ask which, naming each in a few words, and change it by its id once they say."
+        }
+    };
+    let mut told = json!({"matches": matches, "next": next});
+    told[changed] = json!(false);
+    told
+}
 
 /// Whether a listed item's text holds `words`, case and edge spaces aside:
 /// "stop reminding me to drink water" with `drink water` finds "Drink water".
@@ -1306,6 +1447,7 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
             Call::Set {
                 text: a.text,
                 when: When::After { seconds: length },
+                moved: false,
             }
         }
         "set_reminder" => {
@@ -1323,6 +1465,7 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
                     zone: a.zone,
                     fold: a.fold,
                 },
+                moved: false,
             }
         }
         "repeat_reminder" => {
@@ -1380,7 +1523,11 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
                     }
                 }
             };
-            Call::Set { text: a.text, when }
+            Call::Set {
+                text: a.text,
+                when,
+                moved: false,
+            }
         }
         "list_reminders" => {
             let a: Listing = decode(value)?;
@@ -1406,28 +1553,19 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
                 return Err(Failure::BadArguments);
             }
             calendar(&a.time, None)?;
-            let by = match (a.id, a.text) {
-                (Some(0), _) | (Some(_), Some(_)) | (None, None) => {
-                    return Err(Failure::BadArguments);
-                }
-                (Some(id), None) => By::Id(id),
-                (None, Some(text)) if valid_text(&text) => By::Text(text),
-                (None, Some(_)) => return Err(Failure::BadArguments),
-            };
             Call::Move {
-                by,
-                time: a.time,
-                day: a.day,
+                by: By::given(a.id, a.text)?,
+                to: To::Clock {
+                    time: a.time,
+                    day: a.day,
+                },
             }
         }
         "snooze_reminder" => {
             let a: Snooze = decode(value)?;
             seconds(a.seconds)?;
-            if a.id == 0 {
-                return Err(Failure::BadArguments);
-            }
-            Call::Snooze {
-                id: a.id,
+            Call::Later {
+                by: By::given(a.id, a.text)?,
                 seconds: a.seconds,
             }
         }

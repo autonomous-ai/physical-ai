@@ -665,6 +665,19 @@ pub fn remaining_ms(deadline: &Deadline, now: &ClockSample) -> Result<Option<i64
         .ok_or(TimeError::OutOfRange)
 }
 
+/// The day and the time of day in `zone`, `more_seconds` after `unix_ms`.
+pub fn later(unix_ms: i64, more_seconds: u64, zone: &str) -> Result<(String, String), TimeError> {
+    let more_ms = more_seconds
+        .checked_mul(1_000)
+        .and_then(|ms| i64::try_from(ms).ok());
+    let unix_ms = more_ms
+        .and_then(|more| unix_ms.checked_add(more))
+        .ok_or(TimeError::OutOfRange)?;
+    let at = timestamp(unix_ms)?.to_zoned(named_zone(zone)?);
+    let time = format!("{:02}:{:02}", at.hour(), at.minute());
+    Ok((at.date().to_string(), time))
+}
+
 /// `deadline`, counted on this boot, with the wall-clock time that is.
 pub fn by_the_clock(
     deadline: &Deadline,

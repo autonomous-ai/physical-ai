@@ -357,8 +357,8 @@ fn cancel_by_text_cancels_the_one_match_and_names_several() {
 /// #8840: a reminder moved by voice keeps its words and how it repeats, and
 /// only its time changes: "move my 4 PM go-home reminder to 4:30" is one
 /// daily item at 16:30 after it, never both. Two that match are named and
-/// nothing moves; none says none; a timer or an interval series is not
-/// moved by clock and nothing changes.
+/// nothing moves; none says none; an interval series is not moved by clock
+/// and nothing changes.
 #[test]
 fn move_by_text_keeps_the_repeat_and_changes_only_the_time() {
     let schedule = Schedule::new();
@@ -428,9 +428,10 @@ fn move_by_text_keeps_the_repeat_and_changes_only_the_time() {
     );
     assert_eq!(ana["result"]["moved"], true, "{ana}");
     assert_eq!(ana["result"]["repeat"], "once", "{ana}");
-    // A timer is not moved by clock: nothing changes.
+    // A timer is given a time of day too.
     let pasta = actions.call("move_reminder", json!({"text":"pasta","time":"12:00"}));
-    assert_eq!(pasta["result"]["moved"], false, "{pasta}");
+    assert_eq!(pasta["result"]["moved"], true, "{pasta}");
+    assert_eq!(pasta["result"]["clock"], "12:00", "{pasta}");
     let after = actions.call("list_reminders", json!({}));
     let texts: Vec<&str> = after["result"]["items"]
         .as_array()
@@ -877,7 +878,7 @@ fn empty_filtered_list_and_service_pagination_remain_explicit() {
 }
 
 #[test]
-fn malformed_lists_and_snooze_nonpending_state_never_make_a_mutation() {
+fn malformed_lists_never_make_a_mutation() {
     for response in [
         json!({"items":[listed(2,"x".into()),listed(1,"x".into())],"next_after_id":null}),
         json!({"items":[listed(1,"x".into())],"next_after_id":2}),
@@ -895,16 +896,67 @@ fn malformed_lists_and_snooze_nonpending_state_never_make_a_mutation() {
         );
         script.finish();
     }
-    let mut reply = status();
-    reply["item"] = listed(1, "x".into());
-    let script = Script::new(vec![reply]);
+}
+
+/// "Two more minutes" for one that runs, by its id or its words; "an hour later" for a reminder; and "five more minutes" for one
+/// that rang a while ago. Each comes once, so much later, and one that repeats isn't changed unasked.
+#[test]
+fn one_that_runs_is_still_to_come_or_rang_already_comes_so_much_later() {
+    let schedule = Schedule::new();
+    let actions = schedule.actions();
+    let ann = caller(Some(ANN), false);
+    let at = |ms: u64| *schedule.clock.0.lock().unwrap() = sample(ms);
+    let call = |name: &str, args: Value| actions.call_as(name, args, ann.clone());
+    let dues = |text: &str| -> Vec<i64> {
+        let list = call("list_reminders", json!({}));
+        let items = list["result"]["items"].as_array().unwrap().clone();
+        (items.iter())
+            .filter(|item| item["text"] == text)
+            .map(|item| item["due_unix_ms"].as_i64().unwrap() - WALL)
+            .collect()
+    };
+    for (name, args) in [
+        ("set_timer", json!({"text":"Eggs","seconds":60})),
+        ("set_timer", json!({"text":"Pasta","seconds":300})),
+        ("set_reminder", json!({"text":"Call Mom","time":"08:15"})),
+        (
+            "repeat_reminder",
+            json!({"text":"Tablet","time":"09:00","every":"daily"}),
+        ),
+    ] {
+        assert_eq!(call(name, args.clone())["ok"], true, "{args}");
+    }
+    // A minute on it has four left, and one more makes five: just what was set a minute ago, and no second wish for that.
+    at(60_000);
+    let later = call("snooze_reminder", json!({"text":"pasta","seconds":60}));
+    assert_eq!(later["result"]["status"], "committed", "{later}");
+    assert_eq!(dues("Pasta"), [360_000]);
+    let id = later["result"]["id"].clone();
+    let later = call("snooze_reminder", json!({"id":id,"seconds":120}));
+    assert_eq!(later["result"]["status"], "committed", "{later}");
+    assert_eq!(dues("Pasta"), [480_000]);
+    let mom = call("snooze_reminder", json!({"text":"mom","seconds":3_600}));
+    assert_eq!(mom["result"]["clock"], "09:15", "{mom}");
+    assert_eq!(dues("Call Mom").len(), 1);
+    // One that repeats: asked first.
+    let before = dues("Tablet");
+    let tablet = call("snooze_reminder", json!({"text":"tablet","seconds":600}));
+    assert_eq!(tablet["result"]["snoozed"], false, "{tablet}");
+    assert_eq!(dues("Tablet"), before);
+    // The eggs rang, and nobody could put them off any more by their id.
+    at(61_000);
+    thread::sleep(Duration::from_millis(1_200));
+    ack_pending(&schedule);
+    at(400_000);
+    let eggs = call("snooze_reminder", json!({"text":"eggs","seconds":300}));
+    assert_eq!(eggs["result"]["status"], "committed", "{eggs}");
+    assert_eq!(dues("Eggs"), [700_000]);
+    let none = call("snooze_reminder", json!({"text":"cake","seconds":300}));
     assert_eq!(
-        script
-            .actions()
-            .app("snooze_reminder", json!({"id":1,"seconds":10}))["code"],
-        "not_pending"
+        (&none["result"]["snoozed"], &none["result"]["matches"]),
+        (&json!(false), &json!([])),
+        "{none}"
     );
-    assert_eq!(script.finish().len(), 1);
 }
 
 #[derive(Clone, Default)]
