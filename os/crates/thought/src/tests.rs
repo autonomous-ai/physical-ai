@@ -3971,6 +3971,28 @@ async fn a_late_answer_counts_while_its_moment_lasts() {
     assert_eq!(model.asked().len(), 2, "it is asked anew at once");
 }
 
+/// Asked to be quiet while the question is out: its answer, given without that, starts nothing. So does one given
+/// with a wish that has been taken back since.
+#[tokio::test]
+async fn a_wish_that_comes_or_goes_ends_a_choice_being_made() {
+    let holds = "What somebody here asked of you, and it holds: Speak only when asked.";
+    let quiet = || View {
+        asked: vec![holds.into()],
+        ..awake()
+    };
+    for (before, after, told) in [(awake(), quiet(), true), (quiet(), awake(), false)] {
+        let water = skill("sip-of-water", "A hint to drink.", &[], false);
+        let (model, mut stream) = Picks::stream(&["sip-of-water", "none"], &[water]);
+        let _ = stream.poll(60_000_000, &before, Fresh::default());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let picks = picked(&mut stream, 61_000_000, &after, Fresh::default()).await;
+        assert!(picks.is_empty(), "{picks:?}");
+        let asked = model.asked();
+        assert_eq!(asked.len(), 2, "{asked:?}");
+        assert_eq!(asked[1].contains(holds), told, "{asked:?}");
+    }
+}
+
 /// Of a skill with several steps it is asked which one is right now, and the act names it.
 #[tokio::test]
 async fn a_skill_with_several_steps_is_asked_which_one() {
