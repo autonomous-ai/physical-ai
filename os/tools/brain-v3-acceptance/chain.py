@@ -506,7 +506,8 @@ def cases_of(bus, lines, start_us):
     seen = set()
     for m in finals:
         line = m.body.get("line")
-        if line in named | stop_words | seen or m.at_us > bus.end_us - 10 * S:
+        # Its name alone is a "stop" while it speaks (flow 1), or the start of a call.
+        if line in named | stop_words | seen or plain(m.body["words"]) in (["hey", "lamp"], ["lamp"]) or m.at_us > bus.end_us - 10 * S:
             continue
         seen.add(line)
         until = min([b for b in begins if b > m.at_us + S] or [bus.end_us])
