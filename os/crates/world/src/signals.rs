@@ -1,12 +1,12 @@
 //! `world/state`'s `signals` (contract 0.149): the newest of each message, as it was said. What
 //! its writer would no longer say is left out, by the time the writer itself gives it.
 use pai_msgs::{
-    Activity, AtDesk, Bodies, BodyNow, CallKind, CallVerdict, ControlGesture, ControlIntent,
-    ControlsState, DeskWork, FacesAged, GateHold, GateSenses, HandHeld, HeadDown, HeadFelt,
-    HeadPet, HearingLine, HearingTurn, HumanDoing, HumanDoingMore, HumanPosture, LastSeen, Light,
-    MindState, NameHeard, NameSaid, PatNow, RoomActivity, SaidAt, ScheduleDue, SeenAtWork,
-    SeenMore, SlideSaid, StoodUp, StopAsked, StopBy, StopHeard, SuddenSound, TalkState, TouchEvent,
-    TouchSource, TouchState, TurnState, VoiceMute, VoiceNow, WorldSignals, WorldTalk,
+    Activity, AtDesk, Bodies, BodyNow, CallVerdict, ControlGesture, ControlsState, DeskWork,
+    FacesAged, GateHold, GateSenses, GateStop, HandHeld, HeadDown, HeadFelt, HeadPet, HearingLine,
+    HearingTurn, HumanDoing, HumanDoingMore, HumanPosture, LastSeen, Light, MindState, NameHeard,
+    NameSaid, PatNow, RoomActivity, SaidAt, ScheduleDue, SeenAtWork, SeenMore, SlideSaid, StoodUp,
+    StopAsked, StopHeard, SuddenSound, TalkState, TouchEvent, TouchSource, TouchState, TurnState,
+    VoiceMute, VoiceNow, WorldSignals, WorldTalk,
 };
 
 /// The newest of each, and when those that run out were said.
@@ -31,8 +31,6 @@ pub struct Signals {
     /// Memory last forgot then: no words from before it are told.
     forgot_us: u64,
     mute_at: u64,
-    /// The line a stop was last told of: its verdict read again is no second stop.
-    stopped_line: Option<String>,
     body_at: u64,
     desk_at: u64,
     /// The sitting's last count, in seconds.
@@ -146,35 +144,18 @@ impl Signals {
     }
 
     pub fn verdict(&mut self, verdict: &CallVerdict) {
-        // One settled repeats a stop told before it, which may have had no line's id yet.
-        if verdict.kind == Some(CallKind::Stop) && !verdict.settled {
-            let id = if verdict.line.is_empty() {
-                format!("said-{}", verdict.at_us)
-            } else {
-                verdict.line.clone()
-            };
-            if self.stopped_line.as_ref() != Some(&id) {
-                self.stopped_line = Some(id.clone());
-                // As old as `pai-gate` has it (0.122).
-                let said_us = verdict.ended_us.unwrap_or(verdict.at_us);
-                self.stop(id, StopBy::Said, said_us, verdict.at_us);
-            }
-        }
         self.now.verdict = Some(verdict.clone());
     }
 
-    /// The newest asked for. The controls say their last press again with every message, so one
-    /// that isn't newer changes nothing.
-    fn stop(&mut self, id: String, by: StopBy, said_us: u64, at_us: u64) {
-        let newer = |was: &StopAsked| at_us > was.at_us;
-        if pai_msgs::is_id(&id) && self.now.stop.as_ref().is_none_or(newer) {
-            self.now.stop = Some(StopAsked {
-                id,
-                by,
-                said_us,
-                at_us,
-            });
-        }
+    /// The gate's stop, however a person asked it: by a word, the button, or a hand on the head while
+    /// the lamp speaks. The gate alone knows which of these is one.
+    pub fn stopped(&mut self, stop: &GateStop) {
+        self.now.stop = Some(StopAsked {
+            id: stop.id.clone(),
+            by: stop.by,
+            said_us: stop.said(),
+            at_us: stop.at_us,
+        });
     }
 
     pub fn stop_heard(&mut self, heard: &StopHeard, at_us: u64) {
@@ -192,14 +173,6 @@ impl Signals {
                 None => SlideSaid::Fault,
             }),
         };
-        let press = state.latest_stop.as_ref();
-        if let Some(press) = press
-            .filter(|press| state.enabled && press.enabled && press.intent == ControlIntent::Stop)
-        {
-            let at_us = press.stamp.at_us;
-            let began_us = press.released_us.saturating_sub(press.duration_us);
-            self.stop(format!("touch-{at_us}"), StopBy::Touch, began_us, at_us);
-        }
     }
 
     pub fn touch(&mut self, touch: &TouchEvent, at_us: u64) {

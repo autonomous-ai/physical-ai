@@ -7,14 +7,14 @@ use crate::contract::{
 };
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
-    AccountState, ActProgress, ActTurn, AirState, Bodies, BodyGesture, BodyMotors, BodyNow,
-    CallVerdict, ConsentState, ControlGesture, ControlsState, ExpressionState, EyesLight, Faces,
-    FacesAged, GateSenses, Hand, HeadPet, Health, HearingLine, HumanDoing, HumanDoingMore,
-    HumanDoingNow, HumanFamiliar, HumanGesture, HumanPosture, Light, LightShow, MemoryForgot,
-    MemoryForgotOne, MindState, NameHeard, RoomActivity, RoomPresence, SaidLine, ScheduleDue,
-    ScheduleNext, SetupMeeting, SetupZone, SoundClasses, SpeakerPlayed, StoodUp, StopHeard,
-    SuddenSound, TalkState, TaskSignIn, TaskStatus, TasksProgress, TouchEvent, TouchState,
-    VoiceMute, VoiceNow, VoicePlayout, VoiceState,
+    AccountState, ActProgress, ActRequest, ActTurn, AirState, Bodies, BodyGesture, BodyMotors,
+    BodyNow, CallVerdict, ConsentState, ControlGesture, ControlsState, ExpressionState, EyesLight,
+    Faces, FacesAged, GateSenses, GateStop, Hand, HeadPet, Health, HearingLine, HumanDoing,
+    HumanDoingMore, HumanDoingNow, HumanFamiliar, HumanGesture, HumanPosture, Light, LightShow,
+    MemoryForgot, MemoryForgotOne, MindState, NameHeard, RoomActivity, RoomPresence, SaidLine,
+    ScheduleDue, ScheduleNext, SetupMeeting, SetupZone, SoundClasses, SpeakerPlayed, StoodUp,
+    StopHeard, SuddenSound, TalkState, TaskSignIn, TaskStatus, TasksProgress, TouchEvent,
+    TouchState, VoiceMute, VoiceNow, VoicePlayout, VoiceState,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -100,6 +100,8 @@ pub enum Input {
     Impulses,
     /// Brain v3: `gate/hold`.
     GateHold,
+    /// A person's stop, as `pai-gate` asks it on `act/request`.
+    Stop,
     /// Brain v3: `attention/focus`, who the lamp attends to.
     Focus,
     /// Brain v3: `humans/doing_now`, for `open` and `world/doing` only
@@ -153,7 +155,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 63] = [
+    pub const ALL: [Input; 64] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -195,6 +197,7 @@ impl Input {
         Input::Health,
         Input::Impulses,
         Input::GateHold,
+        Input::Stop,
         Input::Focus,
         Input::DoingNow,
         Input::Doing,
@@ -235,6 +238,7 @@ impl Input {
             Input::Turns if cfg!(target_os = "linux") => Some(ActTurn::WRITERS),
             Input::Progress if cfg!(target_os = "linux") => Some(ActProgress::WRITERS),
             Input::StopHeard if cfg!(target_os = "linux") => Some(StopHeard::WRITERS),
+            Input::Stop if cfg!(target_os = "linux") => Some(GateStop::WRITERS),
             Input::Played if cfg!(target_os = "linux") => Some(SpeakerPlayed::WRITERS),
             Input::Camera if cfg!(target_os = "linux") => Some(GateSenses::WRITERS),
             Input::Mind if cfg!(target_os = "linux") => Some(MindState::WRITERS),
@@ -263,6 +267,7 @@ impl Input {
             Input::Focus => return (FocusSeen::TOPIC, None),
             Input::Impulses => return (Impulses::TOPIC, None),
             Input::GateHold => return (GateHold::TOPIC, None),
+            Input::Stop => (ActRequest::TOPIC, ActRequest::TYPE),
             Input::Verdict => (CallVerdict::TOPIC, CallVerdict::TYPE),
             Input::Forgot => (MemoryForgot::TOPIC, MemoryForgot::TYPE),
             Input::ForgotOne => (MemoryForgotOne::TOPIC, MemoryForgotOne::TYPE),
@@ -557,6 +562,12 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         Input::Health => message.parse::<Health>().map(|v| world.health(&v, at)),
         Input::Impulses => message.parse::<Impulses>().map(|v| world.impulses(&v, at)),
         Input::GateHold => message.parse::<GateHold>().map(|v| world.gate_hold(&v, at)),
+        // What anybody else asks there is no stop.
+        Input::Stop => message.parse::<ActRequest>().map(|_| {
+            if let Some(stop) = GateStop::read(message) {
+                world.signals.stopped(&stop);
+            }
+        }),
         Input::LightShow => message.parse::<LightShow>().map(|v| {
             if v.check().is_ok() {
                 world.light_show(&v, at, clock.now_us, clock.now_unix_ms);

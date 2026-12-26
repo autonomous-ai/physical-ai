@@ -648,6 +648,37 @@ fn an_acts_sound_is_said_now_or_not_at_all() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The lamp's own sound (contract 0.304) is made and told as done, with no words: refused here as
+/// `no_text`, no hand ever heard its "hm" on the virtual lamp. It is no speech, and it can be cut.
+#[test]
+fn its_own_sound_is_made_and_is_no_speech() {
+    let (dir, bus, mut act) = door("own");
+    let mut lines = bus
+        .subscribe_typed(SaidLine::TOPIC, "t", SaidLine::TYPE)
+        .unwrap();
+    let mut ends = bus
+        .subscribe_typed(RobotOutcome::TOPIC, "t", RobotOutcome::TYPE)
+        .unwrap();
+    let mut end = || -> (String, Went) {
+        let end = ends.recv(Duration::from_secs(25)).unwrap().unwrap();
+        let end: RobotOutcome = end.parse().unwrap();
+        (end.ask, end.outcome)
+    };
+    let sound = |what: &str| {
+        let claim = minds_claim("skill", 10_000_000);
+        json!({"skill": "act", "sound": what, "act": true, "cause": "a1", "claim": claim})
+    };
+    first_goal(&mut act, "h1", &sound("hm")).unwrap();
+    assert_eq!(end(), ("h1".into(), Went::Did));
+    let breath = first_goal(&mut act, "h2", &sound("breath")).unwrap();
+    act.cancel("stop", &breath, Duration::from_secs(3)).unwrap();
+    assert_eq!(end(), ("h2".into(), Went::Cut));
+    let other = first_goal(&mut act, "h3", &sound("moo"));
+    assert_eq!(other, Err("no_text".into()));
+    assert!(lines.recv(Duration::from_millis(200)).unwrap().is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A recording is played by its file and told as no line of the lamp's; one that isn't there is refused at once.
 #[test]
 fn a_recording_is_played_by_its_file() {
