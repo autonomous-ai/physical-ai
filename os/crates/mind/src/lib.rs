@@ -2286,6 +2286,7 @@ impl Mind {
                     id: name,
                     at,
                     voice,
+                    holds: false,
                 };
                 out.push((mark, request.clone()));
             }

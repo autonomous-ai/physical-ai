@@ -1236,6 +1236,7 @@ impl Mind {
                 id: format!("m{}", nth + 1),
                 at: u32::try_from(*at).unwrap_or(u32::MAX),
                 voice: mark.voice(&acts),
+                holds: false,
             })
             .collect();
         let said = crate::aloud::Asked {

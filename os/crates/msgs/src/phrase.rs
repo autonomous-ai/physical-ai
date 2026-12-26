@@ -21,6 +21,10 @@ pub struct WordMark {
     /// act's own ([`crate::NamedAct::voice`], contract 0.221). A voice that can't leaves it out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<String>,
+    /// It is a feeling, which a phrase isn't over with: the voice says every sentence from here on so, up to the next mark
+    /// that holds. One with no `voice` is calm: from there on nothing is told to the voice.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub holds: bool,
 }
 
 impl WordMark {

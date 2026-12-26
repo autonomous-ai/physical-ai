@@ -12244,6 +12244,7 @@ fn word_mark(id: &str, at: u32) -> pai_msgs::WordMark {
         id: id.into(),
         at,
         voice: None,
+        holds: false,
     }
 }
 
