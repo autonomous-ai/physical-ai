@@ -1,6 +1,6 @@
 ---
 name: sit-back
-description: Give a gentle posture reminder when someone has leaned in toward the desk for about a minute. Suggest sitting back in one short line.
+description: Gently remind someone to sit back when they have leaned in toward the desk for about a minute.
 when: Says in one short, kind line to sit back, for somebody who has been leaned in close to the desk for a while.
 ---
 
