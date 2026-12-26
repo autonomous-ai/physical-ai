@@ -622,6 +622,9 @@ pub struct Decision {
     pub also: Vec<String>,
     /// Every act asked, in order.
     pub acts: Vec<Act>,
+    /// The models that answered, by name, each once.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub models: Vec<String>,
     /// At least one clause went out.
     pub said: bool,
     /// The voice's asks that carry a moment's words, in order (contract 0.115).
@@ -2366,6 +2369,7 @@ impl Mind {
             cause: "line".to_owned(),
             also: line.also(),
             cause_id: line.line,
+            models: answer.telling.by().models(),
             acts: answer.acts,
             said: answer.said,
             says: Vec::new(),
@@ -2420,9 +2424,9 @@ impl Mind {
         // that it is dropped: what it is for is done first, and the talk goes on from what came of it.
         let (mut begun, mut with_yes) = (asking.pieces.take(), None);
         if answer.was_asked.is_some() {
-            let pieces = begun
-                .take()
-                .unwrap_or_else(|| self.model.ask(asking.first.ask.clone()));
+            let pieces = begun.take().unwrap_or_else(|| {
+                (self.model).ask_telling(asking.first.ask.clone(), asking.by.taken())
+            });
             let judging = asking.judging.take();
             let world = asking.first.world.as_ref();
             match self.their_answer(turn, line, judging, world, answer).await {
@@ -2432,6 +2436,9 @@ impl Mind {
                 }
                 None => begun = Some(pieces),
             }
+        }
+        if begun.is_some() {
+            answer.telling.begun_by(asking.by);
         }
         let first = asking.first;
         answer.reads = Some(first.took);
@@ -2476,7 +2483,11 @@ impl Mind {
                 return stopped;
             }
             let written = std::mem::take(&mut answer.written);
-            let looks = calls.is_empty() && written.is_empty() && looks_back(line, &ask, answer);
+            let by = answer.telling.by().last().unwrap_or_default();
+            let looks = calls.is_empty()
+                && written.is_empty()
+                && looks_back(line, &ask, answer)
+                && self.model.looks_back(&by);
             if looks {
                 self.whole_so_far(answer, told).await;
                 calls = self.left_undone(turn, ask.clone(), told, answer).await;
@@ -2647,7 +2658,8 @@ impl Mind {
             .tools
             .iter()
             .any(|tool| tool["function"]["name"] == acts::STOP);
-        let pieces = begun.unwrap_or_else(|| self.model.ask(ask.clone()));
+        let pieces = begun
+            .unwrap_or_else(|| (self.model).ask_telling(ask.clone(), answer.telling.by().taken()));
         let mut pieces = answer.telling.asked(self.model.as_ref(), &ask, pieces);
         answer.chose_quiet = false;
         answer.rounds.push(Round {
@@ -2768,7 +2780,7 @@ impl Mind {
         answer: &mut Answer,
     ) -> Vec<Call> {
         ask.messages.extend(undone::shown(&answer.text[told..]));
-        let pieces = self.model.ask(ask.clone());
+        let pieces = (self.model).ask_telling(ask.clone(), answer.telling.by().taken());
         let mut pieces = answer.telling.asked(self.model.as_ref(), &ask, pieces);
         let by = tokio::time::Instant::now() + PROMISED_WITHIN;
         let mut calls = Vec::new();
@@ -4986,6 +4998,7 @@ impl Answer {
             cause_id: self.cause_id.clone(),
             also: self.also.clone(),
             acts: self.acts.clone(),
+            models: self.telling.by().models(),
             said: true,
             says: Vec::new(),
             quiet: None,

@@ -22,13 +22,14 @@ pai-thought --bus-root DIR [--second-config FILE] [--models FILE] [--model NAME]
   loopback).
 
 **The door** (the PM's 05:05 and 06:36 on #12464): which model each program asks, and where, one
-line a program, `PROGRAM MODEL [BASE]`. `#` starts a comment. The robot's own lines are
+line a program, `PROGRAM MODEL [BASE] [WHAT=HOW …]`. `#` starts a comment. The robot's own lines are
 `deploy/robots/lamp/models`, built into the binary; the stream's is `pai-thought
-qwen/qwen4-35b-a3b https://campaign-api.autonomous.ai/api/v1/ai/v1/qwen/v1`, the relay's Qwen route,
+qwen/qwen4-35b-a3b https://campaign-api.autonomous.ai/api/v1/ai/v1/qwen/v1 call:web_search=look_up_web behind=/no_think`, the relay's Qwen route,
 where the desk trials asked it. The owner's file (`/etc/pai/models`, or `--models`) goes over the
 robot's line by line when it is there, so one line swaps the stream's model. A line with no base
 asks the settings' own `llm_base_url`, as it is. No rule about a model's name lives in the
-stream: which base a model takes is its line's. A line that isn't `PROGRAM MODEL [BASE]`, a
+stream: which base a model takes is its line's, and so is what else is different with it (`door::Manner`,
+[mind.md](mind.md), "The next model"). A line that isn't `PROGRAM MODEL [BASE] [WHAT=HOW …]`, a
 program named twice, or a base that isn't https (or plain http on loopback) stops the start with
 the line's number. The start's journal line names where the stream's line came from: `(the
 robot's door)`, the owner's file, or `--model`/`--model-base` over it. The key is never in the

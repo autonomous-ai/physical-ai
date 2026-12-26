@@ -1998,6 +1998,10 @@ pub struct MindDecision {
     pub also: Vec<String>,
     #[serde(default)]
     pub acts: Vec<MindAct>,
+    /// The models that answered, by name, each once (contract 0.422): more than one when the first gave
+    /// no answer to one of its questions and the next was asked it. None when no model was asked.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub models: Vec<String>,
     /// It said something.
     pub said: bool,
     /// The `voice/say` asks that carry the words of a moment or a talk, in order: it is over when
@@ -2052,6 +2056,11 @@ impl MindDecision {
         }
         for say in &self.says {
             check_id("says", say)?;
+        }
+        for model in &self.models {
+            if !crate::own_model::fits_model(model) {
+                return invalid("a model's name has other letters, or is too long".into());
+            }
         }
         for act in &self.acts {
             act.check()?;

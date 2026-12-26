@@ -154,8 +154,14 @@ fn run(args: Args) -> Result<(), String> {
         signal_hook::flag::register(signal, Arc::clone(&stop))
             .map_err(|error| format!("signal {signal}: {error}"))?;
     }
+    let stream = stream_model(&args);
+    // The stream's model stands behind the talk's: what the talk's gives no answer to is asked of it.
     let chat = args.second_config.as_deref().map(|path| {
         ChatModel::from_config_keyed(path, args.key_file.as_deref())
+            .map(|chat| match &stream {
+                Ok(next) => chat.then(next.clone()),
+                Err(_) => chat,
+            })
             .map_err(|error| error.to_string())
     });
     let talks = match &chat {
@@ -262,9 +268,9 @@ fn run(args: Args) -> Result<(), String> {
     // Counted with the talk's model asked first, and not with the stream's alone, which takes nearly every line that
     // nobody answered (Bench M2 (b) on #12992, 26 Dec).
     let answered_within = (talks.is_some()).then_some(pai_mind::call::ANSWERED_WITHIN);
-    let asking = match asked_model(&args) {
+    let asking = match stream {
         Ok(model) => Some(Asking {
-            model,
+            model: Arc::new(model.at_temperature(0.0)),
             talks,
             runtime: runtime.handle().clone(),
             talk: Some(Arc::clone(&mind)),
@@ -282,18 +288,21 @@ fn run(args: Args) -> Result<(), String> {
         stop,
     )?;
     if let Some((chat, first)) = warmed {
-        if chat.on_the_relay() {
+        if chat.is_the_talks() {
             chat.follow(Near::follow(&asks, "mind_near", Service::Chat));
         }
         // Once at start: whether the model answers at all, in one line, so a lamp (or the B arm's
         // check) says plainly when the mind can't reach it rather than at the first line.
         runtime.spawn(async move {
-            match chat.reach().await {
-                Ok(status) if (200..300).contains(&status) => {
-                    eprintln!("pai-mind: its model answers (HTTP {status})");
+            let behind = chat.behind().map(|next| ("the model behind it", next));
+            for (which, chat) in [("its model", Arc::new(chat))].into_iter().chain(behind) {
+                match chat.reach().await {
+                    Ok(status) if (200..300).contains(&status) => {
+                        eprintln!("pai-mind: {which} answers (HTTP {status})");
+                    }
+                    Ok(status) => eprintln!("pai-mind: {which} can't be reached: HTTP {status}"),
+                    Err(why) => eprintln!("pai-mind: {which} can't be reached: {why}"),
                 }
-                Ok(status) => eprintln!("pai-mind: its model can't be reached: HTTP {status}"),
-                Err(why) => eprintln!("pai-mind: its model can't be reached: {why}"),
             }
         });
         if args.own_keys.is_some() {
@@ -433,19 +442,19 @@ async fn chat_door(listen: SocketAddr, mind: Arc<Mind>, login_callers: bool) {
     }
 }
 
-/// The model asked whom a line was said to: the stream's own, by its line in the door, at
-/// temperature 0, as it was counted (`pai_mind::for_me`).
-fn asked_model(args: &Args) -> Result<Arc<dyn Model>, String> {
+/// The stream's own model, by its line in the door: asked whom a line was said to, at temperature 0, as it was counted
+/// (`pai_mind::for_me`), and behind the talk's, as the talk's is.
+fn stream_model(args: &Args) -> Result<ChatModel, String> {
     let settings = args.second_config.as_deref().ok_or("no --second-config")?;
     let (line, from) = door::line(door::PROGRAM, &args.models)?
         .ok_or_else(|| format!("no line for {} in the door", door::PROGRAM))?;
     let (chat, path) = route::chat(settings, args.key_file.as_deref(), &line)
         .map_err(|error| error.to_string())?;
     eprintln!(
-        "pai-mind: {} on {path} is asked whom a line was said to ({from})",
+        "pai-mind: {} on {path} is asked whom a line was said to, and what the talk's gives no answer to ({from})",
         chat.told()
     );
-    Ok(Arc::new(chat.at_temperature(0.0)))
+    Ok(chat)
 }
 
 /// Starts the judge (`docs/call.md`) on a thread of its own, and gives how it ended, once it has:

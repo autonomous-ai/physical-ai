@@ -179,7 +179,8 @@ Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do;
   `MindDecision`, checked before it goes out. Names and closed settings, never words. Every line that is
   the lamp's has one, also a stop, a "wait" and a line let go of (`Mind::decides_nothing`,
   [0.349](contract/0.349.md)). An answer that was said is told again, the same id, with `over` (`whole`
-  or `cut`), once the last of its parts is over ([0.359](contract/0.359.md)). The mind
+  or `cut`), once the last of its parts is over ([0.359](contract/0.359.md)). `models` names the models that
+  answered, each once ([0.422](contract/0.422.md)). The mind
   is listed as its publisher from its start, between decisions too: it shows it is alive every
   third of the bus's lease, so `pai-bus info` names it and its readers aren't told it left. The voice
   looks at that while it waits for an answer: when the mind it asked is gone, or has started again, the
@@ -465,6 +466,21 @@ connection of its own, which the warming opens too. When it gives no answer's he
 connection, a 5xx, or a 401, 403 or 404, the same ask goes to the relay's own address. One that breaks
 off an answer it began loses that one. Either way it is left alone until the relay has been asked again. Only the relay's own address gives way: never the person's
 model, nor an address the settings pin elsewhere.
+It stands for one route, the talk's, whose address ends `/deepseek`: a model on another of the relay's routes, as our Qwen, is
+asked at its own address (`near::is_the_talks`). The check at the start goes where an ask goes, and names the model behind too.
+
+**The next model** (`ChatModel::then`, contract [0.422](contract/0.422.md)): the stream's model, by its line in the
+[door](../deploy/robots/lamp/models), stands behind the lamp's own. A question the lamp's own gives no answer to is asked of
+the next at once, the same messages and functions, with the next one's own name and fields: refused with any status, no
+connection, no head in 8 s (`FIRST_WITHIN`), or broken off before a word of it was handed on. An answer already begun is
+never asked again. Nothing is counted or kept: the next question goes to the lamp's own first. One refusal stays as it is,
+the usage limit (`usage_limit`), which the person is told. The judge asked on the talk's model (`--judge talk`) has the same
+one behind it, asked its own question. What is different with a model stands in its line of the door (`door::Manner`), and no
+code knows one by its name: `call:web_search=look_up_web`, since that route's server keeps `web_search` for itself and would
+search past `pai-search`, so the function has another name there and its call is read back as ours; `behind=/no_think`, a row behind the last
+thing said wherever functions are offered, since with its thinking off it else writes its thoughts as the answer now and then;
+and `look_back=off`, for
+a model that isn't asked what its words left undone. `mind/decision` names who answered in `models`, and the journal says each time one gave way.
 
 **The person's own model first** (`--own-keys`, the unit gives its credentials, copied
 from `/etc/pai/voice/own`; [own-keys.md](own-keys.md)): with a model key from the app in that folder, every answer is asked of

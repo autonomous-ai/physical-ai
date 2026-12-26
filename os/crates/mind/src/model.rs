@@ -1,6 +1,7 @@
 //! The fast model, called once a line: an OpenAI-compatible streamed chat ([`ChatModel`]), the
 //! one the voice's second route asks on a lamp, from the same settings file; or a script for
 //! tests ([`Scripted`]).
+use crate::door::Manner;
 use pai_ipc::near::{self, Near, RELAY_HOST};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -61,8 +62,43 @@ impl Ask {
     }
 }
 
-/// What is called when a service has taken a question ([`Model::ask_telling`]).
-pub type Taken = Arc<dyn Fn() + Send + Sync>;
+/// What is called when a service has taken a question ([`Model::ask_telling`]), with its model's name.
+pub type Taken = Arc<dyn Fn(&str) + Send + Sync>;
+
+/// Which models answered, by the names they took the questions of one answer under ([`Taken`]).
+#[derive(Clone, Default)]
+pub struct By(Arc<Mutex<Vec<String>>>);
+
+impl By {
+    /// To be called as a model takes one of the answer's questions.
+    pub fn taken(&self) -> Taken {
+        let by = self.clone();
+        Arc::new(move |model: &str| by.held().push(model.to_owned()))
+    }
+
+    /// Each once, in the order they first took one: more than one when one behind another had to.
+    pub fn models(&self) -> Vec<String> {
+        let mut models: Vec<String> = Vec::new();
+        for model in self.held().iter().filter(|model| !model.is_empty()) {
+            if !models.contains(model) {
+                models.push(model.clone());
+            }
+        }
+        models
+    }
+
+    /// The one that took the last question.
+    pub fn last(&self) -> Option<String> {
+        self.held()
+            .last()
+            .filter(|model| !model.is_empty())
+            .cloned()
+    }
+
+    fn held(&self) -> MutexGuard<'_, Vec<String>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
 
 /// The model: asked once a round, the answer's text and calls out as they are written.
 pub trait Model: Send + Sync + 'static {
@@ -72,7 +108,7 @@ pub trait Model: Send + Sync + 'static {
     /// The same, and `taken` is called as the service says that it has the question, before a word of its answer: what
     /// tells a slow model from one that isn't there. One that can't say so has it as it is asked.
     fn ask_telling(&self, ask: Ask, taken: Taken) -> mpsc::Receiver<Piece> {
-        taken();
+        taken(&self.name());
         self.ask(ask)
     }
 
@@ -85,6 +121,11 @@ pub trait Model: Send + Sync + 'static {
     /// Whether that one is a person's own, by the key they gave.
     fn by_their_key(&self) -> bool {
         false
+    }
+
+    /// Whether the model called `by` is asked what its words left undone ([`Manner::no_look_back`]).
+    fn looks_back(&self, _by: &str) -> bool {
+        true
     }
 }
 
@@ -351,6 +392,10 @@ pub struct ChatModel {
     /// The most the answer's head is waited for.
     head_within: Duration,
     nearer: Arc<Mutex<Nearer>>,
+    /// Another model behind this one ([`Self::then`]).
+    next: Option<Arc<ChatModel>>,
+    /// What is different with it ([`Self::in_the_manner`]).
+    manner: Arc<Manner>,
 }
 
 fn tls() -> io::Result<rustls::ClientConfig> {
@@ -424,7 +469,88 @@ impl ChatModel {
             refusals: false,
             head_within: FIRST_WITHIN,
             nearer: Arc::default(),
+            next: None,
+            manner: Arc::default(),
         })
+    }
+
+    /// Asked as its line in the door says.
+    pub fn in_the_manner(mut self, manner: Manner) -> Self {
+        self.manner = Arc::new(manner);
+        self
+    }
+
+    /// `ask`'s messages and functions as this model's server takes them: a function that one keeps for itself has its
+    /// other name there, in every place that names it. On the relay's Qwen route a `web_search` never comes back as a
+    /// call: the server searches the web by itself (core-loop-m2 on #12992, 27 Dec). And behind the last thing said to it
+    /// stands what its line says there: our Qwen, its thinking off, wrote its thoughts as the answer in 21 of 40 deeds and
+    /// 14 of 42, and side by side with `/no_think` there in 0 and 2.
+    fn in_its_names(&self, ask: &Ask) -> (Vec<Value>, Vec<Value>) {
+        let (mut messages, mut tools) = (ask.messages.clone(), ask.tools.clone());
+        for (ours, theirs) in &self.manner.names {
+            let offered = |tool: &Value| tool["function"]["name"] == ours.as_str();
+            if tools.iter().any(offered) {
+                let all = messages.iter_mut().chain(&mut tools);
+                all.for_each(|one| rename(one, ours, theirs));
+            }
+        }
+        let said = (messages.iter_mut().rev()).find(|one| one["role"] == "user");
+        if let (Some(word), Some(said), false) = (&self.manner.behind, said, tools.is_empty()) {
+            let row = format!("\n{word}");
+            match &mut said["content"] {
+                Value::String(text) => text.push_str(&row),
+                // Words beside a picture.
+                Value::Array(parts) => parts.push(json!({"type": "text", "text": row})),
+                _ => {}
+            }
+        }
+        (messages, tools)
+    }
+
+    /// The calls it made, by our names.
+    fn in_our_names(&self, mut asked: Piece) -> Piece {
+        if let Piece::Calls(calls) = &mut asked {
+            for call in calls {
+                let mut names = self.manner.names.iter();
+                if let Some((ours, _)) = names.find(|(_, theirs)| **theirs == call.name) {
+                    call.name.clone_from(ours);
+                }
+            }
+        }
+        asked
+    }
+
+    /// `next` stands behind this one: a question this one gives no answer to is asked of it, at once and as it is
+    /// ([`Self::gives_way`]). Not the same model at the same address, which has nothing else to say.
+    pub fn then(mut self, next: Self) -> Self {
+        let same = next.route.url == self.route.url && next.route.model == self.route.model;
+        self.next = (!same).then(|| Arc::new(next));
+        self
+    }
+
+    /// This one gave no answer, for `why`, and nothing of one was handed on: the one behind it answers by `tx` in its
+    /// place. With none there, `why` is told. Nothing is kept of it: the next question is asked of this one first.
+    async fn gives_way(&self, ask: Ask, why: String, taken: Taken, tx: mpsc::Sender<Piece>) {
+        let Some(next) = &self.next else {
+            let _ = tx.send(Piece::Failed(why)).await;
+            return;
+        };
+        eprintln!(
+            "pai-mind: {} gave no answer ({why}): {} is asked the same",
+            self.told(),
+            next.told()
+        );
+        let mut answer = next.ask_telling(ask, taken);
+        loop {
+            let piece = tokio::select! {
+                piece = answer.recv() => piece,
+                () = tx.closed() => return,
+            };
+            let Some(piece) = piece else { return };
+            if tx.send(piece).await.is_err() {
+                return;
+            }
+        }
     }
 
     /// A refusal's reason is the status and the service's reason ([`refusal`]), for a program
@@ -440,8 +566,10 @@ impl ChatModel {
         Arc::ptr_eq(&self.route, &other.route)
     }
 
-    /// The same model on the same connections, asked at `temperature`.
+    /// The same model on the same connections, asked at `temperature`, and so the one behind it.
     pub fn at_temperature(mut self, temperature: f64) -> Self {
+        let next = self.next.take();
+        self.next = next.map(|next| Arc::new(ChatModel::clone(&next).at_temperature(temperature)));
         let mut route = Route::clone(&self.route);
         route.extra.insert("temperature".into(), json!(temperature));
         self.route = Arc::new(route);
@@ -467,13 +595,14 @@ impl ChatModel {
         )
     }
 
-    /// Whether it is asked at the relay's own address: only then may a nearer one take its place.
-    pub fn on_the_relay(&self) -> bool {
-        near::on_the_relay(&self.route.url)
+    /// Whether it is asked on the relay's route to the talk's model: only then does the nearer one take its place.
+    pub fn is_the_talks(&self) -> bool {
+        let base = self.route.url.strip_suffix("/chat/completions");
+        base.is_some_and(near::is_the_talks)
     }
 
-    /// From now on this model and every clone of it is asked at the server `near` names, while it
-    /// names one.
+    /// From now on this model and every clone of it is asked at the server `near` names, while it names one. The model
+    /// behind it has a route of its own, and stays there.
     pub fn follow(&self, near: Near) {
         self.nearest().near = near;
     }
@@ -626,8 +755,17 @@ impl ChatModel {
     /// matter; the connection (TLS included) is what is kept.
     /// Whether the model answers at all, asked once at start the way [`Self::warm`] asks: the
     /// HTTP status it gave, or why there was none. For the journal and the trial's check: never
-    /// the address or the key.
+    /// the address or the key. It goes where an ask goes: to the nearer server while one is named.
     pub async fn reach(&self) -> Result<u16, &'static str> {
+        self.nearer().as_ref().unwrap_or(self).reached().await
+    }
+
+    /// The model behind this one, when there is one.
+    pub fn behind(&self) -> Option<Arc<Self>> {
+        self.next.clone()
+    }
+
+    async fn reached(&self) -> Result<u16, &'static str> {
         let url = self
             .route
             .url
@@ -689,11 +827,22 @@ impl ChatModel {
         let mut body = self.route.extra.clone();
         body.insert("model".into(), json!(self.route.model));
         body.insert("stream".into(), json!(true));
-        body.insert("messages".into(), Value::Array(ask.messages.clone()));
-        if !ask.tools.is_empty() {
-            body.insert("tools".into(), Value::Array(ask.tools.clone()));
+        let (messages, tools) = self.in_its_names(ask);
+        body.insert("messages".into(), Value::Array(messages));
+        if !tools.is_empty() {
+            body.insert("tools".into(), Value::Array(tools));
         }
         Value::Object(body)
+    }
+}
+
+/// `ours` replaced by `theirs` in every text of `value`.
+fn rename(value: &mut Value, ours: &str, theirs: &str) {
+    match value {
+        Value::String(text) if text.contains(ours) => *text = text.replace(ours, theirs),
+        Value::Array(all) => all.iter_mut().for_each(|one| rename(one, ours, theirs)),
+        Value::Object(all) => all.values_mut().for_each(|one| rename(one, ours, theirs)),
+        _ => {}
     }
 }
 
@@ -909,8 +1058,15 @@ impl Model for ChatModel {
         self.route.model.clone()
     }
 
+    fn looks_back(&self, by: &str) -> bool {
+        if by == self.route.model {
+            return !self.manner.no_look_back;
+        }
+        self.next.as_ref().is_none_or(|next| next.looks_back(by))
+    }
+
     fn ask(&self, ask: Ask) -> mpsc::Receiver<Piece> {
-        self.ask_telling(ask, Arc::new(|| {}))
+        self.ask_telling(ask, Arc::new(|_: &str| {}))
     }
 
     fn ask_telling(&self, ask: Ask, taken: Taken) -> mpsc::Receiver<Piece> {
@@ -926,7 +1082,7 @@ impl Model for ChatModel {
             let response = match head {
                 Ok(response) if response.status().is_success() => {
                     model.used();
-                    taken();
+                    taken(&model.route.model);
                     response
                 }
                 Ok(response) => {
@@ -955,13 +1111,9 @@ impl Model for ChatModel {
                             why.push_str(&told);
                         }
                     }
-                    let _ = tx.send(Piece::Failed(why)).await;
-                    return;
+                    return own.gives_way(ask, why, taken, tx).await;
                 }
-                Err(why) => {
-                    let _ = tx.send(Piece::Failed(why.into())).await;
-                    return;
-                }
+                Err(why) => return own.gives_way(ask, why.into(), taken, tx).await,
             };
             let mut response = response;
             let heads_ms = asked_at.elapsed().as_millis();
@@ -976,6 +1128,8 @@ impl Model for ChatModel {
             let mut partial: Vec<u8> = Vec::new();
             let mut within = FIRST_WITHIN;
             let mut finished = false;
+            // A word of it was handed on: nobody else is asked the same any more.
+            let mut handed_on = false;
             let mut calls = Calls::default();
             let mut words = Words::default();
             loop {
@@ -985,12 +1139,18 @@ impl Model for ChatModel {
                     Ok(Err(_)) => {
                         model.leave(nth);
                         own.hold(&model, "its answer broke off");
+                        if !handed_on {
+                            return own.gives_way(ask, "stream".into(), taken, tx).await;
+                        }
                         let _ = tx.send(Piece::Failed("stream".into())).await;
                         return;
                     }
                     Err(_) => {
                         model.leave(nth);
                         own.hold(&model, "its answer stood still");
+                        if !handed_on {
+                            return own.gives_way(ask, "stalled".into(), taken, tx).await;
+                        }
                         let _ = tx.send(Piece::Failed("stalled".into())).await;
                         return;
                     }
@@ -1019,7 +1179,7 @@ impl Model for ChatModel {
                                 let _ = tx.send(rest).await;
                             }
                             if let Some(asked) = calls.take() {
-                                let _ = tx.send(asked).await;
+                                let _ = tx.send(model.in_our_names(asked)).await;
                             }
                             let _ = tx.send(Piece::Done).await;
                             tell(tokens.take(), began_ms);
@@ -1035,6 +1195,7 @@ impl Model for ChatModel {
                         Some(Piece::Done) => finished = true,
                         Some(Piece::Text(text)) => {
                             let (text, call) = words.push(&text);
+                            handed_on |= !text.is_empty();
                             if !text.is_empty() && tx.send(Piece::Text(text)).await.is_err() {
                                 return;
                             }
@@ -1059,11 +1220,14 @@ impl Model for ChatModel {
                     let _ = tx.send(rest).await;
                 }
                 if let Some(asked) = calls.take() {
-                    let _ = tx.send(asked).await;
+                    let _ = tx.send(model.in_our_names(asked)).await;
                 }
                 Piece::Done
             } else {
                 own.hold(&model, "its answer was cut");
+                if !handed_on {
+                    return own.gives_way(ask, "cut".into(), taken, tx).await;
+                }
                 Piece::Failed("cut".into())
             };
             let _ = tx.send(end).await;

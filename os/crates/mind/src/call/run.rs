@@ -582,7 +582,7 @@ impl Asking {
         self.runtime.spawn(async move {
             let began = Instant::now();
             let (to, of) = (told.clone(), line.clone());
-            let taken = Arc::new(move || {
+            let taken = Arc::new(move |_: &str| {
                 let line = of.clone();
                 let _ = to.send(Told::Taken { line, until_us });
             });
