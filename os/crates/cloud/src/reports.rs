@@ -3808,9 +3808,9 @@ pub(crate) mod tests {
         fs::write(crate::skills::tests::off_file(&page), "alice-s3cret\n").unwrap();
         let runs_file = page.folder.with_file_name(pai_skills::usage::RUNS_FILE);
         fs::write(&runs_file, runs.to_string()).unwrap();
-        let voice = page.folder.with_file_name("v.sock");
-        let _ = fs::remove_file(&voice);
-        let listener = std::os::unix::net::UnixListener::bind(&voice).unwrap();
+        let manage = page.folder.with_file_name("v.sock");
+        let _ = fs::remove_file(&manage);
+        let listener = std::os::unix::net::UnixListener::bind(&manage).unwrap();
         std::thread::spawn(move || {
             for mut stream in listener.incoming().flatten() {
                 let mut line = String::new();
@@ -3826,15 +3826,14 @@ pub(crate) mod tests {
                     "app": ["Alice", "b".repeat(64)],
                     "words": "remind me",
                 });
-                let _ = writeln!(stream, "{reply}");
+                let _ = writeln!(stream, "{}", json!({"done":reply}));
             }
         });
         skills::Places {
             localtime: runs_file.with_file_name("no-localtime"),
             timezone: runs_file.with_file_name("no-timezone"),
             state: page.state,
-            voice,
-            manage: page.manage,
+            manage,
             addons: false,
         }
     }
