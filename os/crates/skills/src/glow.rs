@@ -526,7 +526,7 @@ impl Glow {
             return None;
         }
         // The ring lets it go at once, and shows the person's light again.
-        let taking_back = pai_ipc::actions_call::call_id("skill");
+        let taking_back = pai_ipc::call_id::call_id("skill");
         let args = serde_json::json!({ ActRequest::SOURCE: source });
         let cause = cause.as_deref();
         let now_us = crate::clock::stamp_us();

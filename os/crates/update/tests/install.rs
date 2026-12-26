@@ -1182,7 +1182,7 @@ fn a_failed_exit_note_write_keeps_reload_debt_for_the_next_install() {
     assert!(why.starts_with("units not all written: "), "{why}");
     assert!(lamp.state().systemd_owed);
     assert!(
-        lamp.on("/etc/systemd/system/pai-actions.service.d/exit-note.conf")
+        lamp.on("/etc/systemd/system/pai-air.service.d/exit-note.conf")
             .is_file()
     );
     assert!(
@@ -1674,8 +1674,8 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
     // was retired (23 Dec 2026); 42 with pai-mind, pai-thought and pai-call in the
     // product by ruling 1 of 23 Dec 2026, and pai-act in pai-choice's place; 43 with
     // pai-search, the mind's web look-ups; 42 since pai-call runs inside pai-mind; 43 with
-    // what a new lamp has met (pai-setup-meeting, contract 0.212).
-    assert_eq!(gated.len(), 43, "{gated:?}");
+    // what a new lamp has met (pai-setup-meeting, contract 0.212); 42 since pai-actions went.
+    assert_eq!(gated.len(), 42, "{gated:?}");
     for outside in ["lamp-update.service", "pai-records.timer"] {
         assert!(!gated.contains(&outside), "{outside}");
     }
@@ -5127,36 +5127,24 @@ fn product_routine_state_is_private_persistent_and_its_switches_owned() {
 /// carries a binary that takes it.
 #[test]
 fn product_units_pass_only_options_an_older_binary_takes() {
-    for (unit, known) in [
-        (
-            "pai-actions.service",
-            &[
-                "--dir",
-                "--mixer-card",
-                "--mixer-control",
-                "--volume-ceiling",
-                "--bus-root",
-            ][..],
-        ),
-        (
-            "pai-skills.service",
-            &[
-                "--dir",
-                "--bus-root",
-                "--gaze-socket",
-                "--mood-socket",
-                "--actions-socket",
-                "--say-socket",
-                "--tools-dir",
-                "--state-dir",
-                "--boot-id",
-                "--clock-control",
-                "--known-file",
-                "--zone",
-                "--utc-offset-minutes",
-            ][..],
-        ),
-    ] {
+    for (unit, known) in [(
+        "pai-skills.service",
+        &[
+            "--dir",
+            "--bus-root",
+            "--gaze-socket",
+            "--mood-socket",
+            "--actions-socket",
+            "--say-socket",
+            "--tools-dir",
+            "--state-dir",
+            "--boot-id",
+            "--clock-control",
+            "--known-file",
+            "--zone",
+            "--utc-offset-minutes",
+        ][..],
+    )] {
         let text = install::PRODUCT
             .iter()
             .find(|(name, _)| *name == unit)

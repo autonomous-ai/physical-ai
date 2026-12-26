@@ -222,7 +222,7 @@ mod tests {
     }
 
     #[test]
-    fn the_volume_alone_is_asked_of_pai_actions() {
+    fn the_volume_is_not_asked_here() {
         let here = |name: &str, args: Value| is_asked_here(name, &args);
         assert!(here("set_setting", off("usage_reports")));
         assert!(here("set_setting", off("watching_desk")));

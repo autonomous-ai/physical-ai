@@ -16,10 +16,6 @@ use std::sync::{Mutex, PoisonError};
 /// stands for: read from the very file a lamp installs, so the two can't
 /// drift.
 const PARTS: &[(&str, &str)] = &[
-    (
-        "pai-actions",
-        include_str!("../../../deploy/product/pai-actions.service"),
-    ),
     // The developer kit's door (`--kit`, the container): a program's asks reach the other parts from this unit,
     // and the body lets a program's move play on through a hold by it, as on a lamp.
     (
@@ -171,7 +167,7 @@ pub fn open(bus_root: &Path) -> io::Result<()> {
 
 /// A part another launcher started itself, `pid` running `program` (the
 /// container's entry script, `pai-sim units started BUS PID PROGRAM`, for
-/// pai-schedule, pai-actions, pai-skills, pai-expression, pai-tasks and
+/// pai-schedule, pai-skills, pai-expression, pai-tasks and
 /// pai-memory), or a pai-sim of its own standing for one (the stand-in
 /// scene's `remind`, for pai-voice): its row in the table in the bus root `bus_root`, with the
 /// unit and user its product unit names, as pai-sim's own parts have.

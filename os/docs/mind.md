@@ -40,7 +40,7 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 | The impulses standing (`skills/impulses`, kept) | `pai-skills` | each moment; only sets that pass the contract's check, only impulses still in date | the taken ones' skill, kind and facts (numbers and states only) |
 | The gate's holds (`hold[]` in the world view) | `pai-gate` through `pai-world` | before each act | no: checked in code |
 | The voice's newest line (`hearing/turn`, kept) and its verdict on it (`voice/turn`) | `pai-world` today, for `pai-voice`; `pai-voice` | before a round's acts, every 50 ms while a newer line is under way (contract 0.20) | no: the acts wait on them (rules below) |
-| How each act went (`robot/outcome`) | `pai-body`, `pai-actions`, `pai-schedule`, `pai-skills`, `pai-tasks`; and the end of the mind's own words: `pai-voice` (a say) and `pai-world` (a reply the voice said for a line) | after a round's acts, kept by ask (the newest 64) | yes: each act's `state` in the result the model is told; and, on the line after a cut-in, a note that the person cut in |
+| How each act went (`robot/outcome`) | `pai-body`, `pai-schedule`, `pai-skills`, `pai-tasks`; and the end of the mind's own words: `pai-voice` (a say) and `pai-world` (a reply the voice said for a line) | after a round's acts, kept by ask (the newest 64) | yes: each act's `state` in the result the model is told; and, on the line after a cut-in, a note that the person cut in |
 | What a person is doing (`world/doing`) | `pai-world` (#11858) | not read yet. Contract 0.5: on the lamp only, to hold or let be, **never in a prompt** until the product owner rules | never |
 
 ## What it asks
@@ -60,7 +60,7 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 | `gate/ask_stop` (private) | `pai-gate` | `stop`, when the model finds that the person asked the lamp to stop or be quiet, however they said it (contract 0.122): `pai-gate` says it to every program on `act/request`. Asked before anything else in the same answer, and once more under the same id if nobody acknowledged it. A newer line ("Okay.") doesn't lose it, as it ends only what was asked before its own line ended: the rest of the model's answer is then read for the stop alone. One that takes it back ("No, go on.") does. No outcome follows and `mind/decision` names no act. A line `pai-mind`'s lists call a stop or a pause never reaches the mind | `{line, said_us}`, when the line ended |
 | `search/ask` (private, `pai-search.service`'s replies only) | `pai-search` (voice-removals-b's, #11876 21 Dec 12:21) | `web_search`, which the model may call on a line for what it can't know itself (the weather, the news, a score): a read, not an act, so no act joins the decision and no outcome is waited for. The answer says that it looks; what came is told in a turn of its own ([Quick web searches](#quick-web-searches)). The model is told at most 3 results, each 500 characters, or a short code (`late`, `unavailable`, `failed`, `nothing_found`, `no_query`) and words that. As the voice's, the tool tells it a price found may be out of date, and Autonomous's own only from autonomous.ai's own page. A second search never waits behind a first: the client is taken out for each call. Never an agent's task. The query is never logged | `{query}` (at most 256 characters); answered `{results: [{title, url, text}]}`. The mind's side of the rows until the contract's own land (`search.rs`) |
 | `camera/glimpse` (private, `pai-eyes.service`'s replies only) | `pai-eyes` | `see` (`see.rs`, contract 0.237), which the model may call on a person's line for what only eyes can answer (a label, what somebody holds up): one picture taken then, 640 on its longest side, within 0.5 s, given to the talk's own model as the tool's answer. Beside it, how long after the person's words it was taken, and `your_head: was moving` when the body was playing something. The head doesn't move for it. A `look` or a `set_pose` asked before it in the same answer ("What's on your left?") comes to its end first, at most 4 s, and the picture is one taken since; one still under way then is told as `was moving`. With none: `camera_closed` (the slide or a mute), `asked_not_to_look` (`watching_desk` is off), `no_picture` or `away`. A talk begun early takes none before the line is known to be for the lamp, and a program's note is offered no `see`. The picture is in that one answer alone: the day's record has `a picture` in its place, the journal its size |
-| `tasks/targets` (private, `pai-tasks.service`'s replies only), and kept topics | `pai-tasks`; `pai-cloud`, `pai-actions`, setup, `pai-gate`, `pai-voice` | `status {of}`, which the model may call when someone asks what is set up (contract 0.188): a read, as a search is. `computer`: whether Harness is signed in, and each computer, `office` first and the others by number, never by a name or an alias made from one, with the agents on it and whether it is online, and where new work goes, within 1.5 s. `usage_reports`: `reports/state`, with who stopped them and when. `settings`: `speaker/volume`, `setup/language`, the voice it speaks in (`setup/voice`), whether the camera is open (`gate/senses`), and whether it may notice what people do and read their faces (`consent/state`, from the voice alone); one nobody says is named in `not_known_just_now`. No answer is told in words, "not known just now: the part of you that knows doesn't answer"; the journal says which: `away`, `late` or `failed`. `accounts`: `services/linked`, asked of `pai-services` for a person's line alone (`{line}`): each linked service by name and which have to be linked again; when nobody can tell that it is their owner who asks, that is told ([0.191](contract/0.191.md)) | `{}`; answered `{targets: [{alias, engine, name, agents, status, installed}], signed_in}` (`status.rs`) |
+| `tasks/targets` (private, `pai-tasks.service`'s replies only), and kept topics | `pai-tasks`; `pai-cloud`, setup, `pai-gate`, `pai-voice` | `status {of}`, which the model may call when someone asks what is set up (contract 0.188): a read, as a search is. `computer`: whether Harness is signed in, and each computer, `office` first and the others by number, never by a name or an alias made from one, with the agents on it and whether it is online, and where new work goes, within 1.5 s. `usage_reports`: `reports/state`, with who stopped them and when. `settings`: `speaker/volume`, `setup/language`, the voice it speaks in (`setup/voice`), whether the camera is open (`gate/senses`), and whether it may notice what people do and read their faces (`consent/state`, from the voice alone); one nobody says is named in `not_known_just_now`. No answer is told in words, "not known just now: the part of you that knows doesn't answer"; the journal says which: `away`, `late` or `failed`. `accounts`: `services/linked`, asked of `pai-services` for a person's line alone (`{line}`): each linked service by name and which have to be linked again; when nobody can tell that it is their owner who asks, that is told ([0.191](contract/0.191.md)) | `{}`; answered `{targets: [{alias, engine, name, agents, status, installed}], signed_in}` (`status.rs`) |
 | `voice/say` (private action) | `pai-voice` | a moment's words, each piece an ask the voice ends with one `robot/outcome` naming the decision | `{skill: mind, text, exact, expires_in_ms: 10000, start_before_us: now + 3 s, cause: the decision's id, claim}` (claim at `skill`, the lamp's own line at an opening; its `clock_id` is the kernel's boot id, or `host` where there is none, as on a Mac: the real voice refuses that one, `claim_other_clock`, and only the virtual lamp's stand-in voice takes it) |
 | the fast model | the relay | one round to answer and act, one more to word what the acts came to, unless the first round's words already said it; one round for a moment or a `talk` | see "The model" |
 
@@ -76,7 +76,7 @@ has heard nothing yet: it goes on for seconds, and the wait is only silence), an
 `failed`, `dropped` or `cut` with `ok: false` and the actor's reason; or `started` while no outcome
 has come (a nod still going, a long skill), which is worded as under way, never as done. An ask its
 actor refused has no outcome and isn't waited for. On Linux an outcome is taken only from
-`pai-body`, `pai-actions`, `pai-skills`, `pai-tasks`, `pai-voice` and `pai-world`.
+`pai-body`, `pai-skills`, `pai-tasks`, `pai-voice` and `pai-world`.
 
 When the person cuts in on the mind's words, the next line is answered knowing it (the mind's
 checklist test 161, `src/repair.rs`). The mind keeps the decisions whose words went out, the newest
@@ -114,8 +114,8 @@ no stop: the person may want the rest.
   a stop, and whether the lamp was moving. What isn't known is left out, and the question leans to no choice.
 - The words stay in the mind's memory: on no topic, in no log.
 
-Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do; `pai-actions`
-doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only (#11841). Agents
+Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do;
+`pai-skills` does in #11808; `pai-memory` takes it for recall only (#11841). Agents
 (`tasks/run`, the person's later yes first) are #11875's, not in the mind's list.
 
 ## What it answers
@@ -294,8 +294,7 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
   `person` and its output), read again before each act. Every act in answer to a line is the
   person's, and no scope holds one (contract 0.9, 0.10), so a person's turn is never held in part.
 - **Only the lamp's own settings reach the model**: its volume, its light, its timers and
-  reminders (`pai-schedule`'s). Anything else `pai-actions` offers (a send, a task, a forget, a rename) is neither
-  given nor asked.
+  reminders (`pai-schedule`'s). Nothing else (a send, a task, a forget, a rename) is given or asked as a setting.
 - **Only the voice hands it a line.** On Linux the chat door finds its caller as the kernel names
   it (the socket in `/proc/net/tcp`, the process holding it, its cgroup). A caller inside any other
   systemd service gets a 403. So does a caller in no service (a login session) where systemd runs
@@ -436,7 +435,6 @@ care turn can still come by that, until the stream marks it.
 - `mind/thread` (memory's side of the talk), and `repair` decisions: one of the mind's own when a
   cut-in leaves no words in a quiet room (test 120). Where the words were cut isn't told: the
   voice doesn't say it on `robot/outcome`.
-- Settings need `pai-actions` to take the mind.
 - The line's person in its journal and its recall: both are the room's until the mind names who said it.
 
 ## Quick web searches

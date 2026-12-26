@@ -18,7 +18,7 @@
 set -eu
 
 BRAIN="pai-act pai-attention pai-body pai-expression pai-gate pai-light pai-mind pai-posture pai-thought pai-world"
-KIT="pai-actions pai-controls pai-memory pai-schedule pai-skills"
+KIT="pai-controls pai-memory pai-schedule pai-skills"
 BY_ITSELF="pai-search"
 
 usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-2}"; }

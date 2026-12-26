@@ -238,7 +238,7 @@ Look up what is set up and allowed on you: whether your camera is on and whose f
 
 ## `set_setting`
 
-Done by `pai-actions`, `pai-voice`, `pai-control`, `pai-tasks`, `pai-eyes`.
+Done by `pai-voice`, `pai-control`, `pai-tasks`, `pai-eyes`.
 
 Change one of your settings. Only when asked.
 

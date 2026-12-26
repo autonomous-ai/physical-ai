@@ -23,7 +23,6 @@ what the thing does for the lamp, in the words the owner uses for it.
 
 | Name | What it is |
 |---|---|
-| `crates/actions`, `pai-actions`, `pai-actions.service` | Carries out what the lamp is asked to do to itself ([actions.md](actions.md)). Other documents and drawings call this role the executive. |
 | `crates/bus`, `pai-bus` | How the lamp's programs tell each other what they sense and make of it, and the tool for looking at it ([bus.md](bus.md)). Not a service: a directory and a library. |
 | `crates/msgs`, `pai-msgs` | The message types the bus's topics carry, defined once ([msgs.md](msgs.md)). A library. |
 | `crates/memory`, `pai-memory`, `pai-memory.service` | What the lamp remembers from one day to the next ([memory.md](memory.md)). |

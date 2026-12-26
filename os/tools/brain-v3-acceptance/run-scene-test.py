@@ -166,7 +166,7 @@ class Table(unittest.TestCase):
         started = set(re.findall(r'_PROGRAM: &str = "(pai-[a-z-]+)"', kit_parts))
         self.assertIn("pai-act", started)  # the source stays the ground truth; this just says it was read
         started |= {"pai-sim", "pai-bus", "pai-body", "pai-control", "pai-skills", "lamp-bridge",
-                    "pai-actions", "pai-update"}
+                    "pai-update"}
         build, _ = runner.build_commands("/x/target/release")
         for program in sorted(started):
             self.assertIn(program, build, program)
