@@ -477,6 +477,12 @@ pub struct Turns {
     store: String,
     /// The agents' newest acts, each with its work's number.
     of_work: VecDeque<(String, u64)>,
+    /// The newest lines judged, each with 1 for one a computer opened, else 0.
+    computers: VecDeque<(String, u64)>,
+    /// The lines whose computer is done with them.
+    lines_over: VecDeque<(String, u64)>,
+    /// The newest acts asked in a line, each as it was asked, without what it draws.
+    in_line: VecDeque<(String, ActRequest)>,
     /// The works a person's stop ended, for `pai-tasks` to end in their agents.
     stopped_works: Vec<u64>,
     /// The names of the library's acts.
@@ -639,6 +645,21 @@ impl Turns {
             let agent = request.from == ActFrom::Agent;
             return self.passed_new(request, if agent { "stopped" } else { "held" });
         }
+        if let Some(line) = line_of(request).filter(|_| !request.owed()) {
+            if self.is_over(line) {
+                return self.passed_new(request, "withdrawn");
+            }
+            self.in_line.retain(|(_, asked)| asked.id != request.id);
+            let asked = ActRequest {
+                drawn: None,
+                piece: None,
+                ..request.clone()
+            };
+            self.in_line.push_back((line.to_owned(), asked));
+            while self.in_line.len() > SEEN_MOST {
+                self.in_line.pop_front();
+            }
+        }
         if waits_for_the_lift(request, gate) && !self.seen.contains(&request.id) {
             self.saw(request);
             // It turns to the newest.
@@ -704,6 +725,38 @@ impl Turns {
     /// `line` ended at `at_us`.
     pub fn line_ended(&mut self, line: &str, at_us: u64) {
         keep(&mut self.lines_ended, line, at_us);
+    }
+
+    /// `line` is judged, and whether a computer opened it.
+    pub fn line_judged(&mut self, line: &str, by_a_computer: bool) {
+        keep(&mut self.computers, line, u64::from(by_a_computer));
+    }
+
+    /// The computer that opened `line` is done with it: nothing asked in it gets a turn from now on,
+    /// and its skills on the robot are over. False for a line that is somebody else's. One not judged
+    /// yet is over as soon as its verdict says a computer opened it.
+    pub fn line_over(&mut self, line: &str) -> bool {
+        if found(&self.computers, line) == Some(0) {
+            return false;
+        }
+        keep(&mut self.lines_over, line, 1);
+        if self.is_over(line) {
+            for run in &mut self.runs {
+                run.stopped |= run.asked_by.as_deref() == Some(line);
+            }
+            self.stop_works(|work| work.skill && work.asked_by.as_deref() == Some(line));
+        }
+        true
+    }
+
+    fn is_over(&self, line: &str) -> bool {
+        found(&self.lines_over, line).is_some() && found(&self.computers, line) == Some(1)
+    }
+
+    /// What was asked in `line`, over or not, each as its asker asked it.
+    pub fn asked_in(&self, line: &str) -> Vec<ActRequest> {
+        let its = self.in_line.iter().filter(|(of, _)| of == line);
+        its.map(|(_, asked)| asked.clone()).collect()
     }
 
     /// When the person asked for `request`: the end of the line it is for, when that is known.
@@ -2372,6 +2425,13 @@ fn heard_in(request: &ActRequest) -> Option<&str> {
 pub(crate) fn heard_line(request: &ActRequest) -> Option<String> {
     let line = request.action.answers.as_ref();
     line.or(request.asked_by.as_ref()).cloned()
+}
+
+/// The line `request` was asked in, or whose words it goes with.
+pub(crate) fn line_of(request: &ActRequest) -> Option<&str> {
+    let line = (request.action.answers.as_ref()).or(request.asked_by.as_ref());
+    line.or(request.phrase().map(|when| &when.of))
+        .map(String::as_str)
 }
 
 /// A request as `pai-call`'s verdict on its line leaves it; none before the

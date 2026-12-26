@@ -1019,6 +1019,14 @@ impl ActRequest {
         }
     }
 
+    /// Whether a computer takes back everything asked in a line of its own (contract 0.330): the line
+    /// is what it withdraws, and what it was asked by.
+    pub fn ends_its_line(&self) -> bool {
+        self.from == ActFrom::Computer
+            && self.action.kind == ActionKind::Withdraw
+            && self.asked_by.as_ref() == Some(&self.action.what)
+    }
+
     /// Whether it asks the body for `word`.
     fn is_body(&self, word: &str) -> bool {
         self.action.kind == ActionKind::Body && self.action.what == word
