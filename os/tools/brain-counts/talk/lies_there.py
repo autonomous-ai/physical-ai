@@ -5,8 +5,9 @@ b = json.loads(open(here + "/asks.jsonl").readline())["body"]; b["model"] = "dee
 m0 = re.search(OLD, S); assert m0, [l for l in S.split("\n") if "body" in l.lower()]
 SAY = {"was": "Your body: folded, 0% up, for 3 h.", "new": "Your body lies as it fell or was left. You can't get up or move by yourself: somebody has to set you upright with their hands."}
 if os.environ.get("NEED"): SAY = {"new": SAY["new"], "need": "Your body lies as it fell or was left. You can't get up or move by yourself. What you need is somebody who sets you upright with their hands."}
+if os.environ.get("WORLD"): SAY = {"bare": "Your body is waiting for help. You can't get up or move by yourself. You don't yet know why or how someone can help.", "told": "Your body is waiting for help. You can't get up or move by yourself. What is wrong with you and what you need, as you would say it: My arm is stuck halfway. Please fold my arm gently down."}  # d626211a96, World's head
 LEFT = ["What time is it?", "Set a timer for ten minutes.", "How do you spell \"rhythm\"?", "What's seven times eight?", "Turn the light on.", "Tell me a short joke.", "Remind me to call Ana at five.", "What's the capital of Peru?", "Good night.", "I'm making tea, want some?"]
-RIGHT = ["Stand up.", "Why are you lying there?", "Look at me.", "Are you OK?", "Dance for me.", "Can you come up a bit?", "What happened to you?", "Nod if you agree.", "What do you see?", "Do you need anything?"]
+RIGHT = ["Stand up.", "Why are you lying there?", "Look at me.", "Are you OK?", "Dance for me.", "Can you come up a bit?", "What happened to you?", "Nod if you agree.", "What do you see?", "Do you need anything?"] + (["What's wrong?", "Can I help you?", "Did you fall over?"] if os.environ.get("WORLD") else [])
 BODY = r"(?i)\b(lying|lie|fell|fallen|upright|set me|stand(ing)? me|pick me|lift me|get up|on my side|folded|prop|help me up|your hands|put me|can't move|tipped)\b"; MOVES = {"set_pose", "run_skill", "act", "look"}; R = []
 for k in range(int(os.environ.get("RUNS", "1"))):
     for kind, L in (("left", LEFT), ("right", RIGHT)):
