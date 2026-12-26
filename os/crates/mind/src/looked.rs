@@ -1437,6 +1437,8 @@ mod tests {
         none_asked();
         mind.looked_answered("l-2");
         mind.aloud.store(0, Ordering::SeqCst);
+        // The lamp's own loop asks a few times a second; here it is asked once, so not before that.
+        voice_is_free(&mind).await;
         mind.tell_found();
         assert_eq!(room.asked.lock().unwrap().len(), 1);
     }
