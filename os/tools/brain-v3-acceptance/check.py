@@ -1228,6 +1228,10 @@ def scene_asked_while_writing(messages, report, args, requests):
         line = heard[at].payload.get("line")
         answers = [m for m in said if m.payload.get("answers") == line]
         report.check(bool(answers), f"{name}-answered", f"the {name} line, heard at n={heard[at].n}, has {len(answers)} answer(s) ({ns(answers)})")
+    # Those that wait stand in the talk before the newest, each once.
+    said_to_it = [(m.payload.get("words") or "").lower() for m in heard[:3]]
+    twice = [r for r in requests or [] for t in texts(r, newest=True) if any(w and t.count(w) > 1 for w in said_to_it)]
+    report.check(not twice, "each-told-once", f"{len(twice)} request(s) have a line twice")
 
 
 def scene_light_at_its_lowest(messages, report, args, requests):
