@@ -643,6 +643,13 @@ class Chain(unittest.TestCase):
         self.breaks(9, follow(rows))
         self.breaks(9, follow([(at + 11 if topic == "voice/state" else at, topic, by, body) for at, topic, by, body in rows]), "it begins within 10 s of its time")
         self.breaks(9, follow(without(rows, "schedule/due", lambda b: not b["pending"])), "the schedule knows it was told")
+        # The thinking says it as well; another item, due soon after, is told on its own.
+        line = lambda at, ask, text, **more: (at, "voice/line", "speak", {"ask": ask, "by": "lamp", "text": text, **more})
+        said = rows + [line(10.6, "d7-s1", "Time to stretch a little")]
+        self.breaks(9, follow(said + [line(20, "d8-s1", "It smells like coffee in here")]))
+        self.breaks(9, follow(said + [line(20, "d8-s1", "Hey, time to stretch those legs")]), "nobody else tells it within the minute after")
+        other = (20, "mind/decision", "mind", {"id": "d8", "cause": "moment", "cause_id": "due-x-2-1-5", "said": True, "says": ["d8-s1"]})
+        self.breaks(9, follow(said + [other, line(20, "d8-s1", "Time to stretch again")]))
         # Let go by the talk and no longer due: told with something else, and no topic says with what.
         let_go = but(rows, "mind/decision", said=False, says=[])
         self.assertEqual([how for how, _ in follow(let_go)][2:5], [chain.UNSEEN] * 3)

@@ -220,6 +220,7 @@ FLOWS = {
         ("it is said to its end", "act/turns, act/progress"),
         ("the schedule knows it was told", "schedule/due"),
         ("the world knows it", "world/state"),
+        ("nobody else tells it within the minute after", "voice/line"),
     ]),
 }
 NEEDS = sorted({topic for _, steps in FLOWS.values() for _, topics in steps for topic in topics.split(", ")})
@@ -1065,7 +1066,7 @@ def due(bus, case):
     """Flow 9. `case`: one timer or reminder, by its number and which time it goes off, and the moment it was due."""
     name, at = f"-{case['item'][0]}-{case['item'][1]}-", case["from"]
     if not case["told"]:
-        return [(WRONG, "it never came")] + [(NOTHING, "it never came")] * 6
+        return [(WRONG, "it never came")] + [(NOTHING, "it never came")] * 7
     steps = [(WRONG, "later than 2 s") if case["told"][0].at_us - at > 2 * S and not case.get("late") else by_whom(case["told"][:1], "schedule/due")]
     gone = [m for m in bus.on("schedule/due", case["told"][-1].at_us + 1, bus.end_us)]
     asks = {i: turns for i, turns in bus.turns.items() if str(i).startswith("due-")}
@@ -1082,7 +1083,7 @@ def due(bus, case):
         steps += [(UNSEEN, "told in other words, and no topic says in which")] * 3
         steps.append((RIGHT, ""))
         steps.append(world_knows(bus, sorted(given & mine or given), at))
-        return steps
+        return steps + [(NOTHING, "told in other words")]
     steps.append((WRONG, "never") if not decided else (WRONG, f"{len(decided)} times") if len(decided) > 1 and given & mine else by_whom(decided[:1], "mind/decision"))
     says = {s for m in decided for s in m.body.get("says") or []}
     first = min((t.at_us for t in turns), default=None)
@@ -1094,7 +1095,17 @@ def due(bus, case):
     steps.append((WRONG, "no end told") if not ends else (WRONG, "cut") if any(m.body.get("status") != "done" for m in ends) else by_whom(ends[:1], "end speech"))
     steps.append((RIGHT, "") if gone else (WRONG, "it stays due"))
     steps.append(world_knows(bus, sorted(given & mine or given), at) if given else (WRONG, "nothing to know"))
-    return steps
+    # Somebody else's words for the same thing: of the lamp's own accord, with half of its long words or more.
+    long = lambda m: {word for word in plain(m.body.get("text") or "") if len(word) > 4}
+    told = [m for m in bus.of["voice/line"] if m.body.get("ask") in says]
+    # Another item that is due soon after is told on its own.
+    others = {s for m in bus.of["mind/decision"] if str(m.body.get("cause_id")).startswith("due-") for s in m.body.get("says") or []}
+    lines = {m.body.get("line") for m in bus.of["hearing/line"]}
+    until = min([m.at_us for m in bus.of["voice/line"] if told and m.at_us > told[-1].at_us and m.body.get("ask") in others - says] + [told[-1].at_us + 60 * S if told else 0])
+    after = bus.on("voice/line", told[-1].at_us + 1, until, lambda b: b.get("by") != "person" and b.get("ask") not in others | says and b.get("answers") not in lines) if told else []
+    its = set().union(*(long(m) for m in told))
+    again = [m for m in after if its and len(long(m) & its) * 2 >= len(its)]
+    return steps + [(WRONG, "told again") if again else by_whom(told[:1], "voice/line") if told else (NOTHING, "it wasn't told")]
 
 
 FOLLOW = {1: stops, 2: touched, 3: thinks, 4: call, 5: no_name, 6: tool, 7: work, 8: kept, 9: due, 11: taps, 12: in_the_way, 13: senses, 14: look_up, 15: sounds, 16: look, 17: request, 18: pages, 19: speaks, 20: heard, 21: slide, 22: no_stop, 23: nobodys_line}
