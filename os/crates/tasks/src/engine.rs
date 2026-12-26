@@ -3133,6 +3133,7 @@ impl<P: Persistence> Engine<P> {
                     id,
                     status: WorkStatus::Started,
                     waits_for: None,
+                    blocked_by: None,
                     ask: None,
                     line_us,
                     cause: Some(cause),
@@ -4391,6 +4392,7 @@ impl<P: Persistence> Engine<P> {
             id: task.id,
             status,
             waits_for,
+            blocked_by: None,
             ask: asked.ask.clone(),
             line_us: if before {
                 TaskWork::BEFORE_THIS_START
@@ -4476,13 +4478,25 @@ impl<P: Persistence> Engine<P> {
 
     /// Work that was handed to its agent and hasn't begun there, as the agent is at other work (`waits`,
     /// by the agent's id), waits for its turn just as work does that is still in this queue.
-    pub fn waits_at_its_agent(&self, told: &mut TasksProgress, waits: impl Fn(&str) -> bool) {
+    pub(crate) fn waits_at_its_agent(
+        &self,
+        told: &mut TasksProgress,
+        waits: impl Fn(&str) -> Option<crate::direct::Queued>,
+    ) {
+        // Only link questions still visible in this report, even across a stop or forget.
+        let open: BTreeSet<_> = told
+            .tasks
+            .iter()
+            .filter(|work| work.waits_with().is_some() && work.waits_for == Some(WaitsFor::Person))
+            .map(|work| work.id)
+            .collect();
         for work in &mut told.tasks {
             let task = self.state.tasks.iter().find(|task| task.id == work.id);
             let agent = task.and_then(|task| task.dispatch.agent_id.as_deref());
             let under_way = work.status == WorkStatus::Started && work.waits_for.is_none();
-            if under_way && agent.is_some_and(&waits) {
+            if under_way && let Some(queued) = agent.and_then(&waits) {
                 work.waits_for = Some(WaitsFor::Turn);
+                work.blocked_by = queued.blocked_by.filter(|id| open.contains(id));
             }
         }
     }
@@ -5573,6 +5587,7 @@ mod tests {
             id,
             status: WorkStatus::Started,
             waits_for: Some(WaitsFor::Turn),
+            blocked_by: None,
             ask: Some("ask-1".into()),
             line_us: 7,
             cause: Some("line-1".into()),
@@ -6350,6 +6365,32 @@ mod tests {
         assert!(engine.begin_launch(&late).unwrap().is_none());
     }
 
+    #[test]
+    fn queued_work_names_only_an_open_question_in_the_same_report() {
+        let mut engine = opened().0;
+        let id = accepted(&mut engine, 10);
+        let mut told = engine.progress(&clock(11), &BTreeSet::new(), None);
+        let mut other = told.tasks[0].clone();
+        other.id = id + 1;
+        other.ask = None;
+        other.waits_for = Some(WaitsFor::Person);
+        other.asks = Some(5);
+        let queued = |_: &str| {
+            Some(crate::direct::Queued {
+                blocked_by: Some(id + 1),
+            })
+        };
+        engine.waits_at_its_agent(&mut told, queued);
+        assert_eq!(told.tasks[0].blocked_by, None);
+        told.tasks[0].waits_for = None;
+        told.tasks.push(other);
+        engine.waits_at_its_agent(&mut told, queued);
+        assert_eq!(told.tasks[0].blocked_by, Some(id + 1));
+        told.check().unwrap();
+        told.tasks[1].asks = None;
+        assert!(told.check().is_err());
+    }
+
     /// Its agent has it and is still at other work: it hasn't begun, and that is told. Once it is over,
     /// or a person stopped it, whatever the agent's queue says is of no matter.
     #[test]
@@ -6359,7 +6400,9 @@ mod tests {
         let none = BTreeSet::new();
         let stands = |engine: &Engine<Memory>, stopped: &BTreeSet<u64>, waits: bool| {
             let mut told = engine.progress(&clock(11), stopped, None);
-            engine.waits_at_its_agent(&mut told, |agent| waits && agent == AGENT);
+            engine.waits_at_its_agent(&mut told, |agent| {
+                (waits && agent == AGENT).then_some(crate::direct::Queued { blocked_by: None })
+            });
             told.check().unwrap();
             (told.tasks[0].status, told.tasks[0].waits_for)
         };

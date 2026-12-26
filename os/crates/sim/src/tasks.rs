@@ -209,6 +209,7 @@ impl Work {
                 _ => WorkStatus::Done,
             },
             waits_for: None,
+            blocked_by: None,
             ask: self.ask.clone(),
             line_us: self.line_us,
             cause: self.cause.clone(),

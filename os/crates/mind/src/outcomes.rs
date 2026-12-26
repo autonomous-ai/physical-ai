@@ -52,7 +52,7 @@ struct Said {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Stands {
     /// It waits for its turn.
-    Waits,
+    Waits(Option<u64>),
     Began,
     /// It failed before its agent had it, or nobody knows whether it did.
     Never,
@@ -63,7 +63,7 @@ impl Stands {
         match work.status {
             WorkStatus::Failed if work.why.is_some() => Self::Never,
             WorkStatus::Unsure => Self::Never,
-            _ if work.waits_for == Some(WaitsFor::Turn) => Self::Waits,
+            _ if work.waits_for == Some(WaitsFor::Turn) => Self::Waits(work.blocked_by),
             _ => Self::Began,
         }
     }
@@ -74,6 +74,8 @@ impl Stands {
 pub enum Began {
     /// It began, there.
     Begun(Option<String>),
+    /// A question on this job is occupying the agent.
+    Blocked(u64),
     Not(String),
     /// `pai-tasks` has it, and it didn't begin: that is told from `tasks/progress`, once.
     Never,
@@ -137,10 +139,10 @@ impl Kept {
                 // Its end may be here before the list that has it.
                 let ended = said.of(ask).map(|end| end.outcome);
                 return match (stands, ended) {
-                    (Stands::Never, _) | (Stands::Waits, Some(Went::Dropped | Went::Failed)) => {
+                    (Stands::Never, _) | (Stands::Waits(_), Some(Went::Dropped | Went::Failed)) => {
                         Some(Began::Never)
                     }
-                    (Stands::Waits, None) => None,
+                    (Stands::Waits(id), None) => id.map(Began::Blocked),
                     _ => Some(Began::Begun(on.clone())),
                 };
             }
@@ -182,7 +184,7 @@ impl Kept {
         let (writer, why) = {
             let said = self.said.lock().ok()?;
             match said.works.iter().find(|(work, ..)| work == ask) {
-                Some((_, Stands::Waits, _)) => {}
+                Some((_, Stands::Waits(_), _)) => {}
                 Some(_) => return Some(Began::Never),
                 None => return Some(reply),
             }
