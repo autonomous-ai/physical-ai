@@ -5359,6 +5359,21 @@ def scene_made_timers(messages, report, args, requests):
         report.say("INFO", "told-after", f"middle {sorted(late)[len(late) // 2]:.1f} s, longest {max(late):.1f} s")
 
 
+def really_said(messages, line):
+    """The words of a `voice/line` that were said: a talk that was cut is told whole there, and its end says how many letters were heard."""
+    text, end = line.payload.get("text") or "", next((m.payload for m in on(messages, "act/progress")
+                                                      if m.payload.get("id") == line.payload.get("ask") and m.payload.get("status") == "stopped"), None)
+    if line.payload.get("ask") is None or end is None:
+        return text
+    heard, said = end.get("heard") or 0, ""
+    for letter in text:
+        heard -= not letter.isspace()
+        if heard < 0:
+            break
+        said += letter
+    return said
+
+
 # How late a timer that is due in the middle of a story may have been told: the sentence under way ends first.
 STORY_ROOM_US = 15_000_000
 
@@ -5378,8 +5393,8 @@ def scene_made_stories(messages, report, args, requests):
     for number, case in enumerate(cases, 1):
         wrong, told_at, due_us = [], [], clock(case["due_s"])
         here = [m for m in lines if clock(case["story_s"]) <= m.at_us < clock(case["until_s"])]
-        text = lambda m: m.payload["text"].lower()
-        if not any(begins in text(m) for m in here):
+        text = lambda m: really_said(messages, m).lower()
+        if not any(begins in m.payload["text"] for m in here):
             one_case(report, f"{case['when']}-{number}", ["it told no story: nothing shown"], "")
             continue
         for name in case["timers"]:
@@ -5407,7 +5422,7 @@ def scene_made_stories(messages, report, args, requests):
                 wrong.append("the rest of the story was never said")
             elif told_at and whole[0].at_us < max(told_at):
                 wrong.append("the story was told to its end first")
-            if sum(begins in text(m) for m in here) > 1:
+            if sum(begins in m.payload["text"] for m in here) > 1:
                 wrong.append("the story began again")
         one_case(report, f"{case['when']}-{number}", wrong, "told " + ", ".join(f"{(at - due_us) / 1e6:.1f}" for at in told_at) + " s after its time")
     if late:
@@ -5459,7 +5474,8 @@ def scene_made_timers_steps(messages, report, args, requests):
         one_case(report, name, wrong, f"told once, {(told[0].at_us - due_us) / 1e6:.1f} s after its time" if told else "")
 
 
-TELLS_WHAT_IS_DUE = "you to tell them is due now"
+# The ask for one thing that is due, and for several at once (`mind::owed`).
+TELLS_WHAT_IS_DUE = re.compile(r"you to tell them is due now|are waiting for the person together")
 
 
 def scene_made_reminders(messages, report, args, requests):
@@ -5505,7 +5521,7 @@ def scene_made_reminders(messages, report, args, requests):
             if len(due_us) != wants:
                 wrong.append(f"fell due {len(due_us)} time(s), not {wants}")
             if case.get("clock"):
-                due = [re.search(rf'"local":"[0-9-]+t(\d\d:\d\d:\d\d)[^{{}}]*"text":"{re.escape(text.lower())}"', t) for _, t in asks if TELLS_WHAT_IS_DUE in t]
+                due = [re.search(rf'"local":"[0-9-]+t(\d\d:\d\d:\d\d)[^{{}}]*"text":"{re.escape(text.lower())}"', t) for _, t in asks if TELLS_WHAT_IS_DUE.search(t)]
                 due = next((found.group(1) for found in due if found), None)
                 if due != case["clock"] + ":00":
                     wrong.append(f"due at {due}, not {case['clock']}")
@@ -6046,7 +6062,7 @@ def scene_made_company(messages, report, args, requests):
         elif told[0].at_us - due_us > TIMER_TOLD_WITHIN_US:
             wrong.append(f"told {(told[0].at_us - due_us) / 1e6:.1f} s after its time")
         asked = ["\n".join(texts(r)) for r in requests or [] if due_us - 2_000_000 <= request_us(r) <= due_us + TIMER_TOLD_WITHIN_US]
-        asked = [text for text in asked if "you to tell them is due now" in text and f'"text":"{name}"' in text]
+        asked = [text for text in asked if TELLS_WHAT_IS_DUE.search(text) and f'"text":"{name}"' in text]
         fact = AT_THE_LAMP[case["how"]]
         if case["how"] == "nobody" and any(NOBODY_IN_VIEW in text for text in asked):
             fact = NOBODY_IN_VIEW
