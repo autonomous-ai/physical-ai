@@ -3093,12 +3093,14 @@ def made_timers_test():
 
 
 def made_stories_test():
-    def run(when="one", told=(37.0,), tail=45.0, unmute=None, head=True, timers=("tea",)):
+    def run(when="one", told=(37.0,), tail=45.0, unmute=None, head=True, timers=("tea",), heard=24):
         r = Recording().world(4.0).add(14.0, "hearing/line", {"id": "h-1", "text": "Hey Lamp, set a timer of fifteen seconds for the tea."})
         for n in range(15, 29):
             r.add(float(n), "schedule/next", {"items": [{"text": name, "set_unix_ms": 0, "due_unix_ms": 15000} for name in timers], "more": 0})
         if head:
-            r.add(33.0, "voice/line", {"text": "Once there was a small whale.", "by": "lamp"})
+            # A talk that was cut is told whole, and its end says how much of it was heard.
+            r.add(33.0, "voice/line", {"text": "Once there was a small whale. And that is why they still wave to each other.", "by": "lamp", "ask": "d-1"})
+            r.add(33.0, "act/progress", {"id": "d-1", "status": "stopped", "kind": "speech", "what": "say", "heard": heard})
         for n, at in enumerate(told):
             r.add(at, "voice/line", {"text": f"Your {timers[n % len(timers)]} timer is done.", "by": "lamp"})
         if tail:
@@ -3109,6 +3111,7 @@ def made_stories_test():
         r.files = {"cases.json": json.dumps({"cases": [case]})}
         return r.world(79.0).run("made-stories", "--cases", "{dir}/cases.json")
     expect("made-stories: told in the middle, and the rest after it, passes", run(), 0, "CASE ok one-1")
+    expect("made-stories: a story heard to its end before the timer is bad", run(heard=90), 1, "the story was told to its end first")
     expect("made-stories: told only after the whole story is bad", run(told=(50.0,)), 1, "the story was told to its end first")
     expect("made-stories: never told is bad", run(told=()), 1, "the tea timer told 0 time(s)")
     expect("made-stories: told twice is bad", run(told=(37.0, 40.0)), 1, "the tea timer told 2 time(s)")

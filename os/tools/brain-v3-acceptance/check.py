@@ -5359,6 +5359,21 @@ def scene_made_timers(messages, report, args, requests):
         report.say("INFO", "told-after", f"middle {sorted(late)[len(late) // 2]:.1f} s, longest {max(late):.1f} s")
 
 
+def really_said(messages, line):
+    """The words of a `voice/line` that were said: a talk that was cut is told whole there, and its end says how many letters were heard."""
+    text, end = line.payload.get("text") or "", next((m.payload for m in on(messages, "act/progress")
+                                                      if m.payload.get("id") == line.payload.get("ask") and m.payload.get("status") == "stopped"), None)
+    if line.payload.get("ask") is None or end is None:
+        return text
+    heard, said = end.get("heard") or 0, ""
+    for letter in text:
+        heard -= not letter.isspace()
+        if heard < 0:
+            break
+        said += letter
+    return said
+
+
 # How late a timer that is due in the middle of a story may have been told: the sentence under way ends first.
 STORY_ROOM_US = 15_000_000
 
@@ -5378,8 +5393,8 @@ def scene_made_stories(messages, report, args, requests):
     for number, case in enumerate(cases, 1):
         wrong, told_at, due_us = [], [], clock(case["due_s"])
         here = [m for m in lines if clock(case["story_s"]) <= m.at_us < clock(case["until_s"])]
-        text = lambda m: m.payload["text"].lower()
-        if not any(begins in text(m) for m in here):
+        text = lambda m: really_said(messages, m).lower()
+        if not any(begins in m.payload["text"] for m in here):
             one_case(report, f"{case['when']}-{number}", ["it told no story: nothing shown"], "")
             continue
         for name in case["timers"]:
@@ -5407,7 +5422,7 @@ def scene_made_stories(messages, report, args, requests):
                 wrong.append("the rest of the story was never said")
             elif told_at and whole[0].at_us < max(told_at):
                 wrong.append("the story was told to its end first")
-            if sum(begins in text(m) for m in here) > 1:
+            if sum(begins in m.payload["text"] for m in here) > 1:
                 wrong.append("the story began again")
         one_case(report, f"{case['when']}-{number}", wrong, "told " + ", ".join(f"{(at - due_us) / 1e6:.1f}" for at in told_at) + " s after its time")
     if late:
