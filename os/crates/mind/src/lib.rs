@@ -1212,6 +1212,8 @@ pub struct Mind {
     line_ended: tokio::sync::Notify,
     /// The day's record (`record`), once it is kept.
     record: std::sync::OnceLock<pai_ipc::day_record::DayRecord>,
+    /// The model for a question that may think first ([`Self::thinks_first_with`]).
+    thinks_first: std::sync::OnceLock<Arc<dyn Model>>,
     /// When words the record may not have were last said here, or words told from them, on the
     /// mind's clock, and why it may not ([`Self::withheld`]).
     withheld_us: std::sync::Mutex<Option<(u64, Withheld)>>,
@@ -1769,6 +1771,7 @@ impl Mind {
             just_said: std::sync::Mutex::default(),
             line_ended: tokio::sync::Notify::new(),
             record: std::sync::OnceLock::new(),
+            thinks_first: std::sync::OnceLock::new(),
             withheld_us: std::sync::Mutex::default(),
             untold: std::sync::Mutex::default(),
             which: std::sync::Mutex::default(),

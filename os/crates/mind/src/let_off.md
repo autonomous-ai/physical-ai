@@ -1,6 +1,10 @@
-A lamp has been asked to go by some things for all the time from then on. You are told each by its number, what the lamp said last, and what somebody now says to it. Each is about what the lamp does, not about what they do: while it stands, they may talk to the lamp, ask it things and give it things to do as before.
-What do they want from now on? For each number write one line, the number and one word:
-stands: it still counts, or their words are about something else.
-once: they want an exception for now, and afterwards it counts again.
-over: with these words they give it up for good.
-Nothing else.
+Somebody asked these things of the lamp they live with, each for all the time from then on:
+{wishes}
+They are about what the lamp does, not about what that person does: while they stand, that person may talk to the lamp, ask it things and give it things to do as before.
+
+Now that person says to the lamp: {words}
+
+What becomes of them with these words? Answer with one line for each of them, its number and one word:
+stands, if it still stands as they asked it
+over, if with these words they give it up for good
+once, if they want it otherwise only this one time, and it stands again after that
