@@ -619,11 +619,7 @@ mod tests {
         let all = "Hey Lamp, what time is it?";
         for (once, then, last) in [
             (&["Hey Lamp, what time is it?"][..], Then::Stays, all),
-            (
-                &["Hey Lamp,…", "what time is it?"],
-                Then::Stays,
-                all,
-            ),
+            (&["Hey Lamp,…", "what time is it?"], Then::Stays, all),
         ] {
             let live = Live {
                 at_pauses: Some(live(&["Hey, mom.", "What time is it?"], Then::Stays).await),
@@ -693,7 +689,9 @@ mod tests {
             spoke: 1.0,
         })
         .unwrap();
-        let reads = read(Some(live).into(), &whole, sounds, |one| tells.send(one).unwrap());
+        let reads = read(Some(live).into(), &whole, sounds, |one| {
+            tells.send(one).unwrap()
+        });
         let ends = async {
             while !matches!(told.recv().await, Some(Told::Paused(7, Some(_)))) {}
             says.send(Sound::Heard(vec![0; 6_400])).unwrap();
@@ -728,7 +726,9 @@ mod tests {
                 says.send(sound).unwrap();
             }
             // Nobody listens any more once the better words are here.
-            let reads = read(Some(live).into(), &whole, sounds, |one| drop(tells.send(one)));
+            let reads = read(Some(live).into(), &whole, sounds, |one| {
+                drop(tells.send(one))
+            });
             let speaks = async move {
                 let better = loop {
                     if let Some(Told::Better(since_us, words)) = told.recv().await {
