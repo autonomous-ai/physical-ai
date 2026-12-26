@@ -586,7 +586,7 @@ impl Mind {
             if !line.is_note() {
                 tools.extend(tasks::tools());
                 tools.push(sign_in::tool());
-                tools.extend(tasks::skill_tool(&read.paged));
+                tasks::offer_skills(&mut tools, &read.paged);
             }
         }
         let words = if line.worded() {
