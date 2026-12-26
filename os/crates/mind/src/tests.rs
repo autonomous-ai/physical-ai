@@ -5264,6 +5264,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         lookup_started: false,
         handed_on: false,
         wishes: Vec::new(),
+        let_off: None,
         names_it: false,
         telling: crate::record::Telling::default(),
         pictures: Default::default(),
