@@ -273,6 +273,7 @@ SCENES = {
                             run=LOOP + ("--thought-script", SEAM_FOCUS_THOUGHT, "--mind-script", SEAM_FOCUS_MIND)),
     # A line for the lamp that the talk answers, and the thinking wanted to answer too: its wish is left out, and it is told why.
     # Made from a number (made-scene.py), for a count: `--seed` says which.
+    "made-wishes20": dict(made="wishes20", at="10:00", speed=1, beside=("wish-owner.py",), run=("--kit", "--brain")),
     "made-timers": dict(made="timers", at="10:00", speed=1, run=LOOP),
     "made-arrivals": dict(made="arrivals", at="10:00", speed=1, run=LOOP),
     "made-returns": dict(made="returns", at="10:00", speed=1, owner="Ana", run=LOOP),
@@ -633,6 +634,9 @@ def run(arguments):
         with open(os.path.join(folder, "owner"), "w") as out:
             out.write(spec["owner"] + "\n")
     environment = child_environment(release_dir)
+    if scene == "made-wishes20":
+        environment["PAI_MADE_SKILL_ASKS"]="on"
+        environment["PAI_APP_MAKE_SOCKET"] = os.path.join(folder,"make.sock")
     recording = os.path.join(folder, "rec.jsonl")
     pids = Pids(folder)
     loads = [os.getloadavg()[0]]

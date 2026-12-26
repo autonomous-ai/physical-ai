@@ -43,7 +43,7 @@ HELLO_ANSWERED = "good to be back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-settings-more", "made-wishes", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-wishes20", "made-timers", "made-mutes", "made-settings", "made-settings-more", "made-wishes", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
            "made-timers-restarted", "made-timers-steps", "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-arrivals",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
@@ -4948,6 +4948,50 @@ def never_begun_again(messages, case):
 
 # How late a due timer may be told while nobody speaks: the lamp may have a line to answer first, and another timer to tell.
 TIMER_TOLD_WITHIN_US = 10_000_000
+
+
+def scene_made_wishes20(messages, report, args, requests):
+    """The check consumes the lamp's emitted effects, not the scripted model's words."""
+    case, = the_cases(report, args)
+    name = case["skill"]
+    folder = os.path.dirname(args.cases)
+    wrong = []
+    def reply(op):
+        path = os.path.join(folder,op+".json")
+        if os.path.isfile(path):
+            with open(path) as f:
+                return json.load(f)
+        return {}
+    made, off, removed = map(reply,("make_skill","turn_off_skill","remove_skill"))
+    if not os.path.exists(os.path.join(folder,"asked.txt")):
+        wrong.append("agent never got the wish")
+    if not made.get("installed") or not made["reply"].get("on") or name != made["reply"].get("name"):
+        wrong.append("no checked install")
+    elif "on" not in made["reply"].get("line","").split():
+        report.say("INFO","confirmation",made["reply"]["line"])
+    if not off.get("installed") or not off["reply"].get("changed"):
+        wrong.append("not switched off in place")
+    if removed.get("installed",True) or not removed["reply"].get("changed"):
+        wrong.append("not removed")
+    model = [r["body"] for r in requests if r.get("body", {}).get("tools")]
+    offered = [{t["function"]["name"] for t in r["tools"]} for r in model if r["messages"][-1]["role"]=="user"]
+    tool = "made_"+name
+    if not any(tool in offered_here for offered_here in offered):
+        wrong.append("not offered")
+    if offered and tool in offered[-1]:
+        wrong.append("still offered after off")
+    done = [m.payload for m in on(messages,"robot/outcome") if m.payload.get("who")=="skills"]
+    shown = [p.payload["request"] for p in on(messages,"light/show")
+             if p.payload.get("request",{}).get("claim",{}).get("source")=="skill:"+name]
+    asks = {r.get("cause") for r in shown}
+    runs = [e["ask"] for e in done if e.get("outcome")=="did" and e.get("what")=="run"]
+    if len(runs)!=1 or set(runs)!=asks:
+        wrong.append("did not run exactly once")
+    reached = [p.payload.get("light",{}) for p in on(messages,"light/reached")
+               if p.payload.get("source")=="skill:"+name]
+    if not any(light.get("colour")==case["colour"] and light.get("level")==case["level"] for light in reached):
+        wrong.append("wrong or missing light")
+    one_case(report,f"{case['part']} | {name}",wrong,f"lamp showed {case['colour']} at {case['level']}, off and removed")
 
 
 def scene_made_timers(messages, report, args, requests):

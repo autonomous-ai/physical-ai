@@ -198,6 +198,7 @@ impl May {
     }
 }
 
+mod fixture;
 mod wish;
 
 fn main() -> ExitCode {
@@ -207,6 +208,7 @@ fn main() -> ExitCode {
     match given.first().map(String::as_str) {
         Some("test") => return test(&given[1..]),
         Some("check") => return check(&given[1..]),
+        Some("fixture") => return fixture::fixture(&given[1]),
         Some("requested") => return wish::requested(&given[1..]),
         Some("environment") => return environment(&given[1..]),
         Some(command @ ("install" | "remove" | "list" | "pack" | "asked" | "say-folder")) => {
