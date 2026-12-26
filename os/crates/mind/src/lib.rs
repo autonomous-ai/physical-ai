@@ -2470,6 +2470,7 @@ impl Mind {
                     (ask.messages).push(serde_json::json!({"role": "assistant", "content": said}));
                 }
                 ask.messages.push(written_note(&written, &ask.tools));
+                self.whole_so_far(answer, told).await;
                 answer.after_acts = true;
                 continue;
             }
@@ -2490,6 +2491,7 @@ impl Mind {
                     return quiet::CUT;
                 }
             }
+            self.whole_so_far(answer, told).await;
             let results = self
                 .act(turn, line, (&settings, &apps), (&calls, &asked), answer)
                 .await;
@@ -2734,6 +2736,16 @@ impl Mind {
     /// Whether a line after `turn`'s took back what was asked before it ([`repair::takes_back`]).
     fn taken_back(&self, turn: u64) -> bool {
         self.said_no.load(Ordering::SeqCst) > turn
+    }
+
+    /// What a round said, from the byte `told` of the answer, is whole, and the next words come only after
+    /// what it called and another round. The voice begins a sentence at the space after it, so without one
+    /// "Let me look." was heard with what it saw, 1.3 s late (the test lamp, 26 Dec). With the talk cut
+    /// meanwhile nothing goes, and what those words promised is asked all the same.
+    async fn whole_so_far(&self, answer: &mut Answer, told: usize) {
+        if answer.stopped.is_none() && !answer.spaced && !answer.text[told..].trim().is_empty() {
+            self.send(answer, " ".to_owned()).await;
+        }
     }
 
     /// The model's words sent on, each mark among them kept until the words it stands before.
