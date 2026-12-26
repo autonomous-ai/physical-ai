@@ -279,8 +279,7 @@ each line plays exactly as before.
 | The second route's bridge when words said before a live figure's hold are not gone on from | `live_fact::BRIDGE` ("… let me check.") | said before the reply asked again, or before the could-not line, once a turn (`PAI_LIVE_FACT_CHECKED`, on in the product, #8224) | English only, the lamp's own fixed words |
 | The second route's word when each sentence of a reply was an offer to keep left out | `keep_quietly::GOT_IT` ("Got it.") | said as the turn's text (`PAI_KEEP_QUIETLY`, on in the product, a known person's own scope) | the owner's words (`language::fixed_in`) |
 | The second route's opening for a round 1 that is only a `make_skill` call for a new skill, with nothing said yet (#7554) | `make_skill_agent::MAKE_OPENING` ("I'll make it now.") | said as the turn's piece as the call's first argument is named its `request` (`ChatEvent::Argued`), or from its whole calls with no stream event; before the make answers and round 2 (skills.md) | rendered ahead by this route's voice in every language, English too, with `PAI_MAKE_SKILL=on` (`FixedClips`), and played from that clip; not rendered yet, said by the voice as the turn's piece; never kept in the thread (`make_skill_agent::is_opening`) |
-| The first stand's touch-only ask and its beat before moving | `first_stand::ASK_TOUCH_ONLY` ("I'd like to stretch for the first time. Rest your hand on my head when you're ready."), `GOING` ("Okay, here I go.") | asked of the say service as `text`, the model told to say the words | the model told the owner's words (the say service swaps a `text` that is a fixed line, `language::at_start`); in another language the first stand asks only this one, never the spoken yes (body.md, Fourth's finding on #4710) |
-| The prepare-unplug skill's lines | `language::UNPLUG_READY`, `UNPLUG_FAILED`, `UNPLUG_STAY`, `UNPLUG_TIMEOUT`, `UNPLUG_CHECK`, `UNPLUG_NOT_OFF`, `UNPLUG_ASK_OFF`, `UNPLUG_UPDATING` (the skill's `[unplug]`, pai-skills' `UnplugLines::built_in`) | `ready` as guarded `text`, the rest as exact words rendered as written (unplug.md, #5777) | an exact line that is one of them is said in the owner's words, kept or rendered now (`Recordings::rendered`, #5777's P3); `ready` is told to the model in the owner's words, as the first stand's |
+| The prepare-unplug skill's lines | `language::UNPLUG_READY`, `UNPLUG_FAILED`, `UNPLUG_STAY`, `UNPLUG_TIMEOUT`, `UNPLUG_CHECK`, `UNPLUG_NOT_OFF`, `UNPLUG_UPDATING` (the skill's `[unplug]`, pai-skills' `UnplugLines::built_in`) | `ready` as guarded `text`, the rest as exact words rendered as written (unplug.md, #5777) | an exact line that is one of them is said in the owner's words, kept or rendered now (`Recordings::rendered`, #5777's P3); `ready` is told to the model in the owner's words, as the first stand's |
 
 The second route's fixed answers (`FixedClips`: the lines above rendered
 "as its worker starts", the limit's lines and the time's pieces) are
@@ -294,7 +293,7 @@ feminine, as its voice, and the person "vous"), Danish (#9703, the person
 "du") and Spanish (#10520, neutral Latin American, the lamp's words feminine
 and the person "tú"); "Wi-Fi" and the pinhole's
 "reset" stay as they are printed. At start the cache warms the owner's
-lines first, thirty-four today (`FIXED_LINES`), then the English two
+lines first, thirty-two today (`FIXED_LINES`), then the English two
 (`TtsCache::warm_lines`), on its
 own thread, every line tried again until all are kept, first after a
 minute, then twice as long each time, at most hourly; a line that renders
@@ -314,8 +313,6 @@ refuses a whole manifest with a kind it doesn't know
 (the skill's words, said as they are when the chat fails, #4263) and the
 language change line (already in its own words) are not in this table.
 Tests: `language::tests::each_fixed_line_has_its_words_in_each_language`,
-`language::tests::the_first_stand_reads_the_language_as_the_voice_does`,
-`first_stand::tests::another_language_takes_the_touch_alone`,
 `tts_cache::tests::the_owners_language_warms_its_own_lines_first_and_english_is_as_today`,
 `say::tests::the_owners_language_is_played_when_kept_and_english_otherwise`,
 `failure_notice::offline_lines_are_said_in_the_owners_language_when_kept_and_english_otherwise`,
@@ -3145,10 +3142,7 @@ after a take-over, but now for every turn:
   opening the reply ("Safe to unplug me now.", `Claim::UnplugReady`) no
   call backs: a `prepare_to_unplug` that ran has only begun the fold, and
   only the skill's guarded `ready` line says it is safe (Twelve's P2 on
-  #6532). While the skill's turn-off ask is open (the lamp's last words in
-  the exchanges end with `language::UNPLUG_ASK_OFF`, in English or the
-  owner's language; the skill's exact lines are kept as the lamp's own in
-  the thread once played, `coordinator.rs`), or once a `stay_plugged_in`
+  #6532). Once a `stay_plugged_in`
   ran (`action_claim::stayed_in`), such words are dropped, never asked
   again and never the not-done line: the skill says its own exact line for
   that answer (journal: `its reply claims an unplug action while the

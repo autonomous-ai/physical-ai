@@ -1051,12 +1051,14 @@ impl Mind {
     }
 }
 
-/// Reads `schedule/due` until `stop`, and has what was looked up told ([`crate::looked`]).
+/// Reads `schedule/due` until `stop`, has what was looked up told ([`crate::looked`]), and lets go of what
+/// waits for a yes once its talk is over ([`Mind::talk_over`]).
 pub fn serve(bus: &pai_bus::Bus, mind: &Arc<Mind>, stop: &AtomicBool) -> std::io::Result<()> {
     const READ_EVERY: Duration = Duration::from_millis(500);
     let mut dues = subscribe(bus)?;
     while !stop.load(Ordering::SeqCst) {
         mind.tell_found();
+        mind.talk_over();
         match dues.recv(READ_EVERY) {
             Ok(Some(message)) => {
                 let due = message.parse::<ScheduleDue>().ok();

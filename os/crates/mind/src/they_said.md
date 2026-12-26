@@ -1,4 +1,4 @@
-Your agent needed an answer from somebody, and you asked them its question. You are given the question, what they last heard you say, and what they said next. What is that to the question? Answer with one word.
+You need an answer from somebody, and you asked them. You are given the question, what they last heard you say, and what they said next. What is that to the question? Answer with one word.
 
 - yes: they want it done just as you asked.
 - no: they don't want it, or not now.

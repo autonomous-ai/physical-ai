@@ -33,6 +33,12 @@ pub const STAY_MIN: u64 = 10;
 /// its storage still written, never says it may be unplugged. Unset, the
 /// skill's `ready` line is said, as before.
 pub const OFF_SOCKET_ENVIRONMENT: &str = "PAI_UNPLUG_OFF_SOCKET";
+/// The helper that turns this lamp off at a confirmed fold, if it has one
+/// ([`OFF_SOCKET_ENVIRONMENT`]).
+pub fn off_socket() -> Option<std::ffi::OsString> {
+    pai_env::var_os(OFF_SOCKET_ENVIRONMENT)
+}
+
 pub const WAIT_US: u64 = 32_000_000;
 const FRESH_US: u64 = 500_000;
 

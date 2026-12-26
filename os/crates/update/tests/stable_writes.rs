@@ -466,9 +466,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // onboarding is no product skill now: the lamp leads its first talk itself, and faq's knowledge says so.
         // Contract 0.261: task-news is no product skill now, the mind tells what came of a person's work.
         // Contract 0.328: `mail` is new, and `calendar` puts things in.
+        // Contract 0.320: prepare-unplug says what is asked before it folds (`asks_first`), and its own
+        // question after the fold (`ask_off`) is gone: `pai-mind` asks, and brings the yes.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "c04908b132080de8ae66e9d76a7c0ce3497952ee17cd63fe58154e6d67cab6bc",
+            "aaa757c2ded1cba05afd343cc0b2bf65c62913b1eeaa91d9bf650ecef7f20bd9",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
