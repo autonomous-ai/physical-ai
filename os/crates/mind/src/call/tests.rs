@@ -3055,6 +3055,7 @@ fn a_stop_at_a_pause_cannot_answer_for_another_speaker() {
     for (kind, words) in [(CallKind::Stop, "So."), (CallKind::Pause, "How long?")] {
         for change in [
             "same", "speech", "voice", "noise", "both", "saying", "missing", "person", "failed",
+            "split",
         ] {
             let mut call = over_its_words();
             stop_heard(&mut call, None, 101 * S);
@@ -3062,6 +3063,11 @@ fn a_stop_at_a_pause_cannot_answer_for_another_speaker() {
             at_a_pause(&mut call, "l-1", words, 102 * S);
             assert_eq!(asked_at_pauses(&mut call, 102 * S), [(102 * S, true)]);
             let mut end = final_line("l-1", words, 100 * S);
+            if change == "split" {
+                // The first report still includes somebody else's sound.
+                call.heard(0.59, 101 * S + 500 * MS, 0);
+                assert_eq!(call.sounds("l-1").name, Some((1500, 0.59)));
+            }
             let then = room(&end, call.sounds("l-1"), None);
             call.lines[0].pause.as_mut().unwrap().room = Some(then);
             call.answered_at_a_pause("l-1", 102 * S, Answer::Asks(kind));
@@ -3083,8 +3089,14 @@ fn a_stop_at_a_pause_cannot_answer_for_another_speaker() {
             } else if change == "speech" {
                 end.person_sure = Some(100);
             }
+            if change == "split" {
+                end.sound = serde_json::from_value(serde_json::json!({"for_ms": 1_200})).unwrap();
+            }
             let saying = (change == "saying").then(|| "Once upon a time".to_owned());
             call.words_in(&end, 104 * S, |sounds| {
+                if change == "split" {
+                    assert!(sounds.name.is_none());
+                }
                 (change != "missing").then(|| room(&end, sounds, saying))
             });
             if matches!(change, "same" | "speech") {

@@ -1246,7 +1246,6 @@ impl Call {
             return;
         };
         let speaks = self.speaks();
-        let mut sounds = self.sounds(&heard.line);
         let line = &mut self.lines[index];
         if line.settled {
             return;
@@ -1257,6 +1256,10 @@ impl Call {
         line.ended_us.get_or_insert(now_us);
         let until_us = run::said_from(heard, now_us).1;
         line.spoke_until_us = heard.sound.map(|_| until_us);
+        // The last speech time can put the name in the next line.
+        // Compare the pause with the same evidence the final judge gets.
+        let mut sounds = self.sounds(&heard.line);
+        let line = &mut self.lines[index];
         // A voice before 0.114 says a typed line so.
         let typed = heard.called.why == Some(CalledWhy::Typed);
         line.opened = heard.opened.or(typed.then_some(OpenedBy::Typed));
