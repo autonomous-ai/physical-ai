@@ -3,9 +3,14 @@
 //! something to the lamp. So does a hand on it with nobody in view, as in a dark room. Seen then with no
 //! face, a sure body holds them, as it holds one whose face was seen.
 use pai_msgs::{RoomPresence, TouchSource};
+use std::time::Duration;
 
 const HELD_US: u64 = RoomPresence::SOMEONE_WITHIN_S as u64 * 1_000_000;
-const STILL_US: u64 = RoomPresence::BODY_HOLDS_AT_MOST.as_micros() as u64;
+
+/// Whether what was there at `since_us` without moving may still be somebody: a coat on a chair isn't.
+fn holds(since_us: u64, at_us: u64) -> bool {
+    Duration::from_micros(at_us.saturating_sub(since_us)) < RoomPresence::BODY_HOLDS_AT_MOST
+}
 
 /// What lies on the lamp's pads, one contact on each: since when it hasn't moved. A hand does before long,
 /// and a cap or a cloth that was laid there doesn't.
@@ -21,7 +26,7 @@ impl Laid {
                 self.0.push((*contact, at_us));
             }
         }
-        (self.0.iter()).any(|(_, still_us)| at_us.saturating_sub(*still_us) < STILL_US)
+        (self.0.iter()).any(|(_, still_us)| holds(*still_us, at_us))
     }
 }
 
@@ -73,8 +78,7 @@ impl Unseen {
     /// hold somebody they saw.
     pub fn body(&mut self, at_us: u64) {
         let sign_us = self.heard_us.max(self.felt_us).unwrap_or(self.last_us);
-        let since_sign = at_us.saturating_sub(sign_us);
-        if self.here(at_us) && since_sign < STILL_US {
+        if self.here(at_us) && holds(sign_us, at_us) {
             self.last_us = self.last_us.max(at_us);
         }
     }
