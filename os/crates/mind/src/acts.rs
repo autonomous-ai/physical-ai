@@ -591,7 +591,7 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
         ),
         function(
             FROM_NOW_ON,
-            "Keep how they ask you to act, including what to call them, how to speak or \
+            "Keep how they ask you to act, including who you are to be, what to call them, how to speak or \
              behave with them, or what you are to leave out. Playing along in one answer keeps \
              nothing: without this you have forgotten it by the next. Not for this one answer, and \
              not for something about them, which is remember. For a time is for good until then: \
