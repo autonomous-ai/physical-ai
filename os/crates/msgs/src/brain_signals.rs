@@ -224,7 +224,7 @@ pub struct AtDesk {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub posture: Option<HumanPosture>,
     /// The last time they had their head down this sitting, a short look up forgiven as a short look away
-    /// is ([`crate::RoomActivity::SITTING_GAP_S`], contract 0.378). None when it wasn't down.
+    /// is ([`crate::RoomActivity::SITTING_GAP_S`], contract 0.379). None when it wasn't down.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub head_down: Option<HeadDown>,
 }

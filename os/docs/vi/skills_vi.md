@@ -5267,6 +5267,10 @@ Dù đèn chạy agent nào (OpenClaw hay Hermes; không chỗ nào ở đây g�
   (`made_skill::code_step`, `task_run`), và được đọc lại để xin đồng ý một
   cách đơn giản, "it runs its own script" (`made_skill::RUN_STEP_SAID`),
   rồi những gì code của nó được dùng.
+- **Chỉ một câu `when` là đủ để được chọn.** Với kỹ năng đèn tự chọn theo câu
+  `when`, hãy viết một `when` hợp lệ trong `SKILL.md` và ít nhất một `[[do]]`
+  được phép trong `skill.toml`. Không cần trigger, tool hay schedule. Riêng câu
+  đó không tự khởi động gì cả.
 - **`SKILL.md` của nó** có dòng `when` và, với kỹ năng có code, ba mục, mỗi
   mục một tiêu đề `## ` có dòng bên dưới: `## Uses` (mỗi script hay công cụ
   pai-services và đối số của nó), `## Result` (mỗi kết quả nằm ở đâu) và
