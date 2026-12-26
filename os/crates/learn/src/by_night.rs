@@ -2,15 +2,15 @@
 //! thread of its own, so a day read at the model holds up neither the list nor a stop.
 use crate::{LEARN_LOOK, chat, runtime, whole_answer};
 use pai_bus::{Bus, Subscriber, monotonic_us, service::Client};
-use pai_learn::learner::{EVERY_US, quiet};
+use pai_learn::learner::EVERY_US;
 use pai_learn::night::{Night, Step, World};
-use pai_learn::{PUBLISHER, SUBSCRIBER};
+use pai_learn::{BetweenTalks, PUBLISHER, SUBSCRIBER};
 use pai_msgs::memory_night::{Ask, SERVER, SERVICE, TYPE};
 use pai_msgs::{GateSenses, SlideState};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 use tokio::sync::watch;
@@ -69,17 +69,8 @@ struct Lamp {
     config: PathBuf,
     night: Client,
     open: watch::Receiver<bool>,
-    /// When the last line was heard, 0 for none yet.
-    heard_us: Arc<AtomicU64>,
+    between: Arc<BetweenTalks>,
     stop: Arc<AtomicBool>,
-}
-
-impl Lamp {
-    /// Whether nobody is talking with it, by the last line heard.
-    fn is_quiet(&self) -> bool {
-        let heard = self.heard_us.load(Ordering::Relaxed);
-        quiet(monotonic_us(), (heard != 0).then_some(heard))
-    }
 }
 
 impl World for Lamp {
@@ -118,7 +109,7 @@ impl World for Lamp {
 
     fn quiet(&mut self) -> bool {
         while !self.stop.load(Ordering::Relaxed) && *self.open.borrow() {
-            if self.is_quiet() {
+            if self.between.now(monotonic_us()) {
                 return true;
             }
             thread::sleep(LEARN_LOOK);
@@ -127,11 +118,11 @@ impl World for Lamp {
     }
 }
 
-/// Writes what is owed until `stop`. `heard_us` is when the last line was heard, 0 for none yet.
+/// Writes what is owed until `stop`.
 pub fn run(
     root: PathBuf,
     config: PathBuf,
-    heard_us: Arc<AtomicU64>,
+    between: Arc<BetweenTalks>,
     open: watch::Receiver<bool>,
     stop: Arc<AtomicBool>,
 ) {
@@ -151,7 +142,7 @@ pub fn run(
         config,
         night,
         open,
-        heard_us,
+        between,
         stop: Arc::clone(&stop),
     };
     let mut night = Night::default();
@@ -163,7 +154,7 @@ pub fn run(
         let today = local.day(unix.as_millis() as u64);
         let waits = done == Some(today)
             || !*lamp.open.borrow()
-            || !lamp.is_quiet()
+            || !lamp.between.now(now)
             || failed_us.is_some_and(|at| now.saturating_sub(at) < EVERY_US);
         if waits {
             thread::sleep(LEARN_LOOK);
