@@ -71,6 +71,7 @@ pub fn ask(clip: &Behaviour, heard_us: u64, now_us: u64) -> ActRequest {
             answers: None,
         },
         when: None,
+        withheld: None,
         forgot_us: None,
         drawn: Some(Drawn::Move(DrawnMove {
             step_ms: STEP_MS,

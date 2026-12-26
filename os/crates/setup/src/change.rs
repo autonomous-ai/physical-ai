@@ -1225,22 +1225,6 @@ pub fn reply_sent(out: &mut impl io::Write, reply: &Value) -> bool {
     writeln!(out, "{reply}").is_ok() && out.flush().is_ok()
 }
 
-/// What the voice (`keys::VOICE_UNIT`) may ask the helper: the language or
-/// the voice, one of them, `{"language": string}` or `{"voice": string}`,
-/// as the app's `language.set` and `voice.set` send them, and nothing else.
-/// The value is checked again as any change is.
-pub fn voice_asker_may(line: &str) -> bool {
-    serde_json::from_str::<Value>(line.trim_end_matches(['\n', '\r']))
-        .ok()
-        .and_then(|value| value.as_object().cloned())
-        .is_some_and(|object| {
-            object.len() == 1
-                && object.iter().all(|(key, value)| {
-                    matches!(key.as_str(), "language" | "voice") && value.is_string()
-                })
-        })
-}
-
 /// What the mind (`keys::MIND_UNIT`) may ask the helper: the person's town gone, exactly as the
 /// app sends it for none. It can't set one.
 pub fn mind_asker_may(line: &str) -> bool {

@@ -1414,34 +1414,6 @@ fn a_reply_to_a_caller_gone_is_not_taken_and_not_an_error() {
     assert_eq!(taken, b"{\"done\":{\"language\":\"es\"}}\n");
 }
 
-/// pai-voice may ask the language or the voice, one of them, as the
-/// person at the lamp asked out loud, and no other change.
-#[test]
-fn lamp_voice_may_ask_only_the_language_or_the_voice() {
-    for line in [
-        r#"{"language":"fr"}"#,
-        "{\"language\": \"es\"}\n",
-        r#"{"voice":"Adam"}"#,
-    ] {
-        assert!(change::voice_asker_may(line), "{line}");
-    }
-    for line in [
-        r#"{"language":"fr","voice":"Adam"}"#,
-        r#"{"language":1}"#,
-        r#"{"voice":true}"#,
-        r#"{"character":"cheerful"}"#,
-        r#"{"shutdown":"lamp"}"#,
-        r#"{"restart":"lamp"}"#,
-        r#"{"person_name": "Lan"}"#,
-        r#"{"time_zone": "Asia/Ho_Chi_Minh"}"#,
-        r#"["language","fr"]"#,
-        "",
-        "garbage",
-    ] {
-        assert!(!change::voice_asker_may(line), "{line}");
-    }
-}
-
 /// "Forget everything about me" (contract 0.297): the mind has the town cleared, and can neither set
 /// it nor change anything else.
 #[test]

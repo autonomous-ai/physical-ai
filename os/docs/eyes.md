@@ -138,8 +138,8 @@ A word of the gate's that can't be read is a shut. The eyes' `pai-eyes: camera
 closed: not permitted` marks the camera shut in the journal.
 
 Until 26 December 2026 the voice gave this grant on `voice/camera_permit`,
-from its own reading and the gate's. It still says that topic for its readers
-left (`pai-thought`, `pai-world`, `pai-bridge`). What is different now:
+from its own reading and the gate's. It still says that topic for its last
+reader, `pai-bridge`. What is different now:
 
 - A voice that stops or starts again no longer closes the camera.
 - A gap in the microphone's sound no longer closes it: that is no privacy.

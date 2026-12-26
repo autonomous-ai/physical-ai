@@ -141,13 +141,6 @@ pub const TURN_OFF_UNIT: &str = "pai-skills.service";
 /// (`Slice=pai-parts.slice` in its product unit), as [`ASKER_CGROUP`].
 pub const TURN_OFF_CGROUP: &str = "/pai.slice/pai-parts.slice/pai-skills.service";
 
-/// Where the system's manager puts [`VOICE_UNIT`] (`Slice=pai-voice.slice`
-/// in its product unit): the voice may ask the change helper for the
-/// language or the voice alone, as the person at the lamp asked them out loud
-/// (`pai_voice::language_asked`), told apart by its cgroup as
-/// [`ASKER_UNIT`] is.
-pub const VOICE_CGROUP: &str = "/pai.slice/pai-voice.slice/pai-voice.service";
-
 /// The mind, which may ask the change helper for one thing alone, the town the person set gone, once they
 /// asked it to forget everything about them and said yes to its question
 /// (contract 0.297; `change::mind_asker_may`).
@@ -164,11 +157,6 @@ pub fn from_asker(cgroup: &str) -> bool {
 /// [`from_asker`] for [`TURN_OFF_UNIT`] at [`TURN_OFF_CGROUP`].
 pub fn from_turn_off_asker(cgroup: &str) -> bool {
     in_cgroup(cgroup, TURN_OFF_CGROUP)
-}
-
-/// [`from_asker`] for [`VOICE_UNIT`] at [`VOICE_CGROUP`].
-pub fn from_voice_asker(cgroup: &str) -> bool {
-    in_cgroup(cgroup, VOICE_CGROUP)
 }
 
 /// [`from_asker`] for [`MIND_UNIT`] at [`MIND_CGROUP`].
@@ -250,12 +238,6 @@ pub fn peer_is_asker() -> bool {
 /// credentials and its cgroup.
 pub fn peer_is_turn_off_asker() -> bool {
     peer_cgroup().is_some_and(|cgroup| from_turn_off_asker(&cgroup))
-}
-
-/// Whether the peer on standard input is in [`VOICE_UNIT`], by its
-/// credentials and its cgroup.
-pub fn peer_is_voice_asker() -> bool {
-    peer_cgroup().is_some_and(|cgroup| from_voice_asker(&cgroup))
 }
 
 /// Whether the peer on standard input is in [`MIND_UNIT`], by its
