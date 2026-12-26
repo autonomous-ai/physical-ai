@@ -169,6 +169,8 @@ class Chain(unittest.TestCase):
         # What the shared action passed over was never a second answer.
         self.breaks(4, called(CALL + [ask, (12, "act/turns", "act", {**turn[3], "turn": "passed"})]))
         self.breaks(4, called(CALL + [(14, "mind/decision", "mind", {"id": "d9", "cause": "line", "cause_id": "l1", "said": False})]), "the talk takes it, once")
+        # Given up unsaid, as they went on after a pause: they got one answer.
+        self.breaks(4, called(CALL + [(11, "mind/decision", "mind", {"id": "d9", "cause": "line", "cause_id": "l1", "said": False, "quiet": "unsaid"})]))
 
     def test_words_a_person_cut_are_no_fault_and_words_it_cut_itself_are(self):
         cut = but(CALL, "act/progress", so=lambda b: b["kind"] == "speech", status="stopped", by="person")

@@ -410,6 +410,9 @@ def call(bus, case):
 
     decided = bus.on("mind/decision", a, z, lambda b: b.get("cause") == "line" and b.get("cause_id") in lines)
     minds = {m.body["id"] for m in decided}
+    # One given up with no word heard, as they went on, is no second answer to what they said in the end.
+    left = {m.body["id"] for m in {m.body["id"]: m for m in decided}.values() if not m.body.get("said") and m.body.get("quiet") in ("unsaid", "superseded")}
+    minds = minds - left or minds
     beside = [m for m in bus.on("act/request", a, z, lambda b: b.get("from") == "thought" and (b.get("action") or {}).get("kind") == "talk")
               if any(t.body.get("turn") == "given" for t in bus.turns[m.body["id"]])]
     if not decided:
