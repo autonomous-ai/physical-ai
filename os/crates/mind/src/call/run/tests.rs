@@ -7,9 +7,9 @@ use crate::model::{End, Model, Scripted, Turn};
 use crate::{Decision, Mind, aloud};
 use pai_bus::{Bus, Subscriber, monotonic_us};
 use pai_msgs::{
-    ActProgress, CallKind, CallPause, CallVerdict, CalledWhy, Finished, GateHold, GateSenses,
-    HearingHeard, HearingLine, HearingWord, OverWhat, SaidLine, SpeakerPlayed, StopHeard,
-    StopSettled, TouchEvent, VoiceSaying, VoiceState, WorldState,
+    ActProgress, CallKind, CallPause, CallVerdict, CalledWhy, Finished, GateHold, GateMaySay,
+    GateSenses, HearingHeard, HearingLine, HearingWord, MaySay, OverWhat, SaidLine, SpeakerPlayed,
+    StopHeard, StopSettled, TouchEvent, VoiceSaying, VoiceState, WorldState,
 };
 use serde_json::json;
 use std::path::PathBuf;
@@ -944,10 +944,21 @@ async fn a_mute_ends_the_question_and_the_talk_beside_it() {
         .bus
         .publisher_declared(GateSenses::TOPIC, &declared, "gate")
         .unwrap();
+    // The gate reports both the state of the microphones and when a person
+    // asked for quiet. A closed microphone alone no longer ends a talk.
+    let mut speech = lamp
+        .bus
+        .publisher_declared(GateMaySay::TOPIC, &GateMaySay::declaration(), "gate")
+        .unwrap();
     let mut say = |open: bool| {
+        let at = monotonic_us();
         let why = (!open).then(|| "muted".into());
-        gate.publish_json(monotonic_us(), &GateSenses { open, why })
-            .unwrap();
+        gate.publish_json(at, &GateSenses { open, why }).unwrap();
+        let may = GateMaySay {
+            may: if open { MaySay::All } else { MaySay::Nothing },
+            ends_before_us: (!open).then_some(at),
+        };
+        speech.publish_json(at, &may).unwrap();
     };
     say(true);
     lamp.room();
