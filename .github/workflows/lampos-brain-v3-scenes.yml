@@ -29,7 +29,7 @@ jobs:
           sudo timeout -k 10 180 apt-get update >/dev/null && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64 >/dev/null
       - name: play
         run: |
-          for i in 1 2 3; do python3 -B -I os/tools/brain-v3-acceptance/run-scene.py power-gone --root "$HOME/.p" --no-build || true; done
+          for i in 1 2; do python3 -B -I os/tools/brain-v3-acceptance/run-scene.py power-gone --root "$HOME/.p" --no-build || true; done
       - name: what it says
         run: |
           cat > "$RUNNER_TEMP/look.py" <<'P'
@@ -43,11 +43,15 @@ jobs:
               if not bad: continue
               at=int(bad.group(1))
               for n,l in enumerate(open(d+'/rec.jsonl'),1):
-                  if not at-160<=n<=at+100: continue
                   r=json.loads(l); h=r.get('header') or {}; t=h.get('topic') or r.get('topic') or ''
+                  if (h.get('n') or r.get('n') or n)>at+30: break
                   if t not in('humans/faces/tracked','body/gaze_command','attention/focus','world/state','humans/bodies/tracked','eyes/near'): continue
                   body=r.get('body') or r.get('payload') or (json.loads(base64.b64decode(r['payload_b64'])) if r.get('payload_b64') else {})
                   if t=='world/state': body={'people':[{k:p.get(k) for k in('track','ids','near')} for p in body.get('people') or []],'faces':(body.get('signals') or {}).get('faces')}
-                  print('ROW',n,{k:v for k,v in {**h,**r}.items() if k in('at_us','recv_us','seq','n')},t,json.dumps(body)[:380])
+                  print('ROW',n,{k:v for k,v in {**h,**r}.items() if k in('at_us','recv_us','seq','n','boot','boot_id','pid','source')},t,json.dumps(body)[:380])
           P
           python3 -B "$RUNNER_TEMP/look.py"
+              for k in ('bus-before','bus'):
+                  for q in sorted(glob.glob(d+'/'+k+'/world/state/*')+glob.glob(d+'/'+k+'/body/gaze_command/*')): print('ROW KEPT',q[len(d):],open(q,errors='replace').read()[:200].replace('\n',' | ') if os.path.isfile(q) else os.listdir(q) if os.path.isdir(q) else '')
+              for l in open(d+'/sim.log',errors='replace'):
+                  if 'attention' in l or 'pai-world' in l or 'pai-eyes' in l: print('ROW LOG',l.strip()[:240])
