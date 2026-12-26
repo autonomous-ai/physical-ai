@@ -32263,6 +32263,98 @@ fn a_stop_in_a_fast_drawn_move_keeps_the_arm_in_its_window() {
     }
 }
 
+/// A stop may leave a recording's checked path. At 7.98 s in music_hiphop
+/// the arm coasts past 22 mm in front, without exceeding the rear limit.
+#[test]
+fn a_stop_in_a_recording_keeps_the_same_balance_limit_on_every_side() {
+    let ms = Duration::from_millis;
+    let up = [1_772, 2_047, 2_044, 2_641, 2_579];
+    let mut moves = crate::moves::Sent::within(250);
+    let mut file: crate::moves::Move = serde_json::from_str(include_str!(
+        "../../../../acts/recordings/music_hiphop.json"
+    ))
+    .unwrap();
+    file.name = "balance-on-stop".into();
+    let clip = moves
+        .keep_positions(file, pai_msgs::DrawnPath::Straight, false)
+        .unwrap();
+    for stop in [None, Some(15_400), Some(19_960), Some(19_980), Some(20_000)] {
+        let (mut lamp, mut clock) = folded(ms(27_000));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let limits = Limits {
+            arbitration: true,
+            energy: true,
+            ..Limits::folded_with(Tuning {
+                reach: [220, 80, 1, 250],
+                speed: 800,
+                servo_speed: 1_000,
+                servo_acceleration: 150,
+            })
+            .unwrap()
+        };
+        let (time, seen_at) = (clock.time.clone(), clock.time.clone());
+        let (mut asked, mut told) = (false, false);
+        let mut goals = Vec::new();
+        let mut fates = Vec::new();
+        let at = stop.map(ms);
+        let report = run_arbitrated(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(Standing::new([2_050, 2_047], up, 100, 6, 60, [950, 950]).unwrap()),
+            None,
+            || Some((Mood::Speaking, 60)),
+            move || {
+                let now = time.get();
+                let first = !asked && now >= ms(12_000);
+                asked |= first;
+                let on = at.is_some_and(|at| now >= at);
+                let stopped = !told && on;
+                told |= stopped;
+                (
+                    Asked {
+                        energy: 3,
+                        gesture: first.then_some(clip),
+                        held_still: on,
+                        stopped: stopped.then_some(u64::MAX),
+                        just_stopped: at.is_some_and(|at| (at..at + ms(3_000)).contains(&now)),
+                        ..Asked::default()
+                    },
+                    Priority::Conversation,
+                )
+            },
+            |glimpse| {
+                fates.extend(glimpse.gesture_fates);
+                if seen_at.get() >= ms(12_000) {
+                    let [pitch, roll, yaw] = glimpse.goals;
+                    let [shoulder, elbow] = glimpse.arm_goals;
+                    let at = [yaw, shoulder, elbow, roll, pitch].map(f32::from);
+                    goals.push((seen_at.get(), cog::off_axis_mm(at), at));
+                }
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "stop at {stop:?}");
+        assert!(fates.contains(&(clip.name, "taken: it plays")), "{fates:?}");
+        assert_eq!(fates.contains(&(clip.name, STOPPED)), stop.is_some());
+        let peak = goals.iter().max_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
+        assert!(peak.1 <= cog::CLIP_MM, "stop {stop:?}: {peak:?}");
+        // A cut must not save up motion and dump it into the first free step.
+        if let Some(at) = at {
+            assert!(report.tipping.cuts > 0);
+            for pair in goals.windows(2).filter(|p| p[0].0 >= at) {
+                for (joint, pace) in [(1, GESTURE_STEP[3]), (2, GESTURE_STEP[4])] {
+                    let step = (pair[1].2[joint] - pair[0].2[joint]).abs();
+                    assert!(step <= pace, "stop {at:?}: {pair:?}");
+                }
+            }
+        } else {
+            assert_eq!(report.tipping.cuts, 0);
+        }
+    }
+}
+
 /// Reviewer 6 on #12964. The same quick elbow move on the test lamp's
 /// stand went through without a stop, but three of seven stops near
 /// the top ended the run. A stop in full flight also repeated the last
