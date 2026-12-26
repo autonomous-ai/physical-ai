@@ -30,7 +30,7 @@ def told(words, ms, score, version):
     if score is not None:
         when = "before" if ms < 0 else "after"
         text += (OLD if version == "7d27dcac59" else NEW).format(
-            abs(ms), score=round(score * 100), when=when) + "\\n"
+            abs(ms), score=int(score * 100 + 0.5), when=when) + "\\n"
     return text + "Just now, somebody said: " + json.dumps(words, ensure_ascii=False)
 
 
