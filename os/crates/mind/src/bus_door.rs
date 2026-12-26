@@ -217,23 +217,23 @@ fn subscribe_stops(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     bus.subscribe_typed(ActRequest::TOPIC, "mind", ActRequest::TYPE)
 }
 
-/// `gate/senses`, from its one writer (`pai-gate.service`), checked by the kernel on a lamp.
+/// `gate/may_say`, from its one writer (`pai-gate.service`), checked by the kernel on a lamp.
 #[cfg(all(target_os = "linux", not(test)))]
-fn subscribe_senses(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
-    use pai_msgs::GateSenses;
+fn subscribe_may_say(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::GateMaySay;
     bus.subscribe_from(
-        GateSenses::TOPIC,
+        GateMaySay::TOPIC,
         "mind",
-        GateSenses::TYPE,
-        GateSenses::WRITERS,
+        GateMaySay::TYPE,
+        GateMaySay::WRITERS,
     )
 }
 
 /// Off Linux no kernel names a writer, and a test on Linux is no `pai-gate.service`: typed only.
 #[cfg(not(all(target_os = "linux", not(test))))]
-fn subscribe_senses(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
-    use pai_msgs::GateSenses;
-    bus.subscribe_typed(GateSenses::TOPIC, "mind", GateSenses::TYPE)
+fn subscribe_may_say(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::GateMaySay;
+    bus.subscribe_typed(GateMaySay::TOPIC, "mind", GateMaySay::TYPE)
 }
 
 /// Reads `verdicts` into `calls` for as long as anyone else holds it.
@@ -256,13 +256,13 @@ fn keep_stops(stops: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
     });
 }
 
-/// Reads `senses` into `calls`, as [`keep_calls`].
-fn keep_senses(senses: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
-    keep(senses, "mind-senses", calls, |calls, message| {
-        if let Ok(senses) = message.parse::<pai_msgs::GateSenses>()
-            && senses.check().is_ok()
+/// Reads `may_say` into `calls`, as [`keep_calls`].
+fn keep_may_say(may_say: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
+    keep(may_say, "mind-may-say", calls, |calls, message| {
+        if let Ok(may) = message.parse::<pai_msgs::GateMaySay>()
+            && may.check().is_ok()
         {
-            calls.keep_senses(&senses);
+            calls.keep_may_say(&may);
         }
     });
 }
@@ -788,8 +788,8 @@ impl BusSenses {
             Ok(stops) => keep_stops(stops, Arc::clone(&judged)),
             Err(error) => eprintln!("pai-mind: a press to stop is not known: {error}"),
         }
-        match subscribe_senses(&bus) {
-            Ok(senses) => keep_senses(senses, Arc::clone(&judged)),
+        match subscribe_may_say(&bus) {
+            Ok(may_say) => keep_may_say(may_say, Arc::clone(&judged)),
             Err(error) => eprintln!("pai-mind: a mute is not known: {error}"),
         }
         let consents = Arc::default();
