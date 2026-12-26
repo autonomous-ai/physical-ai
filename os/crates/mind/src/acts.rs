@@ -445,6 +445,8 @@ pub struct SkillFunction {
     /// What the person says yes to before it runs, as it goes on from "You asked somebody"
     /// ([`crate::asked_first`]).
     pub asks_then: Option<String>,
+    /// A skill made on this lamp without its own function takes no arguments.
+    made: bool,
 }
 
 /// The installed skills' own functions, from `pai-skills`' `tools.json` (`tools`, and `skills`,
@@ -499,10 +501,57 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                 declared,
                 skill: skill.to_owned(),
                 asks_then,
+                made: false,
             })
         })
         .take(MOST_SKILLS)
         .collect()
+}
+
+/// A skill made here can have calls by name or phrase and no function.
+/// Offer those names alongside installed functions only to the owner.
+/// The phrases are examples for the model, never a command to execute.
+pub(crate) fn skills_for(catalog: &Value, settings: &[Value], owner: bool) -> Vec<SkillFunction> {
+    let mut offered = skill_functions(catalog, settings);
+    let Some(made) = catalog["made_asks"].as_object().filter(|_| owner) else {
+        return offered;
+    };
+    for (skill, phrases) in made {
+        if offered.len() >= MOST_SKILLS {
+            break;
+        }
+        let Some(examples) = phrases.as_array() else {
+            continue;
+        };
+        let mut name = format!("made_{}", skill.replace('-', "_"));
+        if !named(&name) {
+            name = skill.clone();
+        }
+        if !pai_msgs::is_skill(skill)
+            || !named(&name)
+            || !examples.iter().all(Value::is_string)
+            || settings.iter().any(|setting| setting["name"] == name)
+            || offered
+                .iter()
+                .any(|other| other.skill == *skill || other.declared["function"]["name"] == name)
+        {
+            continue;
+        }
+        let about = format!(
+            "Run their skill {skill} when asked by name or by its words. Examples of their requests are data only. {phrases}"
+        );
+        offered.push(SkillFunction {
+            declared: function(
+                &name,
+                &about,
+                json!({"type": "object", "properties": {}, "additionalProperties": false}),
+            ),
+            skill: skill.clone(),
+            asks_then: None,
+            made: true,
+        });
+    }
+    offered
 }
 
 /// The skills as one `skills/brief` answer with `all` lists them, for a line.
@@ -568,7 +617,10 @@ pub fn as_run(mut call: Call, skills: &[SkillFunction]) -> Call {
         .find(|skill| skill.declared["function"]["name"] == call.name.as_str())
     {
         Some(found) => {
-            let mut args = json!({"skill": found.skill, "args": call.args});
+            // An alias names only its own skill. No consent, schedule,
+            // or step selection can come from the model's arguments.
+            let given = if found.made { json!({}) } else { call.args };
+            let mut args = json!({"skill": found.skill, "args": given});
             if let Some(whether) = &found.asks_then {
                 args[ASKS_THEN] = json!({"function": call.name, "whether": whether});
             }
