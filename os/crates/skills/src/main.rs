@@ -18,8 +18,8 @@ use pai_bus::{Bus, Declaration, Kind, Publisher, Subscriber};
 use pai_msgs::{
     ActFor, ActNow, ActionKind, Drawn, DrawnMove, DrawnPath, Hand, HearingLine, LampDid, Light,
     LightOutranked, LightReached, MessageOut, Pause, RequestedAudioContext,
-    RequestedAudioOperation, RobotOutcome, SkillEvent, SkillStage, Speech, Undone, Voice,
-    VoiceState, Went,
+    RequestedAudioOperation, RobotOutcome, RoomPresence, SeenBy, SkillEvent, SkillStage, Speech,
+    Undone, Voice, VoiceState, Went,
 };
 use pai_skills::glow::{Glow, Glows};
 use pai_skills::impulses::{RunCut, RunWent};
@@ -1984,6 +1984,8 @@ fn serve(
                     .topics()
                     .into_iter()
                     .filter(|topic| topic != pai_skills::LOCAL_CLOCK_TOPIC)
+                    // Whether anybody is there the world tells ([`as_presence`]).
+                    .filter(|topic| topic != RoomPresence::TOPIC)
                     .collect();
                 // The one picture (`world/state`, Brain v3's "one picture, to
                 // every part"), read whatever the skills name: a resting
@@ -3443,6 +3445,34 @@ fn as_heard(line: &HearingLine, message: &pai_bus::Message) -> Option<pai_bus::M
     Some(message)
 }
 
+/// Whether anybody is there, out of a `world/state`, as a skill reads it on `room/presence`: seen or
+/// heard. The eyes' own word of that name is sight alone (contract 0.324), and somebody beside the lamp
+/// is there too.
+fn as_presence(message: &pai_bus::Message) -> Option<pai_bus::Message> {
+    let world = message.parse::<pai_msgs::WorldView>().ok()?;
+    let here = world.here?;
+    let gone_s = message.header.at_us.saturating_sub(here.since_us) / 1_000_000;
+    // With somebody else in view, that one is seen.
+    let by = match here.heard_us.is_some() && world.state.people_in_view == 0 {
+        true => SeenBy::Voice,
+        false => SeenBy::Face,
+    };
+    let presence = RoomPresence {
+        someone: here.someone,
+        someone_now: None,
+        nobody_s: match here.someone {
+            true => 0,
+            false => u32::try_from(gone_s).unwrap_or(u32::MAX),
+        },
+        by: here.someone.then_some(by),
+    };
+    let mut message = message.clone();
+    message.header.topic = RoomPresence::TOPIC.to_owned();
+    message.header.type_name = Some(RoomPresence::TYPE.to_owned());
+    message.payload = serde_json::to_vec(&presence).ok()?;
+    Some(message)
+}
+
 /// Whether the finished line `id` is told to the skills for the first time. One read a second time is
 /// said again until the mind has it, and a skill that starts on its words starts once.
 fn first_told(id: &str) -> bool {
@@ -3461,9 +3491,25 @@ fn first_told(id: &str) -> bool {
     true
 }
 
+/// One message to the skills. The world's also tells whether anybody is there ([`as_presence`]).
+fn observe(
+    message: &pai_bus::Message,
+    engine: &mut Engine,
+    runs: &mut Runs,
+    out: &mut Publisher,
+    runner: &Runner,
+) {
+    observe_one(message, engine, runs, out, runner);
+    if message.header.topic == pai_msgs::WorldState::TOPIC
+        && let Some(presence) = as_presence(message)
+    {
+        observe_one(&presence, engine, runs, out, runner);
+    }
+}
+
 /// One message to the skills, and the runs it starts, or asks the Policy
 /// for.
-fn observe(
+fn observe_one(
     message: &pai_bus::Message,
     engine: &mut Engine,
     runs: &mut Runs,
@@ -3510,8 +3556,7 @@ fn observe(
     let world = pai_msgs::WorldView::for_skills(&message.header.topic, &message.payload);
     let faces = pai_msgs::Faces::for_skills(&message.header.topic, &world, allowed);
     let payload = pai_msgs::Mood::for_skills(&message.header.topic, &faces, allowed);
-    // `room/presence`'s gaps on the eyes' own clock (`header.at_us`), as
-    // pai-world measures them: a slow read here never ends a held someone.
+    // `room/presence`'s gaps on the clock of whoever says it (`header.at_us`): a slow read here never ends a held someone.
     let made = engine.observe_said(
         &message.header.topic,
         now_us,
@@ -9561,6 +9606,10 @@ fn moment_marked(mut ask: serde_json::Value, call: &Call, moment: bool) -> serde
 #[allow(dead_code)] // The library's own tests use the rest.
 #[path = "../tests/it/act_stand_in.rs"]
 mod act_stand_in;
+#[cfg(test)]
+#[allow(dead_code)] // The program's own tests use the rest.
+#[path = "../tests/it/the_world.rs"]
+mod the_world;
 
 #[cfg(test)]
 mod tests {
@@ -10506,6 +10555,47 @@ mod tests {
             (true, None),
             "asked by voice"
         );
+    }
+
+    /// Who was here tells somebody who was only heard as a voice, and never as one seen. Somebody whose
+    /// face is out of view, held by their body alone, was seen all the same.
+    #[test]
+    fn somebody_only_heard_was_here_too() {
+        const S: u64 = 1_000_000;
+        let dir = tempfile::tempdir_in("/tmp").unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let world = the_world::TheWorld::on(&bus);
+        let mut told = (bus.subscribe(pai_msgs::WorldState::TOPIC, "test")).unwrap();
+        world.say(|_, _| ()).unwrap();
+        let any = receive(&mut told, Duration::from_secs(5)).unwrap();
+        // A world that doesn't say whether anybody is there tells nothing of it.
+        assert!(as_presence(&any).is_none());
+        for (heard, line) in [
+            (
+                true,
+                "someone was heard near the lamp, not seen, for 1 min, at ten",
+            ),
+            (false, "someone was at the lamp for 1 min, at ten"),
+        ] {
+            let mut visits = pai_skills::visits::Visits::default();
+            let mut here = |at_us: u64, someone: bool, since_us: u64| {
+                let mut message = any.clone();
+                message.header.at_us = at_us;
+                let mut view: serde_json::Value = any.parse().unwrap();
+                view["here"] = json!({"someone": someone, "since_us": since_us,
+                    "heard_us": (heard && someone).then_some(since_us)});
+                message.payload = serde_json::to_vec(&view).unwrap();
+                let said = as_presence(&message).unwrap();
+                assert_eq!(said.header.topic, "room/presence");
+                let said: RoomPresence = said.parse().unwrap();
+                visits.seen(said.someone, said.nobody_s, said.by, at_us);
+            };
+            (100..160).for_each(|s| here(s * S, true, 100 * S));
+            (160..200).for_each(|s| here(s * S, false, 160 * S));
+            let words = pai_skills::visits::Words::built_in();
+            let record = visits.told(200 * S, 3_600 * S, |_| "at ten".to_owned(), &words);
+            assert!(record.contains(line), "{record}");
+        }
     }
 
     /// A line the better reader reads again is said as final two times and more, until the mind has it:
