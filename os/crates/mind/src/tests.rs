@@ -12914,8 +12914,7 @@ fn a_call_with_no_words_beside_a_newer_line_is_told_as_one() {
     let told = all_said(&newer, newer.words.clone(), None, 3_000_001, |_| None);
     assert_eq!(
         told,
-        "(3 s ago, someone called you, and no words of it came to you)\n(now, and \
-         nobody can tell whether it was the same voice:) what time is it?"
+        "(3 s ago, someone called you, and no words of it came to you)\n(now, someone:) what time is it?"
     );
 }
 
@@ -15111,7 +15110,7 @@ async fn a_line_with_an_earlier_one_answers_both() {
     let asked = model.asked();
     assert_eq!(asked.len(), 1);
     let told = " s ago, someone, not answered yet:) what's the weather? (as first heard: some words \
-                may be wrong or missing)\n(now, and nobody can tell whether it was the same voice:) when does Lan come?";
+                may be wrong or missing)\n(now, someone:) when does Lan come?";
     assert!(asked[0].words.ends_with(told), "{}", asked[0].words);
     assert!(!asked[0].system.contains("what's the weather?"));
     assert!(!asked[0].system.contains("The words of this line"));
