@@ -334,7 +334,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("6db5bc32537c2eb81b5879bea0428e5bc002b86e1cc157941b8a9747d3e3dc4d")
         }
         "product/pai-act.service" => {
-            Some("092c0eed174aab6e143d7cd0f868c8b4506041e9106e475330568bd1c1133ded")
+            Some("f2be29c53371be117ecef03a1e8466579c2b1b0fe51aae704929e145e91dee8f")
         }
         // One act of the library's, in a unit of its own (contract 0.197).
         "product/pai-act-run@.service" => {
@@ -723,6 +723,14 @@ const EDITED: &[(&str, &str, &str)] = &[
         "InaccessiblePaths=-/run/pai-act-run -/var/lib/pai-acts\n\
          # The pictures the lamp's agent was given, in memory (install.md, \"Hermes on the lamp\").\n\
          InaccessiblePaths=-/run/pai-hermes-pictures\n",
+    ),
+    // The lamp's own lines as pai-speak keeps their sound, closed to the bridge as every part's state is.
+    (
+        "product/pai-bridge.service",
+        "InaccessiblePaths=-/var/lib/pai-thought\n",
+        "InaccessiblePaths=-/var/lib/pai-thought\n\
+         # The lamp's own few lines as sound, in what may be a person's own voice (hear-and-speak.md).\n\
+         InaccessiblePaths=-/var/lib/pai-speak\n",
     ),
     // pai-cloud's state folder closed to pai-skills, which asks the relay's
     // day used on cloud/day_used now (#10709 A43, the app team's P3 on #12156).
