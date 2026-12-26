@@ -865,16 +865,6 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
         }
     }
 
-    /// What the model is asked when a sound cut the last answer and no words came of it: what was
-    /// heard, what was not, and the choice, which is the model's. The answer stays held after a
-    /// quiet, for the next such sound. None when that answer is not the one held. `sound`: what is
-    /// known of it ([`sound`]).
-    pub fn for_no_words(&self, cut: &CutHeard, sound: &str) -> Option<String> {
-        let telling = self.telling.lock().ok()?;
-        let told = telling.as_ref().filter(|told| told.line == cut.line)?;
-        Some(no_words(&told.words, cut.heard, sound))
-    }
-
     /// What the next line is told of the last answer, when it was cut: after a pause, that they
     /// asked for it; else what was heard of it and what was not, once the voice has told how much.
     /// None after a stop, said or by a press (`stopped_us`, the last one's time): they wanted no
@@ -1170,19 +1160,6 @@ pub fn sound(line: Option<&HearingLine>, was: Option<&LineWas>) -> String {
         return String::new();
     }
     format!("Of that sound you know: {}. ", known.join("; "))
-}
-
-/// What stands in the person's place when no words came of the sound that cut the answer.
-fn no_words(words: &str, heard: u32, sound: &str) -> String {
-    let was = was(words, Some(heard));
-    format!(
-        "(Nobody's words: a sound came while you were speaking, and you stopped. No words could be made \
-out in it. It may be a person, whose words can be lost under yours; your own voice, which your \
-microphones hear too; or a noise. {sound}{was} What you say next is heard right after that. You can \
-leave it there, as when somebody wanted you to stop: write only [quiet]. You can ask in a few words \
-whether they said something. Or you can go on, with the words not heard yet and nothing before them. \
-Choose as a person would.)"
-    )
 }
 
 /// What stands in the person's place when they called the lamp (`why`) and no words came of it.

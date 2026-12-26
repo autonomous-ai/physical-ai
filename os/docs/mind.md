@@ -109,9 +109,8 @@ no stop: the person may want the rest.
 
 - `pai-mind` judges the line (`call/verdict`, `kind: "pause"`), and the voice cuts the speech at once.
   No word list here or in the voice decides it. On Linux the verdict is taken only from `pai-mind`.
-- One that only the stop model heard, in a sound that cut an answer (`cut_answer`) and had no word in it, was none (a
-  click): the pause is over, the line settles as no stop and no pause, and the answer is taken up as after any such
-  sound (below), also when the pause had silenced the lamp before the line began. Where the sound could not be read, or
+- One that only the stop model heard, in a sound with no word in it, was none (a
+  click): the pause is over, and the line settles as no stop and no pause. Where the sound could not be read, or
   only by the reader that misses a faint "stop" (`words_unknown`; second-voice.md), it is a stop, and the answer is over.
 - The "wait" itself never reaches the mind, nor does a "stop": the mind starts only on a line `pai-mind` settled as
   called (contract 0.114).
@@ -135,12 +134,7 @@ no stop: the person may want the rest.
 - A line settled as called by the lamp's name or a touch, with no words come of it (0.198), is answered too. The model is told that somebody
   called, that none of it came as words, and what is known of the sound; it asks for it again, or stays quiet and the lamp only looks. It gets
   no functions, as nothing readable was asked, unless an older line that waits had words. One only the stream took as the lamp's is answered by nobody.
-- A sound that cut the answer and brought no words (a final `hearing/line` that says `cut_answer`, settled as no stop and no pause; 0.110, 0.153) is the
-  model's to answer too, with the same note and no functions: go on with the rest, ask whether they said
-  something, or stay quiet. Quiet, the answer stays held. A model that fails says nothing. It is told what
-  is known of the sound: from its own `hearing/line`, how long what sounded like speech in it lasted, how much
-  louder than the room it was, whether somebody was turned to the lamp, and whether speech to text failed on it (`words_unknown`); from `was`, whether it sounded like
-  a stop, and whether the lamp was moving. What isn't known is left out, and the question leans to no choice.
+- A sound with no words is no line: nothing is said to it.
 - The words stay in the mind's memory: on no topic, in no log.
 
 Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do;

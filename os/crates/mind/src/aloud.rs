@@ -162,15 +162,6 @@ pub fn serve(
             }
             continue;
         }
-        if let Some(sound) = heard
-            .as_ref()
-            .filter(|heard| cut_an_answer(heard, &verdict))
-        {
-            let (line, start_us) = (sound.line.clone(), sound.start_us);
-            let was = LineWas::from(&verdict);
-            runtime.spawn(async move { mind.hear_no_words(line, start_us, was).await });
-            continue;
-        }
         let Some(id) = ours(&verdict) else { continue };
         let read_again = heard.as_ref().is_some_and(is_read_again);
         let Some(line) = heard.and_then(|heard| line_of(heard, &verdict)) else {
@@ -351,12 +342,6 @@ pub(crate) fn goes_on(mind: &Arc<Mind>, runtime: &tokio::runtime::Handle, read: 
             None => {}
         }
     });
-}
-
-/// Whether `heard` was a sound with no words that ended an answer, as the voice says, and by
-/// `verdict` no stop or pause.
-fn cut_an_answer(heard: &HearingLine, verdict: &CallVerdict) -> bool {
-    heard.cut_answer && verdict.settled && !asks_for_quiet(verdict)
 }
 
 /// Whether the voice reads `heard` a second time before it is answered (the speech split): any line
@@ -683,46 +668,6 @@ impl Mind {
         let speaks = crate::held::Speaks::of(line, world.as_ref());
         let open = self.held.unheard(cut, judged.as_ref(), &speaks);
         open.iter().any(|open| open.care)
-    }
-
-    /// `sound`, begun at `start_us` and with no words, cut the last answer: the model says what is
-    /// said now, and is told what the lamp `was` at as it came. No words when how much was heard of it is not known, or a
-    /// line was said since, or a stop.
-    pub async fn hear_no_words(&self, sound: String, start_us: u64, was: LineWas) -> Option<Heard> {
-        let _turn = self.aloud_turn.lock().await;
-        self.let_go_of_the_waiting(&[]).await;
-        let cut = self.last_cut.lock().ok().and_then(|cut| cut.clone());
-        let ids = [sound.clone()];
-        let mut line = Line {
-            line: sound,
-            words: String::new(),
-            // Nobody called the lamp by it.
-            why: None,
-            note: false,
-            who: None,
-            face: None,
-            start_us,
-            cut: None,
-            earlier: Vec::new(),
-            care: false,
-            was: Some(was),
-            early: false,
-            voice: None,
-        };
-        // A stop pressed while the sound still went on ends it too.
-        let begun = Line {
-            was: None,
-            ..line.clone()
-        };
-        let over = !self.all_waiting().is_empty() || self.ended_since(&begun);
-        let Some(cut) = cut.filter(|cut| !cut.unheard && !over) else {
-            self.nothing_to_say(&line.line).await;
-            self.decides_nothing(&line.line, quiet::NO_WORDS);
-            return None;
-        };
-        line.cut = Some(cut);
-        let (heard, _) = self.answer_as(line, &ids, &begun).await;
-        Some(heard)
     }
 
     /// Every line that waits, the oldest first.
