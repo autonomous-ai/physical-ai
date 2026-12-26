@@ -963,6 +963,11 @@ pub trait Senses: Send + Sync + 'static {
     fn own_lines(&self) -> Vec<Own> {
         Vec::new()
     }
+    /// What the lamp brought up by itself since `visit_us`, when somebody came, answers left out, and what was heard
+    /// right after each, oldest first; what was said with those before them is let go. None by default.
+    fn own_remarks(&self, _visit_us: u64) -> Vec<Own> {
+        Vec::new()
+    }
     /// The words of the line `line`, one the mind was handed or not (`hearing/line`): none by
     /// default, or for one with no words, too old, or forgotten.
     fn heard_words(&self, _line: &str) -> Option<String> {

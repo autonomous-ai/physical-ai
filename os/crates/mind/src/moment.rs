@@ -36,7 +36,7 @@ use std::io;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 
 /// The shared action layer (pai-act), which asks for the lamp's own minds' talks, each in its turn
 /// (contract 0.52, `docs/act.md`).
@@ -556,8 +556,9 @@ struct Wording<'a> {
     by: Instant,
     /// The person's line they answer, if any.
     to: SaidFor<'a>,
-    /// What the lamp has said to them before, for words the thinking chose to say ([`crate::asked_before`]).
-    said_before: Option<crate::asked_before::Before>,
+    /// What they have left open and it wishes to bring up once more, judged while this is worded
+    /// ([`crate::asked_before`]).
+    left_open: Option<oneshot::Receiver<Option<crate::asked_before::Open>>>,
     /// Its rows of the day's record.
     telling: crate::record::Telling,
     /// Who it tells what was looked up, when it does: it may look again for them.
@@ -723,7 +724,7 @@ impl Mind {
             before,
             by,
             to: SaidFor::Own,
-            said_before: None,
+            left_open: None,
             telling,
             again: None,
             ahead: false,
@@ -1031,8 +1032,21 @@ impl Mind {
         system.push_str(&lately);
         // Not the account of a sign-in: it has to be asked, and it goes into no other prompt.
         let own_ask = own_words && account.is_none();
-        let before = || crate::asked_before::before(&own, &sayer, &lately, world.as_ref());
-        let said_before = own_ask.then(before);
+        let remarks = match own_ask {
+            true => self.remarks(world.as_ref()).await,
+            false => Vec::new(),
+        };
+        let before =
+            || crate::asked_before::before(&own, &remarks, &sayer, &lately, world.as_ref());
+        let said_before = own_ask.then(before).flatten();
+        // Judged while the words are written: after them there is no time for all of it.
+        let (tell, left_open) = oneshot::channel();
+        let judged = async {
+            if let Some(before) = said_before {
+                let until = by.checked_sub(MARGIN).unwrap_or(by);
+                let _ = tell.send(self.left_open(before, &talk.what, until).await);
+            }
+        };
         let saying = crate::saying_note(world.as_ref());
         system.push_str(&saying);
         if let Some(aware) = self.aware(world.as_ref()) {
@@ -1088,7 +1102,7 @@ impl Mind {
             } else {
                 SaidFor::answering(talk.answers.as_ref().map(|answers| answers.line.as_str()))
             },
-            said_before: said_before.flatten(),
+            left_open: Some(left_open),
             telling,
             again,
             ahead,
@@ -1104,7 +1118,12 @@ impl Mind {
             reply(taken);
         };
         let said = self.say_moment(wording, current, decide, &mut reply);
-        said.await
+        tokio::pin!(said);
+        tokio::select! {
+            biased;
+            decision = &mut said => decision,
+            () = judged => said.await,
+        }
     }
 
     /// What a moment or a talk has to say, worded in one call and said: whole in one ask when the
@@ -1128,7 +1147,7 @@ impl Mind {
             before,
             by,
             to,
-            said_before,
+            left_open,
             mut telling,
             again,
             ahead,
@@ -1258,9 +1277,10 @@ impl Mind {
         let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
         // Its own words bring up nothing twice that somebody left open ([`crate::asked_before`]).
         let left_open = async {
-            match &said_before {
-                Some(before) => self.again(before, &own_words, until).await,
-                None => false,
+            let Some(open) = left_open else { return false };
+            match open.await {
+                Ok(Some(open)) => self.nothing_new(&open, &own_words, until).await,
+                _ => false,
             }
         };
         let unfit = if to != SaidFor::Own {

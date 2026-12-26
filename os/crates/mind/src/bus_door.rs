@@ -356,6 +356,12 @@ struct SaidLately {
     forgets_one: Option<pai_bus::Subscriber>,
     forgets: Option<pai_bus::Subscriber>,
     kept: VecDeque<Kept>,
+    /// Those of them that answered nobody, for as long as the visit they were said in
+    /// ([`Senses::own_remarks`]): what it brought up by itself.
+    remarks: VecDeque<Kept>,
+    /// What was heard right after each of those, till the next: when, its line and its words. An answer is there
+    /// yet, however long they stay.
+    next: VecDeque<(u64, String, String)>,
     /// When the newest forget came, of one thing or of everything: 0 before any.
     forgot_us: u64,
     /// When it began to hear of forgets: it holds nothing from before.
@@ -363,6 +369,7 @@ struct SaidLately {
 }
 
 /// A line of the lamp's, as `voice/line` told it.
+#[derive(Clone)]
 struct Kept {
     at_us: u64,
     /// When the line it answers was heard, or `at_us`: the answer to "forget the party" is told
@@ -403,6 +410,8 @@ impl SaidLately {
             forgets_one,
             forgets,
             kept: VecDeque::new(),
+            remarks: VecDeque::new(),
+            next: VecDeque::new(),
             forgot_us: 0,
             began_us: crate::clock::now_us(),
         }
@@ -421,6 +430,8 @@ impl SaidLately {
             forgets_one,
             forgets,
             kept,
+            remarks,
+            next,
             forgot_us,
             began_us: _,
         } = self;
@@ -485,21 +496,30 @@ impl SaidLately {
                     let at_us = message.header.at_us;
                     let answers = line.answers.as_ref();
                     let of = answers.and_then(|id| heard_at.iter().find(|(line, _)| line == id));
-                    kept.push_back(Kept {
+                    let line_kept = Kept {
                         at_us,
                         of_us: of.map_or(at_us, |(_, heard_us)| *heard_us),
                         text: line.text.trim().to_owned(),
                         cut: line.cut,
                         heard: None,
                         of: line.answers.iter().chain(&line.ask).cloned().collect(),
-                    });
+                    };
+                    // Not what a reminder or a skill has it say.
+                    let said = line
+                        .app
+                        .as_deref()
+                        .is_none_or(|app| app == crate::acts::SAY_SKILL);
+                    if line.answers.is_none() && line.own.is_none() && said {
+                        remarks.push_back(line_kept.clone());
+                    }
+                    kept.push_back(line_kept);
                 }
             }
         }
         while cut.len() > crate::LINES_KEPT {
             cut.pop_front();
         }
-        for line in kept.iter_mut() {
+        for line in kept.iter_mut().chain(remarks.iter_mut()) {
             if let Some((_, heard)) = cut.iter().find(|(ask, _)| line.of.contains(ask)) {
                 // A line in fixed words is told as it begins: that it was cut stands here alone.
                 line.cut = true;
@@ -519,8 +539,11 @@ impl SaidLately {
         }
         // Each time, as a line said before a forget may be read after it.
         kept.retain(|line| line.of_us > *forgot_us);
+        remarks.retain(|line| line.of_us > *forgot_us);
+        next.retain(|(at_us, ..)| *at_us > *forgot_us);
         heard_kept.retain(|(at_us, _)| *at_us > *forgot_us);
         wordless.retain(|(at_us, _)| *at_us > *forgot_us);
+        keep_next(next, heard_kept, remarks);
         while heard_at.len() > crate::LINES_KEPT {
             heard_at.pop_front();
         }
@@ -534,6 +557,58 @@ impl SaidLately {
             kept.pop_front();
         }
     }
+}
+
+/// Keeps in `next` what `heard` has from right after each of `remarks`, the first [`crate::LINES_KEPT`] of it: a
+/// radio may talk on for an hour.
+fn keep_next(
+    next: &mut VecDeque<(u64, String, String)>,
+    heard: &VecDeque<(u64, pai_msgs::HearingLine)>,
+    remarks: &VecDeque<Kept>,
+) {
+    for (at_us, line) in heard {
+        let words = line.words.clone().unwrap_or_default();
+        match next.iter_mut().find(|(_, id, _)| *id == line.line) {
+            Some((.., known)) => *known = words,
+            None => next.push_back((*at_us, line.line.clone(), words)),
+        }
+    }
+    let (mut after, mut n) = (None, 0);
+    next.retain(|(at_us, ..)| {
+        let remark = remarks.iter().rposition(|remark| remark.at_us < *at_us);
+        if remark != after {
+            (after, n) = (remark, 0);
+        }
+        n += 1;
+        remark.is_some() && n <= crate::LINES_KEPT
+    });
+}
+
+/// `kept` as the mind has the lamp's lines, by `now_us`.
+fn as_own(kept: &VecDeque<Kept>, now_us: u64) -> Vec<crate::Own> {
+    let told = kept.iter().enumerate().map(|(n, line)| {
+        let after = kept.iter().skip(n + 1).map(|later| later.text.as_str());
+        let (heard, unheard) = match line.heard {
+            Some(heard) => crate::held::parts(&line.text, heard, after),
+            None => (line.text.as_str(), ""),
+        };
+        crate::Own {
+            ago: Duration::from_micros(now_us.saturating_sub(line.at_us)),
+            theirs: false,
+            by: crate::Sayer::default(),
+            text: heard.to_owned(),
+            // Broken off as its last word ended, it was heard whole.
+            cut: line.cut
+                && (line.heard)
+                    .is_none_or(|heard| !crate::held::split(&line.text, heard).1.is_empty()),
+            as_is: false,
+            of: line.of.clone(),
+            unheard: unheard.to_owned(),
+        }
+    });
+    // None of it heard, and said after all: that later line tells it.
+    told.filter(|own| !own.text.is_empty() || !own.unheard.is_empty())
+        .collect()
 }
 
 /// What reads its topics when asked, and as they come ([`keep_reading`]).
@@ -1328,29 +1403,30 @@ impl Senses for BusSenses {
         let now_us = crate::clock::now_us();
         let keeps = crate::OWN_KEEPS.as_micros() as u64;
         kept.retain(|line| now_us.saturating_sub(line.at_us) < keeps);
-        let told = kept.iter().enumerate().map(|(n, line)| {
-            let after = kept.iter().skip(n + 1).map(|later| later.text.as_str());
-            let (heard, unheard) = match line.heard {
-                Some(heard) => crate::held::parts(&line.text, heard, after),
-                None => (line.text.as_str(), ""),
-            };
-            crate::Own {
-                ago: Duration::from_micros(now_us.saturating_sub(line.at_us)),
-                theirs: false,
-                by: crate::Sayer::default(),
-                text: heard.to_owned(),
-                // Broken off as its last word ended, it was heard whole.
-                cut: line.cut
-                    && (line.heard)
-                        .is_none_or(|heard| !crate::held::split(&line.text, heard).1.is_empty()),
-                as_is: false,
-                of: line.of.clone(),
-                unheard: unheard.to_owned(),
-            }
-        });
-        // None of it heard, and said after all: that later line tells it.
-        told.filter(|own| !own.text.is_empty() || !own.unheard.is_empty())
-            .collect()
+        as_own(kept, now_us)
+    }
+
+    fn own_remarks(&self, visit_us: u64) -> Vec<crate::Own> {
+        let Ok(mut said) = self.said.lock() else {
+            return Vec::new();
+        };
+        said.read();
+        said.remarks.retain(|line| line.at_us >= visit_us);
+        said.next.retain(|(at_us, ..)| *at_us >= visit_us);
+        let now_us = crate::clock::now_us();
+        let mut own = as_own(&said.remarks, now_us);
+        own.extend(said.next.iter().map(|(at_us, line, words)| crate::Own {
+            ago: Duration::from_micros(now_us.saturating_sub(*at_us)),
+            theirs: true,
+            by: crate::Sayer::default(),
+            text: words.clone(),
+            cut: false,
+            as_is: false,
+            of: vec![line.clone()],
+            unheard: String::new(),
+        }));
+        own.sort_by_key(|own| std::cmp::Reverse(own.ago));
+        own
     }
 
     fn heard_words(&self, line: &str) -> Option<String> {
