@@ -6243,6 +6243,53 @@ mod tests {
         assert_eq!(told(&engine), both);
     }
 
+    /// Neither the first computer in the list nor an agent's alias decides where a named job goes.
+    /// The name in progress is the one the lamp can tell the person once the job starts.
+    #[test]
+    fn work_goes_where_named_and_progress_names_that_computer_in_either_order() {
+        for names in [
+            ["Mira's MacBook Air", "Studio"],
+            ["Studio", "Mira's MacBook Air"],
+        ] {
+            for (which, name) in names.iter().enumerate() {
+                let mut engine = opened().0;
+                let mut paired = targets();
+                paired.insert(
+                    "office".into(),
+                    Target {
+                        machine_id: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into(),
+                        ..paired["desk"].clone()
+                    },
+                );
+                engine.set_targets(paired).unwrap();
+                engine.set_names(BTreeMap::from([
+                    ("office".into(), names[0].into()),
+                    ("desk".into(), names[1].into()),
+                ]));
+                let missing = start(&engine, "a-1", "find the file", Some("My laptop"));
+                assert_eq!(
+                    engine
+                        .handle(&missing, &clock(1_000), true)
+                        .unwrap_err()
+                        .code,
+                    pai_msgs::NO_COMPUTER
+                );
+                assert!(engine.state.tasks.is_empty());
+
+                let ask = start(&engine, "a-2", "find the file", Some(name));
+                engine.handle(&ask, &clock(2_000), true).unwrap();
+                assert_eq!(engine.state.tasks.len(), 1);
+                assert_eq!(
+                    engine.state.tasks[0].target_alias,
+                    ["office", "desk"][which]
+                );
+                let told = engine.progress(&clock(2_000), &BTreeSet::new(), None);
+                assert_eq!(told.tasks.len(), 1);
+                assert_eq!(told.tasks[0].on.as_deref(), Some(*name));
+            }
+        }
+    }
+
     /// Work asked for again under its number is that work, whatever was asked since: never a second,
     /// and nobody else's. It goes where they said or nowhere.
     #[test]
