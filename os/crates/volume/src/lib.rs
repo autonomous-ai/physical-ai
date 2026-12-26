@@ -126,18 +126,33 @@ pub fn call<M: Mixer>(sound: &mut Option<Volume<M>>, name: &str, args: &Value) -
             None => return refused("muted must be true or false"),
         },
         "volume_to" => match args["volume"].as_u64().filter(|share| *share <= 100) {
-            Some(share) => return numbers(volume.to_share(share as u8)),
+            Some(share) => {
+                let before = volume.heard();
+                let now = volume.to_share(share as u8);
+                let same = now.as_ref().ok() == before.as_ref();
+                return marked(numbers(now), same);
+            }
             None => return refused("volume must be a whole number from 0 to 100"),
         },
         _ => return numbers(volume.level()),
     };
-    numbers(match outcome {
+    let already = matches!(outcome, Outcome::Already(_));
+    let level = match outcome {
         // Read back by the change itself, or by the look that found nothing to change.
         Outcome::Done(_) | Outcome::Already(_) => volume
             .heard()
             .ok_or_else(|| "I could not read my speaker's volume.".to_owned()),
         Outcome::Failed(why) => Err(why),
-    })
+    };
+    marked(numbers(level), already)
+}
+
+/// `reply`, saying so when all is as it was: its act's end takes it from there ([`pai_msgs::Effect::of_reply`]).
+fn marked(mut reply: Value, already: bool) -> Value {
+    if already && reply["ok"] == true {
+        reply["result"]["already"] = json!(true);
+    }
+    reply
 }
 
 fn numbers(level: Result<sound::Level, String>) -> Value {
@@ -216,6 +231,17 @@ mod tests {
         assert_eq!(level(ask("volume_step", json!({"step": "up"}))), 55);
         assert_eq!(level(ask("volume_muted", json!({"muted": true}))), 0);
         assert_eq!(level(ask("volume_muted", json!({"muted": false}))), 55);
+        // The same again changes nothing, and says so.
+        for (name, args) in [
+            ("volume_to", json!({"volume": 40})),
+            ("volume_muted", json!({"muted": true})),
+        ] {
+            for already in [Value::Null, json!(true)] {
+                let answer = ask(name, args.clone());
+                assert_eq!(answer["ok"], true, "{name}");
+                assert_eq!(answer["result"]["already"], already, "{name}");
+            }
+        }
         for (name, args) in [
             ("volume_up", json!({"by": 3})),
             ("volume_to", json!({"volume": 101})),
