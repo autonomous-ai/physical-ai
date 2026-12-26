@@ -13,4 +13,3 @@ devices/event	pai.api.devices_event (sdk/python/src/pai/api.py), api.devices_eve
 humans/doing_seen	pai.api.humans_doing_seen (sdk/python/src/pai/api.py), api.humans_doing_seen (sdk/js/src/api.js, api.d.ts): when each thing seen at the desk was last seen
 speaker/state	pai.api.speaker_state (sdk/python/src/pai/api.py), api.speaker_state (sdk/js/src/api.js, api.d.ts): the volume, and whether it's muted
 speaker1/play	pai.api.speaker1_play (sdk/python/src/pai/api.py), api.speaker1_play (sdk/js/src/api.js, api.d.ts): the voice's sound, for a simulator; pai-sim and the Mirror play it
-tasks/engines	pai.api.tasks_engines (sdk/python/src/pai/api.py), api.tasks_engines (sdk/js/src/api.js, api.d.ts): which agents the lamp can use

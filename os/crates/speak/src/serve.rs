@@ -4,7 +4,7 @@ use crate::{
     desk::{Desk, Outcome, Tell, of_a_talk},
     door::{self, Read},
     keep::Keep,
-    recording,
+    own_sound, recording,
     service::{Fault, Provider, Service, Setting},
     setting::with_nearer,
     voices::{Made, Making, News, runtime},
@@ -445,6 +445,20 @@ impl Serve {
                         Ok(()) => {
                             let goal = goals.accept(goal)?;
                             self.read(&id, file)?;
+                            self.takes(id, goal, None, false);
+                        }
+                        Err(why) => goals.refuse(goal, why)?,
+                    }
+                }
+                Ok(Read::Own(ask, sound)) => {
+                    let id = ask.id.clone();
+                    match self.desk.play(*ask) {
+                        Ok(()) => {
+                            let goal = goals.accept(goal)?;
+                            if let Some(talk) = self.desk.words(&id) {
+                                talk.sound(0, &own_sound::samples(sound));
+                                talk.sounded(0);
+                            }
                             self.takes(id, goal, None, false);
                         }
                         Err(why) => goals.refuse(goal, why)?,

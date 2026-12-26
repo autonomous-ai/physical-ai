@@ -554,9 +554,20 @@ HAPPENED_WITHIN_US = 2_000_000
 WORLD = "lamp_world"   # the name `pai-world` signs with (`WorldState::SOURCE`; check-test.py reads it from the code)
 
 
+def still_says(was, now):
+    """Whether an entry says what it did. Who said a line may be read only after it was told, so an entry that names nobody may get its `face`, `who` and
+    `person` later (contract 0.354), and `unseen`, that nobody in view said it, may come and go until then (0.373). A name that was told stays."""
+    def parts(entry):
+        heard = dict(entry.get("heard") or {})
+        by = {part: heard.pop(part, None) for part in ("face", "who", "person", "unseen")}
+        return {**entry, "heard": heard}, by
+    (was, had), (now, has) = parts(was), parts(now)
+    return was == now and (had == has or had["face"] is None)
+
+
 def happened_once(messages, report):
     """The one list of what happened (`world/state`'s `happened`; `world/happened` in contract 0.145): every line heard, every line the lamp said and every act's
-    end is on it once, with the words it had, and an entry keeps its number and what it says."""
+    end is on it once, with the words it had, and an entry keeps its number and what it says (`still_says`)."""
     lists = [(m, m.payload) for m in on(messages, "world/happened")]
     views = [m for m in on(messages, "world/state") if m.source == WORLD]
     lists += [(m, m.payload["happened"]) for m in views if m.payload.get("happened")]
@@ -571,8 +582,9 @@ def happened_once(messages, report):
         if numbers != sorted(set(numbers)) or (numbers and listed.get("n", 0) < numbers[-1]):
             unordered.append(m)
         for e in entries:
-            if told.setdefault(e.get("n"), e) != e:
+            if not still_says(told.get(e.get("n"), e), e):
                 changed.add(e.get("n"))
+            told[e.get("n")] = e
     report.check(not unordered and not changed, "happened-numbers", f"{len(told)} entries, each with its own number and never changed"
                  if not unordered and not changed else f"{len(unordered)} list(s) out of order, {len(changed)} entries changed after they were told")
     def of(kind, part):

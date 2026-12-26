@@ -124,6 +124,10 @@ pub struct SelfPosture {
     /// A hand left it where it is, as `body/posture` said it (contract 0.82).
     #[serde(default)]
     pub by_hand: bool,
+    /// It lies as it fell or was left and can't get up by itself: somebody has to set it straight
+    /// (contract 0.355).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub waits_for_hand: bool,
 }
 
 /// Whether a hand is pushing the lamp, as `body/hand` last said it from
@@ -391,6 +395,12 @@ pub struct WorldTouch {
     /// What kind, as `controls/touch` names it.
     pub kind: TouchGesture,
     pub ms_ago: u64,
+    /// Where (contract 0.371). None from an older `pai-world` alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<crate::TouchSource>,
+    /// The hand went to and fro over the head: a pat (`controls/pet`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub patted: bool,
 }
 
 /// Why the world has no current air reading. Silence alone says nothing about the hardware.
@@ -483,6 +493,10 @@ pub struct WorldHere {
 pub struct WorldTurn {
     pub state: TurnState,
     pub since_us: u64,
+    /// It is part of a talk with the lamp: begun in one, or the lamp was called in it. A television's
+    /// line, or people's among themselves, is open too (contract 0.355).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub of_a_talk: bool,
 }
 
 /// `world/state` with Brain v3's additions: today's [`WorldState`], and

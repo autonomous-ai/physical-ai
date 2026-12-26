@@ -1141,6 +1141,23 @@ fn session_and_pending_job_limits_are_bounded_and_released_without_duplicate_wor
     assert!(store.conversation_end(&room, "overflow", &[source]).is_ok());
 }
 
+/// A line names only the wishes of whoever said it, and only wishes.
+#[test]
+fn a_line_never_links_another_persons_wish_nor_a_thing_kept() {
+    let scratch = Scratch::new("wish-links");
+    let mut store = scratch.open(30, NOW);
+    let (minh, sam) = (person("p-0123456789abcdef"), person("p-fedcba9876543210"));
+    let wishes = minh.rules().unwrap();
+    store
+        .remember(&wishes, NOW, "Address them as Orchid.")
+        .unwrap();
+    store.remember(&minh, NOW, "locker 417").unwrap();
+    for (who, wish, taken) in [(&sam, 1, false), (&minh, 2, false), (&minh, 1, true)] {
+        let line = store.append_ruled(who, NOW, "hi", "hello", &[], &[wish]);
+        assert_eq!(line.is_ok(), taken, "{wish} {line:?}");
+    }
+}
+
 #[test]
 fn forgetting_everything_preserves_invalidated_snapshots_until_the_caller_closes_them() {
     for all_people in [false, true] {

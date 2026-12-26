@@ -3922,6 +3922,15 @@ def happened_test():
     _, printed = run([line, said, nod], [line, said, nod], forget=27.0)
     expect("happened: words still there after a forget fail", (int("FAIL forget-" in printed), printed), 1, "2 of the 2 line(s)")
     expect("happened: an entry whose words change fails", run([line, said, nod], [dict(line, heard={"words": "I need"}), said, nod]), 1, "FAIL happened-numbers")
+    by = lambda **who: dict(line, heard={**line["heard"], **who})
+    ada, bob = by(face="f1", who=0, person="p-1"), by(face="f2", who=1)
+    expect("happened: who said a line, known after it was told, passes", run([line, said, nod], [ada, said, nod]), 0, "PASS happened-numbers")
+    expect("happened: that nobody in view did, taken back and then a name, passes", run([by(unseen=True), said, nod], [line, said, nod], [ada, said, nod]), 0,
+           "PASS happened-numbers")
+    for name, then in (("another", bob), ("nobody", line), ("nobody in view", by(unseen=True)), ("the same with no person", by(face="f1", who=0))):
+        expect(f"happened: a name that was told and is then {name} fails", run([line, said, nod], [ada, said, nod], [then, said, nod]), 1, "FAIL happened-numbers")
+    expect("happened: a name that comes with other words fails", run([line, said, nod], [dict(ada, heard={**ada["heard"], "words": "I need"}), said, nod]), 1,
+           "FAIL happened-numbers")
     expect("happened: a number that goes back fails", run([line, nod, said], [nod]), 1, "FAIL happened-numbers")
 
 

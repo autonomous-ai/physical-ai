@@ -907,6 +907,11 @@ pub trait Senses: Send + Sync + 'static {
     fn status(&self, _of: &str) -> Value {
         status::none(status::why::AWAY)
     }
+    /// The agent on the robot that its longer work goes to (`tasks/engines`): none by default, or
+    /// before one was read.
+    fn agent(&self) -> Option<String> {
+        None
+    }
     /// Which accounts are linked, asked for the person's line `line` ([`status::ACCOUNTS`]): away by
     /// default. Blocking, as [`Senses::status`].
     fn accounts(&self, _line: &str) -> Value {
@@ -1231,11 +1236,17 @@ my desk. Is it raining?\"\n\
 /// for what the view doesn't know.
 pub fn now_note(world: &Value) -> String {
     let now_us = world["at_ms"].as_u64().unwrap_or(0).saturating_mul(1_000);
-    let words = now::Now::of(world).words(now_us);
-    // Only the talk is told these two. The thinking shares Now::words, never this addition.
+    let mut now = now::Now::of(world);
+    if world["touch"]["source"].is_string() {
+        // The talk is told more of the touch below.
+        now.unseen = now.unseen.and_then(|_| not_seen(world));
+    }
+    let words = now.words(now_us);
+    // Only the talk is told these three. The thinking shares Now::words, never this addition.
     let words: String = words
         .lines()
         .chain(now::head(world, now_us).as_deref())
+        .chain(now::touched(world).as_deref())
         .chain(feeling(world, now_us).as_deref())
         .map(|line| format!("\n{line}"))
         .collect();
@@ -1258,6 +1269,16 @@ fn whereabouts(world: &Value) -> Option<String> {
 /// closed, or a person out of its sight, looks the same. `None` with a face in view, or with
 /// nothing known.
 pub fn unseen(world: &Value) -> Option<String> {
+    let mut text = not_seen(world)?;
+    if let Some(touch) = world["touch"]["ms_ago"].as_u64() {
+        let touch = ago(Duration::from_millis(touch));
+        text.push_str(&format!(" Someone last touched you {touch}."));
+    }
+    Some(text)
+}
+
+/// The same without the touch.
+fn not_seen(world: &Value) -> Option<String> {
     let in_view = match world["people_in_view"].as_u64() {
         Some(faces) => faces > 0,
         None => world["here"]["someone"] != false,
@@ -1280,9 +1301,6 @@ pub fn unseen(world: &Value) -> Option<String> {
     if let Some(spoke) = past(&world["heard"]["spoke_ms_ago"]) {
         text.push_str(&format!(" Someone last spoke here {spoke}."));
     }
-    if let Some(touch) = past(&world["touch"]["ms_ago"]) {
-        text.push_str(&format!(" Someone last touched you {touch}."));
-    }
     Some(text)
 }
 
@@ -1292,7 +1310,7 @@ pub fn unseen(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 27] = [
+const NOT_TOLD: [&str; 28] = [
     "/signals",
     // Told in words, with its times ([`lately`]), as these two are, which have a part of it.
     "/happened",
@@ -1326,6 +1344,8 @@ const NOT_TOLD: [&str; 27] = [
     "/self/health",
     // Told in words ([`whereabouts`]).
     "/zone",
+    // Told in words ([`now::touched`]).
+    "/touch",
     // Told in words ([`now::Now::eyes`]): told bare, 14,000 s was read as "fourteen seconds ago".
     "/seen/light",
 ];
@@ -3673,11 +3693,18 @@ impl Mind {
             return status::none(status::why::UNKNOWN);
         };
         let (senses, asked_in) = (self.senses.clone(), line.line.clone());
+        let model = self.model.clone();
         // Nobody asked in a program's note, so there is nobody to tell of their accounts.
         let nobodys = line.is_note();
         let read = tokio::task::spawn_blocking(move || match of {
             status::ACCOUNTS if nobodys => status::none(status::why::NOT_THEIRS),
             status::ACCOUNTS => senses.accounts(&asked_in),
+            status::SETTINGS => status::runs_on(
+                senses.status(of),
+                &model.name(),
+                model.by_their_key(),
+                senses.agent(),
+            ),
             _ => senses.status(of),
         });
         let answer = read

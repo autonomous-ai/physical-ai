@@ -33,6 +33,8 @@ pub struct Ask {
     pub gives_way: bool,
     /// Heard on a sleeping lamp too: what a person set to sound at its time, or a warning.
     pub rings: bool,
+    /// Not for a sound of the lamp's own with no words: a hand that comes while it sounds stops nothing.
+    pub speech: bool,
 }
 
 impl Ask {
@@ -217,7 +219,8 @@ impl Desk {
 
     /// Whether the lamp is speaking.
     pub fn speaks(&self) -> bool {
-        self.asks.iter().any(|saying| saying.begun.is_some())
+        let speaks = |saying: &Saying| saying.ask.speech && saying.begun.is_some();
+        self.asks.iter().any(speaks)
     }
 
     /// Whether it speaks, listens, or thinks of what to say. It listens while somebody says a line to it, and thinks

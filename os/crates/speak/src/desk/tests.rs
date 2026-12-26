@@ -18,6 +18,7 @@ fn ask(id: &str) -> Ask {
         line: None,
         voice: None,
         gives_way: false,
+        speech: true,
     }
 }
 

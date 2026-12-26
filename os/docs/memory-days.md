@@ -689,13 +689,8 @@ they cite nothing, and the forget takes the colour alone. Tests:
 (off: every exchange cites every source, as before),
 `remember::tests::a_linked_source_is_carried_to_the_sessions_later_turns`,
 `remember::tests::a_forget_leaves_no_words_of_what_was_forgotten`,
-`remember::tests::a_resumed_session_holds_only_its_own_words`,
-`remember::tests::a_note_lines_words_are_known_by_its_id` and
-`crates/memory/tests/voice_link_used.rs` against the real store (the
-lamp-06c1 shape: the colour gone, both exchanges and the observation kept;
-one that answered from it goes with it, one before it stays; a recall of it
-and the two "it" follow-ups after go with it, and so does what was observed
-of them).
+`remember::tests::a_resumed_session_holds_only_its_own_words` and
+`remember::tests::a_note_lines_words_are_known_by_its_id`.
 The room-not-asker note (always on): the room's
 hits end with the room-not-asker rule's own words, never told as the asker's
 own (memory.md, "Told on each turn"). With
@@ -799,9 +794,7 @@ it still closes each piece's observation job unsent; a line lost in the
 talk skips every piece of it, the one closed and the rest (#10058,
 `remember::tests::a_line_lost_before_the_source_bound_skips_both_pieces`,
 `remember::tests::a_talk_past_the_source_bound_is_ended_in_two_pieces_never_skipped`,
-`remember::tests::a_closed_piece_and_the_rest_keep_the_talks_forget_count`,
-`crates/memory/tests/voice_observe_overflow.rs`: 70 exchanges give two
-passes of 64 and 6, and a named forget in the first stops both). Three
+`remember::tests::a_closed_piece_and_the_rest_keep_the_talks_forget_count`). Three
 content-free counters since start are in the journal: `a conversation reached
 the memory source bound; the part said so far was closed and observed, and it
 goes on (exchanges=64 closed=N)`; an end the memory refused for the pass's
@@ -854,11 +847,7 @@ Successful linked journalling continues
 (`remember::tests::a_busy_loss_skips_only_its_own_conversations_tidy_up`,
 `remember::tests::a_held_back_line_skips_only_its_own_conversation_after_the_journal_resumes`
 (a `sources_limit` stop),
-`remember::tests::a_queue_full_loss_skips_every_end_until_the_queue_drains`,
-`crates/memory/tests/voice_talk_notes.rs`
-`a_lost_line_keeps_no_talk_note_of_its_own_talk_only` and
-`a_lost_talks_note_never_reaches_the_same_persons_next_talk_note`,
-`crates/memory/tests/voice_observe_folds.rs`). No result is retried. Each
+`remember::tests::a_queue_full_loss_skips_every_end_until_the_queue_drains`). No result is retried. Each
 background socket request has a two-second budget; the live path waits for
 none of them. With no adapter, Memory validates the references and returns
 `{ok:true,submitted:false,reason:"model_unconfigured"}` without allocating a
@@ -2740,10 +2729,7 @@ person and a day of weeks before, a mark during a pass, every forget's
 mark, a forget after midnight reaching the day before, a forget weeks later
 reaching a day still unread, `forget_last` with nothing kept; every day over
 and unread named, and how far it was read; the room's lines read by who said
-them, up to the summary and the week, and every forget above over them);
-`tests/voice_forget_about.rs`
-(`a_topic_forget_that_matched_nothing_keeps_the_night_off_that_days_lines`,
-through the voice's client and the real store).
+them, up to the summary and the week, and every forget above over them).
 
 ## Weekly chapters (B2, C109)
 
