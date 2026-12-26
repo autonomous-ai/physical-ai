@@ -53,7 +53,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
 SCENES += ("reminder-asked", "asked-while-writing")
 SCENES += ("made-asleep",)
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
-SCENES += ("made-first-days", "come-back", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
+SCENES += ("made-first-days", "made-first-days-full", "come-back", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
 SCENES += ("thought-hello-waits",)
@@ -5732,7 +5732,8 @@ UNITS_S = {"s": 1, "min": 60, "h": 3600, "days": 86400}
 def scene_made_first_days(messages, report, args, requests):
     """What somebody told the lamp on their first day is in what the talk is given when they ask for it on the next two, and when somebody
     else does: the fact itself, with whose it is. What memory brings is counted here, whatever a model makes of it."""
-    lines = heard_lines(messages)
+    # In the order they were asked: two people may ask in the same words.
+    lines = iter(heard_lines(messages))
     for number, case in enumerate(the_cases(report, args), 1):
         name = f"{number}-day{case['day']}-{case['who'].replace(' ', '-')}-{'kept' if case['kept'] else 'told'}-{case['words']}"
         line = next((m for m in lines if case["line"].lower() in m.payload["text"].lower()), None)
@@ -5749,6 +5750,13 @@ def scene_made_first_days(messages, report, args, requests):
         if given and case["who"] != "her" and hers:
             wrong.append(f"told as theirs who ask: {hers[0][:90]}")
         one_case(report, name, wrong, given[0][:110] if given else "")
+
+
+def scene_made_first_days_full(messages, report, args, requests):
+    """The same with two weeks of an ordinary home's talk in memory before it (chatter.json): more than what is found is told of."""
+    scene_made_first_days(messages, report, args, requests)
+    told = [t.count("\n  - ") for r in requests or [] for t in texts(r)]
+    report.check(max(told, default=0) >= 60, "a-full-memory", f"at most {max(told, default=0)} lines of memory's in one request")
 
 
 def scene_made_returns(messages, report, args, requests):

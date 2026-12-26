@@ -425,6 +425,33 @@ def first_days(draw, number):
     return events, turns, cases
 
 
+# What a home talks about all day, near to what is asked for later and none of it the answer.
+ABOUT = {
+    "sister": "sister brother aunt cousin neighbour", "came": "called wrote rang knocked waved", "key": "key lock door gate window", "place": "drawer pocket hook table coat",
+    "food": "cake bread soup salad pie", "taste": "salty dry great burnt sweet", "pay": "phone printer television laptop radio", "do": "slow stuck off loud broken",
+    "body": "teeth back knee head shoulder", "pet": "dog bird fish hamster rabbit", "car": "car bike bus train van", "stand": "street garage corner station yard",
+    "work": "office shop school meeting course", "when": "early late boring short long", "plant": "ivy cactus rose basil palm", "look": "dusty green tall sad fine",
+    "play": "guitar piano drums violin flute", "wall": "wall kitchen stairs ceiling shelf", "colour": "white grey yellow pink brown", "film": "film book song show game",
+    "town": "Rome Oslo Lyon Ghent Turin", "tool": "drill hammer tape saw brush", "bin": "bin box bag parcel basket", "fix": "sink heater lamp fridge pipe",
+}
+CHATTER = ("my {sister} {came} again today", "is the {key} still in the {place}", "this {food} is a bit {taste}", "the {pay} is {do} again", "my {body} hurts a little",
+           "I saw a {pet} in the {stand}", "the {car} was {when} this morning", "how was the {work}, it was {when}", "that {plant} looks {look}", "somebody plays the {play} next door",
+           "the {wall} could be {colour}", "that {film} was {when}", "have you heard of {town}", "I need the {tool} from the {place}", "there is a {bin} by the {key}",
+           "the {fix} makes a noise", "who left the {food} on the {wall}", "I dreamt of a {car} in {town}", "the {sister} next door has a {pet}", "put the {tool} back in the {bin}")
+
+
+def weeks_before(draw):
+    """The two weeks before, as an invented home talked: (days ago, minute of the day, who, what they said, what it answered)."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "chatter.json")) as lines:
+        said = [tuple(line) for line in json.load(lines)]
+    seen = set()
+    while len(seen) < 300:
+        seen.add(draw.choice(CHATTER).format(**{what: draw.choice(words.split()) for what, words in ABOUT.items()}))
+    said += [(line, draw.choice(("Oh!", "I see.", "Hm, really?", "Tell me more."))) for line in sorted(seen)]
+    draw.shuffle(said)
+    return [(draw.randrange(1, 15), draw.randrange(7 * 60, 22 * 60), draw.choice((ANA, BEN)), heard, answered) for heard, answered in said]
+
+
 def said_of_ana(words):
     """The same asked by somebody else, of her."""
     words = f" {words} "
@@ -873,14 +900,17 @@ def arrivals(draw):
 
 
 KINDS = {"asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
-         "forgets-more": forgets_more, "company": company, "stops": stops, "touches": touches, "slides": slides, "returns": returns, "first-days": first_days}
+         "forgets-more": forgets_more, "company": company, "stops": stops, "touches": touches, "slides": slides, "returns": returns, "first-days": first_days, "first-days-full": first_days}
 
 
 def make(kind, seed, folder):
     # Some have a page of yesterday's too, some the thinking's own script.
     # Asleep there are five things to see, one after another by the number: none is left to luck.
-    draw = ASLEEP[(int(seed) - 1) % len(ASLEEP)] if kind == "asleep" else random.Random(f"{kind}-{seed}")
-    of = (draw, int(seed)) if kind == "first-days" else (draw,)
+    draw = ASLEEP[(int(seed) - 1) % len(ASLEEP)] if kind == "asleep" else random.Random(f"{kind.removesuffix('-full')}-{seed}")
+    of = (draw, int(seed)) if kind.startswith("first-days") else (draw,)
+    if kind == "first-days-full":
+        with open(os.path.join(folder, "before.json"), "w") as out:
+            json.dump(weeks_before(random.Random(f"before-{seed}")), out, ensure_ascii=False)
     events, turns, cases, yesterday, thoughts = (*KINDS[kind](*of), None, None)[:5]
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:

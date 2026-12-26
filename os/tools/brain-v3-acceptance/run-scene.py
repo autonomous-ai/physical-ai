@@ -334,6 +334,7 @@ SCENES = {
     "made-stops": dict(made="stops", at="10:00", speed=1, run=LOOP),
     # With the meaning search a lamp has (PAI_SCENE_MEANING: the folder of its model), else by words alone.
     "made-first-days": dict(made="first-days", at="10:00", speed=1, owner="Ana", run=LOOP),
+    "made-first-days-full": dict(made="first-days-full", at="10:00", speed=1, owner="Ana", run=LOOP),
     "made-forgets": dict(made="forgets", at="10:00", speed=1, record=True, run=LOOP + ("--thought-script", SEAM_NOBODY_THOUGHT)),
     "made-forgets-more": dict(made="forgets-more", at="10:00", speed=1, record=True, pages=True, run=LOOP + ("--thought-script", SEAM_NOBODY_THOUGHT)),
     "power-gone": dict(file="power-gone.scene", before="power-gone-before.scene", at="10:00", speed=1,
@@ -670,6 +671,33 @@ def seed_yesterday(folder):
     return page
 
 
+def tell_memory(folder, at):
+    """What was said in the weeks before (`before.json`), into the store by memory's own door, one line after the other as they came."""
+    with open(os.path.join(folder, "before.json")) as lines:
+        before = json.load(lines)
+    hour, minute = map(int, at.split(":"))
+    start = datetime.datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    if datetime.datetime.now() < start + datetime.timedelta(hours=hour, minutes=minute):
+        start -= datetime.timedelta(days=1)
+    lines = sorted((start - datetime.timedelta(days=days) + datetime.timedelta(minutes=minutes), who, heard, said) for days, minutes, who, heard, said in before)
+    door = os.path.join(folder, "memory", "memory.sock")
+    until = time.monotonic() + 20
+    while not os.path.exists(door) and time.monotonic() < until:
+        time.sleep(0.1)
+    kept = 0
+    for when, who, heard, said in lines:
+        ask = {"op": "append", "person": "everyone", "speaker": who, "at_unix_ms": int(when.timestamp() * 1000), "heard": heard, "said": said}
+        with socket.socket(socket.AF_UNIX) as one:
+            one.settimeout(10)
+            one.connect(door)
+            one.sendall((json.dumps(ask) + "\n").encode())
+            answer = one.makefile().readline()
+        if json.loads(answer or "{}").get("ok") is not True:
+            raise Failed(f"memory didn't take a line of the weeks before: {answer.strip()[:200]}")
+        kept += 1
+    return kept
+
+
 def run(arguments):
     scene = arguments.scene
     spec = SCENES[scene]
@@ -731,6 +759,8 @@ def run(arguments):
                      + (["--ring-film"] if arguments.film else []), "sim.log",
                      environment, folder)
         wait_alive(lamp, arguments.settle, "the lamp (pai-sim run)", folder, "sim.log")
+        if os.path.isfile(os.path.join(folder, "before.json")):
+            say(f"{scene}: {tell_memory(folder, spec['at'])} lines of the weeks before are in memory")
         recorder = start(pids, "recorder", [
             os.path.join(release_dir, "pai-bus"), "--root", os.path.join(folder, "bus"), "--clock-file",
             os.path.join(folder, "scene-clock"), "--boot-id", "pai-sim-scene", "record-all", "--max-mb", "700",
