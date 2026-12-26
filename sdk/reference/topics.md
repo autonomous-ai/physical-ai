@@ -6679,7 +6679,7 @@ Topics no group above takes.
 | [`gate/ask_stop/reply`](#topic-gate-ask_stop-reply) | `pai_msgs/GateAskStopReply` | event | as it happens | not seen on the lamp read | `said`: the stop was asked for it; false when a stop asked no earlier had ended all of it already, so an ask repeated stops nothing twice |
 | [`gate/ask_stop/request`](#topic-gate-ask_stop-request) | `pai_msgs/GateAskStopRequest` | event | as it happens | not seen on the lamp read | The ask `gate/ask_stop` (stem `pai_msgs/GateAskStop`, contract 0.122), from `pai-mind` to `pai-gate`: the model that answered a line found it a stop. |
 | [`gate/hold`](#topic-gate-hold) | `pai_msgs/GateHold` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | What every actor and the choice hold: at most 16 `scopes`, each a `GateScope` (`own`, `speak`, `move`, `light`, `all`; a scope this version does not know is passed over and the known ones still hol… |
-| [`gate/may_say`](#topic-gate-may_say) | `pai_msgs/GateMaySay` | latest | at least every 500 ms; each good for 1.5 s | not seen on the lamp read | — |
+| [`gate/may_say`](#topic-gate-may_say) | `pai_msgs/GateMaySay` | latest | at least every 500 ms; each good for 1.5 s | not seen on the lamp read | What the lamp may say (0.367): `may` (`nothing`, `set`, `all`), and `ends_before_us` where a person asked for less |
 | [`gate/mute/reply`](#topic-gate-mute-reply) | `pai_msgs/GateMuteReply` | event | as it happens | not seen on the lamp read | `muted`, the mute as it now is, and `kept`, whether it is on the disk: a mute that isn't yet still shuts the senses, and the gate goes on trying. |
 | [`gate/mute/request`](#topic-gate-mute-request) | `pai_msgs/GateMuteRequest` | event | as it happens | not seen on the lamp read | The ask `gate/mute` (stem `pai_msgs/GateMute`, contract 0.19), to `pai-gate`: a person's mute (`muted: true`, with `reason: "sleep"` for a lamp put to sleep, and `muted_by`) or its lift (`muted: fa`… |
 | [`gate/muted`](#topic-gate-muted) | `pai_msgs/VoiceMute` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | Whether the voice's software mute is on (`muted`), and why: `reason: "sleep"` when a hold (the head's, the button's or the base's, #9036) or a spoken "go to sleep" put the lamp to sleep, absent for… |
@@ -7303,7 +7303,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/GateMaySay` v1 · **Kind** latest · **Rate** at least every 500 ms; each good for 1.5 s · **Seen** not seen on the lamp read
 
-What the lamp may say now (`gate/may_say`, contract 0.367), written by `pai-gate`.
+What the lamp may say (0.367): `may` (`nothing`, `set`, `all`), and `ends_before_us` where a person asked for less
 
 Fields of `GateMaySay` (`crates/msgs/src/brain_world.rs`):
 

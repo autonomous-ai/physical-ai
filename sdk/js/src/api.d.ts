@@ -145,7 +145,7 @@ export declare const topics: {
   readonly gate_ask_stop_request: Topic<"gate/ask_stop/request", GateAskStopRequest>;
   /** What every actor and the choice hold: at most 16 `scopes`, each a `GateScope` (`own`, `speak`, `move`, `light`, `all`; a scope this version does not know is passed over and the known ones still hol… */
   readonly gate_hold: Topic<"gate/hold", GateHold>;
-  /** What the lamp may say now (`gate/may_say`, contract 0.367), written by `pai-gate`. */
+  /** What the lamp may say (0.367): `may` (`nothing`, `set`, `all`), and `ends_before_us` where a person asked for less */
   readonly gate_may_say: Topic<"gate/may_say", GateMaySay>;
   /** `muted`, the mute as it now is, and `kept`, whether it is on the disk: a mute that isn't yet still shuts the senses, and the gate goes on trying. */
   readonly gate_mute_reply: Topic<"gate/mute/reply", GateMuteReply>;
