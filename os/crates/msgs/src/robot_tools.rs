@@ -141,12 +141,14 @@ pub const ROBOT_TOOLS: [RobotTool; 18] = [
                 "seconds": {"type": "integer", "minimum": 1, "maximum": 86_400},
                 "pattern": {"type": "string", "enum": ["breathe", "candle", "pulse"]},
             });
-            // The mind alone knows who is there: a person's ask is a person's, and an agent sees no room.
+            // The mind alone knows who is there: a person's ask is a person's, and an agent sees no room. Its twin,
+            // `nobody`, for as long as they are there, is a skill's to ask: taken for this one, it would leave
+            // whoever comes home in the dark (Reviewer 6, 26 Dec).
             if caller == ToolCaller::Thinking {
                 inputs["until"] = json!({
                     "type": "string",
-                    "enum": ["someone", "nobody"],
-                    "description": "As it was again sooner: the moment somebody comes, or once everybody has gone.",
+                    "enum": ["someone"],
+                    "description": "For while nobody is there: as it was again the moment somebody comes.",
                 });
             }
             object(inputs, required)

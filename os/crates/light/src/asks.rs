@@ -179,12 +179,15 @@ impl Asks {
     /// One the ring never shows lapses with its first claim.
     pub fn light_for(&mut self, lit: Lit, now_us: u64) {
         let goes_out = lit.until == Some(Until::Someone) && !lit.light.on;
+        // One for whoever is there, with nobody there, is for no one: it would stand until they come and go again.
+        let nobody = matches!(self.there, Some((There::Nobody { .. }, _)));
+        let late = lit.until == Some(Until::Nobody) && nobody;
         let request = LightRequest {
             claim: Claim {
                 source: lit.source,
                 priority: lit.priority,
                 clock_id: self.clock_id.clone(),
-                until_us: now_us + Claim::MOST_US,
+                until_us: now_us + if late { 0 } else { Claim::MOST_US },
             },
             light: lit.light,
             pattern: lit.pattern,
@@ -693,9 +696,7 @@ mod tests {
                 _ => None,
             },
         };
-        asks.light_for(lit, S);
-        let mut last = 0;
-        for at in 1..=120 {
+        let mut says = |at: u64| {
             let says = match then {
                 Then::Until(_, says) => says(at),
                 Then::OwnUnseen(..) => Some((false, None)),
@@ -706,6 +707,13 @@ mod tests {
                 let view = there(someone, dark);
                 world.publish_json(at * S, &view).unwrap();
             }
+        };
+        says(0);
+        asks.look(0);
+        asks.light_for(lit, S);
+        let mut last = 0;
+        for at in 1..=120 {
+            says(at);
             if at == shown_s {
                 let reached = LightReached {
                     source: source.into(),
@@ -874,10 +882,20 @@ mod tests {
             };
             assert_eq!(end.outcome, Went::Did, "{name}");
         }
-        // Asked for as they have gone already, it never shows.
-        let gone = Then::Until(Until::Nobody, |_| Some((false, Some(false))));
-        let (last, ends) = a_while("before", 100, 2, gone);
-        assert_eq!((last, ends[0].outcome), (0, Went::Dropped));
+        // Asked for with nobody there, it never shows: not as they have gone already, and not in the dark, where it
+        // would wait for whoever comes home.
+        let alone: [(&str, Says); 2] = [
+            ("before", |_| Some((false, Some(false)))),
+            ("alone", |at| Some((at >= 50, Some(true)))),
+        ];
+        for (name, says) in alone {
+            let (last, ends) = a_while(name, 100, 2, Then::Until(Until::Nobody, says));
+            assert_eq!(
+                (last, ends.len(), ends[0].outcome),
+                (0, 1, Went::Dropped),
+                "{name}"
+            );
+        }
     }
 
     /// The person's own light ends it, and it doesn't come back.
