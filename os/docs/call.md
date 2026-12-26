@@ -163,7 +163,9 @@ by a model, with the words as backup, and `pai-call` decides.
   voice goes quiet, at once, by `stop/heard` itself. The line's words then say it once: a
   stop, a pause for a "wait", or a line like any other. Such a verdict has `stop_sound`.
   The hold ends once the word is known, which this judge says on `stop/settled` (contract
-  [0.338](contract/0.338.md)), however long that takes. Where `hearing/heard` says that no line has it, nobody spoke, and
+  [0.338](contract/0.338.md)), however long that takes. A line that goes on, beside a radio,
+  needn't be over for it: at its next pause the model is asked whom the words so far were said to, told of the sound, and what it
+  says of the word counts there and then. Where `hearing/heard` says that no line has it, nobody spoke, and
   it is known at once. A word nobody can judge any more (`pai-hear` is gone, or the gate holds for one that was never read
   here) is a stop, said with no line. With no word in the sound it was none (a click); where nobody could read it, it is a pause.
   **Where the words name neither** ("So." for a "Stop!" over a light show, the test lamp, 26 Dec),

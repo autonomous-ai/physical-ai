@@ -1838,7 +1838,7 @@ fn a_stop_word_is_known_by_its_lines_words_or_by_nobody_having_spoken() {
         let mut call = over_its_words();
         assert_eq!(call.settled_us(), 0);
         stop_heard(&mut call, None, 100 * S + 300 * MS);
-        // The ears are past it, and its line is still open, for however long.
+        // The ears are past it, and its line is still open, with no pause in it yet.
         call.listened(110 * S);
         assert_eq!(said(&mut call, 110 * S), []);
         assert_eq!(call.settled_us(), 100 * S + 300 * MS - 1);
@@ -1871,6 +1871,101 @@ fn a_stop_word_is_known_by_its_lines_words_or_by_nobody_having_spoken() {
     begun(&mut call, "l-1", 100 * S + 100 * MS);
     words(&mut call, "l-1", "Top.", 102 * S);
     assert!(!call.sounds("l-1").stop);
+}
+
+/// A radio talks beside a story, so a line stays open for minutes (Reviewer 1, 26 Dec). What a stop word in
+/// it was is known at its next pause, by what the model says of the words so far: neither, or a stop or a
+/// "wait", which counts there and then.
+#[test]
+fn a_stop_word_in_a_line_that_goes_on_is_known_at_its_next_pause() {
+    let kinds = |call: &mut Call, now_us: u64| -> Vec<CallKind> {
+        (take(call, now_us).iter())
+            .filter_map(|verdict| verdict.kind)
+            .collect()
+    };
+    let (stop, pause) = (CallKind::Stop, CallKind::Pause);
+    for (said_of_it, now) in [
+        (Answer::NotForIt, vec![]),
+        (Answer::ForTheLamp, vec![]),
+        (Answer::Asks(stop), vec![stop]),
+        (Answer::Asks(pause), vec![pause]),
+    ] {
+        let mut call = over_its_words();
+        at_a_pause(&mut call, "l-1", "And now the weather.", 101 * S);
+        assert_eq!(asked_at_pauses(&mut call, 101 * S), [(101 * S, true)]);
+        call.answered_at_a_pause("l-1", 101 * S, Answer::NotForIt);
+        stop_heard(&mut call, None, 102 * S);
+        assert_eq!(kinds(&mut call, 102 * S), []);
+        assert_eq!(call.settled_us(), 102 * S - 1);
+        let words = "And now the weather. Showers will stop by noon";
+        at_a_pause(&mut call, "l-1", words, 104 * S);
+        assert_eq!(asked_at_pauses(&mut call, 104 * S), [(104 * S, true)]);
+        assert!(call.sounds("l-1").stop, "the model is told of the sound");
+        assert_eq!(call.settled_us(), 102 * S - 1, "the model is asked");
+        assert!(call.answered_at_a_pause("l-1", 104 * S, said_of_it));
+        assert_eq!(kinds(&mut call, 105 * S), now, "{said_of_it:?}");
+        assert_eq!(call.settled_us(), 102 * S, "{said_of_it:?}");
+        assert_eq!(kinds(&mut call, 160 * S), [], "once");
+        if !now.is_empty() {
+            continue;
+        }
+        // A second one, a minute on in the same line, is known on its own.
+        stop_heard(&mut call, None, 160 * S);
+        assert_eq!(call.settled_us(), 160 * S - 1);
+        at_a_pause(&mut call, "l-1", words, 161 * S);
+        assert_eq!(asked_at_pauses(&mut call, 161 * S), [(161 * S, true)]);
+        call.answered_at_a_pause("l-1", 161 * S, Answer::NotForIt);
+        assert_eq!(kinds(&mut call, 162 * S), []);
+        assert_eq!(call.settled_us(), 160 * S);
+    }
+}
+
+/// Which words a pause can tell of: those heard before it was told, also one whose score came a moment after
+/// the last sound, and also where the line has paused again before the model answered. One heard since, or
+/// one the model wasn't told of, waits for the next.
+#[test]
+fn a_pause_tells_of_the_stop_words_before_it_alone() {
+    let not_for_it = |call: &mut Call, until_us: u64| {
+        call.answered_at_a_pause("l-1", until_us, Answer::NotForIt);
+        take(call, until_us + S);
+        call.settled_us()
+    };
+    // The score came 0.3 s after the last sound, and the ears had listened further.
+    let mut call = over_its_words();
+    stop_heard(&mut call, None, 104 * S + 300 * MS);
+    call.listened(104 * S + 500 * MS);
+    at_a_pause(&mut call, "l-1", "by noon", 104 * S);
+    assert_eq!(asked_at_pauses(&mut call, 105 * S), [(104 * S, true)]);
+    assert_eq!(not_for_it(&mut call, 104 * S), 104 * S + 300 * MS);
+    // It paused again before the answer came.
+    let mut call = over_its_words();
+    stop_heard(&mut call, None, 102 * S);
+    at_a_pause(&mut call, "l-1", "by noon", 103 * S);
+    assert_eq!(asked_at_pauses(&mut call, 103 * S), [(103 * S, true)]);
+    at_a_pause(&mut call, "l-1", "by noon, and then", 104 * S);
+    assert_eq!(not_for_it(&mut call, 103 * S), 102 * S);
+    // A word heard since that pause.
+    let mut call = over_its_words();
+    stop_heard(&mut call, None, 102 * S);
+    at_a_pause(&mut call, "l-1", "by noon", 103 * S);
+    asked_at_pauses(&mut call, 103 * S);
+    stop_heard(&mut call, None, 104 * S);
+    assert!(not_for_it(&mut call, 103 * S) < 104 * S);
+    at_a_pause(&mut call, "l-1", "by noon, and then", 105 * S);
+    assert_eq!(asked_at_pauses(&mut call, 105 * S), [(105 * S, true)]);
+    assert_eq!(not_for_it(&mut call, 105 * S), 104 * S);
+    // The model was asked before the word was read, and gave no answer at the pause after it.
+    let mut call = over_its_words();
+    at_a_pause(&mut call, "l-1", "by noon", 103 * S);
+    asked_at_pauses(&mut call, 103 * S);
+    stop_heard(&mut call, None, 102 * S + 900 * MS);
+    let open = 102 * S + 900 * MS - 1;
+    assert_eq!(not_for_it(&mut call, 103 * S), open);
+    at_a_pause(&mut call, "l-1", "by noon, and then", 105 * S);
+    assert_eq!(asked_at_pauses(&mut call, 105 * S), [(105 * S, true)]);
+    call.answered_at_a_pause("l-1", 105 * S, Answer::NobodyKnows);
+    take(&mut call, 106 * S);
+    assert_eq!(call.settled_us(), open);
 }
 
 /// Two words in a row: the first is known, the second not yet.

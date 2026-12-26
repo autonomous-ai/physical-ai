@@ -669,7 +669,7 @@ fn a_wait_ends_the_words_it_was_said_over() {
         };
         assert_eq!(room.steps(100), ["a: begun", end]);
         // Nobody answers a wait: it doesn't think of one.
-        if ends && words {
+        if ends {
             assert_eq!(room.desk.state(), Voice::Resting);
         }
     }
