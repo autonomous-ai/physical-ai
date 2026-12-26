@@ -264,7 +264,7 @@ the first build that has it, asked of git: `7-h` is `first/build-7-h`. The state
 | "Keep the light on", as a rule of the room that `light-out` reads (`memory/rules`) | `f4cbac26a9` (0.263) | 7-f | Builder #2 |
 | The body keeps still beside somebody after words of self-harm: the talk asks `pai-act` for stillness, and nobody else gets the body meanwhile | `brain-loop/in-need-7g` `e5cb02ad84` | no | Brain Loop, Bus |
 | How long its answers take, in the reports: `pai-cloud` works it out from `hearing/line` and `speaker/played` | none yet | last of all | Bus |
-| A program's note doesn't cut the lamp's answer, and after "good night" it sleeps | none yet over `quiet-2/gate-owns-it` | 7-f | Quiet 2 |
+| A program's note doesn't cut the lamp's answer, and after "good night" it sleeps | `361e049f0c` | 7-h | Quiet 2 |
 
 **How the last rows were found:** `os/tools/no-orphans/orphans.py`, run on this branch without the old voice's crate. 32 names then
 have no reader or no writer. Most are in the rows above, or go with the old voice because their readers have another
