@@ -4550,6 +4550,8 @@ lamp ends an ordinary gesture if a joint has moved with it, then stalls
 for the contact interval above its hand load. A motor can build up that
 much load before it starts moving. When the gesture turns back and
 its goal crosses the joint, the body measures travel toward it afresh.
+It does the same after the joint rests within the stall slack of a fixed
+goal, even if the move goes on in the same direction.
 Dropping the lead on contact can move the goal across the joint while
 the gesture still rises. The body keeps the travel already seen in that case.
 Until the joint follows the move, the usual overload protections still apply.

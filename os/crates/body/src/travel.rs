@@ -13,7 +13,7 @@
 //! moved apart from that pose. Without that, a look cut to nothing was told
 //! as done on the breath alone (tests-9674 on #12831, c8024682340); and a
 //! head pushed against its stop parts from its pose without moving.
-use crate::{JOINT_COUNT as JOINTS, Joint};
+use crate::{JOINT_COUNT as JOINTS, Joint, body::STALL_SLACK};
 
 /// The least a joint is asked to travel, in counts, to say anything of the
 /// move: under two degrees is within what a joint rests off its goal.
@@ -40,6 +40,7 @@ pub(crate) struct Travel {
     went: [[Span; 2]; JOINTS],
     /// Previous request before lead or hold corrections.
     last: [f32; JOINTS],
+    last_goal: Option<[u16; JOINTS]>,
     /// Where the joint was when its move turned to this side of it.
     pursuit: [Option<(std::cmp::Ordering, u16)>; JOINTS],
 }
@@ -80,7 +81,17 @@ impl Travel {
             // goal on the other side of the joint while the gesture is
             // still rising. Only the move itself can turn back.
             let toward = laid[index].partial_cmp(&self.last[index]) == Some(side);
-            if !side.is_eq() && self.pursuit[index].is_none_or(|(was, _)| was != side && toward) {
+            // A rest within a move is another start, even when it resumes
+            // in the same direction. Tracking a moving goal is not a rest.
+            let stood = self
+                .last_goal
+                .is_some_and(|last| last[index] == sent[index])
+                && sent[index].abs_diff(read[index]) <= STALL_SLACK;
+            if stood {
+                self.pursuit[index] = None;
+            } else if !side.is_eq()
+                && self.pursuit[index].is_none_or(|(was, _)| was != side && toward)
+            {
                 self.pursuit[index] = Some((side, read[index]));
             }
             self.last[index] = laid[index];
@@ -92,20 +103,21 @@ impl Travel {
                 *spans = [widened(spans[0], at), widened(spans[1], at - pose[index])];
             }
         }
+        self.last_goal = Some(sent);
     }
 
     /// Has this joint broken loose on this move? Neither a moving goal
     /// alone nor the motion of the pose underneath is enough.
-    pub(crate) fn followed(&self, index: usize, at: u16, slack: u16) -> bool {
+    pub(crate) fn followed(&self, index: usize, at: u16) -> bool {
         // The way out cannot count for the way back. At a reversal a
         // servo can be building up load again before its first step.
         let Some((side, from)) = self.pursuit[index] else {
             return false;
         };
-        if at.cmp(&from) != side || at.abs_diff(from) <= slack {
+        if at.cmp(&from) != side || at.abs_diff(from) <= STALL_SLACK {
             return false;
         }
-        let slack = f32::from(slack);
+        let slack = f32::from(STALL_SLACK);
         wide(self.asked[index]) > slack
             && moved(self.sent[index]) > slack
             && moved(self.went[index]) > slack
@@ -177,11 +189,25 @@ mod tests {
     }
 
     #[test]
+    fn a_lift_that_rests_then_continues_needs_to_break_loose_again() {
+        let mut travel = Travel::default();
+        let mut lift = |goal: u16, at| {
+            travel.step([f32::from(goal) - POSE[0]; 5], [goal; 5], [at; 5], POSE);
+            travel.followed(0, at)
+        };
+        assert!(!lift(1_890, 1_904));
+        assert!(lift(1_804, 1_820));
+        assert!(!lift(1_804, 1_806));
+        assert!(!lift(1_745, 1_806), "still at the rest");
+        assert!(lift(1_735, 1_790));
+    }
+
+    #[test]
     fn reversing_the_goal_needs_a_first_step_of_its_own() {
         let mut travel = Travel::default();
         let mut follows = |goal: u16, at| {
             travel.step([f32::from(goal) - POSE[0]; 5], [goal; 5], [at; 5], POSE);
-            travel.followed(0, at, 6)
+            travel.followed(0, at)
         };
         assert!(!follows(1_900, 1_904));
         assert!(follows(1_850, 1_870));

@@ -273,7 +273,7 @@ const LEAD_HAND_LOAD: u16 = 450;
 /// obstacle): learning that would lift its bound out of reach, so nothing is
 /// learned and it keeps `STALL_LOAD` until it stands under this.
 const ARM_CARRIES_MOST: u16 = STALL_LOAD + ARM_STALL_MARGIN;
-const STALL_SLACK: u16 = 6;
+pub(crate) const STALL_SLACK: u16 = 6;
 /// A held servo's reading jitter, two counts back and forth: a joint this
 /// close to its goal stands there.
 const STOOD_JITTER: u16 = 2;
@@ -6176,7 +6176,7 @@ fn blocked_move(
             // On lamp-dbda pitch can load up at rest before its first
             // step. Only a joint already on its way can be stopped short.
             stall.steps >= u16::from(CONTACT_STEPS)
-                && travel.followed(i, read.position, STALL_SLACK)
+                && travel.followed(i, read.position)
                 && read.load > bounds.get(i).copied().unwrap_or(LEAD_HAND_LOAD)
         })
 }
