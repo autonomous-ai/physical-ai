@@ -3167,6 +3167,12 @@ impl Mind {
                 (self.newest.load(Ordering::SeqCst) == turn)
                     .then_some(Came::Agent(work::Answered { id, told }))
             }
+            // They may have asked for what the question leaves out: the talk has it at hand.
+            (For::Work { id, .. }, Reply::Other) => {
+                let told = tasks::more_of_it(&will, &judging.more?);
+                (self.newest.load(Ordering::SeqCst) == turn)
+                    .then_some(Came::Agent(work::Answered { id, told }))
+            }
             (For::Work { id, word }, reply) => {
                 let brought = self.bring(turn, line, words, (id, word, reply), answer);
                 brought.await.map(Came::Agent)

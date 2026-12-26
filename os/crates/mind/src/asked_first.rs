@@ -232,6 +232,8 @@ pub struct Judging {
     pub missing: Vec<String>,
     /// What will be done with a yes, and what they were told of it.
     pub will: Option<(String, String)>,
+    /// What an agent's question leaves out, for them to hear if they ask ([`crate::owed::Question`]).
+    pub more: Option<String>,
 }
 
 /// What somebody's next line is to the question that waits for them. A question of its own, with nothing

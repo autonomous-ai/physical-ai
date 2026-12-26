@@ -21,6 +21,8 @@ struct Asked {
     question: String,
     /// What of it they have to hear as it stands.
     say: Vec<String>,
+    /// What it leaves out, for them to hear if they ask.
+    more: Option<String>,
     told: bool,
     answer: Option<Value>,
 }
@@ -39,14 +41,14 @@ type Said = Result<Value, &'static str>;
 
 impl Asks {
     /// The agent of work `id` asks `question` at `now_us`, with what of it they have to hear as it
-    /// stands. Only of work somebody asked for aloud: of any other there is nobody to ask. One question
+    /// stands and what it leaves out. Only of work somebody asked for aloud: of any other there is nobody to ask. One question
     /// at a time; the same asked again is the one that waits, as its asker may have started again
     /// meanwhile.
     pub fn ask(
         &mut self,
         now: &TasksProgress,
         id: u64,
-        (question, say): (&str, &[String]),
+        (question, say, more): (&str, &[String], Option<&str>),
         now_us: u64,
     ) -> Said {
         let question = question.trim();
@@ -60,7 +62,12 @@ impl Asks {
         }
         let waits = |asked: &Asked| asked.answer.is_none() && asked.stands(now_us);
         if let Some(asked) = self.0.get(&id).filter(|asked| waits(asked)) {
-            return match (asked.question.as_str(), asked.say.as_slice()) == (question, say) {
+            let same = (
+                asked.question.as_str(),
+                asked.say.as_slice(),
+                asked.more.as_deref(),
+            );
+            return match same == (question, say, more) {
                 true => Ok(json!({"id": id, "word": asked.word})),
                 false => Err("asked_already"),
             };
@@ -70,6 +77,7 @@ impl Asks {
             word,
             question: question.to_owned(),
             say: say.to_vec(),
+            more: more.map(str::to_owned),
             told: false,
             answer: None,
         };
@@ -115,7 +123,11 @@ impl Asks {
     /// The whole of question `word`, as a work's other words are read.
     pub fn whole(&self, id: u64, word: u64) -> Option<Value> {
         let asked = self.one(id, word)?;
-        Some(json!({"id": id, "data": {"ask": asked.question, "say": asked.say}}))
+        let mut data = json!({"ask": asked.question, "say": asked.say});
+        if let Some(more) = &asked.more {
+            data["more"] = json!(more);
+        }
+        Some(json!({"id": id, "data": data}))
     }
 
     fn one(&self, id: u64, word: u64) -> Option<&Asked> {
@@ -168,7 +180,7 @@ mod tests {
             asks.ask(
                 &now("started"),
                 7,
-                (&long, &["ben@example.test".into()]),
+                (&long, &["ben@example.test".into()], Some("P.S.")),
                 100
             )
             .unwrap()["word"],
@@ -179,14 +191,14 @@ mod tests {
             asks.ask(
                 &now("started"),
                 7,
-                (&long, &["ben@example.test".into()]),
+                (&long, &["ben@example.test".into()], Some("P.S.")),
                 101
             )
             .unwrap()["word"],
             100
         );
         assert_eq!(
-            asks.ask(&now("started"), 7, ("And?", &[]), 101),
+            asks.ask(&now("started"), 7, ("And?", &[], None), 101),
             Err("asked_already")
         );
         let told = |asks: &mut Asks| {
@@ -201,7 +213,7 @@ mod tests {
             (Some(WaitsFor::Person), Some(100))
         );
         assert!(work.note_is_cut(), "{:?}", work.note);
-        let whole = json!({"ask": long, "say": ["ben@example.test"]});
+        let whole = json!({"ask": long, "say": ["ben@example.test"], "more": "P.S."});
         assert_eq!(asks.whole(7, 100).unwrap()["data"], whole);
         assert!(!asks.told(7, 99) && asks.told(7, 100));
         let work = told(&mut asks);
@@ -229,7 +241,7 @@ mod tests {
             (None, None)
         );
         // The next question is one of its own.
-        asks.ask(&now("started"), 7, ("To his work address?", &[]), 300)
+        asks.ask(&now("started"), 7, ("To his work address?", &[], None), 300)
             .unwrap();
         assert_eq!(asks.state(7, 100, 301), Err("not_asked"));
         // Nobody came for so long that its run would be taken for stuck: no answer is no yes.
@@ -248,22 +260,22 @@ mod tests {
     fn a_question_has_somebody_to_answer_it_and_ends_with_its_work() {
         let mut asks = Asks::default();
         assert_eq!(
-            asks.ask(&now("started"), 8, ("Which one?", &[]), 1),
+            asks.ask(&now("started"), 8, ("Which one?", &[], None), 1),
             Err("nobody_to_ask")
         );
         assert_eq!(
-            asks.ask(&now("done"), 7, ("Which one?", &[]), 1),
+            asks.ask(&now("done"), 7, ("Which one?", &[], None), 1),
             Err("not_running")
         );
         assert_eq!(
-            asks.ask(&now("started"), 7, ("  ", &[]), 1),
+            asks.ask(&now("started"), 7, ("  ", &[], None), 1),
             Err("bad_request")
         );
-        asks.ask(&now("started"), 7, ("Which one?", &[]), 1)
+        asks.ask(&now("started"), 7, ("Which one?", &[], None), 1)
             .unwrap();
         asks.tell(&mut now("stopped"), 2);
         assert_eq!(asks.state(7, 1, 2), Err("not_asked"));
-        asks.ask(&now("started"), 7, ("Which one?", &[]), 1)
+        asks.ask(&now("started"), 7, ("Which one?", &[], None), 1)
             .unwrap();
         let mut forgotten = now("started");
         forgotten.tasks[0].goal = None;
@@ -272,10 +284,10 @@ mod tests {
         // One that ran out with nobody left to read that (its caller began again) blocks none.
         let late = 1 + STANDS_FOR.as_micros() as u64;
         assert_eq!(
-            asks.ask(&now("started"), 7, ("And now?", &[]), late - 1),
+            asks.ask(&now("started"), 7, ("And now?", &[], None), late - 1),
             Err("asked_already")
         );
-        asks.ask(&now("started"), 7, ("And now?", &[]), late)
+        asks.ask(&now("started"), 7, ("And now?", &[], None), late)
             .unwrap();
     }
 }

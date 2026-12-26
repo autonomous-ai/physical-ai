@@ -104,8 +104,14 @@ fn asked_of_person(
         {
             Some(Err("untrusted"))
         }
-        Request::AskPerson { id, question, say } => {
-            Some(asks.ask(&now()?, *id, (question, say), pai_bus::monotonic_us()))
+        Request::AskPerson {
+            id,
+            question,
+            say,
+            more,
+        } => {
+            let asked = (question.as_str(), say.as_slice(), more.as_deref());
+            Some(asks.ask(&now()?, *id, asked, pai_bus::monotonic_us()))
         }
         Request::Asked { id, word } => Some(asks.state(*id, *word, pai_bus::monotonic_us())),
         Request::AnswerAsk {

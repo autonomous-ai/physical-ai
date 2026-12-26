@@ -16735,6 +16735,46 @@ async fn a_yes_to_half_a_mail_sends_none_and_the_whole_is_told() {
     }
 }
 
+/// A mail to themselves is asked by its subject and length (contract 0.368): "Read it to me first" has the talk
+/// told the whole text, and nothing goes to the agent. A yes is held against the question alone.
+#[tokio::test]
+async fn what_a_question_leaves_out_is_there_when_they_ask() {
+    let word = crate::clock::now_us().saturating_sub(40_000_000);
+    let text = "Bread, eggs and lemons.";
+    for (judged, brought) in [("other", 0), ("yes", 1)] {
+        let handed = Handed::answering(Ok(()));
+        let model = Scripted::new(vec![
+            Turn::says(&["All right."]),
+            Turn::says(&[judged]),
+            Turn::says(&["no"]),
+            Turn::says(&["Good."]),
+        ]);
+        let question = json!({"id": 7, "data": {"ask": "Shall I send you the list?", "say": [],
+            "more": text}});
+        let mind = Mind::with_tasks(
+            model.clone(),
+            Arc::new(Two(word, false)),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default().answering(acts::WORK_WORD, Ok(question))),
+            handed.clone(),
+        );
+        hear(&mind, said_by("l-1", "Read it to me first.", Some(0))).await;
+        assert_eq!(handed.asks().len(), brought, "{judged}");
+        let asked = model.asked();
+        // Neither what they said nor whether they were told all is asked with the text.
+        assert!(!asked[1].messages.last().unwrap().to_string().contains(text));
+        if judged == "yes" {
+            assert!(!asked[2].words.contains(text), "{}", asked[2].words);
+        } else {
+            let talk = &asked[2].system;
+            assert!(
+                talk.contains(text) && talk.contains("hasn't got yet"),
+                "{talk}"
+            );
+        }
+    }
+}
+
 /// With two questions open a line answers the one they were asked last, whichever kind that is. The one
 /// before gets nothing of it and stays open: a yes to a newer question sends no mail (the PM on #12964).
 #[tokio::test]
