@@ -7350,8 +7350,19 @@ fn a_new_lamp_is_told_what_it_has_not_met_yet() {
         "\nYou have not yet learned anybody's face, had your head touched, or been called by your name."
     );
     assert_eq!(now_note(&json!({"at_ms": 100_000, "self": {}})), "");
-    let world = json!({"self": {"meeting": {"updating": false}, "health": "ok"}});
-    assert_eq!(told_world(&world), json!({"self": {"health": "ok"}}));
+    let world = json!({"self": {"meeting": {"updating": false}, "health": "ok",
+        "needs": {"rest": 1}}});
+    assert_eq!(told_world(&world), json!({"self": {"needs": {"rest": 1}}}));
+    // What isn't well with it is told in the part's own words, once.
+    let world = json!({"at_ms": 200_000, "self": {"unwell": [
+        {"part": "eyes", "level": "warn", "says": "the camera does not open", "since_us": 20_000_000},
+        {"part": "light", "level": "stale", "says": "", "since_us": 188_000_000}]}});
+    assert_eq!(
+        now_note(&world),
+        "\nNot working in you now: light, for 12 s.\n\
+         Working in you, but not as it should: eyes, for 3 min: the camera does not open."
+    );
+    assert_eq!(told_world(&world)["self"], json!({}));
     // Whose a face is, and how long they had been away before (0.245), is for the programs and the
     // thinking.
     let world = json!({"people": [{"track": "f1", "ids": ["f1"], "near": true,
