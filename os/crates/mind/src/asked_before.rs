@@ -53,9 +53,43 @@ pub(crate) struct Company {
     since_us: u64,
     heard_us: u64,
     observed_us: u64,
+    earlier: Option<Earlier>,
+}
+
+/// The eyes can give a face its number before they know who it is. The
+/// earlier remarks must stay out of the question until we know it was
+/// the same company, but they must still be there to ask about then.
+struct Earlier {
+    since_us: u64,
+    known: Vec<String>,
+    waiting: Vec<u64>,
 }
 
 impl Company {
+    fn keep_us(&self) -> u64 {
+        self.earlier
+            .as_ref()
+            .map_or(self.since_us, |old| old.since_us)
+    }
+
+    fn recognized(&mut self, who: &Sayer) {
+        let (Some(old), Some(face), Some(id)) = (&mut self.earlier, who.face_n, &who.person) else {
+            return;
+        };
+        if !old.waiting.contains(&face) {
+            return;
+        }
+        if !old.known.contains(id) {
+            self.earlier = None;
+            return;
+        }
+        old.waiting.retain(|n| *n != face);
+        if old.waiting.is_empty() {
+            self.since_us = old.since_us;
+            self.earlier = None;
+        }
+    }
+
     /// Keep an identity across a new face track, and across recognition
     /// coming or going on the very same face.
     fn present(&mut self, who: &Sayer) -> bool {
@@ -69,6 +103,7 @@ impl Company {
         then.face_n = who.face_n.or(then.face_n);
         if who.person.is_some() {
             then.person.clone_from(&who.person);
+            self.recognized(who);
         }
         true
     }
@@ -79,7 +114,8 @@ impl Company {
         }
         let last_look = self.observed_us;
         self.observed_us = now_us;
-        if forgot_us > self.since_us {
+        if forgot_us > self.keep_us() {
+            self.earlier = None;
             self.people.clear();
             self.since_us = forgot_us;
         }
@@ -107,6 +143,7 @@ impl Company {
                 face: None,
             };
             if !self.present(&who) {
+                self.earlier = None;
                 self.people = vec![who.clone()];
                 self.since_us = at;
             }
@@ -117,6 +154,7 @@ impl Company {
         };
         let mut here = Vec::new();
         let mut arrived = None;
+        let mut newcomers = Vec::new();
         for one in people {
             let who = Sayer::in_view(one);
             if who.face_n.is_none() && who.person.is_none() {
@@ -125,6 +163,7 @@ impl Company {
             if !self.present(&who)
                 && let Some(age) = one["here_s"].as_u64()
             {
+                newcomers.push(who.clone());
                 let at = now_us.saturating_sub(age.saturating_mul(1_000_000));
                 // A seat's held track can predate its new occupant (0.270).
                 // They weren't among the people at the preceding look.
@@ -133,6 +172,22 @@ impl Company {
             here.push(who);
         }
         if let Some(at) = arrived {
+            // Hold one previous boundary only while the new tracks could
+            // all belong to people who were here. A definite arrival ends it.
+            let known: Vec<_> = self
+                .people
+                .iter()
+                .filter_map(|p| p.person.as_ref())
+                .filter(|id| !here.iter().any(|p| p.person.as_ref() == Some(id)))
+                .cloned()
+                .collect();
+            self.earlier = (known.len() >= newcomers.len()
+                && newcomers.iter().all(|p| p.person.is_none()))
+            .then(|| Earlier {
+                since_us: self.since_us,
+                known,
+                waiting: newcomers.iter().filter_map(|p| p.face_n).collect(),
+            });
             self.since_us = self.since_us.max(at);
             self.people = here;
             // Somebody speaking beside the camera can share the room with
@@ -271,14 +326,17 @@ impl Mind {
     /// Keep the same boundary for long-held remarks and the recent lines
     /// that may contain a second copy of them.
     pub(crate) async fn remarks(&self) -> (Vec<Own>, Duration) {
-        let company_us = self.company.lock().map_or(0, |company| company.since_us);
+        let (keep_us, company_us) = self
+            .company
+            .lock()
+            .map_or((0, 0), |company| (company.keep_us(), company.since_us));
         let together = if company_us == 0 {
             Duration::MAX
         } else {
             Duration::from_micros(crate::clock::now_us().saturating_sub(company_us))
         };
         let senses = self.senses.clone();
-        let remarks = tokio::task::spawn_blocking(move || senses.own_remarks(company_us)).await;
+        let remarks = tokio::task::spawn_blocking(move || senses.own_remarks(keep_us)).await;
         let mut remarks = remarks.unwrap_or_default();
         for remark in &mut remarks {
             if let Some(secret) = self.untold(&remark.of) {
@@ -429,6 +487,22 @@ mod tests {
             });
             company.observe(&room, at, 0);
             assert_eq!(company.since_us, 10 * S);
+        }
+    }
+
+    #[test]
+    fn the_eyes_recognize_somebody_back_from_coffee_after_the_first_look() {
+        let face = |n, person: Option<&str>| json!({"people":[{"face":{"n":n},"person":person,"here_s":0}]});
+        for (who, forget, since) in [(ANA, 0, 10), (BEN, 0, 60), (ANA, 61, 62)] {
+            let mut company = Company::default();
+            company.observe(&face(1, Some(ANA)), 10 * S, 0);
+            company.observe(&json!({"people":[]}), 30 * S, 0);
+            company.observe(&face(2, None), 60 * S, 0);
+            assert_eq!(company.since_us, 60 * S, "a new face gets its hello");
+            assert_eq!(company.keep_us(), 10 * S, "the question is still held");
+            company.observe(&face(2, Some(who)), 62 * S, forget * S);
+            assert_eq!(company.since_us, since * S);
+            assert_eq!(company.keep_us(), since * S);
         }
     }
 

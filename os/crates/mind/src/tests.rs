@@ -17327,10 +17327,17 @@ async fn a_second_visit_by_the_same_voice_does_not_reopen_a_question() {
         }
     }
     let face = |n, who: &str| json!([{"face":{"n":n},"person":who,"here_s":0}]);
-    for (what, people, new) in [
-        ("out of view", json!([]), false),
-        ("known again", face(2, ANA), false),
-        ("somebody else", face(3, "p-000000000000000b"), true),
+    for (what, people, new, first_look) in [
+        ("out of view", json!([]), false, false),
+        ("known again", face(2, ANA), false, false),
+        ("known later", face(2, ANA), false, true),
+        ("somebody else", face(3, "p-000000000000000b"), true, false),
+        (
+            "somebody else later",
+            face(2, "p-000000000000000b"),
+            true,
+            true,
+        ),
     ] {
         let mut world = standing();
         world["here"] = json!({"someone":true,"since_us":clock::now_us()});
@@ -17352,6 +17359,16 @@ async fn a_second_visit_by_the_same_voice_does_not_reopen_a_question() {
             .lock()
             .unwrap()
             .observe(&json!({"people":face(1,ANA)}), 0, 0);
+        if first_look {
+            let back = json!({"people":[{"face":{"n":2},"here_s":0}]});
+            mind.company
+                .lock()
+                .unwrap()
+                .observe(&back, clock::now_us(), 0);
+            let (held, together) = mind.remarks().await;
+            assert_eq!(held.len(), 1, "do not prune before recognition");
+            assert!(held[0].ago > together, "do not show it to a stranger");
+        }
         let talk: pai_msgs::MindTalk =
             serde_json::from_value(json!({"id":"s-7-1","what":"ask about the bag"})).unwrap();
         let by = std::time::Instant::now() + Duration::from_secs(1);
