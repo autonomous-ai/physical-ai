@@ -5654,8 +5654,8 @@ def scene_made_holds(messages, report, args, requests):
         if took is None or took > most / 1e6:
             wrong.append("held for ever" if took is None else f"held for {took:.1f} s more after it could be known")
         stop = [m for m in on(messages, STOPS) if first <= m.at_us < end]
-        if how in ("a late stop", "the gate starts again") and not stop:
-            wrong.append("the words said stop, and none was asked")
+        if how in ("a late stop", "the gate starts again", "only in its own sound", "beside a radio") and not stop:
+            wrong.append("the words said stop, and none was asked" if how in ("a late stop", "the gate starts again") else "its own sound said stop, and none was asked")
         elif how in ("nobody", "twice", "in a sentence", "muted", "the slide closes") and stop:
             wrong.append("a stop was asked that nobody said")
         one_case(report, f"hold-{number}", [f"{how}: {what}" for what in wrong], f"{how}: free {took or 0:.1f} s after it could be known" + (", as a stop" if stop else ""))
