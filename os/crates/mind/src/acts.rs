@@ -1179,7 +1179,7 @@ pub fn act(
             let mut result = kept(ask, &linked);
             // Memory keeps nothing by that number to put it in place of: what is right is kept all
             // the same, and is the newer of the two.
-            if result["error"] == "refused" {
+            if result["why"] == "refused" {
                 return (None, plainly(&format!("{ask}-n")));
             }
             if result["ok"] == true {

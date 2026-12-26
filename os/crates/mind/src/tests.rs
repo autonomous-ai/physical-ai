@@ -19977,13 +19977,11 @@ async fn a_correction_takes_the_old_ones_place() {
     let args = json!({"text": "Her sister is Hannah.", "number": 4,
         "speaker": "p-fedcba9876543210", "shown": [1, 2]});
     for (reply, asks) in [
-        (json!({"ok": true, "id": 9, "replaced": 4}), 1),
-        (
-            json!({"ok": false, "error": "refused", "reason": "not_kept"}),
-            2,
-        ),
+        (Ok(json!({"ok": true, "id": 9, "replaced": 4})), 1),
+        // As memory's service refuses: by its code alone.
+        (Err("refused".to_owned()), 2),
     ] {
-        let stage = Stage::default().answering(acts::MEMORY_REMEMBER, Ok(reply));
+        let stage = Stage::default().answering(acts::MEMORY_REMEMBER, reply);
         let (mind, model, _, stage) = remembering(
             vec![
                 Turn::says(&[]).calling(crate::remembered::CORRECT, args.clone()),
