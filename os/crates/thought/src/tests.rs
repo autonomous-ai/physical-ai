@@ -1136,7 +1136,8 @@ async fn a_failed_or_refused_answer_is_said_and_the_stream_goes_on() {
 fn the_day_so_far_takes_the_place_of_the_older_exchanges() {
     let mut conversation = Conversation::new("opening".into());
     for n in 0..6 {
-        conversation.keep(Entry::new(n, "", format!("answer {n}")), true);
+        let when = format!("23:5{n} on Monday");
+        conversation.keep(Entry::new(n, &when, format!("answer {n}")), true);
     }
     let told: Vec<_> = (0..6)
         .map(|n| (format!("moment {n}"), format!("answer {n}")))
@@ -1149,7 +1150,7 @@ fn the_day_so_far_takes_the_place_of_the_older_exchanges() {
     let ask = conversation.ask(&told[2..], "now");
     assert_eq!(
         ask.messages[0]["content"],
-        "opening\n\nThe day so far:\nHe came in at nine."
+        "opening\n\nYour page of what was, from 23:50 on Monday to 23:51 on Monday:\nHe came in at nine."
     );
     assert_eq!(
         ask.messages[1]["content"],
@@ -1161,7 +1162,14 @@ fn the_day_so_far_takes_the_place_of_the_older_exchanges() {
         conversation.summary_ask(&told[2..3]).messages[1]["content"]
             .as_str()
             .unwrap()
-            .starts_with("Earlier today:\nHe came in at nine.")
+            .starts_with("Your page of what was, from 23:50 on Monday to 23:51 on Monday:\nHe came in at nine.\n\nmoment 2")
+    );
+    // It goes on over midnight from where it began.
+    conversation.keep(Entry::new(6, "08:02 on Tuesday", "answer".into()), true);
+    conversation.swap("He went to bed on Tuesday.".into(), 5);
+    assert_eq!(
+        conversation.ask(&[], "now").messages[0]["content"],
+        "opening\n\nYour page of what was, from 23:50 on Monday to 08:02 on Tuesday:\nHe went to bed on Tuesday."
     );
 }
 
@@ -1291,10 +1299,9 @@ async fn a_long_history_is_summarised_and_swapped_in_between_two_steps() {
         .iter()
         .rfind(|ask| ask.system.starts_with("opening"))
         .unwrap();
-    assert!(
-        last.system
-            .ends_with("The day so far:\nHe worked all morning.")
-    );
+    assert!(last.system.ends_with(
+        "Your page of what was, from 09:32 on Tuesday to 09:32 on Tuesday:\nHe worked all morning."
+    ));
     let past = last.messages[1]["content"].as_str().unwrap();
     assert_eq!(past.matches("At 09:32").count(), KEEP_EXCHANGES, "{past}");
 }
@@ -2562,18 +2569,18 @@ fn a_listening_answer_says_whether_it_was_for_the_lamp() {
 }
 
 #[test]
-fn a_moment_tells_the_lamps_local_time_and_weekday_once_the_clock_is_set() {
+fn a_moment_tells_the_lamps_local_time_and_date_once_the_clock_is_set() {
     use pai_local_time::LocalTime;
     // 2026-12-22 02:32 UTC, a Tuesday: 09:32 at seven hours east.
     let at = 1_797_906_720_000;
     assert_eq!(
         time_told(at, &LocalTime::Offset(7 * 60)),
-        "09:32 on Tuesday"
+        "09:32 on Tuesday 22 December 2026"
     );
-    // Across midnight the weekday follows the local day.
+    // Across midnight the date follows the local day.
     assert_eq!(
         time_told(at, &LocalTime::Offset(-3 * 60)),
-        "23:32 on Monday"
+        "23:32 on Monday 21 December 2026"
     );
     // A clock never set says nothing rather than a wrong time.
     assert_eq!(time_told(60_000, &LocalTime::Offset(0)), "");
@@ -3186,6 +3193,7 @@ fn skill(name: &str, when: &str, steps: &[&str], page: bool) -> crate::fits::Ski
         steps: steps.iter().map(|&step| step.into()).collect(),
         page,
         did_ms: None,
+        did_parts: Vec::new(),
     }
 }
 
@@ -3558,12 +3566,99 @@ async fn a_skill_is_told_with_how_long_ago_it_was_done() {
         assert_eq!(told.contains(ago), told_so, "{told}");
         // Which of them came last is told with the moment.
         let last = match told_so {
-            true => "\nThe last of these you did was sip-of-water, 2 min ago.\n",
-            false => "\nThe last of these you did was tomorrows-plan, 15 min ago.\n",
+            true => "\nThe most recent of these was sip-of-water, 2 min ago.\n",
+            false => "\nThe most recent of these was tomorrows-plan, 15 min ago.\n",
         };
         assert!(told.contains(last), "{told}");
-        assert_eq!(told.matches("The last of these").count(), 1, "{told}");
+        assert_eq!(
+            told.matches("The most recent of these").count(),
+            1,
+            "{told}"
+        );
     }
+}
+
+#[tokio::test]
+async fn the_most_recent_skill_is_named_without_claiming_it_finished() {
+    use pai_msgs::{DidWhat, Went};
+    for (said, moved, outcome) in [
+        (Went::Did, Went::Did, "speech completed, movement completed"),
+        (
+            Went::Did,
+            Went::Cut,
+            "speech completed, movement was stopped",
+        ),
+        (
+            Went::Dropped,
+            Went::Dropped,
+            "speech did not start, movement did not start",
+        ),
+    ] {
+        let mut water = skill("sip-of-water", "A hint to drink.", &[], false);
+        water.did_ms = Some(820_000);
+        water.did_parts = vec![(DidWhat::Spoke, said), (DidWhat::Moved, moved)];
+        let (model, mut stream) = Picks::stream(&["none"], &[water]);
+        let view = View {
+            wall_ms: Some(1_000_000),
+            ..awake()
+        };
+        picked(&mut stream, 60_000_000, &view, Fresh::default()).await;
+        let told = model.asked().pop().unwrap();
+        assert!(
+            told.contains(&format!("Last run 3 min ago, {outcome}.")),
+            "{told}"
+        );
+        assert!(
+            told.contains("The most recent of these was sip-of-water, 3 min ago."),
+            "{told}"
+        );
+        assert!(!told.contains("You last did it"), "{told}");
+    }
+}
+
+/// How a hint it gave was taken is told with the next question: told only when it was, the model came with
+/// another every quarter of an hour to somebody who took no notice. One that never ran isn't told, nor
+/// anything from before a forget.
+#[tokio::test]
+async fn how_a_skill_was_taken_is_told_to_the_skill_question() {
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    let picks_all = ["sip-of-water: they are thirsty", "sip-of-water: again"];
+    let (model, mut stream) = Picks::stream(&picks_all, &[water]);
+    let at = |drank_us: Option<u64>| {
+        let world = json!({"signals": {"desk": {"state": "at_desk", "since_us": 1_000_000,
+            "sitting_since_us": 1_000_000,
+            "last_seen": {"since_us": 1_000_000, "drank_us": drank_us}}}});
+        View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        }
+    };
+    let ended = |ask: String, at_us: u64, went: &str| Fresh {
+        did: vec![crate::stream::Did {
+            at_us,
+            ask,
+            what: "run".into(),
+            went: went.into(),
+        }],
+        ..Fresh::default()
+    };
+    let first = picked(&mut stream, 60_000_000, &at(None), Fresh::default()).await;
+    let did = ended(first[0].ask(), 62_000_000, "did, your ask");
+    let second = picked(&mut stream, 180_000_000, &at(None), did).await;
+    let what = "What you did of these since they sat down, and what they did then: sip-of-water";
+    let told = model.asked().pop().unwrap();
+    let so = format!("{what} 1 min ago: nothing seen or heard of it yet.\n");
+    assert!(told.contains(&so), "{told}");
+    let dropped = ended(second[0].ask(), 182_000_000, "dropped, on_a_call, your ask");
+    picked(&mut stream, 360_000_000, &at(Some(122_000_000)), dropped).await;
+    let told = model.asked().pop().unwrap();
+    let so = format!("{what} 4 min ago: they drank 1 min later.\n");
+    assert!(told.contains(&so), "{told}");
+    stream.forget_said();
+    picked(&mut stream, 420_000_000, &at(None), Fresh::default()).await;
+    let told = model.asked().pop().unwrap();
+    assert!(!told.contains(what), "{told}");
 }
 
 /// While the slide is shut or the lamp is muted it knows nothing of the moment and nobody would hear a
@@ -4327,7 +4422,7 @@ fn the_moment_says_what_the_light_shows_whose_it_is_and_since_when() {
         "on": true, "colour": "warm", "level": 3, "whose": "lamp", "ask": "run-4-0",
         "since_us": now - 40_000_000, "drawn": true,
     }}});
-    let told = "Your light now: warm at level 3, the light you asked for, since 40 s ago.\n";
+    let told = "Your light now: warm at level 3 of 5, the light you asked for, since 40 s ago.\n";
     assert_eq!(Now::of(&world).words(now), told);
     // In words alone: the picture holds no ask's id and no monotonic time.
     let seen = view(Some(&world), Some(true));
@@ -5439,6 +5534,12 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
         words.contains(&format!("{answering} {web}{rest}")),
         "{words}"
     );
+    // Two questions in one line are two look-ups: it is told what each is for (contract 0.417).
+    let both = json!({"looking": [{"line": "l-1", "since_us": 7 * S,
+        "what": ["rain London 27 December", "gold price"]}]});
+    let (both, _) = told(world(both, false), true).await;
+    let looks_up = "looking \"rain London 27 December\" and \"gold price\" up for 3 s, and tells";
+    assert!(both.contains(looks_up), "{both}");
     let stretch = "Your voice keeps the time for \"stretch\" and says it by itself, in 42 s.\n";
     assert!(words.contains(stretch), "{words}");
     assert_eq!(withheld, None);
@@ -6652,6 +6753,50 @@ async fn what_was_looked_up_is_told_in_the_next_step_and_stays() {
     until_said(&mut stream, 6_000_000, &awake()).await;
     let newest = model.asked().last().unwrap().words.clone();
     assert!(!newest.contains("looked up"), "{newest}");
+}
+
+/// A talk that tells a look-up names it by its words, and goes out with its id: the voice reads the pages
+/// by it. A look-up nobody made, or that found nothing, has none to read, and the talk goes as any other.
+#[tokio::test]
+async fn a_talk_about_a_look_up_goes_out_with_its_id() {
+    use crate::lookup::{Ask, Found, why};
+    let of = |id: &str, words: &str, came| Found {
+        at_us: 1_000_000,
+        ask: Ask {
+            id: id.into(),
+            words: words.into(),
+            withheld: false,
+        },
+        came,
+    };
+    let page = || Ok(vec!["A web page (gold.example) says: \"3,645\"".to_owned()]);
+    for (named, id) in [
+        ("gold price", Some("3-0")),
+        ("snow in Sapa", None),
+        ("silver price", None),
+    ] {
+        let talk = format!("actions:\n- talk: the price {{\"looked_up\": \"{named}\"}}\n");
+        let record = format!("{}{talk}", RECORD.split("actions:").next().unwrap());
+        let model = Scripted::new(vec![Turn::says(&[&record])]);
+        let mut stream = Stream::new(model, "opening".into());
+        let fresh = Fresh {
+            found: vec![
+                of("1-0", "gold price", page()),
+                of("2-0", "snow in Sapa", Err(why::NOTHING)),
+                of("3-0", "gold price", page()),
+            ],
+            ..Fresh::default()
+        };
+        stream.poll(1_000_000, &awake(), fresh);
+        let out = until_said(&mut stream, 2_000_000, &awake()).await;
+        let [Out::Step(step, _)] = out.as_slice() else {
+            panic!("{out:?}");
+        };
+        let talk = &step.actions[0];
+        assert_eq!((talk.kind, talk.what.as_str()), (Kind::Talk, "the price"));
+        let given = talk.args.get(pai_msgs::MindTalk::LOOKED_UP);
+        assert_eq!(given.and_then(serde_json::Value::as_str), id, "{named}");
+    }
 }
 
 /// What it asked its voice to say is told from the very next moment on, until it is said or let go:

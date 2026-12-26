@@ -242,8 +242,11 @@ def timers_whole(number, now_s=None):
             asks = [(14, "set timers for the eggs, the tea and the rice, half a minute each.", [timer("eggs", 30), timer("tea", 30), timer("rice", 30)])]
         else:
             asks = [(14, f"remind me at {clock(first)} to take my pill, and at {clock(first)} to call Ana.", [reminder("take my pill", first), reminder("call Ana", first)])]
-        for text in [call["arguments"]["text"] for _, _, calls in asks for call in calls]:
-            case(text, {"take my pill": "It's time to take your pill", "call Ana": "Time to call Ana"}.get(text, done(text)))
+        for _, _, calls in asks:
+            for call in calls:
+                text = call["arguments"]["text"]
+                duration = {"set_s": call["arguments"]["seconds"]} if "seconds" in call["arguments"] else {}
+                case(text, {"take my pill": "It's time to take your pill", "call Ana": "Time to call Ana"}.get(text, done(text)), **duration)
         until = 80 if turn < 3 else first - now_s + 30
     elif kind == "changed":
         how, words, later = (({"more_seconds": 20}, "twenty more seconds for the eggs.", 20), ({"more_seconds": -20}, "twenty seconds less for the eggs.", -20),
@@ -263,8 +266,10 @@ def timers_whole(number, now_s=None):
                              (None, "no timers after all, please.", [cancel(id=1), cancel(id=2)]), ("eggs", "cancel the eggs, and set the tea to ten seconds more.",
                               [cancel(id=1), {"name": "change_timer", "arguments": {"id": 2, "more_seconds": 10}}]))[turn]
         asks.append((32, words, call))
-        for text in ("eggs", "tea"):
-            case(text, done(text), 0 if gone in (text, None) else 1, **({"later_s": 10} if turn == 3 and text == "tea" else {}))
+        # Both requests count, including the one that should never ring.
+        for text, seconds in (("eggs", 45), ("tea", 50)):
+            case(text, done(text), 0 if gone in (text, None) else 1, set_s=seconds,
+                 **({"later_s": 10} if turn == 3 and text == "tea" else {}))
         until = 125
     else:
         # The stand-in voice says half a minute of a line at most.
@@ -1024,9 +1029,14 @@ def skills(draw):
         if k == up:
             events += [(now - 5, "stand"), (now + 18, "sit")]
         events += [(now, f"talk {at(now + 2.5)}"), (now + 2, f"say {FITS[skill]}")]
-        thoughts.append({"first": "these are your skills, each with what it is for", "when": FITS[skill], "first_ms": 400, "say": f"{skill}: they said that {FITS[skill]}"})
+        # The first hearing is still unaddressed. When the call verdict arrives the
+        # stream can drop that question and ask again. Save the one pick for the
+        # words as heard in the room, even if the earlier question was cancelled.
+        heard = f'heard in the room: "{FITS[skill]}"'
+        thoughts.append({"first": "these are your skills, each with what it is for", "when": heard, "whole": True,
+                         "first_ms": 400, "say": f"{skill}: they said that {FITS[skill]}"})
         if kind:
-            thoughts.append({"first": f"You are about to use one of your skills, {skill}", "first_ms": 400, "say": kind})
+            thoughts.append({"first": f"You are about to use one of your skills, {skill}", "whole": True, "first_ms": 400, "say": kind})
         line = f"This is the line of {skill.replace('-', ' ')}."
         turns.append({"when": note, "first_ms": 400, "say": line})
         cases.append({"skill": skill, "words": FITS[skill], "note": note, "line": line,

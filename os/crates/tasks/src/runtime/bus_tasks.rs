@@ -218,6 +218,8 @@ fn tell(out: &mut Option<ActEnds>, ask: &RunAsk, went: Went, why: Option<&str>) 
         who: Actor::Tasks,
         what: "run".to_owned(),
         outcome: went,
+        // A completed job changed from asked to done. Its words stay with the job.
+        effect: (went == Went::Did && ask.task.is_some()).then_some(pai_msgs::Effect::Changed),
         why,
         by: None,
         by_ask: None,
@@ -438,10 +440,12 @@ impl Bridge {
             confirmations: vec![],
             active: BTreeMap::new(),
             answers: VecDeque::new(),
+            // A delivered request needs a durable receipt and one end, even
+            // when the owner refuses it before a task number exists.
+            starts: outcomes.as_ref().and_then(|_| starts(bus)),
             outcomes,
             asks: BTreeMap::new(),
             yeses: yes::Yeses::bind(bus),
-            starts: starts(bus),
             scheduled: watch.then(|| scheduled::Starts::open(bus)).transpose()?,
         })
     }
@@ -454,13 +458,13 @@ impl Bridge {
         open: Vec<crate::engine::OpenAsk>,
         left: Vec<pai_msgs::ActHeldAsk>,
     ) {
-        for left in left {
+        for left in &left {
             if open.iter().any(|one| one.ask == left.id) {
                 continue;
             }
             let ask = RunAsk {
-                id: left.id,
-                cause: left.cause,
+                id: left.id.clone(),
+                cause: left.cause.clone(),
                 began_us: left.at_us,
                 task: None,
             };
@@ -476,10 +480,16 @@ impl Bridge {
                 stop: None,
             };
             self.active.insert(key.clone(), task);
+            // Receipt time survives a service restart. The person's line
+            // can be much older than the ask, for example after a lookup.
+            let began_us = left
+                .iter()
+                .find(|held| held.id == one.ask)
+                .map_or(one.line_us, |held| held.at_us);
             let ask = RunAsk {
                 id: one.ask,
                 cause: one.cause,
-                began_us: one.line_us,
+                began_us,
                 task: Some(one.task),
             };
             self.asks.insert(key, ask);
@@ -693,7 +703,13 @@ impl Bridge {
             if (self.outcomes.as_mut()).is_some_and(|ends| ends.tells_again(&ask.id)) {
                 return;
             }
-            // Nobody waits for a yes to it.
+            // A replay while the first request is being decided or followed
+            // belongs to that request. A second refusal could end it early.
+            if self.confirmations.iter().any(|c| c.ask.id == ask.id)
+                || self.asks.values().any(|active| active.id == ask.id)
+            {
+                return;
+            }
             if !self.keeps(&ask) {
                 return tell(&mut self.outcomes, &ask, Went::Dropped, Some("busy"));
             }

@@ -110,6 +110,8 @@ pub struct BusSenses {
     pages: Arc<Mutex<crate::pages::Pages>>,
     /// `search/ask`'s client, made at the first search.
     search: Mutex<Option<Client>>,
+    /// `thought/found`'s client, made at the first find of the thinking's to tell.
+    found: Mutex<Option<Client>>,
     /// `tasks/targets`' client, made at the first question about the computer.
     computers: Mutex<Option<Client>>,
     /// `services/linked`'s client, made at the first question about the accounts.
@@ -217,23 +219,23 @@ fn subscribe_stops(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     bus.subscribe_typed(ActRequest::TOPIC, "mind", ActRequest::TYPE)
 }
 
-/// `gate/senses`, from its one writer (`pai-gate.service`), checked by the kernel on a lamp.
+/// `gate/may_say`, from its one writer (`pai-gate.service`), checked by the kernel on a lamp.
 #[cfg(all(target_os = "linux", not(test)))]
-fn subscribe_senses(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
-    use pai_msgs::GateSenses;
+fn subscribe_may_say(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::GateMaySay;
     bus.subscribe_from(
-        GateSenses::TOPIC,
+        GateMaySay::TOPIC,
         "mind",
-        GateSenses::TYPE,
-        GateSenses::WRITERS,
+        GateMaySay::TYPE,
+        GateMaySay::WRITERS,
     )
 }
 
 /// Off Linux no kernel names a writer, and a test on Linux is no `pai-gate.service`: typed only.
 #[cfg(not(all(target_os = "linux", not(test))))]
-fn subscribe_senses(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
-    use pai_msgs::GateSenses;
-    bus.subscribe_typed(GateSenses::TOPIC, "mind", GateSenses::TYPE)
+fn subscribe_may_say(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::GateMaySay;
+    bus.subscribe_typed(GateMaySay::TOPIC, "mind", GateMaySay::TYPE)
 }
 
 /// Reads `verdicts` into `calls` for as long as anyone else holds it.
@@ -256,13 +258,13 @@ fn keep_stops(stops: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
     });
 }
 
-/// Reads `senses` into `calls`, as [`keep_calls`].
-fn keep_senses(senses: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
-    keep(senses, "mind-senses", calls, |calls, message| {
-        if let Ok(senses) = message.parse::<pai_msgs::GateSenses>()
-            && senses.check().is_ok()
+/// Reads `may_say` into `calls`, as [`keep_calls`].
+fn keep_may_say(may_say: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
+    keep(may_say, "mind-may-say", calls, |calls, message| {
+        if let Ok(may) = message.parse::<pai_msgs::GateMaySay>()
+            && may.check().is_ok()
         {
-            calls.keep_senses(&senses);
+            calls.keep_may_say(&may);
         }
     });
 }
@@ -361,7 +363,7 @@ struct SaidLately {
     forgets_one: Option<pai_bus::Subscriber>,
     forgets: Option<pai_bus::Subscriber>,
     kept: VecDeque<Kept>,
-    /// Those of them that answered nobody, for as long as the visit they were said in
+    /// Those of them that answered nobody, until somebody else comes
     /// ([`Senses::own_remarks`]): what it brought up by itself.
     remarks: VecDeque<Kept>,
     /// What was heard right after each of those, till the next: when, its line and its words. An answer is there
@@ -788,8 +790,8 @@ impl BusSenses {
             Ok(stops) => keep_stops(stops, Arc::clone(&judged)),
             Err(error) => eprintln!("pai-mind: a press to stop is not known: {error}"),
         }
-        match subscribe_senses(&bus) {
-            Ok(senses) => keep_senses(senses, Arc::clone(&judged)),
+        match subscribe_may_say(&bus) {
+            Ok(may_say) => keep_may_say(may_say, Arc::clone(&judged)),
             Err(error) => eprintln!("pai-mind: a mute is not known: {error}"),
         }
         let consents = Arc::default();
@@ -820,6 +822,7 @@ impl BusSenses {
             computers: Mutex::new(None),
             accounts: Mutex::new(None),
             eyes: Mutex::new(None),
+            found: Mutex::new(None),
             consents,
             calls: AtomicU64::new(0),
             briefs: Mutex::new((None, Briefs::default())),
@@ -882,6 +885,21 @@ impl BusSenses {
         use crate::search::{SERVER, SERVICE, TYPE};
         #[cfg(all(target_os = "linux", not(test)))]
         let client = Client::new_private_from(&self.asks, SERVICE, TYPE, SOURCE, &[SERVER]);
+        // Off Linux no reply's sender is named, and a test answers for itself: a named server's reply
+        // would never be taken.
+        #[cfg(not(all(target_os = "linux", not(test))))]
+        let client = {
+            let _ = SERVER;
+            Client::new_private(&self.asks, SERVICE, TYPE, SOURCE)
+        };
+        client
+    }
+
+    /// `thought/found`'s client: replies taken only from `pai-thought`'s unit.
+    fn found_client(&self) -> io::Result<Client> {
+        use pai_msgs::thought_found::{SERVER, SERVICE, TYPE};
+        #[cfg(all(target_os = "linux", not(test)))]
+        let client = Client::new_private_from(&self.asks, SERVICE, TYPE, SOURCE, SERVER);
         // Off Linux no reply's sender is named, and a test answers for itself: a named server's reply
         // would never be taken.
         #[cfg(not(all(target_os = "linux", not(test))))]
@@ -1124,10 +1142,15 @@ fn number(entry: &Value) -> String {
 
 /// Memory's answer to a recall: its lines, and the kept ones among them by number.
 pub fn found(reply: &Value, now: Option<(&LocalTime, u64)>, why: Recalling) -> Found {
-    let entries = reply["entries"].as_array().into_iter().flatten();
+    let entries = || reply["entries"].as_array().into_iter().flatten();
+    let said = entries()
+        .filter(|entry| entry["kind"] == "exchange")
+        .count() as u64;
+    let those_days = reply["said_those_days"].as_u64().unwrap_or(0);
     Found {
+        not_told: those_days.saturating_sub(said),
         lines: recalled_lines(reply, now, why),
-        kept: entries
+        kept: entries()
             .filter(|entry| entry["kind"] == "kept")
             .filter_map(|entry| Some((entry["id"].as_u64()?, entry["text"].as_str()?.to_owned())))
             .collect(),
@@ -1418,13 +1441,13 @@ impl Senses for BusSenses {
         as_own(kept, now_us)
     }
 
-    fn own_remarks(&self, visit_us: u64) -> Vec<crate::Own> {
+    fn own_remarks(&self, company_us: u64) -> Vec<crate::Own> {
         let Ok(mut said) = self.said.lock() else {
             return Vec::new();
         };
         said.read();
-        said.remarks.retain(|line| line.at_us >= visit_us);
-        said.next.retain(|(at_us, ..)| *at_us >= visit_us);
+        said.remarks.retain(|line| line.at_us >= company_us);
+        said.next.retain(|(at_us, ..)| *at_us >= company_us);
         let now_us = crate::clock::now_us();
         let mut own = as_own(&said.remarks, now_us);
         own.extend(said.next.iter().map(|(at_us, line, words)| crate::Own {
@@ -1549,6 +1572,17 @@ impl Senses for BusSenses {
             },
         )
         .unwrap_or(Err(search::why::UNAVAILABLE))
+    }
+
+    fn thinking_found(&self, id: &str) -> Option<Value> {
+        let found = lent(
+            &self.found,
+            || self.found_client(),
+            |client| client.call(&crate::new_id("found"), &json!({"id": id}), RECALL_LIMIT),
+        )?;
+        found
+            .inspect_err(|error| eprintln!("pai-mind: {id}: its pages can't be told: {error}"))
+            .ok()
     }
 
     fn see(&self, since_us: u64, they_asked: bool) -> Result<crate::see::Seen, &'static str> {
@@ -1749,6 +1783,14 @@ impl Senses for BusSenses {
     }
 }
 
+/// Only a duration from the second reply belongs in the journal. An older memory,
+/// an untimed backend or a missing reply tells us nothing about the wait.
+fn vector_wait_us(reply: Option<&Value>) -> String {
+    reply
+        .and_then(|value| value["vector_wait_us"].as_u64())
+        .map_or_else(|| "unavailable".to_owned(), |us| us.to_string())
+}
+
 impl BusSenses {
     /// Memory's answer to `ask`, with a client no other call waits behind.
     fn memory_told(&self, id: &str, ask: &Value, within: Duration) -> Result<Value, &'static str> {
@@ -1795,8 +1837,7 @@ impl BusSenses {
         let words_took = began.elapsed();
         let whole = told(&ask, within.saturating_sub(words_took));
         // Past its time the answer goes on with what the words find, and nothing said so: a third of
-        // the questions of 26 December waited that long. Times only, never the words. Whether memory
-        // looked by meaning at all it doesn't say.
+        // the questions of 26 December waited that long. Times only, never the words.
         if by_words.is_some() {
             let second = match &whole {
                 Ok(reply) if reply["ok"] != false => "there",
@@ -1804,10 +1845,11 @@ impl BusSenses {
                 Err(_) => "not there",
             };
             eprintln!(
-                "pai-mind: memory for {}: by words {} ms, second answer {second} after {} ms",
+                "pai-mind: memory for {}: by words {} ms, second answer {second} after {} ms, vector_wait_us={}",
                 asked.line,
                 words_took.as_millis(),
-                began.elapsed().as_millis()
+                began.elapsed().as_millis(),
+                vector_wait_us(whole.as_ref().ok())
             );
         }
         let reply = match (whole, by_words) {
@@ -1960,6 +2002,23 @@ impl Decisions for BusDecisions {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vector_wait_is_a_duration_or_unavailable() {
+        assert_eq!(vector_wait_us(None), "unavailable");
+        assert_eq!(vector_wait_us(Some(&json!({"ok":true}))), "unavailable");
+        assert_eq!(
+            vector_wait_us(Some(&json!({"vector_wait_us":"words"}))),
+            "unavailable"
+        );
+        assert_eq!(vector_wait_us(Some(&json!({"vector_wait_us":0}))), "0");
+        let reply = json!({"ok":true, "entries":[], "vector_wait_us":2345});
+        assert_eq!(vector_wait_us(Some(&reply)), "2345");
+        assert_eq!(
+            found(&reply, None, Recalling::ThinkingBack),
+            Found::default()
+        );
+    }
 
     /// Contract 0.115: a brief is kept while the skills stay at the count it was asked at, and
     /// never while no count is heard.

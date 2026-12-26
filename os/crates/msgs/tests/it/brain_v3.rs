@@ -361,6 +361,37 @@ fn an_outcome_is_the_contracts_one_event_for_every_actor() {
     ] {
         assert!(bad.check().is_err(), "{bad:?}");
     }
+    // What it changed is said of an act that was done, and stands on its progress and in the list alike.
+    for (effect, name) in [
+        (Effect::Changed, "changed"),
+        (Effect::Already, "already"),
+        (Effect::Partly, "partly"),
+        (Effect::Nothing, "nothing"),
+    ] {
+        let done = RobotOutcome {
+            outcome: Went::Did,
+            why: None,
+            by: None,
+            effect: Some(effect),
+            ..read.clone()
+        };
+        assert_eq!(done.check(), Ok(()));
+        let told = ActProgress::of(&done).unwrap();
+        assert_eq!(told.check(), Ok(()));
+        assert_eq!(serde_json::to_value(&told).unwrap()["effect"], name);
+        assert_eq!(told.end().unwrap().effect, Some(effect));
+        assert_eq!(HappenedAct::from(&done).effect, Some(effect));
+        assert_eq!(Effect::of_reply(&json!({ "effect": name })), Some(effect));
+        let cut = RobotOutcome {
+            outcome: Went::Cut,
+            ..done
+        };
+        assert!(cut.check().is_err(), "{name}");
+        assert!(ActProgress::of(&cut).unwrap().check().is_err(), "{name}");
+    }
+    let already = json!({"already": true});
+    assert_eq!(Effect::of_reply(&already), Some(Effect::Already));
+    assert_eq!(Effect::of_reply(&json!({"value": 3})), None);
     // `by` is the claim's source: a part, or a skill as `skill:<name>`.
     let outranked = RobotOutcome {
         outcome: Went::Dropped,
@@ -440,10 +471,16 @@ fn a_turn_is_kept_while_its_line_is_open_and_lapses_after_three_periods() {
         serde_json::from_value::<HearingTurn>(json!({"line": "l", "state": state, "since_us": 1}))
             .unwrap();
     }
-    // Whether it had words is an ended line's alone (0.78), and never which.
-    for (state, fits) in [("ended", true), ("speaking", false), ("pausing", false)] {
+    // That it has none is known of an ended line (0.78) and in a pause, and never which it has.
+    for (state, words, fits) in [
+        ("ended", false, true),
+        ("pausing", false, true),
+        ("speaking", false, false),
+        ("resumed", false, false),
+        ("speaking", true, true),
+    ] {
         let turn: HearingTurn = serde_json::from_value(
-            json!({"line": "l", "state": state, "since_us": 1, "words": false}),
+            json!({"line": "l", "state": state, "since_us": 1, "words": words}),
         )
         .unwrap();
         assert_eq!(turn.check().is_ok(), fits, "{state}");

@@ -509,6 +509,8 @@ pub struct Turns {
     works: Vec<Work>,
     /// The store of `pai-tasks` their numbers are of.
     store: String,
+    /// When `pai-tasks` said them last, on the bus's clock.
+    works_us: u64,
     /// The agents' newest acts, each with its work's number.
     of_work: VecDeque<(String, u64)>,
     /// The newest lines judged, each with 1 for one a computer opened, else 0.
@@ -851,6 +853,18 @@ impl Turns {
         self.works.iter().find(|work| work.task == task)
     }
 
+    /// `pai-tasks` said which work there is at `at_us`, on the bus's clock.
+    pub fn works_said(&mut self, at_us: u64) {
+        self.works_us = self.works_us.max(at_us);
+    }
+
+    /// Whether the word that names `request`'s work may still be on its way. Work is said before it is handed over, but
+    /// topics have no order between them: only what `pai-tasks` said since this was asked surely names it.
+    pub fn work_unsaid(&self, request: &ActRequest) -> bool {
+        self.works_us < request.at_us
+            && (request.task).is_some_and(|task| self.work(task).is_none())
+    }
+
     /// The work there is, as `pai-tasks` says it now: the numbers of what went and goes no more, for
     /// its acts to end. A number is its store's, so with another store nothing kept holds. What was
     /// marked over here is so until it ends there too: taken up again, it has turns again.
@@ -1138,7 +1152,14 @@ impl Turns {
             let next_step = same_plan && request.from == ActFrom::Skill
                 || request.from == ActFrom::Computer && turn.source.as_deref() == request.source()
                 || paired(request) && !turn.asked && rank_of(request) <= turn.rank;
-            if same_plan && !next_step {
+            // A look toward a caller cannot end what somebody asked
+            // for. Let the newest look follow it. A wait or stop still
+            // finds the person's act on the head and ends it itself.
+            let look_follows = device == Device::Head
+                && called(request)
+                && turn.act.asked_by.is_some()
+                && !self.answered_by(request, turn);
+            if same_plan && !next_step || look_follows {
                 if request.from == ActFrom::Attention {
                     self.pass_older_looks();
                 }
@@ -1167,7 +1188,7 @@ impl Turns {
         let Some(mut ask) = self.ask(request, now_us) else {
             return Taken::Passed("empty");
         };
-        // Attention's turn to a caller cuts whatever plays here. By its claim alone the body would
+        // Attention's turn to a caller can cut the lamp's own move. By its claim alone the body would
         // keep a program's gesture at a talk's level, or a person's dance, and drop the look, so it
         // says what it takes the place of, as any turn given here does (the laptop team on #12831,
         // 8061082778). Not while a move plays that came another way, which no ask can name: the
@@ -4596,7 +4617,7 @@ mod tests {
 
     /// Who called from out of view is turned to when their face is found. What they asked for in
     /// that call plays by then, and the turn cut it (the virtual lamp, 25 Dec: a dance cut as it
-    /// began). A call newer than what plays still takes the head, and so does one not over yet.
+    /// began). A newer call, even one not over yet, gets a look when the act finishes.
     #[test]
     fn a_turn_for_the_call_that_asked_for_what_plays_does_not_cut_it() {
         let (gate, no) = (open(), &unjudged);
@@ -4614,12 +4635,29 @@ mod tests {
             ));
             let mut look = turn_to("a1", Some("called"));
             look.action.args.insert("line".into(), json!(line));
-            matches!(turns.request(&look, &gate, no, 400), Taken::Given(_))
+            let taken = turns.request(&look, &gate, no, 400);
+            assert!(turns.has_head("d1"));
+            (turns, taken)
         };
-        assert!(!plays("asks"), "the call the dance answers");
-        assert!(!plays("older"), "a call before it");
-        assert!(plays("newer"));
-        assert!(plays("still being said"));
+        for line in ["asks", "older"] {
+            assert_eq!(plays(line).1, Taken::Passed("busy"));
+        }
+        for line in ["newer", "still being said"] {
+            let (mut turns, taken) = plays(line);
+            assert_eq!(taken, Taken::Follows);
+            assert!(matches!(turns.outcome("d1", &Went::Did, &gate, 500),
+                Some(Ask::Move { id, .. }) if id == "a1"));
+        }
+        let (mut turns, _) = plays("newer");
+        let latest = turn_to("a2", Some("called"));
+        assert_eq!(turns.request(&latest, &gate, no, 500), Taken::Follows);
+        assert_eq!(turns.passed_over()[0].0.id, "a1");
+        assert!(turns.has_head("d1"));
+        let waiting = turns.wait(550, 600);
+        assert!(!turns.has_head("d1"));
+        assert_eq!(waiting.len(), 1);
+        assert_eq!(waiting[0].id, "a2");
+        assert!(turns.poll(&gate, no, 700).is_empty());
     }
 
     /// A nod the lamp makes in its own words to that call was asked for by nobody: the turn takes the
@@ -5065,7 +5103,7 @@ mod tests {
     }
 
     /// A dance a person asked for cuts the lamp's own move, and nothing of the lamp's own cuts the
-    /// dance: only a call by name does. It is sent as the person's, with the line it answers, which
+    /// dance. Even the turn to a caller waits. It is sent as the person's, with the line it answers, which
     /// is how each part knows it; the lamp's own move and light never are.
     #[test]
     fn what_a_person_asked_for_goes_before_the_lamps_own() {
@@ -5098,11 +5136,12 @@ mod tests {
             );
         }
         let taken = turns.request(&turn_to("a2", Some("called")), &open(), no, 30);
-        assert_eq!(priority(&taken), Priority::Conversation);
-        assert!(
-            matches!(given(&taken), Ask::Move { instead: Some(Some(dance)), .. } if dance == "d1"),
-            "the body is told the look takes the dance's place, which its claim alone wouldn't: {taken:?}"
-        );
+        assert_eq!(taken, Taken::Follows);
+        assert!(turns.has_head("d1"));
+        assert!(matches!(
+            turns.outcome("d1", &Went::Did, &open(), 35),
+            Some(Ask::Move { id, priority: Priority::Conversation, .. }) if id == "a2"
+        ));
         let mut warm = req("d2", "l1", "thought", "light", "warm");
         warm.asked_by = Some("line-7".into());
         assert_eq!(

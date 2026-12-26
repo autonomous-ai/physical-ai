@@ -2124,7 +2124,7 @@ mod tests {
                 if sleeps {
                     gate.muted(pai_gate::Mute::PutToSleep);
                 }
-                let told = gate.may_say(now);
+                let told = gate.may_say(now).unwrap();
                 says.publish_json(now, &told).unwrap();
                 let view = json!({"people_in_view": 0, "known_in_view": 0, "facing_lamp": 0,
                     "someone_talking": false, "talking_to": "unknown", "voices_recent": 0,

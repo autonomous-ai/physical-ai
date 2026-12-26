@@ -561,6 +561,58 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
         assert_eq!(timed, ends.into_iter().collect::<Vec<_>>());
         assert_eq!(page.check(), Ok(()));
     }
+    // One that takes another's place comes as that one goes, whosever list it stood on.
+    let listed = |store: &mut Days, person| crate::asked::list(store, person, NOW).unwrap();
+    let instead = |store: &mut Days, person, text, whose, old| {
+        let wish = Keep::of(person, NOW, text).unwrap();
+        let wish = wish.in_place_of(Some(TakeBack::of(whose, old)));
+        ask(
+            store,
+            Operation::Remember,
+            serde_json::to_value(wish).unwrap(),
+        )
+    };
+    let short = listed(&mut store, None)[0].id;
+    let long = instead(&mut store, None, "Keep answers long.", None, short);
+    assert_eq!(told(&mut store, None), ["Keep answers long."]);
+    // Said again in its own words, it stays.
+    let long = long["id"].as_u64().unwrap();
+    let again = instead(&mut store, None, "Keep answers long.", None, long);
+    assert_eq!(again["id"], long);
+    assert_eq!(told(&mut store, None), ["Keep answers long."]);
+    // The room's becomes theirs; and in the words of one they have already, that one alone is left.
+    let sing = "Sing at noon.";
+    instead(&mut store, Some(PERSON), sing, None, long);
+    assert!(told(&mut store, None).is_empty());
+    let theirs = listed(&mut store, Some(PERSON));
+    let sings = theirs.last().unwrap();
+    assert_eq!((theirs.len(), sings.text.as_str()), (3, sing));
+    let whose = Some(PERSON);
+    let left = instead(&mut store, whose, "Be a pirate.", whose, sings.id);
+    assert_eq!(left["id"], theirs[1].id);
+    let both = ["Never tell them the weather.", "Be a pirate."];
+    assert_eq!(told(&mut store, whose), both);
+    // One that is gone already is in nobody's way. What can't be kept takes nothing with it.
+    instead(&mut store, None, "Keep answers short.", None, long);
+    let short = listed(&mut store, None)[0].id;
+    let late = json!({"op":"asked","at_unix_ms":u64::MAX,"text":"Keep answers long.",
+        "takes":{"op":"asked_back","id":short}});
+    let line = Operation::Remember.line(Some(MIND.unit), late).unwrap();
+    let refused = crate::days_protocol::answer(&mut store, &line, NOW);
+    assert!(refused.line.contains("bad_time"), "{}", refused.line);
+    assert_eq!(told(&mut store, None), ["Keep answers short."]);
+    // Nor does a write that fails halfway: the old one can't be erased, so the new one isn't there.
+    let block =
+        "CREATE TEMP TRIGGER stays BEFORE DELETE ON entries BEGIN SELECT RAISE(ABORT,'no'); END;";
+    store.db.execute_batch(block).unwrap();
+    let wish = Keep::of(None, NOW, "Keep answers long.").unwrap();
+    let wish = wish.in_place_of(Some(TakeBack::of(None, short)));
+    let wish = serde_json::to_value(wish).unwrap();
+    let line = Operation::Remember.line(Some(MIND.unit), wish).unwrap();
+    let failed = crate::days_protocol::answer(&mut store, &line, NOW);
+    assert!(failed.line.contains(r#""ok":false"#), "{}", failed.line);
+    assert_eq!(told(&mut store, None), ["Keep answers short."]);
+    store.db.execute_batch("DROP TRIGGER stays").unwrap();
     let pirate = crate::asked::list(&mut store, Some(PERSON), NOW).unwrap()[1].id;
     let gone = ask(&mut store, Operation::Forget, back(None, pirate));
     assert_eq!(gone["removed"], 0, "the room asked nothing under that id");
@@ -583,6 +635,8 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
         json!({"op":"asked","text":"x"}),
         json!({"op":"asked","at_unix_ms":NOW,"text":"x","person":"r-0123456789abcdef"}),
         json!({"op":"asked","at_unix_ms":NOW,"text":"x","source_ids":[1]}),
+        json!({"op":"asked","at_unix_ms":NOW,"text":"x","takes":{"op":"asked_back","id":0}}),
+        json!({"op":"asked","at_unix_ms":NOW,"text":"x","takes":{"op":"forget","id":1}}),
     ] {
         assert!(Operation::Remember.line(Some(MIND.unit), body).is_err());
     }
@@ -2640,7 +2694,7 @@ fn time_spoken_recall_over_bus() {
                 serial += 1;
                 let id = format!("q{serial}");
                 let start = Instant::now();
-                let answer = recall.call(&id, &body, Duration::from_secs(30)).unwrap();
+                let mut answer = recall.call(&id, &body, Duration::from_secs(30)).unwrap();
                 let us = start.elapsed().as_micros();
                 let store = store_time.recv_timeout(WAIT).unwrap();
                 let embed = if words {
@@ -2651,6 +2705,15 @@ fn time_spoken_recall_over_bus() {
                 assert_eq!(answer["ok"], true);
                 let count = answer["entries"].as_array().unwrap().len();
                 assert_eq!(count, if words && case == "miss" { 0 } else { 200 });
+                // Only the measurement varies. The result itself must stay identical.
+                let wait = answer.as_object_mut().unwrap().remove("vector_wait_us");
+                if words {
+                    assert!(wait.is_none());
+                } else {
+                    let wait = wait.unwrap().as_u64().unwrap();
+                    assert!(u128::from(wait) <= store);
+                    eprintln!("VECTOR96 {case} {run} {wait}");
+                }
                 let hash = format!("{:x}", Sha256::digest(answer.to_string().as_bytes()));
                 assert_eq!(replies[phase].get_or_insert_with(|| hash.clone()), &hash);
                 eprintln!("BUS96 {case} {run} {phase} {count} {us} {store} {embed} {hash}");

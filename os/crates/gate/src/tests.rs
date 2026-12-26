@@ -1020,11 +1020,11 @@ fn a_hand_on_the_head_stops_the_lamp_while_it_speaks() {
 fn what_the_lamp_may_say_goes_by_what_a_person_wants() {
     let mut gate = Gate::new();
     let says = |gate: &mut Gate, at_us: u64| {
-        let says = gate.may_say(at_us);
+        let says = gate.may_say(at_us).unwrap();
         assert!(says.check().is_ok(), "{says:?}");
         (says.may, says.ends_before_us)
     };
-    assert_eq!(says(&mut gate, S), (MaySay::Nothing, None));
+    assert_eq!(gate.may_say(S), None);
     gate.muted(Mute::Open);
     let open = controls(Some(switch(Some(false))), false);
     let closed = controls(Some(switch(Some(true))), false);
@@ -1048,6 +1048,46 @@ fn what_the_lamp_may_say_goes_by_what_a_person_wants() {
     assert_eq!(says(&mut again, 7 * S), (MaySay::Set, Some(7 * S)));
 }
 
+/// A gate begun again says nothing of what it doesn't know yet, and asks for no quiet of its own: an
+/// alarm that sounds on a sleeping lamp sounds on. A mute it reads itself, so it says that at once, and a
+/// slide closed meanwhile counts from now.
+#[test]
+fn a_gate_begun_again_ends_nothing_by_itself() {
+    let asleep = GateMaySay {
+        may: MaySay::Set,
+        ends_before_us: Some(3 * S),
+    };
+    let begun = |mute: Mute, before: &GateMaySay| {
+        let mut gate = Gate::new();
+        gate.let_say_before(before);
+        gate.muted(mute);
+        gate
+    };
+    let slide = |closed: bool| controls(Some(switch(Some(closed))), false);
+    let nothing = |since: u64| GateMaySay {
+        may: MaySay::Nothing,
+        ends_before_us: Some(since),
+    };
+
+    let mut gate = begun(Mute::PutToSleep, &asleep);
+    assert_eq!(gate.may_say(7 * S), None);
+    gate.controls(&slide(false), 7 * S);
+    assert_eq!(gate.may_say(7 * S), Some(asleep.clone()));
+
+    let mut gate = begun(Mute::PutToSleep, &asleep);
+    gate.controls(&slide(true), 7 * S);
+    assert_eq!(gate.may_say(7 * S), Some(nothing(7 * S)));
+
+    let mut gate = begun(Mute::Muted, &nothing(4 * S));
+    assert_eq!(gate.may_say(7 * S), Some(nothing(4 * S)));
+
+    let all = GateMaySay::of(MaySay::All);
+    let mut gate = begun(Mute::Open, &all);
+    assert_eq!(gate.may_say(7 * S), None);
+    gate.controls(&slide(false), 7 * S);
+    assert_eq!(gate.may_say(7 * S), Some(all));
+}
+
 /// Nobody asked for quiet as the slide can't be read: what sounds goes on, what they set still sounds, and
 /// a mute asked then counts.
 #[test]
@@ -1056,11 +1096,11 @@ fn a_fault_takes_away_only_the_lamps_own_words() {
     gate.controls(&controls(Some(switch(Some(false))), false), S);
     let gone = S + CONTROLS_GONE_US;
     assert_eq!(shut_why(&gate, gone).as_deref(), Some("controls_gone"));
-    let says = gate.may_say(gone);
+    let says = gate.may_say(gone).unwrap();
     assert_eq!((says.may, says.ends_before_us), (MaySay::Set, None));
     assert!(says.lets(true) && !says.lets(false) && !says.ends(1));
     gate.muted(Mute::Muted);
-    let says = gate.may_say(gone + S);
+    let says = gate.may_say(gone + S).unwrap();
     assert_eq!((says.may, says.ends(gone)), (MaySay::Nothing, true));
     assert_eq!(gate.senses(gone + S).slide(), pai_msgs::SlideState::Unknown);
 }

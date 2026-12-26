@@ -7,7 +7,7 @@
 //!   going, the model is given them and asks which.
 use crate::asked_first::Reply;
 use crate::bus_door::SOURCE;
-use crate::outcomes::Began;
+use crate::outcomes::{Began, Report};
 use pai_bus::Bus;
 use pai_bus::service::Writer;
 use pai_msgs::{ActAskReply, ActFrom, ActRequest, Claim, TasksRequest};
@@ -26,11 +26,13 @@ pub const WORK_BEGUN: &str = "Your agent is doing it now. You are told when it i
 pub const WORK_ASKED: &str = "Your agent has been asked, and hasn't said yet that it began. Once it \
                               has, it is among the work you are told of; if it can't, you are told \
                               that too.";
+/// Nothing new was started while an earlier request is unconfirmed.
+pub const UNCONFIRMED: &str = "start_unconfirmed";
 /// Why nothing was started: such work is going already. The model is given it.
 pub const UNDER_WAY: &str = "already_under_way";
 /// What the talk is told then. Whether they want it a second time, or mean other work, is the
 /// model's to say, and it says it by asking again ([`BESIDE`]).
-pub const WORK_UNDER_WAY: &str = "Nothing new was started: this is going already. If it is what they \
+pub const WORK_UNDER_WAY: &str = "Nothing new was started. Here is the earlier request. If it is what they \
                                   mean, tell them how it stands. If they want it once more, or this \
                                   is other work, call again with `beside` true.";
 /// The argument by which work is started beside what is going.
@@ -185,9 +187,16 @@ fn on(places: &[String]) -> Value {
         1 => ("their computer", "it"),
         _ => ("their computers", "one of them"),
     };
+    // One computer can offer several agents. Only the computers have separate screens.
+    let choice = if computers.len() > 1 {
+        " Each computer has its own files and screen. List order tells you nothing about which one \
+         they mean. Ask which one if unclear. They hear only your reply, so name the computer you use."
+    } else {
+        ""
+    };
     let description = format!(
         "{}, {whose}, for whatever is on {there} or has to show on {there}: you yourself have none of \
-         their files, windows or programs. Else only when they said where this work is to be done, \
+         their files, windows or programs.{choice} Else only when they said where this work is to be done, \
          \"robot\" for yourself. Leave it out otherwise.",
         computers.join(", ")
     );
@@ -249,6 +258,30 @@ fn the_computers_there_are_are_the_places_work_can_go_to() {
         for place in places {
             assert_eq!(pai_msgs::place_named(place).as_deref(), Some(*place));
         }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_choice_of_agents_is_not_a_choice_of_computers() {
+    let description = |names: &[&str]| {
+        let places: Vec<_> = names.iter().map(|name| name.to_string()).collect();
+        let parameter = on(&places);
+        parameter["description"].as_str().unwrap().to_owned()
+    };
+    let one = description(&["Studio"]);
+    assert_eq!(
+        one,
+        description(&["Studio", "claude on Studio", "codex on Studio"])
+    );
+    assert!(!one.contains("List order"));
+    for names in [
+        ["Studio", "Mira's MacBook Air"],
+        ["Mira's MacBook Air", "Studio"],
+    ] {
+        let told = description(&names);
+        assert!(told.contains("List order") && told.contains("name the computer you use"));
+        assert!(names.iter().all(|name| told.contains(name)));
     }
 }
 
@@ -544,8 +577,12 @@ pub struct NotStopped {
 pub enum Start {
     /// It began, there, as `status` names the place.
     Begun(Option<String>),
-    /// `pai-tasks` has the ask and hasn't said yet what came of it.
+    /// Sent, with no confirmation of a start.
     Asked,
+    /// The service has recorded the request, but no start is confirmed.
+    Taken { asked_us: u64, taken_us: u64 },
+    /// The report or end reached the talk before the first reply.
+    Reported(Report),
     /// A question on this job has to be answered before the next can begin.
     Blocked(u64),
 }
@@ -556,6 +593,11 @@ pub trait Tasks: Send + Sync + 'static {
     /// The work, in the person's words (private: only on the ask), started under the ask's id: a
     /// `skill`, or with none any other.
     fn start(&self, ask: &TaskAsk, skill: Option<&str>, task: &str) -> Result<Start, String>;
+    /// The last report from the reader that answers starts.
+    fn progress(&self) -> Option<Arc<pai_msgs::TasksProgress>> {
+        None
+    }
+
     /// The asks that came to [`Start::Asked`] and of which `pai-tasks` has said nothing yet.
     fn unanswered(&self) -> Vec<TasksRequest> {
         Vec::new()
@@ -617,8 +659,14 @@ pub struct ActTasks {
     outcomes: Arc<crate::outcomes::Kept>,
     /// `tasks/request`, kept from the first start on.
     starts: Mutex<Option<pai_bus::Publisher>>,
-    /// The asks the talk told as asked ([`Start::Asked`]), until what came of them is known.
-    asked: Mutex<Vec<TasksRequest>>,
+    /// Every delivered ask, including those whose first answer is still being awaited.
+    asked: Mutex<Vec<Pending>>,
+}
+
+struct Pending {
+    request: TasksRequest,
+    /// The caller owns a refusal until it hands the ask to the later reader.
+    in_call: bool,
 }
 
 impl ActTasks {
@@ -699,6 +747,10 @@ fn by(ask: &TaskAsk) -> Value {
 }
 
 impl Tasks for ActTasks {
+    fn progress(&self) -> Option<Arc<pai_msgs::TasksProgress>> {
+        self.outcomes.progress()
+    }
+
     fn change_skill(&self, ask: &TaskAsk, what: &str, work: &str) -> Result<Value, String> {
         use std::io::{BufRead, BufReader, Read, Write};
         use std::os::unix::net::UnixStream;
@@ -767,31 +819,62 @@ impl Tasks for ActTasks {
         };
         loop {
             request.at_us = crate::clock::now_us().max(1);
+            // A second line can arrive while the first waits. Publish and
+            // register under the same lock, then let the next line read it.
+            let mut pending = self.asked.lock().map_err(|_| "busy".to_owned())?;
             match self.send(&request) {
-                Ok(true) => {}
+                Ok(true) => pending.push(Pending {
+                    request: request.clone(),
+                    in_call: true,
+                }),
                 Ok(false) => return Err("not_there".to_owned()),
                 Err(error) => {
                     eprintln!("pai-mind: {}: {error}", TasksRequest::TOPIC);
                     return Err("bad_request".to_owned());
                 }
             }
-            match self
+            drop(pending);
+            let reply = self
                 .outcomes
-                .reply_to(&ask.id, request.at_us, until, &self.bus)
-            {
+                .reply_to(&ask.id, request.at_us, until, &self.bus);
+            let mut pending = self.asked.lock().map_err(|_| "busy".to_owned())?;
+            pending.retain_mut(|one| {
+                if one.request.id != ask.id {
+                    return true;
+                }
+                one.in_call = false;
+                matches!(
+                    reply,
+                    None | Some(Began::Blocked(_) | Began::AwaitingFailure)
+                )
+            });
+            drop(pending);
+            match reply {
                 Some(Began::Begun(on)) => return Ok(Start::Begun(on)),
                 Some(Began::Not(why)) => return Err(why),
-                // Its failure is news of its own: here it is only no beginning.
-                Some(Began::Never) => return Ok(Start::Asked),
+                Some(Began::Reported(report)) => return Ok(Start::Reported(report)),
+                // Keep following the request until the report arrives or its publisher leaves.
+                Some(Began::AwaitingFailure) => {
+                    return Ok(Start::Reported(Report {
+                        status: pai_msgs::WorkStatus::Failed,
+                        why: None,
+                        owed: true,
+                    }));
+                }
                 // Under the same number: work that did begin is not begun a second time.
                 Some(Began::Lost) => {}
-                reply @ (None | Some(Began::Blocked(_))) => {
-                    if let Ok(mut asked) = self.asked.lock() {
-                        asked.push(request);
-                    }
-                    return Ok(match reply {
-                        Some(Began::Blocked(id)) => Start::Blocked(id),
-                        _ => Start::Asked,
+                Some(Began::Blocked(id)) => return Ok(Start::Blocked(id)),
+                None => {
+                    let list = pai_ipc::act_ends::held(&self.bus, "tasks").ok().flatten();
+                    let taken = list
+                        .as_ref()
+                        .and_then(|list| list.asks.iter().find(|one| one.id == ask.id));
+                    return Ok(match taken {
+                        Some(receipt) => Start::Taken {
+                            asked_us: request.at_us,
+                            taken_us: receipt.at_us,
+                        },
+                        None => Start::Asked,
                     });
                 }
             }
@@ -799,10 +882,14 @@ impl Tasks for ActTasks {
     }
 
     fn unanswered(&self) -> Vec<TasksRequest> {
-        let asked = self.asked.lock().map(|asked| asked.clone());
-        let mut asked = asked.unwrap_or_default();
-        asked.retain(|request| !self.outcomes.has(&request.id));
+        let Ok(asked) = self.asked.lock() else {
+            return Vec::new();
+        };
         asked
+            .iter()
+            .filter(|one| !self.outcomes.has(&one.request.id))
+            .map(|one| one.request.clone())
+            .collect()
     }
 
     fn refused_since(&self, forgot_us: u64) -> Vec<(TasksRequest, String)> {
@@ -810,15 +897,19 @@ impl Tasks for ActTasks {
         let Ok(mut asked) = self.asked.lock() else {
             return refused;
         };
-        asked.retain_mut(|request| {
+        asked.retain_mut(|pending| {
+            let request = &mut pending.request;
             if request.at_us <= forgot_us {
                 return false;
+            }
+            if pending.in_call {
+                return true;
             }
             match self
                 .outcomes
                 .reply_to(&request.id, request.at_us, Instant::now(), &self.bus)
             {
-                Some(Began::Begun(_) | Began::Never) => return false,
+                Some(Began::Begun(_) | Began::Reported(_)) => return false,
                 Some(Began::Not(why)) => {
                     refused.push((request.clone(), why));
                     return false;
@@ -834,7 +925,7 @@ impl Tasks for ActTasks {
                         *request = again;
                     }
                 }
-                None | Some(Began::Blocked(_)) => {}
+                None | Some(Began::Blocked(_) | Began::AwaitingFailure) => {}
             }
             true
         });

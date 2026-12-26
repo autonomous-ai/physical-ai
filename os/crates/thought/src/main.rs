@@ -448,6 +448,9 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
         return;
     }
     let mut went = named(&outcome.outcome);
+    if let Some(effect) = outcome.effect.and_then(pai_msgs::Effect::in_words) {
+        went.push_str(&format!(", {effect}"));
+    }
     if let Some(why) = &outcome.why {
         went.push_str(&format!(", {why}"));
     }
@@ -480,6 +483,43 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
         what,
         went,
     });
+}
+
+/// A refused skill may have no work on tasks/progress. Its end is written on
+/// act/holds/tasks before it is sent on act/progress. Read that same end if
+/// the message was missed, and remember it in case the message is only late.
+#[derive(Default)]
+struct SkillEnds {
+    recovered: std::collections::VecDeque<String>,
+}
+
+impl SkillEnds {
+    fn recover(&mut self, bus: &Bus, stream: &Stream, run: &str, now: u64, fresh: &mut Fresh) {
+        fresh.did.retain(|did| !self.recovered.contains(&did.ask));
+        let missing: Vec<_> = stream
+            .awaiting_skills()
+            .filter(|id| !fresh.did.iter().any(|did| did.ask == *id))
+            .collect();
+        if missing.is_empty() {
+            return;
+        }
+        let Ok(Some(list)) = pai_ipc::act_ends::held(bus, "tasks") else {
+            return;
+        };
+        for id in missing {
+            if let Some(act) = list.end_of(id)
+                && act.check().is_ok()
+                && let Some(end) = act.end()
+                && end.who == Actor::Tasks
+            {
+                outcome_told(&end, run, now, fresh);
+                self.recovered.push_back(id.to_owned());
+                if self.recovered.len() > pai_msgs::ActHolds::ENDS_KEPT {
+                    self.recovered.pop_front();
+                }
+            }
+        }
+    }
 }
 
 /// A heard line as the stream takes it ([`line_told`]).
@@ -855,6 +895,11 @@ fn run(args: Args) -> Result<(), String> {
     let mut glimpses = pai_thought::glimpse::Glimpses::start(args.bus_root.clone(), SOURCE);
     // What a step asks to know, on the host's clock as every ask is.
     let mut lookups = pai_thought::lookup::Lookups::start(asks.clone(), SOURCE);
+    // Not served, the voice words a find by the step's own words, as it words any other talk.
+    if let Err(error) = lookups.shelf.clone().serve(&asks, SOURCE) {
+        let service = pai_msgs::thought_found::SERVICE;
+        eprintln!("pai-thought: {service} can't be served: {error}");
+    }
     // Pictures go only while the camera may be open, as the gate says it to the eyes.
     let mut permits = pai_thought::glimpse::permits(&bus, SOURCE)
         .map_err(|error| format!("{}: {error}", pai_msgs::GateSenses::TOPIC))?;
@@ -1006,6 +1051,7 @@ fn run(args: Args) -> Result<(), String> {
         let mut known = Known { model: stepping, ..Known::default() };
         // The skills a step asked for that reached nobody: told as any other ask that never began.
         let mut not_sent: Vec<stream::Did> = Vec::new();
+        let mut skill_ends = SkillEnds::default();
         while !stop.load(Ordering::Relaxed) {
             tokio::time::sleep(TICK).await;
             well.turn();
@@ -1118,6 +1164,7 @@ fn run(args: Args) -> Result<(), String> {
                     outcome_told(&outcome, &run, now, &mut fresh);
                 }
             }
+            skill_ends.recover(&bus, &stream, &run, now, &mut fresh);
             for found in lookups.taken(now) {
                 eprintln!("pai-thought: {}: it {}", found.ask.id, found.journal());
                 fresh.found.push(found);
@@ -1868,6 +1915,81 @@ mod tests {
         assert_eq!(with_skills(&opening, None), opening);
     }
 
+    /// The duplicate ask in thought-skill-twice was refused without a task row.
+    /// Lose its act/progress message. Only the saved end for this exact ask
+    /// lets the clock take the next step, with the same reason, just once.
+    #[tokio::test]
+    async fn a_skill_refused_without_a_work_row_cannot_hold_the_clock() {
+        use pai_mind::model::{Scripted, Turn};
+        use pai_msgs::ActHolds;
+        use serde_json::json;
+
+        for sent in [false, true] {
+            let dir = tempfile::tempdir_in("/tmp").unwrap();
+            let bus = Bus::new(dir.path()).unwrap();
+            let mut out = bus
+                .publisher_declared(&ActHolds::topic("tasks"), &ActHolds::declaration(), "tasks")
+                .unwrap();
+            let ask = "seeing: a desk\nlistening: nothing\nactions:\n- task: be a cat waking up {\"skill\": \"act-it-out\"}";
+            let rest = "seeing: a desk\nlistening: nothing\nactions: none";
+            let model = Scripted::new(vec![Turn::says(&[ask]), Turn::says(&[rest])]);
+            let mut stream = Stream::new(model.clone(), "opening".into()).marked("run");
+            let view = View {
+                awake: true,
+                people: 1,
+                works: serde_json::from_value(
+                    json!({"store_id": "5".repeat(32), "since_us": 1, "tasks": []}),
+                )
+                .unwrap(),
+                ..View::default()
+            };
+            let mut ends = SkillEnds::default();
+            let mut fresh = Fresh::default();
+            stream.poll(1_000_000, &view, Fresh::default());
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            stream.poll(2_000_000, &view, Fresh::default());
+            assert_eq!(stream.awaiting_skills().collect::<Vec<_>>(), ["run-1-0"]);
+            let refusal = |id: &str| -> ActProgress {
+                serde_json::from_value(
+                    json!({"id": id, "status": "stopped", "kind": "work", "what": "run",
+                    "why": "already_under_way", "began": false, "at_us": 2_100_000, "took_ms": 0}),
+                )
+                .unwrap()
+            };
+            let mut list = ActHolds::default();
+            list.ends(refusal("other-1-0"));
+            out.publish_json(2_100_000, &list).unwrap();
+            ends.recover(&bus, &stream, "run", 3_000_000, &mut fresh);
+            assert!(fresh.did.is_empty());
+            stream.poll(3_000_000, &view, fresh);
+            assert_eq!(model.asked().len(), 1);
+
+            let act = refusal("run-1-0");
+            list.ends(act.clone());
+            if sent {
+                list.told(&act.id);
+            }
+            out.publish_json(3_100_000, &list).unwrap();
+            let mut fresh = Fresh::default();
+            ends.recover(&bus, &stream, "run", 4_000_000, &mut fresh);
+            assert_eq!(fresh.did.len(), 1);
+            stream.poll(4_000_000, &view, fresh);
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            let asked = model.asked();
+            assert_eq!(asked.len(), 2);
+            let words = &asked[1].words;
+            assert!(
+                words.contains("dropped, already under way, your ask"),
+                "{words}"
+            );
+            assert!(!words.contains("not begun yet"), "{words}");
+            let mut late = Fresh::default();
+            outcome_told(&act.end().unwrap(), "run", 5_000_000, &mut late);
+            ends.recover(&bus, &stream, "run", 5_000_000, &mut late);
+            assert!(late.did.is_empty());
+        }
+    }
+
     /// Every ask that ended is told with why: an act that never began apart from those that did,
     /// and whose ask it was.
     #[test]
@@ -1893,6 +2015,10 @@ mod tests {
                 "dropped",
                 Some("busy"),
             ),
+            RobotOutcome {
+                effect: Some(pai_msgs::Effect::Already),
+                ..ended("run-6-9", "light", "light.dimmer", "did", None)
+            },
             ended("run-5-0", "skills", "dance", "cut", Some("stop")),
             ended("run-5-1", "voice", "say", "dropped", Some("not_said")),
             ended("run-5-2", "voice", "say", "did", None),
@@ -1917,6 +2043,10 @@ mod tests {
                 ("light.blue", "did, your ask"),
                 ("light.pink", "did"),
                 ("move.look_at_face", "dropped, busy, your ask"),
+                (
+                    "light.dimmer",
+                    "did, and nothing changed: it was so already, your ask",
+                ),
                 ("dance", "cut, stop, your ask"),
                 ("say", "dropped, not_said, your ask"),
                 ("set_timer", "failed, no_answer"),
@@ -1965,7 +2095,7 @@ mod tests {
         for _ in 0..2 {
             outcome_told(&danced, "run", 9, &mut fresh);
         }
-        assert_eq!(fresh.did.len(), 8);
+        assert_eq!(fresh.did.len(), 9);
         assert_eq!(
             fresh.did.last().unwrap().went,
             "did; its light failed, not_reached, your ask"

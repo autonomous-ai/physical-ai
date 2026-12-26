@@ -132,6 +132,20 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         asker: Option<Asker>,
     },
+    /// Omit one time or a range of local days without replacing the series.
+    Skip {
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        restore: bool,
+        guard: Guard,
+        id: u64,
+        day: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        through: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        time: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        asker: Option<Asker>,
+    },
     /// With `asker`, an item that line may not see is `not_found`.
     Snooze {
         guard: Guard,
@@ -175,6 +189,7 @@ impl Request {
             | Self::SetYours { guard, .. }
             | Self::AckSkill { guard, .. }
             | Self::Cancel { guard, .. }
+            | Self::Skip { guard, .. }
             | Self::Snooze { guard, .. }
             | Self::Forget { guard, .. }
             | Self::Ack { guard, .. } => Some(guard),
@@ -212,6 +227,7 @@ impl Request {
             Self::SkillTold { .. } => "skill_told",
             Self::AckSkill { .. } => "ack_skill",
             Self::Cancel { .. } => "cancel",
+            Self::Skip { .. } => "skip",
             Self::Snooze { .. } => "snooze",
             Self::Forget { .. } => "forget",
             Self::Noticed {} => "noticed",

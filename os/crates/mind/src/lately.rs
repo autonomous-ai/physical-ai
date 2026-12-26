@@ -10,6 +10,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::time::Duration;
 
+/// Whose words they are when they are the one's who is there now.
+const THEY: &str = "they said";
 /// Whose words they are when nobody can tell: "they" is the one speaking now alone.
 const SOMEONE: &str = "someone said";
 /// The same, once that face has gone out of view: not known to be the one speaking now, nor not to be.
@@ -84,6 +86,7 @@ impl Mind {
             return Vec::new();
         };
         let message = |role: &str, line: &Own| json!({"role": role, "content": quoted(&line.text)});
+        let theirs = before.is_some();
         let mut talk: Vec<Value> = (before.map(|line| message("user", line)).into_iter())
             .chain([message("assistant", said)])
             .collect();
@@ -91,12 +94,52 @@ impl Mind {
         // a "Thanks!" the light went warmer again, 12 times of 12, and a second timer was set, 8 of 12; with its calls 0
         // of 72 (27 Dec). An answer whose words are told as others ([`Mind::untold`]) goes without them: they are as much
         // of it as its words are.
-        let did = match self.untold(&said.of) {
+        let mut did = match self.untold(&said.of) {
             Some(_) => Vec::new(),
             None => self.held.did_for(&said.of),
         };
+        // To somebody else it is told that it was done, and not what another's wish was.
+        if !theirs {
+            // A job has its own check by ask and requester below.
+            did.iter_mut()
+                .filter(|(call, _)| call.name != crate::tasks::START_TASK)
+                .for_each(|(_, result)| crate::acts::unworded(result));
+        }
         if let Some(last) = talk.last_mut().filter(|_| !did.is_empty()) {
             let id = |at: usize| format!("before-{at}");
+            if did
+                .iter()
+                .any(|(call, _)| call.name == crate::tasks::START_TASK)
+            {
+                let jobs = world
+                    .and_then(|w| self.current_work(w).or_else(|| crate::work::of(w)))
+                    .unwrap_or_default();
+                let to = if self.senses.private_room() {
+                    crate::timers::To::Room
+                } else {
+                    crate::timers::To::One(now.person.as_deref())
+                };
+                let asker = before
+                    .filter(|line| line.of.iter().any(|id| said.of.contains(id)))
+                    .and_then(|line| line.by.person.as_deref());
+                for (call, result) in &mut did {
+                    if call.name != crate::tasks::START_TASK {
+                        continue;
+                    }
+                    if let Some(change) = crate::work::job_change(result, &jobs, to, asker) {
+                        *result = change;
+                    } else {
+                        // The call must stay beside the promise, even at an unnamed
+                        // speaker's "Thanks!". Neither side may repeat the private work.
+                        call.args = json!({});
+                        *result = if result["ask"].is_string() {
+                            json!({"state":"asked"})
+                        } else {
+                            json!({"ok":false})
+                        };
+                    }
+                }
+            }
             let calls = did.iter().enumerate().map(|(at, (call, _))| {
                 json!({"id": id(at), "type": "function",
                     "function": {"name": call.name, "arguments": call.args.to_string()}})
@@ -132,6 +175,37 @@ impl Mind {
         };
         note_with(&own, &told, Some(self))
     }
+}
+
+/// Whether the one who is there `now` has said anything lately that shows the language they speak with
+/// the lamp: a line of theirs, or one nobody can tell whose it is.
+pub(crate) fn has_theirs(own: &[Own], now: &Sayer, world: Option<&Value>, forgot_us: u64) -> bool {
+    let told = Told {
+        now: Some(now),
+        world,
+        forgot_us,
+        ..Told::default()
+    };
+    let newer = (own.iter().filter(|line| line.theirs && !line.as_is))
+        .any(|line| matches!(they_said(&line.by, &told), THEY | SOMEONE));
+    let list = world.and_then(|world| world.get("happened"));
+    let list = list.and_then(|list| WorldHappened::deserialize(list).ok());
+    newer
+        || list.is_some_and(|list| {
+            let entries = list.entries.iter().filter(|one| one.at_us > forgot_us);
+            entries
+                .filter_map(|one| Some((one, one.heard.as_ref()?)))
+                .filter(|(_, line)| line.words.is_some() && !line.care)
+                .filter(|(one, line)| called_by(one, line, &list).is_some_and(|call| call.open))
+                .any(|(_, line)| {
+                    // Older than the mind's own lines, so by name: the eyes begin their ids anew.
+                    let by = Sayer {
+                        person: line.person.clone(),
+                        ..Sayer::default()
+                    };
+                    is_now(&by, &told) == Some(true)
+                })
+        })
 }
 
 /// The list, oldest first. Empty when there is nothing in it.
@@ -242,7 +316,7 @@ fn they_said(by: &Sayer, told: &Told<'_>) -> &'static str {
     };
     match is_now(by, told) {
         None if by.face_n.is_some_and(gone) => SOMEONE_GONE,
-        Some(true) => "they said",
+        Some(true) => THEY,
         Some(false) => "another person, not the one speaking to you now, said",
         None => SOMEONE,
     }
@@ -431,7 +505,10 @@ fn act_in_words(act: &HappenedAct, list: &WorldHappened) -> Option<String> {
     let name = act.what.strip_prefix("act.").unwrap_or(&act.what);
     let why = (act.why.as_deref()).map_or_else(String::new, |why| format!(" ({why})"));
     let went = match act.outcome {
-        Went::Did => format!("you did {name}"),
+        Went::Did => match act.effect.and_then(pai_msgs::Effect::in_words) {
+            Some(effect) => format!("you did {name}, {effect}"),
+            None => format!("you did {name}"),
+        },
         Went::Cut => format!("your {name} was cut short{why}"),
         Went::Failed => format!("your {name} didn't work{why}"),
         Went::Dropped => format!("your {name} didn't start{why}"),
@@ -495,6 +572,27 @@ mod tests {
             now_us: 1_000 * S,
         };
         note(own, &told)
+    }
+
+    /// "Did you turn it down?" is answered by what came of it, not by its having been asked.
+    #[test]
+    fn an_act_that_changed_nothing_is_told_so() {
+        let dimmer = |effect: Value| {
+            let world = world(&[went(990, "light", "light.dimmer", "did", effect)]);
+            told(&[], &world, &[], 0)
+        };
+        for (effect, behind) in [
+            (json!({}), ""),
+            (json!({"effect": "changed"}), ""),
+            (
+                json!({"effect": "already"}),
+                ", and nothing changed: it was so already",
+            ),
+        ] {
+            let told = dimmer(effect);
+            let line = format!("you did light.dimmer{behind}\n");
+            assert!(format!("{told}\n").contains(&line), "{told}");
+        }
     }
 
     #[test]
@@ -626,6 +724,42 @@ mod tests {
         );
         assert_eq!(words(&Sayer::default(), false), ["theirs, to the lamp"]);
         assert_eq!(words(&speaks, true).len(), 5);
+    }
+
+    /// A remark goes by the language of the one it is for: another's line shows none of theirs, and
+    /// one of nobody known may be theirs. What they said to the lamp long ago counts by their name.
+    #[test]
+    fn another_persons_line_shows_nothing_of_the_language_of_who_is_here() {
+        let ana = "p-0123456789abcdef";
+        let mut world = world(&[json!({"kind": "face_gone", "at_us": 950 * S, "face": {"n": 2}})]);
+        world["people"].as_array_mut().unwrap().truncate(1);
+        world["people"][0]["person"] = json!(ana);
+        let here = Sayer::alone(Some(&world));
+        let of = |face_n: Option<u64>, person: Option<&str>| Own {
+            ago: Duration::from_secs(60),
+            theirs: true,
+            by: Sayer {
+                face: None,
+                face_n,
+                person: person.map(str::to_owned),
+            },
+            text: "Mẹ đi chợ nhé".into(),
+            cut: false,
+            as_is: false,
+            of: Vec::new(),
+            unheard: String::new(),
+        };
+        let shows = |own: Own| has_theirs(&[own], &here, Some(&world), 0);
+        assert!(shows(of(Some(1), None)) && shows(of(None, None)));
+        assert!(!shows(of(Some(2), None)) && !shows(of(None, Some("p-fedcba9876543210"))));
+        let mine = json!({"person": ana, "called": {"open": true, "why": "for_me"}});
+        let entry = heard(100, "l-1", "Chào bạn", mine);
+        world["happened"]["entries"] = json!([entry]);
+        world["happened"]["entries"][0]["n"] = json!(1);
+        world["happened"]["entries"][0]["since_us"] = json!(100 * S);
+        world["happened"]["n"] = json!(1);
+        assert!(has_theirs(&[], &here, Some(&world), 0));
+        assert!(!has_theirs(&[], &here, Some(&world), 200 * S));
     }
 
     #[test]

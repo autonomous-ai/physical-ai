@@ -115,7 +115,7 @@ skills", never a skill's words.
 
 The conversation is the opening, then an entry for each thing that happened (below, "The history"). Each
 step's request appends a new moment, made of:
-- the lamp's local time and weekday, `It is 09:32 on Tuesday.` (`stream::time_told`, the system's
+- the lamp's local time and date, `It is 09:32 on Tuesday 22 December 2026.` (`stream::time_told`, the system's
   zone through `pai-local-time`, followed as setup changes it; the scene's clock on the virtual
   lamp). It is left out before the clock was ever set (before 2025), so a lamp up before the network
   is never told a wrong hour;
@@ -222,7 +222,10 @@ ask (`Stream::awaits_a_start`), for as long as `tasks/progress` is heard. One th
 `(act-it-out, your own idea, asked for 0 s ago, not begun yet)`: told only that, it asked again in 11 of 17 runs, and told that it
 began, in 1 of 20 (#12831 c8064839297). That it began is told once,
 where the acts' ends are: `your act: task be a storm (began, act-it-out, your ask)`; one that never began, there too,
-with why, also when `pai-tasks` lost it in a restart (`since_us` is after the ask). With none of this said, it asked for the same skill again in the next step in 10 of 17 runs (core-loop-m2,
+with why, also when `pai-tasks` lost it in a restart (`since_us` is after the ask). A refusal can leave no row in
+`tasks/progress`. While waiting for a start, the stream also reads the matching end from
+`act/holds/tasks` (contract 0.336). A late copy on `act/progress` tells it nothing twice.
+With none of this said, it asked for the same skill again in the next step in 10 of 17 runs (core-loop-m2,
 #12831 c8063165055).
 **What it asked its voice to say** is told among what has happened, in its own words, until it is said or let go
 (`Stream::not_said_yet`): `3 s ago, your talk: ask what the noise was (asked, not said yet)`. It is said once
@@ -445,13 +448,17 @@ by its fixed rank and carries the act out, and its `robot/outcome` names the act
 (`search/ask`). It is a read, so this program asks the service itself, on a thread of its own, one
 after the other, and no step waits. The answer is one of the things that happened, with the words it
 belongs to, and is told in the next step that begins after it: `you looked up "small blue bird" on the
-web. A web page (birds.example, 2026-11-20) says: "…"` (at most 3 results, 500 characters of each, with the page's date when it has one). A page's words are told as a page's, never as somebody's. Nothing found, a
+web. A web page (birds.example, 2026-11-20) says: "…"` (at most 3 results, 500 characters of each, each with the page's date, or that it isn't known). A page's words are told as a page's, never as somebody's. Nothing found, a
 late answer, a service that is away or one that is looking up something else is told too, with its why, so
 it doesn't ask again blindly. It starts no step. How often it asks is the model's to say; past one step's
 worth (8) still waiting, the next is told as not asked. **A search's words leave the house:** a step whose
 words may be kept nowhere (`withheld`, 0.121 and 0.124) sends none, and is told that they stay here. The
 journal says that it looked and how many things came, never the words. A forget and a wake let go of every
-search still waiting, which is never asked, and of every answer on its way. What it learns from one it writes in `learning` or keeps with a `note`, as anything else.
+search still waiting, which is never asked, and of every answer on its way. **To tell somebody** what it found, its
+`talk` names the look-up by its words, `{"looked_up": "gold price today"}` (contract 0.423): the talk goes out with the
+look-up's id in their place, and `pai-mind` reads the pages by it on `thought/found`, which this program answers, and
+words them as it words its own finds. So one place says what the web says, by the newest page's date. Words no look-up
+has, or one that found nothing, are left out of the talk, which goes as any other. What it learns from one it writes in `learning` or keeps with a `note`, as anything else.
 
 **Who asked for an act** (stage 1, seam 1): the model writes `(asked)` after an act a person asked it
 for (`record::ASKED`). **What a person says to the lamp is the talker's alone** (the product owner,
@@ -604,13 +611,18 @@ pins which ones `record::parse` refuses, and how many name their mood with one o
 change to the parser or the opening's form shows there. To refresh it, run the forty again and keep the
 first answer for each case.
 
-## The day so far
+## The page of what was
 
-When the history passes 24,000 characters, a second call writes the day so far from all but the
+When the history passes 24,000 characters, a second call writes a page of what was from all but the
 newest 4 entries, what happened in them included, starting from the previous summary. It's swapped in at a
 quiet moment, with no step running and no change waiting, and what it holds is then told by it alone. A failed
 summary is asked again only once the history has grown by another entry. After that, the opening is followed by
-"The day so far" and the entries since.
+the page and the entries since.
+
+**The page says from when to when it is** ("Your page of what was, from 08:01 on Monday 21 December 2026 to 00:14 on Tuesday 22 December 2026"), and in it
+each thing has its day by name, also in place of "tomorrow". Called "the day so far" it was still that on the next
+morning: the day's calendar was taken for read in 9 of 30, against 0 of 30 now, and "the dentist tomorrow" stayed
+tomorrow in 9 of 10, against none.
 
 ## What it saw today
 
@@ -746,8 +758,9 @@ voice answers somebody each moment says so: `They are talking with you, and your
 blue?". It has said so far: "Blue light scatters"`. What to do about it is the model's to judge.
 
 **What its own voice still owes** (`signals.looking`, 0.315, `stream::Owed`): a look-up goes on after the answer that said "let me
-look". `Your voice is answering "will it rain in London tomorrow?": it has been looking it up for 3 s, and tells them itself what it
-finds.` The same of work a person gave the agent (`tasks/progress`), until they were told what came of it, and always with how it
+look". `Your voice is answering "will it rain in London tomorrow?": it has been looking "rain London 27 December" up for 3 s, and tells
+them itself what it finds.` It names each look (0.417): two questions in one line are two, and not told what they were for, it took the
+second for forgotten and looked too. The same of work a person gave the agent (`tasks/progress`), until they were told what came of it, and always with how it
 stands: `your agent is still at it, for 4 min now`, `is still at it and has said how it goes`, `is done with it`, `couldn't do it`,
 `asks them something back`, or, while it waits its turn, `it was asked for 4 min ago and hasn't begun, as it waits its turn`. Told only that the agent had something for them, it called work ready that still went on (26 December). After these it is told that the rest stays its own: `Anything else you see
 or think of is yours to say, now as ever.` Without that it kept quiet about a pan on fire in 7 of 8. And each timer and
@@ -772,9 +785,10 @@ rows of such a step have no words (`withheld`: `care`).
 
 Which skill runs by itself, and when, is one question (contract 0.326), a short one of its own beside the steps (`fits.rs`, `deploy/robots/lamp/thought/fits.md`), so no step waits for it.
 
-- **What it is given:** each skill's own sentence on what it does and for whom (`skills/brief`'s `when`), how long ago it was last done, whoever asked for it (`did_ms`, kept by `pai-skills`; of a page's work since this program started), which of them came last and when, the pages memory gives of the day (a wish of the person's is there), the day so far, and how things are now: how long they have sat, whether their head is down and since when, for how long music has played, that somebody has just left the desk and after how long, that somebody is in need, whether the one in view is alone, which accounts are linked by name (`linked.rs`: `services/linked`, once a minute while somebody is there), how the air feels and since when, what is under way, who is there. No picture: what was seen comes as what happened. A skill that is turned off isn't on the list, nor one that says no `when` (the smoke warning starts itself, others only when a person asks, and the lamp's own small acts are the step's own), nor one that still waits for its owner's yes to the camera (`camera_waits`).
+- **What it is given:** each skill's own sentence on what it does and for whom (`skills/brief`'s `when`), how long ago it last ran and which parts finished (`did_ms` and `did_parts`, kept by `pai-skills`), when the lamp last asked an agent to start work for a skill with a page, which run or request was most recent and when, the pages memory gives of the day (a wish of the person's is there), the day so far, and how things are now: how long they have sat, whether their head is down and since when, for how long music has played, that somebody has just left the desk and after how long, that somebody is in need, whether the one in view is alone, which accounts are linked by name (`linked.rs`: `services/linked`, once a minute while somebody is there), how the air feels and since when, what is under way, who is there. No picture: what was seen comes as what happened. A skill that is turned off isn't on the list, nor one that says no `when` (the smoke warning starts itself, others only when a person asks, and the lamp's own small acts are the step's own), nor one that still waits for its owner's yes to the camera (`camera_waits`).
 - **No clock stands in a sentence:** a skill's `when` says what it does and for whom that is good, never after how many minutes or between which hours. With such numbers in them the model checked them as thresholds, and argued with itself where two met, until its time was over.
 - **Of several that fit** any is right. How soon one hint may follow another isn't written as an hour: the question says that one soon after another is nagging, and when each was last done.
+- **How they took it is told with it** (`taken.rs`): each skill it did by itself since they sat down, and the first thing they did after it and before the next one, as far as it was seen or heard ("sip-of-water 35 min ago: they drank 2 min later", or "nothing seen or heard of it yet"). Told only when each was last done, the model came to somebody who took no notice with 16 of them in four and a half hours; with this fact, with 8. No count and no pause is behind it. One that wasn't done isn't told, nor whatever was before a forget, and no words of theirs are kept.
 - **When it is asked:** when something about the people, the room or a routine has changed since the last time, one question at a time (`Stream::changed`). How long somebody has sat is told in whole minutes, so with somebody there that is about once a minute; with nothing new it isn't asked at all. The time of day, and the lamp's own doing (its body, its moves, its light, what any act of its came to, and work it began by itself) are told, but they are no change: the body's share alone moved in nearly every step, and each asked again. With the end of an act a change too, `not-feeling-well` was picked 27 times in an evening with the body off, 20 of them within a minute of the one before, for the droop and the pale light it had just brought. Work that a person asked for is a change. With nobody there each minute counts while a light burns for nobody, so that `light-out` can be picked; once that is out, time alone asks nothing. There is no clock behind it, no pause after a skill and no count of a day.
 - **How it is asked:** the same model as the steps, but it thinks a little before it answers (`reasoning_effort: "low"`, `route::thinking_first`), as nobody waits for it. In the count that took 1.4 s in the middle. No clock ends it (`Call::as_long_as_it_takes`).
 - **When its moment is over** the question is let go and asked anew at once: something of the above has changed, or somebody spoke. That time has passed is no change, so an answer that takes a minute still counts while all is as it was. The day's record has such a one as `moment_over`.

@@ -449,7 +449,7 @@ fn what_the_talk_waits_for_is_told_for_as_long_as_it_says_so() {
 fn what_the_talk_looks_up_is_told_until_it_says_that_it_is_over() {
     let mut run = Replay::new();
     let s = 1_000 * MS;
-    let looks = json!([{"line": "l-1", "since_us": T0}]);
+    let looks = json!([{"line": "l-1", "since_us": T0, "what": ["gold price"]}]);
     let says = |run: &mut Replay, at: u64, looking: &Value| {
         let talk =
             json!({"at_us": at, "answers": "l-1", "said": "Let me look.", "looking": looking});
@@ -466,7 +466,9 @@ fn what_the_talk_looks_up_is_told_until_it_says_that_it_is_over() {
     assert_eq!(told(&mut run, T0), looks);
     run.feed(Input::Forgot, "memory", T0 + s, json!({}));
     says(&mut run, T0 + 2 * s, &looks);
-    assert_eq!(told(&mut run, T0 + 5 * s), looks);
+    // What it is for are words from before the forget; that something is looked up is none.
+    let bare = json!([{"line": "l-1", "since_us": T0}]);
+    assert_eq!(told(&mut run, T0 + 5 * s), bare);
     assert_eq!(told(&mut run, T0 + 5 * s + MS), json!([]));
     says(&mut run, T0 + 6 * s, &looks);
     says(&mut run, T0 + 7 * s, &json!([]));
@@ -4218,7 +4220,7 @@ fn what_it_sees_is_dark_and_since_when_is_told_only_when_the_eyes_saw_it_turn() 
 }
 
 /// `pai-body` and `pai-air` stamp by the time since they started, the ears by
-/// the machine's clock: a gesture, a hand, the motors and the air count from when they come.
+/// the machine's clock. A fresh sample of air has just been published on the bus.
 #[test]
 fn what_is_stamped_since_its_program_started_is_taken_as_it_comes() {
     let mut run = Replay::new();
@@ -4262,6 +4264,34 @@ fn what_is_stamped_since_its_program_started_is_taken_as_it_comes() {
     assert_eq!(lamp.hand.map(|hand| hand.since_us), Some(at));
     assert!(lamp.motors.is_some());
     assert!(view.air.is_some());
+}
+
+#[test]
+fn a_late_air_reading_keeps_the_time_it_was_sent() {
+    let mut run = Replay::new();
+    run.feed(
+        Input::Air,
+        "air",
+        T0,
+        json!({"co2_ppm": 550, "feel": "fresh"}),
+    );
+    let change = T0 + 5 * S;
+    let air = message(
+        Input::Air,
+        "air",
+        S,
+        json!({"co2_ppm": 1300, "feel": "stuffy"}),
+    );
+    let deliver = |run: &mut Replay, delay: u64| {
+        let clock = Clock {
+            now_us: change + delay,
+            now_unix_ms: air.header.at_unix_ms + delay / MS,
+        };
+        feed(&mut run.world, Input::Air, &air, clock, &mut run.counts);
+        run.world.view(clock.now_us, false).air
+    };
+    assert_eq!(deliver(&mut run, 4 * S).unwrap().since_us, Some(change));
+    assert!(deliver(&mut Replay::new(), AIR_US + MS).is_none());
 }
 
 /// Since when the air feels as it does is said once it was heard to turn, and not after a gap.

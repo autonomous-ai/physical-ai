@@ -20,15 +20,15 @@
 //! A stop after the pause lets it go, and so does [`KEPT_FOR`]. The words stay in this process: on
 //! no topic, and in no log.
 use crate::marks::{Bit, Marked};
-use crate::{CutHeard, Line, LineWas, Sayer};
+use crate::{CutHeard, EarlierLine, Line, LineWas, Sayer};
 use pai_msgs::{
-    CallKind, CallVerdict, CalledWhy, GateSenses, GateStop, HearingLine, OverWhat, StopBy,
+    CallKind, CallVerdict, CalledWhy, GateMaySay, GateStop, HearingLine, OverWhat, StopBy,
 };
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 /// The longest a paused answer is kept to be gone on with.
@@ -73,9 +73,7 @@ pub struct Calls {
     wait: Mutex<Option<String>>,
     /// When the person last meant the lamp to stop ([`Calls::stopped_us`]): 0 before any.
     stopped_us: AtomicU64,
-    /// Whether `gate/senses` last said open.
-    senses_open: AtomicBool,
-    /// When the senses last shut ([`Calls::shut_us`]): 0 before any.
+    /// When a person last asked for quiet ([`Calls::shut_us`]): 0 before any.
     shut_us: AtomicU64,
 }
 
@@ -152,17 +150,16 @@ impl Calls {
         self.stopped_us.load(Ordering::SeqCst)
     }
 
-    /// `senses`, as the gate says them on each change and once a second. Timed as it is read, as the
-    /// gate times what it reads. Shut from the start, they never went shut.
-    pub fn keep_senses(&self, senses: &GateSenses) {
-        if self.senses_open.swap(senses.open, Ordering::SeqCst) && !senses.open {
-            self.shut_us
-                .fetch_max(crate::clock::now_us(), Ordering::SeqCst);
+    /// `may`, as the gate says it on each change and twice a second: it has when a person asked for less
+    /// to be said, and has none where the microphones shut by a fault or as the gate begins again.
+    pub fn keep_may_say(&self, may: &GateMaySay) {
+        if let Some(asked_us) = may.ends_before_us {
+            self.shut_us.fetch_max(asked_us, Ordering::SeqCst);
         }
     }
 
-    /// When the microphones last shut, by a person's mute, the slide or anything else the gate goes
-    /// by, on the lamp's one clock: 0 before any.
+    /// When a person last asked for quiet, by a mute, the slide or sleep, on the lamp's one clock: 0
+    /// before any.
     pub fn shut_us(&self) -> u64 {
         self.shut_us.load(Ordering::SeqCst)
     }
@@ -317,7 +314,8 @@ impl Paused {
         format!(
             "(For you to know: somebody told you to wait in the middle of what you were saying, so you stopped. {was} You \
 still have that rest, just as you had it. When they want you to go on, write [{}] and nothing after it: it says that rest \
-for you, from the word where you stopped. What they say now may be about something else, and then answer that.)",
+for you, all of it as it was, from the word where you stopped. A shorter or another telling of it is yours to say, \
+without the mark. What they say now may be about something else, and then answer that.)",
             crate::marks::GO_ON
         )
     }
@@ -363,7 +361,10 @@ pub fn act_ended(
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StillOpen {
     pub line: String,
+    /// Its words, after those of the lines its answer was to beside it that are told nowhere else.
     pub words: String,
+    /// It waits beside the newest line too, and is told there: its words aren't here.
+    pub waits: bool,
     pub by: Sayer,
     /// Whether the one who speaks now said it; none when nobody can tell.
     pub theirs: Option<bool>,
@@ -407,6 +408,8 @@ struct Asked {
     whose: Whose,
     /// The person's own words.
     words: String,
+    /// The lines before it that the same answer is to, each with its words, the oldest first.
+    beside: Vec<(String, String)>,
     began: Instant,
     /// The same on the bus's clock, which a forget is told by.
     at_us: u64,
@@ -499,8 +502,16 @@ impl Held {
         need.clone().filter(|need| !need.is_over())
     }
 
-    /// The person's `words`, the line `line`, are answered from now, `at_us`: `whose` they are.
-    pub fn answering(&self, line: &str, whose: Whose, words: &str, at_us: u64) {
+    /// The person's `words`, the line `line`, are answered from now, `at_us`: `whose` they are. The lines `beside`
+    /// it have the same answer.
+    pub fn answering(
+        &self,
+        line: &str,
+        whose: Whose,
+        words: &str,
+        beside: &[EarlierLine],
+        at_us: u64,
+    ) {
         if let Ok(mut asked) = self.asked.lock() {
             while asked.len() >= ASKED_KEPT {
                 asked.pop_front();
@@ -509,6 +520,9 @@ impl Held {
                 line: line.to_owned(),
                 whose,
                 words: words.trim().to_owned(),
+                beside: (beside.iter())
+                    .map(|one| (one.line.clone(), one.words.trim().to_owned()))
+                    .collect(),
                 began: Instant::now(),
                 at_us,
                 acts: Vec::new(),
@@ -706,7 +720,8 @@ impl Held {
 
     /// The line whose answer nobody heard any of, finished or not, with what was asked for it. So too each line
     /// just before that one whose answer nobody heard, as its own was then to see to them. None from before a stop.
-    /// They stand in the talk as lines that still wait (`all_said`).
+    /// They stand in the talk as lines that still wait (`all_said`), each once: one that is among those that `wait`
+    /// beside the newest is told there.
     ///
     /// Words in need of somebody known to be another are told to nobody else; the lamp turns to them by itself.
     pub fn unheard(
@@ -714,6 +729,7 @@ impl Held {
         cut: &CutHeard,
         last: Option<&Judged>,
         speaks: &Speaks<'_>,
+        wait: &[EarlierLine],
     ) -> Vec<StillOpen> {
         if !cut.unheard {
             return Vec::new();
@@ -735,14 +751,29 @@ impl Held {
         let Some(from) = first else {
             return Vec::new();
         };
+        let waits = |line: &str| wait.iter().any(|one| one.line == line);
+        let its_own = |line: &str| asked.range(from..=at).any(|asked| asked.line == line);
+        let mut told: Vec<&str> = Vec::new();
         let open = asked.range(from..=at).filter_map(|asked| {
             let theirs = speaks.is(&asked.whose);
             if theirs == Some(false) && asked.whose.care {
                 return None;
             }
+            let mut words = Vec::new();
+            for (line, said) in &asked.beside {
+                if !waits(line) && !its_own(line) && !told.contains(&line.as_str()) {
+                    told.push(line);
+                    words.push(said.as_str());
+                }
+            }
+            let waits = waits(&asked.line);
+            if !waits {
+                words.push(&asked.words);
+            }
             Some(StillOpen {
                 line: asked.line.clone(),
-                words: asked.words.clone(),
+                words: words.join("\n"),
+                waits,
                 by: asked.whose.by.clone(),
                 theirs,
                 at_us: asked.at_us,
@@ -1273,9 +1304,66 @@ mod tests {
         assert!(!has("l-100") && has("l-101"));
     }
 
+    fn beside(line: &str, words: &str) -> EarlierLine {
+        EarlierLine {
+            line: line.into(),
+            words: words.into(),
+            who: None,
+            face: None,
+            called: pai_msgs::Called {
+                open: true,
+                why: None,
+            },
+            start_us: 1,
+            early: false,
+            voice: None,
+        }
+    }
+
+    /// A line is told once, whether its own answer or the next one's was let go, and whether it waits beside the
+    /// newest or not (three questions, each over the answer to the one before: the first was in the talk five times).
+    #[test]
+    fn each_line_nobody_heard_the_answer_to_is_told_once() {
+        let held = Held::default();
+        let cut = |line: &str| CutHeard {
+            line: line.into(),
+            heard: 0,
+            unheard: true,
+        };
+        let (sea, hill) = (beside("l-1", "The sea?"), beside("l-2", "The hill?"));
+        held.answering("l-1", Whose::default(), "The sea?", &[], 10);
+        held.told_unheard(Some(&cut("l-1")));
+        let both = std::slice::from_ref(&sea);
+        held.answering("l-2", Whose::default(), "The hill?", both, 20);
+        held.told_unheard(Some(&cut("l-2")));
+        let open = |wait: &[EarlierLine]| -> Vec<(String, String, bool)> {
+            let open = held.unheard(&cut("l-2"), None, &somebody(), wait);
+            let open = open.into_iter().map(|one| (one.line, one.words, one.waits));
+            open.collect()
+        };
+        let one = |line: &str, words: &str, waits| (line.to_owned(), words.to_owned(), waits);
+        assert_eq!(
+            open(&[]),
+            [
+                one("l-1", "The sea?", false),
+                one("l-2", "The hill?", false)
+            ]
+        );
+        assert_eq!(
+            open(&[sea, hill]),
+            [one("l-1", "", true), one("l-2", "", true)]
+        );
+
+        // The first had no answer of its own yet: only the one to both was let go.
+        let held = Held::default();
+        let sea = [beside("l-1", "The sea?")];
+        held.answering("l-2", Whose::default(), "The hill?", &sea, 20);
+        assert_eq!(told(&held, &cut("l-2")), "The sea?\nThe hill?");
+    }
+
     /// The lines still open, as the talk has them.
     fn told(held: &Held, cut: &CutHeard) -> String {
-        let open = held.unheard(cut, None, &somebody());
+        let open = held.unheard(cut, None, &somebody(), &[]);
         let open = open
             .iter()
             .map(|open| format!("{}{}", open.words, open.asked_for));
@@ -1291,7 +1379,13 @@ mod tests {
             heard: 0,
             unheard: true,
         };
-        held.answering("l-1", Whose::default(), "What do I have to do today?", 10);
+        held.answering(
+            "l-1",
+            Whose::default(),
+            "What do I have to do today?",
+            &[],
+            10,
+        );
         held.acted(
             "l-1",
             ("c-1", String::new()),
@@ -1344,7 +1438,7 @@ mod tests {
     fn a_call_that_waits_for_the_persons_answer_stays_told() {
         let held = Held::default();
         let ask = "Ask for it, then call this again with it.";
-        held.answering("l-1", Whose::default(), "Remember my face.", 5);
+        held.answering("l-1", Whose::default(), "Remember my face.", &[], 5);
         held.acted("l-1", ("c-1", String::new()), "remember_face {}".to_owned());
         held.not_done("l-1", "c-1", "no_name", Some(ask));
         held.acted("l-1", ("c-2", String::new()), "look_at {}".to_owned());
@@ -1360,7 +1454,7 @@ mod tests {
             )]
         );
         assert!(told("l-1").is_empty());
-        held.answering("l-2", Whose::default(), "Tom.", 6);
+        held.answering("l-2", Whose::default(), "Tom.", &[], 6);
         held.acted(
             "l-2",
             ("c-3", String::new()),
@@ -1439,11 +1533,18 @@ moving too, which makes a sound of its own. "
             heard: 0,
             unheard,
         };
-        let none =
-            |one: &CutHeard, last: Option<&Judged>| held.unheard(one, last, &somebody()).is_empty();
+        let none = |one: &CutHeard, last: Option<&Judged>| {
+            held.unheard(one, last, &somebody(), &[]).is_empty()
+        };
         assert!(none(&cut(true), None), "a line not kept");
-        held.answering("l-1", Whose::default(), "Set a timer for ten minutes.", 10);
-        held.answering("l-2", Whose::default(), "And turn on the light.", 20);
+        held.answering(
+            "l-1",
+            Whose::default(),
+            "Set a timer for ten minutes.",
+            &[],
+            10,
+        );
+        held.answering("l-2", Whose::default(), "And turn on the light.", &[], 20);
         let note = told(&held, &cut(true));
         assert_eq!(note, "Set a timer for ten minutes.");
         held.acted(
@@ -1645,7 +1746,7 @@ moving too, which makes a sound of its own. "
     fn for_ana(care: bool) -> Held {
         let held = Held::default();
         let by = says(Some("ana")).by;
-        held.answering("l-1", Whose { by, care }, "Tell me.", 1);
+        held.answering("l-1", Whose { by, care }, "Tell me.", &[], 1);
         held.telling("l-1", "d-1", "One two. Three four.");
         held.whole("d-1");
         let cut = CutHeard {
@@ -1711,22 +1812,22 @@ moving too, which makes a sound of its own. "
                 by: bens,
                 care: false,
             };
-            held.answering("l-0", first, "Turn on the light.", 1);
+            held.answering("l-0", first, "Turn on the light.", &[], 1);
             let by = says(Some("ana")).by;
-            held.answering("l-1", Whose { by, care }, "Cancel my reminders.", 2);
+            held.answering("l-1", Whose { by, care }, "Cancel my reminders.", &[], 2);
             let cut = |line: &str| CutHeard {
                 line: line.into(),
                 heard: 0,
                 unheard: true,
             };
-            let open = held.unheard(&cut("l-1"), None, &says(who));
+            let open = held.unheard(&cut("l-1"), None, &says(who), &[]);
             let of: Vec<_> = (open.iter())
                 .map(|open| (open.words.as_str(), open.theirs))
                 .collect();
             let hers = ("Cancel my reminders.", who.map(|who| who == "ana"));
             assert_eq!(of, told.then_some(hers).as_slice(), "{care} {who:?}");
             held.told_unheard(Some(&cut("l-0")));
-            let open = held.unheard(&cut("l-1"), None, &says(Some("ben")));
+            let open = held.unheard(&cut("l-1"), None, &says(Some("ben")), &[]);
             let of: Vec<_> = (open.iter())
                 .map(|open| (open.line.as_str(), open.theirs))
                 .collect();

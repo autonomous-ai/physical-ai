@@ -950,12 +950,12 @@ fn did_begun(skill: &str, made: bool, calls: &[Call], held: Option<&str>) {
     });
 }
 
-/// `skill`'s run ended with `last` as the engine's words on it: whether it did what it is for.
-fn did_ended(skill: &str, last: &str, went: &RunWent) -> bool {
+/// `skill`'s run ended with `last` as the engine's words on it: one outcome for each outward part.
+fn did_ended(skill: &str, last: &str, went: &RunWent) -> Vec<(pai_msgs::DidWhat, Went)> {
     DID.with(|did| {
         let mut did = did.borrow_mut();
         if !did.on {
-            return false;
+            return Vec::new();
         }
         let at = clock::stamp_us();
         let mut told = did.teller.ended(skill, last, at);
@@ -970,12 +970,12 @@ fn did_ended(skill: &str, last: &str, went: &RunWent) -> bool {
                 did.outcome = pai_msgs::DidOutcome::Refused;
             }
         }
-        let did_it = pai_skills::did::did_it(&told);
+        let parts = pai_skills::did::parts(&told, went);
         did_told(
             told,
             refusal.map(|cut| (cut.why.as_str(), cut.by.as_deref())),
         );
-        did_it
+        parts
     })
 }
 
@@ -985,22 +985,22 @@ fn did_ended(skill: &str, last: &str, went: &RunWent) -> bool {
 /// A run in `hiding` (#1671, [`Runner::hides_moves`]) is told whole to
 /// `robot/did` and the journal, which stay on the lamp, and said
 /// [`pai_skills::HIDDEN_DONE`] on `skills/events`, which leaves it.
-/// Whether it did what its skill is for ([`pai_skills::did::did_it`]).
+/// The outward parts of this run, for the next time it comes to mind.
 fn publish_finished(
     out: &mut Publisher,
     RunOver { mut event, went }: RunOver,
     hiding: &RefCell<HashSet<String>>,
-) -> bool {
-    let mut did_it = false;
+) -> Vec<(pai_msgs::DidWhat, Went)> {
+    let mut parts = Vec::new();
     if event.stage == SkillStage::Done {
-        did_it = did_ended(&event.skill, &event.why, &went);
+        parts = did_ended(&event.skill, &event.why, &went);
         if hiding.borrow_mut().remove(&event.skill) {
             eprintln!("pai-skills: skill:{}: done: {}", event.skill, event.why);
             event.why = pai_skills::HIDDEN_DONE.into();
         }
     }
     publish(out, event);
-    did_it
+    parts
 }
 
 /// The skills that read what stays on the lamp (#1671,
@@ -1733,9 +1733,11 @@ fn serve(
             let ended_unsaid = pai_skills::ended_unsaid(&event.why);
             // Told on `robot/outcome` there: its dids aren't told again.
             RUN_TOLD.with(|flag| flag.set(ended));
-            let did_it = publish_finished(&mut out, RunOver { event, went }, &runner.hiding);
+            let parts = publish_finished(&mut out, RunOver { event, went }, &runner.hiding);
             RUN_TOLD.with(|flag| flag.set(false));
-            if did_it && let Err(error) = engine.did(&skill, clock::wall_ms()) {
+            if !parts.is_empty()
+                && let Err(error) = engine.did(&skill, clock::wall_ms(), parts)
+            {
                 eprintln!("pai-skills: when {skill} was last done isn't kept: {error}");
             }
             // A write waiting for the owner's yes made nothing: what its
@@ -3158,6 +3160,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
             asked: skill.tool.is_some(),
             page: skill.page,
             did_ms: engine.did_ms(&skill.name),
+            did_parts: engine.did_parts(&skill.name).to_vec(),
             schedule: skill
                 .schedule
                 .clone()
@@ -12174,6 +12177,16 @@ mod tests {
                 (went != Went::Did).then_some("hand"),
                 "case {n}: {said}"
             );
+            // The spoken line alone cannot mark the whole skill done.
+            let mut teller = pai_skills::did::Teller::default();
+            teller.begin("says-and-nods", false, &calls, None);
+            let dids = teller.ended("says-and-nods", &said, 1);
+            let parts = pai_skills::did::parts(&dids, &ran.went);
+            assert!(parts.contains(&(pai_msgs::DidWhat::Moved, Went::Dropped)));
+            assert_eq!(
+                parts.contains(&(pai_msgs::DidWhat::Spoke, Went::Did)),
+                n == 0
+            );
             // And the move is told as the step that wasn't made.
             let undone = &ran.went.undone;
             assert_eq!(undone.len(), 1, "case {n}: {undone:?}");
@@ -13051,18 +13064,24 @@ mod tests {
             serde_json::from_value(json!({"service": "gmail", "what": "recent"})).unwrap();
         let calls = [Call::ServiceRead(Box::new(file.step(None).unwrap()))];
         did_begun("news", true, &calls, Some("room/air"));
-        assert!(!did_ended(
-            "news",
-            "skipped: not alone",
-            &RunWent::not_made("not_alone")
-        ));
+        assert_eq!(
+            did_ended(
+                "news",
+                "skipped: not alone",
+                &RunWent::not_made("not_alone")
+            ),
+            [(pai_msgs::DidWhat::Spoke, Went::Dropped)]
+        );
         let told = TOLD_DIDS.with(|dids| dids.take());
         assert_eq!(told.len(), 1);
         assert_eq!(told[0].outcome, pai_msgs::DidOutcome::Refused);
         assert_eq!(pai_skills::did::robot_outcome_of(&told[0]).0, "say.made");
         // The same gate can open on a later run.
         did_begun("news", true, &calls, None);
-        assert!(did_ended("news", "read 1", &RunWent::default()));
+        assert_eq!(
+            did_ended("news", "read 1", &RunWent::default()),
+            [(pai_msgs::DidWhat::Spoke, Went::Did)]
+        );
         DID.with(|did| did.borrow_mut().on = false);
     }
 

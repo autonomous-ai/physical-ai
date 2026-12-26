@@ -79,6 +79,15 @@ pub const PRESENCE_US: u64 = 3_000_000;
 /// not known, and not read as muted.
 pub const MUTE_US: u64 = 3_000_000;
 
+/// Playback and words come on different topics in either order. An ask with
+/// sound alone (a breath, for instance) never gets a line. Keep no text here.
+#[derive(Debug)]
+struct Playback {
+    ask: String,
+    words: bool,
+    played_at: Option<u64>,
+}
+
 /// What the senses said, kept as times and counts.
 #[derive(Debug, Default)]
 pub struct World {
@@ -116,6 +125,7 @@ pub struct World {
     /// When the voice was last gone, or began again: the window it kept
     /// went with it.
     voice_gone_at: Option<u64>,
+    playback: VecDeque<Playback>,
     words_end_at: Option<u64>,
     words_kind: Option<SpokeKind>,
     called_at: Option<u64>,
@@ -318,6 +328,7 @@ impl World {
     /// itself is not known, and the window it kept went with it: a voice
     /// begun again keeps none (#9161).
     pub fn voice_gone(&mut self, at_us: u64) {
+        self.playback.clear();
         self.grown.under_way.voice_gone();
         self.signals.lines_over(at_us);
         self.signals.voice_gone();
@@ -449,6 +460,15 @@ impl World {
     /// its end or been cut, any other line as it begins.
     pub fn line(&mut self, line: &SaidLine, at_us: u64) {
         self.grown.happened.said(line, at_us);
+        if let Some(ask) = &line.ask
+            && !line.text.trim().is_empty()
+        {
+            let playback = self.playback_of(ask);
+            playback.words = true;
+            if let Some(played_at) = playback.played_at {
+                self.words_end(played_at, None);
+            }
+        }
         // It only says that the care line followed the answer before it.
         if line.own == Some(pai_msgs::OwnLine::Care) {
             return;
@@ -474,11 +494,34 @@ impl World {
         self.words_end(at_us, None);
     }
 
-    /// The same without the old voice: what was heard of the lamp's sound. An end tells of none.
+    /// Sound extends the conversation only for the ask whose words the voice told.
+    /// A reply's line comes at the end. While it speaks, voice/state keeps the window open.
     pub fn played(&mut self, played: &SpeakerPlayed, at_us: u64) {
-        if played.to > played.from {
-            self.words_end(at_us, None);
+        if played.to > played.from
+            && let Some(ask) = &played.of
+        {
+            let playback = self.playback_of(ask);
+            playback.played_at = playback.played_at.max(Some(at_us));
+            if playback.words {
+                self.words_end(at_us, None);
+            }
         }
+    }
+
+    fn playback_of(&mut self, ask: &str) -> &mut Playback {
+        let at = self.playback.iter().rposition(|known| known.ask == ask);
+        let at = at.unwrap_or_else(|| {
+            if self.playback.len() == pai_msgs::WorldHappened::ENTRIES_MOST {
+                self.playback.pop_front();
+            }
+            self.playback.push_back(Playback {
+                ask: ask.to_owned(),
+                words: false,
+                played_at: None,
+            });
+            self.playback.len() - 1
+        });
+        &mut self.playback[at]
     }
 
     pub fn mute(&mut self, mute: &VoiceMute, at_us: u64) {

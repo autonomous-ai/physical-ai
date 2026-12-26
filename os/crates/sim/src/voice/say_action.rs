@@ -188,6 +188,11 @@ pub(super) fn went(ended: Ended, ask: &Ask) -> (Went, Option<String>, Option<Str
         ),
         (true, Some(why)) => (Went::Cut, Some(why.to_owned()), asker),
         (false, Some("cancelled")) => (Went::Dropped, Some("cancelled".to_owned()), asker),
+        (false, Some(INTERRUPTED)) => (
+            Went::Dropped,
+            Some(INTERRUPTED.to_owned()),
+            Some("person".to_owned()),
+        ),
         (false, why) => (
             Went::Dropped,
             Some(why.unwrap_or("dropped").to_owned()),
@@ -234,6 +239,8 @@ struct Talk {
     unbroken: bool,
     /// It may come between two sentences of an answer ([`comes_between`]).
     between: bool,
+    /// Somebody said another line to the lamp: not begun, it isn't said ([`Now::lets_go`]).
+    let_go: Arc<AtomicBool>,
 }
 
 impl Talk {
@@ -585,14 +592,18 @@ fn speak_talk(
     let late = || (talk.start_by).is_some_and(|by| pai_ipc::monotonic_us() >= by);
     let quiet = its_moment(ask, voices);
     let mut moment = false;
+    let let_go = || talk.let_go.load(Ordering::SeqCst);
     let ready = || {
         moment = !anothers_line(&voices.bus, &talk.line) && (!talk.remark || quiet());
-        moment || late()
+        moment || late() || let_go()
     };
     let between = talk.between.then_some(voices);
     let Some(_turn) = its_turn(&turn, cancelled, ready, between) else {
         return not_begun("cancelled", Some(0));
     };
+    if let_go() {
+        return not_begun(INTERRUPTED, Some(0));
+    }
     if !moment {
         return not_begun("expired", Some(0));
     }
@@ -726,6 +737,7 @@ impl Door {
             who: Actor::Voice,
             what: WHAT.into(),
             outcome,
+            effect: None,
             why,
             by: by.filter(|_| outcome != Went::Did),
             by_ask: None,
@@ -749,6 +761,8 @@ struct Now {
     verdicts: pai_bus::Subscriber,
     out: Publisher,
     waits: Option<(String, Instant)>,
+    /// The newest line settled as said to the lamp.
+    settled: Option<String>,
     told: Option<VoiceNow>,
 }
 
@@ -761,6 +775,7 @@ impl Now {
             verdicts: bus.subscribe_typed(CallVerdict::TOPIC, "sim_say", CallVerdict::TYPE)?,
             out,
             waits: None,
+            settled: None,
             told: None,
         })
     }
@@ -770,13 +785,27 @@ impl Now {
         self.waits.take_if(|(waits, _)| waits == line);
     }
 
-    /// Tells it, on a change and once a second. `said`: the lines whose talks
-    /// are taken, the oldest first.
-    fn tell<'a>(&mut self, mut said: impl Iterator<Item = &'a str>) {
+    /// Whether an answer is owed and none of it is here yet.
+    fn owed(&self) -> bool {
+        self.told.as_ref().is_some_and(|told| told.owed)
+    }
+
+    /// Reads the verdicts. The line it gives was just settled as said to the lamp: as `pai-speak` does
+    /// (`Desk::settled`), the mind's talks that answer another and haven't begun aren't said.
+    fn lets_go(&mut self) -> Option<String> {
+        let mut newest = None;
         while let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) {
             let Ok(verdict) = message.parse::<CallVerdict>() else {
                 continue;
             };
+            // Said again for its second reading, it lets nothing go twice.
+            if verdict.settled
+                && verdict.called.open
+                && self.settled.as_ref() != Some(&verdict.line)
+            {
+                self.settled = Some(verdict.line.clone());
+                newest.clone_from(&self.settled);
+            }
             if matches!(verdict.kind, Some(CallKind::Stop | CallKind::Pause)) {
                 self.waits = None;
             } else if verdict.settled
@@ -786,6 +815,12 @@ impl Now {
                 self.waits = Some((verdict.line, Instant::now()));
             }
         }
+        newest
+    }
+
+    /// Tells it, on a change and once a second. `said`: the lines whose talks
+    /// are taken, the oldest first.
+    fn tell<'a>(&mut self, mut said: impl Iterator<Item = &'a str>) {
         self.waits
             .take_if(|(_, since)| since.elapsed() >= ANSWER_WAIT);
         let waits = self.waits.as_ref().map(|(line, _)| line.as_str());
@@ -877,6 +912,21 @@ fn serve_on(
                 let _ = done.send((cancel.goal_id, not_begun("cancelled", Some(0))));
             }
         }
+        if let Some(line) = now.lets_go() {
+            for taken in &active {
+                let its_cause = taken.ask.as_ref().and_then(|ask| ask.cause.as_ref());
+                let Some(talk) = (taken.talk.as_ref())
+                    .filter(|talk| talk.line != line && its_cause != Some(&line))
+                else {
+                    continue;
+                };
+                talk.let_go.store(true, Ordering::SeqCst);
+                // With its last piece not in, nobody is saying it.
+                if talk.ended.is_none() {
+                    let _ = done.send((taken.goal.clone(), not_begun(INTERRUPTED, Some(0))));
+                }
+            }
+        }
         while let Ok((goal, how)) = ended.try_recv() {
             let Some(at) = active.iter().position(|taken| taken.goal == goal) else {
                 continue;
@@ -911,7 +961,10 @@ fn serve_on(
         );
         match door.server.recv_goal(POLL) {
             Ok(Some(goal)) => {
-                if let Some(taken) = take(&mut door, goal, &mut active, &done, &voices) {
+                // What answers nobody and came just after that verdict, as `Desk::may` has it.
+                if now.owed() && goal.body["answers"] == false {
+                    door.refuse(goal, VoiceNow::ANSWER_FIRST, None);
+                } else if let Some(taken) = take(&mut door, goal, &mut active, &done, &voices) {
                     active.push(taken);
                 }
             }

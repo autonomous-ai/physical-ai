@@ -68,11 +68,28 @@ impl SkillsTurnRequest {
     }
 }
 
+/// A single skill's switch at the time of a person's request.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillSwitch {
+    pub thing: String,
+    pub was: SkillTurn,
+    pub now: SkillTurn,
+    /// Whether this state was saved or verified. Omitted for a snooze or unknown storage.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept: Option<bool>,
+}
+
 /// How each of them stands now.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SkillsTurnReply {
     pub skills: BTreeMap<String, SkillTurn>,
-    /// It couldn't be written down: it holds until the robot starts again.
+    /// The switch request's outcome. Absent for reads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effect: Option<crate::Effect>,
+    /// One entry per switch asked for, including any already in that state. Absent for reads.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changes: Vec<SkillSwitch>,
+    /// Saving failed. The state reported here may be lost on the next reload.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub until_restart: bool,
 }

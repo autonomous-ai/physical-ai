@@ -147,7 +147,10 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
 - **Which work there is** `pai-act` reads on `tasks/progress`, whoever started it: the talk, a computer or
   an agent's own tab. Work that is no longer under way there has its acts ended here, and what waits leaves
   its queue. An act of work that `pai-tasks` doesn't say is refused as `unknown_work`: nobody could tell
-  whether a stop has ended it.
+  whether a stop has ended it. That is known only from what `pai-tasks` said since the act was asked: topics have no
+  order between them, so an act may come before the word that names its work, though that word was said first. Until
+  then its call of `act/ask` is kept, unanswered and in its order, and weighed as that word comes, within a second. It is
+  kept no longer than its asker waits, and one taken back in the turn that brings the word never goes.
 - `kind: withdraw` from an agent with its own work's number as `what` ends that work here: its move under
   way and its light end, what waits leaves its queue, and nothing asked for it later gets a turn. Any
   other `what` is an act of the same work.
@@ -340,7 +343,9 @@ before that.
   - A turn for a call that what plays already answers is `busy`: the call's line
     (`args.line`) is the one the act was asked in, or ended before it (0.205).
     Somebody who calls from out of view is found once their dance has begun, and
-    the turn would cut it. A newer call takes the head.
+    the turn would cut it. A look for a newer call waits behind what the person asked for.
+    Only the newest look waits. A stop or wait still ends the act itself and clears a pending
+    look, so the end of the act names the interruption that actually stopped it.
   - Through the turn, a move of the thinking's waits, and any other own idea is
     `busy`. It is a turn's length, not a rate.
   - A person's app (2) goes over it, and a paired computer's lease keeps the

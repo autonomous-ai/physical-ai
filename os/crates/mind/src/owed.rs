@@ -248,6 +248,11 @@ fn lost_count(item: &Value) -> bool {
 /// so 65 (Bench M2's count, #12964, 26 Dec).
 fn told_of(item: &Value) -> Value {
     let mut told = json!({"kind": item["kind"], "text": item["text"]});
+    // Only unfinished work reaches the telling through said_instead.
+    if item["you_do_it"] == true {
+        told["stands"] =
+            json!("They asked you to do this. Your attempt ended without an action or an answer.");
+    }
     let clock = item["local"]
         .as_str()
         .and_then(pai_schedule::tools::clock_of);
@@ -348,6 +353,11 @@ fn plain(item: &Value) -> String {
     } else {
         pai_msgs::RING_REMINDER_DUE
     };
+    if item["you_do_it"] == true {
+        return format!("{begins} I couldn't finish this for you. {text}")
+            .trim_end()
+            .to_owned();
+    }
     format!("{begins} {text}").trim_end().to_owned()
 }
 
@@ -1126,9 +1136,12 @@ impl Mind {
             let lost = with[1..].iter().any(lost_count);
             also.insert_str(0, if lost { ALSO_LOST } else { ALSO });
         }
-        let ask = match lost_count(&with[0]) {
-            true => ASK_LOST,
-            false => ASK,
+        let ask = if with[0]["you_do_it"] == true {
+            "Tell them what you couldn't finish for them."
+        } else if lost_count(&with[0]) {
+            ASK_LOST
+        } else {
+            ASK
         };
         owed.sent_with = with;
         Some(Wording::Ask(format!(
@@ -2038,6 +2051,7 @@ mod tests {
         /// What the gate lets it say: all, if it says nothing here.
         may_say: Mutex<Option<GateMaySay>>,
         private: AtomicBool,
+        unfinished: AtomicBool,
         named_reminders: AtomicBool,
         wake: AtomicBool,
         recent: Mutex<Vec<crate::Own>>,
@@ -2168,6 +2182,10 @@ mod tests {
                 ana["wake"] = json!(true);
                 ana["text"] = json!("Wake me at seven");
             }
+            if self.0.unfinished.load(Ordering::SeqCst) {
+                ana["you_do_it"] = json!(true);
+                ana["text"] = json!("check the train");
+            }
             if self.0.named_reminders.load(Ordering::SeqCst) {
                 ana["person"] = json!(ANA);
                 cat["person"] = json!(BO);
@@ -2275,6 +2293,21 @@ mod tests {
             Arc::new(Hands(room.clone())),
         );
         (room, mind, model)
+    }
+
+    #[test]
+    fn unfinished_work_keeps_its_outcome_even_without_the_model() {
+        let mut item = json!({"kind":"reminder","text":"check the train","you_do_it":true});
+        assert!(
+            told_of(&item)["stands"]
+                .as_str()
+                .unwrap()
+                .contains("without an action")
+        );
+        assert!(plain(&item).contains("couldn't finish this for you. check the train"));
+        item["you_do_it"] = json!(false);
+        assert!(told_of(&item).get("stands").is_none());
+        assert_eq!(plain(&item), "You have a reminder. check the train");
     }
 
     fn one(delivery: u64) -> ScheduleDue {
@@ -2620,6 +2653,32 @@ mod tests {
         mind.due(&several(4, 2));
         let note = mind.owed_note("l-1", To::Room).unwrap();
         assert!(note.contains("call Ana") && note.contains("feed the cat"));
+    }
+
+    /// A failed attempt stays owed until the person hears what was left undone, even if the model
+    /// cannot word that news either.
+    #[tokio::test]
+    async fn unfinished_work_is_told_before_the_schedule_is_released() {
+        let (room, mind, model) = lamp(vec![Turn::says(&[]).ending(End::Failed)]);
+        room.unfinished.store(true, Ordering::SeqCst);
+        mind.due(&one(1));
+        let first = room.asked.lock().unwrap()[0].clone();
+        let unsaid = worded(&mind, &first).await;
+        assert_eq!(unsaid.quiet.as_deref(), Some(crate::moment::quiet::MODEL));
+        let ask = model.asked()[0].messages.last().unwrap().to_string();
+        assert!(ask.contains("without an action or an answer"), "{ask}");
+        *room.end.lock().unwrap() = Some((Went::Dropped, Some(crate::moment::quiet::MODEL)));
+        mind.due(&one(1));
+        let next = room.asked.lock().unwrap().last().unwrap().clone();
+        assert!(worded(&mind, &next).await.said);
+        assert_eq!(
+            room.said.lock().unwrap()[..],
+            ["You have a reminder. I couldn't finish this for you. check the train"]
+        );
+        assert_eq!(acks(&room), 0);
+        *room.end.lock().unwrap() = Some((Went::Did, None));
+        mind.due(&one(1));
+        assert_eq!(acks(&room), 1);
     }
 
     /// The model has nothing: the next ask is said in plain words, without it.
@@ -3710,6 +3769,12 @@ mod tests {
         let note = "x".repeat(900);
         *room.whole.lock().unwrap() = Some(json!({"id": 12, "note": note, "cut": true}));
         mind.work(&now);
+        let offered = mind.report_for(&now.tasks).unwrap();
+        // Another report can arrive between offering the tool and the model's call.
+        let mut later = now.clone();
+        later.tasks.clear();
+        mind.work(&later);
+        assert!(mind.report_for(&now.tasks).is_none());
         for (person, number, ok) in [
             (Some(ANA), 12, true),
             (Some(ANA), 13, false),
@@ -3722,7 +3787,7 @@ mod tests {
                 args: json!({"number": number}),
             };
             let told = mind
-                .read_work("l-1", &call, person.map(str::to_owned))
+                .read_work("l-1", &call, person.map(str::to_owned), Some(&offered))
                 .await;
             assert_eq!(told["ok"], ok, "{told}");
             assert_eq!(told["text"] == json!(note), ok);

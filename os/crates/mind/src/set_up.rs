@@ -73,7 +73,7 @@ impl Mind {
         let yes = match self.their_yes(call, asked, turn, answer) {
             Yes::Said => true,
             Yes::SaidNo => false,
-            Yes::Already => return asked_first::done_already(),
+            Yes::Already(told) => return told,
             Yes::Cut => return acts::not_taken(rules::why::CUT),
             Yes::AskFirst | Yes::TooSoon => {
                 // Their no is kept as well.
