@@ -1096,10 +1096,10 @@ pub struct Asked {
     /// base's turn, in that order. `None` when it asks nothing or what it
     /// asked has run out.
     pub expression: Option<[f32; 3]>,
-    /// The lamp was called since the last step: its name was heard
-    /// (`name/heard`), or `pai-mind` said a line was for it (`call/verdict`),
-    /// fresh when it came. Taken only under `Limits::look_at_name`.
+    /// The first sign of a call from `pai-mind` on `call/verdict`.
     pub called: bool,
+    /// A fresh line settled in the lamp's favour, possibly after the first sign.
+    pub addressed: bool,
     /// Stillness is asked: Expression holds the lamp still for someone
     /// working under it, or the lamp is paused. No shift at rest.
     pub still: bool,
@@ -1291,6 +1291,7 @@ impl Asked {
         deadlines: crate::claims::Deadlines::EMPTY,
         expression: None,
         called: false,
+        addressed: false,
         still: true,
         paused: true,
         stand_share: None,
@@ -1336,6 +1337,7 @@ impl Asked {
         deadlines: crate::claims::Deadlines::EMPTY,
         expression: None,
         called: false,
+        addressed: false,
         still: true,
         paused: false,
         stand_share: None,
@@ -6695,6 +6697,7 @@ pub(crate) fn run_looking(
         deadlines: crate::claims::Deadlines::EMPTY,
         expression: None,
         called: false,
+        addressed: false,
         still: false,
         paused: false,
         stand_share: None,
@@ -9287,6 +9290,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         let mut answered_name = false;
         if limits.look_at_name
             && asked_now.called
+            && (chosen != Some(false) || asked_now.addressed)
             && leaving.is_none()
             && mood != Mood::Speaking
             && called_at.is_none_or(|at| now.saturating_sub(at) >= CALLED_EVERY)
@@ -9644,11 +9648,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 gesture_fates.push_told((clip.name, why), Told { source, by: None });
             }
         }
-        if chosen == Some(false)
-            && (asked_now.called
-                || asked_now.woken
-                || (spoken_to && matches!(mood, Mood::Listening | Mood::Thinking)))
-        {
+        // A name can be a mention. Even the listening mood can come
+        // before the verdict. Neither releases an explicit fold.
+        if chosen == Some(false) && (asked_now.addressed || asked_now.woken) {
             chosen = Some(true);
             if let Some((clip, source)) = turning.take() {
                 gesture_fates

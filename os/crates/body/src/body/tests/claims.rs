@@ -2775,7 +2775,10 @@ fn stood_for(
     let report = run_told(
         &mut lamp,
         &mut clock,
-        gesture_limits(),
+        Limits {
+            look_at_name: true,
+            ..gesture_limits()
+        },
         Some(HOME),
         Some(standing(100, 10)),
         Some(Looking::new([342, 200], [250, 120]).unwrap()),
@@ -2818,12 +2821,38 @@ fn resting(_: u64) -> Mood {
     Mood::Resting
 }
 
+/// Two people mention the lamp. Its name, a listening or thinking mood,
+/// and a negative verdict must leave the fold they asked for in place.
+#[test]
+fn a_name_alone_cannot_undo_a_requested_fold() {
+    let line = |now: u64| match now {
+        15..17 => Mood::Listening,
+        17..19 => Mood::Thinking,
+        _ => Mood::Resting,
+    };
+    let heard = |now: u64, asked: Asked| Asked {
+        called: now == 15,
+        ..asked
+    };
+    let was = stood(34, &[(2, "fold", None)], line, heard);
+    assert_eq!(was.end("fold"), (Went::Did, None, None));
+    assert!(
+        was.at.iter().all(|(_, stand)| *stand == 0.0),
+        "the name raised the arm"
+    );
+    let was = stood(42, &[(2, "fold", None), (27, "stand", None)], line, heard);
+    assert_eq!(was.when(26), 0.0);
+    assert_eq!(was.end("stand"), (Went::Did, None, None));
+    assert_eq!(was.when(41), 1.0);
+}
+
 /// Contract 0.119: `stand` is done once the lamp is up, and it then stays up past its own clocks'
 /// 10 s; `fold` once it is down, where a face alone doesn't raise it and being spoken to does, for
 /// good. One asked for as it is already is done at once.
 #[test]
 fn a_lamp_stands_and_folds_because_it_was_asked_to_and_stays_so() {
     let face = |now: u64, asked: Asked| Asked {
+        addressed: now == 54,
         seen: Some(Seen {
             face: (35..50).contains(&now).then_some(crate::gaze::Sight {
                 x: 0.0,
@@ -2849,8 +2878,8 @@ fn a_lamp_stands_and_folds_because_it_was_asked_to_and_stays_so() {
         "a face alone doesn't raise it"
     );
     assert_eq!(
-        (at(60), at(79)),
-        (1.0, 1.0),
+        (at(53), at(61), at(79)),
+        (0.0, 1.0, 1.0),
         "spoken to, it stands until asked down"
     );
     // Folded by its own clocks, nobody having asked, the same face raises it as ever.
