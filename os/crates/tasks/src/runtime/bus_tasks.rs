@@ -148,7 +148,7 @@ struct Confirmation {
     id: Option<u64>,
     wait: Waiting,
     ask: RunAsk,
-    accepted: Option<SyncSender<()>>,
+    accepted: Option<scheduled::Acceptance>,
 }
 /// One `tasks/run` goal as an ask (`docs/brain-v3-contract.md`): its id (the
 /// goal's call id), its cause (the confirm's, when it carries one) and when it
@@ -581,7 +581,7 @@ impl Bridge {
         owner: &SyncSender<Work>,
         current: &Mutex<Report>,
         asked: Weighed,
-        accepted: Option<SyncSender<()>>,
+        accepted: Option<scheduled::Acceptance>,
     ) {
         let (asked, may) = asked;
         let ask = RunAsk {
@@ -626,8 +626,12 @@ impl Bridge {
                 ask,
             }),
             // A scheduled request stays due until the owner can take it.
-            Err(_) if accepted.is_some() => (),
-            Err(why) => tell(&mut self.outcomes, &ask, Went::Dropped, Some(why)),
+            Err(why) => match accepted {
+                Some(back) => {
+                    let _ = back.try_send(Err(why.to_owned()));
+                }
+                None => tell(&mut self.outcomes, &ask, Went::Dropped, Some(why)),
+            },
         }
     }
 
@@ -685,13 +689,18 @@ impl Bridge {
                 if let Some(accepted) = accepted {
                     // No start, no acknowledgement. An already committed delivery
                     // gets its missing acknowledgement but no second outcome.
-                    let Ok(v) = &answer else { continue };
-                    if v["ok"] != true {
-                        continue;
-                    }
-                    let _ = accepted.try_send(());
-                    if v["already_started"] == true {
-                        continue;
+                    match &answer {
+                        Ok(v) if v["ok"] == true => {
+                            let _ = accepted.try_send(Ok(()));
+                            if v["already_started"] == true {
+                                continue;
+                            }
+                        }
+                        other => {
+                            let why = other.as_ref().err().map_or("not_confirmed", String::as_str);
+                            let _ = accepted.try_send(Err(why.to_owned()));
+                            continue;
+                        }
                     }
                 }
                 // The owner committed a confirm it answered `ok`: if the goal can't be

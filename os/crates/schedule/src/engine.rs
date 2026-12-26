@@ -158,6 +158,12 @@ fn bad_time(_: impl fmt::Display) -> Error {
 struct Pending {
     overdue_at_detection_ms: u64,
     recovered_late: bool,
+    /// What kept this start waiting and whether the person heard it.
+    /// Both go with the occurrence on cancel, snooze, forget or start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    blocked: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    told: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -540,6 +546,10 @@ impl State {
                 || item.id >= self.next_id
                 || item.delivery == 0
                 || !item.text.valid()
+                || item.pending.as_ref().is_some_and(|p| match &p.blocked {
+                    Some(why) => item.text.spoken() || !pai_msgs::is_code(why),
+                    None => p.told,
+                })
                 || !valid_request_id(&item.request_id)
                 || !(time::MIN_UNIX_MS..=time::MAX_UNIX_MS).contains(&item.created_unix_ms)
                 || item.person.as_deref().is_some_and(|p| !valid_person(p))
@@ -1005,6 +1015,8 @@ impl<P: Persistence> Engine<P> {
                     item.pending = Some(Pending {
                         overdue_at_detection_ms: remaining.unsigned_abs(),
                         recovered_late: recovered && remaining < 0,
+                        blocked: None,
+                        told: false,
                     });
                     changed = true;
                 }
@@ -1307,16 +1319,19 @@ impl<P: Persistence> Engine<P> {
     /// What is still to come, the soonest first (`schedule/next`, contract 0.189).
     pub fn next(&self) -> ScheduleNext {
         let mut ahead: Vec<&Item> = (self.state.items.iter())
-            .filter(|item| item.pending.is_none() && item.text.spoken())
+            .filter(|item| item.pending.is_none())
             .collect();
         ahead.sort_by_key(|item| (item.effective().unix_ms, item.id));
         let more = ahead.len().saturating_sub(ScheduleNext::MOST);
         ahead.truncate(ScheduleNext::MOST);
         let items = ahead.into_iter().map(|item| ScheduledItem {
             id: item.id,
-            kind: match item.timer() {
-                true => ScheduledKind::Timer,
-                false => ScheduledKind::Reminder,
+            kind: if !item.text.spoken() {
+                ScheduledKind::Skill
+            } else if item.timer() {
+                ScheduledKind::Timer
+            } else {
+                ScheduledKind::Reminder
             },
             text: item.text.label().to_owned(),
             person: item.person.clone(),
@@ -1457,9 +1472,57 @@ impl<P: Persistence> Engine<P> {
                 if *store_id != self.state.store_id || item.text.spoken() {
                     return Err(err("not_found", "No such scheduled skill."));
                 }
-                return Ok(self.reply(
-                    json!({"id":id, "delivery":delivery, "work":item.text, "person":item.person}),
-                ));
+                // A refusal of the first skill must not hold the ones behind it.
+                let key = |i: &Item| (Self::shown(i, now).unix_ms, i.id);
+                let here = key(item);
+                let next = self
+                    .state
+                    .items
+                    .iter()
+                    .filter(|i| !i.text.spoken() && i.pending.is_some() && key(i) > here)
+                    .min_by_key(|i| key(i))
+                    .map(|i| (i.id, i.delivery));
+                let blocked = item.pending.as_ref().is_some_and(|p| p.blocked.is_some());
+                return Ok(
+                    self.reply(json!({"id":id, "delivery":delivery, "work":item.text,
+                    "person":item.person, "blocked":blocked, "next":next})),
+                );
+            }
+            Request::SkillNews { store_id, after_id } => {
+                if *store_id != self.state.store_id {
+                    return Err(err("not_found", "Wrong schedule."));
+                }
+                let news = self.state.items.iter().find_map(|item| {
+                    let pending = item.pending.as_ref()?;
+                    let why = pending.blocked.as_ref()?;
+                    if item.id <= *after_id || pending.told {
+                        return None;
+                    }
+                    Some(json!({
+                        "id":item.id, "delivery":item.delivery, "skill":item.text.label(),
+                        "person":item.person, "why":why, "local":Self::shown(item,now).local,
+                        "late_by_ms":self.late(item,now).1
+                    }))
+                });
+                return Ok(self.reply(json!({"news":news})));
+            }
+            Request::SkillBlocked {
+                store_id,
+                id,
+                delivery,
+                why,
+            } => {
+                if !pai_msgs::is_code(why) {
+                    return Err(err("bad_request", "A refusal needs a reason code."));
+                }
+                return self.skill_news(store_id, *id, *delivery, Some(why));
+            }
+            Request::SkillTold {
+                store_id,
+                id,
+                delivery,
+            } => {
+                return self.skill_news(store_id, *id, *delivery, None);
             }
             Request::Noticed {} => return self.noticed(now),
             Request::Get { id } => {
@@ -1682,6 +1745,34 @@ impl<P: Persistence> Engine<P> {
             .ok_or_else(|| err("full", "Schedule revision is exhausted."))?;
         self.save(next)?;
         Ok(self.reply(json!({"noticed":waiting})))
+    }
+
+    /// Each change is idempotent for the exact occurrence. Neither takes
+    /// the work out of the queue. Its eventual start still needs an ack.
+    fn skill_news(
+        &mut self,
+        store: &str,
+        id: u64,
+        delivery: u64,
+        why: Option<&str>,
+    ) -> Result<Value, Error> {
+        let index = find_pending(&self.state, id, delivery)?;
+        if store != self.state.store_id || self.state.items[index].text.spoken() {
+            return Err(err("not_found", "No such scheduled skill."));
+        }
+        let mut next = self.state.clone();
+        let p = next.items[index].pending.as_mut().expect("checked pending");
+        match why {
+            Some(code) if p.blocked.is_none() => p.blocked = Some(code.to_owned()),
+            None if p.blocked.is_some() && !p.told => p.told = true,
+            _ => return Ok(self.reply(json!({"changed":false}))),
+        }
+        next.revision = next
+            .revision
+            .checked_add(1)
+            .ok_or_else(|| err("full", "Schedule revision is exhausted."))?;
+        self.save(next)?;
+        Ok(self.reply(json!({"changed":true})))
     }
 
     /// The said record as `asker`'s line may hear it, newest first, as

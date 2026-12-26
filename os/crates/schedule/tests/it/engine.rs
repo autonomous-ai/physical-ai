@@ -2821,7 +2821,10 @@ fn scheduled_skill_weekdays_skips_the_weekend_and_keeps_the_ask_until_forgotten(
             zone: None,
         },
     );
-    assert!(engine.next().items.is_empty());
+    let next = engine.next();
+    assert_eq!(next.items[0].kind, pai_msgs::ScheduledKind::Skill);
+    assert_eq!(next.items[0].text, "agenda");
+    assert!(next.items[0].again);
     let at = now(2 * day + 1_800_000);
     engine.tick(&at).unwrap();
     assert_eq!(due(&engine, &at).skill.unwrap().delivery, 1);
@@ -2868,4 +2871,85 @@ fn scheduled_skill_weekdays_skips_the_weekend_and_keeps_the_ask_until_forgotten(
         .unwrap();
     assert!(due(&engine, &at).skill.is_none());
     assert_eq!(engine.counts(&at).0, 0);
+}
+
+#[test]
+fn scheduled_skill_morning_repeat_can_be_stopped_by_the_person_who_asked() {
+    let mut engine = open(Disk::default(), &now(0));
+    let id = schedule_skill(
+        &mut engine,
+        &now(0),
+        When::Daily {
+            time: "08:30".into(),
+            zone: None,
+        },
+    );
+    let upcoming = engine.next();
+    assert_eq!(upcoming.items.len(), 1);
+    assert!(upcoming.items[0].again);
+    assert_eq!(upcoming.items[0].id, id);
+    let cancel = Request::Cancel {
+        guard: guard(&engine),
+        asker: Some(asker(Some(ANN), false)),
+        id,
+    };
+    engine.answer(cancel, &now(1)).unwrap();
+    assert!(engine.next().items.is_empty());
+    let tomorrow = now(86_400_000 + 1_800_000);
+    engine.tick(&tomorrow).unwrap();
+    assert!(due(&engine, &tomorrow).skill.is_none());
+}
+
+#[test]
+fn scheduled_skill_blocked_survives_restart_without_holding_up_the_next_one() {
+    let disk = Disk::default();
+    let mut e = open(disk.clone(), &now(0));
+    let first = schedule_skill(&mut e, &now(0), When::After { seconds: 1 });
+    let second = schedule_skill(&mut e, &now(0), When::After { seconds: 2 });
+    let at = now(2000);
+    e.tick(&at).unwrap();
+    let store_id = e.store_id().to_owned();
+    let refused = Request::SkillBlocked {
+        store_id: store_id.clone(),
+        id: first,
+        delivery: 1,
+        why: "no_harness".into(),
+    };
+    let read = Request::SkillNews {
+        store_id: store_id.clone(),
+        after_id: 0,
+    };
+    e.answer(refused.clone(), &at).unwrap();
+    let mut e = open(disk.clone(), &at);
+    let get = Request::GetSkill {
+        store_id: store_id.clone(),
+        id: first,
+        delivery: 1,
+    };
+    let work = e.answer(get, &at).unwrap();
+    assert_eq!(work["next"], serde_json::json!([second, 1]));
+    assert_eq!(work["blocked"], true);
+    e.answer(
+        Request::AckSkill {
+            guard: guard(&e),
+            id: second,
+            delivery: 1,
+        },
+        &at,
+    )
+    .unwrap();
+    assert_eq!(
+        e.answer(read.clone(), &at).unwrap()["news"]["why"],
+        "no_harness"
+    );
+    let told = Request::SkillTold {
+        store_id,
+        id: first,
+        delivery: 1,
+    };
+    e.answer(told, &at).unwrap();
+    let mut e = open(disk, &at);
+    assert_eq!(e.answer(refused, &at).unwrap()["changed"], false);
+    assert!(e.answer(read, &at).unwrap()["news"].is_null());
+    assert_eq!(due(&e, &at).skill.unwrap().id, first);
 }

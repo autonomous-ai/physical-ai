@@ -5629,11 +5629,31 @@ mod tests {
         ));
     }
 
-    /// A skill begins at once, whatever the store's revision was when it was
-    /// asked for, and the same ask again is the same run.
+    /// A refused start is still the original request when its agent signs in.
     #[test]
-    fn scheduled_skill_replayed_after_another_commit_starts_once() {
-        let mut engine = lamp_engine_rig(vec![EngineKind::Hermes], None);
+    fn scheduled_skill_replayed_after_sign_in_and_another_commit_starts_once() {
+        use crate::readiness::{AGENT_NOT_SIGNED_IN, Computer, EngineKnown, Reading};
+        let mut engine = lamp_engine_rig(vec![EngineKind::Codex], Some(EngineKind::Codex));
+        let readiness = |value| {
+            BTreeMap::from([(
+                "lamp".to_owned(),
+                Computer {
+                    engines: BTreeMap::from([(
+                        "codex".to_owned(),
+                        EngineKnown {
+                            installed: Some(Reading {
+                                value: true,
+                                read_ms: 0,
+                            }),
+                            signed_in: Some(Reading { value, read_ms: 0 }),
+                            ..EngineKnown::default()
+                        },
+                    )]),
+                    ..Computer::default()
+                },
+            )])
+        };
+        engine.set_readiness(readiness(false));
         let mut ask = Request::Skill {
             guard: guard(&engine, "due-1"),
             skill: "agenda".into(),
@@ -5643,6 +5663,12 @@ mod tests {
             line_us: None,
             person: Some("p-0123456789abcdef".into()),
         };
+        assert_eq!(
+            engine.scheduled(&ask, &clock(0)).unwrap_err().code,
+            AGENT_NOT_SIGNED_IN
+        );
+        assert!(engine.begin_launch(&clock(0)).unwrap().is_none());
+        engine.set_readiness(readiness(true));
         let began = engine.scheduled(&ask, &clock(1)).unwrap();
         let id = began["id"].as_u64().unwrap();
         prepare(&mut engine, 2);
@@ -5657,6 +5683,8 @@ mod tests {
         assert!(engine.scheduled(&ask, &clock(6)).is_err());
     }
 
+    /// A skill begins at once, whatever the store's revision was when it was
+    /// asked for, and the same ask again is the same run.
     #[test]
     fn a_skill_is_begun_once_with_no_offer() {
         let mut engine = lamp_engine_rig(vec![EngineKind::Hermes], None);

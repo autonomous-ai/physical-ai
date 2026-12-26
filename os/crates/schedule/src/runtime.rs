@@ -530,8 +530,12 @@ fn too_long_request() -> Value {
 // The raw socket has no service identity. A skill is never made out of a reminder.
 fn permits(unit: Option<&str>, request: &Request) -> bool {
     match request {
-        Request::SetSkill { .. } => unit == Some("pai-mind.service"),
-        Request::GetSkill { .. } | Request::AckSkill { .. } => unit == Some("pai-tasks.service"),
+        Request::SetSkill { .. } | Request::SkillNews { .. } | Request::SkillTold { .. } => {
+            unit == Some("pai-mind.service")
+        }
+        Request::GetSkill { .. } | Request::SkillBlocked { .. } | Request::AckSkill { .. } => {
+            unit == Some("pai-tasks.service")
+        }
         _ => unit != Some("pai-tasks.service"),
     }
 }
@@ -1054,6 +1058,21 @@ mod tests {
             id: 1,
             delivery: 1,
         };
+        let news = Request::SkillNews {
+            store_id: guard.store_id.clone(),
+            after_id: 0,
+        };
+        let told = Request::SkillTold {
+            store_id: guard.store_id.clone(),
+            id: 1,
+            delivery: 1,
+        };
+        let blocked = Request::SkillBlocked {
+            store_id: guard.store_id.clone(),
+            id: 1,
+            delivery: 1,
+            why: "no_harness".into(),
+        };
         let ack = Request::AckSkill {
             guard,
             id: 1,
@@ -1068,9 +1087,12 @@ mod tests {
             Some("pai-mind.service"),
             Some("pai-tasks.service"),
         ] {
-            assert_eq!(permits(unit, &set), unit == Some("pai-mind.service"));
-            assert_eq!(permits(unit, &get), unit == Some("pai-tasks.service"));
-            assert_eq!(permits(unit, &ack), unit == Some("pai-tasks.service"));
+            for call in [&set, &news, &told] {
+                assert_eq!(permits(unit, call), unit == Some("pai-mind.service"));
+            }
+            for call in [&get, &blocked, &ack] {
+                assert_eq!(permits(unit, call), unit == Some("pai-tasks.service"));
+            }
             assert_eq!(
                 permits(unit, &Request::Get { id: 1 }),
                 unit != Some("pai-tasks.service")

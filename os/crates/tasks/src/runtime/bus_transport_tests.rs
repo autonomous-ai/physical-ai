@@ -613,14 +613,14 @@ fn scheduled_skill_waits_for_the_owner_and_retries_the_same_delivery_on_a_lost_a
                 skill: "agenda".into(),
                 text: "My calendar".into(),
                 cause: "line-1".into(),
-                when: When::After { seconds: 1 },
+                when: When::After { seconds: 1800 },
                 person: Some("p-0123456789abcdef".into()),
             },
             &clock,
         )
         .unwrap();
-    clock.boot_ms += 1000;
-    clock.unix_ms += 1000;
+    clock.boot_ms += 1_800_000;
+    clock.unix_ms += 1_800_000;
     schedule.tick(&clock).unwrap();
     let mut server = service::Server::bind_private_for_test(
         &bus,
@@ -638,7 +638,13 @@ fn scheduled_skill_waits_for_the_owner_and_retries_the_same_delivery_on_a_lost_a
     bridge.scheduled = Some(scheduled::Starts::open(&bus).unwrap());
     let (owner, rx) = mpsc::sync_channel(2);
     let mut ids = Vec::new();
-    for sequence in 1..=2 {
+    for sequence in 1..=3 {
+        if sequence == 2 {
+            // The agent signs in at 09:00.
+            clock.boot_ms += 1_800_000;
+            clock.unix_ms += 1_800_000;
+            schedule.tick(&clock).unwrap();
+        }
         let now = pai_bus::monotonic_us();
         let due = schedule.due(
             &clock,
@@ -676,24 +682,46 @@ fn scheduled_skill_waits_for_the_owner_and_retries_the_same_delivery_on_a_lost_a
                 ids.push(guard.request_id);
                 assert!(!committed);
                 committed = true;
-                work.response
-                    .send(Ok(
-                        json!({"ok":true,"revision":3,"id":17,"already_started":sequence==2}),
-                    ))
-                    .unwrap();
+                let result = if sequence == 1 {
+                    Err(EngineError {
+                        code: "agent_not_signed_in",
+                        message: "Sign in first.",
+                    })
+                } else {
+                    Ok(json!({"ok":true,"revision":3,"id":17,"already_started":sequence==3}))
+                };
+                work.response.send(result).unwrap();
             }
             if let Some(call) = server.recv(Duration::from_millis(2)).unwrap() {
                 let request: Schedule = serde_json::from_value(call.body.clone()).unwrap();
                 let ack = matches!(request, Schedule::AckSkill { .. });
-                assert_eq!(ack, committed);
+                let blocked = matches!(request, Schedule::SkillBlocked { .. });
+                assert_eq!(ack || blocked, committed);
+                assert_eq!(blocked, committed && sequence == 1);
                 // The first acknowledgement never reaches the schedule store.
-                let value = if ack && sequence == 1 {
+                let value = if ack && sequence == 2 {
                     json!({"ok":false})
                 } else {
                     schedule.answer(request, &clock).unwrap()
                 };
                 server.reply(call, Ok(value)).unwrap();
-                if ack {
+                if blocked {
+                    let store_id = schedule.store_id().to_owned();
+                    let news = Schedule::SkillNews {
+                        store_id: store_id.clone(),
+                        after_id: 0,
+                    };
+                    let item = schedule.answer(news.clone(), &clock).unwrap();
+                    assert_eq!(item["news"]["why"], "agent_not_signed_in");
+                    let told = Schedule::SkillTold {
+                        store_id,
+                        id: 1,
+                        delivery: 1,
+                    };
+                    assert_eq!(schedule.answer(told, &clock).unwrap()["changed"], true);
+                    assert!(schedule.answer(news, &clock).unwrap()["news"].is_null());
+                }
+                if ack || blocked {
                     break;
                 }
             }
@@ -703,7 +731,8 @@ fn scheduled_skill_waits_for_the_owner_and_retries_the_same_delivery_on_a_lost_a
             );
         }
     }
-    assert_eq!(ids.len(), 2);
+    assert_eq!(ids.len(), 3);
+    assert_eq!(ids[1], ids[2]);
     assert_eq!(ids[0], ids[1]);
     assert_eq!(schedule.counts(&clock).1, 0);
 }

@@ -7,7 +7,8 @@ use pai_schedule::client::SERVICE;
 use pai_schedule::{client, runtime::CLIENT_DEADLINE};
 use sha2::{Digest, Sha256};
 
-type Start = (TasksRequest, SyncSender<()>);
+pub(super) type Acceptance = SyncSender<Result<(), String>>;
+type Start = (TasksRequest, Acceptance);
 
 pub(super) struct Starts {
     incoming: Receiver<Start>,
@@ -69,18 +70,31 @@ fn collect(
     let Some(work) = due.skill.as_ref().filter(|_| due.check().is_ok()) else {
         return;
     };
-    let (id, delivery) = (work.id, work.delivery);
-    let Some(reply) =
-        call(json!({"op":"get_skill", "store_id":due.store_id, "id":id, "delivery":delivery}))
-    else {
-        return;
-    };
+    let mut occurrence = (work.id, work.delivery);
+    // A refusal leaves this work due. Walk the rest of this queue so
+    // an unavailable agent cannot hold up another person's work.
+    for _ in 0..pai_msgs::SCHEDULE_MAX_ITEMS {
+        let Some(next) = offer(due, occurrence, send, &mut call) else {
+            break;
+        };
+        occurrence = next;
+    }
+}
+
+fn offer(
+    due: &ScheduleDue,
+    (id, delivery): (u64, u64),
+    send: &SyncSender<Start>,
+    call: &mut impl FnMut(Value) -> Option<Value>,
+) -> Option<(u64, u64)> {
+    let reply =
+        call(json!({"op":"get_skill","store_id":due.store_id,"id":id,"delivery":delivery}))?;
     if reply["ok"] != true
         || reply["store_id"] != due.store_id
         || reply["id"] != id
         || reply["delivery"] != delivery
     {
-        return;
+        return None;
     }
     let (Some(revision), Some(skill), Some(words), Some(cause)) = (
         reply["revision"].as_u64(),
@@ -88,10 +102,10 @@ fn collect(
         reply["work"]["words"].as_str(),
         reply["work"]["cause"].as_str(),
     ) else {
-        return;
+        return None;
     };
     let Ok(person) = serde_json::from_value(reply["person"].clone()) else {
-        return;
+        return None;
     };
     let request_id = format!(
         "{:x}",
@@ -109,10 +123,21 @@ fn collect(
         person,
     };
     let (accepted, result) = mpsc::sync_channel(1);
-    if request.check().is_err() || send.send((request, accepted)).is_err() || result.recv().is_err()
-    {
-        return;
+    request.check().ok()?;
+    send.send((request, accepted)).ok()?;
+    match result.recv().ok()? {
+        Ok(()) => {
+            call(json!({"op":"ack_skill", "id":id, "delivery":delivery,
+                "guard":{"store_id":due.store_id, "revision":revision, "request_id":request_id}}));
+            None
+        }
+        Err(why) => {
+            if reply["blocked"] != true {
+                call(
+                    json!({"op":"skill_blocked","store_id":due.store_id,"id":id,"delivery":delivery,"why":why}),
+                );
+            }
+            serde_json::from_value(reply["next"].clone()).ok()
+        }
     }
-    call(json!({"op":"ack_skill", "id":id, "delivery":delivery,
-        "guard":{"store_id":due.store_id, "revision":revision, "request_id":request_id}}));
 }
