@@ -76,14 +76,9 @@ impl<P: Persistence> Engine<P> {
                 .checked_add(1)
                 .ok_or_else(|| err("full", "Schedule identifiers are exhausted."))?;
             next.items.push(Item {
-                guessed: false,
-                snooze_guessed: false,
                 id,
                 text: Content::Installed { skill, schedule },
                 created_unix_ms: now.unix_ms,
-                // Its time is taken only while the time of day is known.
-                guessed: false,
-                snooze_guessed: false,
                 request_id: format!("installed-{id}"),
                 deadline,
                 // Placed on a clock that is set, or not at all.
