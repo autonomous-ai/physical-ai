@@ -113,7 +113,8 @@ room.
 
 **With `pai-hear` in the old voice's place** the number comes from `pai-same-voice` as a program of its own, `pai-same-voice
 whose MODEL`: `pai-hear` asks it over the bus (`voices/whose`, [contract 0.332](contract/0.332.md); `same-voice/src/whose.rs`),
-and the list of voices and the bar are the same (`lately.rs`). It lets every voice go when the gate says that the senses are
+the bar is the same (`lately.rs`), and a line is held against all lines of a voice, on average, and not against the likest
+one: so a long talk makes the next person no more alike. It lets every voice go when the gate says that the senses are
 shut, or says nothing any more. Tried off the lamp with the real model (26 Dec): six computer voices, five sentences each, at
 two levels in a room's quiet: each voice had one number all the way, two of the six had one of their own, and the four women
 shared one, as two alike voices can.
