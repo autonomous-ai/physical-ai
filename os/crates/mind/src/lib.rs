@@ -831,7 +831,7 @@ pub trait Senses: Send + Sync + 'static {
     ) -> remembered::Found {
         remembered::Found {
             lines: self.recall(&asked.line, &asked.words),
-            kept: Vec::new(),
+            ..remembered::Found::default()
         }
     }
     /// The same, asked by the model itself: with why, when memory gives none.
@@ -987,6 +987,19 @@ pub trait Senses: Send + Sync + 'static {
     fn heard_sound(&self, _line: &str) -> Option<pai_msgs::HearingLine> {
         None
     }
+    /// The settled `verdict` came and its line's words aren't here. True when they are still on the way, as the two come
+    /// on two topics and nobody promises which is first: `then` is run once they are here, or once a newer word on
+    /// theirs shows that they were lost. False, and `then` is let go, when they were here and forgotten, or said before
+    /// it listened.
+    fn when_heard(
+        &self,
+        _verdict: &pai_msgs::CallVerdict,
+        _then: Box<dyn FnOnce() + Send>,
+    ) -> bool {
+        false
+    }
+    /// Takes in what waits on the topics it keeps, as a line has just come on one of them.
+    fn take_in(&self) {}
     /// When memory last forgot, one thing or everything, on [`clock::now_us`]'s clock: what was said
     /// to the lamp before it is let go too. Read after [`Senses::own_lines`], which takes the
     /// forgets in.
@@ -1046,7 +1059,7 @@ pub trait Senses: Send + Sync + 'static {
     fn stopped_us(&self) -> u64 {
         0
     }
-    /// When the senses last shut, by a person's mute or the slide ([`held::Calls::shut_us`]): 0 by
+    /// When a person last asked for quiet, by a mute, the slide or sleep ([`held::Calls::shut_us`]): 0 by
     /// default.
     fn shut_us(&self) -> u64 {
         0
@@ -1215,6 +1228,8 @@ pub struct Mind {
     skill_files: std::sync::Mutex<std::collections::BTreeMap<String, String>>,
     /// The reminder or timer that is due, and the ended work they weren't told of ([`owed`]).
     owed: std::sync::Mutex<Vec<owed::Owed>>,
+    /// Which decisions and answers carried each open read-back. IDs only.
+    readbacks: std::sync::Mutex<asked_first::Readbacks>,
     /// The work there is, as `tasks/progress` said it last ([`work`]).
     works: std::sync::Mutex<Option<pai_msgs::TasksProgress>>,
     /// When this mind began, on its own wall clock.
@@ -1760,6 +1775,7 @@ impl Mind {
             waits_for: Arc::default(),
             skill_files: std::sync::Mutex::default(),
             owed: std::sync::Mutex::default(),
+            readbacks: std::sync::Mutex::default(),
             works: std::sync::Mutex::default(),
             owed_line_us: AtomicU64::new(0),
             began_ms: clock::wall_ms(),
@@ -2135,8 +2151,8 @@ impl Mind {
             which: None,
             work_stopped: Vec::new(),
             asks_first: None,
-            was_asked: None,
-            their_yes: None,
+            was_asked: Vec::new(),
+            their_yes: Vec::new(),
             person: None,
             several: whose::Several::default(),
             face_n,
@@ -2216,7 +2232,6 @@ impl Mind {
             && asked.said
             && let Ok(mut open) = self.asked_first.lock()
         {
-            asked.question.clone_from(&answer.text);
             // Asked once more, it is the same question, and what they were told of it before counts.
             let same = |one: &Asked| (&one.whether, &one.whose) == (&asked.whether, &asked.whose);
             let before = open.iter().position(same);
@@ -2366,22 +2381,23 @@ impl Mind {
 
     async fn answer(&self, turn: u64, line: &Line, answer: &mut Answer) -> &'static str {
         let mut asking = self.first_of(line, answer).await;
-        // The answer is made while the model says what this is to a question that waits. With an answer to
+        // The answer is made while the model says what this is to each question that waits. With an answer to
         // that it is dropped: what it is for is done first, and the talk goes on from what came of it.
         let (mut begun, mut with_yes) = (asking.pieces.take(), None);
-        if answer.was_asked.is_some() {
+        if !answer.was_asked.is_empty() {
             let pieces = begun
                 .take()
                 .unwrap_or_else(|| self.model.ask(asking.first.ask.clone()));
-            let judging = asking.judging.take();
+            let judging = std::mem::take(&mut asking.judging);
             let world = asking.first.world.as_ref();
-            match self.their_answer(turn, line, judging, world, answer).await {
-                Some(Came::Call(call)) => with_yes = Some(vec![call]),
-                Some(Came::Agent(answered)) => {
-                    self.first_answered(line, &mut asking, answered).await;
-                }
-                None => begun = Some(pieces),
+            let came = self.their_answers(turn, line, judging, world, answer).await;
+            if came.calls.is_empty() && came.agents.is_empty() {
+                begun = Some(pieces);
             }
+            if !came.agents.is_empty() {
+                self.first_answered(line, &mut asking, came.agents).await;
+            }
+            with_yes = Some(came.calls).filter(|calls| !calls.is_empty());
         }
         let first = asking.first;
         answer.reads = Some(first.took);
@@ -3358,13 +3374,15 @@ impl Mind {
                 yours::without(call.clone()),
             );
             let call = self.kept_for(call, answer).await;
+            // A correction of what they asked of the lamp is a wish from here on.
+            let name = call.name.clone();
             let done = tokio::task::spawn_blocking(move || {
                 acts::act(actors.as_ref(), &settings, &call, &ask, &cause)
             })
             .await;
             match done {
                 Ok((act, mut result)) => {
-                    if calls[at].name == remembered::CORRECT && result["ok"] == true {
+                    if name == remembered::CORRECT && result["ok"] == true {
                         result[acts::PUT_ASIDE] = put_aside(&result, &answer.kept);
                     }
                     // An act its actor took ends with an outcome under the ask's id; one refused
@@ -3399,7 +3417,7 @@ impl Mind {
                             }
                         }
                     }
-                    answer.heeded |= acts::is_a_wish(&calls[at].name) && result["ok"] == true;
+                    answer.heeded |= acts::is_a_wish(&name) && result["ok"] == true;
                     answer.acts.extend(act);
                     results.push(result);
                 }
@@ -3468,7 +3486,9 @@ impl Mind {
 
     /// A call that keeps or forgets something, with who said it when the lamp knows and, for a
     /// correction, the numbers this answer was told: never the model's word for either.
-    async fn kept_for(&self, mut call: Call, answer: &Answer) -> Call {
+    async fn kept_for(&self, call: Call, answer: &Answer) -> Call {
+        let corrects = call.name == remembered::CORRECT;
+        let mut call = acts::as_a_wish(call);
         let forgets = call.name == acts::FORGET;
         if !(forgets || acts::keeps(&call.name)) {
             return call;
@@ -3489,9 +3509,13 @@ impl Mind {
             // The list it was told is of whoever said the newest line, and nobody else's.
             let takes = at.filter(|_| theirs);
             let takes = takes.and_then(|at| answer.wishes.get(usize::try_from(at).ok()?));
-            call.args[acts::TAKES] = serde_json::json!(takes.map(|(back, _)| back));
+            call.args[acts::TAKES] = serde_json::json!(takes.map(|wish| &wish.back));
+            let ends = takes
+                .filter(|_| corrects)
+                .and_then(|wish| wish.until_unix_ms);
+            call.args[acts::OLD_ENDS] = serde_json::json!(ends);
             // What takes a secret's place is that secret still: they open it by taking it back.
-            if takes.is_some_and(|(_, secret)| *secret) {
+            if takes.is_some_and(|wish| wish.secret) {
                 call.args[acts::BETWEEN_US] = true.into();
             }
         } else {
@@ -3570,7 +3594,7 @@ impl Mind {
         told
     }
 
-    /// Whether they have said yes to `call`, by what this answer began with ([`Self::their_answer`]).
+    /// Whether they have said yes to `call`, by what this answer began with ([`Self::their_answers`]).
     /// `whether`: what they are asked, and who, when only their own yes counts ([`asked_first`]). With
     /// none they are asked in this answer. It can't be undone: with anything said since the yes, it isn't
     /// done, and they are still asked.
@@ -3588,10 +3612,11 @@ impl Mind {
             args.remove(whose::ASKED_IN);
         }
         let mut too_soon = false;
-        if let Some((asked, reply, done)) = &mut answer.their_yes
-            && (asked.call()).is_some_and(|asked| asked.name == function && asked.args == args)
-            && asked.whose == whose
-        {
+        let said = answer.their_yes.iter_mut().find(|(asked, ..)| {
+            (asked.call()).is_some_and(|asked| asked.name == function && asked.args == args)
+                && asked.whose == whose
+        });
+        if let Some((asked, reply, done)) = said {
             if *done {
                 return Yes::Already;
             }
@@ -3631,7 +3656,6 @@ impl Mind {
             at_us: now_us,
             first_us: now_us,
             said: false,
-            question: String::new(),
         });
         match too_soon {
             true => Yes::TooSoon,
@@ -3639,31 +3663,59 @@ impl Mind {
         }
     }
 
-    /// What came of `line` as an answer to the question it can answer ([`asked_first`]), if it is one, in
-    /// the talk `world` tells of: `judging` is what the model was asked of it already. After a no the lamp's
-    /// own question waits no more.
+    /// What came of `line` as an answer to each question that waits ([`asked_first`]), in the talk `world`
+    /// tells of: `judging` is what the model was asked of each already. After a no the lamp's own question
+    /// waits no more.
+    async fn their_answers(
+        &self,
+        turn: u64,
+        line: &Line,
+        judging: Vec<Option<asked_first::Judging>>,
+        world: Option<&Value>,
+        answer: &mut Answer,
+    ) -> Came {
+        let person = self.who_said_it(answer).await;
+        let asked: Vec<(Asked, Option<String>)> = (answer.was_asked.iter())
+            .map(|asked| {
+                let words = asked.whose.words(line, person.as_deref(), world);
+                (asked.clone(), words)
+            })
+            .collect();
+        // Begun without one that has an answer now, all are asked of anew: what a "yes" is to hangs on
+        // what else waits.
+        let begun = judging.len() == asked.len()
+            && (asked.iter().zip(&judging))
+                .all(|((_, words), judging)| words.is_none() || judging.is_some());
+        let judging = match begun {
+            true => judging,
+            false => self.judging(asked.clone()).await,
+        };
+        let mut came = Came::default();
+        for ((asked, words), judging) in asked.into_iter().zip(judging) {
+            if let (Some(words), Some(judging)) = (words, judging) {
+                let one = (asked, words, judging);
+                self.their_answer(turn, line, one, answer, &mut came).await;
+            }
+        }
+        came
+    }
+
+    /// The same of the one question `asked`, to which they said `words`, into `came`.
     async fn their_answer(
         &self,
         turn: u64,
         line: &Line,
-        judging: Option<asked_first::Judging>,
-        world: Option<&Value>,
+        (asked, words, judging): (Asked, String, asked_first::Judging),
         answer: &mut Answer,
-    ) -> Option<Came> {
-        let asked = answer.was_asked.clone()?;
-        let person = self.who_said_it(answer).await;
-        let words = asked.whose.words(line, person.as_deref(), world)?;
-        let judging = match judging {
-            Some(judging) => judging,
-            None => self.judging(&asked, words.clone()).await?,
-        };
-        let mut reply = asked_first::reply(judging.pieces).await;
+        came: &mut Came,
+    ) {
+        let mut reply = judging.word.reply().await;
         // A word that asked nothing has no answer: theirs is said to the lamp.
         if tasks::answered(reply).is_some()
             && let Some(asks) = judging.asks
             && !asked_first::asks_them(asks).await
         {
-            return None;
+            return;
         }
         // A yes is one once they were told all it is to.
         let (will, told) = judging.will.unwrap_or_default();
@@ -3673,43 +3725,49 @@ impl Mind {
             let ask = asked_first::all_told(&will, &told);
             reply = asked_first::yes_to_all(self.model.ask(ask)).await;
         }
+        // A question back and an early yes both leave the job open. Link the
+        // answer by its line. Only what the voice reports can count as heard.
+        if let For::Work { id, word } = asked.of
+            && tasks::answered(reply).is_none()
+            && let Ok(mut links) = self.readbacks.lock()
+        {
+            links.record(id, word, &line.line);
+        }
         match (asked.of.clone(), reply) {
             // The call itself tells the talk what to ask them, when it was too soon.
             (For::Call { call, .. } | For::Begun(call), Reply::Yes | Reply::TooSoon) => {
-                answer.their_yes = Some((asked, reply, false));
-                Some(Came::Call(call))
+                answer.their_yes.push((asked, reply, false));
+                came.calls.push(call);
             }
             // "Not now" ends the already-open run (e.g. folding up for
             // unplugging). It says nothing about permission for future runs.
             (For::Begun(call), Reply::No | Reply::Later | Reply::Conditional) => {
                 self.answered_first(&asked);
-                answer.their_yes = Some((asked, Reply::No, false));
-                Some(Came::Call(call))
+                answer.their_yes.push((asked, Reply::No, false));
+                came.calls.push(call);
             }
             (For::Call { call, on_no }, Reply::No) => {
                 self.answered_first(&asked);
                 if on_no.as_ref() == Some(&call) {
-                    answer.their_yes = Some((asked, reply, false));
+                    answer.their_yes.push((asked, reply, false));
                 }
-                on_no.map(Came::Call)
+                came.calls.extend(on_no);
             }
             // Put the proposal down. A later yes to something else cannot
             // grant it, and the owner can be asked afresh another time.
-            (For::Call { .. }, Reply::Later | Reply::Conditional) => {
-                self.answered_first(&asked);
-                None
-            }
-            (For::Call { .. } | For::Begun(_), _) => None,
+            (For::Call { .. }, Reply::Later | Reply::Conditional) => self.answered_first(&asked),
+            (For::Call { .. } | For::Begun(_), _) => {}
             // Whoever says no needn't know all of it. With more said since, that line has these words too, and
             // is asked about whole.
             (For::Work { id, .. }, Reply::TooSoon) => {
                 let told = tasks::not_all_heard(&will, &judging.missing);
-                (self.newest.load(Ordering::SeqCst) == turn)
-                    .then_some(Came::Agent(work::Answered { id, told }))
+                if self.newest.load(Ordering::SeqCst) == turn {
+                    came.agents.push(work::Answered { id, told });
+                }
             }
             (For::Work { id, word }, reply) => {
                 let brought = self.bring(turn, line, words, (id, word, reply), answer);
-                brought.await.map(Came::Agent)
+                came.agents.extend(brought.await);
             }
         }
     }
@@ -4058,6 +4116,11 @@ impl Mind {
         ask.tell = !is_skill && call.args["tell"] == true;
         let started = blocking(move || tasks.start(&ask, skill.as_deref(), &task)).await;
         let (setting, told) = match started {
+            Ok(tasks::Start::Blocked(id)) => (
+                "asked".to_owned(),
+                serde_json::json!({"ok": true, "state": "asked", "begun": false,
+                    "waiting_for_answer_on_task": id}),
+            ),
             Ok(tasks::Start::Asked) => (
                 "asked".to_owned(),
                 serde_json::json!({"ok": true, "state": "asked", "now": tasks::WORK_ASKED}),
@@ -4508,12 +4571,13 @@ enum Publish {
     Talk(pai_msgs::TalkState),
 }
 
-/// What a line was the answer to.
-enum Came {
-    /// Their yes or no to a question of the lamp's own, and this call is made with it.
-    Call(Call),
+/// What came of a line as an answer to what they were asked.
+#[derive(Default)]
+struct Came {
+    /// Their yes or no to a question of the lamp's own: these calls are made with it.
+    calls: Vec<Call>,
     /// Their agent has it, or why it hasn't.
-    Agent(work::Answered),
+    agents: Vec<work::Answered>,
 }
 
 /// What came of asking somebody first ([`asked_first`]).
@@ -4570,9 +4634,9 @@ struct Answer {
     /// What somebody is asked for their yes to in this answer.
     asks_first: Option<Asked>,
     /// What they were asked before this line that it can answer.
-    was_asked: Option<Asked>,
-    /// What they answered in this answer, what that was to it, and whether it has been done.
-    their_yes: Option<(Asked, Reply, bool)>,
+    was_asked: Vec<Asked>,
+    /// What they answered in this answer, what that was to each, and whether it has been done.
+    their_yes: Vec<(Asked, Reply, bool)>,
     /// The work this answer has stopped, by its number; none for the only one that was going. The world
     /// view may still have it as going.
     work_stopped: Vec<Option<u64>>,
@@ -4585,9 +4649,8 @@ struct Answer {
     face_n: Option<u64>,
     /// The kept things it was told, by memory's number ([`remembered::CORRECT`]), with their words.
     kept: Vec<(u64, String)>,
-    /// What takes back each wish it was told ([`acts::NOT_ANY_MORE`]), and whether that is between the
-    /// two of them.
-    wishes: Vec<(pai_msgs::memory_asked::TakeBack, bool)>,
+    /// Each wish it was told, in its order ([`acts::NOT_ANY_MORE`]).
+    wishes: Vec<remembered::Wish>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.
     text: String,
     /// Visible words reached the door: the person heard what the answer was doing.
@@ -4780,7 +4843,7 @@ pub const MOST_ROUNDS: usize = 8;
 fn looks_back(line: &Line, ask: &Ask, answer: &Answer) -> bool {
     answer.stopped.is_none()
         && !answer.goes_on
-        && answer.was_asked.is_none()
+        && answer.was_asked.is_empty()
         && answer.asks_first.is_none()
         && !ask.tools.is_empty()
         && !line.is_note()
@@ -4811,8 +4874,10 @@ impl Answer {
     /// Whose answer to the lamp's own question brought `call`, if one did: it is for them, whoever else
     /// speaks in the lines this answer is to.
     fn whose_yes(&self, call: &Call) -> Option<&Whose> {
-        let (asked, ..) = self.their_yes.as_ref()?;
-        (asked.call() == Some(call)).then_some(&asked.whose)
+        let mut asked = self.their_yes.iter().map(|(asked, ..)| asked);
+        asked
+            .find(|asked| asked.call() == Some(call))
+            .map(|asked| &asked.whose)
     }
 
     /// What the talk is told to ask them, `ask`, once it is known what `will` be done with their yes, all of

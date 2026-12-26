@@ -681,8 +681,9 @@ pub struct HearingTurn {
     /// carry it: by it the voice knows which line it is answering.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request: Option<u64>,
-    /// Of an ended line only, once the voice has heard it whole: whether it
-    /// had any words (contract 0.78). Never the words. Room sound has none.
+    /// Whether it has any words (contract 0.78). Never the words. Room sound has none. Of an ended line once it is read
+    /// whole. Of an open one yes as soon as it has one, and no in a pause up to which it was read and has none: what they
+    /// say after it may have some, so it isn't known again when they go on. Not given: not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<bool>,
 }
@@ -713,8 +714,9 @@ impl HearingTurn {
         if self.since_us == 0 {
             return invalid("since_us is 0".into());
         }
-        if self.words.is_some() && self.state != TurnState::Ended {
-            return invalid("only an ended line says whether it had words".into());
+        let goes_on = !matches!(self.state, TurnState::Pausing | TurnState::Ended);
+        if goes_on && self.words == Some(false) {
+            return invalid("nobody knows in the middle of a line that it has no words".into());
         }
         Ok(())
     }

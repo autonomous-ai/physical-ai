@@ -1484,6 +1484,7 @@ impl Days {
         ask: &Ask<'_>,
         wider: Wider,
         words_first: bool,
+        vector_wait: &mut Option<std::time::Duration>,
     ) -> Result<(Vec<Numbered>, bool)> {
         let room = Person::everyone();
         let mut scopes = vec![person];
@@ -1500,7 +1501,7 @@ impl Days {
                 let first = ask.day.map(|day| day.to_string());
                 let last = wider.last_day.or(ask.day).map(|day| day.to_string());
                 let days = first.as_deref().zip(last.as_deref());
-                self.meant_in(&scopes, query, days, ask.limit)
+                self.meant_in(&scopes, query, days, ask.limit, vector_wait)
             }
             _ => vec![Vec::new(); scopes.len()],
         };
@@ -1611,6 +1612,25 @@ impl Days {
             Ok((r.get(0)?, r.get(1)?))
         })?;
         Ok(counted.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// How many exchanges `person`'s scope has on the days `ask` names, whatever its words: by the same
+    /// rules as the read of those days with no question. None when it names no day.
+    pub(crate) fn how_many_said(
+        &self,
+        person: &Person,
+        ask: &Ask<'_>,
+        wider: Wider,
+    ) -> Result<Option<u64>> {
+        let Some(first) = ask.day else {
+            return Ok(None);
+        };
+        let last = wider.last_day.unwrap_or(first);
+        let mut counted = self.db.prepare_cached(
+            "SELECT count(*) FROM entries WHERE person=?1 AND kind='exchange' AND active=1 AND coalesce(category,'')!='talk' AND day BETWEEN ?2 AND ?3",
+        )?;
+        let days = params![person.as_str(), first.to_string(), last.to_string()];
+        Ok(Some(counted.query_row(days, |r| r.get(0))?))
     }
 
     /// Look up one scope's matching rows in one statement. Drive the indexed

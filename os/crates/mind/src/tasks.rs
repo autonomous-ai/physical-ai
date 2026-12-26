@@ -185,9 +185,16 @@ fn on(places: &[String]) -> Value {
         1 => ("their computer", "it"),
         _ => ("their computers", "one of them"),
     };
+    // One computer can offer several agents. Only the computers have separate screens.
+    let choice = if computers.len() > 1 {
+        " Each computer has its own files and screen. List order tells you nothing about which one \
+         they mean. Ask which one if unclear. They hear only your reply, so name the computer you use."
+    } else {
+        ""
+    };
     let description = format!(
         "{}, {whose}, for whatever is on {there} or has to show on {there}: you yourself have none of \
-         their files, windows or programs. Else only when they said where this work is to be done, \
+         their files, windows or programs.{choice} Else only when they said where this work is to be done, \
          \"robot\" for yourself. Leave it out otherwise.",
         computers.join(", ")
     );
@@ -249,6 +256,30 @@ fn the_computers_there_are_are_the_places_work_can_go_to() {
         for place in places {
             assert_eq!(pai_msgs::place_named(place).as_deref(), Some(*place));
         }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_choice_of_agents_is_not_a_choice_of_computers() {
+    let description = |names: &[&str]| {
+        let places: Vec<_> = names.iter().map(|name| name.to_string()).collect();
+        let parameter = on(&places);
+        parameter["description"].as_str().unwrap().to_owned()
+    };
+    let one = description(&["Studio"]);
+    assert_eq!(
+        one,
+        description(&["Studio", "claude on Studio", "codex on Studio"])
+    );
+    assert!(!one.contains("List order"));
+    for names in [
+        ["Studio", "Mira's MacBook Air"],
+        ["Mira's MacBook Air", "Studio"],
+    ] {
+        let told = description(&names);
+        assert!(told.contains("List order") && told.contains("name the computer you use"));
+        assert!(names.iter().all(|name| told.contains(name)));
     }
 }
 
@@ -546,6 +577,8 @@ pub enum Start {
     Begun(Option<String>),
     /// `pai-tasks` has the ask and hasn't said yet what came of it.
     Asked,
+    /// A question on this job has to be answered before the next can begin.
+    Blocked(u64),
 }
 
 /// Where long work goes: the parts on the bus, or a test's list. Blocking: the mind calls it
@@ -783,11 +816,14 @@ impl Tasks for ActTasks {
                 Some(Began::Never) => return Ok(Start::Asked),
                 // Under the same number: work that did begin is not begun a second time.
                 Some(Began::Lost) => {}
-                None => {
+                reply @ (None | Some(Began::Blocked(_))) => {
                     if let Ok(mut asked) = self.asked.lock() {
                         asked.push(request);
                     }
-                    return Ok(Start::Asked);
+                    return Ok(match reply {
+                        Some(Began::Blocked(id)) => Start::Blocked(id),
+                        _ => Start::Asked,
+                    });
                 }
             }
         }
@@ -829,7 +865,7 @@ impl Tasks for ActTasks {
                         *request = again;
                     }
                 }
-                None => {}
+                None | Some(Began::Blocked(_)) => {}
             }
             true
         });

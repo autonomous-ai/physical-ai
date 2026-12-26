@@ -1414,6 +1414,7 @@ impl Mind {
         }
         let within = by.saturating_duration_since(Instant::now());
         let mut sent = words.clone();
+        self.owed_told_by(&ids, id);
         if matches!(to, SaidFor::Due { .. }) {
             self.owed_words(&ids, id, whole.then_some(written.as_str()), &sent);
             // With a call, what it wrote isn't all it did: it is asked again.

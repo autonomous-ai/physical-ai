@@ -222,6 +222,13 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
     {
         gate.held_before(&hold);
     }
+    // Begun again on a lamp asleep, it knows since when: what sounds since then was let through.
+    if let Ok(Some(message)) = bus.latest(GateMaySay::TOPIC)
+        && let Ok(may) = message.parse::<GateMaySay>()
+        && may.check().is_ok()
+    {
+        gate.let_say_before(&may);
+    }
     // A person's mute, read before the gate first says anything (contract
     // 0.19). With no state folder, none is kept and none is taken.
     // The mute as it stands, for `gate/muted`: what the senses are shut for, beside the slide.
@@ -418,9 +425,10 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
         // Before the senses, as the mute is.
         let may = gate.may_say(now);
         let every = GateSenses::EVERY.as_micros() as u64;
-        if may_said
-            .as_ref()
-            .is_none_or(|(was, at)| *was != may || now.saturating_sub(*at) >= every)
+        if let Some(may) = may
+            && may_said
+                .as_ref()
+                .is_none_or(|(was, at)| *was != may || now.saturating_sub(*at) >= every)
         {
             let _ = may_out.publish_json(now, &may);
             may_said = Some((may, now));

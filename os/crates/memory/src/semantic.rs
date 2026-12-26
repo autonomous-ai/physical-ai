@@ -82,6 +82,8 @@ pub trait Semantic: Send {
     /// reads it on the lamp reads it once. With `days`, the first and the last,
     /// the closest of those days: of the closest of all time, a day long ago
     /// may have none. A backend that can't tell a day finds as without.
+    /// A local model reports how long the caller waited for the query vector, before
+    /// comparing it with stored vectors. Other backends leave the measurement absent.
     fn find_in(
         &mut self,
         db: &Connection,
@@ -89,6 +91,7 @@ pub trait Semantic: Send {
         query: &str,
         _days: Option<(&str, &str)>,
         k: usize,
+        _vector_wait: &mut Option<std::time::Duration>,
     ) -> Result<Vec<Vec<(u64, f32)>>> {
         (scopes.iter())
             .map(|scope| self.find(db, scope, query, k, true))
@@ -268,10 +271,15 @@ impl Days {
         query: &str,
         days: Option<(&str, &str)>,
         limit: usize,
+        vector_wait: &mut Option<std::time::Duration>,
     ) -> Vec<Vec<u64>> {
         let found = (self.semantic.as_mut())
             .filter(|_| scopes.iter().all(|scope| findable(scope)))
-            .and_then(|backend| backend.find_in(&self.db, scopes, query, days, limit).ok());
+            .and_then(|backend| {
+                backend
+                    .find_in(&self.db, scopes, query, days, limit, vector_wait)
+                    .ok()
+            });
         found.map_or_else(
             || vec![Vec::new(); scopes.len()],
             |found| {
@@ -1937,6 +1945,36 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
+    /// With no head start, even a failed embedding costs its wait. Without a local
+    /// model there is no duration to report, which differs from a ready vector.
+    #[test]
+    fn vector_wait_includes_a_slow_failed_embedding() {
+        use std::time::Duration;
+        let (mut store, dir) = open("vector-wait");
+        let ask = json!({"op":"recall","with_room":true,"fused":true,"query":"violin"});
+        let plain = op(&mut store, ask.clone());
+        assert!(plain.get("vector_wait_us").is_none());
+        let delay = Duration::from_millis(20);
+        let model = Local::new(
+            "unavailable",
+            Box::new(move |_| {
+                std::thread::sleep(delay);
+                Err("failed".to_owned())
+            }),
+        );
+        store.enable_semantic(Box::new(model)).unwrap();
+        let mut timed = op(&mut store, ask);
+        let wait = timed
+            .as_object_mut()
+            .unwrap()
+            .remove("vector_wait_us")
+            .unwrap();
+        assert!(u128::from(wait.as_u64().unwrap()) >= delay.as_micros());
+        assert_eq!(timed, plain);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     /// Contract 0.239: what words find is there at once, whatever the model takes, and asking for
     /// it begins the question's meaning: the ask that follows waits for that one and makes no other.
     #[test]
@@ -1972,10 +2010,22 @@ mod tests {
         };
         // Answered while the model is held, asked again too.
         for _ in 0..2 {
-            assert_eq!(heard(op(&mut store, first.clone())), ["which car is it"]);
+            let words = op(&mut store, first.clone());
+            assert!(words.get("vector_wait_us").is_none());
+            assert_eq!(heard(words), ["which car is it"]);
         }
         go.send(()).unwrap();
-        assert_eq!(heard(op(&mut store, ask)).len(), 2, "by meaning too");
+        let reply = crate::days_protocol::answer(&mut store, ask.to_string().as_bytes(), NOW);
+        let whole: serde_json::Value = serde_json::from_str(&reply.line).unwrap();
+        let wait = whole["vector_wait_us"].as_u64().unwrap();
+        assert!(reply.log.ends_with(&format!(" vector_wait_us={wait}")));
+        assert!(!reply.log.contains("car"));
+        assert_eq!(heard(whole).len(), 2, "by meaning too");
+        let another = op(
+            &mut store,
+            json!({"op": "recall", "with_room":true, "fused": true, "day":"2026-10-13"}),
+        );
+        assert!(another.get("vector_wait_us").is_none());
         assert_eq!(
             *questions.lock().unwrap(),
             1,

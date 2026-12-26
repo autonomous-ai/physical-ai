@@ -115,6 +115,8 @@ pub struct Desk {
     goes_on: Option<String>,
     /// The line whose words so far are said to somebody else, or by a radio, as the mind has it: nor for that.
     to_others: Option<String>,
+    /// The line that was read up to a pause and had no word, until it has one: a chair, a cough. Nor for that.
+    wordless: Option<String>,
     /// The lines of which it isn't known yet whether anything was said, and to whom.
     unsettled: Vec<String>,
     /// No mind is there to say to whom a line was said.
@@ -299,12 +301,21 @@ impl Desk {
     /// settled the lamp says nothing ([`Desk::quiet`]).
     pub fn talks(&mut self, turn: Option<HearingTurn>) {
         let Some(turn) = turn else {
-            (self.talks, self.newest, self.goes_on, self.to_others) = (None, None, None, None);
+            (self.talks, self.newest, self.goes_on) = (None, None, None);
+            (self.to_others, self.wordless) = (None, None);
             self.unsettled.clear();
             // Nobody will say of a line only half heard whom it was for.
             self.owed.take_if(|owed| !owed.settled);
             return;
         };
+        match turn.words {
+            Some(false) => self.wordless = Some(turn.line.clone()),
+            Some(true) => {
+                self.wordless.take_if(|line| *line == turn.line);
+            }
+            // Nobody has read what came last. Without a word so far it stays a noise.
+            None => {}
+        }
         if turn.state != TurnState::Ended {
             if self.newest.as_ref() != Some(&turn.line) {
                 self.newest = Some(turn.line.clone());
@@ -347,6 +358,7 @@ impl Desk {
     pub fn judged(&mut self, verdict: &CallVerdict) {
         if verdict.called.open {
             self.to_others.take_if(|line| *line == verdict.line);
+            self.wordless.take_if(|line| *line == verdict.line);
         }
         // One said again for the line's second reading may come after its answer.
         if verdict.again.is_none() {
@@ -416,10 +428,10 @@ impl Desk {
             return false;
         }
         // What a person asked for, or is owed, waits for no voice that was there already, nor for people who talk to each
-        // other. What the lamp says of its own accord does, a talk that it begins itself too.
+        // other, nor for a noise. What the lamp says of its own accord does, a talk that it begins itself too.
         let own = saying.ask.whose == ActFor::Own;
         let there_already = |line: &String| {
-            let beside = [&self.goes_on, &self.to_others];
+            let beside = [&self.goes_on, &self.to_others, &self.wordless];
             !own && beside.into_iter().flatten().any(|one| one == line)
         };
         // It may begin in a pause of the very line it answers.

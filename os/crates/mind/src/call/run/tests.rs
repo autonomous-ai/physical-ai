@@ -1023,9 +1023,11 @@ struct AtAPause {
 
 impl Model for AtAPause {
     fn ask(&self, ask: crate::model::Ask) -> tokio::sync::mpsc::Receiver<crate::model::Piece> {
-        use crate::for_me::{AT_A_LONGER_PAUSE, AT_A_PAUSE};
+        use crate::for_me::{AT_A_LONGER_PAUSE, AT_A_PAUSE, AT_A_PAUSE_YOURS};
         let asks = |question: &str| ask.messages[0]["content"] == question.trim_end();
-        let of_the_pause = asks(AT_A_PAUSE) || asks(AT_A_LONGER_PAUSE);
+        let of_the_pause = [AT_A_PAUSE, AT_A_PAUSE_YOURS, AT_A_LONGER_PAUSE]
+            .into_iter()
+            .any(asks);
         let model = if of_the_pause {
             &self.finished
         } else {
@@ -1358,10 +1360,9 @@ async fn one_who_stays_silent_in_the_middle_is_answered_at_last() {
     assert_eq!(finished.asked().len(), 3);
 }
 
-/// With `--judge talk` the stream's model is asked first whether they have finished, and once it has said no, the talk's is
-/// asked whether to go on waiting.
+/// With `--judge talk` the talk's model is asked whether they have finished, in its own words for it, and how long to wait.
 #[tokio::test]
-async fn after_middle_the_talks_model_says_how_long_to_wait() {
+async fn at_a_pause_the_talks_model_says_whether_they_have_finished() {
     let asks = |to_whom: &[&str], finished: &[&str]| {
         let script =
             |words: &[&str]| Scripted::new(words.iter().map(|word| Turn::says(&[*word])).collect());
@@ -1370,7 +1371,7 @@ async fn after_middle_the_talks_model_says_how_long_to_wait() {
             finished: script(finished),
         })
     };
-    let (streams, talks) = (asks(&[], &["middle"]), asks(&["lamp"], &["wait", "done"]));
+    let (streams, talks) = (asks(&[], &[]), asks(&["lamp"], &["middle", "wait", "done"]));
     let mut lamp = Lamp::looking_for_answers(
         "pause-talks",
         Some(streams.clone()),
@@ -1388,8 +1389,14 @@ async fn after_middle_the_talks_model_says_how_long_to_wait() {
         tokio::time::sleep(Duration::from_millis(2)).await;
     }
     assert_eq!(said, [Finished::No, Finished::No, Finished::Yes]);
-    let asked = [&streams, &talks].map(|model| model.finished.asked().len());
-    assert_eq!(asked, [1, 2]);
+    assert!(streams.finished.asked().is_empty());
+    let asked = talks.finished.asked();
+    let (yours, longer) = (
+        crate::for_me::AT_A_PAUSE_YOURS,
+        crate::for_me::AT_A_LONGER_PAUSE,
+    );
+    let questions: Vec<&str> = asked.iter().map(|ask| ask.system.as_str()).collect();
+    assert_eq!(questions, [yours, longer, longer].map(str::trim_end));
 }
 
 /// The model takes longer than a pause may last by its sound: until its answer is there the mind says that it is asking,

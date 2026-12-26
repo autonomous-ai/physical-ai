@@ -217,23 +217,23 @@ fn subscribe_stops(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     bus.subscribe_typed(ActRequest::TOPIC, "mind", ActRequest::TYPE)
 }
 
-/// `gate/senses`, from its one writer (`pai-gate.service`), checked by the kernel on a lamp.
+/// `gate/may_say`, from its one writer (`pai-gate.service`), checked by the kernel on a lamp.
 #[cfg(all(target_os = "linux", not(test)))]
-fn subscribe_senses(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
-    use pai_msgs::GateSenses;
+fn subscribe_may_say(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::GateMaySay;
     bus.subscribe_from(
-        GateSenses::TOPIC,
+        GateMaySay::TOPIC,
         "mind",
-        GateSenses::TYPE,
-        GateSenses::WRITERS,
+        GateMaySay::TYPE,
+        GateMaySay::WRITERS,
     )
 }
 
 /// Off Linux no kernel names a writer, and a test on Linux is no `pai-gate.service`: typed only.
 #[cfg(not(all(target_os = "linux", not(test))))]
-fn subscribe_senses(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
-    use pai_msgs::GateSenses;
-    bus.subscribe_typed(GateSenses::TOPIC, "mind", GateSenses::TYPE)
+fn subscribe_may_say(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::GateMaySay;
+    bus.subscribe_typed(GateMaySay::TOPIC, "mind", GateMaySay::TYPE)
 }
 
 /// Reads `verdicts` into `calls` for as long as anyone else holds it.
@@ -256,13 +256,13 @@ fn keep_stops(stops: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
     });
 }
 
-/// Reads `senses` into `calls`, as [`keep_calls`].
-fn keep_senses(senses: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
-    keep(senses, "mind-senses", calls, |calls, message| {
-        if let Ok(senses) = message.parse::<pai_msgs::GateSenses>()
-            && senses.check().is_ok()
+/// Reads `may_say` into `calls`, as [`keep_calls`].
+fn keep_may_say(may_say: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
+    keep(may_say, "mind-may-say", calls, |calls, message| {
+        if let Ok(may) = message.parse::<pai_msgs::GateMaySay>()
+            && may.check().is_ok()
         {
-            calls.keep_senses(&senses);
+            calls.keep_may_say(&may);
         }
     });
 }
@@ -350,6 +350,12 @@ struct SaidLately {
     wordless: VecDeque<(u64, pai_msgs::HearingLine)>,
     /// When each of the newest lines was first told, by its id, with words or without.
     heard_at: VecDeque<(String, u64)>,
+    /// The newest lines told to their end, by their ids: also those a forget has let go of since.
+    over: VecDeque<String>,
+    /// When the newest of all that `hearing/line` said was told.
+    newest_us: u64,
+    /// The verdicts whose lines' words are still on the way.
+    owed: Vec<Owed>,
     /// Memory's forgets of one thing (contract 0.108): what it was isn't said, so all that was said
     /// before it is let go, as when everything is forgotten.
     forgets_one: Option<pai_bus::Subscriber>,
@@ -365,6 +371,14 @@ struct SaidLately {
     forgot_us: u64,
     /// When it began to hear of forgets: it holds nothing from before.
     began_us: u64,
+}
+
+/// A settled verdict that came before its line's words ([`Senses::when_heard`]).
+struct Owed {
+    line: String,
+    /// When it was given: the words were told before that.
+    at_us: u64,
+    then: Box<dyn FnOnce() + Send>,
 }
 
 /// A line of the lamp's, as `voice/line` told it.
@@ -406,6 +420,9 @@ impl SaidLately {
             heard_kept: VecDeque::new(),
             wordless: VecDeque::new(),
             heard_at: VecDeque::new(),
+            over: VecDeque::new(),
+            newest_us: 0,
+            owed: Vec::new(),
             forgets_one,
             forgets,
             kept: VecDeque::new(),
@@ -426,6 +443,9 @@ impl SaidLately {
             heard_kept,
             wordless,
             heard_at,
+            over,
+            newest_us,
+            owed,
             forgets_one,
             forgets,
             kept,
@@ -451,6 +471,10 @@ impl SaidLately {
                     && line.check().is_ok()
                 {
                     let at_us = message.header.at_us;
+                    *newest_us = at_us.max(*newest_us);
+                    if line.r#final && !over.contains(&line.line) {
+                        over.push_back(line.line.clone());
+                    }
                     if !heard_at.iter().any(|(id, _)| *id == line.line) {
                         heard_at.push_back((line.line.clone(), at_us));
                     }
@@ -554,6 +578,14 @@ impl SaidLately {
         }
         while kept.len() > crate::OWN_MOST {
             kept.pop_front();
+        }
+        while over.len() > crate::LINES_KEPT {
+            over.pop_front();
+        }
+        // One topic keeps its order: with a newer word there, theirs won't come any more.
+        let come = |owed: &mut Owed| over.contains(&owed.line) || *newest_us > owed.at_us;
+        for owed in owed.extract_if(.., come) {
+            (owed.then)();
         }
     }
 }
@@ -756,8 +788,8 @@ impl BusSenses {
             Ok(stops) => keep_stops(stops, Arc::clone(&judged)),
             Err(error) => eprintln!("pai-mind: a press to stop is not known: {error}"),
         }
-        match subscribe_senses(&bus) {
-            Ok(senses) => keep_senses(senses, Arc::clone(&judged)),
+        match subscribe_may_say(&bus) {
+            Ok(may_say) => keep_may_say(may_say, Arc::clone(&judged)),
             Err(error) => eprintln!("pai-mind: a mute is not known: {error}"),
         }
         let consents = Arc::default();
@@ -1092,10 +1124,15 @@ fn number(entry: &Value) -> String {
 
 /// Memory's answer to a recall: its lines, and the kept ones among them by number.
 pub fn found(reply: &Value, now: Option<(&LocalTime, u64)>, why: Recalling) -> Found {
-    let entries = reply["entries"].as_array().into_iter().flatten();
+    let entries = || reply["entries"].as_array().into_iter().flatten();
+    let said = entries()
+        .filter(|entry| entry["kind"] == "exchange")
+        .count() as u64;
+    let those_days = reply["said_those_days"].as_u64().unwrap_or(0);
     Found {
+        not_told: those_days.saturating_sub(said),
         lines: recalled_lines(reply, now, why),
-        kept: entries
+        kept: entries()
             .filter(|entry| entry["kind"] == "kept")
             .filter_map(|entry| Some((entry["id"].as_u64()?, entry["text"].as_str()?.to_owned())))
             .collect(),
@@ -1430,6 +1467,39 @@ impl Senses for BusSenses {
         Some(as_seen(&self.bus, heard))
     }
 
+    fn when_heard(&self, verdict: &pai_msgs::CallVerdict, then: Box<dyn FnOnce() + Send>) -> bool {
+        let Ok(mut said) = self.said.lock() else {
+            return false;
+        };
+        said.read();
+        let line = &verdict.line;
+        let kept = said.heard_kept.iter().chain(&said.wordless);
+        let here = kept.rev().any(|(_, heard)| heard.line == *line);
+        if here {
+            // They came as it was being asked.
+            drop(said);
+            then();
+            return true;
+        }
+        let ended_us = verdict.ended_us.unwrap_or(verdict.at_us);
+        let lost = said.over.contains(line) || said.newest_us > verdict.at_us;
+        if lost || said.heard.is_none() || ended_us < said.began_us {
+            return false;
+        }
+        said.owed.push(Owed {
+            line: line.clone(),
+            at_us: verdict.at_us,
+            then,
+        });
+        true
+    }
+
+    fn take_in(&self) {
+        if let Ok(mut said) = self.said.lock() {
+            said.read();
+        }
+    }
+
     fn forgot_us(&self) -> u64 {
         self.said.lock().map_or(0, |said| said.forgot_us)
     }
@@ -1684,6 +1754,14 @@ impl Senses for BusSenses {
     }
 }
 
+/// Only a duration from the second reply belongs in the journal. An older memory,
+/// an untimed backend or a missing reply tells us nothing about the wait.
+fn vector_wait_us(reply: Option<&Value>) -> String {
+    reply
+        .and_then(|value| value["vector_wait_us"].as_u64())
+        .map_or_else(|| "unavailable".to_owned(), |us| us.to_string())
+}
+
 impl BusSenses {
     /// Memory's answer to `ask`, with a client no other call waits behind.
     fn memory_told(&self, id: &str, ask: &Value, within: Duration) -> Result<Value, &'static str> {
@@ -1730,8 +1808,7 @@ impl BusSenses {
         let words_took = began.elapsed();
         let whole = told(&ask, within.saturating_sub(words_took));
         // Past its time the answer goes on with what the words find, and nothing said so: a third of
-        // the questions of 26 December waited that long. Times only, never the words. Whether memory
-        // looked by meaning at all it doesn't say.
+        // the questions of 26 December waited that long. Times only, never the words.
         if by_words.is_some() {
             let second = match &whole {
                 Ok(reply) if reply["ok"] != false => "there",
@@ -1739,10 +1816,11 @@ impl BusSenses {
                 Err(_) => "not there",
             };
             eprintln!(
-                "pai-mind: memory for {}: by words {} ms, second answer {second} after {} ms",
+                "pai-mind: memory for {}: by words {} ms, second answer {second} after {} ms, vector_wait_us={}",
                 asked.line,
                 words_took.as_millis(),
-                began.elapsed().as_millis()
+                began.elapsed().as_millis(),
+                vector_wait_us(whole.as_ref().ok())
             );
         }
         let reply = match (whole, by_words) {
@@ -1896,6 +1974,23 @@ impl Decisions for BusDecisions {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vector_wait_is_a_duration_or_unavailable() {
+        assert_eq!(vector_wait_us(None), "unavailable");
+        assert_eq!(vector_wait_us(Some(&json!({"ok":true}))), "unavailable");
+        assert_eq!(
+            vector_wait_us(Some(&json!({"vector_wait_us":"words"}))),
+            "unavailable"
+        );
+        assert_eq!(vector_wait_us(Some(&json!({"vector_wait_us":0}))), "0");
+        let reply = json!({"ok":true, "entries":[], "vector_wait_us":2345});
+        assert_eq!(vector_wait_us(Some(&reply)), "2345");
+        assert_eq!(
+            found(&reply, None, Recalling::ThinkingBack),
+            Found::default()
+        );
+    }
 
     /// Contract 0.115: a brief is kept while the skills stay at the count it was asked at, and
     /// never while no count is heard.

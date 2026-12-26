@@ -1,4 +1,4 @@
-audio/evidence.rs NEWEST	signal	the newest 60 ms of the microphone, looked for at every delay before the sound is said not to be the lamp's own: short enough to lie on one side of a jump of the echo
+audio/evidence.rs NEWEST	signal	the newest 60 ms of the microphone, looked for by themselves in what the speaker was given, at every delay: as much as begins a line, and short enough to lie on one side of a jump of the echo; the share that makes it the lamp's own is the one the 120 ms had already
 audio/place.rs AGREE	signal	how far the jumps heard must agree before they count as a beat, 1 being exactly: four recordings give 0.99, jumps at random moments far less; without a beat the echo is followed as it is found
 audio/place.rs ANOTHER_PLACE	signal	looks in a row, half a second, that find the echo elsewhere than before: the beat may put a jump a look or two early or late
 audio/place.rs B	plumbing	samples in a capture block, the canceller's own

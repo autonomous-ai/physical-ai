@@ -5,6 +5,9 @@ For one release its old `LAMP_` name is a fallback only when the new key
 is absent. An explicitly empty new value still wins. The updater keeps
 its own settings in `/etc/lampOS/update.env`.
 
+The private `world/state` field `happened.task_faces` has no switch.
+It uses the same visibility as `happened` (see [world](world.md)).
+
 ARM64 CI also rejects a new boolean `PAI_*` switch in product code,
 even if another disappears or the new one starts off (#10584). It compares
 the proposed merge with its first parent. The check reads literal keys in
@@ -384,6 +387,9 @@ Not switches: the bounds `PAI_PRIVACY_RIDES_STALL` rides inside, listed for revi
 - **Authority drain** (`AUTHORITY_DRAIN_MOST`, `crates/voice/src/privacy_bus.rs`): 352. A named backstop, 4 × (1.5 s + 250 ms) / 20 ms (#8466): unreachable while the socket holds about 118; past it the switch is unreadable (microphones closed, a fresh worker), never an exit.
 
 ## The voice: tasks, memory, schedule, skills and looks
+
+The optional `blocked_by` job number in `tasks/progress` has no switch.
+The agent's queue supplies it while a question occupies the next job's place.
 
 | Switch | Values and default | lamp-4ace (repo unit) | Product unit | Added by | Lamp check it named | Proposed product default | Why (one line) | Counted as |
 |---|---|---|---|---|---|---|---|---|

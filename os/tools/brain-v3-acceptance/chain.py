@@ -130,8 +130,8 @@ FLOWS = {
         ("the picture is younger than a second", "camera/image, camera/glimpse/done"),
         ("what it sees is said, to its end", "mind/decision, act/progress"),
     ]),
-    17: ("A skill, asked of the tasks", [
-        ("one request for one ask", "act/turns, tasks/request"),
+    17: ("A skill or other work, asked of the tasks", [
+        ("one request for one ask", "tasks/request"),
         ("with who asked and what for", "tasks/request"),
         ("the tasks take it, under that ask", "tasks/request, tasks/progress"),
     ]),
@@ -198,9 +198,9 @@ FLOWS = {
         ("the world knows it", "world/state"),
     ]),
     7: ("A skill, or work for the agent", [
-        ("the talk or the thinking asks for it, and it gets a turn", "act/turns"),
+        ("the talk or the thinking asks the tasks for it, once", "tasks/progress"),
         ("the tasks take it, with who asked and what for", "tasks/progress"),
-        ("the ask has one end: handed over", "act/progress"),
+        ("the ask has one end, once the work is over", "act/progress"),
         ("the world tells that it goes on, and that it is over", "tasks/progress, world/state"),
         ("the talk words what came of it, once", "tasks/progress, mind/decision"),
         ("that is said to its end", "mind/decision, act/progress"),
@@ -413,7 +413,10 @@ def call(bus, case):
     # One given up with no word heard, as they went on, is no second answer to what they said in the end.
     left = {m.body["id"] for m in {m.body["id"]: m for m in decided}.values() if not m.body.get("said") and m.body.get("quiet") in ("unsaid", "superseded")}
     minds = minds - left or minds
-    beside = [m for m in bus.on("act/request", a, z, lambda b: b.get("from") == "thought" and (b.get("action") or {}).get("kind") == "talk")
+    # As long as it is answered, and a while after: the next morning's hello isn't beside the evening's last answer.
+    answered = [m.at_us for d in decided for i in d.body.get("says") or [] for m in bus.ends[i]]
+    beside_until = min(z, max([e] + answered) + 15 * S)
+    beside = [m for m in bus.on("act/request", a, beside_until, lambda b: b.get("from") == "thought" and (b.get("action") or {}).get("kind") == "talk")
               if any(t.body.get("turn") == "given" for t in bus.turns[m.body["id"]])]
     if not decided:
         steps.append((WRONG, "nobody took it"))
@@ -694,6 +697,9 @@ def goes_still(bus, at, until):
     steps.append((WRONG, "one began") if began else (WRONG, "one went on") if running else (RIGHT, ""))
     # A line is told when it is over: what counts is when its sound began.
     again = bus.on("voice/state", at + S, still, lambda b: b.get("state") == "speaking")
+    # What it owes somebody is told all the same: a timer that is due, by a turn given since.
+    owed = [t.at_us for i, turns in bus.turns.items() if str(i).startswith("due-") for t in turns if t.body.get("turn") == "given" and at <= t.at_us <= still]
+    again = [m for m in again if not any(when <= m.at_us for when in owed)]
     steps.append((WRONG, "it speaks again") if again and rests else (RIGHT, "") if speaking else (NOTHING, "it wasn't speaking"))
     steps.append(world_knows(bus, sorted({m.body["id"] for m in cut}), at) if cut else (NOTHING, "it wasn't speaking") if not speaking else (WRONG, "nothing to know"))
     return steps
@@ -858,9 +864,12 @@ def work(bus, case):
     first, last, at = told[0][1], told[-1][1], case["from"]
     ask = first.get("ask")
     given = [t for t in bus.turns[ask] if t.body.get("turn") == "given"]
-    steps = [one(given, "act/turns", "given a turn") if ask else (WRONG, "the tasks don't name the ask")]
+    # Its start is no act and needs no turn: a mind asks the tasks themselves (`tasks/request`, contract 0.217).
+    requests = [m for m in bus.of["tasks/request"] if m.body.get("id") == ask]
+    steps = [(WRONG, "the tasks don't name the ask") if not ask else one(requests, "tasks/request", "asked of the tasks") if requests or not given and "tasks/request" in bus.topics
+             else one(given, "act/turns", "given a turn") if given else (UNSEEN, "no tasks/request in here")]
     steps.append((WRONG, "no word of what for") if not (first.get("goal") or first.get("skill")) or not first.get("cause") else by_whom([told[0][0]], "tasks/progress"))
-    steps.append(one_end(bus, [ask]) if ask else (WRONG, "no ask"))
+    steps.append((WRONG, "no ask") if not ask else (NOTHING, "it isn't over") if last.get("status") == "started" and not bus.ends[ask] else one_end(bus, [ask]))
     over = next((m.at_us for m, row in told if row.get("status") != "started"), None)
     running = [m for m in bus.on("world/state", at, over or bus.end_us) if m.body.get("tasks_running")]
     settled = over and [m for m in bus.on("world/state", over, over + 5 * S) if len([1 for w in case["others"](m.at_us) if w != number]) >= (m.body.get("tasks_running") or 0)]
@@ -1009,7 +1018,8 @@ def request(bus, case):
     i = case["id_of"]
     asked = [m for m in bus.of["tasks/request"] if m.body.get("id") == i]
     steps = [one(asked, "tasks/request", "asked of the tasks")]
-    whole = [m for m in asked if (m.body.get("words") or "").strip() and m.body.get("skill") and (m.body.get("cause") or m.body.get("from") == "thought")]
+    # Work with no skill of its own is a person's line's alone, asked for by the talk.
+    whole = [m for m in asked if (m.body.get("words") or "").strip() and (m.body.get("cause") or m.body.get("from") == "thought" and m.body.get("skill"))]
     steps.append(by_whom(whole[:1], "tasks/request") if whole else (WRONG, "nothing to read") if not asked else (WRONG, "not told"))
     took = [m for m in bus.of["tasks/progress"] if any(row.get("ask") == i for row in m.body.get("tasks") or [])]
     steps.append(by_whom(took[:1], "tasks/progress") if took else (WRONG, "no work of the tasks names it"))

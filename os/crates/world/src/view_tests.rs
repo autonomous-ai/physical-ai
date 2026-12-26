@@ -4218,7 +4218,7 @@ fn what_it_sees_is_dark_and_since_when_is_told_only_when_the_eyes_saw_it_turn() 
 }
 
 /// `pai-body` and `pai-air` stamp by the time since they started, the ears by
-/// the machine's clock: a gesture, a hand, the motors and the air count from when they come.
+/// the machine's clock. A fresh sample of air has just been published on the bus.
 #[test]
 fn what_is_stamped_since_its_program_started_is_taken_as_it_comes() {
     let mut run = Replay::new();
@@ -4262,6 +4262,34 @@ fn what_is_stamped_since_its_program_started_is_taken_as_it_comes() {
     assert_eq!(lamp.hand.map(|hand| hand.since_us), Some(at));
     assert!(lamp.motors.is_some());
     assert!(view.air.is_some());
+}
+
+#[test]
+fn a_late_air_reading_keeps_the_time_it_was_sent() {
+    let mut run = Replay::new();
+    run.feed(
+        Input::Air,
+        "air",
+        T0,
+        json!({"co2_ppm": 550, "feel": "fresh"}),
+    );
+    let change = T0 + 5 * S;
+    let air = message(
+        Input::Air,
+        "air",
+        S,
+        json!({"co2_ppm": 1300, "feel": "stuffy"}),
+    );
+    let deliver = |run: &mut Replay, delay: u64| {
+        let clock = Clock {
+            now_us: change + delay,
+            now_unix_ms: air.header.at_unix_ms + delay / MS,
+        };
+        feed(&mut run.world, Input::Air, &air, clock, &mut run.counts);
+        run.world.view(clock.now_us, false).air
+    };
+    assert_eq!(deliver(&mut run, 4 * S).unwrap().since_us, Some(change));
+    assert!(deliver(&mut Replay::new(), AIR_US + MS).is_none());
 }
 
 /// Since when the air feels as it does is said once it was heard to turn, and not after a gap.
@@ -4627,6 +4655,227 @@ fn a_line_does_not_wait_for_its_judgment() {
     let heard = list.entries[2].heard.as_ref().unwrap();
     assert_eq!((list.n, heard.called.map(|c| c.open)), (3, Some(false)));
     assert!(heard.words.is_none());
+}
+
+#[test]
+fn the_changed_words_alone_publish_a_view_at_once_and_only_once() {
+    let mut run = Replay::new();
+    let mut cadence = ViewCadence::default();
+    let mut tell = |words, how| {
+        run.feed(
+            Input::HearingLine,
+            "hear",
+            T0,
+            reread("l-1", Some(words), how),
+        );
+        cadence.take(run.world.view(T0, false), T0, false)
+    };
+    assert!(tell("First", "coming").is_some());
+    assert!(tell("Second", "better").is_some());
+    assert!(tell("Second", "better").is_none());
+}
+
+fn reread(line: &str, words: Option<&str>, how: &str) -> Value {
+    let mut heard = over(line, words, T0);
+    heard["again"] = json!(how);
+    heard
+}
+
+#[test]
+fn a_better_reading_corrects_the_same_line_before_or_after_it_was_told() {
+    for published in [false, true] {
+        let mut run = Replay::new();
+        let first = reread("l-1", Some("Add six"), "coming");
+        run.feed(Input::Verdict, "call", T0, verdict("l-1", true, true, T0))
+            .feed(Input::HearingLine, "hear", T0, first.clone());
+        if published {
+            assert_eq!(listed(&mut run), [named(1, WorldEventKind::Heard, "l-1")]);
+        }
+        let better = reread("l-1", Some("It is six"), "better");
+        run.feed(Input::HearingLine, "hear", T0 + S, better.clone())
+            .feed(Input::HearingLine, "hear", T0 + 2 * S, better)
+            .feed(Input::HearingLine, "hear", T0 + 3 * S, first);
+        let list = run.world.happened();
+        list.check().unwrap();
+        assert_eq!((list.n, list.entries.len()), (1, 1));
+        let told = &list.entries[0];
+        assert_eq!((told.n, told.at_us, told.since_us), (1, T0, T0 - S));
+        let heard = told.heard.as_ref().unwrap();
+        assert_eq!(heard.words.as_deref(), Some("It is six"));
+        assert!(heard.called.unwrap().open);
+        assert_eq!(run.counts.unreadable, 0);
+    }
+}
+
+#[test]
+fn a_second_reading_can_find_words_find_none_or_fail() {
+    for (first, how, second, want) in [
+        (None, "better", Some("Now"), Some("Now")),
+        (Some("Noise"), "none", None, None),
+        (Some("Hello"), "not_read", Some("Hello"), Some("Hello")),
+    ] {
+        let mut run = Replay::new();
+        run.feed(
+            Input::HearingLine,
+            "hear",
+            T0,
+            reread("l-1", first, "coming"),
+        );
+        assert_eq!(listed(&mut run).len(), 1);
+        run.feed(
+            Input::HearingLine,
+            "hear",
+            T0 + S,
+            reread("l-1", second, how),
+        );
+        let list = run.world.happened();
+        assert_eq!(list.entries.len(), 1);
+        let heard = list.entries[0].heard.as_ref().unwrap();
+        assert_eq!(heard.words.as_deref(), want);
+        assert!(!heard.words_unknown);
+        run.world.forget(T0 + 2 * S, T0 + 2 * S);
+        run.feed(
+            Input::HearingLine,
+            "hear",
+            T0 + 3 * S,
+            reread("l-1", Some("Now"), "better"),
+        );
+        assert!(listed(&mut run).is_empty());
+    }
+}
+
+#[test]
+fn a_care_mark_in_the_second_reading_reaches_an_answer_already_told() {
+    let mut run = Replay::new();
+    run.feed(
+        Input::HearingLine,
+        "hear",
+        T0,
+        reread("l-1", Some("Hello"), "coming"),
+    )
+    .feed(
+        Input::Line,
+        "voice",
+        T0 + S,
+        spoke("I'm here.", Some("l-1"), "a-1", false),
+    );
+    assert_eq!(listed(&mut run).len(), 2);
+    let mut better = reread("l-1", Some("Can you help?"), "better");
+    better["care"] = json!(true);
+    run.feed(Input::HearingLine, "hear", T0 + 2 * S, better);
+    let list = run.world.happened();
+    assert!(list.entries[0].heard.as_ref().unwrap().care);
+    assert!(list.entries[1].said.as_ref().unwrap().care);
+}
+
+fn announcement(ask: &str) -> Value {
+    json!({"text":"Cà phê  đã sẵn sàng.", "source":"exact", "by":"skill","app":"break","ask":ask})
+}
+
+fn interrupt(heard: u32) -> Value {
+    let mut end = cut_end("a-1", T0 + S);
+    end["what"] = json!("say");
+    end["heard"] = json!(heard);
+    end
+}
+
+#[test]
+fn a_cut_announcement_keeps_only_the_words_the_voice_played() {
+    for first in [false, true] {
+        for published in [false, true] {
+            let mut run = Replay::new();
+            if first {
+                run.ended("voice", T0 + S, interrupt(5));
+            } else {
+                run.feed(Input::Line, "voice", T0, announcement("a-1"));
+            }
+            if published {
+                assert_eq!(listed(&mut run).len(), 1);
+            }
+            if first {
+                run.feed(Input::Line, "voice", T0, announcement("a-1"));
+            } else {
+                run.ended("voice", T0 + S, interrupt(5));
+            }
+            let list = run.world.happened();
+            list.check().unwrap();
+            assert_eq!(list.entries.len(), if published && !first { 2 } else { 1 });
+            let entry = &list.entries[0];
+            assert_eq!((entry.since_us, entry.at_us), (T0, T0 + S));
+            let said = entry.said.as_ref().unwrap();
+            assert_eq!((said.text.as_str(), said.cut), ("Cà phê", true));
+            let ended = said.ended.as_ref().unwrap();
+            assert_eq!(
+                (ended.heard, ended.by.as_deref()),
+                (Some(5), Some("person"))
+            );
+            assert_eq!(said.app.as_deref(), Some("break"));
+            assert!(!serde_json::to_string(&list).unwrap().contains("sẵn"));
+            if published && !first {
+                assert_eq!(entry.n, 1);
+                assert_eq!(
+                    list.entries[1].went.as_ref().unwrap().outcome,
+                    pai_msgs::Went::Cut
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn no_word_played_leaves_only_the_cut_and_another_ask_is_untouched() {
+    for first in [false, true] {
+        let mut run = Replay::new();
+        run.feed(Input::Line, "voice", T0, announcement("a-2"));
+        if first {
+            run.ended("voice", T0 + S, interrupt(0));
+        }
+        run.feed(Input::Line, "voice", T0, announcement("a-1"));
+        if !first {
+            run.world.happened();
+            run.ended("voice", T0 + S, interrupt(0));
+        }
+        let list = run.world.happened();
+        list.check().unwrap();
+        assert_eq!(list.entries.len(), 2);
+        let other = list.entries[0].said.as_ref().unwrap();
+        assert!(!other.cut);
+        assert_eq!(other.text, "Cà phê  đã sẵn sàng.");
+        assert_eq!(list.entries[1].went.as_ref().unwrap().heard, Some(0));
+    }
+}
+
+#[test]
+fn a_cut_cannot_bring_an_announcement_back_across_a_forget() {
+    let mut run = Replay::new();
+    run.feed(Input::Line, "voice", T0, announcement("a-1"));
+    run.world.forget(T0 + MS, T0 + MS);
+    run.ended("voice", T0 + S, interrupt(5));
+    assert!(
+        run.world
+            .happened()
+            .entries
+            .iter()
+            .all(|told| told.said.is_none())
+    );
+}
+
+#[test]
+fn an_announcement_in_an_act_keeps_its_cut_without_a_second_act() {
+    let mut run = Replay::new();
+    let turn = json!({"id": "d-1-0", "cause": "l-1", "from": "talk",
+        "kind": "act", "turn": "given", "at_us": T0});
+    let mut end = interrupt(5);
+    end["cause"] = json!("d-1-0");
+    run.feed(Input::Turns, "act", T0, turn)
+        .feed(Input::Line, "voice", T0, announcement("a-1"));
+    run.world.happened();
+    run.ended("voice", T0 + S, end);
+    assert_eq!(listed(&mut run), [named(1, WorldEventKind::Said, "a-1")]);
+    let list = run.world.happened();
+    let said = list.entries[0].said.as_ref().unwrap();
+    assert!(said.cut);
+    assert_eq!(said.text, "Cà phê");
 }
 
 /// An answer said in pieces has its end told as it is cut, and its words only once the other's line
@@ -7181,4 +7430,57 @@ fn eyes_shut_never_invents_a_wish_from_a_gap_or_a_fault() {
         json!({"open":false,"why":"slide_fault"}),
     );
     assert_eq!(shut(&mut run, after), None);
+}
+
+#[test]
+fn the_face_that_asked_stays_with_the_job_until_forgotten() {
+    let mut run = Replay::new();
+    run.feed(
+        Input::Faces,
+        "eyes",
+        T0,
+        json!({"faces": [face_json("f1", 0.3, true, None)]}),
+    );
+    let mut line = over("l-1", Some("Find the trains."), T0 + S);
+    line["face"] = json!("f1");
+    line["who"] = json!(1);
+    run.feed(Input::HearingLine, "voice", T0 + S, line);
+    let work = json!({"store_id":"a".repeat(32), "tasks":[{"id":1,"status":"started",
+        "line_us": T0 + S,"cause":"l-1","goal":"Find the trains"}]});
+    run.feed(Input::Work, "tasks", T0 + 2 * S, work.clone());
+    let first = run
+        .world
+        .view(T0 + 2 * S, false)
+        .happened
+        .unwrap()
+        .task_faces;
+    assert!(first.contains_key("l-1"));
+    for n in 3..45 {
+        let at = T0 + n * S;
+        run.feed(
+            Input::HearingLine,
+            "voice",
+            at,
+            over(&format!("l-{n}"), Some("Another line."), at),
+        );
+    }
+    run.feed(Input::Work, "tasks", T0 + 45 * S, work.clone());
+    assert_eq!(
+        run.world
+            .view(T0 + 45 * S, false)
+            .happened
+            .unwrap()
+            .task_faces,
+        first
+    );
+    run.world.forget(T0 + 46 * S, T0 + 46 * S);
+    run.feed(Input::Work, "tasks", T0 + 47 * S, work);
+    assert!(
+        run.world
+            .view(T0 + 47 * S, false)
+            .happened
+            .unwrap()
+            .task_faces
+            .is_empty()
+    );
 }
