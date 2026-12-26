@@ -64,7 +64,7 @@ SCENES += ("asked-from-then-on",)
 SCENES += ("thought-hello-waits",)
 SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-skills", "made-moments")
-SCENES += ("thought-gave-way",)
+SCENES += ("thought-gave-way", "thought-waited")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
 WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
@@ -3951,6 +3951,37 @@ def scene_thought_gave_way(messages, report, args, requests):
                  else "the thinking was never told why its words weren't said")
     if report.check(len(remark) == 1, "said-after", f"the remark was heard {len(remark)} time(s) after his question"):
         report.check(True, "said-after-s", f"{(remark[0].at_us - asked[0].at_us) / 1e6:.1f} s after his question was heard")
+
+
+WAITED = "walk in the forest"          # the remark of thought-waited, as the thinking chose it
+SAID_SINCE = "no more stories"         # his words since
+ANSWERED_SINCE = "that's it for today"   # the lamp's, to them
+
+
+def scene_thought_waited(messages, report, args, requests):
+    """A remark that waited while they talked: each ask about it that comes after the exchange is given both sides of it, in the
+    message that asks. Which words tell it is the mind's own."""
+    his = [m for m in heard_lines(messages) if SAID_SINCE in m.payload["text"].lower()]
+    if not need(report, his, "his-line", "his words"):
+        return
+    asks = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "talk" and WAITED in act_what(m)]
+    if not need(report, asks, "chosen", "the remark on `act/request`"):
+        return
+    remark = asks[0].payload["id"]
+    answers = [m for m in on(messages, "voice/line") if ANSWERED_SINCE in (m.payload.get("text") or "").lower()]
+    if not report.check(bool(answers), "answered", "he was answered" if answers else "his words got no answer"):
+        return
+    turns = [m for m in on(messages, "act/turns") if m.payload.get("id") == remark and m.payload.get("turn") == "given"]
+    if not report.check(bool(turns) and turns[-1].n > answers[0].n, "case-waited", "the remark's turn came after the exchange"
+                        if turns and turns[-1].n > answers[0].n else "the remark had its turn before the exchange, or none: the scene's case never came"):
+        return
+    about = ["\n".join(texts(one, newest=True)) for one in requests or [] if WAITED in "\n".join(texts(one, newest=True))]
+    if not report.check(bool(about), "asked-about-it", f"{len(about)} ask(s) of the talk's model are about it"
+                        if about else "the talk's model was never asked about it"):
+        return
+    for words, name, whose in ((SAID_SINCE, "told-theirs", "what he said"), (ANSWERED_SINCE, "told-its-own", "what the lamp said")):
+        told = sum(words in one for one in about)
+        report.check(told == len(about), name, f"{told} of {len(about)} ask(s) about it are given {whose} since it was chosen")
 
 
 LOOK_STAYS_US = (2_000_000, 4_000_000)   # judged this long after the look is done
