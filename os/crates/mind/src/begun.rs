@@ -34,6 +34,7 @@ struct Read {
     settings: Vec<Value>,
     skills: Vec<SkillFunction>,
     paged: Vec<tasks::Paged>,
+    places: Vec<String>,
     turnable: Vec<(String, String)>,
     search: Value,
     running: Vec<pai_msgs::AppsTools>,
@@ -563,7 +564,8 @@ impl Mind {
                     self.apps_running(),
                     self.app_phrases(),
                     self.skills_listed(),
-                    self.search_tool(true)
+                    self.search_tool(true),
+                    self.places()
                 )
             }),
             timed(self.last_lines(&answering)),
@@ -571,7 +573,7 @@ impl Mind {
         );
         let took = [world.1, time.1, recalled.1, offered.1, own.1];
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
-        let (offered, catalog, running, (phrases, helps), listed, search) = offered.0;
+        let (offered, catalog, running, (phrases, helps), listed, search, places) = offered.0;
         let settings = rules::settings(&offered);
         Read {
             aware: self.aware(world.0.as_ref()),
@@ -587,6 +589,7 @@ impl Mind {
             phrases,
             helps,
             paged: listed.paged,
+            places,
             turnable: listed.turnable,
             search,
             own: own.0,
@@ -957,7 +960,7 @@ impl Mind {
             // Only a person's line hands work over, starts a skill or a sign-in, or stops one: their ask
             // is the yes.
             if !line.is_note() {
-                tools.extend(tasks::tools());
+                tools.extend(tasks::tools(&read.places));
                 tools.push(sign_in::tool());
                 tasks::offer_skills(&mut tools, &read.paged);
             }

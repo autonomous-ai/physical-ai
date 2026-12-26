@@ -831,6 +831,19 @@ impl BusSenses {
         client
     }
 
+    /// What `pai-tasks` says of the computers within `within`, as `read` takes it.
+    fn with_computers<R>(
+        &self,
+        within: Duration,
+        read: impl FnOnce(io::Result<Value>) -> R,
+    ) -> Option<R> {
+        lent(
+            &self.computers,
+            || self.computers_client(),
+            |client| read(client.call(&crate::new_id("status"), &json!({}), within)),
+        )
+    }
+
     /// [`crate::status::COMPUTERS`]' client: replies taken only from `pai-tasks`' unit.
     fn computers_client(&self) -> io::Result<Client> {
         use crate::status::{COMPUTERS, COMPUTERS_TYPE, TASKS};
@@ -1420,17 +1433,25 @@ impl Senses for BusSenses {
                 self.open(),
                 self.consents().as_ref(),
             ),
-            status::COMPUTER => lent(
-                &self.computers,
-                || self.computers_client(),
-                |client| match client.call(&crate::new_id("status"), &json!({}), status::WITHIN) {
+            status::COMPUTER => self
+                .with_computers(status::WITHIN, |answer| match answer {
                     Ok(answer) => status::computer(&answer),
                     Err(error) => status::none(unread(&error)),
-                },
-            )
-            .unwrap_or_else(|| status::none(why::AWAY)),
+                })
+                .unwrap_or_else(|| status::none(why::AWAY)),
             _ => status::none(why::UNKNOWN),
         }
+    }
+
+    fn places(&self) -> Vec<String> {
+        // As the skills' list: late is answered without it.
+        self.with_computers(BRIEF_LIMIT, |answer| {
+            answer.map_or_else(
+                |_| Vec::new(),
+                |answer| pai_msgs::places(&pai_msgs::computers(&answer)),
+            )
+        })
+        .unwrap_or_default()
     }
 
     fn agent(&self) -> Option<String> {
