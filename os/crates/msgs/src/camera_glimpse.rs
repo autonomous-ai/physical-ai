@@ -6,7 +6,7 @@
 //! the agents' door, `pai-control`, and the talk, `pai-mind`, alone may ask ([`CALLERS`]), and each
 //! takes the answer only from the eyes ([`SERVER`]), as the kernel names each
 //! sender. The eyes judge every ask by the camera's permission, and by the yes to being watched unless
-//! the talk asks because a person just did ([`Asked::they_asked`]). The picture goes as the
+//! the talk asks because a person just did ([`GlimpseAsk::they_asked`]). The picture goes as the
 //! reply's attachment, a sealed memory file to that one caller: never on a
 //! topic, so no other part of the lamp, no recording and nothing that carries
 //! the bus off the lamp ever has it.
@@ -50,7 +50,7 @@ pub const NONE: &str = "no picture";
 
 /// What an ask names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Asked {
+pub struct GlimpseAsk {
     /// The picture's longest side.
     pub longest: u32,
     /// A person asks with their own words now for what only a picture tells: their yes to this one
@@ -60,8 +60,8 @@ pub struct Asked {
 
 /// The ask in `body`: `{}` for [`LONGEST`], or `{"longest": N}` within [`LEAST_SIDE`] to
 /// [`MOST_SIDE`], either with `"they_asked": true` or `false`; anything else is refused (`None`).
-pub fn asked(body: &serde_json::Value) -> Option<Asked> {
-    let mut asked = Asked {
+pub fn asked(body: &serde_json::Value) -> Option<GlimpseAsk> {
+    let mut asked = GlimpseAsk {
         longest: LONGEST,
         they_asked: false,
     };
@@ -126,7 +126,7 @@ mod tests {
             ),
             (json!({"they_asked": false}), LONGEST, false),
         ] {
-            let ask = Asked {
+            let ask = GlimpseAsk {
                 longest,
                 they_asked,
             };
