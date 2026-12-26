@@ -650,6 +650,34 @@ impl Words {
     }
 }
 
+/// An ask by the size of its parts, for the journal: never a word of it. The first message is what the
+/// model is told; the others are what was said, and what its calls gave.
+fn sized(ask: &Ask) -> String {
+    let bytes = |parts: &[Value]| -> usize { parts.iter().map(|one| one.to_string().len()).sum() };
+    let (told, lines) = ask.messages.split_at(ask.messages.len().min(1));
+    format!(
+        "told {} bytes, functions {}, lines {}",
+        bytes(told),
+        bytes(&ask.tools),
+        bytes(lines)
+    )
+}
+
+/// How long an ask was by the service's own count (`usage`, in its last chunk), and how much of it it
+/// still had from one before: that part is read sooner.
+fn counted(data: &str) -> Option<String> {
+    let chunk: Value = serde_json::from_str(data).ok()?;
+    let usage = &chunk["usage"];
+    let tokens = usage["prompt_tokens"].as_u64()?;
+    let known = usage["prompt_cache_hit_tokens"]
+        .as_u64()
+        .or_else(|| usage["prompt_tokens_details"]["cached_tokens"].as_u64());
+    Some(match known {
+        Some(known) => format!("{tokens} tokens, {known} known from before"),
+        None => format!("{tokens} tokens"),
+    })
+}
+
 /// Whether a chunk says why the answer stopped (`finish_reason`).
 pub fn stops(data: &str) -> bool {
     serde_json::from_str::<Value>(data)
@@ -728,6 +756,8 @@ impl Model for ChatModel {
         let model = self.clone();
         tokio::spawn(async move {
             let body = model.body(&ask).to_string();
+            let sizes = sized(&ask);
+            let asked_at = std::time::Instant::now();
             let (client, mut nth) = model.connected();
             let send = |client: reqwest::Client| {
                 client
@@ -795,6 +825,15 @@ impl Model for ChatModel {
                 }
             };
             let mut response = response;
+            let heads_ms = asked_at.elapsed().as_millis();
+            let mut began_ms = None;
+            let mut tokens = None;
+            let tell = |tokens: Option<String>, began_ms: Option<u128>| {
+                let tokens = tokens.unwrap_or_else(|| "tokens not told".to_owned());
+                let began =
+                    began_ms.map_or("not begun".to_owned(), |ms| format!("begun at {ms} ms"));
+                eprintln!("pai-mind: an ask: {sizes}; {tokens}; headers at {heads_ms} ms, {began}");
+            };
             let mut partial: Vec<u8> = Vec::new();
             let mut within = FIRST_WITHIN;
             let mut finished = false;
@@ -824,6 +863,13 @@ impl Model for ChatModel {
                         continue;
                     };
                     calls.read(data.trim_start());
+                    let text = || matches!(data_piece(data.trim_start()), Some(Piece::Text(_)));
+                    if began_ms.is_none() && (!calls.pending.is_empty() || text()) {
+                        began_ms = Some(asked_at.elapsed().as_millis());
+                    }
+                    if data.contains("\"usage\"") {
+                        tokens = counted(data.trim_start()).or(tokens);
+                    }
                     // A chunk that says why it stopped, words in it or not, ends it whole.
                     finished |= stops(data.trim_start());
                     match data_piece(data.trim_start()) {
@@ -835,6 +881,7 @@ impl Model for ChatModel {
                                 let _ = tx.send(asked).await;
                             }
                             let _ = tx.send(Piece::Done).await;
+                            tell(tokens.take(), began_ms);
                             // The body read to its end, after the answer is handed on: only
                             // then does the connection go back to the pool for the next line.
                             let _ = tokio::time::timeout(BODY_END_WITHIN, async {
@@ -864,6 +911,7 @@ impl Model for ChatModel {
                     }
                 }
             }
+            tell(tokens, began_ms);
             // Ended without `[DONE]`: whole only if a chunk said why it stopped.
             let end = if finished {
                 if let Some(rest) = words.rest() {
@@ -1103,6 +1151,39 @@ mod written_calls {
 #[cfg(test)]
 mod limit {
     use super::*;
+
+    /// The journal has an ask's sizes and the service's own count of it, and none of its words.
+    #[test]
+    fn an_ask_is_told_by_its_sizes_alone() {
+        let tool = json!({"type": "function", "function": {"name": "see"}});
+        let ask = Ask::line("You are Lamp.", "what is on my desk?", vec![tool.clone()]);
+        let told = sized(&ask);
+        assert!(
+            told.contains(&format!("functions {}", tool.to_string().len())),
+            "{told}"
+        );
+        assert!(!told.contains("desk") && !told.contains("Lamp"), "{told}");
+        assert_eq!(
+            sized(&Ask {
+                messages: vec![],
+                tools: vec![]
+            }),
+            "told 0 bytes, functions 0, lines 0"
+        );
+        let last = |usage: Value| {
+            json!({"choices": [{"delta": {}, "finish_reason": "stop"}], "usage": usage}).to_string()
+        };
+        let known = "9036 tokens, 8832 known from before";
+        for usage in [
+            json!({"prompt_tokens": 9036, "prompt_cache_hit_tokens": 8832}),
+            json!({"prompt_tokens": 9036, "prompt_tokens_details": {"cached_tokens": 8832}}),
+        ] {
+            assert_eq!(counted(&last(usage)).as_deref(), Some(known));
+        }
+        let plain = counted(&last(json!({"prompt_tokens": 12})));
+        assert_eq!(plain.as_deref(), Some("12 tokens"));
+        assert_eq!(counted(&last(Value::Null)), None);
+    }
 
     /// The relay's usage limit (#7346) is told from a burst's 429, and its end is read.
     #[test]

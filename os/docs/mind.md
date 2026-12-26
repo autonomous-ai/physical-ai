@@ -129,6 +129,7 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
   words. A whole answer ends with `[DONE]` (one that only acted, with no words, too); a cut one
   doesn't; a line with nothing said and nothing done gets a 502.
   When it can't have its port, or fails later, the journal says so and the program goes on without it.
+- **What an ask weighed, in the journal:** `pai-mind: an ask: told 21034 bytes, functions 61200, lines 4100; 26210 tokens, 24832 known from before; headers at 690 ms, begun at 1310 ms`. The tokens are the service's own count (`usage`); what it still had from an ask before is read sooner. Never a word of the ask.
 - **A line's answer** goes out by **`act/ask`** in pieces, one talk for each answer (contract 0.153, 0.160; "Every
   line said to the lamp" below). Nobody hands a line over and nobody asks for the words.
 - **Words of self-harm** (`care.rs`, the crate `pai-care`): each final `hearing/line`'s words are checked here, whether or not
