@@ -35,8 +35,8 @@ SIM = """#!/bin/sh
 case "$1" in
 scene-clock) echo "$*" > "$2/clock-args"; echo "1 2" > "$2/scene-clock"; exit 0 ;;
 run) echo "$*" > "$2/run-args"; env > "$2/run-env"
-     # A program of its own beside it, and the bus: what a cut has to end, and to put away.
-     [ -n "$STUB_PARTS" ] && { mkdir -p "$2/bus"; sleep 600 & echo "$!" >> "$2/parts"; }
+     # A program of its own beside it, in a group of its own as `pai-sim` starts each, and the bus: what a cut has to end, and to put away.
+     [ -n "$STUB_PARTS" ] && { mkdir -p "$2/bus"; python3 -c 'import os; os.setpgid(0, 0); os.execvp("sleep", ["sleep", "600"])' & echo "$!" >> "$2/parts"; }
      [ -n "$STUB_SIM_EXITS" ] && { echo "cannot listen on 127.0.0.1:7731: Address already in use" >&2; exit 1; }
      [ -n "$STUB_NO_LINE" ] || echo "pai-bus: built for the virtual lamp (sim-paths): a stand-in"
      exec sleep 600 ;;
