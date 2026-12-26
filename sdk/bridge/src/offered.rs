@@ -279,7 +279,7 @@ pub const NOT_OFFERED: [&str; 4] = [
 /// what to read instead. While the bus has none, the bridge lists it still, so that a program that
 /// asks for it goes on without it and is told in one sentence. sdk/reference/gen.py reads this list
 /// to keep the names in the libraries.
-pub const GONE: [(&str, &str, &str); 22] = [
+pub const GONE: [(&str, &str, &str); 21] = [
     (
         "addon/ask",
         "pai_msgs/AddonAsk",
@@ -334,11 +334,6 @@ pub const GONE: [(&str, &str, &str); 22] = [
         "goals/state",
         "pai_msgs/Goals",
         "read quiet_hours (true or false) in world/state; focus windows and the nudge limit are gone",
-    ),
-    (
-        "humans/seems",
-        "pai_msgs/HumanSeems",
-        "the robot no longer tells how a face seems, and nothing replaces it",
     ),
     (
         "mood/nudge",
@@ -582,6 +577,7 @@ mod tests {
         };
         let answered = |topic: &str| {
             is_offered(pai_bus::compat::topic_for(topic, true))
+                || never_offered(topic)
                 || topic == crate::channels::MOOD_STATE_TOPIC
         };
         let unanswered: Vec<_> = of("topics").into_iter().filter(|t| !answered(t)).collect();

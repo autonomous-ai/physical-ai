@@ -293,6 +293,8 @@ struct Client {
     advertised: BTreeSet<u32>,
     /// The channels it advertised, by its id: each a bus publisher.
     publishing: HashMap<u32, Publisher>,
+    /// Channels advertised on a gone name: what comes on one is dropped.
+    deaf: BTreeSet<u32>,
     /// Of them, those whose topic was no channel when advertised, or that
     /// declared their topic: the first message on one asks for the bus to
     /// be read at once ([`Shared::scan_soon`]), so every client is told of
@@ -315,6 +317,7 @@ impl Client {
             advertised: BTreeSet::new(),
             robot_names: false,
             publishing: HashMap::new(),
+            deaf: BTreeSet::new(),
             unlisted: BTreeSet::new(),
             calls: Arc::new(Semaphore::new(CALLS_AT_ONCE)),
             ring: None,
@@ -614,17 +617,22 @@ impl Client {
             return;
         }
         let on_a_lamp = !pai_bus::sim_units::SIM_PATHS;
-        if let Some(why) = crate::channels::the_lamps_alone(&channel.topic, on_a_lamp) {
-            self.status(wire::ERROR, &why).await;
-            return;
-        }
-        // Nothing on the lamp reads or says it any more: the publisher is taken, and told.
+        // Nothing on the lamp reads or says a gone name any more: whoever publishes on one is told.
+        // On a real lamp, where the lamp alone says its topics, what they send is let drop.
         if crate::offered::GONE
             .iter()
             .any(|(gone, ..)| *gone == channel.topic)
         {
             let why = crate::offered::gone(&channel.topic);
             self.status(wire::WARNING, &why).await;
+            if on_a_lamp {
+                self.deaf.insert(channel.id);
+                return;
+            }
+        }
+        if let Some(why) = crate::channels::the_lamps_alone(&channel.topic, on_a_lamp) {
+            self.status(wire::ERROR, &why).await;
+            return;
         }
         let bus = self.shared.config.bus.clone();
         // The body takes only typed, short-lived targets. Even a first
@@ -735,6 +743,9 @@ impl Client {
 
     /// One message on a channel the client advertised, published on the bus.
     async fn publish(&mut self, channel: u32, payload: &[u8]) {
+        if self.deaf.contains(&channel) {
+            return;
+        }
         let fault = match self.publishing.get_mut(&channel) {
             None => Some(format!("channel {channel} was not advertised")),
             Some(publisher) => match serde_json::from_slice::<Value>(payload) {

@@ -418,7 +418,7 @@ export declare const topics: {
   readonly goals_set: Topic<"goals/set", unknown>;
   /** No longer sent: read quiet_hours (true or false) in world/state; focus windows and the nudge limit are gone. */
   readonly goals_state: Topic<"goals/state", unknown>;
-  /** No longer sent: the robot no longer tells how a face seems, and nothing replaces it. */
+  /** Stays on the robot: no program gets it. */
   readonly humans_seems: Topic<"humans/seems", unknown>;
   /** No longer sent: a program cannot push the robot's mood any more. */
   readonly mood_nudge: Topic<"mood/nudge", unknown>;

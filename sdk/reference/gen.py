@@ -2335,6 +2335,8 @@ def gone_names(catalog: dict) -> list[tuple[str, str]]:
     said = [(name, f"No longer sent: {instead.replace(chr(34), chr(39))}.") for name, instead in found]
     # Not gone: the bridge makes it, and no page lists it.
     said.append(("mood/state", "The mood, made by the bridge for programs released before: familiarity is always unknown, and awake and attention are no longer in it."))
+    # Not gone either: what stays on the robot by its own rule, never a program's.
+    said.append(("humans/seems", "Stays on the robot: no program gets it."))
     return [(name, text) for name, text in sorted(said) if api_name(name) not in named]
 
 
