@@ -2648,7 +2648,9 @@ overheard speech and other people's lines are never an agent task. The check is 
 English and Vietnamese (`nightly::private`, with currency signs); the prompt
 carries the rule, the list is the backstop and misses a paraphrase. A
 `relationship` profile line is a name and a relation, at most 8 words; a
-longer one is dropped `private_kind`. There is no `worry` kind.
+longer one is dropped `private_kind`. There is no `worry` kind. The prompt also
+asks for nothing about somebody that the lamp would not tell them ("Repeats
+gossip about others" is true and unkind); no program checks that.
 
 **Kinds.** `episode`: a run of the batch's records `first`..`last`, topic
 (64 B), gist (300 B), importance (0–1, default 0.5), optional feeling (kept

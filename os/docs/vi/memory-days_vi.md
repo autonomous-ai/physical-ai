@@ -2210,7 +2210,9 @@ mục khác vẫn chỉ theo điều đã giữ; chuyện trong phòng, lời ng
 người khác không bao giờ là việc giao cho agent. Kiểm tra bằng danh sách từ tiếng Anh và tiếng Việt
 (`nightly::private`), là lớp chặn dự phòng sau lời nhắc; một cách diễn đạt
 khác có thể lọt. Dòng `relationship` chỉ gồm tên và quan hệ, tối đa 8 từ;
-không có loại `worry`.
+không có loại `worry`. Lời nhắc cũng bảo không viết điều gì về ai mà đèn sẽ
+không nói thẳng với họ ("Hay kể chuyện người khác" thì đúng mà không tử tế);
+không chương trình nào kiểm tra điều đó.
 
 Lưu trữ: mỗi mục là một hàng `entries` (`kind='observation'`, `category` là
 loại của nó), nên tìm kiếm, nguồn, thay thế, quên và xoá an toàn như các
