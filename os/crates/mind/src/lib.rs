@@ -2826,7 +2826,7 @@ impl Mind {
                 continue;
             }
             if let Some(app) = apps.iter().find(|app| app.function == call.name) {
-                let (act, result) = self.app_call(app, call).await;
+                let (act, result) = self.app_call(line, app, call).await;
                 answer.acts.extend(act);
                 results.push(result);
                 continue;
@@ -3362,11 +3362,16 @@ impl Mind {
 
     /// A running app's tool the model called: its act for the decision when the app was asked, and
     /// what the model is told, which it words as data from the app.
-    async fn app_call(&self, app: &app_tools::Offered, call: &Call) -> (Option<Act>, Value) {
+    async fn app_call(
+        &self,
+        line: &Line,
+        app: &app_tools::Offered,
+        call: &Call,
+    ) -> (Option<Act>, Value) {
         let (actors, named) = (self.actors.clone(), self.app_named.clone());
-        let (one, args) = (app.clone(), call.args.clone());
+        let (line, one, args) = (line.line.clone(), app.clone(), call.args.clone());
         let (asked, told) = tokio::task::spawn_blocking(move || match actors.apps() {
-            Some(apps) => app_tools::call(apps, &named, &one, &args),
+            Some(apps) => app_tools::call(apps, &named, &line, &one, &args),
             None => (false, serde_json::json!({"ok": false, "why": "not_there"})),
         })
         .await

@@ -109,7 +109,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::OutputCaps>(&mut failed, "topics.md output/caps", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "session_id": "example", "revision": 1, "entries": [{"source": "example", "token": "example", "issued_unix_ms": 1, "valid_until_unix_ms": 1, "light_channel_max": 1, "volume_raw_max": 1}]}"#);
     check::<pai_msgs::ActionCoverage>(&mut failed, "topics.md actions/coverage", r#"{"version": 1, "server": "actions", "producer_boot": "example", "capabilities": ["volume"], "start_us": 1, "end_us": 1, "terminal_sequence": 1, "published": 1, "queue_dropped": 1, "publish_failed": 1, "rejected": 1, "coverage_failed": 1, "source_known": true, "unknown_intervals": 1}"#);
     check::<pai_msgs::ActionDone>(&mut failed, "topics.md actions/done", r#"{"server": "actions", "caller": "voice", "operation": "example", "outcome": "done", "reason": "bad_request", "elapsed_us": 1, "request_id": 1}"#);
-    check::<pai_msgs::AppCall>(&mut failed, "topics.md apps/call", r#"{"call": "example", "app": "example", "name": "example", "args": {}}"#);
+    check::<pai_msgs::AppCall>(&mut failed, "topics.md apps/call", r#"{"call": "example", "line": "example", "app": "example", "name": "example", "args": {}}"#);
     check::<pai_msgs::AppCalled>(&mut failed, "topics.md apps/called", r#"{"call": "example", "app": "example", "result": {}, "error": "example"}"#);
     check::<pai_msgs::app_fact::AppContext>(&mut failed, "topics.md apps/context", r#"{"app": "example", "name": "example", "line": "example", "for_ms": 1}"#);
     check::<pai_msgs::AppHelps>(&mut failed, "topics.md apps/help", r#"{"apps": [{"app": "example", "help": {"example": "example"}}]}"#);
