@@ -2283,25 +2283,10 @@ impl Mind {
         {
             *which = Some(asked);
         }
-        // What waits for their yes: so too.
-        if let Some(mut asked) = answer.asks_first.take()
-            && ended == ended::WHOLE
-            && asked.said
-            && let Ok(mut open) = self.asked_first.lock()
-        {
-            asked.question.clone_from(&answer.text);
-            // Asked once more, it is the same question, and what they were told of it before counts.
-            let same = |one: &Asked| (&one.whether, &one.whose) == (&asked.whether, &asked.whose);
-            let before = open.iter().position(same);
-            if let Some(at) = before {
-                asked.first_us = open.remove(at).first_us;
-            }
-            open.push(asked);
-        }
         // Said by the mind's own asks, it is said only once the voice has: words nobody heard are no
         // answer, and memory doesn't keep them as one.
         let to_be_said = aloud.is_some();
-        let over = match aloud {
+        let played = match aloud {
             Some(told) => {
                 let _ = told.written.send(aloud::Written {
                     end: end_of(ended),
@@ -2309,10 +2294,37 @@ impl Mind {
                 });
                 // No more words: who says them waits for that.
                 answer.out = mpsc::channel(1).0;
-                told.over.await.ok().flatten()
+                told.over.await.ok()
             }
             None => None,
         };
+        // Only a delivered question can be answered. At the chat door the text
+        // is the answer. Aloud, wait for the receipt for this very turn, even
+        // if the next line is already being considered beside it.
+        if let Some(mut asked) = answer.asks_first.take()
+            && ended == ended::WHOLE
+            && asked.said
+            && let Ok(mut open) = self.asked_first.lock()
+        {
+            // A repeat replaces the previous occurrence even if the repeat
+            // was cut. A later yes must not fall back to the older question.
+            let same = |one: &Asked| (&one.whether, &one.whose) == (&asked.whether, &asked.whose);
+            let before = open.iter().position(same);
+            if let Some(at) = before {
+                asked.first_us = open.remove(at).first_us;
+            }
+            let receipt = if to_be_said {
+                played
+            } else {
+                Some(aloud::Said::Whole)
+            };
+            if let Some(heard) = receipt.and_then(|said| said.heard(&answer.text)) {
+                asked.partial = heard != answer.text.trim();
+                asked.question = heard.to_owned();
+                open.push(asked);
+            }
+        }
+        let over = played.and_then(aloud::Said::over);
         let unheard = to_be_said && over.is_none();
         let unsaid = unheard && answer.said;
         if unsaid {
@@ -3770,6 +3782,7 @@ impl Mind {
             at_us: now_us,
             first_us: now_us,
             said: false,
+            partial: false,
             question: String::new(),
         });
         match too_soon {
@@ -3806,7 +3819,7 @@ impl Mind {
         }
         // A yes is one once they were told all it is to.
         let (will, told) = judging.will.unwrap_or_default();
-        if reply == Reply::Yes && !judging.missing.is_empty() {
+        if reply == Reply::Yes && (judging.partial || !judging.missing.is_empty()) {
             reply = Reply::TooSoon;
         } else if reply == Reply::Yes && !will.is_empty() {
             let ask = asked_first::all_told(&will, &told);

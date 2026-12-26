@@ -85,6 +85,7 @@ pub(crate) fn asked(skill: &str, needs: &SkillNeeds, who: &str, id: &str) -> Ask
         first_us: now_us,
         said: true,
         // The voice says what was heard of it.
+        partial: false,
         question: String::new(),
     }
 }

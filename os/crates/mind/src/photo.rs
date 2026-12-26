@@ -57,6 +57,7 @@ pub(crate) fn asked(face: u64, id: &str) -> Asked {
         first_us: now_us,
         said: true,
         // The voice says what was heard of it.
+        partial: false,
         question: String::new(),
     }
 }
