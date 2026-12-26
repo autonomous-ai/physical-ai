@@ -50,11 +50,10 @@ Environment=PAI_EYES_SPEAKING=on
 # (`id`, #2176 row 3); the voice's unit sets it too. Anyone remembered before is given exactly `person_id` of their name, so no
 # memory moves. The memory owner's yes on 4 Nov (#4710).
 Environment=PAI_MEMORY_STABLE_ID=on
-# Whether anyone is at the lamp, on room/presence (presence.md): a face seen, or a voice said to the
-# lamp (addressed, so chatter at the next desk never counts), within 20 s. Read by skills made on the
-# lamp ("when I come back to my desk"); Light out stays off until its own check (the first builder, 2 Nov).
+# Whether anyone is at the lamp, on room/presence (presence.md): a face seen within 20 s. pai-world adds
+# who said something to the lamp from out of its sight. Read by skills made on the lamp ("when I come
+# back to my desk"); Light out stays off until its own check (the first builder, 2 Nov).
 Environment=PAI_PRESENCE=on
-Environment=PAI_PRESENCE_VOICE=addressed
 # The head's own moves left out of the speaking read, and a meshed face read from 16 px (#4558): the
 # memory owner's yes (#4710, 4 Nov), after Sixth's lamp-52e6 check.
 Environment=PAI_EYES_SPEAKING_STEADY=on

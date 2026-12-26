@@ -986,6 +986,30 @@ impl HearingLine {
         words.chars().any(char::is_alphanumeric).then_some(words)
     }
 
+    /// The line with who the eyes saw saying it and whether somebody was turned to the lamp, as `world`,
+    /// `world/state`'s JSON, has it: while it is open in `signals.line`, once it is over in `happened`
+    /// (contract 0.324). The hearing knows neither. What the line says of it itself stands.
+    #[must_use]
+    pub fn as_seen_in(mut self, world: &serde_json::Value) -> Self {
+        let its = |id: &serde_json::Value| id.as_str() == Some(self.line.as_str());
+        let entries = world["happened"]["entries"].as_array();
+        let over = (entries.into_iter().flatten().rev())
+            .find(|entry| its(&entry["ref"]) && entry["heard"].is_object())
+            .map(|entry| &entry["heard"]);
+        let open = Some(&world["signals"]["line"]).filter(|open| its(&open["line"]));
+        let Some(seen) = over.or(open) else {
+            return self;
+        };
+        let who = seen["who"]
+            .as_u64()
+            .and_then(|who| PersonSlot::try_from(who).ok());
+        if let (None, Some(face), Some(who)) = (&self.face, seen["face"].as_str(), who) {
+            (self.face, self.who) = (Some(face.to_owned()), Some(who));
+        }
+        self.faced |= self.r#final && seen["faced"] == true;
+        self
+    }
+
     /// The same once those are the words that count: once for each line, whether or not it was read
     /// a second time ([`ReadAgain`]).
     pub fn said_whole(&self) -> Option<&str> {
@@ -1194,15 +1218,6 @@ impl CallVerdict {
     pub fn to_the_lamp(&self) -> Option<bool> {
         let halts = matches!(self.kind, Some(CallKind::Stop | CallKind::Pause));
         self.settled.then_some(self.called.open || halts)
-    }
-
-    /// Whether somebody in the room said it aloud to the lamp: not one typed, nor a computer's.
-    pub fn said_aloud_to_the_lamp(&self) -> bool {
-        let aloud = !matches!(
-            self.called.why,
-            Some(CalledWhy::Computer | CalledWhy::Typed)
-        );
-        aloud && self.to_the_lamp() == Some(true)
     }
 
     /// Kept: the newest verdict stays, so a reader that is busy or starts

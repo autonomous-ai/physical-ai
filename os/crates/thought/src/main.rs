@@ -450,13 +450,21 @@ struct Told {
 /// called" says only that it heard no name and felt no touch, and is left out: the model, told it
 /// of a line it is itself to judge, would read a no that nobody has said. Whether someone was turned to the lamp as it was said is told
 /// in words of its own.
-fn line_told(message: &Message, now_us: u64) -> Option<Told> {
+fn line_told(message: &Message, world: Option<&Value>, now_us: u64) -> Option<Told> {
     let line: HearingLine = message.parse().ok()?;
     if line.check().is_err() || !line.r#final {
         return None;
     }
+    // The hearing can't know who said it: `pai-world` does.
+    let line = match world {
+        Some(world) => line.as_seen_in(world),
+        None => line,
+    };
     let mut told = message.json().ok()?;
     let fields = told.as_object_mut()?;
+    if let Some(who) = line.who {
+        fields.insert("who".to_owned(), who.into());
+    }
     // Its `face` is an id for programs, as the times are.
     for not_told in ["start_us", "end_us", "at_us", "final", "face"] {
         fields.remove(not_told);
@@ -898,14 +906,18 @@ fn run(args: Args) -> Result<(), String> {
             // A line heard is told in the next step and starts none itself (#12464
             // c7972389981). One said by someone turned to the lamp has its own event above,
             // said after the line, so the step it starts has the line.
+            let heard = take(&mut lines);
+            let world = (!heard.is_empty())
+                .then(|| fresh_latest(&asks, WorldState::TOPIC))
+                .flatten();
             for Told {
                 id,
                 told,
                 heard,
                 care,
-            } in take(&mut lines)
+            } in heard
                 .iter()
-                .filter_map(|line| line_told(line, now))
+                .filter_map(|line| line_told(line, world.as_ref(), now))
             {
                 if !first_told(&mut lines_known, &id) {
                     continue;
@@ -993,7 +1005,7 @@ fn run(args: Args) -> Result<(), String> {
                     if queued.is_empty() {
                         break;
                     }
-                    for line in queued.iter().filter_map(|line| line_told(line, now)) {
+                    for line in queued.iter().filter_map(|line| line_told(line, None, now)) {
                         first_told(&mut lines_known, &line.id);
                     }
                 }
