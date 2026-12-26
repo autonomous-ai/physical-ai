@@ -1799,3 +1799,18 @@ fn a_line_with_the_name_is_asked_only_whether_it_is_finished() {
     at_a_pause(&mut call, "l-1", "Hey Lamp, what's the", 102 * S);
     assert_eq!(asked_at_pauses(&mut call, 102 * S), [(102 * S, false)]);
 }
+
+/// Said into a radio's line, the name begins one of its own (`pai-hear`), and is mostly heard before that one is told.
+#[test]
+fn a_name_said_into_an_open_line_calls_the_line_it_begins() {
+    let mut call = Call::new();
+    begun(&mut call, "radio", 100 * S);
+    call.heard(0.97, 104 * S);
+    assert!(take(&mut call, 105 * S).is_empty());
+    call.turn("radio", TurnState::Ended, 105 * S);
+    begun(&mut call, "asker", 104 * S - 500 * MS);
+    let called: Vec<_> = (take(&mut call, 105 * S).into_iter())
+        .map(|verdict| (verdict.line, verdict.called.why))
+        .collect();
+    assert_eq!(called, [("asker".to_owned(), Some(CalledWhy::Name))]);
+}

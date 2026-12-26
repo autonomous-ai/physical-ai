@@ -161,6 +161,11 @@ impl Lines {
         self.open.as_ref().map(|told| told.line.as_str())
     }
 
+    /// When the open line began.
+    pub fn start_us(&self) -> Option<u64> {
+        self.open.as_ref().map(|told| told.start_us)
+    }
+
     /// The open line's turn, as it is said again while it lasts.
     pub fn turn(&self) -> Option<HearingTurn> {
         self.open.as_ref().map(|told| told.turn(None))

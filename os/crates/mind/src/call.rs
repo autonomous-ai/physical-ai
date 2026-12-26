@@ -42,8 +42,8 @@ pub use asked::opens_with;
 
 use crate::{aloud::same_words, for_me::Sounds};
 use pai_msgs::{
-    CallKind, CallPause, CallVerdict, Called, CalledWhy, Finished, HearingLine, OpenedBy, OverWhat,
-    TurnState, Voice,
+    CallKind, CallPause, CallVerdict, Called, CalledWhy, Finished, HearingLine, NameHeard,
+    OpenedBy, OverWhat, TurnState, Voice,
 };
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -58,7 +58,7 @@ pub const PUBLISHERS: [&str; 1] = [PUBLISHER];
 pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
 
 /// The least a hearing scores to call the lamp: the voice's bar.
-pub const LEAST_SCORE: f32 = 0.9;
+pub const LEAST_SCORE: f32 = NameHeard::LEAST_SCORE;
 /// A hearing under the bar, but this high, calls a line whose words are a
 /// greeting alone, or a greeting and a word begun as the name is ("Hey,
 /// Lap"): the sound and the words each nearly have the call. On lamp-dbda on
@@ -73,15 +73,15 @@ pub const NEAR_SCORE: f32 = 0.8;
 /// 0.2 to 0.3 s into those lines, and the name's start told as 0.4 to 0.5 s
 /// into them. After the name's start it is a stop: in a quick "Hey Lamp,
 /// stop" by a computer's voice it was heard 0.04 to 0.23 s after it.
-const BEFORE_THE_NAME_US: u64 = 500_000;
+const BEFORE_THE_NAME_US: u64 = NameHeard::SAID_BEFORE_US;
 /// The name counts for a line if it began to be heard no more than this
 /// before the line began: the name is the first thing said, and the voice
 /// takes a moment to be sure someone is speaking. The voice's own.
-pub const NAME_BEFORE_US: u64 = 1_500_000;
+pub const NAME_BEFORE_US: u64 = NameHeard::BEFORE_A_LINE_US;
 /// How far into a line a hearing of the name may begin and still be its
 /// opening: the voice's widest, for "Hey, … Lamp." with a pause in it (a
 /// played one was heard 1.93 s in, 26 Nov).
-pub const NAME_AT_THE_START_US: u64 = 2_500_000;
+pub const NAME_AT_THE_START_US: u64 = NameHeard::INTO_A_LINE_US;
 /// A bare "stop" begun within this of where the lamp's words ended is still for them, and is not
 /// answered (the owner's third, 23 Dec). It calls no line.
 pub const WINDOW_US: u64 = 20_000_000;
@@ -1071,8 +1071,7 @@ impl Line {
     /// Whether a name begun at `began_us` can be this line's opening: not one
     /// begun once the line was over.
     fn may_open_at(&self, began_us: u64) -> bool {
-        began_us.saturating_add(NAME_BEFORE_US) >= self.start_us
-            && began_us <= self.start_us.saturating_add(NAME_AT_THE_START_US)
+        NameHeard::opens(self.start_us, began_us)
             && self.ended_us.is_none_or(|ended_us| began_us <= ended_us)
     }
 }

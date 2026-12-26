@@ -18,7 +18,8 @@ use crate::{
 use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us};
 use pai_msgs::{
     Audio, CallPause, CallVerdict, Diagnostic, Finished, GateSenses, HeardBy, HearingLine,
-    HearingTurn, Level, MicrophoneSound, OpenedBy, SetupLanguage, SpeakerPlayed, WhoseVoice,
+    HearingTurn, Level, MicrophoneSound, NameHeard, OpenedBy, SetupLanguage, SpeakerPlayed,
+    WhoseVoice,
 };
 use std::{
     io,
@@ -236,24 +237,7 @@ impl Ear {
                 (self.began_us, self.whose_asked) = (at_us, false);
                 self.began(spoke_us, plain.unwrap_or(sound));
             }
-            Step::Pauses { since_us } => {
-                let missing = self.plain.spoke(since_us);
-                self.give_heard(missing);
-                self.pauses(true, since_us);
-                self.asks_the_ears(since_us);
-                self.asks_whose(WhoseVoice::LEAST_SAMPLES);
-                if !self.judges().is_empty() {
-                    self.turn.ask(since_us);
-                }
-                let first = self.services.by == HeardBy::Parakeet;
-                let called = first && self.lines.open().is_some_and(|line| self.again.comes(line));
-                let spoke = self.turn.spoke();
-                self.give(Sound::Pause {
-                    since_us,
-                    spoke,
-                    called,
-                });
-            }
+            Step::Pauses { since_us } => self.paused(since_us),
             Step::Resumed => {
                 self.asked = None;
                 self.give(Sound::Speaks);
@@ -272,6 +256,51 @@ impl Ear {
                     self.say_turn(&turn);
                 }
             }
+        }
+    }
+
+    /// They pause since `since_us`.
+    fn paused(&mut self, since_us: u64) {
+        let missing = self.plain.spoke(since_us);
+        self.give_heard(missing);
+        self.pauses(true, since_us);
+        self.asks_the_ears(since_us);
+        self.asks_whose(WhoseVoice::LEAST_SAMPLES);
+        if !self.judges().is_empty() {
+            self.turn.ask(since_us);
+        }
+        let first = self.services.by == HeardBy::Parakeet;
+        let called = first && self.lines.open().is_some_and(|line| self.again.comes(line));
+        let spoke = self.turn.spoke();
+        self.give(Sound::Pause {
+            since_us,
+            spoke,
+            called,
+        });
+    }
+
+    /// The lamp's name was heard to begin at `began_us`. Too late to be the opening of the line that is open, it is somebody
+    /// speaking into another's: a radio's, or two people's talk. Theirs is a line of its own, from the name on. Whether it
+    /// calls the lamp is the mind's to say.
+    fn named(&mut self, began_us: u64) {
+        let late = self
+            .lines
+            .start_us()
+            .is_some_and(|line_us| began_us > line_us && !NameHeard::opens(line_us, began_us));
+        let said_us = began_us.saturating_sub(NameHeard::SAID_BEFORE_US);
+        let Some(another) = late.then(|| self.turn.another(said_us)).flatten() else {
+            return;
+        };
+        self.plain.over();
+        let spoke = another.spoke;
+        self.give(Sound::Another { spoke });
+        if let Some(turn) = self.lines.ended(another.spoke_us, monotonic_us()) {
+            self.say_turn(&turn);
+        }
+        (self.began_us, self.whose_asked, self.asked) = (another.at_us, false, None);
+        self.began(another.at_us, another.sound);
+        if let Some(since_us) = another.pauses_since_us {
+            self.paused(since_us);
         }
     }
 
@@ -542,6 +571,7 @@ pub fn serve(
     let writers = CallVerdict::WRITERS;
     let mut verdicts = from(bus, CallVerdict::TOPIC, CallVerdict::TYPE, writers)?;
     let mut pauses = from(bus, CallPause::TOPIC, CallPause::TYPE, CallPause::WRITERS)?;
+    let mut names = bus.subscribe_typed(NameHeard::TOPIC, NAME, NameHeard::TYPE)?;
     let mut sound = bus.subscribe_typed(topics.microphone, NAME, Audio::TYPE)?;
     let mut plain = bus.subscribe_typed(PLAIN, NAME, Audio::TYPE)?;
     let writers = SpeakerPlayed::WRITERS;
@@ -600,6 +630,9 @@ pub fn serve(
     let mut again_said = Instant::now();
     let mut heard_at: Option<Instant> = None;
     let mut plain_us = 0;
+    // Its sound has been heard so far, and the lamp's name in sound that hasn't come: when it was told, and when it began.
+    let mut through_us = 0;
+    let mut named: Vec<(u64, u64)> = Vec::new();
     while !stop.load(Ordering::Relaxed) {
         let message = sound.recv(LOOK)?;
         while let Some(message) = senses.recv(Duration::ZERO)? {
@@ -621,6 +654,7 @@ pub fn serve(
             open = opens;
             log(if open { "senses open" } else { "senses shut" });
             follows = None;
+            named.clear();
             if open {
                 ear.ready();
             } else {
@@ -654,6 +688,7 @@ pub fn serve(
             }
         }
         if let Some(message) = message.filter(|_| open) {
+            through_us = message.header.at_us;
             match MicrophoneSound::split(&message.payload) {
                 Ok((MicrophoneSound { audio: header, own }, samples))
                     if heard_as_wanted(&header) =>
@@ -682,6 +717,21 @@ pub fn serve(
                 // Not sound of the kind this listens to.
                 _ => ear.counts.lost += 1,
             }
+        }
+        while let Some(message) = names.recv(Duration::ZERO)? {
+            if let Ok(name) = message.parse::<NameHeard>()
+                && open
+                && name.check().is_ok()
+                && name.score >= NameHeard::LEAST_SCORE
+            {
+                let ago_us = u64::from(name.ago_ms) * 1_000;
+                let at_us = message.header.at_us;
+                named.push((at_us, at_us.saturating_sub(ago_us)));
+            }
+        }
+        // Not before the sound it was heard in.
+        for (_, began_us) in named.extract_if(.., |(at_us, _)| *at_us <= through_us) {
+            ear.named(began_us);
         }
         ear.tells();
         while let Some(message) = verdicts.recv(Duration::ZERO)? {

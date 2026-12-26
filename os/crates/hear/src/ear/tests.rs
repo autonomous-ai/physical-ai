@@ -1010,3 +1010,61 @@ fn whose_voice_it_is_goes_with_the_line() {
     );
     assert!(asked.try_recv().is_err(), "and nobody was asked");
 }
+
+/// The line's messages up to its last.
+fn until_over(room: &mut Room) -> Vec<HearingLine> {
+    let mut lines = Vec::new();
+    while !lines.last().is_some_and(|line: &HearingLine| line.r#final) {
+        lines.push(room.line().expect("a line that is over"));
+    }
+    lines
+}
+
+/// A radio talks and never pauses. "Hey Lamp" said into it begins a line of its own there, which the mind can call as in a
+/// quiet room, and the radio's has none of its words.
+#[test]
+fn a_name_said_into_an_open_line_begins_another() {
+    let mut room = Room::new("named");
+    let bus = Bus::new(&room.root).unwrap();
+    let mut names = bus
+        .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "test")
+        .unwrap();
+    let mut name = |at_us, ago_ms, score| {
+        let heard = NameHeard { score, ago_ms };
+        names.publish_json(at_us, &heard).unwrap();
+        thread::sleep(Duration::from_millis(100));
+    };
+    room.clock = Some(monotonic_us());
+    room.senses(true);
+    room.hears(1_000, true);
+    let radio = room.line().unwrap();
+    name(room.clock.unwrap(), 200, 0.95);
+    room.hears(3_000, true);
+    name(room.clock.unwrap(), 500, 0.6);
+    room.hears(1_000, true);
+    let now_us = room.clock.unwrap();
+    name(now_us, 500, 0.95);
+    room.hears(500, true);
+    room.hears(1_000, false);
+    let mut lines = until_over(&mut room);
+    lines.extend(until_over(&mut room));
+    let of =
+        |id: &str| -> Vec<&HearingLine> { lines.iter().filter(|line| line.line == id).collect() };
+    let first = of(&radio.line);
+    let ids: Vec<&str> = lines.iter().map(|line| line.line.as_str()).collect();
+    let second = ids.iter().find(|id| **id != radio.line).expect("two lines");
+    let second = of(second);
+    assert_eq!(
+        first.len() + second.len(),
+        lines.len(),
+        "two lines: {ids:?}"
+    );
+    let (first, second) = (first.last().unwrap(), second.last().unwrap());
+    assert!(first.r#final && second.r#final);
+    assert_eq!(second.start_us, now_us - 1_000_000);
+    assert!(NameHeard::opens(second.start_us, now_us - 500_000));
+    assert_eq!(first.words.as_deref(), Some("better words and more"));
+    let for_ms = u64::from(first.sound.as_ref().unwrap().for_ms);
+    assert!(first.start_us + for_ms * 1_000 <= second.start_us);
+    assert_eq!(second.words.as_deref(), Some("words"));
+}

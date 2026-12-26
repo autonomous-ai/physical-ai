@@ -21,6 +21,7 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 | `gate/senses` | `pai-gate` | shut, or not said for 1.5 s: it takes nothing in, ends its open line without words, and forgets the sound it holds |
 | `call/verdict` | `pai-mind` | a line called, or a talk going on: which speech to text hears it (below); and that it has a second reading's words |
 | `call/pause` | `pai-mind` | whether the person has finished (contract 0.249) |
+| `name/heard` | `pai-name` | the lamp's name said in the middle of a line: whoever says it begins one of their own (below) |
 | `setup/language` | `pai-setup` | the language the owner chose: every line from the next on is heard in it, with no new start. None chosen, or English: what the settings file names (`stt_language`), or English |
 
 ## What it says
@@ -52,6 +53,11 @@ acts on those; only the comparison reads them.
 ## How a line goes
 
 1. **It begins** when the speech detector hears speech, and takes the 300 ms before that along.
+   With a radio on, a line is open already and has no end. **The lamp's name said into it** ends that line there and
+   begins one, half a second before the name was heard to begin, as that is how late it is told. The mind then has the
+   name at the start of a line, as in a quiet room. Whether it was a call stays the mind's to say. A name that can be the
+   line's own opening (`NameHeard::opens`, the mind's measure too) changes nothing. The line before is read whole from its
+   own sound, since the live reading had heard both as one.
 2. **Speech to text** gets the sound as it comes. The room's lines go to Parakeet, a talk's lines to Nova
    (the product owner's split). A room's line that is called is read again whole by Nova (contract 0.265).
 3. **At a pause** it asks speech to text for what it has, and says it with `until_us` once speech to text

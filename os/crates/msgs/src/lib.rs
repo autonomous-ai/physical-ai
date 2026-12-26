@@ -2290,6 +2290,23 @@ pub struct NameHeard {
 }
 
 impl NameHeard {
+    /// The least a hearing scores to be the name.
+    pub const LEAST_SCORE: f32 = 0.9;
+    /// A line begins up to this after its name was heard to begin: whoever listens for speech takes a moment to be sure.
+    pub const BEFORE_A_LINE_US: u64 = 1_500_000;
+    /// How far into a line the name may be heard to begin and still be its opening: for "Hey, … Lamp." with a pause in
+    /// it (a played one was heard 1.93 s in, 26 Nov).
+    pub const INTO_A_LINE_US: u64 = 2_500_000;
+    /// The name is said up to this before it is heard to begin (0.4 to 0.5 s on the test lamp, 24 Dec, hear-m2 on
+    /// #12464).
+    pub const SAID_BEFORE_US: u64 = 500_000;
+
+    /// Whether a name heard to begin at `began_us` can be the opening of the line begun at `line_us`.
+    pub const fn opens(line_us: u64, began_us: u64) -> bool {
+        began_us.saturating_add(Self::BEFORE_A_LINE_US) >= line_us
+            && began_us <= line_us.saturating_add(Self::INTO_A_LINE_US)
+    }
+
     pub const TYPE: &str = "pai_msgs/NameHeard";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "name/heard";
