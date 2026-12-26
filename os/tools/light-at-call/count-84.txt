@@ -1,0 +1,96 @@
+right m0.0 dark   quiet  on white 2: showing the person's own; lift white 3 at +0.03; seen +0.11 s, moved 14 (by a window 7); back 3.8 s, 5.0 s in time
+right m0.1 day    quiet  on red 5: showing the person's own; lift white 5 at +0.02; seen +0.03 s, moved 112 (by a window 42); back 3.9 s, 4.9 s in time
+right m0.2 dark   quiet  on white 1: showing the person's own; lift white 3 at +0.02; seen -0.50 s, moved 30 (by a window 12); back 3.9 s, 5.0 s in time
+right m0.3 rest   answer on blue 4 warm: showing pai-act warm 4; lift white 5 at -0.53; seen -0.52 s, moved 45 (by a window 20); back 17.2 s, 4.8 s in time
+right m0.4 rest   quiet  on cyan 5: showing the person's own; lift white 5 at +0.01; seen +0.02 s, moved 54 (by a window 34); back 3.9 s, 4.9 s in time
+right m0.5 show   show   on yellow 5 light_show_music: showing pai-act blue 5; lift white 5 at +0.03; seen +0.07 s, moved 89 (by a window 40); back 3.9 s, 4.9 s in time
+right m0.6 day    answer on cyan 4 warm: showing pai-act warm 4; lift white 5 at -0.52; seen -0.51 s, moved 59 (by a window 21); back 18.6 s, 4.9 s in time
+right m0.7 speaks speaks on purple 5 warm: showing pai-act warm 5; lift white 5 at -0.52; seen -0.50 s, moved 45 (by a window 24); back 18.8 s, 4.8 s in time
+right m0.8 speaks speaks on green 1 warm: showing pai-act warm 3; lift warm 4 at -0.54; seen -0.50 s, moved 56 (by a window 23); back 20.0 s, 4.8 s in time
+right m0.9 dark   quiet  on white 0: showing the person's own; lift warm 1 at +0.02; seen +0.05 s, moved 33 (by a window 5); back 4.0 s, 4.9 s in time
+right m0.10 dark   quiet  on blue 1: showing the person's own; lift blue 3 at +0.02; seen -0.50 s, moved 35 (by a window 18); back 4.0 s, 4.8 s in time
+right m0.11 speaks speaks on warm 2: showing the person's own; lift warm 3 at -0.52; seen -0.47 s, moved 38 (by a window 11); back 3.9 s, 5.0 s in time
+right m0.12 speaks speaks on white 3: showing the person's own; lift white 4 at -0.53; seen -0.50 s, moved 24 (by a window 13); back 3.9 s, 5.0 s in time
+right m0.13 show   show   on blue 3 light_show_music: showing pai-act blue 3; lift blue 4 at +0.01; seen -0.51 s, moved 41 (by a window 23); back 4.0 s, 4.9 s in time
+right m0.14 nobody quiet  on white 3: showing the person's own; lift None; seen - s, moved 2 (by a window 1); back 0.0 s, 10.5 s in time
+right m1.0 day    quiet  on white 4: showing the person's own; lift warm 5 at +0.05; seen +0.13 s, moved 77 (by a window 28); back 4.2 s, 4.9 s in time
+right m1.1 speaks speaks on blue 3 dim: showing pai-act blue 1; lift blue 2 at -0.52; seen -0.49 s, moved 28 (by a window 6); back 18.0 s, 4.9 s in time
+right m1.2 speaks speaks on orange 0: showing the person's own; lift warm 1 at -0.52; seen -0.47 s, moved 20 (by a window 2); back 4.0 s, 4.9 s in time
+right m1.3 show   show   on warm 3 light_show: showing pai-act purple 3; lift purple 4 at +0.01; seen +0.05 s, moved 79 (by a window 40); back 3.9 s, 25.5 s in time
+right m1.4 dark   quiet  on warm 0: showing the person's own; lift warm 1 at +0.02; seen +0.07 s, moved 36 (by a window 6); back 4.0 s, 4.8 s in time
+right m1.5 speaks speaks on white 2: showing the person's own; lift white 3 at -0.53; seen -0.46 s, moved 17 (by a window 7); back 3.8 s, 5.0 s in time
+right m1.6 speaks speaks on warm 5: showing the person's own; lift white 5 at -0.51; seen -0.50 s, moved 44 (by a window 20); back 3.9 s, 5.0 s in time
+right m1.7 show   show   on red 4 light_show_calm: showing pai-act blue 4; lift white 5 at +0.03; seen -0.34 s, moved 96 (by a window 34); back 3.9 s, 25.9 s in time
+right m1.8 show   show   on warm 2 light_show_calm: showing pai-act blue 3; lift blue 4 at +0.02; seen +0.04 s, moved 60 (by a window 25); back 3.9 s, 23.4 s in time
+right m1.9 rest   answer on warm 3: showing the person's own; lift warm 4 at -0.54; seen -0.49 s, moved 15 (by a window 10); back 3.9 s, 5.0 s in time
+right m1.10 dark   quiet  on purple 2: showing the person's own; lift purple 4 at +0.00; seen -0.50 s, moved 31 (by a window 24); back 4.0 s, 4.9 s in time
+right m1.11 speaks speaks on warm 3 dim: showing pai-act warm 1; lift warm 2 at -0.53; seen -0.37 s, moved 13 (by a window 2); back 20.9 s, 4.9 s in time
+right m1.12 day    quiet  on white 3: showing the person's own; lift white 4 at +0.03; seen +0.05 s, moved 18 (by a window 8); back 3.8 s, 5.0 s in time
+right m1.13 dark   quiet  on yellow 1: showing the person's own; lift yellow 3 at +0.02; seen -0.50 s, moved 44 (by a window 23); back 3.9 s, 4.9 s in time
+right m1.14 nobody quiet  on warm 1: showing the person's own; lift None; seen - s, moved 7 (by a window 2); back 0.0 s, 10.5 s in time
+right m2.0 day    quiet  on warm 4: showing the person's own; lift white 5 at +0.02; seen +0.04 s, moved 68 (by a window 24); back 3.9 s, 4.9 s in time
+right m2.1 show   show   on purple 5 light_show_music: showing pai-act purple 5; lift white 5 at +0.02; seen +0.05 s, moved 74 (by a window 31); back 4.0 s, 25.9 s in time
+right m2.2 rest   quiet  on green 2: showing the person's own; lift green 4 at +0.03; seen -0.50 s, moved 37 (by a window 27); back 3.9 s, 5.0 s in time
+MISS  m2.3 show   show   on white 4 light_show_calm: showing pai-act blue 4; lift white 5 at +0.01; seen - s, moved 8 (by a window 5); back 3.9 s, 23.3 s in time
+right m2.4 dark   quiet  on red 1: showing the person's own; lift red 3 at +0.02; seen -0.53 s, moved 48 (by a window 18); back 4.0 s, 4.8 s in time
+right m2.5 rest   quiet  on white 5: showing the person's own; lift warm 5 at +0.02; seen +0.06 s, moved 73 (by a window 28); back 4.0 s, 4.9 s in time
+right m2.6 day    quiet  on cyan 3: showing the person's own; lift cyan 4 at +0.15; seen +0.19 s, moved 19 (by a window 9); back 3.9 s, 4.9 s in time
+right m2.7 day    answer on warm 5 warm: showing pai-act warm 5; lift white 5 at -0.53; seen -0.52 s, moved 55 (by a window 20); back 18.4 s, 5.0 s in time
+right m2.8 day    quiet  on pink 3: showing the person's own; lift pink 4 at +0.02; seen +0.05 s, moved 20 (by a window 9); back 3.9 s, 5.0 s in time
+right m2.9 day    quiet  on blue 3: showing the person's own; lift blue 4 at +0.02; seen +0.05 s, moved 17 (by a window 8); back 3.9 s, 4.9 s in time
+right m2.10 dark   answer on white 2 dim: showing pai-act white 1; lift white 2 at -0.54; seen -0.50 s, moved 19 (by a window 6); back 19.8 s, 4.8 s in time
+right m2.11 day    quiet  on white 5: showing the person's own; lift warm 5 at +0.01; seen +0.04 s, moved 77 (by a window 28); back 3.8 s, 5.0 s in time
+right m2.12 dark   quiet  on warm 1: showing the person's own; lift warm 3 at +0.15; seen -0.52 s, moved 45 (by a window 18); back 3.9 s, 4.9 s in time
+right m2.13 speaks speaks on warm 1 warm: showing pai-act warm 3; lift warm 4 at -0.53; seen -0.50 s, moved 56 (by a window 23); back 19.5 s, 4.9 s in time
+right m2.14 nobody answer on white 5 warm: showing pai-act warm 5; lift None; seen - s, moved 0 (by a window 0); back 18.9 s, 4.9 s in time
+right m3.0 day    quiet  on green 4: showing the person's own; lift white 5 at +0.03; seen +0.06 s, moved 111 (by a window 44); back 4.0 s, 4.9 s in time
+right m3.1 speaks speaks on white 4 warm: showing pai-act warm 4; lift white 5 at -0.53; seen -0.33 s, moved 9 (by a window 6); back 19.4 s, 4.9 s in time
+right m3.2 show   show   on white 3 light_show: showing pai-act blue 3; lift blue 4 at +0.01; seen +0.03 s, moved 49 (by a window 27); back 3.8 s, 26.7 s in time
+right m3.3 dark   answer on warm 1 warm: showing pai-act warm 3; lift warm 4 at -0.53; seen -0.40 s, moved 11 (by a window 7); back 19.1 s, 4.9 s in time
+right m3.4 rest   answer on white 5 warm: showing pai-act warm 5; lift white 5 at -0.52; seen -0.51 s, moved 46 (by a window 21); back 19.4 s, 4.9 s in time
+right m3.5 day    answer on white 4 warm: showing pai-act warm 4; lift white 5 at -0.53; seen -0.53 s, moved 61 (by a window 22); back 19.8 s, 4.8 s in time
+right m3.6 rest   answer on purple 2 warm: showing pai-act warm 3; lift warm 4 at -0.52; seen -0.48 s, moved 18 (by a window 12); back 19.2 s, 4.8 s in time
+right m3.7 rest   quiet  on pink 0: showing the person's own; lift warm 1 at +0.02; seen +0.06 s, moved 34 (by a window 5); back 4.0 s, 4.9 s in time
+right m3.8 rest   answer on white 5 dim: showing pai-act white 3; lift white 4 at -0.55; seen -0.50 s, moved 12 (by a window 7); back 17.9 s, 4.9 s in time
+right m3.9 speaks speaks on white 1: showing the person's own; lift white 2 at -0.53; seen -0.47 s, moved 15 (by a window 4); back 3.9 s, 5.0 s in time
+right m3.10 show   show   on warm 1 light_show_calm: showing pai-act blue 3; lift blue 4 at +0.21; seen +0.25 s, moved 54 (by a window 28); back 3.9 s, 22.9 s in time
+right m3.11 dark   answer on warm 2: showing the person's own; lift warm 3 at -0.52; seen -0.40 s, moved 13 (by a window 7); back 4.0 s, 4.9 s in time
+right m3.12 rest   quiet  on red 3: showing the person's own; lift red 4 at +0.02; seen +0.04 s, moved 16 (by a window 10); back 4.0 s, 4.8 s in time
+right m3.13 rest   answer on warm 4 lift: showing pai-act warm 5; lift white 5 at -0.53; seen -0.51 s, moved 62 (by a window 24); back 19.0 s, 5.0 s in time
+right m3.14 nobody answer on blue 2 warm: showing pai-act warm 3; lift None; seen - s, moved 0 (by a window 0); back 18.1 s, 4.8 s in time
+right m4.0 rest   quiet  on blue 4: showing the person's own; lift white 5 at +0.01; seen +0.04 s, moved 89 (by a window 46); back 3.9 s, 4.9 s in time
+right m4.1 day    answer on white 5 warm: showing pai-act warm 5; lift white 5 at -0.54; seen -0.50 s, moved 65 (by a window 23); back 18.9 s, 4.6 s in time
+right m4.2 day    quiet  on warm 5: showing the person's own; lift white 5 at +0.01; seen +0.06 s, moved 76 (by a window 27); back 3.9 s, 4.9 s in time
+right m4.3 speaks speaks on pink 4: showing the person's own; lift white 5 at -0.53; seen -0.49 s, moved 43 (by a window 22); back 3.9 s, 4.9 s in time
+right m4.4 day    quiet  on warm 3: showing the person's own; lift warm 4 at +0.01; seen +0.02 s, moved 28 (by a window 12); back 3.9 s, 4.9 s in time
+right m4.5 speaks speaks on cyan 2: showing the person's own; lift cyan 3 at -0.51; seen -0.48 s, moved 30 (by a window 15); back 3.9 s, 5.0 s in time
+right m4.6 show   show   on white 2 light_show: showing pai-act purple 3; lift purple 4 at +0.01; seen +0.02 s, moved 79 (by a window 41); back 3.8 s, 25.8 s in time
+right m4.7 show   show   on green 1 light_show: showing pai-act purple 3; lift purple 4 at +0.03; seen +0.03 s, moved 106 (by a window 37); back 4.0 s, 26.2 s in time
+right m4.8 rest   answer on white 4 warm: showing pai-act warm 4; lift white 5 at -0.53; seen -0.51 s, moved 58 (by a window 21); back 17.4 s, 4.9 s in time
+right m4.9 dark   quiet  on warm 2: showing the person's own; lift warm 4 at +0.02; seen -0.51 s, moved 35 (by a window 21); back 3.9 s, 5.0 s in time
+right m4.10 day    answer on white 3 dim: showing pai-act white 1; lift white 2 at -0.53; seen -0.40 s, moved 11 (by a window 4); back 19.7 s, 4.9 s in time
+right m4.11 show   show   on cyan 2 light_show_music: showing pai-act blue 3; lift blue 4 at +0.01; seen -0.31 s, moved 40 (by a window 22); back 3.9 s, 25.3 s in time
+right m4.12 rest   quiet  on yellow 4: showing the person's own; lift white 5 at +0.02; seen +0.06 s, moved 71 (by a window 27); back 3.9 s, 5.0 s in time
+right m4.13 speaks speaks on red 4 lift: showing pai-act red 5; lift white 5 at -0.53; seen -0.50 s, moved 45 (by a window 22); back 19.7 s, 5.0 s in time
+right m4.14 nobody speaks on white 4: showing the person's own; lift None; seen - s, moved 0 (by a window 0); back 24.5 s, 4.9 s in time
+right m5.0 show   show   on orange 0 light_show: showing pai-act purple 3; lift blue 4 at +0.01; seen +0.05 s, moved 54 (by a window 28); back 4.0 s, 24.5 s in time
+right m5.1 speaks speaks on yellow 5 lift: showing pai-act yellow 5; lift white 5 at -0.51; seen -0.47 s, moved 43 (by a window 19); back 21.5 s, 5.0 s in time
+right m5.2 speaks speaks on white 5 warm: showing pai-act warm 5; lift white 5 at -0.51; seen -0.41 s, moved 17 (by a window 10); back 19.9 s, 4.9 s in time
+right m5.3 dark   quiet  on pink 1: showing the person's own; lift pink 3 at +0.03; seen -0.50 s, moved 29 (by a window 14); back 3.9 s, 4.9 s in time
+right m5.4 dark   answer on white 1 warm: showing pai-act warm 3; lift warm 4 at -0.54; seen -0.47 s, moved 18 (by a window 12); back 19.2 s, 4.8 s in time
+right m5.5 dark   quiet  on orange 2: showing the person's own; lift orange 4 at +0.02; seen -0.53 s, moved 28 (by a window 16); back 3.9 s, 4.9 s in time
+right m5.6 show   show   on white 1 light_show_calm: showing pai-act blue 3; lift blue 4 at +0.01; seen +0.03 s, moved 54 (by a window 30); back 3.9 s, 5.0 s in time
+right m5.7 dark   answer on orange 1 warm: showing pai-act warm 3; lift warm 4 at -0.54; seen -0.46 s, moved 13 (by a window 8); back 19.6 s, 4.9 s in time
+right m5.8 show   show   on white 5 light_show: showing pai-act blue 5; lift white 5 at +0.02; seen +0.03 s, moved 99 (by a window 41); back 3.8 s, 27.0 s in time
+right m5.9 rest   quiet  on warm 1: showing the person's own; lift warm 3 at +0.01; seen -0.29 s, moved 34 (by a window 16); back 3.9 s, 5.0 s in time
+right m5.10 show   show   on warm 5 light_show_music: showing pai-act blue 5; lift white 5 at +0.02; seen -0.33 s, moved 77 (by a window 34); back 3.9 s, 5.0 s in time
+right m5.11 rest   quiet  on orange 3: showing the person's own; lift orange 4 at +0.02; seen +0.09 s, moved 15 (by a window 9); back 3.9 s, 4.9 s in time
+right m5.12 rest   answer on white 3 warm: showing pai-act warm 3; lift warm 4 at -0.53; seen -0.46 s, moved 14 (by a window 9); back 19.8 s, 4.9 s in time
+right m5.13 show   show   on pink 4 light_show_calm: showing pai-act blue 4; lift white 5 at +0.01; seen +0.04 s, moved 59 (by a window 30); back 3.9 s, 23.1 s in time
+right m5.14 nobody show   on white 5 light_show: showing pai-act blue 5; lift None; seen - s, moved 2 (by a window 0); back 23.6 s, 5.0 s in time
+KIND dark: right 17 of 17, void 0; seen 17, middle / longest -0.50 / 0.11; back 17, 3.98 / 19.78; least moved 11, by a window under 8: 6
+KIND day: right 16 of 16, void 0; seen 16, middle / longest 0.04 / 0.19; back 16, 3.95 / 19.77; least moved 11, by a window under 8: 2
+KIND rest: right 17 of 17, void 0; seen 17, middle / longest -0.46 / 0.09; back 17, 4.02 / 19.85; least moved 12, by a window under 8: 2
+KIND show: right 16 of 17, void 0; seen 16, middle / longest 0.03 / 0.25; back 17, 3.89 / 4.04; least moved 8, by a window under 8: 1
+KIND speaks: right 17 of 17, void 0; seen 17, middle / longest -0.48 / -0.33; back 17, 17.97 / 21.46; least moved 9, by a window under 8: 6
+KIND nobody: right 6 of 6, void 0; seen 0, middle / longest -; back 6, 18.86 / 24.47; least moved 0, by a window under 8: 6
