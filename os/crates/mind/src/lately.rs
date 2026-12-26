@@ -78,12 +78,12 @@ impl Mind {
             answering,
             spoke,
             deeds_apart: true,
-            ..self.told(now, world)
+            ..self.told_to(now, world)
         };
         (note_with(own, &told, Some(self)), self.deeds(now, world))
     }
 
-    fn told<'a>(&self, now: &'a Sayer, world: Option<&'a Value>) -> Told<'a> {
+    fn told_to<'a>(&self, now: &'a Sayer, world: Option<&'a Value>) -> Told<'a> {
         Told {
             now: Some(now),
             world,
@@ -104,7 +104,7 @@ impl Mind {
     /// Somebody else's, one done for words of need, and one between the two of them are told by their kind alone, as an
     /// act nobody asked for is. Empty for none.
     pub(crate) fn deeds(&self, now: &Sayer, world: Option<&Value>) -> String {
-        let told = self.told(now, world);
+        let told = self.told_to(now, world);
         let list = world.and_then(|world| world.get("happened"));
         let list = list.and_then(|list| WorldHappened::deserialize(list).ok());
         let since = |at_us: u64| Duration::from_micros(told.now_us.saturating_sub(at_us));
@@ -160,7 +160,7 @@ impl Mind {
         let told = Told {
             answering,
             spoke,
-            ..self.told(now, world)
+            ..self.told_to(now, world)
         };
         note_with(own, &told, Some(self))
     }
