@@ -178,6 +178,7 @@ impl Asking {
         let by_sound = talk
             .as_ref()
             .is_some_and(|line| line.why == Some(pai_msgs::CalledWhy::Name));
+        let for_talk = self.talk.is_some();
         let talk = self.talk.clone().zip(talk);
         self.runtime.spawn(async move {
             let began = Instant::now();
@@ -192,11 +193,13 @@ impl Asking {
             };
             let answer = tokio::select! {
                 answer = async {
-                    if by_sound {
-                        for_me::confirm_name(&*model, &heard).await
+                    let to = if by_sound {
+                        for_me::To::Lamp
                     } else {
-                        for_me::ask(&*model, &heard).await
-                    }
+                        for_me::ask(&*model, &heard).await?
+                    };
+                    let named = for_talk && to.for_lamp() && for_me::confirm_name(&*model, &heard).await;
+                    Ok::<_, for_me::NoAnswer>((to, named))
                 } => answer,
                 () = over => {
                     eprintln!("pai-call: line {line}: a stop or a mute ended the question");
@@ -210,11 +213,11 @@ impl Asking {
             };
             let after = began.elapsed().as_millis();
             let answer = match answer {
-                Ok(to) => {
+                Ok((to, named)) => {
                     eprintln!("pai-call: line {line} was said to: {to:?} (asked, {after} ms)");
                     match to.asks() {
                         Some(kind) => Answer::Asks(kind),
-                        None if to == for_me::To::Named => Answer::ByName,
+                        None if named => Answer::ByName,
                         None if to.for_lamp() => Answer::ForTheLamp,
                         None => Answer::NotForIt,
                     }

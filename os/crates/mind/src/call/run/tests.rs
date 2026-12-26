@@ -167,8 +167,10 @@ async fn a_line_with_no_name_is_called_when_the_model_says_it_was_for_the_lamp()
 async fn the_judge_tells_a_name_call_from_a_request_and_from_a_real_person() {
     let model = Scripted::new(vec![
         Turn::says(&["person"]),
-        Turn::says(&["named"]),
         Turn::says(&["lamp"]),
+        Turn::says(&["yes"]),
+        Turn::says(&["lamp"]),
+        Turn::says(&["no"]),
     ]);
     let talker = Scripted::new(vec![Turn::says(&["Yes?"]), Turn::says(&["Sure."])]);
     let mut lamp = Lamp::with_talker("address", Some(model.clone()), Some(talker.clone()));
@@ -176,6 +178,7 @@ async fn the_judge_tells_a_name_call_from_a_request_and_from_a_real_person() {
     let other = "Hey Lynn, can you pass me that?";
     lamp.says("l-1", other);
     assert!(!lamp.settled("l-1").await.called.open);
+    assert_eq!(model.asked().len(), 1);
     assert!(model.asked()[0].words.contains(other));
     assert!(talker.asked().is_empty());
     for (id, words, why, wanted) in [
@@ -209,7 +212,14 @@ async fn heard_the_name(names: &mut pai_bus::Publisher) {
 }
 
 async fn twenty_calls(room: &str, why: CalledWhy) {
-    let model = Scripted::new((0..20).map(|_| Turn::says(&["named"])).collect());
+    let mut answers = Vec::new();
+    for _ in 0..20 {
+        if why == CalledWhy::ForMe {
+            answers.push(Turn::says(&["lamp"]));
+        }
+        answers.push(Turn::says(&["yes"]));
+    }
+    let model = Scripted::new(answers);
     let talker = Scripted::new((0..20).map(|_| Turn::says(&["Yes?"])).collect());
     let mut lamp = Lamp::with_talker(room, Some(model.clone()), Some(talker.clone()));
     let mut names = lamp
@@ -245,7 +255,12 @@ async fn twenty_calls(room: &str, why: CalledWhy) {
                 verdict.kind,
                 (why == CalledWhy::Name).then_some(CallKind::Start)
             );
-            assert!(model.asked()[n - 1].words.contains(written));
+            let questions = model.asked();
+            assert_eq!(
+                questions.len(),
+                if why == CalledWhy::Name { n } else { n * 2 }
+            );
+            assert!(questions.last().unwrap().words.contains(written));
             let mind = lamp.mind.as_ref().unwrap();
             let heard = mind.senses.heard_line(&id).unwrap();
             let line = aloud::line_of(heard, &verdict).unwrap();
@@ -276,7 +291,7 @@ async fn twenty_calls(room: &str, why: CalledWhy) {
 
 #[tokio::test]
 async fn a_name_heard_but_left_out_takes_no_other_word_with_it() {
-    let model = Scripted::new(vec![Turn::says(&["lamp"]), Turn::says(&["unclear"])]);
+    let model = Scripted::new(vec![Turn::says(&["no"]), Turn::says(&["unclear"])]);
     let talker = Scripted::new((0..4).map(|_| Turn::says(&["Okay."])).collect());
     let mut lamp = Lamp::with_talker("omitted", Some(model.clone()), Some(talker.clone()));
     let mut names = lamp
