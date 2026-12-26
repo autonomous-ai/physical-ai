@@ -246,3 +246,27 @@ fn with_the_old_voice_there_nothing_is_made_here() {
     let lasts = VoiceState::LASTS.as_micros() as u64;
     assert!(lamp.voice.turns(lasts).is_empty());
 }
+
+/// A line dropped with nobody talking, and another right after it: nothing of the first is left for the head to move
+/// to, and every moment of the second is taken.
+#[test]
+fn a_dropped_line_leaves_nothing_and_the_next_is_heard_whole() {
+    let mut lamp = Lamp::new(true);
+    lamp.says(0, Voice::Thinking);
+    let first = heard(0, TICK, 0.8, vec![0.8; IN_HAND as usize]);
+    let inputs = lamp.voice.played(TICK, &first);
+    lamp.give(TICK, inputs);
+    assert!(lamp.engine.queued_playout_frames() > 0);
+
+    let mut dropped = heard(TICK, 2 * TICK, 0.8, Vec::new());
+    dropped.ended = Some(PlayedEnd::Dropped);
+    let inputs = lamp.voice.played(2 * TICK, &dropped);
+    lamp.give(2 * TICK, inputs);
+    assert_eq!(lamp.engine.queued_playout_frames(), 0);
+
+    let next = heard(3 * TICK, 4 * TICK, 0.2, vec![0.2; IN_HAND as usize]);
+    let inputs = lamp.voice.played(4 * TICK, &next);
+    // Each is taken: `give` refuses nothing.
+    lamp.give(4 * TICK, inputs);
+    assert_eq!(lamp.engine.queued_playout_frames(), IN_HAND as usize);
+}

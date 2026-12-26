@@ -30,6 +30,10 @@ pub struct NewVoice {
     began_us: u64,
     told_us: Option<u64>,
     sequence: u64,
+    /// Goes up as a line is dropped: what was foretold of it is no longer to come, and the engine lets it go.
+    generation: u64,
+    /// A line was dropped, which is not told yet.
+    dropped: bool,
 }
 
 impl NewVoice {
@@ -46,6 +50,8 @@ impl NewVoice {
             began_us: 0,
             told_us: None,
             sequence: 0,
+            generation: 1,
+            dropped: false,
         }
     }
 
@@ -66,8 +72,10 @@ impl NewVoice {
         if !self.there(now_us) {
             return inputs;
         }
-        if played.ended == Some(PlayedEnd::Dropped) {
+        if played.ended == Some(PlayedEnd::Dropped) && now_us < self.sound_us {
             self.sound_us = now_us;
+            self.generation += 1;
+            self.dropped = true;
         }
         let known_us = self.sound_us.max(self.began_us);
         let mut coming = Vec::new();
@@ -105,7 +113,7 @@ impl NewVoice {
                     end_us,
                     level,
                 },
-                audio_generation: 1,
+                audio_generation: self.generation,
             }));
         }
         inputs
@@ -143,9 +151,10 @@ impl NewVoice {
         }
         let every = VoiceProgress::declaration().period_ms.unwrap_or_default() * 1_000;
         let due = (self.told_us).is_none_or(|told_us| now_us.saturating_sub(told_us) >= every);
-        if was != is || due {
+        if was != is || due || self.dropped {
             inputs.push(self.progress(now_us, VoiceEvent::State));
             self.told_us = Some(now_us);
+            self.dropped = false;
         }
         inputs
     }
@@ -171,7 +180,7 @@ impl NewVoice {
                 event,
                 first_audio_us: None,
             },
-            audio_generation: 1,
+            audio_generation: self.generation,
             held: false,
             ring: Default::default(),
         })
