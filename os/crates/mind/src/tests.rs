@@ -7161,8 +7161,20 @@ fn work_is_asked_for_once_and_known_to_have_begun_or_not() {
         tasks::Tasks::start(&act, &ask(id, on), skill, &words)
     };
     assert_eq!(start("d-0-a1", None), Err("not_there".to_owned()));
+    // A recording sees every ask. That doesn't mean anybody took the work.
+    let mut recorder = bus
+        .subscribe_typed(TasksRequest::TOPIC, "record", TasksRequest::TYPE)
+        .unwrap();
+    assert_eq!(start("d-0-a2", None), Err("not_there".to_owned()));
+    assert!(tasks::Tasks::unanswered(&act).is_empty());
+    let recorded = recorder.recv(Duration::from_secs(3)).unwrap().unwrap();
+    assert_eq!(recorded.parse::<TasksRequest>().unwrap().id, "d-0-a2");
     let mut asks = bus
-        .subscribe_typed(TasksRequest::TOPIC, "tasks", TasksRequest::TYPE)
+        .subscribe_typed(
+            TasksRequest::TOPIC,
+            TasksRequest::READER,
+            TasksRequest::TYPE,
+        )
         .unwrap();
     let mut seen = || {
         let ask = asks.recv(Duration::from_secs(3)).unwrap().unwrap();
@@ -7259,6 +7271,10 @@ fn work_is_asked_for_once_and_known_to_have_begun_or_not() {
     works(lost.at_us + 1, begun(&lost.id, "office"));
     refuse(&lost.id);
     assert_eq!((unanswered(), late(0).len()), (0, 0));
+    // The same publisher must notice when the worker goes away again.
+    drop(asks);
+    assert_eq!(start("d-7-a1", Some("office")), Err("not_there".to_owned()));
+    assert_eq!(unanswered(), 0);
 }
 
 /// "Start it again" while it is going: nothing is started, and the model is told what is going, its
