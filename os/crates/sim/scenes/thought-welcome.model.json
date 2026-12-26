@@ -1,0 +1,7 @@
+{
+  "model": "lamp-talk",
+  "turns": [
+    {"when": "sit back for a bit", "first_ms": 200, "every_ms": 10, "say": "Welcome back. Want to sit back for a bit?"},
+    {"again": true, "first_ms": 200, "every_ms": 10, "say": "You're welcome."}
+  ]
+}
