@@ -132,7 +132,11 @@ fn offer(
         Sha256::digest(format!("schedule:{}:{id}:{delivery}", due.store_id))
     );
     let request = TasksRequest {
-        handover: Default::default(),
+        handover: pai_msgs::TaskHandover {
+            because: reply["work"]["because"].as_str().map(str::to_owned),
+            then: Some(pai_msgs::TaskAnswer::Summary),
+            ..Default::default()
+        },
         id: request_id.clone(),
         from: ActFrom::Talk,
         at_us: pai_bus::monotonic_us(),

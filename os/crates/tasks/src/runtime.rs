@@ -1634,7 +1634,7 @@ impl Adapter for Cli {
         }
     }
     fn launch(&self, launch: &Launch) -> LaunchOutcome {
-        Cli::launch(self, launch)
+        Cli::launch_prepared(self, launch)
     }
     fn openclaw_gateway(&self) -> Option<crate::gateway::Gateway> {
         Cli::openclaw_gateway(self)
@@ -1780,7 +1780,7 @@ impl Adapter for Production {
             Self::Cli(cli) => crate::one_session::LAMP
                 .get()
                 .and_then(|one| crate::one_session::spoken_launch(one, &**cli, launch))
-                .unwrap_or_else(|| cli.launch(launch)),
+                .unwrap_or_else(|| cli.launch_prepared(launch)),
             Self::Absent => LaunchOutcome::NotSent {
                 code: "no_harness".into(),
             },
@@ -2267,6 +2267,7 @@ impl Drop for OwnerGate {
 /// queued and stoppable. Only this owner can commit a dispatch attempt.
 fn launch_after_check(
     engine: &mut Engine<Store>,
+    forgotten: Option<&crate::works::Forgotten>,
     now: &ClockSample,
     checked: Option<(u64, Option<LaunchOutcome>)>,
 ) -> Result<Option<Job>, EngineError> {
@@ -2277,7 +2278,7 @@ fn launch_after_check(
     let Some((_, refusal)) = checked.filter(|(checked, _)| *checked == id) else {
         return Ok(Some(Job::CheckAgent(id, launch.clone())));
     };
-    let Some(job) = engine.begin_launch(now)? else {
+    let Some(job) = engine.begin_launch_with(now, forgotten)? else {
         return Ok(None);
     };
     if let Some(refused) = refusal {
@@ -3952,9 +3953,8 @@ fn owner<C: Clock>(
                 {
                     None
                 }
-                None => {
-                    launch_after_check(&mut engine, &now, readiness).map_err(io::Error::other)?
-                }
+                None => launch_after_check(&mut engine, forgotten.as_ref(), &now, readiness)
+                    .map_err(io::Error::other)?,
             };
             let next = match launch {
                 Some(job) => Some(job),
@@ -5658,7 +5658,7 @@ fn works_refresh(
     }
 }
 
-fn unix_ms() -> u64 {
+pub(crate) fn unix_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| {
@@ -10840,7 +10840,7 @@ mod tests {
         let (mut engine, ids) = queued_many_for_the_lamp(root.path(), 2);
         let (first, second) = (ids[0], ids[1]);
         assert!(
-            matches!(launch_after_check(&mut engine,&boot(1),None).unwrap(),
+            matches!(launch_after_check(&mut engine,None,&boot(1),None).unwrap(),
             Some(Job::CheckAgent(id,_)) if id==first)
         );
         let progress = engine.progress(&boot(2), &BTreeSet::new(), None);
@@ -10867,13 +10867,13 @@ mod tests {
         );
         // A late answer neither revives the first job nor releases the second.
         assert!(
-            matches!(launch_after_check(&mut engine,&boot(4),Some((first,None))).unwrap(),
+            matches!(launch_after_check(&mut engine,None,&boot(4),Some((first,None))).unwrap(),
             Some(Job::CheckAgent(id,_)) if id==second)
         );
         assert_eq!(dispatch_of(&mut engine, first, 4).0, "cancelled");
         assert_eq!(dispatch_of(&mut engine, second, 4).0, "queued");
         assert!(
-            matches!(launch_after_check(&mut engine,&boot(5),Some((second,None))).unwrap(),
+            matches!(launch_after_check(&mut engine,None,&boot(5),Some((second,None))).unwrap(),
             Some(Job::Launch(job)) if job.task_id==second)
         );
         let progress = engine.progress(&boot(6), &BTreeSet::new(), None);
@@ -10891,14 +10891,14 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let (mut engine, id) = queued_for_the_lamp(root.path());
         assert!(matches!(
-            launch_after_check(&mut engine, &boot(1), None).unwrap(),
+            launch_after_check(&mut engine, None, &boot(1), None).unwrap(),
             Some(Job::CheckAgent(..))
         ));
         let refused = LaunchOutcome::NotSent {
             code: crate::gateway::NOT_READY.into(),
         };
         assert!(
-            launch_after_check(&mut engine, &boot(2), Some((id, Some(refused))))
+            launch_after_check(&mut engine, None, &boot(2), Some((id, Some(refused))))
                 .unwrap()
                 .is_none()
         );
