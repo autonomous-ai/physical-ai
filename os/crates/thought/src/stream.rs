@@ -190,8 +190,10 @@ pub enum OwedFrom {
     Web,
     /// Its agent works on it (`tasks/progress`).
     Agent,
-    /// Its agent has said something, and they weren't told it yet.
+    /// Its agent has said something, and they weren't told it yet: they may be out of the room.
     AgentSaid,
+    /// Its agent asked them something, and they were told that.
+    TheirAnswer,
 }
 
 impl Owed {
@@ -215,22 +217,22 @@ impl Owed {
     /// it had answered one of these itself, and wrongly (on the lamp, 26 Dec). A skill's is told as the
     /// lamp's own doing ([`Stream::under_way`]).
     fn of_the_agent(view: &View) -> impl Iterator<Item = Self> + '_ {
-        use pai_msgs::WorkStatus::{Done, Failed, Stopped};
+        use pai_msgs::WorkStatus::Started;
         let works = (view.works.iter()).flat_map(|works| &works.tasks);
         works
             .filter(|work| work.skill.is_none())
             .filter_map(|work| {
-                let over = matches!(work.status, Done | Failed | Stopped);
-                if over && work.untold.is_none() {
+                if work.status != Started && work.untold.is_none() {
                     return None;
                 }
                 let (words, care) = heard_as(&view.world, work.cause.as_deref()?);
                 Some(Self {
                     words,
                     since_us: work.line_us,
-                    from: match work.untold {
-                        Some(_) => OwedFrom::AgentSaid,
-                        None => OwedFrom::Agent,
+                    from: match (work.untold, work.waits_for) {
+                        (Some(_), _) => OwedFrom::AgentSaid,
+                        (None, Some(pai_msgs::WaitsFor::Person)) => OwedFrom::TheirAnswer,
+                        (None, None) => OwedFrom::Agent,
                     },
                     care,
                 })
@@ -255,8 +257,12 @@ impl Owed {
                 "your agent has been at it for {long}, and your voice tells them itself what comes of it"
             ),
             OwedFrom::AgentSaid => {
-                "your agent has something for them, and your voice tells them itself in a moment"
+                "your agent has something for them, and your voice tells them itself as soon as they \
+                 are there"
                     .to_owned()
+            }
+            OwedFrom::TheirAnswer => {
+                "your agent asked them something back, and waits for their answer".to_owned()
             }
         };
         format!("Your voice is answering {whom}: {how}.\n")
