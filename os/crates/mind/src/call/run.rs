@@ -226,7 +226,7 @@ pub struct Asking {
 
 impl Asking {
     /// Asks whom `line`, over by `now_us` or as it stood at a pause (`until_us`), was said to; the
-    /// answer goes to `told`. False when there is nothing to ask with: no words, or no world view.
+    /// answer goes to `told`. Returns the room the judge saw, or None if it could not ask.
     /// The journal has the answer's code, never a word of the line. `talk`: the line as it is
     /// answered, whose stop or mute ends the question and the talk begun beside it.
     fn ask(
@@ -237,11 +237,12 @@ impl Asking {
         told: &mpsc::Sender<Told>,
         talk: Option<Line>,
         sounds: Sounds,
-    ) -> bool {
-        let Some(heard) = heard_in_the_room(bus, line, now_us) else {
-            return false;
+    ) -> Option<for_me::Room> {
+        let heard = Heard {
+            sounds,
+            ..heard_in_the_room(bus, line, now_us)?
         };
-        let heard = Heard { sounds, ..heard };
+        let room = heard.room();
         let until_us = line.until_us;
         let (model, line, told) = (Arc::clone(&self.model), line.line.clone(), told.clone());
         let talk = self.talk.clone().zip(talk);
@@ -293,7 +294,7 @@ impl Asking {
                 answer,
             });
         });
-        true
+        Some(room)
     }
 
     /// Asks whether whoever stands at `pause` has finished; the answer goes to `told`. False when
@@ -542,7 +543,23 @@ pub fn serve(
                         return true;
                     }
                     let before = call.stop_stands(&line.line).filter(|_| line.r#final);
-                    call.words(&line, clock_now());
+                    let had_pause = line.r#final
+                        && call
+                            .lines
+                            .iter()
+                            .any(|known| known.id == line.line && known.pause.is_some());
+                    let now_us = clock_now();
+                    let sounds = call.sounds(&line.line);
+                    call.words_in(&line, now_us, || {
+                        let heard = heard_in_the_room(bus, &line, now_us)?;
+                        Some(Heard { sounds, ..heard }.room())
+                    });
+                    if had_pause
+                        && call.over_as_it_paused(&line.line).is_none()
+                        && let Some(mind) = asking.and_then(|asking| asking.talk.as_ref())
+                    {
+                        mind.drop_begun(&line.line, "changed_at_end");
+                    }
                     // Why a near hearing called or didn't: how its words open, by
                     // kind, never which words (hear-m2, #12464, 24 Dec: 0.899 and
                     // 0.843 didn't, and nothing told why).
@@ -636,9 +653,20 @@ pub fn serve(
             let talk = (call.if_for_me(&line.line, now_us))
                 .filter(|_| pause.waited.is_empty())
                 .and_then(|yes| aloud::line_of(line.clone(), &yes));
-            if pause.to_whom
-                && !asks(&|asking| asking.ask(bus, line, now_us, &told, talk.clone(), sounds))
-            {
+            let asked_whom = !pause.to_whom
+                || asking.is_some_and(|asking| {
+                    let Some(room) = asking.ask(bus, line, now_us, &told, talk.clone(), sounds)
+                    else {
+                        return false;
+                    };
+                    if let Some(known) = call.lines.iter_mut().find(|known| known.id == line.line)
+                        && let Some(then) = known.pause.as_mut()
+                    {
+                        then.room = Some(room);
+                    }
+                    true
+                });
+            if !asked_whom {
                 call.answered_at_a_pause(&line.line, until_us, Answer::NobodyKnows);
             } else if let Some((asking, talk)) = asking.zip(talk)
                 && let Some(mind) = &asking.talk
@@ -672,7 +700,9 @@ pub fn serve(
                 .and_then(|(line, yes)| aloud::line_of(line.clone(), &yes));
             let sounds = call.sounds(&id);
             let asked = asking.zip(line).filter(|(asking, line)| {
-                asking.ask(bus, line, now_us, &told, talk.clone(), sounds)
+                asking
+                    .ask(bus, line, now_us, &told, talk.clone(), sounds)
+                    .is_some()
             });
             if let Some((asking, _)) = asked {
                 if let Some((mind, talk)) = asking.talk.as_ref().zip(talk) {

@@ -103,12 +103,19 @@ impl Lamp {
     }
 
     fn room(&mut self) {
-        let world = json!({
+        self.room_after(None);
+    }
+
+    fn room_after(&mut self, history: Option<serde_json::Value>) {
+        let mut world = json!({
             "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0, "someone_talking": false,
             "talking_to": "unknown", "voices_recent": 0, "conversation_open": false,
             "window_left_ms": 0, "tasks_running": 0, "privacy": "open", "muted": false,
             "quiet_hours": false, "room": "quiet", "at_ms": 1, "seq": 1, "people": [],
         });
+        if let Some(history) = history {
+            world["happened"] = history;
+        }
         self.world.publish_json(monotonic_us(), &world).unwrap();
     }
 
@@ -509,6 +516,64 @@ async fn paused_in(lamp: &mut Lamp, pauses: &mut Subscriber, line: &str) -> (u64
         }
         tokio::time::sleep(Duration::from_millis(2)).await;
     }
+}
+
+/// Exactly the same words, but first anonymous and then another voice.
+/// The two calls disagree so the outcome identifies which answer counted.
+#[tokio::test]
+async fn the_judge_gets_the_voice_that_arrives_with_the_final_line() {
+    for (name, first, last, open) in [
+        ("new-voice", "lamp", "person", false),
+        ("same-voice", "person", "lamp", true),
+    ] {
+        let to_whom = Scripted::new(vec![Turn::says(&[first]), Turn::says(&[last])]);
+        let model = Arc::new(AtAPause {
+            to_whom: to_whom.clone(),
+            finished: Scripted::new(vec![Turn::says(&["done"])]),
+        });
+        let mut lamp = Lamp::new(name, Some(model));
+        let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+        let (until, _) = paused(&mut lamp, &mut pauses).await;
+        let over = json!({"line":"l-1", "final":true, "called":{"open":false},
+            "start_us":until - 900_000, "words":"what time is it?",
+            "sound":{"for_ms":900, "voice":61}});
+        lamp.lines.publish_json(monotonic_us(), &over).unwrap();
+        assert_eq!(lamp.settled("l-1").await.called.open, open);
+        let asked = to_whom.asked();
+        assert_eq!(asked.len(), 2);
+        assert!(asked[0].words.contains("Just now, somebody said:"));
+        assert!(asked[1].words.contains("Just now, voice A said:"));
+    }
+}
+
+/// A lamp reply reached the world after the pause. Without any new word
+/// or speaker on the current line, the first verdict has still gone stale.
+#[tokio::test]
+async fn a_reply_that_reaches_the_world_after_the_pause_changes_the_question() {
+    let to_whom = Scripted::new(vec![Turn::says(&["person"]), Turn::says(&["lamp"])]);
+    let model = Arc::new(AtAPause {
+        to_whom: to_whom.clone(),
+        finished: Scripted::new(vec![Turn::says(&["done"])]),
+    });
+    let mut lamp = Lamp::new("pause-reply", Some(model));
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    let (until, _) = paused(&mut lamp, &mut pauses).await;
+    lamp.room_after(Some(json!({"n":2, "entries":[
+        {"kind":"heard", "n":1, "at_us":until-2_000_000, "since_us":until-3_000_000,
+         "ref":"l-0", "heard":{"faced":true,"words":"Set a reminder."}},
+        {"kind":"said", "n":2, "at_us":until-1_000_000, "since_us":until-1_500_000,
+         "ref":"q-1", "said":{"by":"lamp","text":"When?", "answers":"l-0"}}
+    ]})));
+    lamp.says("l-1", "what time is it?");
+    assert!(lamp.settled("l-1").await.called.open);
+    let asked = to_whom.asked();
+    assert_eq!(asked.len(), 2);
+    assert!(!asked[0].words.contains("last answered"));
+    assert!(
+        asked[1]
+            .words
+            .contains(r#""Set a reminder." (the line you last answered)"#)
+    );
 }
 
 /// At a pause the judge asks both questions of the words so far and tells the voice whether they had

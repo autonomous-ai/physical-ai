@@ -22,7 +22,7 @@
 //! At a **pause** in a line still open (`hearing/line`'s `until_us`) the same is asked of the words
 //! so far, and beside it whether they have finished ([`Call::pauses_to_ask`]). Whether they have
 //! goes to the voice, which ends the line there or lets it stay open ([`CallPause`]). Whom it was
-//! said to is kept: a line over with the same words is settled by it, and nobody is asked twice.
+//! said to is provisional: the final line can use it only with the same words, speaker and room evidence.
 //!
 //! Each line is judged exactly once, and a line first seen already ended is not judged:
 //! its sound is gone.
@@ -40,7 +40,10 @@ mod asked;
 pub mod run;
 pub use asked::opens_with;
 
-use crate::{aloud::same_words, for_me::Sounds};
+use crate::{
+    aloud::same_words,
+    for_me::{Room, Sounds},
+};
 use pai_msgs::{
     CallKind, CallPause, CallVerdict, Called, CalledWhy, Finished, HearingLine, OpenedBy, OverWhat,
     TurnState, Voice,
@@ -147,6 +150,8 @@ struct Pause {
     heard: HearingLine,
     until_us: u64,
     to: ToWhom,
+    /// The room as the addressee judge saw it, while the answer is provisional.
+    room: Option<Room>,
     /// How long they had been quiet each time the model said they were in the middle of it.
     waited: Vec<Duration>,
     /// Somebody has spoken since, in the same line.
@@ -329,7 +334,10 @@ impl Call {
     pub fn pauses_to_ask(&mut self) -> Vec<AtAPause> {
         let mut ask = Vec::new();
         for id in std::mem::take(&mut self.pauses) {
-            let line = self.lines.iter_mut().find(|line| line.id == id);
+            let line = self
+                .lines
+                .iter_mut()
+                .find(|line| line.id == id && !line.heard);
             let Some((judged, pause)) =
                 line.and_then(|line| Some((line.judged, line.pause.as_mut()?)))
             else {
@@ -371,6 +379,7 @@ impl Call {
             heard: heard.clone(),
             until_us,
             to: ToWhom::NotKnown,
+            room: None,
             waited: Vec::new(),
             over: false,
             asked: false,
@@ -535,6 +544,11 @@ impl Call {
     /// the backup for what no model heard, and what tells "stop" from "stop,
     /// and what time is it".
     pub fn words(&mut self, heard: &HearingLine, now_us: u64) {
+        self.words_in(heard, now_us, || None);
+    }
+
+    /// Read the room again only for a pause that had a room to judge by.
+    fn words_in(&mut self, heard: &HearingLine, now_us: u64, room: impl FnOnce() -> Option<Room>) {
         if !heard.r#final {
             self.paused(heard);
             return;
@@ -583,10 +597,20 @@ impl Call {
             }
             return;
         };
-        // Asked before a stop was heard in it, the model was told nothing of that.
+        // Dropping the pause discards both an answer already here and the
+        // right of a late answer to settle this line (answered_at_a_pause).
         line.pause = pause.filter(|pause| {
-            let before = pause.heard.words.as_deref().unwrap_or_default();
-            line.stop_at_us.is_none() && same_words(before, words)
+            let before = &pause.heard;
+            let voice = |line: &HearingLine| line.sound.and_then(|sound| sound.voice);
+            line.stop_at_us.is_none()
+                && before.face == heard.face
+                && voice(before) == voice(heard)
+                && before.person_sure == heard.person_sure
+                && same_words(before.words.as_deref().unwrap_or_default(), words)
+                && pause
+                    .room
+                    .as_ref()
+                    .is_none_or(|then| room().as_ref() == Some(then))
         });
         if let Some(pause) = &mut line.pause {
             pause.heard = heard.clone();

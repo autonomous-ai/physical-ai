@@ -55,6 +55,10 @@ pub enum Who {
 /// Something said before the line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Before {
+    /// The world's event number, for telling a new line from one told again.
+    pub event: u64,
+    /// The latest reply points to this line, even if another person spoke between them.
+    pub answered: bool,
     pub ago_s: u64,
     pub who: Who,
     pub words: String,
@@ -106,7 +110,32 @@ pub struct Heard {
     pub person_sure: Option<u8>,
 }
 
+/// Room evidence for a provisional verdict. Keep neither the words of earlier
+/// lines nor their changing ages. The world numbers each event once.
+#[derive(Debug, PartialEq)]
+pub(crate) struct Room {
+    who: Who,
+    turned: Option<Turned>,
+    view: View,
+    sounds: Sounds,
+    before: Vec<(u64, Who, bool)>,
+}
+
 impl Heard {
+    pub(crate) fn room(&self) -> Room {
+        Room {
+            who: self.who.clone(),
+            turned: self.turned,
+            view: self.view,
+            sounds: self.sounds,
+            before: self
+                .before
+                .iter()
+                .map(|line| (line.event, line.who.clone(), line.answered))
+                .collect(),
+        }
+    }
+
     /// The line, over at `over_us`, with what `world/state` has of the room: all it still tells of
     /// what was said before, a line of self-harm (`care`) and the answer to it too: without them
     /// the next line of such a talk looks like one for somebody else. None without words, as nobody
@@ -117,6 +146,11 @@ impl Heard {
             let list = world.happened.iter().flat_map(|list| &list.entries);
             list.filter(move |entry| entry.at_us <= over_us)
         };
+        // The answer can have been to someone other than the last speaker.
+        // With no matching heard entry there is no line to mark.
+        let answered = entries()
+            .rev()
+            .find_map(|entry| entry.said.as_ref()?.answers.as_deref());
         let before = entries().filter_map(|entry| {
             let (who, words) = match (&entry.heard, &entry.said) {
                 (Some(heard), _) if entry.r#ref.as_ref() != Some(&line.line) => {
@@ -130,7 +164,15 @@ impl Heard {
                 _ => return None,
             };
             let ago_s = (over_us - entry.at_us) / 1_000_000;
-            Some(Before { ago_s, who, words })
+            Some(Before {
+                event: entry.n,
+                answered: entry.heard.is_some()
+                    && answered.is_some()
+                    && entry.r#ref.as_deref() == answered,
+                ago_s,
+                who,
+                words,
+            })
         });
         let voice = line.sound.and_then(|sound| sound.voice);
         let who = who_said(line.face.as_deref(), voice, world);
@@ -287,6 +329,10 @@ fn quoted(words: &str) -> String {
 
 /// What the model is told of the line and the room.
 pub fn told(heard: &Heard) -> String {
+    told_with_reply(heard, true)
+}
+
+fn told_with_reply(heard: &Heard, show_reply: bool) -> String {
     let mut voices = Voices::default();
     let mut text = match heard.view {
         View::Shut => "Your camera is shut, so you can't see who is here.\n".to_owned(),
@@ -308,7 +354,12 @@ pub fn told(heard: &Heard) -> String {
     for said in &before {
         let who = voices.told(&said.who);
         let words = quoted(&said.words);
-        let _ = writeln!(text, "- {} s ago, {who} said: {words}", said.ago_s);
+        let reply = if show_reply && said.answered {
+            " (the line you last answered)"
+        } else {
+            ""
+        };
+        let _ = writeln!(text, "- {} s ago, {who} said: {words}{reply}", said.ago_s);
     }
     if before.is_empty() {
         text.push_str("- nothing\n");
@@ -339,7 +390,7 @@ pub fn told(heard: &Heard) -> String {
 /// now. A length alone moved its answer little, and told at the first ask it made whole sentences
 /// look cut (hear-m2, #12964, 25 Dec).
 pub fn told_at_a_pause(heard: &Heard, waited: &[Duration], quiet: Duration) -> String {
-    let mut text = told(heard);
+    let mut text = told_with_reply(heard, false);
     if waited.is_empty() {
         return text;
     }
@@ -457,6 +508,8 @@ mod tests {
 
     fn before(ago_s: u64, who: Who, words: &str) -> Before {
         Before {
+            event: 0,
+            answered: false,
             ago_s,
             who,
             words: words.into(),
@@ -510,6 +563,33 @@ mod tests {
             "face": face, "start_us": 100 * S, "words": "Can you call me back?",
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn the_last_reply_points_past_an_intervening_speaker_and_ages_alone_change_nothing() {
+        let before = |answer: &str, at: u64| {
+            let world = world(
+                look(2),
+                serde_json::json!([
+                    {"kind":"heard", "at_us":80*S, "ref":"l-1", "heard":{"faced":false, "words":"Set a reminder.", "sound":{"for_ms":900, "voice":41}}},
+                    {"kind":"heard", "at_us":83*S, "ref":"l-2", "heard":{"faced":false, "words":"What time is the train?", "sound":{"for_ms":900, "voice":42}}},
+                    {"kind":"said", "at_us":85*S, "said":{"text":"What time?", "by":"lamp", "answers":answer}},
+                ]),
+            );
+            Heard::of(&line(None), at * S, &world).unwrap()
+        };
+        let heard = before("l-1", 101);
+        let words = ask_of(&heard);
+        let text = words.messages[1]["content"].as_str().unwrap();
+        assert!(
+            text.contains("voice A said: \"Set a reminder.\" (the line you last answered)"),
+            "{text}"
+        );
+        assert_eq!(text.matches("last answered").count(), 1);
+        assert!(!text.contains("l-1"));
+        assert!(!told(&before("gone", 101)).contains("last answered"));
+        assert_eq!(heard.room(), before("l-1", 107).room());
+        assert_ne!(heard.room(), before("l-2", 101).room());
     }
 
     fn look(faces: usize) -> serde_json::Value {
