@@ -5666,7 +5666,7 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
         same_voice.sha256,
         "357a834f702b80161e5b981182c038e18553c1f2ca752ed6cec2052365d4129b"
     );
-    let voice_unit = include_str!("../../../deploy/product/pai-voice.service");
+    let voice_unit = include_str!("../../../crates/voice/pai-voice.service");
     let update_unit = include_str!("../../../deploy/product/lamp-update.service");
     // The voice names the pinned model, at the path install and a round
     // place it; the updater's own unit never sets it.
@@ -5932,7 +5932,7 @@ fn light_scenes_and_point_light_are_on_in_the_product() {
             "{skill} is installed as its own file, turned on"
         );
     }
-    let voice = include_str!("../../../deploy/product/pai-voice.service");
+    let voice = include_str!("../../../crates/voice/pai-voice.service");
     assert!(
         voice
             .lines()
@@ -5973,7 +5973,7 @@ fn install_places_the_voices_recorded_lines_where_the_product_voice_reads_them()
         assert_eq!(model.url, format!("{release}{file}"));
         assert!(model.archive.is_none(), "{file}");
     }
-    let voice = include_str!("../../../deploy/product/pai-voice.service");
+    let voice = include_str!("../../../crates/voice/pai-voice.service");
     let start = voice
         .lines()
         .find(|line| line.starts_with("ExecStart="))
@@ -8303,7 +8303,7 @@ fn the_plans_install_shipped_are_listed() {
 #[test]
 fn the_product_full_look_is_the_eyes_stream_and_the_voice_reads_no_eyes_file() {
     let eyes = include_str!("../../../deploy/product/pai-eyes.service");
-    let voice = include_str!("../../../deploy/product/pai-voice.service");
+    let voice = include_str!("../../../crates/voice/pai-voice.service");
     let exec = eyes
         .lines()
         .find(|line| line.starts_with("ExecStart="))

@@ -61,6 +61,9 @@ macro_rules! embedded {
 /// `pai-expression`'s. It kept nothing on disk.
 /// `pai-call`, the judge of whether a line was for the lamp, runs inside
 /// `pai-mind` (24 Dec 2026); it kept nothing on disk either.
+/// `pai-voice` is three programs now, `pai-sound`, `pai-hear` and `pai-speak`
+/// (docs/hear-and-speak.md). Its settings in `/etc/pai/voice` are theirs, and
+/// what it kept in `/var/lib/pai/voice` stays.
 pub const RETIRED: &[(&str, &[&str])] = &[
     ("pai-addons.service", &["/opt/pai/addons"]),
     (
@@ -70,6 +73,7 @@ pub const RETIRED: &[(&str, &[&str])] = &[
     ("pai-choice.service", &["/opt/pai/choice"]),
     ("pai-mood.service", &["/opt/pai/mood"]),
     ("pai-call.service", &["/opt/pai/call"]),
+    ("pai-voice.service", &["/opt/pai/voice"]),
 ];
 
 /// Every unit of the product, by name, as `deploy/product/` has it at the
@@ -80,7 +84,12 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai.slice"),
     embedded!("pai-voice.slice"),
     embedded!("pai-parts.slice"),
-    embedded!("pai-voice.service"),
+    // The microphone and the speaker, words out of sound, words into sound, and the stop word
+    // (docs/hear-and-speak.md, docs/stop-word.md).
+    embedded!("pai-sound.service"),
+    embedded!("pai-hear.service"),
+    embedded!("pai-speak.service"),
+    embedded!("pai-stop.service"),
     embedded!("pai-body.service"),
     embedded!("pai-body-port.service"),
     embedded!("pai-eyes.service"),
@@ -244,6 +253,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-eyes.service",
     "pai-gate.service",
     "pai-health.service",
+    "pai-hear.service",
     "pai-keeper-restart@.service",
     "pai-learn.service",
     "pai-light.service",
@@ -273,12 +283,14 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-setup.service",
     "pai-skills-manage@.service",
     "pai-skills.service",
+    "pai-sound.service",
+    "pai-speak.service",
+    "pai-stop.service",
     "pai-tasks.service",
     "pai-thought.service",
     "lamp-update-apply.service",
     "lamp-update-back.service",
     "lamp-update.service",
-    "pai-voice.service",
     "pai-waking.service",
     "pai-world.service",
 ];
@@ -1348,23 +1360,19 @@ const TASKS_UNIT: &str = "pai-tasks.service";
 /// when a later step fails (the reviewer on #934), so they prove nothing.
 const HARNESS_DONE: &str = "harness-at-boot";
 
-/// Binaries a build carries that live in another part's folder: the voice
+/// Binaries a build carries that live in another part's folder: `pai-hear`
 /// starts its turn-end worker from its own (docs/endpoint-detection.md). A
 /// build without one is refused whole.
-pub const BESIDE: &[(&str, &[&str])] = &[("pai-voice", &["pai-turn-end"])];
+pub const BESIDE: &[(&str, &[&str])] = &[("pai-hear", &["pai-turn-end"])];
 
 /// Tools put beside a part when the build carries them, and left out, said
 /// once, when it does not: the factory's steps run the body's from the
 /// body's folder (`deploy/factory/steps.sh`, #2189), and a build from before
 /// they were made (19 Oct) must still install, as a lamp put back on one
-/// does (the reviewer on #2249). The voice starts its same-voice check
-/// from its own folder, and only when `LAMP_SAME_VOICE_MODEL` is set
-/// (docs/same-voice.md); a build from before it shipped must still install.
+/// does (the reviewer on #2249).
 /// A round puts them beside too when the build carries them (crate::round).
-pub const BESIDE_IF_CARRIED: &[(&str, &[&str])] = &[
-    ("pai-body", &["pai-body-measure", "pai-body-mood"]),
-    ("pai-voice", &["pai-same-voice"]),
-];
+pub const BESIDE_IF_CARRIED: &[(&str, &[&str])] =
+    &[("pai-body", &["pai-body-measure", "pai-body-mood"])];
 
 /// Whether a list of units holds the Wi-Fi helper only with its boot half
 /// listed and enabled (the first builder's P3 4 on #2617).
@@ -3601,7 +3609,7 @@ fn place_models(
 /// Where [`MODELS`] places the voice's recorded failure lines on a product
 /// lamp: the folder the product voice unit's `--failure-notice-dir` names
 /// (docs/failure-notices.md, #1844).
-pub const NOTICES_PRODUCT: &str = "/opt/pai/voice/notices";
+pub const NOTICES_PRODUCT: &str = "/opt/pai/speak/notices";
 /// Where `lamp-keeper prepare` places the same lines on a lamp moved from V1,
 /// the folder the generic voice unit names (#2943): a moved lamp gets no
 /// install, its package carries no notices, and the package's packager

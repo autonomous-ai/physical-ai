@@ -137,7 +137,7 @@ impl ConsentState {
     /// reader takes every consent for no.
     pub const LASTS: Duration = Duration::from_secs(3);
     /// The one unit a reader takes it from: the voice's service run as root
-    /// (`deploy/product/pai-voice.service`), the consent folder's one
+    /// (`crates/voice/pai-voice.service`), the consent folder's one
     /// always-running writer. Root in another unit, a part run as `pai`
     /// and a login shell are refused.
     pub const WRITERS: &'static [Writer] = &[Writer::new("pai-voice.service", "root")];

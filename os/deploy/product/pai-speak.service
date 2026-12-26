@@ -1,9 +1,11 @@
 # lampOS speech (docs/hear-and-speak.md): words into sound, for pai-sound to play.
-# Kept here, not in deploy/product, until it takes the old voice's place: nobody asks on speak/say before.
 [Unit]
 Description=lampOS speech (pai-speak)
+# A robot with parts of its own says whether it hears and speaks; one without that list does.
+ConditionPathExists=|!/etc/pai/robot.toml
+ConditionPathExists=|/etc/pai/parts/voice
 PartOf=pai.target
-# Both say voice/state and voice/line.
+# The old voice, on a lamp that still has its unit: both say voice/state and voice/line.
 Conflicts=pai-voice.service
 # It speaks through pai-sound, and starts without it: an ask it can't play ends as failed.
 After=pai-sound.service
@@ -26,7 +28,7 @@ LoadCredential=key:/etc/pai/voice/credential
 ConfigurationDirectory=pai/voice/own
 ConfigurationDirectoryMode=0700
 LoadCredential=own:/etc/pai/voice/own
-ExecStart=/opt/pai/speak/current/pai-speak --config %d/second --key %d/key --model eleven_v4_turbo --recordings /var/lib/pai/skills --recordings /var/lib/pai-control/sounds --recordings /opt/pai/voice/notices --recordings /var/lib/pai/voice/notices --bus-root /run/pai-bus
+ExecStart=/opt/pai/speak/current/pai-speak --config %d/second --key %d/key --model eleven_v4_turbo --recordings /var/lib/pai/skills --recordings /var/lib/pai-control/sounds --recordings /opt/pai/speak/notices --bus-root /run/pai-bus
 Restart=on-failure
 RestartSec=1s
 StandardInput=null

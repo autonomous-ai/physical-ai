@@ -963,7 +963,7 @@ mod tests {
         fs::create_dir_all(&units).unwrap();
         fs::write(
             units.join("pai-voice.service"),
-            include_str!("../../../deploy/product/pai-voice.service"),
+            include_str!("../../../crates/voice/pai-voice.service"),
         )
         .unwrap();
         std::os::unix::fs::symlink("pai-voice.service", units.join("lamp-voice.service")).unwrap();

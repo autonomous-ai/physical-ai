@@ -136,6 +136,7 @@ pub const UNITS: &[&str] = &[
     "pai-eyes.service",
     "pai-gate.service",
     "pai-health.service",
+    "pai-hear.service",
     "pai-keeper-restart@.service",
     "pai-learn.service",
     "pai-light.service",
@@ -165,12 +166,14 @@ pub const UNITS: &[&str] = &[
     "pai-setup.service",
     "pai-skills-manage@.service",
     "pai-skills.service",
+    "pai-sound.service",
+    "pai-speak.service",
+    "pai-stop.service",
     "pai-tasks.service",
     "pai-thought.service",
     "lamp-update-apply.service",
     "lamp-update-back.service",
     "lamp-update.service",
-    "pai-voice.service",
     "pai-waking.service",
     "pai-world.service",
 ];
@@ -292,7 +295,7 @@ pub fn unit(name: &str) -> Option<&'static str> {
     UNITS.iter().copied().find(|known| *known == name)
 }
 
-/// The part a unit runs, if it is one: `pai-voice.service` is `voice`.
+/// The part a unit runs, if it is one: `pai-speak.service` is `speak`.
 fn part_of(unit: &str) -> Option<&'static str> {
     // `lamp-` too: the updater keeps its old unit names (`lamp-update.service`).
     let name = unit.strip_suffix(".service")?;

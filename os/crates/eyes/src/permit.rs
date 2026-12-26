@@ -31,7 +31,7 @@ use pai_msgs::CameraPermit;
 pub const STALE: Duration = CameraPermit::LIFESPAN;
 
 /// The one unit the eyes take a grant from, run as root
-/// (`deploy/product/pai-voice.service`; [`CameraPermit::WRITERS`]).
+/// (`crates/voice/pai-voice.service`; [`CameraPermit::WRITERS`]).
 pub const VOICE_UNIT: &str = "pai-voice.service";
 
 /// The eyes' subscriber's name on `voice/camera_permit`.

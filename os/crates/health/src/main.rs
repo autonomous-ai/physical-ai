@@ -293,8 +293,10 @@ fn expected_here(expected: &[String], config: &Path) -> io::Result<Vec<String>> 
     let mut here = Vec::new();
     for name in expected {
         let installed = match name.as_str() {
-            // The name listener reads the voice's microphone stream.
-            "name" | "voice" => markers.join("voice").try_exists()?,
+            // One marker for all that hears and speaks.
+            "name" | "sound" | "hear" | "speak" | "stop" | "voice" => {
+                markers.join("voice").try_exists()?
+            }
             "ears" | "eyes" | "body" | "light" | "air" | "expression" | "controls" => {
                 markers.join(name).try_exists()?
             }

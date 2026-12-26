@@ -257,7 +257,7 @@ mod tests {
     /// product's units, with no cycle.
     #[test]
     fn the_voice_starts_after_controls_so_it_stops_first() {
-        let voice = include_str!("../../../../deploy/product/pai-voice.service");
+        let voice = include_str!("../../../../crates/voice/pai-voice.service");
         let controls = include_str!("../../../../deploy/product/pai-controls.service");
         let order = start_order([
             ("pai-voice.service", voice),

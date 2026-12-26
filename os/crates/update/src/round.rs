@@ -59,6 +59,13 @@ use std::{
 pub const OWN_UNIT: &str = "lamp-update.service";
 /// The voice: its restart boundary must still be quiet.
 pub const VOICE_UNIT: &str = "lamp-voice.service";
+/// What hears and speaks in its place, `pai-sound` first, which the others need.
+const VOICE_UNITS: [&str; 3] = ["pai-sound.service", "pai-hear.service", "pai-speak.service"];
+
+/// Whether a person would notice `unit` stopping in mid-talk.
+fn is_voice(unit: &str) -> bool {
+    matches!(unit, VOICE_UNIT | "pai-voice.service") || VOICE_UNITS.contains(&unit)
+}
 /// Recovery: enabled by a round that adds it, never watched, started once
 /// after a round's watch passed.
 pub const RECOVER_UNIT: &str = "lamp-setup-recover.service";
@@ -2434,7 +2441,16 @@ impl Run<'_, '_> {
 
     fn image_restart(&self, path: &str) -> Option<&'static str> {
         match image::restarts(path) {
-            Some("pai-voice.service") => Some(self.installed_name(VOICE_UNIT, "pai-voice.service")),
+            // Of the old voice, on a lamp that still has it.
+            Some("pai-sound.service")
+                if !self
+                    .config
+                    .on(&self.config.units)
+                    .join("pai-sound.service")
+                    .is_file() =>
+            {
+                Some(self.installed_name(VOICE_UNIT, "pai-voice.service"))
+            }
             other => other,
         }
     }
@@ -3094,12 +3110,17 @@ impl Run<'_, '_> {
     /// known counts as running.
     fn voice_running(&mut self) -> bool {
         let voice = self.installed_name(VOICE_UNIT, "pai-voice.service");
+        let voices: Vec<String> = VOICE_UNITS
+            .into_iter()
+            .chain([voice])
+            .map(str::to_owned)
+            .collect();
         self.world
             .systemd
-            .states(&[voice.to_owned()])
+            .states(&voices)
             .map(|states| {
                 states.iter().any(|state| {
-                    state.unit == voice
+                    voices.contains(&state.unit)
                         && !matches!(state.active.as_str(), "inactive" | "failed" | "")
                 })
             })
@@ -3168,9 +3189,13 @@ impl Run<'_, '_> {
     /// names that file.
     fn place_second(&mut self, state: &mut State, changes: &[Change]) -> Result<(), String> {
         let named = changes.iter().any(|change| {
-            matches!(change.unit.as_str(), VOICE_UNIT | "pai-voice.service")
-                && unit::environment(&change.after, crate::install::SECOND_CONFIG_ENV).as_deref()
+            is_voice(&change.unit)
+                && (unit::environment(&change.after, crate::install::SECOND_CONFIG_ENV).as_deref()
                     == Some(crate::install::SECOND_PATH)
+                    || change.after.lines().any(|line| {
+                        line.strip_prefix("LoadCredential=second:")
+                            == Some(crate::install::SECOND_PATH)
+                    }))
         });
         if !named {
             return Ok(());
@@ -4308,8 +4333,7 @@ impl Run<'_, '_> {
                 );
                 continue;
             }
-            if matches!(backs[at].unit.as_str(), VOICE_UNIT | "pai-voice.service") && !voice_stopped
-            {
+            if is_voice(&backs[at].unit) && !voice_stopped {
                 // A prerequisite's restart can take time. Drain speech
                 // queued during it and judge quiet at Voice's own boundary,
                 // before marking it restarted or stopping its old process.
@@ -4939,9 +4963,7 @@ impl Run<'_, '_> {
                 self.say("setup is complete; restoring its files needs no restart");
                 continue;
             }
-            if matches!(back.unit.as_str(), VOICE_UNIT | "pai-voice.service")
-                && failed != Some(back.unit.as_str())
-            {
+            if is_voice(&back.unit) && failed != Some(back.unit.as_str()) {
                 // A voice that is well is not cut off mid-sentence.
                 self.listen(Duration::ZERO);
                 let within = self.config.quiet_wait;
