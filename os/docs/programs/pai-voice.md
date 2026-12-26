@@ -89,7 +89,7 @@ From the hardware: microphone 2.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/progress` | event | `pai-world` |
+| `act/progress` | event | `pai-skills`, `pai-world` |
 | `apps/said` | – | no program |
 | `chat/out` | – | `pai-cloud` |
 | `devices/ask` | – | `pai-cloud` |
