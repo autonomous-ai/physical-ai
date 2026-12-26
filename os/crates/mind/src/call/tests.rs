@@ -2693,7 +2693,9 @@ fn a_stop_at_a_pause_cannot_answer_for_another_speaker() {
         heard.room(&world)
     };
     for (kind, words) in [(CallKind::Stop, "So."), (CallKind::Pause, "How long?")] {
-        for change in ["same", "voice", "sure", "saying", "missing"] {
+        for change in [
+            "same", "voice", "sure", "both", "saying", "missing", "person", "failed",
+        ] {
             let mut call = over_its_words();
             stop_heard(&mut call, None, 101 * S);
             call.listened(102 * S);
@@ -2707,7 +2709,7 @@ fn a_stop_at_a_pause_cannot_answer_for_another_speaker() {
                 said(&mut call, 103 * S),
                 [("l-1".into(), false, Some(kind))]
             );
-            if change == "voice" {
+            if matches!(change, "voice" | "both" | "person") {
                 end.sound = Some(HeardSound {
                     for_ms: 900,
                     over_room_db: None,
@@ -2716,7 +2718,7 @@ fn a_stop_at_a_pause_cannot_answer_for_another_speaker() {
                     voice: Some(61),
                 });
             }
-            if change == "sure" {
+            if matches!(change, "sure" | "both" | "failed") {
                 end.person_sure = Some(90);
             }
             let saying = (change == "saying").then(|| "Once upon a time".to_owned());
@@ -2730,10 +2732,25 @@ fn a_stop_at_a_pause_cannot_answer_for_another_speaker() {
             }
             let pending = call.take(104 * S);
             assert!(pending.iter().all(|v| v.kind.is_none() && !v.settled));
-            assert!(!call.sounds("l-1").stop);
-            answer(&mut call, "l-1", Answer::ForTheLamp);
-            let last = settled_of(&mut call, 105 * S);
-            assert!(last.called.open && last.kind.is_none());
+            let sounds = call.sounds("l-1");
+            assert!(sounds.stop);
+            let mut heard = Heard::of(&end, 104 * S, &world).unwrap();
+            heard.sounds = sounds;
+            assert!(crate::for_me::told(&heard).contains("you went still"));
+            let again = match change {
+                "voice" => Answer::ForTheLamp,
+                "person" => Answer::NotForIt,
+                "missing" | "failed" => Answer::NobodyKnows,
+                _ => Answer::Asks(kind),
+            };
+            answer(&mut call, "l-1", again);
+            let verdicts = call.take(105 * S);
+            assert!(verdicts.iter().all(|v| v.kind.is_none() || v.settled));
+            let last = verdicts.last().unwrap();
+            assert!(last.settled && last.stop_sound && last.check().is_ok());
+            assert_eq!(last.called.open, again == Answer::ForTheLamp);
+            let stands = !matches!(change, "voice" | "person");
+            assert_eq!(last.kind, stands.then_some(kind));
             assert!(call.take(106 * S).is_empty());
         }
     }
