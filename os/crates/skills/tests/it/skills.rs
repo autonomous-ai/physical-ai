@@ -10178,13 +10178,92 @@ fn a_skill_switch_names_each_before_and_after_and_whether_it_was_kept() {
             change(sip, OffUntilTomorrow, Off, Some(false))
         ]
     );
-    assert!(engine.reread_off());
-    assert_eq!(engine.turned(sip, 10), On);
+    assert!(!engine.reread_off());
+    assert_eq!(engine.turned(sip, 10), Off);
     let failed = engine.turn(&ask(&[eyes], Some(On)), 11).unwrap();
     assert!(failed.until_restart);
     assert_eq!(failed.changes, [change(eyes, Off, On, Some(false))]);
+    assert!(!engine.reread_off());
+    assert_eq!(engine.turned(eyes, 12), On);
+    let read = engine.turn(&ask(&[sip, eyes], None), 13).unwrap();
+    assert_eq!(read.skills[sip], Off);
+    assert_eq!(read.skills[eyes], On);
+    // A new engine starts from what actually made it to disk.
+    let mut next = Engine::new(vec![]);
+    next.keep_off_in(state).unwrap();
+    assert_eq!(next.turned(sip, 14), On);
+    assert_eq!(next.turned(eyes, 14), Off);
+}
+
+#[test]
+fn a_skill_switch_that_could_not_be_saved_survives_refresh_until_restart_or_a_new_choice() {
+    use pai_msgs::{
+        SkillTurn::{Off, On},
+        SkillsTurnRequest,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let state = dir.path();
+    let file = state.join(pai_skills::OFF_FILE);
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+    let sip = "sip-of-water";
+    let eyes = "rest-your-eyes";
+    let mut engine = Engine::new(
+        [sip, eyes]
+            .map(|name| load(&shipped.join(name)).unwrap())
+            .into(),
+    );
+    engine.keep_off_in(state).unwrap();
+    let ask = |name: &str, to| SkillsTurnRequest {
+        skills: vec![name.to_owned()],
+        to: Some(to),
+    };
+    fs::create_dir(file.with_extension("new")).unwrap();
+    assert!(engine.turn(&ask(sip, Off), 1).unwrap().until_restart);
+    for _ in 0..3 {
+        assert!(!engine.reread_off());
+        assert!(engine.stopped(sip, 2));
+    }
+    let again = engine.turn(&ask(sip, Off), 3).unwrap();
+    assert!(again.until_restart);
+    assert_eq!(again.changes[0].kept, Some(false));
+    // The app can still turn another skill off. Saving a different switch after
+    // the disk recovers must leave the temporary choice out of the file.
+    fs::write(&file, format!("{eyes}\n")).unwrap();
     assert!(engine.reread_off());
-    assert_eq!(engine.turned(eyes, 12), Off);
+    assert!(engine.stopped(sip, 4) && engine.stopped(eyes, 4));
+    fs::rename(file.with_extension("new"), state.join("blocker")).unwrap();
+    assert_eq!(
+        engine.turn(&ask(eyes, On), 5).unwrap().changes[0].kept,
+        Some(true)
+    );
+    assert!(engine.stopped(sip, 6));
+    assert!(!pai_skills::read_names(&file).unwrap().contains(sip));
+    // A repeat retries just that save. The next app edit now takes effect.
+    assert_eq!(
+        engine.turn(&ask(sip, Off), 7).unwrap().changes[0].kept,
+        Some(true)
+    );
+    assert!(pai_skills::read_names(&file).unwrap().contains(sip));
+    fs::write(&file, "").unwrap();
+    assert!(engine.reread_off());
+    assert_eq!(engine.turned(sip, 8), On);
+}
+
+#[test]
+fn a_skill_switch_made_by_the_nudge_tool_holds_after_a_failed_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut engine = Engine::new(vec![load(&stoppable(dir.path())).unwrap()]);
+    engine.keep_off_in(dir.path()).unwrap();
+    fs::create_dir(dir.path().join(pai_skills::OFF_FILE).with_extension("new")).unwrap();
+    assert!(
+        stop(&mut engine, "off", 1)
+            .unwrap()
+            .contains("until the lamp restarts")
+    );
+    assert!(!engine.reread_off());
+    assert!(!nudges(&mut engine, 5));
+    stop(&mut engine, "on", 6).unwrap();
+    assert!(nudges(&mut engine, 7));
 }
 
 #[test]

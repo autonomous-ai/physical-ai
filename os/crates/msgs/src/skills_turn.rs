@@ -89,7 +89,7 @@ pub struct SkillsTurnReply {
     /// One entry per switch asked for, including any already in that state. Absent for reads.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub changes: Vec<SkillSwitch>,
-    /// Saving failed. The state reported here may be lost on the next reload.
+    /// Saving failed. The change holds until restart or a new choice.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub until_restart: bool,
 }
