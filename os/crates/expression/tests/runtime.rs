@@ -1477,7 +1477,7 @@ mod feeling_light {
     #[test]
     fn a_feeling_begins_in_the_head_and_the_ring_in_one_step() {
         for (kind, colour, level) in [
-            (FeltKind::Happy, "warm", glow::LOW + 1),
+            (FeltKind::Happy, "warm", glow::LOW + 2),
             (FeltKind::Sad, "white", glow::LOW),
         ] {
             let mut lamp = Lamp::new(NOON);
