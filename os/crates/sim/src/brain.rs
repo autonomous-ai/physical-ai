@@ -13,10 +13,10 @@
 use pai_bus::Bus;
 use pai_msgs::{
     ActRequest, Audio, CallKind, CallVerdict, Called, ControlsState, FACED_BEFORE_US, FacedLooks,
-    Faces, GateHold, GateStop, HeardSound, HearingHeard, HearingLine, HearingTurn, LineBy,
-    LineSource, MicrophonePrivacy, OpenLine, OpenedBy, PersonSlot, PhrasesEnd, SaidLine,
-    SpeakerPlayed, SpeakingState, Speech, StopBy, TurnState, Voice, VoicePhrase, VoiceSaying,
-    VoiceState, WordMark, WorldView,
+    Faces, GateStop, HeardSound, HearingHeard, HearingLine, HearingTurn, LineBy, LineSource,
+    MicrophonePrivacy, OpenLine, OpenedBy, PersonSlot, PhrasesEnd, SaidLine, SpeakerPlayed,
+    SpeakingState, Speech, StopBy, TurnState, Voice, VoicePhrase, VoiceSaying, VoiceState,
+    WordMark, WorldView,
 };
 use serde_json::json;
 use std::{
@@ -582,9 +582,6 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
     )?;
     let mut verdicts =
         bus.subscribe_typed(CallVerdict::TOPIC, "sim_hear_lines", CallVerdict::TYPE)?;
-    let mut holds = bus.subscribe_typed(GateHold::TOPIC, "sim_hear_lines", GateHold::TYPE)?;
-    // Whether the gate last held the lamp for a word that may be a stop.
-    let mut maybe_stop = false;
     let mut stops = bus.subscribe_typed(ActRequest::TOPIC, "sim_hear_lines", ActRequest::TYPE)?;
     let mut looks = bus.subscribe_typed(Faces::TOPIC, "sim_hear_lines", Faces::TYPE)?;
     // When someone was turned to the lamp, for a line's `faced`, as the real voice reads it.
@@ -651,16 +648,6 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
                     eprintln!("pai-sim: a press did not reach the voice ({error})");
                 }
             }
-        }
-        while let Some(hold) = holds.recv(Duration::ZERO)? {
-            let Ok(hold) = hold.parse::<GateHold>() else {
-                continue;
-            };
-            let maybe = hold.why.as_deref() == Some(GateHold::MAYBE_STOP);
-            if maybe && !maybe_stop {
-                cut(say_socket);
-            }
-            maybe_stop = maybe;
         }
         while let Some(asked) = stops.recv(Duration::ZERO)? {
             cut_by_hand(&asked, now_us, say_socket);
@@ -812,8 +799,8 @@ fn cut(say_socket: &Path) {
     }
 }
 
-/// A pause or a stop `pai-mind` judged over the lamp's words cuts them, as in the real voice (`pause_in::PauseIn`, which takes
-/// the stop from `act/request`, and a word that may be one from `gate/hold`).
+/// A pause or a stop `pai-mind` judged over the lamp's words cuts them, as in the real voice, which takes both from the gate's
+/// `act/request`. A word that may be one cuts nothing (contract 0.403).
 fn cut_as_judged(verdict: &CallVerdict, now_us: u64, say_socket: &Path) {
     if matches!(verdict.kind, Some(CallKind::Pause | CallKind::Stop))
         && !verdict.settled

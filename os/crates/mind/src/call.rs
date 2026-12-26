@@ -301,6 +301,8 @@ struct Word {
     line: Option<String>,
     /// The model is asked what it was, by the sound it was heard in.
     asked: bool,
+    /// The lamp moved as it was heard: with nobody to say what it was, the arm stops.
+    over_a_move: bool,
 }
 
 /// A stop or a pause a model heard before its line had begun.
@@ -337,6 +339,8 @@ pub struct Call {
     acted_us: Option<u64>,
     /// The last stop or pause a model heard before its line had begun.
     before_a_line: Option<BeforeALine>,
+    /// The newest word heard over a move while the lamp said nothing, which may be let go before its sound is read.
+    over_a_move_us: Option<u64>,
     /// The stop words heard that aren't known yet for what they were, the oldest first.
     words: VecDeque<Word>,
     /// Up to where `pai-hear` has decided about what it heard.
@@ -978,12 +982,18 @@ impl Call {
         if !over && !acts {
             return false;
         }
+        // Over its words too, they are most of what sounds like one: a gesture goes with most sentences.
+        let over_a_move = acts && !over;
+        if over_a_move {
+            self.over_a_move_us = Some(word_us);
+        }
         // One that names itself and no line yet is said below: nothing of it is left to know.
         if unsure || open.is_some() {
             self.words.push_back(Word {
                 at_us: word_us,
                 line: open.map(|index| self.lines[index].id.clone()),
                 asked: false,
+                over_a_move,
             });
         }
         match open {
@@ -1080,8 +1090,9 @@ impl Call {
 
     /// What stands in the sound a stop word was heard in (`hearing/word`), read at `now_us`. True when the model is to be asked
     /// what the word was ([`Self::word_judged`]). It is no line: whoever spoke says the rest in lines of their own. With no
-    /// words in it nobody spoke, and where nobody could read it, it was a stop. But a word in a line is told by that line's
-    /// own words then, at its next pause.
+    /// words in it nobody spoke, and where nobody could read it, nobody is known to have said "stop": over a move the arm
+    /// stops all the same, over its words alone it goes on (contract 0.403). But a word in a line is told by that line's own
+    /// words then, at its next pause.
     pub fn word_read(&mut self, heard: &HearingWord, now_us: u64) -> bool {
         let word_us = heard.word_us;
         self.before_a_line.take_if(|word| word.at_us == word_us);
@@ -1096,6 +1107,7 @@ impl Call {
             word.asked = heard.words.is_some();
             return word.asked;
         }
+        let over_a_move = (self.words.iter()).any(|word| word.at_us == word_us && word.over_a_move);
         self.words.retain(|word| word.at_us != word_us);
         if heard.words.is_none() && !heard.words_unknown {
             return false;
@@ -1105,6 +1117,7 @@ impl Call {
             at_us: word_us,
             line: None,
             asked: true,
+            over_a_move: over_a_move || self.over_a_move_us == Some(word_us),
         });
         if heard.words_unknown {
             self.word_judged(word_us, Answer::NobodyKnows, now_us);
@@ -1112,8 +1125,9 @@ impl Call {
         !heard.words_unknown
     }
 
-    /// What the word heard at `word_us` was, by the model: a stop, a pause, or neither. With no answer it was a stop, or its
-    /// line's own words tell. It says nothing of a word that was told meanwhile.
+    /// What the word heard at `word_us` was, by the model: a stop, a pause, or neither. With no answer its line's own
+    /// words tell; in no line it was a stop over a move while the lamp said nothing, and none over its words. It says nothing of
+    /// a word that was told meanwhile.
     pub fn word_judged(&mut self, word_us: u64, answer: Answer, now_us: u64) {
         let Some(at) = self.words.iter().position(|word| word.at_us == word_us) else {
             return;
@@ -1123,7 +1137,9 @@ impl Call {
             return;
         }
         // The sound that has it has the last word on it.
-        let line = self.words.remove(at).and_then(|word| word.line);
+        let word = self.words.remove(at);
+        let over_a_move = word.as_ref().is_some_and(|word| word.over_a_move);
+        let line = word.and_then(|word| word.line);
         let index = (line.as_ref())
             .and_then(|id| (self.lines.iter()).position(|line| line.id == *id && !line.heard));
         let Some(index) = index else {
@@ -1131,13 +1147,17 @@ impl Call {
                 Answer::Asks(CallKind::Pause) => {
                     self.say_of_a_word(word_us, CallKind::Pause, now_us);
                 }
-                Answer::Asks(CallKind::Stop) | Answer::NobodyKnows => {
+                Answer::Asks(CallKind::Stop) => {
+                    self.say_of_a_word(word_us, CallKind::Stop, now_us);
+                }
+                Answer::NobodyKnows if over_a_move => {
                     self.say_of_a_word(word_us, CallKind::Stop, now_us);
                 }
                 Answer::Asks(CallKind::Start)
                 | Answer::ForTheLamp
                 | Answer::ByName
-                | Answer::NotForIt => {}
+                | Answer::NotForIt
+                | Answer::NobodyKnows => {}
             }
             return;
         };

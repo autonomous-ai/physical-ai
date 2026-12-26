@@ -42,14 +42,14 @@ STOP = [
     (8, "act/turns", "act", {"id": "d2-s1", "cause": "d2", "from": "talk", "kind": "talk", "turn": "given"}),
     (8, "voice/state", "speak", {"state": "speaking"}),
     (10, "stop/heard", "stop", {"score": .95}),
-    (10, "gate/hold", "gate", {"scopes": ["move", "speak"], "why": "maybe_stop"}),
+    (10, "gate/hold", "gate", {"scopes": ["move"], "why": "maybe_stop"}),
     (10.2, "hearing/heard", "hear", {"until_us": 10 * S}),
     (10.4, "stop/settled", "mind", {"until_us": 10 * S}),
     (10.5, "act/request", "gate", {"id": "stop-1", "from": "gate", "action": {"kind": "stop", "what": "said"}}),
     (10.5, "gate/hold", "gate", {"scopes": ["all"], "why": "stop"}),
-    end(10.1, "speak", "d2-s1", "stopped", by="person", cause="d2"),
-    (10.1, "voice/state", "speak", {"state": "resting"}),
-    world(10.3, "d2-s1"),
+    end(10.55, "speak", "d2-s1", "stopped", by="person", cause="d2"),
+    (10.55, "voice/state", "speak", {"state": "resting"}),
+    world(10.7, "d2-s1"),
     world(30, "d2-s1"),
 ]
 # A hand on the head while it speaks: the same as a "stop" but for how it came.

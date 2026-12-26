@@ -48,8 +48,8 @@ It says what it is given, at once, stops when told, and tells what was heard.
 | `voice/state` | `listening`, `thinking`, `speaking` or `resting`. Listening: somebody says a line that is known to be for the lamp. Thinking: that line is over, and nobody has heard its answer yet. Whether anybody at all is heard is on `hearing/turn` |
 
 **What ends its words:** a withdrawal by `pai-act`, the gate, or somebody who says something to the lamp over them, a "wait" too. Each
-end names which. **What only silences them:** a noise, a word to somebody else, or a sound that may be a stop
-(`gate/hold`, `maybe_stop`), also over an answer somebody asked for, as that is what they would stop. It goes on from the sample where it stopped, and after a sound that may be a stop only once the gate says so. An answer that hadn't begun waits in the same
+end names which. **What only silences them:** a noise, or a word to somebody else. It goes on from the sample where it stopped. **A sound
+that may be a stop does neither** (`gate/hold`, `maybe_stop`; [0.403](contract/0.403.md)): most are its own words, and it goes on until the gate says that it was one. An answer that hadn't begun waits in the same
 way, so nobody who only paused is talked over. With no hearing or no mind there to say what a line was, it goes on.
 **What never does:** the line they answer. Words belong to their ask, not to a turn, so nothing around a line can hold
 them or let them run out.

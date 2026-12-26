@@ -993,32 +993,31 @@ fn it_goes_on_where_nobody_can_say_what_was_said() {
     assert_eq!(told, ["a: begun", "a: Cut user_interrupted person 0"]);
 }
 
-/// Where somebody may have said stop, its own words wait until that is known.
+/// A sound that may be a stop breaks off none of its words, whoever they are for: it goes on until it is known that somebody
+/// said stop (contract 0.403). In the three seconds after a stop, only what it says of its own accord is held, as ever.
 #[test]
-fn a_maybe_stop_holds_its_words_and_doesnt_end_them() {
+fn a_maybe_stop_breaks_off_none_of_its_words() {
     let hold = |scope: &str| GateHold {
         scopes: vec![scope.to_owned()],
         why: Some(GateHold::MAYBE_STOP.to_owned()),
-        word_us: None,
+        word_us: Some(1),
         told_to_wait: None,
     };
-    // Whoever asked for them: a story somebody wanted is what they stop.
     for whose in [ActFor::Own, ActFor::Owed, ActFor::Person] {
-        let mut room = Room::new();
-        let story = Ask { whose, ..ask("a") };
-        room.desk.ask(story, line("t-a")).unwrap();
-        room.steps(4);
-        room.desk.hold(Some(hold("speak")));
-        assert_eq!(room.steps(100), ["a: begun"]);
-        // The line it was heard in was for nobody: still the gate alone lets the words go on.
-        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
-        room.desk
-            .talks(of_line("l-2", TurnState::Ended, Some(true)));
-        room.desk.judged(&verdict("l-2", false));
-        assert_eq!(room.steps(100), ["a: begun"]);
-        // One that holds the motors alone is none of its words'.
-        room.desk.hold(Some(hold("move")));
-        assert_eq!(room.steps(100), ["a: begun", "a: Did - - 8"]);
+        for (scope, goes_on) in [("move", true), ("all", whose != ActFor::Own)] {
+            let mut room = Room::new();
+            let story = Ask { whose, ..ask("a") };
+            room.desk.ask(story, line("t-a")).unwrap();
+            room.steps(4);
+            room.desk.hold(Some(hold(scope)));
+            let told = room.steps(100);
+            assert_eq!(told[0], "a: begun");
+            assert_eq!(
+                told[1] == "a: Did - - 8",
+                goes_on,
+                "{whose:?} {scope} {told:?}"
+            );
+        }
     }
 }
 

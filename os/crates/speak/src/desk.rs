@@ -127,11 +127,6 @@ pub fn of_a_talk(line: &SaidLine) -> bool {
     line.source == LineSource::Reply
 }
 
-/// Whether the gate holds only until it is known whether somebody said stop.
-fn maybe(hold: &GateHold) -> bool {
-    hold.why.as_deref() == Some(GateHold::MAYBE_STOP)
-}
-
 /// The gate as an outcome names it.
 const GATE: &str = "pai-gate";
 /// A person, as an outcome names them.
@@ -433,13 +428,7 @@ impl Desk {
         let unsettled = (self.newest.as_ref()).is_some_and(|line| {
             !saying.answers(line) && !there_already(line) && self.unsettled.contains(line)
         });
-        // Somebody may have told the lamp to stop: whatever it says is still until the gate knows, also what a person
-        // asked to hear. That is what they would stop.
-        let maybe_stop = self
-            .hold
-            .as_ref()
-            .is_some_and(|hold| maybe(hold) && hold.holds(ActFor::Own, Output::Speak));
-        talks || unsettled || maybe_stop
+        talks || unsettled
     }
 
     /// What the gate holds now; none if it holds nothing, or isn't there.
@@ -464,7 +453,7 @@ impl Desk {
     fn holds(&self, whose: ActFor) -> bool {
         self.hold
             .as_ref()
-            .is_some_and(|hold| !maybe(hold) && hold.holds(whose, Output::Speak))
+            .is_some_and(|hold| hold.holds(whose, Output::Speak))
     }
 
     /// The talk that sounds, for the service and the speaker.

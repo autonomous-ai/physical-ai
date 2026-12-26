@@ -173,15 +173,16 @@ by a model, with the words as backup, and `pai-call` decides.
   line it opened is not called.
 - **A hearing that doesn't name its word** (the one-score model can't tell
   "stop" from "wait") is not judged here before its words are read (contract
-  [0.308](contract/0.308.md)): `pai-gate` holds the lamp's own moves and words, and the
-  voice goes quiet, at once, by `stop/heard` itself. The line's words then say it once: a
+  [0.308](contract/0.308.md)): `pai-gate` holds the lamp's moves at once, by `stop/heard`
+  itself. Its words go on until it is known to be a stop ([0.403](contract/0.403.md)). The line's words then say it once: a
   stop, a pause for a "wait", or a line like any other. Such a verdict has `stop_sound`.
   The hold ends once the word is known, which this judge says on `stop/settled` (contract
   [0.338](contract/0.338.md)), however long that takes. A line that goes on, beside a radio,
   needn't be over for it: at its next pause the model is asked whom the words so far were said to, told of the sound, and what it
   says of the word counts there and then. Where `hearing/heard` says that no line has it, nobody spoke, and
   it is known at once. A word nobody can judge any more (`pai-hear` is gone, or the gate holds for one that was never read
-  here) is a stop, said with no line. With no word in the sound it was none (a click); where nobody could read it, it is a stop too.
+  here) is a stop, said with no line. With no word in the sound it was none (a click). Where nobody could read it in no line, or the model
+  gave no answer, it is a stop over a move while the lamp says nothing, and none over its words ([0.403](contract/0.403.md)).
   **Where the words name neither** ("So." for a "Stop!" over a light show, the test lamp, 26 Dec),
   they are something else, or they are written wrong. Neither the sound nor the words can tell: the
   name said by itself scores as high as a stop does. So the model that is asked whom the line was said

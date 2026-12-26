@@ -2713,10 +2713,11 @@ fn a_stop_word_is_judged_by_the_sound_it_was_heard_in_and_waits_for_no_line() {
     }
 }
 
-/// In no line: with no words in its sound nobody spoke, and where it couldn't be read, or the model gave no answer, it was a
-/// stop. In a line, that line's own words tell then.
+/// In no line it stops nothing: with no words in its sound nobody spoke, and where it couldn't be read, or the model gave no
+/// answer, nobody is known to have (contract 0.403: its own answer was cut off so, with nobody speaking). In a line, that
+/// line's own words tell then. Over a move, while the lamp says nothing, it is a stop all the same ([`what_nobody_can_judge_over_a_move_is_a_stop`]).
 #[test]
-fn a_stop_words_sound_that_tells_nothing_is_a_stop_or_its_lines_to_tell() {
+fn a_stop_words_sound_that_tells_nothing_is_no_stop_or_its_lines_to_tell() {
     let heard_us = 100 * S + 300 * MS;
     let stop = Some(CallKind::Stop);
     let nothing = around(heard_us, None);
@@ -2724,13 +2725,10 @@ fn a_stop_words_sound_that_tells_nothing_is_a_stop_or_its_lines_to_tell() {
         words_unknown: true,
         ..nothing.clone()
     };
-    for (read, is) in [
-        (&nothing, vec![]),
-        (&unknown, vec![(String::new(), false, stop)]),
-    ] {
+    for read in [&nothing, &unknown] {
         let mut call = over_a_story(false, heard_us);
         assert!(!call.word_read(read, heard_us + S));
-        assert_eq!(said(&mut call, heard_us + S), is);
+        assert_eq!(said(&mut call, heard_us + S), []);
         assert_eq!(call.settled_us(), heard_us);
 
         let mut call = over_a_story(true, heard_us);
@@ -2741,15 +2739,62 @@ fn a_stop_words_sound_that_tells_nothing_is_a_stop_or_its_lines_to_tell() {
         assert_eq!(said(&mut call, 103 * S), [("l-1".into(), false, stop)]);
         assert_eq!(call.settled_us(), heard_us);
     }
-    for (line, is) in [(false, vec![(String::new(), false, stop)]), (true, vec![])] {
+    for line in [false, true] {
         let mut call = over_a_story(line, heard_us);
         assert!(call.word_read(&around(heard_us, Some("the fox")), heard_us + S));
         call.word_judged(heard_us, Answer::NobodyKnows, heard_us + 2 * S);
-        assert_eq!(said(&mut call, heard_us + 2 * S), is);
+        assert_eq!(said(&mut call, heard_us + 2 * S), []);
         assert_eq!(
             call.settled_us(),
             if line { heard_us - 1 } else { heard_us }
         );
+    }
+}
+
+/// A word over a move while the lamp says nothing, in no line: where its sound can't be read, or the model gives no answer, the arm stops and stays
+/// (the PM, 26 Dec), also when the word was let go before its sound was read. With no words in the sound nobody spoke.
+/// Over its words it is none, also with a gesture under them, as most of its sentences have one.
+#[test]
+fn what_nobody_can_judge_over_a_move_is_a_stop() {
+    let heard_us = 100 * S;
+    let stop = (String::new(), false, Some(CallKind::Stop));
+    let unknown = HearingWord {
+        words_unknown: true,
+        ..around(heard_us, None)
+    };
+    for (words, moves) in [(false, true), (true, true), (true, false)] {
+        for let_go in [false, true] {
+            for (read, asks) in [
+                (unknown.clone(), false),
+                (around(heard_us, Some("the fox")), true),
+                (around(heard_us, None), false),
+            ] {
+                let mut call = Call::new();
+                let over = StopOver {
+                    words,
+                    r#move: moves,
+                };
+                assert!(call.stop_heard(None, over, heard_us, heard_us));
+                if let_go {
+                    call.listened(heard_us);
+                }
+                assert_eq!(call.word_read(&read, heard_us + S), asks);
+                if asks {
+                    call.word_judged(heard_us, Answer::NobodyKnows, heard_us + S);
+                }
+                let spoken = asks || read.words_unknown;
+                let is: Vec<_> = (moves && !words && spoken)
+                    .then(|| stop.clone())
+                    .into_iter()
+                    .collect();
+                assert_eq!(
+                    said(&mut call, heard_us + S),
+                    is,
+                    "{words} {moves} {let_go} {read:?}"
+                );
+                assert_eq!(call.settled_us(), heard_us);
+            }
+        }
     }
 }
 

@@ -24,11 +24,12 @@
 //!   stopped, and when (the PM's 8078240533, 4: a lamp told to stop in the evening
 //!   greeted nobody in the morning).
 //! - A stop word `pai-stop` hears over something to stop (`stop/heard`,
-//!   contract 0.308) may be a "wait", or neither: `gate/hold` holds `move` and
-//!   `speak` (why `maybe_stop`) at once, until `pai-mind` says what it was, by
+//!   contract 0.308) may be a "wait", or neither: `gate/hold` holds `move`
+//!   (why `maybe_stop`) at once, until `pai-mind` says what it was, by
 //!   the line's words or by the model that is asked about them, however long
-//!   that takes (`stop/settled`, contract 0.338). So the lamp is still already
-//!   if it was one, and doesn't begin a remark of its own over it. With no mind
+//!   that takes (`stop/settled`, contract 0.338). So the arm is still already
+//!   if it was one. What the lamp says goes on until it is known (contract
+//!   0.403): most such sounds are its own words. With no mind
 //!   there to say it, it was a stop: the first second of a stop waits for no
 //!   judgment.
 //!
@@ -407,9 +408,9 @@ impl Gate {
     }
 
     /// `gate/hold` at `now_us`: `all` for [`GateStop::HOLDS`] after a stop, and
-    /// `move` and `speak` while a word heard may be one. Neither hides the other: a second "stop"
-    /// right after a first is still a word nobody knows yet, and what a person asked for between the
-    /// two stands still for it.
+    /// `move` while a word heard may be one. Neither hides the other: a second "stop" right after a
+    /// first is still a word nobody knows yet, and a move a person asked for between the two stands
+    /// still for it.
     pub fn hold(&self, now_us: u64) -> GateHold {
         let stopped = self.stop.as_ref().is_some_and(|stop| {
             now_us.saturating_sub(stop.said()) < GateStop::HOLDS.as_micros() as u64
@@ -417,7 +418,7 @@ impl Gate {
         let scopes: &[GateScope] = if stopped {
             &[GateScope::All]
         } else if self.word_us.is_some() {
-            &[GateScope::Move, GateScope::Speak]
+            &[GateScope::Move]
         } else {
             &[]
         };
