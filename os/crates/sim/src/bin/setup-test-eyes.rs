@@ -2,7 +2,7 @@
 //! lamp's own recognition service a synthetic vector when a face is in view.
 //! No camera, model, saved face, name or 'known' label supplied by the test.
 use pai_msgs::Faces;
-use pai_sim::scene::{Clock, clock_path};
+use pai_sim::scene::{Clock, Slide, clock_path};
 use pai_sim::{
     units,
     who_here::{Recognition, Seen},
@@ -15,10 +15,10 @@ fn main() {
     let root = dir.join("bus");
     units::started_outside(&root, std::process::id(), "pai-eyes").unwrap();
     // Tracked faces carry the scene boot ID and expire on the scene clock.
-    let bus = Clock::attach(&clock_path(&dir))
-        .unwrap()
-        .bus(&root)
-        .unwrap();
+    let clock = Clock::attach(&clock_path(&dir)).unwrap();
+    let bus = clock.bus(&root).unwrap();
+    let stranger = std::env::var_os("SETUP_NEW_PERSON").is_some();
+    let mut first_track = None;
     let mut looks = bus
         .subscribe_typed(Faces::TOPIC, "setup_eyes", Faces::TYPE)
         .unwrap();
@@ -58,6 +58,24 @@ fn main() {
             .recv(Duration::from_millis(30))
             .unwrap()
             .and_then(|m| m.parse::<Faces>().ok());
+        let open = clock.slide() != Slide::Closed;
+        let faces = faces.filter(|_| open);
+        let largest = faces.as_ref().and_then(|look| {
+            look.faces
+                .iter()
+                .max_by(|a, b| (a.ymax - a.ymin).total_cmp(&(b.ymax - b.ymin)))
+        });
+        let track = largest.map(|face| face.id.as_str());
+        if let Some(id) = track {
+            first_track.get_or_insert_with(|| id.to_owned());
+        }
+        // A stranger in the chair has a different print. Looking away
+        // produces no usable portrait. A shut slide supplies no frame.
+        let seed = if stranger && track != first_track.as_deref() {
+            seed + 153.0
+        } else {
+            seed
+        };
         let heights: Vec<_> = faces
             .iter()
             .flat_map(|v| v.faces.iter())
@@ -72,6 +90,9 @@ fn main() {
             previous.clone_from(&heights);
         }
         let mut sample = || {
+            if largest?.facing == Some(false) {
+                return None;
+            }
             let vector: Vec<_> = (1..=128)
                 .map(|i| (i as f32 * (0.37 + seed / 200.0)).sin())
                 .collect();
@@ -81,15 +102,10 @@ fn main() {
         eyes.turn(
             faces.as_ref().map(|_| Seen {
                 heights: &heights,
-                face: faces.as_ref().and_then(|look| {
-                    look.faces
-                        .iter()
-                        .max_by(|a, b| (a.ymax - a.ymin).total_cmp(&(b.ymax - b.ymin)))
-                        .map(|face| face.id.as_str())
-                }),
+                face: track,
                 print: &mut sample,
             }),
-            true,
+            open,
         );
     }
 }
