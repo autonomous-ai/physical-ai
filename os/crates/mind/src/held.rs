@@ -427,6 +427,8 @@ const PICTURED_KEPT: usize = 128;
 pub(crate) struct Did {
     /// Its calls, each with what came of it.
     pub calls: Vec<(crate::model::Call, Value)>,
+    /// The moves its marks made, once a look back at it began.
+    pub moves: Vec<String>,
     /// A look back at it ([`crate::undone`]) goes on, or was ended before it had an answer: what its words promised may
     /// still be undone.
     pub open: bool,
@@ -691,6 +693,11 @@ impl Held {
     /// Whether a look back at the answer to `line` is open ([`Did::open`]).
     pub(crate) fn looks_back(&self, line: &str, said_us: u64, open: bool) {
         self.of_answer(line, said_us, |did| did.open = open);
+    }
+
+    /// Which moves the marks of the answer to `line` made ([`Did::moves`]).
+    pub(crate) fn moved(&self, line: &str, said_us: u64, moves: &[String]) {
+        self.of_answer(line, said_us, |did| did.moves = moves.to_vec());
     }
 
     fn of_answer(&self, line: &str, said_us: u64, tell: impl FnOnce(&mut Did)) {

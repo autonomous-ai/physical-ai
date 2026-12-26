@@ -2154,6 +2154,7 @@ impl Mind {
             feels: 0,
             marked: 0,
             begun: Vec::new(),
+            moved: Vec::new(),
             sent_chars: 0,
             marks_out: marks,
             forgot: false,
@@ -2718,9 +2719,14 @@ impl Mind {
     ) -> Option<Vec<Call>> {
         // From its beginning on: the next answer may be made before this ends.
         (self.held).looks_back(&line.line, line.said_us(), true);
+        // Those after its last word are asked for once it ends, and are its as well.
+        let mut moves = answer.moved.clone();
+        moves.extend(marks::moves(&answer.waiting));
+        (self.held).moved(&line.line, line.said_us(), &moves);
         let talk = ask.messages.len();
         let mut ask = ask.clone();
-        ask.messages.extend(undone::shown(own, answer.called > 0));
+        ask.messages
+            .extend(undone::shown(own, answer.called > 0, &moves));
         let pieces = self.model.ask(ask.clone());
         let mut pieces = answer.telling.asked(self.model.as_ref(), &ask, pieces);
         answer.telling.goes_on_from(talk);
@@ -2819,6 +2825,8 @@ impl Mind {
         for mark in waiting.iter().filter(|_| worded) {
             (self.held).marked(&answer.cause_id, &answer.id, at, mark.clone());
         }
+        // Before a feeling brings its own: nobody marked that one.
+        answer.moved.extend(marks::moves(&waiting));
         let acts = answer.marks.acts();
         let mut made = None;
         if let Some((mark, act)) = marks::at_word(&mut waiting, acts, worded, &mut answer.held) {
@@ -4618,6 +4626,8 @@ struct Answer {
     /// of one is that act (the PM, 25 Dec), as the model writes "[bob] Like this!" of the bob it
     /// has just called.
     begun: Vec<String>,
+    /// The acts its own marks asked for, which a look back is told ([`undone::fact`]).
+    moved: Vec<String>,
     /// How many characters went to the door.
     sent_chars: u32,
     /// Where the marked phrases go, for a caller that says when each begins.
