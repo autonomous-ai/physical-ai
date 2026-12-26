@@ -3065,7 +3065,7 @@ async fn words_before_acts_that_all_did_are_the_whole_answer_in_one_call() {
         stage,
     );
     let (decision, out) = hear(&mind, line("l-24", "a bit quieter")).await;
-    assert_eq!(out, ["Sure, a little quieter."]);
+    assert_eq!(out, ["Sure, a little quieter.", " "]);
     assert_eq!(model.asked().len(), 1, "one call: nothing was left to word");
     assert_eq!(
         decision.acts,
@@ -3115,7 +3115,7 @@ async fn words_before_an_act_that_did_not_do_it_are_followed_by_a_second_call() 
         );
         let (_, out) = hear(&mind, line("l-25", "a bit quieter")).await;
         // The words after the acts are spaced from those before them.
-        assert_eq!(out, ["Sure.", " Hm."], "{name}");
+        assert_eq!(out, ["Sure.", " ", "Hm."], "{name}");
         assert_eq!(model.asked().len(), 2, "{name}: worded in a second call");
     }
 }
@@ -3354,8 +3354,8 @@ fn the_installed_skills_are_read_from_their_own_folder_alone() {
 #[tokio::test]
 async fn words_before_a_motion_under_way_are_not_said_again() {
     for (went, heard, calls) in [
-        (None, vec!["Like this!"], 1),
-        (Some(Went::Failed), vec!["Like this!", " Hm."], 2),
+        (None, vec!["Like this!", " "], 1),
+        (Some(Went::Failed), vec!["Like this!", " ", "Hm."], 2),
     ] {
         let mut stage = Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true})));
         if let Some(went) = went {
@@ -4357,7 +4357,7 @@ async fn each_round_may_call_until_one_calls_nothing() {
         Turn::says(&["All done."]),
     ]);
     let (decision, out) = hear(&mind, line("l-26", "quieter, then louder")).await;
-    assert_eq!(out, ["Let me see.", " All done."]);
+    assert_eq!(out, ["Let me see.", " ", "All done."]);
     let ids: Vec<String> = stage.asked().into_iter().map(|asked| asked.1).collect();
     let id = |n: usize| format!("{}-a{n}", decision.id);
     assert_eq!(ids, [id(2), id(3)]);
@@ -4413,7 +4413,7 @@ async fn what_a_later_round_did_is_told_though_words_went_before() {
         Turn::says(&["Quieter now."]),
     ]);
     let (_, out) = hear(&mind, line("l-29", "quieter if it is late")).await;
-    assert_eq!(out, ["Let me see.", " Quieter now."]);
+    assert_eq!(out, ["Let me see.", " ", "Quieter now."]);
     assert_eq!(model.asked().len(), 3);
 }
 
@@ -10453,6 +10453,9 @@ async fn the_talk_says_that_it_looks() {
         assert!(said.starts_with(heard), "{said}");
         assert!(said.ends_with("It's by the plant."), "{said}");
         assert_eq!(said.contains("Let me look."), written.is_empty(), "{said}");
+        // Whole for the voice before the picture is taken: it begins a sentence at the space after it.
+        let before = out.len() - 1;
+        assert!(out[..before].concat().ends_with(". "), "{out:?}");
         assert_eq!(model.asked()[1].messages[2]["content"], heard);
     }
 }

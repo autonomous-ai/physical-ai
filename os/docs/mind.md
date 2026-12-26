@@ -211,8 +211,9 @@ Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do;
    that, or takes the next step ("cancel the timer" reads the timers, then cancels one). The round that calls nothing is
    the last; one that never stops is ended after 8 (`MOST_ROUNDS`). Each act of an answer has its own id, counted through its
    rounds. From an app's answer on, no round has functions: what an app says can never make a call. After a
-   picture or a `recall` no work is handed over and no computer signed in (`tasks::hands_over`): the lamp asks first. The
-   first words after the acts are spaced from those before; every other piece stays as written. The next
+   picture or a `recall` no work is handed over and no computer signed in (`tasks::hands_over`): the lamp asks first. What
+   a round said is whole when it ends with a call: a space goes after it before the call is made, since the voice begins
+   a sentence at the space after it ("Let me look." waited for the answer to the picture, 1.3 s). Every other piece stays as written. The next
    round goes when this round's words reached the voice before its acts and every act did
    what was asked (`ok`, its outcome `done`, and not `already`), or is a move, a stand or a skill's run
    still under way: those words were the answer (the Dec 22 build), and the move isn't spoken of twice. A read or a search has no outcome, so each is always worded.
