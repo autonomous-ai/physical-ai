@@ -273,7 +273,7 @@ const LEAD_HAND_LOAD: u16 = 450;
 /// obstacle): learning that would lift its bound out of reach, so nothing is
 /// learned and it keeps `STALL_LOAD` until it stands under this.
 const ARM_CARRIES_MOST: u16 = STALL_LOAD + ARM_STALL_MARGIN;
-const STALL_SLACK: u16 = 6;
+pub(crate) const STALL_SLACK: u16 = 6;
 /// A held servo's reading jitter, two counts back and forth: a joint this
 /// close to its goal stands there.
 const STOOD_JITTER: u16 = 2;
@@ -6159,6 +6159,28 @@ impl KeptStop {
     }
 }
 
+/// Stall already checks travel, jitter and the arm's carried load.
+/// Use the head and base's own bounds and the arm lead's hand load.
+fn blocked_move(
+    stalls: &[Stall; 5],
+    samples: &[Sample; 5],
+    bounds: [u16; 3],
+    travel: &crate::travel::Travel,
+) -> Option<usize> {
+    crate::travel::ORDER
+        .into_iter()
+        .enumerate()
+        .position(|(i, joint)| {
+            let stall = &stalls[i];
+            let read = samples[joint.index()];
+            // On lamp-dbda pitch can load up at rest before its first
+            // step. Only a joint already on its way can be stopped short.
+            stall.steps >= u16::from(CONTACT_STEPS)
+                && travel.followed(i, read.position)
+                && read.load > bounds.get(i).copied().unwrap_or(LEAD_HAND_LOAD)
+        })
+}
+
 impl Stall {
     /// One step of a joint whose goal is `goal` and of which `wanted` is
     /// wanted; `moving`, while a move plays, is that with the move's offset
@@ -8372,9 +8394,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // its own weight at its rest is not a hand: lamp-06c1's head read 124 to
     // 136 there, over half its 240, and said a push 8 times a second.
     let mut felt = [false; 3];
-    // Steps left that a head or base joint the stall rule just gave way
-    // under is said as a hand ([`STALL_HAND_STEPS`]).
-    let mut stalled_hand = [0u16; 3];
+    // Steps left to report contact after yielding to a stall.
+    let mut stalled_hand = 0u16;
     // Where each held joint last moved more than `HAND_MOVED`, and steps
     // held since ([`HAND_STILL_STEPS`]).
     let mut held_still = [(0u16, 0u16); 3];
@@ -12974,8 +12995,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // A hand from the test input is said as a push too, so what
             // ends on a push (a skill's search, the voice's) can be run
             // from it (#2904).
-            hand: (0..3).any(|index| (held[index] && felt[index]) || stalled_hand[index] > 0)
-                || test_held,
+            hand: (0..3).any(|index| held[index] && felt[index]) || stalled_hand > 0 || test_held,
             tipping: report.tipping,
             gesture_fates: std::mem::take(&mut gesture_fates),
             handed_over: handed_over.take(),
@@ -13017,15 +13037,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             glimpse.arm_goals,
             glimpse.arm_positions,
         );
-        if !unplug_latched {
-            watch(&glimpse);
-        }
         // A joint pushing at a goal it does not reach, and not moving, is
         // told to stop: its goal becomes where it is. Never torque off.
         // The joints told so on this step, in servo order.
         let mut stopped_pushing = [false; 5];
         // Counted down on every step, whatever else this one does.
-        stalled_hand = stalled_hand.map(|left| left.saturating_sub(1));
+        stalled_hand = stalled_hand.saturating_sub(1);
         if limits.give_way.is_some() && leaving.is_none() {
             for index in 0..3 {
                 // A joint that gave way and may be in a hand is not pushing
@@ -13051,7 +13068,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // Not a joint stuck short where it was, nor a rest found at
                 // the same place again (`again`).
                 if stopped && stalls[index].carried && !stalls[index].again {
-                    stalled_hand[index] = STALL_HAND_STEPS;
+                    stalled_hand = STALL_HAND_STEPS;
                 }
                 if stopped {
                     if !stalls[index].again {
@@ -13104,6 +13121,58 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     }
                 }
             }
+        }
+        // The extra allowance for a fast gesture is for joints still
+        // following it. A stalled joint under contact load blocks the
+        // whole move, even when the arm is what drives the head.
+        if in_a_hand
+            && stand_velocity == 0.0
+            && !arm_rests
+            && !slumped
+            && playing_by.0 != Priority::Safety
+            && let Some((clip, _)) = playing
+            && let Some(index) = blocked_move(&stalls, &samples, limits.load, &travel)
+        {
+            stopped_pushing[crate::travel::ORDER[index].index()] = true;
+            stalled_hand = STALL_HAND_STEPS;
+            glimpse.hand = true;
+            if let Some(count) = report.eased.get_mut(index) {
+                *count = count.saturating_add(1);
+            }
+            paused = None;
+            resumed = None;
+            playing = None;
+            yielding = true;
+            report.gestures_dropped += 1;
+            if from_outside(clip) {
+                let why = if unprompted(clip, playing_by.0) {
+                    crate::moves::ENDED_BY_HAND
+                } else {
+                    "dropped: a joint could not keep up with it"
+                };
+                gesture_fates.push_told(
+                    (clip.name, why),
+                    Told {
+                        source: playing_by.1,
+                        by: None,
+                    },
+                );
+            }
+            // Return from the measured pose. Carrying the clip's speed
+            // or the lead past contact would push into it again.
+            arm_lead.clear();
+            gesture_now = std::array::from_fn(|i| {
+                let pose = if i < 3 {
+                    under_move[i]
+                } else {
+                    arm_under[i - 3]
+                };
+                f32::from(samples[crate::travel::ORDER[i].index()].position) - pose
+            });
+            easing_out = Some((0, gesture_now, [0.0; 5], GESTURE_STEP, EASE_OUT));
+        }
+        if !unplug_latched {
+            watch(&glimpse);
         }
         let mut surprise = None;
         for joint in Joint::ALL {

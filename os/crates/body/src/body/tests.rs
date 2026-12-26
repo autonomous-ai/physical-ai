@@ -30584,6 +30584,117 @@ fn a_hard_hand_on_the_elbow_takes_the_lead_off_on_the_next_step_and_its_hold_sta
     assert!(kept, "the hold was dropped: {:?}", &seen[begun..begun + 20]);
 }
 
+/// A broadside push can reach the head through the arm. Ending only
+/// the lead leaves the rest of the clip driving into the obstruction.
+#[test]
+fn a_blocked_rise_returns_from_the_elbow_it_reached_and_stays_up() {
+    let ms = Duration::from_millis;
+    let plain = arm_rise_run(|_| {});
+    let start = plain.iter().find(|s| s.1 == Some("arm-rise")).unwrap().0;
+    let contact = start + ms(400);
+    let clear = contact + ms(1_000);
+    let at = plain.iter().find(|s| s.0 >= contact).unwrap().3[1];
+    let (report, seen) = arm_scene(
+        ARM_RISE,
+        standing(100, 60),
+        |_| false,
+        |lamp| {
+            lamp.hand = Some((contact, clear, 2, f32::from(at)));
+            lamp.strains = vec![(contact, clear, 2, LEAD_HAND_LOAD + 1)];
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled);
+    assert_eq!((report.gestures, report.gestures_dropped), (1, 1));
+    let back = seen
+        .iter()
+        .find(|s| s.0 >= contact && s.1.is_none())
+        .unwrap();
+    assert!(back.0 < clear);
+    assert!(back.3[1].abs_diff(at) <= STALL_SLACK, "{back:?}");
+    for s in seen.iter().filter(|s| s.0 >= back.0 && s.0 < clear) {
+        assert!(s.3[1] <= at && s.2 == 1.0, "{s:?}");
+        assert_eq!(s.5, [0.0; 2]);
+    }
+    assert!(report.retreats.is_empty());
+}
+
+/// On lamp-dbda pitch can stay put while the goal gets 61 counts ahead
+/// of it. Its load crosses the hand limit just before it breaks loose.
+#[test]
+fn the_heads_own_start_does_not_end_a_turning_lift() {
+    let ms = Duration::from_millis;
+    let plain = held_lift_run(Some(&HELD_LIFT_TURN), |lamp| lamp.heavy = None).1;
+    let first = plain
+        .iter()
+        .find(|s| s.4 == Some(HELD_LIFT_TURN.name))
+        .unwrap();
+    let at = first.2[0];
+    let start = first.0;
+    let free = start + ms(340);
+    let (report, seen) = held_lift_run(Some(&HELD_LIFT_TURN), |lamp| {
+        lamp.heavy = None;
+        lamp.hand = Some((start, free, PITCH, f32::from(at)));
+        lamp.strains = vec![
+            (start + ms(140), start + ms(220), PITCH, 124),
+            (start + ms(220), start + ms(300), PITCH, 168),
+            (start + ms(300), free, PITCH, 252),
+        ];
+    });
+    let during = seen.iter().filter(|s| s.0 >= start && s.0 < free);
+    assert!(during.clone().any(|s| s.2[0].abs_diff(s.1[0]) >= 60));
+    assert!(
+        during
+            .clone()
+            .any(|s| s.2[2].abs_diff(first.2[2]) > STALL_SLACK)
+    );
+    assert!(
+        seen.iter().all(|s| !s.3),
+        "reported the head's own start as a hand"
+    );
+    assert_eq!((report.gestures, report.gestures_dropped), (1, 0));
+    assert!(seen.iter().any(|s| s.0 > free && s.2[0] + 100 < at));
+    assert!(seen.iter().rfind(|s| s.4.is_some()).unwrap().0 >= start + ms(3380));
+}
+
+/// An obstruction holds pitch during a lift and turn, below the load
+/// allowed to a fast gesture. The turn must yield too.
+#[test]
+fn an_obstacle_in_the_way_of_a_lift_ends_the_whole_move() {
+    let ms = Duration::from_millis;
+    let plain = held_lift_run(Some(&HELD_LIFT_TURN), |lamp| lamp.heavy = None).1;
+    let start = plain
+        .iter()
+        .find(|s| s.4 == Some(HELD_LIFT_TURN.name))
+        .unwrap()
+        .0;
+    let contact = start + ms(220);
+    let clear = contact + ms(800);
+    let at = plain.iter().find(|s| s.0 >= contact).unwrap().2[0];
+    let (report, seen) = held_lift_run(Some(&HELD_LIFT_TURN), |lamp| {
+        lamp.heavy = None;
+        lamp.hand = Some((contact, clear, PITCH, f32::from(at)));
+        lamp.strains = vec![(contact, clear, PITCH, gesture_limits().load[0] + 1)];
+    });
+    assert_eq!(report.stop, Stop::Cancelled);
+    let hit = seen
+        .iter()
+        .position(|s| s.0 >= contact && s.3)
+        .expect("gave way");
+    assert!(seen[hit].0 < clear && seen[hit].4.is_some());
+    let next = &seen[hit + 1];
+    assert!(
+        next.4.is_none() && next.1[0].abs_diff(at) <= STALL_SLACK,
+        "{next:?}"
+    );
+    assert!(
+        seen[hit + 1..]
+            .iter()
+            .take_while(|s| s.0 < clear)
+            .all(|s| s.1[0] >= at)
+    );
+    assert!(report.retreats.is_empty());
+}
+
 /// A clip that raises the shoulder 40 and the elbow 80 counts over 1 s and holds there for 8 s: the lead stays at its cap.
 static ARM_PLATEAU: crate::clips::Clip = crate::clips::Clip {
     name: "arm-plateau",
