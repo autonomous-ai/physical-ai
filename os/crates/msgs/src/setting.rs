@@ -149,7 +149,8 @@ pub const SETTINGS: [Setting; 7] = [
         in_app: &[],
         level: false,
         about: "whether you may tell others that the person asking came by: \"no\" for \"don't tell \
-                anyone I was here\". It is theirs alone, never for somebody else",
+                anyone I was here\". It is theirs alone, never for somebody else, and only about their \
+                having been here: anything else they want kept from others is from_now_on",
     },
 ];
 
