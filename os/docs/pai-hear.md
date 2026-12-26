@@ -95,8 +95,8 @@ Then the line is open since before the call and grows quiet for nobody, so no pa
    With them goes whether another voice speaks by now than the one that called (`another_voice`), once `pai-same-voice` could tell.
 3. **Once it says where the caller's words end** (`call/pause` with `theirs`), the line is cut there
    ([called_beside.rs](../crates/hear/src/ear/called_beside.rs)): what came before, the caller's, and what goes on beside them.
-4. **What goes on** is told as `goes_on` until it ends. An answer doesn't wait for it. While the lamp itself sounds, hearing nothing
-   of that voice is no pause: the canceller takes a softer one out with the lamp's.
+4. **What goes on** is told as `goes_on` until it ends. An answer doesn't wait for it. Quiet of that voice
+   counts only from the lamp's own last sound on: the canceller takes a softer one out with the lamp's.
 
 A voice that begins only after the name is not in this yet.
 
