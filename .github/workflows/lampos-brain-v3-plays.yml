@@ -62,10 +62,12 @@ jobs:
           mkdir -p os/target/release && tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C os/target/release
           # Short: a private service's socket holds 103 bytes with its folder, and `tasks/remote_default_clear`'s didn't fit in ~/.lampsim.
           mkdir -m 700 -p "$HOME/.p"
-          if ldd os/target/release/pai-* 2>/dev/null | grep -q "not found"; then
-            sudo timeout -k 10 180 apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
+          sudo mount -t tmpfs -o "size=5g,mode=0700,uid=$(id -u),gid=$(id -g)" tmpfs "$HOME/.p"
+          if ! command -v strace || ldd os/target/release/pai-* 2>/dev/null | grep "not found"; then
+            sudo timeout -k 10 180 apt-get update || true
+            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends strace libasound2t64
           fi
-          ! ldd os/target/release/pai-* 2>/dev/null | grep "not found"
+          test -x os/target/release/pai-search
       - name: play
         env:
           MACHINE: ${{ matrix.machine }}
@@ -77,8 +79,7 @@ jobs:
           first = int(plan["first_seed"]) + int(os.environ["MACHINE"]) * each
           for seed in range(first, first + each):
               print(f"::group::{plan['scene']}, number {seed}", flush=True)
-              subprocess.run([sys.executable, "-B", "-I", "os/tools/brain-v3-acceptance/run-scene.py", plan["scene"], "--seed", str(seed),
-                              "--root", os.path.expanduser("~/.p"), "--no-build"])
+              subprocess.run([sys.executable, "-B", "-I", "os/tools/bus-count/play-ask.py", str(seed)], timeout=115)
               print("::endgroup::", flush=True)
           PY
       - name: keep the logs and the recordings
@@ -89,11 +90,11 @@ jobs:
           path: |
             /home/runner/.p/**/check.log
             /home/runner/.p/**/cases.json
-            /home/runner/.p/**/made.scene
             /home/runner/.p/**/sim.log
-            /home/runner/.p/**/rec.jsonl
-            /home/runner/.p/**/brain/*.asked.jsonl
-            /home/runner/.p/**/memory/Record/day.*.jsonl
+            /home/runner/.p/**/marks.jsonl
+            /home/runner/.p/**/search.log
+            /home/runner/.p/**/wire.gz
+            /home/runner/.p/**/result.json
           if-no-files-found: warn
           include-hidden-files: true
           retention-days: 7
