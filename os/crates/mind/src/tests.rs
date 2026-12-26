@@ -5318,6 +5318,8 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         chose_quiet: false,
         lookup_started: false,
         handed_on: false,
+        before: None,
+        private_work: false,
         wishes: Vec::new(),
         work_read: None,
         names_it: false,
@@ -9033,6 +9035,30 @@ async fn the_handoff_says_what_the_first_report_already_knows() {
     }
 }
 
+#[tokio::test]
+async fn handover_keeps_the_actual_request_and_refuses_private_work() {
+    for private in [false, true] {
+        let handed = Handed::answering(Ok(()));
+        let ask = Turn::says(&[]).calling(
+            START_TASK,
+            json!({"task":"Find three books on bees", "between_us":private}),
+        );
+        let (mind, _, _) = tasked(vec![ask, Turn::says(&["Okay."])], &handed);
+        let words = "Find three books on bees and tell me the shortest.";
+        hear(&mind, said_by("l-20", words, Some(1))).await;
+        let asks = handed.asks();
+        if private {
+            assert!(asks.is_empty());
+        } else {
+            let context = &asks[0].1.handover;
+            assert_eq!(context.said.as_deref(), Some(words));
+            assert_eq!(context.speaks.as_deref(), Some("en"));
+            assert_eq!(context.then, Some(pai_msgs::TaskAnswer::Summary));
+            assert!(context.before.is_none() && context.wishes.is_empty());
+        }
+    }
+}
+
 /// A job is announced once. Said as it is handed over, those words were the answer, and the model isn't asked again;
 /// with nothing said, or when nobody took the work, it is.
 #[tokio::test]
@@ -9269,6 +9295,7 @@ fn work_is_asked_for_once_and_known_to_have_begun_or_not() {
     let kept = Arc::new(crate::outcomes::Kept::default());
     let act = tasks::ActTasks::new(bus.clone(), Arc::clone(&kept));
     let ask = |id: &str, on: Option<&str>| tasks::TaskAsk {
+        handover: Default::default(),
         id: id.to_owned(),
         cause: Some("l-1".to_owned()),
         line_us: Some(7),
@@ -9476,6 +9503,7 @@ fn a_queued_failure_has_one_teller_in_either_order() {
         let kept = Arc::new(crate::outcomes::Kept::default());
         let act = Arc::new(tasks::ActTasks::new(bus.clone(), kept.clone()));
         let ask = TaskAsk {
+            handover: Default::default(),
             id: "d-1-a1".into(),
             cause: Some("l-1".into()),
             line_us: Some(7),

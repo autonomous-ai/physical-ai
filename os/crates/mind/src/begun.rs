@@ -67,6 +67,7 @@ pub(crate) struct First {
     pub kept: Vec<(u64, String)>,
     /// Each wish it tells, in its order.
     pub wishes: Vec<crate::remembered::Wish>,
+    pub before: Option<pai_msgs::TaskExchange>,
     /// What it tells that no record may have.
     pub unwritten: String,
     /// Which of the first reads gave nothing.
@@ -1057,6 +1058,9 @@ impl Mind {
             skills: read.skills,
             apps,
             missing,
+            before: spoke
+                .then(|| self.task_exchange(&own, &now, world))
+                .flatten(),
             world: read.world,
             work_read,
             wishes: read.remembered.takes_back(person.as_deref()),

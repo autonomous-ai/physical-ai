@@ -41,12 +41,9 @@ pub const BESIDE: &str = "beside";
 pub const START_SKILL: &str = "start_skill";
 /// What the talk is told of a skill it has just started. With "ok" alone it played its own version
 /// beside the agent (the PM's test on the lamp, 25 Dec 17:21 to 17:48).
-pub const SKILL_BEGUN: &str = "Your agent is doing it now, as you. You are told when it is over, \
-                               with what you have to say then.";
-/// Who has the body and the light meanwhile, as `pai-act` keeps it: a field of its own, which halves
-/// the acts the talk marks beside its agent (core-loop-m2's count, 25 Dec).
-pub const SKILL_HAS: &str = "busy with it until it is over: a move of yours now is lost, and a \
-                             light of yours hides its own";
+pub const SKILL_BEGUN: &str = "The skill has begun. Its result will tell you what it did.";
+/// A skill may be gathering information without moving anything.
+pub const SKILL_HAS: &str = "The skill may use them while it runs.";
 /// Work under way stopped, when the person asks.
 pub const STOP_TASK: &str = "stop_agent_task";
 
@@ -318,6 +315,9 @@ pub fn tools(places: &[String]) -> Vec<Value> {
                 "tell": {"type": "boolean", "description": "They hear of the result either \
                     way. True when they said they want to (\"let me know when it's done\"). Leave \
                     it out otherwise."},
+                "continues": {"type":"boolean","description":"This request answers or continues the previous exchange."},
+                "wishes": {"type":"array","items":{"type":"integer"},"description":"Numbers of standing wishes that apply to this work."},
+                "between_us": {"type":"boolean","description":"True for work that would share something they asked to keep between you."},
                 BESIDE: beside()},
                 "required": ["task"]}),
         ),
@@ -427,6 +427,9 @@ pub fn skill_tool(pages: &[Paged]) -> Option<Value> {
                     }, "required":["kind"], "additionalProperties":false},
                 "task": {"type": "string",
                     "description": "What they asked for, whole, in their words."},
+                "continues": {"type":"boolean","description":"This request answers or continues the previous exchange."},
+                "wishes": {"type":"array","items":{"type":"integer"},"description":"Numbers of standing wishes that apply to this work."},
+                "between_us": {"type":"boolean","description":"True for work that would share something they asked to keep between you."},
                 BESIDE: beside()},
                 "required": ["skill", "task"]}),
         )
@@ -551,6 +554,7 @@ pub fn schedule_skill(
 /// with), and today's claim: at a person's priority, they asked for it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TaskAsk {
+    pub handover: pai_msgs::TaskHandover,
     pub id: String,
     pub cause: Option<String>,
     /// When that line ended, where it is known.
@@ -562,6 +566,57 @@ pub struct TaskAsk {
     /// They asked to be told as it ends.
     pub tell: bool,
     pub claim: Claim,
+}
+
+impl crate::Mind {
+    /// Resolve references against the very exchange and numbered wishes the talk
+    /// saw. The model selects numbers, never supplies the contents of a wish.
+    pub(super) fn handover(
+        &self,
+        line: &crate::Line,
+        answer: &crate::Answer,
+        call: &crate::model::Call,
+        task: &str,
+    ) -> Option<pai_msgs::TaskHandover> {
+        if line.care || answer.private_work || answer.forgot || answer.telling.withheld().is_some()
+        {
+            return None;
+        }
+        let person = self.still_known(answer);
+        let mut wishes = Vec::new();
+        let now = crate::clock::wall_ms();
+        for number in call.args["wishes"].as_array().into_iter().flatten() {
+            let index = usize::try_from(number.as_u64()?.checked_sub(1)?).ok()?;
+            let wish = answer.wishes.get(index)?;
+            if wish.secret
+                || (wish.back.person.is_some() && wish.back.person != person)
+                || wish
+                    .until_unix_ms
+                    .is_some_and(|until| now.is_none_or(|ms| ms >= until))
+            {
+                return None;
+            }
+            if !wishes.contains(&wish.text) {
+                wishes.push(wish.text.clone());
+            }
+        }
+        let before = if call.args["continues"] == true {
+            answer.before.clone()
+        } else {
+            None
+        };
+        let said = (line.words.trim() != task && !line.words.trim().is_empty())
+            .then(|| line.words.clone());
+        let (_, language) = self.senses.place();
+        Some(pai_msgs::TaskHandover {
+            said,
+            before,
+            wishes,
+            speaks: (!language.is_empty()).then_some(language),
+            then: Some(pai_msgs::TaskAnswer::Summary),
+            ..Default::default()
+        })
+    }
 }
 
 /// Why no work was stopped, or isn't known to have been.
@@ -806,7 +861,7 @@ impl Tasks for ActTasks {
     fn start(&self, ask: &TaskAsk, skill: Option<&str>, task: &str) -> Result<Start, String> {
         let until = Instant::now() + TASK_LIMIT;
         let mut request = TasksRequest {
-            handover: Default::default(),
+            handover: ask.handover.clone(),
             id: ask.id.clone(),
             at_us: 0,
             from: ActFrom::Talk,

@@ -2187,6 +2187,8 @@ impl Mind {
             face_n,
             kept: Vec::new(),
             wishes: Vec::new(),
+            before: None,
+            private_work: false,
             work_read: None,
             heard: false,
             stopped: None,
@@ -2444,6 +2446,7 @@ impl Mind {
         answer.several = first.several;
         answer.kept = first.kept;
         answer.wishes = first.wishes;
+        answer.before = first.before;
         answer.work_read = first.work_read;
         let mut ask = first.ask;
         // Something a round brought in that the person hasn't been told.
@@ -3146,6 +3149,8 @@ impl Mind {
         // Each act its actor took: where its result is, and its ask's id.
         let mut awaited = Vec::new();
         let mut ask_them = Vec::new();
+        // Look across this whole round, even if the secret is marked after the job.
+        answer.private_work |= calls.iter().any(|call| call.args[acts::BETWEEN_US] == true);
         for (at, call) in calls.iter().enumerate() {
             answer.asking = at;
             if call.name == acts::STOP {
@@ -3881,6 +3886,7 @@ impl Mind {
     fn own_ask(&self, id: &str, cause: &str) -> TaskAsk {
         let (now, clock_id) = self.actors.clock();
         TaskAsk {
+            handover: Default::default(),
             id: format!("{id}-a1"),
             cause: Some(cause.to_owned()),
             line_us: None,
@@ -3905,6 +3911,7 @@ impl Mind {
     fn task_ask(&self, id: String, line: &Line, person: Option<String>) -> TaskAsk {
         let (now, clock_id) = self.actors.clock();
         TaskAsk {
+            handover: Default::default(),
             id,
             cause: Some(line.line.clone()),
             line_us: line.was.as_ref().and_then(|was| was.ended_us),
@@ -4086,6 +4093,10 @@ impl Mind {
         let Some(task) = given("task").filter(|_| skill.is_some() == is_skill) else {
             return (None, serde_json::json!({"ok": false, "why": "no_task"}));
         };
+        let Some(context) = self.handover(line, answer, call, &task) else {
+            return (None, serde_json::json!({"ok":false, "why":"private"}));
+        };
+        ask.handover = context;
         if let Some((skill, when)) = skill.clone().zip(call.args.get("when").cloned()) {
             let pages = self.skills_listed().await.paged;
             if !pages
@@ -4733,6 +4744,8 @@ struct Answer {
     kept: Vec<(u64, String)>,
     /// Each wish it was told, in its order ([`acts::NOT_ANY_MORE`]).
     wishes: Vec<remembered::Wish>,
+    before: Option<pai_msgs::TaskExchange>,
+    private_work: bool,
     /// The numbered work this answer was offered, including its store.
     work_read: Option<Arc<pai_msgs::TasksProgress>>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.

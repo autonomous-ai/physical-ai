@@ -46,6 +46,41 @@ pub struct Told<'a> {
 }
 
 impl Mind {
+    /// Only a complete, linked exchange with the same speaker can travel with a job.
+    pub(crate) fn task_exchange(
+        &self,
+        own: &[Own],
+        now: &Sayer,
+        world: Option<&Value>,
+    ) -> Option<pai_msgs::TaskExchange> {
+        let told = Told {
+            now: Some(now),
+            world,
+            spoke: true,
+            ..Told::default()
+        };
+        let (Some(they), you) = just_said(own, &told, Some(self))? else {
+            return None;
+        };
+        if they.cut
+            || they.text.trim().is_empty()
+            || !they.of.iter().any(|id| you.of.contains(id))
+            || self.untold(you.of.iter().chain(&they.of)).is_some()
+            || self.held.from_a_picture(&you.of)
+            || self
+                .held
+                .did_for(&you.of)
+                .iter()
+                .any(|(c, _)| c.args[crate::acts::BETWEEN_US] == true)
+        {
+            return None;
+        }
+        Some(pai_msgs::TaskExchange {
+            they: they.text.clone(),
+            you: you.text.clone(),
+        })
+    }
+
     /// [`note`] of `own` and of `world`, for an answer to `now`'s lines `answering`.
     pub(crate) fn lately(
         &self,

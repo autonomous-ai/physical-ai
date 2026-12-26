@@ -378,14 +378,12 @@ const WAITS: &str = "waits for your answer";
 /// Who does it: a skill or other work.
 fn by(skill: bool) -> &'static str {
     match skill {
-        true => "you yourself, with your own body and light",
+        true => "your skill",
         false => "your agent",
     }
 }
 
-/// How `work` stands and who did it, and its words if they are for whoever is there. A skill that is
-/// a page is done with the lamp's own body and light: told as an agent's, "I did it here on the lamp"
-/// sounded like another lamp (the PM's test, 25 Dec).
+/// Name the skill as the source. Only its report can say whether it moved anything.
 fn work_item(work: &TaskWork, theirs: bool) -> Value {
     let stands = match (work.status, work.waits_for) {
         _ if work.why.as_deref() == Some(TaskWork::NOT_STOPPED) => crate::work::NOT_STOPPED,
@@ -4092,7 +4090,7 @@ mod tests {
             ..of(None)
         };
         let own = work_item(&skill, true).to_string();
-        assert!(own.contains("your own body and light") && !own.contains("agent"));
+        assert!(own.contains("your skill") && !own.contains("agent"));
         let never = TaskWork {
             status: WorkStatus::Failed,
             note: None,
