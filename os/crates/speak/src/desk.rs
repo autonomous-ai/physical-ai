@@ -216,14 +216,16 @@ impl Desk {
         self.asks.iter().any(|saying| saying.begun.is_some())
     }
 
-    /// Whether it speaks, or thinks of what to say: from the end of a line said to it until its answer
-    /// is heard, or it is known that none comes.
+    /// Whether it speaks, listens, or thinks of what to say. It listens while somebody says a line to it, and thinks
+    /// from that line's end until its answer is heard, or it is known that none comes.
     pub fn state(&self) -> Voice {
         let still_said = |line: &str| self.talks.as_ref().is_some_and(|turn| turn.line == line);
+        let silent = (self.asks.first()).is_none_or(|saying| self.quiet(saying));
         match &self.owed {
+            Some((line, _)) if silent && still_said(line) => Voice::Listening,
             _ if self.speaks() => Voice::Speaking,
-            Some((line, _)) if !still_said(line) => Voice::Thinking,
-            _ => Voice::Resting,
+            Some(_) => Voice::Thinking,
+            None => Voice::Resting,
         }
     }
 
