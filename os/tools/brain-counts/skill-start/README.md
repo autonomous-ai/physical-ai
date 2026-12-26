@@ -43,3 +43,11 @@ Five final plays passed on the Mac simulator, zero on hardware. Times below are 
 | fit-interrupt | separate | 19.183 | 19.183 | 20.437 | 22.642 | 22.672 | no |
 
 The two cuts reached `world/state` as user interruptions. `skills/turn/done` followed at 24.984 and 24.951 s. In the task control one `act-it-out` request at 25.600 s appeared as started at 25.630. Its four moves finished at 29.696, 32.000, 42.955 and 47.263. The same task was done at 53.667.
+
+## Paired picker questions
+
+For each row in `paired.jsonl` send two independent conversations. Each has a system message with `system` and a user message with either `before` or `after`. Do not send the IDs or field names. Alternate which comes first. Use the same thinking setting and model for both. Join the answers by ID to `moments.jsonl` only afterwards. Count S05 and S13 separately as schedule controls. S20 is the conversation with a coworker.
+
+These are captured messages from the Rust picker on 7-u4 and with the picker changes. The inputs on both sides are identical. Only switches that are on were offered. Each side has the day's history, last words, wishes, air samples when present, names and how long each person has been there. The fixture supplies the current activity and change as the world's news, the light in the room description, the number of people and their tracks. These observations are invented. This measures the effect of forwarding available observations. It cannot establish whether the lamp sees them in a real room.
+
+All 24 new questions include both the current activity and what just changed, up from zero. The system message is identical within each pair. The median addition is 225.5 characters. The separate Rust tests exercise elapsed seconds, interruptions and task outcomes.
