@@ -73,7 +73,12 @@ impl Alone {
     /// The lamp's name was heard, begun at `began_us`: in the newest line, or before the next.
     pub fn named(&mut self, began_us: u64) {
         match self.line.as_mut() {
-            Some(line) if line.opened_by(began_us) => {
+            Some(line)
+                if !line.judged
+                    && !line.ours
+                    && line.how != How::Over
+                    && line.opened_by(began_us) =>
+            {
                 line.named = true;
                 line.reconsider();
             }
@@ -327,6 +332,19 @@ mod tests {
         alone.judged(&serde_json::from_value(not_ours).unwrap());
         alone.named(later);
         assert!(!due(&mut alone, later));
+    }
+
+    #[test]
+    fn a_finished_line_cannot_claim_the_next_call_in_its_lead_in() {
+        let mut alone = Alone::default();
+        alone.heard(&line("a", json!({})), NOW);
+        alone.over("a");
+        alone.named(NOW - 100_000);
+        alone.heard(
+            &line("b", json!({"start_us":NOW,"words":"Hey, mom!"})),
+            NOW + 100_000,
+        );
+        assert!(alone.waits(NOW + 100_000));
     }
 
     #[test]
