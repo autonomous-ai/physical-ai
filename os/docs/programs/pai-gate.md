@@ -36,7 +36,7 @@ The design also gives it `voice/say` to ask, which is not in the code yet.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-voice` |
+| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-voice`, `pai-world` |
 | `gate/hold` | kept | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-tasks`, `pai-voice`, `pai-world`; by the design, not seen in the code: `pai-schedule`, `pai-sound` |
 | `gate/muted` | kept | `pai-body`, `pai-cloud`, `pai-control`, `pai-controls`, `pai-selftest`, `pai-skills`, `pai-speak`, `pai-update`, `pai-world`; by the design, not seen in the code: `pai-bridge` |
 | `gate/senses` | kept | `pai-act`, `pai-cloud`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-mind`, `pai-npu`, `pai-same-voice`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-thought`, `pai-voice`, `pai-world` |

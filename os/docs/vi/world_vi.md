@@ -119,7 +119,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 | `name` | `{began_us, at_us, sure}`: tên của đèn, từ dấu hiệu đầu tiên. `sure` khi đúng là tên; một lần nghe nhầm thì vẫn chưa chắc | `name/rising`, `name/heard` |
 | `nearly_name` | `{began_us, at_us}`: một âm giống tên của đèn, từ dấu hiệu đầu tiên, dù sau đó nó là gì (contract 0.259). Không bao giờ là lời gọi | `name/nearing` |
 | `verdict` | kết luận mới nhất về một câu, cả kết luận sớm | `call/verdict`, chỉ từ `pai-mind` |
-| `stop` | `{id, by, said_us, at_us}`: lệnh dừng mới nhất, `said` hoặc `touch`. Nó dừng những gì được yêu cầu trước `said_us`, không dừng gì được yêu cầu sau đó: lúc bắt đầu nhấn, hoặc, với lệnh nói, lúc câu nói kết thúc, hay lúc nghe thấy từ đó nếu câu chưa kết thúc; không bao giờ là lúc câu nói bắt đầu. Làm gì với nó là việc của `pai-gate`, mỗi `id` chỉ nhận một lần | `call/verdict`, `controls/state` |
+| `stop` | `{id, by, said_us, at_us}`: lần dừng mới nhất một người yêu cầu, đúng như `pai-gate` xin: `said`, hoặc `touch` cho nút bấm và cho bàn tay đặt lên đầu khi đèn đang nói. Nó kết thúc những gì được yêu cầu trước `said_us`, không động tới những gì yêu cầu sau đó | `act/request`, chỉ từ `pai-gate` |
 | `stop_heard` | `{at_us, score, ago_ms, word}`: lần nghe mới nhất của mô hình dừng | `stop/heard`, chỉ từ `pai-stop` |
 | `slide` | `open`, `closed`, `fault` (có nối dây nhưng không đọc được) hoặc `not_wired`; vắng mặt khi phần điều khiển không nói gì | `controls/state` |
 | `touch`, `press` | lần chạm và lần nhấn mới nhất, đúng như đã nói | `controls/touch`, `controls/gesture` |

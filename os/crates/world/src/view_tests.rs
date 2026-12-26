@@ -4804,6 +4804,13 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
         .feed(Input::NameHeard, "name", T0, name(0.625, 40, true))
         .feed(Input::Verdict, "call", T0, stop)
         .feed(
+            Input::Stop,
+            "gate",
+            T0,
+            json!({"id": "l-1", "at_us": T0, "from": "gate", "said_us": T0,
+                "action": {"kind": "stop", "what": "said"}}),
+        )
+        .feed(
             Input::StopHeard,
             "stop",
             T0,
@@ -4994,91 +5001,55 @@ fn an_open_line_is_told_with_its_words_so_far_until_it_is_over() {
     );
 }
 
-/// A press that says stop is told with when it began, and only from controls that act on it. The
-/// slide is told as the controls have it.
+/// The slide is told as the controls have it, while they say it.
 #[test]
-fn a_press_that_says_stop_is_told_with_when_it_began() {
+fn the_slide_is_told_while_the_controls_say_it() {
     let mut run = Replay::new();
-    let stamp = |at: u64| json!({"clock_id": "c", "at_us": at, "sequence": 3});
-    let state = |enabled: bool, at: u64| {
-        json!({"stamp": stamp(at + S), "session_id": "s", "enabled": enabled, "ready": true,
-            "buttons": [], "head_active": false, "base_ready": true, "base_tier": "none",
-            "latest_stop": {"stamp": stamp(at), "session_id": "s", "source": "base", "name": "base",
-                "gesture": "tap", "intent": "stop", "duration_us": 9, "released_us": at - 1,
-                "enabled": enabled},
-            "event_sequence": 3, "rejected_inputs": 0, "no_privacy_slide": true})
+    let state = json!({"stamp": {"clock_id": "c", "at_us": T0, "sequence": 3}, "session_id": "s",
+        "enabled": true, "ready": true, "buttons": [], "head_active": false, "base_ready": true,
+        "base_tier": "none", "event_sequence": 3, "rejected_inputs": 0, "no_privacy_slide": true});
+    run.feed(Input::Controls, "controls", T0, state);
+    assert_eq!(run.counts.unreadable, 0);
+    let mut slide = |at: u64| run.world.view(at, false).signals.unwrap().slide;
+    assert_eq!(slide(T0), Some(pai_msgs::SlideSaid::NotWired));
+    assert_eq!(slide(T0 + 2 * S), None);
+}
+
+/// The gate's stop stands, whoever asked it and however, and nothing else asked there is one. A hand on
+/// the head was missing: the world read the button and the words by itself (a play on the virtual lamp).
+#[test]
+fn the_newest_stop_is_the_one_the_gate_asked() {
+    let mut run = Replay::new();
+    let ask = |id: &str, from: &str, kind: &str, what: &str, at: u64| {
+        json!({"id": id, "at_us": at, "from": from, "said_us": at - 9,
+            "action": {"kind": kind, "what": what}})
     };
-    let mut said = |enabled: bool| {
-        run.feed(Input::Controls, "controls", T0 + S, state(enabled, T0));
-        run.world.view(T0 + S, false).signals.unwrap()
+    let mut told = |at: u64, body: Value| {
+        run.feed(Input::Stop, "gate", at, body);
+        assert_eq!(run.counts.unreadable, 0);
+        let stop = run.world.view(at, false).signals.unwrap().stop;
+        stop.map(|stop| (stop.id, stop.by, stop.said_us, stop.at_us))
     };
-    let shadow = said(false);
-    assert_eq!(shadow.slide, Some(pai_msgs::SlideSaid::NotWired));
-    assert!(shadow.stop.is_none(), "a shadow's");
-    let stop = said(true).stop.unwrap();
-    assert_eq!(stop.id, format!("touch-{T0}"));
-    assert_eq!((stop.said_us, stop.at_us), (T0 - 10, T0));
-    assert!(
-        run.world
-            .view(T0 + 2 * S, false)
-            .signals
-            .unwrap()
-            .slide
-            .is_none()
+    let mut act = ask("s-1", "thought", "body", "nod", T0);
+    act.as_object_mut().unwrap().remove("said_us");
+    assert_eq!(told(T0, act.clone()), None);
+    let hand = (
+        format!("touch-{}", T0 + S),
+        pai_msgs::StopBy::Touch,
+        T0 + S - 9,
+        T0 + S,
     );
-}
-
-/// A stop known only once its words were read is as old as its line's end, as `pai-gate` has it.
-#[test]
-fn a_stop_read_late_is_as_old_as_its_lines_end() {
-    let mut run = Replay::new();
-    let read = json!({"line": "l-1", "called": {"open": false}, "waited_ms": 2_000, "at_us": T0,
-        "kind": "stop", "ended_us": T0 - S});
-    run.feed(Input::Verdict, "call", T0, read);
-    let stop = run.world.view(T0, false).signals.unwrap().stop.unwrap();
-    assert_eq!((stop.said_us, stop.at_us), (T0 - S, T0));
-}
-
-/// A stop is told once and the newest stands: an old press the controls say again never takes the
-/// place of a word, and a word settled later, now with its line's id, is no second stop.
-#[test]
-fn the_newest_stop_stands_and_each_is_told_once() {
-    let mut run = Replay::new();
-    let stamp = |at: u64| json!({"clock_id": "c", "at_us": at, "sequence": 3});
-    let press = |now: u64, at: u64| {
-        json!({"stamp": stamp(now), "session_id": "s", "enabled": true, "ready": true,
-            "buttons": [], "head_active": false, "base_ready": true, "base_tier": "none",
-            "latest_stop": {"stamp": stamp(at), "session_id": "s", "source": "base", "name": "base",
-                "gesture": "tap", "intent": "stop", "duration_us": 9, "released_us": at - 1,
-                "enabled": true},
-            "event_sequence": 3, "rejected_inputs": 0})
-    };
-    let said = |line: &str, at: u64, settled: bool| {
-        let mut said = json!({"called": {"open": true, "why": "window"}, "waited_ms": 9_000,
-            "at_us": at, "settled": settled, "kind": "stop"});
-        if !line.is_empty() {
-            said["line"] = json!(line);
-        }
-        said
-    };
-    let word = T0 + 10 * S;
-    let mut told = |input: Input, from: &str, at: u64, body: Value| {
-        run.feed(input, from, at, body);
-        run.world.view(at, false).signals.unwrap().stop.unwrap().id
-    };
-    let first = told(Input::Controls, "controls", T0 + MS, press(T0 + MS, T0));
-    assert_eq!(first, format!("touch-{T0}"));
-    let spoken = told(Input::Verdict, "call", word, said("", word, false));
-    assert_eq!(spoken, format!("said-{word}"));
-    let at = word + 100 * MS;
-    let again = told(Input::Controls, "controls", at, press(at, T0));
-    assert_eq!(again, spoken, "the old press");
-    let at = word + S;
-    let settled = told(Input::Verdict, "call", at, said("l-9", at, true));
-    assert_eq!(settled, spoken, "the same word");
-    let at = word + 2 * S;
-    let next = told(Input::Controls, "controls", at + MS, press(at + MS, at));
-    assert_eq!(next, format!("touch-{at}"));
+    let asked = ask(&hand.0, "gate", "stop", "touch", T0 + S);
+    assert_eq!(told(T0 + S, asked), Some(hand.clone()));
+    assert_eq!(told(T0 + 2 * S, act), Some(hand));
+    let word = (
+        "l-9".to_owned(),
+        pai_msgs::StopBy::Said,
+        T0 + 3 * S - 9,
+        T0 + 3 * S,
+    );
+    let asked = ask("l-9", "gate", "stop", "said", T0 + 3 * S);
+    assert_eq!(told(T0 + 3 * S, asked), Some(word));
 }
 
 /// What the voice and the controls no longer say, or no longer count, is gone: a mute after the
