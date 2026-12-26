@@ -1231,14 +1231,26 @@ fn posture_touch_and_air_show_while_fresh_and_go_when_old() {
             at_unix_ms: 1_797_763_919_208
         })
     );
-    assert!(posture.by_hand);
+    assert!(posture.by_hand && !posture.waits_for_hand);
     let touch = view.touch.unwrap();
     assert_eq!((touch.kind, touch.ms_ago), (TouchGesture::Stroke, 2_000));
+    assert_eq!(touch.source, Some(pai_msgs::TouchSource::Head));
+    assert!(!touch.patted);
     let air = view.air.unwrap();
     assert_eq!((air.feel, air.co2_ppm), (AirFeel::Stuffy, Some(1_300)));
     assert_eq!(run.world.take_events()[0].kind, WorldEventKind::Touch);
+    // It lies as it fell, and says so.
+    run.feed(
+        Input::Posture,
+        "posture",
+        T0 + 2 * S,
+        json!({ "stand": "folded", "share": 0, "aim": { "yaw_rad": 0.1, "pitch_rad": -0.2 },
+                "moving": false, "at_us": T0 + 2 * S, "since_us": T0, "waits_for_hand": true }),
+    );
+    let fell = run.world.view(T0 + 2 * S, false).lamp.unwrap().posture;
+    assert!(fell.unwrap().waits_for_hand);
     // Posture is said each second, the air each 5 s, a touch is a moment.
-    let later = run.world.view(T0 + 4 * S, false);
+    let later = run.world.view(T0 + 6 * S, false);
     assert!(later.lamp.clone().unwrap().posture.is_none());
     assert!(later.touch.is_some() && later.air.is_some());
     let much_later = run.world.view(T0 + 61 * S, false);
@@ -2653,11 +2665,14 @@ fn a_line_begun_in_a_talk_keeps_it_open_until_it_is_judged_and_a_televisions_ope
 
     // Begun after the window, it is of no talk, until the lamp is called in it.
     let mut run = talked();
+    let of_a_talk = |run: &mut Replay, at: u64| run.world.view(at, false).turn.unwrap().of_a_talk;
     says(&mut run, "l-1", T0 + 22 * S, T0 + 25 * S);
     assert!(!open(&mut run, T0 + 25 * S));
+    assert!(!of_a_talk(&mut run, T0 + 25 * S));
     run.world.name_heard(T0 + 25 * S);
     says(&mut run, "l-1", T0 + 25 * S, T0 + 45 * S);
     assert!(open(&mut run, T0 + 45 * S));
+    assert!(of_a_talk(&mut run, T0 + 45 * S));
 }
 
 /// A room where people talk among themselves, a line every 3 s: each line
@@ -5624,10 +5639,29 @@ fn no_hand_on_its_head_is_told_and_so_is_not_knowing() {
         run.feed(Input::Pat, "controls", now, pat(now, false));
         assert_eq!(head(&mut run, now), (Some(true), Some(pets)));
     }
+    let newest = |run: &mut Replay, at: u64| run.world.view(at, false).touch.unwrap();
+    let touch = newest(&mut run, pets + 200 * MS);
+    assert_eq!((touch.patted, touch.ms_ago), (true, 0));
     let gone = pets + 300 * MS;
     run.feed(Input::Hands, "controls", gone, free(gone));
     run.feed(Input::Pat, "controls", gone, pat(gone, true));
     assert_eq!(head(&mut run, gone), (Some(false), Some(gone)));
+    // The pat stays the newest touch, and it was over with its last stroke.
+    let touch = newest(&mut run, gone + S);
+    assert_eq!((touch.patted, touch.ms_ago), (true, 1_100));
+    // The same hand's tap as it goes is still the pat's, and one of the same number after the controls
+    // began again is another's.
+    for (session, patted) in [("s", true), ("s2", false)] {
+        let now = gone + 2 * S;
+        let tap = json!({"stamp": {"clock_id": "c", "at_us": now, "sequence": 9},
+            "session_id": session, "reader_session_id": "r", "enabled": true, "source": "head",
+            "name": "head", "contact_id": 4, "gesture": "tap", "when_speaking": "stop",
+            "when_quiet": "attend", "when_asleep": "wake", "began_us": pets, "observed_us": now,
+            "released_us": now, "active_mask": 0, "active_names": [], "position": null,
+            "toward_pad": null, "distance": 0.0, "speed": 0.0});
+        run.feed(Input::Touch, "controls", now, tap);
+        assert_eq!(newest(&mut run, now).patted, patted, "{session}");
+    }
     assert_eq!(run.counts.unreadable, 0);
 }
 

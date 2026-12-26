@@ -1086,6 +1086,24 @@ pub const SAY_ACTION: &str = "speak/say";
 /// Its type.
 pub const SAY_TYPE: &str = "pai_msgs/Say";
 
+/// A sound of the lamp's own with no words, as `speak/say` is asked for it (`sound`). It isn't speech:
+/// `voice/state` never says `speaking` for it, so a hand that comes meanwhile stops nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OwnSound {
+    /// "Hm?": it felt a tap and listens, or it was woken.
+    Hm,
+    /// The breath it falls asleep with.
+    Breath,
+}
+
+impl OwnSound {
+    /// What an act's script names it under, beside its words (`robot.sound`).
+    pub const ARG: &str = "sound";
+    /// How long [`Self::Breath`] sounds.
+    pub const BREATH_MS: u32 = 900;
+}
+
 /// What was heard, or what was said, as text (`voice/heard`,
 /// `voice/said`). Both partial and final transcripts use the same
 /// `text` field. The `finished` flag tells readers when the words

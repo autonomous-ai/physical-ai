@@ -278,6 +278,10 @@ impl Model for OwnFirst {
         }
     }
 
+    fn by_their_key(&self) -> bool {
+        self.theirs().is_some()
+    }
+
     fn ask(&self, ask: Ask) -> mpsc::Receiver<Piece> {
         let Some((id, theirs)) = self.theirs() else {
             return self.lamps.ask(ask);

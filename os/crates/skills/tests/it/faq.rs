@@ -626,10 +626,10 @@ fn the_about_section_names_the_product_page_and_no_price() {
 }
 
 /// #8729: the agent section never names Linked accounts, says an agent is
-/// no account to link, and its call is told, beside it, which agent and
-/// text model this lamp uses now (`pai_voice::faq_now`), still within what the link carries.
+/// no account to link, and names none as this lamp's: which it runs on is read when somebody asks,
+/// with the function the talk has for its settings.
 #[test]
-fn the_agent_answer_names_no_linked_accounts_and_is_told_this_lamp_now() {
+fn the_agent_answer_names_no_linked_accounts_and_says_where_this_lamps_is_read() {
     let skill = faq();
     let agent = &skill
         .knowledge
@@ -640,18 +640,5 @@ fn the_agent_answer_names_no_linked_accounts_and_is_told_this_lamp_now() {
         .text;
     assert!(!agent.contains("Linked accounts"), "{agent}");
     assert!(agent.contains("isn't an account you link"), "{agent}");
-    assert!(agent.contains(pai_voice::faq_now::KEY), "{agent}");
-    let args = json!({ "topic": "agent" });
-    let mut answer = told_of(args.clone(), &[], &[]);
-    pai_voice::faq_now::add("lamp_help", &args, &mut answer);
-    let now = answer[pai_voice::faq_now::KEY].as_str().unwrap();
-    assert!(
-        now.starts_with("Read from this lamp's own settings now: "),
-        "{now}"
-    );
-    assert!(
-        pai_voice::tools::sendable(&answer),
-        "{}",
-        answer.to_string().len()
-    );
+    assert!(agent.contains("I read with status"), "{agent}");
 }

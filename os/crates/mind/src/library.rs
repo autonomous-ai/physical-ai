@@ -57,7 +57,9 @@ impl Library {
         library
     }
 
-    fn set(&self, now: ActLibrary) {
+    /// The reflexes aren't theirs to choose.
+    fn set(&self, mut now: ActLibrary) {
+        now.acts.retain(|act| !act.reflex);
         if let Ok(mut kept) = self.0.lock()
             && **kept != now
         {
@@ -111,6 +113,7 @@ pub(crate) fn of(acts: &[(&str, &str)]) -> Arc<ActLibrary> {
         voice: None,
         voice_only: false,
         says: Vec::new(),
+        reflex: false,
     });
     let library = ActLibrary {
         acts: acts.collect(),
@@ -129,7 +132,15 @@ mod tests {
         assert_eq!(told(&library.now()), None);
         library.set((*of(&[("nod", "Nods, for yes.")])).clone());
         assert_eq!(told(&library.now()).unwrap(), "nod: Nods, for yes.");
-        library.set((*of(&[("nod", "Nods, for yes."), ("kf_07", "A moth at a window.")])).clone());
+        let mut more = (*of(&[
+            ("nod", "Nods, for yes."),
+            ("hm", "Hm?"),
+            ("kf_07", "A moth at a window."),
+        ]))
+        .clone();
+        // What it does by itself is nobody's to choose.
+        more.acts[1].reflex = true;
+        library.set(more);
         assert_eq!(
             told(&library.now()).unwrap(),
             "nod: Nods, for yes.\nkf_07: A moth at a window."

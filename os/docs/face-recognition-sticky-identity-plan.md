@@ -321,10 +321,6 @@ on only when exactly `on`, until its row passes.
 - Narrow local gates; CI runs the full suites.
   - Voice: `cargo test -p pai-voice <touched modules>` (for example
     `memory_scope::`, `known_faces::`, `second_provider::`, `remember::`).
-  - Any change to `remember.rs`, `memory_scope.rs` or code `DaysClient`
-    calls: also run the `pai-memory` targets that drive the voice:
-    `--test voice`, `--test voice_people`, `--test voice_submit`,
-    `--test voice_timing`.
   - Eyes: `cargo test -p pai-eyes`.
   - `cargo clippy -p <touched crate> --all-targets -- -D warnings` and
     `cargo fmt --check`.

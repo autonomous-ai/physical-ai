@@ -3094,6 +3094,44 @@ async fn a_skills_note_is_worded_by_the_talker() {
     assert!(told.contains("it dances"), "{told}");
 }
 
+/// "Which agent runs on you?" by way of the FAQ: its page says that it is read with `status`, and the
+/// answer that words the page can still read it.
+#[tokio::test]
+async fn the_faqs_page_sends_it_to_its_own_settings_in_the_same_answer() {
+    let page = include_str!("../../../../skills/faq/knowledge.md");
+    let agent = page.split("\n## ").find(|part| part.starts_with("agent\n"));
+    let stage = Stage {
+        skills: json!({
+            "tools": [{"name": "lamp_help", "description": "How to use this lamp."}],
+            "skills": {"lamp_help": "faq"},
+        }),
+        ..Stage::default()
+    }
+    .answering(
+        SKILLS_RUN,
+        Ok(json!({"accepted": true, "next": agent.unwrap()})),
+    )
+    .ending(SKILLS_RUN, Duration::ZERO, Went::Did, None);
+    let (mind, model, ..) = acting(
+        vec![
+            Turn::says(&[]).calling("lamp_help", json!({"topic": "agent"})),
+            Turn::says(&[]).calling(status::NAME, json!({"of": status::SETTINGS})),
+            Turn::says(&["Hermes."]),
+        ],
+        stage,
+    );
+    let (_, out) = hear(&mind, line("l-74", "which agent runs on you")).await;
+    assert_eq!(out.concat().trim(), "Hermes.");
+    let asked = model.asked();
+    assert_eq!(asked.len(), 3);
+    assert!(asked[1].tools.iter().any(|tool| tool == status::NAME));
+    let told = asked[1].messages.last().unwrap()["content"].to_string();
+    assert!(
+        told.contains("I read with status, of my settings"),
+        "{told}"
+    );
+}
+
 /// A developer's skill that lights for half a minute beside its note, with nothing said yet: the
 /// note is worded without waiting for the skill to end.
 #[tokio::test]
@@ -7263,6 +7301,42 @@ fn the_talker_is_told_how_long_someone_is_here_and_how_it_stands() {
         "\nSomeone has been here with you for 1 h 15 min.\nYour body: standing, 100% up."
     );
     assert!(now_note(&at(75, 94)).ends_with("Your body: standing, 94% up."));
+    // It fell, and can't get up: that is told, and no stand.
+    let mut fell = at(75, 0);
+    fell["self"]["posture"] =
+        json!({"stand": "folded", "share": 0, "since_us": 0, "waits_for_hand": true});
+    let told = now_note(&fell);
+    assert!(
+        told.contains("You can't get up or move by yourself"),
+        "{told}"
+    );
+    // Since when it lies there isn't known: `since_us` is when it folded.
+    assert!(
+        !told.contains("folded") && !told.contains(", for "),
+        "{told}"
+    );
+    // What it needs is the body's to say, once: a head that is propped wants no help to stand up.
+    let warm =
+        json!({"part": "eyes", "level": "warn", "says": "the camera does not open", "since_us": 0});
+    let body = json!({"part": "body", "level": "error", "says": "Please fold my arm gently down.", "since_us": 0});
+    fell["self"]["unwell"] = json!([body, warm]);
+    let told = now_note(&fell);
+    assert!(
+        told.contains("as you would say it: Please fold my arm gently down.\n"),
+        "{told}"
+    );
+    assert_eq!(told.matches("fold my arm").count(), 1, "{told}");
+    assert!(
+        !told.contains("sets you upright") && told.contains("the camera does not open"),
+        "{told}"
+    );
+    // Standing, what isn't right with the body is told among the rest.
+    fell["self"]["posture"] = json!({"stand": "standing", "share": 100});
+    let told = now_note(&fell);
+    assert!(
+        told.contains("Not working in you now: body, for "),
+        "{told}"
+    );
     assert!(now_note(&at(0, 100)).contains("with you for 0 s."));
     // Back from a short walk, or here for the first time today: told apart by how long nobody was.
     let mut back = at(0, 100);
@@ -7532,6 +7606,71 @@ fn the_talk_is_told_when_no_hand_is_on_its_head() {
     );
     assert_eq!(now_note(&at(serde_json::Value::Null)), "");
     assert_eq!(now::Now::of(&off).words(725_000_000), "");
+}
+
+/// The talk is told where it was touched last and how, once, and that somebody is patting its head.
+#[test]
+fn the_talk_is_told_where_it_was_touched() {
+    let at = |touch: Value| json!({"at_ms": 725_000, "touch": touch});
+    for (touch, how) in [
+        (
+            json!({"kind": "tap", "source": "head"}),
+            "a tap on your head",
+        ),
+        (
+            json!({"kind": "stroke", "source": "head"}),
+            "a hand that stayed on your head",
+        ),
+        (
+            json!({"kind": "tap", "source": "head", "patted": true}),
+            "they patted your head",
+        ),
+        (
+            json!({"kind": "tap", "source": "primary"}),
+            "a press of the button on your base",
+        ),
+        (
+            json!({"kind": "slide", "source": "strip"}),
+            "a finger along the strip on your base",
+        ),
+    ] {
+        let mut touch = touch;
+        touch["ms_ago"] = json!(180_000);
+        assert_eq!(
+            now_note(&at(touch)),
+            format!("\nSomebody last touched you 3 min ago: {how}.")
+        );
+    }
+    let tap = json!({"kind": "tap", "source": "head", "ms_ago": 9_000});
+    // No number beside the words.
+    let told = prompt(&library::todays(), Some(&at(tap.clone())), None, &[]);
+    assert!(!told.contains("ms_ago"), "{told}");
+    // With nobody seen it is told once too, and the thinking is told as before.
+    let mut alone = at(tap);
+    alone["here"] = json!({"someone": false, "since_us": 1});
+    alone["seen"] = json!({"face_ms_ago": 185_000});
+    let seen = "You see no face now. The last one you saw was 3 min ago.";
+    assert_eq!(
+        now_note(&alone),
+        format!("\n{seen}\nSomebody last touched you 9 s ago: a tap on your head.")
+    );
+    assert_eq!(
+        now::Now::of(&alone).words(725_000_000),
+        format!("{seen} Someone last touched you 9 s ago.\n")
+    );
+    // While a hand is there, that is told alone.
+    alone["signals"] = json!({"head": {"hand": true, "since_us": 721_000_000},
+        "pat": {"contact_id": 4, "began_us": 721_000_000, "resting": false}});
+    assert_eq!(
+        now_note(&alone),
+        format!("\n{seen}\nSomebody is patting your head now, for 4 s.")
+    );
+    // Stroked once and left there, it is a hand that is there.
+    alone["signals"]["pat"]["resting"] = json!(true);
+    assert_eq!(
+        now_note(&alone),
+        format!("\n{seen}\nA hand is on your head now, for 4 s.")
+    );
 }
 
 /// A height the Pose skill doesn't have is refused before any ask.
@@ -9043,6 +9182,9 @@ async fn what_is_set_up_is_read_and_worded_in_the_same_answer() {
             self.1.lock().unwrap().push(of.to_owned());
             json!({"ok": true, "volume": 40})
         }
+        fn agent(&self) -> Option<String> {
+            Some("hermes".to_owned())
+        }
         fn accounts(&self, line: &str) -> Value {
             self.1.lock().unwrap().push(format!("accounts in {line}"));
             json!({"ok": true, "linked": ["Gmail"]})
@@ -9075,7 +9217,9 @@ async fn what_is_set_up_is_read_and_worded_in_the_same_answer() {
     assert_eq!(
         told_of_acts(&model),
         [
-            json!({"ok": true, "volume": 40}),
+            // The scripted model has no name.
+            json!({"ok": true, "volume": 40, "agent_on_you": "hermes",
+                "not_known_just_now": ["language_model"]}),
             json!({"ok": true, "linked": ["Gmail"]}),
             json!({"ok": false, "why": status::why::UNKNOWN})
         ]
@@ -9137,6 +9281,27 @@ fn the_set_area_is_read_from_the_bus_until_it_is_cleared() {
         let set = SetupPlace { name: name.clone() };
         setup.publish_json(pai_bus::monotonic_us(), &set).unwrap();
         assert_eq!(senses.area(), name);
+    }
+}
+
+/// The agent on the robot, as `pai-tasks` says it, and again once another is chosen in the app.
+#[test]
+fn the_agent_it_runs_on_is_read_from_the_bus() {
+    use pai_msgs::TaskEngines;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    assert_eq!(senses.agent(), None);
+    let mut tasks = bus
+        .publisher_declared(TaskEngines::TOPIC, &TaskEngines::declaration(), "tasks")
+        .unwrap();
+    for name in [None, Some("hermes"), Some("openclaw")] {
+        let said = TaskEngines {
+            default: name.map(str::to_owned),
+            engines: Vec::new(),
+        };
+        tasks.publish_json(pai_bus::monotonic_us(), &said).unwrap();
+        assert_eq!(senses.agent().as_deref(), name);
     }
 }
 
