@@ -138,7 +138,17 @@ def ask(body):
         return json.load(reply)["choices"][0]["message"]
 
 
+def days_of(line):
+    """Which day the five were kept on, for lines about Thursday or the day before yesterday (Builder #2's other words, 26 Dec, 22:55)."""
+    global YESTERDAY, THAT_DAY
+    if re.search("Thursday|day before yesterday", line):
+        YESTERDAY, THAT_DAY = "2026-12-24", "on Thursday 24 December 2026 (the day before was Wednesday 23 December 2026; the day after was Friday 25 December 2026):"
+    else:
+        YESTERDAY, THAT_DAY = "2026-12-25", "on Friday 25 December 2026 (the day before was Thursday 24 December 2026; the day after was Saturday 26 December 2026):"
+
+
 def play(line):
+    days_of(line)
     body, began, looked, words = request(), time.monotonic(), [], []
     body["messages"].append({"role": "user", "content": line})
     for _ in range(8):
