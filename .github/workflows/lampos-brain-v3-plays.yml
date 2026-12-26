@@ -77,8 +77,7 @@ jobs:
           first = int(plan["first_seed"]) + int(os.environ["MACHINE"]) * each
           for seed in range(first, first + each):
               print(f"::group::{plan['scene']}, number {seed}", flush=True)
-              subprocess.run([sys.executable, "-B", "-I", "os/tools/brain-v3-acceptance/run-scene.py", plan["scene"], "--seed", str(seed),
-                              "--root", os.path.expanduser("~/.p"), "--no-build"])
+              subprocess.run([sys.executable,"-B","-I","os/tools/brain-v3-acceptance/return-news.py",str(seed)],timeout=210)
               print("::endgroup::", flush=True)
           PY
       - name: keep the logs and the recordings
@@ -90,6 +89,7 @@ jobs:
             /home/runner/.p/**/check.log
             /home/runner/.p/**/cases.json
             /home/runner/.p/**/made.scene
+            /home/runner/.p/**/scene.log
             /home/runner/.p/**/sim.log
             /home/runner/.p/**/rec.jsonl
             /home/runner/.p/**/brain/*.asked.jsonl
