@@ -1071,7 +1071,7 @@ fn a_key_change_restarts_the_voice_after_one_second_of_quiet() {
 /// lamp is quiet and no update is at work, under lamp-update's lock; a model
 /// key's change restarts pai-cloud 5 s after it, which #8742's forwarder needs
 /// to load the key, and the journal says why. Never for ElevenLabs or
-/// Deepgram.
+/// Deepgram, whose key restarts the hearing just before the voice.
 #[test]
 fn a_model_key_change_restarts_the_voice_then_lamp_cloud_once_quiet() {
     use pai_setup::keys::{self, Check, Given, Store, Verdict};
@@ -1118,6 +1118,9 @@ fn a_model_key_change_restarts_the_voice_then_lamp_cloud_once_quiet() {
             want.insert(0, ("try-restart pai-mind.service".to_owned(), true));
             want.push(("try-restart pai-cloud.service".to_owned(), true));
         }
+        if line.contains("deepgram") {
+            want.insert(0, ("try-restart pai-hear.service".to_owned(), true));
+        }
         assert_eq!(units.calls, want, "{line}");
         assert_eq!(said.len(), want.len(), "{said:?}");
         if cloud {
@@ -1159,6 +1162,7 @@ fn a_model_key_change_restarts_the_voice_then_lamp_cloud_once_quiet() {
         restart_cloud: true,
         restart_mind: false,
         restart_phonon: false,
+        restart_hear: false,
         said: "the agents' model was set".to_owned(),
     };
     let said = keys::restart_after(&cloud_only, &mut ears, &records, &mut units);
@@ -1261,6 +1265,7 @@ fn a_phonon_choice_restarts_lamp_phonon_then_the_voice_once_quiet() {
             restart_cloud: false,
             restart_mind: false,
             restart_phonon: true,
+            restart_hear: false,
             said: "Phonon on the lamp was chosen, voice Toby".to_owned(),
         };
         let mut ears = Script {
@@ -1298,6 +1303,7 @@ fn a_phonon_choice_restarts_lamp_phonon_then_the_voice_once_quiet() {
         restart_cloud: false,
         restart_mind: false,
         restart_phonon: false,
+        restart_hear: false,
         said: "the person's ElevenLabs key: it works, kept".to_owned(),
     };
     let mut ears = Script {
@@ -1464,6 +1470,7 @@ fn a_removed_phonon_choice_is_still_taken_once_a_blocked_restart_clears() {
             Owed::read(&owed_file),
             Owed {
                 mind: false,
+                hear: false,
                 voice: true,
                 cloud: false,
                 phonon: true
@@ -1541,6 +1548,7 @@ fn an_owed_restart_is_paid_once_and_leaves_nothing_owed() {
         restart_cloud: true,
         restart_mind: true,
         restart_phonon: false,
+        restart_hear: false,
         said: "the person's DeepSeek key: it works, kept".to_owned(),
     };
     // Not blocked: restarted, the file written and struck out again.
@@ -1571,6 +1579,32 @@ fn an_owed_restart_is_paid_once_and_leaves_nothing_owed() {
             ..Debt::default()
         }
     );
+    // A Deepgram key: the hearing before the voice, and that is kept owed by its own word until it is made.
+    let hears = Done {
+        restart_cloud: false,
+        restart_mind: false,
+        restart_hear: true,
+        ..done.clone()
+    };
+    let published = keys::publish(Some(&hears), &owed_file);
+    assert_eq!(
+        fs::read_to_string(&owed_file).unwrap(),
+        "generation 2\nhear 2\nvoice 2\n"
+    );
+    let mut readers = Readers::started_on(choice.clone());
+    let mut ears = Script {
+        now: 0,
+        at: Box::new(|_| vec![Heard::State(Voice::Resting)]),
+    };
+    keys::settle_restarts(published, &owed_file, &mut ears, &records, &mut readers);
+    assert_eq!(
+        readers.calls,
+        [
+            "try-restart pai-hear.service",
+            "try-restart pai-speak.service"
+        ]
+    );
+    assert!(Owed::read(&owed_file).is_empty());
     // Another helper paid it while this one waited: nothing restarts twice.
     keys::owe(&done, &owed_file).unwrap();
     let paid = owed_file.clone();
@@ -1600,6 +1634,7 @@ fn an_owed_restart_is_paid_once_and_leaves_nothing_owed() {
         Owed::read(&owed_file),
         Owed {
             mind: false,
+            hear: false,
             voice: true,
             cloud: false,
             phonon: true
@@ -1612,6 +1647,7 @@ fn an_owed_restart_is_paid_once_and_leaves_nothing_owed() {
             generation: 4,
             phonon: Some(0),
             mind: None,
+            hear: None,
             voice: Some(3),
             cloud: Some(4)
         }
@@ -1723,6 +1759,7 @@ fn phonon_removed() -> pai_setup::keys::Done {
         restart_cloud: false,
         restart_mind: false,
         restart_phonon: true,
+        restart_hear: false,
         said: "Phonon on the lamp was removed".to_owned(),
     }
 }
@@ -1734,6 +1771,7 @@ fn model_key_kept() -> pai_setup::keys::Done {
         restart_cloud: true,
         restart_mind: true,
         restart_phonon: false,
+        restart_hear: false,
         said: "the person's DeepSeek key: it works, kept".to_owned(),
     }
 }
@@ -1813,6 +1851,7 @@ fn a_failed_restart_stays_owed_and_is_tried_again_until_it_works() {
         Owed::read(&owed_file),
         Owed {
             mind: false,
+            hear: false,
             voice: false,
             cloud: false,
             phonon: true
@@ -1890,6 +1929,7 @@ fn a_unit_not_on_the_lamp_is_nothing_to_do_but_a_failed_one_stays_owed() {
                 Owed::read(&owed_file),
                 Owed {
                     mind: false,
+                    hear: false,
                     voice: false,
                     cloud: false,
                     phonon: true
@@ -1984,6 +2024,7 @@ fn an_older_restart_never_strikes_out_a_newer_change_for_the_same_unit() {
                 Debt {
                     generation: 2,
                     mind: Some(2),
+                    hear: None,
                     voice: Some(2),
                     ..Debt::default()
                 }
@@ -2172,6 +2213,7 @@ fn requests_publishing_at_once_each_keep_their_own_generation() {
                     restart_cloud: helper % 2 == 0,
                     restart_mind: helper % 4 == 0,
                     restart_phonon: helper % 3 == 0,
+                    restart_hear: false,
                     said: String::new(),
                 };
                 (0..20)
@@ -2274,6 +2316,7 @@ fn a_reply_that_cannot_be_delivered_leaves_the_restart_owed() {
             Owed::read(&owed_file),
             Owed {
                 mind: false,
+                hear: false,
                 voice: true,
                 cloud: false,
                 phonon: true
@@ -2394,6 +2437,7 @@ fn a_debt_that_cannot_be_read_stays_owed_and_is_paid_once_it_can() {
                     Owed::read(&owed_file),
                     Owed {
                         mind: false,
+                        hear: false,
                         voice: true,
                         cloud: false,
                         phonon: true
@@ -2727,6 +2771,7 @@ fn a_cloud_only_change_restarts_pai_cloud_alone() {
         restart_cloud: true,
         restart_mind: false,
         restart_phonon: false,
+        restart_hear: false,
         said: "the agents' model was set".to_owned(),
     };
     let mut out = Vec::new();
@@ -2738,6 +2783,7 @@ fn a_cloud_only_change_restarts_pai_cloud_alone() {
         Owed::read(&owed_file),
         Owed {
             mind: false,
+            hear: false,
             voice: false,
             cloud: true,
             phonon: false
@@ -2775,6 +2821,7 @@ fn a_request_that_changes_nothing_makes_one_pass_and_leaves() {
     fs::remove_file(&choice).unwrap();
     let owed = Owed {
         mind: false,
+        hear: false,
         voice: true,
         cloud: false,
         phonon: true,
