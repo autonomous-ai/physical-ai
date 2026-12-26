@@ -1,1 +1,10 @@
-{"build_run": 0, "build": "", "row": "", "scene": "made-timers", "machines": 4, "plays_each": 3, "first_seed": 1}
+{
+  "build_run": 51950104308,
+  "build": "1ac979b0384e7befa207219e34a12625cfa8d34f",
+  "product": "d333de39d98e21744defbc475797457b7cefb848",
+  "row": "A new lamp set up",
+  "scene": "made-new-lamp",
+  "machines": 4,
+  "plays_each": 30,
+  "first_seed": 301
+}

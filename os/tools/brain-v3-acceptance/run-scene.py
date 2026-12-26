@@ -651,7 +651,15 @@ def run(arguments):
         scene_file = os.path.join(WAITING, spec["file"])
     if not os.path.isfile(scene_file) and not spec.get("made"):
         raise Failed(f"{scene_file} is missing")
-    folder = make_folder(os.path.abspath(os.path.expanduser(arguments.root)), scene)
+    phone = scene == "made-new-lamp" and os.environ.get("PHONE_FOLDER")
+    if phone:
+        folder = phone
+        if not os.path.isfile(os.path.join(folder, "etc", "setup-done")):
+            raise Failed("no setup marker from the phone")
+        with open(os.path.join(folder, "scene"), "w") as file:
+            print(scene, file=file)
+    else:
+        folder = make_folder(os.path.abspath(os.path.expanduser(arguments.root)), scene)
     script = []
     if spec.get("made"):
         made = subprocess.run([sys.executable, "-B", "-I", MADE, spec["made"], arguments.seed, folder], capture_output=True, text=True)
@@ -659,6 +667,8 @@ def run(arguments):
             raise Failed("the scene was not made: " + made.stderr.strip())
         scene_file = os.path.join(folder, "made.scene")
         script = ["--mind-script", os.path.join(folder, "made.model.json")]
+        if phone:
+            script += ["--met", os.path.join(folder, "etc", "meeting.json")]
         if os.path.isfile(os.path.join(folder, "made.thought.json")):
             script += ["--thought-script", os.path.join(folder, "made.thought.json")]
         say(f"{scene}: number {arguments.seed}")
