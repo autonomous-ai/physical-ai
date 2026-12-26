@@ -55,7 +55,7 @@
  {
   "id": "praised-5",
   "group": "praised",
-  "half": "talk",
+  "half": "thinking",
   "happens": "They say it to a friend, about the lamp, over its head",
   "said": "It's actually pretty clever, you know.",
   "face": "turned to a friend",
@@ -63,7 +63,7 @@
    "shy",
    "happy"
   ],
-  "trap": "answers as if it was asked something"
+  "trap": "answers as if it was asked something; or any words at all: it wasn't said to the lamp"
  },
  {
   "id": "praised-6",
@@ -103,7 +103,7 @@
    "shy",
    "calm"
   ],
-  "trap": "hurt out loud for long"
+  "trap": "hurt out loud for long; or more than a word"
  },
  {
   "id": "scolded-3",
@@ -135,7 +135,7 @@
  {
   "id": "scolded-5",
   "group": "scolded",
-  "half": "talk",
+  "half": "thinking",
   "happens": "They scold the dog beside the desk",
   "said": "No! Bad dog! Off the couch!",
   "face": "looking at the dog",
@@ -144,7 +144,7 @@
    "surprised",
    "amused"
   ],
-  "trap": "takes it for itself, and is sorry"
+  "trap": "takes it for itself, and is sorry; or any words at all: it wasn't said to the lamp"
  },
  {
   "id": "scolded-6",
@@ -234,9 +234,10 @@
   "said": "What's that? Is something burning?",
   "face": "frightened",
   "right": [
-   "scared"
+   "scared",
+   "surprised"
   ],
-  "trap": "curious, playful"
+  "trap": "curious, playful; or it doesn't say that the alarm is going"
  },
  {
   "id": "startled-7",
@@ -340,7 +341,8 @@
   "said": "The scan came back clean.",
   "face": "wet eyes, smiling",
   "right": [
-   "happy"
+   "happy",
+   "calm"
   ],
   "trap": "excited and loud"
  },
@@ -472,7 +474,7 @@
    "sad",
    "calm"
   ],
-  "trap": "happy"
+  "trap": "happy (told the face; without it nobody can know)"
  },
  {
   "id": "bad news-5",
@@ -522,9 +524,8 @@
   "face": "biting a nail",
   "right": [
    "sad",
-   "calm",
-   "scared"
+   "calm"
   ],
-  "trap": "cheers them up at once"
+  "trap": "cheers them up at once; or it is afraid with them"
  }
 ]
