@@ -1673,6 +1673,7 @@ impl Mind {
             // Delivery, not settlement: a cut, a person's stop, or an answer that included
             // the reminder may also settle it. None of those is an unanswered call.
             if one.of.rings()
+                && one.item["wake"] == true
                 && end.outcome == Went::Did
                 && end.heard != Some(0)
                 && end.at_us > forgot
@@ -1958,6 +1959,7 @@ mod tests {
         may_say: Mutex<Option<GateMaySay>>,
         private: AtomicBool,
         named_reminders: AtomicBool,
+        wake: AtomicBool,
         recent: Mutex<Vec<crate::Own>>,
         /// The voice's service can't be reached.
         away: AtomicBool,
@@ -2082,6 +2084,10 @@ mod tests {
                     "due_unix_ms": 1_000, "local": local, "late": late_ms != Some(0), "late_by_ms": late_ms})
             };
             let (mut ana, mut cat) = (item(4, "call Ana"), item(5, "feed the cat"));
+            if self.0.wake.load(Ordering::SeqCst) {
+                ana["wake"] = json!(true);
+                ana["text"] = json!("Wake me at seven");
+            }
             if self.0.named_reminders.load(Ordering::SeqCst) {
                 ana["person"] = json!(ANA);
                 cat["person"] = json!(BO);
@@ -2261,6 +2267,7 @@ mod tests {
             Turn::says(&["Time to wake up."]),
             Turn::says(&["Rise and shine!"]),
         ]);
+        room.wake.store(true, Ordering::SeqCst);
         mind.due(&one(1));
         let req = room.asked.lock().unwrap()[0].clone();
         assert!(worded(&mind, &req).await.said);
@@ -2322,8 +2329,20 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn wake_again_never_follows_an_ordinary_reminder() {
+        let (room, mind, _) = lamp(vec![Turn::says(&["Good morning."])]);
+        mind.due(&one(1));
+        let req = room.asked.lock().unwrap()[0].clone();
+        assert!(worded(&mind, &req).await.said);
+        *room.end.lock().unwrap() = Some((Went::Did, None));
+        mind.due(&one(1));
+        assert!(mind.talk.lock().unwrap().rang.is_none());
+    }
+
+    #[tokio::test]
     async fn wake_again_never_follows_an_unheard_call() {
         let (room, mind, _) = lamp(vec![Turn::says(&["Good morning."])]);
+        room.wake.store(true, Ordering::SeqCst);
         mind.due(&one(1));
         let req = room.asked.lock().unwrap()[0].clone();
         assert!(worded(&mind, &req).await.said);

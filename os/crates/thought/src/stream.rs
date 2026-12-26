@@ -2575,6 +2575,9 @@ impl Stream {
             && self.lines.is_empty()
             && again.is_empty()
             && self.let_go == 0
+            // An unanswered call carries its own elapsed time below. The last step
+            // may have ended just now even when nobody has stirred for a while.
+            && self.unanswered(view, now_us).is_none()
             && let Some(last) = self.last_whole_us
         {
             // With a new picture, only the picture may be new: never "nothing new" over it.
@@ -3025,11 +3028,12 @@ impl Stream {
             let when = if when.is_empty() {
                 String::new()
             } else {
-                format!(" for {when}")
+                format!(" at {when}")
             };
             moment.push_str(&format!(
-                "\nYou finished saying what they set{when}, {}. You haven't seen anyone stir or heard anyone speak since. \
-                Were they counting on you to wake them? If they still need waking, you can call again with this action:\n- talk: wake_again\n",
+                "\nThey asked you to wake them{when}. Their wake-up call has sounded once, {}. You haven't called again. \
+                In all that time you haven't seen anyone stir or heard anyone speak. \
+                If they still need waking, you can call again with this action:\n- talk: wake_again\n",
                 ago(now_us - at)
             ));
         }

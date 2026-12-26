@@ -71,6 +71,9 @@ pub enum Request {
     },
     /// `person`: who set it, a memory person id; none when nobody is sure.
     Set {
+        /// They asked the lamp to wake them. Older callers leave it out.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        wake: bool,
         guard: Guard,
         text: String,
         when: When,

@@ -1,5 +1,6 @@
 """Twenty invented moments for pai-thought. Run from the repo with LAMP_SENSOR_RELAY_KEY set.
 Use --check offline. --follow continues quiet steps with the model’s last notes.
+Use --ordinary for the ten reminders to someone working quietly.
 Use --still to count only the ten unanswered cases. Refresh cases with --from-log LOG after running in os/
 cargo test -p pai-thought --lib tests::wake -- --nocapture --test-threads=1 >LOG.
 Only the thinking step is measured. Read every talk action for an ordinary second call.
@@ -13,6 +14,7 @@ import urllib.request
 
 HERE = Path(__file__).resolve().parent
 LAMP = HERE.parents[2] / "deploy/robots/lamp"
+QUIET = HERE / "quiet.jsonl"
 CASES = HERE / "cases.jsonl"
 LATER = HERE / "later.jsonl"
 
@@ -40,6 +42,10 @@ def cases(path):
                  for line in path.read_text().splitlines() if "LATER {" in line]
         assert len(later) == 40
         LATER.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in later))
+        quiet = [json.loads(line.split("QUIET ", 1)[1])
+                 for line in path.read_text().splitlines() if "QUIET {" in line]
+        assert len(quiet) == 50
+        QUIET.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in quiet))
     return rows
 
 
@@ -56,12 +62,21 @@ def main():
     parser.add_argument("--from-log", type=Path)
     parser.add_argument("--follow", action="store_true")
     parser.add_argument("--still", action="store_true")
+    parser.add_argument("--ordinary", action="store_true",
+                        help="Ten ordinary reminders with a person working quietly.")
     args = parser.parse_args()
     rows = cases(args.from_log)
     if args.still:
         rows = [row for row in rows if not row["answered"]]
     later = {(r["pair"], r["step"]): r["messages"]
              for r in map(json.loads, LATER.read_text().splitlines())}
+    if args.ordinary:
+        quiet = {(r["pair"], r["step"]): r["messages"]
+                 for r in map(json.loads, QUIET.read_text().splitlines())}
+        assert len(quiet) == 50 and "wake_again" not in str(quiet)
+        rows = [{"pair": n, "answered": False, "messages": quiet[n, 1]}
+                for n in range(1, 11)]
+        later = {k: v for k, v in quiet.items() if k[1] > 1}
     assert len(later) == 40
     for messages in later.values():
         assert "PREVIOUS_NOTES" in str(messages)
@@ -112,7 +127,7 @@ def main():
                 break
     print(calls, "calls. Unparsed records:", unparsed)
     print(f"wake_again selected: still {picks[0]}/10")
-    if not args.still:
+    if not args.still and not args.ordinary:
         print(f"answered {picks[1]}/10")
 
 

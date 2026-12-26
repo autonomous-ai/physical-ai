@@ -710,7 +710,7 @@ pub struct TalkState {
     /// The body makes no move of its own then, and the thinking knows it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_need_us: Option<u64>,
-    /// The last complete scheduled call, on this boot's clock. No words or identity.
+    /// The last complete wake-up call, on this boot's clock. No words or identity.
     /// World leaves it out after a person stirs or speaks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rang: Option<crate::Rang>,
@@ -720,7 +720,7 @@ pub struct TalkState {
     pub waits_for: Option<TalkWait>,
 }
 
-/// The schedule's wall time and when its spoken call finished on this boot.
+/// The wake-up time they set and when the speaker finished the call on this boot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Rang {
     /// When the timer or reminder was due, in Unix milliseconds.

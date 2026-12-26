@@ -64,6 +64,7 @@ fn set(engine: &mut Engine<Disk>, at: &ClockSample, seconds: u64) -> Value {
     engine
         .answer(
             Request::Set {
+                wake: false,
                 person: None,
                 guard: guard(engine),
                 text: "Call Maria".into(),
@@ -78,6 +79,7 @@ fn create(engine: &mut Engine<Disk>, at: &ClockSample, when: When) -> Value {
     engine
         .answer(
             Request::Set {
+                wake: false,
                 person: None,
                 guard: guard(engine),
                 text: "Check the calendar".into(),
@@ -251,6 +253,7 @@ fn a_lost_create_reply_is_replayed_after_restart_without_a_second_timer() {
     let disk = Disk::default();
     let mut e = open(disk.clone(), &now(0));
     let r = Request::Set {
+        wake: false,
         person: None,
         guard: guard(&e),
         text: "Tea".into(),
@@ -268,6 +271,7 @@ fn changing_the_payload_of_a_retried_guard_is_a_conflict() {
     let old = guard(&e);
     set(&mut e, &now(0), 10);
     let r = Request::Set {
+        wake: false,
         person: None,
         guard: old,
         text: "Different".into(),
@@ -280,6 +284,7 @@ fn changing_the_payload_of_a_retried_guard_is_a_conflict() {
 fn an_old_retry_after_another_mutation_cannot_recreate_a_cancelled_timer() {
     let mut e = open(Disk::default(), &now(0));
     let r = Request::Set {
+        wake: false,
         person: None,
         guard: guard(&e),
         text: "Tea".into(),
@@ -299,6 +304,7 @@ fn an_old_retry_after_another_mutation_cannot_recreate_a_cancelled_timer() {
 fn automatic_due_updates_preserve_the_last_mutation_receipt() {
     let mut e = open(Disk::default(), &now(0));
     let r = Request::Set {
+        wake: false,
         person: None,
         guard: guard(&e),
         text: "Tea".into(),
@@ -373,6 +379,7 @@ fn a_commit_error_before_write_stops_the_owner_and_does_not_announce_the_candida
     let mut e = open(disk.clone(), &now(0));
     disk.0.lock().unwrap().fail = true;
     let r = Request::Set {
+        wake: false,
         person: None,
         guard: guard(&e),
         text: "Tea".into(),
@@ -390,6 +397,7 @@ fn a_commit_then_sync_error_recovers_the_receipt_without_duplicate_creation() {
     let mut e = open(disk.clone(), &now(0));
     disk.0.lock().unwrap().after_commit = true;
     let r = Request::Set {
+        wake: false,
         person: None,
         guard: guard(&e),
         text: "Tea".into(),
@@ -505,6 +513,7 @@ fn after_a_reboot_with_the_clock_a_day_behind_nothing_calendar_timed_acts_until_
     }
     let made = e.answer(
         Request::Set {
+            wake: false,
             person: None,
             guard: guard(&e),
             text: "Tea".into(),
@@ -638,6 +647,7 @@ fn a_timer_is_counted_without_the_time_of_day_and_gets_its_real_one() {
     at.wall_trusted = false;
     let mut e = open(disk.clone(), &at);
     let ask = |e: &Engine<Disk>, when| Request::Set {
+        wake: false,
         person: None,
         guard: guard(e),
         text: "Tea".into(),
@@ -858,6 +868,7 @@ fn capacity_refuses_new_work_without_evicting_a_due_reminder() {
     }
     e.tick(&now(2000)).unwrap();
     let r = Request::Set {
+        wake: false,
         person: None,
         guard: guard(&e),
         text: "Extra".into(),
@@ -890,6 +901,7 @@ fn wrong_store_or_invalid_request_identity_cannot_mutate() {
     ] {
         let mut e = open(Disk::default(), &now(0));
         let r = Request::Set {
+            wake: false,
             person: None,
             guard: bad,
             text: "Tea".into(),
@@ -904,6 +916,7 @@ fn text_is_unicode_preserving_and_never_silently_truncated() {
     let mut e = open(Disk::default(), &now(0));
     let text = "Nhắc tôi gọi Maria";
     let r = Request::Set {
+        wake: false,
         person: None,
         guard: guard(&e),
         text: text.into(),
@@ -913,6 +926,7 @@ fn text_is_unicode_preserving_and_never_silently_truncated() {
     assert_eq!(get(&mut e, &now(0), 1)["text"], text);
     for text in [" ".into(), "a\nb".into(), "a\0b".into(), "é".repeat(151)] {
         let r = Request::Set {
+            wake: false,
             person: None,
             guard: guard(&e),
             text,
@@ -995,6 +1009,7 @@ fn maximum_text_and_repeat_metadata_fit_a_whole_list_reply() {
         let mut g = guard(&e);
         g.request_id = "x".repeat(64);
         let r = Request::Set {
+            wake: false,
             person: None,
             guard: g,
             text: "\"".repeat(300),
@@ -1320,6 +1335,7 @@ fn with_no_known_zone_or_offset_a_clock_time_is_refused_and_minutes_still_work()
             let refused = engine
                 .answer(
                     Request::Set {
+                        wake: false,
                         person: None,
                         guard: guard(&engine),
                         text: "Call Maria".into(),
@@ -1471,6 +1487,7 @@ fn set_when(
     engine
         .answer(
             Request::Set {
+                wake: false,
                 guard: guard(engine),
                 text: text.into(),
                 when,
@@ -1845,6 +1862,7 @@ fn a_store_from_before_setters_loads_with_every_item_no_persons_and_keeps_the_se
     let refused = e
         .answer(
             Request::Set {
+                wake: false,
                 guard: guard(&e),
                 text: "x".into(),
                 when: When::After { seconds: 60 },
@@ -1878,6 +1896,7 @@ fn every_is_refused_with_its_switch_off_and_cancelled_whole_with_it_on() {
     let refused = e
         .answer(
             Request::Set {
+                wake: false,
                 person: None,
                 guard: guard(&e),
                 text: "Drink some water".into(),
@@ -2470,6 +2489,7 @@ fn a_one_time_reminder_just_said_is_cancelled_for_good_and_only_by_its_own_line(
     let id = e
         .answer(
             Request::Set {
+                wake: false,
                 person: Some(ANN.into()),
                 guard: guard(&e),
                 text: "Call the plumber".into(),
@@ -2528,6 +2548,7 @@ fn what_is_still_to_come_is_said_soonest_first_with_whose_it_is() {
     let ana = "p-0123456789abcdef";
     let mut one = |seconds: u64, person: Option<&str>| {
         let request = Request::Set {
+            wake: false,
             person: person.map(str::to_owned),
             guard: guard(&e),
             text: format!("in {seconds}"),
