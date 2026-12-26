@@ -1753,6 +1753,9 @@ fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
     // Asked to do something, it does it, not only says it (#12464, 23 Dec: "do a happy wiggle" and
     // "show me how you look when you're curious" were answered in words and no move was asked).
     assert!(speaking.contains("asks you to do something one of your functions does, you call it"));
+    // Told only what it can do, it took "record what I'm saying" and "watch the door for me" on in 5 of
+    // 6, with nothing that does either; told this, in none of 10 (core-loop-m2's count, 26 Dec).
+    assert!(speaking.contains("What no function of yours does, you can't do"));
     for name in ["happy_wiggle", "curious"] {
         assert!(speaking.contains(&format!("You call act with {name}")));
         assert!(
