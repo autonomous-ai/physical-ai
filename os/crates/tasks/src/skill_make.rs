@@ -1882,6 +1882,8 @@ pub struct MakeHandOvers {
     pub tries: Option<Arc<crate::make_try::Tries>>,
 }
 
+mod pages;
+
 impl MakeHandOvers {
     /// The lamp's: [`MAKE_SOCKET`], the lamp's Hermes in its namespace
     /// ([`lamp_runner`], the network as [`NET_SWITCH`] says) and its work
@@ -1936,6 +1938,7 @@ impl MakeHandOvers {
 
     fn accept(self, listener: &std::os::unix::net::UnixListener, stop: &AtomicBool) {
         let this = Arc::new(self);
+        let pages = Arc::new(pages::Book::default());
         let running = Arc::new(AtomicBool::new(false));
         let open = Arc::new(AtomicUsize::new(0));
         while !stop.load(Ordering::Acquire) {
@@ -1953,7 +1956,8 @@ impl MakeHandOvers {
                 }
             };
             let caller = pai_ipc::caller::of_stream(&stream);
-            if !(this.caller)(caller.as_ref()) {
+            let author = pages::From::of(caller.as_ref());
+            if author.is_none() && !(this.caller)(caller.as_ref()) {
                 eprintln!(
                     "[pai-tasks] skill make: refused a caller that is not {CALLER_UNIT} (pid {})",
                     caller.map_or_else(|| "unknown".into(), |caller| caller.pid.to_string())
@@ -1972,12 +1976,17 @@ impl MakeHandOvers {
                 continue;
             }
             let held = Counted(open.clone());
+            let pages = pages.clone();
             let (served, running) = (this.clone(), running.clone());
             let _ = std::thread::Builder::new()
                 .name("tasks-skill-make-run".into())
                 .spawn(move || {
                     let _held = held;
-                    served.one(&stream, &running);
+                    if let Some(from) = author {
+                        pages.serve(&served, from, &stream, &running);
+                    } else {
+                        served.one(&stream, &running);
+                    }
                 });
         }
     }

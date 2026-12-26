@@ -215,6 +215,9 @@ pub struct Uploads {
     pub store_key: PathBuf,
     /// pai-voice's app-make socket.
     pub socket: PathBuf,
+    /// New pages go directly to the helper. Keep the old endpoint for
+    /// receipts of uploads already pending when the lamp was upgraded.
+    pub pages: Option<PathBuf>,
     /// HTTPS only: off only in tests, against a local port.
     pub https_only: bool,
     /// [`SETTLE_EVERY`], [`SETTLE_WITHIN`] and [`RETRY_WITHIN`], shorter
@@ -263,8 +266,9 @@ impl Uploads {
                 Path::new("/var/lib/pai/skills"),
                 Path::new(pai_skills::PUSHED_DIR),
                 Path::new(pai_skills::package::STORE_KEY),
-                Path::new(crate::make_skill::SOCKET),
+                Path::new("/run/pai-app-make/make.sock"),
             );
+            uploads.pages = Some(pai_skills::package::MANAGE_SOCKET.into());
             uploads.state = state.map(|dir| dir.join(STATE_FILE));
             Arc::new(uploads)
         })
@@ -287,6 +291,7 @@ impl Uploads {
             pushed: pushed.into(),
             store_key: store_key.into(),
             socket: socket.into(),
+            pages: None,
             https_only: true,
             settle_every: SETTLE_EVERY,
             settle_within: SETTLE_WITHIN,
@@ -424,7 +429,9 @@ impl Uploads {
                     })),
                     None => {
                         let (kept, journal) = uploads.run_until(&id, retry_until);
-                        if let Ok(kept) = &kept {
+                        if let Ok(kept) = &kept
+                            && kept["state"] != "on"
+                        {
                             uploads.asking(&kind, kept["sha256"].as_str().unwrap_or_default());
                         }
                         uploads.busy.store(false, Ordering::Release);
@@ -441,7 +448,7 @@ impl Uploads {
                 eprintln!(
                     "pai-cloud: a skill from a file: {}",
                     match &result {
-                        Ok(_) => "put on by a spoken yes".to_owned(),
+                        Ok(_) => "installed".to_owned(),
                         Err(why) => format!("not on: {}", journaled(why)),
                     }
                 );
@@ -599,6 +606,26 @@ impl Uploads {
         if let Some(why) = held(&card, &self.skills, &self.pushed) {
             return Err(why);
         }
+        if let Some(socket) = &self.pages {
+            // The paired app supplies the page only. In particular the
+            // manifest of a package can never give the page a grant.
+            let reply = exchange(socket, &json!({"keep_page":card}))?;
+            let mut page = reply
+                .get("done")
+                .filter(|p| p["state"] == "on")
+                .cloned()
+                .ok_or_else(|| {
+                    reply["refused"]
+                        .as_str()
+                        .unwrap_or("The skill was not installed.")
+                        .to_owned()
+                })?;
+            page["upload_id"] = json!(id);
+            page["added"] = json!("file");
+            page["uploaded"] = json!(true);
+            page["may_use"] = json!(crate::skills::may_use(&Default::default()));
+            return Ok(page);
+        }
         let mut upload = json!({"skill_md": card});
         if let Some(toml) = toml {
             upload["skill_toml"] = json!(toml);
@@ -668,6 +695,9 @@ impl Uploads {
     /// never asked is `failure` with why (left off: [`LEFT_OFF`] and
     /// pai-voice's why, [`left_off`]).
     pub fn settle(&self, mut kept: Value) -> Result<Option<Value>, String> {
+        if kept["state"] == "on" {
+            return Ok(Some(kept));
+        }
         let sha256 = kept["sha256"].as_str().unwrap_or_default().to_owned();
         let until = Instant::now() + self.settle_within;
         loop {

@@ -5774,6 +5774,13 @@ impl Handed {
 }
 
 impl Tasks for Handed {
+    fn change_skill(&self, ask: &TaskAsk, op: &str, work: &str) -> Result<Value, String> {
+        self.asks
+            .lock()
+            .unwrap()
+            .push(("change", ask.clone(), format!("{op}: {work}")));
+        self.answer.clone().map(|()| json!({"ok":true}))
+    }
     fn start(&self, ask: &TaskAsk, task: &str) -> Result<String, String> {
         let kept = ("start", ask.clone(), task.to_owned());
         self.asks.lock().unwrap().push(kept);
@@ -13986,4 +13993,34 @@ fn what_it_remembers_is_memorys_own_answer() {
         nobody.contains("08:00 rain") && !nobody.contains("tea"),
         "{nobody}"
     );
+}
+
+#[tokio::test]
+async fn skill_wishes_use_the_persons_words_and_the_named_package() {
+    use crate::tasks as A;
+    for (op, args, words, work) in [
+        (
+            A::MAKE_SKILL,
+            json!({}),
+            "Make a blue sunset skill.",
+            "Make a blue sunset skill.",
+        ),
+        (
+            A::REMOVE_SKILL,
+            json!({"skill":"blue-sunset"}),
+            "Remove it.",
+            "blue-sunset",
+        ),
+    ] {
+        let handed = Handed::answering(Ok(()));
+        let (mind, _, _) = tasked(
+            vec![Turn::says(&[]).calling(op, args), Turn::says(&["Okay."])],
+            &handed,
+        );
+        hear(&mind, said_by("l-20", words, Some(1))).await;
+        let asks = handed.asks();
+        assert_eq!(asks.len(), 1, "{op}");
+        assert_eq!(asks[0].1.cause.as_deref(), Some("l-20"));
+        assert_eq!(asks[0].2, format!("{op}: {work}"));
+    }
 }

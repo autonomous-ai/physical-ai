@@ -35,7 +35,7 @@ pub const STOP_TASK: &str = "stop_agent_task";
 /// own. The functions stay on offer: without them the model said that it has no agent, or did the work
 /// itself, and with them it asked each time (16 asks each way, 26 Dec).
 pub fn hands_over(name: &str) -> bool {
-    [START_TASK, START_SKILL, crate::sign_in::SIGN_IN].contains(&name)
+    changes_skill(name) || [START_TASK, START_SKILL, crate::sign_in::SIGN_IN].contains(&name)
 }
 /// Why it didn't, as the model is told it.
 pub const ASK_FIRST: &str = "ask_them_first";
@@ -80,9 +80,26 @@ fn function(name: &str, description: &str, parameters: Value) -> Value {
     }})
 }
 
+pub const MAKE_SKILL: &str = "make_skill";
+pub const REMOVE_SKILL: &str = "remove_skill";
+
+pub fn changes_skill(name: &str) -> bool {
+    matches!(name, MAKE_SKILL | REMOVE_SKILL)
+}
+
 /// The task functions the model is offered, with the voice's names and wire.
 pub fn tools() -> Vec<Value> {
     vec![
+        function(
+            MAKE_SKILL,
+            "Only when the person asks you to make a reusable skill. Your agent writes the page from their own words. Their request is permission. Say it is on only if state is on. Otherwise tell them why.",
+            json!({"type":"object","properties":{},"additionalProperties":false}),
+        ),
+        function(
+            REMOVE_SKILL,
+            "Remove a personal skill only when explicitly asked to delete it. If unsure which, ask. To turn a skill off use turn_skills instead.",
+            json!({"type":"object","properties":{"skill":{"type":"string","description":"Exact personal skill ID"}},"required":["skill"],"additionalProperties":false}),
+        ),
         function(
             START_TASK,
             "Start long work the person asks for (writing or changing code, research, making a \
@@ -226,6 +243,9 @@ pub trait Tasks: Send + Sync + 'static {
     /// The work, in the person's words (private: only on the ask), started under the ask's id: where
     /// it goes.
     fn start(&self, ask: &TaskAsk, task: &str) -> Result<String, String>;
+    fn change_skill(&self, _ask: &TaskAsk, _what: &str, _work: &str) -> Result<Value, String> {
+        Err("unavailable".to_owned())
+    }
     /// `skill` started for what the person asked, `task`, in their words.
     fn skill(&self, ask: &TaskAsk, skill: &str, task: &str) -> Result<(), String>;
     /// Work under way stopped: the one numbered `task`, or the only one going. What came of it, or a
@@ -333,6 +353,48 @@ fn by(ask: &TaskAsk) -> Value {
 }
 
 impl Tasks for ActTasks {
+    fn change_skill(&self, ask: &TaskAsk, what: &str, work: &str) -> Result<Value, String> {
+        use std::io::{BufRead, BufReader, Read, Write};
+        use std::os::unix::net::UnixStream;
+        let request = match what {
+            MAKE_SKILL => {
+                json!({"make":{"request_id":ask.cause.as_ref().unwrap_or(&ask.id),"words":work}})
+            }
+            REMOVE_SKILL => json!({"remove_page":work}),
+            _ => return Err("bad_request".into()),
+        };
+        // The call is private. A reply means the installer finished, never
+        // just that a worker accepted the request.
+        let call = || -> std::io::Result<Value> {
+            let socket = if pai_env::var("LAMPOS_CONTAINER").as_deref() == Ok("1") {
+                self.bus.root().with_file_name("skill-make.sock")
+            } else {
+                "/run/pai-tasks/skill-make.sock".into()
+            };
+            let mut stream = UnixStream::connect(socket)?;
+            stream.set_write_timeout(Some(TASK_LIMIT))?;
+            // The agent's own maximum work time plus the helper round trip.
+            stream.set_read_timeout(Some(Duration::from_secs(610)))?;
+            writeln!(stream, "{request}")?;
+            let mut reply = String::new();
+            BufReader::new(stream.take(8192)).read_line(&mut reply)?;
+            Ok(serde_json::from_str(&reply)?)
+        };
+        let answer = call().map_err(|_| "not_confirmed".to_owned())?;
+        if what == REMOVE_SKILL && answer["removed"] == work {
+            Ok(json!({"ok":true,"removed":work}))
+        } else if what == MAKE_SKILL && answer["state"] == "on" && answer["name"].is_string() {
+            Ok(json!({"ok":true,"state":"on","name":answer["name"]}))
+        } else {
+            Err(if what == REMOVE_SKILL {
+                "not_removed"
+            } else {
+                "not_kept"
+            }
+            .into())
+        }
+    }
+
     fn start(&self, ask: &TaskAsk, task: &str) -> Result<String, String> {
         let mut args = by(ask);
         if let Some(on) = &ask.on {
