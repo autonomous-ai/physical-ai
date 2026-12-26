@@ -139,6 +139,10 @@ there yet goes without. Counted by Sounds on one lamp's recordings of a morning 
 line: 52 lines of a person 95 or more, 15 lines of the motors 37 or less. The lamp's own voice is a voice too, and isn't
 told apart by this.
 
+**A paired computer opens a line** (`hearing/open`, [contract 0.314](contract/0.314.md)): whoever speaks next speaks to
+the lamp, without its name. `pai-hear` hears as always and says that line with `opened: computer`; `pai-control`, which
+asked, is told the line's id, or that nobody spoke in the time it gave.
+
 **The sound after a mute.** The live connection is cut, and what still waited to go out is thrown away, in the program and
 in the system's own buffer. A line that was over before the mute and is being read whole at that moment is given up too, but
 what the system had already taken of that one request may still go out.
