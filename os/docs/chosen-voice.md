@@ -198,10 +198,10 @@ The result is `success` once the line has played whole. Otherwise it is
 - `the lamp is busy; try again in a moment`, when it couldn't begin within
   15 s, when the voice's queue is full, or when a second preview comes
   while one plays;
-- `not played: …`, with why, when the action refuses the goal before
-  taking it;
+- `the lamp is muted`, when it is, or its slide is closed, before the line is heard;
+- `not played: …`, with why, when it isn't taken;
 - `not played` or `not played whole`, when the voice took it and then
-  refused it (muted or paused, say) or cut it short. The action's result
+  could not say it, or cut it short. The action's result
   holds a fixed outcome name only, never the voice's reason, as its topics
   are public;
 - `the lamp's voice is not running`, with no bus or no say action.
