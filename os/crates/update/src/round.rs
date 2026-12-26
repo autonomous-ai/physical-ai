@@ -3036,7 +3036,8 @@ impl Run<'_, '_> {
     /// [`crate::update_now::GIVE_WAY_MOST`]. For a person's Update now the
     /// lamp is asked to say that it is being updated, as any program asks it:
     /// a talk at `pai-act`, which tells how it goes. Said, the switch goes on
-    /// at once. Words once begun are said to their end, past the moment too.
+    /// at once. Words once begun are said to their end, past the moment too, and
+    /// while the lamp is in the middle of an answer it gets the moment once more.
     /// Not said (nobody there, muted), or for Auto update, it goes on after
     /// [`crate::update_now::GIVE_WAY_QUIET`] of quiet, watched afresh; a lamp
     /// asleep or muted is quiet at once. Past the moment, the switch goes on
@@ -3054,15 +3055,22 @@ impl Run<'_, '_> {
         self.tell_waiting(Some(pai_msgs::UpdateRound::WAITING_GIVE_WAY));
         let start = self.world.clock.now_ms();
         self.quiet = Quiet::new(start);
-        let until = start + crate::update_now::GIVE_WAY_MOST.as_millis() as u64;
+        let most = crate::update_now::GIVE_WAY_MOST.as_millis() as u64;
+        let mut until = start + most;
         // A lamp without the action layer has nobody to ask.
         let mut telling = self.asked_now
             && self.stands("pai-act.service") == Some(true)
             && self.world.ears.ask_to_tell(start);
-        let mut begun = false;
+        let (mut begun, mut longer) = (false, false);
         loop {
             let now = self.world.clock.now_ms();
             if telling {
+                // In the middle of an answer, its own turn comes as that one ends: one moment more.
+                // A single one, as a broken voice may say for good that it speaks.
+                if now >= until && self.quiet.speaking(now) && !std::mem::replace(&mut longer, true)
+                {
+                    until += most;
+                }
                 match self.world.ears.told() {
                     Some(ActStatus::Done) => {
                         self.say(&format!("{asked}: the lamp said so; switching"));
@@ -3086,7 +3094,7 @@ impl Run<'_, '_> {
                         self.world.ears.tell_no_more();
                         self.say(&format!(
                             "{asked}: not said in {} s; switching anyway",
-                            crate::update_now::GIVE_WAY_MOST.as_secs()
+                            (until - start) / 1000
                         ));
                         break;
                     }
@@ -3110,7 +3118,7 @@ impl Run<'_, '_> {
                 Err(why) if now >= until => {
                     self.say(&format!(
                         "{asked}: no quiet in {} s ({why}); switching anyway",
-                        crate::update_now::GIVE_WAY_MOST.as_secs()
+                        (until - start) / 1000
                     ));
                     break;
                 }

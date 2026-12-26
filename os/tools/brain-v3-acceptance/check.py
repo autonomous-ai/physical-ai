@@ -5177,7 +5177,8 @@ def mutes_judged(messages, report, cases, restarts=False):
 
 def scene_made_updates(messages, report, args, requests):
     """Each moment the updater gives the lamp: with somebody there and Update now pressed, the lamp says once, to its end and within that
-    moment, that it goes; with nobody there, muted, or for an update nobody asked for, not a word of it."""
+    moment, that it goes; with nobody there, muted, for an update nobody asked for, or when its model fails, not a word of it, nor any
+    other word of its own. Stopped, it is cut and isn't said again; with the action layer started again meanwhile, once at most."""
     cases, rounds = the_cases(report, args), []
     for m in on(messages, "update/status"):
         if m.payload.get("round"):
@@ -5194,13 +5195,23 @@ def scene_made_updates(messages, report, args, requests):
         if not case["told"]:
             if told or any(m.payload.get("heard") for m in its):
                 wrong.append("it told of it")
+            if any(m.payload.get("by") == "lamp" and start <= m.at_us <= end for m in on(messages, "voice/line")):
+                wrong.append("it said something else")
+        elif case["told"] == "cut":
+            ends = [m.payload.get("outcome") for m in its]
+            if told or "stopped" not in ends:
+                wrong.append(f"not cut by the stop: its asks ended {ends}")
+        elif case["told"] == "once at most":
+            if len(told) > 1:
+                wrong.append(f"told {len(told)} times")
         elif len(told) != 1:
             ends = ", ".join(sorted({str(m.payload.get("why") or m.payload.get("outcome")) for m in its}))
             wrong.append(f"told {len(told)} time(s), {'its asks ended: ' + ends if its else 'no ask of it ended'}")
         elif told[0].at_us > end:
             wrong.append(f"told to its end {(told[0].at_us - end) / 1e6:.1f} s after the lamp went")
         one_case(report, f"update-{number}", wrong, f"{case['when']}: " +
-                 (f"told by {(told[0].at_us - start) / 1e6:.1f} s" if case["told"] and told else "not a word of it"))
+                 (f"told by {(told[0].at_us - start) / 1e6:.1f} s" if case["told"] and told
+                  else "cut by the stop" if case["told"] == "cut" else "not a word of it"))
 
 
 # How late an arrival may be told: they see at once whether the lamp noticed. A face beside another is told once it has stayed.

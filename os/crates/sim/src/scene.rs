@@ -113,7 +113,8 @@ use pai_msgs::{
     ActProgress, ActRequest, ActStatus, Activity, BodyLimits, CallKind, EyesNear, Face, Faces,
     FacesAged, JointLimits, JointState, MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity,
     RoomPresence, SeenBy, SoundClasses, SoundScores, SoundWindow, Speaking, SpeakingFrom,
-    SpeakingState, Speech, StoodUp, StopHeard, SuddenSound, UpdateRound, UpdateStatus, VoiceMute,
+    SpeakingState, Speech, StoodUp, StopHeard, SuddenSound, UpdateRound, UpdateStatus, Voice,
+    VoiceMute, VoiceState,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -776,29 +777,56 @@ struct Out {
     telling: Option<Telling>,
 }
 
+/// The updater's moment for the lamp to say that it goes (`pai_update::update_now::GIVE_WAY_MOST`).
+const UPDATE_MOMENT_US: u64 = 10_000_000;
+
 /// What the updater keeps of the talk it asked for (`pai_update::round::Run::give_way`).
 struct Telling {
     round: u64,
     talk: ActRequest,
     /// `act/progress`, listened to since before it was asked.
     goes: Subscriber,
-    /// Its words have begun, and nobody has told their end.
-    saying: bool,
-    /// The scene's `update over` came while they were being said.
-    over: bool,
+    /// Whether the lamp is in the middle of any words (`voice/state`).
+    voice: Subscriber,
+    speaking: bool,
+    /// How it goes, as last told.
+    status: Option<ActStatus>,
+    /// The scene's `update over` came while its words were being said, or in the middle of an answer: when the
+    /// updater goes at the latest, though they haven't begun.
+    over_us: Option<u64>,
 }
 
 impl Telling {
-    /// Whether its words are being said now.
-    fn saying(&mut self) -> bool {
+    fn listen(&mut self) {
         while let Ok(Some(message)) = self.goes.recv(Duration::ZERO) {
             if let Ok(act) = message.parse::<ActProgress>()
                 && act.id == self.talk.id
             {
-                self.saying = act.status == ActStatus::Started;
+                self.status = Some(act.status);
             }
         }
-        self.saying
+        while let Ok(Some(message)) = self.voice.recv(Duration::ZERO) {
+            if let Ok(said) = message.parse::<VoiceState>() {
+                self.speaking = said.state == Voice::Speaking;
+            }
+        }
+    }
+
+    /// Whether its words are being said now.
+    fn saying(&self) -> bool {
+        self.status == Some(ActStatus::Started)
+    }
+
+    /// Whether the updater goes now, `update over` being past.
+    fn goes_now(&self, now_us: u64) -> bool {
+        let ended = matches!(
+            self.status,
+            Some(ActStatus::Done | ActStatus::Failed | ActStatus::Stopped)
+        );
+        !self.saying()
+            && self
+                .over_us
+                .is_some_and(|over_us| ended || now_us >= over_us)
     }
 }
 
@@ -1468,12 +1496,21 @@ pub fn play_with(
                             says(ActRequest::TOPIC, ActRequest::declaration())?,
                         ));
                     }
-                    // A sentence once begun is finished before the lamp goes.
+                    // A sentence once begun is finished before the lamp goes, and in the middle of an answer it
+                    // gets the moment once more.
+                    if let Some(telling) = out.telling.as_mut() {
+                        telling.listen();
+                    }
                     if asked.is_none()
                         && let Some(telling) = out.telling.as_mut()
-                        && telling.saying()
+                        && (telling.saying() || telling.speaking)
                     {
-                        telling.over = true;
+                        let more_us = if telling.saying() {
+                            0
+                        } else {
+                            UPDATE_MOMENT_US
+                        };
+                        telling.over_us = Some(now_us + more_us);
                     } else if let Some((update, asks)) = out.update.as_mut() {
                         let round = now_us / 1_000;
                         update.publish_json(now_us, &updater(*asked, round))?;
@@ -1487,14 +1524,18 @@ pub fn play_with(
                                 "scene",
                                 ActProgress::TYPE,
                             )?;
+                            let voice =
+                                bus.subscribe_typed(VoiceState::TOPIC, "scene", VoiceState::TYPE)?;
                             let talk = ActRequest::of_update(round, now_us);
                             asks.publish_json(now_us, &talk)?;
                             out.telling = Some(Telling {
                                 round,
                                 talk,
                                 goes,
-                                saying: false,
-                                over: false,
+                                voice,
+                                speaking: false,
+                                status: None,
+                                over_us: None,
                             });
                         }
                     }
@@ -1508,11 +1549,19 @@ pub fn play_with(
                 Act::End => {}
             }
         }
-        let said_so = |telling: &mut Telling| telling.over && !telling.saying();
-        if out.telling.as_mut().is_some_and(said_so) {
-            out.telling = None;
-            if let Some((update, _)) = out.update.as_mut() {
-                update.publish_json(now_us, &updater(None, 0))?;
+        if let Some(telling) = out.telling.as_mut() {
+            telling.listen();
+        }
+        if let Some(telling) = out.telling.take_if(|telling| telling.goes_now(now_us))
+            && let Some((update, asks)) = out.update.as_mut()
+        {
+            update.publish_json(now_us, &updater(None, 0))?;
+            if telling
+                .status
+                .is_none_or(|status| status == ActStatus::Waits)
+            {
+                let over = ActRequest::of_update_over(&telling.talk, telling.round, now_us);
+                asks.publish_json(now_us, &over)?;
             }
         }
         if let (Some(on), Some(mute)) = (muted, out.mute.as_mut())

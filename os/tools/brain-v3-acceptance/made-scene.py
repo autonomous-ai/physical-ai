@@ -81,21 +81,35 @@ def mutes(draw):
 
 
 def updates(draw):
-    """Nine moments the updater gives the lamp to say that it goes: with nobody there yet, in the quiet, right after a question, in the
-    middle of the lamp's own words, muted, and for an update nobody asked for."""
+    """Twelve moments the updater gives the lamp to say that it goes: with nobody there yet, in the quiet, right after a question, in the
+    middle of the lamp's own words, muted, for an update nobody asked for, and four times what may break it (Mirror PM's cases 3, 6, 18
+    and 20): a "stop" while it says so, a slow answer that is still going on as the moment ends, a model that fails, and an action layer
+    that is killed and started again in the middle of it."""
     events, cases = [(16, "arrive"), (19, "sit")], [{"at_s": 4, "when": "nobody there", "told": False}]
     events += [(4, "update now"), (14, "update over")]
-    rest = ["quiet", "quiet", "asked", "asked", "over its words", "over its words", "muted", "nobody asked for it"]
+    rest = ["quiet", "asked", "asked", "over its words", "over its words", "muted", "nobody asked for it", "stopped", "slow answer",
+            "act starts again"]
     draw.shuffle(rest)
+    # The model fails at the second ask, so that one is always the first with somebody there.
     now = 24.0
-    for when in rest:
+    for when in ["the model fails"] + rest:
+        if when == "slow answer":
+            # The answer begins some 6 s after the question, and takes longer than what is left of the updater's 10 s.
+            events.append((now, "say Hey Lamp, how was your week?"))
+            now += 1.0
+        if when == "stopped":
+            events.append((now + 2.5, "stop sound stop"))
+        if when == "act starts again":
+            events.append((now + draw.choice((0.4, 2.5)), "restart pai-act"))
         if when in ("asked", "over its words"):
             events.append((now, "say Hey Lamp, " + ("what day is it?" if when == "asked" else "tell me about the sea.")))
             now += draw.choice((0.2, 0.6, 1.0)) if when == "asked" else draw.choice((3.0, 4.0, 5.0))
         if when == "muted":
             events += [(now - 2, "mute"), (now + 10.5, "unmute")]
         events += [(now, "update auto" if when == "nobody asked for it" else "update now"), (now + 10, "update over")]
-        cases.append({"at_s": now, "when": when, "told": when not in ("muted", "nobody asked for it")})
+        # Stopped, it is cut; and an action layer that starts again may have had it said before or not, but never twice.
+        told = {"stopped": "cut", "act starts again": "once at most"}.get(when)
+        cases.append({"at_s": now, "when": when, "told": told or when not in ("muted", "nobody asked for it", "the model fails")})
         now += draw.choice((24, 25, 27))
     events.append((now, "end"))
     turns = [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"},
@@ -104,8 +118,12 @@ def updates(draw):
               "say": "The sea covers most of the world. It is salty, and it is deep, and most of it nobody has ever seen. "
                      "The tides follow the moon, twice a day. The waves follow the wind, and some of them cross a whole ocean. "
                      "Near the top it is bright, and full of small green things. Far below it is dark, and quite cold."},
-             # Asked with nobody there, the model leaves it unsaid; the first round is that one.
+             {"when": "how was your week", "again": True, "first_ms": 6000,
+              "say": "It was a good one, thank you. I watched the light move over your desk, and I kept a timer for the tea. "
+                     "On most days it was calm, and on one it was quite busy."},
+             # Asked with nobody there, the model leaves it unsaid; the first round is that one. At the second it fails.
              {"when": "you are being updated now", "first_ms": 900, "say": "[quiet]"},
+             {"when": "you are being updated now", "status": 503},
              {"when": "you are being updated now", "again": True, "first_ms": 900,
               # As long as the talk's own model says it (26 Dec, 80 times: at most 94 letters).
               "say": "I'm getting an update right now, so I'll go quiet for a bit. I'll be back by myself soon."},

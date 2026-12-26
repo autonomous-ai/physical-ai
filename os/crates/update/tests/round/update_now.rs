@@ -38,6 +38,8 @@ struct TellingEars {
     ears: FakeEars,
     goes: Vec<(u64, ActStatus)>,
     silent: u64,
+    /// When, from the ask on, it is in the middle of an answer to somebody.
+    answers: std::ops::Range<u64>,
     asked: Vec<u64>,
     taken_back: usize,
 }
@@ -46,7 +48,8 @@ impl Ears for TellingEars {
     fn listen(&mut self, wait: Duration) -> Vec<Heard> {
         let mut heard = self.ears.listen(wait);
         let since = self.asked.last().map(|asked| self.ears.now.get() - asked);
-        if self.told() == Some(ActStatus::Started) && since.is_some_and(|ms| ms < self.silent) {
+        let tells = self.told() == Some(ActStatus::Started);
+        if since.is_some_and(|ms| tells && ms < self.silent || self.answers.contains(&ms)) {
             heard.push(Heard::State(Voice::Speaking));
         }
         heard
@@ -80,6 +83,16 @@ fn round_asked(lamp: &mut Lamp, talking: Talk, asks: &mut Asks) -> Outcome {
 /// An Update now on a lamp whose talk of it goes as `goes` says and is `silent` by then, in a room
 /// that is quiet but for that: how many ms it took from the ask to the switch, and the ears.
 fn told_by_a_talk(goes: &[(u64, ActStatus)], silent: u64, lamp: &mut Lamp) -> (u64, TellingEars) {
+    told_after_an_answer(goes, silent, 0..0, lamp)
+}
+
+/// As [`told_by_a_talk`], while it answers somebody meanwhile.
+fn told_after_an_answer(
+    goes: &[(u64, ActStatus)],
+    silent: u64,
+    answers: std::ops::Range<u64>,
+    lamp: &mut Lamp,
+) -> (u64, TellingEars) {
     build_two(lamp);
     let act = lamp.systemd.units["lamp-voice.service"].clone();
     lamp.systemd.units.insert("pai-act.service".into(), act);
@@ -98,6 +111,7 @@ fn told_by_a_talk(goes: &[(u64, ActStatus)], silent: u64, lamp: &mut Lamp) -> (u
         },
         goes: goes.to_vec(),
         silent,
+        answers,
         asked: Vec::new(),
         taken_back: 0,
     };
@@ -151,6 +165,30 @@ fn update_now_goes_on_when_nobody_tells_the_end() {
     // Last heard speaking on the look before 6 s; 3 s of silence from there.
     assert!((8_000..12_000).contains(&took), "{took}");
     assert_eq!(ears.taken_back, 0);
+}
+
+/// Somebody asked just before, and the answer is still going on as the moment is over (Mirror PM's case 6):
+/// the answer whole, and then the sentence.
+#[test]
+fn update_now_never_leaves_in_the_middle_of_an_answer() {
+    let mut lamp = Lamp::new();
+    let goes = [
+        (0, ActStatus::Waits),
+        (14_000, ActStatus::Started),
+        (18_000, ActStatus::Done),
+    ];
+    let (took, ears) = told_after_an_answer(&goes, 18_000, 6_000..13_000, &mut lamp);
+    assert!((18_000..20_000).contains(&took), "{took}");
+    assert_eq!(ears.taken_back, 0);
+}
+
+/// A broken voice says for good that it speaks: the update that mends it isn't held for that.
+#[test]
+fn update_now_isnt_held_by_a_voice_that_never_ends() {
+    let mut lamp = Lamp::new();
+    let (took, ears) = told_after_an_answer(&[(0, ActStatus::Waits)], 0, 0..600_000, &mut lamp);
+    assert!((20_000..22_000).contains(&took), "{took}");
+    assert_eq!(ears.taken_back, 1);
 }
 
 /// Not begun when its moment is over: taken back, so it isn't said by a lamp that is back already.

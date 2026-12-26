@@ -111,6 +111,11 @@ impl Quiet {
         })
     }
 
+    /// Whether the lamp is in the middle of its own words.
+    pub fn speaking(&self, now_ms: u64) -> bool {
+        self.seen(now_ms) && matches!(self.state, Some((Voice::Speaking, _)))
+    }
+
     /// Ok when the voice has said it is resting within the last three
     /// seconds, and for at least `long` nobody has been heard, nothing has
     /// been said and the voice has been in no other state. Ok at once when
