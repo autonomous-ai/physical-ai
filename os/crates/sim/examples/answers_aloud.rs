@@ -109,6 +109,10 @@ fn place_by_loudness(piece: &[i16], clip: &[i16]) -> Option<(usize, usize)> {
 impl listen::Recognizer for Words {
     fn words(&self, samples: &[i16]) -> io::Result<String> {
         let (words, clip) = &*self.0.lock().unwrap();
+        // A sound with no words in it.
+        if words.is_empty() {
+            return Ok(String::new());
+        }
         let found = place(samples, clip).or_else(|| place_by_loudness(samples, clip));
         let Some((begins, ends)) = found else {
             // With the lamp's own sound in the room, what can't be found may be that: no words of a person's.

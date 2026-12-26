@@ -191,10 +191,11 @@ pub fn play(lamp: &mut Lamp, clips: &[Clip], seed: u64, part: (usize, usize)) ->
         let right = match kind {
             // It ends there, and nothing more is said.
             "stop" | TAP => {
-                !whole && first["by"].is_string() && sound_ms < story_ms && answered == 0
+                // By a person, and not taken back for another reason. To "stop it, please" it may say a word.
+                !whole && first["by"] == "person" && answered <= usize::from(kind == "stop")
             }
             // It ends there, and the question has its answer.
-            "question" => !whole && first["by"].is_string() && answered == 1,
+            "question" => !whole && first["by"] == "person" && answered == 1,
             // It goes on where it stopped, all of it once, and answers nobody.
             _ => whole && after.is_empty() && sound_ms.abs_diff(story_ms) < 500,
         };
