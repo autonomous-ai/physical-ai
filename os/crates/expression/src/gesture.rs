@@ -38,7 +38,7 @@ const DRAWN: [(&str, Option<f32>, f32, f32); 16] = [
     // Read as surprised, 5 of 7.
     ("listening", None, 0.0, -1.0),
     // Read as happy, 6 of 7, and as a machine by all three who watched it later: what a joy makes when it has just made a `delight`.
-    ("playful", Some(0.8), 1.0, 1.0),
+    ("playful", Some(0.9), 1.0, 1.0),
     // Read as sleepy, 6 of 7: the head tips back, sinks and jerks up, as in nodding off.
     ("sad", Some(0.0), 1.0, 0.0),
     ("scanning", None, 0.0, 0.0),
@@ -54,7 +54,7 @@ const DRAWN: [(&str, Option<f32>, f32, f32); 16] = [
 const OURS: [(&str, [f32; 3]); 4] = [
     ("droop", [0.15, -1.0, 0.0]),
     ("startle", [0.9, 0.0, -1.0]),
-    ("delight", [0.8, 1.0, 1.0]),
+    ("delight", [0.9, 1.0, 1.0]),
     ("cower", [0.9, -1.0, -1.0]),
 ];
 
@@ -86,7 +86,7 @@ impl Move {
 /// are made smaller. None goes further than its file draws it.
 const AT_MEDIUM: [(Move, [f32; 3]); 12] = [
     (Move::new("delight", 0.6, 1.6), [1.0, 1.0, 1.0]),
-    (Move::new("delight", 0.5, 0.8), [0.8, 1.0, 1.0]),
+    (Move::new("delight", 0.5, 0.8), [0.9, 1.0, 1.0]),
     (Move::whole("peek"), [0.75, 1.0, 1.0]),
     (Move::whole("lean"), [0.5, 1.0, 1.0]),
     (Move::whole("playful"), [0.8, 1.0, 0.4]),
