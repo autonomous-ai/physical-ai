@@ -251,7 +251,7 @@ its topic goes.
 ## When the old voice may go
 
 Every row needs a head that is on the lamp. Then `pai-voice` is deleted, not before (the PM, 26 Dec 2026, #12964). "In" is
-the first build that has it, asked of git: 7 is `first/build-7-p`, which isn't on the lamp yet. The state of 26 December, 20:05; what isn't here and turns out to be missing gets a row.
+the first build that has it, asked of git: 7 is `first/build-7-r`, which isn't on the lamp yet. The state of 26 December, 20:55; what isn't here and turns out to be missing gets a row.
 
 | What | Head | In | Who |
 |---|---|---|---|
@@ -260,12 +260,12 @@ the first build that has it, asked of git: 7 is `first/build-7-p`, which isn't o
 | "Make me a skill that …"; skills typed or uploaded in the app | `customize/skill-pages` `62caede552` | 7 | Customize |
 | A skill's own words, like "movie time"; a program's phrase, its live line | `third/program-phrases` `f5a7ff37db` | 6-b | Builder 3 |
 | Any skill on or off, by voice | `third/turn-skills` `ea3608221e` | 6-b | Builder 3 |
-| Mail and calendar: reading them; "send it", "put it in my calendar" | `welcome/joined-7n-2` `22108b3a0e` | no | Builder 2b |
+| Mail and calendar: reading them; "send it", "put it in my calendar" | `welcome/joined-7n-2` `22108b3a0e` | 7 | Builder 2b |
 | "Go to sleep"; mute from the button, the head, the app or a computer; the slide puts it to sleep and wakes it | `quiet-2/slide-is-sleep` `6e68778049` over `quiet-2/gate-owns-it` | 7 | Quiet 2 |
 | The night's work on its memory | `fd83542c4f` | 7 | Builder #2 |
 | "Forget everything about me" | `stage/forget-me` `080ec3e4be` | 7 | Stage |
 | The town set in the app | `13d56335e1` | 6-a | Look-up |
-| Who the owner of a new lamp is | `welcome/set-up-by-7n-2` `e1ccc09eea` | no | Welcome |
+| Who the owner of a new lamp is | `welcome/set-up-by-7n-2` `e1ccc09eea` | 7 | Welcome |
 | The yeses to camera and memory, and the settings | `bus/joined-5` `e5530bbb83` | 6-b | Bus |
 | A hand on its head stops its talk | `hearing-dec-22/three-on-4m` `69c7133eb5` | 7 | Hearing |
 | Its own words are no name and no "stop" | `hearing-dec-22/speak-starts` `525b5125bc` | 7 | Hearing |
@@ -277,8 +277,8 @@ the first build that has it, asked of git: 7 is `first/build-7-p`, which isn't o
 | The same for the camera's promise, the app's page and its trial of a voice; the body asks for no line | `hearing-dec-22/their-lines-through-act` | 7 | Hearing, Bus |
 | "Speak Spanish", "use another voice": hearing in that language | `90d900d20e` | 7 | Radio |
 | "Hm?" to a tap, the sounds of falling asleep and waking | `touch/sound-acts-7-h` `d0875e6e6e` | 7 | Touch |
-| "Shall I remember you?" | `welcome/joined-7n-2` `22108b3a0e` | no | Welcome |
-| "I'm updating" | `tests-9674/for-build-7m`, a line of it held | no | tests-9674 |
+| "Shall I remember you?" | `welcome/joined-7n-2` `22108b3a0e` | 7 | Welcome |
+| "I'm updating" | `tests-9674/for-build-7p` `d2abc31d0a` | no | tests-9674 |
 | An update waits for the end of a talk | `world/update-waits-for-the-talk` `3984ec33a4` | 7 | World, and Hearing in the swap |
 | A paired computer's turn (`turn.start`) | `mirror/turn-on-build-7` `cb738be3dc` | 7 | Hear 2, Mirror PM |
 | A person's own key for speech to text | `hear-2/own-key-over-6` `408401f7ae` | 7 | Hear 2 |
@@ -303,7 +303,7 @@ the first build that has it, asked of git: 7 is `first/build-7-p`, which isn't o
 | Which model and which agent it runs on, when asked | `stage/what-it-runs-on` `d246847af0` | 7 | Stage |
 | How the air is, dust and all; that it has no air sensor, or can't feel the air now | `results/air` `3a7d03a551` (0.362) | 7 | the Playground's results |
 | Which part of it is unwell, all of them, in words for people; that it can't get up by itself and what it needs: with the one door the body asks for no line, so nobody else says it | `bus/what-is-not-well-7` `c2c55eb492` | 7 | Bus |
-| What it lately read or wrote in somebody's mail and calendar: it is the agent's work now, told with all other work (`tasks/progress`), until the lamp starts again | `welcome/joined-7n-2` `22108b3a0e` | no | Builder 2b |
+| What it lately read or wrote in somebody's mail and calendar: it is the agent's work now, told with all other work (`tasks/progress`), until the lamp starts again | `welcome/joined-7n-2` `22108b3a0e` | 7 | Builder 2b |
 | An answer doesn't wait 4 s for a line that was judged long ago: `pai-mind` looks for that verdict on `voice/turn`, which only the old voice says (`bus_door.rs`, `newer_line_pending`) | `brain-loop/knows-its-own-verdict` `958c531a08` | 7 | Brain Loop |
 | Sixteen released names that only the old voice said (`voice/decision`, `exchange`, `turn`, `turn_record`, `turn_time`, `timing`, `sound`, `progress`, `activity`, `playout`, `privacy` and five more): each tells a program that nobody says it any more | `eighth/voice-names` `1e6af9881a`, with the deletion, not before and not after | no | the laptop team |
 | The code itself: `pai-skills` built on 106 places of `os/crates/voice` | `customize/skills-no-voice` `3f455c5c2f` | 7 | Customize |
@@ -313,12 +313,13 @@ the first build that has it, asked of git: 7 is `first/build-7-p`, which isn't o
 | The code itself: `pai-sim`, and the sentences that still name it as something that runs | `mood-2/sim-without-the-old-voice` `6317a64b62` | 7 | Mood 2 |
 | The code itself: `pai-voice-eval` | `echo/voice-eval-alone` `2f2920d103` | 7 | Echo |
 | The code itself: `pai-update`, and the bundle for developers | `quiet-update-without-voice` `47f059b4cb`, `quiet-bundle-with-the-new-voice` `163b772bf7` | no | Quiet |
-| Asking for the yes to what a skill from the store, an older one or a changed one may do, and having it written down | `welcome/skill-yes-7n-2` `c5f783f470` (0.385) | no | Welcome |
+| The factory reset still wipes what the old voice kept of people, on lamps that once ran it; the sound of its reminders too, which its own start used to remove | `hearing-dec-22/without-the-crate`, with the deletion | no | Hearing |
+| Asking for the yes to what a skill from the store, an older one or a changed one may do, and having it written down | `welcome/skill-yes-7p` `a7537369fd` (0.385) | no | Welcome |
 | How many skills were made, by voice and in the app, in the daily reports: `pai-cloud` asks for `counts`, and `pai-tasks` has no such answer (`reports/skills.rs`) | being written | no | Customize |
-| A long story makes room for a reminder: the mind knew by `voice/playout` and `voice/sentence` where a sentence ends | `hearing-dec-22/what-nobody-said-any-more` `731dbbb2f3` | no | Hearing |
-| `pai-seen` looks for the skills (the break after a long sitting): its gate went by `voice/privacy` | `hearing-dec-22/what-nobody-said-any-more` `731dbbb2f3` | no | Hearing |
-| With the voice's service or the internet away, what is due is said in the lamp's own line, whose sound is kept: the mind went by `voice/link` | `mood-2/a-timer-with-no-voice` `7baa49f58a` | no | Mood 2 |
-| Its fixed lines in the lamp's language, two of them about safety ("please do not unplug yet", "the air reads like smoke"): 11 of 43 have a new home, the others are in `voice/src/language.rs` alone | `mood-2/a-timer-with-no-voice` `7baa49f58a` | no | Mood 2 |
+| A long story makes room for a reminder: the mind knew by `voice/playout` and `voice/sentence` where a sentence ends | `hearing-dec-22/what-nobody-said-any-more` `731dbbb2f3` | 7 | Hearing |
+| `pai-seen` looks for the skills (the break after a long sitting): its gate went by `voice/privacy` | `hearing-dec-22/what-nobody-said-any-more` `731dbbb2f3` | 7 | Hearing |
+| With the voice's service or the internet away, what is due is said in the lamp's own line, whose sound is kept: the mind went by `voice/link` | `mood-2/a-timer-with-no-voice` `7baa49f58a` | 7 | Mood 2 |
+| Its fixed lines in the lamp's language, two of them about safety ("please do not unplug yet", "the air reads like smoke"): 11 of 43 have a new home, the others are in `voice/src/language.rs` alone | `mood-2/a-timer-with-no-voice` `7baa49f58a` | 7 | Mood 2 |
 | How a feeling sounds, in its sentence | `699c196a6f`, over 7-h | 7 | Mood 2, Hearing |
 | Its account was signed out (`account/state`): a fact of the world, and one more reason in "never silent" | `world/signed-out-7` `d79f1e3c59` (0.343) | 7 | World, Brain Loop |
 | "Keep the light on", as a rule of the room that `light-out` reads (`memory/rules`) | `f4cbac26a9` (0.263) | 7 | Builder #2 |
@@ -330,9 +331,11 @@ the first build that has it, asked of git: 7 is `first/build-7-p`, which isn't o
 have no reader or no writer. Most are in the rows above, or go with the old voice because their readers have another
 source; the last rows but one are facts that nobody would have carried on.
 
-**Tried without the crate** (`hearing-dec-22/without-the-crate`, 26 December): every crate compiles without it. What named it and had to change:
-two tests that read its unit, the writers of `act/progress`, the Mac workflow, and the release's own check, which asks for the program by
-name. That trial is also how the three jobs above were found: `orphans.py` without the crate shows who still reads what nobody says.
+**Tried without the crate** (`hearing-dec-22/without-the-crate`, 26 December, over `7-p`): every crate compiles, and of 17,549 tests four are red for it.
+What named it and had to change: two tests that read its unit, the writers of `act/progress`, the Mac workflow, the settings of the test
+runner (`os/.config/nextest.toml`), the release's own check, and the reset's list of what it wipes. Open there: `voice/talk`, a service still offered
+to programs, which nobody serves any more (the laptop team, beside the sixteen names). That trial is also how the three jobs above were found:
+`orphans.py` without the crate shows who still reads what nobody says.
 
 **Looked at, and no loss** (Mood 2 and Touch, 26 December): who may claim the body as a person's ask (`MOST_BY_UNIT`) is a list nobody
 reads, and a mood of the body comes from apps alone, through the bridge.
