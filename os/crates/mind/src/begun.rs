@@ -253,8 +253,8 @@ impl Mind {
         let care = self.care_for(line);
         let changed = if begun.forgot_us != self.senses.forgot_us() {
             Some("a_forget")
-        } else if !begun.line.tells_as(line) {
-            Some("another_line")
+        } else if let Some(what) = begun.line.told_otherwise(line) {
+            Some(what)
         } else if begun.whose != whose(line, world.as_ref()) {
             Some("who_said_it")
         } else if begun.left != left || !nothing_new(&begun.own, &own) {
