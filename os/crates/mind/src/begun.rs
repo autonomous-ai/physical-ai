@@ -51,6 +51,8 @@ pub(crate) struct First {
     pub settings: Vec<Value>,
     pub skills: Vec<SkillFunction>,
     pub apps: Vec<app_tools::Offered>,
+    /// Every page there is, whatever a care turn narrowed the offer to (the door's own check).
+    pub paged: Vec<tasks::Paged>,
     pub world: Option<Value>,
     /// Who said the line ([`Answer::person`]).
     pub person: Option<String>,
@@ -775,10 +777,7 @@ impl Mind {
             tools.push(crate::forget_me::tool());
             tools.extend(crate::see::tool());
             tools.extend(acts::turn_skills(&read.turnable));
-            // In a care turn the lamp answers the person itself: nothing of a program is offered.
-            if !line.care {
-                tools.extend(crate::app_phrases::functions(&read.phrases, &read.helps));
-            }
+            tools.extend(crate::app_phrases::functions(&read.phrases, &read.helps));
             // A call with nothing in it that can be read is offered nothing, below.
             if !line.all_words().trim().is_empty() {
                 system.push_str(crate::see::TOLD);
@@ -815,8 +814,30 @@ impl Mind {
             if !line.is_note() {
                 tools.extend(tasks::tools());
                 tools.push(sign_in::tool());
-                tasks::offer_skills(&mut tools, &read.paged);
+                // In a care turn only the lamp's own "mail" page may be offered (the PM's word,
+                // 26 Dec): the one way a message to somebody they name still goes, read out and
+                // sent on their yes, never free work for the agent. A made skill of the same name
+                // is never it.
+                let offer_pages: Vec<tasks::Paged> = if line.care {
+                    (read.paged.iter())
+                        .filter(|page| page.built_in && page.skill == tasks::MAIL_SKILL)
+                        .cloned()
+                        .collect()
+                } else {
+                    read.paged.clone()
+                };
+                tasks::offer_skills(&mut tools, &offer_pages);
             }
+        }
+        // In a care turn the lamp answers the person itself: what stays is [acts::kept_in_care]'s
+        // own word, read once here and once more at the door; start_skill for the lamp's own mail
+        // alone (already narrowed to it above) is its one exception, by the same two checks. A
+        // gesture still rides the words as a mark ([marks]).
+        if line.care {
+            tools.retain(|tool| {
+                let name = tool["function"]["name"].as_str().unwrap_or_default();
+                name == tasks::START_SKILL || acts::kept_in_care(name, &read.settings)
+            });
         }
         let words = if line.worded() {
             line.words.clone()
@@ -833,6 +854,7 @@ impl Mind {
             settings: read.settings,
             skills: read.skills,
             apps,
+            paged: read.paged,
             missing,
             world: read.world,
             wishes: read.remembered.takes_back(person.as_deref()),
