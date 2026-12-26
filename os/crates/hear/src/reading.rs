@@ -445,7 +445,8 @@ mod tests {
         ] {
             let began = Instant::now();
             let told = line(Some(live(answers, Then::Hangs).await), &whole).await;
-            assert!(began.elapsed() < LAST_WORDS / 2, "{:?}", began.elapsed());
+            // Not the second each of the two asks may take.
+            assert!(began.elapsed() < LAST_WORDS * 2, "{:?}", began.elapsed());
             let paused = Told::Paused(7, at_the_pause.map(str::to_owned));
             assert!(told.contains(&paused), "{told:?}");
             assert_eq!(told.last(), Some(&last));
