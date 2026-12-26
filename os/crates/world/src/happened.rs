@@ -323,6 +323,20 @@ impl List {
         });
     }
 
+    /// Lets go of the ends of `act`'s pieces, and gives their asks.
+    pub(crate) fn no_piece_of(&mut self, act: &str) -> Vec<String> {
+        let mut asks = Vec::new();
+        let mut keeps = |told: &Happened| {
+            let cause = told.went.as_ref().and_then(|went| went.cause.as_deref());
+            let of_it = cause == Some(act);
+            asks.extend(told.r#ref.clone().filter(|_| of_it));
+            !of_it
+        };
+        self.new.retain(&mut keeps);
+        self.entries.retain(&mut keeps);
+        asks
+    }
+
     /// Memory forgot something at `at_us`. It doesn't say what, so every line and every word of the
     /// lamp's from before goes, and an answer to such a line when it comes.
     pub(crate) fn forget(&mut self, at_us: u64) {

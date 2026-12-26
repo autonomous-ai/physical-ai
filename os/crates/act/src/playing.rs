@@ -692,6 +692,8 @@ mod tests {
             let all = pai_msgs::GateMaySay::of(pai_msgs::MaySay::All);
             self.act.may_say_at = Some((now, all));
             self.act.hold_at = Some((now, Vec::new()));
+            self.act.world_at = Some((now, Vec::new()));
+            self.act.world_seen = Some(json!({}));
             self.act.poll(now);
             while let Ok(Some(message)) = self.ends.recv(Duration::ZERO) {
                 self.ended.push(message.parse().unwrap());
@@ -2141,6 +2143,8 @@ mod tests {
                 }
                 lamp.act.may_say_at = Some((now, told));
                 lamp.act.hold_at = Some((now, Vec::new()));
+                lamp.act.world_at = Some((now, Vec::new()));
+                lamp.act.world_seen = Some(json!({}));
                 lamp.act.poll(now);
                 std::thread::sleep(Duration::from_millis(5));
             }

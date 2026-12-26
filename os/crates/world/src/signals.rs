@@ -556,8 +556,11 @@ impl Signals {
         now.talk = self.talk_at(now_us);
         if holds(self.talk_at, us(TalkState::LASTS)) {
             now.looking.clone_from(&self.talk.looking);
-            now.in_need_us = self.talk.in_need_us;
         }
+        // The talk's last word of it stands until it says another, or the time is over: a mind that begins
+        // again goes on with it, and until then nobody has said that they are well.
+        let in_need = self.talk.in_need_us;
+        now.in_need_us = in_need.filter(|said_us| pai_care::still_in_need(*said_us, now_us));
         now
     }
 }
