@@ -207,7 +207,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::ServicesLinkedReply>(&mut failed, "topics.md services/linked/reply", r#"{"linked": [{"name": "example", "ended": true}]}"#);
     check::<pai_msgs::ServicesLinkedRequest>(&mut failed, "topics.md services/linked/request", r#"{"line": "example"}"#);
     check::<pai_msgs::ServicesReadReply>(&mut failed, "topics.md services/read/reply", r#"{"result": {}, "why": "example"}"#);
-    check::<pai_msgs::ServicesReadRequest>(&mut failed, "topics.md services/read/request", r#"{"line": "example", "args": {}}"#);
+    check::<pai_msgs::ServicesReadRequest>(&mut failed, "topics.md services/read/request", r#"{"line": "example", "args": {}, "lamps_own": true}"#);
     check::<pai_msgs::SetupLanguage>(&mut failed, "topics.md setup/language", r#"{"language": "example"}"#);
     check::<pai_msgs::SetupMeeting>(&mut failed, "topics.md setup/meeting", r#"{"began_ms": 1, "ended_ms": 1, "seen_ms": 1, "face_ms": 1, "petted_ms": 1, "called_ms": 1, "updating": true}"#);
     check::<pai_msgs::SetupVoice>(&mut failed, "topics.md setup/voice", r#"{"voice": "example", "own": "example"}"#);

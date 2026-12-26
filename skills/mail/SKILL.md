@@ -13,6 +13,8 @@ Their mail is Gmail, service `gmail`.
 
 - `recent`, the newest: `{"count": 5}`, 1 to 10.
 - `search`: `{"query": "from:anna is:unread"}`, as Gmail's own search takes it.
+- `message`, the whole of one: `{"id": "…"}`, the `id` it came with. The other two give only how each begins, so read it
+  whole when they ask what somebody writes. If it ends in `…`, there is more of it than you can read: say so.
 
 Then tell them what they asked, as a friend who has just looked: who wrote and what about, in a sentence or two. If
 there are many, say how many and tell the first ones.

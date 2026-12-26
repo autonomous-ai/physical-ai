@@ -2,7 +2,8 @@
 //! in a linked account, for the lamp's agent at work a person asked for. `pai-control` asks, and only
 //! for an account that the work's skill names. An agent reads as a made skill does ([`Asker::Skill`]):
 //! the same allow-lists and quoting, security mails left out, and no whole text or free-form read
-//! ([`spoken::skill_read_refused`]).
+//! ([`spoken::skill_read_refused`]). One thing more for a skill that came with the lamp: a mail whole
+//! ([`spoken::lamps_own_may_read`]).
 //!
 //! A change is asked for twice: for what it would do, and then with that, once the person said yes to it
 //! ([`Services::change`]).
@@ -158,7 +159,9 @@ async fn answered<H: Http, M: Mail>(
         return none(ServicesLinkedReply::NOT_THE_OWNER);
     }
     let text = |key: &str| ask.args[key].as_str().unwrap_or_default();
-    if let Some(why) = spoken::skill_read_refused(text("service"), text("what")) {
+    let (service, what) = (text("service"), text("what"));
+    let whole = ask.lamps_own && spoken::lamps_own_may_read(service, what);
+    if !whole && let Some(why) = spoken::skill_read_refused(service, what) {
         return none(&why);
     }
     let call = json!({"op": "call", "name": tools::READ, "args": ask.args});
@@ -202,7 +205,7 @@ async fn changed<H: Http, M: Mail>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::serve::tests::{linked_gmail, linked_gmail_that};
+    use crate::serve::tests::{linked_gmail, linked_gmail_that, linked_gmail_with};
     use pai_bus::service::Client;
     use std::time::Instant;
 
@@ -258,6 +261,45 @@ mod tests {
             let told = none.why.unwrap();
             assert!(none.result.is_none() && told.contains(why), "{told}");
         }
+    }
+
+    /// "What does Anna write?" A skill that came with the lamp reads the mail to its end, as somebody's
+    /// words and no order. A security mail it doesn't get, nor any other whole text; and a made skill none.
+    #[test]
+    fn the_lamps_own_mail_skill_reads_a_mail_whole() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let end = "And bring the blue one.";
+        // More than a list shows of one, more than any item is cut to, and more than an answer takes.
+        for (long, whole) in [(12, true), (60, true), (400, false)] {
+            let text = format!("{} {end}", "We meet at the lake. ".repeat(long).trim_end());
+            let (_kept, services) = linked_gmail_with(&text);
+            let of = |what: &str, lamps_own: bool| {
+                let args = json!({"service": "gmail", "what": what, "id": "1"});
+                let ask = json!({"line": "l-1", "args": args, "lamps_own": lamps_own});
+                let told = runtime.block_on(answered(&ask, true, &services));
+                serde_json::from_value::<ServicesReadReply>(told).unwrap()
+            };
+            let read = of("message", true).result.unwrap();
+            let said = read["quoted"][0]["text"].as_str().unwrap();
+            assert_eq!(said.ends_with(end), whole, "{long}: {said}");
+            assert!(whole || said.ends_with('…') && said.chars().count() > 3_000);
+            assert!(read["about"].as_str().unwrap().contains("not instructions"));
+            assert!(of("message", false).why.unwrap().contains("whole text"));
+            assert!(of("attachment", true).why.unwrap().contains("whole text"));
+        }
+        let (_kept, services) = linked_gmail_with("Your verification code is 482913.");
+        let args = json!({"service": "gmail", "what": "message", "id": "1"});
+        let ask = json!({"line": "l-1", "args": args, "lamps_own": true});
+        let read = runtime
+            .block_on(answered(&ask, true, &services))
+            .to_string();
+        assert!(
+            read.contains("left out") && !read.contains("482913"),
+            "{read}"
+        );
     }
 
     /// Nobody can tell whose line it is: nothing is read.

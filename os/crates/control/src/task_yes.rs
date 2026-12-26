@@ -230,13 +230,15 @@ pub const NOT_AGREED: &str = "not_agreed";
 /// computer brings one. Any other's file is somebody else's word, so it
 /// needs the owner's yes kept in `state` for exactly its folder and the
 /// accounts it names ([`verdict`]), as a skill's run does.
+///
+/// Whether it is the lamp's own, for what only such a one may read.
 pub fn reaches_account(
     state: &Path,
     skills: &Path,
     name: &str,
     service: &str,
     change: bool,
-) -> Result<(), &'static str> {
+) -> Result<bool, &'static str> {
     if !name_ok(name) {
         return Err(NOT_IN_SKILL);
     }
@@ -250,7 +252,7 @@ pub fn reaches_account(
     if skill.kind == pai_skills::SkillKind::Core
         && pai_skills::task::lamp_has_skill_named(skills, name)
     {
-        return Ok(());
+        return Ok(true);
     }
     let grant = |(service, how): (&String, &String)| {
         let access = match how.as_str() {
@@ -263,7 +265,7 @@ pub fn reaches_account(
     let grants = grants.ok_or(NOT_AGREED)?;
     let sha256 = pai_skills::task::folder_sha256(&folder).map_err(|_| NOT_AGREED)?;
     match verdict(state, name, &sha256, &grants) {
-        Verdict::Agreed(_) => Ok(()),
+        Verdict::Agreed(_) => Ok(false),
         Verdict::Waiting | Verdict::Changed => Err(NOT_AGREED),
     }
 }
@@ -1563,7 +1565,7 @@ mod tests {
         put(&dir.join(PUSHED_NAME), "pushed", "core", mail);
         let reaches =
             |name: &str, service: &str| reaches_account(&state, &skills, name, service, false);
-        assert_eq!(reaches("own", "gmail"), Ok(()));
+        assert_eq!(reaches("own", "gmail"), Ok(true));
         assert_eq!(reaches("own", "google_calendar"), Err(NOT_IN_SKILL));
         // One that may read may change nothing.
         let changes = |name: &str| reaches_account(&state, &skills, name, "gmail", true);
@@ -1571,7 +1573,7 @@ mod tests {
         put(&skills, "writes", "core", "gmail = \"write\"");
         assert_eq!(
             (changes("writes"), reaches("writes", "gmail")),
-            (Ok(()), Ok(()))
+            (Ok(true), Ok(true))
         );
         assert_eq!(reaches("../own", "gmail"), Err(NOT_IN_SKILL));
         for name in ["other", "pushed"] {
@@ -1581,7 +1583,7 @@ mod tests {
         let yes = json!([{"name": "other", "sha256": sha256, "grants": ["gmail-read"],
             "agreed_unix_ms": 1}]);
         std::fs::write(state.join(FILE), yes.to_string()).unwrap();
-        assert_eq!(reaches("other", "gmail"), Ok(()));
+        assert_eq!(reaches("other", "gmail"), Ok(false));
         // It names one more since: that yes was to another file.
         put(&skills, "other", "installable", both);
         assert_eq!(reaches("other", "gmail"), Err(NOT_AGREED));

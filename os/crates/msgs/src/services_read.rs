@@ -13,6 +13,10 @@ pub struct ServicesReadRequest {
     pub line: String,
     /// Which account, what of it, and with what, as the agent gave them.
     pub args: Value,
+    /// The work does a skill that came with the lamp: it may read a mail whole, as "what does Anna
+    /// write?" asks (contract 0.328). `pai-control` says so, by the skill's own folder.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lamps_own: bool,
 }
 
 impl ServicesReadRequest {
@@ -77,8 +81,11 @@ mod tests {
         let ask = |args: Value| ServicesReadRequest {
             line: "l-1".into(),
             args,
+            lamps_own: false,
         };
         ask(json!({"service": "gmail"})).check().unwrap();
+        // Said only of the lamp's own: whoever doesn't say it reads as before.
+        assert!(json!(ask(json!({})))["lamps_own"].is_null());
         assert!(ask(json!("gmail")).check().is_err());
         let end = |value: Value| serde_json::from_value::<ServicesReadReply>(value).unwrap();
         end(json!({"result": {"items": []}})).check().unwrap();

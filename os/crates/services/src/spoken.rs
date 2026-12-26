@@ -77,6 +77,12 @@ pub fn whole_text(code: &str, what: &str) -> bool {
     WHOLE_TEXTS.contains(&(code, what))
 }
 
+/// The one whole text a skill that came with the lamp may read: a mail, for whoever's it is and asks what
+/// it says (contract 0.328).
+pub fn lamps_own_may_read(code: &str, what: &str) -> bool {
+    (code, what) == ("gmail", "message")
+}
+
 /// Whether `what` is a read whose shape the asker writes ([`FREE_FORM`]).
 pub fn free_form(what: &str) -> bool {
     FREE_FORM.contains(&what)

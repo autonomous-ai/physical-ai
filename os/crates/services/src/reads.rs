@@ -1299,6 +1299,32 @@ pub fn quoted(name: &str, items: Vec<Value>) -> Value {
     )
 }
 
+/// [`quoted`] for an item that was read for its whole text: cut only where the answer has no more room.
+pub fn quoted_whole(name: &str, items: Vec<Value>) -> Value {
+    let quoted = quoted(name, items.clone());
+    let [item] = &items[..] else {
+        return quoted;
+    };
+    // Left out as a security mail, or as nothing of it fits.
+    if !quoted["quoted"][0].is_object() {
+        return quoted;
+    }
+    let whole = |most: usize| {
+        let mut whole = quoted.clone();
+        whole["quoted"][0] = compact(item, most, 0);
+        whole
+    };
+    let (mut fits, mut over) = (0, mail::TEXT_MOST + 1);
+    while over - fits > 1 {
+        let most = fits.midpoint(over);
+        match whole(most).to_string().len() <= RESULT_MOST {
+            true => fits = most,
+            false => over = most,
+        }
+    }
+    whole(fits)
+}
+
 /// The group of an item whose read names none: one answer's items are one
 /// page (a channel's history names its channel once, at the top, not on
 /// each message), so a code split across them is still read joined (the

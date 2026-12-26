@@ -1924,7 +1924,11 @@ impl<H: Http, M: Mail> Services<H, M> {
                         matches!(ask, MailAsk::Message(_)),
                     ),
                     Asker::Skill => {
-                        reads::quoted(service.name, items.iter().map(reads::mail_item).collect())
+                        let quoted = match ask {
+                            MailAsk::Message(_) => reads::quoted_whole,
+                            _ => reads::quoted,
+                        };
+                        quoted(service.name, items.iter().map(reads::mail_item).collect())
                     }
                 })
             }
@@ -2907,8 +2911,28 @@ pub(crate) mod tests {
     pub(crate) fn linked_gmail_that(
         silent: bool,
     ) -> (tempfile::TempDir, Arc<Services<impl Http, impl Mail>>) {
+        gmail_of(silent, None)
+    }
+
+    /// The same, with one mail of Anna's that says `text`.
+    pub(crate) fn linked_gmail_with(
+        text: &str,
+    ) -> (tempfile::TempDir, Arc<Services<impl Http, impl Mail>>) {
+        gmail_of(false, Some(text))
+    }
+
+    fn gmail_of(
+        silent: bool,
+        annas: Option<&str>,
+    ) -> (tempfile::TempDir, Arc<Services<impl Http, impl Mail>>) {
         let dir = tempfile::tempdir().unwrap();
-        let services = services(dir.path(), "");
+        let mut services = services(dir.path(), "");
+        if let Some(text) = annas {
+            services.mail.inbox.truncate(1);
+            let one = &mut services.mail.inbox[0];
+            (one.id, one.from) = ("1".into(), "Anna <anna@home.test>".into());
+            (one.subject, one.text) = ("Saturday".into(), text.into());
+        }
         services.mail.silent.store(silent, Ordering::Relaxed);
         let link = json!({
             "auth_type": "pat",

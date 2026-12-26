@@ -453,32 +453,42 @@ impl Tools {
     }
 
     /// The line work `task` was asked for in, once the skill it does names the account `service` in its
-    /// own file ([`task_yes::reaches_account`]), and for a change that it may write there.
-    fn may_reach(&self, task: u64, service: &str, change: bool) -> Result<String, &'static str> {
+    /// own file ([`task_yes::reaches_account`]), and for a change that it may write there. And whether that
+    /// skill is the lamp's own.
+    fn may_reach(
+        &self,
+        task: u64,
+        service: &str,
+        change: bool,
+    ) -> Result<(String, bool), &'static str> {
         // Work is told before it is handed over: not heard of yet.
         let work = self.work.lock().expect("work").get(&task).cloned();
         let work = work.ok_or("away")?;
         let skill = work.skill.ok_or(NOT_IN_SKILL)?;
         let line = work.line.ok_or(ServicesLinkedReply::NOT_THE_OWNER)?;
-        task_yes::reaches_account(&self.state, &self.skills, &skill, service, change)?;
-        Ok(line)
+        let own = task_yes::reaches_account(&self.state, &self.skills, &skill, service, change)?;
+        Ok((line, own))
     }
 
     /// One read in an account the person linked, for a skill whose own file names it. What comes is the
     /// account's data.
     fn account(&self, task: u64, args: &Value) -> Value {
         let service = args["service"].as_str().unwrap_or_default();
-        let line = match self.may_reach(task, service, false) {
-            Ok(line) => line,
+        let (line, lamps_own) = match self.may_reach(task, service, false) {
+            Ok(may) => may,
             Err(why) => return failed(why),
         };
         let mut read = args["with"].as_object().cloned().unwrap_or_default();
         read.insert("service".to_owned(), json!(service));
         read.insert("what".to_owned(), args["what"].clone());
-        let ask = json!({"line": line, "args": read});
-        let said = self
-            .account
-            .call_attached(&new_id(), &ask, None, 0, crate::services::WAIT);
+        let ask = ServicesReadRequest {
+            line,
+            args: json!(read),
+            lamps_own,
+        };
+        let said =
+            self.account
+                .call_attached(&new_id(), &json!(ask), None, 0, crate::services::WAIT);
         let read = said
             .ok()
             .and_then(|(said, _)| serde_json::from_value::<ServicesReadReply>(said).ok())
@@ -499,7 +509,7 @@ impl Tools {
     fn change_account(&self, task: u64, args: &Value) -> Value {
         let service = args["service"].as_str().unwrap_or_default();
         let line = match self.may_reach(task, service, true) {
-            Ok(line) => line,
+            Ok((line, _)) => line,
             Err(why) => return failed(why),
         };
         let mut change = args["with"].as_object().cloned().unwrap_or_default();
@@ -1776,7 +1786,7 @@ pub(crate) mod tests {
         let of = json!({"service": "google_calendar", "what": "events", "day": "today"});
         assert_eq!(
             services.join().unwrap(),
-            vec![json!({"line": "l-9", "args": of}); 2]
+            vec![json!({"line": "l-9", "args": of, "lamps_own": true}); 2]
         );
         assert!(act.asked().is_empty(), "a read takes no turn");
     }
