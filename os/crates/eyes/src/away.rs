@@ -2,7 +2,7 @@
 //! (#1677, `docs/presence.md`): someone while a face was seen or a voice
 //! heard within [`RoomPresence::SOMEONE_WITHIN_S`], or nobody, and for how
 //! long; and `someone_now`, the same within [`RoomPresence::NOW_WITHIN_S`]
-//! only. A face counts only when the detector is sure of it or it is near
+//! only. A tracked face counts only after a match, when sure or near
 //! ([`face_counts`]): a far face it is unsure of is most often no face at
 //! all (the empty desk's six evenings, 5 Dec: 23 faces with nobody there,
 //! each read as someone for 20 s; #10725's asset `lampos-rows-10725`,

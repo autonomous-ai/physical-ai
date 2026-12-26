@@ -56,6 +56,7 @@ fn whats_new_goes_to_the_model_and_its_list_comes_out() {
     let answer = "{\"list\": [\"The person is called Sam.\", \"Has a dog called Biscuit.\"]}";
     let (standin, settings) = model(answer, files.path());
     let input = serde_json::json!({
+        "who": "Sam",
         "now": "Wed 23 Dec 2026 23:40",
         "list": ["The person is called Sam."],
         "talk": [{"at": "Wed 23 Dec 21:10", "heard": "My dog is called Biscuit",
@@ -79,6 +80,9 @@ fn whats_new_goes_to_the_model_and_its_list_comes_out() {
     assert_eq!(body["messages"][0]["content"], pai_learn::list::PROMPT);
     let given: serde_json::Value =
         serde_json::from_str(body["messages"][1]["content"].as_str().unwrap()).unwrap();
+    assert!(pai_learn::list::PROMPT.contains("Every `heard` is this one person's"));
+    assert!(pai_learn::list::PROMPT.contains("who somebody is to them is"));
+    assert_eq!(given["who"], "Sam");
     assert_eq!(given["talk"][0]["heard"], "My dog is called Biscuit");
     assert_eq!(given["list"][0], "The person is called Sam.");
 }

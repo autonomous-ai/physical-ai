@@ -18,6 +18,8 @@ use std::time::{Duration, Instant};
 pub const SOURCE: &str = "mind";
 /// The voice, the one caller of `mind/hear` on a lamp.
 pub const VOICE: Writer = Writer::new("pai-voice.service", "root");
+/// The app's way to the lamp, whose welcome page has lines to be worded.
+pub const CLOUD: Writer = Writer::new("pai-cloud.service", "pai");
 /// Memory, the one server whose recall is taken.
 pub const MEMORY: Writer = Writer::new("pai-memory.service", "pai-memory");
 /// Memory's word that what it knows of the line's speaker is kept, recalled
@@ -430,7 +432,22 @@ impl SaidLately {
                     if !heard_at.iter().any(|(id, _)| *id == line.line) {
                         heard_at.push_back((line.line.clone(), at_us));
                     }
-                    if line.r#final && line.words.is_some() {
+                    let known = heard_kept.iter().chain(&*wordless);
+                    let known = known.rev().find(|(_, known)| known.line == line.line);
+                    let known_us = known.map(|(at_us, _)| *at_us);
+                    // Its second reading (contract 0.265) is the same line, as old as it was: only better
+                    // words are news of it, and a forget since then has let go of them too.
+                    let at_us = match line.again {
+                        Some(_) => known_us.unwrap_or(line.start_us),
+                        None => at_us,
+                    };
+                    if line.again.is_some() && known_us.is_some() {
+                        if line.again == Some(pai_msgs::ReadAgain::Better) {
+                            heard_kept.retain(|(_, known)| known.line != line.line);
+                            wordless.retain(|(_, known)| known.line != line.line);
+                            heard_kept.push_back((at_us, line));
+                        }
+                    } else if line.r#final && line.words.is_some() {
                         heard_kept.push_back((at_us, line));
                     } else if line.r#final {
                         wordless.push_back((at_us, line));
@@ -1234,22 +1251,18 @@ impl Senses for BusSenses {
     }
 
     /// Asked anew at every line, so a forget is gone from the very next one.
-    fn learned(&self) -> Vec<String> {
+    fn learned(&self, person: &str) -> Vec<String> {
         use pai_msgs::memory_page::{Page, SERVICE, TYPE};
-        let Ok(mut held) = self.page.lock() else {
-            return Vec::new();
-        };
-        if held.is_none() {
-            *held = self.memory(SERVICE, TYPE).ok();
+        let page = Page::LearnedOf(person.to_owned());
+        let reply = lent(
+            &self.page,
+            || self.memory(SERVICE, TYPE),
+            |client| client.call(&crate::new_id("learned"), &page.ask(), RECALL_LIMIT),
+        );
+        match reply {
+            Some(Ok(reply)) => learned_lines(&reply),
+            _ => Vec::new(),
         }
-        let Some(client) = held.as_mut() else {
-            return Vec::new();
-        };
-        let id = crate::new_id("learned");
-        client
-            .call(&id, &json!({"page": Page::Learned.name()}), RECALL_LIMIT)
-            .map(|reply| learned_lines(&reply))
-            .unwrap_or_default()
     }
 
     fn own_lines(&self) -> Vec<crate::Own> {

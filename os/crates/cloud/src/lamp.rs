@@ -118,7 +118,7 @@ pub struct Real {
     /// and the backend the code is handed to over HTTPS, with
     /// `PAI_TASKS_SIGN_IN_APP=on` (#5198, `crate::harness_sign_in`).
     pub harness_sign_in: Option<crate::harness_sign_in::Place>,
-    /// pai-voice's app-make socket, for a skill typed in the owner's app,
+    /// pai-tasks' skill-make socket, for a skill typed in the owner's app,
     /// with the skills page (#2813,
     /// `crate::make_skill`).
     pub make_skill: Option<PathBuf>,

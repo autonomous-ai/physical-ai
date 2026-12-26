@@ -105,7 +105,7 @@ pub const HEYGEN_VOICE_FILE: &str = "heygen.voice";
 /// `POST` [`pai_msgs::own_voice::heygen_speech`] of it.
 pub const HEYGEN_VOICE_API: &str = pai_msgs::own_voice::HEYGEN_API;
 /// The unit the helper restarts at a quiet moment, so the voice takes it.
-pub const VOICE_UNIT: &str = "pai-voice.service";
+pub const VOICE_UNIT: &str = "pai-speak.service";
 /// The unit that answers a person's lines on their own model: restarted with
 /// the voice after a model key's change, which its `LoadCredential=` copies
 /// only at its start.
@@ -141,6 +141,11 @@ pub const TURN_OFF_UNIT: &str = "pai-skills.service";
 /// (`Slice=pai-parts.slice` in its product unit), as [`ASKER_CGROUP`].
 pub const TURN_OFF_CGROUP: &str = "/pai.slice/pai-parts.slice/pai-skills.service";
 
+/// The mind, which may ask the change helper for one thing alone, the town the person set gone, once they
+/// asked it to forget everything about them and said yes to its question
+/// (contract 0.297; `change::mind_asker_may`).
+pub const MIND_CGROUP: &str = "/pai.slice/pai-parts.slice/pai-mind.service";
+
 /// Whether `/proc/<pid>/cgroup`'s text puts the process in [`ASKER_UNIT`]
 /// at the system's place for it, [`ASKER_CGROUP`] (or a cgroup under it):
 /// the unified hierarchy's line (`0::…`), or systemd's own on a hybrid one
@@ -152,6 +157,11 @@ pub fn from_asker(cgroup: &str) -> bool {
 /// [`from_asker`] for [`TURN_OFF_UNIT`] at [`TURN_OFF_CGROUP`].
 pub fn from_turn_off_asker(cgroup: &str) -> bool {
     in_cgroup(cgroup, TURN_OFF_CGROUP)
+}
+
+/// [`from_asker`] for [`MIND_UNIT`] at [`MIND_CGROUP`].
+pub fn from_mind_asker(cgroup: &str) -> bool {
+    in_cgroup(cgroup, MIND_CGROUP)
 }
 
 fn in_cgroup(cgroup: &str, place: &str) -> bool {
@@ -228,6 +238,12 @@ pub fn peer_is_asker() -> bool {
 /// credentials and its cgroup.
 pub fn peer_is_turn_off_asker() -> bool {
     peer_cgroup().is_some_and(|cgroup| from_turn_off_asker(&cgroup))
+}
+
+/// Whether the peer on standard input is in [`MIND_UNIT`], by its
+/// credentials and its cgroup.
+pub fn peer_is_mind_asker() -> bool {
+    peer_cgroup().is_some_and(|cgroup| from_mind_asker(&cgroup))
 }
 
 /// Whether a helper on a socket systemd hands over (the change, Wi-Fi and

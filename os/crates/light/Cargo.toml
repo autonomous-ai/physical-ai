@@ -12,6 +12,10 @@ pai-env = { path = "../pai-env" }
 # The words every setting is answered in (`pai_ipc::settled`).
 pai-ipc = { path = "../ipc" }
 pai-msgs = { path = "../msgs" }
+# The ring itself, where the unit has this program draw it (`src/ring.rs`).
+pai-ring = { path = "../ring" }
+pai-ring-loop = { path = "../ring-loop" }
+pai-turn-owner = { path = "../turn-owner" }
 serde_json.workspace = true
 signal-hook = "0.4"
 

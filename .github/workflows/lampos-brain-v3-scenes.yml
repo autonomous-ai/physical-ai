@@ -241,6 +241,10 @@ jobs:
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-welcome --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "a hello waits until they turn to it, and is let go when they leave first"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-hello-waits --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       # Sleep is parked while Brain v3 is in development (the PM's ruling 4 on #12464, 23 Dec): the lamp stays
       # awake, so sleep-afternoon, sleep-night and sleep-wakes have nothing to show. The scenes and their checks
       # stay in run-scene.py and check.py; their steps come back here with sleep.
@@ -355,6 +359,10 @@ jobs:
       - name: "stop, said while a skill moves the body: the move ends within 1 s and no other comes"
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-dance-stop --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "stop, heard in mid-dance while pai-mind starts again: held at once, and the dance is over within 1 s"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-dance-mind-gone --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "a skill of the agent's, asked for by what it does, starts on the asking alone, and its four moves are made"
         if: matrix.part == 3 && (success() || failure())
@@ -487,6 +495,10 @@ jobs:
       - name: "ten quiet minutes, and the stream asks to sit another way: another stance after it, and it keeps it"
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py idle-shift --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "forget everything about me: asked once, gone with the yes, and neither model nor the record has it"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py forget-everything --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "forget: after 'forget about X' neither model nor the day's record has X"
         if: matrix.part == 1 && (success() || failure())

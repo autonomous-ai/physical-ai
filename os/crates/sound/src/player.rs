@@ -9,7 +9,7 @@ const REMEMBERED: usize = 64;
 /// like one lost on the way, and counted.
 const MOST_IN_HAND: usize = RENDER_RATE as usize * 10;
 /// A stretch on `speaker/played`, 20 ms.
-const STRETCH: usize = RENDER_RATE as usize / 50;
+const STRETCH: usize = (RENDER_RATE as u128 * SpeakerPlayed::STRETCH.as_millis() / 1_000) as usize;
 
 /// An ask whose sound is still to come or to play.
 struct Ask {
@@ -47,6 +47,10 @@ struct Stretch {
     samples: Vec<i16>,
 }
 
+fn level(samples: &[i16]) -> f32 {
+    f32::from(pai_ring_loop::ring_face::level_of(samples)) / 255.0
+}
+
 fn us(frames: usize) -> u64 {
     frames as u64 * 1_000_000 / u64::from(RENDER_RATE)
 }
@@ -62,7 +66,8 @@ impl Stretch {
             to: self.to(),
             start_us: self.start_us,
             end_us: self.start_us + us(self.samples.len()),
-            level: f32::from(pai_ring_loop::ring_face::level_of(&self.samples)) / 255.0,
+            level: level(&self.samples),
+            coming: Vec::new(),
             ended: None,
             of: Some(self.of.to_string()),
         }
@@ -314,7 +319,47 @@ impl Player {
                 told.extend(self.heard.take().map(Stretch::told));
             }
         }
+        if let Some(last) = told.last_mut()
+            && last.ended.is_none()
+            && let Some(of) = last.of.as_deref()
+        {
+            last.coming = self.coming(of, last.to);
+        }
         told
+    }
+
+    /// How loud the ask goes on from this sample of it, as far as its sound is in hand.
+    fn coming(&self, of: &str, mut from: u64) -> Vec<f32> {
+        let heard = self.heard.iter();
+        let heard = heard.map(|part| (&part.of, part.from, &part.samples));
+        let parts = self.given.iter().chain(&self.made);
+        let parts = parts.filter_map(|part| match part {
+            Part::Sound {
+                of, from, samples, ..
+            } => Some((of, *from, samples)),
+            _ => None,
+        });
+        let asks = self.asks.iter().flat_map(|ask| {
+            let blocks = ask.blocks.iter();
+            blocks.map(|(from, samples)| (&ask.of, *from, samples))
+        });
+        let most = STRETCH * SpeakerPlayed::COMING_MOST;
+        let mut sound = Vec::with_capacity(most);
+        for (_, at, samples) in heard
+            .chain(parts)
+            .chain(asks)
+            .filter(|(ask, ..)| ***ask == *of)
+        {
+            // Up to where some of it is missing.
+            if at > from || sound.len() >= most {
+                break;
+            }
+            let known = ((from - at) as usize).min(samples.len());
+            sound.extend_from_slice(&samples[known..]);
+            from += (samples.len() - known) as u64;
+        }
+        sound.truncate(most);
+        sound.chunks_exact(STRETCH).map(level).collect()
     }
 
     fn tell_over(
@@ -340,6 +385,7 @@ impl Player {
             start_us: now_us,
             end_us: now_us,
             level: 0.0,
+            coming: Vec::new(),
             ended: Some(how),
         });
     }
@@ -368,6 +414,7 @@ impl Player {
                         start_us: now_us,
                         end_us: now_us,
                         level: 0.0,
+                        coming: Vec::new(),
                         ended: Some(how),
                     });
                 }

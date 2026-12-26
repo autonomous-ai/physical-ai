@@ -157,7 +157,7 @@ impl CameraPermit {
     /// A yes older than this has run out.
     pub const LIFESPAN: Duration = Duration::from_millis(1_500);
     /// The one unit a reader takes it from: the voice's service run as root
-    /// (`deploy/product/pai-voice.service`), as the permit socket's caller
+    /// (`crates/voice/pai-voice.service`), as the permit socket's caller
     /// check had it (#10556). Root in another unit, a part run as `lampos`,
     /// a login shell and the voice's name in a login user's own units are
     /// refused.

@@ -7,12 +7,14 @@
 //! small (one level up, or one step warmer at the top), and it goes back by
 //! itself when its claim runs out.
 //!
-//! **An arrival** is `world/state`'s `here.someone` turning from a fresh `false`
+//! **The first arrival** is `world/state`'s `here.someone` turning from a fresh `false`
 //! to `true`. The world keeps someone here until presence has said nobody for
 //! a minute, so a person at the desk is not met again when they look up from
 //! the page or come back from the next room. `pai-body`'s turn to the person
-//! goes by the same `here`, so light and head answer the same arrival. With
-//! `here` not known (stale, or never said) there is no arrival.
+//! goes by the same `here`. While there is company, the world also tells us
+//! when a new face joins the others (`face_came` in `world/state.happened`).
+//! A known reader last seen during this same stay is still company. For a
+//! stranger the world cannot tell how long they were away.
 //!
 //! **A look** is a person turning back to the lamp: a face that looks at it
 //! for [`LOOKED_US`] after [`AWAY_US`] or more of looking elsewhere (or of no
@@ -60,8 +62,8 @@
 //! it nor are cut by it.
 use crate::glow;
 use pai_msgs::{
-    ActRequest, CalledWhy, Faces, Light, LightPattern, PatternKind, TurnState, WorldHappened,
-    WorldView,
+    ActRequest, CalledWhy, Faces, Light, LightPattern, PatternKind, TurnState, WorldEventKind,
+    WorldHappened, WorldView,
 };
 
 /// What it is asked for: its own cause, not the glow's, as the ring keeps one
@@ -274,8 +276,17 @@ struct Hearing {
     ask: Option<ActRequest>,
 }
 
+/// What changed in the room, taken from the same picture as the call and the light.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Presence {
+    someone: Option<bool>,
+    joined: bool,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Notice {
+    /// Through which entry of the world's kept history we have looked.
+    through: Option<u64>,
     /// The newest sign of the name taken, once the world has been heard at all.
     signed: Option<Option<u64>>,
     /// The line that calls it, answered.
@@ -385,16 +396,22 @@ impl Notice {
         if !may {
             return None;
         }
-        if sign.is_some() || (calls.is_some() && self.named.is_none()) {
+        if sign.is_some()
+            && let Some(up) = &mut self.named
+        {
+            // Its name said again while the light is up is one ask, asked on, for the light it was: what it went from
+            // may be gone, as a show that the call has ended.
+            up.at_us = now_us;
+            for_line(up, its);
+            self.lifted_at = Some(now_us);
+            return Some(up.clone());
+        }
+        if self.named.is_none() && (sign.is_some() || calls.is_some()) {
             let first = at_first();
             // From the light one sees: over another's the person's own would ask for what is there already.
             let shows = said.light.as_ref().or(person);
             let light = at_its_name(shows.unwrap_or(&first))?;
             let mut ask = lift(CALLED, &light, clock_id, now_us, LOOK_US);
-            // Its name said again while the light is up is one ask, asked on.
-            if let Some(now) = &self.named {
-                ask.id.clone_from(&now.id);
-            }
             for_line(&mut ask, its);
             self.named = Some(ask);
             self.lifted_at = Some(now_us);
@@ -447,9 +464,41 @@ impl Notice {
         Some(ask.clone())
     }
 
+    /// Read each arrival once. The world already holds a face through a blink
+    /// or a change of camera id. Never replay its history on start or after a gap.
+    pub fn presence(&mut self, view: Option<&WorldView>) -> Presence {
+        let someone = view.and_then(|v| v.here).map(|here| here.someone);
+        let history = view.and_then(|v| v.happened.as_ref());
+        let previous = std::mem::replace(&mut self.through, history.map(|h| h.n));
+        let joined = match (view, history, previous, view.and_then(|v| v.here)) {
+            (Some(view), Some(history), Some(n), Some(here))
+                if history.n > n && view.people.len() > 1 =>
+            {
+                history
+                    .entries
+                    .iter()
+                    .rev()
+                    .take_while(|e| e.n > n)
+                    .filter(|e| e.kind == WorldEventKind::FaceCame)
+                    .any(|event| {
+                        // Count from when the face came into view, not when
+                        // the event reached us. Did we last see this reader
+                        // after the room filled? Compare whole seconds like away_s.
+                        let stay_s = event.since_us.saturating_sub(here.since_us) / 1_000_000;
+                        view.people.iter().any(|p| {
+                            event.r#ref.as_ref() == Some(&p.track)
+                                && p.away_s.is_none_or(|away| u64::from(away) >= stay_s)
+                        })
+                    })
+            }
+            _ => false,
+        };
+        Presence { someone, joined }
+    }
+
     /// The request to publish at `now_us`, if one is due. `said` is what the
-    /// lamp hears someone say to it now, `None` with no world; `someone` is
-    /// presence now (`None` not known); `faces` is the newest, with when it
+    /// lamp hears someone say to it now, `None` with no world; `presence` is
+    /// the current room and who joined; `faces` is the newest, with when it
     /// was read; `confident` is the least a detection must be to count.
     #[allow(clippy::too_many_arguments)]
     pub fn step(
@@ -457,7 +506,7 @@ impl Notice {
         now_us: u64,
         clock_id: &str,
         said: Option<&Said>,
-        someone: Option<bool>,
+        presence: Presence,
         faces: Option<(u64, &Faces)>,
         confident: f32,
         May { answer, lift: may }: May,
@@ -469,7 +518,9 @@ impl Notice {
         {
             return Some((Why::Called, ask));
         }
-        let arrived = someone == Some(true) && self.someone == Some(false);
+        let Presence { someone, joined } = presence;
+        let arrived = someone == Some(true)
+            && (self.someone == Some(false) || self.someone == Some(true) && joined);
         self.someone = someone;
         if someone == Some(false) {
             // They left: the next stay's looks start from the shortest rest.
@@ -553,6 +604,13 @@ mod tests {
     use pai_msgs::Face;
     use serde_json::json;
 
+    fn room(someone: Option<bool>) -> Presence {
+        Presence {
+            someone,
+            joined: false,
+        }
+    }
+
     const MS: u64 = 1_000;
     const S: u64 = 1_000_000;
 
@@ -595,7 +653,7 @@ mod tests {
                     now,
                     "boot",
                     Some(said),
-                    None,
+                    room(None),
                     None,
                     0.5,
                     all(true),
@@ -632,6 +690,38 @@ mod tests {
             let wanted = at_its_name(&shows).unwrap();
             assert_eq!(lift, (wanted.colour.as_str(), Some(wanted.level.into())));
         }
+    }
+
+    /// It is called in a light show: at the first sign the lift goes from the show's light, and by the time the name
+    /// itself is there the show is over and their own light shows. It is one call, and one light.
+    #[test]
+    fn the_signs_of_one_call_are_one_light() {
+        let person = Light::new(true, "warm", 3).unwrap();
+        let mut notice = Notice::default();
+        named(&mut notice, (0, S), &Said::default(), &person);
+        let shows = |light: Light, at| Said {
+            light: Some(light),
+            ..signed(at)
+        };
+        let show = shows(Light::new(true, "blue", 3).unwrap(), S);
+        let mut asks = named(&mut notice, (S, S + 120 * MS), &show, &person);
+        let own = shows(person.clone(), S + 120 * MS);
+        asks.extend(named(
+            &mut notice,
+            (S + 120 * MS, S + 400 * MS),
+            &own,
+            &person,
+        ));
+        assert_eq!(asks.len(), 2, "asked on at its name");
+        let of = |n: usize| {
+            let action = &asks[n].2.action;
+            (&asks[n].2.id, &action.what, &action.args["level"])
+        };
+        assert_eq!(of(0), of(1));
+        // Called again once the light is down, it goes from what shows then.
+        let again = shows(person.clone(), 9 * S);
+        let later = named(&mut notice, (9 * S, 9 * S + 100 * MS), &again, &person);
+        assert_eq!(later[0].2.action.what, "warm");
     }
 
     /// Its name lifts every light in the tick its first sign is there, the one they work by too, and
@@ -865,7 +955,7 @@ mod tests {
                     now,
                     "boot",
                     Some(said),
-                    Some(true),
+                    room(Some(true)),
                     None,
                     0.5,
                     held,
@@ -889,7 +979,7 @@ mod tests {
             3 * S,
             "boot",
             Some(&held),
-            None,
+            room(None),
             None,
             0.5,
             all(false),
@@ -935,7 +1025,7 @@ mod tests {
                         now,
                         "boot",
                         None,
-                        someone,
+                        room(someone),
                         Some((read_at, faces)),
                         0.5,
                         all(may),
@@ -964,7 +1054,7 @@ mod tests {
                 now,
                 "boot",
                 line.map(line_said).as_ref(),
-                Some(true),
+                room(Some(true)),
                 None,
                 0.5,
                 all(true),
@@ -1075,7 +1165,7 @@ mod tests {
                 now,
                 "boot",
                 Some(&line_said("l-1")),
-                Some(true),
+                room(Some(true)),
                 None,
                 0.5,
                 all(may),
@@ -1162,11 +1252,123 @@ mod tests {
         assert_ne!(CAUSE, glow::CAUSE);
     }
 
+    fn company(n: u64, which: &str, event: &str) -> WorldView {
+        let view: WorldView = serde_json::from_value(json!({
+            "people_in_view": 2, "known_in_view": 0, "facing_lamp": 2,
+            "someone_talking": false, "talking_to": "unknown", "voices_recent": 0,
+            "conversation_open": false, "window_left_ms": 0, "tasks_running": 0,
+            "privacy": "open", "muted": false, "quiet_hours": false, "room": "quiet",
+            "at_ms": 1, "seq": n, "here": {"someone": true, "since_us": 1},
+            "people": [
+                {"track":"one","known":false,"near":true,"facing":true,"speaking":false,"here_s":8},
+                {"track":"two","known":false,"near":true,"facing":true,"speaking":false,"here_s":0}
+            ],
+            "happened": {"n": n, "entries": [{"n": n, "kind": event, "at_us": n, "since_us": n, "ref": which}]}
+        })).unwrap();
+        view.check().unwrap();
+        view
+    }
+
+    #[test]
+    fn a_person_joining_the_first_gets_one_lift_even_if_both_faces_look() {
+        let mut notice = Notice::default();
+        let first = company(1, "one", "face_came");
+        let second = company(2, "two", "face_came");
+        let mut look = |now, view: &WorldView| {
+            let here = notice.presence(Some(view));
+            notice.step(
+                now,
+                "boot",
+                None,
+                here,
+                None,
+                0.5,
+                all(true),
+                Some(&white(2)),
+            )
+        };
+        // Both can already be in the picture before the world confirms the arrival.
+        assert!(look(S, &first).is_none());
+        let (why, ask) = look(2 * S, &second).unwrap();
+        assert_eq!(why, Why::Arrival);
+        assert_eq!(ask.action.args["level"], 3);
+        assert_eq!(ask.action.args["lasts_ms"], ARRIVAL_US / 1_000);
+        ask.check().unwrap();
+        assert!(look(5 * S, &second).is_none());
+        assert!(look(6 * S, &company(3, "two", "known")).is_none());
+        assert!(look(7 * S, &company(4, "gone", "face_came")).is_none());
+    }
+
+    #[test]
+    fn a_known_reader_looking_up_after_seventy_seconds_is_still_here() {
+        let mut notice = Notice::default();
+        let first = company(1, "one", "face_came");
+        let mut look = |view: &WorldView| {
+            let presence = notice.presence(Some(view));
+            notice.step(
+                view.state.at_ms * 1_000,
+                "boot",
+                None,
+                presence,
+                None,
+                0.5,
+                all(true),
+                Some(&white(2)),
+            )
+        };
+        assert!(look(&first).is_none());
+        // The room filled at 1 s. Last seen at 11 s, the reader looks up at 81 s.
+        let return_of = |n, away| {
+            let mut view = company(n, "two", "face_came");
+            view.here.as_mut().unwrap().since_us = S;
+            view.people[1].away_s = Some(away);
+            view.people[1].person = Some("p-0000000000000001".into());
+            view.state.at_ms = 82_000;
+            let event = &mut view.happened.as_mut().unwrap().entries[0];
+            event.at_us = 82 * S;
+            event.since_us = 81 * S;
+            view.check().unwrap();
+            view
+        };
+        assert!(look(&return_of(2, 70)).is_none());
+        // Someone last seen before this stay gets the arrival once.
+        let visitor = return_of(3, 81);
+        assert_eq!(look(&visitor).unwrap().0, Why::Arrival);
+        assert!(look(&visitor).is_none());
+    }
+
+    #[test]
+    fn past_faces_and_a_lift_the_gate_held_are_not_shown_later() {
+        let mut notice = Notice::default();
+        let mut look = |now, view: Option<&WorldView>, may| {
+            let here = notice.presence(view);
+            notice.step(
+                now,
+                "boot",
+                None,
+                here,
+                None,
+                0.5,
+                all(may),
+                Some(&white(2)),
+            )
+        };
+        let old = company(6, "two", "face_came");
+        assert!(look(S, Some(&old), true).is_none());
+        assert!(look(2 * S, None, true).is_none());
+        assert!(look(3 * S, Some(&company(7, "one", "face_came")), true).is_none());
+        let back = company(1, "two", "face_came");
+        assert!(look(4 * S, Some(&back), true).is_none());
+        let new = company(2, "one", "face_came");
+        assert!(look(5 * S, Some(&new), false).is_none());
+        assert!(look(8 * S, Some(&new), true).is_none());
+    }
+
     /// Presence holds a reader whose face drops: a face that comes and goes
     /// while presence stays is no arrival. Presence not known is none either;
     /// one who leaves and comes back is met again.
     #[test]
-    fn only_presence_rising_is_an_arrival() {
+    fn a_single_face_returning_during_a_stay_is_not_an_arrival() {
         let mut notice = Notice::default();
         let person = white(2);
         let one = seen(vec![face(None, None)]);
@@ -1508,7 +1710,7 @@ mod tests {
                 now,
                 "boot",
                 None,
-                Some(true),
+                room(Some(true)),
                 Some((0, &one)),
                 0.5,
                 all(true),
@@ -1532,7 +1734,16 @@ mod tests {
         let one = seen(vec![face(None, None)]);
         assert!(
             notice
-                .step(0, "boot", None, Some(false), None, 0.5, all(true), None)
+                .step(
+                    0,
+                    "boot",
+                    None,
+                    room(Some(false)),
+                    None,
+                    0.5,
+                    all(true),
+                    None
+                )
                 .is_none()
         );
         let (why, ask) = notice
@@ -1540,7 +1751,7 @@ mod tests {
                 20_000,
                 "boot",
                 None,
-                Some(true),
+                room(Some(true)),
                 Some((20_000, &one)),
                 0.5,
                 all(true),

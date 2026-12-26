@@ -175,6 +175,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     TasksRequest::TOPIC,
     TaskSignIn::TOPIC,
     VoiceCare::TOPIC,
+    VoiceSaying::TOPIC,
     ScheduleNext::TOPIC,
     SetupPlace::TOPIC,
     MindState::TOPIC,
@@ -192,7 +193,6 @@ pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (ExpressionState::TOPIC, Mood::FELT),
     (WorldView::TOPIC, WorldView::FELT),
     (WorldView::TOPIC, WorldView::HAPPENED),
-    (WorldView::TOPIC, WorldView::MEMORY),
     (WorldView::TOPIC, WorldView::SIGNALS),
     (WorldView::TOPIC, WorldView::PERSON),
     (WorldView::TOPIC, WorldView::FACE),
@@ -277,8 +277,8 @@ mod speaker_check;
 mod tasks;
 pub use speaker_check::*;
 pub use tasks::*;
-mod brain_mirror;
-pub use brain_mirror::*;
+mod agent_step;
+pub use agent_step::*;
 mod exchange;
 pub use exchange::*;
 mod selftest;
@@ -332,6 +332,7 @@ pub use heat::*;
 mod account;
 pub use account::*;
 mod setup_language;
+pub mod setup_lines;
 pub use setup_language::*;
 mod setup_meeting;
 pub use setup_meeting::*;
@@ -392,6 +393,8 @@ pub mod known;
 pub mod memory_asked;
 /// A moment kept for good with its picture: the stream's `memory/remember` ask.
 pub mod memory_moment;
+/// `memory/night`: what memory has still to write about the people, and what the model said to it.
+pub mod memory_night;
 /// `memory/note`: a note the stream keeps, from `pai-act` (the Dec 22 build, piece I).
 pub mod memory_note;
 /// `memory/page`: the lamp's plain pages, memory's private service for the
@@ -1048,6 +1051,12 @@ pub struct FacesAged {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub again: BTreeMap<String, String>,
 }
+
+/// Where the lamp is asked to say something (`speak/say`, a private action of `pai-speak`): a line as
+/// it is written, a talk in pieces ([`TalkPiece`]) or a recording.
+pub const SAY_ACTION: &str = "speak/say";
+/// Its type.
+pub const SAY_TYPE: &str = "pai_msgs/Say";
 
 /// What was heard, or what was said, as text (`voice/heard`,
 /// `voice/said`). Both partial and final transcripts use the same
@@ -2339,6 +2348,27 @@ pub struct StopHeard {
     /// the lamp then goes still, and the words settle it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub word: Option<StopWord>,
+    /// What the lamp was at as it was said, or a moment before (contract 0.308): what there was to
+    /// stop. With neither they are words of a talk, and `pai-gate` holds nothing.
+    #[serde(default, skip_serializing_if = "StopOver::is_nothing")]
+    pub over: StopOver,
+}
+
+/// What a stop word was said over ([`StopHeard::over`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StopOver {
+    /// It was speaking.
+    pub words: bool,
+    /// Its body did what somebody or something set going, a skill ran, or an act had its turn
+    /// ([`Acting::set_going`]). Its breath is none of these.
+    pub r#move: bool,
+}
+
+impl StopOver {
+    pub fn is_nothing(&self) -> bool {
+        !self.words && !self.r#move
+    }
 }
 
 /// What a stop word asks: "stop" ends it, "wait" and "hold on" pause it.
@@ -3271,6 +3301,10 @@ impl UpdateCheck {
 pub struct Hand {
     pub pushed: bool,
     pub since_us: u64,
+    /// The body can't get into its place by itself: it waits for a hand to set it straight, and does
+    /// nothing else until then.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wanted: bool,
 }
 
 impl Hand {
@@ -3779,7 +3813,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(speaker_audio_topics())
         .chain(mute_topics())
         .chain(tasks_topics())
-        .chain(brain_mirror_topics())
+        .chain([(AgentStep::TOPIC, AgentStep::declaration())])
         .chain(logging_topics())
         .chain(action_done_topics())
         .chain(memory_topics())
@@ -3932,6 +3966,7 @@ mod tests {
                 super::TasksRequest::TOPIC,
                 super::TaskSignIn::TOPIC,
                 super::VoiceCare::TOPIC,
+                super::VoiceSaying::TOPIC,
                 super::ScheduleNext::TOPIC,
                 super::SetupPlace::TOPIC,
                 super::MindState::TOPIC,
@@ -3966,7 +4001,6 @@ mod tests {
                 ("expression/state", "mood.felt"),
                 ("world/state", "self.mood.felt"),
                 ("world/state", "happened"),
-                ("world/state", "memory"),
                 ("world/state", "signals"),
                 ("world/state", "people.person"),
                 ("world/state", "people.face"),
@@ -5115,9 +5149,19 @@ mod tests {
             score: 0.93,
             ago_ms: 0,
             word: None,
+            over: StopOver::default(),
         };
         let text = "{\"score\":0.93,\"ago_ms\":0}";
         round_trip(&heard, text);
+        let dancing = StopHeard {
+            over: StopOver {
+                words: false,
+                r#move: true,
+            },
+            ..heard
+        };
+        let over = "{\"score\":0.93,\"ago_ms\":0,\"over\":{\"words\":false,\"move\":true}}";
+        round_trip(&dancing, over);
         let paused = StopHeard {
             word: Some(StopWord::Pause),
             ..heard

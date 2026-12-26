@@ -2,6 +2,7 @@
 # run.sh OUT.jsonl [QUESTIONS.json]: the look-up questions asked of the real mind, search and proxy (README.md).
 # PAI_RELAY_KEY: the relay's key, read from the environment alone. PAI_LOOK_RELAY: another address for the proxy's search.
 # PAI_LOOK_SETTINGS: other model settings than the product's, with no key in them.
+# PAI_LOOK_AREA: the area a person set in the app, as the talk has it ("Thao Dien, Thu Duc").
 # PAI_LOOK_BIN: a folder with pai-search, look_count and forwarder already built, in place of building them.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"

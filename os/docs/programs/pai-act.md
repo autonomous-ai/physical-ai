@@ -27,21 +27,21 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
 | `body/stand_asked` | – | – |
-| `call/verdict` | kept | `pai-mind` |
+| `call/verdict` | kept | `pai-hear`, `pai-mind` |
 | `gate/hold` | kept | `pai-gate` |
-| `gate/senses` | kept | `pai-gate` |
+| `gate/senses` | kept | `pai-gate`, `pai-hear` |
 | `light/show` | kept | `pai-light` |
 | `light/state` | – | – |
 | `mind/decision` | event | `pai-mind` |
 | `reports/state` | – | `pai-cloud` |
-| `robot/outcome` | event | `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `robot/outcome` | event | `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `room/presence` | – | `pai-eyes` |
 | `setup/language` | – | `pai-setup` |
 | `setup/voice` | – | `pai-setup` |
 | `tasks/progress` | kept | `pai-tasks` |
-| `voice/line` | – | `pai-voice` |
-| `voice/now` | – | `pai-voice` |
-| `voice/phrase` | event | `pai-voice` |
+| `voice/line` | – | `pai-speak`, `pai-voice` |
+| `voice/now` | – | `pai-speak`, `pai-voice` |
+| `voice/phrase` | event | `pai-speak`, `pai-voice` |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes
@@ -50,7 +50,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 |---|---|---|
 | `act/library` | – | `pai-mind`, `pai-voice` |
 | `act/now` | – | `pai-body`, `pai-cloud`, `pai-control`, `pai-expression`, `pai-mind`, `pai-skills`, `pai-stop`, `pai-thought` |
-| `act/progress` | event | `pai-world` |
+| `act/progress` | event | `pai-skills`, `pai-world` |
 | `act/turns` | event | `pai-world` |
 | `body/request` | – | `pai-body` |
 | `body/stand_asked` | – | `pai-body`, `pai-posture` |

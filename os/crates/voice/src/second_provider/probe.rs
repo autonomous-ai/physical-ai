@@ -26,7 +26,6 @@ use super::net::{
 };
 use super::worker::{RouteFlags, SpeechRoute, relay_routable};
 
-pub mod nightly;
 pub mod wire;
 use crate::second_config::{CREDENTIALS_ENV, Key, SecondConfig};
 use futures_util::{

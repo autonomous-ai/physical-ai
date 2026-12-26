@@ -165,8 +165,12 @@ const ACTORS: &[pai_bus::Writer] = &[
     // How each light asked with an `id` went: the main test lamp's mind refused them all
     // (23 Dec 06:47, Builder 3's journal read on #12464).
     pai_bus::Writer::new("pai-light.service", "pai"),
-    // The voice ends the mind's words it says, and pai-world a reply the voice said for a line.
+    // Who says the mind's words ends them: `pai-speak`, and the old voice until it goes. And pai-world a reply the
+    // voice said for a line.
     pai_bus::Writer::new("pai-voice.service", "root"),
+    pai_bus::Writer::new("pai-speak.service", "pai"),
+    // The volume: with it left out, "turn it down" is heard as only begun.
+    pai_bus::Writer::new("pai-sound.service", "pai"),
     pai_bus::Writer::new("pai-world.service", "pai"),
     // An ask passed over, which no part will tell the end of (contract 0.115).
     pai_bus::Writer::new("pai-act.service", "pai"),
@@ -309,7 +313,15 @@ mod tests {
             ),
             (
                 "pai-voice",
-                include_str!("../../../deploy/product/pai-voice.service"),
+                include_str!("../../../crates/voice/pai-voice.service"),
+            ),
+            (
+                "pai-speak",
+                include_str!("../../../deploy/product/pai-speak.service"),
+            ),
+            (
+                "pai-sound",
+                include_str!("../../../deploy/product/pai-sound.service"),
             ),
             (
                 "pai-world",

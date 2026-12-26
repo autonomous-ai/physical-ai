@@ -175,7 +175,10 @@ killed, and what the others do is counted.
 
 | Component | Process | Owns | Owner | With it gone |
 |---|---|---|---|---|
-| Voice | `pai-voice` and its workers (capture, speaker, ring, provider) | Both microphones, the speaker, the ring light; the conversation with the provider; whose turn it is | open | The body rests and the eyes go on looking. Running today |
+| Sound | `pai-sound` ([hear-and-speak.md](hear-and-speak.md)) | Both sides of the voice's sound card: the microphone in the head and the speaker, and the volume | open | The lamp is deaf and mute; the body rests and the eyes go on looking |
+| Hearing | `pai-hear` | Words out of sound: where a line begins and ends, and what was said | open | The lamp hears "Hey Lamp" and "stop", and no words |
+| Speaking | `pai-speak` | Words into sound, in the lamp's voice | open | The lamp hears and thinks, and says nothing |
+| Stop word | `pai-stop` ([stop-word.md](stop-word.md)) | "Stop" heard by itself, with no words read | open | "Stop" counts once its words are read |
 | Body | `pai-body` | The servo bus; standing, turning to a face, gestures; the force its joints may use | open | The lamp talks and does not move. Running today |
 | Expression | `pai-expression` ([expression.md](expression.md); built by the third builder) | The plan of what the lamp shows while it listens, thinks and speaks: posture, glances, nods and the light on one clock, as requests to the body and the ring's owner that run out unless renewed | open | The lamp moves and lights as it does without it, by the voice's own state. On lamp-4ace since 2026-10-14, watching only: nothing takes its requests yet |
 | Eyes | `pai-eyes` | The camera; whether a face is there, where, and later whose; the picture for a look | open | The lamp talks and moves without looking at anyone, says no hello, and says its eye is shut when asked to look. Running today |

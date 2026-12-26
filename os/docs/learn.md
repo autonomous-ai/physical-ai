@@ -16,7 +16,8 @@ The product unit `pai-learn.service` starts `pai-learn --bus-root /run/pai-bus
 private settings and key for the list's model, with `/etc/pai/voice` read-only
 and the network allowed. Without `--second-config` it doesn't start. It reports on `diagnostics`
 once a second as `learn`, with `received`, `unreadable` and `failing`, and it says that it stops
-on purpose on SIGTERM. The virtual lamp doesn't start it: it has no model settings to give it.
+on purpose on SIGTERM. The virtual lamp starts it with `--learn FILE`, FILE
+being a settings file for its model (`docs/second-voice.md`, "The configuration"), beside `--brain`, `--kit` and `--full`.
 
 ## The list
 
@@ -28,23 +29,23 @@ things, their days, and what they like and don't like from the lamp. Its whole c
 **On the lamp** (contract 0.100), a thread of its own
 makes the list. It runs after 60 s with no line heard (any `hearing/line`), at
 most once every 5 minutes, and once at the start, so it never holds up a reply:
-- **A list for each person** memory has an id for, made from that person's own lines alone, found by who said them wherever they stand, and
-  one for the room, from all that stands with the room and the day's notes. Every one with
-  something new is made in the same round, one after another, and one that fails holds up no other.
-- **What's new** is what that person said, or what stands with the room, after the last
-  exchange the last list read (`memory/recall`'s `said_after`, 100 at a
-  time, at most 6,400), each line with its time where the lamp stands, and
-  for the room, today's page's notes not read yet (`memory/page`'s `today`, `- HH:MM what`
-  lines). The first list after a start reads only the newest 200 lines: the
-  ones before were read by the lists before it. With nothing new it asks no
-  model.
+- **One list for each known speaker.** Memory identifies the speaker even for a line stored with the room.
+  The learner uses `said_by` to find personal ids and `said_after` with that id to read just their lines.
+  No speaker means no list entry. Today's events stay in the journal. The old room list stays on disk.
+- **What's new** starts after the last exchange processed for that speaker. The learner reads up to 6,400
+  lines per round in groups of 100, with local times. It compares the newest exchange id
+  (`said_by` with `back: 0`) with each speaker's saved progress. It skips the model when
+  there is nothing new. A failure for one person leaves the others free to update.
 - **A conversation at a time** (a pause of over 5 min ends one; at most 40
   lines), since small pieces are learned better, oldest first, each asked with the list the one
-  before made and the notes with the last, so a busy day loses no line.
-- **The list as it is** is `memory/page`'s `learned` page (with `who`, that person's), and the new one
-  replaces it by `memory/remember`'s `{op: "learned", from, list}` (with `person`, theirs), written after
-  each conversation, so one that fails loses none before it
-  ([memory.md](memory.md), "The pages").
+  before made.
+- **Resume after a restart.** Each successful batch sends `{op: "learned", from, person, list, through}`
+  to `memory/remember`. Memory saves the list and its last exchange id (`through`) together.
+  The next `memory/page` read for that person returns both from the same file. The learner
+  passes that id to `said_after` even when the list has no facts. It starts with the first
+  surviving line if the page is missing or predates saved progress. A crash before the
+  replacement leaves the previous batch intact. A crash after it resumes at the first
+  unread exchange, even if the acknowledgment was lost.
 - **A failure** (memory not answering, no key, the model's refusal, no list in
   its answer or an entry that isn't text) leaves the list as it was and tries
   again 5 minutes later, said once in the journal until it changes. **An empty
@@ -58,15 +59,42 @@ most once every 5 minutes, and once at the start, so it never holds up a reply:
   the lists' one mark on. `pai-learn` takes
   the mark (`{op: "learned", begin: true}`) before it reads the talk and gives it
   back with the list, so memory refuses a list made across a forget
-  (`forgotten`). When it finds the mark moved, or memory started again, it reads
-  the newest 200 lines of each again as at a start, so the lists come back from what's
-  left. Each round that made any is one journal line:
-  how many entries, from how many lines and notes, in how many ms; never a
-  word.
-- **Not yet:** a reader of a person's own list (the talk reads the room's; the thinking reads neither),
-  the lamp's feeling for each line, and the virtual lamp, which passes no settings.
+  (`forgotten`). A change of mark clears the in-memory cache. Surviving lists retain
+  their own positions. Each removed list is rebuilt from its speaker's remaining history.
+  Each round that made any is one journal line:
+  the entry count, line count and elapsed milliseconds.
+- **Both readers** ask for the same `learned` page by id. The talker reads it for a known speaker or
+  a sole known addressee when the lamp initiates a remark. The thinking reads it for a known person alone
+  in view. A missing list stays absent. Neither reader falls back to the old room list or personal notes.
 
-**Off the lamp**, the engine runs once, off the bus:
+## The night
+
+What a known person said on a day that is over is read once more, and what is worth keeping of it is written down: what they
+told, what happened, what they do again and again, what is ahead of them, how they said they felt. Once their week is over it
+gets a short chapter. `pai-memory` knows what is owed, gives the text of each job, and checks and keeps the answer; it has no
+network, so `pai-learn` asks the model in between (`memory/night`, contract [0.295](contract/0.295.md)). What is kept, and by
+which rules, is memory's: [memory-days.md](memory-days.md), "Nightly pass B" and "Weekly chapters".
+
+- **When:** in the same quiet as the list, at any hour, while anything is owed. Memory is asked at the start and when the local
+  day turns, so a restart loses nothing.
+- **The days first**, the oldest first, then the weeks, for a week is written from its days. A week waits while one of its days
+  couldn't be read yet.
+- **A talk goes first.** Memory does one thing at a time, so what the model said is handed to it once nobody has been heard for
+  as long as the list waits, and never in the middle of a talk.
+- **Only with the slide open.** While `gate/senses` says the slide is shut, or says nothing, no word of anybody's is sent. Shut
+  while the model answers, the call is dropped and the job stays owed. A mute or sleep doesn't stop it: nothing is heard for it.
+- **A failure** (no answer in time, or one that isn't a JSON object) keeps nothing. The job is asked once more that day, and
+  then left until the next, so one bad day holds up no other.
+- **The journal** has one line for each job: which kind, how many entries were kept and how many not, by memory's own short
+  codes. Never whose, and never a word.
+- **The model** is the list's, asked with no temperature of its own. The instructions are `crates/learn/src/night/prompt.rs`; the
+  text goes as quoted data in the user's message.
+- **To try one:** `tools/night-pages/night_pages.py` plays a night on the virtual lamp over a made-up month and writes down every
+  entry beside the lines it rests on.
+
+## The engine off the lamp
+
+The list's engine runs once, off the bus:
 
 ```sh
 pai-learn list --second-config second.json [--model NAME] < new.json > list.json
@@ -76,12 +104,18 @@ pai-learn list --second-config second.json [--model NAME] < new.json > list.json
 
 ```json
 {"now": "Wed 23 Dec 2026 23:40",
+ "who": "Sam",
  "list": ["The person is called Sam."],
  "talk": [{"at": "Wed 23 Dec 21:10", "heard": "My dog is called Biscuit", "said": "What a lovely name!", "feeling": "happy"}],
  "notes": [{"at": "Wed 23 Dec 21:30", "text": "Sam leaned back and sighed", "feeling": "caring"}]}
 ```
 
-Every field may be left out. `list` holds strings. `talk` lines carry `heard` and `said`, and
+Every field may be left out. Each request covers one speaker. `who` is their name from
+the learned page reply, or `null` when memory has no name or omits the field. Every
+`heard` line belongs to that speaker, even when it names somebody else. The speaker's
+internal id stays on the lamp. Even without a display name, all the lines belong to
+one speaker. A name in their story can refer to someone else. The list keeps relationships
+and the speaker's own news. `list` holds strings. `talk` lines carry `heard` and `said`, and
 `notes` carry `text`. `at` and `feeling` are passed on as text when given, and any other field
 is dropped. A line or note with no words is dropped. Each side is cut at 1,000 characters,
 each kept entry at 200, and only the newest 200 lines and 200 notes are sent.
