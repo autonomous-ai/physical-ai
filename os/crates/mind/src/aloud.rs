@@ -414,8 +414,13 @@ pub(crate) fn read_better(mind: &Mind, mut line: Line, read: MindHearRequest) ->
         turn: read.care,
     };
     line.care |= mind.care_of(&read.words, marked).turn;
-    if !read.words.trim().is_empty() && !same_words(&line.words, &read.words) {
-        line.words = read.words;
+    if !read.words.trim().is_empty() {
+        // A whole reading can confirm the first words exactly. Only a line
+        // still relying on the partial reading keeps its warning.
+        line.early = false;
+        if !same_words(&line.words, &read.words) {
+            line.words = read.words;
+        }
     }
     Some(line)
 }
