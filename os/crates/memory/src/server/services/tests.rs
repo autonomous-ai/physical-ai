@@ -1186,7 +1186,9 @@ fn learn_reads_whats_new_and_keeps_its_list_as_the_learned_page() {
         })
         .unwrap();
     let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
-    server.keeping_pages(pages);
+    let owner = scratch.0.join("owner");
+    fs::write(&owner, "Robin").unwrap();
+    server.keeping_pages(pages.owner_file(Some(owner)));
     let stop = server.stopper();
     let options = Options {
         dir: store_dir,
@@ -1255,6 +1257,14 @@ fn learn_reads_whats_new_and_keeps_its_list_as_the_learned_page() {
     );
     let room = page.call("t3", &json!({"page":"learned"}), WAIT).unwrap();
     assert_eq!(room["text"], learned["text"]);
+    assert!(room.get("who").is_none());
+    assert_eq!(their_page.get("who"), Some(&Value::Null));
+    let robin = pai_msgs::known::person_id("Robin");
+    let first = page
+        .call("t4", &json!({"page":"learned","who":robin}), WAIT)
+        .unwrap();
+    assert_eq!(first["who"], "Robin");
+    assert_eq!(first["text"], "");
     // A forget that finds nothing leaves the list and its mark.
     let none = socket(&path, json!({"op":"forget","id":9_999}));
     assert_eq!(none["removed"], 0, "{none}");

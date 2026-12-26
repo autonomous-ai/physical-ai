@@ -55,14 +55,30 @@ impl World for Lamp {
 
     fn page(&mut self, body: Value) -> Result<Value, String> {
         assert_eq!(body["page"], "learned");
-        let list = self.list(body["who"].as_str().unwrap());
+        let id = body["who"].as_str().unwrap();
+        let list = self.list(id);
         let text: String = list.iter().map(|line| format!("- {line}\n")).collect();
-        Ok(json!({"ok": true, "text": text}))
+        Ok(match id {
+            ANA => json!({"ok": true, "text": text, "who": "Ana"}),
+            BEN => json!({"ok": true, "text": text, "who": null}),
+            _ => json!({"ok": true, "text": text}), // Previous memory service.
+        })
     }
 
     fn engine(&mut self, input: &Value) -> Result<Vec<String>, String> {
         let mut list: Vec<String> = serde_json::from_value(input["list"].clone()).unwrap();
         let talk = input["talk"].as_array().unwrap();
+        let request = pai_learn::list::ask(input).unwrap();
+        let words = request[1]["content"].as_str().unwrap();
+        let given: Value = serde_json::from_str(words).unwrap();
+        assert!(![ANA, BEN, CY].iter().any(|id| words.contains(id)));
+        for line in talk {
+            let expected = match line["heard"].as_str().unwrap() {
+                "I play chess" | "My sister is Eva" => json!("Ana"),
+                _ => Value::Null,
+            };
+            assert_eq!(given.get("who"), Some(&expected));
+        }
         list.extend((talk.iter()).map(|line| line["heard"].as_str().unwrap().to_owned()));
         Ok(list)
     }

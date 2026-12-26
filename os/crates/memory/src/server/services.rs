@@ -454,11 +454,8 @@ impl Server {
             // name, and never a uid of its own.
             let stream = [THOUGHT.unit, MIND.unit, LEARN.unit]
                 .contains(&request.caller.unit.as_deref().unwrap_or_default());
-            let result = match (
-                stream,
-                pai_msgs::memory_page::Page::asked(&request.body),
-                self.pages.as_ref(),
-            ) {
+            let asked = pai_msgs::memory_page::Page::asked(&request.body);
+            let result = match (stream, asked.as_ref(), self.pages.as_ref()) {
                 (true, Some(page), Some(pages)) => match page {
                     pai_msgs::memory_page::Page::Asked => {
                         let owner = pages.owner_name();
@@ -466,10 +463,21 @@ impl Server {
                             .ok_or_else(|| "failed".to_owned())
                     }
                     page => pages
-                        .answer(&page, crate::pages::now_unix_ms())
+                        .answer(page, crate::pages::now_unix_ms())
                         .map_err(|_| "failed".to_owned()),
                 }
-                .and_then(|answer| serde_json::to_value(answer).map_err(|_| "failed".to_owned())),
+                .and_then(|answer| serde_json::to_value(answer).map_err(|_| "failed".to_owned()))
+                .map(|mut reply| {
+                    if unit == Some(LEARN.unit)
+                        && let Some(pai_msgs::memory_page::Page::LearnedOf(id)) = &asked
+                    {
+                        let empty = crate::told::Names::new();
+                        let names = self.told.as_ref().map_or(&empty, |told| told.names());
+                        reply["who"] =
+                            serde_json::json!(crate::told::learned_name(pages, id, names));
+                    }
+                    reply
+                }),
                 (true, Some(_), None) => Err("none".to_owned()),
                 _ => Err("not allowed".to_owned()),
             };

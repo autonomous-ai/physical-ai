@@ -54,6 +54,12 @@ pub fn ask(input: &Value) -> Result<Vec<Value>, String> {
     if let Some(now) = object.get("now").and_then(Value::as_str) {
         given.insert("now".into(), json!(now));
     }
+    let who = object
+        .get("who")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|name| !name.is_empty());
+    given.insert("who".into(), json!(who));
     given.insert("list".into(), Value::Array(list));
     given.insert("talk".into(), Value::Array(talk));
     given.insert("notes".into(), Value::Array(notes));
@@ -163,6 +169,11 @@ mod tests {
             json!([{"at": "Wed 23 Dec 21:10", "heard": "My dog is called Biscuit",
                     "said": "Lovely!", "feeling": "happy"}]),
             "only the documented fields, and no line with no words"
+        );
+        assert_eq!(
+            given.get("who"),
+            Some(&Value::Null),
+            "no name inferred from the list"
         );
         assert_eq!(given["notes"][0]["text"], "Sam leaned back and sighed");
     }

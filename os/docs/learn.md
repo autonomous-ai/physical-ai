@@ -72,12 +72,16 @@ pai-learn list --second-config second.json [--model NAME] < new.json > list.json
 
 ```json
 {"now": "Wed 23 Dec 2026 23:40",
+ "who": "Sam",
  "list": ["The person is called Sam."],
  "talk": [{"at": "Wed 23 Dec 21:10", "heard": "My dog is called Biscuit", "said": "What a lovely name!", "feeling": "happy"}],
  "notes": [{"at": "Wed 23 Dec 21:30", "text": "Sam leaned back and sighed", "feeling": "caring"}]}
 ```
 
-Every field may be left out. `list` holds strings. `talk` lines carry `heard` and `said`, and
+Every field may be left out. Each request covers one speaker. `who` is their name from
+the learned page reply, or `null` when memory has no name or omits the field. Every
+`heard` line belongs to that speaker, even when it names somebody else. The speaker's
+internal id stays on the lamp. `list` holds strings. `talk` lines carry `heard` and `said`, and
 `notes` carry `text`. `at` and `feeling` are passed on as text when given, and any other field
 is dropped. A line or note with no words is dropped. Each side is cut at 1,000 characters,
 each kept entry at 200, and only the newest 200 lines and 200 notes are sent.

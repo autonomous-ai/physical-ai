@@ -426,6 +426,14 @@ fn everybody_the_eyes_have_a_name_for_is_told_by_it() {
     assert_eq!(of(FRIEND), (Some("Binh".to_owned()), false));
     // The talk's one answer has the same.
     let names = lamp.told.names().clone();
+    assert_eq!(
+        learned_name(&lamp.pages, PERSON, &names).as_deref(),
+        Some("Ana")
+    );
+    assert_eq!(
+        learned_name(&lamp.pages, FRIEND, &names).as_deref(),
+        Some("Binh")
+    );
     let told = now(&lamp.pages, &mut lamp.store, Some(FRIEND), &names, NOW).unwrap();
     assert_eq!(told.person, lamp.person(FRIEND));
     assert_eq!(named(&json!({"error": "authority"})), None);

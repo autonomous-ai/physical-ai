@@ -275,7 +275,9 @@ impl Place {
         };
         let (mut passed, mut why) = (0, None);
         for batch in talk.batches() {
-            let input = input(world.told(None), &list, &batch, |at| world.told(Some(at)));
+            let mut input = input(world.told(None), &list, &batch, |at| world.told(Some(at)));
+            // Memory gives the name for this id, or no name on an older build. Keep ids local.
+            input["who"] = json!(learned["who"].as_str());
             let new = match world.engine(&input) {
                 Ok(new) if taken(&list, &new) => new,
                 no => {

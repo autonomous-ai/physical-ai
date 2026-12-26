@@ -143,9 +143,10 @@ They start with `--bus-root`.
 - **Legacy personal notes.** Memory still accepts a typed `args.about` target and keeps the page
   on disk. The thinking now writes events to today's page and reads only structured routines from
   the owner page. The old profile text stays out of both prompts.
-- **Never the owner's name, but on the `learned` pages** (below). A person's name passes between programs only by
-  `memory/person`, to `pai-skills` alone, and the pages go into the stream's
-  opening. So every other page line has the owner's name as "the person", wherever
+- **Never the owner's name, but on the `learned` pages** (below). The owner name in
+  `memory/person` goes to `pai-skills`. The learned page reply to `pai-learn` also
+  carries the speaker's name as `who`, using the same id mapping as `memory/told`,
+  or `null` when unknown. This works even for a first, empty list. So every other page line has the owner's name as "the person", wherever
   the whole name or one of its parts of two or more letters stands as a whole
   word. The name is read from `--owner-file` at each note, as `memory/person`
   reads it. Each is matched as typed, with its first letter capital, and in

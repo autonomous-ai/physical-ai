@@ -4,6 +4,7 @@ the report go?") and never ask again what it was already told.
 
 You are given, as JSON:
 - `now`: the lamp's local date and time now, when known.
+- `who`: whose words `heard` is. Every `heard` is this one person's: they are "the person", and "I" in it is them. It is their name, or null when the lamp doesn't know it.
 - `list`: the list as it is now, one plain sentence an entry.
 - `talk`: what was said since the list was last made, oldest first. Each line has `heard` (what
   a person said to the lamp), `said` (what the lamp answered), when it was said (`at`, the
