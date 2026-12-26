@@ -135,7 +135,7 @@ fn corrects(value: &str) -> bool {
 /// [`content_words`] without the words a correction says it with (the
 /// cues', "now", "giờ", "anymore"), so two lines that both say "actually"
 /// or "now" share nothing by it.
-fn topic_words(value: &str) -> Vec<String> {
+pub(crate) fn topic_words(value: &str) -> Vec<String> {
     static SAYING: std::sync::OnceLock<std::collections::HashSet<String>> =
         std::sync::OnceLock::new();
     let saying = SAYING.get_or_init(|| {
@@ -222,6 +222,20 @@ pub(crate) fn newer_first(corrected_by: &[Option<usize>]) -> Vec<usize> {
     order
 }
 
+/// The words of a possible correction, read once before comparing it
+/// with a list of earlier lines. A line without a cue changes none.
+pub(crate) struct Correction(Vec<String>);
+
+impl Correction {
+    pub(crate) fn read(newer: &str) -> Option<Self> {
+        corrects(newer).then(|| Self(topic_words(newer)))
+    }
+
+    pub(crate) fn follows(&self, older: &[String]) -> bool {
+        self.0.iter().any(|word| older.contains(word))
+    }
+}
+
 /// The correction pull: whether the later line `newer` may change
 /// what `older` said: it carries a [`CORRECTION_CUES`] phrase (or "not …
 /// anymore") and shares at least one of `older`'s [`topic_words`], a name
@@ -229,10 +243,7 @@ pub(crate) fn newer_first(corrected_by: &[Option<usize>]) -> Vec<usize> {
 /// with Reg"). Looser than [`corrected_by`]'s same fact on purpose: a
 /// change is often said in few words.
 pub(crate) fn follows_up(older: &str, newer: &str) -> bool {
-    corrects(newer) && {
-        let older = topic_words(older);
-        topic_words(newer).iter().any(|word| older.contains(word))
-    }
+    Correction::read(newer).is_some_and(|change| change.follows(&topic_words(older)))
 }
 
 /// Cues a change is also said with ("scratch the curry, ...", "change of
