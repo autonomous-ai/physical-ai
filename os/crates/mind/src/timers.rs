@@ -33,20 +33,25 @@ impl To<'_> {
 
 /// The same for the thinking, which hears people ask for them: who says each, and
 /// when. It knew of none, and told three of three minutes too early (on the lamp, 26 Dec). Nothing
-/// while none is to come.
+/// while none is to come. Of one due within the hour only how long until then: beside "It is 7:29", the
+/// "at 7:29" of one still 42 s away was taken for now (3 of 14 told too early, 1 without; core-loop-m2).
 pub fn voices(ahead: &ScheduleNext, to: To<'_>, now_ms: u64) -> String {
     let mut told = String::new();
     for item in &ahead.items {
         let (day, time) = item.due_local.split_once('T').unwrap_or_default();
         let what = match (to.hears(item), item.kind) {
             (true, _) if !item.text.trim().is_empty() => json!(item.text).to_string(),
-            (true, ScheduledKind::Timer) => "that a timer is over".to_owned(),
+            (true, ScheduledKind::Timer) => "when a timer is over,".to_owned(),
             (true, ScheduledKind::Reminder) => "a reminder".to_owned(),
             (false, _) => "a reminder somebody else set".to_owned(),
         };
         let left_ms = item.due_unix_ms.saturating_sub_unsigned(now_ms).max(0) as u64;
+        let at = match left_ms {
+            0..HOUR_MS => String::new(),
+            _ => format!("at {time} on {day}, "),
+        };
         told.push_str(&format!(
-            "Your voice says {what} at {time} on {day}, in {}.\n",
+            "Your voice says {what} {at}in {}.\n",
             left(left_ms / 1_000)
         ));
     }
@@ -92,6 +97,8 @@ fn one(item: &ScheduledItem, now_ms: u64) -> String {
         item.id
     )
 }
+
+const HOUR_MS: u64 = 3_600_000;
 
 /// How long, as a person counts it: seconds in the last hour, then minutes, then days.
 fn left(s: u64) -> String {
@@ -156,12 +163,12 @@ mod tests {
         let ahead = of(&world()).unwrap();
         assert_eq!(
             voices(&ahead, To::Room, 208_900),
-            "Your voice says \"tea\" at 10:04 on 2026-12-25, in 42 s.\n\
+            "Your voice says \"tea\" in 42 s.\n\
              Your voice says \"say \\\"done\\\"\" at 15:00 on 2026-12-25, in 4 h 56 min.\n"
         );
         let other = voices(&ahead, To::One(None), 208_900);
         assert!(
-            other.starts_with("Your voice says a reminder somebody else set at 10:04"),
+            other.starts_with("Your voice says a reminder somebody else set in 42 s.\n"),
             "{other}"
         );
         assert!(!other.contains("tea") && other.contains("done"), "{other}");

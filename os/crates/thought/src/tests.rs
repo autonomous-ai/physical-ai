@@ -4288,7 +4288,7 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
     let answering = "Your voice is answering \"will it rain in London tomorrow?\": it has";
     let web = "been looking it up for 3 s, and tells them itself what it finds.\n";
     assert!(words.contains(&format!("{answering} {web}")), "{words}");
-    let stretch = "Your voice says \"stretch\" at 07:29 on 2026-12-26, in 42 s.\n";
+    let stretch = "Your voice says \"stretch\" in 42 s.\n";
     assert!(words.contains(stretch), "{words}");
     assert_eq!(withheld, None);
     let (words, withheld) = told(world(looks("l-1"), true), false).await;
