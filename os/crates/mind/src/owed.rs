@@ -330,12 +330,12 @@ impl Owed {
     /// An ask of it ended so. Heard to its end, or stopped by a person, they have had it; so they
     /// have when the model, told that it was begun and cut, keeps quiet.
     fn ended(&mut self, end: &RobotOutcome) {
-        use crate::moment::quiet::{LATE, MODEL, NO_WORDS, UNSAID, VOICE};
+        use crate::moment::quiet::{ALREADY_SAID, LATE, MODEL, NO_WORDS, UNSAID, VOICE};
         let why = end.why.as_deref().unwrap_or_default();
         self.said = end.outcome == Went::Did
             || end.stopped_by_a_person()
             || self.had
-            || (self.cut > 0 && self.heard.is_empty() && why == UNSAID);
+            || (self.cut > 0 && self.heard.is_empty() && [ALREADY_SAID, UNSAID].contains(&why));
         let unheard = end.outcome == Went::Dropped || end.heard == Some(0);
         let cut = end.outcome == Went::Cut && !unheard;
         if cut {
@@ -1420,7 +1420,7 @@ mod tests {
             );
             assert_eq!(told.said, !had, "{answer}");
             if had {
-                let quiet = crate::moment::quiet::UNSAID;
+                let quiet = crate::moment::quiet::ALREADY_SAID;
                 assert_eq!(told.quiet.as_deref(), Some(quiet));
                 *room.end.lock().unwrap() = Some((Went::Dropped, Some(quiet)));
                 mind.due(&one(1));
@@ -2067,6 +2067,11 @@ mod tests {
             (
                 vec![cut()],
                 vec![end(1_000, "dropped", Some("unsaid"))],
+                true,
+            ),
+            (
+                vec![cut()],
+                vec![end(1_000, "dropped", Some("already_said"))],
                 true,
             ),
             (vec![cut()], vec![end(98, "dropped", Some("unsaid"))], false),
