@@ -19,7 +19,7 @@ Run it from a checkout at the artifact's commit, or name one with `--root`: the 
 
 **What stays the lamp's own.** Each exception has its reason, and the script says both at its top:
 - the updater and what it runs (`/opt/lampOS`, `/usr/local`): it looks after A;
-- `pai-body`, unless `--take pai-body` asks for it (`ASKED`). One that was off when `on` began is held off, by a mask in the same folder, before systemd reads the units again: the lamp's target would start it otherwise. `back` leaves it held off, a reboot ends it;
+- `pai-body`, unless `--take pai-body` asks for it (`ASKED`). One that didn't run when `on` began, also after a fault, is held off, by a mask in the same folder, before systemd reads the units again: the lamp's target would start it otherwise. `back` leaves it held off, a reboot ends it;
 - whatever `--leave UNIT=REASON` names. What starts the same program stays with it;
 - a unit the lamp's owner masked. One they turned off isn't started, and is the build's if something starts it;
 - everything that is the person's or this lamp's: `/etc/pai`, `/var/lib`, and the lamp's own drop-ins, which apply to the build's units too. Only a start line in one of them doesn't win.
