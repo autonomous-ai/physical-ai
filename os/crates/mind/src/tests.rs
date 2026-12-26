@@ -15369,9 +15369,10 @@ impl OnABus {
             std::thread::spawn(move || aloud::serve(&bus, mind, handle, &stop));
         }
         if harm {
+            let lines = aloud::harm_lines(&bus).unwrap();
             let (bus, mind, handle, stop) =
                 (bus.clone(), mind.clone(), handle.clone(), stop.clone());
-            std::thread::spawn(move || aloud::serve_harm(&bus, mind, handle, &stop));
+            std::thread::spawn(move || aloud::serve_harm(&bus, lines, mind, handle, &stop));
         }
         {
             let (mind, stop) = (mind.clone(), stop.clone());
@@ -23133,9 +23134,10 @@ async fn words_of_harm_on_a_line_read_again_are_answered_once() {
     );
     let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let serving = {
+        let lines = aloud::harm_lines(&bus).unwrap();
         let (bus, stop) = (bus.clone(), Arc::clone(&stop));
         let handle = tokio::runtime::Handle::current();
-        std::thread::spawn(move || aloud::serve_harm(&bus, mind, handle, &stop))
+        std::thread::spawn(move || aloud::serve_harm(&bus, lines, mind, handle, &stop))
     };
     let mut voice = bus
         .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
