@@ -3029,7 +3029,7 @@ impl SkillsTold {
         })
     }
 
-    /// The skills as they are now, looked at after each reload.
+    /// The skills as they are now and how each stands, looked at after each reload and every [`RELOAD_EVERY`].
     fn looked(&mut self, briefed: Briefed) {
         if self.briefed.as_ref() == Some(&briefed) {
             return;
