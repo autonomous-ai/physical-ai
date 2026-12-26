@@ -1063,55 +1063,20 @@ const EDITED: &[(&str, &str, &str)] = &[
         "Environment=PAI_SKILLS_ASK=skip\n",
         "",
     ),
-    // Brain v3, piece Q (the PM's 10:10 and 10:17 on #12464, 23 Dec): the
-    // lively body. `--speed` 300 -> 800 and `--servo-acceleration` 60 -> 150,
-    // each `pai_body::body::Tuning`'s cap, so the pose moves at energy level
-    // 5's pace from level 1 (PASS on lamp-52e6, row-6893h), its roll still at
-    // `ROLL_SPEED`. A pai-body from before refuses 800 (its `SPEED_CAP` was
-    // 300) and stops at start, so this unit ships only with the body built
-    // with it, as every product unit and its binary do (one round).
-    // Piece Q's range: the head's pitch reach 150 up and 15 down -> 220 and
-    // 80, `Tuning::REACH_CAP`'s; the pitch window still holds every goal. An
-    // older pai-body refuses 220 at start, as it refuses `--speed 800`, so
-    // this ships in the same round.
-    // #12872, the living lamp: nothing moves a lamp at rest by a clock. The
-    // body's shifts at rest go off, the looped sway among them; the breath,
-    // the looks and every move asked stay. Nor does a clock of the body's fold
-    // a lamp that `pai-act` can ask down: the unit's words alone, the same flags.
-    (
-        "product/pai-body.service",
-        " --awake-seconds 90 --idle on ",
-        " --awake-seconds 90 --idle off ",
-    ),
+    // The product keeps the shipped motion settings. Only the notes on
+    // who asks the lamp down and how energy changes its pace differ.
     (
         "product/pai-body.service",
         "# Someone at the lamp (room/presence) keeps a standing lamp up, at most 15 quiet minutes and never with a warm arm; its\n\
          # shifts at rest come every 20 to 60 s and sag the arm toward its fold, livelier after talk (#7301, body.md).\n",
         "# While pai-act is there to ask it down, no time folds a standing lamp (#12872). With it gone, someone at the lamp\n\
-         # (world/state) keeps it up, never with a warm arm (#7301, body.md).\n\
-         # --idle off (#12872): no shift at rest by a clock, the old runtime's looped sway among them. At rest the lamp breathes, and\n\
-         # it moves when something makes it move.\n",
-    ),
-    (
-        "product/pai-body.service",
-        " --reach 150,15,1,250 ",
-        " --reach 220,80,1,250 ",
-    ),
-    (
-        "product/pai-body.service",
-        " --speed 300 --servo-speed 1000 --servo-acceleration 60 ",
-        " --speed 800 --servo-speed 1000 --servo-acceleration 150 ",
+         # (world/state) keeps it up, never with a warm arm (#7301, body.md).\n",
     ),
     (
         "product/pai-body.service",
         "# --speed 300, Tuning::SPEED_CAP (24 Oct; energy level 1, Tuning::ENERGY_SPEED_CAP is 800 for the levels above): ",
-        "# --reach 220,80,1,250 (piece Q, 23 Dec: the range): the head's pitch 220 up and 80 down, Tuning::REACH_CAP's (150 and 15\n\
-         # before); folded every pitch goal is still held to the lamp's --pitch-window, stood up to its servo's own range. Roll 1\n\
-         # (folded, lamp-4ace's head was blocked rolling, never looked into) and yaw 250 (every lamp's, the SDKs') unchanged.\n\
-         # --speed 800 and --servo-acceleration 150 (piece Q, 23 Dec: the lively body), each Tuning's cap: level 5's pace, PASS on\n\
-         # lamp-52e6 (row-6893h), the head's roll still at ROLL_SPEED 300; V1 ran its servos at acceleration 254, and a cap there made\n\
-         # its tracking worse (55 -> 71 degrees). Each servo still runs at the lower of 150 and its own EEPROM cap (#7946). Before:\n\
-         # --speed 300, Tuning::SPEED_CAP then (24 Oct; energy level 1, Tuning::ENERGY_SPEED_CAP is 800 for the levels above): ",
+        "# The base speed leaves each energy level its own pace, from 300 to 800 counts/s.\n\
+         # --speed 300 at level 1. ",
     ),
     // The yeses are said by setup's settings program, which keeps the language and the voice asked for too.
     (

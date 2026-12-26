@@ -3110,8 +3110,8 @@ What the body does with the request:
 - One any frame of which would take the lamp more than 22 mm off its
   base's axis is refused whole ("Not tipping over" below).
 
-**The product runs `--idle off` since 24 December (#12872): at rest a lamp
-breathes, and it moves when something makes it move, never by a clock.**
+The product runs `--idle on`. A standing lamp at rest can shift its weight
+as well as breathe. The energy level sets the pace of those shifts.
 
 **How it sits at rest** (`crate::rest`, #12872). While it feels nothing and
 nothing has hold of its arm, a standing lamp settles into one of four postures

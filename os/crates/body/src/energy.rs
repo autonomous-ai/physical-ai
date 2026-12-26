@@ -700,19 +700,15 @@ mod tests {
         assert!(TABLE[4].stand_roll == 200 && TABLE[..2].iter().all(|row| row.stand_roll == 0));
     }
 
-    /// Level 1 is a unit at 300 (lamp-4ace's, the product unit's until piece
-    /// Q), and is applied as the base whatever it is. The product unit now
-    /// runs at level 5's pace, so no level changes its pose's speed.
+    /// The product unit starts at level one. A higher base would flatten
+    /// the lower steps of the person's energy setting.
     #[test]
     fn level_one_is_the_unit_today() {
-        assert_eq!(TABLE[0].speed, 300);
-        assert_eq!(unit_value("--speed"), f32::from(TABLE[4].speed));
-        assert_eq!(
-            unit_value("--speed"),
-            f32::from(crate::body::Tuning::SPEED_CAP)
-        );
+        let base = unit_value("--speed");
+        assert_eq!(base, f32::from(TABLE[0].speed));
+        assert!(speed(base, 1) < speed(base, 5));
         for level in 1..=5 {
-            assert_eq!(speed(unit_value("--speed"), level), unit_value("--speed"));
+            assert_eq!(speed(base, level), f32::from(of(level).speed));
         }
         assert_eq!(TABLE[0].stand_seconds, unit_value("--stand-seconds"));
         assert_eq!(TABLE[0].idle_share, 1.0);
