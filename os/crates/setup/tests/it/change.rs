@@ -1432,24 +1432,18 @@ fn lamp_voice_may_ask_only_the_language_or_the_voice() {
     }
 }
 
-/// "Forget everything about me" (contract 0.297): the mind has the name or the town cleared, and can
-/// set neither, nor anything else.
+/// "Forget everything about me" (contract 0.297): the mind has the town cleared, and can neither set
+/// it nor change anything else.
 #[test]
-fn the_mind_may_only_clear_the_name_or_the_town() {
-    let clears = [r#"{"person_name":""}"#, "{\"owner_place\": null}\n"];
-    for line in clears {
-        assert!(change::mind_asker_may(line), "{line}");
-    }
+fn the_mind_may_only_clear_the_town() {
+    let clear = "{\"owner_place\": null}\n";
+    assert!(change::mind_asker_may(clear));
     let root = Root::new();
-    let config = root.config();
-    for (line, done) in clears
-        .into_iter()
-        .zip([json!({"name": ""}), json!({"cleared": true})])
-    {
-        assert_eq!(run(&config, true, line).0, json!({"done": done}), "{line}");
-    }
+    let (reply, _) = run(&root.config(), true, clear);
+    assert_eq!(reply, json!({"done": {"cleared": true}}));
     for line in [
         r#"{"person_name":"Lan"}"#,
+        r#"{"person_name":""}"#,
         r#"{"person_name":null}"#,
         r#"{"person_name":" "}"#,
         r#"{"owner_place":{"name":"Hue","lat":16.5,"lon":107.6,"set_at":1}}"#,

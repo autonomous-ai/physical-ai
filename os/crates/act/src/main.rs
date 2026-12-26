@@ -209,18 +209,22 @@ fn main() -> ExitCode {
     let mut stalls = pai_ipc::stalls::Stalls::from_environment("act");
     while !stop.load(Ordering::Relaxed) {
         let opened = open_bus(&args).and_then(|(bus, asks, now)| {
-            Act::open_on(&bus, &asks, Box::new(|line| eprintln!("pai-act: {line}")))
-                .map(|act| (recording(act, &asks), now))
+            Act::open_on(&bus, &asks, Box::new(|line| eprintln!("pai-act: {line}"))).and_then(
+                |act| {
+                    let well = pai_ipc::well::Well::on(&asks, pai_act::BUS_NAME)?;
+                    Ok((recording(act, &asks), now, well))
+                },
+            )
         });
-        let (mut act, now) = match opened {
-            Ok((mut act, now)) => {
+        let (mut act, now, mut well) = match opened {
+            Ok((mut act, now, well)) => {
                 if args.clock.is_some() {
                     act.stamp_on_scene_clock();
                 }
                 if let Some(library) = library(&args) {
                     act.library(library);
                 }
-                (act, now)
+                (act, now, well)
             }
             Err(error) => {
                 eprintln!("pai-act: the bus didn't open: {error}; again in 5 s");
@@ -232,8 +236,10 @@ fn main() -> ExitCode {
             let pass = stalls.begin();
             act.poll(now());
             pass.done();
+            well.turn();
             act.wait(TICK);
         }
+        well.stops();
     }
     eprintln!("pai-act: stopped on purpose");
     ExitCode::SUCCESS

@@ -341,7 +341,7 @@ impl Mind {
         }
         let which = self.asked_which(line);
         let forget = self.asked_to_forget(line);
-        answer.may_forget = forget.as_ref().map(|asked| asked.person.clone());
+        answer.may_forget.clone_from(&forget);
         // Words that didn't come may be the answer to that: they can be said again.
         if !line.is_note() && line.worded() {
             if let Ok(mut asked) = self.which.lock() {
@@ -518,10 +518,8 @@ impl Mind {
         tools.push(status::tool());
         tools.push(crate::remembered::tool());
         tools.push(crate::time::tool());
-        // A program's note has no question that eyes could answer: the thinking saw for itself. Nor
-        // did anybody ask in it what is in their accounts.
+        // A program's note has no question that eyes could answer: the thinking saw for itself.
         if !line.is_note() {
-            tools.extend(self.senses.account_reads());
             tools.push(crate::forget_me::tool());
             tools.extend(crate::see::tool());
             // A call with nothing in it that can be read is offered nothing, below.

@@ -205,7 +205,7 @@ impl Operation {
             value
                 .as_object_mut()
                 .ok_or("bad response")?
-                .retain(|key, _| matches!(key.as_str(), "ok" | "removed" | "rules"));
+                .retain(|key, _| matches!(key.as_str(), "ok" | "removed" | "rules" | "unseen"));
         }
         Ok(value)
     }
@@ -620,8 +620,8 @@ impl Server {
             .filter(|_| op == Operation::Forget && unit == Some(MIND.unit))
             .and_then(forgets_them)
             .map(|person| {
-                let owner = self.pages.as_ref().and_then(|pages| pages.owner_name());
-                owner.is_some_and(|name| pai_msgs::known::person_id(&name) == person)
+                let owner = self.who_set_up();
+                owner.is_some_and(|(owner, _)| owner == person)
             });
         let mut forgot = None;
         let mut changes = false;
@@ -673,10 +673,13 @@ impl Server {
                 None => {}
             }
         }
+        // Before the answer too: who asked says that it is gone.
+        if !self.pages_forget(forgot.as_ref(), log) {
+            result = Err("failed".to_owned());
+        }
         if self.services[index].1.reply(request, result).is_err() {
             log("memory service reply failed");
         }
-        self.pages_forget(forgot.as_ref(), log);
         // What is told is without it first: a part told of the forget reads it again.
         if op == Operation::Forget {
             self.tell_what_is_known(store, clock(), log);
@@ -695,8 +698,15 @@ impl Server {
     fn name_speakers(&self, reply: &mut Value) {
         let nobody = crate::told::Names::new();
         let names = self.told.as_ref().map_or(&nobody, |told| told.names());
-        let owner = (self.pages.as_ref()).and_then(|pages| crate::told::owner_of(pages, names));
+        let owner = self.who_set_up();
         named(reply, |id| crate::told::who_is(id, owner.as_ref(), names).0);
+    }
+
+    /// The id and name of the one who set the lamp up: also of one the eyes have under a new name.
+    fn who_set_up(&self) -> Option<(String, String)> {
+        let nobody = crate::told::Names::new();
+        let names = self.told.as_ref().map_or(&nobody, |told| told.names());
+        (self.pages.as_ref()).and_then(|pages| crate::told::owner_of(pages, names))
     }
 }
 

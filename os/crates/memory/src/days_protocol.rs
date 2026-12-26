@@ -1258,7 +1258,11 @@ fn legacy(store: &mut Days, request: Request) -> Result<Value> {
                 false => 0,
             };
             let (removed, rules) = store.forget_person(&person)?;
-            json!({"ok":true,"removed":of_the_room + removed,"rules":rules})
+            let mut gone = json!({"ok":true,"removed":of_the_room + removed,"rules":rules});
+            if said {
+                gone["unseen"] = store.said_unseen()?.into();
+            }
+            gone
         }
         Request::Status { person } => value(Response::Status {
             people: store.status(some(person, true)?.as_ref())?,

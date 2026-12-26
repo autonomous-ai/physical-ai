@@ -2,8 +2,11 @@
 //! (`pai-sim scene-clock`), its `gate/senses` and `gate/hold` are stamped
 //! as that clock's and at its time, so the scene's checks see one clock
 //! (`one-clock`, `docs/brain-v3-acceptance.md`).
-use pai_bus::Bus;
-use pai_msgs::{ActRequest, GateAskStopRequest, GateHold, GateSenses, GateStop, StopBy};
+use pai_bus::{Bus, Publisher, Subscriber};
+use pai_msgs::{
+    ActRequest, ClockStamp, ControlsState, GateAskStopRequest, GateHold, GateSenses, GateStop,
+    HoldTier, PrivacySwitch, StopBy,
+};
 use std::io::Read;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -34,6 +37,38 @@ impl Running {
             let _ = stderr.read_to_string(&mut text);
         }
         text
+    }
+}
+
+/// The controls' word of the slide, read at `now`.
+fn slide(closed: bool, now: u64) -> ControlsState {
+    let stamp = ClockStamp {
+        clock_id: "boot".into(),
+        at_us: now,
+        sequence: 1,
+    };
+    ControlsState {
+        stamp: stamp.clone(),
+        session_id: "controls".into(),
+        enabled: true,
+        ready: true,
+        fault: None,
+        buttons: Vec::new(),
+        head_active: false,
+        base_ready: true,
+        base_held_us: None,
+        base_tier: HoldTier::None,
+        latest_stop: None,
+        latest_mute: None,
+        event_sequence: 0,
+        rejected_inputs: 0,
+        privacy: Some(PrivacySwitch {
+            stamp,
+            reader_session_id: "reader".into(),
+            muted: Some(closed),
+            fault: None,
+        }),
+        no_privacy_slide: false,
     }
 }
 
@@ -93,6 +128,146 @@ fn on_the_scene_clock_its_senses_and_hold_are_said_on_that_clock() {
         assert_eq!(message.header.clock.as_deref(), Some(BOOT));
         assert_eq!(message.header.at_us, AT_US);
     }
+}
+
+/// On a lamp there is no other clock: its senses are stamped as this boot's
+/// monotonic clock's, so the eyes age an open from when it was given, not from
+/// when they read it. A Mac names no boot, and then nothing is stamped.
+#[test]
+fn on_a_lamp_its_senses_say_which_clock_they_were_given_on() {
+    let root = root("gsl");
+    let bus = Bus::new(root.path().join("bus")).unwrap();
+    let mut senses = bus
+        .subscribe_typed(GateSenses::TOPIC, "test", GateSenses::TYPE)
+        .unwrap();
+    let _gate = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-gate"))
+            .env_clear()
+            .arg("--bus-root")
+            .arg(root.path().join("bus"))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let said = senses.recv(Duration::from_secs(10)).unwrap().unwrap();
+    assert_eq!(said.header.clock.as_deref(), bus.this_boot());
+    assert!(!said.parse::<GateSenses>().unwrap().open);
+}
+
+/// A gate that heard its slide open, and what hears its word.
+fn opened(prefix: &str) -> (tempfile::TempDir, Running, Subscriber, Publisher) {
+    let root = root(prefix);
+    let bus = Bus::new(root.path().join("bus")).unwrap();
+    let mut senses = bus
+        .subscribe_typed(GateSenses::TOPIC, "test", GateSenses::TYPE)
+        .unwrap();
+    let mut controls = bus
+        .publisher_declared(ControlsState::TOPIC, &ControlsState::declaration(), "test")
+        .unwrap();
+    let gate = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-gate"))
+            .env_clear()
+            .arg("--bus-root")
+            .arg(root.path().join("bus"))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    // Said until the gate is up and has heard it, as the controls do.
+    let up = Instant::now();
+    while senses
+        .recv(Duration::from_millis(100))
+        .unwrap()
+        .is_none_or(|said| !said.parse::<GateSenses>().unwrap().open)
+    {
+        assert!(up.elapsed() < Duration::from_secs(10), "never open");
+        let now = pai_bus::monotonic_us();
+        controls.publish_json(now, &slide(false, now)).unwrap();
+    }
+    (root, gate, senses, controls)
+}
+
+/// A gate stopped on purpose shuts the senses as it goes: its last open is not waited out.
+#[test]
+fn a_gate_that_is_stopped_shuts_the_senses_at_once() {
+    let (_root, mut gate, mut senses, _controls) = opened("gst");
+    let from = Instant::now();
+    let pid = gate.0.id().to_string();
+    assert!(Command::new("kill").arg(pid).status().unwrap().success());
+    let shut = loop {
+        let said = senses.recv(Duration::from_secs(2)).unwrap();
+        let said: GateSenses = said.expect("no shut said").parse().unwrap();
+        if !said.open {
+            break said;
+        }
+    };
+    println!("a stopped gate's shut: {:?}", from.elapsed());
+    assert_eq!(shut.why.as_deref(), Some(GateSenses::STOPPING));
+    assert!(from.elapsed() < GateSenses::LASTS);
+    // Named by the kernel only while it runs, so it is still there as its word comes.
+    assert!(gate.0.try_wait().unwrap().is_none(), "gone too soon");
+    assert!(gate.0.wait().unwrap().success());
+}
+
+/// A shut is said three times at once, for one lost on a full queue, and an open twice a second.
+#[test]
+fn a_shut_is_said_three_times_and_an_open_twice_a_second() {
+    let (_root, _gate, mut senses, mut controls) = opened("gsa");
+    let mut said_in = |open: bool, within: Duration| {
+        let from = Instant::now();
+        let mut said = 0;
+        while let Some(left) = within.checked_sub(from.elapsed()) {
+            if let Some(word) = senses.recv(left).unwrap() {
+                said += usize::from(word.parse::<GateSenses>().unwrap().open == open);
+            }
+        }
+        said
+    };
+    let mut tell = |closed: bool| {
+        let now = pai_bus::monotonic_us();
+        controls.publish_json(now, &slide(closed, now)).unwrap();
+    };
+    tell(true);
+    assert!(said_in(false, Duration::from_millis(400)) >= 3);
+    tell(false);
+    // The controls' word is good for less than this: said again meanwhile.
+    let mut opens = said_in(true, Duration::from_millis(700));
+    tell(false);
+    opens += said_in(true, Duration::from_millis(700));
+    assert!((2..=4).contains(&opens), "{opens}");
+}
+
+/// The eyes' camera goes by this word: the slide closed is said at once, not
+/// with the next second's.
+#[test]
+fn the_slide_closed_shuts_the_senses_at_once() {
+    let (_root, _gate, mut senses, mut controls) = opened("gsn");
+    let mut took = Vec::new();
+    for turn in 0..20 {
+        let closed = turn % 2 == 0;
+        let now = pai_bus::monotonic_us();
+        let from = Instant::now();
+        controls.publish_json(now, &slide(closed, now)).unwrap();
+        while senses
+            .recv(Duration::from_secs(2))
+            .unwrap()
+            .is_none_or(|said| said.parse::<GateSenses>().unwrap().open == closed)
+        {
+            assert!(from.elapsed() < Duration::from_secs(2), "never said");
+        }
+        took.push(from.elapsed());
+    }
+    took.sort();
+    println!("a slide's change to gate/senses: {took:?}");
+    // The median: one slow turn of a busy machine is not the gate's.
+    assert!(
+        took[took.len() / 2] < Duration::from_millis(500),
+        "{took:?}"
+    );
 }
 
 #[test]

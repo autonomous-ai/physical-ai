@@ -1506,7 +1506,7 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
     let server = server.telling_forgets(ForgotOut::on(&scratch.0.join("b")).unwrap());
     let stop = server.stopper();
     let options = Options {
-        dir: store_dir,
+        dir: store_dir.clone(),
         keep_days: 30,
         local: LocalTime::Offset(0),
     };
@@ -1646,6 +1646,16 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
         assert_eq!(socket(&path, line)["ok"], true, "{n}");
     }
     let me = json!({"op":"forget_person","person":PERSON,"said":true});
+    // A page that won't go: it isn't told as gone, and asking again finishes it.
+    let stuck = store_dir.join("Pages/learned.md");
+    let _ = fs::remove_file(&stuck);
+    fs::create_dir(&stuck).unwrap();
+    assert!(forget.call("stuck", &me, WAIT).is_err());
+    fs::remove_dir(&stuck).unwrap();
+    assert!(all.recv(WAIT).unwrap().is_some(), "the store has let go");
+    let wish = json!({"op":"remember","person":format!("r-{}", &PERSON[2..]),
+        "at_unix_ms":NOW - 40_000,"text":"Never sing."});
+    assert_eq!(socket(&path, wish)["ok"], true);
     let answer = forget.call("me", &me, WAIT).unwrap();
     // Nobody's name was typed in at setup here.
     assert_eq!(
@@ -1653,6 +1663,8 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
         (&json!(true), &json!(1), &json!(false)),
         "{answer}"
     );
+    // The party line is the room's, with nobody beside it: it stays, and the answer says so.
+    assert_eq!(answer["unseen"], true, "{answer}");
     let told = all.recv(WAIT).unwrap().expect("memory/forgot is said");
     let told = told.parse::<MemoryForgot>().unwrap();
     assert_eq!(told.person.as_deref(), Some(PERSON));
@@ -1666,6 +1678,63 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
         "{room}"
     );
     assert!(!left(PERSON).contains("plan"), "{}", left(PERSON));
+    stop.stop();
+    worker.join().unwrap();
+}
+
+/// Who set the lamp up is known also under another name: the eyes keep their id when it changes, and
+/// it isn't the new name's (contract 0.297).
+#[test]
+fn an_owner_under_a_new_name_is_still_the_owner_when_all_of_theirs_is_forgotten() {
+    let _turn = one_store_at_a_time();
+    let root = PathBuf::from(format!("/tmp/lmo{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let (bus_root, store_dir) = (scratch.0.join("b"), scratch.0.join("store"));
+    let bus = Bus::new(&bus_root).unwrap();
+    let mut server = Server::bind(&scratch.0.join("m")).unwrap();
+    server
+        .bind_with(|op| {
+            let (name, ty, allowed) = op.descriptor();
+            let caller = Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(MIND.unit.into()),
+            };
+            let allowed = rooted(allowed);
+            service::Server::bind_private_for_test(&bus, name, ty, "memory", &allowed, caller)
+        })
+        .unwrap();
+    let options = Options {
+        dir: store_dir.clone(),
+        keep_days: 30,
+        local: LocalTime::Offset(0),
+    };
+    let mut store = Days::open(options, NOW).unwrap();
+    let owner = scratch.0.join("owner");
+    fs::write(&owner, "Mai").unwrap();
+    assert_ne!(pai_msgs::known::person_id("Mai"), PERSON);
+    let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+    server.keeping_pages(pages.owner_file(Some(owner)));
+    server.telling(crate::told::ToldOut::on_clock(&bus_root, crate::ahead::Clock::Host).unwrap());
+    let said = json!({"people": ["Mai"], "ids": [PERSON]});
+    let _eyes = pai_ipc::eyes_who::fake_eyes(&bus_root, "pai-memory.service", vec![said; 40]);
+    let stop = server.stopper();
+    let worker = thread::spawn(move || {
+        server.run(&mut store, &mut || NOW, &mut |_| {}).unwrap();
+    });
+    let mut forget = client(&bus, Operation::Forget);
+    let mut owns = |person: &str, n: usize| {
+        let ask = json!({"op":"forget_person","person":person,"said":true});
+        forget
+            .call(&format!("{person}-{n}"), &ask, 4 * WAIT)
+            .unwrap()["owner"]
+            .clone()
+    };
+    // The eyes are asked for the names after an ask of memory: one of the next has them.
+    assert!((0..40).any(|n| owns(PERSON, n) == true));
+    assert_eq!(owns("p-00000000000000bb", 0), false);
     stop.stop();
     worker.join().unwrap();
 }
