@@ -437,20 +437,6 @@ pub(crate) static LOOKS: [Clip; 4] = [
     },
 ];
 
-/// A small lean toward the person (`body/move`'s `lean`, contract 0.39): the
-/// shoulder and the elbow go the way the lamp leans while it speaks
-/// (`body::LEAN`, about four and five degrees, the way V1's nod takes them as
-/// the head dips), eased in over 0.8 s, held a second and eased back over one,
-/// with the head left as it is. The arm alone, as a person leans in to hear
-/// or to say something: no head nod and no turn, which are other moves. At
-/// most 120 counts a second, against the pose's 300. Not one of [`ALL`]:
-/// only asked by name.
-pub static LEAN: Clip = Clip {
-    name: "lean",
-    step_ms: 100,
-    frames: &lean(),
-};
-
 /// `body/move`'s `stand` and `fold` (contract 0.119): not clips to play, but the arm's own way up
 /// or down, asked as any move is and over once the lamp is there ([`is_posture`]).
 pub(crate) static STAND: Clip = Clip {
@@ -481,32 +467,6 @@ pub(crate) fn posture(name: &str) -> Option<&'static Clip> {
 /// Whether it is [`STAND`] or [`FOLD`] itself, not a sent move of that name.
 pub(crate) fn is_posture(clip: &'static Clip) -> bool {
     std::ptr::eq(clip, &STAND) || std::ptr::eq(clip, &FOLD)
-}
-
-/// The lean's frame from which a newer move may take over
-/// (`blend::hand_over_at`): 60 % in. Counted against its 29 frames, so a
-/// lean played at another pace hands over at the same share of it.
-pub(crate) const LEAN_HANDS_OVER: (u64, u64) = (4, 29);
-/// How many body steps after it begins a lean asked through `body/move` is
-/// said done (`claims`), as it is all the way in (its seventh frame, 0.7 s):
-/// the step's next move then follows it over the lean's way back, not after
-/// it (the head and the arm are other joints). Past the hand-over point at
-/// any pace a lean is played at, so the move that follows is taken.
-pub(crate) const LEAN_IN_STEPS: u64 = 35;
-
-const fn lean() -> [[i16; 5]; 29] {
-    const EASE: [i16; 29] = [
-        0, 6, 20, 40, 60, 78, 92, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 97, 90,
-        80, 68, 55, 42, 30, 19, 10, 4, 0,
-    ];
-    let mut frames = [[0i16; 5]; 29];
-    let mut index = 0;
-    while index < 29 {
-        frames[index][3] = -45 * EASE[index] / 100;
-        frames[index][4] = -60 * EASE[index] / 100;
-        index += 1;
-    }
-    frames
 }
 
 const fn glance(axis: usize, reach: i16) -> [[i16; 5]; 13] {

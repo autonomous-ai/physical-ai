@@ -176,22 +176,13 @@ pub fn register(clip: &Clip, hand_over_at_ms: u32) {
         .insert(clip.frames.as_ptr() as usize, hand_over_at_ms);
 }
 
-/// Where `clip`'s way home begins, if it said. The one built-in clip with
-/// such a point is the named lean (`clips::LEAN_HANDS_OVER`), at a share of
-/// its own length, so it holds at whatever pace it is played: the look that
-/// follows a lean is laid over its way back.
+/// Where `clip`'s way home begins, if it said. No built-in clip does.
 pub fn hand_over_at(clip: &Clip) -> Option<Duration> {
-    let registered = HAND_OVERS
+    HAND_OVERS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .get(&(clip.frames.as_ptr() as usize))
-        .map(|ms| Duration::from_millis(u64::from(*ms)));
-    registered.or_else(|| {
-        (clip.name == crate::clips::LEAN.name).then(|| {
-            let (at, of) = crate::clips::LEAN_HANDS_OVER;
-            Duration::from_micros(clip.duration_us() * at / of)
-        })
-    })
+        .map(|ms| Duration::from_millis(u64::from(*ms)))
 }
 
 /// What the lamp had when a gesture was begun over it: its offsets and

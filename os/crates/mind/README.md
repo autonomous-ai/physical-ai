@@ -71,7 +71,7 @@ At most two model rounds a line: one that may ask acts (at most four), one that 
 
 | Function | Ask | Actor | In the decision |
 |---|---|---|---|
-| `move` (any of the contract's `BodyMoveRequest::NAMED`, the names every body plays, v1's recorded moves such as `happy_wiggle` among them) | `act/ask`, `body` | `pai-act`, which asks `pai-body` | `body` · `move` · the move |
+| `look` (a place of the one list's; the body's own whole-arm look there, one of `BodyMoveRequest::NAMED`). Any other move is an act of the library, by `act` | `act/ask`, `body` | `pai-act`, which asks `pai-body` | `body` · `move` · the move |
 | `run_skill` (a name; arguments numbers, yes or no and short names only) | `act/ask`, `skill` | `pai-act`, which asks `pai-skills` | `skills` · `run` · the skill |
 | `set_pose` (`normal`, `lower` or `sit`: the Pose skill's function and heights, held to `skills/pose/skill.toml` by a test; the gate holds it as a move) | `act/ask`, `skill`, `pose` with `args: {pose}` (contract 0.15) | `pai-act`, which asks `pai-skills` | `skills` · `run` · `pose` |
 | each of the lamp's own settings in `pai-actions`' catalog (its crate as a library: volume and light; one it doesn't offer now is refused by it). Only the lamp's own reach the model ("The twelve rules" below) | `act/ask`, `call`, its name and `args` | `pai-act`, which asks `pai-actions` | `actions` · its name · a single short value |

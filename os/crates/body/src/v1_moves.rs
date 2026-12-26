@@ -266,11 +266,13 @@ mod tests {
         assert!(played("happy", None).is_none() && played("dance_rock", None).is_none());
     }
 
-    /// The names are v1's own files' (core-loop-m2's opening lists them so).
+    /// A skill's gesture and a feeling are asked as these acts, so each has its file but the body's own shift.
     #[test]
-    fn the_names_are_v1s_and_the_contracts() {
+    fn each_name_has_its_act() {
+        let acts = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../acts/acts");
         for (v1, _) in NAMES {
-            assert!(pai_msgs::BodyMoveRequest::NAMED.contains(&v1), "{v1}");
+            let there = acts.join(format!("{v1}.py")).is_file();
+            assert_eq!(there, v1 != "idle", "{v1}");
         }
     }
 

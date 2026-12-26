@@ -747,9 +747,9 @@ mod tests {
 
     const SWAYS: &str = r#"
         echo '{"id": "light", "action": {"kind": "light", "what": "blue", "args": {"level": 4}}, "drawn": {"step_ms": 100, "frames": [[[0, 0, 255]], [[255, 0, 0]]]}}'
-        echo '{"id": "one", "action": {"kind": "body", "what": "nod"}}'
+        echo '{"id": "one", "action": {"kind": "body", "what": "look_up"}}'
         read end; case "$end" in *one*did*) ;; *) echo '{"failed": "no end"}'; exit;; esac
-        echo '{"id": "two", "action": {"kind": "body", "what": "tilt"}}'
+        echo '{"id": "two", "action": {"kind": "body", "what": "look_down"}}'
         read end; echo '{"done": true}'"#;
 
     /// Asked for its moves alone, as a program's gesture is, an act leaves the ring to whoever has it,
@@ -760,8 +760,8 @@ mod tests {
             echo '{"id": "light", "action": {"kind": "light", "what": "warm", "args": {"level": 2}}}'
             echo '{"id": "hum", "action": {"kind": "talk", "what": "Mmm."}}'
             read end; case "$end" in *hum*dropped*) ;; *) echo '{"failed": "no end"}'; exit;; esac
-            echo '{"id": "one", "action": {"kind": "body", "what": "nod"}}'
-            read end; echo '{"id": "two", "action": {"kind": "body", "what": "nod"}}'
+            echo '{"id": "one", "action": {"kind": "body", "what": "look_up"}}'
+            read end; echo '{"id": "two", "action": {"kind": "body", "what": "look_up"}}'
             read end; echo '{"done": true}'"#;
         // Whoever follows it by `act/now`, as the bridge does, finds it there until its end.
         let there = |lamp: &Lamp| {
@@ -811,7 +811,7 @@ mod tests {
         });
         let now = pai_ipc::monotonic_us();
         let own = json!({"id": "s1-0", "at_us": now, "cause": "s1", "from": "thought",
-            "action": {"kind": "body", "what": "nod"}});
+            "action": {"kind": "body", "what": "look_up"}});
         lamp.requests.publish_json(now, &own).unwrap();
         lamp.until("its second move", |lamp| lamp.moves() == 2);
         for _ in 0..5 {
@@ -819,7 +819,7 @@ mod tests {
         }
         assert_eq!(lamp.moves(), 2);
         assert_eq!(lamp.end_of("s1-0"), []);
-        assert_eq!(lamp.moves.lock().unwrap()[1]["move"], "tilt");
+        assert_eq!(lamp.moves.lock().unwrap()[1]["move"], "look_down");
         assert_eq!(lamp.end_of("a1"), []);
         lamp.moved(1);
         lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
@@ -832,7 +832,7 @@ mod tests {
         assert_eq!(lamp.started(), [sways]);
         // Its turn over, the lamp's own idea goes.
         lamp.until("the lamp's own idea", |lamp| lamp.moves() == 3);
-        assert_eq!(lamp.moves.lock().unwrap()[2]["move"], "nod");
+        assert_eq!(lamp.moves.lock().unwrap()[2]["move"], "look_up");
         // Given back: the same light's claim again, over as it is asked.
         assert_eq!(lamp.lit.len(), 2, "{:?}", lamp.lit);
         assert!(lamp.lit[1].get("id").is_none_or(Value::is_null));
@@ -854,7 +854,7 @@ mod tests {
         };
         lamp.until("the list", |lamp| lamp.act.library.has("sway"));
         body();
-        for (id, kind, what, sent) in [("m1", "body", "nod", 1), ("a1", "act", "sway", 2)] {
+        for (id, kind, what, sent) in [("m1", "body", "look_up", 1), ("a1", "act", "sway", 2)] {
             lamp.ask(id, kind, what);
             lamp.until("its move", |lamp| lamp.moves() == sent);
             let its = lamp.move_id(sent - 1);
@@ -1073,7 +1073,7 @@ mod tests {
     /// An act another ask takes the place of says whose: a nod the person asked for, or another act.
     #[test]
     fn an_act_cut_for_another_ask_names_it() {
-        for (kind, what, why) in [("body", "nod", "outranked"), ("act", "sway", "instead")] {
+        for (kind, what, why) in [("body", "look_up", "outranked"), ("act", "sway", "instead")] {
             let mut lamp = Lamp::new(&format!("a9{kind}"), SWAYS);
             lamp.until("the list", |lamp| lamp.act.library.has("sway"));
             let now = pai_ipc::monotonic_us();
@@ -1171,7 +1171,7 @@ mod tests {
     fn a_light_begins_with_its_move_and_a_script_that_hangs_holds_nothing() {
         let hangs = r#"
             echo '{"id": "light", "with": "1", "action": {"kind": "light", "what": "red"}}'
-            echo '{"id": "1", "action": {"kind": "body", "what": "nod"}}'
+            echo '{"id": "1", "action": {"kind": "body", "what": "look_up"}}'
             cat > /dev/null"#;
         let mut lamp = Lamp::new("a5", hangs);
         lamp.until("the list", |lamp| lamp.act.library.has("sway"));
@@ -1192,8 +1192,8 @@ mod tests {
         lamp.turn_at(later);
         assert!(!lamp.act.turns.has_head("a1"));
         assert!(lamp.act.playing.is_some(), "its light goes on");
-        lamp.ask("n1", "body", "nod");
-        lamp.until("the nod", |lamp| lamp.moves() == 2);
+        lamp.ask("n1", "body", "look_up");
+        lamp.until("the look_up", |lamp| lamp.moves() == 2);
         assert!(lamp.act.playing.is_some());
     }
 
@@ -1231,7 +1231,7 @@ mod tests {
     /// reason and by the same one: only a script that broke is `script`.
     #[test]
     fn an_act_ends_as_the_move_it_could_not_go_on_without() {
-        let nod = r#"echo '{"id": "1", "action": {"kind": "body", "what": "nod"}}'; read end"#;
+        let nod = r#"echo '{"id": "1", "action": {"kind": "body", "what": "look_up"}}'; read end"#;
         let failed = r#"echo '{"failed": "dropped: hand", "id": "1"}'"#;
         let light = r#"echo '{"id": "light", "action": {"kind": "light", "what": "red"}}'"#;
         let by = || Some(("person".to_owned(), Some("touch-1".to_owned())));
@@ -1285,7 +1285,7 @@ mod tests {
     fn a_persons_act_waits_for_the_end_of_the_look_to_who_called() {
         let nods = r#"
             echo '{"id": "light", "action": {"kind": "light", "what": "red"}, "with": "one"}'
-            echo '{"id": "one", "action": {"kind": "body", "what": "nod"}}'
+            echo '{"id": "one", "action": {"kind": "body", "what": "look_up"}}'
             read end; case "$end" in *one*did*) ;; *) echo '{"failed": "no end", "id": "one"}'; exit;; esac
             echo '{"done": true}'"#;
         let looks = |lamp: &mut Lamp, looks| {
@@ -1337,7 +1337,7 @@ mod tests {
             looks(&mut lamp, false);
         }
         assert_eq!(lamp.moves(), 0, "stopped");
-        let moves = lamp.ended.iter().filter(|end| end.what == "move.nod");
+        let moves = lamp.ended.iter().filter(|end| end.what == "move.look_up");
         assert_eq!(moves.count(), 1, "its move has one end");
 
         // Asked for in the words of the answer ("Sure! [sway]"), which begin while the body still looks to
@@ -1400,7 +1400,7 @@ mod tests {
             lamp.until("it is told", |lamp| lamp.act.reflex_at.is_some());
             let now = pai_ipc::monotonic_us();
             let marked = json!({"id": "m1", "at_us": now, "cause": "l1", "from": "talk",
-                "action": {"kind": "body", "what": "nod"}, "when": {"of": "l1", "mark": "m1"}});
+                "action": {"kind": "body", "what": "look_up"}, "when": {"of": "l1", "mark": "m1"}});
             lamp.requests.publish_json(now, &marked).unwrap();
             let begins = json!({"of": "l1", "mark": "m1", "at_us": now});
             voice.publish_json(now, &begins).unwrap();
@@ -1433,7 +1433,7 @@ mod tests {
     #[test]
     fn a_script_hears_when_the_body_begins_its_move() {
         let script = r#"
-            echo '{"id": "one", "action": {"kind": "body", "what": "nod"}}'
+            echo '{"id": "one", "action": {"kind": "body", "what": "look_up"}}'
             read said; case "$said" in *begins*one*|*one*begins*) ;; *) echo '{"failed": "no begin"}'; exit;; esac
             echo '{"id": "light", "action": {"kind": "light", "what": "red"}}'
             read end; case "$end" in *one*did*) ;; *) echo '{"failed": "told twice"}'; exit;; esac
@@ -1470,9 +1470,9 @@ mod tests {
     #[test]
     fn an_act_whose_move_came_up_short_was_seen() {
         let two = r#"
-            echo '{"id": "1", "action": {"kind": "body", "what": "nod"}}'
+            echo '{"id": "1", "action": {"kind": "body", "what": "look_up"}}'
             read end; case "$end" in *begins*) read end;; esac
-            echo '{"id": "2", "action": {"kind": "body", "what": "nod"}}'; read end
+            echo '{"id": "2", "action": {"kind": "body", "what": "look_up"}}'; read end
             echo '{"failed": "dropped: hand", "id": "2"}'"#;
         for (dir, plays, told) in [("e1", true, Went::Cut), ("e2", false, Went::Dropped)] {
             let mut lamp = Lamp::new(dir, two);
@@ -1499,7 +1499,7 @@ mod tests {
     fn a_dance_with_its_middle_missing_says_so() {
         let dances = r#"
             echo '{"id": "1", "action": {"kind": "body", "what": "fly"}}'; read end
-            echo '{"id": "2", "action": {"kind": "body", "what": "nod"}}'; read end
+            echo '{"id": "2", "action": {"kind": "body", "what": "look_up"}}'; read end
             echo '{"done": true}'"#;
         let mut lamp = Lamp::new("b6", dances);
         lamp.until("the list", |lamp| lamp.act.library.has("sway"));
@@ -1735,7 +1735,7 @@ mod tests {
 
     const MEOWS: &str = r#"
         echo '{"id": "s2", "action": {"kind": "talk", "what": "[sleepy, soft] Mrrrow?"}, "with": "one"}'
-        echo '{"id": "one", "action": {"kind": "body", "what": "nod"}}'
+        echo '{"id": "one", "action": {"kind": "body", "what": "look_up"}}'
         echo '{"id": "s3", "action": {"kind": "talk", "what": "Prrrr."}}'
         for one in s3 s2 one; do read end; case "$end" in *begins*) read end;; esac; done
         echo '{"done": true}'"#;
@@ -1789,7 +1789,7 @@ mod tests {
     fn a_sound_waits_with_the_move_it_is_beside() {
         let meow = r#"
             echo '{"id": "s2", "action": {"kind": "talk", "what": "Mrrrow?"}, "with": "one"}'
-            echo '{"id": "one", "action": {"kind": "body", "what": "nod"}}'
+            echo '{"id": "one", "action": {"kind": "body", "what": "look_up"}}'
             read begins; read a; read b; echo '{"done": true}'"#;
         let mut lamp = Lamp::new("v4", meow);
         let voice = voice(&lamp);
