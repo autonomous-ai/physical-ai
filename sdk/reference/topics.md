@@ -6018,6 +6018,7 @@ Fields of `WorldEvent` (`crates/msgs/src/brain_world.rs`):
 | `at_us` | integer | µs | — |
 | `ref` | string (may be absent) | — | What it is about: a track, an outcome's ask. |
 | `since_us` | integer (may be absent) | µs | When it began to be so, on the same clock as `at_us` and never after it (contract 0.115): some changes are told only once they have held a while, and `left` a minute and more after the last sign of… |
+| `sounded_like` | list of object, see [`SoundGuess`](#type-soundguess) (may be absent) | — | What a sound was like (`crate::Happened::sounded_like`). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -6026,7 +6027,13 @@ Example values (made up from the type, not from a lamp):
   "kind": "arrived",
   "at_us": 1,
   "ref": "example",
-  "since_us": 1
+  "since_us": 1,
+  "sounded_like": [
+    {
+      "name": "example",
+      "sure_percent": 1
+    }
+  ]
 }
 ```
 
@@ -9186,6 +9193,17 @@ One skill in the stream's list: its name, what it does, the steps a `skills/run`
 | `on` | list of string (may be absent) | — | — |
 | `takes` | list of object, see [`SkillTakes`](#type-skilltakes) (may be absent) | — | What `skills/run` takes in `args` for it, checked there as listed here; none for a skill that takes nothing. |
 
+<a id="type-soundguess"></a>
+
+### `SoundGuess`
+
+What a sound was like, by the sound model's own name for it ("Dog", "Alarm clock"; contract 0.370).
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `name` | string | — | — |
+| `sure_percent` | integer | — | — |
+
 <a id="type-stepaction"></a>
 
 ### `StepAction`
@@ -9639,6 +9657,7 @@ What happened or changed, as the world saw it.
 | `faced_line` | A line said by someone turned to the lamp is over (`hearing/line`, final), whoever it was for; `ref` is the line's id. |
 | `hand_raised` | Someone near raised a hand to the lamp (`humans/gestures`), after none for a few seconds. |
 | `sudden_sound` | A short sound rose suddenly out of the room's quiet (`ears/sudden`: a knock, a clap, something dropped), after none for a few seconds and not while a gesture of the lamp's own played. |
+| `sound` | A sound in the room that wasn't sudden, by what the sound model calls it: a dog, an alarm, typing (`ears/classes`' `kinds`, contract 0.370). |
 | `heard` | A line is over, with its words: in `world/state`'s `happened` alone, as the two after it (contract 0.149). |
 | `judged` | Whether a line told before was for the lamp. |
 | `said` | The lamp said something. |

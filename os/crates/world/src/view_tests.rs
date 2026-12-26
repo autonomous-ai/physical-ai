@@ -6748,7 +6748,7 @@ fn a_sudden_sound_is_told_when_the_ears_say_no_more() {
     assert_eq!(ears.events(), [(SuddenSound, at - 200 * MS, vec![])]);
 }
 
-/// A dog isn't sudden: it is told once as it begins, with the surest it was, and starts no thought. Its entry says that it
+/// A dog isn't sudden: it is told once as it begins, with the surest it was, and starts a thought. Its entry says that it
 /// goes on, and after it how long it did. Somebody who types all day with breaks is one entry and news once, so that it
 /// pushes nothing out.
 #[test]
@@ -6763,7 +6763,7 @@ fn a_sound_that_goes_on_is_told_once() {
     }
     let dog = (Sound, T0 - S, like(&[("Dog", 91), ("Bark", 81)]));
     assert_eq!(ears.events(), [dog]);
-    assert!(!Sound.starts_a_step());
+    assert!(Sound.starts_a_step());
     let view = ears.0.world.view(at, false);
     assert_eq!(view.news, None, "no name and no such sound in the picture");
     let goes_on = |ears: &mut Ears| -> Vec<(bool, u64, u64)> {

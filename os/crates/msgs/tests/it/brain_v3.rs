@@ -1257,6 +1257,7 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
         "faced_line",
         "hand_raised",
         "sudden_sound",
+        "sound",
     ] {
         let event: WorldEvent = serde_json::from_value(json!({"kind": kind, "at_us": 1})).unwrap();
         assert_eq!(
@@ -1276,7 +1277,8 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
                 "laughed",
                 "faced_line",
                 "hand_raised",
-                "sudden_sound"
+                "sudden_sound",
+                "sound"
             ]
             .contains(&kind),
             "{kind}"

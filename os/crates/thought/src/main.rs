@@ -872,7 +872,7 @@ fn run(args: Args) -> Result<(), String> {
                 if let Ok(event) = message.parse::<WorldEvent>()
                     && event.check().is_ok()
                 {
-                    // Only eleven kinds start a step (contract 0.47, 0.101, 0.106, 0.245): the rest is told in the next
+                    // Only twelve kinds start a step (contract 0.47, 0.101, 0.106, 0.245, 0.370): the rest is told in the next
                     // one. Not the lamp's own doing (a step's nod ends in an outcome, which would
                     // otherwise start the next step at once), and not the `talking`, `paused`
                     // and `conversation` every line in a busy room brings.

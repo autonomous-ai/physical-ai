@@ -877,7 +877,7 @@ impl WorldEventKind {
     /// Whether the stream starts a step at once on it (the PM's list,
     /// #12464 c7972389981 and c7972805912): someone comes, goes or looks, a
     /// face comes into view or is known (0.245), a touch, its name, a laugh, a hand raised to it,
-    /// a sudden sound. All else waits for
+    /// a sudden sound, one that begins and goes on (0.370). All else waits for
     /// the next step, a task's end too: the talker says its news at once.
     /// Any line heard brings several events (`talking`, `paused`,
     /// `conversation` and their ends), and in a room full of talk a step on
@@ -897,6 +897,7 @@ impl WorldEventKind {
                 | Self::FacedLine
                 | Self::HandRaised
                 | Self::SuddenSound
+                | Self::Sound
         )
     }
 
