@@ -14,11 +14,11 @@ jobs:
       fail-fast: false
       matrix:
         build:
-          - {name: t4, run: 51986029015, ref: 1be387bccaa64096360a929d22166486e4137363}
-          - {name: t5m, run: 51990373930, ref: f52e8d83eafd65f4a5dc06c70c15181ccf5b42a1}
-          - {name: one, run: 51983705195, ref: 65d09451c9ed51b78e77ffd96f03adf014c20e4b}
+          - {name: nc, run: 51999350980, ref: 3c6a7fbd20dcc60c3860653f29ed2deb0b5bfb77}
         scenes:
-          - cut-by-sound go-on-after-wait
+          - go-on-after-wait
+          - light-at-its-lowest settings
+          - setting-not-kept act-asks-doing act-two-marks
     env:
       GH_TOKEN: ${{ github.token }}
       SCENES: ${{ matrix.scenes }}
