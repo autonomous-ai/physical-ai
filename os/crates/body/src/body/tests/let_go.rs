@@ -15,6 +15,30 @@ enum Down {
     Holding,
 }
 
+/// How the arm of `lamp` came down, as [`Down`] names it, by where the shoulder
+/// and the elbow were as the torque of each first went off.
+fn came_down(lamp: &Lamp) -> String {
+    let let_go = |id: u8| {
+        (lamp.registers.iter().zip(&lamp.register_positions))
+            .find(|((to, address, data), _)| (*to, *address, data.as_slice()) == (id, 40, &[0]))
+            .map(|(_, at)| [at[1], at[2]])
+    };
+    let down_at = |at: [u16; 2]| {
+        [
+            at[0] <= 2_050 + ARM_LET_GO_NEAR,
+            at[1] <= 2_047 + ARM_LET_GO_NEAR,
+        ]
+    };
+    let (elbow, shoulder) = (let_go(3).map(down_at), let_go(2).map(down_at));
+    match (elbow, shoulder, lamp.servos[1].torque) {
+        (Some([true, true]), Some([true, true]), 0) => "Folded".to_owned(),
+        (Some([_, false]), Some([true, true]), 0) => "ElbowLimp".to_owned(),
+        (Some([false, true]), Some([false, true]), 0) => "ElbowDriven".to_owned(),
+        (_, None, 1) => "Holding".to_owned(),
+        _ => format!("DROPPED at {:?}, {:?}", let_go(3), let_go(2)),
+    }
+}
+
 type Trouble = fn(&mut Lamp, Duration);
 
 /// Every kind of [`Stop`] that ends the run of a standing lamp, by what
@@ -149,31 +173,7 @@ fn a_raised_arm_is_never_let_go_whatever_ends_the_run() {
             });
             let what = format!("{name}, {moment}");
             assert!(report.stood, "{what}: {report:?}");
-            let let_go = |id: u8| {
-                (lamp.registers.iter().zip(&lamp.register_positions))
-                    .find(|((to, address, data), _)| {
-                        (*to, *address, data.as_slice()) == (id, 40, &[0])
-                    })
-                    .map(|(_, at)| [at[1], at[2]])
-            };
-            // Shoulder and elbow, whether each was down.
-            let down_at = |at: [u16; 2]| {
-                [
-                    at[0] <= 2_050 + ARM_LET_GO_NEAR,
-                    at[1] <= 2_047 + ARM_LET_GO_NEAR,
-                ]
-            };
-            let came = match (
-                let_go(3).map(down_at),
-                let_go(2).map(down_at),
-                lamp.servos[1].torque,
-            ) {
-                (Some([true, true]), Some([true, true]), 0) => "Folded".to_owned(),
-                (Some([_, false]), Some([true, true]), 0) => "ElbowLimp".to_owned(),
-                (Some([false, true]), Some([false, true]), 0) => "ElbowDriven".to_owned(),
-                (_, None, 1) => "Holding".to_owned(),
-                _ => format!("DROPPED at {:?}, {:?}", let_go(3), let_go(2)),
-            };
+            let came = came_down(&lamp);
             let ended = format!("{:?}", report.stop);
             if came != format!("{down:?}") || !ended.starts_with(kind) {
                 wrong.push(format!("{what}: {came}, not {down:?}; ended on {ended}"));
@@ -210,9 +210,12 @@ fn an_arm_goal_refused_folds_the_arm_before_it_is_let_go() {
         report.last = Some(bus.samples().unwrap());
         bus.send_goals(HOME, Some([2_696, 3_020])).unwrap();
         let mut seen = 0;
-        put_down(&mut bus, &mut report, &limits, up, &mut |_| seen += 1);
+        let ended = report.stop.clone();
+        put_down(&mut bus, &mut report, &limits, up, &ended, &mut |_| {
+            seen += 1
+        });
         assert!(seen > 50, "watched while it folds: {seen}");
-        let_go_at_end(&mut bus, &mut report, Some(up));
+        let_go_at_end(&mut bus, &mut report, Some(up), &mut |_| {});
     }
     assert!(matches!(report.stop, Stop::Window { goal: 3_024, .. }));
     assert_folded_then_let_go(&lamp);
@@ -245,6 +248,138 @@ fn found_standing_with_its_head_hot_or_loaded_it_folds_before_it_is_let_go() {
             "{what}: {report:?}"
         );
         assert_folded_then_let_go(&lamp);
+    }
+}
+
+/// A second joint gives up while the arm already comes down for something
+/// else (Reviewer 4 on #12964): the way down is chosen anew. In the run's own
+/// fold, in the one after it, and in that of a start that was refused. The
+/// first reason is kept, and the shoulder is never moved by its motor while a
+/// limp elbow is still up.
+#[test]
+fn a_second_joint_that_gives_up_on_the_way_down_is_asked_not_the_first_reason() {
+    let ms = Duration::from_millis;
+    let firsts: [(&str, &str, Trouble, Duration); 3] = [
+        // Judged hot a second after it is.
+        (
+            "in the run",
+            "Temperature",
+            |lamp, at| lamp.heats = vec![(at, PITCH, 75)],
+            ms(1_500),
+        ),
+        (
+            "after it",
+            "BadRead",
+            |lamp, at| lamp.misreads = vec![(at, PITCH, 37_639, u8::MAX); 12],
+            ms(560),
+        ),
+        (
+            "after a silent wire",
+            "Bus",
+            |lamp, at| {
+                lamp.silent_from = Some(at);
+                lamp.silent_until = Some(at + Duration::from_millis(700));
+            },
+            ms(1_300),
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (name, kind, first, then) in firsts {
+        for (second, down) in [(2usize, Down::ElbowLimp), (1, Down::ElbowDriven)] {
+            for at in [ms(8_000), ms(9_000)] {
+                let asked = if at == ms(8_000) {
+                    ms(200_000)
+                } else {
+                    ms(8_000)
+                };
+                let (report, lamp, _) = gesture_run(&clips::EXCITED, asked, 60, |lamp| {
+                    lamp.limp_falls = true;
+                    first(lamp, at);
+                    lamp.event = Some((at + then, second, Event::Flag(0x20)));
+                });
+                let what = format!("{name}, then {second}, at {at:?}");
+                let came = came_down(&lamp);
+                let ended = format!("{:?}", report.stop);
+                if came != format!("{down:?}") || !ended.starts_with(kind) {
+                    wrong.push(format!("{what}: {came}, not {down:?}; ended on {ended}"));
+                }
+                if second == 2 {
+                    let goals: Vec<_> = lamp.goal_times.iter().zip(&lamp.goals).collect();
+                    let moved =
+                        goals
+                            .windows(2)
+                            .zip(&lamp.goal_positions[1..])
+                            .find(|(pair, at_then)| {
+                                let shoulder = |write: &Vec<(u8, u16)>| {
+                                    write.iter().find(|(id, _)| *id == 2).map(|(_, goal)| *goal)
+                                };
+                                *pair[1].0 > at + then + ms(60)
+                                    && at_then[2] > 2_047 + ARM_LET_GO_NEAR
+                                    && shoulder(pair[0].1) != shoulder(pair[1].1)
+                            });
+                    if let Some((_, at_then)) = moved {
+                        wrong.push(format!(
+                            "{what}: the shoulder was moved with the elbow at {}",
+                            at_then[2]
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}\n", wrong.join("\n"));
+}
+
+/// The same while a start that was refused folds the lamp it found standing.
+#[test]
+fn a_joint_that_gives_up_while_a_refused_start_folds_is_asked_too() {
+    for (second, down) in [(2usize, Down::ElbowLimp), (1, Down::ElbowDriven)] {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(60));
+        lamp.arm_moves = true;
+        lamp.limp_falls = true;
+        for (index, at) in [(1usize, 2_650.0f32), (2, 2_600.0), (PITCH, 1_900.0)] {
+            let servo = &mut lamp.servos[index];
+            (servo.position, servo.goal, servo.status) = (at, at as u16, 0);
+        }
+        lamp.servos[PITCH].status = 0x20;
+        lamp.event = Some((Duration::from_millis(900), second, Event::Flag(0x20)));
+        let report = run_standing(
+            &mut lamp,
+            &mut clock,
+            Limits::FOLDED,
+            Some(HOME),
+            Some(standing(100, 60)),
+            || Some((Mood::Resting, 0)),
+            |_| {},
+        );
+        assert!(matches!(report.stop, Stop::Refused { .. }), "{report:?}");
+        assert_eq!(
+            came_down(&lamp),
+            format!("{down:?}"),
+            "{second}: {report:?}"
+        );
+    }
+}
+
+/// systemd ends a body it hears nothing of for five seconds, and hears it only
+/// through `watch`, at most every 2.5 s: so nothing here may be silent longer
+/// than that, whatever is waited for.
+#[test]
+fn every_wait_after_a_run_is_watched() {
+    let at = Duration::from_secs(8);
+    for (name, _, _, trouble) in TROUBLES {
+        let (_, lamp, seen) = gesture_run(&clips::EXCITED, Duration::from_secs(200), 60, |lamp| {
+            lamp.limp_falls = true;
+            trouble(lamp, at);
+        });
+        let mut times: Vec<Duration> = seen.iter().map(|step| step.0).collect();
+        times.push(lamp.time.get());
+        let longest = times
+            .windows(2)
+            .map(|pair| pair[1] - pair[0])
+            .max()
+            .unwrap();
+        assert!(longest < Duration::from_secs(1), "{name}: {longest:?}");
     }
 }
 
