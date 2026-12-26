@@ -9883,6 +9883,35 @@ async fn the_talk_reads_the_picture_itself_and_no_record_has_it() {
     assert!(!rows.iter().any(|row| row.contains(bytes)), "{rows:?}");
 }
 
+/// They hear the call's own words while it looks, and the next round is told them as said. With words
+/// written beside the call those are said, and `say` isn't.
+#[tokio::test]
+async fn the_talk_says_that_it_looks() {
+    for (written, heard) in [
+        ("", "Let me look."),
+        ("Hm, your phone. ", "Hm, your phone."),
+    ] {
+        let model = Scripted::new(vec![
+            Turn::says(&[written]).calling(see::NAME, json!({"say": "Let me look."})),
+            Turn::says(&["It's by the plant."]),
+        ]);
+        let given = Given {
+            world: Some(standing()),
+            recalled: Vec::new(),
+            recall_wait: Duration::ZERO,
+        };
+        let senses = Arc::new(Eyed(given, Ok(b"desk"), AtomicU64::new(0)));
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(model.clone(), senses, kept, Stage::none());
+        let (_, out) = hear(&mind, line("l-small", "where's my phone?")).await;
+        let said = out.concat();
+        assert!(said.starts_with(heard), "{said}");
+        assert!(said.ends_with("It's by the plant."), "{said}");
+        assert_eq!(said.contains("Let me look."), written.is_empty(), "{said}");
+        assert_eq!(model.asked()[1].messages[2]["content"], heard);
+    }
+}
+
 /// After a picture, or what memory brought, a reminder may still be set in the same answer, and no
 /// work is handed over: the model is told to ask them first. Their next line may ask it.
 #[tokio::test]
