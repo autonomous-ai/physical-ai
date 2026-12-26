@@ -82,7 +82,6 @@ TURNS = (
     ("10 a tinny phone answers", 3, "Did you find the keys?|They were in the kitchen all the time.|Thank you.",
      (("Did you find the keys?", 0), 1.5, ("~", "They were in the kitchen all the time.", 1), 1.5, ("Thank you.", 0))),
     ("11 wait, and then a question", 2, "Hey Lamp, wait.|Okay. What is this?", (("Hey Lamp, wait.", 0), 3.0, ("Okay. What is this?", 0))),
-    ("12 a page read aloud", 2, (PAGE * 10).strip(), ((PAGE * 10, 1),)),
     ("13 a sneeze first", 1, "Sorry, what's the time?", (("*", 0.35, 0.5), 0.4, ("Sorry, what's the time?", 0))),
     ("14 a dog barks through it", 1, "Hey Lamp, how old is the sun?",
      (("+", (3.0, ("Hey Lamp, how old is the sun?", 0)), ("bark", 10.0)),)),
@@ -92,6 +91,8 @@ TURNS = (
     ("17 walks away while speaking", 1, "Hey Lamp, remind me to call my mother when I am back in the evening.",
      ((">", "Hey Lamp, remind me to call my mother when I am back in the evening.", 0),)),
     ("18 seven, no, eight", 1, "Set it to seven.|No, eight.", (("Set it to seven.", 0), 0.5, ("No, eight.", 0))),
+    # Last, as its second line may be open for long.
+    ("12 a page read aloud", 2, (PAGE * 10).strip(), ((PAGE * 10, 1),)),
 )
 # When the last word is over, where noise goes on after it: the first part's end.
 RATE = 16000
