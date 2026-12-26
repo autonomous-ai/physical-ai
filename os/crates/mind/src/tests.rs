@@ -2011,6 +2011,21 @@ fn a_day_told_in_part_says_so() {
     );
 }
 
+/// What memory says of the days asked for is told less what it gave of them.
+#[test]
+fn what_a_day_has_besides_is_counted_without_what_was_found() {
+    use bus_door::Recalling::ThinkingBack;
+    let reply = |many: Value| {
+        json!({"entries": [
+            {"kind": "exchange", "id": 1, "heard": "hello"}, {"kind": "kept", "id": 2, "text": "a thing"}
+        ], "said_those_days": many})
+    };
+    for (many, left) in [(json!(7), 6), (json!(1), 0), (Value::Null, 0)] {
+        let found = bus_door::found(&reply(many), None, ThinkingBack);
+        assert_eq!((found.not_told, found.kept.len()), (left, 1));
+    }
+}
+
 /// What the lamp answered then stands in no question by itself: there it was said again, word for word.
 /// It has it once it thinks back. What people told it, and what was kept, is there each time.
 #[test]
@@ -18794,6 +18809,7 @@ impl Senses for Remembers {
         crate::remembered::Found {
             lines: vec!["kept (number 4): her sister is Eva".into()],
             kept: vec![(4, "her sister is Eva".into())],
+            not_told: 0,
         }
     }
     fn remembered(&self, person: Option<&str>) -> crate::remembered::Remembered {
