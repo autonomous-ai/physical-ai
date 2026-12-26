@@ -466,7 +466,10 @@ pub fn told_to(work: &TaskWork, world: &Value, private: bool) -> Option<bool> {
 /// Whether people the lamp knows are there, and `person` isn't one of them.
 fn others_alone(person: Option<&str>, world: &Value) -> bool {
     let people = world["people"].as_array().map_or(&[][..], Vec::as_slice);
-    let mut known = people.iter().filter_map(|one| one["person"].as_str()).peekable();
+    let mut known = people
+        .iter()
+        .filter_map(|one| one["person"].as_str())
+        .peekable();
     person.is_some_and(|asked| known.peek().is_some() && known.all(|id| id != asked))
 }
 
