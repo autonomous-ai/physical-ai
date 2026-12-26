@@ -2889,11 +2889,18 @@ impl Mind {
                         ask: answer.ask_id(at),
                     });
                 }
-                results.push(serde_json::json!({
+                let mut sleeps = serde_json::json!({
                     "ok": true,
-                    "state": "you sleep once your answer is said, and then hear and see nothing; a timer, a reminder or an alarm they set still rings",
+                    "state": "you sleep once your answer is said, and then hear and see nothing",
                     "woken_by": "a tap on your head, or your button",
-                }));
+                });
+                // Said only where there is one: told so every time, it could promise an alarm nobody set.
+                let world = self.world().await;
+                let ahead = world.as_ref().and_then(timers::of);
+                if ahead.is_some_and(|ahead| !ahead.items.is_empty() || ahead.more > 0) {
+                    sleeps["what_they_set"] = "still rings at its time".into();
+                }
+                results.push(sleeps);
                 continue;
             }
             if call.name == search::NAME {
