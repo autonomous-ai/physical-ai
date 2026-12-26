@@ -1129,8 +1129,9 @@ A connection that says hello journals one line when it closes: the events it had
 - `light` goes to the ring, by `act/ask`.
 - `gesture` and `move` go to the body, by `act/ask`.
 - `express` goes to both.
-- `say`, `turn.start`, `turn.end` and `listen.set` go to the voice, by
-  `say.sock`. A `turn.end` or `listen.set` whose reply waits on the voice is
+- `say` and the prompt of a `turn.start` go to `pai-act`, by `act/ask`, and
+  the turn itself to `pai-hear`, by `hearing/open`; `listen.set` goes to the
+  voice, by `say.sock`. A `turn.end` or `listen.set` whose reply waits is
   "handed to the voice, by say.sock", and a second line, "answered ok" or
   "answered refused: busy", says how it ended.
 - `look` goes to the body, by `lease.sock`, once it is routed; until then
