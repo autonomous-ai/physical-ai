@@ -8387,8 +8387,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // held since ([`HAND_STILL_STEPS`]).
     let mut held_still = [(0u16, 0u16); 3];
     // What each joint read on the last step it stood, neither held, a hand
-    // nor over its bound: its own weight.
-    let mut rest_load = [0u16; 3];
+    // nor over its bound: its own weight, and where that was. A head weighs more
+    // held out than hanging, so elsewhere its weight isn't known.
+    let mut rest_load = [(0u16, 0u16); 3];
     // Where a joint first gave way, kept while it is held and across the
     // holds of one push (`last_held`): re-held where a hand has it each
     // second, `gave_at` follows the hand, and a hand that keeps a joint off
@@ -13455,7 +13456,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 .iter()
                 .all(|(_, at)| at.abs_diff(is.position) <= STOOD_JITTER);
             if stands && !held[index] && !felt[index] && is.load <= strained {
-                rest_load[index] = is.load;
+                rest_load[index] = (is.load, is.position);
             }
             over_full[index] = held[index] && (over_full[index] || is.load > strained);
             if held[index] {
@@ -13466,8 +13467,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // quarter of it over its own weight. A press at 300 easing to
             // 130 on a pitch bound 240 that read 25 is; one that read 130
             // before and reads 130 again is its weight.
-            let pressing =
-                is.load > strained / 2 && is.load > rest_load[index].saturating_add(strained / 4);
+            // Where its weight isn't known it may be all weight: only its full bound tells a hand there.
+            let (weighs, there) = rest_load[index];
+            let weighs = match there.abs_diff(is.position) <= HAND_MOVED {
+                true => weighs,
+                false => strained,
+            };
+            let pressing = is.load > strained / 2 && is.load > weighs.saturating_add(strained / 4);
             felt[index] = held[index]
                 && (moved
                     || is.load > strained

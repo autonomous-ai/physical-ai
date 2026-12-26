@@ -78,6 +78,8 @@ struct Lamp {
     heavy: Option<(usize, f32, f32, u16)>,
     /// What moving costs one servo's motor: servo, load at rest, load for each count a second it really turns.
     costs: Option<(usize, f32, f32)>,
+    /// What it reads at rest by where it is, in place of the one number of `costs`: a head weighs more held out than hanging.
+    weighs: Option<fn(f32) -> f32>,
     /// How fast it turns, as the motor's own mass evens it out over a step.
     turning: f32,
     /// With `costs`: load for each count a second it gains in a second, the most the motor may read, and by how much
@@ -248,6 +250,7 @@ fn folded(cancel_at: Duration) -> (Lamp, Clock) {
             short: None,
             heavy: None,
             costs: None,
+            weighs: None,
             turning: 0.0,
             starting: 0.0,
             gained: (Duration::ZERO, 0.0, 0.0),
@@ -454,6 +457,7 @@ impl Lamp {
             if let Some((costly, rest, turning)) = self.costs
                 && costly == index
             {
+                let rest = self.weighs.map_or(rest, |weighs| weighs(servo.position));
                 let (mut load, mut pressed) = (rest, 0.0);
                 if let Some((by, per)) = self.sticks {
                     let gap = f32::from(servo.goal) - servo.position;

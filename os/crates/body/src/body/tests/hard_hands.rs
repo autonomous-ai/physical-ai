@@ -23,6 +23,8 @@ struct Case {
     sticks: Option<(f32, f32)>,
     /// How far the arm comes behind its goals, s.
     lags: f32,
+    /// What it reads at rest by where it is.
+    weighs: Option<fn(f32) -> f32>,
 }
 
 /// How one case went.
@@ -61,6 +63,7 @@ fn play(case: &Case, below: Option<f32>) -> Went {
     lamp.held_below = below.filter(|_| case.hand.is_some_and(|(_, _, _, share)| share == 0.0));
     lamp.sticks = case.sticks;
     lamp.arm_lags = case.lags;
+    lamp.weighs = case.weighs;
     let begins = ms(11_500);
     let from = case.hand.map(|(at, ..)| begins + ms(at));
     let gone = case.hand.map(|(at, long, ..)| begins + ms(at + long));
@@ -197,6 +200,7 @@ fn cases() -> Vec<Case> {
         lost: false,
         sticks: None,
         lags: 0.0,
+        weighs: None,
     };
     let quick = Case {
         clip: &clips::EXCITED,
@@ -396,7 +400,11 @@ fn how_a_sticking_joint_and_a_hand_that_goes_away_went() {
                         sticks: Some((by, per)),
                         ..find(name)
                     };
-                    play(&case, None).felt.is_some()
+                    let went = play(&case, None);
+                    if went.stop != "Cancelled" {
+                        println!("STICKS {} {name}: the run ended, {}", clip.name, went.stop);
+                    }
+                    went.felt.is_some()
                 })
                 .count()
         });
@@ -639,5 +647,89 @@ fn the_arm_stands_soon_after_a_hand_on_the_head() {
                 clip.name
             );
         }
+    }
+}
+
+/// A head that reads 25 where it hangs and up to 200 the farther it is held out, either way round (Reviewer 4 on #12964).
+#[test]
+#[ignore = "says how each went"]
+fn how_a_head_that_weighs_by_its_pose_went() {
+    let quick = cases()
+        .into_iter()
+        .find(|case| case.name == "nobody, a quick move");
+    let quick = quick.unwrap();
+    // It stands at 1,840 here; a move takes it from there to 1,710 and 1,990.
+    let weights: [(&str, fn(f32) -> f32); 4] = [
+        ("25 as it stands, 130 lifted", |at| {
+            25.0 + (1_840.0 - at).clamp(0.0, 60.0) * 1.75
+        }),
+        ("25 as it stands, 130 lowered", |at| {
+            25.0 + (at - 1_840.0).clamp(0.0, 60.0) * 1.75
+        }),
+        ("25 as it stands, 200 lifted", |at| {
+            25.0 + (1_840.0 - at).clamp(0.0, 100.0) * 1.75
+        }),
+        ("130 as it stands, 25 lifted", |at| {
+            130.0 - (1_840.0 - at).clamp(0.0, 60.0) * 1.75
+        }),
+    ];
+    for (what, weighs) in weights {
+        let (mut plays, mut long, mut alone) = (0, Vec::new(), 0);
+        for clip in clips::ALL {
+            let case = Case {
+                clip,
+                weighs: Some(weighs),
+                ..quick.clone()
+            };
+            alone += u32::from(play(&case, None).felt.is_some());
+            for at in (0..2_000u64).step_by(200) {
+                let hand = Some((at, 1_000, 200.0, 0.0));
+                let went = play(
+                    &Case {
+                        hand,
+                        ..case.clone()
+                    },
+                    Some(300.0),
+                );
+                plays += 1;
+                assert_eq!(went.stop, "Cancelled");
+                if went.still_said > 4_000 || went.off.abs() > 2.0 {
+                    long.push((clip.name, at, went.still_said, went.off.round() as i32));
+                }
+            }
+        }
+        println!(
+            "WEIGHS {what}: {} of {plays} still said or not back: {long:?}; nobody there: {alone}",
+            long.len()
+        );
+    }
+}
+
+/// A head weighs more the farther it is held out, so what it weighed where it stood says nothing of where a hand has it
+/// (Reviewer 4 on #12964). Learned at 25 and let go where it weighs 130, it was held as in a hand for good.
+#[test]
+fn a_head_let_go_where_it_weighs_more_is_not_in_a_hand() {
+    let quick = cases()
+        .into_iter()
+        .find(|case| case.name == "nobody, a quick move");
+    let lifted: fn(f32) -> f32 = |at| 25.0 + (1_840.0 - at).clamp(0.0, 60.0) * 1.75;
+    let lowered: fn(f32) -> f32 = |at| 25.0 + (at - 1_840.0).clamp(0.0, 60.0) * 1.75;
+    let quick = quick.unwrap();
+    for (clip, at, weighs) in [
+        (&clips::STRETCHING, 1_600, lifted),
+        (&clips::HAPPY, 600, lifted),
+        (&clips::CURIOUS, 1_600, lowered),
+        (&clips::CONFUSED, 1_000, lowered),
+    ] {
+        let case = Case {
+            clip,
+            weighs: Some(weighs),
+            hand: Some((at, 1_000, 200.0, 0.0)),
+            ..quick.clone()
+        };
+        let went = play(&case, Some(300.0));
+        assert!(went.felt.is_some(), "{} at {at}: {went:?}", clip.name);
+        assert!(went.still_said <= 4_000, "{} at {at}: {went:?}", clip.name);
+        assert!(went.off.abs() <= 2.0, "{} at {at}: {went:?}", clip.name);
     }
 }
