@@ -51,7 +51,6 @@ fn lamp(name: &str, on: bool) -> (Real, PathBuf) {
         consent: None,
         desk_noticing: None,
         privacy_light: None,
-        monitor: None,
         devices: on.then(Default::default),
         apps: None,
         upload: None,

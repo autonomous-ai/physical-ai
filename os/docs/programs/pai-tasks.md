@@ -41,13 +41,12 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 | `brain/run` | – | no program |
 | `brain/turn` | – | no program |
 | `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
-| `skills/tasks` | – | `pai-peek` |
+| `skills/tasks` | – | no program |
 | `tasks/approvals` | – | no program |
 | `tasks/engines` | – | no program |
 | `tasks/progress` | kept | `pai-act`, `pai-control`, `pai-mind`, `pai-thought`, `pai-world` |
 | `tasks/sign_in` | kept | `pai-thought`, `pai-world` |
-| `tasks/status` | – | `pai-control`, `pai-peek`, `pai-voice`, `pai-world` |
-| `tasks/step` | – | `pai-control`, `pai-peek` |
+| `tasks/status` | – | `pai-control`, `pai-voice`, `pai-world` |
 
 ## Asks
 

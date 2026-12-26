@@ -87,7 +87,6 @@ The `pai-update` package still builds `lamp-update`.
 | [`pai-observer`](crates/observer/) | Records room audio on a Mac and checks microphone access and speaker playback. |
 | [`pai-voice-eval`](crates/voice-eval/) | Runs [conversation evaluations](docs/voice-eval.md) and records each attempt. |
 | [`pai-station`](crates/station/) | Uses the [station matrices](crates/station/production/), self-test results and operator answers to produce a [production test verdict](docs/production-testing.md). |
-| [`pai-peek`](crates/peek/) | Shows the owner a local [timeline](docs/peek.md) of words heard and spoken. |
 
 See the [directed runtime](docs/live-runtime.md),
 [conversation/ring ownership](docs/ring-choreography.md),

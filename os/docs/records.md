@@ -121,10 +121,10 @@ permissions or ownership.
 
 Shared modes alone do not establish that the contents are safe for a reader.
 Voice's successful-grant path writes the fixed, flat `shared_metadata: 1`
-projection described in [Peek](peek.md#session-reader-access): approved turn
+projection: approved turn
 kinds/statuses and unsigned counters/timings, with other records reduced to
 a fixed generic event. Transcripts, nested payloads, paths and identities are
-excluded at serialization, not merely ignored by Peek. Records does not
+excluded at serialization, not merely ignored by a reader. Records does not
 parse, certify or redact those contents; its retention decisions remain
 based on the same pinned filesystem identities. Private and historical
 trace formats and the private health schema are unchanged. Previously
@@ -138,7 +138,7 @@ sessions are not widened, and rotation does not reopen or re-grant files.
 The dedicated account, narrowly prepared parent traversal, a bus view that
 excludes raw speech before delivery, and the authorized install/restart test
 remain separate from this retention policy. Subscriber-only access alone
-cannot protect payloads already delivered; see [Peek](peek.md#session-reader-access).
+cannot protect payloads already delivered.
 
 ### Which session is live
 

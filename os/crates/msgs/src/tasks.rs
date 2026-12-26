@@ -314,10 +314,9 @@ pub const TASK_STEP_MOST_ANSWER_BYTES: usize = 4_096;
 /// One step an agent took on a task handed over (`tasks/step`, #7267), from
 /// the engine's own session transcript: the tool it called and the start
 /// of its result; step 0 is the task's prompt as handed over, and a reply
-/// is the agent's answer (#9211). Published by `pai-tasks` with
-/// pai-peek in monitor mode (#7267, `docs/tasks.md`). On the bus `args` and
-/// `result` are always empty ([`TaskStep::without_words`], #9211): the
-/// words go only to pai-peek's words socket, while it is in monitor mode (`pai_ipc::monitor`).
+/// is the agent's answer (#9211). Nobody on the lamp
+/// says it since `pai-peek` went (#12964). On the bus `args` and
+/// `result` are always empty ([`TaskStep::without_words`], #9211).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TaskStep {
     /// The task's number, as `tasks/status` and `voice/decision` give it.

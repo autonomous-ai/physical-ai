@@ -2093,8 +2093,7 @@ network lookup on startup, global umask changes, a privileged reader daemon,
 recursive historical widening or per-turn permission work. A named explicit
 group applies only to new service event files, and Records retains its
 role-specific ownership, layout, ACL and deletion checks. Private defaults,
-health and quarantine remain private. See [Records](records.md#optional-session-reader-group-2789)
-and [Peek](peek.md#session-reader-access) for the rollout contract.
+health and quarantine remain private. See [Records](records.md#optional-session-reader-group-2789) for the rollout contract.
 
 The group lookup and fixed permission setup run once before service workers;
 the host target is under 50 ms from preparation entry to grant or private

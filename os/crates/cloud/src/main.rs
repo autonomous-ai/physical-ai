@@ -391,9 +391,6 @@ fn main() -> ExitCode {
         // spoken one.
         desk_noticing: pai_cloud::consent::desk_from_environment(),
         privacy_light: pai_cloud::privacy_light::Place::from_environment(),
-        // The owner's dev monitor (#5883): only with PAI_CLOUD=on and
-        // PAI_SETTINGS_CHANGE=on, each link sealed to this lamp's device id.
-        monitor: pai_cloud::monitor::Place::from_environment(&account.device_id),
         // The owner's desk and Hydrate bottles (#7470): only with PAI_DEVICES=on.
         devices: pai_cloud::devices::on_from_environment().then(Default::default),
         apps: pai_cloud::apps::Apps::from_environment().map(std::sync::Arc::new),
@@ -401,15 +398,6 @@ fn main() -> ExitCode {
     // `can` names skills.make only while the selected agent is ready (fourteen-P15).
     if let Some(socket) = &lamp.make_skill {
         pai_cloud::make_skill::watch(socket.clone());
-    }
-    // The dev monitor said in the lamp's health while on, and off by itself
-    // after its day (#7432).
-    if let Some(place) = &lamp.monitor {
-        pai_cloud::monitor::keep(
-            place.clone(),
-            lamp.bus.clone(),
-            pai_cloud::settings::SOCKET.into(),
-        );
     }
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -459,7 +447,6 @@ fn main() -> ExitCode {
         consent: None,
         desk_noticing: None,
         privacy_light: None,
-        monitor: None,
         devices: None,
         apps: None,
         upload: None,

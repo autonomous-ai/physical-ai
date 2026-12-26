@@ -137,11 +137,6 @@ async fn answer_with(
         answered: &AtomicBool::new(false),
         first_reply_ms: &Mutex::new(None),
     };
-    let monitor = shared.exchanges.is_some() && pai_ipc::monitor::on();
-    let sent = match &asking {
-        Asking::Line(said) => monitor.then(|| pai_msgs::ExchangeWords::of(said)),
-        Asking::Talk(_) => None,
-    };
     let (tx, rx) = mpsc::channel(SENTENCES_AHEAD);
     // Every piece of the mind's answer written, for a spoken line
     // ([`Shared::words_whole`]): its line was done with it, so a line with
@@ -155,7 +150,7 @@ async fn answer_with(
         written
     };
     let ended = tokio::try_join!(writing, playback.say(rx));
-    report_reply(&playback, &ended, sent).await;
+    report_reply(&playback, &ended).await;
     finish_reply(&playback, ended).await;
 }
 

@@ -465,9 +465,8 @@ pub type Verdicts = Arc<dyn Fn(u64, pai_msgs::TurnVerdict) + Send + Sync>;
 /// numbers only.
 pub type Decisions = Arc<dyn Fn(pai_msgs::VoiceDecision) + Send + Sync>;
 /// Where a turn's exchange with the model is said (`voice/exchange`,
-/// #9211): the exchange, its words in it when they were kept, and whether
-/// the lamp answered the turn, the only turn whose words may go anywhere.
-pub type Exchanges = Arc<dyn Fn(pai_msgs::VoiceExchange, bool) + Send + Sync>;
+/// #9211), with none of its words.
+pub type Exchanges = Arc<dyn Fn(pai_msgs::VoiceExchange) + Send + Sync>;
 /// A spoken line's sound as this route takes it, for the same-voice check
 /// (`PAI_SAME_VOICE_MODEL`, `worker::Heeding::hear`): its start, said over
 /// the lamp's voice or not, its samples, and its end.
@@ -2295,10 +2294,7 @@ impl Engine {
 
     /// Each answered or failed turn's exchange with the model is said with
     /// `told` (`voice/exchange`, #9211): its calls in order and its stages'
-    /// times; its words (the line sent, the reply, each call's arguments
-    /// and result) only when pai-peek said monitor mode on as the
-    /// turn's rounds were asked (`pai_ipc::monitor`). Before any turn
-    /// only.
+    /// times, never its words. Before any turn only.
     pub fn telling_exchanges(mut self, told: Exchanges) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.exchanges = Some(told);
@@ -4987,11 +4983,7 @@ impl Playback<'_> {
     }
 }
 
-async fn report_reply(
-    playback: &Playback<'_>,
-    ended: &Result<((), String), Stop>,
-    sent: Option<pai_msgs::ExchangeWords>,
-) {
+async fn report_reply(playback: &Playback<'_>, ended: &Result<((), String), Stop>) {
     let Playback {
         shared,
         request,
@@ -5021,9 +5013,7 @@ async fn report_reply(
     }
     // The turn's exchange with the model (`voice/exchange`, #9211), once a
     // turn the lamp answered or that failed on its way, as its decision
-    // is: its stages' times, its words if they were kept. A line
-    // held has none, so its words go nowhere; only an answered
-    // turn's words may (the first builder's condition 3 on #9211).
+    // is: its stages' times, never its words.
     if let Some(told) = shared.exchanges.as_ref() {
         let answered_here = ended.is_ok();
         let failed = matches!(ended, Err(Stop::Failed(_)));
@@ -5033,26 +5023,16 @@ async fn report_reply(
                 .ok()
                 .map(|times| (times.words, times.chat, times.audio))
                 .unwrap_or_default();
-            // Its words only with the line's own kept: pai-peek was in
-            // monitor mode when the turn began.
-            let reply = ended
-                .as_ref()
-                .ok()
-                .filter(|_| sent.is_some())
-                .map(|(_, whole)| pai_msgs::ExchangeWords::of(whole));
-            told(
-                pai_msgs::VoiceExchange {
-                    request,
-                    calls: Vec::new(),
-                    words_ms,
-                    cue_ms: None,
-                    chat_first_ms,
-                    first_answer_audio_ms,
-                    sent,
-                    reply,
-                },
-                answered_here,
-            );
+            told(pai_msgs::VoiceExchange {
+                request,
+                calls: Vec::new(),
+                words_ms,
+                cue_ms: None,
+                chat_first_ms,
+                first_answer_audio_ms,
+                sent: None,
+                reply: None,
+            });
         }
     }
 }

@@ -73,8 +73,7 @@ the computer's session is out (c7728352461); close and readiness are in
 (c7728591337). So 88 rows, 5 out, denominator 83.
 Baseline at lamp-voice `3204458d9f`: 13/83 (openclaw 4/20, hermes 3/20, codex
 3/17, claude 3/17, harness 0/9). The OpenClaw `tasks/step` row is monitor-only:
-the topic is read only while pai-peek monitors, so it is no live product
-traffic. Anchors in `not` rows may still be doc comments (they do not change the count).
+nobody said it but for `pai-peek`, which went on 26 December. Anchors in `not` rows may still be doc comments (they do not change the count).
 
 Not in CI and no may-only-shrink rule yet: run it by hand on each step's head
 and post the line on #10724. It prints the goal line before any problems, even
