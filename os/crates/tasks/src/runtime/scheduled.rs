@@ -132,6 +132,7 @@ fn offer(
         Sha256::digest(format!("schedule:{}:{id}:{delivery}", due.store_id))
     );
     let request = TasksRequest {
+        handover: Default::default(),
         id: request_id.clone(),
         from: ActFrom::Talk,
         at_us: pai_bus::monotonic_us(),
@@ -291,6 +292,7 @@ mod tests {
     fn scheduled_skill_code_retries_only_an_unanswered_call_and_remembers_acceptance() {
         let mut runs = LocalRuns::default();
         let mut work = TasksRequest {
+            handover: Default::default(),
             id: "first".into(),
             from: ActFrom::Talk,
             at_us: 1_000,

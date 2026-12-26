@@ -806,6 +806,7 @@ impl Tasks for ActTasks {
     fn start(&self, ask: &TaskAsk, skill: Option<&str>, task: &str) -> Result<Start, String> {
         let until = Instant::now() + TASK_LIMIT;
         let mut request = TasksRequest {
+            handover: Default::default(),
             id: ask.id.clone(),
             at_us: 0,
             from: ActFrom::Talk,

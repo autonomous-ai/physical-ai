@@ -527,6 +527,49 @@ impl TasksProgress {
     }
 }
 
+/// What the worker needs from the occasion of a request (contract 0.424).
+/// Flattened on tasks/request. None of this is a grant of permission.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskHandover {
+    /// The person's line when the work is a paraphrase.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said: Option<String>,
+    /// The one exchange that the request continues.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<TaskExchange>,
+    /// Why the lamp chose the work now, or when it fell due.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub because: Option<String>,
+    /// Applicable standing wishes, with their conditions.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub wishes: Vec<String>,
+    /// The language in which to answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speaks: Option<String>,
+    /// How the final answer will be used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub then: Option<TaskAnswer>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskExchange {
+    /// What the person said.
+    pub they: String,
+    /// What they heard the lamp say.
+    pub you: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskAnswer {
+    /// The lamp gives the answer in one or two sentences.
+    Summary,
+    /// Read the answer as written.
+    Verbatim,
+    /// No spoken result.
+    Silent,
+}
+
 /// A skill on the robot, asked for by either mind (`tasks/request`, contract
 /// 0.217): `pai-tasks` starts it at once, with no offer before it. That it
 /// began is on `tasks/progress`, by this ask's id ([`TaskWork::ask`]); that
@@ -534,6 +577,8 @@ impl TasksProgress {
 /// words, so it stays on the lamp ([`crate::STAYS_ON_THE_LAMP`]).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TasksRequest {
+    #[serde(flatten)]
+    pub handover: TaskHandover,
     pub id: String,
     pub at_us: u64,
     /// The mind that asks: [`ActFrom::Talk`] or [`ActFrom::Thought`].
@@ -598,6 +643,8 @@ impl TasksRequest {
             || !place
             || self.words.trim().is_empty()
             || no_line
+            || (self.cause.is_none()
+                && (self.handover.said.is_some() || self.handover.before.is_some()))
             || person.is_some_and(|id| !crate::known::is_person_id(id))
         {
             return Err(Invalid(
@@ -794,6 +841,27 @@ pub fn tasks_topics() -> Vec<(&'static str, Declaration)> {
 mod request_tests {
     use super::*;
     use serde_json::{Value, json};
+
+    #[test]
+    fn handover_is_optional_and_flat_on_the_wire() {
+        let mut wire =
+            json!({"id":"d-1","at_us":1,"from":"talk","words":"Find books","cause":"l-1"});
+        let plain: TasksRequest = serde_json::from_value(wire.clone()).unwrap();
+        assert_eq!(json!(plain), wire);
+        wire["said"] = json!("Which is shortest?");
+        wire["before"] = json!({"they":"Books on bees","you":"Shall I compare them?"});
+        wire["because"] = json!("The person accepted.");
+        wire["wishes"] = json!(["Large print"]);
+        wire["speaks"] = json!("English");
+        wire["then"] = json!("summary");
+        let mut ask: TasksRequest = serde_json::from_value(wire.clone()).unwrap();
+        assert_eq!(json!(ask), wire);
+        ask.check().unwrap();
+        ask.cause = None;
+        ask.skill = Some("story".into());
+        ask.from = ActFrom::Thought;
+        assert!(ask.check().is_err());
+    }
 
     /// Only a person's line can have asked to be told as the work ends; left out, nothing is said of it.
     #[test]
