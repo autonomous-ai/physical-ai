@@ -424,21 +424,11 @@ mod tests {
             .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
             .unwrap();
         voice
-            .publish_json(
-                now + 250_000,
-                &VoiceState {
-                    state: Voice::Speaking,
-                },
-            )
+            .publish_json(now + 250_000, &VoiceState::of(Voice::Speaking))
             .unwrap();
         assert!(level(&mut senses, 300).own_voice);
         voice
-            .publish_json(
-                now + 350_000,
-                &VoiceState {
-                    state: Voice::Resting,
-                },
-            )
+            .publish_json(now + 350_000, &VoiceState::of(Voice::Resting))
             .unwrap();
         assert!(
             level(&mut senses, 400).own_voice,

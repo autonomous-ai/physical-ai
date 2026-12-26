@@ -580,20 +580,20 @@ mod tests {
             return;
         }
         let mut at = place("lci-debt");
-        // The voice's grant on the test's bus, every message taken.
-        use pai_msgs::CameraPermit;
+        // The gate's word on the test's bus, every message taken.
+        use pai_msgs::GateSenses;
         let permits = at
             .bus
-            .subscribe_typed(CameraPermit::TOPIC, "eyes_permit", CameraPermit::TYPE)
+            .subscribe_typed(GateSenses::TOPIC, "eyes_permit", GateSenses::TYPE)
             .unwrap();
         let permit = crate::permit::Permit::hear(permits).unwrap();
-        let mut voice = at
+        let mut gate = at
             .bus
-            .publisher_declared(CameraPermit::TOPIC, &CameraPermit::declaration(), "voice")
+            .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "gate")
             .unwrap();
-        let mut say = |allowed| {
-            voice
-                .publish_json(pai_bus::monotonic_us(), &CameraPermit { allowed })
+        let mut say = |open: bool| {
+            let why = (!open).then(|| "slide".to_owned());
+            gate.publish_json(pai_bus::monotonic_us(), &GateSenses { open, why })
                 .unwrap();
         };
         let until = |wanted: &dyn Fn(Option<u64>) -> bool| {

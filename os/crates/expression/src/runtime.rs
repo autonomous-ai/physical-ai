@@ -33,29 +33,23 @@ pub const INPUTS: [(&str, &str); 7] = [
     (WorldView::TOPIC, WorldView::TYPE),
 ];
 
-/// Whether the last `voice/privacy` said is the privacy switch closed. It
-/// is open only when that lease is valid and says `physical_muted: false`;
-/// closed, unknown (the lamp can't listen then either), or a lease that
-/// fails its check or doesn't parse, all count as closed, however late, so
-/// no sender's trouble reads as open (the reviewer on #1282 and #1301).
-/// Only never said counts as open, so a lamp without the route looks up as
-/// before. Read at each request from the head and at each step of a look
-/// up, never subscribed: the lease is said every 10 ms (#711). Only the
-/// Controls privacy route (`PAI_PRIVACY_CONTROLS=on` or `no-slide`) says it
-/// at all. A valid lease of a lamp with no slide (`no_slide`) is open: it
-/// has no switch to close, as a lamp without the route.
+/// Whether the last `gate/senses` said is the privacy slide closed. Closed, unknown (the lamp can't
+/// listen then either) and a word that can't be read all count as closed, however late, so no
+/// sender's trouble reads as open (the reviewer on #1282 and #1301). Only never said counts as open:
+/// a lamp without a gate looks up as before. A mute alone, and a lamp with no slide, are open: no slide
+/// is closed there. Read at each request from the head and at each step of a look up, never subscribed.
 pub fn privacy_muted_in(message: Option<pai_bus::Message>) -> bool {
     message.is_some_and(|message| {
         message
-            .parse::<pai_msgs::MicrophonePrivacy>()
+            .parse::<pai_msgs::GateSenses>()
             .ok()
-            .filter(|lease| lease.check().is_ok())
-            .is_none_or(|lease| lease.physical_muted != Some(false) && !lease.no_slide)
+            .filter(|senses| senses.check().is_ok())
+            .is_none_or(|senses| senses.slide() != pai_msgs::SlideState::Open)
     })
 }
 
 fn read_privacy_muted(bus: &Bus) -> bool {
-    match bus.latest(pai_msgs::MicrophonePrivacy::TOPIC) {
+    match bus.latest(pai_msgs::GateSenses::TOPIC) {
         Ok(message) => privacy_muted_in(message),
         // A failed read is not the deliberate no-publisher compatibility case.
         Err(_) => true,
@@ -443,7 +437,7 @@ pub struct Service {
     mood_told: Option<pai_msgs::Mood>,
     /// The liveliness last said in the journal (`pai_msgs::MoodTaken`).
     mood_said: pai_msgs::MoodTaken,
-    /// With `--head-touch`, where `voice/privacy` is read at each request
+    /// With `--head-touch`, where `gate/senses` is read at each request
     /// from the head: a closed privacy switch is no look up (#711).
     privacy: Option<Bus>,
     /// The clock was last found not set: said once until it is.
@@ -1587,7 +1581,7 @@ mod unplug_tests {
             // Each says its word again and again, as on the lamp: a slow disk makes a single one old.
             let by_when = std::time::Instant::now() + Duration::from_secs(20);
             let output = loop {
-                speak.publish_json(1, &VoiceState { state }).unwrap();
+                speak.publish_json(1, &VoiceState::of(state)).unwrap();
                 sound.publish_json(1, &played).unwrap();
                 Fixture::publish_world(&fixture.bus, WorldSignals::default());
                 body.publish_json(1_000_000, &joints).unwrap();
@@ -1676,8 +1670,8 @@ mod unplug_tests {
         let mut fixture = Fixture::new(true, true);
         fixture.request("ready", "r1");
         fixture.say(
-            pai_msgs::MicrophonePrivacy::TOPIC,
-            serde_json::json!({"physical_muted":true}),
+            pai_msgs::GateSenses::TOPIC,
+            serde_json::json!({"open": false, "why": "slide"}),
         );
         assert!(
             !fixture

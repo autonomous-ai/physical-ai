@@ -32,7 +32,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `body/unplug_request` | – | – |
 | `body/unplug_state` | – | `pai-body` |
 | `clock/local` | – | – |
-| `consent/state` | – | `pai-voice` |
+| `consent/state` | – | `pai-setup` |
 | `controls/pet` | – | `pai-controls` |
 | `controls/state` | – | `pai-controls` |
 | `ears/classes` | – | `pai-ears` |
@@ -41,6 +41,8 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `expression/unplug_state` | – | `pai-expression` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/muted` | kept | `pai-gate` |
+| `gate/senses` | kept | `pai-gate` |
+| `hearing/line` | event | `pai-mind`, `pai-voice` |
 | `humans/doing` | – | `pai-seen` |
 | `humans/doing_more` | – | `pai-seen` |
 | `humans/faces/tracked` | – | `pai-eyes` |
@@ -56,7 +58,6 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `robot/pause` | – | – |
 | `room/activity` | – | `pai-eyes` |
 | `room/presence` | – | `pai-eyes` |
-| `room/state` | – | `pai-voice` |
 | `room/stood_up` | – | `pai-eyes` |
 | `schedule/due` | – | `pai-schedule` |
 | `setup/language` | – | `pai-setup` |
@@ -98,6 +99,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `skills/open` | `pai-tasks` |
 | `skills/run` | `pai-act` |
 | `skills/state` | `pai-cloud` |
+| `skills/turn` | `pai-act` |
 
 | It asks | Answered by |
 |---|---|

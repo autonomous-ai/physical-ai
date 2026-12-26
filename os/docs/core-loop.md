@@ -109,8 +109,8 @@ for "do this"**. The product owner agreed this split on 30 Nov.
 ## The voice, in detail
 
 Subscribers and rates as measured live on lamp-dbda at 21:03 on 30 Nov. Some
-programs subscribe only while they run a step: setup also reads `voice/heard` and
-`voice/said` during setup.
+programs subscribe only while they run a step: setup also reads `hearing/line` and
+`voice/line` during setup.
 
 | Publisher | Topic | Subscribers | How often |
 |---|---|---|---|
@@ -124,7 +124,7 @@ programs subscribe only while they run a step: setup also reads `voice/heard` an
 | pai-voice | `voice/sound`, `voice/progress`, `voice/activity` | pai-expression | per answer, 12.5/s, on change |
 | pai-voice | `voice/mute` | pai-gate | 1/s |
 | pai-gate | `gate/muted` | pai-control, pai-bridge, pai-expression, lamp-update and the others that go by a mute | 1/s |
-| pai-voice | `voice/privacy` | pai-control, pai-ears, pai-seen | 92/s |
+| pai-voice | `voice/privacy` | pai-ears, pai-seen | 92/s |
 | pai-voice | `room/state` | pai-expression, pai-policy | 1/s |
 | pai-controls | `controls/state`, `controls/touch`, `controls/gesture` | pai-voice, pai-control, pai-expression, setup | 49/s, per touch |
 | pai-ears | `ears/level`, `ears/classes`, `ears/sudden` | setup, pai-control, pai-skills, pai-expression | 10/s, 2/s, per sound |

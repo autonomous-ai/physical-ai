@@ -1,14 +1,14 @@
 //! The move a feeling makes as it begins (the living lamp, #12872, section 3: "Strength sets the
 //! size"). A small one makes none: it is the posture's and the light's. At medium the head joins, with
-//! one of the body's own head moves. A big one plays one of v1's whole-body gestures.
+//! a small move or a gesture made smaller. A big one plays a whole-body gesture.
 //!
 //! Which one is found by what the feeling is made of ([`crate::gesture::nearest`],
-//! [`crate::gesture::nearest_of_the_head`]), never by its name. Of the gestures it is the nearest that
-//! wasn't the last one played, so it is not the same twice running; of the head's few moves, the
+//! [`crate::gesture::nearest_at_medium`]), never by its name. Of the gestures it is the nearest that
+//! wasn't the last one played, so it is not the same twice running; of the few at medium, the
 //! nearest, taking turns with one that is as near.
 //!
-//! Each plays as its file draws it, which is to be seen and as far as every lamp goes: asked for more,
-//! a `tilt` or a `peek` would pass the reach of some (`sdk/python/tests/test_acts.py`).
+//! None goes further than its file draws it, which is as far as every lamp goes: asked for more, a
+//! `lean` or a `peek` would pass the reach of some (`sdk/python/tests/test_acts.py`).
 //!
 //! It is asked of `pai-act` as every act is, by the name of its file (contract 0.197), and a look as
 //! every look is, of the body. At the lowest rank there is: whatever a person, the
@@ -16,6 +16,7 @@
 //! may show it and is free ([`Head`]): asked beside another's move it would be passed over as
 //! `busy`, and the feeling, which goes on, would have no move at all. One that had begun before this
 //! program did has had its move.
+use crate::gesture::Move;
 use pai_bus::{Bus, Subscriber};
 use pai_msgs::{ActFrom, ActNow, ActRequest, ActionKind, Felt, FeltStrength, StepAction};
 use std::{io, time::Duration};
@@ -66,18 +67,25 @@ impl Moves {
         let dials = felt.dials();
         let near = match felt.strength {
             FeltStrength::Small => return None,
-            FeltStrength::Medium => crate::gesture::nearest_of_the_head(dials),
-            FeltStrength::Big => crate::gesture::nearest(dials),
+            FeltStrength::Medium => crate::gesture::nearest_at_medium(dials),
+            FeltStrength::Big => crate::gesture::nearest(dials)
+                .into_iter()
+                .map(Move::whole)
+                .collect(),
         };
         let since_us = felt.since_us.filter(|since| *since >= from_us)?;
         if !may || self.since_us == Some(since_us) {
             return None;
         }
         self.since_us = Some(since_us);
-        let other = near.iter().find(|gesture| Some(**gesture) != self.played);
+        let other = near
+            .iter()
+            .find(|gesture| Some(gesture.name) != self.played);
         let gesture = *other.or(near.first())?;
-        self.played = Some(gesture);
-        let look = pai_body::clips::look(gesture, None).is_some();
+        self.played = Some(gesture.name);
+        let look = pai_body::clips::look(gesture.name, None).is_some();
+        let made = [("size", gesture.size), ("speed", gesture.speed)];
+        let made = made.into_iter().filter(|(_, by)| *by != 1.0);
         Some(ActRequest {
             id: format!("feeling-{since_us}"),
             at_us: now_us,
@@ -90,11 +98,12 @@ impl Moves {
                 } else {
                     ActionKind::Act
                 },
-                what: gesture.to_owned(),
-                args: Default::default(),
+                what: gesture.name.to_owned(),
+                args: made.map(|(arg, by)| (arg.to_owned(), by.into())).collect(),
                 answers: None,
             },
             when: None,
+            withheld: None,
             forgot_us: None,
             drawn: None,
             said_us: None,
@@ -154,8 +163,11 @@ mod tests {
                         assert!(asks.is_empty(), "{name}");
                         continue;
                     }
-                    FeltStrength::Medium => crate::gesture::nearest_of_the_head(kind.dials()),
-                    FeltStrength::Big => crate::gesture::nearest(kind.dials()),
+                    FeltStrength::Medium => crate::gesture::nearest_at_medium(kind.dials()),
+                    FeltStrength::Big => crate::gesture::nearest(kind.dials())
+                        .into_iter()
+                        .map(Move::whole)
+                        .collect(),
                 };
                 let [(at, ask)] = &asks[..] else {
                     panic!("{name}: {asks:?}");
@@ -164,11 +176,18 @@ mod tests {
                 ask.check().unwrap();
                 assert_eq!(ask.cause.as_deref(), Some("t-2000000"));
                 assert_eq!(ask.from, ActFrom::Expression);
-                assert_eq!(ask.action.what, near[0]);
-                assert!(pai_msgs::BodyMoveRequest::NAMED.contains(&near[0]));
+                assert_eq!(ask.action.what, near[0].name);
+                let told = |arg: &str| {
+                    ask.action
+                        .args
+                        .get(arg)
+                        .map_or(1.0, |by| by.as_f64().unwrap())
+                };
+                assert_eq!(told("size"), near[0].size, "{name}");
+                assert_eq!(told("speed"), near[0].speed, "{name}");
                 // An act is called with its args by name, and one it doesn't take ends it before it moves.
                 if ask.action.kind == ActionKind::Act {
-                    let line = signature(near[0]);
+                    let line = signature(near[0].name);
                     for arg in ask.action.args.keys() {
                         assert!(
                             line.contains(&format!(" {arg}=")),
@@ -232,7 +251,7 @@ mod tests {
             assert!(degrees > least, "{}: {degrees:.1} degrees", clip.name);
             seen.push(clip.name);
         }
-        for name in ["look_up", "look_down", "recoil", "shrink", "hide"] {
+        for name in ["recoil", "shrink", "hide"] {
             assert!(seen.contains(&name), "{name} of {seen:?}");
         }
     }

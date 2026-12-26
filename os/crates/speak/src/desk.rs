@@ -247,6 +247,16 @@ impl Desk {
         self.owed = None;
     }
 
+    /// Whether what sounds answers nobody: a remark of the lamp's own, or a line somebody else had it say.
+    pub fn remarks(&self) -> bool {
+        let mut begun = self.asks.iter().filter(|saying| saying.begun.is_some());
+        let answered = |saying: &Saying| {
+            let line = saying.ask.line.as_ref();
+            line.is_some_and(|line| line.answers.is_some())
+        };
+        begun.next().is_some_and(|saying| !answered(saying))
+    }
+
     /// Where somebody's line is; none if nobody is there who hears. From its beginning until it is
     /// settled the lamp says nothing ([`Desk::quiet`]).
     pub fn talks(&mut self, turn: Option<HearingTurn>) {
@@ -329,10 +339,12 @@ impl Desk {
         let newest = self.newest.as_ref();
         let unsettled =
             newest.is_some_and(|line| !saying.answers(line) && self.unsettled.contains(line));
+        // Somebody may have told the lamp to stop: whatever it says is still until the gate knows, also what a person
+        // asked to hear. That is what they would stop.
         let maybe_stop = self
             .hold
             .as_ref()
-            .is_some_and(|hold| maybe(hold) && hold.holds(saying.ask.whose, Output::Speak));
+            .is_some_and(|hold| maybe(hold) && hold.holds(ActFor::Own, Output::Speak));
         talks || unsettled || maybe_stop
     }
 

@@ -215,6 +215,8 @@ pub const GATE_ASK_STOP: Service = Service {
 };
 /// One of the lamp's settings changed (contract 0.167).
 pub use pai_msgs::SET_SETTING;
+/// A skill turned off or on (contract 0.296).
+pub use pai_msgs::TURN_SKILLS;
 /// What a person asks about their own face (contract 0.202).
 pub use pai_msgs::{FORGET_FACE, KEEP_PHOTO_FACE, REMEMBER_FACE};
 
@@ -229,6 +231,8 @@ pub fn is_a_persons(name: &str) -> bool {
         REMEMBER_FACE,
         FORGET_FACE,
         KEEP_PHOTO_FACE,
+        TURN_SKILLS,
+        crate::app_phrases::START_APP,
         crate::tasks::START_TASK,
         crate::tasks::START_SKILL,
     ]
@@ -377,7 +381,13 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                         | crate::tasks::STOP_TASK
                         | crate::sign_in::SIGN_IN
                 )
-                || name == ACT
+                || [
+                    ACT,
+                    TURN_SKILLS,
+                    crate::app_phrases::START_APP,
+                    crate::app_phrases::APP_HELP,
+                ]
+                .contains(&name)
                 || taken.iter().any(|other| other["function"]["name"] == name);
             let parameters = match &tool["parameters"] {
                 Value::Object(given) => Value::Object(given.clone()),
@@ -390,6 +400,57 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
         })
         .take(MOST_SKILLS)
         .collect()
+}
+
+/// The skills as one `skills/brief` answer with `all` lists them, for a line.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Listed {
+    /// Those an agent does by their page.
+    pub paged: Vec<crate::tasks::Paged>,
+    /// Those a person can turn off or on, each with what it does: never one that is part of the robot itself.
+    pub turnable: Vec<(String, String)>,
+}
+
+impl Listed {
+    pub fn of(reply: &Value) -> Self {
+        let listed: Vec<pai_msgs::SkillListed> =
+            serde_json::from_value(reply["skills"].clone()).unwrap_or_default();
+        Self {
+            paged: crate::tasks::paged(reply),
+            turnable: (listed.into_iter().filter(|listed| listed.turned.is_some()))
+                .map(|listed| (listed.skill, listed.does))
+                .collect(),
+        }
+    }
+}
+
+/// [`TURN_SKILLS`], over the skills there are; none with none. What each does is told, as a name alone may say
+/// nothing. How each stands is told by the answer, so the function reads the same whatever is off. Asked only whether
+/// one was on, a model that had to say off or on turned it on.
+pub fn turn_skills(skills: &[(String, String)]) -> Option<Value> {
+    (!skills.is_empty()).then(|| {
+        let names: Vec<&str> = skills.iter().map(|(name, _)| name.as_str()).collect();
+        let each: String = (skills.iter())
+            .map(|(name, does)| format!("\n- {name}: {does}"))
+            .collect();
+        function(
+            TURN_SKILLS,
+            &format!(
+                "Your skills, and whether each is on: what you do by yourself, such as reminding them to drink \
+                 water, telling them how to sit or stretch, saying hello or giving the morning's agenda. Asked to \
+                 stop one, or to do it again, turn it off or on here: \"Stop reminding me to drink water\" is this, \
+                 when they set no such reminder themselves. Saying okay without this changes nothing: you would do \
+                 it again the next time. Asked whether one is on, leave `to` out: then nothing changes, and you are \
+                 told. What each does:{each}"
+            ),
+            json!({"type": "object", "properties": {
+                "skills": {"type": "array", "items": {"type": "string", "enum": names},
+                    "description": "the ones they mean; all that fit when they mean a kind"},
+                "to": {"type": "string", "enum": pai_msgs::SkillTurn::WORDS,
+                    "description": "only when they want it changed; off_until_tomorrow for \"not today\""},
+            }, "required": ["skills"]}),
+        )
+    })
 }
 
 /// A call of an installed skill's function as the act it is, `run_skill`; any other as it came.
@@ -483,7 +544,8 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
              not for something about them, which is remember. For a time is for good until then: \
              asked to be quiet for an hour or until seven, saying nothing now is not enough, you \
              would speak again at the next thing you notice. When it changes one they asked before, \
-             take that one back as well. Then tell them in a few words that you will, also when you \
+             give that one's number: this takes its place, and without it the old one still holds. \
+             Then tell them in a few words that you will, also when you \
              are to be quiet.",
             json!({"type": "object", "properties": {
                 "text": {"type": "string",
@@ -491,6 +553,9 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
                 UNTIL: {"type": "string",
                     "description": "only when they said for how long: the day and time it ends, by \
                                     your clock, as YYYY-MM-DDTHH:MM"},
+                "number": {"type": "integer",
+                    "description": "the number, under \"What they asked of you\", of the one this \
+                                    takes the place of; left out when it takes nobody's place"},
             }, "required": ["text"]}),
         ),
         function(
@@ -744,6 +809,7 @@ pub fn act(
                 args: args.into_iter().collect(),
             },
             when: None,
+            withheld: None,
             forgot_us: None,
             drawn: None,
             work: None,
@@ -834,10 +900,21 @@ pub fn act(
             let ends = until.and(call.args[UNTIL].as_str()).map(str::trim);
             let text = ends.map_or(text.to_owned(), |ends| format!("{text} (until {ends})"));
             let keep = Keep::of(call.args[SPEAKER].as_str(), at_unix_ms, &text);
-            match keep.map(|keep| keep.until(until)) {
-                Ok(keep) => (None, told(actors.ask(MEMORY_REMEMBER, ask, &json!(keep)))),
-                Err(why) => refused(why),
+            let keep = match keep {
+                Ok(keep) => keep.until(until),
+                Err(why) => return refused(why),
+            };
+            let mut result = told(actors.ask(MEMORY_REMEMBER, ask, &json!(keep)));
+            // The one it takes the place of goes once the new one is there, so a failure loses neither.
+            // A number that isn't on the list ([`TAKES`]) takes nobody's place.
+            if result["ok"] == true && !call.args["number"].is_null() {
+                let old = serde_json::from_value::<TakeBack>(call.args[TAKES].clone());
+                let goes = |old| told(actors.ask(MEMORY_FORGET, &format!("{ask}-n"), &json!(old)));
+                if !old.is_ok_and(|old| goes(old)["ok"] == true) {
+                    result["the_old_one"] = "still_holds".into();
+                }
             }
+            (None, result)
         }
         NOT_ANY_MORE => {
             // Which one was meant, by the mind's own list ([`TAKES`]).
@@ -855,13 +932,24 @@ pub fn act(
             if words.is_empty() {
                 return refused("nothing_named");
             }
-            let body = json!({"op": "forget_about", "about": [words]});
+            let mut body = json!({"op": "forget_about", "about": [words]});
+            if let Some(speaker) = call.args[SPEAKER].as_str() {
+                body[SPEAKER] = speaker.into();
+            }
             let mut result = told(actors.ask(MEMORY_FORGET, ask, &body));
             // Nothing found is no forget done: the model says it kept nothing of it.
             if result["ok"] == true && result["removed"] == 0 {
                 result = not_taken(NOTHING_FOUND);
             }
             (None, result)
+        }
+        TURN_SKILLS => {
+            if pai_msgs::SkillsTurnRequest::of(&call.args).is_none() {
+                return refused("args_not_facts");
+            }
+            let args = call.args.as_object().cloned().unwrap_or_default();
+            let act = Act::new("skills", TURN_SKILLS, None);
+            (Some(act), by_act(ActionKind::Call, TURN_SKILLS, args))
         }
         name if settings.iter().any(|s| s["name"] == name) => {
             let args = call.args.as_object().cloned().unwrap_or_default();
@@ -938,6 +1026,7 @@ fn talk_request(id: &str, kind: ActionKind, what: &str) -> ActRequest {
             args: Default::default(),
         },
         when: None,
+        withheld: None,
         forgot_us: None,
         drawn: None,
         work: None,

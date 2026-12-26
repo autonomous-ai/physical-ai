@@ -59,7 +59,7 @@ impl Lamp {
 
     /// `pai-speak`'s word, and the body's and the room's, as often as they come.
     fn parts(&mut self, at: u64, state: Voice) {
-        self.voice.state(at, SPEAKS, &VoiceState { state });
+        self.voice.state(at, SPEAKS, &VoiceState::of(state));
         let stamp = self.stamp(at);
         let names = ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"];
         let value = JointState {
@@ -236,12 +236,12 @@ fn each_line_is_a_turn_and_talking_over_it_ends_the_last() {
 fn with_the_old_voice_there_nothing_is_made_here() {
     let mut lamp = Lamp::new(true);
     let state = Voice::Speaking;
-    lamp.voice.state(0, "voice", &VoiceState { state });
+    lamp.voice.state(0, "voice", &VoiceState::of(state));
     assert!(lamp.voice.turns(0).is_empty());
     let played = heard(0, TICK, 0.5, vec![0.5]);
     assert!(lamp.voice.played(TICK, &played).is_empty());
     // Nor once `pai-speak` has been silent for as long as its word lasts.
-    lamp.voice.state(0, SPEAKS, &VoiceState { state });
+    lamp.voice.state(0, SPEAKS, &VoiceState::of(state));
     assert!(!lamp.voice.turns(0).is_empty());
     let lasts = VoiceState::LASTS.as_micros() as u64;
     assert!(lamp.voice.turns(lasts).is_empty());

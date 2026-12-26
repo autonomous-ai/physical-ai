@@ -142,8 +142,9 @@ pub use memory_told::{
 /// words), the acts its mind asks for (`act/request`: a talk's what, a note), and every line heard (`hearing/line`, contract 0.42: what each
 /// person in the room said, who and when), and whether each was said to the
 /// lamp (`thought/listening` and `call/verdict`, contract 0.53; `mind/turn`, 0.155), what the lamp
-/// remembers of the days (`memory/today`, `memory/week`), and the voice's care line (`voice/care`,
-/// contract 0.186).
+/// remembers of the days (`memory/today`, `memory/week`), the voice's care line (`voice/care`,
+/// contract 0.186), the area a person set for where the lamp stands (`setup/place`, contract 0.302),
+/// and what the thinking noticed and the talk is saying (`mind/state`, `talk/state`, 0.162).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
 /// Whether a topic is one of them is asked of [`stays_on_the_lamp`]: it knows a person's topics too,
@@ -176,6 +177,9 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     VoiceCare::TOPIC,
     VoiceSaying::TOPIC,
     ScheduleNext::TOPIC,
+    SetupPlace::TOPIC,
+    MindState::TOPIC,
+    TalkState::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what the lamp
@@ -298,7 +302,9 @@ pub use npu_calls::*;
 mod camera_calls;
 pub use camera_calls::*;
 mod skill_ask;
+mod skills_turn;
 pub use skill_ask::*;
+pub use skills_turn::*;
 // The core loop's goals (#9152): quiet hours, focus windows, the nudge budget.
 mod goals;
 pub use goals::*;
@@ -332,7 +338,9 @@ mod setup_meeting;
 pub use setup_meeting::*;
 mod setup_voice;
 pub use setup_voice::*;
+mod setup_place;
 mod setup_zone;
+pub use setup_place::*;
 pub use setup_zone::*;
 mod peek_monitor;
 pub use peek_monitor::*;
@@ -820,8 +828,8 @@ pub struct Face {
     /// face looks at the lamp", #10529), each gaze voted from the look after
     /// it. A face that stops being the largest keeps it for up to that
     /// second, from its last gazes. Absent is unknown (too few looks, or not
-    /// read), not away. The voice does not read it yet: no line is held on
-    /// it.
+    /// read), not away. A line's `faced` goes by it, else by `facing`
+    /// ([`FacedLooks`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub looking: Option<bool>,
     /// Whether the face's mouth moves as a speaking mouth does, if the
@@ -916,6 +924,12 @@ impl Face {
     /// [`shows_someone`], by its box in the picture.
     pub fn shows_someone(&self) -> bool {
         shows_someone(self.confidence, self.ymax - self.ymin)
+    }
+
+    /// Whether they look at the lamp: by their eyes where those were read (`looking`), else by their
+    /// head (`facing`). Nothing when neither is known.
+    pub fn turned_to_lamp(&self) -> Option<bool> {
+        self.looking.or(self.facing)
     }
 
     /// How far across the picture the middle of this face is, from 0 to 1, and past them where it lies outside. The
@@ -1093,9 +1107,23 @@ pub const MICROPHONES_OFF: &str = "the microphones are off";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VoiceState {
     pub state: Voice,
+    /// With `speaking` (contract 0.286): the words that sound answer nobody. It is a remark of the
+    /// lamp's own, or a line a program had it say. The speaker says it, as only the ask tells: an
+    /// answer to somebody may begin from rest too. Nobody talks with the lamp then, so nothing that
+    /// comes with a talk follows. Absent for an answer, and from a writer that doesn't say.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub remark: bool,
 }
 
 impl VoiceState {
+    /// `state`, and no remark.
+    pub const fn of(state: Voice) -> Self {
+        Self {
+            state,
+            remark: false,
+        }
+    }
+
     pub const TYPE: &str = "pai_msgs/VoiceState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/state";
@@ -3913,6 +3941,9 @@ mod tests {
                 super::VoiceCare::TOPIC,
                 super::VoiceSaying::TOPIC,
                 super::ScheduleNext::TOPIC,
+                super::SetupPlace::TOPIC,
+                super::MindState::TOPIC,
+                super::TalkState::TOPIC,
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");
@@ -4325,8 +4356,13 @@ mod tests {
             (Voice::Thinking, "thinking"),
             (Voice::Speaking, "speaking"),
         ] {
-            round_trip(&VoiceState { state }, &format!("{{\"state\":\"{word}\"}}"));
+            round_trip(&VoiceState::of(state), &format!("{{\"state\":\"{word}\"}}"));
         }
+        let remark = VoiceState {
+            remark: true,
+            ..VoiceState::of(Voice::Speaking)
+        };
+        round_trip(&remark, "{\"state\":\"speaking\",\"remark\":true}");
         needs::<VoiceState>("{\"state\":\"resting\"}", "state");
         // A state this version does not know is not guessed at.
         assert!(serde_json::from_str::<VoiceState>("{\"state\":\"dreaming\"}").is_err());

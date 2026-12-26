@@ -201,6 +201,19 @@ impl Lamp {
         Some(message.parse().unwrap())
     }
 
+    /// Whether what it said since the last look was a remark, by `voice/state` while it spoke.
+    fn remarks(&mut self) -> Vec<bool> {
+        let mut said = Vec::new();
+        while let Some(message) = self.states.recv(Duration::ZERO).unwrap() {
+            let state: VoiceState = message.parse().unwrap();
+            if state.state == Voice::Speaking {
+                said.push(state.remark);
+            }
+        }
+        said.dedup();
+        said
+    }
+
     fn outcome(&mut self) -> RobotOutcome {
         let message = self.outcomes.recv(Duration::from_secs(20)).unwrap();
         message.expect("an outcome").parse().unwrap()
@@ -273,6 +286,7 @@ fn talk(n: u32, text: &str, more: Value) -> Value {
 #[test]
 fn a_talk_is_heard_and_ends_once() {
     let mut lamp = Lamp::new();
+    let mut handed = lamp.bus.subscribe(SpeakerPlay::TOPIC, "test").unwrap();
     let mark = json!({"marks": [{"id": "m-1", "at": 9}]});
     lamp.goal("c-1", talk(1, "Hello. I", mark)).unwrap();
     // Asked twice: it is one talk.
@@ -324,6 +338,19 @@ fn a_talk_is_heard_and_ends_once() {
     }
     states.dedup();
     assert_eq!(states.last(), Some(&Voice::Resting));
+    // Each piece of its sound was handed over once.
+    let mut from = Vec::new();
+    while let Some(message) = handed.recv(Duration::ZERO).unwrap() {
+        let (header, _) = SpeakerPlay::split(&message.payload).unwrap();
+        from.extend(header.of.map(|_| header.from));
+    }
+    let pieces = from.len();
+    from.dedup();
+    assert!(
+        pieces > 20 && from.len() == pieces,
+        "{} of {pieces}",
+        from.len()
+    );
     assert!(lamp.outcomes.recv(Duration::ZERO).unwrap().is_none());
 }
 
@@ -543,6 +570,12 @@ fn it_says_which_line_it_answers_until_the_answer_is_over() {
         }
     }
     assert_eq!(last, Some(None));
+    // An answer is no remark, and words that answer nobody are one (`voice/state`, contract 0.286).
+    assert_eq!(lamp.remarks(), [false]);
+    lamp.goal("c-3", talk(1, "Nice light.", json!({"ended": "whole"})))
+        .unwrap();
+    assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did);
+    assert_eq!(lamp.remarks(), [true]);
 }
 
 /// A line is said to the lamp, the mind thinks, and its answer is heard: whoever listens is told of it

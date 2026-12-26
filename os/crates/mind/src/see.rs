@@ -26,8 +26,11 @@ pub const ARRIVED: Duration = Duration::from_secs(4);
 
 /// What the model is told where it is offered `see`, and only there: with the text's old "you ask to
 /// see it", it asked the person to hold up what it could have looked at (8069215920 on #12964).
+/// It names what only a picture tells, and orders no look. While it ended in "Look before you
+/// guess.", it took a picture at "Is it done yet?" of its agent's work, 35 of 54; without that, and
+/// with the work told as read now (`work.rs`), 13 (core-loop-m2, 26 Dec).
 pub const TOLD: &str = "\n\nWhat is in front of you now you know only from see, which takes a picture at once: before that \
-you can't tell whether it is dark there, or whether a thing is there. Look before you guess.";
+you can't tell whether it is dark there, or whether a thing is there.";
 
 /// Why there is no picture.
 pub mod why {

@@ -98,6 +98,7 @@ fn line_of(words: String, at_us: u64) -> HearingLine {
         start_us: at_us,
         words: Some(words),
         until_us: None,
+        person_sure: None,
         sound: None,
         opened: Some(OpenedBy::Typed),
         care: harm,
@@ -284,7 +285,8 @@ mod tests {
             let path = dir.path().join(name);
             let (at, bus, senses) = (path.clone(), bus.clone(), Arc::clone(&senses));
             std::thread::spawn(move || serve_at(&at, from, &bus, &senses));
-            while !path.exists() {
+            // Its file is there before anybody listens at it.
+            while std::os::unix::net::UnixStream::connect(&path).is_err() {
                 std::thread::sleep(Duration::from_millis(2));
             }
             path

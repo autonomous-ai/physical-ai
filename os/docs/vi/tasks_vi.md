@@ -3959,7 +3959,7 @@ trả lời), và
 không bao giờ khi wrapper là bản khác, kể cả wrapper thường đầu tiên của
 #9671 (#9646, #9647). Lần xem của Harness trên đèn đọc agent như vậy là chưa
 đăng nhập (đăng nhập của nó chỉ nằm trong namespace), nên `prepare` của một
-việc nói cho đèn không bao giờ từ chối nó `engine_not_signed_in` khi phiên
+việc nói cho đèn không bao giờ từ chối nó `agent_not_signed_in` khi phiên
 trực tiếp của nó nhận run (`pai_tasks::direct::takes_runs`); cổng fence của
 phiên quyết định nơi nó chạy, còn việc thật sự chưa đăng nhập chỉ lộ ra lúc
 chạy. Test:
@@ -5966,7 +5966,7 @@ không có công tắc; `readiness::Known::chosen`): trước hết engine đư�
 đăng nhập, rồi engine chưa biết đăng nhập hay chưa, rồi engine được biết chưa
 đăng nhập; trong mỗi nhóm, `ENGINE` trước, rồi claude, codex và opencode. Vì
 vậy một engine được biết chưa đăng nhập, mà lần giao việc sẽ bị từ chối
-(`engine_not_signed_in`), không bao giờ thắng một engine chạy được: trên một
+(`agent_not_signed_in`), không bao giờ thắng một engine chạy được: trên một
 laptop có claude đã cài nhưng chưa đăng nhập và codex đã đăng nhập, target là
 codex, và quay về claude ở lần xem đầu tiên sau khi claude đăng nhập. Không
 engine nào được biết đã cài thì vẫn là `ENGINE` như trước. File do người khác
@@ -6419,7 +6419,7 @@ câu nói tiếp theo của người dùng. Giờ pai-skills giữ một lời s
 lúc đó, một lần (voice kể mỗi tin một lần, dù ai hỏi). Các lần chạy sau của
 kỹ năng xếp hàng sau lần đang giữ, nên các tin được giữ được kể đúng thứ tự.
 Khi đèn ở chế độ riêng tư (công tắc riêng tư đọc là đóng trên
-`voice/privacy`, hoặc voice bị người dùng tắt mic:
+`gate/senses`, hoặc voice bị người dùng tắt mic:
 `pai_skills::routine::private_for_news`) thì tin không được giữ và chờ câu
 trả lời tiếp theo, như trước; công tắc chưa đọc được, như lúc voice khởi động
 lại, không tính là riêng tư, và lệnh tắt mic của restart guard sau một lỗi
@@ -6860,7 +6860,7 @@ tới khi có dòng thật đã lược bớt. Chưa thử trên đèn.
 Với `pai-tasks serve --progress` (bật trong unit sản phẩm), pai-tasks giữ
 trên bus các việc đã bắt đầu từ lúc đèn khởi động, đang làm hay đã xong
 (`TasksProgress`, hợp đồng 0.184). Với mỗi việc: số của nó (`id`), nó đang ra
-sao (`status`: `started`, `done`, `failed` hoặc `stopped`; `waits_for:
+sao (`status`: `started`, `done`, `failed`, `unsure` (đã giao mà không ai biết nó đã bắt đầu chưa, hợp đồng 0.281) hoặc `stopped`; `waits_for:
 person` khi nó đang hỏi điều gì), `line_us`, `cause`, `person`, `goal` và
 `note`.
 

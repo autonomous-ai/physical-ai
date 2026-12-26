@@ -4184,35 +4184,6 @@ fn may_confirm(pending: &Pending, request: u64, heard: bool, now: Instant) -> bo
         && now.duration_since(pending.at) <= CONFIRM_WITHIN
 }
 
-/// Whether a task prepared and read back waits for `confirm_agent_task`
-/// at `now`, within [`CONFIRM_WITHIN`]: a line said then is never read for
-/// a skill by its name or its asks ([`crate::skill_named`], Heron's P2 on
-/// #6842: "Sounds good." is the task's yes). A test reads only what its own
-/// thread set ([`awaits_yes_here`]): [`PENDING`] is shared by every test.
-pub fn awaits_yes(now: Instant) -> bool {
-    #[cfg(test)]
-    let at = AWAITS_IN_TEST.with(std::cell::Cell::get);
-    #[cfg(not(test))]
-    let at = PENDING
-        .lock()
-        .ok()
-        .and_then(|pending| pending.as_ref().map(|pending| pending.at));
-    at.is_some_and(|at| now.saturating_duration_since(at) <= CONFIRM_WITHIN)
-}
-
-#[cfg(test)]
-thread_local! {
-    /// When a task was prepared, for [`awaits_yes`] on this test's thread.
-    static AWAITS_IN_TEST: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
-}
-
-/// Tests: a task prepared at `at` (or none) for [`awaits_yes`] on this
-/// thread.
-#[cfg(test)]
-pub fn awaits_yes_here(at: Option<Instant>) {
-    AWAITS_IN_TEST.with(|cell| cell.set(at));
-}
-
 /// What `confirm_agent_task` answers with nothing prepared, with
 /// [`ONE_YES_FLAG`] (#5169): the model read the task back in words without
 /// calling `start_agent_task`, so it prepares it now and confirms again.
@@ -5605,7 +5576,7 @@ pub(crate) fn refused_early(code: &str, who: &str, place: &str) -> Option<String
     let (line, after) = match code {
         // "Not found", never "not installed": a computer whose shell was
         // slow to answer reads the same (openharness `engineProbe.ts`).
-        "engine_missing" => (
+        "agent_missing" => (
             format!("{who} wasn't found on {place}."),
             "It may need setting up there first.",
         ),
@@ -5620,7 +5591,7 @@ pub(crate) fn refused_early(code: &str, who: &str, place: &str) -> Option<String
                 "It can go once that computer is awake.",
             )
         }
-        "engine_not_signed_in" => (
+        "agent_not_signed_in" => (
             format!("{who} isn't signed in on {place}."),
             "It can go once they sign in there.",
         ),
@@ -10708,7 +10679,7 @@ pub(crate) mod tests {
         // (#5199): a plain line naming who and where, nothing read after.
         for (code, said) in [
             (
-                "engine_missing",
+                "agent_missing",
                 "Claude Code wasn't found on the office computer. Nothing was handed over. \
                  Say so plainly in a few words. It may need setting up there first.",
             ),
@@ -10718,7 +10689,7 @@ pub(crate) mod tests {
                  Say so plainly in a few words. It can go once that computer is awake.",
             ),
             (
-                "engine_not_signed_in",
+                "agent_not_signed_in",
                 "Claude Code isn't signed in on the office computer. Nothing was handed over. \
                  Say so plainly in a few words. It can go once they sign in there.",
             ),
@@ -14227,7 +14198,7 @@ pub(crate) mod tests {
     #[test]
     fn an_early_refusal_is_one_plain_line_a_code() {
         assert_eq!(
-            refused_early("engine_missing", "Codex", "the office computer").as_deref(),
+            refused_early("agent_missing", "Codex", "the office computer").as_deref(),
             Some(
                 "Codex wasn't found on the office computer. Nothing was handed over. \
                  Say so plainly in a few words. It may need setting up there first."
@@ -14241,7 +14212,7 @@ pub(crate) mod tests {
             )
         );
         assert_eq!(
-            refused_early("engine_not_signed_in", "Claude Code", "the office computer").as_deref(),
+            refused_early("agent_not_signed_in", "Claude Code", "the office computer").as_deref(),
             Some(
                 "Claude Code isn't signed in on the office computer. Nothing was handed over. \
                  Say so plainly in a few words. It can go once they sign in there."

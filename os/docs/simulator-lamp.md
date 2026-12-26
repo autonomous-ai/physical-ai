@@ -85,8 +85,8 @@ turn/listen), `--bus-root` (events in, `light/request` and the `volume` op's `ac
   90 s after the last request. pai-body also gets `--gaze-socket DIR/gaze.sock --gaze 428,341` (the MuJoCo head
   camera's turn) and the product's default gaze: only the MuJoCo world sends faces there, and so does a skill's look
   at a face (pai-skills runs as no `pai-skills.service` here, so the body could not name it on `body/gaze_command`;
-  it goes on this socket, #10709); the body turns to one only while the lamp listens or speaks. With `--real-voice`, the voice gets `PAI_BODY_MOOD_SOCKET=DIR/mood.sock`
-  (as the product routes it) to keep the body still for someone. The body listens and speaks by `voice/state`, whoever
+  it goes on this socket, #10709); the body turns to one only while the lamp listens or speaks.
+  The body listens and speaks by `voice/state`, whoever
   the voice is, so the gaze can turn. The voice's ring eye (its
   breath and blink) is not in the sim: its worker writes only to the ring's SPI device, so pai-sim never starts it
   (no `--ring-channel-ceiling`, no `PAI_RING_EYE`).
@@ -318,10 +318,10 @@ not in the image or the repository: it is fetched once, on first use, from the p
 SHA-256 checked) into the lamp's `models` folder (`--models DIR`; the launcher keeps it in `$LAMPOS_VIRTUAL_HOME/models`). If the model or the program cannot be had, the lamp says so and the voice runs without the check. Nothing about a voice is
 written: the prints stay in the voice's memory and go with it.
 
-The camera (the real voice with the camera grant and `--camera`; in the container `--body mujoco` gives it): the voice says on
-`voice/camera_permit` when the camera may be open (`PAI_EYES_PERMIT_SOCKET=voice/camera_permit`), which pai-sim's stand-in eyes subscribe to with
-no writer list (#10152). They (`crates/sim/src/eyes.rs`, on every lamp) say `camera/image` with the eyes' own code (`pai_eyes::camera_image`): while
-the camera is permitted, each new picture of the lamp's camera (`DIR/sight.jpg`, the MuJoCo head camera's while the voice permits it) is written to
+The camera (with `--camera`; in the container `--body mujoco` gives it): the real `pai-gate` says on
+`gate/senses` whether the camera may be open, which pai-sim's stand-in eyes subscribe to with
+no writer list. A real voice says `voice/camera_permit` beside it, for a released program (`pai-bridge`). They (`crates/sim/src/eyes.rs`, on every lamp) say `camera/image` with the eyes' own code (`pai_eyes::camera_image`): while
+the camera is permitted, each new picture of the lamp's camera (`DIR/sight.jpg`, the MuJoCo head camera's while the gate is open) is written to
 `DIR/run/pai-eyes-image/camera.jpg` and said by `eyes`. A desktop has no `/run` of the lamp's: `DIR/run` stands for it. The voice takes no picture
 itself any more: a look is `pai-mind`'s ([mind.md](mind.md)).
 

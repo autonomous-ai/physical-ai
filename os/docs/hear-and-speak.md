@@ -48,7 +48,7 @@ It says what it is given, at once, stops when told, and tells what was heard.
 
 **What ends its words:** a withdrawal by `pai-act`, the gate, or somebody who says something to the lamp over them. Each
 end names which. **What only silences them:** a noise, a word to somebody else, or a sound that may be a stop
-(`gate/hold`, `maybe_stop`). It goes on from the sample where it stopped. An answer that hadn't begun waits in the same
+(`gate/hold`, `maybe_stop`), also over an answer somebody asked for, as that is what they would stop. It goes on from the sample where it stopped, and after a sound that may be a stop only once the gate says so. An answer that hadn't begun waits in the same
 way, so nobody who only paused is talked over. With no hearing or no mind there to say what a line was, it goes on.
 **What never does:** the line they answer. Words belong to their ask, not to a turn, so nothing around a line can hold
 them or let them run out.
@@ -56,7 +56,7 @@ them or let them run out.
 **Talking over it** is speech that isn't the lamp's own. What the canceller leaves of the lamp's voice looks like a
 person to a speech detector ([echo-evidence.md](echo-evidence.md)), so without that fact the lamp would cut itself off.
 `pai-sound` alone sees both sides. It says it with the sound, and `hearing/turn` carries it. Where it can't tell, it
-says "not known", and that ends the lamp's words, as today; the count with nobody in the room shows how often.
+says "not known", and that begins no line: nobody has been heard for sure.
 Whether a person's words were meant for the lamp nobody knows yet: they end its words as today, and the brain decides
 what comes now.
 
@@ -148,8 +148,9 @@ line end, the samples), always 24 kHz, one channel, 16 bits, 20 ms a block. The 
 | `coming` | How loud it goes on right after `end_us`, one level for each 20 ms, up to ten, as far as `pai-sound` has the sound in hand: a head needs a moment to get to a word. A `dropped` takes them back |
 | `ended` | Once an ask is over: `whole` when every sample sounded, `dropped`, or `failed`, a gap included |
 
-- **A lost message can't keep the lamp talking.** An event may be lost ([bus.md](bus.md)), so `pai-speak` says `last` and
-  `drop` again until `speaker/played` says `ended`, and `pai-sound` answers each of them with `ended` again. An ask it
+- **A lost message can't keep the lamp talking.** Each piece goes once, as the bus says whether it arrived. What
+  `speaker/played` told last holds for 200 ms, and it tells more all the while something sounds. Only once it holds no
+  longer and the ask has no end, `pai-speak` says its newest (a piece, `last` or `drop`) again, and `pai-sound` answers each of them with `ended` again. An ask it
   knows nothing of, as after a start of its own, it ends as `failed`. When `pai-speak` starts, it says `drop` for
   everything first.
 
@@ -175,21 +176,22 @@ programs' pages; each reader's code is read before its topic goes.
 | `voice/mute`: the button, the head, the app and a paired computer mute the lamp and lift it | `gate/mute`, which is in the contract and not in the code. The askers move to it, and the kept record with them, so that a lamp muted today stays muted. (Quiet 2) |
 | `voice/privacy`, `voice/camera_permit` | `gate/senses`, from `pai-gate.service` ([brain-v3-contract.md](brain-v3-contract.md)). `pai-bridge` changes the sender it trusts in the same build; until then it counts silence as closed |
 | Lines nobody said aloud (typed, a touch, a paired computer): `chat/in`, `attachments/arrived`, `devices/answer`; and `chat/out`, `devices/ask` | Straight to `pai-mind`, with no voice between. (Builder 2b) |
-| `apps/triggers`, `apps/trigger`, `apps/context`, `apps/said`, `apps/help`, `apps/took`: a program's phrase, its live line, what it said aloud | `pai-mind`, beside the programs' tools it has already |
+| `apps/triggers`, `apps/trigger`, `apps/took`, `apps/help`: a program's phrase, and how it is used | `pai-mind`: there, with the voice's part out (`start_app`, `app_help`, contract [0.303](contract/0.303.md), `third/program-phrases`) |
+| `apps/context`, `apps/said`: a program's live line, what it said aloud | `pai-mind`, beside the programs' tools it has already |
 | `speaker/audio`: a paired computer's sound | `pai-speak`, with its ask on the socket |
 | `selftest/speaker/request`, `selftest/speaker` | `pai-speak` |
 | `voice/now` | `pai-speak`, as the old voice did: which line of a person's is answered, until that answer is over. `pai-mind` takes an answer for lost when nobody says so |
 | `voice/progress`, `voice/timing`, `voice/activity`, `voice/sound`, `voice/level`, `light/reached` | `pai-light` and `pai-expression`, from `hearing/turn`, `voice/state` and `speaker/played` |
 | `voice/said`, `voice/sentence`, `voice/playout` | `voice/saying` and `speaker/played`: what is said, where, and how much of it was heard |
-| `voice/heard` | Its readers move to `hearing/line`. For released programs `pai-bridge` makes the old message from it (the laptop team) |
+| `voice/heard` | Its readers read `hearing/line` (contract 0.290), and `pai-skills` tells it to the skills. For released programs `pai-bridge` makes the old message from it (the laptop team) |
 | `voice/state`, `voice/line` | Stay, with today's fields, and all four words of `voice/state`: `pai-speak` knows both the line and its answer |
-| `voice/turn` | Goes: `call/verdict` says whether a line was the lamp's |
+| `voice/turn` | Goes: `call/verdict` says whether a line was the lamp's, and its readers read that (contract 0.290) |
 | `voice/exchange`, `voice/decision` | Go: they tell of the old brain. `mind/decision` tells of the new one |
 | `voice/turn_record` | Goes: it is off on every lamp |
 | `voice/turn_time` | `pai-cloud` works it out from `hearing/line` and `speaker/played` |
 | `voice/link` | Goes: each program says on `diagnostics` whether its own service answers |
-| `consent/state` | The settings' helper of `pai-setup`, which runs as root and keeps the files it is read from |
-| `room/state` | `pai-world`, which knows whether anybody talks |
+| `consent/state`, `voice/set` | `pai-setup settings`, which runs as root and keeps the files they are read from (moved, 26 Dec) |
+| `room/state` | Goes: `pai-world` judges `world/state`'s `room` itself, from `hearing/line` and `call/verdict` (contract 0.290) |
 | `memory/rules` | `pai-memory` |
 | `reports/request` | `pai-act`, which writes it already |
 | `account/state`, `update/status` | Read by `pai-mind`, which words what they tell |

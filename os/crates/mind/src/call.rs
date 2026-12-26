@@ -40,7 +40,7 @@ mod asked;
 pub mod run;
 pub use asked::opens_with;
 
-use crate::aloud::same_words;
+use crate::{aloud::same_words, for_me::Sounds};
 use pai_msgs::{
     CallKind, CallPause, CallVerdict, Called, CalledWhy, Finished, HearingLine, OpenedBy, OverWhat,
     TurnState, Voice,
@@ -122,6 +122,9 @@ const ACTED_US: u64 = 1_000_000;
 pub enum Answer {
     ForTheLamp,
     NotForIt,
+    /// It asks the lamp to stop, or to wait: said only of a line whose sound was like one
+    /// ([`Sounds::stop`]).
+    Asks(CallKind),
     /// The model was asked and gave no answer. It calls nothing, and is not a no.
     NobodyKnows,
 }
@@ -580,9 +583,10 @@ impl Call {
             }
             return;
         };
+        // Asked before a stop was heard in it, the model was told nothing of that.
         line.pause = pause.filter(|pause| {
             let before = pause.heard.words.as_deref().unwrap_or_default();
-            same_words(before, words)
+            line.stop_at_us.is_none() && same_words(before, words)
         });
         if let Some(pause) = &mut line.pause {
             pause.heard = heard.clone();
@@ -595,14 +599,14 @@ impl Call {
         let kind = asked::stop_or_pause(words)
             .or_else(|| line.stop_at_us.and_then(|_| asked::ends_in_one(words)));
         match (line.asked, kind) {
-            // One word, or none: the stop itself, written wrong ("Top."). What
-            // the model heard stands, and the line is never answered. Not so
-            // if it may have been a stop and the word is the lamp's name.
+            // Where the model named its word, one other word is that word written wrong ("Top.").
+            // With no word at all, what it heard stands too. The line is never answered.
             (Some(_), None)
-                if words.split_whitespace().nth(1).is_none()
-                    && !(line.unsure && asked::only_the_name(words)) => {}
-            // It asked more than the stop the model heard, or the model was
-            // wrong: judged as if none had been heard.
+                if words.trim().is_empty()
+                    || !line.unsure && words.split_whitespace().nth(1).is_none() => {}
+            // It asked more than the stop the model heard, or the model was wrong, or it was a stop
+            // and its words are written wrong ("So."): asked about as any other line, and told what
+            // its sound was like ([`Call::sounds`]).
             (Some(_), None) => {
                 line.asked = None;
                 line.unsure = false;
@@ -617,8 +621,11 @@ impl Call {
                     line.unsure = false;
                 }
                 // Words come after the line's end. If the lamp has begun to
-                // say something else since, the stop was not for that.
-                let new_speech = speaks
+                // say something else since, the stop was not for that. One
+                // heard in its sound was asked before that began, and says when
+                // its line ended: only what answers a later line goes on.
+                let new_speech = line.asked.is_none()
+                    && speaks
                     && self
                         .speech_began_us
                         .is_some_and(|began_us| began_us > line.start_us);
@@ -643,6 +650,31 @@ impl Call {
                 }
             }
             (None, None) => line.opening = asked::opening(words),
+        }
+    }
+
+    /// The model took the line at `index` for the stop or the "wait" its sound was like: a stop is
+    /// said as any other, and a "wait" is the pause that stands already. Where it gave no answer,
+    /// what was heard stands, as where no word came.
+    fn asks_by_the_model(&mut self, index: usize, now_us: u64) {
+        let line = &mut self.lines[index];
+        if !line.heard || line.judged {
+            return;
+        }
+        match line.answer {
+            Some(Answer::Asks(CallKind::Stop)) => {
+                let of_words = line.over_words || line.in_a_pause;
+                self.ask(index, CallKind::Stop, of_words, now_us);
+            }
+            Some(Answer::Asks(kind)) => {
+                line.asked = Some(kind);
+                line.judged = true;
+            }
+            Some(Answer::NobodyKnows) if line.stop_at_us.is_some() => {
+                line.asked = Some(CallKind::Pause);
+                line.judged = true;
+            }
+            _ => {}
         }
     }
 
@@ -788,8 +820,8 @@ impl Call {
     }
 
     /// A line that is no reply begins at `at_us` (`voice/line`), said for `ask`: a hello, a remark, a
-    /// skill's words. `voice/state` never shows it as speech, so that a computer's hold on the body
-    /// outlives its own say; its outcome tells where it ended ([`Self::said`]). A line with no ask has
+    /// skill's words. `voice/state` shows it as speech only once it sounds, and an older voice never does;
+    /// its outcome tells where it ended ([`Self::said`]). A line with no ask has
     /// no end told, so nothing is kept of it but that the one before is over.
     pub fn unshown(&mut self, ask: Option<&str>, at_us: u64) {
         self.unshown_ended(at_us);
@@ -855,6 +887,15 @@ impl Call {
         self.best_hearing(line).filter(|&score| score < LEAST_SCORE)
     }
 
+    /// What was heard in `line`'s sound beside its words, for the model that is asked about it.
+    pub fn sounds(&self, line: &str) -> Sounds {
+        let known = self.lines.iter().find(|known| known.id == line);
+        Sounds {
+            nearly: self.nearly_named(line),
+            stop: known.is_some_and(|line| line.stop_at_us.is_some()),
+        }
+    }
+
     /// Whether the stop or pause a model heard in `line` stands: false once its
     /// words, or the name, took it back. None if no model heard one in it.
     pub fn stop_stands(&self, line: &str) -> Option<bool> {
@@ -870,6 +911,9 @@ impl Call {
     /// The verdicts due at `now_us`, each line's once, in the order the
     /// lines began.
     pub fn take(&mut self, now_us: u64) -> Vec<CallVerdict> {
+        for index in 0..self.lines.len() {
+            self.asks_by_the_model(index, now_us);
+        }
         let mut verdicts = std::mem::take(&mut self.more);
         for index in 0..self.lines.len() {
             let line = &self.lines[index];

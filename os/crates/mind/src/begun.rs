@@ -13,7 +13,7 @@ use crate::remembered::{Found, Remembered};
 use crate::{
     Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, app_tools, aware_note, care, clock,
     earlier_note, early_note, learned_note, name_note, over_note, person_of, prompt_remembering,
-    repair, rules, search, set_note, sign_in, status, tasks, timed, timers, who_note, work,
+    repair, rules, set_note, sign_in, status, tasks, timed, timers, who_note, work,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -33,7 +33,12 @@ struct Read {
     settings: Vec<Value>,
     skills: Vec<SkillFunction>,
     paged: Vec<tasks::Paged>,
+    turnable: Vec<(String, String)>,
+    search: Value,
     running: Vec<pai_msgs::AppsTools>,
+    /// The running apps' own phrases, and the installed ones' help ([`crate::app_phrases`]).
+    phrases: Vec<pai_msgs::AppsTriggers>,
+    helps: Vec<pai_msgs::AppsHelp>,
     aware: Option<String>,
     own: Vec<Own>,
     learned: Vec<String>,
@@ -53,10 +58,10 @@ pub(crate) struct First {
     pub forgot_us: u64,
     /// The kept things it tells, by memory's number.
     pub kept: Vec<(u64, String)>,
-    /// What it tells that no record may have.
-    pub unwritten: String,
     /// What takes back each wish it tells.
     pub wishes: Vec<pai_msgs::memory_asked::TakeBack>,
+    /// What it tells that no record may have.
+    pub unwritten: String,
     /// Which of the first reads gave nothing.
     pub missing: [bool; 3],
     pub took: [Duration; READS.len()],
@@ -93,11 +98,16 @@ impl Held {
         }
     }
 
-    fn told(&self) -> String {
+    fn told(&self, line: &Line) -> String {
         match self {
             Self::Unheard(note) => note.clone(),
-            Self::Cut(cut) => cut.told(),
+            Self::Cut(cut) => cut.told(line.was.as_ref()),
         }
+    }
+
+    /// [`Cut::tells_the_sound`].
+    fn tells_the_sound(&self, line: &Line) -> bool {
+        matches!(self, Self::Cut(cut) if cut.tells_the_sound(line.was.as_ref()))
     }
 }
 
@@ -125,8 +135,21 @@ struct Begun {
 
 /// One on its way, or waiting for its line's verdict. Dropped, its call of the model ends.
 pub(crate) struct Beginning {
-    line: String,
+    line: Line,
     task: JoinHandle<Begun>,
+}
+
+impl Beginning {
+    /// Why it gives way to one begun for `line`, the same line later. Its words may be the same: then
+    /// nobody could say at the pause whether it was for the lamp, and that is asked once more.
+    fn gives_way_to(&self, line: &Line) -> &'static str {
+        // A question mark that came with the line's end is no word more.
+        let words = |line: &Line| line.words.replace(['?', '？', '؟'], " ");
+        match crate::aloud::same_words(&words(&self.line), &words(line)) {
+            true => "asked_again",
+            false => "said_on",
+        }
+    }
 }
 
 impl Drop for Beginning {
@@ -139,12 +162,18 @@ impl Mind {
     /// Begins the talk for `line` on `runtime`, while somebody is asked whether it was said to the
     /// lamp. Its settled verdict takes it up ([`Self::first_of`]) or lets it go ([`Self::drop_begun`]).
     pub fn begin(self: &Arc<Self>, line: Line, runtime: &tokio::runtime::Handle) {
-        let (mind, id) = (Arc::clone(self), line.line.clone());
-        let task = runtime.spawn(async move { mind.begun(line).await });
+        let (mind, of) = (Arc::clone(self), line.clone());
+        let task = runtime.spawn(async move { mind.begun(of).await });
         if let Ok(mut begun) = self.begun.lock() {
             // More was said since it was begun at a pause: that one answers half a line.
-            begun.retain(|begun| begun.line != id);
-            begun.push_back(Beginning { line: id, task });
+            begun.retain(|begun| {
+                let other = begun.line.line != line.line;
+                if !other {
+                    thrown_away(&line.line, begun.gives_way_to(&line));
+                }
+                other
+            });
+            begun.push_back(Beginning { line, task });
             // Each line's verdict takes its own out: this only bounds what a lost one leaves.
             while begun.len() > LINES_KEPT {
                 begun.pop_front();
@@ -178,7 +207,7 @@ impl Mind {
 
     fn take_begun(&self, line: &str) -> Option<Beginning> {
         let mut begun = self.begun.lock().ok()?;
-        let at = begun.iter().position(|begun| begun.line == line)?;
+        let at = begun.iter().position(|begun| begun.line.line == line)?;
         begun.remove(at)
     }
 
@@ -186,7 +215,7 @@ impl Mind {
     #[cfg(test)]
     pub(crate) fn has_a_talk_begun(&self, line: &str) -> bool {
         let begun = self.begun.lock().unwrap();
-        begun.iter().any(|begun| begun.line == line)
+        begun.iter().any(|begun| begun.line.line == line)
     }
 
     /// Drops the talk begun for `line`, if there is one: it won't be said, for `why`.
@@ -255,7 +284,7 @@ impl Mind {
         let forgot_us = self.senses.forgot_us();
         let world = timed(self.world()).await;
         let person = person_of(line, world.0.as_ref());
-        let (time, (remembered, recalled), offered, aware, own, learned) = tokio::join!(
+        let (time, (remembered, recalled), offered, own, learned) = tokio::join!(
             timed(self.time()),
             self.remembered_and(
                 person.clone(),
@@ -266,18 +295,20 @@ impl Mind {
                     self.settings(),
                     self.skills(),
                     self.apps_running(),
-                    self.paged()
+                    self.app_phrases(),
+                    self.skills_listed(),
+                    self.search_tool()
                 )
             }),
-            timed(self.aware()),
             timed(self.last_lines(&answering)),
             self.learned()
         );
-        let took = [world.1, time.1, recalled.1, offered.1, aware.1, own.1];
+        let took = [world.1, time.1, recalled.1, offered.1, own.1];
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
-        let (offered, catalog, running, paged) = offered.0;
+        let (offered, catalog, running, (phrases, helps), listed, search) = offered.0;
         let settings = rules::settings(&offered);
         Read {
+            aware: self.aware(world.0.as_ref()),
             world: world.0,
             person,
             forgot_us,
@@ -287,8 +318,11 @@ impl Mind {
             skills: acts::skill_functions(&catalog, &settings),
             settings,
             running,
-            paged,
-            aware: aware.0,
+            phrases,
+            helps,
+            paged: listed.paged,
+            turnable: listed.turnable,
+            search,
             own: own.0,
             learned,
             took,
@@ -439,7 +473,11 @@ impl Mind {
         };
         system.push_str(&hard);
         system.push_str(&earlier_note(line, world, clock::now_us()));
-        system.push_str(&over_note(line));
+        let told = left
+            .held
+            .as_ref()
+            .is_some_and(|held| held.tells_the_sound(line));
+        system.push_str(&over_note(line, told));
         system.push_str(name_note(line));
         system.push_str(early_note(line));
         system.push_str(care);
@@ -447,7 +485,7 @@ impl Mind {
         // a "wait", it is told what they heard and what they did not.
         if let Some(held) = &left.held {
             system.push_str("\n\n");
-            system.push_str(&held.told());
+            system.push_str(&held.told(line));
         } else if left.cut {
             system.push_str("\n\n");
             system.push_str(repair::CUT_NOTE);
@@ -463,13 +501,15 @@ impl Mind {
         }
         // What the lamp can't know itself (the weather, the news) is looked up through pai-cloud's
         // search, and told in a turn of its own (`looked`): never an agent's task.
-        tools.push(search::tool());
+        tools.push(read.search);
         tools.push(status::tool());
         tools.push(crate::remembered::tool());
         tools.push(crate::time::tool());
         // A program's note has no question that eyes could answer: the thinking saw for itself.
         if !line.is_note() {
             tools.extend(crate::see::tool());
+            tools.extend(acts::turn_skills(&read.turnable));
+            tools.extend(crate::app_phrases::functions(&read.phrases, &read.helps));
             // A call with nothing in it that can be read is offered nothing, below.
             if !line.all_words().trim().is_empty() {
                 system.push_str(crate::see::TOLD);
@@ -555,4 +595,29 @@ fn nothing_new(before: &[Own], now: &[Own]) -> bool {
 /// A call of the model that nobody hears, counted by its line in the journal.
 fn thrown_away(line: &str, why: &str) {
     eprintln!("pai-mind: line {line}: the talk begun beside the question is thrown away: {why}");
+}
+
+#[cfg(test)]
+mod begun_again {
+    use super::*;
+
+    /// Whether a person went on after the pause is told by the words alone.
+    #[tokio::test]
+    async fn a_begun_talk_gives_way_to_more_words_or_to_the_same_asked_again() {
+        let line = |words: &str| Line {
+            words: words.to_owned(),
+            ..crate::tests::line("l-1", "")
+        };
+        for (now, why) in [
+            ("where are my keys?", "asked_again"),
+            ("Where are my keys", "asked_again"),
+            ("where are my keys? I need them", "said_on"),
+        ] {
+            let begun = Beginning {
+                line: line("where are my keys?"),
+                task: tokio::spawn(std::future::pending()),
+            };
+            assert_eq!(begun.gives_way_to(&line(now)), why, "{now}");
+        }
+    }
 }

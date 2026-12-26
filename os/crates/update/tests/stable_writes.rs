@@ -319,30 +319,30 @@ fn added_digest(name: &str) -> Option<&'static str> {
         // Brain v3's new parts, on `first/brain-v3` only: added units no
         // lamp has (`migration::catalog::ADDED`), pinned as read.
         "product/pai-posture.service" => {
-            Some("2dbde2617113b06dc349bec7fec7d8cd6455d5ac30b49591a2c3357acd06df81")
+            Some("94b00ce48dc96a2a1060965b530685043ecd781d1338c755a5f08c225c68142a")
         }
         // It no longer waits for `pai-mood.service`, retired (#12577).
         "product/pai-gate.service" => {
-            Some("5ef2513a3d834a4e7845d20692e0b7720c2bec672bc8146d1321e26acfed58b0")
+            Some("9d4d9e9b4c0c685f30b087731aa16acb20c46e50f51bd128f7fc99f249fc539f")
         }
         "product/pai-attention.service" => {
-            Some("0576666f262f5808fa5eed382fcc9a5eaaf906b66e82fb3159af084d9679ec13")
+            Some("9ae4862d228b34ddbcd4e2a9dfe4ce567ffee5f6d699703749376acba3c1b084")
         }
         "product/pai-light.service" => {
-            Some("c2db20757702fbf8b683621fd081d2593aae092b7179b7b74f283e0f929c98c0")
+            Some("f60ca64e5b6b8083250e4fc3c49f8ead0ef4976608bbe4a1fd187f45f5505a5a")
         }
         "product/pai-learn.service" => {
-            Some("0459d8e4fdfcc65f6affddb087babf5bd914a25b2a39a7a660d549c03f6c23c3")
+            Some("6db5bc32537c2eb81b5879bea0428e5bc002b86e1cc157941b8a9747d3e3dc4d")
         }
         "product/pai-act.service" => {
-            Some("820193b2b3373e67b1ce71202bec7f44965192e7d9e6743e1ce38573af9a0d20")
+            Some("092c0eed174aab6e143d7cd0f868c8b4506041e9106e475330568bd1c1133ded")
         }
         // One act of the library's, in a unit of its own (contract 0.197).
         "product/pai-act-run@.service" => {
             Some("7ebd0282bde2b821acee3e0b3783fd1f30864ee07fff4bd2e9c9b4cb804c31df")
         }
         "product/pai-act-run.socket" => {
-            Some("2d0a2736d7973beb9e2eaa978c3a234f689e323d6954e116bc3f2f7a8819359d")
+            Some("25cf4134d35b5a5ffa9ad74b14a8765afa887f21f41fa2cc5f18f43549d1cbcb")
         }
         // Ruling 1 of 23 Dec 2026: the mind moves from its crate's folder into the
         // product, as the B arm ran it. It judges each line too.
@@ -350,7 +350,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("4bcf332181d3780935f256550b2de919fc2b569335206c17b1d193ea438cc409")
         }
         "product/pai-thought.service" => {
-            Some("57b4a5235766ec686b8ae246d9fe59d32775d6ebfd5cdabbb57aafdb5ac6a260")
+            Some("131d54973fa19ef5f1d3a0a6ba90bc60fd7e4ce20caa82c8910283a1bb10192a")
         }
         // The mind's web look-ups, from its crate's folder (#12578).
         "product/pai-search.service" => {
@@ -365,6 +365,10 @@ fn added_digest(name: &str) -> Option<&'static str> {
         // What a new lamp has met (contract 0.212).
         "product/pai-setup-meeting.service" => {
             Some("9f39302f5d4ea2b391f063274c205521e56f626848daa4b757f7f509dd7360c0")
+        }
+        // The lamp's yeses and the settings asked for out loud.
+        "product/pai-setup-settings.service" => {
+            Some("cba735c3f4866ea74d13172a6b3e733a4bc3e0d2f956f8f121a369871943ad03")
         }
         _ => None,
     }
@@ -416,7 +420,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // of who a line was said to: `pai-call` says that.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "13e218cc805cd60919ec8f880c92304a30ac0004b8f4d29ff090922cdfa37de1",
+            "467a1236558c93b64a95d7df3a891b4bdfd38d1622f3c596c25d7e7056a8be74",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
@@ -426,7 +430,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // unit and its replacement.
         "product/pai-memory.service" => Some((
             "4154624237f75c48190be71e36c5e065ed90178b132a976f4212988d13bc8881",
-            "a5b3ad5c2067dfdd4196a2039afe8fb5717708115634e4c00d3cff14ec066a48",
+            "21a2a67d480a1187f22ca9ed9ddaf5bbe70b264d2add97575e1caaee09b22ade",
         )),
         // #11137 and the FAQ rename change 46 of 84 bundled skill files.
         // #10682 changes only the FAQ when line in that installed bundle, and
@@ -1060,6 +1064,97 @@ const EDITED: &[(&str, &str, &str)] = &[
          # its tracking worse (55 -> 71 degrees). Each servo still runs at the lower of 150 and its own EEPROM cap (#7946). Before:\n\
          # --speed 300, Tuning::SPEED_CAP then (24 Oct; energy level 1, Tuning::ENERGY_SPEED_CAP is 800 for the levels above): ",
     ),
+    // The yeses are said by setup's settings program, which keeps the language and the voice asked for too.
+    (
+        "product/pai-setup-change.socket",
+        "Two other peers, by cgroup: pai-skills\n\
+         # for the turn-off alone, and pai-voice for the language or the voice asked out loud alone (not gated by\n\
+         # PAI_SETTINGS_CHANGE).\n",
+        "One other peer, by cgroup: pai-skills\n\
+         # for the turn-off alone (not gated by PAI_SETTINGS_CHANGE).\n",
+    ),
+    (
+        "product/pai-seen.service",
+        "# The owner's yes comes on consent/state, from the voice's service alone (pai_msgs::ConsentState, seen.md):\n",
+        "# The owner's yes comes on consent/state, from setup's settings program alone (pai_msgs::ConsentState, seen.md):\n",
+    ),
+    (
+        "product/pai-setup-change@.service",
+        "# follow them on consent/state, said by pai-voice (#11414). The",
+        "# follow them on consent/state, said by pai-setup-settings.service. The",
+    ),
+    (
+        "product/pai-setup-change@.service",
+        "# which pai-voice says on consent/state (#11414); the privacy",
+        "# which pai-setup-settings.service says on consent/state; the privacy",
+    ),
+    // The room's microphone opens by the gate's word, no longer by the voice's (contract 0.294).
+    (
+        "product/pai-ears.service",
+        "After=sound.target local-fs.target pai-voice.service\n",
+        "After=sound.target local-fs.target pai-gate.service\n",
+    ),
+    (
+        "product/pai-ears.service",
+        "Voice leases the microphones from it and Ears captures only under that lease.",
+        "and Ears captures only while pai-gate says that the senses are open (gate/senses).",
+    ),
+    // The programs the lamp is deaf, blind or still without are never given up on, and expected by pai-health.
+    (
+        "product/pai-name.service",
+        "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
+        "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): nobody can call the lamp while it is gone.\nStartLimitIntervalSec=0\n",
+    ),
+    (
+        "product/pai-expression.service",
+        "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
+        "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): no feeling shows while it is gone.\nStartLimitIntervalSec=0\n",
+    ),
+    (
+        "product/pai-controls.service",
+        "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
+        "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): the slide can't be read while it is gone, so the gate stays shut.\nStartLimitIntervalSec=0\n",
+    ),
+    (
+        "product/pai-ears.service",
+        "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
+        "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): nothing is heard while it is gone.\nStartLimitIntervalSec=0\n",
+    ),
+    (
+        "product/pai-world.service",
+        "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
+        "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): nobody knows who is here while it is gone.\nStartLimitIntervalSec=0\n",
+    ),
+    (
+        "product/pai-world.service",
+        "RestartSec=10s\n",
+        "RestartSec=2s\n",
+    ),
+    (
+        "product/pai-health.service",
+        " --expect air",
+        " --expect air --expect gate --expect world --expect call --expect thought --expect act --expect attention --expect learn --expect posture --expect light --expect setup",
+    ),
+    (
+        "product/pai-eyes.service",
+        "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
+        "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): nobody is seen while they are gone.\nStartLimitIntervalSec=0\n",
+    ),
+    (
+        "product/pai-schedule.service",
+        "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
+        "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): no reminder comes while it is gone.\nStartLimitIntervalSec=0\n",
+    ),
+    (
+        "product/pai-cloud.service",
+        "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
+        "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): the app can't reach the lamp while it is gone.\nStartLimitIntervalSec=0\n",
+    ),
+    (
+        "product/pai-health.service",
+        "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
+        "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): nobody says which part is down while it is gone.\nStartLimitIntervalSec=0\n",
+    ),
 ];
 
 // `text` with each `(old, new)` made, each `old` found exactly once.
@@ -1620,7 +1715,8 @@ fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // `pai-search` (#12578). `pai-call` retired: it runs inside `pai-mind`. The unit of one act and
     // its socket (contract 0.197).
     // What a new lamp has met (contract 0.212).
-    assert_eq!(install::PRODUCT.len(), 76);
+    // The settings program of setup.
+    assert_eq!(install::PRODUCT.len(), 77);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1661,7 +1757,8 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     // ruling 1 of 23 Dec 2026 (`added_digest`). `pai-search` (#12578).
     // `pai-call` retired: it runs inside `pai-mind`. The unit of one act and its socket (contract 0.197).
     // What a new lamp has met (contract 0.212).
-    assert_eq!(build.units.len(), 64);
+    // The settings program of setup.
+    assert_eq!(build.units.len(), 65);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),

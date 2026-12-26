@@ -635,8 +635,13 @@ enum Extra {
         about: Vec<Vec<String>>,
     },
     /// The room's own exchanges and kept things about a subject forgotten
-    /// (contract 0.105, `Days::room_forget_about`), asked by `pai-mind`.
-    ForgetAbout { about: Vec<Vec<String>> },
+    /// (contract 0.105, `Days::room_forget_about`), asked by `pai-mind`,
+    /// with who said the line that asks it when the lamp knows (0.278).
+    ForgetAbout {
+        about: Vec<Vec<String>>,
+        #[serde(default)]
+        speaker: Option<String>,
+    },
     /// The voice's `PAI_SERVICE_CONTACTS` (connector records, PR 1c): a
     /// known person's mail contact saved, new or replacing the address
     /// kept for that name (`Days::service_contact_put`).
@@ -916,12 +921,16 @@ fn recalled_with_days(
     Ok(answer)
 }
 
+/// Memory's id of another known person who said an entry of the room's, on the store's own answer
+/// alone: the service has their name take its place (contract 0.239).
+pub(crate) const SPEAKER_ID: &str = "speaker_id";
+
 /// The most lines a `with_room` recall gives, and of their words: with the
 /// rest of each entry they fit one message of the bus (contract 0.239).
 pub const ROOM_LINES: usize = 200;
 pub const ROOM_BYTES: usize = 32 * 1024;
 /// What of a message of the bus is left for them: its header takes some.
-const ROOM_ANSWER: usize = pai_bus::MOST_BYTES - 4 * 1024;
+pub(crate) const ROOM_ANSWER: usize = pai_bus::MOST_BYTES - 4 * 1024;
 
 /// A `with_room` recall ([`Days::recall_with_room`]): the best lines that fit,
 /// by time. `id` is the line's number in the whole store, which `correct`
@@ -959,6 +968,8 @@ fn with_the_room(
                 if speaker == person.as_str() {
                     "this"
                 } else {
+                    // For their name: the service puts it here, and gives no id.
+                    entry[SPEAKER_ID] = json!(speaker);
                     "other"
                 }
             })
@@ -2048,8 +2059,9 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
         Extra::ExchangesForget { person, about } => {
             json!({"ok":true,"removed":store.exchanges_forget(&one(person)?, &about)?})
         }
-        Extra::ForgetAbout { about } => {
-            json!({"ok":true,"removed":store.room_forget_about(&about)?})
+        Extra::ForgetAbout { about, speaker } => {
+            let asker = speaker.as_deref().and_then(Person::new);
+            json!({"ok":true,"removed":store.room_forget_about(&about, asker.as_ref())?})
         }
         Extra::ServiceRecordsForget { person, about, all } => {
             let person = one(person)?;

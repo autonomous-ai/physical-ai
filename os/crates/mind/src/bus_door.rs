@@ -1,12 +1,12 @@
 //! The mind on the bus: what it reads (`world/state`, `memory/recall`), and where its decisions go
 //! (`mind/decision`). No topic carries a word of the person's, or of the answer.
+use crate::acts::Listed;
 use crate::remembered::{Asked, Found, Remembered};
 use crate::{DECISION_TOPIC, Decision, Decisions};
 use crate::{Senses, WORLD_TOPIC};
 use pai_bus::service::{Client, Writer};
 use pai_bus::{Bus, Publisher};
 use pai_local_time::LocalTime;
-use pai_msgs::memory_record::Withheld;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::io;
@@ -110,18 +110,18 @@ pub struct BusSenses {
     /// `skills/brief`'s client, and each skill's brief as it answered, kept until
     /// `skills/changed` says another count.
     briefs: Mutex<(Option<Client>, Briefs)>,
-    /// The skills the agent does by their page, and the mark they were listed at.
-    paged: Mutex<(SkillsMark, Vec<crate::tasks::Paged>)>,
+    /// The skills the agent does by their page and those a person can turn off, and the mark they were listed at.
+    listed: Mutex<(SkillsMark, Listed)>,
     skills_mark: Arc<Mutex<SkillsMark>>,
     /// `act/library`, the newest.
     library: crate::library::Library,
     verdicts: Arc<Mutex<Verdicts>>,
-    steps: Arc<Mutex<Steps>>,
     /// `call/verdict`'s last pause or stop, read by a thread of its own as they come: there is
     /// one for every line heard, far more than reach the mind.
     judged: Arc<crate::held::Calls>,
     said: Arc<Mutex<SaidLately>>,
     care: Arc<Mutex<Care>>,
+    sounds: Arc<Mutex<crate::sounding::Sounding>>,
 }
 
 /// `call/verdict`, from its one writer (this program's judge, `crate::call`), checked by the kernel on a lamp.
@@ -257,54 +257,6 @@ fn keep_senses(senses: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
     });
 }
 
-/// The lines the voice offers to an app (`apps/trigger`) and those one took (`apps/took`), each from
-/// its one writer, checked by the kernel on a lamp.
-#[cfg(all(target_os = "linux", not(test)))]
-fn subscribe_apps(bus: &Bus) -> io::Result<(pai_bus::Subscriber, pai_bus::Subscriber)> {
-    use pai_msgs::{AppTook, AppTrigger};
-    Ok((
-        bus.subscribe_from(AppTrigger::TOPIC, "mind", AppTrigger::TYPE, &[VOICE])?,
-        bus.subscribe_from(AppTook::TOPIC, "mind", AppTook::TYPE, AppTook::WRITERS)?,
-    ))
-}
-
-/// Off Linux no kernel names a writer: typed only.
-#[cfg(not(all(target_os = "linux", not(test))))]
-fn subscribe_apps(bus: &Bus) -> io::Result<(pai_bus::Subscriber, pai_bus::Subscriber)> {
-    use pai_msgs::{AppTook, AppTrigger};
-    Ok((
-        bus.subscribe_typed(AppTrigger::TOPIC, "mind", AppTrigger::TYPE)?,
-        bus.subscribe_typed(AppTook::TOPIC, "mind", AppTook::TYPE)?,
-    ))
-}
-
-/// Reads `offers` and `took` into `calls`, as [`keep_calls`].
-fn keep_apps(
-    offers: pai_bus::Subscriber,
-    took: pai_bus::Subscriber,
-    calls: &Arc<crate::held::Calls>,
-) {
-    keep(
-        offers,
-        "mind-offers",
-        Arc::clone(calls),
-        |calls, message| {
-            if let Ok(trigger) = message.parse::<pai_msgs::AppTrigger>()
-                && trigger.check().is_ok()
-            {
-                calls.keep_offer(trigger, message.header.at_us);
-            }
-        },
-    );
-    keep(took, "mind-took", Arc::clone(calls), |calls, message| {
-        if let Ok(took) = message.parse::<pai_msgs::AppTook>()
-            && took.check().is_ok()
-        {
-            calls.keep_taken(took, message.header.at_us);
-        }
-    });
-}
-
 /// The person's yeses as `pai-voice` last said them, and when that came.
 type Consents = Mutex<Option<(Instant, pai_msgs::ConsentState)>>;
 
@@ -375,6 +327,11 @@ fn keep<T: Send + Sync + 'static>(
 /// told, its words, and whether it was cut.
 struct SaidLately {
     lines: Option<pai_bus::Subscriber>,
+    /// How each talk ended (`robot/outcome`), and of the newest [`crate::LINES_KEPT`] cut short, the
+    /// ask and how much of it was heard, none when the voice doesn't say (`pai-voice`, of a line in
+    /// fixed words): told before the talk's line or after it.
+    ends: Option<pai_bus::Subscriber>,
+    cut: VecDeque<(String, Option<u32>)>,
     /// Every line a person said, handed to the mind or not.
     heard: Option<pai_bus::Subscriber>,
     /// The newest [`crate::LINES_KEPT`] of those with words, and when each was told.
@@ -400,8 +357,11 @@ struct Kept {
     /// When the line it answers was heard, or `at_us`: the answer to "forget the party" is told
     /// after the forget, and it may name the party.
     of_us: u64,
+    /// All that was written for it.
     text: String,
     cut: bool,
+    /// Of one cut short, how many of its characters were heard, once the voice has told.
+    heard: Option<u32>,
     /// The line it answers and the ask it was said for.
     of: Vec<String>,
 }
@@ -418,6 +378,10 @@ impl SaidLately {
                 bus.subscribe_typed(SaidLine::TOPIC, "mind", SaidLine::TYPE)
                     .ok()
             }),
+            ends: crate::outcomes::subscribe(bus)
+                .map_err(|error| eprintln!("pai-mind: how much was heard is not known: {error}"))
+                .ok(),
+            cut: VecDeque::new(),
             heard: forgets.as_ref().zip(forgets_one.as_ref()).and_then(|_| {
                 bus.subscribe_typed(HearingLine::TOPIC, "mind", HearingLine::TYPE)
                     .ok()
@@ -437,6 +401,8 @@ impl SaidLately {
     fn take_in(&mut self) {
         let Self {
             lines,
+            ends,
+            cut,
             heard,
             heard_kept,
             wordless,
@@ -447,6 +413,15 @@ impl SaidLately {
             forgot_us,
             began_us: _,
         } = self;
+        while let Some(Ok(Some(message))) = ends.as_mut().map(|on| on.recv(Duration::ZERO)) {
+            let end = message.parse::<pai_msgs::RobotOutcome>().ok();
+            let of_words = |end: &pai_msgs::RobotOutcome| {
+                end.who == pai_msgs::Actor::Voice && end.outcome == pai_msgs::Went::Cut
+            };
+            if let Some(end) = end.filter(|end| end.check().is_ok() && of_words(end)) {
+                cut.push_back((end.ask, end.heard));
+            }
+        }
         // The lines heard first, so an answer finds the one it is for.
         if let Some(heard) = heard {
             while let Ok(Some(message)) = heard.recv(Duration::ZERO) {
@@ -493,9 +468,20 @@ impl SaidLately {
                         of_us: of.map_or(at_us, |(_, heard_us)| *heard_us),
                         text: line.text.trim().to_owned(),
                         cut: line.cut,
+                        heard: None,
                         of: line.answers.iter().chain(&line.ask).cloned().collect(),
                     });
                 }
+            }
+        }
+        while cut.len() > crate::LINES_KEPT {
+            cut.pop_front();
+        }
+        for line in kept.iter_mut() {
+            if let Some((_, heard)) = cut.iter().find(|(ask, _)| line.of.contains(ask)) {
+                // A line in fixed words is told as it begins: that it was cut stands here alone.
+                line.cut = true;
+                line.heard = *heard;
             }
         }
         // Read after the lines, so a line is never kept past a forget that came after it.
@@ -593,35 +579,6 @@ impl Reads for Care {
     }
 }
 
-/// `thought/step`, and what the newest steps said.
-struct Steps {
-    told: Option<pai_bus::Subscriber>,
-    /// The newest that said what it is aware of.
-    newest: Option<pai_msgs::ThoughtStep>,
-    /// The newest the stream marked `withheld` (contract 0.124): when, and why.
-    withheld: Option<(u64, Withheld)>,
-}
-
-impl Reads for Steps {
-    fn read(&mut self) {
-        let Some(told) = &mut self.told else { return };
-        while let Ok(Some(message)) = told.recv(Duration::ZERO) {
-            // Held to the contract's checks, as every step a reader takes.
-            let step = message.parse::<pai_msgs::ThoughtStep>().ok();
-            let Some(step) = step.filter(|step| step.check().is_ok()) else {
-                continue;
-            };
-            // Also a step with nothing to be aware of: the talk it asks comes after it.
-            if let Some(why) = step.withheld {
-                self.withheld = Some((step.at_us, why));
-            }
-            if crate::awareness(&step, step.at_us).is_some() {
-                self.newest = Some(step);
-            }
-        }
-    }
-}
-
 /// `voice/turn`, and its newest verdicts by request, newest last.
 struct Verdicts {
     told: Option<pai_bus::Subscriber>,
@@ -640,6 +597,49 @@ impl Reads for Verdicts {
             }
         }
     }
+}
+
+/// Where the sentence that sounds now ends, by `voice/playout` and `voice/sentence`. Each is taken as
+/// it comes: a piece of sound is told as it plays and is good for a fifth of a second.
+fn keep_sounding(bus: &Bus) -> Arc<Mutex<crate::sounding::Sounding>> {
+    use pai_msgs::{VoicePlayout, VoiceSentence};
+    let sounds: Arc<Mutex<crate::sounding::Sounding>> = Arc::default();
+    let on = |topic: &str, kind: &str| {
+        let read = bus.subscribe_typed(topic, "mind", kind);
+        read.map_err(|error| eprintln!("pai-mind: {topic}: a talk makes no room: {error}"))
+            .ok()
+    };
+    if let Some(plays) = on(VoicePlayout::TOPIC, VoicePlayout::TYPE) {
+        keep(
+            plays,
+            "mind-playout",
+            Arc::clone(&sounds),
+            |sounds, told| {
+                let piece = told.parse::<VoicePlayout>().ok();
+                if let Some(piece) = piece.filter(|piece| piece.check().is_ok())
+                    && let Ok(mut sounds) = sounds.lock()
+                {
+                    sounds.plays(&piece, told.gap);
+                }
+            },
+        );
+    }
+    if let Some(sentences) = on(VoiceSentence::TOPIC, VoiceSentence::TYPE) {
+        keep(
+            sentences,
+            "mind-sentences",
+            Arc::clone(&sounds),
+            |sounds, told| {
+                let one = told.parse::<VoiceSentence>().ok();
+                if let Some(one) = one.filter(|one| one.check().is_ok())
+                    && let Ok(mut sounds) = sounds.lock()
+                {
+                    sounds.sentence(one);
+                }
+            },
+        );
+    }
+    sounds
 }
 
 /// `voice/care`, from its one writer, checked by the kernel on a lamp.
@@ -685,35 +685,6 @@ fn subscribe_forgets_one(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     bus.subscribe_typed(MemoryForgotOne::TOPIC, "mind", MemoryForgotOne::TYPE)
 }
 
-/// Whether a step that began at `at_us` is still current at `now_us`, both on the mind's own
-/// clock ([`crate::clock`]): younger than [`AWARE_FRESH`]. One stamped ahead of now counts as current.
-pub fn fresh(at_us: u64, now_us: u64) -> bool {
-    u128::from(now_us.saturating_sub(at_us)) < AWARE_FRESH.as_micros()
-}
-
-/// `thought/step`, from its one writer (`pai-thought.service`), checked by the kernel on a lamp.
-#[cfg(all(target_os = "linux", not(test)))]
-fn subscribe_steps(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
-    use pai_msgs::ThoughtStep;
-    bus.subscribe_from(
-        ThoughtStep::TOPIC,
-        "mind",
-        ThoughtStep::TYPE,
-        ThoughtStep::WRITERS,
-    )
-}
-
-/// Off Linux no kernel names a writer: typed only, as the mind's other topics there.
-#[cfg(not(all(target_os = "linux", not(test))))]
-fn subscribe_steps(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
-    use pai_msgs::ThoughtStep;
-    bus.subscribe_typed(ThoughtStep::TOPIC, "mind", ThoughtStep::TYPE)
-}
-
-/// How long the stream's newest awareness stays current: steps come every 5 to 15 s while the
-/// lamp is awake, and none while it sleeps, so an older one is no longer the moment.
-pub const AWARE_FRESH: Duration = Duration::from_secs(60);
-
 /// The voice's verdicts kept, newest last.
 const VERDICTS_KEPT: usize = 16;
 
@@ -721,26 +692,6 @@ impl BusSenses {
     /// Topics on `bus`, and asks on the same bus.
     pub fn new(bus: Bus) -> Self {
         Self::reading(bus.clone(), bus)
-    }
-
-    /// These senses reading the stream's steps from `steps`: the tests' seam, as a test names a
-    /// step's sender through `Bus::subscribe_from_naming` (no kernel names a test's process).
-    #[cfg(test)]
-    pub(crate) fn with_steps(self, steps: pai_bus::Subscriber) -> Self {
-        Self {
-            steps: Self::stepping(Some(steps)),
-            ..self
-        }
-    }
-
-    fn stepping(told: Option<pai_bus::Subscriber>) -> Arc<Mutex<Steps>> {
-        let steps = Arc::new(Mutex::new(Steps {
-            told,
-            newest: None,
-            withheld: None,
-        }));
-        keep_reading(&steps, "mind-steps");
-        steps
     }
 
     fn caring(told: Option<pai_bus::Subscriber>) -> Arc<Mutex<Care>> {
@@ -753,7 +704,8 @@ impl BusSenses {
         care
     }
 
-    /// As [`Self::with_steps`], for `voice/care`.
+    /// These senses reading `voice/care` from `told`: the tests' seam, as a test names its sender
+    /// through `Bus::subscribe_from_naming` (no kernel names a test's process).
     #[cfg(test)]
     pub(crate) fn with_care(self, told: pai_bus::Subscriber) -> Self {
         Self {
@@ -774,8 +726,6 @@ impl BusSenses {
                 pai_msgs::VoiceTurn::TYPE,
             )
             .ok();
-        // Subscribed from the start too: a step is an event, which keeps no value to read later.
-        let steps = subscribe_steps(&bus).ok();
         let judged = Arc::new(crate::held::Calls::default());
         match subscribe_calls(&bus, "mind_pause") {
             Ok(verdicts) => keep_calls(verdicts, Arc::clone(&judged)),
@@ -789,10 +739,6 @@ impl BusSenses {
             Ok(senses) => keep_senses(senses, Arc::clone(&judged)),
             Err(error) => eprintln!("pai-mind: a mute is not known: {error}"),
         }
-        match subscribe_apps(&bus) {
-            Ok((offers, took)) => keep_apps(offers, took, &judged),
-            Err(error) => eprintln!("pai-mind: the lines apps take are not known: {error}"),
-        }
         let consents = Arc::default();
         match subscribe_consents(&bus) {
             Ok(said) => keep_consents(said, Arc::clone(&consents)),
@@ -805,6 +751,7 @@ impl BusSenses {
             kept: VecDeque::new(),
         }));
         keep_reading(&verdicts, "mind-verdicts");
+        let sounds = keep_sounding(&bus);
         let pages = Arc::new(Mutex::new(crate::pages::Pages::new(&bus)));
         crate::pages::keep(&pages);
         let told = subscribe_care(&bus);
@@ -817,6 +764,7 @@ impl BusSenses {
         Self {
             said,
             care,
+            sounds,
             bus,
             recall: Mutex::new(None),
             page: Mutex::new(None),
@@ -829,14 +777,42 @@ impl BusSenses {
             consents,
             calls: AtomicU64::new(0),
             briefs: Mutex::new((None, Briefs::default())),
-            paged: Mutex::default(),
+            listed: Mutex::default(),
             skills_mark: keep_skills_mark(&asks),
             library,
             verdicts,
-            steps: Self::stepping(steps),
             judged,
             asks,
         }
+    }
+
+    /// `pai-skills`' list, asked again only once `skills/changed` says another count.
+    fn listed(&self) -> Listed {
+        let mark = self.skills_mark.lock().ok().and_then(|mark| mark.clone());
+        let Ok(mut kept) = self.listed.lock() else {
+            return Listed::default();
+        };
+        if mark.is_some() && kept.0 == mark {
+            return kept.1.clone();
+        }
+        let Ok(mut held) = self.briefs.lock() else {
+            return Listed::default();
+        };
+        if held.0.is_none() {
+            held.0 = self.brief_client().ok();
+        }
+        let ask = json!({"skill": "", "all": true});
+        let asked = (held.0.as_mut()).and_then(|client| {
+            client
+                .call(&crate::new_id("listed"), &ask, BRIEF_LIMIT)
+                .ok()
+        });
+        let Some(reply) = asked else {
+            return Listed::default();
+        };
+        let listed = Listed::of(&reply);
+        *kept = (mark, listed);
+        kept.1.clone()
     }
 
     /// On the host's clock, as `recall`: `pai-skills` judges a request's time on its own.
@@ -1088,11 +1064,12 @@ pub fn learned_lines(reply: &Value) -> Vec<String> {
         .collect()
 }
 
-/// Whose a recalled entry is, against the person of this line: "they" when memory doesn't know.
-fn whose(entry: &Value) -> &'static str {
+/// Whose a recalled entry is, against the person of this line: another known person by their name
+/// when memory has it, and "they" when it doesn't know.
+fn whose(entry: &Value) -> &str {
     match entry["speaker"].as_str() {
         Some("this") => "the person here now",
-        Some("other") => "somebody else",
+        Some("other") => entry["name"].as_str().unwrap_or("somebody else"),
         _ => "they",
     }
 }
@@ -1142,6 +1119,19 @@ impl BusSenses {
     }
 }
 
+impl BusSenses {
+    /// What has the voice's turn, and what waits for it (`act/now`).
+    fn at_voice(&self) -> Vec<pai_msgs::ActHeld> {
+        use pai_msgs::ActNow;
+        let said = self.bus.latest(ActNow::TOPIC).ok().flatten();
+        let now = said.filter(|message| !message.expired);
+        let now = now.and_then(|message| message.parse::<ActNow>().ok());
+        let voice = now.filter(|now| now.check().is_ok()).map(|now| now.voice);
+        let asks = voice.map(|voice| voice.now.into_iter().chain(voice.waiting));
+        asks.into_iter().flatten().collect()
+    }
+}
+
 impl Senses for BusSenses {
     fn acts(&self) -> Arc<pai_msgs::ActLibrary> {
         self.library.now()
@@ -1181,13 +1171,18 @@ impl Senses for BusSenses {
         now.answers.filter(|_| good)
     }
     fn voice_asks(&self) -> Vec<String> {
-        use pai_msgs::ActNow;
-        let said = self.bus.latest(ActNow::TOPIC).ok().flatten();
-        let now = said.filter(|message| !message.expired);
-        let now = now.and_then(|message| message.parse::<ActNow>().ok());
-        let voice = now.filter(|now| now.check().is_ok()).map(|now| now.voice);
-        let asks = voice.map(|voice| voice.now.into_iter().chain(voice.waiting));
-        asks.into_iter().flatten().map(|ask| ask.id).collect()
+        self.at_voice().into_iter().map(|ask| ask.id).collect()
+    }
+    fn asked_beside(&self, line: &str) -> bool {
+        // The line the voice answers, or owes an answer, is shown there too, and is the mind's to answer.
+        let answers = self.answering_now();
+        let mine = |by: &String| by == line || answers.as_ref() == Some(by);
+        let mut asks = self.at_voice().into_iter();
+        asks.any(|ask| ask.asked_by.is_some_and(|by| !mine(&by)))
+    }
+    fn sentence_ends(&self) -> Option<(u32, Duration)> {
+        let sounds = self.sounds.lock().ok()?;
+        sounds.ends(self.bus.now().monotonic_us)
     }
     fn judged(&self) -> Option<crate::held::Judged> {
         self.judged.last()
@@ -1197,9 +1192,6 @@ impl Senses for BusSenses {
     }
     fn shut_us(&self) -> u64 {
         self.judged.shut_us()
-    }
-    fn taken(&self, line: &str) -> bool {
-        self.judged.taken(line)
     }
     fn voice_verdict(&self, request: u64) -> Option<pai_msgs::TurnVerdict> {
         let mut verdicts = self.verdicts.lock().ok()?;
@@ -1286,17 +1278,26 @@ impl Senses for BusSenses {
         let now_us = crate::clock::now_us();
         let keeps = crate::OWN_KEEPS.as_micros() as u64;
         kept.retain(|line| now_us.saturating_sub(line.at_us) < keeps);
-        kept.iter()
-            .map(|line| crate::Own {
+        let told = kept.iter().enumerate().map(|(n, line)| {
+            let after = kept.iter().skip(n + 1).map(|later| later.text.as_str());
+            let (heard, unheard) = match line.heard {
+                Some(heard) => crate::held::parts(&line.text, heard, after),
+                None => (line.text.as_str(), ""),
+            };
+            crate::Own {
                 ago: Duration::from_micros(now_us.saturating_sub(line.at_us)),
                 theirs: false,
                 by: crate::Sayer::default(),
-                text: line.text.clone(),
+                text: heard.to_owned(),
                 cut: line.cut,
                 as_is: false,
                 of: line.of.clone(),
                 misnamed: false,
-            })
+                unheard: unheard.to_owned(),
+            }
+        });
+        // None of it heard, and said after all: that later line tells it.
+        told.filter(|own| !own.text.is_empty() || !own.unheard.is_empty())
             .collect()
     }
 
@@ -1331,31 +1332,6 @@ impl Senses for BusSenses {
             said.read();
             said.forgot_us.max(said.began_us)
         })
-    }
-
-    fn step_withheld(&self) -> Option<(u64, Withheld)> {
-        self.steps.lock().ok().and_then(|steps| steps.withheld)
-    }
-
-    fn aware(&self) -> Option<String> {
-        let newest = {
-            let mut steps = self.steps.lock().ok()?;
-            steps.read();
-            steps.newest.clone()
-        };
-        // Aged by the step's own time, not by when it was read (Reviewer 4 on #12365). On this
-        // process's clock, as the stream stamps it: the host's on a lamp, the scene's on the
-        // virtual lamp, where the host's told every step as 25 s old (24 Dec).
-        let now = crate::clock::now_us();
-        // One told from what didn't know of the last forget may have what was forgotten in mind.
-        let forgot_us = self.said.lock().map_or(0, |mut said| {
-            said.read();
-            said.forgot_us
-        });
-        newest
-            .as_ref()
-            .filter(|step| step.forgot_us.unwrap_or(0) >= forgot_us && fresh(step.at_us, now))
-            .and_then(|step| crate::awareness(step, now))
     }
 
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {
@@ -1435,6 +1411,11 @@ impl Senses for BusSenses {
         Ok(seen)
     }
 
+    fn area(&self) -> Option<String> {
+        let set = self.kept::<pai_msgs::SetupPlace>(pai_msgs::SetupPlace::TOPIC);
+        set.filter(|set| set.check().is_ok())?.name
+    }
+
     fn status(&self, of: &str) -> Value {
         use crate::status::{self, why};
         match of {
@@ -1512,28 +1493,8 @@ impl Senses for BusSenses {
     }
 
     /// Asked anew only once the skills have changed, so a line waits for it once.
-    fn paged(&self) -> Vec<crate::tasks::Paged> {
-        let mark = self.skills_mark.lock().ok().and_then(|mark| mark.clone());
-        let Ok(mut kept) = self.paged.lock() else {
-            return Vec::new();
-        };
-        if mark.is_some() && kept.0 == mark {
-            return kept.1.clone();
-        }
-        let Ok(mut held) = self.briefs.lock() else {
-            return Vec::new();
-        };
-        if held.0.is_none() {
-            held.0 = self.brief_client().ok();
-        }
-        let ask = json!({"skill": "", "all": true});
-        let asked = (held.0.as_mut())
-            .and_then(|client| client.call(&crate::new_id("paged"), &ask, BRIEF_LIMIT).ok());
-        let Some(reply) = asked else {
-            return Vec::new();
-        };
-        *kept = (mark, crate::tasks::paged(&reply));
-        kept.1.clone()
+    fn skills_listed(&self) -> Listed {
+        self.listed()
     }
 
     fn recall(&self, line: &str, words: &str) -> Vec<String> {
@@ -1542,10 +1503,10 @@ impl Senses for BusSenses {
             words: words.to_owned(),
             ..Asked::default()
         };
-        self.find(&asked).lines
+        self.find(&asked, &|_| ()).lines
     }
 
-    fn find(&self, asked: &Asked) -> Found {
+    fn find(&self, asked: &Asked, so_far: &dyn Fn(Found)) -> Found {
         let _ = self.calls.fetch_add(1, Ordering::SeqCst);
         // What memory recalled when this line opened, taken at once: no search on the answer's
         // path, asked by the line's own id. Left out of the call for now ([`AHEAD_IN_THE_CALL`]).
@@ -1558,13 +1519,15 @@ impl Senses for BusSenses {
             ahead = reply.map_or_else(|_| Vec::new(), |reply| ahead_lines(&reply, now));
         }
         // Refused, away or late: answered without it.
-        let mut found = self.found_for(asked, RECALL_LIMIT).unwrap_or_default();
+        let mut found = self
+            .found_for(asked, RECALL_LIMIT, so_far)
+            .unwrap_or_default();
         found.lines.splice(0..0, ahead);
         found
     }
 
     fn think_back(&self, asked: &Asked) -> Result<Found, &'static str> {
-        self.found_for(asked, THINK_WITHIN)
+        self.found_for(asked, THINK_WITHIN, &|_| ())
     }
 
     /// As memory last said it ([`crate::pages`]): asked only for what isn't held.
@@ -1605,7 +1568,13 @@ impl BusSenses {
         }
     }
 
-    fn found_for(&self, asked: &Asked, within: Duration) -> Result<Found, &'static str> {
+    /// What the words find is handed to `so_far`, before the line's meaning is asked for.
+    fn found_for(
+        &self,
+        asked: &Asked,
+        within: Duration,
+        so_far: &dyn Fn(Found),
+    ) -> Result<Found, &'static str> {
         use crate::remembered::why;
         let began = std::time::Instant::now();
         let mut ask = recall_ask(asked);
@@ -1620,6 +1589,12 @@ impl BusSenses {
             ask["words_first"] = false.into();
             Some(reply)
         };
+        // Each recalled line says the day it was said, in the lamp's zone.
+        let zone_now = crate::time::zone_now();
+        let now = zone_now.as_ref().map(|(zone, now_ms)| (zone, *now_ms));
+        if let Some(by_words) = &by_words {
+            so_far(found(by_words, now));
+        }
         let reply = match (told(&ask, within.saturating_sub(began.elapsed())), by_words) {
             (Ok(reply), Some(by_words)) if reply["ok"] == false => by_words,
             (Ok(reply), _) => reply,
@@ -1632,9 +1607,6 @@ impl BusSenses {
                 _ => why::AWAY,
             });
         }
-        // Each recalled line says the day it was said, in the lamp's zone.
-        let zone_now = crate::time::zone_now();
-        let now = zone_now.as_ref().map(|(zone, now_ms)| (zone, *now_ms));
         Ok(found(&reply, now))
     }
 }
@@ -1683,21 +1655,27 @@ pub fn contract(decision: &Decision) -> Result<pai_msgs::MindDecision, String> {
     })
 }
 
-/// `mind/decision` on the bus.
+/// `mind/decision` and `talk/state` on the bus.
 pub struct BusDecisions {
     publisher: Mutex<Publisher>,
+    /// `talk/state`.
+    talk: Mutex<Publisher>,
 }
 
 impl BusDecisions {
     pub fn new(bus: &Bus) -> io::Result<Self> {
         let declaration = pai_msgs::MindDecision::declaration();
         let mut publisher = bus.publisher_declared(DECISION_TOPIC, &declaration, SOURCE)?;
+        let said = pai_msgs::TalkState::declaration();
+        let mut talk = bus.publisher_declared(pai_msgs::TalkState::TOPIC, &said, SOURCE)?;
         if crate::clock::other() {
             // Its stamps are that clock's, so a reader on it judges them by it.
             publisher.stamp_monotonic_clock();
+            talk.stamp_monotonic_clock();
         }
         Ok(Self {
             publisher: Mutex::new(publisher),
+            talk: Mutex::new(talk),
         })
     }
 
@@ -1717,6 +1695,18 @@ impl BusDecisions {
 }
 
 impl Decisions for BusDecisions {
+    fn talk(&self, talk: &pai_msgs::TalkState) {
+        let said = talk.check().map_err(|error| error.to_string());
+        let said = said.and_then(|()| {
+            let mut out = self.talk.lock().map_err(|error| error.to_string())?;
+            out.publish_json(talk.at_us, talk)
+                .map_err(|error| error.to_string())
+        });
+        if let Err(why) = said {
+            eprintln!("pai-mind: {} not said: {why}", pai_msgs::TalkState::TOPIC);
+        }
+    }
+
     fn publish(&self, decision: &Decision) {
         // Held to the contract's own type and checks before it goes out.
         let checked = contract(decision).and_then(|said| {

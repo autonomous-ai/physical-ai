@@ -158,7 +158,7 @@ pub struct Hearing {
     /// When someone was turned to the lamp ([`Self::faces`]).
     looks: pai_msgs::FacedLooks,
     /// `voice/state` as last told ([`Self::voice_state`]).
-    voice: Option<Voice>,
+    voice: Option<VoiceState>,
 }
 
 impl Hearing {
@@ -237,10 +237,12 @@ impl Hearing {
     /// resting while it is heard (`coordinator/quiet_line.rs`), once a
     /// second, and each would cut it in two.
     /// Said again it ends nothing: the lamp thinks of its answer to one line
-    /// as the next begins.
+    /// as the next begins. Nor does a remark of its own, which may sound while
+    /// people in the room talk: it answers nobody, so their line goes on.
     pub fn voice_state(&mut self, state: &VoiceState, at_us: u64) {
-        if self.voice.replace(state.state) != Some(state.state)
+        if self.voice.replace(*state) != Some(*state)
             && matches!(state.state, Voice::Thinking | Voice::Speaking)
+            && !state.remark
             && self.open.is_some()
         {
             self.end(at_us);
@@ -613,6 +615,7 @@ impl Hearing {
             start_us: waiting.start_us.max(1),
             words: Some(within_most(words).to_owned()).filter(|words| !words.is_empty()),
             until_us: None,
+            person_sure: None,
             sound,
             opened: Some(opened),
             care: care.turn && !words.is_empty(),
@@ -678,6 +681,7 @@ impl Hearing {
             harm: false,
             cut_answer: false,
             until_us,
+            person_sure: None,
         });
     }
 

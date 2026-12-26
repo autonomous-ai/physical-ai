@@ -519,6 +519,13 @@ pub struct RobotOutcome {
 }
 
 impl RobotOutcome {
+    /// Of a talk that was cut, how many of its characters were heard, spaces left out: 0 when no word
+    /// of it was heard to its end, none when nobody told.
+    pub fn heard_when_cut(&self) -> Option<u32> {
+        let cut = self.who == Actor::Voice && self.outcome == Went::Cut;
+        self.heard.filter(|_| cut)
+    }
+
     /// The voice's `why` of words cut by the button's stop.
     pub const HAND_STOP: &str = "hand_stop";
     /// By a touch on the head.
@@ -850,9 +857,10 @@ impl SttUse {
 /// A heard line (`hearing/line`): every one heard while the lamp is awake,
 /// said to it or not. Written by `pai-voice`, and by `pai-mind` for a line typed on the lamp; read by `pai-thought` and `pai-mind` (its
 /// words), `pai-mind` (the words of a line only the stream could tell was for the lamp), `pai-world`
-/// (for `world/state`'s `happened` alone), `pai-attention` and `pai-memory` (never them). `who` is null unless the eyes saw that person saying the line:
+/// (for `world/state`'s `happened`, and that somebody spoke), `pai-attention` and `pai-memory` (never them).
+/// `pai-eyes`, `pai-setup` and `pai-update` go by it that somebody spoke, `pai-body` and `pai-skills` by a spoken yes too. `who` is null unless the eyes saw that person saying the line:
 /// never just the one face in view. It never leaves the lamp
-/// ([`crate::STAYS_ON_THE_LAMP`]), and no skill reads it.
+/// ([`crate::STAYS_ON_THE_LAMP`]), and no skill reads it: `pai-skills` makes their `voice/heard` of it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HearingLine {
     /// The line's id.
@@ -892,6 +900,11 @@ pub struct HearingLine {
     /// the final line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sound: Option<HeardSound>,
+    /// How sure the ears are that a person speaks in it, in hundredths, by its sound alone (contract 0.306): the lamp's
+    /// motors sound like speech to who hears a line begin, and not to them. A fact for who judges the line, never a bar.
+    /// On a final line, and at a pause. Absent when they didn't say in time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person_sure: Option<u8>,
     /// Who opened the line: a fact, not a judgment (contract 0.114). Absent
     /// from a writer before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -970,6 +983,21 @@ impl HearingLine {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
     }
 
+    /// What somebody said aloud in the room, so far or whole: none of a sound with no words in it, and
+    /// of what was typed or came from a computer.
+    pub fn said_aloud(&self) -> Option<&str> {
+        let aloud = !matches!(self.opened, Some(OpenedBy::Computer | OpenedBy::Typed));
+        let words = self.words.as_deref().filter(|_| aloud)?;
+        words.chars().any(char::is_alphanumeric).then_some(words)
+    }
+
+    /// The same once those are the words that count: once for each line, whether or not it was read
+    /// a second time ([`ReadAgain`]).
+    pub fn said_whole(&self) -> Option<&str> {
+        let whole = self.r#final && self.again != Some(ReadAgain::Coming);
+        self.said_aloud().filter(|_| whole)
+    }
+
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("line", &self.line)?;
         self.called.check()?;
@@ -981,6 +1009,11 @@ impl HearingLine {
             && (self.r#final || self.words.is_none() || until_us == 0)
         {
             return invalid("until_us is a moment, of an open line's words".into());
+        }
+        if (self.person_sure)
+            .is_some_and(|sure| sure > 100 || !(self.r#final || self.until_us.is_some()))
+        {
+            return invalid("person_sure is 0 to 100, of a final line or a pause".into());
         }
         if self.harm && !self.care {
             return invalid("words of harm belong to a care turn".into());
@@ -1126,9 +1159,9 @@ pub struct CallVerdict {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<CallKind>,
     /// With `kind` `pause` (contract 0.67): the stop model heard "stop" or
-    /// "wait" and couldn't say which. `pai-gate` holds the motors until the
-    /// line's words tell; the next verdict on the line without this says
-    /// they have. A line that such a hearing opened has it on its first
+    /// "wait" and couldn't say which. `pai-gate` holds the lamp's own moves
+    /// and words until the line is known for what it was: a stop, called, or
+    /// `settled`. A line that such a hearing opened has it on its first
     /// verdict too.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unsure: bool,
@@ -1165,6 +1198,22 @@ impl CallVerdict {
     /// verdict (`pai-choice`, a step's talk that answers a line) takes it
     /// from `pai-mind` alone, which judges it, as the lamp's user `pai`.
     pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-mind.service", "pai")];
+
+    /// Whether the line was said to the lamp, once that is settled; none before. A stop or a wait was,
+    /// though it asks for no answer and so opens nothing (`called.open` is false).
+    pub fn to_the_lamp(&self) -> Option<bool> {
+        let halts = matches!(self.kind, Some(CallKind::Stop | CallKind::Pause));
+        self.settled.then_some(self.called.open || halts)
+    }
+
+    /// Whether somebody in the room said it aloud to the lamp: not one typed, nor a computer's.
+    pub fn said_aloud_to_the_lamp(&self) -> bool {
+        let aloud = !matches!(
+            self.called.why,
+            Some(CalledWhy::Computer | CalledWhy::Typed)
+        );
+        aloud && self.to_the_lamp() == Some(true)
+    }
 
     /// Kept: the newest verdict stays, so a reader that is busy or starts
     /// late still finds the line's. One for each line, and none between.
@@ -1795,6 +1844,7 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
     // A private channel moved onto the bus (#10709's A41).
     topics.extend(crate::setup_language_topics());
     topics.extend(crate::setup_zone_topics());
+    topics.extend(crate::setup_place_topics());
     topics.extend(crate::setup_voice_topics());
     topics.extend(crate::setup_meeting_topics());
     topics

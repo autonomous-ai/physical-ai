@@ -18,7 +18,7 @@ pub enum SettingOwner {
     Volume,
     /// `pai-cloud`, on `reports/request`; `reports/state` says what came of it.
     Cloud,
-    /// `pai-voice`, on `voice/set` ([`VoiceSetRequest`]).
+    /// `pai-setup settings`, on `voice/set` ([`VoiceSetRequest`]).
     Voice,
     /// `pai-tasks`, on `tasks/remote_default` and `tasks/remote_default_clear`.
     Tasks,
@@ -291,7 +291,7 @@ impl std::fmt::Display for GoesTo {
     }
 }
 
-/// One of the settings `pai-voice` keeps, asked for a person's line (`voice/set`, contract 0.167).
+/// One of the settings `pai-setup settings` keeps, asked for a person's line (`voice/set`, contract 0.167).
 /// Private, as it names who may ask.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VoiceSetRequest {
@@ -324,7 +324,7 @@ impl VoiceSetRequest {
             {
                 Ok(())
             }
-            _ => crate::invalid("no setting of the voice's, or not a value it takes".into()),
+            _ => crate::invalid("no setting it keeps, or not a value it takes".into()),
         }
     }
 }

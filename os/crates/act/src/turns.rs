@@ -201,6 +201,7 @@ pub enum Ask {
         what: String,
         answers: Option<String>,
         args: Map<String, Value>,
+        withheld: Option<pai_msgs::memory_record::Withheld>,
         forgot_us: Option<u64>,
     },
     /// A talk's first piece, its words written by its asker: the whole talk's
@@ -964,9 +965,12 @@ impl Turns {
             self.passed_over.extend(older);
         }
         // The body's look to someone who called has the head: what a person
-        // asks waits for its end, as "Hey Lamp, do a dance" does.
+        // asks waits for its end, as "Hey Lamp, do a dance" does, and so does
+        // what the answer to that call is marked with.
         if device == Device::Head && gate.head_reflex && !reflex(request) {
-            return self.wait_or_pass(request);
+            return self
+                .mark_follows(request)
+                .unwrap_or_else(|| self.wait_or_pass(request));
         }
         if device == Device::Voice && self.voice_answers(request) {
             return self.wait_or_pass(request);
@@ -1015,17 +1019,10 @@ impl Turns {
                 // Turning to who spoke is short, and the lamp's first words come within it: the laugh marked on them
                 // waits it out, where it was lost, and a second look too: a call asks for two. A gesture marked
                 // before it is finished first as well. The answer's next mark takes its place in the wait.
-                if let Some(speech) = speech_of(request)
-                    && (turn.rank == rank(ActFrom::Attention)
-                        || self.next_mark(request, turn, device))
-                {
-                    self.pass_older_mark(speech);
-                    if (self.following.iter()).all(|waits| waits.phrase().is_none()) {
-                        self.following.push_back(request.clone());
-                        return Taken::Follows;
-                    }
-                }
-                return self.wait_or_pass(request);
+                let waits =
+                    turn.rank == rank(ActFrom::Attention) || self.next_mark(request, turn, device);
+                let follows = waits.then(|| self.mark_follows(request)).flatten();
+                return follows.unwrap_or_else(|| self.wait_or_pass(request));
             }
             // A higher rank: what waited behind the turn it cuts goes too.
             if device == Device::Head {
@@ -1527,6 +1524,17 @@ impl Turns {
             && !self.asked.iter().chain(&self.following).any(asked)
     }
 
+    /// A move marked in words that waits for the head to be free, in the place of an older mark of the
+    /// same words; none for one marked in no words, or while another speech's mark waits.
+    fn mark_follows(&mut self, request: &ActRequest) -> Option<Taken> {
+        self.pass_older_mark(speech_of(request)?);
+        let alone = (self.following.iter()).all(|waits| waits.phrase().is_none());
+        alone.then(|| {
+            self.following.push_back(request.clone());
+            Taken::Follows
+        })
+    }
+
     /// The mark of `speech` that still waits, now that the voice is at a newer one.
     fn pass_older_mark(&mut self, speech: &str) {
         let (older, kept): (Vec<_>, Vec<_>) =
@@ -1757,10 +1765,11 @@ impl Turns {
     }
 
     /// The speech `of` was said to its end: its mark that still waits out the one before it goes no
-    /// further, as its words are over. One that waits out a look goes on: it is the first of them.
-    pub fn speech_said(&mut self, of: &str) {
+    /// further, as its words are over, and so behind a move that came another way (`other_plays`, the
+    /// body's word), which may be long. One that waits out a look goes on: it is the first of them.
+    pub fn speech_said(&mut self, of: &str, other_plays: bool) {
         let turn = self.held.get(&Device::Head);
-        if turn.is_some_and(|turn| turn.speech.as_deref() == Some(of)) {
+        if other_plays || turn.is_some_and(|turn| turn.speech.as_deref() == Some(of)) {
             self.speech_cut(of);
         }
     }
@@ -2005,6 +2014,7 @@ impl Turns {
                 what: what.to_owned(),
                 answers: action.answers.clone(),
                 args: action.args.clone().into_iter().collect(),
+                withheld: request.withheld,
                 forgot_us: request.forgot_us,
             }),
             ActionKind::Skill if !what.is_empty() => Some(Ask::Skill {
@@ -5265,9 +5275,9 @@ mod tests {
             turns.request(&marked("a2b"), &open(), no, 35),
             Taken::Follows
         );
-        turns.speech_said("l-6");
+        turns.speech_said("l-6", false);
         assert_eq!(turns.waiting(), 1);
-        turns.speech_said("l-7");
+        turns.speech_said("l-7", false);
         let told = turns.passed_over();
         assert!(matches!(&told[..], [(late, "speech_over")] if late.id == "a2b"));
         assert!(turns.has_head("a2"));
@@ -5332,6 +5342,29 @@ mod tests {
             matches!(&next, Some(Ask::Move { name, .. }) if name == "nod"),
             "{next:?}"
         );
+        // The body's own look to them, which no turn here names, is waited out the same way.
+        let looking = Gate {
+            head_reflex: true,
+            ..open()
+        };
+        let mut turns = Turns::new();
+        let laugh = marked("m1", "laugh");
+        assert_eq!(turns.request(&laugh, &looking, no, 10), Taken::Follows);
+        assert!(turns.poll(&looking, no, 500_000).is_empty());
+        let done = turns.poll(&open(), no, 1_000_000);
+        assert!(
+            matches!(&done[..], [(None, Taken::Given(ask))] if laughs(ask)),
+            "{done:?}"
+        );
+        // A move that came another way may be long: there the mark ends with its words, and no other's.
+        let mut turns = Turns::new();
+        assert_eq!(turns.request(&laugh, &looking, no, 10), Taken::Follows);
+        turns.speech_said("l-6", true);
+        assert_eq!(turns.waiting(), 1);
+        turns.speech_said("l-7", true);
+        let told = turns.passed_over();
+        assert!(matches!(&told[..], [(laugh, "speech_over")] if laugh.id == "m1"));
+        assert!(turns.poll(&open(), no, 1_000_000).is_empty());
         // The turn is done.
         let mut turns = turned();
         let next = turns.outcome("t1-0", &Went::Did, &open(), 1_000_000);
@@ -5360,7 +5393,7 @@ mod tests {
         let mut turns = turned();
         turns.speech_cut("l-6");
         // Said to its end, it is the first of the words' moves, so it still goes.
-        turns.speech_said("l-7");
+        turns.speech_said("l-7", false);
         assert_eq!(turns.waiting(), 1);
         turns.speech_cut("l-7");
         assert_eq!(turns.waiting(), 0);

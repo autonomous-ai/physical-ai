@@ -24,6 +24,7 @@ pub mod ownership;
 pub mod pcm;
 #[cfg(unix)]
 mod pcm_types;
+pub mod place;
 pub mod playout;
 pub mod process_wav;
 pub mod qualification;
@@ -278,6 +279,14 @@ impl EchoProcessor {
     /// elsewhere; see [`evidence`].
     pub fn evidence(&self) -> Option<evidence::EchoEvidence> {
         self.observer.latest()
+    }
+
+    /// Whose what is left of the newest block is, if somebody hears speech in it: the lamp's own, as [`duplex::own_or_after`] reads
+    /// the evidence, or, where that can't tell, nobody of the lamp's if its sound doesn't reach the microphone
+    /// ([`evidence::EchoObserver::unheard`]). None: not known.
+    pub fn whose(&self) -> Option<bool> {
+        let unheard = || self.observer.unheard().then_some(false);
+        duplex::own_or_after(&self.evidence()?).or_else(unheard)
     }
 
     /// Cached AEC render-buffer alignment, in milliseconds. Reading it does not

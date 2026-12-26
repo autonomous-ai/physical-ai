@@ -7,7 +7,6 @@
 //!
 //! CLEAN.pcm gets the cleaned sound itself. Raw 16-bit samples from the same moment on: the microphone at 16 kHz, what the speaker played at 24 kHz.
 use pai_audio::{CAPTURE_SAMPLES, EchoProcessor, RENDER_SAMPLES};
-use pai_sound::microphone::own;
 
 fn samples(path: &str) -> Vec<i16> {
     let bytes = std::fs::read(path).expect("the sound");
@@ -18,7 +17,8 @@ fn samples(path: &str) -> Vec<i16> {
 fn main() {
     let files: Vec<String> = std::env::args().skip(1).collect();
     let (microphone, render) = (samples(&files[0]), samples(&files[1]));
-    let mut canceller = EchoProcessor::new(false).with_over_voice();
+    let mut canceller =
+        EchoProcessor::with_reference(false, pai_audio::Reference::Steady).with_over_voice();
     let mut cleaned: Vec<u8> = Vec::new();
     let mut half: Option<(Option<bool>, f64)> = None;
     let heard = microphone.chunks_exact(CAPTURE_SAMPLES);
@@ -32,7 +32,7 @@ fn main() {
             .iter()
             .map(|&s| (f64::from(s) / 32_768.0).powi(2))
             .sum();
-        let now = canceller.evidence().as_ref().and_then(own);
+        let now = canceller.whose();
         let Some((before, first)) = half.take() else {
             half = Some((now, power));
             continue;

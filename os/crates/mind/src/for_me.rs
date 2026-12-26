@@ -10,13 +10,26 @@
 //! It only says what the model answered. No answer is told as no answer, never as a yes or a no:
 //! what then happens to the line is the caller's.
 use crate::model::{Ask, Model, Piece};
-use pai_msgs::{FACED_BEFORE_US, HearingLine, WorldEventKind, WorldView};
+use pai_msgs::{CallKind, FACED_BEFORE_US, HearingLine, WorldEventKind, WorldView};
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::time::Duration;
 
 /// The question.
 pub const QUESTION: &str = include_str!("for_me.md");
+/// What it says instead once the ears have said how sure they are that a person spoke: asked who somebody spoke to, the
+/// model named one for 20 of 20 noises of the lamp's motors, whatever it was told of the sound; asked so, for 4
+/// (core-loop-m2's words and count on #12964, 26 Dec). With nothing from the ears it is asked as ever.
+const OR_NOBODY: [(&str, &str); 2] = [
+    (
+        "Somebody in the room just said something. Decide who it was said to.",
+        "You just heard something in the room, written down as words. Decide who it was said to, or whether anybody said it at all.",
+    ),
+    (
+        "Answer with one word: lamp, person, phone, self, pet or radio.",
+        "Answer with one word: lamp, person, phone, self, pet, radio, or nobody when no person said it.",
+    ),
+];
 
 /// The question at a pause.
 pub const AT_A_PAUSE: &str = include_str!("at_a_pause.md");
@@ -68,6 +81,16 @@ pub enum View {
     NotKnown,
 }
 
+/// What was heard in a line's sound beside its words, by the lamp's two other models of sound.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Sounds {
+    /// How near the sound at the line's start came to the lamp's name, when it wasn't near enough
+    /// to call it ([`super::call::Call::nearly_named`]). None when nothing near it was heard.
+    pub nearly: Option<f32>,
+    /// It sounded like "stop" or "wait", and the lamp went still for it.
+    pub stop: bool,
+}
+
 /// The line, and the room as it was said.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Heard {
@@ -78,9 +101,9 @@ pub struct Heard {
     pub view: View,
     /// What was said before it, the lamp's own words too, in any order.
     pub before: Vec<Before>,
-    /// How near the sound at the line's start came to the lamp's name, when it wasn't near enough to
-    /// call it ([`super::call::Call::nearly_named`]). None when nothing near it was heard.
-    pub nearly: Option<f32>,
+    pub sounds: Sounds,
+    /// How sure the ears are that a person spoke in it, in hundredths (`hearing/line`'s `person_sure`).
+    pub person_sure: Option<u8>,
 }
 
 impl Heard {
@@ -153,7 +176,8 @@ impl Heard {
             },
             before: before.collect(),
             who,
-            nearly: None,
+            sounds: Sounds::default(),
+            person_sure: line.person_sure,
         })
     }
 }
@@ -193,6 +217,11 @@ pub enum To {
     Themselves,
     Pet,
     Radio,
+    /// No person said it. This one only of a line the ears said something of.
+    Nobody,
+    /// To the lamp, and it tells it to stop. This one and the next only of a line that sounded so.
+    Stop,
+    Wait,
 }
 
 impl To {
@@ -204,12 +233,24 @@ impl To {
             "self" => Self::Themselves,
             "pet" => Self::Pet,
             "radio" => Self::Radio,
+            "nobody" => Self::Nobody,
+            "stop" => Self::Stop,
+            "wait" => Self::Wait,
             _ => return None,
         })
     }
 
     pub fn for_lamp(self) -> bool {
         self == Self::Lamp
+    }
+
+    /// The stop or the pause it asks of the lamp.
+    pub fn asks(self) -> Option<CallKind> {
+        match self {
+            Self::Stop => Some(CallKind::Stop),
+            Self::Wait => Some(CallKind::Pause),
+            _ => None,
+        }
     }
 }
 
@@ -272,12 +313,21 @@ pub fn told(heard: &Heard) -> String {
     if before.is_empty() {
         text.push_str("- nothing\n");
     }
-    if let Some(score) = heard.nearly {
+    if let Some(score) = heard.sounds.nearly {
         let near = (score * 100.0).round();
         let sure = crate::call::LEAST_SCORE * 100.0;
         let _ = writeln!(
             text,
             "The start of what was just said sounded much like your name: {near} of 100, and from {sure} you are sure. So a name at the start of its words may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours."
+        );
+    }
+    if heard.sounds.stop {
+        text.push_str(
+            "Something in the sound of what was just said was much like \"stop\" or \"wait\", so \
+             you went still. Its words may be written down wrong then. If they told you to stop \
+             what you were at, answer stop, and if they told you to wait, answer wait. Your name \
+             said by itself can sound like that too, and then it is lamp, as is a request that \
+             only has the word in it. For anything else answer as ever.\n",
         );
     }
     let who = voices.told(&heard.who);
@@ -308,7 +358,25 @@ pub fn told_at_a_pause(heard: &Heard, waited: &[Duration], quiet: Duration) -> S
 
 /// The whole ask.
 pub fn ask_of(heard: &Heard) -> Ask {
-    Ask::line(QUESTION.trim_end(), &told(heard), Vec::new())
+    let (question, text) = (QUESTION.trim_end(), told(heard));
+    let Some(sure) = heard.person_sure else {
+        return Ask::line(question, &text, Vec::new());
+    };
+    let question = OR_NOBODY
+        .iter()
+        .fold(question.to_owned(), |question, (as_ever, now)| {
+            question.replace(as_ever, now)
+        });
+    let nobody = 100_u8.saturating_sub(sure);
+    // What is likelier is told, and the model still decides.
+    let sound = if nobody > sure {
+        format!(
+            "By the sound alone you are {nobody} of 100 sure that nobody spoke just now, and that it was a noise, as your own motors make."
+        )
+    } else {
+        format!("By the sound alone you are {sure} of 100 sure that a person spoke just now.")
+    };
+    Ask::line(&question, &format!("{text}\n{sound}"), Vec::new())
 }
 
 /// The first word of `text`, once it is whole: something follows it, or the answer is `over`.
@@ -324,7 +392,9 @@ fn first_word(text: &str, over: bool) -> Option<&str> {
 /// Asks who the line was said to.
 pub async fn ask(model: &dyn Model, heard: &Heard) -> Result<To, NoAnswer> {
     let word = one_word(model, ask_of(heard)).await?;
-    To::of(&word).ok_or_else(|| NoAnswer("another word".into()))
+    To::of(&word)
+        .filter(|to| heard.sounds.stop || to.asks().is_none())
+        .ok_or_else(|| NoAnswer("another word".into()))
 }
 
 /// Asks, of a line whose speaker has said nothing for `quiet`, whether to answer it now: they have finished, or have
@@ -403,7 +473,8 @@ mod tests {
                 before(4, voice("v2"), "Which one?"),
                 before(8, voice("v7"), "Can you make the logo a bit brighter?"),
             ],
-            nearly: None,
+            sounds: Sounds::default(),
+            person_sure: None,
         }
     }
 
@@ -604,7 +675,8 @@ mod tests {
             turned: None,
             view: View::Shut,
             before: vec![before(4, Who::Lamp, "Shall I dim the light a little?")],
-            nearly: None,
+            sounds: Sounds::default(),
+            person_sure: None,
         };
         assert_eq!(
             told(&heard),
@@ -627,13 +699,79 @@ mod tests {
     /// heard at 0.59, and the model, told nothing of it, said the line was somebody else's.
     #[test]
     fn a_sound_near_its_name_is_told_and_no_other_line_changes() {
-        let line = |nearly| Heard { nearly, ..logo() };
+        let line = |nearly| Heard {
+            sounds: Sounds {
+                nearly,
+                stop: false,
+            },
+            ..logo()
+        };
         let (without, with) = (told(&line(None)), told(&line(Some(0.59))));
         let near = "The start of what was just said sounded much like your name: 59 of 100, and from \
                     90 you are sure. So a name at the start of its words may be yours, written down \
                     wrong: that happens often. Or it was somebody's name that sounds like yours.\n";
         assert!(with.contains(near), "{with}");
         assert_eq!(with.replace(near, ""), without);
+    }
+
+    /// "Stop!" heard at 0.96 over a light show and written "So" (the test lamp, 26 Dec).
+    #[test]
+    fn a_sound_like_a_stop_is_told_and_no_other_line_changes() {
+        let line = |stop| Heard {
+            sounds: Sounds { nearly: None, stop },
+            ..logo()
+        };
+        let (without, with) = (told(&line(false)), told(&line(true)));
+        assert_eq!(without, told(&logo()));
+        let added = with.lines().find(|line| !without.contains(line)).unwrap();
+        for part in [
+            "sound",
+            "\"stop\" or \"wait\"",
+            "answer stop",
+            "answer wait",
+        ] {
+            assert!(added.contains(part), "{part}: {added}");
+        }
+        assert_eq!(with.replace(&format!("{added}\n"), ""), without);
+    }
+
+    /// "Yeah." written of the lamp's own motors (26 Dec): told that a noise is likelier, the model may say nobody. Asked
+    /// of a line the ears said nothing of, it is asked as ever.
+    #[test]
+    fn once_the_ears_have_said_how_sure_they_are_nobody_is_an_answer_too() {
+        let line = |person_sure| Heard {
+            person_sure,
+            ..logo()
+        };
+        let asked = |sure| {
+            let ask = ask_of(&line(sure));
+            let text = |n: usize| ask.messages[n]["content"].as_str().unwrap().to_owned();
+            (text(0), text(1))
+        };
+        let (question, without) = asked(None);
+        assert_eq!(question, QUESTION.trim_end());
+        for (sure, said) in [
+            (
+                5,
+                "By the sound alone you are 95 of 100 sure that nobody spoke just now, and that it was a noise, as your own motors make.",
+            ),
+            (
+                97,
+                "By the sound alone you are 97 of 100 sure that a person spoke just now.",
+            ),
+        ] {
+            let (question, with) = asked(Some(sure));
+            assert_eq!(with, format!("{without}\n{said}"));
+            for (as_ever, now) in OR_NOBODY {
+                assert!(
+                    QUESTION.contains(as_ever) && question.contains(now),
+                    "{now}"
+                );
+                assert!(!question.contains(as_ever), "{as_ever}");
+            }
+        }
+        assert_eq!(To::of("Nobody"), Some(To::Nobody));
+        assert!(!To::Nobody.for_lamp());
     }
 
     #[test]
@@ -661,6 +799,26 @@ mod tests {
         // Said as soon as it is whole: an answer that never ends after it is not waited for.
         let hangs = Turn::says(&["lamp", "\n"]).ending(End::Hang);
         assert_eq!(answered(hangs).await, Ok(To::Lamp));
+    }
+
+    /// Only a line that sounded like a stop can be one by the model's word.
+    #[tokio::test]
+    async fn a_stop_is_an_answer_only_where_the_sound_was_like_one() {
+        let heard = |stop| Heard {
+            sounds: Sounds { nearly: None, stop },
+            ..logo()
+        };
+        for (word, to, kind) in [
+            ("stop", To::Stop, CallKind::Stop),
+            ("wait", To::Wait, CallKind::Pause),
+        ] {
+            assert_eq!((to.asks(), to.for_lamp()), (Some(kind), false));
+            let model = Scripted::new(vec![Turn::says(&[word]), Turn::says(&[word])]);
+            assert_eq!(ask(&*model, &heard(true)).await, Ok(to));
+            let other = Err(NoAnswer("another word".into()));
+            assert_eq!(ask(&*model, &heard(false)).await, other);
+        }
+        assert_eq!(To::Lamp.asks(), None);
     }
 
     #[tokio::test]

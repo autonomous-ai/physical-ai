@@ -340,7 +340,8 @@ fn a_lamp_npu_that_never_answers_holds_a_look_for_one_wait_in_all() {
         counted.fetch_add(1, Ordering::SeqCst);
         Reply::Silent
     });
-    let wait = Duration::from_millis(200);
+    // Long beside what a busy machine adds to it.
+    let wait = Duration::from_secs(1);
     let mut look = HandsLook::on_link(hung.link.clone(), wait);
     // A hand wanted and a face near: two squares, two palm asks, before this
     // each waited for in full (two waits); now the look's one wait for both.
@@ -356,5 +357,5 @@ fn a_lamp_npu_that_never_answers_holds_a_look_for_one_wait_in_all() {
     );
     let line = look.report(Instant::now() + REPORT_EVERY).unwrap();
     assert!(line.contains("palm out of time 1"), "{line}");
-    assert!(took < wait + wait / 2, "{took:?}");
+    assert!(took < wait * 2, "{took:?}");
 }

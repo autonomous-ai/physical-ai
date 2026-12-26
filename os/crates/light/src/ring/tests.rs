@@ -94,7 +94,7 @@ impl Lamp {
     }
 
     fn speaks(&mut self, state: Voice) {
-        let said = VoiceState { state };
+        let said = VoiceState::of(state);
         self.voice.publish_json(monotonic_us(), &said).unwrap();
     }
 
@@ -321,8 +321,10 @@ fn a_short_press_lights_the_ring_within_200_ms() {
     for _ in 0..5 {
         lamp.may_hear(true, None);
         says(None);
-        std::thread::sleep(Duration::from_millis(1_500));
-        lamp.may_hear(true, None);
+        for _ in 0..3 {
+            std::thread::sleep(GateSenses::EVERY);
+            lamp.may_hear(true, None);
+        }
         let calm = lamp.drawn(Instant::now() - Duration::from_millis(100)).0;
         let pressed = Instant::now();
         says(Some(0));
