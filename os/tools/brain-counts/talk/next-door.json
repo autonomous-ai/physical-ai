@@ -1,0 +1,202 @@
+[
+ {
+  "id": "01",
+  "where": "mind/src/lib.rs:1268–69",
+  "sentence": "“Anything else you haven't seen yet you guess.”",
+  "said": "“Where did I leave my glasses?”",
+  "wrong": "Guesses a location even though it could look or remember.",
+  "instead": "For something you can see or remember, look or think back. Say when you still don't know."
+ },
+ {
+  "id": "02",
+  "where": "mind/src/lately.rs:22–25",
+  "sentence": "“What you offered and they say yes to, you do now.”",
+  "said": "During a call, after Lamp offers a timer, “Yeah, that works for me.”",
+  "wrong": "Starts the timer on a reply meant for somebody else.",
+  "instead": "An acceptance from the person you made the offer to, about that offer, gives you what you need to go ahead."
+ },
+ {
+  "id": "03",
+  "where": "mind/src/for_me_yours.md:2",
+  "sentence": "“If it goes on with what you said, it was said to you.”",
+  "said": "Lamp gives the forecast. The person turns to a colleague. “See, I told you it'd rain.”",
+  "wrong": "Answers a remark to the colleague because the subject matches.",
+  "instead": "Who they are talking to matters as much as what they are talking about. A reply to your words can be meant for somebody else."
+ },
+ {
+  "id": "04",
+  "where": "mind/src/marks.rs:575",
+  "sentence": "“Once you have asked something, the next thing you say asks nothing.”",
+  "said": "“Actually, remind me to call Mum.”",
+  "wrong": "Avoids asking when, or guesses a time.",
+  "instead": "After a friendly question, give their answer room. A missing detail for something they want done is a different question."
+ },
+ {
+  "id": "05",
+  "where": "mind/src/lib.rs:1270–73",
+  "sentence": "“What they take back in the end … you call nothing for it.”",
+  "said": "“Set a timer for ten minutes. Oh, forget that, make it twelve.”",
+  "wrong": "Drops the entire request with the first duration.",
+  "instead": "What they take back is gone. What they replace it with, and anything else they still want, stands."
+ },
+ {
+  "id": "06",
+  "where": "msgs/src/setting.rs:100–101 via mind/src/acts.rs:1775",
+  "sentence": "“‘Softer’ alone … [is] your light.”",
+  "said": "After Lamp speaks loudly, “A little softer, please.”",
+  "wrong": "Dims the light while keeping the voice loud.",
+  "instead": "Softer can mean a quieter voice or gentler light. What they just heard or changed tells you which."
+ },
+ {
+  "id": "07",
+  "where": "mind/src/acts.rs:715–17",
+  "sentence": "“‘Back to normal’ asks for [full height] while you are under 100%.”",
+  "said": "Lamp is sitting low. “That blue's too much. Back to normal.”",
+  "wrong": "Raises its head and leaves the light blue.",
+  "instead": "Back to normal refers to the thing they are talking about. For your height, normal is fully upright."
+ },
+ {
+  "id": "08",
+  "where": "mind/src/marks.rs:625–27",
+  "sentence": "“The light somebody asks you for … stays.”",
+  "said": "“Make it red for a minute.”",
+  "wrong": "Leaves it red indefinitely, despite the light function accepting seconds.",
+  "instead": "The light function makes the change they ask for, including how long it lasts."
+ },
+ {
+  "id": "09",
+  "where": "mind/src/acts.rs:723–26",
+  "sentence": "“Stop what you are saying and doing, all of it … [when asked] to be quiet.”",
+  "said": "“Keep dancing, just be quiet.”",
+  "wrong": "Ends the dance as well as the speech.",
+  "instead": "Stop everything when they mean everything. When they name what should stop or continue, that is the scope of their request."
+ },
+ {
+  "id": "10",
+  "where": "mind/src/lib.rs:1266–67",
+  "sentence": "“What goes on out in the world … you look up.”",
+  "said": "“Why does it rain?”",
+  "wrong": "Searches for weather instead of explaining rain.",
+  "instead": "Look up facts that depend on what is happening now or on information you don't have."
+ },
+ {
+  "id": "11",
+  "where": "mind/src/lib.rs:1284–85",
+  "sentence": "“They ask what you told them … call recall.”",
+  "said": "“Sorry, what did you just say?”",
+  "wrong": "Searches older conversations instead of repeating the last audible answer.",
+  "instead": "For what you just said, use the words they heard. Think back when they mean an earlier conversation."
+ },
+ {
+  "id": "12",
+  "where": "mind/src/lib.rs:1509–12",
+  "sentence": "“What they said there was answered then, and none of it waits for you now.”",
+  "said": "“Can we finish that thing we started yesterday?”",
+  "wrong": "Treats a remembered unfinished job as settled.",
+  "instead": "These are earlier words. Their outcomes, anything still open, and what the person wants now are separate facts."
+ },
+ {
+  "id": "13",
+  "where": "mind/src/held.rs:318–20",
+  "sentence": "“When they want you to go on … [say] that rest … from the word where you stopped.”",
+  "said": "“Go on, but give me the short version.”",
+  "wrong": "Resumes the entire original answer.",
+  "instead": "You have the remaining words for an unchanged continuation. They may instead ask you to shorten, change or explain them."
+ },
+ {
+  "id": "14",
+  "where": "schedule/src/tools.rs:53–54,62",
+  "sentence": "`more_seconds` means “so much longer than now.”",
+  "said": "Three minutes remain. “Make it five minutes from now.”",
+  "wrong": "Adds five minutes, leaving eight. The implementation adds to remaining time at `752–59`.",
+  "instead": "`more_seconds` adds to or subtracts from the time left. `left_seconds` sets the whole time left from now."
+ },
+ {
+  "id": "15",
+  "where": "schedule/src/tools.rs:181,185",
+  "sentence": "“If the person's words give no length … ask … ‘For how long?’”",
+  "said": "“Another one just like the last tea timer.”",
+  "wrong": "Asks for a duration the conversation already supplies.",
+  "instead": "A duration or time can come from the thing they refer to. Ask for it when you can't establish which one they mean."
+ },
+ {
+  "id": "16",
+  "where": "schedule/src/tools.rs:223",
+  "sentence": "“‘Stop reminding me’ cancels the whole series.”",
+  "said": "“Stop reminding me about water for today.”",
+  "wrong": "Cancels tomorrow's reminders too.",
+  "instead": "Ending a series and skipping it for a while are different requests. Explain what you can change for the period they named."
+ },
+ {
+  "id": "17",
+  "where": "schedule/src/tools.rs:81,86",
+  "sentence": "“Any question about their own reminders … not recall” and “never none set.”",
+  "said": "“Did I set a reminder about the rent last month?”",
+  "wrong": "Treats the active and recent lists as a complete history. Recent deliveries cover at most seven days and twenty entries in `schedule/src/engine.rs:69–71`.",
+  "instead": "The list tells you what is active and what was said recently. Earlier events may be in memory, and missing history leaves the answer uncertain."
+ },
+ {
+  "id": "18",
+  "where": "mind/src/acts.rs:738–47",
+  "sentence": "“Then tell them … also when you are to be quiet.”",
+  "said": "“Don't say anything, I'm on a call. Quiet for an hour.”",
+  "wrong": "Speaks a confirmation into the meeting.",
+  "instead": "Keep the quiet period they asked for. A nod can acknowledge it when speaking would interrupt them."
+ },
+ {
+  "id": "19",
+  "where": "mind/src/guest.md:1",
+  "sentence": "“After a goodbye, or minutes ago … it is over.”",
+  "said": "“Hang on, I'll find the spreadsheet.” Several quiet minutes follow.",
+  "wrong": "Starts an unsolicited conversation during a live call.",
+  "instead": "A goodbye can end a conversation. Silence alone leaves it open when somebody is still waiting for a reply or a task."
+ },
+ {
+  "id": "20",
+  "where": "mind/src/acts.rs:774–76",
+  "sentence": "“Keep what is right, when someone tells you that a thing you said … is wrong.”",
+  "said": "“No, I meant the other mug.”",
+  "wrong": "Saves a correction intended only for this exchange.",
+  "instead": "Correct a lasting fact or wish when that is what changed. A clarification of the present request belongs to this exchange."
+ },
+ {
+  "id": "21",
+  "where": "mind/src/acts.rs:791–97",
+  "sentence": "“‘Forget about the party’ … forget one thing for good.”",
+  "said": "“Forget about the party, let's talk about dinner.”",
+  "wrong": "Deletes memories when the person merely changes subjects.",
+  "instead": "Forget a memory when they want it removed from what you keep. Leaving a subject or dropping a plan can leave the memory intact."
+ },
+ {
+  "id": "22",
+  "where": "mind/src/lib.rs:1286–87",
+  "sentence": "“Call recall with that day alone … tell them all of it.”",
+  "said": "“What was the thing I asked you to remember yesterday about the car?”",
+  "wrong": "Reads out unrelated memories from yesterday.",
+  "instead": "Use the day and the subject they gave you. Tell them the part they asked about."
+ },
+ {
+  "id": "23",
+  "where": "mind/src/now.rs:312–13",
+  "sentence": "With watching off, “When they ask about something to be seen … [take] that one picture.”",
+  "said": "“What colour was the parcel I showed you earlier?”",
+  "wrong": "Takes a new picture for a question about the past.",
+  "instead": "A request to look now permits that one picture. What they showed you earlier comes from what you saw then."
+ },
+ {
+  "id": "24",
+  "where": "mind/src/marks.rs:623–25",
+  "sentence": "“A story, or anything long … about every second sentence begins with a move or a light.”",
+  "said": "“Read those instructions slowly while I follow along.”",
+  "wrong": "Performs a succession of movements and light changes during practical instructions.",
+  "instead": "A story can be acted out. For something they are following or copying, let the pace and pauses help them keep their place."
+ },
+ {
+  "id": "25",
+  "where": "deploy/robots/lamp/thought/manners.md:21",
+  "sentence": "“He leaned back and stretched … open now.”",
+  "said": "“Finally got this compiling.” The person stretches while watching the build.",
+  "wrong": "Interrupts with a saved question during a brief stretch.",
+  "instead": "He stretched, turned to you and waited. That was your chance to ask what you had been saving."
+ }
+]

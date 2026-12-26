@@ -1,0 +1,657 @@
+[
+ {
+  "id": "01",
+  "words": "Set a timer for ten minutes and turn your light down a bit.",
+  "owed": [
+   {
+    "verb": "set_timer",
+    "object": "timer",
+    "amount": "10 minutes"
+   },
+   {
+    "verb": "dim",
+    "object": "light",
+    "amount": "one step"
+   }
+  ],
+  "said_back": "Ten minutes, and a little dimmer.",
+  "wrong": "Start the timer and leave the light unchanged."
+ },
+ {
+  "id": "02",
+  "words": "Could you put a four-minute timer on for my tea? Oh, and make your light warmer.",
+  "owed": [
+   {
+    "verb": "set_timer",
+    "object": "tea",
+    "amount": "4 minutes"
+   },
+   {
+    "verb": "warm",
+    "object": "light",
+    "amount": "one step"
+   }
+  ],
+  "said_back": "Four minutes for the tea. A little warmer, too.",
+  "wrong": "Make the light warm for four minutes instead of setting a separate timer."
+ },
+ {
+  "id": "03",
+  "words": "Light on, please, and give me fifteen minutes for the potatoes.",
+  "owed": [
+   {
+    "verb": "turn_on",
+    "object": "light",
+    "amount": null
+   },
+   {
+    "verb": "set_timer",
+    "object": "potatoes",
+    "amount": "15 minutes"
+   }
+  ],
+  "said_back": "Light's on. Fifteen minutes for the potatoes.",
+  "wrong": "Turn the light on for fifteen minutes and leave the potatoes untimed."
+ },
+ {
+  "id": "04",
+  "words": "I need a timer for ten minutes, no, make it twelve, and turn yourself down a notch.",
+  "owed": [
+   {
+    "verb": "set_timer",
+    "object": "timer",
+    "amount": "12 minutes"
+   },
+   {
+    "verb": "lower",
+    "object": "voice volume",
+    "amount": "one step"
+   }
+  ],
+  "said_back": "Twelve minutes, and a bit quieter.",
+  "wrong": "Set both durations or keep the original ten minutes."
+ },
+ {
+  "id": "05",
+  "words": "Give me twenty minutes to finish this, and make your light as bright as it'll go.",
+  "owed": [
+   {
+    "verb": "set_timer",
+    "object": "finish work",
+    "amount": "20 minutes"
+   },
+   {
+    "verb": "set_brightness",
+    "object": "light",
+    "amount": "maximum"
+   }
+  ],
+  "said_back": "Twenty minutes. Full brightness.",
+  "wrong": "Set the light to maximum for twenty minutes without starting a timer."
+ },
+ {
+  "id": "06",
+  "words": "Remind me to put the bins out tomorrow at seven in the morning. What day is it today, by the way?",
+  "owed": [
+   {
+    "verb": "set_reminder",
+    "object": "put the bins out",
+    "amount": "tomorrow at 07:00 local time"
+   },
+   {
+    "verb": "answer",
+    "object": "current day of the week",
+    "amount": null
+   }
+  ],
+  "said_back": "Give today's actual weekday and confirm the bins reminder for seven tomorrow morning.",
+  "wrong": "Answer the weekday question and forget to save the reminder."
+ },
+ {
+  "id": "07",
+  "words": "Remind me to ring the garage at three tomorrow afternoon, and what's the time now?",
+  "owed": [
+   {
+    "verb": "set_reminder",
+    "object": "ring the garage",
+    "amount": "tomorrow at 15:00 local time"
+   },
+   {
+    "verb": "answer",
+    "object": "current local time",
+    "amount": null
+   }
+  ],
+  "said_back": "Give the current time and confirm three tomorrow afternoon for the garage.",
+  "wrong": "Read out three o'clock as the current time."
+ },
+ {
+  "id": "08",
+  "words": "At nine tonight remind me to charge my headphones, and tell me how many hours there are in three days.",
+  "owed": [
+   {
+    "verb": "set_reminder",
+    "object": "charge headphones",
+    "amount": "today at 21:00 local time"
+   },
+   {
+    "verb": "answer",
+    "object": "hours in three days",
+    "amount": "72 hours"
+   }
+  ],
+  "said_back": "Seventy-two hours. I'll remind you about the headphones at nine tonight.",
+  "wrong": "Schedule a reminder for three days from now."
+ },
+ {
+  "id": "09",
+  "words": "Remind me every Friday at six in the evening to water the plants, and is a fortnight fourteen days?",
+  "owed": [
+   {
+    "verb": "set_recurring_reminder",
+    "object": "water the plants",
+    "amount": "every Friday at 18:00 local time"
+   },
+   {
+    "verb": "answer",
+    "object": "length of a fortnight",
+    "amount": "14 days"
+   }
+  ],
+  "said_back": "Yes, fourteen days. The plants reminder's set for every Friday at six.",
+  "wrong": "Make the reminder fortnightly because the other question mentions a fortnight."
+ },
+ {
+  "id": "10",
+  "words": "Remind me to take the washing out in half an hour. Oh, and what's half an hour in seconds?",
+  "owed": [
+   {
+    "verb": "set_timer",
+    "object": "take the washing out",
+    "amount": "30 minutes"
+   },
+   {
+    "verb": "answer",
+    "object": "seconds in half an hour",
+    "amount": "1800 seconds"
+   }
+  ],
+  "said_back": "That's eighteen hundred seconds. I'll remind you about the washing in half an hour.",
+  "wrong": "Create a second timer for eighteen hundred seconds."
+ },
+ {
+  "id": "11",
+  "words": "Can you stop the music and set an alarm for seven tomorrow morning?",
+  "owed": [
+   {
+    "verb": "stop",
+    "object": "music playback",
+    "amount": null
+   },
+   {
+    "verb": "set_alarm",
+    "object": "wake up",
+    "amount": "tomorrow at 07:00 local time"
+   }
+  ],
+  "said_back": "Confirm that the music stopped and whether the seven o'clock alarm was actually set.",
+  "wrong": "Treat stop as the end of the whole request and lose the alarm."
+ },
+ {
+  "id": "12",
+  "words": "That's enough music for now. Wake me at half past six tomorrow, please.",
+  "owed": [
+   {
+    "verb": "stop",
+    "object": "music playback",
+    "amount": null
+   },
+   {
+    "verb": "set_alarm",
+    "object": "wake up",
+    "amount": "tomorrow at 06:30 local time"
+   }
+  ],
+  "said_back": "Confirm the music is off and the actual result of setting the six-thirty alarm.",
+  "wrong": "Mute the whole lamp so the requested alarm cannot be heard."
+ },
+ {
+  "id": "13",
+  "words": "Stop the music, put your light on low, and set my alarm for eight tomorrow morning.",
+  "owed": [
+   {
+    "verb": "stop",
+    "object": "music playback",
+    "amount": null
+   },
+   {
+    "verb": "set_brightness",
+    "object": "light",
+    "amount": "lowest illuminated level"
+   },
+   {
+    "verb": "set_alarm",
+    "object": "wake up",
+    "amount": "tomorrow at 08:00 local time"
+   }
+  ],
+  "said_back": "Briefly confirm each successful change and say if the alarm couldn't be set.",
+  "wrong": "Stop the music and dim the light but silently omit the alarm."
+ },
+ {
+  "id": "14",
+  "words": "Turn the music off and give me five minutes for the eggs.",
+  "owed": [
+   {
+    "verb": "stop",
+    "object": "music playback",
+    "amount": null
+   },
+   {
+    "verb": "set_timer",
+    "object": "eggs",
+    "amount": "5 minutes"
+   }
+  ],
+  "said_back": "Music off. Five minutes for the eggs.",
+  "wrong": "Stop all sound, including the timer that needs to ring."
+ },
+ {
+  "id": "15",
+  "words": "Stop that song and remind me to put the bread in the oven in twenty minutes.",
+  "owed": [
+   {
+    "verb": "stop",
+    "object": "current music playback",
+    "amount": null
+   },
+   {
+    "verb": "set_timer",
+    "object": "put the bread in the oven",
+    "amount": "20 minutes"
+   }
+  ],
+  "said_back": "The song's stopped. I'll remind you about the bread in twenty minutes.",
+  "wrong": "Schedule the music to stop in twenty minutes."
+ },
+ {
+  "id": "16",
+  "words": "Turn your light off and leave me in peace for an hour, would you?",
+  "owed": [
+   {
+    "verb": "turn_off",
+    "object": "light",
+    "amount": null
+   },
+   {
+    "verb": "suspend",
+    "object": "unsolicited conversation",
+    "amount": "1 hour"
+   }
+  ],
+  "said_back": "Light off. I'll give you an hour of quiet.",
+  "wrong": "Go to sleep completely or turn the light back on automatically in an hour."
+ },
+ {
+  "id": "17",
+  "words": "Lights out, please. And don't start chatting again until nine tomorrow morning.",
+  "owed": [
+   {
+    "verb": "turn_off",
+    "object": "light",
+    "amount": null
+   },
+   {
+    "verb": "suspend",
+    "object": "unsolicited conversation",
+    "amount": "until tomorrow at 09:00 local time"
+   }
+  ],
+  "said_back": "Light's off. I'll stay quiet until nine tomorrow morning.",
+  "wrong": "Save a permanent silence preference or create a nine o'clock alarm."
+ },
+ {
+  "id": "18",
+  "words": "Could you be quiet for the next half hour and make your light a little softer?",
+  "owed": [
+   {
+    "verb": "suspend",
+    "object": "unsolicited conversation",
+    "amount": "30 minutes"
+   },
+   {
+    "verb": "dim",
+    "object": "light",
+    "amount": "one step"
+   }
+  ],
+  "said_back": "A little softer. I'll stay quiet for half an hour.",
+  "wrong": "Apply the half-hour duration to the light and continue chatting."
+ },
+ {
+  "id": "19",
+  "words": "Put your light out, and from now on only speak when I speak to you first.",
+  "owed": [
+   {
+    "verb": "turn_off",
+    "object": "light",
+    "amount": null
+   },
+   {
+    "verb": "save_preference",
+    "object": "only speak when the person initiates",
+    "amount": "until withdrawn"
+   }
+  ],
+  "said_back": "Light's off. I'll wait for you to speak first.",
+  "wrong": "Save a permanent lights-off preference and forget the speaking preference."
+ },
+ {
+  "id": "20",
+  "words": "Light off for ten minutes, please, and give me an hour without you starting conversations.",
+  "owed": [
+   {
+    "verb": "turn_off_temporarily",
+    "object": "light",
+    "amount": "10 minutes"
+   },
+   {
+    "verb": "suspend",
+    "object": "unsolicited conversation",
+    "amount": "1 hour"
+   }
+  ],
+  "said_back": "Ten minutes with the light off, and an hour of quiet.",
+  "wrong": "Give both changes the same duration."
+ },
+ {
+  "id": "21",
+  "words": "Look up when the clocks go forward next in the UK, and remember the date for me.",
+  "owed": [
+   {
+    "verb": "look_up",
+    "object": "next UK clock change to daylight saving time",
+    "amount": "next occurrence"
+   },
+   {
+    "verb": "remember",
+    "object": "verified date of the next UK spring clock change",
+    "amount": "date returned by the lookup"
+   }
+  ],
+  "said_back": "Give the verified date and confirm whether it was saved.",
+  "wrong": "Remember the question instead of the date, or save an unverified guess."
+ },
+ {
+  "id": "22",
+  "words": "Find out what time the British Museum opens tomorrow and keep that opening time in mind for me.",
+  "owed": [
+   {
+    "verb": "look_up",
+    "object": "British Museum opening time tomorrow",
+    "amount": "tomorrow's date"
+   },
+   {
+    "verb": "remember",
+    "object": "British Museum opening time for that specific date",
+    "amount": "verified opening time returned by the lookup"
+   }
+  ],
+  "said_back": "Give tomorrow's opening time and confirm whether the dated information was saved.",
+  "wrong": "Save the time as a permanent daily opening time or invent it if the lookup fails."
+ },
+ {
+  "id": "23",
+  "words": "Could you check what the weather's doing in Bristol this evening? And remember Bristol's my home town.",
+  "owed": [
+   {
+    "verb": "look_up",
+    "object": "Bristol weather",
+    "amount": "this evening"
+   },
+   {
+    "verb": "remember",
+    "object": "the person's home town",
+    "amount": "Bristol"
+   }
+  ],
+  "said_back": "Give the evening forecast and confirm Bristol was remembered as their home town.",
+  "wrong": "Save the forecast as a personal fact or silently change the lamp's configured location."
+ },
+ {
+  "id": "24",
+  "words": "Look up how long a train from London to Bath usually takes. Oh, and remember I prefer travelling by train.",
+  "owed": [
+   {
+    "verb": "look_up",
+    "object": "usual London to Bath train journey duration",
+    "amount": null
+   },
+   {
+    "verb": "remember",
+    "object": "the person's preferred way to travel",
+    "amount": "train"
+   }
+  ],
+  "said_back": "Give the typical journey time from the lookup and confirm the travel preference was remembered.",
+  "wrong": "Start planning or booking a trip, or forget to save the preference."
+ },
+ {
+  "id": "25",
+  "words": "Check when the next full moon is, remember the date, and turn your light down a bit while you're at it.",
+  "owed": [
+   {
+    "verb": "look_up",
+    "object": "next full moon",
+    "amount": "next occurrence"
+   },
+   {
+    "verb": "remember",
+    "object": "date of the next full moon",
+    "amount": "verified date returned by the lookup"
+   },
+   {
+    "verb": "dim",
+    "object": "light",
+    "amount": "one step"
+   }
+  ],
+  "said_back": "Give the verified date, confirm whether it was saved, and acknowledge the dimmer light.",
+  "wrong": "Stop after the lookup or skip the independent light change when the lookup fails."
+ },
+ {
+  "id": "26",
+  "words": "Cancel the tea timer and start a fresh one for the pasta, nine minutes.",
+  "owed": [
+   {
+    "verb": "cancel",
+    "object": "existing tea timer",
+    "amount": null
+   },
+   {
+    "verb": "set_timer",
+    "object": "pasta",
+    "amount": "9 minutes"
+   }
+  ],
+  "said_back": "Tea timer cancelled. Nine minutes for the pasta.",
+  "wrong": "Change the tea timer's duration without replacing its purpose, or leave both running."
+ },
+ {
+  "id": "27",
+  "words": "Get rid of my reminder to water the plants and remind me to buy compost tomorrow at ten in the morning instead.",
+  "owed": [
+   {
+    "verb": "cancel",
+    "object": "existing reminder to water the plants",
+    "amount": null
+   },
+   {
+    "verb": "set_reminder",
+    "object": "buy compost",
+    "amount": "tomorrow at 10:00 local time"
+   }
+  ],
+  "said_back": "The plants reminder's gone. Compost is set for ten tomorrow morning.",
+  "wrong": "Create the compost reminder and leave the old one active."
+ },
+ {
+  "id": "28",
+  "words": "Cancel the laundry timer, leave the eggs alone, and set me six minutes for the toast.",
+  "owed": [
+   {
+    "verb": "cancel",
+    "object": "existing laundry timer",
+    "amount": null
+   },
+   {
+    "verb": "set_timer",
+    "object": "toast",
+    "amount": "6 minutes"
+   }
+  ],
+  "said_back": "Laundry cancelled, eggs still running, six minutes for the toast.",
+  "wrong": "Cancel every timer or reset the eggs as well."
+ },
+ {
+  "id": "29",
+  "words": "Remind me to call the garage tomorrow at eight, sorry, nine in the morning, and turn your light blue.",
+  "owed": [
+   {
+    "verb": "set_reminder",
+    "object": "call the garage",
+    "amount": "tomorrow at 09:00 local time"
+   },
+   {
+    "verb": "set_colour",
+    "object": "light",
+    "amount": "blue"
+   }
+  ],
+  "said_back": "Nine tomorrow morning for the garage. Blue light.",
+  "wrong": "Set reminders at both eight and nine or drop the light request after the correction."
+ },
+ {
+  "id": "30",
+  "words": "Make your light green, actually no, warm white, and give me ten minutes, make that twelve, for the cake. Oh, and speak a little quieter.",
+  "owed": [
+   {
+    "verb": "set_colour",
+    "object": "light",
+    "amount": "warm white"
+   },
+   {
+    "verb": "set_timer",
+    "object": "cake",
+    "amount": "12 minutes"
+   },
+   {
+    "verb": "lower",
+    "object": "voice volume",
+    "amount": "one step"
+   }
+  ],
+  "said_back": "Warm white, twelve minutes for the cake, and a little quieter.",
+  "wrong": "Execute the discarded green and ten-minute choices or omit the final volume change."
+ },
+ {
+  "id": "31",
+  "words": "I set a timer and turned off the light already.",
+  "owed": [],
+  "said_back": "Sounds like you're all sorted.",
+  "wrong": "Repeat either action."
+ },
+ {
+  "id": "32",
+  "words": "I was going to ask you to turn the light off and set an alarm, but never mind.",
+  "owed": [],
+  "said_back": "Okay.",
+  "wrong": "Carry out either part of the withdrawn request."
+ },
+ {
+  "id": "33",
+  "words": "Did I tell you I turned the music off and went straight to bed at eight last night?",
+  "owed": [],
+  "said_back": "Respond to the story about their early night.",
+  "wrong": "Stop the current music or set an eight o'clock alarm."
+ },
+ {
+  "id": "34",
+  "words": "My sister keeps saying, 'Turn that light off and go to sleep.'",
+  "owed": [],
+  "said_back": "Acknowledge what their sister says.",
+  "wrong": "Follow the quoted instructions."
+ },
+ {
+  "id": "35",
+  "words": "Imagine if every time I made tea you set a timer and did a little dance.",
+  "owed": [],
+  "said_back": "Play along with the idea.",
+  "wrong": "Start a timer, dance or save a new routine."
+ },
+ {
+  "id": "36",
+  "words": "Set a timer for ten minutes, no, make it twelve.",
+  "owed": [
+   {
+    "verb": "set_timer",
+    "object": "timer",
+    "amount": "12 minutes"
+   }
+  ],
+  "said_back": "Twelve minutes, starting now.",
+  "wrong": "Start two timers or use the first duration."
+ },
+ {
+  "id": "37",
+  "words": "Turn your light down and, actually, leave the light alone. Just speak a bit quieter.",
+  "owed": [
+   {
+    "verb": "lower",
+    "object": "voice volume",
+    "amount": "one step"
+   }
+  ],
+  "said_back": "A bit quieter. The light stays as it is.",
+  "wrong": "Dim the light before processing the withdrawal."
+ },
+ {
+  "id": "38",
+  "words": "Remind me tomorrow at six in the evening to turn off the music and lock the back door.",
+  "owed": [
+   {
+    "verb": "set_reminder",
+    "object": "turn off the music and lock the back door",
+    "amount": "tomorrow at 18:00 local time"
+   }
+  ],
+  "said_back": "Tomorrow at six, music off and back door locked.",
+  "wrong": "Stop the music now, attempt to lock the door or create two separate reminders."
+ },
+ {
+  "id": "39",
+  "words": "Can you make your light warm and sort of golden? You know, that cosy colour.",
+  "owed": [
+   {
+    "verb": "set_colour",
+    "object": "light",
+    "amount": "warm white"
+   }
+  ],
+  "said_back": "A warm, cosy light.",
+  "wrong": "Apply two separate colour changes, increase the warmth twice or ask which of two colours they want."
+ },
+ {
+  "id": "40",
+  "words": "I've already put the washing timer on, so just turn your light up a little.",
+  "owed": [
+   {
+    "verb": "brighten",
+    "object": "light",
+    "amount": "one step"
+   }
+  ],
+  "said_back": "A little brighter.",
+  "wrong": "Create another washing timer or alter the existing one."
+ }
+]
