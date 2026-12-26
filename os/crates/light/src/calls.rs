@@ -14,7 +14,7 @@ use pai_bus::{
 };
 use pai_ipc::settled::Outcome;
 use pai_msgs::{
-    Actor, Change, Effect, Light, LightPattern, Priority, RobotOutcome, State, Went, is_code, is_id,
+    Actor, Change, Effect, Light, LightPattern, Priority, RobotOutcome, Went, is_code, is_id,
 };
 use std::{
     io,
@@ -66,6 +66,9 @@ struct Waiting {
     /// The light before it, in words.
     was: Option<String>,
 }
+
+/// What a change of it is told as.
+const YOURS: &str = "your light";
 
 pub struct Calls {
     bus: Bus,
@@ -179,7 +182,7 @@ impl Calls {
                 return false;
             };
             let now = waiting.wanted.in_words();
-            let change = waiting.was.map(|was| of_light(was, now));
+            let change = waiting.was.map(|was| Change::of(YOURS, &was, &now));
             self.answer(waiting.request, &outcome, change, waiting.began_us, now_us);
         }
         let request = match self.server.recv(Duration::ZERO) {
@@ -223,7 +226,7 @@ impl Calls {
             return false;
         }
         match job {
-            Job::Ask { light, then } => {
+            Job::Ask { light, said } => {
                 if self.wanted.publish_json(now_us, &light).is_err() {
                     let failed = Outcome::Failed("I could not ask for my light to change.".into());
                     self.answer(request, &failed, None, now_us, now_us);
@@ -232,14 +235,19 @@ impl Calls {
                 self.waiting = Some(Waiting {
                     request,
                     began_us: now_us,
+                    // The same light over a glow is another one to see, and `was` says so.
+                    then: if was.as_ref() == Some(&light.in_words()) {
+                        Outcome::Already(said)
+                    } else {
+                        Outcome::Done(said)
+                    },
                     wanted: light,
-                    then,
                     was,
                 });
                 true
             }
             Job::Over(outcome) => {
-                let change = was.map(|was| of_light(was.clone(), was));
+                let change = was.map(|was| Change::of(YOURS, &was, &was));
                 self.answer(request, &outcome, change, now_us, now_us);
                 false
             }
@@ -370,8 +378,7 @@ impl Calls {
         let (went, why, effect) = match (&to, outcome) {
             (None, _) => (Went::Dropped, Some("unknown_operation"), None),
             (_, Outcome::Failed(_)) => (Went::Failed, Some("uncertain"), None),
-            (_, Outcome::Already(_)) => (Went::Did, None, Some(Effect::Already)),
-            _ => (Went::Did, None, Some(Effect::Changed)),
+            _ => (Went::Did, None, Effect::of(change.as_slice())),
         };
         let change = change.filter(|_| went == Went::Did);
         let told = self.outcomes.publish(now_us, |at_us| RobotOutcome {
@@ -398,10 +405,8 @@ impl Calls {
         // The few words after it go by what was asked: "Brighter.", or "Done.".
         let mut line = outcome.line_for(&format!("light_{}", to.unwrap_or_default()));
         self.with_light(&mut line);
-        if let (Some(change), Some(result)) = (change, line["result"].as_object_mut())
-            && let serde_json::Value::Object(change) = serde_json::json!(change)
-        {
-            result.extend(change);
+        if let Some(change) = change {
+            change.beside(&mut line["result"]);
         }
         self.reply(request, line);
     }
@@ -421,15 +426,6 @@ impl Calls {
         if let Err(error) = self.server.reply(request, Ok(line)) {
             eprintln!("pai-light: {SERVICE}: an answer was not sent: {error}");
         }
-    }
-}
-
-fn of_light(was: String, now: String) -> Change {
-    Change {
-        thing: "your light".to_owned(),
-        was: State::Words(was),
-        now: State::Words(now),
-        kept: None,
     }
 }
 

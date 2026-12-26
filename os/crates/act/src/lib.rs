@@ -164,7 +164,7 @@ impl Replied {
 
     /// Of a setting or a skill's switch: what its part says it was and is goes on the end told here, which
     /// everybody reads. Of anything else asked here it stays in the reply to who asked.
-    fn telling(self) -> Self {
+    pub(crate) fn telling(self) -> Self {
         let changes = (self.result.as_ref()).map(pai_msgs::Change::of_reply);
         Self {
             changes: changes.unwrap_or_default(),
@@ -2946,8 +2946,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
                     id: cause.as_deref(),
                     person,
                 };
-                return settings::set(bus, clients.kept, clients.tasks, &id, line, &given)
-                    .telling();
+                return settings::set(bus, clients.kept, clients.tasks, &id, line, &given);
             }
             let mut claim = claim(priority);
             if let Some(source) = source {

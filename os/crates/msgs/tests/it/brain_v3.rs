@@ -424,6 +424,18 @@ fn an_outcome_is_the_contracts_one_event_for_every_actor() {
     let already = json!({"already": true});
     assert_eq!(Effect::of_reply(&already), Some(Effect::Already));
     assert_eq!(Effect::of_reply(&json!({"value": 3})), None);
+    // Else by what was and is.
+    let step = |was: u8, now: u8| json!({"thing": "your volume", "was": was, "now": now});
+    for (changes, effect) in [
+        (vec![step(60, 50)], Effect::Changed),
+        (vec![step(60, 60)], Effect::Already),
+        (vec![step(60, 50), step(60, 60)], Effect::Partly),
+    ] {
+        assert_eq!(
+            Effect::of_reply(&json!({ "changes": changes })),
+            Some(effect)
+        );
+    }
     // `by` is the claim's source: a part, or a skill as `skill:<name>`.
     let outranked = RobotOutcome {
         outcome: Went::Dropped,

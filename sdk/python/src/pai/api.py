@@ -378,7 +378,7 @@ class topics:
     voice_sentence = Topic("voice/sentence")
     """Where a piece of the lamp's words, most often a sentence, lies in its answer's sound: `request`, `at` (the characters of the answer's words before it) and `characters` (its own), `from_ms`, and `to`…"""
     voice_set_reply = Topic("voice/set/reply")
-    """What it is once kept: `{value, changed, note?}`, `changed` false when it was so already, `note` what else the person will notice."""
+    """What it is once kept: `{value, was?, changed, note?}`, `changed` false when it was so already, `note` what else the person will notice."""
     voice_set_request = Topic("voice/set/request")
     """A person asked for one of the settings `pai-setup settings` keeps (contract 0.167): `pai-act` alone asks, `{line, name, value}`, the name `watching_desk`, `language` or `voice`"""
     voice_sound = Topic("voice/sound")

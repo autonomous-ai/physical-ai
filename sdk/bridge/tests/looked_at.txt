@@ -195,5 +195,5 @@ voice/link: state reason
 voice/mute: muted reason muted_by control hears_name
 voice/permission:
 voice/privacy: stamp session_id controller_boot microphone_generation observed_us expires_at_us permitted physical_muted no_slide
-voice/set/reply: value changed note
+voice/set/reply: value was changed note
 voice/set/request: line name value

@@ -165,6 +165,49 @@ fn done_is_answered_once_the_ring_shows_it_and_the_loop_never_waits() {
     assert_eq!(end.effect, Some(pai_msgs::Effect::Changed));
 }
 
+/// "Brighter" at its brightest with another light over it: that one goes, so they see a change, and the end says
+/// which. Asked once more, nothing changes, and it says that.
+#[test]
+fn a_light_shown_over_theirs_is_what_it_was() {
+    let mut rig = Rig::new();
+    let mine = light("pink", 5);
+    rig.ring.publish_json(1, &mine).unwrap();
+    let mut drawn = rig
+        .bus
+        .publisher_declared(DRAWN, &Light::declaration(), "voice")
+        .unwrap();
+    for (id, over, was, effect) in [
+        (
+            "ask-1",
+            light("blue", 2),
+            "pink at level 5 of 5, with another light shown over it",
+            Effect::Changed,
+        ),
+        (
+            "ask-2",
+            mine.clone(),
+            "pink at level 5 of 5",
+            Effect::Already,
+        ),
+    ] {
+        drawn.publish_json(1, &over).unwrap();
+        let answer = rig.ask(id, "brighter");
+        if effect == Effect::Changed {
+            rig.until(|_, asked| asked.then_some(()));
+            assert_eq!(rig.wanted(), mine);
+        }
+        rig.ring.publish_json(2, &mine).unwrap();
+        let told = rig.until(|_, _| answer.try_recv().ok());
+        let end = rig.end();
+        assert_eq!(end.effect, Some(effect), "{id}");
+        assert_eq!(
+            end.changes,
+            [Change::of(YOURS, was, "pink at level 5 of 5")]
+        );
+        assert_eq!(told["result"]["already"] == true, effect == Effect::Already);
+    }
+}
+
 /// The ring's word is enough by itself. The bus stores a value a moment after it
 /// has sent it, so the look the word wakes finds the light before it stored:
 /// the answer doesn't wait for the next look, and the next step goes on from

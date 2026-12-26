@@ -228,6 +228,11 @@ impl Work {
         if was.as_ref() == Some(&now) {
             told["already"] = json!(true);
         }
+        if let Some(was) = was
+            && let Some(change) = pai_msgs::Setting::change(pai_msgs::WORK_GOES_TO, &was, &now)
+        {
+            change.beside(&mut told);
+        }
         Ok(told)
     }
 
@@ -663,7 +668,11 @@ mod tests {
         let work = Work::new(agent.bus.clone());
         assert_eq!(
             work.goes_to("s-1", "claude on computer 2"),
-            Ok(json!({"name": "work_goes_to", "value": "claude on computer 2"}))
+            Ok(
+                json!({"name": "work_goes_to", "value": "claude on computer 2",
+                "thing": "who does the work they hand over",
+                "was": "robot", "now": "claude on computer 2"})
+            )
         );
         let seen = agent.seen();
         assert_eq!(seen[0].0, "s-1");
@@ -678,7 +687,10 @@ mod tests {
         assert_eq!(agent.seen().len(), 1, "nothing asked");
         assert_eq!(
             work.goes_to("s-3", "robot"),
-            Ok(json!({"name": "work_goes_to", "value": "robot", "already": true}))
+            Ok(
+                json!({"name": "work_goes_to", "value": "robot", "already": true,
+                "thing": "who does the work they hand over", "was": "robot", "now": "robot"})
+            )
         );
     }
 }

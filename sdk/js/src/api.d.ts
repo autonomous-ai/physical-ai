@@ -370,7 +370,7 @@ export declare const topics: {
   readonly voice_said: Topic<"voice/said", Speech>;
   /** Where a piece of the lamp's words, most often a sentence, lies in its answer's sound: `request`, `at` (the characters of the answer's words before it) and `characters` (its own), `from_ms`, and `to`… */
   readonly voice_sentence: Topic<"voice/sentence", VoiceSentence>;
-  /** What it is once kept: `{value, changed, note?}`, `changed` false when it was so already, `note` what else the person will notice. */
+  /** What it is once kept: `{value, was?, changed, note?}`, `changed` false when it was so already, `note` what else the person will notice. */
   readonly voice_set_reply: Topic<"voice/set/reply", VoiceSetReply>;
   /** A person asked for one of the settings `pai-setup settings` keeps (contract 0.167): `pai-act` alone asks, `{line, name, value}`, the name `watching_desk`, `language` or `voice` */
   readonly voice_set_request: Topic<"voice/set/request", VoiceSetRequest>;
@@ -1482,7 +1482,7 @@ export type VoiceProgress = { audio_generation: number; held: boolean } & VoiceT
 export type VoiceSentence = { request: number; at: number; characters: number; from_ms: number; to_ms?: number | null };
 
 /** `voice/set`'s answer, once the setting is kept. */
-export type VoiceSetReply = { value: string; changed: boolean; note?: string | null };
+export type VoiceSetReply = { value: string; was?: string | null; changed: boolean; note?: string | null };
 
 /** One of the settings `pai-setup settings` keeps, asked for a person's line (`voice/set`, contract 0.167). */
 export type VoiceSetRequest = { line: string; name: string; value: string };

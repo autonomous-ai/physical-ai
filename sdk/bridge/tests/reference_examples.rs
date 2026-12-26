@@ -87,7 +87,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::VoiceProgress>(&mut failed, "topics.md voice/progress", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "session_id": "example", "turn": 1, "request": 1, "state": "resting", "accepting_input": true, "event": "state", "first_audio_us": 1, "audio_generation": 1, "held": true, "face": "listening"}"#);
     check::<pai_msgs::Speech>(&mut failed, "topics.md voice/said", r#"{"text": "example", "finished": true, "locale": "example", "request": 1}"#);
     check::<pai_msgs::VoiceSentence>(&mut failed, "topics.md voice/sentence", r#"{"request": 1, "at": 1, "characters": 1, "from_ms": 1, "to_ms": 1}"#);
-    check::<pai_msgs::VoiceSetReply>(&mut failed, "topics.md voice/set/reply", r#"{"value": "example", "changed": true, "note": "example"}"#);
+    check::<pai_msgs::VoiceSetReply>(&mut failed, "topics.md voice/set/reply", r#"{"value": "example", "was": "example", "changed": true, "note": "example"}"#);
     check::<pai_msgs::VoiceSetRequest>(&mut failed, "topics.md voice/set/request", r#"{"line": "example", "name": "example", "value": "example"}"#);
     check::<pai_msgs::VoiceSound>(&mut failed, "topics.md voice/sound", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "session_id": "example", "turn": 1, "request": 1, "start_us": 1, "end_us": 1, "level": 0.5, "audio_generation": 1}"#);
     check::<pai_msgs::VoiceState>(&mut failed, "topics.md voice/state", r#"{"state": "resting", "remark": true}"#);

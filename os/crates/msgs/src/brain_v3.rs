@@ -478,11 +478,26 @@ pub enum Effect {
 }
 
 impl Effect {
-    /// What a part's reply says of it: its `effect`, or `already: true`. None when it doesn't say.
+    /// What a part's reply says of it: its `effect`, `already: true`, or what it [was and is](Change). None when
+    /// it doesn't say.
     pub fn of_reply(result: &serde_json::Value) -> Option<Self> {
         Self::deserialize(&result["effect"])
             .ok()
             .or_else(|| (result["already"] == true).then_some(Self::Already))
+            .or_else(|| Self::of(&Change::of_reply(result)))
+    }
+
+    /// What was before against what is now. None of no thing.
+    pub fn of(changes: &[Change]) -> Option<Self> {
+        let moved = (changes.iter())
+            .filter(|change| change.was != change.now)
+            .count();
+        match moved {
+            _ if changes.is_empty() => None,
+            0 => Some(Self::Already),
+            all if all == changes.len() => Some(Self::Changed),
+            _ => Some(Self::Partly),
+        }
     }
 
     /// Behind "you did it", for a model. None where that says it all.
@@ -530,6 +545,25 @@ impl std::fmt::Display for State {
 }
 
 impl Change {
+    /// `thing`, that `was` and is `now`, each in words.
+    pub fn of(thing: &str, was: &str, now: &str) -> Self {
+        Self {
+            thing: thing.to_owned(),
+            was: State::Words(was.to_owned()),
+            now: State::Words(now.to_owned()),
+            kept: None,
+        }
+    }
+
+    /// Its three names put beside what else `result` says, for who asked.
+    pub fn beside(&self, result: &mut serde_json::Value) {
+        if let (Some(result), Ok(serde_json::Value::Object(own))) =
+            (result.as_object_mut(), serde_json::to_value(self))
+        {
+            result.extend(own);
+        }
+    }
+
     /// What a part's reply says of them: its `changes`, one for each thing, or its own `thing`, `was` and `now`.
     pub fn of_reply(result: &serde_json::Value) -> Vec<Self> {
         let one = || Self::deserialize(result).map(|one| vec![one]);

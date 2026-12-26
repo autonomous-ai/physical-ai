@@ -61,11 +61,8 @@ pub fn as_setting(reply: Value, before: Option<u8>) -> Value {
         if *now == before {
             result["already"] = json!(true);
         }
-        if let (Value::Object(result), Some(Value::Object(change))) = (
-            &mut result,
-            now.as_u64().map(|now| json!(change(before, now as u8))),
-        ) {
-            result.extend(change);
+        if let Some(now) = now.as_u64() {
+            change(before, now as u8).beside(&mut result);
         }
     }
     json!({"ok": true, "result": result})
