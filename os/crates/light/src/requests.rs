@@ -28,7 +28,7 @@
 //! again after each renewal while it stays hidden ([`Requests::outranked`]).
 //!
 //! An ask with an `id` ends once, however it goes ([`Requests::ends`]): the
-//! contract's one `robot/outcome` for each (`docs/light.md`, "How an ask
+//! contract's one end on `act/progress` for each (`docs/light.md`, "How an ask
 //! ends"). Another `id` from an asker is a new ask, and a new claim.
 use pai_msgs::{Light, LightOutranked, LightRequest, Priority, Went, is_id};
 use std::collections::VecDeque;
@@ -94,7 +94,7 @@ pub fn standing(request: &LightRequest) -> u8 {
 /// renewing one is never told of it twice.
 const MOST_ENDED: usize = 64;
 
-/// How an ask with an `id` ended, for its one `robot/outcome`.
+/// How an ask with an `id` ended, for its one end on `act/progress`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct End {
     pub id: String,

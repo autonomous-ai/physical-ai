@@ -62,7 +62,6 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `mind/moment` | – | by the design, not seen in the code: `pai-skills` |
 | `name/heard` | – | `pai-name` |
 | `relay/near` | kept | `pai-cloud` |
-| `robot/outcome` (not yet) | event | `pai-light` |
 | `robot/pause` | – | – |
 | `schedule/due` | – | `pai-schedule` |
 | `skills/changed` | kept | `pai-skills` |

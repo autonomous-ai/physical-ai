@@ -9,7 +9,7 @@
 //! cause and today's [`Claim`] (`arbitration.rs`, contract 0.1): its
 //! priority, lowest first `idle`, `skill`, `conversation`, `safety`,
 //! `person`, its source and until when on which clock. The actor that takes
-//! it ends it with exactly one `robot/outcome` whose `ask` is that id.
+//! it ends it with exactly one end on `act/progress` whose `ask` is that id.
 use crate::brain_v3::{
     Fact, Opening, check_code, check_facts, check_id, check_name, check_skill, is_code,
 };
@@ -142,7 +142,7 @@ pub enum AnswerEnd {
 
 /// One piece of a talk, as the words are written: what a `voice/say` carries beside its line's own
 /// fields. The first piece's ask is the whole talk's: its
-/// `robot/outcome` is the talk's one, and to cancel it stops the talk.
+/// `act/progress` is the talk's one, and to cancel it stops the talk.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TalkPiece {
     /// Keep this answer together, even when another line is ready between sentences.
@@ -482,7 +482,7 @@ impl SkillsRunRequest {
 }
 
 /// Taken, or refused with a short code. How the run went is a
-/// `robot/outcome`.
+/// `act/progress`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SkillsRunReply {
     pub accepted: bool,
@@ -721,7 +721,7 @@ impl BodyMoveEnd {
 }
 
 /// Taken, or refused with a short code. How the move went is a
-/// `robot/outcome`.
+/// `act/progress`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BodyMoveReply {
     pub accepted: bool,

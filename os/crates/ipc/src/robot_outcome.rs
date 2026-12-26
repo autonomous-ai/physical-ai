@@ -1,4 +1,4 @@
-//! An actor's own `robot/outcome` (Brain v3, piece 1: "every actor reports
+//! An actor's own end on `act/progress` (Brain v3, piece 1: "every actor reports
 //! how its act went", `docs/brain-v3-contract.md` "An ask, a claim, an
 //! outcome"): each act an actor takes ends with exactly one outcome, said
 //! by the actor itself.
@@ -45,7 +45,7 @@ struct Teller {
 
 static TELLER: OnceLock<Teller> = OnceLock::new();
 
-/// Starts this process's teller: `robot/outcome` declared on `bus` as
+/// Starts this process's teller: `act/progress` declared on `bus` as
 /// `source`, said for `who`. Once per process; a second start is refused.
 pub fn start(bus: &Bus, who: Actor, source: &str) -> io::Result<()> {
     begin_telling(bus, who, source, false)
@@ -69,7 +69,7 @@ fn begin_telling(bus: &Bus, who: Actor, source: &str, on_bus_clock: bool) -> io:
         if !ends.stamp_monotonic_clock() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "robot/outcome on the bus's clock needs the bus's boot",
+                "act/progress on the bus's clock needs the bus's boot",
             ));
         }
         let bus = bus.clone();
@@ -91,13 +91,13 @@ fn begin_telling(bus: &Bus, who: Actor, source: &str, on_bus_clock: bool) -> io:
                     eprintln!("{}", first_said_line(&outcome));
                 }
                 Ok(_) => {}
-                Err(error) => eprintln!("robot/outcome: not said: {error}"),
+                Err(error) => eprintln!("act/progress: not said: {error}"),
             }
         }
     })?;
     let stem = stem(who, std::process::id(), wall_ms());
     // Said once as it starts, so the journal tells a teller with nothing to
-    // tell yet from one that never started: `robot/outcome` is an event, so
+    // tell yet from one that never started: `act/progress` is an event, so
     // `pai-bus info` lists its publisher only for 3 s after one is said
     // (the PM's 12:00 data flow on build 10, item 4).
     let started = start_line(who, source, &stem, on_bus_clock);
@@ -120,7 +120,7 @@ fn begin_telling(bus: &Bus, who: Actor, source: &str, on_bus_clock: bool) -> io:
 /// outcomes are declared as, the stem of the ids it makes, and the clock.
 pub fn start_line(who: Actor, source: &str, stem: &str, on_bus_clock: bool) -> String {
     format!(
-        "robot/outcome: {} tells its own outcomes as {source}, ids {stem}.N, on {} clock",
+        "act/progress: {} tells its own outcomes as {source}, ids {stem}.N, on {} clock",
         name_of(who),
         if on_bus_clock {
             "the bus's"
@@ -131,14 +131,14 @@ pub fn start_line(who: Actor, source: &str, stem: &str, on_bus_clock: bool) -> S
 }
 
 /// The journal's line for the first outcome a teller has said: by then
-/// `robot/outcome` is proven on this process's bus, once.
+/// `act/progress` is proven on this process's bus, once.
 pub fn first_said_line(outcome: &RobotOutcome) -> String {
     let went = serde_json::to_value(outcome.outcome)
         .ok()
         .and_then(|went| went.as_str().map(str::to_owned))
         .unwrap_or_default();
     format!(
-        "robot/outcome: the first said: {} {} {went}, {} ms",
+        "act/progress: the first said: {} {} {went}, {} ms",
         name_of(outcome.who),
         outcome.what,
         outcome.took_ms
@@ -146,10 +146,7 @@ pub fn first_said_line(outcome: &RobotOutcome) -> String {
 }
 
 fn already() -> io::Error {
-    io::Error::new(
-        io::ErrorKind::AlreadyExists,
-        "robot/outcome is told already",
-    )
+    io::Error::new(io::ErrorKind::AlreadyExists, "act/progress is told already")
 }
 
 fn wall_ms() -> u64 {
@@ -213,7 +210,7 @@ pub fn refused() -> u64 {
 /// one is never silent).
 fn lost(count: &AtomicU64, why: &str) {
     if count.fetch_add(1, Ordering::Relaxed) == 0 {
-        eprintln!("robot/outcome: an outcome was not said ({why}); counted from here");
+        eprintln!("act/progress: an outcome was not said ({why}); counted from here");
     }
 }
 
@@ -354,11 +351,11 @@ mod tests {
     fn a_teller_says_it_started_and_its_first_outcome_once_in_the_journal() {
         assert_eq!(
             start_line(Actor::Tasks, "tasks", "tasks.42.m1x", false),
-            "robot/outcome: tasks tells its own outcomes as tasks, ids tasks.42.m1x.N, on the host's clock"
+            "act/progress: tasks tells its own outcomes as tasks, ids tasks.42.m1x.N, on the host's clock"
         );
         assert_eq!(
             start_line(Actor::Skills, "skills", "skills.7.a", true),
-            "robot/outcome: skills tells its own outcomes as skills, ids skills.7.a.N, on the bus's clock"
+            "act/progress: skills tells its own outcomes as skills, ids skills.7.a.N, on the bus's clock"
         );
         let outcome = RobotOutcome {
             ask: "actions.9.b.1".into(),
@@ -378,7 +375,7 @@ mod tests {
         };
         assert_eq!(
             first_said_line(&outcome),
-            "robot/outcome: the first said: actions set_timer did, 46 ms"
+            "act/progress: the first said: actions set_timer did, 46 ms"
         );
     }
 

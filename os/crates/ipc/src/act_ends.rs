@@ -1,5 +1,4 @@
-//! Where a part tells how its acts go: `act/progress`, and each end on `robot/outcome` too for as long
-//! as somebody still reads that. One end goes in and both are made from it.
+//! Where a part tells how its acts go: `act/progress`, and nowhere else.
 //!
 //! And what it has (`act/holds/<part>`): written down before it says yes. The end is written there before
 //! it is told, and stays for who missed it. So nobody has to guess who has an ask ([`find`]):
@@ -7,7 +6,7 @@
 //!   end, one without ends as not known.
 //! - Who asked and got no answer looks there. Held: its part tells the end. Ended: this is how. Neither:
 //!   nobody has it.
-use pai_bus::{Bus, Publisher, Subscriber};
+use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{ActHeldAsk, ActHolds, ActProgress, RobotOutcome, Went};
 use std::{
     io,
@@ -27,19 +26,14 @@ struct Kept {
     bus: Bus,
     topic: String,
     out: Publisher,
-    tells: Option<Tells>,
+    /// `act/progress`, once this part tells its ends.
+    tells: Option<Publisher>,
     /// What the part has. It is right also when it couldn't be written.
     now: ActHolds,
     /// `now` isn't what is written.
     unwritten: bool,
     /// Something couldn't be written or told, and is tried again until it is.
     again: bool,
-}
-
-/// Both topics an end is told on.
-struct Tells {
-    outcome: Publisher,
-    progress: Publisher,
 }
 
 /// What couldn't be written or told is tried again this often, whether or not anything else ends.
@@ -206,7 +200,7 @@ impl Kept {
             let at_us = just
                 .filter(|(id, _)| *id == end.id)
                 .map_or(end.at_us, |(_, at_us)| at_us);
-            match tells.tell(at_us, &end) {
+            match told(tells, at_us, &end) {
                 Ok(()) => {
                     self.now.told(&end.id);
                     self.unwritten = true;
@@ -225,27 +219,12 @@ impl Kept {
     }
 }
 
-impl Tells {
-    fn on(bus: &Bus, source: &str) -> io::Result<Self> {
-        let (old, new) = (RobotOutcome::declaration(), ActProgress::declaration());
-        Ok(Self {
-            outcome: bus.publisher_declared(RobotOutcome::TOPIC, &old, source)?,
-            progress: bus.publisher_declared(ActProgress::TOPIC, &new, source)?,
-        })
-    }
-
-    /// Told once it is out on `act/progress`. The old topic's trouble keeps nothing from it.
-    fn tell(&mut self, at_us: u64, act: &ActProgress) -> io::Result<()> {
-        if let Some(end) = act.end()
-            && let Err(error) = self.outcome.publish_json(at_us, &end)
-        {
-            eprintln!("robot/outcome: {}: {error}", act.id);
-        }
-        let sent = self.progress.publish_json(at_us, act)?;
-        match self.progress.failing() && sent.delivered == 0 {
-            true => Err(io::Error::other("act/progress can't be used")),
-            false => Ok(()),
-        }
+/// `act`, out on `act/progress`.
+fn told(tells: &mut Publisher, at_us: u64, act: &ActProgress) -> io::Result<()> {
+    let sent = tells.publish_json(at_us, act)?;
+    match tells.failing() && sent.delivered == 0 {
+        true => Err(io::Error::other("act/progress can't be used")),
+        false => Ok(()),
     }
 }
 
@@ -297,7 +276,7 @@ pub struct ActEnds {
 }
 
 impl ActEnds {
-    /// Both topics declared on `bus` as `source`. An end the last one of this part had written is told as
+    /// `act/progress` declared on `bus` as `source`. An end the last one of this part had written is told as
     /// it stands. What it left open ends here, unless this process has read its list already
     /// ([`Holds::on`]): then it is that reader's.
     pub fn on(bus: &Bus, source: &str) -> io::Result<Self> {
@@ -305,7 +284,8 @@ impl ActEnds {
         {
             let mut kept = holds.lock();
             if kept.tells.is_none() {
-                kept.tells = Some(Tells::on(bus, source)?);
+                let declared = ActProgress::declaration();
+                kept.tells = Some(bus.publisher_declared(ActProgress::TOPIC, &declared, source)?);
             }
         }
         let mut ends = Self { holds };
@@ -356,23 +336,21 @@ impl ActEnds {
         true
     }
 
-    /// Both stamped on the bus's own clock, for a scene; whether both can be.
+    /// Stamped on the bus's own clock, for a scene; whether it can be.
     pub fn stamp_monotonic_clock(&mut self) -> bool {
         let mut kept = self.holds.lock();
-        kept.tells.as_mut().is_some_and(|tells| {
-            tells.outcome.stamp_monotonic_clock() & tells.progress.stamp_monotonic_clock()
-        })
+        (kept.tells.as_mut()).is_some_and(Publisher::stamp_monotonic_clock)
     }
 
-    /// An act that waits or started, told on `act/progress` alone: the old topic has only ends.
+    /// An act that waits or started. It is on no list: whoever misses it hears its end.
     pub fn goes_on(&mut self, act: &ActProgress) -> io::Result<()> {
         let mut kept = self.holds.lock();
-        kept.tells.as_mut().map_or(Ok(()), |tells| {
-            tells.progress.publish_json(act.at_us, act).map(drop)
-        })
+        kept.tells
+            .as_mut()
+            .map_or(Ok(()), |tells| tells.publish_json(act.at_us, act).map(drop))
     }
 
-    /// `end`, told on both.
+    /// `end`, told.
     pub fn tell(&mut self, at_us: u64, end: &RobotOutcome) -> io::Result<()> {
         self.tell_for(at_us, end, None)
     }
@@ -407,17 +385,43 @@ pub fn subscribe(bus: &Bus, name: &str) -> io::Result<Subscriber> {
     bus.subscribe_typed(ActProgress::TOPIC, name, ActProgress::TYPE)
 }
 
+/// The ends alone that `act/progress` tells, each as [`RobotOutcome`]: for a test that asks how an act
+/// went, whoever tells it.
+pub struct Ends(Subscriber);
+
+/// [`Ends`], as `name` reads them from here on.
+pub fn ends(bus: &Bus, name: &str) -> io::Result<Ends> {
+    bus.subscribe_typed(ActProgress::TOPIC, name, ActProgress::TYPE)
+        .map(Ends)
+}
+
+impl Ends {
+    /// The next end, or none within `wait`: its message as it came, with the end in it.
+    pub fn recv(&mut self, wait: Duration) -> io::Result<Option<Message>> {
+        let until = Instant::now() + wait;
+        while let Some(message) = (self.0).recv(until.saturating_duration_since(Instant::now()))? {
+            let act: ActProgress = message.parse().map_err(io::Error::other)?;
+            if let Some(end) = act.end() {
+                let payload = serde_json::to_vec(&end)?;
+                return Ok(Some(Message { payload, ..message }));
+            }
+        }
+        Ok(None)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use pai_msgs::{ActStatus, Actor, Went};
 
-    /// One end in, one on each topic, of the same act and the same moment: a skill's run and work too.
+    /// One end in, one out, of the same act and the same moment: a skill's run and work too. Who reads
+    /// the ends alone hears each, and not what only began.
     #[test]
-    fn one_end_is_told_on_both_topics_whoever_did_it() {
+    fn an_end_is_told_once_whoever_did_it() {
         let root = std::env::temp_dir().join(format!("act-ends-{}", std::process::id()));
         let bus = Bus::new(&root).unwrap();
-        let mut old = bus.subscribe(RobotOutcome::TOPIC, "test").unwrap();
+        let mut alone = super::ends(&bus, "alone").unwrap();
         let mut new = bus.subscribe(ActProgress::TOPIC, "test").unwrap();
         let mut ends = ActEnds::on(&bus, "body").unwrap();
         let end = |who, ask: &str, outcome, why: Option<&str>| RobotOutcome {
@@ -443,16 +447,27 @@ mod tests {
             end(Actor::Skills, "a-4", Went::Cut, Some("stopped")),
         ];
         for (n, end) in told.iter().enumerate() {
+            let begins = ActProgress {
+                status: ActStatus::Started,
+                began: true,
+                why: None,
+                ..ActProgress::of(end).unwrap()
+            };
+            ends.goes_on(&begins).unwrap();
             ends.tell_for(90, end, (n == 0).then_some(7)).unwrap();
         }
         let wait = Duration::from_millis(200);
         for end in &told {
-            let heard: RobotOutcome = old.recv(wait).unwrap().unwrap().parse().unwrap();
+            let heard: RobotOutcome = alone.recv(wait).unwrap().unwrap().parse().unwrap();
             assert_eq!(heard, *end);
         }
-        let mut heard = || -> ActProgress { new.recv(wait).unwrap().unwrap().parse().unwrap() };
+        assert!(alone.recv(Duration::ZERO).unwrap().is_none());
+        let mut heard = || -> ActProgress {
+            let began: ActProgress = new.recv(wait).unwrap().unwrap().parse().unwrap();
+            assert_eq!(began.status, ActStatus::Started);
+            new.recv(wait).unwrap().unwrap().parse().unwrap()
+        };
         let acts: Vec<ActProgress> = told.iter().map(|_| heard()).collect();
-        // A reader of the new topic has the same end.
         for (act, end) in acts.iter().zip(&told) {
             assert_eq!(act.end().as_ref(), Some(end));
         }

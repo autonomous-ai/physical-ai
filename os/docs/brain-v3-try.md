@@ -59,15 +59,15 @@ In the container, watch with `docker exec lampos-virtual pai-bus tap world/state
 With the relay key, say each line to the page and start it with "Hey Lamp". With no key, send the same words with `os/tools/virtual-lamp-docker.sh sim hear "..."`, or `pai-sim hear "..." ~/.lampsim/brain` without Docker. With no key the answers come from the script, so for steps 1 and 2 check the bus and `DIR/brain/model.asked.jsonl`: whether the world view reached the mind's request, not whether the words are true.
 
 1. **A line, answered by the new mind (1 min).** Ask anything: "Hey Lamp, what's a good name for a cat?"
-   *Look for:* an answer. `pai-mind`'s log shows the line it took and the model call. One `mind/decision` is on the bus, then one `robot/outcome` from the voice whose `cause` is that decision. A sign of listening comes within half a second, the first word at about two seconds, and never later than three.
+   *Look for:* an answer. `pai-mind`'s log shows the line it took and the model call. One `mind/decision` is on the bus, then one end on `act/progress` from the voice whose `cause` is that decision. A sign of listening comes within half a second, the first word at about two seconds, and never later than three.
 2. **It knows its own body (1 min).** Ask "Are you standing?" right after an answer, while it is up. Then leave it alone until the page shows it folded down (about a minute with nothing to do), and ask again.
    *Look for:* two true answers, one standing and one folded. `pai-bus latest body/posture` and the `self.posture` field of `world/state` agree with the page.
 3. **A reminder that waits for its moment (1 min).** "Remind me in one minute to stretch." When the minute is nearly up, keep talking to it.
-   *Look for:* the reminder is not said over you. It comes at the next opening, once. On the bus: a `skills/impulses` entry of kind `owed`, a `policy/decisions` line `wait` while you speak, then `go`, then one `robot/outcome` with `outcome: did` and the impulse as its cause. The impulse is gone after that.
+   *Look for:* the reminder is not said over you. It comes at the next opening, once. On the bus: a `skills/impulses` entry of kind `owed`, a `policy/decisions` line `wait` while you speak, then `go`, then one end on `act/progress` with `outcome: did` and the impulse as its cause. The impulse is gone after that.
 4. **Leave and come back (1 min).** Leave the camera's view and come back, or run `sim people 0`, wait 30 s, then `sim people 1`.
    *Look for:* `world/state.open` goes `away`, then `arrived`, then `settled`. One hello comes at `arrived` or `settled`, never while you speak, with one `policy/decisions` `go` for it.
 5. **Why did it do that? (1 min).** Pick any act from the steps above and follow it back.
-   *Look for:* every act has exactly one `robot/outcome`. Its `ask` and `cause` lead to the `policy/decisions` line or the `mind/decision` that started it, and that leads to the impulse or the heard line.
+   *Look for:* every act has exactly one end on `act/progress`. Its `ask` and `cause` lead to the `policy/decisions` line or the `mind/decision` that started it, and that leads to the impulse or the heard line.
 
 ## Also running: what you can see of it today
 

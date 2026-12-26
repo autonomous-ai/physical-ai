@@ -1,8 +1,7 @@
 //! What becomes of each ask (`act/progress`, `docs/brain-v3-contract.md`): the part that does it
 //! tells that it started, where it lasts, and its end, once. `pai-act` tells what no part can: that one
-//! waits, and the end of one it never gave on. It takes the place of `robot/outcome`, whose readers
-//! move to it one by one; until then each end is told on both, made here from the one, so the two can't
-//! come to differ.
+//! waits, and the end of one it never gave on. An end is told here and nowhere else; in the code it is
+//! a [`RobotOutcome`], which [`ActProgress::of`] and [`ActProgress::end`] turn into it and back.
 use crate::{Actor, Declaration, Effect, Invalid, Kind, OutcomeFrom, RobotOutcome, Undone, Went};
 use serde::{Deserialize, Serialize};
 
@@ -173,7 +172,7 @@ impl ActProgress {
         }
     }
 
-    /// The act's end as `robot/outcome` tells it; none while it waits or goes on.
+    /// The act's end; none while it waits or goes on.
     pub fn end(&self) -> Option<RobotOutcome> {
         let outcome = match self.status {
             ActStatus::Waits | ActStatus::Started => return None,

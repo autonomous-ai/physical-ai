@@ -859,8 +859,8 @@ fn say_dropped(engine: &mut Engine) {
 
 /// What each run is told as (#7757): the facts runs fired on and the runs
 /// under way, kept by the one thread that publishes events. Each did is this
-/// actor's own `robot/outcome` and a journal line; `robot/did` is no longer
-/// published (Brain v3: no program read it, and `robot/outcome` carries each
+/// actor's own end on `act/progress` and a journal line; `robot/did` is no longer
+/// published (Brain v3: no program read it, and `act/progress` carries each
 /// act). Off (`on` false, as in a test that never starts the bus) nothing is
 /// kept or told.
 #[derive(Default)]
@@ -871,7 +871,7 @@ struct Told {
 
 thread_local! {
     static DID: RefCell<Told> = RefCell::new(Told::default());
-    /// The run whose dids are being told was told on `robot/outcome` by the
+    /// The run whose dids are being told was told on `act/progress` by the
     /// impulse side already (`run_ended`: a run with an ask, a `skills/run`
     /// let through or one of the four direct acts): its dids are not told
     /// again as outcomes, so each act has exactly one.
@@ -881,7 +881,7 @@ thread_local! {
     static TOLD_DIDS: RefCell<Vec<LampDid>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Tell `dids`, each as this actor's own `robot/outcome` (Brain v3, piece 1;
+/// Tell `dids`, each as this actor's own end on `act/progress` (Brain v3, piece 1;
 /// `did::robot_outcome_of`), unless the impulse side told the run's outcome
 /// already ([`RUN_TOLD`]).
 fn did_told(dids: Vec<LampDid>, refusal: Option<(&str, Option<&str>)>) {
@@ -1679,7 +1679,7 @@ fn serve(
     // of a list's items waiting their turn.
     let mut runs = Runs::default();
     // Every run that does something outward is told with the facts it fired
-    // on (#7757), as this actor's own robot/outcome.
+    // on (#7757), as this actor's own act/progress.
     {
         DID.with(|did| did.borrow_mut().on = true);
         // Brain v3: a run `gate/hold` holds is not started.
@@ -1688,7 +1688,7 @@ fn serve(
         if let Err(error) = pai_skills::stops::listen(&bus) {
             eprintln!("pai-skills: act/request is not read, so a stop ends no run here: {error}");
         }
-        // Brain v3: and each is this actor's own robot/outcome. On a scene's
+        // Brain v3: and each is this actor's own act/progress. On a scene's
         // clock its times are the scene's and its headers say so, as the
         // impulses' own outcome (`one-clock`).
         let told = if clock::follows() {
@@ -1697,7 +1697,7 @@ fn serve(
             pai_ipc::robot_outcome::start(&bus, pai_msgs::Actor::Skills, "skills")
         };
         if let Err(error) = told {
-            eprintln!("pai-skills: robot/outcome is not said: {error}");
+            eprintln!("pai-skills: act/progress is not said: {error}");
         }
     }
     let mut subscribers: Vec<Subscriber> = Vec::new();
@@ -1731,7 +1731,7 @@ fn serve(
             let ended = impulse_run_ended(&skill, &went);
             let unwritten = pai_skills::service_write::waiting(&event.why);
             let ended_unsaid = pai_skills::ended_unsaid(&event.why);
-            // Told on `robot/outcome` there: its dids aren't told again.
+            // Told on `act/progress` there: its dids aren't told again.
             RUN_TOLD.with(|flag| flag.set(ended));
             let parts = publish_finished(&mut out, RunOver { event, went }, &runner.hiding);
             RUN_TOLD.with(|flag| flag.set(false));
@@ -2226,7 +2226,7 @@ struct ImpulseSide {
     /// impulses at the loop's next turn ([`impulse_turn`]).
     pending: Vec<Run>,
     /// Runs `skills/run` let through, by skill: the ask each answers, told
-    /// on `robot/outcome` when the run ends ([`impulse_run_ended`]). A skill
+    /// on `act/progress` when the run ends ([`impulse_run_ended`]). A skill
     /// here takes no second ask until its run ends.
     running: HashMap<String, Asked>,
     /// Who said what (`act/progress`): words said for an impulse of these
@@ -2356,7 +2356,7 @@ impl ImpulseSide {
 
     /// A run of one of the four that ask their actor directly (contract
     /// 0.7), made by its trigger: given its own id, pending until its run
-    /// begins; it runs as before and its end is told on `robot/outcome` with
+    /// begins; it runs as before and its end is told on `act/progress` with
     /// that id as its cause. `gate/hold` is the run's start's to read (the
     /// gate's one rule, `pai_skills::gate::holds`): a run it holds ends its
     /// pending ask there ([`Self::direct_not_made`]). Whether it runs.
@@ -2635,7 +2635,7 @@ impl ImpulseSide {
 
     /// `skills/run` for an impulse this part didn't raise, or none: the
     /// named skill's steps made once, as a run now is, its end told on
-    /// `robot/outcome` with the asker's cause.
+    /// `act/progress` with the asker's cause.
     fn run_named(
         &mut self,
         id: Option<&str>,
@@ -2890,7 +2890,7 @@ fn asked_for(body: &serde_json::Value, lamps: ActFor) -> ActFor {
     }
 }
 
-/// A refused `skills/run` ask's `robot/outcome` ([`ImpulseSide::told_refused`]):
+/// A refused `skills/run` ask's `act/progress` ([`ImpulseSide::told_refused`]):
 /// `dropped`, under the ask's id and cause as [`Asked::of`] takes them. A why
 /// that is no contract code is told as `refused`.
 fn refused_outcome(
@@ -2917,7 +2917,7 @@ struct Asked {
     cause: Option<String>,
     impulse: Option<String>,
     since: Instant,
-    /// A direct act's name for `robot/outcome`'s `what` (contract 0.7).
+    /// A direct act's name for `act/progress`'s `what` (contract 0.7).
     what: Option<&'static str>,
 }
 
@@ -2964,7 +2964,7 @@ fn impulse_run_begun(skill: &str) -> Option<String> {
 }
 
 /// A run ended: if `skills/run` let it through, or it is a direct act's,
-/// its outcome is told on `robot/outcome` under its ask. Whether one was
+/// its outcome is told on `act/progress` under its ask. Whether one was
 /// open. Never while the side is in use (a run it is starting now has no
 /// ask open yet).
 fn impulse_run_ended(skill: &str, went: &RunWent) -> bool {
@@ -3864,7 +3864,7 @@ struct Watching {
     /// wait on them.
     eyes: pai_skills::known::Eyes,
     /// The ring's word on the marks: `light/outranked`, `light/reached` and each light's end on
-    /// `robot/outcome`, subscribed to before the first mark is asked, so no answer is missed.
+    /// `act/progress`, subscribed to before the first mark is asked, so no answer is missed.
     signs: Option<[Option<Subscriber>; 3]>,
     /// When each mark was last asked for again with a new claim.
     retaken: HashMap<String, Instant>,
@@ -6192,13 +6192,13 @@ struct Changed {
 struct Played {
     last: Option<Sent>,
     stopped: Option<Stopped>,
-    /// Its moves are sent under `pai_skills::UNNAMED` (#1671): `robot/outcome`
+    /// Its moves are sent under `pai_skills::UNNAMED` (#1671): `act/progress`
     /// says the name asked for, and leaves the lamp through the bridge.
     hides: bool,
 }
 
 /// What a run says of itself: each step in words, for the journal and `skills/events`; and, as
-/// facts, what ended it early and which steps weren't done, for `robot/outcome` (contract 0.115).
+/// facts, what ended it early and which steps weren't done, for `act/progress` (contract 0.115).
 /// Told where it is known, never read back out of the words.
 #[derive(Debug, Default)]
 struct RunSaid {
@@ -6275,7 +6275,7 @@ fn act_name(call: &Call) -> String {
     }
 }
 
-/// Why a run makes nothing more: in words, and as `robot/outcome` tells it.
+/// Why a run makes nothing more: in words, and as `act/progress` tells it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Stopped {
     words: String,
@@ -6741,7 +6741,7 @@ fn act(
 ) {
     for call in calls {
         // A run that hides what it did sends its moves under one neutral
-        // name (#1671): `robot/outcome` says the name asked for.
+        // name (#1671): `act/progress` says the name asked for.
         let unnamed = match call {
             Call::Move(clip) if played.hides => Some(Call::Move(pai_body::moves::Move {
                 name: pai_skills::UNNAMED.into(),
@@ -7428,7 +7428,7 @@ fn say_with(
 }
 
 /// [`say_with`] for words and sounds: asked of `pai-act`, which gives them the voice's turn. Their start comes on
-/// `act/progress` and their end on `robot/outcome`, under the ask's own id. None for what is neither.
+/// `act/progress`, and their end there, under the ask's own id. None for what is neither.
 fn said_by_act(
     (acts, run): (&pai_skills::acts::Acts, Option<&str>),
     (what, skill, asking): (&str, &str, &serde_json::Value),
@@ -12889,7 +12889,7 @@ mod tests {
         };
         IMPULSES
             .with(|slot| *slot.borrow_mut() = Some(ImpulseSide::open(&bus, &bus, &waker).unwrap()));
-        let mut outcomes = bus.subscribe("robot/outcome", "test").unwrap();
+        let mut outcomes = pai_ipc::act_ends::ends(&bus, "test").unwrap();
         let mut out = bus
             .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
             .unwrap();
@@ -12916,7 +12916,7 @@ mod tests {
         IMPULSES.with(|slot| *slot.borrow_mut() = None);
     }
 
-    /// A `skills/run` ask refused is told once on `robot/outcome`, `dropped`
+    /// A `skills/run` ask refused is told once on `act/progress`, `dropped`
     /// under the ask's own id and cause (the contract: "an ask that cannot be
     /// taken reports `dropped`"), `by` the gate only when the gate held it,
     /// and a why that is no code as `refused`.
@@ -12930,7 +12930,7 @@ mod tests {
         let waker = Arc::new(waker);
         let bus = Bus::new(dir.path().join("bus")).unwrap();
         let mut side = ImpulseSide::open(&bus, &bus, &waker).unwrap();
-        let mut outcomes = bus.subscribe("robot/outcome", "test").unwrap();
+        let mut outcomes = pai_ipc::act_ends::ends(&bus, "test").unwrap();
         let asks = [
             (
                 json!({"id": "mind-7", "cause": "line-3", "skill": "dance"}),
@@ -13034,7 +13034,7 @@ mod tests {
         };
         IMPULSES
             .with(|slot| *slot.borrow_mut() = Some(ImpulseSide::open(&bus, &bus, &waker).unwrap()));
-        let mut outcomes = bus.subscribe("robot/outcome", "test").unwrap();
+        let mut outcomes = pai_ipc::act_ends::ends(&bus, "test").unwrap();
         let mut out = bus
             .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
             .unwrap();
