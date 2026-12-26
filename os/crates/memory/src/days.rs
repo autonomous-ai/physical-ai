@@ -208,6 +208,8 @@ pub(crate) struct Numbered {
     pub number: u64,
     pub scope: Person,
     pub entry: Entry,
+    /// Of the days asked for, but put right since: its words are today's.
+    pub changed: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -1538,33 +1540,25 @@ impl Days {
             let (found, more, _) =
                 self.find_more_fused(scope, ask, &[], false, false, wider, meant)?;
             any_more |= more;
-            // With no question, the days' own read has them already.
-            let kept = match query {
-                Some(_) => self.kept_on(scope, ask, wider)?,
-                None => Vec::new(),
-            };
-            for list in [found, kept] {
-                let mut numbers = Vec::new();
-                for record in list {
-                    let number: u64 = self.db.query_row(
-                        "SELECT rid FROM entries WHERE person=?1 AND id=?2",
-                        params![scope.as_str(), record.id],
-                        |r| r.get(0),
-                    )?;
-                    let Some(entry) = record.legacy() else {
-                        continue;
-                    };
-                    numbers.push(number);
-                    all.insert(
+            let mut lines = Vec::new();
+            for record in found {
+                let number: u64 = self.db.query_row(
+                    "SELECT rid FROM entries WHERE person=?1 AND id=?2",
+                    params![scope.as_str(), record.id],
+                    |r| r.get(0),
+                )?;
+                if let Some(entry) = record.legacy() {
+                    lines.push(Numbered {
                         number,
-                        Numbered {
-                            number,
-                            scope: scope.clone(),
-                            entry,
-                        },
-                    );
+                        scope: scope.clone(),
+                        entry,
+                        changed: false,
+                    });
                 }
-                ranked.push(numbers);
+            }
+            for list in [lines, self.kept_on(scope, ask, wider)?] {
+                ranked.push(list.iter().map(|line| line.number).collect::<Vec<_>>());
+                all.extend(list.into_iter().map(|line| (line.number, line)));
             }
         }
         let order = if query.is_some() {
@@ -1587,37 +1581,47 @@ impl Days {
     /// none when no day is asked, or as [`Wider::second`] has it. "What did I tell
     /// you to remember yesterday?" shares no word with what it asks for: the day
     /// finds it. By the same rules as the read of a day with no question.
-    fn kept_on(&self, person: &Person, ask: &Ask<'_>, wider: Wider) -> Result<Vec<Record>> {
+    ///
+    /// A thing said again or put right later was kept on that day as well: it is
+    /// found by the day of any version of it, told as of that day in the words it
+    /// has now ([`Numbered::changed`]).
+    fn kept_on(&self, person: &Person, ask: &Ask<'_>, wider: Wider) -> Result<Vec<Numbered>> {
         let Some(first) = ask.day.filter(|_| wider.second) else {
             return Ok(Vec::new());
         };
         let last = wider.last_day.unwrap_or(first);
         let guest = wider.guest && person.as_str() == Person::EVERYONE;
         let not_ids = serde_json::to_string(wider.not_ids).expect("ids are JSON");
-        let ids = self
-            .db
-            .prepare_cached(
-                "SELECT e.id FROM entries e WHERE e.person=?1 AND e.kind='kept' AND e.active=1 AND e.day BETWEEN ?2 AND ?3 AND coalesce(e.category,'')!='talk' AND (NOT ?4 OR EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid AND s.speaker=?5)) AND e.id NOT IN (SELECT value FROM json_each(?6)) ORDER BY e.at_unix_ms DESC,e.id DESC LIMIT ?7",
-            )?
-            .query_map(
-                params![
-                    person.as_str(),
-                    first.to_string(),
-                    last.to_string(),
-                    guest,
-                    pai_msgs::known::GUEST_SPEAKER,
-                    not_ids,
-                    ask.limit
-                ],
-                |r| r.get(0),
-            )?
-            .collect::<rusqlite::Result<Vec<u64>>>()?;
-        ids.into_iter()
-            .map(|id| {
-                self.record(person, id)?
-                    .ok_or_else(|| bad("a kept record is missing"))
-            })
-            .collect()
+        // With `max`, SQLite gives the version's other columns from its row.
+        let mut kept = self.db.prepare_cached(
+            "WITH RECURSIVE versions(newest,rid) AS (SELECT e.rid,e.rid FROM entries e WHERE e.person=?1 AND e.kind='kept' AND e.active=1 AND coalesce(e.category,'')!='talk' AND (NOT ?4 OR EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid AND s.speaker=?5)) AND e.id NOT IN (SELECT value FROM json_each(?6)) UNION SELECT v.newest,r.older FROM replacements r JOIN versions v ON r.newer=v.rid) \
+             SELECT n.rid,n.id,n.text,max(o.at_unix_ms),o.text FROM versions v JOIN entries n ON n.rid=v.newest JOIN entries o ON o.rid=v.rid WHERE o.person=?1 AND o.day BETWEEN ?2 AND ?3 GROUP BY n.rid ORDER BY max(o.at_unix_ms) DESC,n.id DESC LIMIT ?7",
+        )?;
+        let kept = kept.query_map(
+            params![
+                person.as_str(),
+                first.to_string(),
+                last.to_string(),
+                guest,
+                pai_msgs::known::GUEST_SPEAKER,
+                not_ids,
+                ask.limit
+            ],
+            |r| {
+                let (text, then): (String, String) = (r.get(2)?, r.get(4)?);
+                Ok(Numbered {
+                    number: r.get(0)?,
+                    scope: person.clone(),
+                    changed: once_text(person, &text) != once_text(person, &then),
+                    entry: Entry::Kept(Kept {
+                        id: r.get(1)?,
+                        at_unix_ms: r.get(3)?,
+                        text,
+                    }),
+                })
+            },
+        )?;
+        Ok(kept.collect::<rusqlite::Result<_>>()?)
     }
 
     /// Who is known to have said the room's line `number`; a guest is nobody.
