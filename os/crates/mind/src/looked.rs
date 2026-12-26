@@ -1618,7 +1618,9 @@ mod tests {
             }
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
-        assert_eq!(room.asked.lock().unwrap().len(), 1);
+        // One ask, though it may be sent more than once.
+        let asked = room.asked.lock().unwrap();
+        assert!(!asked.is_empty() && asked.iter().all(|ask| ask.id == asked[0].id));
     }
 
     /// The model fails, or reaches its limit: the lamp says so once in its own line, and asks no

@@ -941,7 +941,12 @@ impl Mind {
         system.push_str(&lately);
         // Not the account of a sign-in: it has to be asked, and it goes into no other prompt.
         let own_ask = own_words && account.is_none();
-        let before = || crate::asked_before::before(&own, &sayer, &lately, world.as_ref());
+        let remarks = match own_ask {
+            true => self.remarks().await,
+            false => Vec::new(),
+        };
+        let before =
+            || crate::asked_before::before(&own, &remarks, &sayer, &lately, world.as_ref());
         let said_before = own_ask.then(before);
         let saying = crate::saying_note(world.as_ref());
         system.push_str(&saying);

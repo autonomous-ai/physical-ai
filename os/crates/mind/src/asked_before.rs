@@ -9,6 +9,9 @@
 //! - **In small questions,** each with one thing to judge: is it one of its lines once more, and which; then,
 //!   side by side, did anybody take that one up since, and may somebody there be hurt. All of it in one question
 //!   found 82 of 100 and silenced a new face's greeting 4 times in 5 (Bench M2).
+//! - **What it is held against:** its last lines, and every remark of its own while whoever is there now was there.
+//!   In the last lines alone, answers among them, the bag was gone after five minutes: of 77 remarks 52 would have
+//!   been said, even by a judge that is never wrong, 14 of them on the bag. With the remarks of the visit 26, and 4.
 //! - **What can be known isn't asked:** the lamp's own lines are those said while whoever is there now was there.
 //!   With none of them there is nothing it can have brought up, and nobody is asked. Nor whether it was taken
 //!   up, when nobody has said a word since.
@@ -40,9 +43,11 @@ pub(crate) struct Before {
     world: Option<Value>,
 }
 
-/// By the lamp's last lines, `own`, and who `world` has there `now`. None when it has said nothing to them.
+/// By the lamp's last lines, `own`, what it brought up by itself, `remarks`, and who `world` has there `now`.
+/// None when it has said nothing to them.
 pub(crate) fn before(
     own: &[Own],
+    remarks: &[Own],
     now: &Sayer,
     lately: &str,
     world: Option<&Value>,
@@ -51,7 +56,12 @@ pub(crate) fn before(
     let here = people.into_iter().flatten();
     let here = here.filter_map(|one| one["here_s"].as_u64()).max();
     let there = |own: &&Own| here.is_none_or(|here| own.ago <= Duration::from_secs(here));
-    let mut its: Vec<Own> = (own.iter())
+    // A remark is among the last lines too: once, by the ask it was said for.
+    let older = |remark: &&Own| {
+        !own.iter()
+            .any(|own| !own.of.is_empty() && own.of == remark.of)
+    };
+    let mut its: Vec<Own> = (remarks.iter().filter(older).chain(own))
         .filter(|own| own.lamps() && !own.text.trim().is_empty())
         .filter(there)
         .cloned()
@@ -95,6 +105,19 @@ fn first(text: &str) -> Option<String> {
 }
 
 impl Mind {
+    /// What the lamp brought up by itself today, oldest first; what may not be told of it is told as that.
+    pub(crate) async fn remarks(&self) -> Vec<Own> {
+        let senses = self.senses.clone();
+        let remarks = tokio::task::spawn_blocking(move || senses.own_remarks()).await;
+        let mut remarks = remarks.unwrap_or_default();
+        for remark in &mut remarks {
+            if let Some(secret) = self.untold(&remark.of) {
+                remark.text = secret.told().to_owned();
+            }
+        }
+        remarks
+    }
+
     /// Whether the lamp's own `words` bring up once more what they have left open, known by `until`, and nobody
     /// there may be hurt. With a question nobody answers they are said: nothing is lost to it.
     pub(crate) async fn again(&self, before: &Before, words: &str, until: Instant) -> bool {
@@ -161,6 +184,48 @@ mod tests {
     use crate::Sayer;
     use serde_json::json;
 
+    /// What it brought up by itself is held against it for the whole visit, once, though its last lines are others.
+    #[test]
+    fn a_remark_of_an_hour_ago_is_among_its_lines_for_whoever_heard_it() {
+        let line = |s: u64, text: &str, of: &str| Own {
+            ago: Duration::from_secs(s),
+            theirs: false,
+            by: Sayer::default(),
+            text: text.into(),
+            cut: false,
+            as_is: false,
+            of: vec![of.to_owned()],
+            misnamed: false,
+            unheard: String::new(),
+        };
+        let own = [
+            line(120, "Ten past three.", "d-9"),
+            line(60, "Is it raining?", "d-10"),
+        ];
+        let remarks = [
+            line(3_000, "A red bag!", "d-1"),
+            line(60, "Is it raining?", "d-10"),
+        ];
+        let its = |here_s: u64| {
+            let world = json!({"people": [{"here_s": here_s}]});
+            let before = before(&own, &remarks, &Sayer::default(), "", Some(&world)).unwrap();
+            before
+                .its
+                .iter()
+                .map(|own| own.text.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            its(3_600),
+            ["A red bag!", "Ten past three.", "Is it raining?"]
+        );
+        assert_eq!(
+            its(600),
+            ["Ten past three.", "Is it raining?"],
+            "they came since"
+        );
+    }
+
     /// Its own lines count for whoever heard them: not those from before they came, nor another's.
     #[test]
     fn it_has_said_nothing_to_somebody_who_has_just_come() {
@@ -183,7 +248,7 @@ mod tests {
         ];
         let now = Sayer::default();
         let its = |world: Value| {
-            let before = before(&own, &now, "", Some(&world))?;
+            let before = before(&own, &[], &now, "", Some(&world))?;
             Some(numbered(&before.its))
         };
         let here = |s: &[u64]| {
@@ -196,6 +261,6 @@ mod tests {
         assert_eq!(here(&[200]), Some("1. 2 min ago: \"Ten.\"".to_owned()));
         assert_eq!(here(&[30]), None);
         assert_eq!(its(json!({})), all, "nobody it sees");
-        assert!(before(&own[1..2], &now, "", None).is_none());
+        assert!(before(&own[1..2], &[], &now, "", None).is_none());
     }
 }

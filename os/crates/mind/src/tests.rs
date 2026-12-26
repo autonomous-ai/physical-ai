@@ -3435,8 +3435,18 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
         let line = json!({"text": format!("line {n}"), "by": "lamp", "source": "reply"});
         voice.publish_json(crate::clock::now_us(), &line).unwrap();
     }
+    let answer =
+        json!({"text": "Ten past three.", "by": "lamp", "source": "reply", "answers": "l-1"});
+    let rings = json!({"text": "Tea!", "by": "skill", "source": "exact", "app": "reminders"});
+    for line in [answer, rings] {
+        voice.publish_json(crate::clock::now_us(), &line).unwrap();
+    }
     let kept = senses.own_lines();
-    assert_eq!((kept.len(), kept[11].text.as_str()), (OWN_MOST, "line 19"));
+    assert_eq!((kept.len(), kept[11].text.as_str()), (OWN_MOST, "Tea!"));
+    // What it brought up by itself is there yet, and nothing else.
+    let remarks = senses.own_remarks();
+    assert_eq!(remarks[0].text, "What \"kind\"?");
+    assert_eq!(remarks.last().unwrap().text, "line 19");
     // A test names no sender, so on Linux, where a forget is taken from memory alone, none comes.
     if cfg!(not(target_os = "linux")) {
         let mut memory = bus
