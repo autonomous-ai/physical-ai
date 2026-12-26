@@ -4673,7 +4673,7 @@ def scene_come_back(messages, report, args, requests):
 
 
 def scene_photo_question(messages, report, args, requests):
-    """Somebody whose face came from a photo is at the lamp (contract 0.291): the thinking is told it, without the name, until the lamp
+    """Somebody whose face came from a photo is at the lamp (contract 0.300): the thinking is told it, without the name, until the lamp
     asked them; it is asked once; and on their yes the lamp knows them."""
     told = lambda r: any("added their face to you from a photo" in t for t in texts(r, newest=True))
     asks = [r for r in args.thought_requests or [] if told(r)]

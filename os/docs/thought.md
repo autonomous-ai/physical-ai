@@ -361,7 +361,7 @@ whose page is in the opening. Memory is asked for them once, as they first come 
 followed on `memory/people/<person>` from `pai-memory` alone (`src/people.rs`); a forget lets go of all of
 it, so it holds from the next step. Beside somebody else only the name, and how long they
 were away, is told. Of somebody whose face was added from a photo, and who wasn't asked about it yet (`people[].photo`,
-contract 0.291), that is told, with the talk that asks them (`photo_face`). These are facts; whether it says hello is the model's.
+contract 0.300), that is told, with the talk that asks them (`photo_face`). These are facts; whether it says hello is the model's.
 
 A line is told with `called` only once `pai-mind` has said something of it, or when the voice
 itself heard the name or felt a touch. A line the stream is to judge itself carries no `called`:

@@ -3529,7 +3529,7 @@ kept **unconfirmed**, until its person says yes at the lamp:
   logged only, as no one is left to answer. The
   journal says only which, never the name or the file.
 
-**The asking** ([contract 0.291](contract/0.291.md); until then the voice's own, `PAI_PHOTO_FACES=on`):
+**The asking** ([contract 0.300](contract/0.300.md); until then the voice's own, `PAI_PHOTO_FACES=on`):
 - **While such a face is at the lamp and wasn't asked about,** the eyes say its passing id on `eyes/known`
   (`photo`, to pai-world alone, never the name). `world/state` has it as `people[].photo`.
 - **The thinking is told it** beside that person, with the talk that asks (`photo_face`). Whether and when to ask is
