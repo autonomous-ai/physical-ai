@@ -1,0 +1,32 @@
+name: Words before the name on build 7-t
+on:
+  push:
+    branches: [customize/before-name-proof]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 36
+    defaults:
+      run:
+        working-directory: os
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libasound2-dev libclang-dev
+      - name: The address and the answer
+        run: cargo test --locked -p pai-mind --lib -- the_call_within a_talk_begun_before_the_name a_better_reading_beside what_a_line_is_told_otherwise call::asked::
+      - name: Formatting
+        if: success() || failure()
+        run: cargo fmt --check -p pai-mind
+      - name: Lints
+        if: success() || failure()
+        run: cargo clippy --locked -p pai-mind --all-targets --message-format=short -- -D warnings
