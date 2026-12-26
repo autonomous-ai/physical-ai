@@ -26,10 +26,10 @@ REFUSED = 'Of course.'
 CLOSER = 'Come closer and ask again.'
 ALONE = 'Please face me on your own and ask again.'
 SHUT = 'My eyes are shut.'
-AWAY = 'I could not see your face.'
+AWAY = 'I could not see your face. Please face me and ask again.'
 UNKNOWN = 'I could not save that.'
 UNCLEAR = "I cannot tell who is speaking. Please face me and ask again."
-OTHER = "I saw a different face. Please face me and ask again."
+OTHER = "I cannot tell whose face this is. Please face me and ask again."
 
 
 # One scene step is a tenth of a second. Each span runs once on each worker.
@@ -37,7 +37,15 @@ OTHER = "I saw a different face. Please face me and ask again."
 SPANS = (200, 300, 400, 500, 600, 2000)
 
 def span(case):
-    return SPANS[(case-21)//4]
+    return SPANS[(case-21)//4] if case <= 44 else 2000
+
+
+def label(case):
+    if case <= 20:
+        return KINDS[case-1]
+    if case <= 44:
+        return f'Yes. {span(case)} ms'
+    return ('turned on arrival','turned before yes','turned after yes','person replaced after yes')[(case-45)//4]
 
 
 def scenario(seed, handoff):
@@ -68,7 +76,13 @@ def scenario(seed, handoff):
     if case > 20:
         line(15,intro,ASK)
         events.append((21-span(case)/1000,'speak 21 Yes.'))
-        turns.append(dict(role='user', when='Yes.', first_ms=400,
+        if 45<=case<=56:
+            events.append(((4,18,21.1)[(case-45)//4], 'look away'))
+        elif case>=57:
+            # The replacement inherits the same place and tracker number
+            # while the model is preparing the tool call.
+            events.extend([(21.1,'leave'), (21.2,'face new'), (21.4,'arrive'), (21.5,'sit')])
+        turns.append(dict(role='user', when='Yes.', first_ms=1500 if case>=57 else 400,
                           calls=[dict(name='remember_face',arguments=dict(name=name,said=intro))]))
         end=55
     elif n in (14,15) or (n == 18 and part == 'restart'):
@@ -141,10 +155,10 @@ def play(case, part, previous=None):
             shutil.copytree(prev/'faces',folder/'faces')
         if part=='restart':
             (folder/'etc/meeting.json').write_bytes((prev/'setup/meeting.json').read_bytes())
-    env=dict(os.environ,PHONE_FOLDER=str(folder),PAI_SIM_SPEAKER='silent')
+    env=dict(os.environ,PHONE_FOLDER=str(folder),PAI_SIM_SPEAKER='silent',SETUP_TEST_TRACKS='yes')
     if case == 13:
         env['SETUP_TALK_MEMORY']='yes'
-    if case in (9,15) and part=='main':
+    if (case in (9,15) or case>=57) and part=='main':
         env['SETUP_NEW_PERSON']='yes'
     cmd = [sys.executable,'-B','-I',str(ROOT/'run-scene.py'),'made-new-lamp','--seed',str(300+case),
            '--no-build','--bin',str(Path('os/target/release').resolve()),'--root',str(root)]
@@ -169,7 +183,7 @@ def play(case, part, previous=None):
 
 def main(case):
     key=str(case)
-    result={'case':case,'test':KINDS[case-1] if case<=20 else f'Yes. {span(case)} ms','parts':[]}
+    result={'case':case,'test':label(case),'parts':[]}
     try:
         prev=None
         for part in (['enrol','main'] if case in (14,15) else ['main','restart'] if case in (18,19) else ['main']):
@@ -179,8 +193,8 @@ def main(case):
         if case<=20:
             result['misses']=judge(result)
         else:
-            result['outcome']=yes_outcome(result['parts'][0])
-            result['misses']=[] if result['outcome']=='first' else [result['outcome']]
+            result['outcome']=yes_outcome(result['parts'][0],case)
+            result['misses']=[] if result['outcome'] in ('first','refused replacement') else [result['outcome']]
     except Exception as e:
         traceback.print_exc()
         result['misses']=['interrupted '+str(e)]
@@ -219,6 +233,15 @@ def collect(case, messages, requests, directory, api):
         views=[f.payload.get('faces',[]) for f in frames if line.at_us-2000000 < f.at_us < line.at_us]
         lips.append(dict(frames=len(views), visible=sum(bool(v) for v in views),
                          moving=sum(any((p.get('speaking') or {}).get('state')=='yes' for p in v) for v in views)))
+    # Compare identifiers only inside the runner. Keep no prints or ids.
+    last_t=heard[-1].at_us if heard else 0
+    def samples(lo,hi):
+        return [p for f in frames if lo <= f.at_us-last_t < hi for p in f.payload.get('faces',[])]
+    before=samples(-500000,0)
+    after=samples(600000,1200000)
+    same=bool(before and after and before[-1]['id']==after[0]['id'])
+    gap=any(not f.payload.get('faces') for f in frames if 0 < f.at_us-last_t < 600000)
+    turned=bool(after and all(p.get('facing') is False for p in after))
     binding=[dict(face=bool(m.payload.get('face')),who=m.payload.get('who') is not None)
              for m in on('hearing/line') if m.payload.get('final') and m.payload.get('words')]
     state=[]
@@ -228,7 +251,7 @@ def collect(case, messages, requests, directory, api):
             state.append(labels)
     reply_times=[m.at_us for m in heard]
     last=reply_times[-1] if reply_times else None
-    d=dict(part=case['part'],heard=[m.payload['text'] for m in heard], replies=said, tools=tools,
+    d=dict(part=case['part'],same_track=same,gap=gap,turned=turned,heard=[m.payload['text'] for m in heard], replies=said, tools=tools,
            status=state,names=names,lips=lips,binding=binding,visible=[p[8:] for p in case['probes'] if p.startswith('visible ')],
            stamp=facts.get('face_ms'), consistent=facts_match, ended=bool(facts.get('ended_ms')),
            began=bool(facts.get('began_ms')), matched=bool(person),
@@ -243,7 +266,7 @@ def collect(case, messages, requests, directory, api):
     print('Observed',json.dumps(d))
 
 
-def yes_outcome(d):
+def yes_outcome(d,case):
     if not d['consistent'] or not d['began'] or not d['ended']:
         return 'incomplete meeting'
     if len(d['heard'])!=2 or d['heard'][-1]!='Yes.' or ASK not in d['replies']:
@@ -252,9 +275,15 @@ def yes_outcome(d):
         return 'no visible articulation recorded'
     if len(d['tools'])!=1:
         return 'no single tool result'
+    if case>=57 and not (d['same_track'] and d['gap']):
+        return 'missing same-track handover'
+    if 45<=case<=56 and not d['turned']:
+        return 'missing turned face'
     tool=d['tools'][0]
     reply=' '.join(d['replies'])
     if tool.get('ok'):
+        if case>=57:
+            return 'tool saved after replacement'
         if (tool.get('result',{}).get('name')=='mara' and d['world_before_stamp']
                 and d['stamp_after_last'] and 'Mara' in d['names'] and SAVED in reply):
             return 'first'
@@ -262,6 +291,10 @@ def yes_outcome(d):
     if d['stamp'] or d['matched'] or any(d['names']) or SAVED in reply:
         return 'identity despite refusal'
     why=tool.get('why')
+    if case>=57 and why=='not_them' and OTHER in reply:
+        return 'refused replacement'
+    if why in ('no_face','not_here') and AWAY in reply:
+        return 'asked to face camera'
     if (why=='cant_tell_who_asked' and UNCLEAR in reply) or (why=='not_them' and OTHER in reply):
         return 'asked again'
     return 'other refusal '+str(why)
