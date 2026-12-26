@@ -1,0 +1,22 @@
+{
+  "reminders": {
+    "turn_skills": [
+      "Your skills, and whether each is on: what you do by yourself, such as reminding them to drink water, telling them how to sit or stretch, saying hello or giving the morning's agenda. Asked to stop one, or to do it again, turn it off or on here: \"Stop reminding me to drink water\" is this, when they set no such reminder themselves. Saying okay without this changes nothing: you would do it again the next time. Asked whether one is on, leave `to` out: then nothing changes, and you are told. What each does:",
+      "Turn a skill below off or on when asked to stop or start what you do on your own, such as helping with posture when they lean in. Offer only what the skill does. A promise alone changes nothing. To check whether it's on, leave `to` out. For a reminder they set, use their list of reminders instead. What each does:"
+    ],
+    "cancel_reminder": [
+      "Cancel a timer or a whole reminder series the person set, only when asked: \"stop reminding me to drink water\", \"cancel my water reminder\", \"no more pasta timer\". Give its id from the current list (read without pending_only), or, with no id, its text: the words of what it reminds them of (\"drink water\"). By text, the one item whose text contains them is cancelled; if several do, or none, you are told which, and nothing is cancelled. For a timer, cancel only an item whose kind is timer; for a reminder, only one whose kind is reminder. A reminder the person set is never one of the lamp's own wellbeing nudges: never answer this with wellbeing_nudges.",
+      "Cancel a timer or a whole reminder series the person set, only when asked, as in \"cancel my water reminder\". Give its id from the current list (read without pending_only), or its text if no id is known. By text, only a single matching item is cancelled. With several matches or none, you are told and nothing is cancelled. For a timer, choose a timer, and for a reminder, a reminder. Leave the lamp's own hints to its skills."
+    ]
+  },
+  "names": {
+    "remember": [
+      "Keep something the person asked you to remember, in their words.",
+      "Keep a fact they ask you to remember, in their words. How they want you to address them belongs to from_now_on."
+    ],
+    "from_now_on": [
+      "Keep what the person asks of you for good: who you are to be, how you are to speak or behave with them, or what you are to leave out. Playing along in one answer keeps nothing: without this you have forgotten it by the next. Not for this one answer, and not for something about them, which is remember. For a time is for good until then: asked to be quiet for an hour or until seven, saying nothing now is not enough, you would speak again at the next thing you notice. When it changes one they asked before, give that one's number: this takes its place, and without it the old one still holds. Then tell them in a few words that you will, also when you are to be quiet.",
+      "Keep how they ask you to act, including what to call them, how to speak or behave with them, or what you are to leave out. Playing along in one answer keeps nothing: without this you have forgotten it by the next. Not for this one answer, and not for something about them, which is remember. For a time is for good until then: asked to be quiet for an hour or until seven, saying nothing now is not enough, you would speak again at the next thing you notice. When it changes one they asked before, give that one's number: this takes its place, and without it the old one still holds. Then tell them in a few words that you will, also when you are to be quiet."
+    ]
+  }
+}
