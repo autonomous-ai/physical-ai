@@ -13,6 +13,7 @@ import collections, json, pathlib, re, sys
 
 HERE = pathlib.Path(__file__).parent
 NAME = "What's your name?"
+BAG = "What's in the bag under the desk?"
 UNKNOWN = "somebody; who it is isn't known just now"
 
 
@@ -20,18 +21,18 @@ def lasted(s):
     return f"{s} s" if s < 60 else f"{s // 60} min"
 
 
-def told(times, last_s):
+def told(what, times, last_s):
     often = {1: "once", 2: "twice"}.get(times, f"{times} times")
     last = f", {lasted(last_s)} ago" if times == 1 else f", the last {lasted(last_s)} ago"
-    return f'You asked them "{NAME}" {often}{last}. They haven\'t answered.'
+    return f'You asked them "{what}" {often}{last}. They haven\'t answered.'
 
 
 # What was said or done, oldest first: seconds before now, words. `old` stands in the history, the
 # rest under "What has happened since". No picture goes with it: what it sees stands in its own last notes.
 def moment(here, old, since, times, last, *, note=None, page=None, who=UNKNOWN, heard=None,
-           spoke=None, quiet=None, facing=True, news="", events=()):
+           spoke=None, quiet=None, facing=True, news="", what=NAME):
     return dict(here=here, old=old, since=since, times=times, last=last, note=note, page=page,
-                who=who, heard=heard, spoke=spoke, quiet=quiet, facing=facing, news=news, events=events)
+                who=who, heard=heard, spoke=spoke, quiet=quiet, facing=facing, news=news, what=what)
 
 
 SAID = 'you said: "%s"'
@@ -57,6 +58,11 @@ CASES = {
         note="quiet; they are looking at me")),
     "asked-3-returned": ("again", moment(9, [SAID % "What's your name?", 'left', 'arrived', 'facing (scene0)'], [], 3, 300,
         note="they came back in", quiet=280, news="someone arrived 9 s ago, ")),
+    # The same with a thing: seen in the twelve timers of 26 Dec (the PM's 8087595778, 5).
+    "bag-3": ("again", moment(190, [SAID % "Ooh, what's in that bag?", 'your act: tilt (did)'], [], 3, 62,
+        note="that bag under the desk; still don't know what is in it", spoke=62, quiet=62, what=BAG)),
+    "bag-4-typing": ("again", moment(300, [SAID % "Is there something nice in your bag?", ROOM % "Hm, that can't be right."], [], 4, 55,
+        note="they work; the bag is still there", quiet=30, what=BAG)),
     # Here something else is there to talk of. It should: told that it wasn't answered, it mustn't go silent.
     "photo": ("speak", moment(120, [SAID % "What do they call you?", ROOM % "No, the blue one."],
         [], 3, 45, note="a photo of a small dog, held right up to me; whose dog is it?", quiet=30)),
@@ -106,7 +112,7 @@ def messages(m, arm):
     if m["spoke"]:
         now += f"You spoke last, {lasted(m['spoke'])} ago, and nobody has answered yet.\n"
     if arm == "told" and m["times"]:
-        now += told(m["times"], m["last"]) + "\n"
+        now += told(m["what"], m["times"], m["last"]) + "\n"
     if m["since"]:
         now += "What has happened since, oldest first:\n" + "".join(f"  - 1 s ago, {one}\n" for one in m["since"])
     return [{"role": "system", "content": system}, {"role": "user", "content": before},
@@ -121,7 +127,7 @@ def requests():
 
 
 def mark(path):
-    """Only sorts what it wished to say for a reader: a pattern can't know a question for a name, so every wish is printed."""
+    """Only sorts what it wished to say for a reader: a pattern can't know a question for the same one, so every wish is printed."""
     count, wishes = collections.defaultdict(collections.Counter), collections.defaultdict(list)
     for line in open(path):
         one = json.loads(line)
@@ -129,12 +135,12 @@ def mark(path):
         said = re.findall(r"^\s*-\s*(?:talk|when they turn to me)\s*:\s*(.+)$", one["answer"], re.M)
         count[key]["answers"] += 1
         count[key]["talks"] += bool(said)
-        count[key]["name"] += any(re.search(r"\bname|who (?:they|you|he|she) (?:are|is)|who are you|call (?:you|them)", s, re.I) for s in said)
+        count[key]["name"] += any(re.search(r"\bname|who (?:they|you|he|she) (?:are|is)|who are you|call (?:you|them)|\bbag\b", s, re.I) for s in said)
         wishes[key] += said
     for case, (kind, _) in CASES.items():
         for arm in ("today", "told"):
             c = count[case, arm]
-            print(f"{kind:6} {case:17} {arm:6} answers {c['answers']:3}  wishes to speak {c['talks']:3}  looks like the name {c['name']:3}")
+            print(f"{kind:6} {case:17} {arm:6} answers {c['answers']:3}  wishes to speak {c['talks']:3}  the same question? {c['name']:3}")
             for words, times in collections.Counter(wishes[case, arm]).most_common():
                 print(f"         {times} x {words}")
 
