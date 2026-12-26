@@ -568,6 +568,32 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     // The owner's yeses to skills' tasks (#6305), in its own state folder,
     // which pai-skills can't write (`pai_control::task_yes`).
     shared.set_task_yes_folder(state.clone());
+    // What a skill needs the owner's yes for, and that yes or no, by the mind alone (`control/skill_yes`).
+    if let Some(bus) = &bus {
+        use pai_msgs::{SKILL_YES, SKILL_YES_CALLERS, SKILL_YES_TYPE};
+        let bound = pai_bus::service::Server::bind_private(
+            bus,
+            SKILL_YES,
+            SKILL_YES_TYPE,
+            "control",
+            SKILL_YES_CALLERS,
+        );
+        match bound {
+            Ok(server) => {
+                let state = state.clone();
+                std::thread::Builder::new()
+                    .name("skill-yes".into())
+                    .spawn(move || {
+                        static NEVER: std::sync::atomic::AtomicBool =
+                            std::sync::atomic::AtomicBool::new(false);
+                        let skills = Path::new(pai_control::task_yes::SKILLS);
+                        pai_control::task_yes::serve(server, &state, skills, &NEVER);
+                    })
+                    .map_err(|error| format!("{SKILL_YES}: {error}"))?;
+            }
+            Err(error) => eprintln!("pai-control: {SKILL_YES} off: {error}"),
+        }
+    }
     let _ = sink.set(shared.binary());
     if let Some(speaker) = speaker_for_door {
         shared.set_speaker(speaker);

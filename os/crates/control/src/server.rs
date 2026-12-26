@@ -3233,7 +3233,7 @@ pub fn spoken_pin(pin: &str) -> String {
 }
 
 /// Milliseconds since the epoch, by the lamp's wall clock.
-fn wall_ms() -> u64 {
+pub(crate) fn wall_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|since| u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
