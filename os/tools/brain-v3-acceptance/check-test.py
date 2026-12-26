@@ -990,6 +990,7 @@ def first_minute_test():
         r.world(50.0)
         since = ('\nThey said: "no more stories for today."' if theirs else "") + ('\nYou said: "All right, that\'s it for today."' if its_own else "")
         r.files = {"model.jsonl": stream_asked([ask(24.5, "Hey Lamp, no more stories for today."),
+                                                ask(25.0, "What to say: tell them the story of the walk in the forest"),
                                                 ask(28.0, "What to say: tell them the story of the walk in the forest" + since)])}
         return r.run("thought-waited", "--asked", "{dir}/model.jsonl")
     def curious_scene(dropped=None, overlap=False, past=False, roll_at=None, host_ahead_s=0, yaw=2048, yaw_at=None, rolled=2250):
