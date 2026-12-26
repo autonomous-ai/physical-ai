@@ -585,6 +585,32 @@ fn an_answer_goes_on_once_the_words_beside_it_are_known_to_be_for_others() {
     );
 }
 
+/// It is said only after the line's end whom it was for, and whether somebody else answers it is still waited for: the
+/// answer goes on at that word, and doesn't wait until the line is settled (Reviewer 1 on #12992, 26 Dec).
+#[test]
+fn an_answer_goes_on_beside_a_line_that_is_over_and_waits_for_others() {
+    let mut room = Room::new();
+    room.desk.ask(for_somebody("a"), line("t-a")).unwrap();
+    room.steps(4);
+    room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+    room.steps(20);
+    room.desk
+        .talks(of_line("l-2", TurnState::Ended, Some(true)));
+    let heard = room.heard();
+    room.steps(20);
+    assert_eq!(room.heard(), heard, "whom it was for isn't known yet");
+    room.desk.so_far(&CallPause {
+        line: "l-2".into(),
+        until_us: S,
+        finished: Finished::NotKnown,
+        theirs: None,
+        to_others: Some(true),
+        at_us: S,
+    });
+    room.steps(20);
+    assert!(room.heard() > heard, "it goes on");
+}
+
 /// On the phone, they turn to the lamp in the middle of the same line and call it: it is silent at once, and what is said late
 /// of the words before that changes nothing (Rooms A on #12992, 26 Dec).
 #[test]

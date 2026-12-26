@@ -1,4 +1,4 @@
-//! `pai-mind --bus-root DIR [--listen ADDR] [--second-config FILE [--key-file FILE]] [--models FILE] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--login-callers]`: Brain v3's mind
+//! `pai-mind --bus-root DIR [--listen ADDR] [--second-config FILE [--key-file FILE]] [--models FILE] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--judge stream|talk] [--login-callers]`: Brain v3's mind
 //! (`crates/mind/README.md`). The voice hands it a line on the loopback chat door (`--listen`,
 //! default 127.0.0.1:18454) or as `call/verdict` settles it; it answers with the fast model the second route's
 //! settings name (`--second-config`, the voice's `second.json`), or the person's own when its key is
@@ -24,9 +24,10 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-const USAGE: &str = "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE [--key-file FILE]] [--models FILE] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--login-callers] [--clock-file FILE --boot-id ID]\n\
+const USAGE: &str = "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE [--key-file FILE]] [--models FILE] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--judge stream|talk] [--login-callers] [--clock-file FILE --boot-id ID]\n\
          pai-mind type '{\"text\":…}'   a line typed on the lamp itself, for the mind that runs\n\
   --models      the owner's door (/etc/pai/models): the stream's model, asked whom a line was said to\n\
+  --judge       whose model is asked whom a line was said to: the stream's (without this), or the talk's\n\
   --clock-file  with --boot-id: run on another clock, as the virtual lamp's scripted desk does\n\
                 (pai-sim scene-clock: DIR/scene-clock and pai-sim-scene): a file of MONOTONIC_US WALL_MS";
 
@@ -39,6 +40,8 @@ struct Args {
     key_file: Option<PathBuf>,
     /// The owner's door: which model is asked whom a line was said to (`pai_mind::door`).
     models: PathBuf,
+    /// The talk's model is asked that in its place.
+    talk_judges: bool,
     /// The folder of the person's own keys (docs/own-keys.md): on a lamp, the unit's credentials.
     own_keys: Option<PathBuf>,
     /// `pai-skills`' folder, whose `tools.json` lists the installed skills.
@@ -58,6 +61,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut skills = PathBuf::from(pai_mind::acts::SKILLS_FOLDER);
     let (mut clock_file, mut boot_id) = (None, None);
     let mut login_callers = false;
+    let mut talk_judges = false;
     while let Some(arg) = given.next() {
         let mut value = || given.next().ok_or_else(|| format!("{arg} needs a value"));
         match arg.as_str() {
@@ -70,6 +74,13 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
             "--skills-dir" => skills = PathBuf::from(value()?),
             "--clock-file" => clock_file = Some(PathBuf::from(value()?)),
             "--boot-id" => boot_id = Some(value()?),
+            "--judge" => {
+                talk_judges = match value()?.as_str() {
+                    "talk" => true,
+                    "stream" => false,
+                    other => return Err(format!("--judge {other}: stream or talk")),
+                }
+            }
             "--login-callers" => login_callers = true,
             _ => return Err(format!("unknown option {arg}")),
         }
@@ -99,6 +110,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
         second_config,
         key_file,
         models,
+        talk_judges,
         own_keys,
         skills,
         clock,
@@ -146,6 +158,16 @@ fn run(args: Args) -> Result<(), String> {
         ChatModel::from_config_keyed(path, args.key_file.as_deref())
             .map_err(|error| error.to_string())
     });
+    let talks = match &chat {
+        Some(Ok(chat)) if args.talk_judges => {
+            eprintln!(
+                "pai-mind: {}, the talk's, is asked whom a line was said to (--judge talk)",
+                chat.told()
+            );
+            Some(Arc::new(chat.clone().at_temperature(0.0)) as Arc<dyn Model>)
+        }
+        _ => None,
+    };
     let mut warmed = None;
     let model: Arc<dyn Model> = match chat {
         Some(Ok(chat)) => {
@@ -237,11 +259,16 @@ fn run(args: Args) -> Result<(), String> {
         Ok(record) => mind.recording(record),
         Err(error) => eprintln!("pai-mind: the day's record isn't kept: {error}"),
     }
+    // Counted with the talk's model asked first, and not with the stream's alone, which takes nearly every line that
+    // nobody answered (Bench M2 (b) on #12992, 26 Dec).
+    let answered_within = (talks.is_some()).then_some(pai_mind::call::ANSWERED_WITHIN);
     let asking = match asked_model(&args) {
         Ok(model) => Some(Asking {
             model,
+            talks,
             runtime: runtime.handle().clone(),
             talk: Some(Arc::clone(&mind)),
+            answered_within,
         }),
         Err(why) => {
             eprintln!("pai-mind: nobody to ask whom a line was said to: {why}");
