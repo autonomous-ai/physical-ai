@@ -2387,11 +2387,9 @@ fn acting_in(
 #[tokio::test]
 async fn a_running_apps_tool_is_called_and_its_answer_worded() {
     let stage = Stage {
-        apps: Some(app_tools::tests::Played {
-            running: vec![app_tools::tests::coach()],
-            answer: Ok(json!({"saved": "three days a week"})),
-            asked: Mutex::default(),
-        }),
+        apps: Some(app_tools::tests::played(Ok(
+            json!({"saved": "three days a week"}),
+        ))),
         ..Stage::default()
     };
     let (mind, model, kept, stage) = acting(
@@ -4456,6 +4454,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         marks_out: None,
         forgot: false,
         heeded: false,
+        handed_on: false,
         wishes: Vec::new(),
         names_it: false,
         telling: crate::record::Telling::default(),
@@ -5894,14 +5893,14 @@ async fn a_skill_that_is_a_page_starts_on_the_asking() {
         fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
             Vec::new()
         }
-        fn paged(&self) -> Vec<crate::tasks::Paged> {
+        fn skills_listed(&self) -> acts::Listed {
             let reply = json!({"skills": [
                 {"skill": "find", "does": "Looks for a thing in the room.", "page": true},
                 {"skill": "posture", "does": "Says which part to ease."}]});
             if self.0 {
-                crate::tasks::paged(&reply)
+                acts::Listed::of(&reply)
             } else {
-                Vec::new()
+                acts::Listed::default()
             }
         }
     }
@@ -5972,6 +5971,88 @@ async fn a_skill_that_is_a_page_starts_on_the_asking() {
     .await;
     assert!(!model.asked()[0].tools.contains(&START_SKILL.to_owned()));
     assert!(handed.asks().is_empty(), "{:?}", handed.asks());
+}
+
+/// "Stop reminding me to drink water" (contract 0.296): the talk may name each skill that can be turned off, and the
+/// call goes to `pai-act` for that line. A model that wants to know how one stands leaves `to` out. A program's note
+/// has no such function.
+#[tokio::test]
+async fn a_skill_is_turned_off_for_the_person_who_says_so() {
+    struct Skilled;
+    impl Senses for Skilled {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn skills_listed(&self) -> acts::Listed {
+            acts::Listed::of(&json!({"skills": [
+                {"skill": "sip-of-water", "does": "Offers a sip.", "turned": "on"},
+                {"skill": "sit-back", "does": "Asks them to sit back.", "turned": "off"},
+                {"skill": "startle", "does": "Starts at a loud sound."}]}))
+        }
+    }
+    let turnable = Skilled.skills_listed().turnable;
+    let names: Vec<&str> = turnable.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["sip-of-water", "sit-back"]);
+    assert_eq!(acts::turn_skills(&[]), None);
+    // A name alone may say nothing: what each does is told beside it, whether it is on or off.
+    let tool = acts::turn_skills(&turnable).unwrap();
+    let told = tool["function"]["description"].as_str().unwrap();
+    assert!(
+        told.ends_with(
+            "What each does:\n- sip-of-water: Offers a sip.\n- sit-back: Asks them to sit back."
+        ),
+        "{told}"
+    );
+    assert!(!told.contains("startle"));
+    let asked = [
+        json!({"skills": ["sip-of-water"], "to": "off"}),
+        json!({"skills": ["sip-of-water"]}),
+    ];
+    for args in asked {
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(acts::TURN_SKILLS, args.clone()),
+            Turn::says(&["Okay."]),
+        ]);
+        let stage = Stage::none();
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(Skilled),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        hear(&mind, line("line-1", "Stop reminding me to drink water.")).await;
+        assert!(
+            model.asked()[0]
+                .tools
+                .contains(&acts::TURN_SKILLS.to_owned())
+        );
+        let sent = stage.asked();
+        let [(service, _, body)] = sent.as_slice() else {
+            panic!("{sent:?}")
+        };
+        assert_eq!(*service, ACTIONS_CALL.name);
+        let ask: pai_msgs::ActRequest = serde_json::from_value(body.clone()).unwrap();
+        assert_eq!(ask.action.what, acts::TURN_SKILLS);
+        assert_eq!(json!(ask.action.args), args);
+        assert_eq!(ask.asked_by.as_deref(), Some("line-1"));
+        assert_eq!(ask.check(), Ok(()));
+    }
+    let model = Scripted::new(vec![Turn::says(&["Your tea is ready!"])]);
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(Skilled),
+        Arc::new(Kept::default()),
+        Stage::none(),
+    );
+    hear(&mind, note("l-1", "Say: the tea is ready.")).await;
+    assert!(
+        !model.asked()[0]
+            .tools
+            .contains(&acts::TURN_SKILLS.to_owned())
+    );
 }
 
 /// "Stop that work" with two going: nothing is stopped, the person is asked which, and their next
@@ -8430,11 +8511,9 @@ async fn after_a_picture_a_forget_and_an_app_wait_for_the_persons_word() {
             Turn::says(&["Shall I?"]),
         ]);
         let stage = Stage {
-            apps: Some(app_tools::tests::Played {
-                running: vec![app_tools::tests::coach()],
-                answer: Ok(json!({"saved": "three days a week"})),
-                asked: Mutex::default(),
-            }),
+            apps: Some(app_tools::tests::played(Ok(
+                json!({"saved": "three days a week"}),
+            ))),
             ..Stage::default()
         }
         .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "removed": 1})));
@@ -10125,9 +10204,6 @@ impl Senses for Room {
     fn shut_us(&self) -> u64 {
         self.judged.shut_us()
     }
-    fn taken(&self, line: &str) -> bool {
-        self.judged.taken(line)
-    }
     fn answering_now(&self) -> Option<String> {
         self.answering.lock().unwrap().clone()
     }
@@ -10384,38 +10460,142 @@ fn told_nothing(stage: &Stage) -> Vec<String> {
     nothing.filter_map(|(_, line)| line.clone()).collect()
 }
 
-/// An app that takes the line by its own trigger answers it itself: the lamp says nothing to it,
-/// before the answer's first word or after, and the voice is told. One that took another line, or
-/// was offered it only after, ends nothing.
+/// Asked for in their own words, a running program is handed the line by its own phrase and speaks for
+/// itself: the lamp says nothing, and the voice is told. One that doesn't take it is told to the model,
+/// which says so.
 #[tokio::test]
-async fn a_line_an_app_took_is_the_apps_to_answer() {
-    let offer = |turn: u64, line: &str| pai_msgs::AppTrigger {
-        turn,
-        line: Some(line.to_owned()),
-        app: "lessons".into(),
-        trigger: "start my lesson".into(),
-        phrase: "start my lesson".into(),
-        at_ms: 1,
-    };
-    let took = |turn: u64| pai_msgs::AppTook {
-        turn,
-        app: "lessons".into(),
-    };
-    for (turn, at_us, answered) in [(7, 20, false), (8, 20, true), (7, 5, true)] {
-        let slow = Turn::says(&["Your lesson begins."]).every(Duration::from_millis(400));
-        let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), vec![slow]);
-        let asked = said_ago("h-1.2-3", "start my lesson", 1);
-        let taking = async {
-            asked_times(&model, 1).await;
-            // Read in either order: they are two topics.
-            room.judged.keep_taken(took(turn), at_us);
-            room.judged.keep_offer(offer(7, "h-1.2-3"), 10);
-        };
-        tokio::join!(mind.hear_aloud(asked), taking);
-        assert_eq!(!stage.said.lock().unwrap().is_empty(), answered, "{turn}");
-        let nothing: &[&str] = if answered { &[] } else { &["h-1.2-3"] };
-        assert_eq!(told_nothing(&stage), nothing, "{turn}");
+async fn a_program_that_takes_the_line_speaks_for_itself() {
+    use crate::app_phrases::{START_APP, tests::lessons};
+    for takes in [true, false] {
+        let words = json!({"words": "start my english lesson"});
+        let turns = vec![
+            Turn::says(&[]).calling(START_APP, words),
+            Turn::says(&["It isn't answering."]),
+        ];
+        let mut apps = app_tools::tests::played(Ok(json!({})));
+        (apps.phrases, apps.takes) = (vec![lessons()], takes);
+        let (room, kept) = (Arc::new(Room::default()), Arc::new(Kept::default()));
+        let stage = Arc::new(Stage {
+            says_end: Some(Went::Did),
+            apps: Some(apps),
+            ..Stage::default()
+        });
+        let model = Scripted::new(turns);
+        let mind = Mind::new(model.clone(), room, kept.clone(), stage.clone());
+        mind.hear_aloud(said_ago("h-1.2-3", "let's do some English", 1))
+            .await;
+        let asked = stage.apps.as_ref().unwrap().started.lock().unwrap().clone();
+        let start = ("h-1.2-3", "english-lessons", "start my english lesson");
+        let start = (start.0.to_owned(), start.1.to_owned(), start.2.to_owned());
+        assert_eq!(asked, [start]);
+        assert_eq!(model.asked().len(), if takes { 1 } else { 2 });
+        assert_eq!(stage.said.lock().unwrap().is_empty(), takes);
+        let nothing: &[&str] = if takes { &["h-1.2-3"] } else { &[] };
+        assert_eq!(told_nothing(&stage), nothing, "{takes}");
+        let acts = kept.all().last().unwrap().acts.clone();
+        let start = Act::new("apps", "start", Some("english-lessons".to_owned()));
+        assert_eq!(acts, [start]);
     }
+}
+
+/// What else the person asked in the same line is still told, called beside the program's start or in
+/// a round before it: only the program's part is the program's. Told already, nothing more is said.
+#[tokio::test]
+async fn what_was_asked_beside_a_program_is_still_told() {
+    use crate::app_phrases::{START_APP, tests::lessons};
+    let start = |turn: Turn| turn.calling(START_APP, json!({"words": "start my english lesson"}));
+    let paris = |turn: Turn| turn.calling(crate::time::THERE, json!({"place": "Europe/Paris"}));
+    let nine = "It's nine in Paris.";
+    let beside = vec![paris(start(Turn::says(&[]))), Turn::says(&[nine])];
+    let before = vec![
+        paris(Turn::says(&[])),
+        start(Turn::says(&[])),
+        Turn::says(&[nine]),
+    ];
+    let told = vec![paris(Turn::says(&[])), start(Turn::says(&[nine]))];
+    for turns in [beside, before, told] {
+        let rounds = turns.len();
+        let mut apps = app_tools::tests::played(Ok(json!({})));
+        (apps.phrases, apps.takes) = (vec![lessons()], true);
+        let stage = Stage {
+            apps: Some(apps),
+            ..Stage::default()
+        };
+        let (mind, model, _, stage) = acting(turns, stage);
+        let words = "Start my English lesson, and what time is it in Paris?";
+        let (_, out) = hear(&mind, line("l-1", words)).await;
+        assert_eq!(out.concat().trim(), nine);
+        assert_eq!(model.asked().len(), rounds);
+        let started = &stage.apps.as_ref().unwrap().started;
+        assert_eq!(started.lock().unwrap().len(), 1);
+    }
+}
+
+/// In a care turn nothing is handed over: the lamp answers the person itself.
+#[tokio::test]
+async fn a_care_turn_is_never_handed_to_a_program() {
+    use crate::app_phrases::{ANSWER_THEM, START_APP, tests::lessons};
+    let mut apps = app_tools::tests::played(Ok(json!({})));
+    (apps.phrases, apps.takes) = (vec![lessons()], true);
+    let stage = Stage {
+        apps: Some(apps),
+        ..Stage::default()
+    };
+    let turns = vec![
+        Turn::says(&[]).calling(START_APP, json!({"words": "start my english lesson"})),
+        Turn::says(&["I'm here with you."]),
+    ];
+    let (mind, model, _, stage) = acting(turns, stage);
+    let care = Line {
+        care: true,
+        ..line("l-1", "I can't go on. Start my English lesson.")
+    };
+    let (_, out) = hear(&mind, care).await;
+    assert_eq!(out.concat().trim(), "I'm here with you.");
+    let told = model.asked()[1].messages.last().unwrap()["content"].to_string();
+    assert!(told.contains(ANSWER_THEM), "{told}");
+    let started = &stage.apps.as_ref().unwrap().started;
+    assert!(started.lock().unwrap().is_empty());
+}
+
+/// What a program says about itself is told as its own words, and the round that words it can call
+/// nothing. A program's note is offered neither function.
+#[tokio::test]
+async fn a_programs_help_is_told_as_its_own_words() {
+    use crate::app_phrases::{APP_HELP, START_APP, tests as phrases};
+    let mut apps = app_tools::tests::played(Ok(json!({})));
+    (apps.phrases, apps.helps) = (vec![phrases::lessons()], vec![phrases::lessons_help()]);
+    let stage = Stage {
+        apps: Some(apps),
+        ..Stage::default()
+    };
+    let turns = vec![
+        Turn::says(&[]).calling(APP_HELP, json!({"app": "english-lessons"})),
+        Turn::says(&["You get ten questions."]),
+        Turn::says(&["Your tea is ready!"]),
+    ];
+    let (mind, model, _, stage) = acting(turns, stage);
+    let (_, out) = hear(&mind, line("l-1", "How does the English lesson work?")).await;
+    assert_eq!(out.concat().trim(), "You get ten questions.");
+    hear(&mind, note("l-2", "Say: the tea is ready.")).await;
+    let asked = model.asked();
+    let offered = |at: usize, name: &str| asked[at].tools.iter().any(|tool| tool == name);
+    assert!(offered(0, START_APP) && offered(0, APP_HELP));
+    assert!(asked[1].tools.is_empty());
+    let told = asked[1].messages.last().unwrap()["content"].to_string();
+    assert!(told.contains("From the app english-lessons"), "{told}");
+    assert!(told.contains("ten questions"), "{told}");
+    assert!(!offered(2, START_APP) && !offered(2, APP_HELP));
+    assert!(
+        stage
+            .apps
+            .as_ref()
+            .unwrap()
+            .started
+            .lock()
+            .unwrap()
+            .is_empty()
+    );
 }
 
 /// The gate's word on the senses.

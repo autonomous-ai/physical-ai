@@ -1,5 +1,6 @@
 //! The mind on the bus: what it reads (`world/state`, `memory/recall`), and where its decisions go
 //! (`mind/decision`). No topic carries a word of the person's, or of the answer.
+use crate::acts::Listed;
 use crate::remembered::{Asked, Found, Remembered};
 use crate::{DECISION_TOPIC, Decision, Decisions};
 use crate::{Senses, WORLD_TOPIC};
@@ -108,8 +109,8 @@ pub struct BusSenses {
     /// `skills/brief`'s client, and each skill's brief as it answered, kept until
     /// `skills/changed` says another count.
     briefs: Mutex<(Option<Client>, Briefs)>,
-    /// The skills the agent does by their page, and the mark they were listed at.
-    paged: Mutex<(SkillsMark, Vec<crate::tasks::Paged>)>,
+    /// The skills the agent does by their page and those a person can turn off, and the mark they were listed at.
+    listed: Mutex<(SkillsMark, Listed)>,
     skills_mark: Arc<Mutex<SkillsMark>>,
     /// `act/library`, the newest.
     library: crate::library::Library,
@@ -252,54 +253,6 @@ fn keep_senses(senses: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
             && senses.check().is_ok()
         {
             calls.keep_senses(&senses);
-        }
-    });
-}
-
-/// The lines the voice offers to an app (`apps/trigger`) and those one took (`apps/took`), each from
-/// its one writer, checked by the kernel on a lamp.
-#[cfg(all(target_os = "linux", not(test)))]
-fn subscribe_apps(bus: &Bus) -> io::Result<(pai_bus::Subscriber, pai_bus::Subscriber)> {
-    use pai_msgs::{AppTook, AppTrigger};
-    Ok((
-        bus.subscribe_from(AppTrigger::TOPIC, "mind", AppTrigger::TYPE, &[VOICE])?,
-        bus.subscribe_from(AppTook::TOPIC, "mind", AppTook::TYPE, AppTook::WRITERS)?,
-    ))
-}
-
-/// Off Linux no kernel names a writer: typed only.
-#[cfg(not(all(target_os = "linux", not(test))))]
-fn subscribe_apps(bus: &Bus) -> io::Result<(pai_bus::Subscriber, pai_bus::Subscriber)> {
-    use pai_msgs::{AppTook, AppTrigger};
-    Ok((
-        bus.subscribe_typed(AppTrigger::TOPIC, "mind", AppTrigger::TYPE)?,
-        bus.subscribe_typed(AppTook::TOPIC, "mind", AppTook::TYPE)?,
-    ))
-}
-
-/// Reads `offers` and `took` into `calls`, as [`keep_calls`].
-fn keep_apps(
-    offers: pai_bus::Subscriber,
-    took: pai_bus::Subscriber,
-    calls: &Arc<crate::held::Calls>,
-) {
-    keep(
-        offers,
-        "mind-offers",
-        Arc::clone(calls),
-        |calls, message| {
-            if let Ok(trigger) = message.parse::<pai_msgs::AppTrigger>()
-                && trigger.check().is_ok()
-            {
-                calls.keep_offer(trigger, message.header.at_us);
-            }
-        },
-    );
-    keep(took, "mind-took", Arc::clone(calls), |calls, message| {
-        if let Ok(took) = message.parse::<pai_msgs::AppTook>()
-            && took.check().is_ok()
-        {
-            calls.keep_taken(took, message.header.at_us);
         }
     });
 }
@@ -850,10 +803,6 @@ impl BusSenses {
             Ok(senses) => keep_senses(senses, Arc::clone(&judged)),
             Err(error) => eprintln!("pai-mind: a mute is not known: {error}"),
         }
-        match subscribe_apps(&bus) {
-            Ok((offers, took)) => keep_apps(offers, took, &judged),
-            Err(error) => eprintln!("pai-mind: the lines apps take are not known: {error}"),
-        }
         let consents = Arc::default();
         match subscribe_consents(&bus) {
             Ok(said) => keep_consents(said, Arc::clone(&consents)),
@@ -892,7 +841,7 @@ impl BusSenses {
             consents,
             calls: AtomicU64::new(0),
             briefs: Mutex::new((None, Briefs::default())),
-            paged: Mutex::default(),
+            listed: Mutex::default(),
             skills_mark: keep_skills_mark(&asks),
             library,
             verdicts,
@@ -900,6 +849,35 @@ impl BusSenses {
             judged,
             asks,
         }
+    }
+
+    /// `pai-skills`' list, asked again only once `skills/changed` says another count.
+    fn listed(&self) -> Listed {
+        let mark = self.skills_mark.lock().ok().and_then(|mark| mark.clone());
+        let Ok(mut kept) = self.listed.lock() else {
+            return Listed::default();
+        };
+        if mark.is_some() && kept.0 == mark {
+            return kept.1.clone();
+        }
+        let Ok(mut held) = self.briefs.lock() else {
+            return Listed::default();
+        };
+        if held.0.is_none() {
+            held.0 = self.brief_client().ok();
+        }
+        let ask = json!({"skill": "", "all": true});
+        let asked = (held.0.as_mut()).and_then(|client| {
+            client
+                .call(&crate::new_id("listed"), &ask, BRIEF_LIMIT)
+                .ok()
+        });
+        let Some(reply) = asked else {
+            return Listed::default();
+        };
+        let listed = Listed::of(&reply);
+        *kept = (mark, listed);
+        kept.1.clone()
     }
 
     /// On the host's clock, as `recall`: `pai-skills` judges a request's time on its own.
@@ -1280,9 +1258,6 @@ impl Senses for BusSenses {
     fn shut_us(&self) -> u64 {
         self.judged.shut_us()
     }
-    fn taken(&self, line: &str) -> bool {
-        self.judged.taken(line)
-    }
     fn voice_verdict(&self, request: u64) -> Option<pai_msgs::TurnVerdict> {
         let mut verdicts = self.verdicts.lock().ok()?;
         verdicts.read();
@@ -1608,28 +1583,8 @@ impl Senses for BusSenses {
     }
 
     /// Asked anew only once the skills have changed, so a line waits for it once.
-    fn paged(&self) -> Vec<crate::tasks::Paged> {
-        let mark = self.skills_mark.lock().ok().and_then(|mark| mark.clone());
-        let Ok(mut kept) = self.paged.lock() else {
-            return Vec::new();
-        };
-        if mark.is_some() && kept.0 == mark {
-            return kept.1.clone();
-        }
-        let Ok(mut held) = self.briefs.lock() else {
-            return Vec::new();
-        };
-        if held.0.is_none() {
-            held.0 = self.brief_client().ok();
-        }
-        let ask = json!({"skill": "", "all": true});
-        let asked = (held.0.as_mut())
-            .and_then(|client| client.call(&crate::new_id("paged"), &ask, BRIEF_LIMIT).ok());
-        let Some(reply) = asked else {
-            return Vec::new();
-        };
-        *kept = (mark, crate::tasks::paged(&reply));
-        kept.1.clone()
+    fn skills_listed(&self) -> Listed {
+        self.listed()
     }
 
     fn recall(&self, line: &str, words: &str) -> Vec<String> {

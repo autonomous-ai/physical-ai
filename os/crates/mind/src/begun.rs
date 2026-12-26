@@ -33,8 +33,12 @@ struct Read {
     settings: Vec<Value>,
     skills: Vec<SkillFunction>,
     paged: Vec<tasks::Paged>,
+    turnable: Vec<(String, String)>,
     search: Value,
     running: Vec<pai_msgs::AppsTools>,
+    /// The running apps' own phrases, and the installed ones' help ([`crate::app_phrases`]).
+    phrases: Vec<pai_msgs::AppsTriggers>,
+    helps: Vec<pai_msgs::AppsHelp>,
     aware: Option<String>,
     own: Vec<Own>,
     learned: Vec<String>,
@@ -293,7 +297,8 @@ impl Mind {
                     self.settings(),
                     self.skills(),
                     self.apps_running(),
-                    self.paged(),
+                    self.app_phrases(),
+                    self.skills_listed(),
                     self.search_tool()
                 )
             }),
@@ -303,7 +308,7 @@ impl Mind {
         );
         let took = [world.1, time.1, recalled.1, offered.1, aware.1, own.1];
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
-        let (offered, catalog, running, paged, search) = offered.0;
+        let (offered, catalog, running, (phrases, helps), listed, search) = offered.0;
         let settings = rules::settings(&offered);
         Read {
             world: world.0,
@@ -315,7 +320,10 @@ impl Mind {
             skills: acts::skill_functions(&catalog, &settings),
             settings,
             running,
-            paged,
+            phrases,
+            helps,
+            paged: listed.paged,
+            turnable: listed.turnable,
             search,
             aware: aware.0,
             own: own.0,
@@ -525,6 +533,8 @@ impl Mind {
         if !line.is_note() {
             tools.push(crate::forget_me::tool());
             tools.extend(crate::see::tool());
+            tools.extend(acts::turn_skills(&read.turnable));
+            tools.extend(crate::app_phrases::functions(&read.phrases, &read.helps));
             // A call with nothing in it that can be read is offered nothing, below.
             if !line.all_words().trim().is_empty() {
                 system.push_str(crate::see::TOLD);
