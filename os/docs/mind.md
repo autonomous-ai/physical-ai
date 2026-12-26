@@ -199,7 +199,9 @@ Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do;
    first words after the acts are spaced from those before; every other piece stays as written. The next
    round goes when this round's words reached the voice before its acts and every act did
    what was asked (`ok`, its outcome `done`, and not `already`), or is a move, a stand or a skill's run
-   still under way: those words were the answer (the Dec 22 build), and the move isn't spoken of twice. A read or a search has no outcome, and work for an agent has one only at its end, so each is always worded.
+   still under way: those words were the answer (the Dec 22 build), and the move isn't spoken of twice. A read or a search has no outcome, so each is always worded.
+   Work the agent has begun is under way too: said as it was handed over, it isn't announced again, and its end is told by itself. Handed over
+   with nothing said, or refused, it is worded.
    An act that was refused is told as not done: `state: not_done` beside its code `why`
    (contract 0.226).
 7. If it acted after its first words, the decision is published again, whole, under the same id. A

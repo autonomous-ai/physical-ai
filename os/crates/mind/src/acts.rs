@@ -155,16 +155,17 @@ pub fn turns_the_head(name: &str) -> bool {
 }
 
 /// Whether the words the person already heard are the whole answer to a round's acts: each did
-/// what was asked ([`all_did`]), or it is a motion under way ([`goes_on`]). A second call could
-/// only say the same move again ("Like this!", then "I'm wiggling!"). Never when the actor gave
-/// something to be worded (`next`: a skill's note, the answer the person asked for).
+/// what was asked ([`all_did`]), or it is under way: a motion ([`goes_on`]), or work the agent has begun, whose
+/// end is told as a line of its own. A second call could only say the same again ("Like this!", then "I'm
+/// wiggling!"; a job announced twice in one breath, 3 of the 3 with words before the call, 26 Dec). Never when the
+/// actor gave something to be worded (`next`: a skill's note, the answer the person asked for).
 pub fn said_already(calls: &[Call], results: &[Value]) -> bool {
     !results.is_empty()
         && calls.len() == results.len()
         && calls.iter().zip(results).all(|(call, result)| {
             result["next"].is_null()
                 && (all_did(std::slice::from_ref(result))
-                    || (goes_on(&call.name)
+                    || ((goes_on(&call.name) || call.name == crate::tasks::START_TASK)
                         && result["ok"] == true
                         && result["state"] == "started"))
         })
