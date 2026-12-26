@@ -967,9 +967,9 @@ pub trait Senses: Send + Sync + 'static {
     fn own_lines(&self) -> Vec<Own> {
         Vec::new()
     }
-    /// What the lamp brought up by itself since `visit_us`, when somebody came, answers left out, and what was heard
+    /// What the lamp brought up by itself since `company_us`, when somebody else came, answers left out, and what was heard
     /// right after each, oldest first; what was said with those before them is let go. None by default.
-    fn own_remarks(&self, _visit_us: u64) -> Vec<Own> {
+    fn own_remarks(&self, _company_us: u64) -> Vec<Own> {
         Vec::new()
     }
     /// The words of the line `line`, one the mind was handed or not (`hearing/line`): none by
@@ -1208,6 +1208,8 @@ pub struct Mind {
     talk: std::sync::Mutex<pai_msgs::TalkState>,
     /// The last answer said by the mind's own asks, until the voice has told its line.
     just_said: std::sync::Mutex<Option<JustSaid>>,
+    /// Who was here for the lamp's own questions, across gaps in sight and sound.
+    company: std::sync::Mutex<asked_before::Company>,
     line_ended: tokio::sync::Notify,
     /// The day's record (`record`), once it is kept.
     record: std::sync::OnceLock<pai_ipc::day_record::DayRecord>,
@@ -1766,6 +1768,7 @@ impl Mind {
             for_others: std::sync::Mutex::default(),
             talk: std::sync::Mutex::default(),
             just_said: std::sync::Mutex::default(),
+            company: std::sync::Mutex::default(),
             line_ended: tokio::sync::Notify::new(),
             record: std::sync::OnceLock::new(),
             withheld_us: std::sync::Mutex::default(),
@@ -4224,10 +4227,17 @@ impl Mind {
 
     async fn world(&self) -> Option<Value> {
         let senses = self.senses.clone();
-        tokio::task::spawn_blocking(move || senses.world())
-            .await
-            .ok()
-            .flatten()
+        let (world, now, forgot) = tokio::task::spawn_blocking(move || {
+            (senses.world(), clock::now_us(), senses.forgot_us())
+        })
+        .await
+        .ok()?;
+        if let Some(view) = &world
+            && let Ok(mut company) = self.company.lock()
+        {
+            company.observe(view, now, forgot);
+        }
+        world
     }
 
     async fn time(&self) -> Option<String> {

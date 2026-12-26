@@ -1074,11 +1074,13 @@ impl Mind {
         system.push_str(&lately);
         // Not the account of a sign-in: it has to be asked, and it goes into no other prompt.
         let own_ask = own_words && account.is_none();
-        let remarks = match own_ask {
-            true => self.remarks(world.as_ref()).await,
-            false => Vec::new(),
+        let (remarks, together) = match own_ask {
+            true => self.remarks().await,
+            false => (Vec::new(), Duration::ZERO),
         };
-        let before = || crate::asked_before::before(&own, &remarks, &here, &lately, world.as_ref());
+        let before = || {
+            crate::asked_before::before(&own, &remarks, &here, &lately, world.as_ref(), together)
+        };
         let said_before = own_ask.then(before).flatten();
         // Judged while the words are written: after them there is no time for all of it.
         let (tell, left_open) = oneshot::channel();
