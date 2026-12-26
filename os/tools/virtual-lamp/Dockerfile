@@ -118,7 +118,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     fi \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-voice -p pai-controls -p pai-memory -p pai-tasks -p lamp-bridge -p pai-actions -p pai-schedule -p pai-expression -p pai-world -p pai-posture -p pai-gate -p pai-light -p pai-attention -p pai-mind -p pai-thought -p pai-act --features pai-voice/sim-paths,pai-bus/sim-paths \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-cloud --example forwarder \
- && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-phonon -p pai-same-voice --features pai-bus/sim-paths \
+ && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-phonon -p pai-same-voice -p pai-bus --features pai-bus/sim-paths \
  && cp /tmp/src.sum target/.src.sum \
  && mkdir -p /out \
  && for part in pai-sim pai-body pai-control pai-skills pai-voice pai-controls pai-memory pai-tasks pai-actions pai-schedule pai-bridge pai-expression pai-world pai-posture pai-gate pai-light pai-attention pai-mind pai-thought pai-act; do install -m 0755 "target/release/$part" /out/; done \
