@@ -483,7 +483,7 @@ fn a_pause_is_judged_by_who_reads_the_words() {
     room.hears(1_000, true);
     room.hears(1_000, false);
     paused(&mut room);
-    let _another = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
+    let mut another = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
     drop(judge);
     thread::sleep(Duration::from_millis(300));
     assert_eq!(room.over_in_quiet().line, "run-line-2");
@@ -500,6 +500,8 @@ fn a_pause_is_judged_by_who_reads_the_words() {
     let asked = paused(&mut room);
     assert_eq!(asked.line, "run-line-4");
     for _ in 0..3 {
+        // It reads on, or it would count as gone.
+        while another.recv(Duration::ZERO).unwrap().is_some() {}
         says(&mut room, &asked, Finished::Asked);
         room.hears(1_000, false);
         nothing(&mut room);
