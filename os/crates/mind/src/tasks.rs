@@ -187,6 +187,7 @@ fn on(places: &[String]) -> Value {
     json!({"type": "string", "enum": all, "description": description})
 }
 
+#[cfg(test)]
 #[test]
 fn the_computers_there_are_are_the_places_work_can_go_to() {
     let start = |places: &[&str]| {
@@ -458,7 +459,7 @@ pub fn every_tool() -> Vec<Value> {
         does: String::new(),
         camera_waits: false,
     };
-    (tools().into_iter())
+    (tools(&[]).into_iter())
         .chain(skill_tool(&[any]))
         .chain([crate::sign_in::tool()])
         .collect()
