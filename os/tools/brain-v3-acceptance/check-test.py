@@ -4285,7 +4285,8 @@ def happened_test():
     line = {"n": 11, "kind": "heard", "at_us": 1, "ref": "l1", "heard": {"words": "I need to focus", "faced": True}}
     said = {"n": 12, "kind": "said", "at_us": 2, "ref": "a1", "said": {"text": "Okay.", "by": "lamp", "answers": "l1"}}
     nod = {"n": 13, "kind": "outcome", "at_us": 3, "ref": "b1", "went": {"who": "body", "what": "move.nod", "outcome": "did"}}
-    def run(*lists, reply=False, in_state=False, forget=None, reminder=False, went="did", more_heard=None, act=False, of_one=True):
+    def run(*lists, reply=False, in_state=False, forget=None, reminder=False, went="did", more_heard=None, act=False, of_one=True,
+            words="Okay.", heard=None, again=None):
         r = Recording().world(4.0)
         def tell(at, listed):
             state = next(row for row in r.rows if row.get("header", {}).get("topic") == "world/state")
@@ -4293,8 +4294,15 @@ def happened_test():
             r.add(at, "world/state" if in_state else "world/happened", {**now, "happened": listed} if in_state else listed, source="lamp_world")
         tell(5.0, {"n": 10, "entries": []})
         r.add(22.0, "hearing/line", {"line": "l1", "final": True, "words": "I need to focus"}, source="voice")
-        r.add(23.0, "voice/line", {"ask": "a1", "text": "Okay.", "by": "lamp", "source": "reply", "answers": "l1"}, source="voice")
-        r.outcome(23.5, "a1", "mind", who="voice", what="say", outcome=went).outcome(24.0, "b1", "thought", who="body", what="move.nod", outcome="did")
+        r.add(23.0, "voice/line", {"ask": "a1", "text": words, "by": "lamp", "source": "reply", "answers": "l1"}, source="voice")
+        if heard is None:
+            r.outcome(23.5, "a1", "mind", who="voice", what="say", outcome=went)
+        else:   # told between the first list and the second
+            r.add(27.0, "robot/outcome", {"ask": "a1", "cause": "l1", "who": "voice", "what": "say", "outcome": went, "by": "person", "at_us": 4,
+                                          "took_ms": 300, "heard": heard}, source="voice")
+        if again:
+            r.add(27.0, "hearing/line", {"line": "l1", "final": True, **again}, source="voice")
+        r.outcome(24.0, "b1", "thought", who="body", what="move.nod", outcome="did")
         if reply:
             r.outcome(24.2, "voice-7", "voice", who="voice", what="reply", outcome="did")
         if more_heard is not None:
@@ -4372,6 +4380,36 @@ def happened_test():
     expect("happened: another number than was told fails", run([line, said, nod], [numbered(7), said, nod], [numbered(8), said, nod]), 1, "FAIL happened-numbers")
     expect("happened: another number with no name yet fails", run([dict(line, face={"n": 7}), said, nod], [numbered(8), said, nod]), 1, "FAIL happened-numbers")
     expect("happened: a name that comes with other words fails", run([line, said, nod], [dict(ada, heard={**ada["heard"], "words": "I need"}), said, nod]), 1,
+           "FAIL happened-numbers")
+    # What the world puts right in its place: a talk cut after its words were told, and a second reading (`docs/world.md`).
+    tale = {**said, "said": {**said["said"], "text": "Once upon a time."}}
+    def cut_at(text, played, at_us=4):
+        return {**tale, "at_us": at_us, "said": {**tale["said"], "text": text, "cut": True, "ended": {"by": "person", "heard": played}}}
+    beside = {**ended, "went": {**ended["went"], "heard": 8}}
+    cut = dict(words="Once upon a time.", heard=8, went="cut")
+    for name, then, wrong in (("keeps the words that were played, and its end beside it for who had read them", cut_at("Once upon", 8), None),
+                              ("with more words than were played fails", cut_at("Once upon a", 8), "FAIL happened-numbers"),
+                              ("with other words fails", cut_at("Once more", 8), "FAIL happened-numbers"),
+                              ("at another time than its end fails", cut_at("Once upon", 8, at_us=9), "FAIL happened-numbers")):
+        expect(f"happened: a talk cut after it was told {name}", run([line, tale, nod], [line, then, nod, beside], **cut), int(bool(wrong)),
+               wrong or "PASS happened-numbers")
+    expect("happened: and the words that were played count as said", run([line, tale, nod], [line, cut_at("Once upon", 8), nod, beside], **cut), 0,
+           "PASS happened-once")
+    expect("happened: words told as cut with nobody cutting them fail", run([line, tale, nod], [line, cut_at("Once upon", 8), nod], words=cut["words"]), 1,
+           "FAIL happened-numbers")
+    expect("happened: words first told with their cut, and the end beside them, fail", run([line, nod], [line, cut_at("Once upon", 8), nod, beside], **cut), 1,
+           "FAIL happened-once: voice say cut is there 2")
+    unplayed = {**ended, "went": {**ended["went"], "heard": 0}}
+    expect("happened: with no word played the end alone is there, passes", run([line, nod], [line, nod, unplayed], **{**cut, "heard": 0}), 0,
+           "PASS happened-once")
+    reread = dict(line, heard={**line["heard"], "words": "I need to go"})
+    better = {"words": "I need to go", "again": "better"}
+    expect("happened: a second reading puts the heard words right, passes", run([line, said, nod], [reread, said, nod], again=better), 0, "PASS happened-numbers")
+    expect("happened: one that found no words clears them, passes",
+           run([line, said, nod], [dict(line, heard={"words": "", "faced": True}), said, nod], again={"words": "", "again": "none"}), 0, "PASS happened-numbers")
+    expect("happened: other words than were read fail", run([line, said, nod], [dict(line, heard={**line["heard"], "words": "I need"}), said, nod], again=better), 1,
+           "FAIL happened-numbers")
+    expect("happened: a reading that failed changes no words", run([line, said, nod], [reread, said, nod], again={**better, "again": "not_read"}), 1,
            "FAIL happened-numbers")
     expect("happened: a number that goes back fails", run([line, nod, said], [nod]), 1, "FAIL happened-numbers")
 

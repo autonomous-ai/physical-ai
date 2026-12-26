@@ -47,6 +47,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  checks:
+    name: brain v3 — the scenes' checks, on made-up recordings
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: each check passes what is right and fails what is wrong
+        run: python3 -B -I os/tools/brain-v3-acceptance/check-test.py
   build:
     name: brain v3 — the virtual lamp, built once for the scenes
     outputs:

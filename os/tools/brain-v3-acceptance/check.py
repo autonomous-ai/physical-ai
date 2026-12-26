@@ -568,6 +568,48 @@ def still_says(was, now):
     return was == now and (had == has or had["face"] is None and had["number"] is None)
 
 
+def letters(text):
+    """How many characters of `text` the voice counts as played (`heard`): the spaces are left out."""
+    return len("".join((text or "").split()))
+
+
+def upto(text, played):
+    """`text` up to its first `played` characters, spaces left out."""
+    for at, one in enumerate(text):
+        if not one.isspace():
+            if not played:
+                return text[:at].rstrip()
+            played -= 1
+    return text
+
+
+def put_right(was, now, cuts, readings):
+    """`was` as `pai-world` puts it right in its place once the message that says so has come (`happened.rs`): the end of a cut talk leaves the words that
+    were played, and a second reading gives the words that were heard. Whatever else differs in `now` was changed for no reason."""
+    was = dict(was)
+    said, heard, end, reading = was.get("said"), was.get("heard"), cuts.get(was.get("ref")), readings.get(was.get("ref"))
+    if said and end and not said.get("ended"):
+        at, text, played = end.get("at_us"), said.get("text") or "", end.get("heard")
+        if said.get("cut"):
+            at = min(at, was["at_us"])
+        elif played is not None and played < letters(text):
+            text = upto(text, played)
+        ended = {part: end[part] for part in ("why", "by", "by_ask", "heard") if end.get(part) is not None}
+        was.update(said={**said, "text": text, "cut": True, "ended": ended}, at_us=at)
+        if "since_us" in now:
+            was["since_us"] = at if said.get("cut") else min(at, was.get("since_us", at))
+    if heard and reading:
+        put = {**heard, "words": reading.get("words"), "words_unknown": reading.get("words_unknown"), "sound": reading.get("sound") or heard.get("sound"),
+               "care": heard.get("care") or reading.get("care")}
+        there = now.get("heard") or {}
+        # What is empty may be left out or written as empty.
+        was["heard"] = {part: value if value or there.get(part) else there[part] for part, value in put.items() if value or part in there}
+    answered = readings.get((said or {}).get("answers"))
+    if answered and answered.get("care"):
+        was["said"] = {**was["said"], "care": True}
+    return was
+
+
 def happened_once(messages, report):
     """The one list of what happened (`world/state`'s `happened`; `world/happened` in contract 0.145): every line heard, every line the lamp said and every act's
     end is on it once, with the words it had, and an entry keeps its number and what it says (`still_says`)."""
@@ -578,17 +620,26 @@ def happened_once(messages, report):
         if views:
             report.check(False, "happened-once", "`pai-world` says the world and no list of what happened in it")
         return
-    told, changed, unordered = {}, set(), []
+    # What puts an entry right, by when it came: a talk's cut, and a second reading that found words or found none.
+    fixes = [(m.at_us, "cut", m.payload.get("ask"), m.payload) for m in on(messages, "robot/outcome")
+             if m.payload.get("outcome") == "cut" and str(m.payload.get("what")).split(".")[0] == "say"]
+    fixes += [(m.at_us, "read", m.payload.get("line"), m.payload) for m in on(messages, "hearing/line") if m.payload.get("again") in ("better", "none")]
+    told, changed, unordered, told_uncut = {}, set(), [], set()
     for m, listed in lists:
         entries = listed.get("entries") or []
         numbers = [e.get("n", 0) for e in entries]
         if numbers != sorted(set(numbers)) or (numbers and listed.get("n", 0) < numbers[-1]):
             unordered.append(m)
+        cuts = {ref: p for at, kind, ref, p in fixes if kind == "cut" and at <= m.at_us}
+        readings = {ref: p for at, kind, ref, p in fixes if kind == "read" and at <= m.at_us}
         for e in entries:
-            if not still_says(told.get(e.get("n"), e), e):
+            was = told.get(e.get("n"), e)
+            if not still_says(was, e) and not still_says(put_right(was, e, cuts, readings), e):
                 changed.add(e.get("n"))
             told[e.get("n")] = e
-    report.check(not unordered and not changed, "happened-numbers", f"{len(told)} entries, each with its own number and never changed"
+            if e.get("said") and not e["said"].get("ended"):
+                told_uncut.add(e.get("ref"))
+    report.check(not unordered and not changed, "happened-numbers", f"{len(told)} entries, each with its own number and changed only by a cut or a second reading"
                  if not unordered and not changed else f"{len(unordered)} list(s) out of order, {len(changed)} entries changed after they were told")
     def of(kind, part):
         return [(e.get("ref"), e[part]) for e in told.values() if e.get("kind") == kind and e.get(part)]
@@ -611,8 +662,15 @@ def happened_once(messages, report):
         if (m.payload.get("text") or "").strip() and m.payload.get("own") != "care" and not let_go(m):
             key = (m.payload.get("ask"), m.payload["text"].strip())
             spoken[key] = spoken.get(key, 0) + 1
+    # Of a cut talk only the words that were played stay, and with none of them the end alone.
+    played = {ref: p["heard"] for _, kind, ref, p in fixes if kind == "cut" and p.get("heard") is not None}
+    ends_told = {ref for ref, _ in of("outcome", "went")}
+    def tells(s, ask, text):
+        return s.get("text") == text or bool(s.get("ended")) and ask in played and s.get("text") == upto(text, played[ask])
     for (ask, text), times in spoken.items():
-        there = sum(1 for ref, s in said if ref == ask and s.get("text") == text)
+        there = sum(1 for ref, s in said if ref == ask and tells(s, ask, text))
+        if not there and ask in ends_told and played.get(ask) == 0:
+            continue
         if there != times:
             wrong.append(f"what the lamp said {times} time(s) is there {there}")
     # The end of a cut answer comes before its words, and gives way to them (World, #12831 c8054479675): it isn't there twice
@@ -652,6 +710,10 @@ def happened_once(messages, report):
         # An end that came after its words were told is an entry beside them (contract 0.234), and so is a cut a line told as it began
         # can't say. Words that tell their own end (`ended`) leave none for it.
         if by_words and p.get("outcome") == "cut" and what == "say" and there == 1 and not any(ref == p.get("ask") and s.get("ended") for ref, s in said):
+            continue
+        # Words told before the cut have it written into them, and whoever had read them by then learns it from the end beside them.
+        # Words that were never told without their cut need no such end.
+        if by_words and p.get("outcome") == "cut" and what == "say" and there == 1 and p.get("ask") in told_uncut:
             continue
         if there + by_words != 1:
             wrong.append(f"{p.get('who')} {p.get('what')} {p.get('outcome')} is there {there + by_words} time(s)")
