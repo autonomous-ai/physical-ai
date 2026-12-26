@@ -8,8 +8,9 @@
 //!   it or the talk it was asked in is over ([`crate::Mind::talk_over`]): an hour later a yes is to something
 //!   else. **An agent's** is open once they were asked it, for as long as its work waits, and is theirs
 //!   alone to answer who gave the work ([`crate::owed::may_answer`]).
-//! - **With more than one open** a line can answer the one they were asked last. The one before waits its
-//!   turn: it stays open, and the talk is told so ([`waits`]).
+//! - **With more than one open** each is judged by itself, by what they heard last: "yes" is to the one
+//!   they were asked last, "yes, send the mail" to the one before too. What isn't answered stays open, and
+//!   the talk is told so ([`waits`]).
 //! - **What a line is to it** the model is asked by itself ([`to_judge`]), beside the answer to that line,
 //!   which so waits for nothing but this one word.
 //! - **Words that may mean harm** are no answer to anything, and wait for nothing: they aren't judged, and
@@ -367,13 +368,13 @@ pub fn note(asked: &Asked, now_us: u64) -> String {
     )
 }
 
-/// Beside a line, of a question from before the one it can answer.
+/// Beside a line, of a question from before the one they were asked last.
 pub fn waits(asked: &Asked, now_us: u64) -> String {
     let (ago, whether) = (crate::ago(asked.ago(now_us)), &asked.whether);
     format!(
-        "(For you to know, not to answer: {ago} you asked them {whether}, and then something else. That \
-         first question isn't answered and nothing is done for it. What they say now isn't to that one. \
-         Once the other is settled, ask it again.)"
+        "(For you to know, not to answer: {ago} you asked them {whether}, and then something else. A clear \
+         yes to that first question has it done for you, and what came of it stands after their words. With \
+         nothing there it isn't answered and nothing is done for it. Once the other is settled, ask it again.)"
     )
 }
 

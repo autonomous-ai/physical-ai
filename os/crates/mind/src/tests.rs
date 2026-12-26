@@ -5024,8 +5024,8 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         started: std::time::Instant::now(),
         which: None,
         asks_first: None,
-        was_asked: None,
-        their_yes: None,
+        was_asked: Vec::new(),
+        their_yes: Vec::new(),
         several: crate::whose::Several::default(),
         work_stopped: Vec::new(),
         person: None,
@@ -20433,17 +20433,24 @@ async fn a_yes_to_half_a_mail_sends_none_and_the_whole_is_told() {
     }
 }
 
-/// With two questions open a line answers the one they were asked last, whichever kind that is. The one
-/// before gets nothing of it and stays open: a yes to a newer question sends no mail (the PM on #12964).
+/// With two questions open each is judged by itself, whichever kind it is. A yes to the newer one leaves
+/// the one before open and sends no mail (the PM on #12964). One to both is done for both: before, the
+/// older one got nothing of any answer until the newer was settled (Mirror human, 26 Dec).
 #[tokio::test]
-async fn a_yes_is_to_the_question_they_were_asked_last() {
+async fn with_two_questions_open_each_has_its_own_answer() {
     use crate::asked_first::{Asked, For};
-    for off_is_last in [true, false] {
+    for (off_is_last, both) in [(true, false), (false, false), (true, true), (false, true)] {
         let now_us = crate::clock::now_us();
         let ago = |s: u64| now_us.saturating_sub(s * 1_000_000);
         let handed = Handed::answering(Ok(()));
-        let mut turns = vec![Turn::says(&["All right."]), Turn::says(&["yes"])];
-        if !off_is_last {
+        let older = if both { "yes" } else { "other" };
+        let mut turns = vec![
+            Turn::says(&["All right."]),
+            Turn::says(&["yes"]),
+            Turn::says(&[older]),
+        ];
+        let sent = both || !off_is_last;
+        if sent {
             // They were told all of the mail.
             turns.push(Turn::says(&["no"]));
         }
@@ -20486,12 +20493,14 @@ async fn a_yes_is_to_the_question_they_were_asked_last() {
             false => ("Shall I send it?", "turn yourself off"),
         };
         assert!(judged.contains(last) && !judged.contains(first), "{judged}");
-        assert_eq!(handed.asks().len(), usize::from(!off_is_last));
+        let judged = asked[2].messages.last().unwrap().to_string();
+        assert!(judged.contains(first), "{judged}");
+        assert_eq!(handed.asks().len(), usize::from(sent));
         let waits = asked[0]
             .system
             .contains("isn't answered and nothing is done for it");
         assert_eq!(waits, !off_is_last);
-        if !off_is_last {
+        if !off_is_last && !both {
             assert_eq!(*mind.asked_first.lock().unwrap(), [off]);
         }
     }

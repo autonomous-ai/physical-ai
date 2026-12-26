@@ -83,10 +83,10 @@ struct Left {
     open: Vec<held::StillOpen>,
     /// The work going, when somebody was asked which to stop, and who says this line.
     which: Option<(tasks::AskedWhich, Option<String>)>,
-    /// What they were asked that is still open ([`crate::asked_first`]), the one this line can answer first.
+    /// What they were asked that is still open ([`crate::asked_first`]), the one they were asked last first.
     questions: Vec<Asked>,
-    /// The question of their agent's that this line has just answered.
-    answered: Option<work::Answered>,
+    /// The questions of their agents' that this line has just answered.
+    answered: Vec<work::Answered>,
 }
 
 /// What the line is told of the last answer: a "wait", or else the lines whose answer nobody heard, or else any other
@@ -105,8 +105,8 @@ pub(crate) struct Asking {
     care: String,
     /// Its pieces, when it was begun beside the question.
     pub pieces: Option<mpsc::Receiver<Piece>>,
-    /// What the line is to the question that waits, when that was asked beside it.
-    pub judging: Option<Judging>,
+    /// What the line is to each question that waits, when that was asked beside it.
+    pub judging: Vec<Option<Judging>>,
 }
 
 /// Whether `line` is told of `cut`: a program's note, such as a timer that rings, is nobody's word to go on.
@@ -266,8 +266,8 @@ struct Begun {
     room: Room,
     first: First,
     pieces: mpsc::Receiver<Piece>,
-    /// What the line is to the question that waits for an answer, asked beside it.
-    judging: Option<Judging>,
+    /// What the line is to each question that waits for an answer, asked beside it.
+    judging: Vec<Option<Judging>>,
 }
 
 /// One on its way, or waiting for its line's verdict. Dropped, its call of the model ends.
@@ -340,16 +340,15 @@ impl Mind {
         let care = self.care_for(&line);
         let first = self.first(&line, read, &left, &care);
         let pieces = self.model.ask(first.ask.clone());
-        let judging = match left.questions.first() {
-            Some(asked) => {
-                let person = first.person.as_deref();
-                match asked.whose.words(&line, person, first.world.as_ref()) {
-                    Some(words) => self.judging(asked, words).await,
-                    None => None,
-                }
-            }
-            None => None,
-        };
+        let mut judging = Vec::new();
+        for asked in &left.questions {
+            let person = first.person.as_deref();
+            let words = asked.whose.words(&line, person, first.world.as_ref());
+            judging.push(match words {
+                Some(words) => self.judging(asked, words).await,
+                None => None,
+            });
+        }
         Begun {
             line,
             at,
@@ -415,7 +414,7 @@ impl Mind {
             left,
             care,
             pieces: None,
-            judging: None,
+            judging: Vec::new(),
         };
         let begun = match self.take_begun(&line.line) {
             Some(mut begun) => {
@@ -515,15 +514,15 @@ impl Mind {
         }
     }
 
-    /// The first ask for `line` once more, now that it has `answered` their agent.
+    /// The first ask for `line` once more, now that it has `answered` their agents.
     pub(crate) async fn first_answered(
         &self,
         line: &Line,
         asking: &mut Asking,
-        answered: work::Answered,
+        answered: Vec<work::Answered>,
     ) {
         let read = self.read_for(line).await;
-        asking.left.answered = Some(answered);
+        asking.left.answered = answered;
         asking.first = self.first(line, read, &asking.left, &asking.care);
     }
 
@@ -618,7 +617,7 @@ impl Mind {
         let held = held.or(act);
         let which = self.asked_which(line);
         let questions = self.open_questions(line);
-        answer.was_asked = questions.first().cloned();
+        answer.was_asked.clone_from(&questions);
         // Words that may mean harm: what the lamp asked before them is over.
         if line.care
             && let Ok(mut open) = self.asked_first.lock()
@@ -637,7 +636,7 @@ impl Mind {
             questions,
             cut,
             held,
-            answered: None,
+            answered: Vec::new(),
             open,
         }
     }
@@ -667,7 +666,7 @@ impl Mind {
             questions: self.open_questions(line),
             cut: cut.is_some(),
             held: held.or(act),
-            answered: None,
+            answered: Vec::new(),
             open,
         }
     }
@@ -683,8 +682,8 @@ impl Mind {
             .then(|| (asked, person_of(line, self.senses.world().as_ref())))
     }
 
-    /// What somebody was asked before `line` and hasn't answered, as [`Self::asked_which`]: the one it can
-    /// answer first, which is the last of those that are theirs to answer. None of a question nobody heard
+    /// What somebody was asked before `line` and hasn't answered, as [`Self::asked_which`]: those that are
+    /// theirs to answer first, the last asked before the others. None of a question nobody heard
     /// or that is over, and none to words that may mean harm, which wait for nothing.
     fn open_questions(&self, line: &Line) -> Vec<Asked> {
         // Words that didn't come may be the answer: they can be said again.
@@ -822,8 +821,7 @@ impl Mind {
         let mut work_to_read = false;
         if let Some(work) = world.and_then(work::of) {
             system.push_str("\n\n");
-            let answered = left.answered.as_ref();
-            system.push_str(&work::told(&work, to, clock::now_us(), answered));
+            system.push_str(&work::told(&work, to, clock::now_us(), &left.answered));
             work_to_read = !line.is_note() && work::to_read(&work, to);
         }
         // A program's note can't change one.

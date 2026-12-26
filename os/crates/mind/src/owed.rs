@@ -1235,7 +1235,8 @@ impl Mind {
                 _ => None,
             };
             if let (Some(asked), Ok(mut open)) = (asked, self.asked_first.lock()) {
-                open.retain(|one| one.whose != asked.whose);
+                // Asked once more, it is the same question. Another one of theirs still waits.
+                open.retain(|one| (&one.whether, &one.whose) != (&asked.whether, &asked.whose));
                 open.push(asked);
             }
         }

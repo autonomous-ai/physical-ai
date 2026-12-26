@@ -119,8 +119,8 @@ pub struct Answered {
     pub told: String,
 }
 
-/// How the work stands, in words, at `now_us` by the bus's clock, one of it just `answered`.
-pub fn told(work: &[TaskWork], to: To<'_>, now_us: u64, answered: Option<&Answered>) -> String {
+/// How the work stands, in words, at `now_us` by the bus's clock, some of it just `answered`.
+pub fn told(work: &[TaskWork], to: To<'_>, now_us: u64, answered: &[Answered]) -> String {
     if work.is_empty() {
         return "No work has been handed over since you started.".to_owned();
     }
@@ -133,7 +133,7 @@ pub fn told(work: &[TaskWork], to: To<'_>, now_us: u64, answered: Option<&Answer
          stands now:",
     );
     for one in work {
-        let answered = answered.filter(|answered| answered.id == one.id);
+        let answered = answered.iter().find(|answered| answered.id == one.id);
         told.push('\n');
         told.push_str(&line(one, is_theirs(one, to), now_us, answered));
     }
@@ -232,7 +232,7 @@ mod tests {
     #[test]
     fn whoever_asked_hears_what_it_is_for_what_it_asks_and_what_came_of_it() {
         assert_eq!(
-            told(&work(), To::One(Some(ANA)), 12 * MIN_US, None),
+            told(&work(), To::One(Some(ANA)), 12 * MIN_US, &[]),
             "What you are working on, your agent doing it while you talk, and what you have worked on since you started, each with its number. This was read as they asked, so it is how each stands now:\n\
              - \"trains to Hanoi\" (number 12), asked for 11 min ago: waits for an answer, which it hasn't got yet: \"day train or \\\"night\\\" train?\"\n\
              - work somebody asked for, whose words are theirs alone (number 13), asked for 7 min ago: under way\n\
@@ -246,7 +246,7 @@ mod tests {
     fn work_from_before_the_lamps_start_has_no_time() {
         let mut work = work().remove(2);
         work.line_us = TaskWork::BEFORE_THIS_START;
-        let said = told(&[work], To::Room, 12 * MIN_US, None);
+        let said = told(&[work], To::Room, 12 * MIN_US, &[]);
         assert!(
             said.contains("asked for before you last started: done"),
             "{said}"
@@ -259,10 +259,10 @@ mod tests {
         let mut work = work().remove(1);
         work.status = WorkStatus::Failed;
         work.why = Some("folder_missing".to_owned());
-        let said = told(&[work.clone()], To::Room, 12 * MIN_US, None);
+        let said = told(&[work.clone()], To::Room, 12 * MIN_US, &[]);
         assert!(said.ends_with(": failed: \"folder_missing\""), "{said}");
         (work.status, work.why) = (WorkStatus::Unsure, None);
-        let said = told(&[work], To::Room, 12 * MIN_US, None);
+        let said = told(&[work], To::Room, 12 * MIN_US, &[]);
         assert!(said.ends_with("may be going on there or not"), "{said}");
     }
 
@@ -274,7 +274,7 @@ mod tests {
         work.why = Some(TaskWork::NOT_STOPPED.to_owned());
         for waits_for in [None, Some(WaitsFor::Person), Some(WaitsFor::Turn)] {
             (work.status, work.waits_for) = (WorkStatus::Started, waits_for);
-            let said = told(&[work.clone()], To::Room, 12 * MIN_US, None);
+            let said = told(&[work.clone()], To::Room, 12 * MIN_US, &[]);
             assert!(said.ends_with(NOT_STOPPED), "{said}");
         }
     }
@@ -294,7 +294,7 @@ mod tests {
             (To::One(None), false),
         ] {
             assert_eq!(to_read(&work, to), theirs);
-            assert_eq!(told(&work, to, 12 * MIN_US, None).contains(READ), theirs);
+            assert_eq!(told(&work, to, 12 * MIN_US, &[]).contains(READ), theirs);
         }
     }
 
@@ -302,19 +302,19 @@ mod tests {
     #[test]
     fn nobody_else_hears_a_word_of_it_but_in_a_private_room() {
         for who in [None, Some("p-fedcba9876543210")] {
-            let said = told(&work(), To::One(who), 12 * MIN_US, None);
+            let said = told(&work(), To::One(who), 12 * MIN_US, &[]);
             for words in ["Hanoi", "night", "present", "glasses", "shelf"] {
                 assert!(!said.contains(words), "{who:?}: {said}");
             }
             assert!(said.contains("(number 12)") && said.contains("(number 13)"));
         }
-        let room = told(&work(), To::Room, 12 * MIN_US, None);
+        let room = told(&work(), To::Room, 12 * MIN_US, &[]);
         // Their question just answered: how it stands is what they said, and no question any more.
         let answered = Answered {
             id: 12,
             told: "they said yes".to_owned(),
         };
-        let now = told(&work(), To::Room, 12 * MIN_US, Some(&answered));
+        let now = told(&work(), To::Room, 12 * MIN_US, &[answered]);
         assert!(
             now.contains("(number 12), asked for 11 min ago: they said yes\n"),
             "{now}"
