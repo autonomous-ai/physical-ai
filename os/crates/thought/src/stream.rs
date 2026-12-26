@@ -487,6 +487,8 @@ pub struct Fresh {
     /// What `pai-call` said of a line since the last look (`call/verdict`), by the line's id: a line
     /// goes out before anyone has judged it (contract 0.114). Taken by [`Fresh::judged`].
     pub called: Vec<(String, pai_msgs::Called)>,
+    /// The lines among them that open with the lamp's own name, whatever word was written for it.
+    pub named: Vec<String>,
     /// What became of lines said to the lamp, as `mind/decision` and `call/verdict` tell it.
     pub answered: Vec<(String, Became)>,
     /// Whether any of those lines had words: a sound that brought none answers nobody.
@@ -545,6 +547,8 @@ impl Fresh {
             && !verdict.line.is_empty()
             && (verdict.settled || verdict.called.open)
         {
+            self.named
+                .extend(verdict.name_confirmed.then(|| verdict.line.clone()));
             self.called.push((verdict.line, verdict.called));
         }
     }
@@ -1474,6 +1478,8 @@ pub struct Stream {
     /// `pai-call`'s newest word on each line, of the newest [`MOST_KEPT`]: it may come before the line
     /// itself, or while the line waits for its step.
     called: Vec<(String, pai_msgs::Called)>,
+    /// The lines that open with the lamp's own name, as `call/verdict` said ([`Fresh::named`]).
+    named: Vec<String>,
     /// What became of lines said to the lamp, by their ids ([`Fresh::answered`]).
     answered: Vec<(String, Became)>,
     /// The camera's newest pictures, oldest first, at most [`Self::pictures`] of them: what the
@@ -1606,6 +1612,7 @@ impl Stream {
             lines: Vec::new(),
             line_ids: Vec::new(),
             called: Vec::new(),
+            named: Vec::new(),
             answered: Vec::new(),
             pictures: PICTURES_SHOWN,
             pictures_off_until_us: None,
@@ -1674,6 +1681,13 @@ impl Stream {
                     Ok(Value::Object(mut fields)) => {
                         if let Some(called) = called {
                             fields.insert("called".to_owned(), called);
+                        }
+                        let id = self.line_ids.get(n);
+                        if id.is_some_and(|id| self.named.contains(id))
+                            && let Some(words) = fields.get("words").and_then(Value::as_str)
+                        {
+                            let words = pai_mind::call::addressed(words, true).into_owned();
+                            fields.insert("words".to_owned(), words.into());
                         }
                         // The talk is given every called line, and does what it asks.
                         if fields
@@ -2904,6 +2918,8 @@ impl Stream {
             self.called.push((line, called));
         }
         keep_newest(&mut self.called, MOST_KEPT);
+        self.named.append(&mut fresh.named);
+        keep_newest(&mut self.named, MOST_KEPT);
         for (line, answered) in std::mem::take(&mut fresh.answered) {
             // That it was a stop stands: its decision says only that nothing was said.
             if self.answered.contains(&(line.clone(), Became::Stop)) {
@@ -2997,6 +3013,8 @@ impl Stream {
                 && let Some((_, called)) = self.called.iter().find(|(of, _)| *of == heard.line)
             {
                 heard.to_lamp = Some(called.open);
+                let named = self.named.contains(&heard.line);
+                heard.text = pai_mind::call::addressed(&heard.text, named).into_owned();
             }
         }
         self.keep_to_room();
