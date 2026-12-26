@@ -5,7 +5,7 @@
 use crate::channels::{CLIENT_TYPE, UNDECLARED, never_offered};
 
 /// The lamp's topics that programs are offered, in order.
-pub const OFFERED: [&str; 173] = [
+pub const OFFERED: [&str; 172] = [
     "account/state",
     "act/now",
     "act/progress",
@@ -109,7 +109,6 @@ pub const OFFERED: [&str; 173] = [
     "mic2/sleep_audio",
     "mind/decision",
     "name/heard",
-    "name/nearing",
     "output/caps",
     "policy/decisions",
     "reports/request",
@@ -262,14 +261,15 @@ pub const ACTIONS: [&str; 2] = ["tasks/run", "voice/say"];
 
 /// The lamp's topics that somebody has looked at and that programs aren't offered, beside those that
 /// stay on the lamp (`pai_msgs::STAYS_ON_THE_LAMP`).
-pub const NOT_OFFERED: [&str; 9] = [
+pub const NOT_OFFERED: [&str; 10] = [
     // An agent's step names no ask, so whose line it came of can't be told.
     "agent/step",
-    // Between the lamp's own parts: whether a person speaks in a sound, up to where the hearing has
-    // decided and the line that is open, the next line for a paired computer, what people said on days
-    // that are over, where the lamp's own services are asked, the lamp's words before they are said, the
-    // words of a piece of work, and whose voice a sound is.
+    // Between the lamp's own parts: whether a person speaks in a sound, whether the lamp may say
+    // something, up to where the hearing has decided and the line that is open, the next line for a
+    // paired computer, what people said on days that are over, where the lamp's own services are asked,
+    // the lamp's words before they are said, the words of a piece of work, and whose voice a sound is.
     "ears/somebody",
+    "gate/may_say",
     "hearing/heard",
     "hearing/open",
     "memory/night",
@@ -492,10 +492,28 @@ mod tests {
             })
             .map(|file| {
                 let code = std::fs::read_to_string(&file).unwrap();
-                let code = code.split("\n#[cfg(test)]\nmod ").next().unwrap();
-                (file, code.to_owned())
+                (file, without_tests(&code))
             })
             .collect()
+    }
+
+    /// `code` without its test modules, wherever they stand: what follows one is the lamp's own again.
+    fn without_tests(code: &str) -> String {
+        let mut parts = code.split("\n#[cfg(test)]\nmod ");
+        let mut own = parts.next().unwrap().to_owned();
+        for part in parts {
+            let name = part.lines().next().unwrap_or_default();
+            let end = if name.ends_with(';') { "\n" } else { "\n}\n" };
+            own.push('\n');
+            own.push_str(part.split_once(end).map_or("", |(_, after)| after));
+        }
+        own
+    }
+
+    #[test]
+    fn a_test_module_ends_where_it_ends() {
+        let code = "a\n#[cfg(test)]\nmod x;\nb\n#[cfg(test)]\nmod y {\n    c\n}\nd\n";
+        assert_eq!(without_tests(code), "a\nb\nd\n");
     }
 
     /// The names the lamp's own code gives its topics and services: each constant that is such a name,
