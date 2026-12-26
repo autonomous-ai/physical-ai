@@ -2098,6 +2098,38 @@ fn a_line_for_nobody_is_not_held_open() {
     }
 }
 
+/// That a line's words so far are said to others is told as it becomes known, once, and again when later words of the same
+/// line are for the lamp. Of a sound nobody may have said it is never told, nor of a line that is over.
+#[test]
+fn that_the_words_so_far_are_for_others_is_told_while_they_are_still_being_said() {
+    let (at, later) = (102 * S, 106 * S);
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    let paused = |call: &mut Call, until_us, answer, others| {
+        at_a_pause(call, "l-1", &format!("And then, at {until_us},"), until_us);
+        assert_eq!(asked_at_pauses(call, until_us), [(until_us, true)]);
+        assert_eq!(call.to_others("l-1", until_us, others, until_us + 1), None);
+        assert!(call.answered_at_a_pause("l-1", until_us, answer));
+        let said = call.to_others("l-1", until_us, others, until_us + 1);
+        assert!(said.as_ref().is_none_or(|said| said.check().is_ok()));
+        said.map(|said| (said.finished, said.to_others))
+    };
+    assert_eq!(
+        paused(&mut call, at, Answer::NotForIt, false),
+        None,
+        "a noise"
+    );
+    let others = Some((Finished::NotKnown, Some(true)));
+    assert_eq!(paused(&mut call, at + S, Answer::NotForIt, true), others);
+    assert_eq!(paused(&mut call, at + 2 * S, Answer::NotForIt, true), None);
+    let lamp = paused(&mut call, later, Answer::ForTheLamp, false);
+    assert_eq!(lamp, Some((Finished::Asked, Some(false))));
+    // An answer about a pause they have gone on from says nothing any more.
+    assert_eq!(call.to_others("l-1", at, true, later + 1), None);
+    call.turn("l-1", TurnState::Ended, later + S);
+    assert_eq!(call.to_others("l-1", later, true, later + S), None);
+}
+
 /// More was said after the pause: the answer for its words is not the line's.
 #[test]
 fn a_line_with_more_words_than_at_its_pause_is_asked_about_anew() {

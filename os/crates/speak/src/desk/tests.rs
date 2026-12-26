@@ -506,6 +506,47 @@ fn beside_that_voice_it_counts_whose_the_words_are_and_not_what_they_are() {
     }
 }
 
+/// People talk to each other, or a television goes on after a pause, while the lamp answers. It waits until the mind can say
+/// that those words aren't for it, and goes on then. For words of the same line that are, it stops again.
+#[test]
+fn an_answer_goes_on_once_the_words_beside_it_are_known_to_be_for_others() {
+    let so_far = |line: &str, others| CallPause {
+        line: line.to_owned(),
+        until_us: S,
+        finished: Finished::NotKnown,
+        theirs: None,
+        to_others: others,
+        at_us: S,
+    };
+    let mut room = Room::new();
+    room.desk.ask(for_somebody("a"), line("t-a")).unwrap();
+    assert_eq!(room.steps(4), ["a: begun"]);
+    room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+    room.steps(20);
+    let heard = room.heard();
+    // Of another line, or nothing new: it says nothing of this one.
+    for said in [so_far("l-1", Some(true)), so_far("l-2", None)] {
+        room.desk.so_far(&said);
+        room.steps(20);
+        assert_eq!(room.heard(), heard);
+    }
+    room.desk.so_far(&so_far("l-2", Some(true)));
+    room.desk.talks(of_line("l-2", TurnState::Resumed, None));
+    room.steps(20);
+    let more = room.heard();
+    assert!(more > heard, "it goes on");
+    room.desk.so_far(&so_far("l-2", Some(false)));
+    room.steps(20);
+    let stopped = room.heard();
+    room.steps(20);
+    assert_eq!(room.heard(), stopped, "they speak to it");
+    // The line is over, and was for the lamp after all.
+    room.desk
+        .talks(of_line("l-2", TurnState::Ended, Some(true)));
+    room.desk.judged(&verdict("l-2", true));
+    assert_eq!(room.steps(4).len(), 1);
+}
+
 /// Somebody who speaks up beside the radio is waited for as ever: by a line of their own, or because the line that went
 /// on is said to be theirs now.
 #[test]

@@ -2795,7 +2795,7 @@ impl Mind {
         let pending = || {
             let newer = self.senses.voice_line();
             let said_to =
-                |(turn, _): &(pai_msgs::HearingTurn, bool)| self.senses.said_to(&turn.line);
+                |(turn, _): &(pai_msgs::HearingTurn, bool)| self.said_to_by_now(&turn.line);
             newer_line_pending(
                 newer.as_ref(),
                 newer.as_ref().and_then(said_to),

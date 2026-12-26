@@ -978,6 +978,27 @@ async fn at_a_pause_the_voice_is_told_whether_they_have_finished() {
     assert_eq!((to_whom.asked().len(), finished.asked().len()), (1, 1));
 }
 
+/// A television goes on after a pause: the voice is told that its words are for others while it still speaks. Not of what
+/// nobody may have said.
+#[tokio::test]
+async fn at_a_pause_the_voice_is_told_that_the_words_are_for_others() {
+    for (word, others) in [("radio", Some(true)), ("nobody", None)] {
+        let model = Arc::new(AtAPause {
+            to_whom: Scripted::new(vec![Turn::says(&[word])]),
+            finished: Scripted::new(vec![
+                Turn::says(&["mid", "dle"]).every(Duration::from_millis(500)),
+            ]),
+        });
+        let mut lamp = Lamp::new(&format!("pause-{word}"), Some(model));
+        let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+        let (_, said) = paused(&mut lamp, &mut pauses).await;
+        assert_eq!(
+            (said.finished, said.to_others),
+            (Finished::NotKnown, others)
+        );
+    }
+}
+
 /// They stop in the middle, and nothing more comes: once the model says that it is time to say something, the line ends
 /// there and the talk answers the words there are.
 #[tokio::test]

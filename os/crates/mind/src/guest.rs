@@ -84,6 +84,19 @@ impl Mind {
         }
     }
 
+    /// Whom `line` was said to, as far as that is known: its settled verdict, or else that its words so far are for others
+    /// (contract 0.388).
+    pub(crate) fn said_to_by_now(&self, line: &str) -> Option<crate::held::SaidTo> {
+        let others = || {
+            let said = self.said_to.lock().ok()?;
+            let mut of_it = said.iter().filter(|(id, _)| id == line);
+            of_it
+                .any(|(_, to)| to.for_others())
+                .then_some(crate::held::SaidTo::Others)
+        };
+        self.senses.said_to(line).or_else(others)
+    }
+
     /// Whether the lamp's own `words` may be said now, known by `until`: they are left unsaid when a talk
     /// of others goes on and they can wait. With no talk of others lately nobody is asked. With no answer
     /// they are said: nothing it did before is lost to a question.

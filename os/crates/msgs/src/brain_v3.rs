@@ -1282,6 +1282,11 @@ pub struct CallPause {
     /// them up to, not with, the second number. Only with a `yes`: they have finished, and others' words follow.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theirs: Option<(u16, u16)>,
+    /// Whether the line's words so far were said to somebody else, or by a radio (contract 0.388): said as that becomes
+    /// known, and again once later words of the line say otherwise. Never of what no person may have said at all. Absent:
+    /// nothing new of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_others: Option<bool>,
     pub at_us: u64,
 }
 
@@ -1304,6 +1309,9 @@ impl CallPause {
         check_id("line", &self.line)?;
         if self.until_us == 0 || self.at_us < self.until_us {
             return invalid("a pause is answered after it began".into());
+        }
+        if self.to_others == Some(true) && self.finished != Finished::NotKnown {
+            return invalid("what was said to others holds no line open and ends none".into());
         }
         if (self.theirs).is_some_and(|(from, to)| from >= to || self.finished != Finished::Yes) {
             return invalid("theirs are some words, of somebody who has finished".into());
