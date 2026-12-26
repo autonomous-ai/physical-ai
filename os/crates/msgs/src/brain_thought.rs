@@ -1070,6 +1070,14 @@ impl ActRequest {
                 return invalid("no such setting, or not a value it takes".into());
             }
         }
+        if self.action.kind == ActionKind::Call && self.action.what == crate::TURN_SKILLS {
+            if self.from != ActFrom::Talk || self.asked_by.is_none() {
+                return invalid("a skill is turned off or on for a person's line alone".into());
+            }
+            if crate::SkillsTurnRequest::of(&serde_json::json!(self.action.args)).is_none() {
+                return invalid("not what is asked of a skill".into());
+            }
+        }
         if self.action.kind == ActionKind::Call && crate::is_their_face(&self.action.what) {
             if self.from != ActFrom::Talk || self.asked_by.is_none() {
                 return invalid("a face is learned or forgotten for a person's line alone".into());

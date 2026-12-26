@@ -25,6 +25,8 @@ pub const MEMORY: Writer = Writer::new("pai-memory.service", "pai-memory");
 pub const AHEAD_TOPIC: &str = "memory/ahead";
 /// The count `pai-skills` last said (`skills/changed`, contract 0.115), with its run.
 type SkillsMark = Option<(String, u64)>;
+/// What is told of `pai-skills`' list: the skills the agent does by their page, and those a person can turn off.
+type Listed = (Vec<crate::tasks::Paged>, Vec<String>);
 /// Each skill's brief as `pai-skills` answered it, kept until the skills change. With no count
 /// heard nothing would say so, and none is kept.
 #[derive(Default)]
@@ -108,8 +110,8 @@ pub struct BusSenses {
     /// `skills/brief`'s client, and each skill's brief as it answered, kept until
     /// `skills/changed` says another count.
     briefs: Mutex<(Option<Client>, Briefs)>,
-    /// The skills the agent does by their page, and the mark they were listed at.
-    paged: Mutex<(SkillsMark, Vec<crate::tasks::Paged>)>,
+    /// The skills the agent does by their page and those a person can turn off, and the mark they were listed at.
+    listed: Mutex<(SkillsMark, Listed)>,
     skills_mark: Arc<Mutex<SkillsMark>>,
     /// `act/library`, the newest.
     library: crate::library::Library,
@@ -812,7 +814,7 @@ impl BusSenses {
             consents,
             calls: AtomicU64::new(0),
             briefs: Mutex::new((None, Briefs::default())),
-            paged: Mutex::default(),
+            listed: Mutex::default(),
             skills_mark: keep_skills_mark(&asks),
             library,
             verdicts,
@@ -820,6 +822,35 @@ impl BusSenses {
             judged,
             asks,
         }
+    }
+
+    /// `pai-skills`' list, asked again only once `skills/changed` says another count.
+    fn listed(&self) -> Listed {
+        let mark = self.skills_mark.lock().ok().and_then(|mark| mark.clone());
+        let Ok(mut kept) = self.listed.lock() else {
+            return Listed::default();
+        };
+        if mark.is_some() && kept.0 == mark {
+            return kept.1.clone();
+        }
+        let Ok(mut held) = self.briefs.lock() else {
+            return Listed::default();
+        };
+        if held.0.is_none() {
+            held.0 = self.brief_client().ok();
+        }
+        let ask = json!({"skill": "", "all": true});
+        let asked = (held.0.as_mut()).and_then(|client| {
+            client
+                .call(&crate::new_id("listed"), &ask, BRIEF_LIMIT)
+                .ok()
+        });
+        let Some(reply) = asked else {
+            return Listed::default();
+        };
+        let listed = (crate::tasks::paged(&reply), crate::acts::turnable(&reply));
+        *kept = (mark, listed);
+        kept.1.clone()
     }
 
     /// On the host's clock, as `recall`: `pai-skills` judges a request's time on its own.
@@ -1496,27 +1527,11 @@ impl Senses for BusSenses {
 
     /// Asked anew only once the skills have changed, so a line waits for it once.
     fn paged(&self) -> Vec<crate::tasks::Paged> {
-        let mark = self.skills_mark.lock().ok().and_then(|mark| mark.clone());
-        let Ok(mut kept) = self.paged.lock() else {
-            return Vec::new();
-        };
-        if mark.is_some() && kept.0 == mark {
-            return kept.1.clone();
-        }
-        let Ok(mut held) = self.briefs.lock() else {
-            return Vec::new();
-        };
-        if held.0.is_none() {
-            held.0 = self.brief_client().ok();
-        }
-        let ask = json!({"skill": "", "all": true});
-        let asked = (held.0.as_mut())
-            .and_then(|client| client.call(&crate::new_id("paged"), &ask, BRIEF_LIMIT).ok());
-        let Some(reply) = asked else {
-            return Vec::new();
-        };
-        *kept = (mark, crate::tasks::paged(&reply));
-        kept.1.clone()
+        self.listed().0
+    }
+
+    fn turnable(&self) -> Vec<String> {
+        self.listed().1
     }
 
     fn recall(&self, line: &str, words: &str) -> Vec<String> {

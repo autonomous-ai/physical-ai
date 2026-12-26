@@ -2070,9 +2070,9 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                     ask: id.clone(),
                     cause: cause.clone(),
                     who: pai_msgs::Actor::Actions,
-                    what: match pai_msgs::is_their_face(name) {
-                        true => name.clone(),
-                        false => named_setting(args),
+                    what: match name == pai_msgs::SET_SETTING {
+                        true => named_setting(args),
+                        false => name.clone(),
                     },
                 }),
                 turns::Ask::Move { cause, name, .. } => Some(Ended {
@@ -2124,7 +2124,7 @@ struct Clients<'a> {
     volume: &'a mut Option<Client>,
     schedule: &'a mut Option<Client>,
     light: &'a mut Option<Client>,
-    /// `pai-voice`, for the settings it keeps.
+    /// `pai-voice`, `pai-eyes` and `pai-skills`, for what each keeps.
     kept: &'a mut settings::Kept,
     memory: &'a mut Option<Client>,
     expression: &'a mut Option<Client>,
@@ -2368,6 +2368,9 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
                 let person = by.person.as_deref();
                 if pai_msgs::is_their_face(&name) {
                     return own_face::call(bus, &mut clients.kept.eyes, &id, &name, &given, person);
+                }
+                if name == pai_msgs::TURN_SKILLS {
+                    return settings::turn_skills(bus, &mut clients.kept.skills, &id, &given);
                 }
                 let line = settings::Line {
                     id: cause.as_deref(),

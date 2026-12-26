@@ -10376,6 +10376,59 @@ fn off_is_kept_as_one_line_a_skill_and_a_snooze_is_not() {
     assert!(!nudges(&mut nowhere, 1));
 }
 
+/// `skills/turn` (contract 0.291): any skill, with a function of its own for it or none, turned off, off until
+/// tomorrow and on again for a person, and told how it stands without a change. Kept as the app's switch keeps it. All
+/// that were named, or none.
+#[test]
+fn a_person_turns_any_skill_off_and_on_and_hears_how_it_stands() {
+    use pai_msgs::{SkillTurn, SkillsTurnReply, SkillsTurnRequest};
+    let dir = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+    let part = load(&shipped.join("startle")).unwrap();
+    let mut engine = Engine::new(vec![load(&stoppable(dir.path())).unwrap(), part]);
+    engine.keep_off_in(state.path()).unwrap();
+    let ask = |skills: &[&str], to: Option<SkillTurn>| SkillsTurnRequest {
+        skills: skills.iter().map(|name| (*name).to_owned()).collect(),
+        to,
+    };
+    let turned = |engine: &mut Engine, to: Option<SkillTurn>, at_s: u64| {
+        let reply = engine.turn(&ask(&["sip"], to), at_s * 1_000_000).unwrap();
+        assert!(!reply.until_restart);
+        reply.skills["sip"]
+    };
+    let kept = || fs::read_to_string(state.path().join(pai_skills::OFF_FILE)).unwrap_or_default();
+
+    assert_eq!(turned(&mut engine, None, 0), SkillTurn::On);
+    assert_eq!(turned(&mut engine, Some(SkillTurn::Off), 1), SkillTurn::Off);
+    assert_eq!(kept(), "sip\n");
+    // Asked whether it is on, it stays as it is.
+    assert_eq!(turned(&mut engine, None, 2), SkillTurn::Off);
+    assert!(!nudges(&mut engine, 13 * 3_600));
+    assert_eq!(
+        turned(&mut engine, Some(SkillTurn::On), 13 * 3_600 + 1),
+        SkillTurn::On
+    );
+    assert_eq!(kept(), "");
+    let tomorrow = Some(SkillTurn::OffUntilTomorrow);
+    assert_eq!(
+        turned(&mut engine, tomorrow, 13 * 3_600 + 2),
+        SkillTurn::OffUntilTomorrow
+    );
+    assert_eq!(kept(), "");
+    assert_eq!(turned(&mut engine, None, 48 * 3_600), SkillTurn::On);
+
+    // One that is part of the lamp itself, or that isn't there: nothing named beside it is turned either.
+    for (other, why) in [
+        ("startle", SkillsTurnReply::PART_OF_THE_ROBOT),
+        ("nobodys", SkillsTurnReply::NO_SKILL),
+    ] {
+        let both = ask(&["sip", other], Some(SkillTurn::Off));
+        assert_eq!(engine.turn(&both, 48 * 3_600 * 1_000_000), Err(why));
+        assert!(!engine.stopped("sip", 48 * 3_600 * 1_000_000));
+    }
+}
+
 /// The skills turned off as earlier builds kept them (`docs/updates.md`,
 /// "Every part's saved data, one version ahead",
 /// `tests/fixtures/stores/README.md`): a new engine reading each has the

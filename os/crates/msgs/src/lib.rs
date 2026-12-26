@@ -297,7 +297,9 @@ pub use npu_calls::*;
 mod camera_calls;
 pub use camera_calls::*;
 mod skill_ask;
+mod skills_turn;
 pub use skill_ask::*;
+pub use skills_turn::*;
 // The core loop's goals (#9152): quiet hours, focus windows, the nudge budget.
 mod goals;
 pub use goals::*;

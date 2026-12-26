@@ -848,6 +848,9 @@ pub struct SkillListed {
     /// refused with `camera_not_allowed`. Absent is no.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub camera_waits: bool,
+    /// How it stands (contract 0.291). Absent for one that is part of the robot itself, which nobody turns off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turned: Option<crate::SkillTurn>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on: Vec<String>,
     /// What `skills/run` takes in `args` for it, checked there as listed
@@ -1001,6 +1004,14 @@ pub fn brain_ask_topics() -> Vec<(&'static str, Declaration)> {
         (BodyMoveReply::TOPIC, BodyMoveReply::declaration()),
         (SkillsBriefRequest::TOPIC, SkillsBriefRequest::declaration()),
         (SkillsBriefReply::TOPIC, SkillsBriefReply::declaration()),
+        (
+            crate::SkillsTurnRequest::TOPIC,
+            crate::SkillsTurnRequest::declaration(),
+        ),
+        (
+            crate::SkillsTurnReply::TOPIC,
+            crate::SkillsTurnReply::declaration(),
+        ),
         (
             crate::VoiceSetRequest::TOPIC,
             crate::VoiceSetRequest::declaration(),
