@@ -2200,8 +2200,8 @@ pub struct Health {
     pub quiet_ms: u64,
 }
 
-fn is_zero(value: &u64) -> bool {
-    *value == 0
+fn is_zero<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
 }
 
 impl Health {

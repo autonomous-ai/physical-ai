@@ -5671,6 +5671,23 @@ fn leaning_in_standing_up_and_a_pat_are_told_while_they_last() {
     assert_eq!((later.desk, later.stood_up), (None, None));
 }
 
+/// Which way somebody went is the eyes' to say, for as long as the chair is empty.
+#[test]
+fn which_way_they_went_is_told_while_their_chair_is_empty() {
+    let mut run = Replay::new();
+    let mut desk = |at: u64, seen: Value| {
+        run.feed(Input::Desk, "eyes", at, seen);
+        assert_eq!(run.counts.unreadable, 0);
+        let desk = run.world.view(at, false).signals.unwrap().desk.unwrap();
+        desk.left_by
+    };
+    let away =
+        json!({"state": "away", "for_s": 3, "sitting_s": 0, "baseline": false, "left_by": "left"});
+    assert_eq!(desk(T0, away), Some(pai_msgs::Side::Left));
+    let sits = json!({"state": "at_desk", "for_s": 0, "sitting_s": 0, "baseline": false});
+    assert_eq!(desk(T0 + S, sits), None);
+}
+
 /// Whether they sit down for the first time today, and when anybody sat there before: known from what
 /// the lamp saw, and not told where it can't know (contract 0.314).
 #[test]
