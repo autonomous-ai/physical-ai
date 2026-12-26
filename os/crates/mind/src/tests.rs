@@ -17778,6 +17778,53 @@ async fn a_talk_begun_before_the_name_was_heard_is_the_answer_when_it_is_told_th
     }
 }
 
+/// A late name verdict changes what the talker knows even if every word stayed the same.
+#[tokio::test]
+async fn the_call_within_the_line_separates_the_request_from_room_talk() {
+    use pai_msgs::CalledWhy::{ForMe, Name};
+    let turns = vec![
+        Turn::says(&["They stay off."]),
+        Turn::says(&["I'll send them."]),
+    ];
+    let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+    let words = "I don't need to get Hey Lamp. Send reports again.";
+    let mut ask = said_ago("h-1.2-3", words, 1);
+    ask.why = Some(ForMe);
+    mind.begin(ask.clone(), &tokio::runtime::Handle::current());
+    asked_times(&model, 1).await;
+    ask.why = Some(Name);
+    mind.hear_aloud(ask).await.expect("answered");
+    let asked = model.asked();
+    assert_eq!(asked.len(), 2);
+    assert!(!asked[0].system.contains("before that call"));
+    assert!(asked[1].system.contains("called you at “hey lamp”"));
+    assert!(!asked[1].system.contains("I don't need"));
+    assert!(asked[1].words.contains(words));
+    assert_eq!(stage.said.lock().unwrap()[0].1, "I'll send them.");
+}
+
+#[test]
+fn the_call_within_a_line_needs_a_name_verdict_and_a_clear_address() {
+    use pai_msgs::CalledWhy::{Computer, ForMe, Name, Touch, Typed};
+    let mut ask = said_ago("h-1.2-3", "No, thanks. Hey, Lamp! Light up.", 1);
+    for why in [Computer, ForMe, Touch, Typed] {
+        ask.why = Some(why);
+        assert_eq!(ask.call_within(), None);
+    }
+    ask.why = Some(Name);
+    assert_eq!(ask.call_within().as_deref(), Some("hey lamp"));
+    for words in [
+        "Hey Lamp, read this back.",
+        "Um, hello Lamp, read this back.",
+        "Where did I put the lamp?",
+        "Hey Lamp, what happens when I say Hey Lamp?",
+        "They said Hey Lamp, and then Hey Lamp.",
+    ] {
+        ask.words = words.into();
+        assert_eq!(ask.call_within(), None, "{words}");
+    }
+}
+
 /// The journal says what the line is told otherwise, and says nothing for what is told to nobody.
 #[test]
 fn what_a_line_is_told_otherwise_has_its_own_name() {
