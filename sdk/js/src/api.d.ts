@@ -143,6 +143,8 @@ export declare const topics: {
   readonly gate_ask_stop_request: Topic<"gate/ask_stop/request", GateAskStopRequest>;
   /** What every actor and the choice hold: at most 16 `scopes`, each a `GateScope` (`own`, `speak`, `move`, `light`, `all`; a scope this version does not know is passed over and the known ones still hol… */
   readonly gate_hold: Topic<"gate/hold", GateHold>;
+  /** What the lamp may say (0.367): `may` (`nothing`, `set`, `all`), and `ends_before_us` where a person asked for less */
+  readonly gate_may_say: Topic<"gate/may_say", GateMaySay>;
   /** `muted`, the mute as it now is, and `kept`, whether it is on the disk: a mute that isn't yet still shuts the senses, and the gate goes on trying. */
   readonly gate_mute_reply: Topic<"gate/mute/reply", GateMuteReply>;
   /** The ask `gate/mute` (stem `pai_msgs/GateMute`, contract 0.19), to `pai-gate`: a person's mute (`muted: true`, with `reason: "sleep"` for a lamp put to sleep, and `muted_by`) or its lift (`muted: fa`… */
@@ -855,6 +857,9 @@ export type GateAskStopRequest = { line: string; said_us: number };
 /** What every actor and the choice must hold (`gate/hold`), written by `pai-gate`. */
 export type GateHold = { scopes: Array<string>; why?: string | null; word_us?: number | null; told_to_wait?: ToldToWait | null };
 
+/** What the lamp may say now (`gate/may_say`, contract 0.367), written by `pai-gate`. */
+export type GateMaySay = { may: MaySay; ends_before_us?: number | null };
+
 /** Who asks for a mute or its lift on `gate/mute`. */
 export type GateMuteBy = "button" | "head" | "computer" | "app" | "said";
 
@@ -1019,6 +1024,9 @@ export type LogLevel = "debug" | "info" | "warn" | "error" | "fatal";
 
 /** What a computer is taking through the lamp, for `RingMark`. */
 export type MarkKind = "camera" | "microphone" | "speaker";
+
+/** What the lamp may say, least first. */
+export type MaySay = "nothing" | "set" | "all";
 
 /** Whether memory holds a recall for the line now open (`memory/ahead`, contract 0.5): kept, from `pai-memory`, for `pai-mind`. */
 export type MemoryAhead = { line?: string | null; known: boolean; state: AheadState; entries: number; took_ms?: number | null; at_us: number };
