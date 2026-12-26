@@ -779,7 +779,8 @@ Which skill runs by itself, and when, is one question (contract 0.326), a short 
 - **No clock stands in a sentence:** a skill's `when` says what it does and for whom that is good, never after how many minutes or between which hours. With such numbers in them the model checked them as thresholds, and argued with itself where two met, until its time was over.
 - **Of several that fit** any is right. How soon one hint may follow another isn't written as an hour: the question says that one soon after another is nagging, and when each was last done.
 - **When it is asked:** when something about the people, the room or a routine has changed since the last time, one question at a time (`Stream::changed`). How long somebody has sat is told in whole minutes, so with somebody there that is about once a minute; with nothing new it isn't asked at all. The time of day, and the lamp's own doing (its body, its moves, its own light) are told, but they are no change: the body's share alone moved in nearly every step, and each asked again. With nobody there each minute counts while a light burns for nobody, so that `light-out` can be picked; once that is out, time alone asks nothing. There is no clock behind it, no pause after a skill and no count of a day.
-- **How it is asked:** the same model as the steps, but it thinks a little before it answers (`reasoning_effort: "low"`, `route::thinking_first`), as nobody waits for it. In the count that took 1.4 s in the middle; an answer that takes more than 10 s is let go.
+- **How it is asked:** the same model as the steps, but it thinks a little before it answers (`reasoning_effort: "low"`, `route::thinking_first`), as nobody waits for it. In the count that took 1.4 s in the middle. No clock ends it (`Call::as_long_as_it_takes`).
+- **When its moment is over** the question is let go and asked anew at once: something of the above has changed, or somebody spoke. That time has passed is no change, so an answer that takes a minute still counts while all is as it was. The day's record has such a one as `moment_over`.
 - **What takes a pick back:** something said while the question was out. The answer was given without those words, so it is nobody's, and the question is asked anew with them. The pick carries the time it was asked at, so a stop by a hand holds it too.
 - **A skill with several kinds** (`posture`: the neck, the trunk, the arm) is asked about once more, which one (`fits-step.md`).
 - **What it answers:** the skill's name and in a few words why now ("rest-your-eyes: they rubbed their eyes a minute ago"), or none. The reason goes along with the pick (`args.why`) to the talk that words the skill's line ([mind.md](mind.md)), which otherwise made one up.
@@ -795,9 +796,9 @@ The question shows six moments with what was right in each. Bench M2 (b) counted
 |---|---:|---:|
 | none is right | 63 of 90 | 81 |
 | a skill is right | 40 of 66 | 48 |
-| … together, and answered within the 10 s | 103 of 156 | 125 |
+| … together | 103 of 156 | 129 |
 
-It thinks longer where two hints both fit: 10 of 162 answers took more than 10 s, before none. Such an answer is let go and never comes later (`STEP_WITHIN`); the question is asked again with the next change, about a minute on. What it still can't tell well is which of the body's hints comes first after a long sit.
+It thinks longer where two hints both fit: one in five took more than 10 s over two whole afternoons, and up to 144 s. While a clock ended them there, those answers were lost. What it still can't tell well is which of the body's hints comes first after a long sit.
 
 The one before was counted, 26 Dec, on twenty moments written by somebody else, who kept the key until the answers were posted (four rounds, one moment left out, as nobody tells the lamp the room's warmth):
 

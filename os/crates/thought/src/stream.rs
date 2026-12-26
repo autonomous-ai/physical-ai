@@ -1280,12 +1280,18 @@ pub(crate) struct Call {
 
 impl Call {
     pub(crate) fn start(model: &Arc<dyn Model>, ask: Ask, within: Duration) -> Self {
-        Self::watching(model, ask, within, false)
+        Self::watching(model, ask, Some(within), false)
+    }
+
+    /// [`Self::start`] with no clock on it: whoever asked lets it go once what it was asked for is
+    /// over. A connection that has gone dead ends it all the same (`pai_mind::model`'s `NEXT_WITHIN`).
+    pub(crate) fn as_long_as_it_takes(model: &Arc<dyn Model>, ask: Ask) -> Self {
+        Self::watching(model, ask, None, false)
     }
 
     /// [`Self::start`], watching the answer as it comes for a `listening` line that says "for
     /// me" when `listen` is so.
-    fn watching(model: &Arc<dyn Model>, ask: Ask, within: Duration, listen: bool) -> Self {
+    fn watching(model: &Arc<dyn Model>, ask: Ask, within: Option<Duration>, listen: bool) -> Self {
         let (tx, answer) = oneshot::channel();
         let (heard, for_me) = if listen {
             let (heard, for_me) = oneshot::channel();
@@ -1295,9 +1301,11 @@ impl Call {
         };
         let model = Arc::clone(model);
         let task = tokio::spawn(async move {
-            let said = match tokio::time::timeout(within, whole(model, ask, heard)).await {
-                Ok(said) => said,
-                Err(_) => Err("no whole answer in time".to_owned()),
+            let whole = whole(model, ask, heard);
+            let said = match within {
+                None => whole.await,
+                Some(within) => (tokio::time::timeout(within, whole).await)
+                    .unwrap_or_else(|_| Err("no whole answer in time".to_owned())),
             };
             let _ = tx.send(said);
         });
@@ -1603,6 +1611,8 @@ struct Asking {
     fitting: crate::fits::Fitting,
     began: Instant,
     asked_us: u64,
+    /// The moment it was asked for ([`Stream::changed`]).
+    moment: String,
     withheld: Option<Withheld>,
     forgot_us: u64,
     about: Option<About>,
@@ -2781,7 +2791,8 @@ impl Stream {
         if view.closed || self.fitting.is_some() || self.skills.0.is_empty() {
             return;
         }
-        let mut fits = self.changed(view, now_us);
+        let moment = self.changed(view, now_us);
+        let mut fits = moment.clone();
         for past in self.past.iter().filter(|past| past.is_news()) {
             // `pai-call`'s word on a line is news too.
             let to_lamp = match &past.what {
@@ -2854,10 +2865,26 @@ impl Stream {
             fitting,
             began: Instant::now(),
             asked_us: now_us,
+            moment,
             withheld: self.withheld,
             forgot_us,
             about,
         });
+    }
+
+    /// Lets the question go once the moment it was asked for is over: something [changed](Self::changed),
+    /// or somebody spoke ("stop", "no more of that"). It is asked anew at once, with that. Time that passed
+    /// changes nothing, so an answer that takes long still counts while all is as it was.
+    fn fit_passed(&mut self, view: &View) {
+        let Some(asking) = &self.fitting else {
+            return;
+        };
+        let spoke = |past: &Happening| {
+            matches!(past.what, What::Heard(_)) && past.came_us > asking.asked_us
+        };
+        if self.past.iter().any(spoke) || self.changed(view, asking.asked_us) != asking.moment {
+            self.let_fitting_go("moment_over");
+        }
     }
 
     fn fit_id(&self, n: u64) -> String {
@@ -2894,14 +2921,6 @@ impl Stream {
                 Err(why) => Some(Out::FitUnknown(why)),
             };
         };
-        // Somebody has spoken since: "stop", or "no more of that". It is asked anew with their words, as
-        // they are a change, and this answer, given without them, is nobody's.
-        let spoke = |past: &Happening| {
-            matches!(past.what, What::Heard(_)) && past.came_us > asking.asked_us
-        };
-        if self.past.iter().any(spoke) {
-            return None;
-        }
         let fit = Fit {
             id: self.fit_id(asking.fitting.n),
             skill,
@@ -3042,7 +3061,7 @@ impl Stream {
             withheld: self.withheld,
             forgot_us,
             about,
-            call: Call::watching(&self.model, ask, STEP_WITHIN, listen),
+            call: Call::watching(&self.model, ask, Some(STEP_WITHIN), listen),
         });
     }
 
@@ -3059,6 +3078,7 @@ impl Stream {
         let mut out = self.step(now_us, view, fresh);
         self.answer_lines_let_go(now_us);
         if view.awake {
+            self.fit_passed(view);
             out.extend(self.fit_found(now_us));
             self.fits(now_us, view);
         }
