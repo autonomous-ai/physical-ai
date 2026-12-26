@@ -562,7 +562,7 @@ fn a_mute_ends_what_the_lamp_says_and_stands_until_a_gate_lifts_it() {
     says(MaySay::Nothing, true);
     assert_eq!(shut(&lamp.outcome()), cut);
     // The gate begins anew, and until it says otherwise the mute stands, however long that takes.
-    thread::sleep(GateMaySay::LASTS + Duration::from_millis(200));
+    thread::sleep(pai_msgs::GateSenses::LASTS + Duration::from_millis(200));
     lamp.goal("c-3", line("Hello.")).unwrap();
     assert_eq!(shut(&lamp.outcome()), dropped);
     says(MaySay::All, false);
