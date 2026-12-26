@@ -7,7 +7,7 @@ os.environ.setdefault("OPDIR", "7t")
 src = open("pause_wait.py").read(); ns = {}; exec("LINES = " + src.split("LINES = ", 1)[1].split("\nUNREAD", 1)[0], ns); LINES = ns["LINES"]
 MORE = ["Hi Lamp. How many people are in the room?", "Hey Lamp. What is on the table?", "Hi Lamp. Can you see me?", "Hello. What did I ask you before?", "Hey Lamp. Good morning.", "Hey Lamp. Turn the volume up, please.", "Okay. And in Celsius?", "Hey Lamp. Which of the two is older?", "Hi. How long does rice take?", "So, what's next?", "And the day after?", "Hey Lamp. Look at this.", "Another one, please.", "Now add six."]
 LINES["whole"] = LINES["whole"] + [(x, None) for x in MORE]
-Q = open("../opening/pause_second.md").read().rstrip(); BASE, KEY = os.environ["LAMP_SENSOR_RELAY_BASE"], os.environ["LAMP_SENSOR_RELAY_KEY"]; assert "/qwen/v1/" in BASE
+Q = open(os.environ.get("ASKS", "../opening/pause_second.md")).read().rstrip(); BASE, KEY = os.environ["LAMP_SENSOR_RELAY_BASE"], os.environ["LAMP_SENSOR_RELAY_KEY"]; assert "/qwen/v1/" in BASE
 WAY = {"qwen": (BASE, "qwen/qwen4-35b-a3b", {"chat_template_kwargs": {"enable_thinking": False}}), "deepseek": (BASE.replace("/qwen/v1/", "/deepseek/"), "deepseek-flash", {"thinking": {"type": "disabled"}})}
 def ask(side, text):
     url, model, more = WAY[side]
