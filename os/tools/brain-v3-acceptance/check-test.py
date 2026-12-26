@@ -3464,6 +3464,29 @@ def made_slide_test():
     expect("made-slide: the button's mute gone is bad", run("muted before", chosen=True, kept=False), 1, "muted before: the button's mute was gone")
 
 
+def made_beside_test():
+    """An answer that waits for another voice to be over: said after it, whole and once."""
+    case = {"question": "what do bees make", "answer": "Honey.", "sound_s": 10, "after_s": 0.5}
+
+    def run(began=21.2, ends=22.0, text="Honey.", **more):
+        r = Recording().world(4.0)
+        r.add(10.0, "voice/heard", {"text": "Hey Lamp, what do bees make?", "finished": True})
+        r.add(10.1, "voice/state", {"state": "thinking"})
+        if began:
+            r.add(began, "voice/state", {"state": "speaking"})
+            for n in range(more.get("times", 1)):
+                r.add(ends + n, "voice/line", {"text": text, "by": "lamp", "cut": more.get("cut", False)})
+        r.files = {"cases.json": json.dumps({"cases": [case]})}
+        return r.world(40.0).run("made-beside", "--cases", "{dir}/cases.json")
+
+    expect("made-beside: after the other voice passes", run(), 0, "CASE ok beside-1: 10 s of another voice: said 0.7 s after it")
+    expect("made-beside: never said is bad", run(began=None), 1, "CASE bad beside-1: 10 s of another voice: never said")
+    expect("made-beside: over the other voice is bad", run(began=11.0, ends=12.0), 1, "begun 9.5 s before the other voice was over")
+    expect("made-beside: late is bad", run(began=30.0, ends=31.0), 1, "begun only 9.5 s after the other voice")
+    expect("made-beside: twice is bad", run(times=2), 1, "said 2 times")
+    expect("made-beside: cut is bad", run(cut=True), 1, "never said to its end")
+
+
 def made_stops_test():
     def run(how="word", quiet=20.3, again=None, speaking=True, on_at=27.5, heard=True):
         r = Recording().world(4.0)
@@ -4543,6 +4566,7 @@ def main():
     made_settings_more_test()
     made_wishes_test()
     made_new_lamp_test()
+    made_beside_test()
     made_stops_test()
     made_touches_test()
     made_slide_test()
