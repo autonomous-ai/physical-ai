@@ -449,6 +449,15 @@ struct Close {
     code: Option<String>,
 }
 
+/// A person's stop of work on a computer ([`Task::stop`]).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+struct Stop {
+    asked: Audit,
+    /// Whoever asked was told `unconfirmed`, or nothing: that it stopped is news to them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    late: bool,
+}
+
 /// `words` as `tasks/progress` has them: `None` when there are none, and
 /// ending in `…` when they are cut ([`pai_msgs::TASK_WORK_MOST_CHARS`]).
 fn shown(words: &str) -> Option<String> {
@@ -555,9 +564,13 @@ struct Task {
     /// own background work ended. Until an answer is kept again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     taken_up: bool,
-    /// Closing its harness once its result was told (#1390).
+    /// Closing its harness once its result was told (#1390), or as a person stopped it (`stop`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     close: Option<Close>,
+    /// A person's stop of work on a computer, kept from the moment they asked until its harness is
+    /// closed there, or can't be (contract 0.333).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    stop: Option<Stop>,
     /// Made by a version that closes its harness once told. A task from an
     /// older store is never closed: its harness may be one the person has
     /// gone on with since, and the issue leaves those to the person.
@@ -944,6 +957,33 @@ fn never_began_kept(value: &Observation) -> bool {
         && value.tools == 0
 }
 
+/// Whether `task` is this lamp's own on a computer: started there by it, in a harness of its own. A
+/// person's session it only typed into isn't, nor is an agent in the cloud, which Harness closes for
+/// nobody.
+fn ours_there(task: &Task) -> bool {
+    let cloud = |agent: &String| agent.starts_with("cloud_");
+    task.target_alias != crate::runtime::PAI_TARGET
+        && task.closable
+        && !task.dispatch.agent_id.as_ref().is_some_and(cloud)
+}
+/// Whether `task` is over: settled, and not on a question, whose agent waits, at work.
+fn over(task: &Task) -> bool {
+    let settled = |seen: &Observed| settled(&seen.data) && seen.data.state != "needs-input";
+    given_on(task) || task.observations.last().is_some_and(settled)
+}
+/// Whether a close of `task` may be tried now: never one before, or the last failed, long enough
+/// ago, and wasn't the last try.
+fn may_try(task: &Task, now: &Clock) -> bool {
+    match &task.close {
+        None => true,
+        Some(close) if close.state == CloseState::Failed && close.tries < CLOSE_TRIES => {
+            let last = close.finished.as_ref().unwrap_or(&close.attempted);
+            last.boot_id != now.boot_id
+                || now.monotonic_ms.saturating_sub(last.monotonic_ms) >= CLOSE_RETRY_MS
+        }
+        Some(_) => false,
+    }
+}
 /// Whether this lamp should close the harness it started for `task` now
 /// (#1390): a task this version made, whose newest answer was kept from an
 /// agent `idle` with an answer, and told: its claimed telling played, or
@@ -963,17 +1003,8 @@ fn close_due(task: &Task, now: &Clock) -> bool {
     {
         return false;
     }
-    match &task.close {
-        None => {}
-        Some(close) if close.state == CloseState::Failed && close.tries < CLOSE_TRIES => {
-            let last = close.finished.as_ref().unwrap_or(&close.attempted);
-            if last.boot_id == now.boot_id
-                && now.monotonic_ms.saturating_sub(last.monotonic_ms) < CLOSE_RETRY_MS
-            {
-                return false;
-            }
-        }
-        Some(_) => return false,
+    if !may_try(task, now) {
+        return false;
     }
     let (Some(first), Some(newest)) = (task.observations.first(), task.observations.last()) else {
         return false;
@@ -1633,6 +1664,8 @@ pub struct CloseJob {
     pub engine: EngineKind,
     pub answer: String,
     pub asked: Option<String>,
+    /// A person stopped it: closed though it is at work ([`Engine::begin_stop`]).
+    pub stop: bool,
     /// Which try this is, from 1 to [`CLOSE_TRIES`], for the journal.
     pub tries: u8,
 }
@@ -2024,6 +2057,13 @@ impl<P: Persistence> Engine<P> {
                     read.state = ReadState::Failed;
                     read.finished = Some(at.clone());
                     read.code = Some("restart".into());
+                    changed = true;
+                }
+                // Whoever asked got no answer.
+                if let Some(stop) = &mut task.stop
+                    && !stop.late
+                {
+                    stop.late = true;
                     changed = true;
                 }
                 if let Some(close) = &mut task.close
@@ -2625,7 +2665,11 @@ impl<P: Persistence> Engine<P> {
         if let Request::Stop { id, .. } = request
             && let Some(said) = self.stop_without_change(*id)
         {
-            return self.reply(said?);
+            let said = said?;
+            if said["stop"] == crate::direct::STOPPING && said["agent"].is_null() {
+                self.keep_stop(*id, now)?;
+            }
+            return self.reply(said);
         }
         let mut next = self.state.clone();
         let at = next_audit(&mut next, now)?;
@@ -3152,6 +3196,7 @@ impl<P: Persistence> Engine<P> {
             background_since: None,
             taken_up: false,
             close: None,
+            stop: None,
             closable: self.close_told,
             gone: None,
         });
@@ -3166,7 +3211,9 @@ impl<P: Persistence> Engine<P> {
     /// none for one not yet begun (dropped as `cancel` drops it). A direct
     /// task at work is the direct session's to stop (`stopping`, with its
     /// agent, finished by the service with [`crate::direct::stop_finish`]);
-    /// one Harness has on another computer is `remote`, and on the lamp's
+    /// one this lamp started on a computer is this store's (`stopping`, with
+    /// no agent: [`Engine::keep_stop`]), also while it is being handed over;
+    /// any other Harness has there, such as the person's own session, is `remote`; and on the lamp's
     /// own agent with no direct session owning it (its direct switch off,
     /// a named session, or its direct run gone here) `cannot_stop` unless
     /// an end was read, nothing sent; one over or unknown, `not_running`; one being handed over now, refused
@@ -3192,6 +3239,12 @@ impl<P: Persistence> Engine<P> {
         }
         let said = match task.dispatch.state {
             DispatchState::Prepared | DispatchState::Queued => return None,
+            // Its agent isn't known yet: closed as soon as it is.
+            DispatchState::Attempting if ours_there(task) => crate::direct::STOPPING,
+            DispatchState::Uncertain if ours_there(task) => match checking(task) {
+                true => crate::direct::STOPPING,
+                false => "unresolved",
+            },
             DispatchState::Attempting | DispatchState::Uncertain => {
                 return Some(Err(err(
                     "busy",
@@ -3208,11 +3261,7 @@ impl<P: Persistence> Engine<P> {
                 "not_running"
             }
             DispatchState::Accepted => {
-                // Settled (a question is not: its agent waits, at work).
-                let over = given_on(task)
-                    || task.observations.last().is_some_and(|seen| {
-                        settled(&seen.data) && seen.data.state != "needs-input"
-                    });
+                let over = over(task);
                 let agent = task.dispatch.agent_id.as_deref();
                 // No longer followed, its end unknown (`direct::End::Abandoned`,
                 // its words `direct::LOST_TRACK`): never "already finished".
@@ -3241,11 +3290,80 @@ impl<P: Persistence> Engine<P> {
                     // computer", never "finished" (the Reviewer's P2 6 on
                     // #8996: a missing direct entry alone is no end).
                     None if task.target_alias == crate::runtime::PAI_TARGET => "cannot_stop",
+                    None if ours_there(task) => match &task.close {
+                        // Harness said it isn't this lamp's to close.
+                        Some(close) if close.state == CloseState::Refused => "cannot_stop",
+                        _ => crate::direct::STOPPING,
+                    },
                     None => "remote",
                 }
             }
         };
         Some(Ok(stop_body(id, said)))
+    }
+    /// A person's stop of task `id`, which this lamp started on a computer, kept before anything is
+    /// sent: [`Engine::begin_stop`] carries it out. Asked again, it is tried again at once.
+    fn keep_stop(&mut self, id: u64, now: &Clock) -> Result<(), Error> {
+        let mut next = self.state.clone();
+        let at = next_audit(&mut next, now)?;
+        let index = find(&next, id)?;
+        let task = &mut next.tasks[index];
+        if (task.close.as_ref()).is_some_and(|close| close.state == CloseState::Failed) {
+            task.close = None;
+        }
+        task.stop = Some(Stop {
+            asked: at.clone(),
+            late: false,
+        });
+        task.updated = at;
+        self.save(next)
+    }
+    /// The next work on a computer a person stopped, its close recorded before it is handed on. The
+    /// job is permission for one `harness close --now` of that machine's agent.
+    pub fn begin_stop(&mut self, now: &Clock) -> Result<Option<CloseJob>, Error> {
+        let due = |task: &Task| {
+            task.stop.is_some()
+                && task.dispatch.state == DispatchState::Accepted
+                && ours_there(task)
+                && !over(task)
+                && may_try(task, now)
+        };
+        self.begin_closing(due, true, now)
+    }
+    /// How the stop of task `id` on a computer came out, `None` while it is under way.
+    pub fn stop_outcome(&self, id: u64) -> Option<&'static str> {
+        let Some(task) = self.state.tasks.iter().find(|task| task.id == id) else {
+            return Some("not_running");
+        };
+        let by_person = |seen: &Observed| stopped_by_person(&seen.data);
+        match task.dispatch.state {
+            _ if task.observations.iter().any(by_person) => Some("stopped"),
+            DispatchState::NotSent | DispatchState::Cancelled | DispatchState::Invalidated => {
+                Some("not_started")
+            }
+            // It joined a session of the person's, or its agent is in the cloud.
+            _ if !ours_there(task) => Some("remote"),
+            _ if over(task) => Some("not_running"),
+            DispatchState::Pending => Some("remote"),
+            DispatchState::Uncertain if !checking(task) => Some("unresolved"),
+            _ => match (&task.stop, &task.close) {
+                (Some(_), _) => None,
+                (None, Some(close)) if close.state == CloseState::Refused => Some("cannot_stop"),
+                (None, _) => Some("unconfirmed"),
+            },
+        }
+    }
+    /// Whoever asked for the stop of task `id` had no answer in time: if it still comes, it is news.
+    pub fn stop_is_late(&mut self, id: u64, now: &Clock) -> Result<(), Error> {
+        let mut next = self.state.clone();
+        let at = next_audit(&mut next, now)?;
+        let index = find(&next, id)?;
+        let Some(stop) = next.tasks[index].stop.as_mut().filter(|stop| !stop.late) else {
+            return Ok(());
+        };
+        stop.late = true;
+        next.tasks[index].updated = at;
+        self.save(next)
     }
     fn reply(&self, body: Value) -> Result<Value, Error> {
         let response = identity(body, self.store_id(), self.revision());
@@ -3956,7 +4074,8 @@ impl<P: Persistence> Engine<P> {
                 (status, waits_for) = (WorkStatus::Stopped, None);
             }
             let kept = !self.forgotten(forgotten, task);
-            // Work a person stopped ends quietly: they know.
+            // Work a person stopped ends quietly, as they know, unless it stopped after they were
+            // answered.
             let untold = match (end, task.observations.last()) {
                 (Some(_), Some(seen)) => (seen.told.is_none()).then_some(seen.id),
                 _ if matches!(status, WorkStatus::Failed | WorkStatus::Unsure)
@@ -3967,7 +4086,8 @@ impl<P: Persistence> Engine<P> {
                 _ => None,
             };
             let theirs = kept && asked.cause.is_some() && !task.no_news;
-            let untold = untold.filter(|_| theirs && status != WorkStatus::Stopped);
+            let late = task.stop.as_ref().is_some_and(|stop| stop.late);
+            let untold = untold.filter(|_| theirs && (status != WorkStatus::Stopped || late));
             if before {
                 let seen_now = task.observations.last().map(|seen| &seen.observed.boot_id);
                 let owed = asked.owed || seen_now == Some(&now.boot_id);
@@ -4230,11 +4350,21 @@ impl<P: Persistence> Engine<P> {
     /// ([`close_due`]), its close recorded before it is handed on. The
     /// returned job is permission for one `harness close`.
     pub fn begin_close(&mut self, now: &Clock) -> Result<Option<CloseJob>, Error> {
+        self.begin_closing(|task| close_due(task, now), false, now)
+    }
+
+    /// One close of the first task that is `due`, recorded: of finished work, or a person's `stop`.
+    fn begin_closing(
+        &mut self,
+        due: impl Fn(&Task) -> bool,
+        stop: bool,
+        now: &Clock,
+    ) -> Result<Option<CloseJob>, Error> {
         self.tick(now)?;
         if self.active() {
             return Ok(None);
         }
-        let Some(index) = self.state.tasks.iter().position(|t| close_due(t, now)) else {
+        let Some(index) = self.state.tasks.iter().position(due) else {
             return Ok(None);
         };
         let mut next = self.state.clone();
@@ -4249,14 +4379,15 @@ impl<P: Persistence> Engine<P> {
             code: None,
         });
         task.updated = at;
-        let told = &task.observations.last().expect("a told answer").data;
+        let told = task.observations.last().map(|seen| &seen.data);
         let job = CloseJob {
             task_id: task.id,
             machine_id: machine_of(task).to_owned(),
             agent_id: task.dispatch.agent_id.clone().expect("accepted task"),
             engine: engine_of(task),
-            answer: told.answer.clone(),
-            asked: told.ask.clone(),
+            answer: told.map_or_else(String::new, |told| told.answer.clone()),
+            asked: told.and_then(|told| told.ask.clone()),
+            stop,
             tries,
         };
         self.save(next)?;
@@ -4300,7 +4431,7 @@ impl<P: Persistence> Engine<P> {
         // tried again every CLOSE_RETRY_MS, read first, never with `--now`,
         // until they end. Not past WATCH_AT_MOST_MS after the told answer
         // was kept, or after a restart: then it counts as any failure.
-        let uncounted = close_uncounted(task, &result, now);
+        let uncounted = !job.stop && close_uncounted(task, &result, now);
         let close = task.close.as_mut().expect("current close");
         if uncounted {
             close.tries = close.tries.saturating_sub(1);
@@ -4313,7 +4444,51 @@ impl<P: Persistence> Engine<P> {
             Err(code) => (CloseState::Failed, Some(code)),
         };
         close.finished = Some(at.clone());
-        task.updated = at;
+        if job.stop {
+            match close.state {
+                // Its end, as every work's is kept: over, and by whom.
+                CloseState::Closed => {
+                    let id = take(&mut next.next_observation_id)?;
+                    let task = &mut next.tasks[index];
+                    let ended = Observation {
+                        agent_id: job.agent_id.clone(),
+                        state: "stopped".into(),
+                        ask: None,
+                        answer: crate::direct::STOPPED_BY_PERSON.into(),
+                        truncated: false,
+                        tools: 0,
+                    };
+                    if task.observations.len() >= MAX_OBSERVATIONS {
+                        task.observations.pop();
+                    }
+                    task.observations.push(Observed {
+                        id,
+                        digest: digest(&ended),
+                        data: ended,
+                        observed: at.clone(),
+                        last_seen: at.clone(),
+                        seen_count: 1,
+                        speech: None,
+                        told: None,
+                    });
+                    task.taken_up = false;
+                    // A look not begun has nothing to look at any more.
+                    if let Some(read) = &mut task.read
+                        && read.state == ReadState::Requested
+                    {
+                        read.state = ReadState::Failed;
+                        read.finished = Some(at.clone());
+                        read.code = Some(crate::direct::STOPPED_BY_PERSON.into());
+                    }
+                }
+                // Not this lamp's to close.
+                CloseState::Refused => task.stop = None,
+                // Given up: it goes on, and its harness is closed as any other's once it is done.
+                _ if close.tries >= CLOSE_TRIES => (task.stop, task.close) = (None, None),
+                _ => {}
+            }
+        }
+        next.tasks[index].updated = at;
         self.save(next)
     }
 
@@ -4361,7 +4536,11 @@ impl<P: Persistence> Engine<P> {
         if !valid_observation(&observation) || observation.agent_id != job.agent_id {
             return self.observation_failed(job, "invalid_reply", now);
         }
-        let observation = never_began(&self.state.tasks[index], observation, now);
+        let mut observation = never_began(&self.state.tasks[index], observation, now);
+        // Its close went through and the answer to it was lost.
+        if self.state.tasks[index].stop.is_some() && observation.state == "stopped" {
+            observation.answer = crate::direct::STOPPED_BY_PERSON.into();
+        }
         let at_work = !settled(&observation);
         let observed_digest = digest(&observation);
         // The watch keeps only what the person would want to hear about:
@@ -4650,12 +4829,13 @@ fn observation_metadata(observed: &Observed) -> Value {
 /// the revision it took effect on, as every receipt's guard is.
 fn as_kept(request: &Request, revision: u64) -> Request {
     match request {
-        Request::Stop { guard, id } => Request::Stop {
+        Request::Stop { guard, id, wait_ms } => Request::Stop {
             guard: Guard {
                 revision,
                 ..guard.clone()
             },
             id: *id,
+            wait_ms: *wait_ms,
         },
         Request::Skill { .. } => {
             let mut kept = request.clone();
@@ -4671,9 +4851,14 @@ fn as_kept(request: &Request, revision: u64) -> Request {
 /// stop's or a skill's whatever its guard's revision ([`as_kept`]).
 fn same_request(kept: &Request, request: &Request) -> bool {
     match (kept, request) {
-        (Request::Stop { guard: a, id: x }, Request::Stop { guard: b, id: y }) => {
-            x == y && a.store_id == b.store_id && a.request_id == b.request_id
-        }
+        (
+            Request::Stop {
+                guard: a, id: x, ..
+            },
+            Request::Stop {
+                guard: b, id: y, ..
+            },
+        ) => x == y && a.store_id == b.store_id && a.request_id == b.request_id,
         (Request::Skill { guard: a, .. }, Request::Skill { guard: b, .. }) => {
             let mut now = request.clone();
             if let Request::Skill { guard, .. } = &mut now {
@@ -5492,6 +5677,7 @@ mod tests {
         let stop = Request::Stop {
             guard: guard(&engine, "s-1"),
             id: first,
+            wait_ms: None,
         };
         engine.handle(&stop, &clock(3), true).unwrap();
         ask(&mut engine, "a-4", "be a cat", None).unwrap();
@@ -6369,6 +6555,7 @@ mod tests {
         let request = Request::Stop {
             guard: guard(engine, "stop"),
             id,
+            wait_ms: None,
         };
         engine.handle(&request, &clock(at), true)
     }
@@ -6401,6 +6588,7 @@ mod tests {
             let request = Request::Stop {
                 guard: guard(&engine, "stop"),
                 id,
+                wait_ms: None,
             };
             let reply = engine.handle(&request, &clock(1), true).unwrap();
             assert_eq!(stop_word(&reply), "not_started");
@@ -6411,13 +6599,14 @@ mod tests {
         }
     }
 
-    /// A stop of a task Harness has on another computer: `remote`, nothing
-    /// sent anywhere, the
+    /// A stop of a task Harness has on another computer that isn't this lamp's to close, such as one
+    /// in the person's own session: `remote`, nothing sent anywhere, the
     /// store as it was. One unknown or already over: `not_running`.
     #[test]
     fn a_stop_of_a_harness_task_is_remote_and_of_an_ended_one_not_running() {
         let (mut engine, _) = opened();
         let id = accepted(&mut engine, 10);
+        engine.state.tasks[0].closable = false;
         // A lamp session that does not own the task's agent.
         let (lamp, _turn) = crate::direct::tests::lamp_running(pai_agent_gateway::Engine::Openclaw);
         crate::direct::set_test_lamp(Some(lamp.direct.clone()));
@@ -6437,6 +6626,168 @@ mod tests {
             stop_word(&stop(&mut engine, id, 40).unwrap()),
             "not_running"
         );
+    }
+
+    /// A person's stop of work this lamp started on a computer: kept, one close of that machine's
+    /// very agent, `stopped` once it is closed or found gone, and the same stop again only tells it.
+    /// They were answered in time, so it is no news.
+    #[test]
+    fn a_stop_of_work_on_a_computer_closes_that_agent_once() {
+        for closed in [Closed::Closed, Closed::Gone] {
+            let (mut engine, memory) = opened();
+            let id = accepted(&mut engine, 10);
+            let reply = stop(&mut engine, id, 20).unwrap();
+            assert_eq!(stop_word(&reply), crate::direct::STOPPING);
+            assert!(reply["agent"].is_null(), "{reply}");
+            assert!(
+                stored(&memory).tasks[0].stop.is_some(),
+                "kept before it is sent"
+            );
+            assert_eq!(engine.stop_outcome(id), None);
+            let job = engine.begin_stop(&clock(21)).unwrap().unwrap();
+            assert!(job.stop && job.tries == 1);
+            assert_eq!((job.task_id, job.agent_id.as_str()), (id, AGENT));
+            assert_eq!(job.machine_id, machine_of(&engine.state.tasks[0]));
+            assert!(engine.begin_stop(&clock(22)).unwrap().is_none());
+            engine.finish_close(&job, Ok(closed), &clock(23)).unwrap();
+            assert_eq!(engine.stop_outcome(id), Some("stopped"));
+            assert!(stopped_by_person(
+                &engine.state.tasks[0].observations[0].data
+            ));
+            let work = &engine.progress(&clock(24), &BTreeSet::new(), None).tasks[0];
+            assert_eq!((work.status, work.untold), (WorkStatus::Stopped, None));
+            assert_eq!(stop_word(&stop(&mut engine, id, 25).unwrap()), "stopped");
+            assert!(engine.begin_stop(&clock(10_000_000)).unwrap().is_none());
+            assert!(engine.begin_close(&clock(10_000_000)).unwrap().is_none());
+        }
+    }
+
+    /// Asked while it is still being started there, the stop is kept: carried out as soon as its
+    /// agent is known. One that never began is `not_started`, and one that joined the person's own
+    /// session is theirs: nothing is sent.
+    #[test]
+    fn a_stop_while_it_starts_on_a_computer_waits_for_its_agent() {
+        let starts = |outcome: LaunchOutcome| {
+            let (mut engine, _) = opened();
+            let id = queued(&mut engine, 10);
+            engine.begin_launch(&clock(10)).unwrap().unwrap();
+            let reply = stop(&mut engine, id, 11).unwrap();
+            assert_eq!(stop_word(&reply), crate::direct::STOPPING);
+            assert!(engine.begin_stop(&clock(12)).unwrap().is_none());
+            assert_eq!(engine.stop_outcome(id), None);
+            engine.finish_launch(id, outcome, &clock(13)).unwrap();
+            let job = engine.begin_stop(&clock(14)).unwrap();
+            (engine.stop_outcome(id), job.map(|job| job.agent_id))
+        };
+        let agent_id = AGENT.to_owned();
+        assert_eq!(
+            starts(LaunchOutcome::Created {
+                agent_id: agent_id.clone()
+            }),
+            (None, Some(agent_id.clone()))
+        );
+        let session = None;
+        let joined = LaunchOutcome::Joined { agent_id, session };
+        assert_eq!(starts(joined), (Some("remote"), None));
+        let code = "busy".to_owned();
+        assert_eq!(
+            starts(LaunchOutcome::NotSent { code }),
+            (Some("not_started"), None)
+        );
+        // Not known to have started: looked for, and stopped if it is found.
+        let code = "timeout".to_owned();
+        assert_eq!(starts(LaunchOutcome::Uncertain { code }), (None, None));
+    }
+
+    /// A close that fails is tried again as any close is. Given up, the work goes on: `unconfirmed`,
+    /// a new stop tries at once, and done by itself it is told and closed as any other. One Harness
+    /// won't close for this lamp is `cannot_stop`.
+    #[test]
+    fn a_stop_that_fails_leaves_the_work_at_work() {
+        let (mut engine, _) = opened();
+        let id = accepted(&mut engine, 10);
+        stop(&mut engine, id, 20).unwrap();
+        let mut at = 20;
+        for tries in 1..=CLOSE_TRIES {
+            assert_eq!(engine.stop_outcome(id), None);
+            let job = engine.begin_stop(&clock(at)).unwrap().unwrap();
+            assert_eq!(job.tries, tries);
+            let failed = Err("close_failed".into());
+            engine.finish_close(&job, failed, &clock(at)).unwrap();
+            assert!(engine.begin_stop(&clock(at + 1)).unwrap().is_none());
+            at += CLOSE_RETRY_MS;
+        }
+        assert_eq!(engine.stop_outcome(id), Some("unconfirmed"));
+        let work = &engine.progress(&clock(at), &BTreeSet::new(), None).tasks[0];
+        assert_eq!(work.status, WorkStatus::Started);
+        stop(&mut engine, id, at).unwrap();
+        let job = engine.begin_stop(&clock(at)).unwrap().unwrap();
+        assert_eq!(job.tries, 1);
+        engine
+            .finish_close(&job, Ok(Closed::Refused), &clock(at))
+            .unwrap();
+        assert_eq!(engine.stop_outcome(id), Some("cannot_stop"));
+        assert_eq!(
+            stop_word(&stop(&mut engine, id, at).unwrap()),
+            "cannot_stop"
+        );
+        observe(&mut engine, id, "Lumi, Sunny and Archie.", at + 1);
+        assert_eq!(engine.stop_outcome(id), Some("not_running"));
+        assert!(engine.begin_stop(&clock(at * 9)).unwrap().is_none());
+    }
+
+    /// The stop outlives a restart, and whoever asked heard nothing then: that it stopped is news.
+    /// So it is when they could wait no longer.
+    #[test]
+    fn a_stop_that_comes_through_later_is_news() {
+        for restarted in [false, true] {
+            let (mut engine, memory) = opened();
+            let id = queued(&mut engine, 10);
+            engine.state.tasks[0].asked.as_mut().unwrap().cause = Some("line-1".into());
+            engine.begin_launch(&clock(10)).unwrap().unwrap();
+            let agent_id = AGENT.to_owned();
+            engine
+                .finish_launch(id, LaunchOutcome::Created { agent_id }, &clock(10))
+                .unwrap();
+            stop(&mut engine, id, 20).unwrap();
+            if restarted {
+                engine = Engine::open(memory, targets(), STORE, RESTART, &clock(30)).unwrap();
+                engine.close_told(true);
+            } else {
+                engine.stop_is_late(id, &clock(30)).unwrap();
+            }
+            let job = engine.begin_stop(&clock(31)).unwrap().unwrap();
+            engine
+                .finish_close(&job, Ok(Closed::Closed), &clock(32))
+                .unwrap();
+            let work = &engine.progress(&clock(33), &BTreeSet::new(), None).tasks[0];
+            assert_eq!(work.status, WorkStatus::Stopped, "{restarted}");
+            assert_eq!(work.untold, Some(engine.state.tasks[0].observations[0].id));
+            // Told once.
+            let word = work.untold.unwrap();
+            engine.work_told(STORE, id, word, &clock(34)).unwrap();
+            let work = &engine.progress(&clock(35), &BTreeSet::new(), None).tasks;
+            assert!(work.iter().all(|work| work.untold.is_none()), "{work:?}");
+        }
+    }
+
+    /// The close went through and its answer was lost: the next look finds it stopped, as the person
+    /// asked.
+    #[test]
+    fn a_harness_found_stopped_after_a_stop_was_stopped_by_the_person() {
+        let (mut engine, _) = opened();
+        let id = accepted(&mut engine, 10);
+        stop(&mut engine, id, 20).unwrap();
+        let job = engine.begin_stop(&clock(21)).unwrap().unwrap();
+        engine
+            .finish_close(&job, Err("timeout".into()), &clock(22))
+            .unwrap();
+        let read = request_read(&mut engine, id, 23);
+        let mut found = data("");
+        found.state = "stopped".into();
+        engine.finish_observation(&read, found, &clock(24)).unwrap();
+        assert_eq!(engine.stop_outcome(id), Some("stopped"));
+        assert!(engine.begin_stop(&clock(10_000_000)).unwrap().is_none());
     }
 
     /// A task handed to the lamp's own OpenClaw or Hermes directly, at
@@ -6565,7 +6916,11 @@ mod tests {
         engine.finish_observation(&job, seen, &clock(13)).unwrap();
         assert_ne!(engine.revision(), stale.revision);
         crate::direct::set_test_lamp(Some(lamp.direct.clone()));
-        let request = Request::Stop { guard: stale, id };
+        let request = Request::Stop {
+            guard: stale,
+            id,
+            wait_ms: None,
+        };
         let reply = engine.handle(&request, &clock(20), true);
         crate::direct::set_test_lamp(None);
         let reply = reply.unwrap();
@@ -6575,7 +6930,15 @@ mod tests {
         other.store_id = "ffffffffffffffffffffffffffffffff".into();
         assert_eq!(
             engine
-                .handle(&Request::Stop { guard: other, id }, &clock(21), true)
+                .handle(
+                    &Request::Stop {
+                        guard: other,
+                        id,
+                        wait_ms: None
+                    },
+                    &clock(21),
+                    true
+                )
                 .unwrap_err()
                 .code,
             "bad_guard"
@@ -6591,7 +6954,11 @@ mod tests {
         let stale = guard(&engine, "stop");
         prepare(&mut engine, 1);
         assert_ne!(engine.revision(), stale.revision);
-        let request = Request::Stop { guard: stale, id };
+        let request = Request::Stop {
+            guard: stale,
+            id,
+            wait_ms: None,
+        };
         let reply = engine.handle(&request, &clock(2), true).unwrap();
         assert_eq!(stop_word(&reply), "not_started");
         assert_eq!(dispatch(&engine, id), DispatchState::Cancelled);
@@ -6611,13 +6978,13 @@ mod tests {
         assert!(reply.get("agent").is_none(), "{reply}");
     }
 
-    /// A stop while the task is being handed over (`attempting`), or its
-    /// hand-over is being checked (`uncertain`): `busy`, the store as it
-    /// was.
+    /// A stop while a task that isn't this lamp's to close is being handed over (`attempting`), or its
+    /// hand-over is being checked (`uncertain`): `busy`, the store as it was.
     #[test]
     fn a_stop_while_the_hand_over_is_under_way_is_busy() {
         let (mut engine, memory) = opened();
         let id = queued(&mut engine, 0);
+        engine.state.tasks[0].closable = false;
         engine.begin_launch(&clock(1)).unwrap().unwrap();
         assert_eq!(dispatch(&engine, id), DispatchState::Attempting);
         let revision = engine.revision();

@@ -1400,7 +1400,11 @@ impl Turns {
             .into_iter()
             .flatten()
             .enumerate()
-            .filter_map(|(n, what)| act(format!("{}-m{}", talk.id, n + 1), ActionKind::Body, what))
+            .filter_map(|(n, what)| {
+                let own = body_word(what.as_str()?).filter(|word| BodyMoveRequest::is_own(word));
+                let kind = own.map_or(ActionKind::Act, |_| ActionKind::Body);
+                act(format!("{}-m{}", talk.id, n + 1), kind, what)
+            })
             .collect();
         if let Some(mut light) = args
             .get("light")
@@ -5170,7 +5174,8 @@ mod tests {
     /// lamp still nods; the light keeps its level, and is no more than that.
     #[test]
     fn a_talk_passed_over_leaves_its_moves_and_its_light() {
-        let package = json!({"moves": ["nod", "look at him"], "light": "warm",
+        // A move is the library's act, one the body has no name for too; a look is the body's.
+        let package = json!({"moves": ["sway", "look at him"], "light": "warm",
             "level": 2, "feeling": "happy"});
         let mut talk = req("s1-0", "s1", "thought", "talk", "greet him");
         talk.action.args = serde_json::from_value(package).unwrap();
@@ -5179,11 +5184,17 @@ mod tests {
             ..open()
         };
         let mut turns = Turns::new();
+        turns.library = std::iter::once("sway".to_owned()).collect();
         assert_eq!(
             turns.request(&talk, &muted, &unjudged, 0),
             Taken::Passed("world_holds")
         );
         let left = turns.left_of(&talk, "world_holds");
+        let kinds: Vec<_> = left.iter().map(|act| act.action.kind).collect();
+        assert_eq!(
+            kinds,
+            [ActionKind::Act, ActionKind::Body, ActionKind::Light]
+        );
         let told: Vec<_> = left
             .iter()
             .map(|act| (act.id.as_str(), act.action.what.as_str()))
@@ -5191,7 +5202,7 @@ mod tests {
         assert_eq!(
             told,
             [
-                ("s1-0-m1", "nod"),
+                ("s1-0-m1", "sway"),
                 ("s1-0-m2", "look at him"),
                 ("s1-0-light", "warm")
             ]
@@ -5206,7 +5217,7 @@ mod tests {
             matches!(
                 &taken[..],
                 [
-                    Taken::Given(Ask::Move { .. }),
+                    Taken::Given(Ask::Act(_)),
                     Taken::Follows,
                     Taken::Given(Ask::Light { .. })
                 ]
