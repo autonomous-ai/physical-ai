@@ -16121,6 +16121,55 @@ async fn what_its_words_left_undone_is_done_behind_them() {
     }
 }
 
+/// A newer line, or the voice letting the answer go as at a stop or a mute, ends that look at once: nothing of it is
+/// done, and nobody waits its 3 s out (the PM's reader, 27 Dec).
+#[tokio::test]
+async fn a_look_back_ends_with_a_newer_line_and_with_a_cut() {
+    for newer in [true, false] {
+        let late = Turn::says(&["nothing"]).calling("remember", json!({"text": "no nuts"}));
+        let turns = vec![
+            Turn::says(&["Okay, no nuts."]),
+            late.undone().ending(End::Hang),
+            Turn::says(&["Yes?"]),
+        ];
+        let stage = Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true})));
+        let (mind, model, _, stage) = acting(turns, stage);
+        let (out, mut words) = mpsc::channel(16);
+        let first = mind.hear(line("l-1", "Remember that I can't have nuts."), out);
+        let then = async {
+            asked_times(&model, 2).await;
+            if newer {
+                hear(&mind, line("l-2", "Lamp?")).await;
+            } else {
+                words.close();
+            }
+        };
+        let both = async { tokio::join!(first, then) };
+        let within = Duration::from_millis(1500);
+        assert!(
+            tokio::time::timeout(within, both).await.is_ok(),
+            "newer: {newer}"
+        );
+        assert!(stage.asked().iter().all(|ask| ask.0 != "memory/remember"));
+    }
+}
+
+/// What a look-up says while it looks is not said when the look back asks it: the words are over.
+#[tokio::test]
+async fn a_look_back_says_nothing_aloud() {
+    let search = json!({"query": "why is the sky blue", "say": "Let me check."});
+    let turns = vec![
+        Turn::says(&[""]),
+        Turn::says(&["nothing"])
+            .calling(search::NAME, search)
+            .undone(),
+    ];
+    let (mind, model, _, _) = acting(turns, Stage::default());
+    let (_, out) = hear(&mind, line("l-1", "Look up why the sky is blue.")).await;
+    assert!(!out.concat().contains("check"), "{out:?}");
+    assert!(model.asked().len() >= 2);
+}
+
 /// One it calls and one it writes: the first is done, and it is told of the other beside what came of it.
 #[tokio::test]
 async fn a_call_written_beside_a_real_one_is_told_back_too() {

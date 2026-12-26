@@ -2443,7 +2443,9 @@ impl Mind {
                 .map(|call| acts::as_run(call.clone(), &skills))
                 .collect();
             // A look says itself what they hear meanwhile, unless the model has just said it.
+            // What comes once its words are over is never said.
             if answer.stopped.is_none()
+                && !looks
                 && answer.text[told..].trim().is_empty()
                 && let Some(say) = search::say_of(&calls)
             {
@@ -2701,7 +2703,8 @@ impl Mind {
 
     /// What its words of this round, from the byte `told`, left undone: the calls that a second look at them brings,
     /// once it is shown that it has done nothing ([`undone::NOTHING`]). They are out by then, so nobody waits for it,
-    /// and what it writes now is never said. None when a newer line has come, or no answer in time.
+    /// and what it writes now is never said. None when no answer comes in time, or when a newer line comes or the voice lets
+    /// the answer go, as at a stop or a mute: it ends right then, so that the next answer never waits for it.
     async fn left_undone(
         &self,
         turn: u64,
@@ -2715,17 +2718,23 @@ impl Mind {
         let by = tokio::time::Instant::now() + PROMISED_WITHIN;
         let mut calls = Vec::new();
         loop {
-            match tokio::time::timeout_at(by, pieces.recv()).await {
+            let turned = self.turned.notified();
+            if self.newest.load(Ordering::SeqCst) != turn {
+                return Vec::new();
+            }
+            let piece = tokio::select! {
+                biased;
+                () = answer.out.closed() => return Vec::new(),
+                () = turned => return Vec::new(),
+                piece = tokio::time::timeout_at(by, pieces.recv()) => piece,
+            };
+            match piece {
                 Ok(Some(Piece::Calls(asked))) => calls.extend(asked),
                 Ok(Some(Piece::Text(_))) => {}
-                Ok(Some(Piece::Done)) => break,
+                Ok(Some(Piece::Done)) => return calls,
                 _ => return Vec::new(),
             }
         }
-        if self.newest.load(Ordering::SeqCst) != turn {
-            return Vec::new();
-        }
-        calls
     }
 
     /// Whether a line after `turn`'s took back what was asked before it ([`repair::takes_back`]).

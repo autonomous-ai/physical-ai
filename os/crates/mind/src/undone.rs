@@ -9,11 +9,13 @@
 use serde_json::{Value, json};
 
 /// What was really done, behind its words. The last but one sentence: without it "What should I remind you about?"
-/// went out and the reminder was set as "Reminder", in 5 of 24 requests that lacked something; with it in none.
+/// went out and the reminder was set as "Reminder", in 5 of 24 requests that lacked something; with it in none. "What
+/// you have just asked them for, you wait for" left an offer out: "Shall I remind you at ten?" was set with no yes, 41 of
+/// 60, and 1 of 60 as it stands (Bench M2 (b), 27 Dec).
 pub const NOTHING: &str = "What you have done with this so far: nothing. Your words have set, changed and ended \
 nothing: what was set before still runs, and what they asked of you before still stands. What they want done, or no \
 longer want, and what you have just said you do, you do now, by its function, without a word. What you have just asked \
-them for, you wait for. If there is nothing to do, answer: nothing.";
+them or offered them, they haven't answered yet: wait for it. If there is nothing to do, answer: nothing.";
 
 /// Its words of the round, `said`, and what was done behind them.
 pub fn shown(said: &str) -> [Value; 2] {
