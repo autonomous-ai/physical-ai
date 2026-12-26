@@ -987,11 +987,14 @@ pub(crate) fn unworded(result: &mut Value) {
 /// Where the list of all their wishes stands in such a result.
 const LIST_NOW: &str = "on_your_list_now";
 
-/// What came of a call as the next line's exchange has it: without the list of all their wishes, which was for
+/// And where the others stand, beside one that was kept in nobody's place.
+const BESIDE: &str = "these_hold_beside_it";
+
+/// What came of a call as the next line's exchange has it: without a list of their wishes, which was for
 /// this very answer. Whoever speaks next may be somebody else, and to them its numbers are old.
 pub(crate) fn kept_for_later(mut result: Value) -> Value {
     if let Some(fields) = result.as_object_mut()
-        && fields.remove(LIST_NOW).is_some()
+        && [LIST_NOW, BESIDE].map(|list| fields.remove(list).is_some()) != [false; 2]
     {
         fields.remove("next");
     }
@@ -1009,6 +1012,30 @@ pub(crate) fn list_now(result: &mut Value, stands: &str) {
                       were told your list. If they still want it, call it again by its number on your list now, \
                       or, for one wish more, without a number."
         .into();
+}
+
+/// The words of a wish that a call of `name` has kept in nobody's place, by its `result`; none of one that is between
+/// the two of them.
+pub(crate) fn kept_beside(name: &str, result: &Value) -> Option<String> {
+    let new = name == FROM_NOW_ON && result["ok"] == true;
+    let new = new && result[WAS].is_null() && changed(result);
+    result["now"].as_str().filter(|_| new).map(str::to_owned)
+}
+
+/// What is told besides of such a one: the others as they `stand`, if there are any. Without it "call me Doctor" was
+/// kept beside "call them Boss", and both held (18 of 40, Bench M2 (b), 27 Dec).
+pub(crate) fn holds_beside(result: &mut Value, stand: &str) -> bool {
+    let stand = stand.trim();
+    if stand.is_empty() {
+        return false;
+    }
+    result[BESIDE] = stand.into();
+    result["next"] = format!(
+        "When what they want now is in place of one of these, take that one back with {NOT_ANY_MORE}, by its number \
+         here. The others stay."
+    )
+    .into();
+    true
 }
 
 /// The [`not_taken`] of words longer than memory holds of one thing: how many characters of them it

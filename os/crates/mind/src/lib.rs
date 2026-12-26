@@ -3428,8 +3428,17 @@ impl Mind {
                     {
                         let whose = self.who_said_it(answer).await;
                         let now = self.remembered(whose.clone()).await;
-                        acts::list_now(&mut result, &now.wishes());
+                        acts::list_now(&mut result, &now.wishes(None));
                         wishes_now = Some(now.takes_back(whose.as_deref()));
+                    }
+                    // Kept in nobody's place: what was asked before holds beside it, and the talk isn't told so
+                    // else.
+                    if let Some(kept) = acts::kept_beside(name, &result) {
+                        let whose = self.who_said_it(answer).await;
+                        let now = self.remembered(whose.clone()).await;
+                        if acts::holds_beside(&mut result, &now.wishes(Some(&kept))) {
+                            wishes_now = Some(now.takes_back(whose.as_deref()));
+                        }
                     }
                     // An act its actor took ends with an outcome under the ask's id; one refused
                     // has none, and neither has a read (`list_reminders`): it is told at once.

@@ -72,7 +72,7 @@ impl Remembered {
     /// What they asked of the lamp from then on, theirs and then the room's, each under whose it is
     /// and with its place among them all; empty when nobody asked anything.
     fn asked(&self) -> String {
-        let text = self.wishes();
+        let text = self.wishes(None);
         if text.is_empty() {
             return text;
         }
@@ -84,8 +84,8 @@ impl Remembered {
         format!("\n\n{TOLD} {number}{text}")
     }
 
-    /// The list of them alone.
-    pub fn wishes(&self) -> String {
+    /// The list of them alone, without the one in the words `but`, which leaves the numbers of the others as they are.
+    pub fn wishes(&self, but: Option<&str>) -> String {
         let theirs = self.person.as_ref().map(|person| {
             let whose = match &person.name {
                 Some(name) => format!("{name} asked:"),
@@ -99,11 +99,15 @@ impl Remembered {
         });
         let (mut text, mut number) = (String::new(), 0);
         for (whose, asked) in theirs.into_iter().chain(rooms) {
-            for (at, one) in asked.iter().enumerate() {
-                if at == 0 {
+            let mut whose = Some(whose);
+            for one in asked {
+                number += 1;
+                if but == Some(one.text.as_str()) {
+                    continue;
+                }
+                if let Some(whose) = whose.take() {
                     text.push_str(&format!("\n{whose}"));
                 }
-                number += 1;
                 text.push_str(&format!("\n- ({number}) {}", one.text));
             }
         }

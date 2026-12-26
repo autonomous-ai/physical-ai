@@ -20605,6 +20605,50 @@ async fn an_old_wish_goes_along_to_the_one_who_asked_alone() {
     }
 }
 
+/// A new wish in nobody's place is told with those that hold beside it, or "Doctor" was kept beside "Boss" and nobody
+/// said so. Not one that took another's place, nor one that is between the two of them; and at the next line none.
+#[tokio::test]
+async fn a_new_wish_is_told_with_those_that_hold_beside_it() {
+    let list = "Ana asked:\n- (1) Speak only when asked.";
+    for (args, beside) in [
+        (json!({"text": "Say Captain."}), true),
+        (json!({"text": "Say Captain.", "number": 9}), true),
+        (json!({"text": "Say Captain.", "number": 1}), false),
+        (json!({"text": "Say Captain.", "between_us": true}), false),
+        // It is the one that holds.
+        (json!({"text": "Speak only when asked."}), false),
+    ] {
+        let reply = match args["text"] == "Speak only when asked." {
+            true => json!({"ok": true, "id": 1, "existing": true}),
+            false => json!({"ok": true, "id": 9}),
+        };
+        let (mind, model, _, _) = remembering(
+            vec![
+                Turn::says(&[]).calling(acts::FROM_NOW_ON, args.clone()),
+                Turn::says(&["Captain."]),
+            ],
+            Stage::default().answering(acts::MEMORY_REMEMBER, Ok(reply)),
+        );
+        hear(&mind, from("7", "call me Captain")).await;
+        let result = model.asked()[1].messages.last().unwrap()["content"].clone();
+        let result: Value = serde_json::from_str(result.as_str().unwrap()).unwrap();
+        assert_eq!(result["ok"], true, "{result}");
+        let told = result["these_hold_beside_it"].as_str();
+        assert_eq!(
+            told.is_some_and(|told| told.starts_with(list)),
+            beside,
+            "{args}: {result}"
+        );
+        assert_eq!(result["next"].is_string(), beside, "{args}: {result}");
+        let later = acts::kept_for_later(result);
+        assert!(
+            later["next"].is_null() && later["these_hold_beside_it"].is_null(),
+            "{later}"
+        );
+        assert_eq!(later["ok"], true);
+    }
+}
+
 /// The list of all their wishes, told with a call whose wish had changed, is for that answer alone: whoever speaks
 /// next, known or not, is answered with the call and why nothing came of it, and none of the list.
 #[tokio::test]
