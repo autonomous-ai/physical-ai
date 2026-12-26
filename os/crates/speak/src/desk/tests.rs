@@ -779,6 +779,38 @@ fn it_answers_a_line_from_when_that_is_known_to_be_for_it() {
     assert_eq!(room.desk.answers(), None, "said to somebody else");
 }
 
+/// While somebody speaks the answer stands still, and where that is, is what its end tells once they are known to speak to
+/// the lamp (contract 0.405). Spoken to somebody else, it goes on, and stands nowhere.
+#[test]
+fn where_an_answer_stands_is_what_its_end_tells() {
+    for before in [0, 40] {
+        for for_it in [true, false] {
+            let mut room = Room::new();
+            let long = "One two three four five six seven eight nine ten.";
+            let whole = piece("t-a", 1, long, Some(AnswerEnd::Whole));
+            room.desk.ask(minds("a"), whole).unwrap();
+            room.steps(before);
+            assert_eq!(room.desk.silent(), None, "it sounds");
+            room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+            room.steps(30);
+            let stands = room.desk.silent().expect("it stands still");
+            assert_eq!(stands.begun, before > 0);
+            assert_eq!(stands.heard > 0, before > 0);
+            assert_eq!(room.desk.answers(), Some(("l-1", false)));
+            room.steps(30);
+            assert_eq!(room.desk.silent(), Some(stands));
+            room.desk
+                .talks(of_line("l-2", TurnState::Ended, Some(true)));
+            room.desk.judged(&verdict("l-2", for_it));
+            assert_eq!(room.desk.silent(), None);
+            let told = room.steps(4).to_vec();
+            let how = if before > 0 { "Cut" } else { "Dropped" };
+            let end = format!("a: {how} user_interrupted person {}", stands.heard);
+            assert_eq!(told.contains(&end), for_it, "{told:?}");
+        }
+    }
+}
+
 /// Each line is settled by itself. One said earlier but settled later isn't the one it owes an answer, whether the
 /// newer one is settled too or still being said (Reviewer 4 on #12992): both answers would wait for each other.
 #[test]

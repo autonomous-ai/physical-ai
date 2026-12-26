@@ -1005,6 +1005,11 @@ pub trait Senses: Send + Sync + 'static {
     fn answering_now(&self) -> Option<String> {
         None
     }
+    /// The line whose answer stands still while somebody speaks, and where (`voice/now`'s `silent`): none by default,
+    /// while it sounds, or where the voice doesn't say.
+    fn silent(&self) -> Option<(String, pai_msgs::VoiceSilent)> {
+        None
+    }
     /// Whether the voice has the answer to `line`, and it isn't over: no longer than the voice says so.
     /// One that is only owed (`voice/now`'s `owed`) is not there: the voice waits for the mind's word on
     /// it, so the mind may not wait for the voice's.
@@ -1130,6 +1135,8 @@ pub struct Mind {
     waiting: std::sync::Mutex<Vec<aloud::Waiting>>,
     /// The talks begun beside the question whether their line was said to the lamp ([`begun`]).
     begun: std::sync::Mutex<std::collections::VecDeque<begun::Beginning>>,
+    /// The answer the voice has, until it is over ([`Mind::stands`]).
+    on_its_way: std::sync::Mutex<Option<aloud::OnItsWay>>,
     /// Lines kept until their second reading is over.
     readings: std::sync::Mutex<aloud::Readings>,
     /// How many lines are being answered, whoever says the words.
@@ -1723,6 +1730,7 @@ impl Mind {
             aloud_turn: tokio::sync::Mutex::default(),
             waiting: std::sync::Mutex::default(),
             begun: std::sync::Mutex::default(),
+            on_its_way: std::sync::Mutex::default(),
             readings: std::sync::Mutex::default(),
             answering: AtomicU64::new(0),
             last_say: Arc::default(),

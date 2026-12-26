@@ -1201,6 +1201,10 @@ impl Senses for BusSenses {
     fn answering_now(&self) -> Option<String> {
         self.voice_now()?.answers
     }
+    fn silent(&self) -> Option<(String, pai_msgs::VoiceSilent)> {
+        let now = self.voice_now().filter(|now| now.check().is_ok())?;
+        now.answers.zip(now.silent)
+    }
     fn voice_has(&self, line: &str) -> bool {
         let now = self.voice_now();
         now.is_some_and(|now| !now.owed && now.answers.as_deref() == Some(line))

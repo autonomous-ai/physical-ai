@@ -7,7 +7,7 @@ use crate::talk::{How, Refused, Talk};
 use pai_msgs::{
     ActFor, CallKind, CallPause, CallVerdict, GateHold, GateMaySay, GateStop, HearingTurn,
     LineSource, MindCause, MindDecision, Output, SaidLine, SpeakerPlayed, StopBy, TalkPiece,
-    TurnState, Voice, VoiceNow, VoiceSaying, Went,
+    TurnState, Voice, VoiceNow, VoiceSaying, VoiceSilent, Went,
 };
 
 /// Who asks, and what for.
@@ -483,6 +483,20 @@ impl Desk {
         let asked = asked.filter_map(|line| line.answers.as_deref()).next();
         let owed = self.owed.as_ref().filter(|owed| owed.settled);
         (asked.map(|line| (line, false))).or(owed.map(|owed| (owed.line.as_str(), true)))
+    }
+
+    /// Where the answer to that line stands, while somebody speaks and it waits: what its end will tell of it if they
+    /// speak to the lamp (contract 0.405). Told only then, whoever answers them knew it too late.
+    pub fn silent(&self) -> Option<VoiceSilent> {
+        let answers = |saying: &&Saying| {
+            let line = saying.ask.line.as_ref();
+            line.is_some_and(|line| line.answers.is_some())
+        };
+        let saying = self.asks.iter().find(answers)?;
+        (saying.ask.answers() && self.quiet(saying)).then(|| VoiceSilent {
+            begun: saying.begun.is_some(),
+            heard: saying.words.characters_heard(),
+        })
     }
 
     /// The ask that sounds.
