@@ -79,11 +79,11 @@ impl Move {
 }
 
 /// What a feeling of medium strength does, with what each looks like: energy, warmth, direction. Those
-/// of a joy, an excitement, an amusement and a sadness are the ones that readers who weren't told took
-/// for it (pictures of the 3D lamp, 26 Dec); the others are authored from the design's table. The
-/// animation designer's own (`confused`, `playful`, and all of [`DRAWN`]) are made whole, as drawn, at
-/// every strength (the PM, 26 Dec, #12964): only moves drawn for a feeling here are made smaller. None
-/// goes further than its file draws it.
+/// of a joy, an excitement, an amusement, a sadness and a sleepiness are the ones that readers who
+/// weren't told took for it (pictures of the 3D lamp, 26 Dec); the others are authored from the
+/// design's table. The animation designer's own (`confused`, `playful`, and all of [`DRAWN`]) are made
+/// whole, as drawn, at every strength (the PM, 26 Dec, #12964): only moves drawn for a feeling here
+/// are made smaller. None goes further than its file draws it.
 const AT_MEDIUM: [(Move, [f32; 3]); 12] = [
     (Move::new("delight", 0.6, 1.6), [1.0, 1.0, 1.0]),
     (Move::new("delight", 0.5, 0.8), [0.9, 1.0, 1.0]),
@@ -93,7 +93,7 @@ const AT_MEDIUM: [(Move, [f32; 3]); 12] = [
     (Move::whole("bob"), [0.7, 1.0, 0.0]),
     (Move::whole("confused"), [0.5, 0.0, 0.0]),
     (Move::new("droop", 0.5, 1.0), [0.15, -1.0, 0.0]),
-    (Move::whole("look_down"), [0.0, 1.0, 0.0]),
+    (Move::whole("doze"), [0.0, 1.0, 0.0]),
     (Move::whole("recoil"), [1.0, 0.0, -1.0]),
     (Move::whole("shrink"), [1.0, -1.0, -1.0]),
     (Move::whole("hide"), [0.0, 1.0, -1.0]),
@@ -261,7 +261,7 @@ mod tests {
             (Kind::Scared, "shrink"),
             (Kind::Shy, "hide"),
             (Kind::Sad, "droop"),
-            (Kind::Sleepy, "look_down"),
+            (Kind::Sleepy, "doze"),
             (Kind::Confused, "confused"),
         ];
         assert_eq!(designed.len(), Kind::NAMED.len());
@@ -274,7 +274,6 @@ mod tests {
             made.push(near[0]);
         }
         for (made, _) in AT_MEDIUM {
-            assert!(pai_msgs::BodyMoveRequest::NAMED.contains(&made.name));
             assert!(made.size <= 1.0, "{made:?}");
             let designers = DRAWN.iter().any(|drawn| drawn.0 == made.name);
             assert!(!designers || made == Move::whole(made.name), "{made:?}");

@@ -323,10 +323,11 @@ begins (`crates/expression/src/moves.rs`, the living lamp, #12872). A `small` on
   for joy was read as a machine's, the others' as something else.
 - **Which, at `medium`:** the nearest of a few smaller moves (`gesture::AT_MEDIUM`), and no two of the
   design's feelings make the same one: `lean` for curious (a `peek` was read as a flinch), and
-  `recoil`, `shrink` and `hide` (contract 0.164) for surprised, scared and shy, told apart by how they go: a jolt and then still, away at once with a quick look back, and slowly aside. Four
+  `recoil`, `shrink` and `hide` (contract 0.164) for surprised, scared and shy, told apart by how they go: a jolt and then still, away at once with a quick look back, and slowly aside. Five
   more are the ones readers who weren't told took for that feeling (pictures of the 3D lamp, 26 Dec):
   `delight` at half its size and a little slower for happy, smaller and quicker for excited, `bob` for
-  amused and `droop` at half its size for sad. Sleepy only looks down. Playful has `playful` and confused
+  amused, `droop` at half its size for sad, and `doze` for sleepy: the head sinks as its light goes low,
+  catches itself, and sinks again. Playful has `playful` and confused
   `confused`, the animation designer's, whose moves are made whole, as drawn, at every strength (the PM,
   26 Dec, #12964). By the movement alone the readers mostly took those two for happy and curious: the
   ring and the words tell them apart.

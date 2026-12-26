@@ -506,6 +506,10 @@ def test_every_act_of_the_lamp_has_its_line(capsys):
         ("delight", {"size": 0.5, "speed": 0.8}),
         ("delight", {"size": 0.6, "speed": 1.6}),
         ("droop", {"size": 0.5}),
+        ("doze", {}),
+        ("recoil", {}),
+        ("shrink", {}),
+        ("hide", {}),
     ],
 )
 def test_a_medium_feelings_move_is_seen_and_fits_every_lamp(name, args):
