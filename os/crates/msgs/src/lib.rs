@@ -59,6 +59,7 @@ pub mod status;
 pub mod timer_tool;
 /// What the lamp says when it has no answer to give.
 pub mod trouble;
+pub mod word_for_word;
 pub use service_call::{ServiceCall, ServiceResult};
 pub use services_linked::*;
 

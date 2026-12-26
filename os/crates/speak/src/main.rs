@@ -44,6 +44,7 @@ fn run(
     let bus = Bus::new(root)?;
     let mut health = bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), NAME)?;
     let of_language = files.clone();
+    let language = files.clone();
     let voices = move || match files.voices() {
         Ok(voices) => voices,
         Err(why) => {
@@ -53,6 +54,7 @@ fn run(
     };
     let mut serve = Serve::on(&bus, Doors::on(&bus)?, voices)?
         .playing(recordings)
+        .speaking(move || language.language())
         .nearer(Near::follow(&bus, NAME, Service::Speech));
     if let Some(folder) = kept {
         serve = serve.keeping(Keep::at(folder), move || of_language.kept_lines());

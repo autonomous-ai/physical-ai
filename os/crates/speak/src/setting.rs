@@ -105,11 +105,19 @@ impl Files {
         Ok(voices)
     }
 
+    /// The lamp's language, one code; English without one.
+    pub fn language(&self) -> String {
+        line(&self.language).unwrap_or_else(|| "en".to_owned())
+    }
+
     /// The lines whose sound is kept, in the lamp's language: what it says when it has no answer, what
-    /// set-up says with no Wi-Fi or as the lamp goes off, and the line with a place to turn.
+    /// set-up says with no Wi-Fi or as the lamp goes off, what is said word for word, and the line with a
+    /// place to turn.
     pub fn kept_lines(&self) -> Vec<String> {
-        let language = line(&self.language).unwrap_or_else(|| "en".to_owned());
-        let lines = pai_msgs::trouble::all(&language).chain(pai_msgs::setup_lines::all(&language));
+        let language = self.language();
+        let lines = pai_msgs::trouble::all(&language)
+            .chain(pai_msgs::setup_lines::all(&language))
+            .chain(pai_msgs::word_for_word::all(&language));
         let lines = lines.map(str::to_owned);
         lines.chain([pai_care::line_here(&language)]).collect()
     }

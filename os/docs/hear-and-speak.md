@@ -110,6 +110,8 @@ them, as the voice may be a person's own.
 
 While `pai-voice` runs it says all this itself, as before, and neither of the two does.
 
+**What is said word for word is said in the lamp's language** (`msgs/src/word_for_word.rs`). A skill, the body or the mind asks for such a line in English: turning off ("Please do not unplug yet."), the air that reads like smoke, a hand on its head, standing up for the first time, and what a timer or a reminder begins with when no model answers, the person's own words after it. `pai-speak` finds it by its English words as it takes the ask, says it in the language that is set by then, and tells it so on `voice/line`. Any other words are said as they come. The whole lines are kept as sound, as those above.
+
 ### It must sound as it does now
 
 These are taken over as they are, with their code:
