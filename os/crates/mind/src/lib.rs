@@ -1969,6 +1969,8 @@ impl Mind {
         answer.kept = first.kept;
         answer.wishes = first.wishes;
         let mut ask = first.ask;
+        // Something a round brought in that the person hasn't been told.
+        let mut untold = false;
         // Each round is told what the one before came to, and may call again: read the timers, then
         // cancel one; what failed, then another way. One that calls nothing is the end.
         for _ in 0..MOST_ROUNDS {
@@ -2004,16 +2006,18 @@ impl Mind {
             if let Some(stopped) = answer.stopped {
                 return stopped;
             }
-            // The program that took the line speaks for itself. What else was asked with it is told
-            // here, unless there is nothing left to tell of it.
-            if std::mem::take(&mut answer.handed_on) {
-                let (others, told): (Vec<Call>, Vec<Value>) = (calls.iter().cloned())
-                    .zip(results.iter().cloned())
-                    .filter(|(call, _)| call.name != app_phrases::START_APP)
-                    .unzip();
-                if others.is_empty() || acts::said_already(&others, &told) {
-                    return ended::WHOLE;
-                }
+            // Its words of this round came after what the rounds before brought in, and told it.
+            let worded = !answer.text[told..].trim().is_empty();
+            let (others, came): (Vec<Call>, Vec<Value>) = (calls.iter().cloned())
+                .zip(results.iter().cloned())
+                .filter(|(call, _)| call.name != app_phrases::START_APP)
+                .unzip();
+            untold =
+                (untold && !worded) || !(others.is_empty() || acts::said_already(&others, &came));
+            // The program that took the line speaks for itself. What else the line asked, in this
+            // round or one before, is told here.
+            if std::mem::take(&mut answer.handed_on) && !untold {
+                return ended::WHOLE;
             }
             answer.after_acts = true;
             if self.newest.load(Ordering::SeqCst) != turn {
@@ -2025,7 +2029,6 @@ impl Mind {
             // Its words went before its acts, and every act did what was asked or is a motion under
             // way: those words were the answer, and another round, which would only say it again,
             // goes. Words of a round before were of what it did then ("Let me see").
-            let worded = !answer.text[told..].trim().is_empty();
             if worded && acts::said_already(&calls, &results) {
                 return ended::WHOLE;
             }
