@@ -1,31 +1,55 @@
-# Learned from: https://commons.wikimedia.org/wiki/File:European_Rabbit_2025_06_18_02.webm, seconds 3.5 to 10, by Alexis Lours, CC BY 4.0
-# Half-second beats. Feet planted, neck long, chin up against the reach.
-# A second small press at 6, a held look, then the shoulders come back.
+# Learned from a drawn film of 1914, public domain, picture by picture: a long-necked beast is held out a
+# treat. Up a little first, then all the way over to it, waiting with its nose nearly on it, a snap, and
+# back up tall, pleased. Times are seconds.
 import random
 
-from pai_act.flow import Flow, breathe, glow
+from pai_act.flow import Flow, glow
 
 
 async def lean(robot, size=1.0, speed=1.0):
-    """Leans in toward them, tips its head and stays close a moment, its light warming: I'm with you."""
+    """Perks up, then leans far over to you, nose nearly on it, nearer and nearer, draws back to see all of it and leans in again: ooh, what have you got there?"""
     side = random.choice((-1, 1))
-    # Forward and down to the person's own height. The turn goes against the tilt, so the face stays with them.
-    near = {"shoulder": 21, "elbow": -9, "nod": 16, "turn": 9 * side, "tilt": -23 * side}
-    listen = Flow(
+
+    def out(far, high=0.0, over=0.0, **more):
+        """So far out towards them (1 all the way), so high above that, the head so far on one side."""
+        return {
+            "shoulder": 21 * far - 2 * high,
+            "elbow": -20 * far + 18 * high,
+            "nod": 17 * far + 5 * high,
+            "turn": 7 * over * side,
+            "tilt": -21 * over * side,
+        } | more
+
+    await Flow(
         body=[
-            (1, {"shoulder": -7, "elbow": 9, "nod": 3}),
-            (3.4, near),
-            (5.2, near | {"shoulder": 18, "elbow": -6, "tilt": -19 * side}),
-            (7, near | {"tilt": -25 * side}),
-            (8, near | {"tilt": -25 * side}),
+            (0.35, {"shoulder": 2, "elbow": 14, "nod": 12, "turn": 7 * side, "tilt": 13 * side}),  # oh?
+            (0.45, {"shoulder": 1, "elbow": 13, "nod": 12, "turn": 7 * side, "tilt": 13 * side}),
+            (1.4, out(0.8, 0.2, 0.25)),  # all the way over to it
+            (2.1, out(0.88, 0.25, 0.6)),
+            (2.6, out(1.02, -0.05, 0.75)),  # a step nearer
+            (3.2, out(0.98, 0.1, 1)),  # the head laid over: well, well
+            (3.8, out(1.13, -0.15, 1.15)),  # nearer still
+            (4.15, out(0.93, 0.25, 0.85)),
+            (4.55, out(1.1, -0.45, 0.5)),  # got it
+            (5.2, out(0.95, -0.1, 0.4)),
+            (6.55, {"shoulder": 12, "elbow": 22, "nod": -3, "turn": 5 * side, "tilt": 9 * side}),  # back, to see all of it
+            (7.2, {"shoulder": 15, "elbow": 26, "nod": -5, "turn": 7 * side, "tilt": 15 * side}),
+            (7.95, {"shoulder": 12, "elbow": 23, "nod": 0, "turn": 3 * side, "tilt": 4 * side}),
+            (9.0, out(0.95, 0.1, 0.7)),  # and in again, quick, to the very same spot
+            (9.35, out(0.88, 0.3, 0.8)),
+            (9.9, out(1.13, -0.2, 1.15)),
+            (10.3, out(0.98, 0.1, 0.95)),
             (11.4, {}),
         ],
         light=[
-            (0, glow("warm", 0.28)),
-            (1, glow("warm", 0.95), 2.4),
-            (3.6, breathe("warm", 0.6, 1, 4.4), 1),
-            (8.5, glow("warm", 0.32), 4.1),
+            (0, glow("warm", 0.35)),
+            (0.3, glow("warm", 0.8), 0.3),
+            (1.3, glow("warm", 1.0), 0.4),
+            (5.8, glow("warm", 0.8), 0.5),
+            (8.8, glow("warm", 1.0), 0.4),
+            (10.4, glow("warm", 0.45), 0.8),
         ],
-        beat=random.uniform(0.48, 0.5) / speed, size=size * random.uniform(0.94, 1),
-    )
-    await listen.play(robot, "warm")
+        beat=1 / speed,
+        size=size,
+        follow=0.2,
+    ).play(robot)
