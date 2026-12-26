@@ -588,7 +588,7 @@ fn a_hand_on_the_body_is_self_hand_and_its_changes_are_events() {
 }
 
 /// What was said is told by its words, and how an ask went by the part that did it, once: neither a line, nor
-/// a voice that is gone in the middle of one, makes an act of the world's own (contract 0.330).
+/// a voice that is gone in the middle of one, makes an act of the world's own (contract 0.336).
 #[test]
 fn the_end_of_an_ask_is_its_parts_alone() {
     let mut run = Replay::new();
