@@ -2063,12 +2063,12 @@ fn speaker_evidence_is_part_of_a_pause_verdict() {
         }
         try_pause(&voice, &with(Some(2), None, None), true, open);
         try_pause(&noise, &with(None, Some(6), None), true, open);
-        for sure in [50, 91, 99, 100] {
-            let speech = with(None, Some(sure), None);
-            try_pause(&plain, &speech, false, open);
-            try_pause(&speech, &plain, false, open);
-            try_pause(&speech, &noise, true, open);
-            try_pause(&noise, &speech, true, open);
+        for sure in [0, 49, 50, 51, 82, 99, 100] {
+            let scored = with(None, Some(sure), None);
+            try_pause(&plain, &scored, true, open);
+            try_pause(&scored, &plain, true, open);
+            try_pause(&scored, &scored, false, open);
+            try_pause(&scored, &with(None, Some(83), None), true, open);
         }
         try_pause(&face, &with(None, None, Some("f2")), true, open);
         // An empty sound report, duration and loudness say nothing about who spoke.
@@ -3080,7 +3080,7 @@ fn a_stop_at_a_pause_cannot_answer_for_another_speaker() {
             call.words_in(&end, 104 * S, |sounds| {
                 (change != "missing").then(|| room(&end, sounds, saying))
             });
-            if matches!(change, "same" | "speech") {
+            if change == "same" {
                 assert_eq!(settled_of(&mut call, 104 * S).kind, Some(kind));
                 assert!(call.to_ask().is_empty());
                 continue;
