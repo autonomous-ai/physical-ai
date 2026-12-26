@@ -16,7 +16,16 @@ jobs:
         build:
           - {name: next, run: 51982235209, ref: 7d27dcac59dfe19901525b8548bfa8900912c667}
         scenes:
-          - reminder-asked
+          - answer-noise
+          - photo-cut
+          - thought-hey
+          - first-hey
+          - new-lamp
+          - who-set-up
+          - see-unwatched
+          - forget-everything
+          - seam-one-judge
+          - thought-gave-way
     env:
       GH_TOKEN: ${{ github.token }}
       SCENES: ${{ matrix.scenes }}
@@ -51,9 +60,9 @@ jobs:
               if last.get(h['topic'])==k: continue
               last[h['topic']]=k
               if 'feel' in b[:200] and h['topic']=='act/request': continue
-              print('LOOK',r['n'],round((h['at_us']-t0)/1e6,2),h['topic'],h.get('source'),b[:460])
+              print('LOOK',sys.argv[2],r['n'],round((h['at_us']-t0)/1e6,2),h['topic'],h.get('source'),b[:460])
           P
           for s in $SCENES; do
             python3 -B -I os/tools/brain-v3-acceptance/run-scene.py $s --root "$HOME/.p" --no-build 2>&1 | grep -E "^(FAIL|PASS|SHOW)" | cut -c1-250 | sed 's/^/LOOK /' || true
-            for d in $(ls -d "$HOME"/.p/rs-*); do python3 -B "$RUNNER_TEMP/look.py" $(ls $d/rec*.jsonl | head -1); ls $d; for f in $(find $d -name "*mind*log" -o -name "*speak*log" -o -name "pai-act*log" | head -5); do echo "LOOK FILE $f"; tail -60 $f | cut -c1-260 | sed 's/^/LOOK /'; done; done
+            for d in $(ls -d "$HOME"/.p/rs-*); do python3 -B "$RUNNER_TEMP/look.py" $(ls $d/rec*.jsonl | head -1) $s; ls -R $d | head -60; for f in $(find $d -name "*request*" | head -4); do echo "LOOK FILE $s $f"; head -c 60000 $f | cut -c1-6000 | sed 's/^/LOOK /'; done; for f in $(find $d -name "*mind*log" -o -name "*speak*log" -o -name "pai-act*log" | head -5); do echo "LOOK FILE $f"; tail -60 $f | cut -c1-260 | sed 's/^/LOOK /'; done; done
           done
