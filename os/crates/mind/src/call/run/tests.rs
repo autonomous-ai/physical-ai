@@ -471,7 +471,10 @@ async fn a_mention_under_a_sure_sound_goes_to_the_judge() {
         let settled = lamp.settled(id).await;
         assert_eq!(settled.called.why, why, "{settled:?}");
         assert!(!settled.name_confirmed);
-        assert!(model.asked().last().unwrap().words.contains(text));
+        let asks = model.asked();
+        let seen = &asks.last().unwrap().words;
+        assert!(seen.contains("sound detector scored your name 99 of 100"));
+        assert!(seen.contains(text));
     }
     assert_eq!(model.asked().len(), 2);
 }
@@ -526,7 +529,7 @@ async fn how_near_its_name_was_heard_is_told_with_the_question() {
     assert_eq!(called.why, Some(CalledWhy::ForMe));
     lamp.says("l-2", "Can you pass me that?");
     lamp.settled("l-2").await;
-    let near = "sounded much like your name: 59 of 100";
+    let near = "sound detector scored your name 59 of 100";
     let told: Vec<bool> = (model.asked().iter())
         .map(|ask| ask.words.contains(near))
         .collect();
@@ -1881,7 +1884,10 @@ async fn how_near_its_name_was_heard_is_told_at_a_pause_too() {
     assert!(lamp.settled("l-1").await.called.open);
     let told = |model: &Scripted| -> Vec<bool> {
         (model.asked().iter())
-            .map(|ask| ask.words.contains("sounded much like your name: 59 of 100"))
+            .map(|ask| {
+                ask.words
+                    .contains("sound detector scored your name 59 of 100")
+            })
             .collect()
     };
     assert_eq!((told(&to_whom), told(&finished)), (vec![true], vec![false]));

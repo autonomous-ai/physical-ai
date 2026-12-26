@@ -743,13 +743,16 @@ fn a_call_by_the_name_is_a_start_by_the_model_or_by_the_words() {
 }
 
 #[test]
-fn only_a_hearing_under_the_bar_is_nearly_the_name() {
+fn the_judge_gets_the_score_and_its_place_also_above_the_bar() {
     for (score, nearly) in [(0.899, Some(0.899)), (0.9, None)] {
         let mut call = Call::new();
         begun(&mut call, "l-1", 100 * S);
         assert_eq!(call.nearly_named("l-1"), None);
         call.heard(score, 100 * S, 0);
         assert_eq!(call.nearly_named("l-1"), nearly);
+        assert_eq!(call.sounds("l-1").name, Some((0, score)));
+        call.heard(0.97, 109 * S + 37 * MS, 1);
+        assert_eq!(call.sounds("l-1").name, Some((9037, 0.97)));
     }
 }
 

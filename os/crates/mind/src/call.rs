@@ -1638,14 +1638,22 @@ impl Call {
     /// bar ([`LEAST_SCORE`]): only the line's words can make that a call.
     pub fn nearly_named(&self, line: &str) -> Option<f32> {
         let line = self.lines.iter().find(|known| known.id == line)?;
-        self.best_hearing(line).filter(|&score| score < LEAST_SCORE)
+        self.best_hearing(line)
+            .map(|(_, score)| score)
+            .filter(|&score| score < LEAST_SCORE)
     }
 
     /// What was heard in `line`'s sound beside its words, for the model that is asked about it.
     pub fn sounds(&self, line: &str) -> Sounds {
         let known = self.lines.iter().find(|known| known.id == line);
         Sounds {
-            nearly: self.nearly_named(line),
+            name: known.and_then(|line| {
+                let (at, score) = self.best_hearing(line)?;
+                // A detector may start before speech was noticed. Keep the
+                // position relative to this line, never a clock reading.
+                let offset = (i128::from(at) - i128::from(line.start_us)) / 1_000;
+                Some((i64::try_from(offset).ok()?, score))
+            }),
             stop: known.is_some_and(|line| line.sound_open || line.reconsider.is_some()),
         }
     }
@@ -1769,7 +1777,7 @@ impl Call {
     /// caller's words out, the older line ended at the split, even though it
     /// was reported over later. A name before any speech belongs to the first
     /// line that begins in time for it.
-    fn best_hearing(&self, line: &Line) -> Option<f32> {
+    fn best_hearing(&self, line: &Line) -> Option<(u64, f32)> {
         self.hearings
             .iter()
             .filter(|&&(at, _)| {
@@ -1789,8 +1797,8 @@ impl Call {
                     })
                     .is_some_and(|owner| owner.id == line.id)
             })
-            .map(|&(_, score)| score)
-            .reduce(f32::max)
+            .copied()
+            .reduce(|best, next| if next.1 > best.1 { next } else { best })
     }
 
     /// The sound alone can mean an address that the reader missed. A lamp
@@ -1798,7 +1806,7 @@ impl Call {
     fn is_named(&self, line: &Line) -> bool {
         line.opening.names
             || (!line.opening.mention
-                && self.best_hearing(line).is_some_and(|score| {
+                && self.best_hearing(line).is_some_and(|(_, score)| {
                     score >= LEAST_SCORE || line.opening.nearly && score >= NEAR_SCORE
                 }))
     }
@@ -1817,7 +1825,7 @@ impl Call {
         }
         let start_us = line.start_us;
         let last_us = line.ended_us.unwrap_or(start_us);
-        let score = self.best_hearing(line);
+        let score = self.best_hearing(line).map(|(_, score)| score);
         let tapped = self.taps.iter().any(|&at_us| {
             at_us <= start_us.saturating_add(TAPPED_INTO_US)
                 && at_us.saturating_add(TAPPED_BEFORE_US) >= start_us
