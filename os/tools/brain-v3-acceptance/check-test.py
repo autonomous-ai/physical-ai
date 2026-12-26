@@ -2808,10 +2808,12 @@ def restarts_test():
     expect("made-timers-restarted: no restart shows nothing", timer(boots=(1, 1)), 1, "started again 0 time(s), not 1: nothing shown")
     expect("made-timers-restarted: one restart of two shows nothing", timer(times=2), 1, "started again 1 time(s), not 2: nothing shown")
 
-    def gate(boots=(1, 2), slip=False, asked=1, quiet=40.4, again=None, talks="speaking"):
-        r = Recording().world(4.0).add(10.0, "gate/muted", {"muted": False})
-        for at, name, said, boot in ((10.0, "gate/senses", {"open": True}, 1), (20.0, "gate/muted", {"muted": True}, 0), (20.3, "gate/senses", {"open": False}, 1),
-                                     (22.0, "gate/senses", {"open": slip}, boots[1]), (26.0, "gate/muted", {"muted": False}, 0),
+    def gate(boots=(1, 2), slip=False, asked=1, quiet=40.4, again=None, talks="speaking", mute="voice/mute"):
+        r = Recording().world(4.0).add(10.0, mute, {"muted": False})
+        if mute != "voice/mute":
+            r.add(10.0, "voice/mute", {"muted": False})
+        for at, name, said, boot in ((10.0, "gate/senses", {"open": True}, 1), (20.0, mute, {"muted": True}, 0), (20.3, "gate/senses", {"open": False}, 1),
+                                     (22.0, "gate/senses", {"open": slip}, boots[1]), (26.0, mute, {"muted": False}, 0),
                                      (26.4, "gate/senses", {"open": True}, boots[1]), (34.0, "voice/state", {"state": talks}, 0),
                                      (40.0, "controls/state", {"latest_stop": {"stamp": {"at_us": 40 * S}}}, 0)):
             r.add(at, name, said)
@@ -2825,6 +2827,7 @@ def restarts_test():
         r.files = {"cases.json": json.dumps({"cases": [{"mute_s": 20, "until_s": 26, "when": "the gate starts again in it"}, {"press_s": 40, "after_s": 6}]})}
         return r.world(60.0).run("made-gate", "--cases", "{dir}/cases.json")
     expect("made-gate: shut through the restart passes", gate(), 0, "CASE ok mute-1: the gate starts again in it, 6.0 s")
+    expect("made-gate: a mute told by the gate passes, the voice saying none", gate(mute="gate/muted"), 0, "CASE ok mute-1")
     expect("made-gate: quiet after the button passes", gate(), 0, "CASE ok button-1: 6 s after the ask: quiet after 0.4 s")
     expect("made-gate: quiet in the press's own step of the clock passes", gate(quiet=40.0), 0, "CASE ok button-1: 6 s after the ask: quiet after 0.0 s")
     expect("made-gate: a lamp at rest shows nothing", gate(talks="resting"), 1, "CASE bad button-1: the lamp wasn't speaking")
@@ -3111,6 +3114,77 @@ def made_reminders_test():
     expect("made-reminders: a wrong time left is bad", run(left="5 min 0 s"), 1, "CASE bad how long is left: told 300 s left of 240")
 
 
+def made_touches_test():
+    def run(how="speaking", quiet=20.3, again=None, asks=True, muted=True, told=True):
+        r = Recording().world(4.0)
+        if how in ("speaking", "twice"):
+            r.add(13.0, "voice/state", {"state": "speaking"})
+        if how == "muted":
+            r.add(19.0, "voice/mute", {"muted": muted})
+        hands = [20.0, 20.1] if how == "twice" else [20.0]
+        for contact, at_s in enumerate(hands if told else [], 1):
+            r.add(at_s, "controls/touch", {"contact_id": contact, "source": "head", "gesture": "touch"})
+        if how in ("speaking", "twice"):
+            r.add(quiet, "voice/state", {"state": "resting"})
+        else:
+            r.add(19.8, "expression/state", {"behaviours": ["breathing"]})
+            r.add(20.2, "expression/state", {"behaviours": ["looking up at a tap", "breathing"] if asks else ["breathing"]})
+        if again:
+            r.add(again, "voice/state", {"state": "speaking"})
+        r.files = {"cases.json": json.dumps({"cases": [{"how": how}]})}
+        return r.world(40.0).run("made-touches", "--cases", "{dir}/cases.json")
+    for how in ("speaking", "twice"):
+        expect(f"made-touches: {how}, quiet at once passes", run(how), 0, f"CASE ok touch-1: {how}: quiet after 0.3 s")
+    for how in ("rest", "nobody"):
+        expect(f"made-touches: {how}, answered passes", run(how), 0, f"CASE ok touch-1: {how}")
+        expect(f"made-touches: {how}, no answer is bad", run(how, asks=False), 1, "no answer to it within a second")
+    expect("made-touches: quiet late is bad", run(quiet=22.0), 1, "CASE bad touch-1: speaking: quiet only after 2.0 s")
+    expect("made-touches: speaking again is bad", run(again=24.0), 1, "CASE bad touch-1: speaking: spoke again before anybody did")
+    expect("made-touches: muted, nothing done passes", run("muted", asks=False), 0, "CASE ok touch-1: muted")
+    expect("made-touches: muted, an answer is bad", run("muted"), 1, "CASE bad touch-1: muted: it answered, muted")
+    expect("made-touches: a mute that ends is bad", run("muted", asks=False, muted=False), 1, "it wasn't muted all through")
+    expect("made-touches: a hand not told shows nothing", run(told=False), 1, "0 hands told")
+
+
+def made_slide_test():
+    def run(how="quiet", asleep=20.2, awake=26.3, says=None, speaks=None, chosen=False, kept=True, again=None, played=True, quiet=20.4):
+        r = Recording().world(4.0)
+        slide = lambda t, shut: r.add(t, "controls/state", {"privacy": {"muted": shut}})
+        mute = lambda t, asleep, muted=False: r.add(t, "gate/muted", {"muted": asleep or muted, "reason": "sleep" if asleep else None})
+        slide(10.0, False)
+        if how == "over its words":
+            r.add(18.0, "voice/state", {"state": "speaking"})
+        if played:
+            slide(20.0, True)
+            slide(26.0, False)
+        if how == "over its words":
+            r.add(quiet, "voice/state", {"state": "resting"})
+        for t in range(12, 38):
+            shut = asleep <= t < awake or t == again
+            mute(t + 0.01, shut and not chosen, chosen and (t < 26 or kept))
+        if speaks:
+            r.add(speaks, "voice/state", {"state": "speaking"})
+        if says:
+            r.add(says, "voice/line", {"text": "The sea.", "by": "lamp"})
+        r.files = {"cases.json": json.dumps({"cases": [{"how": how, "times": 1}]})}
+        return r.world(40.0).run("made-slide", "--cases", "{dir}/cases.json")
+    expect("made-slide: asleep, quiet and awake passes", run(), 0, "CASE ok slide-1: quiet")
+    expect("made-slide: over its words passes", run("over its words"), 0, "CASE ok slide-1: over its words")
+    expect("made-slide: talking on is bad", run("over its words", quiet=22.0), 1, "over its words: it talked on")
+    expect("made-slide: a closing that wasn't played is no count", run(played=False), 1, "0 closings")
+    expect("made-slide: awake while closed is bad", run(asleep=30.0, awake=30.0), 1, "quiet: not asleep a second after it was closed")
+    expect("made-slide: awake too early is bad", run(awake=24.0), 1, "quiet: awake again while closed")
+    expect("made-slide: asleep though open is bad", run(awake=33.0), 1, "quiet: not awake a second and a half after it was opened")
+    expect("made-slide: asleep again is bad", run(again=31), 1, "quiet: asleep again, still open")
+    expect("made-slide: speaking while closed is bad", run(speaks=23.0), 1, "quiet: it spoke while closed")
+    expect("made-slide: an old answer as it opens is bad", run("asked", says=28.0), 1, "asked: 1 line(s) of its own as it opened")
+    expect("made-slide: asked as it opens passes", run("asked as it opens", says=29.0), 0, "CASE ok slide-1: asked as it opens")
+    expect("made-slide: a long answer as it opens passes", run("asked as it opens", speaks=29.0), 0, "CASE ok slide-1: asked as it opens")
+    expect("made-slide: asked as it opens and no answer is bad", run("asked as it opens"), 1, "the line said as it opened got no answer")
+    expect("made-slide: the button's mute stays", run("muted before", chosen=True), 0, "CASE ok slide-1: muted before")
+    expect("made-slide: the button's mute gone is bad", run("muted before", chosen=True, kept=False), 1, "muted before: the button's mute was gone")
+
+
 def made_stops_test():
     def run(how="word", quiet=20.3, again=None, speaking=True, on_at=27.5, heard=True):
         r = Recording().world(4.0)
@@ -3143,6 +3217,49 @@ def made_stops_test():
     expect("made-stops: speaking during a wait is bad", run("wait", again=24.0), 1, "CASE bad stop-1: wait: spoke again before it was asked to")
     expect("made-stops: not going on is bad", run("wait", on_at=None), 1, "CASE bad stop-1: wait: didn't go on within 3 s")
     expect("made-stops: a stop never heard is bad", run(heard=False), 1, "CASE bad stop-1: word: never heard")
+
+
+def made_holds_test():
+    def run(how="nobody", free=20.6, stop=None, words=None, again=None, early=None, held=True, read=None):
+        r = Recording().world(4.0)
+        r.add(12.0, "voice/heard", {"text": "Hey Lamp, tell me about the moon.", "finished": True})
+        r.add(20.0, "stop/heard", {"score": 0.9, "word_us": int(20e6)})
+        rows = [(20.1, {"held": ["move"], "why": "maybe_stop"})] if held else []
+        rows += [(early, {"held": []}), (early + 0.5, {"held": ["move"], "why": "maybe_stop"})] if early else []
+        rows += [(free, {"held": []})] if free else []
+        if again:
+            r.add(again, "stop/heard", {"score": 0.9})
+        for at_s, hold in sorted(rows, key=lambda row: row[0]):
+            if read and at_s > read:
+                r.add(read, "hearing/word", {"word_us": int(20e6)})
+                read = None
+            if words and at_s > words[0]:
+                r.add(words[0], "voice/heard", {"text": words[1], "finished": True})
+                words = None
+            r.add(at_s, "gate/hold", hold)
+        if stop:
+            r.stop(stop, "s1")
+        if words:
+            r.add(words[0], "voice/heard", {"text": words[1], "finished": True})
+        r.files = {"cases.json": json.dumps({"cases": [{"how": how, "words": how in ("in a sentence", "a late stop")}]})}
+        return r.world(40.0).run("made-holds", "--cases", "{dir}/cases.json")
+    expect("made-holds: nobody's, let go at once, passes", run(), 0, "CASE ok hold-1: nobody: free 0.6 s after it could be known")
+    expect("made-holds: a clock of 3 s is bad", run(free=23.0), 1, "CASE bad hold-1: nobody: held for 3.0 s more after it could be known")
+    expect("made-holds: never let go is bad", run(free=None), 1, "CASE bad hold-1: nobody: held for ever")
+    expect("made-holds: not held is bad", run(held=False), 1, "CASE bad hold-1: nobody: not held")
+    expect("made-holds: a stop nobody said is bad", run(stop=20.5), 1, "CASE bad hold-1: nobody: a stop was asked that nobody said")
+    expect("made-holds: two in a row count from the second", run("twice", again=20.7, free=21.5), 0, "CASE ok hold-1: twice: free 0.8 s")
+    late = (24.0, "stop")
+    expect("made-holds: a late stop passes", run("a late stop", words=late, free=24.2, stop=24.1), 0, "CASE ok hold-1: a late stop: free 0.2 s after it could be known, as a stop")
+    expect("made-holds: let go before the words is bad", run("a late stop", words=late, early=22.0, free=24.2, stop=24.1), 1, "CASE bad hold-1: a late stop: let go 2.0 s before its words were in")
+    expect("made-holds: a stop said and not asked is bad", run("a late stop", words=late, free=24.2), 1, "CASE bad hold-1: a late stop: the words said stop, and none was asked")
+    expect("made-holds: a sentence that is none passes", run("in a sentence", words=(24.0, "the bus and the stop are both gone"), free=24.5), 0, "CASE ok hold-1: in a sentence")
+    expect("made-holds: known by its own sound, it goes before the line is over", run("in a sentence", words=(24.0, "the bus and the stop are both gone"), read=20.5, free=21.3), 0, "CASE ok hold-1: in a sentence: free 0.8 s")
+    expect("made-holds: not before its sound is read", run("in a sentence", words=(24.0, "the bus and the stop are both gone"), read=22.0, early=21.0, free=22.5), 1, "let go 1.0 s before its words were in")
+    expect("made-holds: read, and held till the line is over, is bad", run("in a sentence", words=(24.0, "the bus and the stop are both gone"), read=20.5, free=24.2), 1, "held for 3.7 s more")
+    expect("made-holds: a stop read in its sound is one", run("a late stop", words=late, read=20.5, free=21.3, stop=21.2), 0, "as a stop")
+    expect("made-holds: the mind gone may take longer", run("the mind starts again", free=27.0), 0, "CASE ok hold-1: the mind starts again: free 7.0 s")
+    expect("made-holds: the mind gone, and held for ever, is bad", run("the mind starts again", free=None), 1, "held for ever")
 
 
 def made_forgets_test():
@@ -4142,6 +4259,9 @@ def main():
     made_wishes_test()
     made_new_lamp_test()
     made_stops_test()
+    made_holds_test()
+    made_touches_test()
+    made_slide_test()
     made_forgets_test()
     made_arrivals_test()
     made_returns_test()

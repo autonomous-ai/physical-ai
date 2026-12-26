@@ -473,6 +473,121 @@ def stops(draw):
     return events, turns, cases
 
 
+def holds(draw):
+    """Eight long answers, and in each a sound that may be a "stop": nobody said it, once and twice in a row; in a long sentence that is
+    none, and in one that ends in "stop"; and with something coming between the sound and its words: the mind starts again, the gate
+    does, a mute, the slide."""
+    hows = ["nobody", "twice", "in a sentence", "a late stop", "the mind starts again", "the gate starts again", "muted", "the slide closes"]
+    draw.shuffle(hows)
+    events, cases, now = [(4, "arrive"), (7, "sit")], [], 12.0
+    for how in hows:
+        events.append((now, f"say Hey Lamp, tell me about {draw.choice(STORIES)}."))
+        now += draw.choice((5, 6.5, 8))
+        sound, words = now, None
+        if how in ("in a sentence", "a late stop", "the gate starts again"):
+            # The sound comes in the middle of a line whose words are long in coming.
+            words = now + draw.choice((3.6, 4.4, 5.2))
+            events.append((now, f"speak {at(words)} " + ("the bus and the stop are both gone" if how == "in a sentence" else "stop")))
+            sound = now + 0.6
+        events.append((sound, "stop sound"))
+        if how == "twice":
+            sound += draw.choice((0.5, 0.7, 0.9))
+            events.append((sound, "stop sound"))
+        after = sound + draw.choice((0.1, 0.2, 0.3))
+        events += {"the mind starts again": [(after, "restart pai-mind")], "the gate starts again": [(after, "restart pai-gate")],
+                   "muted": [(after, "mute"), (after + 6, "unmute")], "the slide closes": [(after, "slide closed"), (after + 6, "slide open")]}.get(how, [])
+        cases.append({"how": how, "words": words is not None})
+        now = max(sound, words or 0) + draw.choice((14, 15, 16))
+    events.append((now, "end"))
+    # The judge, asked of a line and of what stands in the sound alone (contract 0.356).
+    judge = {"first": "Answer with one word: lamp, person", "again": True, "first_ms": 700}
+    return events, [{**judge, "when": ": \"stop\"", "say": "stop"}, {**judge, "say": "person"},
+                    {"when": "tell me about", "again": True, "first_ms": 400, "every_ms": 10, "say": TELLING},
+                    {"again": True, "first_ms": 300, "say": "Hello."}], cases
+
+
+def touches(draw):
+    """Eight times a hand is laid on the lamp's head: three times early or late in an answer, once twice in one, twice at rest with somebody
+    at the desk, once from the side with nobody in view, and once while it is muted."""
+    hows = ["speaking"] * 3 + ["twice", "rest", "rest", "nobody", "muted"]
+    draw.shuffle(hows)
+    events, cases, now = [(4, "arrive"), (7, "sit")], [], 14.0
+    for how in hows:
+        case = {"how": how}
+        if how in ("speaking", "twice"):
+            events.append((now, f"say Hey Lamp, tell me about {draw.choice(STORIES)}."))
+            now += draw.choice((4, 5, 6.5, 8, 10, 12))
+        elif how == "nobody":
+            events.append((now, "leave"))
+            now += draw.choice((4, 9, 20))
+        elif how == "muted":
+            events.append((now, "mute"))
+            now += draw.choice((3, 5))
+        case["at_s"] = now
+        events.append((now, "touch"))
+        if how == "twice":
+            now += draw.choice((0.6, 1.2, 2))
+            events.append((now, "touch"))
+        now += draw.choice((12, 13, 14))
+        if how == "nobody":
+            events += [(now, "face new"), (now, "arrive")]
+            now += 6
+        elif how == "muted":
+            events.append((now, "unmute"))
+            now += 4
+        cases.append(case)
+    events.append((now, "end"))
+    return events, [{"when": "tell me about", "again": True, "first_ms": 400, "every_ms": 10, "say": TELLING},
+                    {"again": True, "first_ms": 300, "say": "Hello."}], cases
+
+
+def slides(draw):
+    """The privacy slide closed nine times, in any order: in the quiet, right after a question, over the lamp's own words, pushed to and
+    fro, with somebody asking meanwhile, asked as it opens, asleep before by somebody's word, muted before by the button, and as the gate
+    starts again."""
+    hows = ["quiet", "asked", "over its words", "to and fro", "asked meanwhile", "asked as it opens", "asleep before", "muted before", "the gate starts again"]
+    draw.shuffle(hows)
+    events, cases, now = [(4, "arrive"), (7, "sit")], [], 14.0
+    ask = lambda: f"say Hey Lamp, tell me about {draw.choice(STORIES)}."
+    for how in hows:
+        if how in ("asked", "over its words"):
+            events.append((now, ask()))
+            now += draw.choice((0.3, 0.6)) if how == "asked" else draw.choice((4, 5, 7))
+        elif how == "asleep before":
+            events.append((now, "say Hey Lamp, go to sleep."))
+            now += 8
+        elif how == "muted before":
+            events.append((now, "mute"))
+            now += 4
+        case, begins = {"how": how, "times": 1}, now
+        events.append((now, "slide closed"))
+        if how == "to and fro":
+            case["times"] = 5
+            for _ in range(4):
+                events += [(now + 0.25, "slide open"), (now + 0.5, "slide closed")]
+                now += 0.5
+        now += draw.choice((4, 5, 7))
+        if how == "asked meanwhile":
+            events.append((begins + 2, ask()))
+        elif how == "the gate starts again":
+            events.append((begins + 2, "restart pai-gate"))
+        events.append((now, "slide open"))
+        if how == "asked as it opens":
+            now += draw.choice((1.2, 1.6))
+            events.append((now, ask()))
+            now += 14
+        elif how == "muted before":
+            events.append((now + 4, "unmute"))
+            now += 4
+        now += draw.choice((12, 13))
+        cases.append(case)
+    events.append((now, "end"))
+    return events, [{"role": "tool", "again": True, "say": "Good night. Tap my head to wake me."},
+                    {"role": "user", "when": "go to sleep", "again": True, "first_ms": 300, "calls": [{"name": "go_to_sleep", "arguments": {}}]},
+                    {"when": "tell me about", "again": True, "first_ms": 400, "every_ms": 10, "say": TELLING},
+                    {"again": True, "first_ms": 300, "say": "Hello."}], cases
+
+
 # The programs that hold what the lamp knows and says: killed at once, as by a fault that takes the brain with it.
 BRAIN = ("pai-mind", "pai-thought", "pai-memory", "pai-world")
 
@@ -643,7 +758,7 @@ def arrivals(draw):
 
 
 KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
-         "forgets-more": forgets_more, "stops": stops, "returns": returns}
+         "forgets-more": forgets_more, "stops": stops, "holds": holds, "touches": touches, "slides": slides, "returns": returns}
 
 
 def make(kind, seed, folder):
