@@ -1593,6 +1593,13 @@ fn extra(store: &mut Days, request: Extra) -> Result<Value> {
             let Some((scope, id)) = store.numbered(replaces)? else {
                 return refused("unknown", "no line has this number");
             };
+            // Corrected already: whoever asks was told of the one before.
+            if (store.record(&scope, id)?).is_some_and(|old| old.kind == "kept" && !old.active) {
+                return Err(Error::new(
+                    pai_msgs::memory_asked::CHANGED_SINCE,
+                    "the kept thing was already replaced",
+                ));
+            }
             // Who said it is kept beside the room's lines alone.
             let speaker = speaker.filter(|_| scope.as_str() == Person::EVERYONE);
             let id = store.remember_replacing_on_by(

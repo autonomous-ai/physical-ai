@@ -592,8 +592,20 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
     assert_eq!(left["id"], theirs[1].id);
     let both = ["Never tell them the weather.", "Be a pirate."];
     assert_eq!(told(&mut store, whose), both);
-    // One that is gone already is in nobody's way. What can't be kept takes nothing with it.
-    instead(&mut store, None, "Keep answers short.", None, long);
+    // One that is gone already was changed since they were told of it: nothing is kept beside what holds now.
+    let wish = Keep::of(None, NOW, "Keep answers short.").unwrap();
+    let wish = wish.in_place_of(Some(TakeBack::of(None, long)));
+    let line = Operation::Remember.line(Some(MIND.unit), serde_json::to_value(wish).unwrap());
+    let stale = crate::days_protocol::answer(&mut store, &line.unwrap(), NOW);
+    let why = Operation::Remember.result(&stale.line);
+    assert_eq!(why, Err(pai_msgs::memory_asked::CHANGED_SINCE.to_owned()));
+    assert!(told(&mut store, None).is_empty());
+    // What can't be kept takes nothing with it.
+    ask(
+        &mut store,
+        Operation::Remember,
+        keep(None, "Keep answers short."),
+    );
     let short = listed(&mut store, None)[0].id;
     let late = json!({"op":"asked","at_unix_ms":u64::MAX,"text":"Keep answers long.",
         "takes":{"op":"asked_back","id":short}});

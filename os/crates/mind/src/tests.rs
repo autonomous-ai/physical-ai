@@ -19977,13 +19977,11 @@ async fn a_correction_takes_the_old_ones_place() {
     let args = json!({"text": "Her sister is Hannah.", "number": 4,
         "speaker": "p-fedcba9876543210", "shown": [1, 2]});
     for (reply, asks) in [
-        (json!({"ok": true, "id": 9, "replaced": 4}), 1),
-        (
-            json!({"ok": false, "error": "refused", "reason": "not_kept"}),
-            2,
-        ),
+        (Ok(json!({"ok": true, "id": 9, "replaced": 4})), 1),
+        // As memory's service refuses: by its code alone.
+        (Err("refused".to_owned()), 2),
     ] {
-        let stage = Stage::default().answering(acts::MEMORY_REMEMBER, Ok(reply));
+        let stage = Stage::default().answering(acts::MEMORY_REMEMBER, reply);
         let (mind, model, _, stage) = remembering(
             vec![
                 Turn::says(&[]).calling(crate::remembered::CORRECT, args.clone()),
@@ -20604,6 +20602,47 @@ async fn an_old_wish_goes_along_to_the_one_who_asked_alone() {
         for word in ["thing", "was", "now"] {
             assert_eq!(came[word].is_string(), told, "{word}: {came}");
         }
+    }
+}
+
+/// "Call me Doctor. No, Captain": the second names a number whose wish the first has changed. Nothing is changed
+/// by it, and the talk is told so with its list as it stands now: whether it is the one or one more, only they said.
+/// Of a kept thing corrected twice it is told the same, and nothing is kept beside the first correction.
+#[tokio::test]
+async fn what_changed_since_it_was_told_is_told_and_not_kept_twice() {
+    let changed = || Err(pai_msgs::memory_asked::CHANGED_SINCE.to_owned());
+    let none = || Ok(json!({"ok": true, "removed": 0}));
+    let list = "Ana asked:\n- (1) Speak only when asked.";
+    for (name, args, reply, told) in [
+        (
+            acts::FROM_NOW_ON,
+            json!({"text": "Call them Captain.", "number": 1}),
+            changed(),
+            list,
+        ),
+        (acts::NOT_ANY_MORE, json!({"number": 1}), none(), list),
+        (
+            crate::remembered::CORRECT,
+            json!({"text": "Her sister is Hannah.", "number": 4}),
+            changed(),
+            "by its new number",
+        ),
+    ] {
+        let (mind, model, _, stage) = remembering(
+            vec![Turn::says(&[]).calling(name, args), Turn::says(&["Hm."])],
+            Stage::default()
+                .answering(acts::MEMORY_REMEMBER, reply.clone())
+                .answering(acts::MEMORY_FORGET, reply),
+        );
+        hear(&mind, from("7", "no, Captain")).await;
+        assert_eq!(stage.asked().len(), 1, "{name}");
+        let result = model.asked()[1].messages.last().unwrap()["content"].clone();
+        let result: Value = serde_json::from_str(result.as_str().unwrap()).unwrap();
+        assert_eq!(result["ok"], false, "{result}");
+        assert_eq!(result["why"], "changed_since", "{result}");
+        let now = result["on_your_list_now"].as_str().unwrap_or_default();
+        let all = format!("{now} {}", result["next"].as_str().unwrap());
+        assert!(all.contains(told), "{name}: {result}");
     }
 }
 
