@@ -248,7 +248,9 @@ the first build that has it. The state of 26 December, 14:30; what isn't here an
 | Who said a line (`who`, `face`, `faced`), so that nothing personal is kept while nobody is known | `world/a-talk-stays-open-6`, being built | no | World |
 | What people's own programs read: `voice/heard`, `voice/said`, `voice/mute`, `room/state`, the camera's picture | `blue/bridge-joined` `3532199b77` | no | the laptop team |
 | What people's own programs have it say | none yet | no | the laptop team |
-| The half hour after somebody said that they are in need: no greeting, no news, no words of a skill or a program that nobody asked for | the fact is 0.339; `pai-act`'s half none yet | no | Brain Loop |
+| The half hour after somebody said that they are in need: no greeting, no news, no words of a skill or a program that nobody asked for | `brain-loop/in-need-holds` `51dce3377c`, over 0.339 | no | Brain Loop |
+| "Forget everything about me" also takes the logs the lamp kept past a restart (`/var/lib/pai-journal`: setup's, the last two boots', a fault's last lines) | none yet | no | Stage |
+| Those logs end an hour after the first talk, by setup's own record; the last lines of a hearing, a mind or a voice that failed are kept | `hearing-dec-22/logs-without-the-old-voice` | no | Hearing |
 | A mute ends what sounds, whoever's words they are, and nothing begins; a microphone that can't hear is no writer | `hearing-dec-22/muted-before-it-sounds` `adc95e4b17` | no | Hearing |
 | The connection to its voice is open before the first words | `hearing-dec-22/voice-ready-early` `0bc56874e4` | no | Hearing |
 | How a feeling sounds, in its sentence | `hearing-dec-22/feeling-on-every-sentence` `200d0a4363` | no | Mood 2, Hearing |
