@@ -1375,7 +1375,9 @@ impl Senses for BusSenses {
                 theirs: false,
                 by: crate::Sayer::default(),
                 text: heard.to_owned(),
-                cut: line.cut,
+                // A line in fixed words, as the thinking's are, is told as it begins: that it was
+                // cut stands in its end alone.
+                cut: line.cut || line.heard.is_some(),
                 as_is: false,
                 of: line.of.clone(),
                 misnamed: false,
