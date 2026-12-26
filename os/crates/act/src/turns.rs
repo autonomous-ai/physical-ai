@@ -5253,7 +5253,7 @@ mod tests {
             Taken::Passed("held")
         );
         let closed = Gate {
-            senses_open: Some(false),
+            may_say: Some(GateMaySay::of(MaySay::Nothing)),
             ..open()
         };
         let mut silent = req("closed", &due.id, "skill", "talk", "Time for the bus.");
