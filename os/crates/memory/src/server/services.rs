@@ -510,10 +510,20 @@ impl Server {
                         Ok(reply)
                     })
                     .map_err(|_| "failed".to_owned()),
+                (true, Some(Page::AskedByAll), Some(_)) if unit != Some(THOUGHT.unit) => {
+                    Err("not allowed".to_owned())
+                }
                 (true, Some(page), Some(pages)) => match page {
                     Page::Asked => {
                         let owner = pages.owner_name();
                         crate::asked::page(store, owner.as_deref(), clock())
+                            .ok_or_else(|| "failed".to_owned())
+                    }
+                    Page::AskedByAll => {
+                        let empty = crate::told::Names::new();
+                        let names = self.told.as_ref().map_or(&empty, |told| told.names());
+                        let owner = crate::told::owner_of(pages, names);
+                        crate::asked::page_of_all(store, owner.as_ref(), names, clock())
                             .ok_or_else(|| "failed".to_owned())
                     }
                     page => pages
