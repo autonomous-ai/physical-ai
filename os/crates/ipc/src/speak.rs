@@ -201,6 +201,9 @@ pub fn fake_act(
     mut answer: impl FnMut(&ActRequest) -> &'static str + Send + 'static,
 ) -> std::sync::mpsc::Receiver<ActRequest> {
     use pai_bus::service::{Caller, Server, Writer};
+    /// No test lasts longer.
+    const SERVES_FOR: Duration = Duration::from_secs(60);
+    const NEXT_WITHIN: Duration = Duration::from_millis(5);
     let caller = Caller {
         pid: 1,
         uid: 0,
@@ -214,7 +217,7 @@ pub fn fake_act(
     let mut server = Server::bind_private_for_test(bus, service, stem, "act", &allowed, caller)
         .expect("a test's pai-act");
     let (tell, asked) = std::sync::mpsc::channel();
-    let over = Instant::now() + Duration::from_secs(60);
+    let over = Instant::now() + SERVES_FOR;
     let declared = RobotOutcome::declaration();
     let mut ends = bus
         .publisher_declared(RobotOutcome::TOPIC, &declared, "speak")
@@ -231,7 +234,7 @@ pub fn fake_act(
     };
     std::thread::spawn(move || {
         while Instant::now() < over {
-            let Ok(Some(mut call)) = server.recv(Duration::from_millis(5)) else {
+            let Ok(Some(mut call)) = server.recv(NEXT_WITHIN) else {
                 continue;
             };
             let ask: ActRequest = serde_json::from_value(call.body.take()).expect("an ask");

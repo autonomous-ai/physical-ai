@@ -3,6 +3,7 @@ msgs/arbitration.rs DrawnLight::LEAST_STEP_MS	plumbing	a drawn light's shortest 
 msgs/arbitration.rs DrawnLight::MOST_FRAMES	plumbing	the most frames that go in one message of the bus with all 32 pixels drawn
 msgs/arbitration.rs DrawnLight::MOST_MS	plumbing	as long as a claim may hold (Claim::MOST_US)
 msgs/arbitration.rs LightPattern::CIRCLE_DEFAULT_MS	signal	the pace of the point that says the lamp thinks, as the ring has always drawn it
+msgs/brain_act.rs ActAskReply::PARTS	plumbing	the names of set-up's own units, which may ask to have something said and nothing else
 msgs/brain_act.rs ActAskReply::TURNS	plumbing	the contract's codes for what became of an ask
 msgs/brain_act.rs ActNow::EVERY	plumbing	how often the topic is said
 msgs/brain_act.rs ActNow::LASTS	plumbing	how long a message is good for once its writer is gone
@@ -11,6 +12,7 @@ msgs/brain_asks.rs BodyMoveRequest::WORDS	plumbing	The words a step may ask the 
 msgs/brain_asks.rs TalkPiece::MOST_BYTES	plumbing	The size limit of one piece on the bus, as any voice/say's; a longer text goes in more pieces
 msgs/brain_happened.rs WorldHappened::ENTRIES_MOST	plumbing	a bound on the message's size: past it the oldest entry goes
 msgs/brain_happened.rs WorldHappened::WORDS_MOST	plumbing	a bound on the message's size, in bytes of words: past it the oldest entry goes
+msgs/brain_thought.rs ActRequest::FILE_MOST	plumbing	a bound on the message's size, in bytes of a recording's path
 msgs/brain_thought.rs ActRequest::POSES	plumbing	The names of the poses the body can hold for an asker; one it doesn't have is refused.
 msgs/brain_thought.rs MindState::EVERY	plumbing	how often the topic is said
 msgs/brain_thought.rs MindState::LASTS	plumbing	how long a message is good for once its writer is gone
