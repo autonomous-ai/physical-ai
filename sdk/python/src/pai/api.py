@@ -87,9 +87,9 @@ class topics:
     body_stand_asked = Topic("body/stand_asked")
     """The stand last asked for, by voice or an app, or by a `stand` asked of `pai-act`: `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`), and `person`, the one a person asked for (…"""
     body_unplug_cancel = Topic("body/unplug_cancel")
-    """Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts."""
+    """Not a program's to publish: on a real lamp the bridge refuses it."""
     body_unplug_request = Topic("body/unplug_request")
-    """Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts."""
+    """Not a program's to publish: on a real lamp the bridge refuses it."""
     body_unplug_state = Topic("body/unplug_state")
     """body/unplug_state"""
     camera_decoded = Topic("camera/decoded")
@@ -141,7 +141,7 @@ class topics:
     expression_state = Topic("expression/state")
     """Planned behaviors, shadow/enabled status, missing facts and warnings, and `mood` (`Mood`), what the lamp feels: `{energy, warmth, breath, felt}` (mood.md)."""
     expression_unplug_state = Topic("expression/unplug_state")
-    """Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts."""
+    """Not a program's to publish: on a real lamp the bridge refuses it."""
     eyes_light = Topic("eyes/light")
     """How light the camera's picture is: the mean luma (`luma`, BT.601, 0 to 255) of the picture each look is made from, said by the eyes at the first look after the camera opens, then once a second and…"""
     eyes_near = Topic("eyes/near")
@@ -251,7 +251,7 @@ class topics:
     reports_state = Topic("reports/state")
     """Whether reports are being sent (`share`: the switch on and the person's choice, on unless they kept a no), how many wait (`queued`), and how the newest choice was made: `by` (`voice`, `app`, `setup`…"""
     ring_unplug_state = Topic("ring/unplug_state")
-    """Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts."""
+    """Not a program's to publish: on a real lamp the bridge refuses it."""
     robot_health = Topic("robot/health")
     """How the whole lamp is: the worst level, one sentence, every part that has reported with its level, message and age, worst first, and the parts that are expected and never reported"""
     lamp_health = robot_health
@@ -412,7 +412,7 @@ class topics:
     apps_remembered = Topic("apps/remembered")
     """No longer sent: it only answered apps/remember, which was always refused."""
     attention_addressed = Topic("attention/addressed")
-    """No longer sent: read talking_to in world/state (lamp, each_other or unknown) to know whom the last words were for."""
+    """No longer sent: read talking_to in world/state: lamp when the last words were for the robot, each_other when they weren't and two or more people are in view, else unknown."""
     brain_events = Topic("brain/events")
     """No longer sent: read tasks/status, which holds the list of tasks and changes when one of them does."""
     expression_light = Topic("expression/light")

@@ -230,31 +230,40 @@ pub fn ask_for_a_program(
     })
 }
 
-/// The `pai-act` that was asked, by its own `act/now`: one that ends, or starts anew, no longer has the line. Where
-/// none says `act/now`, nothing is known.
+/// The `pai-act` that has the line, by its own `act/now`: one that ends, or starts anew without it, has it no longer.
+/// Where none says `act/now`, nothing is known.
 struct There {
     now: Subscriber,
-    asked: Option<(String, Instant)>,
+    has_it: Option<(String, Instant)>,
 }
 
 impl There {
     fn on(bus: &Bus, asker: &str) -> io::Result<Self> {
         let mut now = bus.subscribe_typed(ActNow::TOPIC, asker, ActNow::TYPE)?;
         let kept = now.latest()?.filter(|kept| !kept.expired);
-        let asked = kept.map(|kept| (kept.header.boot, Instant::now()));
-        Ok(Self { now, asked })
+        let has_it = kept.map(|kept| (kept.header.boot, Instant::now()));
+        Ok(Self { now, has_it })
     }
 
-    fn is_gone(&mut self) -> io::Result<bool> {
+    /// Whether the line `id` is gone, whose ask was answered at `answered_us`.
+    fn is_gone(&mut self, id: &str, answered_us: u64) -> io::Result<bool> {
         while let Some(said) = self.now.recv(Duration::ZERO)? {
-            let (whose, at) =
-                (self.asked).get_or_insert_with(|| (said.header.boot.clone(), Instant::now()));
-            if *whose != said.header.boot {
-                return Ok(true);
+            let boot = &said.header.boot;
+            if (self.has_it.as_ref()).is_some_and(|(whose, _)| whose != boot) {
+                // The one that answered may have started just before it: then it names the line.
+                let names_it = said.parse::<ActNow>().is_ok_and(|now| {
+                    let first = now.voice.now.iter();
+                    first.chain(&now.voice.waiting).any(|held| held.id == id)
+                });
+                match names_it {
+                    true => {}
+                    false if said.header.at_us > answered_us => return Ok(true),
+                    false => continue,
+                }
             }
-            *at = Instant::now();
+            self.has_it = Some((boot.clone(), Instant::now()));
         }
-        Ok((self.asked.as_ref()).is_some_and(|(_, at)| at.elapsed() > ActNow::LASTS))
+        Ok((self.has_it.as_ref()).is_some_and(|(_, at)| at.elapsed() > ActNow::LASTS))
     }
 }
 
@@ -277,12 +286,13 @@ fn said(
     if let Err(why) = asked_of_act(bus, asker, request, within)? {
         return Ok(Ended::of(false, "refused", Some(why)));
     }
+    let answered_us = crate::monotonic_us();
     let (mut begun, mut taken_back) = (false, false);
     loop {
         // Its end is looked at first: a start told before it is read below all the same.
-        let end = ends
-            .recv(LOOK)?
-            .and_then(|end| end.parse::<RobotOutcome>().ok());
+        let end = ends.recv(LOOK)?;
+        let no_more_ends = end.is_none();
+        let end = end.and_then(|end| end.parse::<RobotOutcome>().ok());
         while let Some(told) = goes.recv(Duration::ZERO)? {
             begun |= (told.parse::<ActProgress>())
                 .is_ok_and(|told| told.id == id && told.status == ActStatus::Started);
@@ -295,7 +305,7 @@ fn said(
                 _ => Ended::of(begun, "dropped", end.why),
             });
         }
-        if there.is_gone()? {
+        if no_more_ends && there.is_gone(id, answered_us)? {
             return Err(io::Error::new(
                 io::ErrorKind::NotConnected,
                 "pai-act went away with the line",
@@ -501,6 +511,54 @@ mod tests {
             said.join().unwrap()
         });
         assert_eq!(begun.unwrap(), Ended::of(true, Ended::NOT_YET, None));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// What the last `pai-act` said still stands as a new one takes the line: the new one has it.
+    #[test]
+    fn a_line_taken_by_a_pai_act_that_just_started_is_not_gone() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let root = std::path::PathBuf::from(format!("/tmp/spn-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let asks = fake_act(&bus, "pai-bridge.service", |_| "held");
+        let line = ProgramsLine {
+            program: "x",
+            words: "Hi.",
+            waits: Duration::from_secs(9),
+        };
+        let says = |held: Option<&str>, at_us: u64| {
+            let declared = ActNow::declaration();
+            let mut act = (bus.publisher_declared(ActNow::TOPIC, &declared, "act")).unwrap();
+            let mut now = json!({"head": {"waiting": []}, "voice": {"waiting": []}, "skills": {"waiting": []}});
+            if let Some(id) = held {
+                now["voice"]["now"] = json!({"id": id, "from": "program", "since_us": at_us});
+            }
+            act.publish_json(at_us, &now).unwrap();
+            act
+        };
+        drop(says(None, crate::monotonic_us()));
+        let until = Instant::now() + Duration::from_secs(60);
+        let left = AtomicBool::new(false);
+        let waited = std::thread::scope(|scope| {
+            let waits = scope.spawn(|| {
+                ask_for_a_program(&bus, "bridge", &line, until, &|| {
+                    left.load(Ordering::Acquire)
+                })
+            });
+            let started_us = crate::monotonic_us();
+            let ask = asks.recv().unwrap();
+            std::thread::sleep(LOOK * 5);
+            // Said as it started, before it took the line, and read after.
+            let _anew = says(None, started_us);
+            std::thread::sleep(LOOK * 5);
+            let _has_it = says(Some(&ask.id), crate::monotonic_us());
+            std::thread::sleep(LOOK * 5);
+            assert!(!waits.is_finished(), "the new one has it");
+            left.store(true, Ordering::Release);
+            waits.join().unwrap()
+        });
+        assert_eq!(waited.unwrap().to_string(), "dropped (withdrawn)");
         let _ = std::fs::remove_dir_all(root);
     }
 
