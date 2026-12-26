@@ -16658,6 +16658,7 @@ impl Senses for Remembers {
         crate::remembered::Found {
             lines: vec!["kept (number 4): her sister is Eva".into()],
             kept: vec![(4, "her sister is Eva".into())],
+            more: Some(false),
         }
     }
     fn remembered(&self, person: Option<&str>) -> crate::remembered::Remembered {

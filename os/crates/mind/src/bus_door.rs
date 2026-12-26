@@ -1022,6 +1022,7 @@ pub fn found(reply: &Value, now: Option<(&LocalTime, u64)>, why: Recalling) -> F
             .filter(|entry| entry["kind"] == "kept")
             .filter_map(|entry| Some((entry["id"].as_u64()?, entry["text"].as_str()?.to_owned())))
             .collect(),
+        more: reply["more"].as_bool(),
     }
 }
 

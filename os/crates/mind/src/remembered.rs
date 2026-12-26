@@ -179,6 +179,19 @@ pub struct Found {
     pub lines: Vec<String>,
     /// The kept ones among them, by memory's number, which [`CORRECT`] may name, with their words.
     pub kept: Vec<(u64, String)>,
+    /// Whether memory has more of what was asked for than these lines; none when it didn't say.
+    pub more: Option<bool>,
+}
+
+/// How much of it a [`RECALL`] brought, as the model is told it: memory says that (contract 0.239), and
+/// not told so the lamp asked for the same whole day up to nine times (core-loop-m2, 26 Dec).
+fn how_much(more: Option<bool>, words: bool) -> Option<&'static str> {
+    Some(match (more?, words) {
+        (false, false) => "This is all that memory has of these days.",
+        (false, true) => "This is all that these words find. Other words may find more.",
+        (true, false) => "Memory has more of these days: fewer days, or words, bring the rest.",
+        (true, true) => "These words find more than this: days, or other words, bring the rest.",
+    })
 }
 
 /// Why nothing came of a [`RECALL`], as the model is told it.
@@ -290,7 +303,7 @@ impl Mind {
             Ok(asked) => asked,
             Err(why) => return json!({"ok": false, "why": why}),
         };
-        let senses = self.senses.clone();
+        let (senses, words) = (self.senses.clone(), !asked.words.is_empty());
         let found = tokio::task::spawn_blocking(move || senses.think_back(&asked)).await;
         let found = found.unwrap_or(Err(why::AWAY));
         // Its words are never logged: only of how many days they are.
@@ -300,7 +313,11 @@ impl Mind {
             Ok(found) if found.lines.is_empty() => json!({"ok": false, "why": why::NOTHING_FOUND}),
             Ok(found) => {
                 kept.extend(found.kept);
-                json!({"ok": true, "found": found.lines})
+                let mut told = json!({"ok": true, "found": found.lines});
+                if let Some(how_much) = how_much(found.more, words) {
+                    told["how_much"] = how_much.into();
+                }
+                told
             }
             Err(why) => json!({"ok": false, "why": why}),
         }
@@ -319,6 +336,22 @@ mod tests {
             text: text.into(),
             until_unix_ms: None,
         }]
+    }
+
+    /// The model hears whether what came is all there is, by days and by words; nothing where memory
+    /// didn't say.
+    #[test]
+    fn how_much_came_is_told_as_memory_says_it() {
+        assert_eq!(how_much(None, true), None);
+        for (more, words, told) in [
+            (false, false, "all that memory has of these days"),
+            (false, true, "all that these words find"),
+            (true, false, "more of these days"),
+            (true, true, "find more than this"),
+        ] {
+            let said = how_much(Some(more), words).unwrap();
+            assert!(said.contains(told), "{more} {words}: {said}");
+        }
     }
 
     /// Past its time a wish is told nowhere, whatever a topic still holds.

@@ -838,7 +838,7 @@ pub trait Senses: Send + Sync + 'static {
     ) -> remembered::Found {
         remembered::Found {
             lines: self.recall(&asked.line, &asked.words),
-            kept: Vec::new(),
+            ..remembered::Found::default()
         }
     }
     /// The same, asked by the model itself: with why, when memory gives none.
