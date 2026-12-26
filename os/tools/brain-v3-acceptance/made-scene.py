@@ -107,7 +107,8 @@ def updates(draw):
              # Asked with nobody there, the model leaves it unsaid; the first round is that one.
              {"when": "you are being updated now", "first_ms": 900, "say": "[quiet]"},
              {"when": "you are being updated now", "again": True, "first_ms": 900,
-              "say": "I'm off to update myself. Back in a moment!"},
+              # As long as the talk's own model says it (26 Dec, 80 times: at most 94 letters).
+              "say": "I'm getting an update right now, so I'll go quiet for a bit. I'll be back by myself soon."},
              {"again": True, "first_ms": 300, "say": "Okay."}]
     return events, turns, cases
 
