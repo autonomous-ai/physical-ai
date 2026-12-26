@@ -472,11 +472,13 @@ def told_answers(messages):
 def turnless(messages):
     """Of those, the ones `pai-act` gave no turn: neither the act's own ask nor what caused it is on `act/turns` as `given`
     or `follows` (the stage 1 seam: `pai-act` the only turn-giver), but for the body's reflexes, work and its stop (a start moves nothing, 0.217, and a stop is a reflex too) and the answers told. Words the
-    talk says for the thinking name its decision, which names the ask that had the turn."""
+    talk says for the thinking name its decision, which names the ask that had the turn. One that began before the recording had its
+    turn before it, so it isn't judged: a light may shine already as the recorder starts (3 of 20 plays, 26 Dec)."""
     told = {id(m) for m in told_answers(messages)}
+    before = {id(m) for m in acts_done(messages) if m.recv_us - (m.payload.get("took_ms") or 0) * 1_000 < messages[0].recv_us}
     turned = {m.payload.get("id") for m in on(messages, "act/turns") if m.payload.get("turn") in ("given", "follows")}
     turned |= {m.payload.get("id") for m in on(messages, "mind/decision") if m.payload.get("cause_id") in turned}
-    return [m for m in acts_done(messages) if id(m) not in told and not {m.payload.get("ask"), m.payload.get("cause")} & turned
+    return [m for m in acts_done(messages) if id(m) not in told | before and not {m.payload.get("ask"), m.payload.get("cause")} & turned
             and not (m.payload.get("who") == "body" and m.payload.get("what") in BODY_REFLEXES)
             and not (m.payload.get("who") == "tasks" and m.payload.get("what") in ("run", "stop"))]
 
@@ -497,7 +499,7 @@ def round_pai_act(messages):
                 wrote[way] = wrote.get(way, 0) + 1
     ways = [f"{way} {n}" for way, n in sorted(wrote.items())]
     free = [m for m in turnless(messages) if m.payload.get("who") in ("body", "light")]
-    return ways + ([f"done with no turn: {acts_by_actor(free)}"] if free else [])
+    return ways + ([f"done with no turn: {acts_by_actor(free)} ({asks_of(free)})"] if free else [])
 
 
 def asks_of(outcomes):

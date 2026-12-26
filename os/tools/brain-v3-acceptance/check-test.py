@@ -2719,6 +2719,13 @@ def giver_test():
     r.outcome(27.0, "body-7", None, who="body", what="move.look_around")
     expect("seam-one-giver: any other move of the body's own fails", run(r), 1, "body move.look_around 1")
     expect("all-through-act: a move done with no turn is named", run(r), 1, "FAIL all-through-act: the body or the light was asked round `pai-act`: done with no turn: body move.look_around 1")
+    r = giver_scene()
+    r.outcome(4.3, "s0-1", "s0", who="light", what="light.warm", took_ms=1_300)
+    expect("all-through-act: a light that shone before the recording began had its turn before it", run(r), 0, "PASS all-through-act")
+    r = giver_scene()
+    r.outcome(5.5, "s0-1", "s0", who="light", what="light.warm", took_ms=1_300)
+    expect("all-through-act: one begun in the recording is judged, and named by its ask", run(r), 1,
+           "done with no turn: light light.warm 1 (light.warm is ask s0-1, cause s0)")
     expect("all-through-act: words with no turn are no act of the body", run(giver_scene(free=("d1-a1",))), 1, "PASS all-through-act")
     r = giver_scene()
     r.add(20.0, "light/request", {"id": "l-1"}, source="act").add(21.0, "light/request", {"id": "l-2"}, source="skills")
