@@ -1,7 +1,7 @@
 //! A sure opening call belongs to the sound, whichever reader writes the line.
 //! Keep its position with this recording across the live and whole readings.
 use crate::words::Word;
-use pai_msgs::NameHeard;
+use pai_msgs::address::{GREETINGS, address};
 use std::sync::{Arc, OnceLock};
 
 #[derive(Default, Clone)]
@@ -21,63 +21,55 @@ impl Address {
         let Some(&at) = self.0.get() else {
             return text.to_owned();
         };
-        let words: Vec<_> = text.split_whitespace().collect();
-        // Times must belong to this transcript. An interim result can already follow the settled words.
-        let timed = each
-            .get(..words.len())
-            .filter(|each| each.iter().zip(&words).all(|(w, t)| w.word == *t));
-        let span = if let Some(each) = timed.filter(|s| !s.is_empty()) {
-            interval(each, at)
-        } else {
-            following(&words, after).map(|end| 0..end)
-        };
-        let Some(span) = span else {
+        // The detector dates the sound, not a word boundary. Never use its time or a word
+        // found later in the request to decide how much of the request to remove.
+        if text
+            .split_whitespace()
+            .any(|w| plain(w).eq_ignore_ascii_case("Lamp"))
+        {
+            return text.to_owned();
+        }
+        if let Some(range) = address(text) {
+            let mut written = text.to_owned();
+            written.replace_range(range, "Lamp");
+            return written;
+        }
+        // Sometimes the whole greeting became a single word. Only consider that one
+        // isolated opening, and require the reader to put the boundary there too.
+        let mut words = text.split_whitespace();
+        let Some(first) = words.next() else {
             return text.to_owned();
         };
-        let offset = |i: usize| {
-            words.get(i).map_or(text.len(), |s: &&str| {
-                s.as_ptr() as usize - text.as_ptr() as usize
+        if let Some(word) = each.first().filter(|w| w.word == first)
+            && word.from >= at
+        {
+            return format!("Hey Lamp, {text}");
+        }
+        if GREETINGS.contains(&plain(first).to_ascii_lowercase().as_str())
+            || !first.ends_with([',', '.', '!', '?', '，', '。', '！', '？'])
+        {
+            return text.to_owned();
+        }
+        let Some(next) = words.next() else {
+            return text.to_owned();
+        };
+        let aligned = if let [one, two, ..] = each {
+            one.word == first && two.word == next && one.from < at && at <= two.from
+        } else {
+            after.first().is_some_and(|w| {
+                !plain(next).is_empty() && plain(next).eq_ignore_ascii_case(plain(&w.word))
             })
         };
-        let (before, rest) = (&text[..offset(span.start)], &text[offset(span.end)..]);
-        // A pause may have put the greeting before the name's interval.
-        let name = if before.is_empty() {
-            "Hey Lamp"
-        } else {
-            "Lamp"
-        };
-        let join = if rest.is_empty() { "" } else { ", " };
-        format!("{before}{name}{join}{rest}")
+        if !aligned {
+            return text.to_owned();
+        }
+        let rest = text.trim_start()[first.len()..].trim_start();
+        format!("Hey Lamp, {rest}")
     }
 }
 
-/// The detector dates a hearing to the sound, even when its report is late.
-/// Cut on a word boundary, never inside the next word.
-fn interval(each: &[Word], at: f64) -> Option<std::ops::Range<usize>> {
-    let from = at - NameHeard::SAID_BEFORE_US as f64 / 1_000_000.0;
-    let start = each.iter().position(|word| word.to > from)?;
-    let end = each
-        .iter()
-        .enumerate()
-        .skip(start)
-        .take_while(|(_, word)| word.from < at)
-        .min_by(|(_, a), (_, b)| (a.to - at).abs().total_cmp(&(b.to - at).abs()))
-        .map_or(start, |(i, _)| i + 1);
-    Some(start..end)
-}
-
-/// One reader has no word times. The other began at the call. Keep the first
-/// word they agree followed it, and the original spelling of everything from there.
-fn following(words: &[&str], after: &[Word]) -> Option<usize> {
-    let plain = |word: &str| {
-        word.trim_matches(|c: char| !c.is_alphanumeric())
-            .to_lowercase()
-    };
-    let first = plain(&after.first()?.word);
-    if first.is_empty() {
-        return None;
-    }
-    words.iter().position(|w| plain(w) == first)
+fn plain(word: &str) -> &str {
+    word.trim_matches(|c: char| !c.is_alphanumeric())
 }
 
 #[cfg(test)]
@@ -110,7 +102,7 @@ mod tests {
             call().write(text, &timed(text)),
             "Hey Lamp, tell Lynn  it's 10 AM."
         );
-        assert_eq!(call().write(text, &[]), text);
+        assert_eq!(call().write(text, &[]), "Hey Lamp, tell Lynn  it's 10 AM.");
         assert_eq!(
             call().live(text, &[], &timed("Tell Lynn")),
             "Hey Lamp, tell Lynn  it's 10 AM."
@@ -123,7 +115,54 @@ mod tests {
         let mut each = timed(text);
         each[0].to = 0.2;
         assert_eq!(call().write(text, &each), "Hey Lamp, call Lynn.");
-        assert_eq!(call().write("Hey Lynn,", &each), "Hey Lamp");
+        assert_eq!(call().write("Hey Lynn,", &each), "Hey Lamp,");
+    }
+
+    #[test]
+    fn a_late_report_or_a_clipped_second_stream_cannot_remove_their_words() {
+        let late = Address::default();
+        late.heard(1_800_000);
+        for (text, suffix, expected) in [
+            (
+                "Hey Lynn, don't turn the light off.",
+                "turn the light off",
+                "Hey Lamp, don't turn the light off.",
+            ),
+            (
+                "Hey Lynn, what is the time?",
+                "the time",
+                "Hey Lamp, what is the time?",
+            ),
+            (
+                "Hey Lynn, tell Lynn it's ten.",
+                "Lynn, tell Lynn",
+                "Hey Lamp, tell Lynn it's ten.",
+            ),
+            (
+                "Hey, ma'am. How many kilometers?",
+                "kilometers",
+                "Hey, Lamp. How many kilometers?",
+            ),
+            (
+                "Hey, Lamp. How many legs?",
+                "legs",
+                "Hey, Lamp. How many legs?",
+            ),
+            (
+                "a new lamp for the living room",
+                "living room",
+                "a new lamp for the living room",
+            ),
+            (
+                "Hey Lynn don't turn it off",
+                "turn it off",
+                "Hey Lynn don't turn it off",
+            ),
+            ("Can we go home?", "home", "Can we go home?"),
+        ] {
+            assert_eq!(late.write(text, &timed(text)), expected);
+            assert_eq!(late.live(text, &[], &timed(suffix)), expected);
+        }
     }
 
     #[test]

@@ -486,7 +486,7 @@ mod tests {
         assert!(whole.address.heard(500_000));
         assert_eq!(
             reader.read(&sound).await.unwrap().as_deref(),
-            Some("Hey Lamp, ask Mom.")
+            Some("Hi Lamp, ask Mom.")
         );
     }
 
