@@ -1506,6 +1506,11 @@ fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
     assert!(speaking.contains("You talk like a curious kid: short, warm, everyday words"));
     assert!(speaking.contains("How you sound, in a few moments:"));
     assert!(speaking.contains("You: \"Is that coffee?\""));
+    // Called and asked nothing, it says so little; 82 of 131 such answers told the hour or "you're
+    // still up" (26 Dec).
+    assert!(
+        speaking.contains("They say \"Hey Lamp\" and nothing else. You turn to them: \"Yeah?\"")
+    );
     // Asked what it can't find out, it wonders as a friend does; it isn't told to speak of looking
     // it up (the PM's 19:31 on #12464: "I don't have a live weather source").
     assert!(speaking.contains("You: \"Can't tell from my desk. Is it raining?\""));

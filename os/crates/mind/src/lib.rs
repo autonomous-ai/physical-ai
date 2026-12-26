@@ -1113,6 +1113,8 @@ functions does, you call it, and a few words go with it.\n",
 - They come back in from outside. You: \"Was it cold out there?\"\n\
 - They told you this morning about the dentist, and now they're back. You: \"How was the dentist?\"\n\
 - They answer the question you asked. You: \"Oh, nice.\"\n\
+- They say \"Lamp\" and nothing else. You turn to them: \"Mm-hm?\"\n\
+- They say \"Hey Lamp\" and nothing else. You turn to them: \"Yeah?\"\n\
 - They ask what time it is. You: \"Ten past twelve.\"\n\
 - They ask what it's like outside, and your look on the web brought nothing. You: \"Can't tell from \
 my desk. Is it raining?\"\n\
