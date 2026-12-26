@@ -3339,7 +3339,7 @@ impl Mind {
             match done {
                 Ok((act, mut result)) => {
                     if name == remembered::CORRECT && result["ok"] == true {
-                        result[acts::PUT_ASIDE] = put_aside(&result, &answer.kept);
+                        result[acts::WAS] = put_aside(&result, &answer.kept);
                     }
                     // An act its actor took ends with an outcome under the ask's id; one refused
                     // has none, and neither has a read (`list_reminders`): it is told at once.
@@ -3458,6 +3458,7 @@ impl Mind {
             let takes = at.filter(|_| theirs);
             let takes = takes.and_then(|at| answer.wishes.get(usize::try_from(at).ok()?));
             call.args[acts::TAKES] = serde_json::json!(takes.map(|wish| &wish.back));
+            call.args[acts::WAS] = serde_json::json!(takes.map(|wish| &wish.text));
             let ends = takes
                 .filter(|_| corrects)
                 .and_then(|wish| wish.until_unix_ms);
@@ -4628,7 +4629,7 @@ struct Answer {
 /// What the correction `result` tells of took the place of, in the words `kept` had for it: a number
 /// alone doesn't show that it was another thing's. Null when what is right took nothing's place.
 fn put_aside(result: &Value, kept: &[(u64, String)]) -> Value {
-    let replaced = result[acts::PUT_ASIDE].as_u64();
+    let replaced = result[acts::WAS].as_u64();
     let old = kept.iter().find(|(number, _)| Some(*number) == replaced);
     old.map_or(Value::Null, |(_, words)| words.clone().into())
 }

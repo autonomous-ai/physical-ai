@@ -655,9 +655,16 @@ pub fn with_their_yes(call: &Call, yes: Option<bool>) -> Call {
 /// asker was told. The mind writes both ([`crate::Mind`]); a model's own are written over.
 pub(crate) const SPEAKER: &str = "speaker";
 pub(crate) const SHOWN: &str = "shown";
-/// What a correction took the place of, told with what came of it: here its number, to the model its
-/// words ([`crate::Mind`]).
-pub(crate) const PUT_ASIDE: &str = "put_aside";
+/// What a thing kept or asked of the lamp was before the deed, in its words. A correction has here the
+/// number of what it took the place of, and to the model its words ([`crate::Mind`]).
+pub(crate) const WAS: &str = "was";
+
+/// What a deed on something kept did, with what stands `now`, told beside its `ok`. No such deed has an
+/// outcome on the bus: this is its end.
+fn changed(result: &mut Value, now: &str) {
+    result["effect"] = "changed".into();
+    result["now"] = now.into();
+}
 
 /// Whether `name` has something kept in a person's words.
 pub(crate) fn keeps(name: &str) -> bool {
@@ -773,7 +780,7 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
             CORRECT,
             "Keep what is right, when someone tells you that a thing you said or keep, or what they \
              asked of you, is wrong or has changed. It takes the old one's place, and you are told which one it put aside \
-             (put_aside). If that was about something else, keep that one again with remember.",
+             (was). If that was about something else, keep that one again with remember.",
             json!({"type": "object", "properties": {
                 "text": {"type": "string", "description": "what is right, as one whole sentence"},
                 "number": {"type": "integer", "description": "the number of the kept thing it \
@@ -948,6 +955,17 @@ fn closed(args: &Value) -> Option<String> {
 /// with this. Told as not known, where no answer came, it said so more often still (contract 0.226).
 pub fn not_taken(why: &str) -> Value {
     json!({"ok": false, "state": "not_done", "why": why})
+}
+
+/// What `call` did to a wish that is between the two of them is told without its words: the last deeds are
+/// told with others in the room too.
+fn between_us(result: &mut Value, call: &Call) {
+    if call.args[BETWEEN_US] == true
+        && let Some(result) = result.as_object_mut()
+    {
+        result.remove(WAS);
+        result.remove("now");
+    }
 }
 
 /// The [`not_taken`] of words longer than memory holds of one thing: how many characters of them it
@@ -1127,7 +1145,13 @@ pub fn act(
             }
             let kept = |ask: &str, body: &Value| match actors.ask(MEMORY_REMEMBER, ask, body) {
                 Err(why) if why == TOO_LONG => too_long(text, holds_of(text, 0)),
-                reply => told(reply),
+                reply => {
+                    let mut result = told(reply);
+                    if result["ok"] == true {
+                        changed(&mut result, text);
+                    }
+                    result
+                }
             };
             let plainly = |ask: &str| kept(ask, &body);
             let Some(old) = call.args["number"].as_u64().filter(|_| name == CORRECT) else {
@@ -1143,7 +1167,7 @@ pub fn act(
                 return (None, plainly(&format!("{ask}-n")));
             }
             if result["ok"] == true {
-                result[PUT_ASIDE] = old.into();
+                result[WAS] = old.into();
             }
             (None, result)
         }
@@ -1194,9 +1218,23 @@ pub fn act(
             let named = !call.args["number"].is_null();
             let old = serde_json::from_value::<TakeBack>(call.args[TAKES].clone()).ok();
             let keep = keep.in_place_of(old.filter(|_| named));
-            let mut result = told(actors.ask(MEMORY_REMEMBER, ask, &json!(keep)));
-            if result["ok"] == true && named && keep.takes.is_none() {
-                result["the_old_one"] = "still_holds".into();
+            let kept = actors.ask(MEMORY_REMEMBER, ask, &json!(keep));
+            // Asked for in the words of one that holds, which is no change unless another one went.
+            let held = (kept.as_ref().ok())
+                .filter(|kept| kept["existing"] == true)
+                .is_some_and(|kept| keep.takes.as_ref().is_none_or(|old| kept["id"] == old.id));
+            let mut result = told(kept);
+            if result["ok"] == true {
+                changed(&mut result, &keep.text);
+                if held {
+                    result["effect"] = "already".into();
+                } else if keep.takes.is_some() {
+                    result[WAS] = call.args[WAS].clone();
+                }
+                if named && keep.takes.is_none() {
+                    result["the_old_one"] = "still_holds".into();
+                }
+                between_us(&mut result, call);
             }
             (None, result)
         }
@@ -1208,6 +1246,11 @@ pub fn act(
             let mut result = told(actors.ask(MEMORY_FORGET, ask, &json!(back)));
             if result["ok"] == true && result["removed"] == 0 {
                 result = not_taken("nothing_found");
+            }
+            if result["ok"] == true {
+                changed(&mut result, "it no longer holds");
+                result[WAS] = call.args[WAS].clone();
+                between_us(&mut result, call);
             }
             (None, result)
         }
@@ -1224,6 +1267,10 @@ pub fn act(
             // Nothing found is no forget done: the model says it kept nothing of it.
             if result["ok"] == true && result["removed"] == 0 {
                 result = not_taken(NOTHING_FOUND);
+            }
+            // Never what it was: its words are to be nowhere.
+            if result["ok"] == true {
+                changed(&mut result, "it is forgotten");
             }
             (None, result)
         }
