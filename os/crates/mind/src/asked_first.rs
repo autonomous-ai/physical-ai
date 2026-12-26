@@ -8,8 +8,11 @@
 //!   it or the talk it was asked in is over ([`crate::Mind::talk_over`]): an hour later a yes is to something
 //!   else. **An agent's** is open once they were asked it, for as long as its work waits, and is theirs
 //!   alone to answer who gave the work ([`crate::owed::may_answer`]).
-//! - **With more than one open** a line can answer the one they were asked last. The one before waits its
-//!   turn: it stays open, and the talk is told so ([`waits`]).
+//! - **With more than one open** the model is asked of all of them at once, in the order they were asked
+//!   ([`to_judge_each`]): "yes" is to the one they were asked last, "both" to each. Asked of each by itself it
+//!   took a bare yes for the mail before it, 1 and 5 times in 15; at once 0 (Bench M2 on #12992, 27 Dec).
+//!   What came of each is its own: whose yes counts, and whether they were told all of it. What isn't
+//!   answered stays open, and the talk is told so ([`waits`]).
 //! - **What a line is to it** the model is asked by itself ([`to_judge`]), beside the answer to that line,
 //!   which so waits for nothing but this one word.
 //! - **Words that may mean harm** are no answer to anything, and wait for nothing: they aren't judged, and
@@ -69,8 +72,6 @@ pub struct Asked {
     pub first_us: u64,
     /// The lamp said something after it was told to ask: until then nobody was.
     pub said: bool,
-    /// The words it asked with. An agent's are asked of `pai-tasks` as they are needed.
-    pub question: String,
 }
 
 /// Whose answer counts.
@@ -135,7 +136,6 @@ impl Asked {
             at_us: word,
             first_us: word,
             said: true,
-            question: String::new(),
         }
     }
 
@@ -181,36 +181,26 @@ impl Asked {
         ago.map_or(self.at_us, |ago| now_us.saturating_sub(ago))
     }
 
-    /// Whether they heard any of it, by `own`, the lamp's last lines. None since then, and the voice hasn't
-    /// told of them yet.
+    /// Whether they heard any of it, by `own`, the lamp's last lines as the voice tells of them. Until it
+    /// has, nobody was asked: the answer may still wait for its turn to be said.
     pub fn stands(&self, own: &[crate::Own], now_us: u64) -> bool {
         if self.while_last
             && let Some(last) = self.since(own, now_us).min_by_key(|own| own.ago)
         {
             return self.asked_in(last);
         }
-        let mut since = self.since(own, now_us).peekable();
-        // The words of a talk of the lamp's own are only the voice's to tell of.
-        (since.peek().is_none() && !self.question.is_empty()) || since.any(|own| self.asked_in(own))
+        self.since(own, now_us).any(|own| self.asked_in(own))
     }
 
     /// What they heard the lamp say last, which their next words answer. None when nobody knows.
     fn heard(&self, own: &[crate::Own], now_us: u64) -> Option<String> {
-        match self.since(own, now_us).next() {
-            Some(_) => heard_last(own, self.ago(now_us)),
-            None => Some(self.question.clone()).filter(|asked| !asked.is_empty()),
-        }
+        heard_last(own, self.ago(now_us))
     }
 
     /// All they were told since they were first asked it, as far as anybody knows that they heard it.
     pub fn told(&self, own: &[crate::Own], now_us: u64) -> String {
         let first = Duration::from_micros(now_us.saturating_sub(self.first_us));
-        let mut told = surely_heard(own, first);
-        // The voice hasn't told of the question yet.
-        if self.since(own, now_us).next().is_none() {
-            told = format!("{told}\n{}", self.question);
-        }
-        told.trim().to_owned()
+        surely_heard(own, first)
     }
 
     fn since<'a>(
@@ -249,7 +239,7 @@ pub enum Reply {
 
 /// The model was asked what a line is to a question.
 pub struct Judging {
-    pub pieces: mpsc::Receiver<Piece>,
+    pub word: Word,
     /// What of the question they have to have heard to the letter for a yes, and haven't
     /// ([`crate::owed::not_heard`]).
     pub missing: Vec<String>,
@@ -280,6 +270,84 @@ pub async fn asks_them(pieces: mpsc::Receiver<Piece>) -> bool {
     word.is_ok_and(|word| word.eq_ignore_ascii_case("yes"))
 }
 
+/// Where the model's word for one question comes from.
+pub enum Word {
+    /// It was asked of this one alone ([`to_judge`]).
+    Alone(mpsc::Receiver<Piece>),
+    /// It was asked of several at once ([`to_judge_each`]), and this is the one at that place.
+    Among(Arc<tokio::sync::Mutex<Each>>, usize),
+}
+
+/// The model's words for several questions, read by whoever comes first.
+pub struct Each {
+    pieces: Option<mpsc::Receiver<Piece>>,
+    replies: Vec<Option<Reply>>,
+}
+
+impl Word {
+    /// The places of `many` questions the model was asked of at once.
+    pub fn among(pieces: mpsc::Receiver<Piece>, many: usize) -> Vec<Self> {
+        let each = Arc::new(tokio::sync::Mutex::new(Each {
+            pieces: Some(pieces),
+            replies: vec![None; many],
+        }));
+        (0..many).map(|at| Self::Among(each.clone(), at)).collect()
+    }
+
+    /// What the model said of this one.
+    pub async fn reply(self) -> Reply {
+        let (each, at) = match self {
+            Self::Alone(pieces) => return reply(pieces).await,
+            Self::Among(each, at) => (each, at),
+        };
+        let mut each = each.lock().await;
+        if let Some(pieces) = each.pieces.take() {
+            match whole_of(pieces).await {
+                Some(text) => read_each(&text, &mut each.replies),
+                None => eprintln!("pai-mind: what they said to the questions isn't known"),
+            }
+        }
+        each.replies[at].unwrap_or(Reply::Other)
+    }
+}
+
+/// Reads the word that stands behind each question's number, "1 other 2 yes", into its place of `replies`.
+/// One with none, or with two that differ, stays open: nothing is done on a guess.
+fn read_each(text: &str, replies: &mut [Option<Reply>]) {
+    let mut number = None;
+    for word in text.split_whitespace() {
+        let word = word.trim_matches(|c: char| !c.is_alphanumeric());
+        if word.is_empty() {
+            continue;
+        }
+        if let Ok(is) = word.parse::<usize>() {
+            number = Some(is);
+            continue;
+        }
+        let at = number.take().and_then(|number| number.checked_sub(1));
+        let Some(place) = at.and_then(|at| replies.get_mut(at)) else {
+            continue;
+        };
+        let said = reply_of(word);
+        *place = Some(match *place {
+            Some(before) if before != said => Reply::Other,
+            _ => said,
+        });
+    }
+}
+
+fn reply_of(word: &str) -> Reply {
+    match word.to_ascii_lowercase().as_str() {
+        "yes" => Reply::Yes,
+        "no" => Reply::No,
+        "later" => Reply::Later,
+        "conditional" => Reply::Conditional,
+        "change" => Reply::Change,
+        "answer" => Reply::Answer,
+        _ => Reply::Other,
+    }
+}
+
 /// What somebody's next line is to the question that waits for them. A question of its own, with nothing
 /// else to do, and it goes by the last they heard of the lamp: a yes to something it asked since is none to
 /// this (core-loop-m2 on #12964, 26 Dec; Builder 2b's words, 0.312).
@@ -299,18 +367,39 @@ pub fn to_judge(asked: &Asked, own: &[crate::Own], words: &str, now_us: u64) -> 
     Some(Ask::line(WHAT_THEY_SAID, &told, Vec::new()))
 }
 
+/// The same of several questions at once, Bench M2's words (#12992, 27 Dec): what an answer can be is as for
+/// one, but for "other".
+const WHAT_THEY_SAID_TO_EACH: &str = include_str!("they_said_each.md");
+
+/// Asks what `words` are to each of `asked`, which stand in the order they were asked. None as [`to_judge`]:
+/// they answer what they heard last, whichever question it was.
+pub fn to_judge_each(
+    asked: &[&Asked],
+    own: &[crate::Own],
+    words: &str,
+    now_us: u64,
+) -> Option<Ask> {
+    let quoted = |words: &str| words.trim().replace('"', "'");
+    let heard = asked.last()?.heard(own, now_us)?;
+    let questions: String = (asked.iter().enumerate())
+        .map(|(at, asked)| format!("\n{}. {}", at + 1, asked.whether))
+        .collect();
+    let kinds: Vec<&str> = (WHAT_THEY_SAID.lines())
+        .filter(|line| line.starts_with("- ") && !line.starts_with("- other:"))
+        .collect();
+    let system = WHAT_THEY_SAID_TO_EACH.replace("{kinds}", &kinds.join("\n"));
+    let told = format!(
+        "The questions:{questions}\nThey last heard you say: \"{}\"\nThey said next: \"{}\"",
+        quoted(&heard),
+        quoted(words)
+    );
+    Some(Ask::line(&system, &told, Vec::new()))
+}
+
 /// The model's word for it, by the pieces of [`to_judge`].
 pub async fn reply(pieces: mpsc::Receiver<Piece>) -> Reply {
     match crate::for_me::first_word_of(pieces).await {
-        Ok(word) => match word.to_ascii_lowercase().as_str() {
-            "yes" => Reply::Yes,
-            "no" => Reply::No,
-            "later" => Reply::Later,
-            "conditional" => Reply::Conditional,
-            "change" => Reply::Change,
-            "answer" => Reply::Answer,
-            _ => Reply::Other,
-        },
+        Ok(word) => reply_of(&word),
         Err(why) => {
             eprintln!(
                 "pai-mind: what they said to the question isn't known: {}",
@@ -408,13 +497,13 @@ pub fn note(asked: &Asked, now_us: u64) -> String {
     )
 }
 
-/// Beside a line, of a question from before the one it can answer.
+/// Beside a line, of a question from before the one they were asked last.
 pub fn waits(asked: &Asked, now_us: u64) -> String {
     let (ago, whether) = (crate::ago(asked.ago(now_us)), &asked.whether);
     format!(
-        "(For you to know, not to answer: {ago} you asked them {whether}, and then something else. That \
-         first question isn't answered and nothing is done for it. What they say now isn't to that one. \
-         Once the other is settled, ask it again.)"
+        "(For you to know, not to answer: {ago} you asked them {whether}, and then something else. A clear \
+         yes to that first question has it done for you, and what came of it stands after their words. With \
+         nothing there it isn't answered and nothing is done for it. Once the other is settled, ask it again.)"
     )
 }
 
@@ -846,16 +935,15 @@ mod tests {
             at_us: now_us - 60_000_000,
             first_us: now_us - 60_000_000,
             said: true,
-            question: "Shall I turn off?".into(),
         };
         let told =
             |own: &[crate::Own]| json!(to_judge(&asked, own, "Yes.", now_us).unwrap().messages);
         let before = own(90, "Good morning.", "m-1");
         let question = own(50, "Shall I turn off?", "l-1");
         let since = own(10, "Shall I dim the light?", "l-2");
-        // The voice hasn't told of it yet.
-        assert!(asked.stands(std::slice::from_ref(&before), now_us));
-        assert!(told(&[before]).to_string().contains("Shall I turn off?"));
+        // The voice hasn't told of it yet: it may still wait to be said.
+        assert!(!asked.stands(std::slice::from_ref(&before), now_us));
+        assert!(to_judge(&asked, &[before], "Yes.", now_us).is_none());
         let mut both = [question, since];
         assert!(asked.stands(&both, now_us));
         let judged = told(&both).to_string();
@@ -868,7 +956,7 @@ mod tests {
             ..asked.clone()
         };
         assert!(for_good.stands(&both[..1], now_us) && !for_good.stands(&both, now_us));
-        assert!(for_good.stands(&[], now_us), "not told of yet");
+        assert!(!for_good.stands(&[], now_us), "not told of yet");
         both[1].cut = true;
         assert!(to_judge(&asked, &both, "Yes.", now_us).is_none());
         // Where one person's yes alone counts, it is told that it may not know whose this was.
@@ -880,7 +968,6 @@ mod tests {
         assert!(note(&theirs, now_us).contains(whose) && !note(&asked, now_us).contains(whose));
         // Said in a talk of its own, only the voice says that it was heard, and names it by the talk.
         let asked = Asked {
-            question: String::new(),
             line: "d-7".into(),
             ..asked
         };
@@ -962,23 +1049,19 @@ mod tests {
         assert!(to_judge(&asked, &[], "Yes.", now_us).is_none());
     }
 
-    /// All since they were first asked counts as told, and nothing they didn't hear. The question itself does
-    /// before the voice has told of it.
+    /// All since they were first asked counts as told, and nothing they didn't hear, nor what the voice
+    /// hasn't told of yet.
     #[test]
     fn what_they_were_told_is_all_since_they_were_first_asked() {
         let now_us = 100_000_000;
         let mut asked = Asked::of_work(7, now_us - 20_000_000, Whose::Anybody);
         asked.first_us = now_us - 60_000_000;
-        asked.question = "And your timers. Shall I?".into();
         let mut lines = vec![
             own(90, "Good morning.", "m-1"),
             own(50, "All you told me goes.", "l-1"),
         ];
         let told = |lines: &[crate::Own]| asked.told(lines, now_us);
-        assert_eq!(
-            told(&lines),
-            "All you told me goes.\nAnd your timers. Shall I?"
-        );
+        assert_eq!(told(&lines), "All you told me goes.");
         lines.push(own(5, "And your timers.", "l-2"));
         assert_eq!(told(&lines), "All you told me goes.\nAnd your timers.");
         // Cut with nothing told of where.
@@ -988,6 +1071,61 @@ mod tests {
         let given = json!(given).to_string();
         assert!(given.contains("Your 'timers' go."), "{given}");
         assert!(given.contains("All you told me goes."), "{given}");
+    }
+
+    /// Of several questions each has the line with its number. One with none, or with two that differ, is
+    /// left open, and so is all of an answer that never came.
+    #[tokio::test]
+    async fn each_question_has_the_word_with_its_number() {
+        use Reply::{Answer, Conditional, Later, No, Other, Yes};
+        for (says, was) in [
+            (vec!["1 oth", "er\n2 y", "es"], [Other, Yes]),
+            (vec!["1. Yes.\n2: no\n"], [Yes, No]),
+            (vec!["- 2 answer\n- 1 yes"], [Yes, Answer]),
+            (vec!["1 yes\n1 no\n2 yes"], [Other, Yes]),
+            (vec!["yes\n2 yes\n3 yes\n0 yes"], [Other, Yes]),
+            (vec!["1 later\n2"], [Later, Other]),
+            (vec!["1 yes\n2 conditional"], [Yes, Conditional]),
+            (vec![], [Other, Other]),
+        ] {
+            let model = crate::model::Scripted::new(vec![crate::model::Turn::says(&says)]);
+            let pieces = crate::Model::ask(&*model, Ask::line("", "", Vec::new()));
+            // Whoever comes first reads for both.
+            let [first, second] = <[Word; 2]>::try_from(Word::among(pieces, 2)).ok().unwrap();
+            let second = second.reply().await;
+            assert_eq!([first.reply().await, second], was, "{says:?}");
+        }
+    }
+
+    /// What an answer can be is told in one place: asked of several, only "other" has words of its own.
+    #[test]
+    fn several_questions_are_judged_by_the_words_for_one() {
+        let now_us = 100_000_000;
+        let mut mail = Asked::of_work(7, now_us - 60_000_000, Whose::Anybody);
+        mail.whether = "\"Shall I send it?\"".into();
+        let mut off = mail.clone();
+        off.whether = "whether to turn yourself off".into();
+        let heard = [own(10, "Shall I turn off?", "l-1")];
+        let ask = to_judge_each(&[&mail, &off], &heard, "Yes, \"both\".", now_us).unwrap();
+        let system = ask.messages[0]["content"].as_str().unwrap();
+        for kind in [
+            "- yes: ",
+            "- no: ",
+            "- change: ",
+            "- answer: ",
+            "- later: ",
+            "- conditional: ",
+            "- other: ",
+        ] {
+            assert_eq!(system.matches(kind).count(), 1, "{kind}");
+        }
+        assert!(!system.contains("{kinds}"));
+        assert_eq!(
+            ask.messages[1]["content"],
+            "The questions:\n1. \"Shall I send it?\"\n2. whether to turn yourself off\n\
+             They last heard you say: \"Shall I turn off?\"\nThey said next: \"Yes, 'both'.\""
+        );
+        assert!(to_judge_each(&[&mail, &off], &[], "Yes.", now_us).is_none());
     }
 
     /// Only a clear word that nothing was left out makes it a yes.
