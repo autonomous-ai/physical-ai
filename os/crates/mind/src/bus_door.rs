@@ -1636,7 +1636,9 @@ pub fn contract(decision: &Decision) -> Result<pai_msgs::MindDecision, String> {
             Ok(MindAct {
                 actor,
                 verb: act.verb.clone(),
-                setting: act.setting.clone(),
+                // In the model's own words, for a move the lamp may not have. No code, it is left out
+                // here, and the decision isn't lost with it: nobody would hear that it answered.
+                setting: act.setting.clone().filter(|set| pai_msgs::is_code(set)),
             })
         })
         .collect::<Result<Vec<_>, String>>()?;
