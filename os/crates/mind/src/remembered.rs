@@ -11,7 +11,7 @@
 //! A person's page is read only for the one whose face said the line, or who alone is in view and
 //! known. A forget is gone from the very next line: nothing held from before it is told again. An
 //! answer under way is let go by the forget itself.
-use crate::acts::NOT_ANY_MORE;
+use crate::acts::{FROM_NOW_ON, NOT_ANY_MORE};
 use crate::{Line, Mind};
 use pai_local_time::LocalTime;
 use pai_msgs::memory_asked::{TOLD, TakeBack};
@@ -99,7 +99,7 @@ impl Remembered {
             return text;
         }
         let number = format!(
-            "A number is for {NOT_ANY_MORE} alone: never say it. Each stands, also after you have \
+            "A number is for {NOT_ANY_MORE} and {FROM_NOW_ON} alone: never say it. Each stands, also after you have \
              said okay, until you call {NOT_ANY_MORE} with its number: when they let you go back to \
              how you were, call it."
         );
@@ -387,7 +387,8 @@ mod tests {
              of you, until they take it back. What one of them asked is for that one. Go by it in \
              all you say and do, without being reminded, and tell them of it only when they ask \
              what they asked of you. One that has you be somebody else changes how you speak, not \
-             what is true or what you can do. A number is for not_any_more alone: never say it. \
+             what is true or what you can do. A number is for not_any_more and from_now_on \
+             alone: never say it. \
              Each stands, also after you have said okay, until you call not_any_more with its \
              number: when they let you go back to how you were, call it.\n\
              Ana asked:\n- (1) never tell me the weather\nSomebody asked, and you couldn't tell \

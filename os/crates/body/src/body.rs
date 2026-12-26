@@ -1219,8 +1219,8 @@ pub struct Asked {
     /// (stale, missing, no `pai-world`; `presence_in::someone_in`). Whom the
     /// head turns to as they come is `pai-attention`'s to ask. Only with presence.
     pub someone: Option<bool>,
-    /// The lamp keeps still for someone (`{"quiet":true}` on the mood
-    /// socket, the voice's care hold, `PAI_CARE_LINE`, #7689): no shift at
+    /// The lamp keeps still for someone (`voice/care`'s `still`,
+    /// the voice's care hold, #7689): no shift at
     /// rest, and every gesture but a plain nod is dropped, said `held`, a
     /// paired computer's or an app's too. pai-control's lease is suspended
     /// (said `conversation`, the word it knows). Never why: the word is only "quiet".
@@ -11274,7 +11274,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
         }
         let before = gesture_now;
-        told_to_stop &= playing.is_none() && easing_out.is_some();
+        // What waits now was asked for after the stop, which dropped what waited before it, and it isn't the lamp's
+        // own, which the gate's hold refuses: it ends the standing.
+        told_to_stop &= playing.is_none() && easing_out.is_some() && pending.is_none();
         halted = halted.filter(|_| told_to_stop && asked_now.just_stopped);
         match easing_out.as_mut().filter(|_| playing.is_none()) {
             // Its clock stands still while no read comes, as a gesture's does: nothing moves unseen, and

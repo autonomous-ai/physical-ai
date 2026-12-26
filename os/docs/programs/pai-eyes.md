@@ -2,8 +2,8 @@
 
 ## What it owns
 
-It is the only program that opens the camera, and only while the voice's
-`voice/camera_permit` keeps saying yes. It looks a few times a second. It owns:
+It is the only program that opens the camera, and only while the gate's
+`gate/senses` keeps saying open. It looks a few times a second. It owns:
 
 - **the faces now:** where each is, if it is turned to the lamp, if it speaks;
 - **who it is:** the face prints of people who asked to be remembered, and of
@@ -33,12 +33,12 @@ one picture for one ask, is.
 | Topic | Kind | Written by |
 |---|---|---|
 | `body/joint_states` | – | `pai-body` |
+| `gate/senses` | kept | `pai-gate` |
 | `humans/bodies/tracked` | – | – |
 | `humans/hands/wanted` | – | `pai-control` |
 | `mic2/audio` | – | `pai-voice` |
 | `seen/opt_in` | – | `pai-seen` |
 | `voice/activity` | – | `pai-voice` |
-| `voice/camera_permit` | – | `pai-voice` |
 | `voice/heard` | – | `pai-voice` |
 | `voice/state` | – | `pai-voice` |
 | `voice/turn` | – | `pai-voice` |

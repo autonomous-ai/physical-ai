@@ -827,6 +827,14 @@ impl Mind {
             let place = self.place_told();
             system.push_str(&crate::care::note(false, Some(&place), false));
         }
+        // Its own words too, after such words: what fits then is the model's to judge.
+        let now = match face {
+            Some(_) => crate::Sayer::seen(face, world.as_ref()),
+            None => crate::Sayer::alone(world.as_ref()),
+        };
+        let hard = self.hard_note(&now, world.as_ref());
+        system.push_str(&hard);
+        telling.leave_out(hard);
         // Of a line the voice's telling of is gone, nobody can say whether its face was seen.
         if let Some(told) = &told {
             let why = told.called.why;
@@ -921,7 +929,10 @@ impl Mind {
         let mut pieces = match plain {
             Some(words) => written_already(words),
             None => {
-                let tools = again.iter().map(|_| crate::search::tool()).collect();
+                let tools = again
+                    .iter()
+                    .filter_map(|asked| asked.again_with())
+                    .collect();
                 telling.ask(self.model.as_ref(), Ask::line(&system, &ask, tools))
             }
         };

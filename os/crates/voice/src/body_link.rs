@@ -1,18 +1,6 @@
-//! Tells the lamp's body to keep still for someone: one small datagram,
-//! never waited for. A body that is absent, slow or stopped changes nothing
-//! here, and nothing comes back. What the voice is doing the body reads on
-//! `voice/state`, as the ring of light does.
-//!
-//! The body is a separate process (`pai-body` in `pai-body`) that owns the
-//! servo port; what moves, how far and whether at all is decided there.
-use std::{io, os::unix::net::UnixDatagram, path::PathBuf};
-
-/// The body's socket, when the service is to tell one. Unset: nothing is sent.
-pub const ENVIRONMENT: &str = "PAI_BODY_MOOD_SOCKET";
-/// While the lamp keeps still the body is told this often, so that it knows
-/// this side is alive.
-const REPEAT_US: u64 = 40_000;
-
+//! Whether the room is busy with other people's talk, and the camera's grant
+//! to the eyes. What the voice is doing, and whether the lamp keeps still for
+//! somebody, the body reads on `voice/state` and `voice/care`.
 /// Turns in a row the lamp did not answer after which the room counts as
 /// busy with other people's talk ([`Attention::busy`]).
 const BUSY_AFTER: u8 = 3;
@@ -84,65 +72,6 @@ impl Attention {
             || self
                 .busy_at_us
                 .is_some_and(|at| now_us.saturating_sub(at) < crate::room_told::BUSY_ENDS_AFTER_US)
-    }
-}
-
-pub struct BodyLink {
-    socket: UnixDatagram,
-    path: PathBuf,
-    /// When `{"quiet":true}` was last told, while the lamp keeps still.
-    quiet_at: Option<u64>,
-}
-
-impl BodyLink {
-    pub fn from_environment() -> Option<Self> {
-        let path = pai_env::var_os(ENVIRONMENT).filter(|path| !path.is_empty())?;
-        Self::to(path.into()).ok()
-    }
-
-    pub fn to(path: PathBuf) -> io::Result<Self> {
-        let socket = UnixDatagram::unbound()?;
-        socket.set_nonblocking(true)?;
-        Ok(Self {
-            socket,
-            path,
-            quiet_at: None,
-        })
-    }
-
-    /// Whether the lamp keeps still for someone (the care hold,
-    /// #7689): told `{"quiet":true}` every 40 ms,
-    /// so a body hearing none lets it go, and
-    /// `{"quiet":false}` once when it ends. A datagram of its own, so a body
-    /// built before it drops it and keeps the mood. It says nothing of why,
-    /// and goes only to the body's socket. The body lets in root and five
-    /// named units there, the PhysicalAI SDK's bridge among them (an app's
-    /// program reaches the socket through it, with a mood or a named
-    /// gesture); the bridge has no path that sends this one, and only the
-    /// voice does.
-    pub fn quiet(&mut self, on: bool, now_us: u64) {
-        let message: &[u8] = if on {
-            if self
-                .quiet_at
-                .is_some_and(|at| now_us.saturating_sub(at) < REPEAT_US)
-            {
-                return;
-            }
-            self.quiet_at = Some(now_us);
-            br#"{"quiet":true}"#
-        } else if self.quiet_at.take().is_some() {
-            br#"{"quiet":false}"#
-        } else {
-            return;
-        };
-        let _ = self.socket.send_to(message, &self.path);
-    }
-
-    /// Ask the body for one gesture by name. Whether it makes it is the
-    /// body's to decide: a lamp that is not standing makes none.
-    pub fn gesture(&mut self, name: &str) {
-        let message = format!(r#"{{"gesture":"{name}"}}"#);
-        let _ = self.socket.send_to(message.as_bytes(), &self.path);
     }
 }
 
@@ -379,28 +308,7 @@ impl Drop for EyesLink {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// #7689 (b): the care hold tells the body `{"quiet":true}` as often as
-    /// a mood and `{"quiet":false}` once as it ends; with no hold, nothing.
-    /// The datagram is that and nothing more: no word of why.
-    #[test]
-    fn the_care_hold_tells_the_body_quiet_and_its_end_once() {
-        let path = std::env::temp_dir().join(format!("lamp-body-quiet-{}", std::process::id()));
-        let _ = std::fs::remove_file(&path);
-        let body = UnixDatagram::bind(&path).unwrap();
-        body.set_nonblocking(true).unwrap();
-        let mut link = BodyLink::to(path.clone()).unwrap();
-        link.quiet(false, 0);
-        assert!(told(&body).is_empty(), "no hold, nothing told");
-        link.quiet(true, 1_000);
-        link.quiet(true, 1_000 + REPEAT_US / 2);
-        link.quiet(true, 1_000 + REPEAT_US);
-        assert_eq!(told(&body), [r#"{"quiet":true}"#; 2]);
-        link.quiet(false, 2 * REPEAT_US);
-        link.quiet(false, 3 * REPEAT_US);
-        assert_eq!(told(&body), [r#"{"quiet":false}"#]);
-        let _ = std::fs::remove_file(&path);
-    }
+    use std::path::PathBuf;
 
     /// A bus of a test's own under `/tmp` (a socket's path must be short),
     /// and the eyes' subscriber on it, taking every grant as the eyes take
@@ -419,16 +327,6 @@ mod tests {
             )
             .unwrap();
         (root, bus, eyes)
-    }
-
-    /// Every datagram a socket has been sent so far.
-    fn told(socket: &UnixDatagram) -> Vec<String> {
-        let mut datagram = [0u8; 64];
-        let mut told = Vec::new();
-        while let Ok(length) = socket.recv(&mut datagram) {
-            told.push(String::from_utf8_lossy(&datagram[..length]).into_owned());
-        }
-        told
     }
 
     /// Every grant the eyes have been told so far: whether it allowed.
@@ -605,20 +503,6 @@ mod tests {
     }
 
     #[test]
-    fn a_gesture_is_asked_of_the_body_in_exactly_this_text() {
-        let path = std::env::temp_dir().join(format!("lamp-body-gesture-{}", std::process::id()));
-        let _ = std::fs::remove_file(&path);
-        let body = UnixDatagram::bind(&path).unwrap();
-        body.set_nonblocking(true).unwrap();
-        let mut link = BodyLink::to(path.clone()).unwrap();
-        link.gesture("nod");
-        let mut datagram = [0u8; 64];
-        let length = body.recv(&mut datagram).unwrap();
-        std::fs::remove_file(&path).unwrap();
-        assert_eq!(&datagram[..length], br#"{"gesture":"nod"}"#);
-    }
-
-    #[test]
     fn the_eyes_are_told_yes_twice_a_second_and_no_once_at_once() {
         let (root, bus, mut eyes) = eyes_bus("twice");
         let mut link = EyesLink::on(bus);
@@ -688,31 +572,5 @@ mod tests {
         assert!(!room.busy());
         assert!(room.busy_lately(busy_at + 30_000_000));
         assert!(!room.busy_lately(busy_at + 181_000_000));
-    }
-
-    use std::sync::atomic::{AtomicU32, Ordering};
-
-    fn listener() -> (UnixDatagram, PathBuf) {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let path = std::env::temp_dir().join(format!(
-            "lamp-body-{}-{}.sock",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = std::fs::remove_file(&path);
-        let socket = UnixDatagram::bind(&path).unwrap();
-        socket.set_nonblocking(true).unwrap();
-        (socket, path)
-    }
-
-    #[test]
-    fn a_body_that_is_not_there_changes_nothing() {
-        let (socket, path) = listener();
-        drop(socket);
-        std::fs::remove_file(&path).unwrap();
-        let mut link = BodyLink::to(path).unwrap();
-        for at in 0..100 {
-            link.quiet(true, 1 + at * 50_000);
-        }
     }
 }

@@ -3678,6 +3678,54 @@ fn a_picture_on_its_way_at_a_forget_is_let_go() {
     assert_eq!(within(&mut glimpses), Some(picture(2)));
 }
 
+/// A person's stop, from the bus to what the model is asked: the step that began before it is let go, so
+/// the dance it was about to ask for never comes, and the next one is told of the stop, at once. Another
+/// program's ask on the same topic is no stop.
+#[tokio::test]
+async fn a_persons_stop_lets_the_step_go_and_the_next_one_knows_of_it() {
+    use pai_msgs::{ActRequest, GateStop, StopBy};
+    let root = tempfile::tempdir().unwrap();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    // On Linux a lamp takes a stop from `pai-gate` alone; a test names no sender.
+    let mut stops = bus
+        .subscribe_typed(ActRequest::TOPIC, "test", ActRequest::TYPE)
+        .unwrap();
+    let mut gate = bus
+        .publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), "gate")
+        .unwrap();
+    let slow = Turn::says(&[RECORD]).every(Duration::from_millis(300));
+    let model = Scripted::new(vec![slow, Turn::says(&[RECORD]), Turn::says(&[RECORD])]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, &awake(), called("hello"));
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    assert!(stream.stepping());
+    let own = json!({"id": "run-1-0", "at_us": 5, "cause": "run-1", "from": "thought",
+        "action": {"kind": "body", "what": "nod"}});
+    gate.publish_json(pai_bus::monotonic_us(), &own).unwrap();
+    let mut fresh = Fresh::default();
+    assert!(crate::stops::take(&mut stops, &mut stream, &mut fresh).is_none());
+    assert!(stream.stepping() && fresh.own.is_empty());
+    let stop = GateStop {
+        id: "touch-5".into(),
+        by: StopBy::Touch,
+        at_us: 5,
+        said_us: Some(4),
+    };
+    gate.publish_json(pai_bus::monotonic_us(), &stop.asks())
+        .unwrap();
+    let let_go = crate::stops::take(&mut stops, &mut stream, &mut fresh);
+    assert!(matches!(let_go, Some(Out::Cut(_))), "{let_go:?}");
+    assert!(!stream.stepping());
+    stream.poll(1_100_000, &awake(), fresh);
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    let asked = model.asked();
+    let told = "a person stopped you by hand";
+    assert!(!asked[0].words.contains(told), "{}", asked[0].words);
+    // What the step let go was told is told to the next one too.
+    let next = &asked[1].words;
+    assert!(next.contains(told) && next.contains("hello"), "{next}");
+}
+
 /// The camera's permission taken back with a picture in the history, one in the step under way
 /// and one waiting: that step is let go at once, and nothing sent after it carries a picture
 /// (blue's privacy read on #12668).

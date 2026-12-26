@@ -100,10 +100,14 @@ pub struct BusSenses {
     computers: Mutex<Option<Client>>,
     /// `services/linked`'s client, made at the first question about the accounts.
     accounts: Mutex<Option<Client>>,
+    /// `services/read`'s client, made at the first read.
+    account_reads: Mutex<Option<Client>>,
     /// `camera/glimpse`'s client, made at the first picture asked for.
     eyes: Mutex<Option<Client>>,
     /// What people let it look at (`consent/state`).
     consents: Arc<Consents>,
+    /// What can be asked of the accounts linked now; nothing until `pai-services` says it.
+    of_accounts: Arc<Mutex<pai_msgs::ServicesOffered>>,
     calls: AtomicU64,
     /// `skills/brief`'s client, and each skill's brief as it answered, kept until
     /// `skills/changed` says another count.
@@ -329,6 +333,33 @@ fn keep_consents(said: pai_bus::Subscriber, consents: Arc<Consents>) {
             && let Ok(mut consents) = consents.lock()
         {
             *consents = Some((Instant::now(), now));
+        }
+    });
+}
+
+/// `services/offered`, from its one writer, checked by the kernel on a lamp: its words go to the model as a function's.
+#[cfg(all(target_os = "linux", not(test)))]
+fn subscribe_accounts(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::ServicesOffered;
+    let (topic, kind) = (ServicesOffered::TOPIC, ServicesOffered::TYPE);
+    bus.subscribe_from(topic, "mind", kind, ServicesOffered::WRITERS)
+}
+
+/// Off Linux no kernel names a writer, and a test on Linux is no `pai-services.service`: typed only.
+#[cfg(not(all(target_os = "linux", not(test))))]
+fn subscribe_accounts(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+    use pai_msgs::ServicesOffered;
+    bus.subscribe_typed(ServicesOffered::TOPIC, "mind", ServicesOffered::TYPE)
+}
+
+/// Reads `said` into `accounts`, as [`keep_calls`].
+fn keep_accounts(said: pai_bus::Subscriber, accounts: Arc<Mutex<pai_msgs::ServicesOffered>>) {
+    keep(said, "mind-accounts", accounts, |accounts, message| {
+        if let Ok(now) = message.parse::<pai_msgs::ServicesOffered>()
+            && now.check().is_ok()
+            && let Ok(mut accounts) = accounts.lock()
+        {
+            *accounts = now;
         }
     });
 }
@@ -850,6 +881,11 @@ impl BusSenses {
             Ok((offers, took)) => keep_apps(offers, took, &judged),
             Err(error) => eprintln!("pai-mind: the lines apps take are not known: {error}"),
         }
+        let of_accounts = Arc::default();
+        match subscribe_accounts(&bus) {
+            Ok(said) => keep_accounts(said, Arc::clone(&of_accounts)),
+            Err(error) => eprintln!("pai-mind: the linked accounts are not read: {error}"),
+        }
         let consents = Arc::default();
         match subscribe_consents(&bus) {
             Ok(said) => keep_consents(said, Arc::clone(&consents)),
@@ -884,8 +920,10 @@ impl BusSenses {
             search: Mutex::new(None),
             computers: Mutex::new(None),
             accounts: Mutex::new(None),
+            account_reads: Mutex::new(None),
             eyes: Mutex::new(None),
             consents,
+            of_accounts,
             calls: AtomicU64::new(0),
             briefs: Mutex::new((None, Briefs::default())),
             paged: Mutex::default(),
@@ -977,6 +1015,27 @@ impl BusSenses {
         #[cfg(not(all(target_os = "linux", not(test))))]
         let client = {
             let _ = ServicesLinkedReply::WRITERS;
+            Client::new_private(&self.asks, Ask::SERVICE, Ask::STEM, SOURCE)
+        };
+        client
+    }
+
+    /// `services/read`'s client: replies taken only from `pai-services`' unit.
+    fn account_reads_client(&self) -> io::Result<Client> {
+        use pai_msgs::{ServicesReadReply, ServicesReadRequest as Ask};
+        #[cfg(all(target_os = "linux", not(test)))]
+        let client = Client::new_private_from(
+            &self.asks,
+            Ask::SERVICE,
+            Ask::STEM,
+            SOURCE,
+            ServicesReadReply::WRITERS,
+        );
+        // Off Linux no reply's sender is named, and a test answers for itself: a named server's reply
+        // would never be taken.
+        #[cfg(not(all(target_os = "linux", not(test))))]
+        let client = {
+            let _ = ServicesReadReply::WRITERS;
             Client::new_private(&self.asks, Ask::SERVICE, Ask::STEM, SOURCE)
         };
         client
@@ -1147,11 +1206,12 @@ pub fn learned_lines(reply: &Value) -> Vec<String> {
         .collect()
 }
 
-/// Whose a recalled entry is, against the person of this line: "they" when memory doesn't know.
-fn whose(entry: &Value) -> &'static str {
+/// Whose a recalled entry is, against the person of this line: another known person by their name
+/// when memory has it, and "they" when it doesn't know.
+fn whose(entry: &Value) -> &str {
     match entry["speaker"].as_str() {
         Some("this") => "the person here now",
-        Some("other") => "somebody else",
+        Some("other") => entry["name"].as_str().unwrap_or("somebody else"),
         _ => "they",
     }
 }
@@ -1571,6 +1631,26 @@ impl Senses for BusSenses {
         .unwrap_or_else(|| status::none(why::AWAY))
     }
 
+    fn account_reads(&self) -> Option<Value> {
+        let offered = self.of_accounts.lock().ok()?.clone();
+        crate::accounts::tool(offered)
+    }
+
+    fn read_account(&self, line: &str, args: &Value) -> Result<Value, &'static str> {
+        use crate::{accounts, search::why};
+        let ask = json!({"line": line, "args": args});
+        lent(
+            &self.account_reads,
+            || self.account_reads_client(),
+            |client| match client.call(&crate::new_id("read"), &ask, accounts::WITHIN) {
+                Ok(reply) => Ok(accounts::told(reply)),
+                Err(error) if error.kind() == io::ErrorKind::TimedOut => Err(why::LATE),
+                Err(_) => Err(why::UNAVAILABLE),
+            },
+        )
+        .unwrap_or(Err(why::UNAVAILABLE))
+    }
+
     fn brief(&self, skill: &str) -> Option<String> {
         let Ok(mut held) = self.briefs.lock() else {
             return None;
@@ -1630,10 +1710,10 @@ impl Senses for BusSenses {
             words: words.to_owned(),
             ..Asked::default()
         };
-        self.find(&asked).lines
+        self.find(&asked, &|_| ()).lines
     }
 
-    fn find(&self, asked: &Asked) -> Found {
+    fn find(&self, asked: &Asked, so_far: &dyn Fn(Found)) -> Found {
         let _ = self.calls.fetch_add(1, Ordering::SeqCst);
         // What memory recalled when this line opened, taken at once: no search on the answer's
         // path, asked by the line's own id. Left out of the call for now ([`AHEAD_IN_THE_CALL`]).
@@ -1646,13 +1726,15 @@ impl Senses for BusSenses {
             ahead = reply.map_or_else(|_| Vec::new(), |reply| ahead_lines(&reply, now));
         }
         // Refused, away or late: answered without it.
-        let mut found = self.found_for(asked, RECALL_LIMIT).unwrap_or_default();
+        let mut found = self
+            .found_for(asked, RECALL_LIMIT, so_far)
+            .unwrap_or_default();
         found.lines.splice(0..0, ahead);
         found
     }
 
     fn think_back(&self, asked: &Asked) -> Result<Found, &'static str> {
-        self.found_for(asked, THINK_WITHIN)
+        self.found_for(asked, THINK_WITHIN, &|_| ())
     }
 
     /// As memory last said it ([`crate::pages`]): asked only for what isn't held.
@@ -1693,7 +1775,13 @@ impl BusSenses {
         }
     }
 
-    fn found_for(&self, asked: &Asked, within: Duration) -> Result<Found, &'static str> {
+    /// What the words find is handed to `so_far`, before the line's meaning is asked for.
+    fn found_for(
+        &self,
+        asked: &Asked,
+        within: Duration,
+        so_far: &dyn Fn(Found),
+    ) -> Result<Found, &'static str> {
         use crate::remembered::why;
         let began = std::time::Instant::now();
         let mut ask = recall_ask(asked);
@@ -1708,6 +1796,12 @@ impl BusSenses {
             ask["words_first"] = false.into();
             Some(reply)
         };
+        // Each recalled line says the day it was said, in the lamp's zone.
+        let zone_now = crate::time::zone_now();
+        let now = zone_now.as_ref().map(|(zone, now_ms)| (zone, *now_ms));
+        if let Some(by_words) = &by_words {
+            so_far(found(by_words, now));
+        }
         let reply = match (told(&ask, within.saturating_sub(began.elapsed())), by_words) {
             (Ok(reply), Some(by_words)) if reply["ok"] == false => by_words,
             (Ok(reply), _) => reply,
@@ -1720,9 +1814,6 @@ impl BusSenses {
                 _ => why::AWAY,
             });
         }
-        // Each recalled line says the day it was said, in the lamp's zone.
-        let zone_now = crate::time::zone_now();
-        let now = zone_now.as_ref().map(|(zone, now_ms)| (zone, *now_ms));
         Ok(found(&reply, now))
     }
 }

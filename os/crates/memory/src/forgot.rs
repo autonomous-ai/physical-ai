@@ -73,13 +73,13 @@ impl ForgotOut {
         result
     }
 
-    /// Tells `forgot` at `at_us`, unless its person is no id of memory's own (a slug
-    /// a caller chose, which could be a name): that is never told
-    /// ([`MemoryForgot::check`]).
+    /// Tells `forgot` at `at_us`. A person who is no id of memory's own (a slug a caller chose,
+    /// which could be a name) is never told ([`MemoryForgot::check`]): only that something was
+    /// forgotten ([`Self::tell_one`]), so that the others let go of what may hold it.
     pub fn tell(&mut self, forgot: &Forgot, at_us: u64) -> io::Result<()> {
         let message = Self::message(forgot);
         if message.check().is_err() {
-            return Ok(());
+            return self.tell_one(at_us);
         }
         if self.publisher.is_none() {
             self.publisher = Some(self.bus.publisher_declared(
