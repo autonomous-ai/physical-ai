@@ -1119,12 +1119,16 @@ impl Act {
                 priority,
             } => {
                 let mood = from == pai_msgs::ActFrom::Expression;
-                // What a stop or its asker takes back: the mood's own light has an end of its own.
-                if !mood {
+                // What a stop, its asker or its act's end takes back. The mood's own light has an end of
+                // its own; one of an act that a feeling makes ends with that act, as any act's.
+                if !mood || playing::is_of_an_act(&id) {
                     let asked = Lit {
                         ask: id.clone(),
                         from,
-                        source: source.clone(),
+                        source: match mood {
+                            true => Some(moods_source(cause.as_deref())),
+                            false => source.clone(),
+                        },
                         priority,
                         light: light.clone(),
                         asked_us: self.turns.asked_us(&id),
@@ -1848,14 +1852,19 @@ fn given() -> ActAskReply {
 /// tells no end of it ([`ActRequest::FEELING`]).
 fn of_the_mood(mut request: pai_msgs::LightRequest) -> pai_msgs::LightRequest {
     let cause = request.cause.take();
-    request.claim.source = match &cause {
-        Some(cause) => format!("expression-{cause}"),
-        None => "expression".to_owned(),
-    };
+    request.claim.source = moods_source(cause.as_deref());
     if cause.as_deref() == Some(ActRequest::FEELING) {
         request.id = None;
     }
     request
+}
+
+/// Whose the mood's light of `cause` is at the ring.
+fn moods_source(cause: Option<&str>) -> String {
+    cause.map_or_else(
+        || "expression".to_owned(),
+        |cause| format!("expression-{cause}"),
+    )
 }
 
 /// The developer kit's bridge as the kernel names it.
