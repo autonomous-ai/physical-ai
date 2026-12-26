@@ -47,6 +47,33 @@ STOP = [
     world(10.3, "d2-s1"),
     world(30, "d2-s1"),
 ]
+# A hand on the head while it speaks: the same as a "stop" but for how it came.
+TAP = [m for m in STOP if m[1] not in ("stop/heard", "gate/hold")] + [
+    (10.05, "controls/touch", "controls", {"source": "head", "gesture": "touch", "contact_id": 7, "began_us": 10 * S}),
+    (10.3, "controls/touch", "controls", {"source": "head", "gesture": "tap", "contact_id": 7, "began_us": 10 * S}),
+    (10.06, "act/request", "gate", {"id": "touch-1", "from": "gate", "action": {"kind": "stop", "what": "touch"}}),
+]
+
+
+def hand(at, pushed):
+    return (at, "body/hand", "body", {"pushed": pushed, "since_us": int(pushed)})
+
+
+def felt_by_the_world(at, *asks, pushed=True):
+    message = world(at, *asks)
+    return (*message[:3], {"self": {**message[3]["self"], "hand": {"pushed": pushed, "since_us": 1}}})
+
+
+# A hand in the way of a dance.
+PUSH = [
+    hand(9, False), end(9, "body", "m1", "started", "move", what="move.nod", cause="a1"),
+    end(9, "body", "a1", "started", "move", what="act.dance"),
+    hand(10.2, True), hand(10.28, True), hand(10.9, False),
+    end(10.25, "body", "m1", "stopped", "move", what="move.nod", why="hand", by="person", cause="a1"),
+    end(10.26, "act", "a1", "stopped", "move", what="act.dance", why="hand", by="person"),
+    end(10.3, "body", "y1", "started", "move", what="move.yield"),
+    felt_by_the_world(10.5), felt_by_the_world(11, "m1", "a1", pushed=False), world(30, "m1", "a1"),
+]
 OWN = [
     world(9.8),
     (10, "act/request", "thought", {"id": "t1-0", "cause": "t1", "from": "thought", "action": {"kind": "talk", "what": "the tea"}}),
@@ -75,6 +102,14 @@ def stopped(messages):
     return chain.follow(1, bus(messages), {"from": 10 * S, "until": 30 * S, "id": "a stop"})
 
 
+def tapped(messages):
+    return chain.follow(11, bus(messages), {"from": 10 * S, "until": 30 * S, "id": "a hand"})
+
+
+def pushed(messages, there=True):
+    return chain.follow(12, bus(messages), {"from": 10 * S, "there": there, "id": "a hand"})
+
+
 def thought(messages):
     all_of = bus(messages)
     ask = next(m for m in all_of.of["act/request"] if m.body["from"] == "thought")
@@ -96,7 +131,7 @@ class Chain(unittest.TestCase):
         self.assertEqual(told, list(names), steps)
 
     def test_a_right_chain_is_right_at_every_step(self):
-        for steps in (called(CALL), stopped(STOP), thought(OWN)):
+        for steps in (called(CALL), stopped(STOP), tapped(TAP), pushed(PUSH), thought(OWN)):
             self.assertEqual({how for how, _ in steps}, {chain.RIGHT}, steps)
 
     def test_a_call_breaks_where_it_breaks(self):
@@ -140,6 +175,43 @@ class Chain(unittest.TestCase):
         self.breaks(1, stopped(nobody), "the cut words have one end, by a person")
         self.breaks(1, stopped(STOP + [end(12, "body", "m1", "started", "move", cause="t1")]), "no move goes on or begins")
         self.breaks(1, stopped(STOP + [(13, "voice/state", "speak", {"state": "speaking"})]), "nothing is said again until somebody speaks")
+
+    def test_a_hand_on_the_head_breaks_where_it_breaks(self):
+        tap, stop = (lambda b: b.get("gesture") == "touch"), (lambda b: (b.get("action") or {}).get("kind") == "stop")
+        self.breaks(11, tapped(without(TAP, "controls/touch") + [(1, "controls/touch", "controls", {"source": "head"})]), "the hand is told as it comes")
+        self.breaks(11, tapped(TAP + [(10.1, *next(m for m in TAP if m[1] == "controls/touch" and tap(m[3]))[1:])]), "the hand is told as it comes")
+        self.breaks(11, tapped(without(TAP, "act/request", stop) + [(1, "act/request", "gate", {"id": "x"})]), "the gate asks one stop for it")
+        self.assertEqual(tapped(but(TAP, "act/request", signed="voice"))[1], (chain.OLD, "by voice"))
+        self.breaks(11, tapped(TAP + [end(12, "body", "m1", "started", "move", cause="t1")]), "no move goes on or begins")
+        self.breaks(11, tapped(TAP + [(13, "voice/state", "speak", {"state": "speaking"})]), "nothing is said again until somebody speaks")
+
+    def test_a_hand_in_its_way_breaks_where_it_breaks(self):
+        self.breaks(12, pushed(PUSH, there=False), "somebody was there")
+        self.assertEqual(pushed(PUSH, there=None)[0][0], chain.UNSEEN)
+        deaf = [hand(m[0], False) if m[1] == "body/hand" else m for m in PUSH]
+        self.assertEqual(pushed(deaf)[1], (chain.WRONG, "not felt"))
+        late = [hand(10.8, True) if m[1] == "body/hand" and m[3]["pushed"] else m for m in PUSH]
+        self.assertEqual(pushed(late)[1], (chain.WRONG, "felt late"))
+        self.breaks(12, pushed(PUSH + [hand(11.5, True), hand(11.6, False)]), "the hand is felt once, within half a second")
+        its = lambda b: b["id"] == "a1"
+        third = "the move ends there, once, by a hand"
+        self.breaks(12, pushed([(at + 3 if t == "act/progress" and its(b) and b["status"] == "stopped" else at, t, w, b) for at, t, w, b in PUSH]), third)
+        self.breaks(12, pushed(but(PUSH, "act/progress", so=lambda b: its(b) and b["status"] == "stopped", why="outranked")), third)
+        self.breaks(12, pushed(PUSH + [end(10.4, "act", "a1", "stopped", "move", why="hand", by="person")]), third)
+        self.breaks(12, pushed(PUSH + [end(10.6, "body", "m2", "started", "move", what="move.look")]), "it does not push on")
+        self.breaks(12, pushed([(*m[:3], {"self": {k: v for k, v in m[3]["self"].items() if k != "hand"}}) if m[1] == "world/state" else m for m in PUSH]), "the world knows of the hand")
+        self.breaks(12, pushed([world(m[0]) if m[0] == 30 else felt_by_the_world(m[0]) if m[1] == "world/state" else m for m in PUSH]), "the world knows how the move went")
+
+    def test_the_hands_of_a_recording_are_found(self):
+        cases = lambda messages, hands: chain.cases_of(bus(messages), [], 0, hands)
+        self.assertEqual([case["from"] for case in cases(TAP, None)[11]], [10 * S])
+        # A hand that comes while it is silent stops no words.
+        self.assertEqual(cases(without(TAP, "voice/state"), None)[11], [])
+        self.assertEqual([(case["from"], case["there"]) for case in cases(PUSH, None)[12]], [(int(10.2 * S), None)])
+        self.assertEqual([case["there"] for case in cases(PUSH, [])[12]], [False])
+        self.assertEqual([(case["from"], case["there"]) for case in cases(PUSH, [10])[12]], [(10 * S, True)])
+        # One that came and wasn't felt, and one felt that never came.
+        self.assertEqual([case["there"] for case in cases(PUSH, [4])[12]], [True, False])
 
     def test_its_own_words_break_where_they_break(self):
         self.breaks(3, thought(without(OWN, "thought/step") + [(1, "thought/step", "thought", {"id": "t0"})]), "one step chooses it")
