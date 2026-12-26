@@ -2535,6 +2535,68 @@ mod tests {
         assert_eq!(send(&mut store, ask("tea"))["removed"], 0);
     }
 
+    /// What the talk forgets for somebody, by the words it names it with (contracts 0.105 and 0.278):
+    /// the thing kept and the talk about it go, whatever their accents and number. Everything else
+    /// stays, the newest kept too when nothing was found, and the same said again is kept again.
+    #[test]
+    fn what_the_talk_forgets_goes_with_the_talk_about_it_and_the_rest_stays() {
+        let (_scratch, mut store) = Scratch::new("forget-as-the-talk");
+        let (ana, binh) = ("p-0123456789abcdef", "p-fedcba9876543210");
+        let mut at = NOW - 60_000;
+        let mut send = |mut request: Value| -> Value {
+            at += 1_000;
+            if request["op"] != "forget_about" {
+                request["at_unix_ms"] = at.into();
+            }
+            let line = answer(&mut store, request.to_string().as_bytes(), at).line;
+            let told: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(told["ok"], true, "{request} {told}");
+            told
+        };
+        let said = |who: &str, heard: &str| json!({"op":"append","speaker":who,"heard":heard,"said":"Okay."});
+        let keep = |who: &str, text: &str| json!({"op":"remember","speaker":who,"text":text});
+        let colour = "Their favourite colour is violet";
+        for request in [
+            said(ana, "my favourite colour is violet"),
+            keep(ana, colour),
+            said(binh, "xe dap cua toi mau do"),
+            keep(binh, "Two bicycles, one red and one green"),
+            said(ana, "my sister's wedding is in Paris"),
+            keep(ana, "Their sister's wedding is in Paris"),
+        ] {
+            send(request);
+        }
+        for (words, goes) in [
+            (vec!["piano"], 0),
+            // Every one of the words, never one of them alone.
+            (vec!["wedding", "Hanoi"], 0),
+            (vec!["favourite", "colour"], 2),
+            (vec!["favourite", "colour"], 0),
+            (vec!["xe", "đạp"], 1),
+            (vec!["bicycle"], 1),
+        ] {
+            let told = send(json!({"op":"forget_about","about":[words],"speaker":ana}));
+            assert_eq!(told["removed"], goes, "{words:?} {told}");
+        }
+        send(keep(ana, colour));
+        let left: Vec<String> = store
+            .db
+            .prepare("SELECT coalesce(nullif(text,''),heard) FROM entries ORDER BY id")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(
+            left,
+            [
+                "my sister's wedding is in Paris",
+                "Their sister's wedding is in Paris",
+                colour
+            ]
+        );
+    }
+
     /// A forget about a thing after a long talk (lamp-06c1, 21 Nov: ~101
     /// matching turns): every matching turn goes, none other, and each is
     /// told, in the answer and its pages and in the account's history
