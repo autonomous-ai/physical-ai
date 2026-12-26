@@ -18,3 +18,4 @@ audio/place.rs TAKES_EVERY	signal	measured property of microphone 2's chip: two 
 audio/place.rs ToCapture::LATE	plumbing	delay of the resampling filter
 audio/place.rs ToCapture::LEN	plumbing	length of the resampling filter
 audio/steady.rs FRAMES_PER_SAMPLE	plumbing	ratio of the two sampling rates
+audio/steady.rs HOLD_BLOCKS	plumbing	HOLD_FRAMES in blocks of 10 ms

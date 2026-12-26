@@ -32,7 +32,7 @@ use pai_audio::{
     drift::{Controller, Resampler, TARGET_FRAMES},
     steady::{HOLD_FRAMES, SteadyReference},
 };
-use std::f64::consts::PI;
+use std::{collections::VecDeque, f64::consts::PI};
 
 const RENDER_RATE: f64 = 24_000.0;
 const CAPTURE_RATE: f64 = 16_000.0;
@@ -563,21 +563,28 @@ fn spread(seen: &[f64], centre: Option<f64>) -> (f64, f64, f64) {
 /// the warm-up, with the reference as given or through a steady reference
 /// alone: no canceller, so it runs quickly in a debug build.
 fn follow_only(scene: Scene) -> Vec<f64> {
+    follow_from(scene, WARM_UP)
+}
+
+/// The same from `from` seconds on.
+fn follow_from(scene: Scene, from: f64) -> Vec<f64> {
     let sound = Sound::new(&scene);
     let mut steady = (scene.reference == Reference::Steady).then(SteadyReference::new);
     let mut voice = VoiceSide::new();
     let mut seen = Vec::new();
+    // What is heard now was given to the canceller this many blocks ago.
+    let mut given = VecDeque::from(vec![0.0; (HOLD_FRAMES / RENDER_SAMPLES as f64) as usize]);
     for block in 0..sound.blocks() {
         let (render, end) = voice.next(&sound.lamp_pcm, block);
-        let delayed = match steady.as_mut() {
-            Some(steady) => {
-                steady.render(&render);
-                steady.capture(&sound.capture(block));
-                steady.steadiness().delay_ms
-            }
-            None => 0.0,
-        };
-        if end > WARM_UP && sound.lamp_talks(end) {
+        if let Some(steady) = steady.as_mut() {
+            steady.render(&render);
+            steady.capture(&sound.capture(block));
+            given.push_back(steady.steadiness().delay_ms);
+        } else {
+            given.push_back(0.0);
+        }
+        let delayed = given.pop_front().unwrap_or(0.0);
+        if end > from && sound.lamp_talks(end) {
             seen.push(voice.seen_ms(&scene, end, delayed));
         }
     }
@@ -628,6 +635,25 @@ fn the_steady_reference_holds_a_moving_echo_in_one_place() {
     );
     assert!(within > 0.85, "{within}");
     assert!(near > 0.97, "{near}");
+}
+
+/// Once its beat is known, the reference jumps with the microphone: at the
+/// sound whose echo is the first after the jump, and at once. A move that
+/// began when the jump was heard, and took three blocks, left the lamp's own
+/// voice in the cleaned sound for 50 ms at each jump, and that opened lines
+/// nobody said.
+#[test]
+fn a_jump_that_is_known_is_taken_with_the_sound_it_comes_with() {
+    let seen = follow_from(
+        Scene {
+            seconds: 39.0,
+            ..scene(moving_delay, Reference::Steady)
+        },
+        20.0,
+    );
+    let (low, high, within) = spread(&seen, Some(HOLD_FRAMES / 24.0));
+    eprintln!("{low} to {high} ms, within 1 ms: {:.1}%", within * 100.0);
+    assert!(within > 0.985, "{within}");
 }
 
 /// Blocks said to be a person's while only the lamp speaks, of all such.
