@@ -1,0 +1,27 @@
+{
+  "version": "1.0.0",
+  "title": "Lamp probe",
+  "min_build": 1,
+  "runtime": {
+    "name": "python3",
+    "entry": "probe"
+  },
+  "grants": [
+    "speak",
+    "hear",
+    "speech",
+    "camera",
+    "light",
+    "body",
+    "volume"
+  ],
+  "net": false,
+  "logs": true,
+  "phrases": [],
+  "triggers": [
+    "lamp checkup"
+  ],
+  "help": {
+    "en": "Say lamp checkup. It checks itself and writes one line per part to its log; say lamp checkup again while it runs to test that it hears you."
+  }
+}
