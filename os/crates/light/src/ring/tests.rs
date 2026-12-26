@@ -105,6 +105,7 @@ impl Lamp {
             start_us: end_us - 20_000,
             end_us,
             level,
+            coming: Vec::new(),
             ended: None,
         };
         self.played.publish_json(end_us, &played).unwrap();

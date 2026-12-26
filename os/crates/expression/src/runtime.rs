@@ -3,7 +3,8 @@ use crate::{Catalogue, Engine, Input, Output};
 use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{
     ClockStamp, Diagnostic, ExpressionBody, ExpressionState, HearingTurn, JointState, Level,
-    VoicePlayout, VoiceProgress, VoiceSound, VoiceState, VoiceTiming, WorldState, WorldView,
+    SpeakerPlayed, VoicePlayout, VoiceProgress, VoiceSound, VoiceState, VoiceTiming, WorldState,
+    WorldView,
 };
 use std::{
     fs::{self, File, OpenOptions},
@@ -421,6 +422,9 @@ pub struct Service {
     /// What was taken from the lamp's one picture, and when what goes on in
     /// it was last given to the engine.
     world_in: crate::world_in::WorldIn,
+    /// The turns of a talk without the old voice, and what is heard of the lamp's voice then.
+    new_voice: crate::new_voice::NewVoice,
+    played: Subscriber,
     going_on_at: Option<u64>,
     body: Publisher,
     state: Publisher,
@@ -515,6 +519,13 @@ impl Service {
                 .map(|(topic, kind)| bus.subscribe_typed(topic, "expression", kind))
                 .collect::<io::Result<_>>()?,
             world_in: crate::world_in::WorldIn::default(),
+            new_voice: crate::new_voice::NewVoice::new(clock, state.boot()),
+            played: bus.subscribe_from(
+                SpeakerPlayed::TOPIC,
+                "expression",
+                SpeakerPlayed::TYPE,
+                SpeakerPlayed::WRITERS,
+            )?,
             going_on_at: None,
             body: bus.publisher_declared(
                 ExpressionBody::TOPIC,
@@ -705,7 +716,42 @@ impl Service {
         };
         let inputs = self.world_in.going_on(stamp, view);
         // Refused as it was when the picture came: counted and said then.
-        let _ = take(&mut self.engine, now_us, inputs);
+        let _ = self.take(now_us, inputs);
+    }
+
+    /// Give the engine its inputs, each with the turn it belongs to without the old voice.
+    fn take(&mut self, now_us: u64, inputs: Vec<Input>) -> io::Result<()> {
+        let mut all = Vec::with_capacity(inputs.len());
+        for input in inputs {
+            all.extend(self.new_voice.with(now_us, input));
+        }
+        take(&mut self.engine, now_us, all)
+    }
+
+    /// What was heard of the lamp's voice, and the turn as it is now, without the old voice.
+    fn take_turns(&mut self, now_us: u64) {
+        let mut inputs = Vec::new();
+        for _ in 0..DRAIN_LIMIT {
+            let Ok(Some(message)) = self.played.recv(Duration::ZERO) else {
+                break;
+            };
+            match message.parse::<SpeakerPlayed>() {
+                Ok(played) if played.check().is_ok() => {
+                    inputs.extend(self.new_voice.played(now_us, &played));
+                }
+                _ => self.counts.refused += 1,
+            }
+        }
+        inputs.extend(self.new_voice.turns(now_us));
+        if let Err(why) = take(&mut self.engine, now_us, inputs) {
+            self.counts.refused += 1;
+            if self.counts.refused <= 5 || self.counts.refused.is_power_of_two() {
+                eprintln!(
+                    "pai-expression: refused a turn ({}): {why}",
+                    self.counts.refused
+                );
+            }
+        }
     }
 
     /// The clock is injected here too: tests can use real sockets without
@@ -762,9 +808,9 @@ impl Service {
         {
             self.minute = Some(local.minute_of_day(wall_ms));
         }
-        for input in &mut self.inputs {
+        for n in 0..self.inputs.len() {
             for _ in 0..DRAIN_LIMIT {
-                let message = match input.recv(Duration::ZERO) {
+                let message = match self.inputs[n].recv(Duration::ZERO) {
                     Ok(Some(message)) => message,
                     Ok(None) => break,
                     Err(_) => {
@@ -800,9 +846,14 @@ impl Service {
                 let accepted = parsed.and_then(|value| {
                     let inputs = match value {
                         Input::World { stamp, value } => self.world_in.inputs(stamp, *value),
+                        Input::VoiceState { stamp, value } => {
+                            let by = &message.header.source;
+                            self.new_voice.state(received, by, &value);
+                            vec![Input::VoiceState { stamp, value }]
+                        }
                         value => vec![value],
                     };
-                    take(&mut self.engine, received, inputs)
+                    self.take(received, inputs)
                 });
                 match accepted {
                     Ok(()) => self.counts.accepted += 1,
@@ -866,6 +917,7 @@ impl Service {
         }
         let at_us = now();
         self.go_on(at_us);
+        self.take_turns(at_us);
         // Read privacy again at the final planning boundary.
         if (self.engine.looking_up() || self.rest.is_some())
             && let Some(bus) = &self.privacy
@@ -1492,6 +1544,55 @@ mod unplug_tests {
             }
             let asked = ring.recv(Duration::ZERO).unwrap().is_some();
             assert_eq!(asked, !ready, "ready to unplug: {ready}");
+        }
+    }
+
+    /// Without the old voice: `pai-speak` and `pai-sound` on the bus, and the head has its life and the turn.
+    #[test]
+    fn with_the_new_voice_on_the_bus_the_head_lives() {
+        let product = include_str!("../../../deploy/product/settings/expression.json");
+        let catalogue = Catalogue::from_json(product).unwrap();
+        for (by, lives) in [("speak", true), ("voice", false)] {
+            let mut fixture =
+                Fixture::with_initial_voice(true, false, catalogue.clone(), false, false);
+            // A test is no `pai-sound.service`: on Linux its word would be refused.
+            let heard = fixture.bus.subscribe_typed(
+                SpeakerPlayed::TOPIC,
+                "expression",
+                SpeakerPlayed::TYPE,
+            );
+            fixture.service.played = heard.unwrap();
+            let mut speak = fixture
+                .bus
+                .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), by)
+                .unwrap();
+            let state = Voice::Speaking;
+            speak.publish_json(1, &VoiceState { state }).unwrap();
+            let mut sound = fixture
+                .bus
+                .publisher(SpeakerPlayed::TOPIC, Kind::Event, "sound")
+                .unwrap();
+            let played = SpeakerPlayed {
+                of: Some("say-1".into()),
+                from: 0,
+                to: 480,
+                start_us: 970_000,
+                end_us: 990_000,
+                level: 0.4,
+                coming: vec![0.8; 8],
+                ended: None,
+            };
+            sound.publish_json(1, &played).unwrap();
+            let names = ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"];
+            let zero = vec![0.0; 5];
+            let joints = serde_json::json!({
+                "name": names, "position": zero, "velocity": zero,
+                "effort": zero, "commanded": zero,
+            });
+            fixture.say(JointState::TOPIC, joints);
+            let output = fixture.step(unix_ms());
+            assert_eq!(output.body.is_some(), lives, "{by}: {:?}", output.state);
+            assert_eq!(fixture.service.counts.refused, 0, "{by}");
         }
     }
 

@@ -125,6 +125,7 @@ fn speaker(bus: &Bus, over: Arc<AtomicBool>) -> (Heard, thread::JoinHandle<()>) 
                     start_us: now,
                     end_us: now + (at - from) as u64 * 1_000_000 / 24_000,
                     level: 0.1,
+                    coming: Vec::new(),
                     ended: end,
                 };
                 told.check().unwrap();

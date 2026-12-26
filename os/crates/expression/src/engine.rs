@@ -941,12 +941,19 @@ impl Engine {
         self.catalogue.gaze.minimum_confidence
     }
 
-    /// Whether the lamp thinks of what it was told, as `voice/state` says.
+    /// Whether the lamp thinks of what it was told: the old voice says so on `voice/state`, and
+    /// without it the turn does ([`crate::new_voice`]).
     pub fn thinks(&self, now_us: u64) -> bool {
-        self.legacy_voice.is_some_and(|(at, now)| {
-            let age = std::time::Duration::from_micros(now_us.saturating_sub(at));
-            now.state == Voice::Thinking && age <= VoiceState::LASTS
-        })
+        let lately =
+            |at, lasts| std::time::Duration::from_micros(now_us.saturating_sub(at)) <= lasts;
+        let old = self
+            .legacy_voice
+            .is_some_and(|(at, now)| now.state == Voice::Thinking && lately(at, VoiceState::LASTS));
+        let turn = self.voice.as_ref().is_some_and(|voice| {
+            let stale = std::time::Duration::from_micros(self.catalogue.timing.voice_stale_us);
+            voice.state == Voice::Thinking && lately(voice.stamp.at_us, stale)
+        });
+        old || turn
     }
 
     /// Whether this planner asks the body and the light, or only plans
