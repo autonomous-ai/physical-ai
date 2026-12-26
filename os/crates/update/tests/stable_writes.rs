@@ -346,7 +346,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
         // Ruling 1 of 23 Dec 2026: the mind moves from its crate's folder into the
         // product, as the B arm ran it. It judges each line too.
         "product/pai-mind.service" => {
-            Some("4bcf332181d3780935f256550b2de919fc2b569335206c17b1d193ea438cc409")
+            Some("8ee71803df866a28c13287f00d282b0344198cb3f82e7c3759c4a60ef1bab60c")
         }
         "product/pai-thought.service" => {
             Some("b20106768bc19b5ffb0f21d206ba6cc8c6970a45c5c6fe06d8c9a955db5f820c")
@@ -372,13 +372,13 @@ fn added_digest(name: &str) -> Option<&'static str> {
         // The programs in the old voice's place (#12964): the sound card, the words out of it, the words
         // into it, and the stop word.
         "product/pai-sound.service" => {
-            Some("d4b1dd4198d292b10d3382179f8e14938ada5dbece7e27907b17117b9f377405")
+            Some("0a7db5b3f5303fee90ebd3bbf77cf9618133d379d8d0541ec30385990fe5930d")
         }
         "product/pai-hear.service" => {
-            Some("223a7df38aab572f2b41827c58c0f183ebcaef3062a007655624d342066c007f")
+            Some("252f7e1ed7e81040771e0a0139e6873d647d2ddbfa11c5ea553b8fe805ad3ba0")
         }
         "product/pai-speak.service" => {
-            Some("a6ca8c1dde8382c32dca55a23d0189d676c60fe3550ddd796d959b4c75c02935")
+            Some("8c48d695ca18a2b3669952dd4d8602f862c143a397dbff443943141553aca589")
         }
         "product/pai-stop.service" => {
             Some("bb5ea0e75df2058aa69d558fc504cc7482f270fb4e86b71396a7ec1ddab6a437")
@@ -1202,43 +1202,6 @@ const EDITED: &[(&str, &str, &str)] = &[
         "product/pai-world.service",
         "After=local-fs.target pai-voice.service\n",
         "After=local-fs.target pai-speak.service\n",
-    ),
-    // `pai-light` takes the ring from the waking face, no longer the voice (#12964).
-    (
-        "product/pai-waking.service",
-        concat!(
-            "# The waking face (#1681, lampOS/docs/ring-choreography.md, \"The waking face\"): from power-on until the\n",
-            "# voice asks for the ring, the asleep face's warm glow opening up the ring like an eye; pale and slow if no\n",
-            "# voice has asked within 5 minutes. On in the product (#2848), after cold power-ons 3 of 3 on lamp-06c1 (#2847).\n",
-        ),
-        concat!(
-            "# The waking face (#1681, lampOS/docs/ring-choreography.md, \"The waking face\"): from power-on until\n",
-            "# pai-light asks for the ring, the asleep face's warm glow opening up the ring like an eye; pale and slow if it\n",
-            "# hasn't asked within 5 minutes. On in the product (#2848), after cold power-ons 3 of 3 on lamp-06c1 (#2847).\n",
-        ),
-    ),
-    (
-        "product/pai-waking.service",
-        "Description=lampOS: the waking face, the ring's light until the voice takes it\n",
-        "Description=lampOS: the waking face, the ring's light until pai-light takes it\n",
-    ),
-    (
-        "product/pai-waking.service",
-        concat!(
-            "Type=simple\n",
-            "# Root: the ring's device, as the voice opens it.\n",
-        ),
-        concat!(
-            "# exec: it has started once its folder is there. pai-light starts right after it and is shown that folder only as it\n",
-            "# starts: without it, it could not ask for the ring, and the ring would stay with this face.\n",
-            "Type=exec\n",
-            "# Root: the ring's device is root's.\n",
-        ),
-    ),
-    (
-        "product/pai-waking.service",
-        "# The release socket the voice asks on, /run/pai-waking/release.sock; gone when it ends.\n",
-        "# The release socket pai-light asks on, /run/pai-waking/release.sock; gone when it ends.\n",
     ),
     // Nobody makes a print of a voice in the product (#12964).
     (

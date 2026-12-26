@@ -23,6 +23,8 @@ LoadCredential=key:/etc/pai/voice/credential
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
 ExecStart=/opt/pai/hear/current/pai-hear --bus-root /run/pai-bus --second-config %d/second --key-file %d/key --turn-end /opt/pai/hear/current
+# Its last lines are kept past a power cut when it ends by a fault (docs/install.md, "A fault's last lines").
+ExecStopPost=-+/bin/bash /usr/local/libexec/pai-journal-keep fault %n
 Restart=on-failure
 RestartSec=5s
 StandardInput=null
