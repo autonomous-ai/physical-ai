@@ -427,7 +427,9 @@ and then the person went on: a new one is begun with all their words), `asked_ag
 was for the lamp, and that is asked once more with the same words: a new one is begun too), `a_forget`,
 `who_said_it` (the eyes know by now who it is), `something_said` (the lamp or
 a person said more meanwhile; the oldest of the last lines falling out, by number or by age, is no news) or `the_care_line` (who
-says the line with a place to turn has changed), or what of the line itself the model would be told otherwise:
+says the line with a place to turn has changed), what the model was told of the room and is no longer so (`the_light`,
+`a_timer`, `the_work`, `a_sign_in`, `a_setting`, `who_is_in_view`: held against as the world keeps it, so time alone
+changes nothing, nor how the lamp stands or where they look), or what of the line itself the model would be told otherwise:
 `other_words`, `called_otherwise` (its name was heard, and isn't in its words: how it was called makes no other answer
 where the model is told the same), `an_older_line` (one waits with it now, or no longer), `the_last_answer` (cut meanwhile),
 `said_over`, `a_face`, `words_as_first_heard`, `care` or `another_line`. After all of these from `a_forget` on the line is

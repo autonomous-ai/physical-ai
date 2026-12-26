@@ -10217,9 +10217,14 @@ struct Room {
     ends: Mutex<Option<(u32, Duration)>>,
     /// How many pictures were asked for.
     looks: AtomicU64,
+    /// The time and the day, by a clock that is set.
+    time: Option<String>,
 }
 
 impl Senses for Room {
+    fn time(&self) -> Option<String> {
+        self.time.clone()
+    }
     fn see(&self, _: u64) -> Result<see::Seen, &'static str> {
         self.looks.fetch_add(1, Ordering::SeqCst);
         Err(see::why::NONE)
@@ -13611,7 +13616,8 @@ fn what_a_line_is_told_otherwise_has_its_own_name() {
     assert_eq!(of(&|_| ()), None);
     assert_eq!(of(&|line| line.words = "Where are my keys.".into()), None);
     assert_eq!(of(&|line| line.was = was(&[], false, Some(7))), None);
-    let changes: [(&str, &dyn Fn(&mut Line)); 10] = [
+    type Change<'a> = &'a dyn Fn(&mut Line);
+    let changes: [(&str, Change); 10] = [
         ("other_words", &|line| {
             line.words = "where are my cups".into();
         }),
@@ -13809,6 +13815,167 @@ async fn a_begun_talk_stays_when_only_the_oldest_line_fell_out() {
         let asks = LINES_KEPT + 1 + usize::from(said_more);
         assert_eq!(model.asked().len(), asks, "{said_more}");
     }
+}
+
+/// What the room did between a pause and the end of the line. Time, a look elsewhere and the lamp's own
+/// moves are told to nobody as news, and what was begun is the answer. What the model was told and is
+/// no longer so (the light went off, the timer rang, the work ended, somebody came in) is asked anew.
+#[tokio::test]
+async fn a_talk_begun_at_a_pause_is_not_the_answer_once_what_it_was_told_is_no_longer_so() {
+    let now = crate::clock::now_us();
+    let due = crate::clock::wall_ms().unwrap() + 250_000;
+    let room = |ago_s: u64| {
+        json!({"at_ms": (now - ago_s * 1_000_000) / 1_000, "people_in_view": 1,
+            "here": {"someone": true, "since_us": now - 60_000_000},
+            "people": [{"track": "f1", "ids": ["f1"], "known": false,
+                "face": {"n": 1, "ids": ["f1"]}}],
+            "self": {"posture": {"stand": "standing", "share": 100},
+                "light": {"on": true, "colour": "warm", "level": 3, "whose": "person",
+                    "drawn": true, "since_us": now - 60_000_000},
+                "timers": {"items": [{"id": 12, "kind": "timer", "text": "tea", "set_unix_ms": 0,
+                    "due_unix_ms": due, "due_local": "2026-12-25T10:04"}], "more": 0},
+                "tasks": [{"id": 41, "status": "started", "line_us": 0,
+                    "goal": "sort the files"}]}})
+    };
+    type Change = fn(&mut Value);
+    let cases: [(&str, &str, Change, usize); 9] = [
+        ("nothing", "Where are my keys?", |_| (), 1),
+        (
+            "it rises",
+            "Where are my keys?",
+            |world| world["self"]["posture"] = json!({"stand": "rising", "share": 80}),
+            1,
+        ),
+        (
+            "they look away",
+            "Where are my keys?",
+            |world| world["people"][0]["facing"] = json!("away"),
+            1,
+        ),
+        (
+            "the light goes off",
+            "Is your light on?",
+            |world| world["self"]["light"]["on"] = json!(false),
+            2,
+        ),
+        (
+            "the light is another colour",
+            "What colour is your light?",
+            |world| world["self"]["light"]["colour"] = json!("red"),
+            2,
+        ),
+        (
+            "the timer rang",
+            "How long is left on my tea?",
+            |world| world["self"]["timers"]["items"] = json!([]),
+            2,
+        ),
+        (
+            "a timer was set",
+            "Is there a timer?",
+            |world| {
+                let timers = world["self"]["timers"]["items"].as_array_mut();
+                let timers = timers.expect("timers");
+                let mut eggs = timers[0].clone();
+                (eggs["id"], eggs["text"]) = (json!(13), json!("eggs"));
+                timers.push(eggs);
+            },
+            2,
+        ),
+        (
+            "the work ended",
+            "Is it done?",
+            |world| world["self"]["tasks"][0]["status"] = json!("done"),
+            2,
+        ),
+        (
+            "somebody came in",
+            "Can anyone hear us?",
+            |world| {
+                world["people_in_view"] = json!(2);
+                let people = world["people"].as_array_mut().expect("people");
+                people.push(json!({"track": "f2", "ids": ["f2"], "known": false,
+                    "face": {"n": 2, "ids": ["f2"]}}));
+            },
+            2,
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (what, words, change, asks) in cases {
+        let turns = vec![Turn::says(&["Old."]), Turn::says(&["New."])];
+        let lamp = Room {
+            time: Some("It is 10:00.".into()),
+            ..Room::default()
+        };
+        let (mind, model, senses, stage, _) = in_a_room(lamp, Some(Went::Did), turns);
+        *senses.world.lock().unwrap() = Some(room(4));
+        let mut line = said_ago("h-1.2-3", words, 4);
+        line.face = Some("f1".into());
+        mind.begin(line.clone(), &tokio::runtime::Handle::current());
+        asked_times(&model, 1).await;
+        // Told of all that changes here: else nothing about it could go wrong.
+        let told = model.asked()[0].system.clone();
+        for fact in ["warm at level 3", "\"tea\"", "(number 41)"] {
+            assert!(told.contains(fact), "{fact}: {told}");
+        }
+        let mut over = room(0);
+        change(&mut over);
+        *senses.world.lock().unwrap() = Some(over);
+        mind.hear_aloud(line).await.expect("answered");
+        let (asked, said) = (model.asked().len(), stage.said.lock().unwrap()[0].1.clone());
+        if asked != asks {
+            wrong.push(format!(
+                "{what}: asked {asked} times, not {asks}, and said {said}"
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// An answer begun at a pause that came to nothing (the service failed, or wrote nothing) ends as it
+/// does when nothing was begun: the early ask hides no failure and adds none.
+#[tokio::test]
+async fn a_talk_begun_that_came_to_nothing_ends_as_one_not_begun() {
+    for first in [
+        Turn::says(&[]).ending(crate::model::End::Failed),
+        Turn::says(&[]),
+    ] {
+        let mut ended = Vec::new();
+        for early in [false, true] {
+            let turns = vec![first.clone(), Turn::says(&["On the shelf."])];
+            let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+            let keys = said_ago("h-1.2-3", "where are my keys?", 1);
+            if early {
+                mind.begin(keys.clone(), &tokio::runtime::Handle::current());
+                asked_times(&model, 1).await;
+            }
+            let heard = mind.hear_aloud(keys).await.expect("taken");
+            let said = stage.said.lock().unwrap().len();
+            ended.push((heard.ended, heard.decision.said, model.asked().len(), said));
+        }
+        assert_eq!(ended[0], ended[1]);
+    }
+}
+
+/// Two pauses in one line: only the talk begun at the second is its answer, and it is said once.
+#[tokio::test]
+async fn of_two_talks_begun_in_one_line_only_the_newer_is_said() {
+    let turns = vec![Turn::says(&["It is on."]), Turn::says(&["It is off."])];
+    let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+    let half = said_ago("h-1.2-3", "turn it on", 3);
+    mind.begin(half.clone(), &tokio::runtime::Handle::current());
+    asked_times(&model, 1).await;
+    let whole = Line {
+        words: "turn it on, no, off".into(),
+        ..half
+    };
+    mind.begin(whole.clone(), &tokio::runtime::Handle::current());
+    asked_times(&model, 2).await;
+    mind.hear_aloud(whole).await.expect("answered");
+    assert_eq!(model.asked().len(), 2);
+    let said = stage.said.lock().unwrap();
+    let words: Vec<&str> = said.iter().map(|said| said.1.as_str()).collect();
+    assert_eq!(words, ["It is off."]);
 }
 
 /// What the begun talk was told is no longer so: a forget, or the line itself is told another way.

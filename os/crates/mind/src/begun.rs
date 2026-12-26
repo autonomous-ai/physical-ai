@@ -120,6 +120,73 @@ fn whose(line: &Line, world: Option<&Value>) -> Whose {
     (person_of(line, world), told)
 }
 
+/// What the model was told of the room, as the world keeps it and not in words: a light has a "since"
+/// and a timer an hour it is due, so that time alone changes nothing here. How the lamp stands, which
+/// way they look and what its eyes noticed last move all the time, and what was begun outlives them.
+#[derive(Debug, PartialEq, Eq)]
+struct Room {
+    /// Without when it came to be so, and of which ask.
+    light: Option<pai_msgs::WorldLight>,
+    timers: Option<pai_msgs::ScheduleNext>,
+    work: Option<Vec<pai_msgs::TaskWork>>,
+    sign_in: Option<pai_msgs::TaskSignIn>,
+    set: Vec<(&'static str, bool)>,
+    /// How many are in view, and which faces these are, with memory's id of those it knows.
+    people: (Option<u64>, Vec<(Option<u64>, Option<String>)>),
+}
+
+impl Room {
+    fn of(world: Option<&Value>, set: Vec<(&'static str, bool)>) -> Self {
+        let light = world.and_then(crate::light_of);
+        let faces = world.and_then(|world| world["people"].as_array());
+        let mut faces: Vec<_> = (faces.into_iter().flatten())
+            .map(|person| {
+                let known = person["person"].as_str().map(str::to_owned);
+                (person["face"]["n"].as_u64(), known)
+            })
+            .collect();
+        faces.sort();
+        Self {
+            light: light.map(|light| pai_msgs::WorldLight {
+                since_us: None,
+                ask: None,
+                drawn: true,
+                ..light
+            }),
+            timers: world.and_then(timers::of),
+            work: world.and_then(work::of),
+            sign_in: world.and_then(sign_in::of),
+            set,
+            people: (
+                world.and_then(|world| world["people_in_view"].as_u64()),
+                faces,
+            ),
+        }
+    }
+
+    /// Which part of it is no longer so in the room `now`, as the journal names it.
+    fn told_otherwise(&self, now: &Self) -> Option<&'static str> {
+        let Self {
+            light,
+            timers,
+            work,
+            sign_in,
+            set,
+            people,
+        } = self;
+        [
+            ("the_light", *light != now.light),
+            ("a_timer", *timers != now.timers),
+            ("the_work", *work != now.work),
+            ("a_sign_in", *sign_in != now.sign_in),
+            ("a_setting", *set != now.set),
+            ("who_is_in_view", *people != now.people),
+        ]
+        .into_iter()
+        .find_map(|(what, changed)| changed.then_some(what))
+    }
+}
+
 /// A first ask already with the model.
 struct Begun {
     line: Line,
@@ -129,6 +196,7 @@ struct Begun {
     care: String,
     own: Vec<Own>,
     whose: Whose,
+    room: Room,
     first: First,
     pieces: mpsc::Receiver<Piece>,
 }
@@ -187,6 +255,7 @@ impl Mind {
         let read = self.read_for(&line).await;
         let own = read.own.clone();
         let whose = whose(&line, read.world.as_ref());
+        let room = Room::of(read.world.as_ref(), self.senses.set_now());
         let left = self.look_at_left(&line);
         // Begun before anybody knows who says the answer: taken to be the mind's own to say.
         let care = self.care_for(&line);
@@ -200,6 +269,7 @@ impl Mind {
             care,
             own,
             whose,
+            room,
             first,
             pieces,
         }
@@ -262,7 +332,8 @@ impl Mind {
         } else if begun.care != care {
             Some("the_care_line")
         } else {
-            None
+            let now = Room::of(world.as_ref(), self.senses.set_now());
+            begun.room.told_otherwise(&now)
         };
         if let Some(why) = changed {
             thrown_away(&line.line, why);
