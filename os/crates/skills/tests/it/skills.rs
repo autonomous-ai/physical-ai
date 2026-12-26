@@ -12851,6 +12851,39 @@ fn a_says_question_needs_a_note_and_who() {
     }
 }
 
+/// Whose moment nobody picks, of the skills the lamp comes with: the warning, those only a person's
+/// word starts, and the night's ceilings, which have nothing to start (contract 0.326).
+#[test]
+fn a_skill_only_a_persons_word_starts_is_never_picked() {
+    let mut unpicked: Vec<String> = fs::read_dir(skills_root())
+        .unwrap()
+        .flatten()
+        .filter(|entry| entry.path().join("skill.toml").exists())
+        .map(|entry| load(&entry.path()).unwrap())
+        .filter(|skill| skill.unpicked())
+        .map(|skill| skill.name)
+        .collect();
+    unpicked.sort();
+    assert_eq!(
+        unpicked,
+        [
+            "ask-grok",
+            "bedtime-morning",
+            "desk-tutor",
+            "desk-tutor-marks",
+            "faq",
+            "guard-mode",
+            "light-scenes",
+            "move",
+            "point-light",
+            "pose",
+            "prepare-unplug",
+            "smoky-air",
+            "who-was-here"
+        ]
+    );
+}
+
 /// #6543: `say.may_end_unsaid` goes with a note only, as true or false;
 /// exact words or a word are refused. No shipped skill opts in, so no lamp
 /// says otherwise than before.

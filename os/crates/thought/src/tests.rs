@@ -3055,7 +3055,7 @@ async fn a_skill_that_fits_is_asked_for_once_and_told_with_what_became_of_it() {
     let (model, mut stream) = Picks::stream(&["**sip-of-water**"], &[water]);
     let picks = picked(&mut stream, 60_000_000, &awake(), Fresh::default()).await;
     assert_eq!(picks.len(), 1, "{picks:?}");
-    let act = picks[0].act_request(60_000_000).expect("an act");
+    let act = picks[0].act_request().expect("an act");
     act.check().unwrap();
     assert_eq!(act.from, pai_msgs::ActFrom::Thought);
     assert_eq!(
@@ -3064,10 +3064,7 @@ async fn a_skill_that_fits_is_asked_for_once_and_told_with_what_became_of_it() {
     );
     assert!(act.action.args.is_empty(), "{act:?}");
     assert_eq!(act.cause.as_deref(), Some(picks[0].id.as_str()));
-    assert!(
-        picks[0].skill_request(60_000_000).is_none(),
-        "no agent does it"
-    );
+    assert!(picks[0].skill_request().is_none(), "no agent does it");
     let told = stream.history();
     let told: Vec<&str> = told.iter().map(|(words, _)| words.as_str()).collect();
     let told = told.join("\n") + model.asked().last().unwrap();
@@ -3099,6 +3096,31 @@ async fn a_skill_that_fits_is_asked_for_once_and_told_with_what_became_of_it() {
     );
 }
 
+/// Somebody speaks while the question is out ("stop", "no more of that"): its answer, given without
+/// their words, starts nothing, and it is asked anew with them. A pick says when it was asked, so that a
+/// stop by a hand, which has no words, holds it too.
+#[tokio::test]
+async fn what_was_said_since_it_was_asked_takes_a_pick_back() {
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    let (model, mut stream) = Picks::stream(&["sip-of-water", "none"], &[water.clone()]);
+    let view = awake();
+    // Asked, and before its answer is read the line is there.
+    let _ = stream.poll(60_000_000, &view, Fresh::default());
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let stop = worded(61_000_000, "Stop. Leave me alone.");
+    let picks = picked(&mut stream, 61_000_000, &view, stop).await;
+    assert!(picks.is_empty(), "{picks:?}");
+    let asked = model.asked();
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    assert!(asked[1].contains("Leave me alone"), "{asked:?}");
+
+    let (_model, mut stream) = Picks::stream(&["sip-of-water"], &[water]);
+    let _ = stream.poll(60_000_000, &view, Fresh::default());
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let picks = picked(&mut stream, 63_000_000, &view, Fresh::default()).await;
+    assert_eq!(picks[0].act_request().unwrap().at_us, 60_000_000);
+}
+
 /// Of a skill with several steps it is asked which one is right now, and the act names it.
 #[tokio::test]
 async fn a_skill_with_several_steps_is_asked_which_one() {
@@ -3110,7 +3132,7 @@ async fn a_skill_with_several_steps_is_asked_which_one() {
     );
     let (model, mut stream) = Picks::stream(&["posture", "trunk"], &[posture]);
     let picks = picked(&mut stream, 60_000_000, &awake(), Fresh::default()).await;
-    let act = picks[0].act_request(60_000_000).expect("an act");
+    let act = picks[0].act_request().expect("an act");
     act.check().unwrap();
     assert_eq!(act.action.args["on"], "trunk");
     let asked = model.asked();
@@ -3127,8 +3149,8 @@ async fn a_skill_an_agent_does_goes_to_the_tasks() {
     let page = skill("act-it-out", "Acts out what they told you.", &[], true);
     let (_model, mut stream) = Picks::stream(&["act-it-out"], &[page]);
     let picks = picked(&mut stream, 60_000_000, &awake(), Fresh::default()).await;
-    assert!(picks[0].act_request(60_000_000).is_none());
-    let start = picks[0].skill_request(60_000_000).expect("a start");
+    assert!(picks[0].act_request().is_none());
+    let start = picks[0].skill_request().expect("a start");
     start.check().unwrap();
     assert_eq!(
         (start.skill.as_str(), start.from),

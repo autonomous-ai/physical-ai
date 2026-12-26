@@ -2701,6 +2701,15 @@ impl Skill {
         })
     }
 
+    /// Whether nobody picks its moment: it starts itself, as a warning does, it has a function and no
+    /// moment of its own, so a person's word alone starts it, or there is nothing in it to start (a
+    /// night's ceilings).
+    pub fn unpicked(&self) -> bool {
+        impulses::keeps_own_clock(&self.name)
+            || (self.tool.is_some() && self.triggers.is_empty())
+            || (self.steps.is_empty() && !self.page)
+    }
+
     pub fn is_routine(&self) -> bool {
         self.limits.is_some()
             || self
