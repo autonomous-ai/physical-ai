@@ -72,7 +72,7 @@ pub fn with_move(mut catalog: Vec<Function>) -> Vec<Function> {
             },
             "day": {
               "type": "string",
-              "description": "next for just the next occurrence, today, tomorrow, this_week for the rest of this week, a weekday in lowercase or YYYY-MM-DD. The first day for a range."
+              "description": "First day to skip or the one day to restore: today, tomorrow, a lowercase weekday or YYYY-MM-DD. next skips one occurrence. this_week skips today through Sunday."
             },
             "restore": {
               "type":"boolean",
@@ -80,7 +80,7 @@ pub fn with_move(mut catalog: Vec<Function>) -> Vec<Function> {
             },
             "through": {
               "type": "string",
-              "description": "Last day to skip, inclusive. Use tomorrow, a weekday in lowercase or YYYY-MM-DD."
+              "description": "Last day to skip, inclusive. For a pause through Saturday use day=today, through=saturday. To resume on Saturday use through=friday."
             },
             "time": {
               "type": "string",

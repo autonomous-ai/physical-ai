@@ -272,6 +272,14 @@ impl Item {
         guessed && elapsed.is_some_and(|elapsed| elapsed.boot_id != now.boot_id)
     }
 
+    fn valid_skips(&self) -> bool {
+        self.skipped.is_empty()
+            || (self.skipped.len() <= MAX_SKIPPED
+                && self.text.spoken()
+                && self.deadline.repeat.is_some()
+                && self.skipped.iter().all(Omission::valid))
+    }
+
     fn project(&mut self) -> Result<(), Error> {
         self.after_skip = if self.skipped.iter().any(|s| s.includes(&self.deadline)) {
             Some(skips::allowed(self.deadline.clone(), &self.skipped).map_err(bad_time)?)
@@ -588,11 +596,7 @@ impl State {
             if item.id <= last_id
                 || item.id >= self.next_id
                 || item.delivery == 0
-                || item.skipped.len() > MAX_SKIPPED
-                || (!item.skipped.is_empty()
-                    && (!item.text.spoken()
-                        || item.deadline.repeat.is_none()
-                        || !item.skipped.iter().all(Omission::valid)))
+                || !item.valid_skips()
                 || !item.text.valid()
                 || item.missed.as_ref().is_some_and(|m| {
                     !item.text.installed()
@@ -1434,6 +1438,7 @@ impl<P: Persistence> Engine<P> {
             set_unix_ms: item.created_unix_ms,
             due_unix_ms: item.effective().unix_ms,
             due_local: item.effective().local.chars().take(LOCAL_MINUTE).collect(),
+            left_out: item.skipped.iter().map(Omission::days).collect(),
             again: item.deadline.repeat.is_some(),
             yours: item.text.yours(),
         });
@@ -1832,19 +1837,17 @@ impl<P: Persistence> Engine<P> {
                     if through.is_some() || time.is_some() {
                         return Err(bad_time("one day"));
                     }
-                    let Some((remaining, earliest)) =
+                    let Some((remaining, ordinary)) =
                         skips::restore(&item.deadline, &item.skipped, now, day)
                             .map_err(bad_time)?
                     else {
                         return Ok(unchanged());
                     };
                     item.skipped = remaining;
-                    // Never bring back a past occurrence earlier on the restored day.
-                    if item.after_skip.is_some()
-                        && earliest.unix_ms < before.unix_ms
-                        && item.deadline.unix_ms <= now.unix_ms
-                    {
-                        item.deadline = earliest;
+                    // Advance only a past skipped base. Keep any delivery
+                    // already due, and let project apply the remaining skips.
+                    if item.deadline.unix_ms <= now.unix_ms && item.series().unix_ms > now.unix_ms {
+                        item.deadline = ordinary;
                     }
                 } else {
                     let first = if item.snooze.is_some() {

@@ -228,6 +228,10 @@ pub struct ScheduledItem {
     pub due_unix_ms: i64,
     /// The same on the lamp's own wall clock and calendar: `2026-12-25T15:00`.
     pub due_local: String,
+    /// Occurrences left out in the series' own calendar, including any
+    /// specific time. Older builds have no exceptions.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left_out: Vec<String>,
     /// It comes again after that.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub again: bool,

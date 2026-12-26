@@ -146,10 +146,15 @@ fn one(item: &ScheduledItem, now_ms: u64) -> String {
         ScheduledKind::Skill => "a scheduled skill",
     };
     let (day, time) = item.due_local.split_once('T').unwrap_or_default();
-    let again = if item.again {
-        ", and it comes again"
+    let again = if !item.again {
+        String::new()
+    } else if item.left_out.is_empty() {
+        ", and it comes again".to_owned()
     } else {
-        ""
+        format!(
+            ", repeating, left out on {}",
+            json!(item.left_out.join(", "))
+        )
     };
     let what = if item.yours {
         "something you do yourself then"
@@ -357,6 +362,25 @@ mod tests {
             assert!(line.contains(fact), "{line}");
         }
         assert!(!told(&ahead, To::One(None), 0).contains("agenda"));
+    }
+
+    #[test]
+    fn a_future_day_left_out_is_visible_only_beside_its_own_series() {
+        let mut ahead = of(&world()).unwrap();
+        let item = &mut ahead.items[0];
+        item.kind = ScheduledKind::Reminder;
+        item.again = true;
+        item.left_out = vec!["Wednesday 2026-12-30".into()];
+        let words = told(&ahead, To::One(Some(ANA)), 120_000);
+        let own = words
+            .lines()
+            .find(|line| line.ends_with("(id 12)"))
+            .unwrap();
+        assert!(
+            own.contains("left out on") && own.contains("Wednesday 2026-12-30"),
+            "{own}"
+        );
+        assert!(!told(&ahead, To::One(None), 120_000).contains("Wednesday"));
     }
 
     #[test]

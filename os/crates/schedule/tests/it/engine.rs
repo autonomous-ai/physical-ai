@@ -328,6 +328,35 @@ fn skip(e: &Engine<Disk>, day: &str, through: Option<&str>, time: Option<&str>) 
 }
 
 #[test]
+fn one_impossible_skip_is_kept_unread_and_another_timer_still_rings() {
+    let disk = Disk::default();
+    let mut e = open(disk.clone(), &now(0));
+    create(
+        &mut e,
+        &now(0),
+        When::Daily {
+            time: "09:00".into(),
+            zone: None,
+        },
+    );
+    set(&mut e, &now(0), 60);
+    drop(e);
+    let mut data: Value = serde_json::from_slice(&disk.load().unwrap().unwrap()).unwrap();
+    // There is no representable day after this valid calendar date.
+    data["items"][0]["skipped"] = json!([{"from":"2026-10-14","through":"9999-12-31"}]);
+    let original = data["items"][0].clone();
+    disk.0.lock().unwrap().bytes = Some(serde_json::to_vec(&data).unwrap());
+    let mut e = open(disk.clone(), &now(0));
+    assert_eq!(e.unread(), 1);
+    assert_eq!(e.next().items.len(), 1);
+    e.tick(&now(60_000)).unwrap();
+    assert_eq!(due(&e, &now(60_000)).oldest.unwrap().id, 2);
+    ack(&mut e, &now(60_000), 2, 1);
+    let saved: Value = serde_json::from_slice(&disk.load().unwrap().unwrap()).unwrap();
+    assert_eq!(saved["items"][0], original);
+}
+
+#[test]
 fn skip_tomorrow_keeps_today_survives_restart_and_resumes_after_the_gap() {
     const H: u64 = 3_600_000;
     let disk = Disk::default();
@@ -346,6 +375,10 @@ fn skip_tomorrow_keeps_today_survives_restart_and_resumes_after_the_gap() {
     drop(e);
     let mut e = open(disk.clone(), &now(0));
     assert_eq!(e.answer(request, &now(0)).unwrap(), saved);
+    assert_eq!(
+        e.next().items[0].left_out,
+        ["Thursday 2026-10-15 through Friday 2026-10-16"]
+    );
     e.tick(&now(H)).unwrap();
     assert_eq!(due(&e, &now(H)).oldest.unwrap().delivery, 1);
     ack(&mut e, &now(H), 1, 1);

@@ -386,6 +386,81 @@ fn restore_one_day_in_a_break_keeps_the_other_days_quiet_across_restart() {
 }
 
 #[test]
+fn restoring_wednesday_then_tuesday_keeps_both_after_a_restart() {
+    let lamp = Lamp::new(ms("2026-12-28T08:00:00"), true);
+    let call = |name: &str, args: Value| {
+        lamp.call(&Call {
+            name: name.into(),
+            args,
+        })
+        .unwrap()
+    };
+    call(
+        "repeat_reminder",
+        json!({"text":"water","time":"10:00","every":"daily"}),
+    );
+    call(
+        "skip_reminder",
+        json!({"id":1,"day":"today","through":"friday"}),
+    );
+    lamp.now.set(ms("2026-12-28T11:00:00"));
+    for (day, next) in [
+        ("wednesday", "2026-12-30T10:00:00"),
+        ("tomorrow", "2026-12-29T10:00:00"),
+    ] {
+        let reply = call("skip_reminder", json!({"id":1,"day":day,"restore":true}));
+        assert_eq!(reply["restored"], true, "{day}: {reply}");
+        assert_eq!(reply["due_unix_ms"], ms(next));
+    }
+    lamp.starts(ms("2026-12-28T11:01:00"));
+    assert_eq!(
+        lamp.runs(ms("2027-01-02T11:00:00"), None),
+        [
+            "2026-12-29T10:00:00",
+            "2026-12-30T10:00:00",
+            "2027-01-02T10:00:00"
+        ]
+        .map(|at| (at.to_owned(), "water".to_owned()))
+    );
+}
+
+#[test]
+fn restoring_a_minute_series_after_a_week_starts_at_the_next_minute() {
+    let lamp = Lamp::new(ms("2026-12-28T08:00:00"), true);
+    let call = |name: &str, args: Value| {
+        lamp.call(&Call {
+            name: name.into(),
+            args,
+        })
+        .unwrap()
+    };
+    call(
+        "repeat_reminder",
+        json!({"text":"water","every":"interval","minutes":1}),
+    );
+    call(
+        "skip_reminder",
+        json!({"id":1,"day":"today","through":"2027-01-08"}),
+    );
+    lamp.starts(ms("2027-01-04T11:30:01"));
+    let wed = call(
+        "skip_reminder",
+        json!({"id":1,"day":"wednesday","restore":true}),
+    );
+    assert_eq!(wed["due_unix_ms"], ms("2027-01-06T00:00:00"), "{wed}");
+    let today = call(
+        "skip_reminder",
+        json!({"id":1,"day":"today","restore":true}),
+    );
+    assert_eq!(today["due_unix_ms"], ms("2027-01-04T11:31:00"), "{today}");
+    lamp.starts(ms("2027-01-04T11:30:30"));
+    assert_eq!(
+        lamp.runs(ms("2027-01-04T11:31:30"), None),
+        vec![("2027-01-04T11:31:00".to_owned(), "water".to_owned())]
+    );
+}
+
+#[test]
 fn restore_today_after_all_puts_back_only_future_times() {
     let lamp = Lamp::new(ms("2026-12-28T08:00:00"), true);
     let call = |name: &str, args: Value| {

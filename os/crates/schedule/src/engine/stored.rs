@@ -49,9 +49,11 @@ pub(super) fn read(bytes: &[u8]) -> Result<Read, Error> {
     for raw in items {
         let why = match serde_json::from_str::<Item>(raw.get()) {
             Ok(mut item) if !time_unread(&item) => {
-                item.project()?;
-                state.items.push(item);
-                continue;
+                if item.valid_skips() && item.project().is_ok() {
+                    state.items.push(item);
+                    continue;
+                }
+                "has skipped dates this build cannot resolve"
             }
             Ok(_) => "is set in a zone, or by zone rules, this build's time zone rules don't know",
             Err(_) => "is not one this build reads",
