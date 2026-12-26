@@ -268,6 +268,8 @@ struct Stage {
     said_marks: Mutex<Vec<Vec<pai_msgs::WordMark>>>,
     /// Each move or light asked of `pai-act`.
     requests: Mutex<Vec<pai_msgs::ActRequest>>,
+    /// Every act waits behind this one.
+    behind: Option<&'static str>,
     /// The voice refuses, with this code.
     voice_refuses: Option<&'static str>,
     /// The voice takes this long to take words.
@@ -412,9 +414,14 @@ impl acts::Actors for Stage {
         // As the action layer passes its part's answer on.
         let taken = reply["accepted"] == true || reply["ok"] == true;
         let error = (reply.get("error")).map(|error| json!({"error": error}));
+        let turn = match self.behind {
+            _ if !taken => "refused",
+            Some(_) => "waits",
+            None => "given",
+        };
         Ok(pai_msgs::ActAskReply {
-            turn: if taken { "given" } else { "refused" }.into(),
-            behind: None,
+            turn: turn.into(),
+            behind: self.behind.map(str::to_owned),
             why: (!taken).then(|| reply["why"].as_str().unwrap_or("refused").to_owned()),
             next: reply["next"].as_str().map(str::to_owned),
             result: reply.get("result").cloned().or(error),
@@ -543,6 +550,12 @@ impl acts::Actors for Stage {
     }
     fn outcome(&self, ask: &str, until: std::time::Instant) -> Option<RobotOutcome> {
         self.outcomes.wait(ask, until)
+    }
+    fn has_begun(&self, ask: &str) -> bool {
+        self.outcomes.has_begun(ask)
+    }
+    fn named(&self, ask: &str) -> Option<String> {
+        self.outcomes.named(ask)
     }
     fn apps(&self) -> Option<&dyn app_tools::Apps> {
         self.apps.as_ref().map(|apps| apps as &dyn app_tools::Apps)
@@ -6768,6 +6781,39 @@ async fn an_outcome_that_comes_releases_the_words_at_once() {
     assert!(
         took >= Duration::from_millis(100) && took < Duration::from_millis(600),
         "worded {took:?} after the line, not at the outcome"
+    );
+}
+
+/// `pai-act` says that the dance waits behind a wiggle: the talk is told that, by the wiggle's name, and gets
+/// its say though it had spoken already.
+#[tokio::test]
+async fn an_act_that_waits_is_told_as_not_begun_with_what_it_waits_for() {
+    let stage = Stage {
+        behind: Some("d-0-a1"),
+        ..Stage::default()
+    }
+    .answering(BODY_MOVE, Ok(json!({"accepted": true})));
+    let wiggle = ("d-0-a1", None);
+    let what = "act.happy_wiggle".to_owned();
+    stage.outcomes.goes(pai_msgs::ActProgress::started(
+        wiggle,
+        pai_msgs::ActSort::Move,
+        what,
+        5,
+        0,
+    ));
+    let (mind, model, _, _) = acting(
+        vec![
+            Turn::says(&["Watch me! "]).calling(acts::ACT, json!({"name": "dance"})),
+            Turn::says(&["Once my wiggle is over."]),
+        ],
+        stage,
+    );
+    hear(&mind, line("l-37", "dance for me")).await;
+    assert_eq!(
+        told_of_acts(&model),
+        [json!({"ok": true, "state": "not_begun",
+            "waits_for": "your happy wiggle, which is still going on"})]
     );
 }
 
