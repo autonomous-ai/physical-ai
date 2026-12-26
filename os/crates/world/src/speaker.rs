@@ -56,6 +56,8 @@ struct Look {
 /// One second of somebody's lips against the sound.
 #[derive(Clone, Debug)]
 struct Read {
+    /// The eyes' own id of the face as it was read.
+    id: String,
     face: String,
     lips: LipsRead,
 }
@@ -98,8 +100,8 @@ impl Mouths {
             let Some(lips) = face.lips else { continue };
             let told = |read: &Read| read.face == face.face && read.lips.end_us == lips.end_us;
             if !self.reads.iter().any(told) {
-                let face = face.face.clone();
-                self.reads.push_back(Read { face, lips });
+                let (id, face) = (face.id.clone(), face.face.clone());
+                self.reads.push_back(Read { id, face, lips });
             }
         }
         self.looks.push_back(Look { at_us, faces });
@@ -206,13 +208,19 @@ impl Mouths {
             [(person, best), ref others @ ..]
                 if best >= SAID_IT && others.iter().all(|(_, fit)| best - fit >= AHEAD) =>
             {
-                // By the id they had as they said it, at its end, and where they are now.
-                let last = looks.iter().rev().find_map(|look| of(look, person));
+                // By the id their lips were last read under, and where they are now: whoever is in their
+                // place at the end of it may have come as they left.
+                let theirs = |read: &&Read| its(read) && whose(&read.face) == *person;
+                let last = self.reads.iter().filter(theirs);
+                let last = last.max_by_key(|read| read.lips.end_us);
                 let now = self.looks.back().and_then(|look| of(look, person));
                 let place = now.map(|(_, place)| place);
                 let place = place.filter(|place| *place < WorldView::PEOPLE_MOST);
-                last.map_or(SaidBy::NotKnown, |(id, _)| {
-                    SaidBy::Face(id, place.and_then(|place| PersonSlot::try_from(place).ok()))
+                last.map_or(SaidBy::NotKnown, |read| {
+                    SaidBy::Face(
+                        read.id.clone(),
+                        place.and_then(|place| PersonSlot::try_from(place).ok()),
+                    )
                 })
             }
             [(_, best), ..] if best < DID_NOT => SaidBy::Unseen,
@@ -327,6 +335,13 @@ mod tests {
         assert_eq!(
             mouths.told(10 * S, 13 * S),
             SaidBy::Face("f1b".into(), Some(0))
+        );
+        // Somebody comes into their place at its end, as the eyes take it: the words are not that id's.
+        let ana = [("f1", FITS)];
+        let mouths = seen([&ana, &ana, &ana, &[("f1b", None)], &[("f1b", None)]]);
+        assert_eq!(
+            mouths.told(10 * S, 13 * S),
+            SaidBy::Face("f1".into(), Some(0))
         );
         // Somebody passes by at its end: they are no doubt about who said it.
         let ana = [("f1", FITS)];
