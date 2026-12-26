@@ -163,6 +163,8 @@ pub struct Turn {
     judge: Box<dyn Classifier>,
     before: VecDeque<(u64, [i16; BLOCK], f32)>,
     open: Option<Open>,
+    /// How much of the newest line's sound had come by its last speech.
+    spoke: usize,
     utterance: u64,
     generation: u64,
 }
@@ -174,6 +176,7 @@ impl Turn {
             judge,
             before: VecDeque::with_capacity(LEAD),
             open: None,
+            spoke: 0,
             utterance: 0,
             generation: 0,
         }
@@ -182,6 +185,11 @@ impl Turn {
     /// Whether a line is open.
     pub fn open(&self) -> bool {
         self.open.is_some()
+    }
+
+    /// Where the newest line's last speech ended in its sound, in seconds; still told once the line is over.
+    pub fn spoke(&self) -> f64 {
+        (self.spoke / BLOCK) as f64 * BLOCK_US as f64 / 1e6
     }
 
     /// The open line's sound so far.
@@ -257,6 +265,7 @@ impl Turn {
         let sound: Vec<i16> = (self.before.drain(..))
             .flat_map(|(_, block, _)| block)
             .collect();
+        self.spoke = sound.len();
         self.open = Some(Open {
             sound: sound.clone(),
             speech: speech as u16,
@@ -288,6 +297,7 @@ impl Turn {
             open.speech = open.speech.saturating_add(1);
             open.quiet = 0;
             open.spoke_us = at_us + BLOCK_US;
+            self.spoke = open.sound.len();
             open.asked = Asked::Nobody;
             if open.judged != Judged::Not {
                 open.judged = Judged::Not;

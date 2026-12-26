@@ -20,7 +20,6 @@ use tokio_tungstenite::{
     },
 };
 
-const RATE: f64 = 16_000.0;
 const CONNECT: Duration = Duration::from_secs(5);
 /// The service closes a socket that hears nothing for 10 s.
 const KEEP_ALIVE: Duration = Duration::from_secs(5);
@@ -84,7 +83,6 @@ pub struct Stream {
     carries: Option<AbortHandle>,
     out: mpsc::Sender<Out>,
     said: mpsc::UnboundedReceiver<Said>,
-    sent: u64,
 }
 
 impl Stream {
@@ -119,18 +117,13 @@ impl Stream {
             carries: Some(carries.abort_handle()),
             out,
             said,
-            sent: 0,
         })
     }
 
     /// Hands on `samples`, 16 kHz mono. False when the service stopped reading or is gone: never waits.
     pub fn hear(&mut self, samples: &[i16]) -> bool {
         let bytes = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
-        let taken = self.out.try_send(Out::Sound(bytes)).is_ok();
-        if taken {
-            self.sent += samples.len() as u64;
-        }
-        taken
+        self.out.try_send(Out::Sound(bytes)).is_ok()
     }
 
     /// Asks for the words of everything sent so far, now. The answer has [`Heard::asked_for`].
@@ -148,11 +141,6 @@ impl Stream {
     /// Whether the service is still there: one kept open while nobody spoke may have gone.
     pub fn there(&self) -> bool {
         !self.out.is_closed()
-    }
-
-    /// Seconds of sound handed on: results tell their place in these.
-    pub fn sent(&self) -> f64 {
-        self.sent as f64 / RATE
     }
 
     /// The next result. `Gone` is the last; none after it.
@@ -262,7 +250,7 @@ mod tests {
                     Message::Binary(sound) => bytes += sound.len(),
                     Message::Text(text) if text.contains("Finalize") => {
                         answered += 1;
-                        let seconds = bytes as f64 / 2.0 / RATE;
+                        let seconds = bytes as f64 / 2.0 / 16_000.0;
                         let result = serde_json::json!({
                             "type": "Results", "is_final": true, "from_finalize": true,
                             "start": 0.0, "duration": seconds,
@@ -288,7 +276,6 @@ mod tests {
         for _ in 0..50 {
             assert!(stream.hear(&[7; 320]));
         }
-        assert_eq!(stream.sent(), 1.0);
         assert!(stream.ask());
         let Some(Said::Heard(heard)) = stream.said().await else {
             panic!("no words")

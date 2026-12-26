@@ -207,7 +207,12 @@ impl Ear {
                 }
                 let first = self.services.by == HeardBy::Parakeet;
                 let called = first && self.lines.open().is_some_and(|line| self.again.comes(line));
-                self.give(Sound::Pause { since_us, called });
+                let spoke = self.turn.spoke();
+                self.give(Sound::Pause {
+                    since_us,
+                    spoke,
+                    called,
+                });
             }
             Step::Resumed => {
                 self.asked = None;
@@ -220,7 +225,8 @@ impl Ear {
                 let missing = self.plain.spoke(spoke_us);
                 self.give_heard(missing);
                 self.plain.over();
-                self.give(Sound::Over);
+                let spoke = self.turn.spoke();
+                self.give(Sound::Over { spoke });
                 self.sound = None;
                 if let Some(turn) = self.lines.ended(spoke_us, monotonic_us()) {
                     self.say_turn(&turn);
@@ -417,7 +423,8 @@ impl Ear {
         self.counts.lost += 1;
         if let Some(spoke_us) = self.turn.forget() {
             self.plain.over();
-            self.give(Sound::Over);
+            let spoke = self.turn.spoke();
+            self.give(Sound::Over { spoke });
             self.sound = None;
             if let Some(turn) = self.lines.ended(spoke_us, monotonic_us()) {
                 self.say_turn(&turn);

@@ -39,19 +39,24 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<()>) {
                 return;
             };
             let _ = opened.send(());
-            let (mut samples, mut from) = (0, 0.0);
+            let (mut samples, mut spoke) = (0_u32, 0);
+            let (mut from, mut asked_at) = (0.0, 0);
             let mut speech = Vec::new();
             while let Some(Ok(frame)) = socket.next().await {
                 match frame {
                     Frame::Binary(sound) => {
-                        samples += sound.len() / 2;
+                        samples += sound.len() as u32 / 2;
+                        if sound.iter().any(|byte| *byte != 0) {
+                            spoke = samples;
+                        }
                         speech.extend(sound.iter().copied().filter(|byte| *byte != 0));
                     }
                     Frame::Text(text) if text.contains("Finalize") => {
-                        let to = samples as f64 / 16_000.0;
+                        // As the real one does: up to where they last spoke, and not to the end of the quiet.
+                        let to = f64::from(spoke) / 16_000.0;
                         // With the 300 ms before it and the pause after it, a knock is shorter.
                         let plain = speech.iter().all(|byte| *byte == FROM_MIC1);
-                        let words = match (to - from > 0.6, plain) {
+                        let words = match (samples - asked_at > 9_600, plain) {
                             (true, true) => "plain words",
                             (true, false) => "words",
                             _ => "",
@@ -62,7 +67,7 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<()>) {
                             "start": from, "duration": to - from,
                             "channel": {"alternatives": [{"transcript": words}]},
                         });
-                        from = to;
+                        (from, asked_at) = (to, samples);
                         let _ = socket.send(Frame::text(result.to_string())).await;
                     }
                     _ => {}
