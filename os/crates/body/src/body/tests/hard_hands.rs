@@ -3,6 +3,9 @@
 //! can't show a hand that carries the joint along, as it knows no load for that.
 use super::*;
 
+/// What a joint reads at rest, by where it is.
+type Weighs = fn(f32) -> f32;
+
 /// What one joint's motor pays, and what is done to it.
 #[derive(Clone)]
 struct Case {
@@ -24,7 +27,7 @@ struct Case {
     /// How far the arm comes behind its goals, s.
     lags: f32,
     /// What it reads at rest by where it is.
-    weighs: Option<fn(f32) -> f32>,
+    weighs: Option<Weighs>,
 }
 
 /// How one case went.
@@ -659,7 +662,7 @@ fn how_a_head_that_weighs_by_its_pose_went() {
         .find(|case| case.name == "nobody, a quick move");
     let quick = quick.unwrap();
     // It stands at 1,840 here; a move takes it from there to 1,710 and 1,990.
-    let weights: [(&str, fn(f32) -> f32); 4] = [
+    let weights: [(&str, Weighs); 4] = [
         ("25 as it stands, 130 lifted", |at| {
             25.0 + (1_840.0 - at).clamp(0.0, 60.0) * 1.75
         }),
@@ -712,8 +715,8 @@ fn a_head_let_go_where_it_weighs_more_is_not_in_a_hand() {
     let quick = cases()
         .into_iter()
         .find(|case| case.name == "nobody, a quick move");
-    let lifted: fn(f32) -> f32 = |at| 25.0 + (1_840.0 - at).clamp(0.0, 60.0) * 1.75;
-    let lowered: fn(f32) -> f32 = |at| 25.0 + (at - 1_840.0).clamp(0.0, 60.0) * 1.75;
+    let lifted: Weighs = |at| 25.0 + (1_840.0 - at).clamp(0.0, 60.0) * 1.75;
+    let lowered: Weighs = |at| 25.0 + (at - 1_840.0).clamp(0.0, 60.0) * 1.75;
     let quick = quick.unwrap();
     for (clip, at, weighs) in [
         (&clips::STRETCHING, 1_600, lifted),
@@ -732,4 +735,72 @@ fn a_head_let_go_where_it_weighs_more_is_not_in_a_hand() {
         assert!(went.still_said <= 4_000, "{} at {at}: {went:?}", clip.name);
         assert!(went.off.abs() <= 2.0, "{} at {at}: {went:?}", clip.name);
     }
+}
+
+/// Hands nobody chose: any of ten moves, any joint, moment, length and firmness.
+#[test]
+#[ignore = "says how each went"]
+fn how_random_hands_went() {
+    let all = cases();
+    let find = |name: &str| all.iter().find(|case| case.name == name).unwrap().clone();
+    let moves: [&'static Clip; 10] = [
+        &clips::EXCITED,
+        &clips::LAUGH,
+        &clips::HAPPY,
+        &clips::SURPRISED,
+        &clips::DANCE_HYPE,
+        &clips::DANCE_GROOVE,
+        &clips::HEADSHAKE,
+        &clips::STRETCHING,
+        &clips::NOD,
+        &clips::CONFUSED,
+    ];
+    let joints = [
+        ("pitch", "nobody, a quick move", 150),
+        ("roll", "two fingers on the rim, the roll at 0.6, +70", 200),
+        ("base", "nobody, the base in a headshake", 200),
+    ];
+    let from: u64 = std::env::var("PAI_FROM").unwrap().parse().unwrap();
+    let (mut late, mut frozen, mut back, mut n) = (Vec::new(), Vec::new(), 0.0f32, [0; 3]);
+    for mix in from..from + 250 {
+        let mut state = mix.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        let mut pick = |below: u64| {
+            state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut z = state;
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            (z ^ (z >> 31)) % below
+        };
+        let (clip, j) = (moves[pick(10) as usize], pick(3) as usize);
+        let (joint, name, least) = joints[j];
+        let (at, long, more) = (pick(2_500), 300 + pick(3_000), least + pick(250));
+        let went = play(
+            &Case {
+                clip,
+                hand: Some((at, long, more as f32, 0.0)),
+                lags: 0.08,
+                ..find(name)
+            },
+            Some(300.0),
+        );
+        n[j] += 1;
+        let what = format!("{joint} {} at {at} for {long} +{more}", clip.name);
+        if !went.felt.is_some_and(|ms| (0..=400).contains(&ms)) {
+            late.push(format!("{what}: felt {:?}", went.felt));
+        }
+        if went.still_said > 4_000 || went.off.abs() > 2.0 {
+            frozen.push(format!(
+                "{what}: said {} ms, off {:.0}",
+                went.still_said, went.off
+            ));
+        }
+        back = back.max(went.arm_back);
+    }
+    println!(
+        "RANDOM {n:?} pitch, roll, base: late {} {:?} | frozen {} {:?} | the arm back by at most {back}",
+        late.len(),
+        &late[..late.len().min(4)],
+        frozen.len(),
+        &frozen[..frozen.len().min(6)]
+    );
 }
