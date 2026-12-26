@@ -76,8 +76,6 @@ const NOT_TOLD: [(&str, &str); 6] = [
     (VoiceState::TOPIC, "remark"),
     (GateHold::TOPIC, "told_to_wait"),
     (WorldState::TOPIC, "heard.spoke_ms_ago"),
-    // The line had a word in it: "wait".
-    (GateHold::TOPIC, "told_to_wait"),
 ];
 /// `world/state`'s field for what the lamp's last words were, told as any other words.
 const SPOKE_KIND: &str = "lamp_last_spoke_kind";
