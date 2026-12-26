@@ -4242,13 +4242,13 @@ async fn a_talk_is_held_against_what_the_lamp_said_since_it_was_chosen() {
     };
     // The lamp asked "What kind?" 5 s ago.
     let kind = "ask what kind";
-    let held = "It said: \"What kind?\"\nThe thought: \"ask what kind\"";
+    let held = "5 s ago, the lamp said: \"What kind?\"\nThe thought, 6 s ago: \"ask what kind\"";
     // The work it offers is held against them too, and a sign-in's question in its own words.
-    let offers = "It said: \"What kind?\"\nThe thought: \"ask what kind\nIt offers work your agent \
+    let offers = "5 s ago, the lamp said: \"What kind?\"\nThe thought, 6 s ago: \"ask what kind\nIt offers work your agent \
                   could do, not started yet: look for a cake. Say what it is in a few words and ask \
                   if you should.\"";
     let sign_in = format!(
-        "It said: \"What kind?\"\nThe thought: \"{}\"",
+        "5 s ago, the lamp said: \"What kind?\"\nThe thought, 6 s ago: \"{}\"",
         crate::sign_in::question("someone@example.com")
     );
     for (what, task, held) in [
@@ -4275,7 +4275,8 @@ async fn a_talk_is_held_against_what_the_lamp_said_since_it_was_chosen() {
         let (quiet, asked, said) = ask(kind, None, Some(6), turns).await;
         assert_eq!((quiet, said), (None, 1), "{word:?}");
         let worded = format!(
-            "{} ask what kind\nSince you chose it, you said, 5 s ago: \"What kind?\"\n\
+            "{} ask what kind\nThe last of what was said, and when this came to your mind, oldest \
+             first:\n- 6 s ago, this came to your mind\n- 5 s ago, you asked: \"What kind?\"\n\
              You are set to English. If what you remember of the person here says that they speak \
              another language with you, say it in that one; else say it in English.\n\
              If it is better left unsaid now, write only [quiet].",
@@ -4288,7 +4289,74 @@ async fn a_talk_is_held_against_what_the_lamp_said_since_it_was_chosen() {
         let (quiet, asked, said) = ask(kind, None, chosen_s, turns).await;
         assert_eq!((quiet, said, asked.len()), (None, 1, 2), "{chosen_s:?}");
         assert!(asked[0].starts_with(moment::TALK_ASK), "{asked:?}");
-        assert!(!asked[0].contains("Since you chose it"), "{asked:?}");
+        assert!(!asked[0].contains("came to your mind"), "{asked:?}");
+    }
+}
+
+/// The person closed the talk 9 s ago, and the lamp answered.
+struct SaidEnough;
+impl Senses for SaidEnough {
+    fn world(&self) -> Option<Value> {
+        None
+    }
+    fn recall(&self, _: &str, _: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn own_lines(&self) -> Vec<Own> {
+        let line = |ago_s: u64, theirs: bool, text: &str| Own {
+            ago: Duration::from_secs(ago_s),
+            theirs,
+            by: Sayer::default(),
+            text: text.to_owned(),
+            cut: false,
+            as_is: false,
+            of: Vec::new(),
+            unheard: String::new(),
+        };
+        vec![
+            line(60, false, "It rained."),
+            line(9, true, "Thanks, that's enough for now."),
+            line(7, false, "Good night."),
+        ]
+    }
+}
+
+/// What they said counts as much as what the lamp did: a story chosen before "that's enough for now" is worded knowing
+/// it, and a thought that comes behind an answer is held against that answer, beside what it answered.
+#[tokio::test]
+async fn a_talk_is_told_the_exchange_since_it_was_chosen_or_the_one_just_before() {
+    let line = "9 s ago, someone said: \"Thanks, that's enough for now.\"";
+    for (chosen_s, order) in [(20, [2, 0, 1]), (2, [0, 1, 2])] {
+        let model = Scripted::new(vec![Turn::says(&["no"]), Turn::says(&["[quiet]"])]);
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(SaidEnough),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default()),
+        );
+        let chosen_us = clock::now_us() - chosen_s * 1_000_000;
+        let talk = json!({"id": "s-2-1", "what": "tell the forest story",
+            "args": {(pai_msgs::MindTalk::CHOSEN_US): chosen_us}});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        assert!(!mind.talk_by(talk, by, |_| {}).await.said, "{chosen_s}");
+        let asked: Vec<_> = model.asked().into_iter().map(|ask| ask.words).collect();
+        let held = format!(
+            "{line}\n7 s ago, the lamp said: \"Good night.\"\n\
+             The thought, {chosen_s} s ago: \"tell the forest story\""
+        );
+        assert_eq!(asked[0], held);
+        let all = [
+            format!("\n- {line}"),
+            "\n- 7 s ago, you said: \"Good night.\"".to_owned(),
+            format!("\n- {chosen_s} s ago, this came to your mind"),
+        ];
+        let told = order.map(|n| all[n].as_str()).concat();
+        assert!(
+            asked[1].contains(&format!("oldest first:{told}\n")),
+            "{}",
+            asked[1]
+        );
     }
 }
 
@@ -16502,7 +16570,7 @@ async fn a_talk_answering_a_line_takes_its_words_from_the_lines_heard() {
             None,
             false,
             false,
-            &None,
+            None,
             Some("Say it in Danish.")
         )
         .ends_with("It answers what the person just said to you.")
@@ -16543,7 +16611,7 @@ async fn a_talk_answering_a_line_the_mind_was_not_handed_has_its_words() {
             answers: Some(id.into()),
             args: Default::default(),
         });
-        moment::talk_ask(&talk, None, false, false, &None, None)
+        moment::talk_ask(&talk, None, false, false, None, None)
     };
     assert!(ask("h-1.2-3").ends_with("just said to you: \"guess what\""));
     assert!(ask("h-1.2-4").ends_with("It answers what the person just said to you."));
