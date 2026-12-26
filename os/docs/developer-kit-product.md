@@ -101,7 +101,7 @@ conditions Bridge holds at every look of the camera, in this order
   own switch with `--kit-flag FILE` (a file of Bridge's own user, as pai-sim
   writes it for its pai-control); the product's unit never passes it.
 - **The slide open**, as pai-control judges it: the gate's `gate/senses`
-  says open, and was said under 3 s ago.
+  says open, and was said under 1.5 s ago.
 - **Not muted** (PM, c7962976286 item 4, in place of the ring's camera mark):
   the gate's `gate/muted` says it is not muted, and was said under 3 s ago.
   Whatever mutes the lamp closes the camera: asleep, a button, the restart

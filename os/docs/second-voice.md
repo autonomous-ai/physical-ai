@@ -2353,8 +2353,7 @@ s after the words.
 
 ### The exchange on the bus (`voice/exchange`, #9211)
 
-The session's trace is root's. So that a product lamp's dev monitor shows
-each turn in → out, as V1's Flow Monitor did, the route also says each
+The session's trace is root's. The route also says each
 turn's exchange with its model as `voice/exchange`
 ([`VoiceExchange`](msgs.md), `bus_out::ExchangeOut`, `TurnTools` in
 `second_provider.rs`). It goes once a turn, beside the turn's
@@ -2366,20 +2365,8 @@ A line held back or declined before any call has none.
   order called, at most 16, names only; and the stages above
   (`words_ms`, `cue_ms`, `chat_first_ms`, `first_answer_audio_ms`), read
   from the same times as `answer_stages`.
-- **Its words go only to pai-peek, in monitor mode:** the person's line
-  as round 1 sent it to the model (`sent`), the model's whole reply
-  (`reply`), and each call's arguments and the result the next round gave
-  back (`args`, `result`; none when no round came after, as when a
-  hand-over ended the turn). Each piece is at most 2,048 bytes, cut on a
-  whole character, and says when it was cut (`cut: true`).
-  - The route keeps them only when pai-peek says monitor mode on
-    `peek/monitor` as the turn begins (its kept latest, nothing kept
-    between turns; a flag file until #10152), and only for an answered turn.
-  - At the turn's end they go to pai-peek's words socket,
-    `/run/pai-peek/words.sock`, only if monitor mode is still on, read
-    again, and only to a listener the kernel names `pai-peek.service` as
-    `pai` (`pai_ipc::monitor`). Monitor mode ended mid-turn stops them.
-  - Never waiting: the caller only puts the line in a queue of 8; a thread of its own, `monitor-words`, connects and writes (a write waits at most 50 ms), so a hung pai-peek or a full backlog never holds a turn or a step. A line that finds the queue full is dropped, and the journal says so once (`pai_ipc::monitor::Handover`).
+- **Its words go nowhere** since `pai-peek`, the page that showed them to a
+  developer, went (26 Dec 2026, #12964).
 - **The Gemini Live route** has no exchange: it asks no chat model the
   lamp can read. Its words heard and said are on `voice/heard` and
   `voice/said`, as before.
