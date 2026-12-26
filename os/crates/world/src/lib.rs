@@ -510,8 +510,9 @@ impl World {
             self.laughter(scores.laughter, *own_voice, quiet, at_us);
             self.music(scores.music, styles, *own_voice, quiet, at_us);
             self.kinds(window, kinds, scores, *own_voice, quiet, at_us);
-        } else {
-            self.no_sound(at_us);
+        }
+        if let SoundClasses::Unavailable { reason } = sound {
+            self.no_sound(*reason, at_us);
         }
     }
 

@@ -1006,9 +1006,17 @@ impl World {
         self.grown.tell_sounds(sounds, at_us);
     }
 
-    /// The ears hear nothing now, and say why.
-    pub fn no_sound(&mut self, at_us: u64) {
-        let sounds = self.grown.sounds.unheard(at_us);
+    /// The ears can't say what they hear, and why: for a moment, or until something changes.
+    pub fn no_sound(&mut self, why: pai_msgs::SoundUnavailable, at_us: u64) {
+        use pai_msgs::SoundUnavailable as Why;
+        let sounds = match why {
+            Why::OwnVoice | Why::OwnVoiceUnknown | Why::DeviceGap | Why::Overloaded => {
+                self.grown.sounds.unsaid(at_us)
+            }
+            Why::WarmingUp | Why::Privacy | Why::InvalidModel | Why::InferenceFailed => {
+                self.grown.sounds.unheard(at_us)
+            }
+        };
         self.grown.tell_sounds(sounds, at_us);
     }
 

@@ -6831,6 +6831,50 @@ fn an_alarm_that_began_in_a_move_has_its_name_after_it() {
     assert!(ears.events().is_empty());
 }
 
+/// An alarm rings on under the lamp's own voice, somebody's talk and a dance, each for five seconds. That it couldn't be heard
+/// isn't that it is over: it goes on after each, since its first ring. One that ends meanwhile is over soon after.
+#[test]
+fn a_sound_nobody_can_hear_for_a_while_is_not_over() {
+    let alarm = [("Alarm clock", 0.9)];
+    for (under, ends) in (0..4).flat_map(|under| [(under, false), (under, true)]) {
+        let mut ears = Ears(Replay::new());
+        for n in 0..4 {
+            ears.hear(T0 + n * 500 * MS, &alarm, json!({}));
+        }
+        for n in 4..14 {
+            let at = T0 + n * 500 * MS;
+            match under {
+                0 => {
+                    let own = json!({"status": "unavailable", "reason": "own_voice"});
+                    ears.0.feed(Input::Sound, "ears", at, own);
+                }
+                1 => drop(ears.hear(at, &[("Speech", 0.9)], json!({"speech": 0.9}))),
+                2 => drop(ears.hear(at, &[("Music", 0.9)], json!({"music": 0.9}))),
+                _ => {
+                    ears.body(at, json!("t1-0"));
+                    ears.hear(at, &[("Snoring", 0.9)], json!({}));
+                }
+            }
+        }
+        ears.body(T0 + 7 * S, Value::Null);
+        let after: &[(&str, f32)] = if ends { &[] } else { &alarm };
+        for n in 14..26 {
+            ears.hear(T0 + n * 500 * MS, after, json!({}));
+        }
+        assert_eq!(ears.events().len(), 1, "{under} {ends}: told once");
+        let list = ears.0.world.happened().entries;
+        assert_eq!(list.len(), 1);
+        assert_eq!(
+            (list[0].goes_on, list[0].since_us),
+            (!ends, T0 - S),
+            "{under} {ends}"
+        );
+        if ends {
+            assert_eq!(list[0].at_us, T0 + 1_500 * MS, "when it was heard last");
+        }
+    }
+}
+
 /// Its own motors have been "Snoring" and a crow: while a move plays, and in each window that has some of it, no sound has
 /// a name. A knock is told without one. At rest names come again, though it breathes.
 #[test]

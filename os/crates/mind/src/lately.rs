@@ -221,7 +221,7 @@ fn in_words(
         WorldEventKind::Sound if entry.goes_on => format!("a sound began{like}, and it goes on"),
         WorldEventKind::Sound => {
             let long = for_how_long(entry.at_us.saturating_sub(entry.since_us));
-            format!("the end of a sound{like}: it went on for {long}")
+            format!("the last of a sound{like} was heard, after {long}")
         }
         kind => format!("{}{like}", kind.in_words()?),
     };
@@ -415,7 +415,7 @@ mod tests {
             [
                 "- 10 min ago, there was a sudden sound",
                 "- 3 min ago, there was a sudden sound that sounded like Knock (84% sure) or Door (61% sure)",
-                "- 1 min ago, the end of a sound that sounded like Dog (91% sure): it went on for 3 s",
+                "- 1 min ago, the last of a sound that sounded like Dog (91% sure) was heard, after 3 s",
                 "- 59 s ago, a sound began that sounded like Alarm clock (72% sure), and it goes on",
             ]
         );

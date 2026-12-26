@@ -36,6 +36,13 @@ pub(crate) struct Sound {
     pub names: Vec<SoundGuess>,
 }
 
+/// One that goes on, and for how long the ears have listened since without hearing it.
+#[derive(Debug)]
+struct Open {
+    sound: Sound,
+    missed_us: u64,
+}
+
 impl Sound {
     /// Whether a window with `names`, surest first, has this sound in it.
     fn is_in(&self, names: &[SoundGuess]) -> bool {
@@ -56,20 +63,20 @@ pub(crate) struct Sounds {
     /// One that has a name and wasn't sudden, until the next window: `ears/sudden` may still be on its way.
     named: Option<Sound>,
     /// Those that go on, a sudden one that rattles on among them.
-    open: Vec<Sound>,
+    open: Vec<Open>,
     /// Whether a move of the lamp's own played when the body last said, and when that was.
     plays: Option<(bool, u64)>,
     /// Until when the lamp moved or was touched: what is heard then may be that.
     own_us: u64,
 }
 
-/// The names of a window, surest first: those the model is surer of than not, while it is less sure of talk, music and a
-/// laugh. These three the world tells by themselves.
-fn names(kinds: &[SoundKind], scores: &SoundScores) -> Vec<SoundGuess> {
-    let told = scores.speech.max(scores.music).max(scores.laughter);
-    if kinds.first().is_none_or(|surest| surest.score <= told) {
-        return Vec::new();
-    }
+/// How sure the model is of talk, music or a laugh, which the world tells by themselves.
+fn told_already(scores: &SoundScores) -> f32 {
+    scores.speech.max(scores.music).max(scores.laughter)
+}
+
+/// The names of a window, surest first: those the model is surer of than not.
+fn names(kinds: &[SoundKind]) -> Vec<SoundGuess> {
     let sure = kinds.iter().filter(|kind| kind.score > 0.5);
     let guess = sure.map(|kind| SoundGuess {
         name: kind.name.clone(),
@@ -126,18 +133,25 @@ impl Sounds {
             .fold(Vec::new(), |names, window| both(names, &window.names))
     }
 
-    /// What a window with `names`, read at `now_us`, has of the sounds that go on; and those that are over by now.
-    fn go_on(&mut self, names: &[SoundGuess], now_us: u64) -> Vec<Sound> {
-        for sound in self.open.iter_mut().filter(|sound| sound.is_in(names)) {
-            sound.last_us = now_us;
+    /// What a window has of the sounds that go on, `heard` in it at `now_us`; and those that are over by now. `listened_us`:
+    /// how much of it could have had them, none while the lamp itself or somebody's talk was louder. That it couldn't be heard
+    /// isn't that it is over.
+    fn go_on(&mut self, heard: &[SoundGuess], listened_us: u64, now_us: u64) -> Vec<Sound> {
+        for open in &mut self.open {
+            if open.sound.is_in(heard) {
+                (open.sound.last_us, open.missed_us) = (now_us, 0);
+            } else {
+                open.missed_us = open.missed_us.saturating_add(listened_us);
+            }
         }
-        let over = |sound: &mut Sound| now_us.saturating_sub(sound.last_us) > SUDDEN_APART_US;
+        let over = |open: &mut Open| open.missed_us > SUDDEN_APART_US;
         Self::over(self.open.extract_if(.., over))
     }
 
     /// Of a sudden sound the end isn't told: it was one moment.
-    fn over(sounds: impl Iterator<Item = Sound>) -> Vec<Sound> {
-        let told = sounds.filter(|sound| sound.what != What::Sudden);
+    fn over(open: impl Iterator<Item = Open>) -> Vec<Sound> {
+        let told = open.map(|open| open.sound);
+        let told = told.filter(|sound| sound.what != What::Sudden);
         told.map(|sound| Sound {
             what: What::Over,
             ..sound
@@ -148,7 +162,10 @@ impl Sounds {
     /// `sound` is told now, and goes on if it has a name.
     fn told(&mut self, sound: Sound) -> Sound {
         if !sound.names.is_empty() {
-            self.open.push(sound.clone());
+            self.open.push(Open {
+                sound: sound.clone(),
+                missed_us: 0,
+            });
         }
         sound
     }
@@ -179,15 +196,21 @@ impl Sounds {
         self.said_us = Some(now_us);
         // Whose sound it was isn't known then: its motors have been snoring, breathing and a crow.
         let own = !whose || self.moves(now_us) || from_us <= self.own_us;
-        let names = if own {
-            Vec::new()
-        } else {
-            names(kinds, scores)
+        let heard = if own { Vec::new() } else { names(kinds) };
+        let told = told_already(scores);
+        let names = match kinds.first() {
+            Some(surest) if surest.score > told => heard.clone(),
+            _ => Vec::new(),
         };
-        // By the beat of the last two, the next one begins then.
-        let next_us = (self.windows.back()).map_or(from_us, |last| {
-            from_us.saturating_add(from_us.saturating_sub(last.from_us))
-        });
+        // What is new since the last one; by this beat the next one begins.
+        let beat_us = (self.windows.back()).map_or(0, |last| from_us.saturating_sub(last.from_us));
+        let next_us = from_us.saturating_add(beat_us);
+        // Under talk or music it may go on unheard. Sound that was lost wasn't listened to.
+        let listened_us = if own || told > 0.5 {
+            0
+        } else {
+            beat_us.min(to_us.saturating_sub(from_us))
+        };
         self.windows.push_back(Window {
             from_us,
             to_us,
@@ -196,7 +219,7 @@ impl Sounds {
         if self.windows.len() > WINDOWS_KEPT {
             self.windows.pop_front();
         }
-        let mut tell = self.go_on(&names, now_us);
+        let mut tell = self.go_on(&heard, listened_us, now_us);
         if let Some(mut sound) = self.named.take() {
             sound.names = both(sound.names, &names);
             sound.last_us = now_us;
@@ -214,7 +237,7 @@ impl Sounds {
         }
         if self.sudden_us.is_none()
             && !names.is_empty()
-            && !self.open.iter().any(|sound| sound.is_in(&names))
+            && !self.open.iter().any(|open| open.sound.is_in(&names))
         {
             self.named = Some(Sound {
                 what: What::Began,
@@ -226,9 +249,9 @@ impl Sounds {
         tell
     }
 
-    /// The ears hear nothing now, and say why, or are gone: what waited is told as it is, and what went on is over.
-    pub(crate) fn unheard(&mut self, now_us: u64) -> Vec<Sound> {
-        self.said_us = None;
+    /// The ears can't tell for a moment, as while the lamp speaks: what waited is told as it is. What goes on may still do so.
+    pub(crate) fn unsaid(&mut self, now_us: u64) -> Vec<Sound> {
+        self.said_us = Some(now_us);
         let sudden = self.sudden_us.take().map(|began_us| Sound {
             what: What::Sudden,
             since_us: began_us,
@@ -237,9 +260,17 @@ impl Sounds {
         });
         self.windows.clear();
         let named = self.named.take();
-        self.open.extend(named.clone());
-        let over = Self::over(self.open.drain(..));
-        named.into_iter().chain(over).chain(sudden).collect()
+        let tell: Vec<Sound> = named.into_iter().chain(sudden).collect();
+        tell.into_iter().map(|sound| self.told(sound)).collect()
+    }
+
+    /// The ears hear nothing any more, or are gone: nobody will know how long a sound still goes on, so each is told with when
+    /// it was heard last.
+    pub(crate) fn unheard(&mut self, now_us: u64) -> Vec<Sound> {
+        let mut tell = self.unsaid(now_us);
+        self.said_us = None;
+        tell.extend(Self::over(self.open.drain(..)));
+        tell
     }
 
     /// The same, once nothing has come from them for too long.
