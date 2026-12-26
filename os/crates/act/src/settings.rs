@@ -210,8 +210,13 @@ fn still(bus: &Bus, args: &Value) -> Option<(Value, bool)> {
 
 /// The reports stopped, once `pai-cloud` says so.
 fn reports_off(bus: &Bus) -> io::Result<Value> {
-    let off = |already: bool| {
+    let before = stopped(bus);
+    let off = || {
         let mut result = json!({"name": pai_msgs::REPORTS, "value": "off"});
+        // A missing or expired reading doesn't mean the person had reports on.
+        let Some(already) = before else {
+            return result;
+        };
         if already {
             result["already"] = json!(true);
         }
@@ -221,8 +226,8 @@ fn reports_off(bus: &Bus) -> io::Result<Value> {
         }
         result
     };
-    if stopped(bus) == Some(true) {
-        return Ok(off(true));
+    if before == Some(true) {
+        return Ok(off());
     }
     let mut out = bus.publisher_declared(
         ReportsRequest::TOPIC,
@@ -236,7 +241,7 @@ fn reports_off(bus: &Bus) -> io::Result<Value> {
     let until = Instant::now() + STOPPED_WITHIN;
     while Instant::now() < until {
         if stopped(bus) == Some(true) {
-            return Ok(off(false));
+            return Ok(off());
         }
         thread::sleep(LOOK_EVERY);
     }
@@ -418,6 +423,35 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn reports_stopped_without_a_previous_reading_have_no_made_up_change() {
+        let (bus, root) = a_bus("reports-unknown");
+        let mut state = bus
+            .publisher_declared(ReportsState::TOPIC, &ReportsState::declaration(), "cloud")
+            .unwrap();
+        let mut asks = bus
+            .subscribe_typed(ReportsRequest::TOPIC, "cloud", ReportsRequest::TYPE)
+            .unwrap();
+        let cloud = thread::spawn(move || {
+            let ask = asks.recv(Duration::from_secs(5)).unwrap().expect("asked");
+            assert!(!ask.parse::<ReportsRequest>().unwrap().share);
+            state
+                .publish_json(
+                    pai_ipc::monotonic_us(),
+                    &ReportsState {
+                        share: false,
+                        ..ReportsState::default()
+                    },
+                )
+                .unwrap();
+        });
+        let result = reports_off(&bus).unwrap();
+        cloud.join().unwrap();
+        assert_eq!(result, json!({"name": "usage_reports", "value": "off"}));
+        assert_eq!(pai_msgs::Effect::of_reply(&result), None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// `pai-cloud`, played: the reports have stopped only once its own state says so.
     #[test]
     fn the_reports_have_stopped_once_the_cloud_says_so() {
@@ -484,7 +518,7 @@ mod tests {
 
     /// `pai-setup settings`, played: the setting is what it kept, and one it could not keep is told so.
     #[test]
-    fn the_watching_is_what_the_voice_kept() {
+    fn the_settings_end_with_what_setup_kept() {
         let (bus, root) = a_bus("watching");
         let mut keeper = Server::bind_private_for_test(
             &bus,
@@ -499,39 +533,50 @@ mod tests {
             },
         )
         .unwrap();
+        let cases = [
+            ("watching_desk", "on", "off"),
+            ("language", "en", "es"),
+            ("voice", "Rachel", "Brian"),
+            ("speech_speed", "normal", "slow"),
+            ("speech_speed", "slow", "slow"),
+            ("speech_speed", "slow", "normal"),
+        ];
         let voice = thread::spawn(move || {
-            for reply in [
-                Ok(json!({"value": "off", "was": "on", "changed": true})),
-                Err("not_kept".to_owned()),
-            ] {
+            for (name, was, value) in cases {
                 let call = keeper.recv(Duration::from_secs(5)).unwrap().expect("asked");
                 assert_eq!(
                     call.body,
-                    json!({"line": "l-1", "name": "watching_desk", "value": "off"})
+                    json!({"line": "l-1", "name": name, "value": value})
                 );
-                keeper.reply(call, reply).unwrap();
+                let kept = json!({"value": value, "was": was, "changed": was != value});
+                keeper.reply(call, Ok(kept)).unwrap();
             }
+            let call = keeper.recv(Duration::from_secs(5)).unwrap().expect("asked");
+            keeper.reply(call, Err("not_kept".to_owned())).unwrap();
         });
         let mut kept = Kept::default();
-        let mut set = |id: &str| {
-            set(
-                &bus,
-                &mut kept,
-                &mut None,
-                id,
-                the_line(),
-                &off("watching_desk"),
-            )
-        };
-        let went = set("s-1");
-        let change = pai_msgs::Setting::change("watching_desk", "on", "off").unwrap();
-        assert_eq!(went.changes, std::slice::from_ref(&change));
-        let mut told = off("watching_desk");
-        change.beside(&mut told);
-        assert_eq!(went.result, Some(told));
-        let not = set("s-2");
+        let mut ask =
+            |id: &str, args: &Value| set(&bus, &mut kept, &mut None, id, the_line(), args);
+        for (i, (name, was, now)) in cases.into_iter().enumerate() {
+            let mut told = json!({"name": name, "value": now});
+            let went = ask(&format!("s-{i}"), &told);
+            let change = Setting::change(name, was, now).unwrap();
+            assert_eq!(went.changes, std::slice::from_ref(&change));
+            let effect = if was == now {
+                told["already"] = json!(true);
+                pai_msgs::Effect::Already
+            } else {
+                pai_msgs::Effect::Changed
+            };
+            assert_eq!(went.effect(), Some(effect));
+            change.beside(&mut told);
+            assert_eq!(went.result, Some(told));
+        }
+        let not = ask("s-failed", &off("watching_desk"));
         assert_eq!((not.accepted, not.why.as_str()), (false, "not_kept"));
         assert_eq!(not.ends, Some(Went::Failed));
+        assert_eq!(not.effect(), None);
+        assert!(not.changes.is_empty());
         voice.join().unwrap();
         let _ = std::fs::remove_dir_all(&root);
     }

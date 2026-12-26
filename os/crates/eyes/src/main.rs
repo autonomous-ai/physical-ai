@@ -1111,16 +1111,26 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     }
     /// A yes or no to being named (#1997), saved, and what
     /// the voice is answered; the journal says which, never the name.
-    fn visits_reply(people: &mut People, name: &str, yes: bool) -> serde_json::Value {
+    fn visits_reply(
+        people: &mut People,
+        name: &str,
+        yes: bool,
+        asker: Option<pai_eyes::who_callers::Asker>,
+    ) -> serde_json::Value {
         let said = if yes { "yes" } else { "no" };
-        match people.tell_visits(name, yes) {
-            Ok(true) => {
+        match people.set_visits(name, yes) {
+            Ok(Some(was)) => {
                 eprintln!(
                     "pai-eyes: someone the lamp knows said {said} to being named in Who was here"
                 );
-                serde_json::json!({ "visits": said })
+                let mut reply = serde_json::json!({ "visits": said });
+                // Only the private call for the person who spoke needs their previous answer.
+                if asker == Some(pai_eyes::who_callers::Asker::Act) {
+                    reply["was"] = if was { "yes" } else { "no" }.into();
+                }
+                reply
             }
-            Ok(false) => serde_json::json!({"error": "not_known"}),
+            Ok(None) => serde_json::json!({"error": "not_known"}),
             Err(_) => serde_json::json!({"error": "storage"}),
         }
     }
@@ -2338,8 +2348,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     {
                         serde_json::json!({"error": "not_here"})
                     }
-                    Some(Ask::VisitsYes(name)) => visits_reply(&mut who.people, &name, true),
-                    Some(Ask::VisitsNo(name)) => visits_reply(&mut who.people, &name, false),
+                    Some(Ask::VisitsYes(name)) => visits_reply(&mut who.people, &name, true, asker),
+                    Some(Ask::VisitsNo(name)) => visits_reply(&mut who.people, &name, false, asker),
                     None => serde_json::json!({"error": "not_understood"}),
                 };
                 answer_to(&mut who.service, to, reply);
