@@ -249,6 +249,13 @@ pub(crate) fn who_is<'a>(
     (name.map(String::as_str), own.is_some())
 }
 
+/// The speaker's name for their own learned page, even before their first list exists.
+/// Use the same identity mapping as the person topic, without exposing the rest of the profile.
+pub(crate) fn learned_name(pages: &Pages, id: &str, names: &Names) -> Option<String> {
+    let owner = owner_of(pages, names);
+    who_is(id, owner.as_ref(), names).0.map(str::to_owned)
+}
+
 /// All of it as it is at `now_unix_ms`, `who`'s too when asked for: read as the topics' are, and
 /// answered to the one who asked, so a reader that starts late has it at once.
 pub fn now(

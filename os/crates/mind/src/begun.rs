@@ -12,8 +12,8 @@ use crate::model::{Ask, Piece};
 use crate::remembered::{Found, Remembered};
 use crate::{
     Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, app_tools, aware_note, care, clock,
-    earlier_note, early_note, learned_note, name_note, over_note, person_of, prompt_remembering,
-    repair, rules, set_note, sign_in, status, tasks, timed, timers, who_note, work,
+    earlier_note, early_note, name_note, over_note, person_of, prompt_remembering, repair, rules,
+    set_note, sign_in, status, tasks, timed, timers, who_note, work,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -41,7 +41,7 @@ struct Read {
     helps: Vec<pai_msgs::AppsHelp>,
     aware: Option<String>,
     own: Vec<Own>,
-    learned: Vec<String>,
+    learned: String,
     took: [Duration; READS.len()],
 }
 
@@ -303,7 +303,7 @@ impl Mind {
                 )
             }),
             timed(self.last_lines(&answering)),
-            self.learned()
+            self.learned(person.clone())
         );
         let took = [world.1, time.1, recalled.1, offered.1, own.1];
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
@@ -480,7 +480,7 @@ impl Mind {
             system.push_str("\n\n");
             system.push_str(&told);
         }
-        system.push_str(&learned_note(&read.learned));
+        system.push_str(&read.learned);
         let answering: Vec<&str> = (line.earlier.iter())
             .map(|earlier| earlier.line.as_str())
             .chain([line.line.as_str()])

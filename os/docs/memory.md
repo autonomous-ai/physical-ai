@@ -141,14 +141,13 @@ They start with `--bus-root`.
   with `full` (the page at its size), `none` (no pages kept) or `failed`; an ask
   that isn't one line is a bad request. A day's page stops taking notes at
   256 KiB. No note is written before the lamp's clock is set (before 2025).
-- **A note about a person** (`args.about`, a memory person id: `owner` for
-  the owner, as the opening's `about them:` line and the stream's parser give
-  it, the PM's 02:04 ruling 2) goes on that person's page instead, as
-  `- YYYY-MM-DD what`. A person's page stops taking notes at 64 KiB. An
-  `about` that is no fit id leaves the note on today's page.
-- **Never the owner's name, but on the `learned` pages** (below). A person's name passes between programs only by
-  `memory/person`, to `pai-skills` alone, and the pages go into the stream's
-  opening. So every other page line has the owner's name as "the person", wherever
+- **Legacy personal notes.** Memory still accepts a typed `args.about` target and keeps the page
+  on disk. The thinking now writes events to today's page and reads only structured routines from
+  the owner page. The old profile text stays out of both prompts.
+- **Never the owner's name, but on the `learned` pages** (below). The owner name in
+  `memory/person` goes to `pai-skills`. The learned page reply to `pai-learn` also
+  carries the speaker's name as `who`, using the same id mapping as `memory/told`,
+  or `null` when unknown. This works even for a first, empty list. So every other page line has the owner's name as "the person", wherever
   the whole name or one of its parts of two or more letters stands as a whole
   word. The name is read from `--owner-file` at each note, as `memory/person`
   reads it. Each is matched as typed, with its first letter capital, and in
@@ -157,13 +156,17 @@ They start with `--bus-root`.
 - **Kept as long as the journal's days** (`--keep-days`): an older day's page
   is removed, once a day, at the first note of a new day.
 - **`pai-learn`'s lists** (contract 0.100): one for each person memory has an id for,
-  `learned/<id>.md`, from what they said themselves, and the room's, `learned.md`, from
-  what was said by nobody known and the day's notes. Each is a heading, then one
+  `learned/<id>.md`, from what they said themselves. The old room list in `learned.md` stays on
+  disk and neither mind reads it. Each list is a heading, then one
   `- sentence` a line, at most 40 of at most 200 characters, each one line
   with the owner's own name kept, on these pages alone, since a wrong name is
   corrected here (the PM, 24 Dec). Written whole by `memory/remember`'s
   `learned` op from `pai-learn.service` alone, to a new file renamed over the
-  old one, so a reader sees one list whole. An empty list removes it.
+  old one, so a reader sees one list whole. A personal page begins with a private
+  Markdown comment holding `through`, the last exchange id of the batch. It is
+  removed from the text before the page is read. Only the learner receives it
+  as a separate field in the same answer ([0.176](contract/0.176.md)). An empty
+  list with progress keeps the comment alone. Forgetting the page removes both.
 - **Moments kept for good** (contract 0.103), in `moments/`: a birthday or big
   news, as `pai-thought` hands it over while it still has the picture. Each is
   the picture and a page (when, what the lamp felt, what happened, the full

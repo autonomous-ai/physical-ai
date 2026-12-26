@@ -61,9 +61,8 @@ through its private `memory/page` (contract 0.40): the owner's page (`{"page": "
 "owner"}`), what was asked of the lamp from then on (`{"page": "asked"}`, contract 0.263: "don't talk
 to me unless I ask you", each line with whose it is; what somebody else it knows asked is told to the talk
 alone) and yesterday's (`{"page": "yesterday"}`), 500 ms each, taking the reply from
-`pai-memory.service` alone. They go into the opening just before the record's first line, as
-"What you know of the person you live with:", "What they asked of you, until they take it
-back. …" and "Your page for yesterday, DAY:". No memory, no
+`pai-memory.service` alone. The owner page supplies structured routines only. The opening includes
+what was asked and yesterday's events just before the record. No memory, no
 answer or no page leaves a part out, and the stream starts without it. The journal says which
 parts it holds, never their words (`src/day.rs`).
 
@@ -368,8 +367,12 @@ moment, like a frame, and never makes a step a change.
 **Who is with it** (contract 0.245, `src/who.rs`). Each moment has a line for every person in view: their
 name when memory has it; whether they are the one it lives with, somebody it knows, or somebody whose face the eyes don't name (a visitor, one not matched yet, or a doubt: nobody has said which); how long they have been
 there; and how long it had not seen them before that (`people[].away_s`). For one alone in view also what the
-two said last before they came, with how long ago, and what memory has of them when they are not the owner,
-whose page is in the opening. Memory is asked for them once, as they first come into view, and then
+two said last before they came, with how long ago. The current moment also receives that person's
+own list from `pai-learn`, through `memory/page` with `{page: "learned", who: ID}`. A background read
+starts on arrival, a change of identity or a change in memory's run, learned count or forget mark.
+Until the answer arrives the step proceeds without it. A second person, departure or forget clears
+the list immediately and invalidates an outstanding answer. The old personal profile stays out.
+Memory is asked for them once, as they first come into view, and then
 followed on `memory/people/<person>` from `pai-memory` alone (`src/people.rs`); a forget lets go of all of
 it, so it holds from the next step. Beside somebody else only the name, and how long they
 were away, is told. These are facts; whether it says hello is the model's.
@@ -527,15 +530,11 @@ as a colour or a light at a `level`, stays an act. With no talk they all stay ac
 The `habits` line asks it to name a routine on the person's page that is due within 5 minutes of now,
 else nothing.
 The routines come from the night's tidy (Builder 2b's `## Routines` section of a person's page, read
-into the opening with the page), so the stream notices a routine's moment and decides in the same step
-whether to act on it (the PM's 08:37 on #12464).
+for the schedule alone). The stream sees which routine is due and decides whether to act.
 
-A `note` written `- note: about them: <one fact>` (any case) goes out typed: `what` is the fact, and
-`args.about` is `"owner"` unless the model gave its own `about`, so `pai-memory` puts it on the owner's
-page by the field, never by matching words (the PM's 02:04 on #11876). `about them:` with no fact is an
-action with nothing to do. A note
-of what happened today is written `- note: today: <what happened>`: the head comes off and nothing is
-typed, as the day's page is where a note goes by itself. On any other kind the words stay as written.
+A `note` records an event on today's page. The parser strips `today:` and leaves the target unset.
+It drops a legacy `about them:` note or an explicit `about` target while keeping the rest of the
+step. A `to keep:` event still takes its picture. Only `pai-learn` writes the personal list.
 
 A `look` names one of the tool's five places, and is the whole-arm look there (`left` is
 `aim_left`). **A `light` says for how many seconds,** and is then the `light` tool's call, checked by the one
