@@ -529,7 +529,7 @@ fn nonstop_steps_back_to_back() {
     let mut acts = bus
         .subscribe_typed(
             pai_msgs::ActRequest::TOPIC,
-            "test_acts",
+            pai_msgs::ActRequest::READER,
             pai_msgs::ActRequest::TYPE,
         )
         .unwrap();
@@ -690,7 +690,7 @@ fn what_it_asks_to_know_is_told_to_a_later_step() {
     let mut acts = bus
         .subscribe_typed(
             pai_msgs::ActRequest::TOPIC,
-            "test_acts",
+            pai_msgs::ActRequest::READER,
             pai_msgs::ActRequest::TYPE,
         )
         .unwrap();
