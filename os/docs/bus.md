@@ -382,8 +382,8 @@ topic whose writer matters, a subscriber names the units it takes the topic
 from, and the kernel names each message's sender (#10152, the first of the
 features that carry the vision sockets onto topics, F1):
 
-    let mut grant = bus.subscribe_from("voice/camera_permit", "eyes_permit",
-        "pai_msgs/CameraPermit", &[Writer::new("pai-voice.service", "root")])?;
+    let mut grant = bus.subscribe_from("gate/senses", "eyes_permit",
+        "pai_msgs/GateSenses", &[Writer::new("pai-gate.service", "pai")])?;
 
 - **Its socket passes credentials** (`SO_PASSCRED`) from before it is bound,
   so every datagram, the first included, comes with its sender's pid and uid
@@ -402,7 +402,7 @@ features that carry the vision sockets onto topics, F1):
   uid, up to 16 senders, is said once on standard error, a unit's name and
   numbers only:
 
-      pai-bus: voice/camera_permit: a message from pai-skills.service as uid 990 refused: this reader takes pai-voice.service as root alone (1 refused so far)
+      pai-bus: gate/senses: a message from pai-skills.service as uid 990 refused: this reader takes pai-gate.service as pai alone (1 refused so far)
 
   A datagram longer than any message is consumed whole and counted as
   malformed. One refused shows in the next message taken as a gap, as any
@@ -430,13 +430,13 @@ features that carry the vision sockets onto topics, F1):
   socket file, or bind 64 live subscribers first, the most a publisher sends
   to (`MOST_SUBSCRIBERS`; past them "the rest get nothing", said once in the
   publisher's journal, as `pai-voice: the camera's grant: …` for the
-  camera's). On `voice/camera_permit` either keeps the camera shut, never
+  camera's). On `gate/senses` either keeps the camera shut, never
   open: a denial of service, not a grant or a read. Bounding it needs the
   publisher to know who listens, which a datagram's connect doesn't say:
   closed topics (F2, #10152's plan), whose publisher names each reader by
   the kernel before it sends, are where it closes.
 - **The cost** is one small `/proc` read per datagram, on top of the
-  `recvmsg`: `voice/camera_permit`'s two a second.
+  `recvmsg`: `gate/senses`' two a second.
 
 On ordinary topics, writer checks do not restrict readers. Any group
 member may still subscribe and read the
@@ -445,7 +445,8 @@ topic, F2 of #10152's plan) that this one does not provide.
 
 | Topic | Writers taken | Subscriber |
 |---|---|---|
-| `voice/camera_permit` | `pai-voice.service` as root | pai-eyes (`eyes_permit`, `crates/eyes/src/permit.rs`); pai-thought (`thought`, `crates/thought/src/glimpse.rs`): no picture goes to the model without it |
+| `gate/senses` | `pai-gate.service` as `pai` | pai-eyes (`eyes_permit`, `crates/eyes/src/permit.rs`), whose camera it opens and shuts; pai-voice (`voice_gate`, `crates/voice/src/gate_senses.rs`) |
+| `voice/camera_permit` | `pai-voice.service` as root | pai-thought (`thought`, `crates/thought/src/glimpse.rs`): no picture goes to the model without it |
 | `seen/opt_in` | `pai-seen.service` as `pai` | pai-eyes (`eyes_visits`, `crates/eyes/src/visits.rs`) |
 | `consent/state` | `pai-voice.service` as root | pai-eyes (`eyes_consent`), pai-ears (`ears_consent`), pai-seen (`seen_consent`), pai-skills (`skills_consent`) and pai-cloud (`cloud_consent`, with `PAI_SEEN_MORE_DOINGS=on`, #10709), each through `pai_msgs::ConsentFollow` |
 | `body/gaze_command` | pai-attention (the head's aim, after each look), pai-skills (a skill's `look_at`, #10709) or pai-bridge services as `pai` | pai-body (`crates/body/src/targets.rs`) |
@@ -668,7 +669,7 @@ An [action](#actions) is built from a service and topics, and no new Brain v3 pa
 | `world/doing` | latest | 1 s, good for 3 s; cleared at once on a lapse | `pai-world` (merged on the branch) | `pai-mind` alone. In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`: never off the lamp, never read by a skill |
 | `voice/level` | latest | 20 ms while a face shows, good for 250 ms | `pai-voice` (not yet: with `pai-light`, contract 0.23) | `pai-light` alone. In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`: never off the lamp, never read by a skill |
 | `memory/ahead` | latest | 1 s | `pai-memory` (draft #11841) | `pai-mind` |
-| `gate/senses`, `gate/hold` | latest | 1 s, each good for 3 s | `pai-gate` (merged on the branch, with its unit). The gate starts shut and opens only on a reading that says open | every sense; every actor and the choice |
+| `gate/senses`, `gate/hold` | latest | 0.5 s, good for 1.5 s; and 1 s, good for 3 s | `pai-gate` (merged on the branch, with its unit). The gate starts shut and opens only on a reading that says open | every sense; every actor and the choice |
 
 **Its asks**, each a service as `pai_bus::service` makes one: `<name>/request` carries `<stem>Request` and `<name>/reply` carries `<stem>Reply`, both version 1 events.
 
@@ -1073,7 +1074,7 @@ of each, and its kind and period as a declaration, are in
 | `room/activity` | What the face at the desk shows: at the desk, leaning in, head down, or away, with how long and the sitting's length (#1678, [eyes.md](eyes.md)) | latched | Eyes, with `PAI_ACTIVITY=on` | Once a second while they look, and on a change; each good for 3 s |
 | `room/stood_up` | Someone at the desk stood up and left, and the sitting's length (#1678) | event | Eyes, with `PAI_ACTIVITY=on` | Once each time |
 | `eyes/light` | How light the camera's picture is: the mean luma of the picture each look is made from, one number, never the picture ([eyes.md](eyes.md), "A dark picture") | latched | Eyes, with `PAI_BUS=on` | At the first look after the camera opens, then once a second and at once on a change of a fifth or more; nothing while it is shut |
-| `voice/camera_permit` | Whether the camera may be open: the voice's yes or no (`CameraPermit`, [msgs.md](msgs.md)). Read by the eyes from the voice's service as root alone ("Writers checked"; until #10152 the eyes' `permit.sock`) | latched | Voice, while it is given eyes (`PAI_EYES_PERMIT_SOCKET`; `body_link.rs`, `EyesLink`) | Twice a second while the microphone is permitted; a no once, at once |
+| `voice/camera_permit` | Whether the camera may be open: the voice's yes or no (`CameraPermit`, [msgs.md](msgs.md)). Read by pai-thought and pai-world from the voice's service as root alone ("Writers checked"); the eyes go by `gate/senses` | latched | Voice, while it is given eyes (`PAI_EYES_PERMIT_SOCKET`; `body_link.rs`, `EyesLink`) | Twice a second while the microphone is permitted; a no once, at once |
 | `consent/state` | The lamp's yeses (face expressions, room sounds, seen activity), each as `pai_msgs::consent::allowed` reads its file in the consent folder, with a kept no, who kept it, when, and whether there is a file (`ConsentState`, [msgs.md](msgs.md)). Read from the voice's service as root alone ("Writers checked"), never from the folder or the kept file; none, run out or unreadable is no ([onboarding.md](onboarding.md), "The yeses on the bus") | latched | Voice, with `PAI_BUS=on` (`consent_out.rs`), its own writes and root's helper's seen by a watch on the folder | At once on a change (three times, 10 ms apart) and once a second; each good for 3 s |
 | `voice/privacy` | Whether the microphones may capture now: a lease from the voice's privacy worker with its controller, microphone generation, whether the switch is closed (or unknown), and when it expires, at most 50 ms on (`MicrophonePrivacy`, [msgs.md](msgs.md)). It says `permitted` only while the voice's own reading and a fresh `gate/senses` from `pai-gate.service` both say open (contract 0.29). Read by `pai-ears`, which captures only under a fresh lease, and by Expression, `pai-skills`, the add-ons and `pai-cloud`; and by pai-control, from the voice's service alone ("Writers checked": its camera, microphone and speaker gate); and by pai-bridge (its kept lease at each look of `camera/jpeg`: private, or said 1 s ago or more, and the camera is not read) | latched | Voice, only with `PAI_PRIVACY_CONTROLS=on` or `no-slide` (`on` in the product; `privacy_bus.rs`) | On each change, and again once 10 ms have passed: about 56 a second through a turn on lamp-52e6 (stable 8670, 30 Oct), the busiest topic after the sound |
 | `account/state` | Whether this lamp's login is no longer accepted, and for how long (`AccountState`, [msgs.md](msgs.md)) | latched | `pai-cloud`, with `PAI_SERVICES=on` | When it changes, and every 5 s |

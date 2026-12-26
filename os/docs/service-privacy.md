@@ -23,7 +23,7 @@ On either Controls route the voice also reads `gate/senses`, from
 `pai-gate.service` alone (`crate::gate_senses`, contract 0.29): the wait
 opens a cycle only when its own yes (the slide and the software mute, as
 above) **and** a fresh `open` from the gate both hold, and a cycle that
-finds the gate shut, unheard for 3 s or not the gate's ends with a
+finds the gate shut, unheard for 1.5 s or not the gate's ends with a
 `GateShut` token by the mute's own revocation (`voice/privacy` says no at
 once, the eyes told no), records `service_cycle_muted` with `reason`
 `gate_shut`, and waits again after verified cleanup. A gate shut never
