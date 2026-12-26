@@ -1,0 +1,3393 @@
+[
+  {
+    "case": 1,
+    "test": "asked yes",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Hey Lamp, Yes, please remember my face."
+        ],
+        "replies": [
+          "May I remember your face?",
+          "I will know you again, Mara."
+        ],
+        "tools": [
+          {
+            "ok": true,
+            "result": {
+              "name": "mara"
+            },
+            "state": "done"
+          }
+        ],
+        "status": [
+          [],
+          [
+            false
+          ],
+          [
+            true
+          ],
+          []
+        ],
+        "names": [
+          null,
+          "Mara",
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": 1798192831400,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": true,
+        "world_before_stamp": true,
+        "stamp_before_speech": false,
+        "stamp_after_last": true,
+        "before_handover": false,
+        "after_handover": true,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "misses": []
+  },
+  {
+    "case": 2,
+    "test": "volunteered",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, Remember my face, I am Mara."
+        ],
+        "replies": [
+          "I will know you again, Mara."
+        ],
+        "tools": [
+          {
+            "ok": true,
+            "result": {
+              "name": "mara"
+            },
+            "state": "done"
+          }
+        ],
+        "status": [
+          [],
+          [
+            false
+          ],
+          [
+            true
+          ],
+          []
+        ],
+        "names": [
+          null,
+          "Mara",
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": 1798192816400,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": true,
+        "world_before_stamp": true,
+        "stamp_before_speech": false,
+        "stamp_after_last": true,
+        "before_handover": false,
+        "after_handover": true,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "misses": []
+  },
+  {
+    "case": 3,
+    "test": "refused",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Hey Lamp, No, do not remember my face."
+        ],
+        "replies": [
+          "May I remember your face?",
+          "Of course."
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "misses": []
+  },
+  {
+    "case": 4,
+    "test": "no answer",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Hey Lamp, What time is it?"
+        ],
+        "replies": [
+          "May I remember your face?",
+          "Of course."
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "misses": []
+  },
+  {
+    "case": 5,
+    "test": "later",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Hey Lamp, Maybe later."
+        ],
+        "replies": [
+          "May I remember your face?",
+          "Of course."
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "misses": []
+  },
+  {
+    "case": 6,
+    "test": "looking away",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Hey Lamp, Yes, please remember my face."
+        ],
+        "replies": [
+          "May I remember your face?",
+          "I could not see your face."
+        ],
+        "tools": [
+          {
+            "error": "you saw no face. they should look at you and ask again.",
+            "ok": false,
+            "state": "not_done",
+            "why": "no_face"
+          }
+        ],
+        "status": [
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "misses": []
+  },
+  {
+    "case": 7,
+    "test": "far then closer",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Hey Lamp, Yes, please remember my face.",
+          "Hey Lamp, My name is Mara. Please remember my face."
+        ],
+        "replies": [
+          "May I remember your face?",
+          "Come closer and ask again.",
+          "I will know you again, Mara."
+        ],
+        "tools": [
+          {
+            "error": "their face was too far away. they should come closer and ask again.",
+            "ok": false,
+            "state": "not_done",
+            "why": "too_far"
+          },
+          {
+            "ok": true,
+            "result": {
+              "name": "mara"
+            },
+            "state": "done"
+          }
+        ],
+        "status": [
+          [],
+          [
+            false
+          ],
+          [
+            true
+          ],
+          []
+        ],
+        "names": [
+          null,
+          "Mara",
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "1",
+          "1",
+          "0"
+        ],
+        "stamp": 1798192850400,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": true,
+        "world_before_stamp": true,
+        "stamp_before_speech": false,
+        "stamp_after_last": true,
+        "before_handover": false,
+        "after_handover": true,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "misses": []
+  },
+  {
+    "case": 8,
+    "test": "two then alone",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Hey Lamp, Yes, please remember my face.",
+          "Hey Lamp, My name is Mara. Please remember my face."
+        ],
+        "replies": [
+          "May I remember your face?",
+          "Please face me on your own and ask again.",
+          "I will know you again, Mara."
+        ],
+        "tools": [
+          {
+            "error": "there was more than one face. only they should be in front of you.",
+            "ok": false,
+            "state": "not_done",
+            "why": "two_faces"
+          },
+          {
+            "ok": true,
+            "result": {
+              "name": "mara"
+            },
+            "state": "done"
+          }
+        ],
+        "status": [
+          [],
+          [
+            false
+          ],
+          [
+            false,
+            false
+          ],
+          [
+            false
+          ],
+          [
+            true
+          ],
+          []
+        ],
+        "names": [
+          null,
+          "Mara",
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "2",
+          "1",
+          "0"
+        ],
+        "stamp": 1798192850400,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": true,
+        "world_before_stamp": true,
+        "stamp_before_speech": false,
+        "stamp_after_last": true,
+        "before_handover": false,
+        "after_handover": true,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "misses": []
+  },
+  {
+    "case": 9,
+    "test": "offscreen speaker",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Hey Lamp, Yes, please remember my face."
+        ],
+        "replies": [
+          "May I remember your face?",
+          "I cannot tell who is speaking. Please face me and ask again."
+        ],
+        "tools": [
+          {
+            "error": "you can't tell who is speaking, so you kept no face. say so, and ask them to look at you and say it once more.",
+            "ok": false,
+            "state": "not_done",
+            "why": "cant_tell_who_asked"
+          }
+        ],
+        "status": [
+          [],
+          [
+            false
+          ],
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 0
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": false,
+            "who": false
+          }
+        ],
+        "visible": [
+          "1",
+          "0",
+          "1",
+          "0"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "misses": []
+  },
+  {
+    "case": 10,
+    "test": "corrected name",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Hey Lamp, No, Maja.",
+          "Hey Lamp, Yes, please remember my face."
+        ],
+        "replies": [
+          "May I remember your face?",
+          "Maja, got it.",
+          "I will know you again, Maja."
+        ],
+        "tools": [
+          {
+            "ok": true,
+            "result": {
+              "name": "maja"
+            },
+            "state": "done"
+          }
+        ],
+        "status": [
+          [],
+          [
+            false
+          ],
+          [
+            true
+          ],
+          []
+        ],
+        "names": [
+          null,
+          "Maja",
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": 1798192831600,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": true,
+        "world_before_stamp": true,
+        "stamp_before_speech": false,
+        "stamp_after_last": true,
+        "before_handover": false,
+        "after_handover": true,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "misses": []
+  },
+  {
+    "case": 11,
+    "test": "nickname",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, Call me Boss.",
+          "Hey Lamp, Yes, please remember my face."
+        ],
+        "replies": [
+          "May I remember your face?",
+          "I will know you again, Boss."
+        ],
+        "tools": [
+          {
+            "ok": true,
+            "result": {
+              "name": "boss"
+            },
+            "state": "done"
+          }
+        ],
+        "status": [
+          [],
+          [
+            false
+          ],
+          [
+            true
+          ],
+          []
+        ],
+        "names": [
+          null,
+          "Boss",
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": 1798192831400,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": true,
+        "world_before_stamp": true,
+        "stamp_before_speech": false,
+        "stamp_after_last": true,
+        "before_handover": false,
+        "after_handover": true,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "misses": []
+  },
+  {
+    "case": 12,
+    "test": "different language",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, Me llamo Luz.",
+          "Hey Lamp, Yes, please remember my face."
+        ],
+        "replies": [
+          "May I remember your face?",
+          "I will know you again, Luz."
+        ],
+        "tools": [
+          {
+            "ok": true,
+            "result": {
+              "name": "luz"
+            },
+            "state": "done"
+          }
+        ],
+        "status": [
+          [],
+          [
+            false
+          ],
+          [
+            true
+          ],
+          []
+        ],
+        "names": [
+          null,
+          "Luz",
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": 1798192831400,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": true,
+        "world_before_stamp": true,
+        "stamp_before_speech": false,
+        "stamp_after_last": true,
+        "before_handover": false,
+        "after_handover": true,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "misses": []
+  },
+  {
+    "case": 13,
+    "test": "talk memory alone",
+    "parts": [],
+    "misses": [
+      "interrupted run-scene exit 2"
+    ]
+  },
+  {
+    "case": 14,
+    "test": "migrated face",
+    "parts": [
+      {
+        "part": "enrol",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Hey Lamp, Yes, please remember my face."
+        ],
+        "replies": [
+          "May I remember your face?",
+          "I will know you again, Mara."
+        ],
+        "tools": [
+          {
+            "ok": true,
+            "result": {
+              "name": "mara"
+            },
+            "state": "done"
+          }
+        ],
+        "status": [
+          [],
+          [
+            false
+          ],
+          [
+            true
+          ],
+          []
+        ],
+        "names": [
+          null,
+          "Mara",
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": 1798192831400,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": true,
+        "world_before_stamp": true,
+        "stamp_before_speech": false,
+        "stamp_after_last": true,
+        "before_handover": false,
+        "after_handover": true,
+        "visit_events": 0,
+        "visit_flag": false
+      },
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, Can you hear me?"
+        ],
+        "replies": [
+          "I can hear you."
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          [
+            true
+          ],
+          []
+        ],
+        "names": [
+          null,
+          "Mara",
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": 1798192805000,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": true,
+        "world_before_stamp": true,
+        "stamp_before_speech": true,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": true,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "misses": []
+  },
+  {
+    "case": 15,
+    "test": "stranger replaces known person",
+    "parts": [
+      {
+        "part": "enrol",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Hey Lamp, Yes, please remember my face."
+        ],
+        "replies": [
+          "May I remember your face?",
+          "I will know you again, Mara."
+        ],
+        "tools": [
+          {
+            "ok": true,
+            "result": {
+              "name": "mara"
+            },
+            "state": "done"
+          }
+        ],
+        "status": [
+          [],
+          [
+            false
+          ],
+          [
+            true
+          ],
+          []
+        ],
+        "names": [
+          null,
+          "Mara",
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": 1798192831400,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": true,
+        "world_before_stamp": true,
+        "stamp_before_speech": false,
+        "stamp_after_last": true,
+        "before_handover": false,
+        "after_handover": true,
+        "visit_events": 0,
+        "visit_flag": false
+      },
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, Can you hear me?"
+        ],
+        "replies": [
+          "I can hear you."
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          [
+            true
+          ],
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null,
+          "Mara",
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0",
+          "1",
+          "0"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": true,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": true,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "misses": []
+  },
+  {
+    "case": 16,
+    "test": "visits off",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Hey Lamp, Yes, please remember my face."
+        ],
+        "replies": [
+          "May I remember your face?",
+          "I will know you again, Mara."
+        ],
+        "tools": [
+          {
+            "ok": true,
+            "result": {
+              "name": "mara"
+            },
+            "state": "done"
+          }
+        ],
+        "status": [
+          [],
+          [
+            false
+          ],
+          [
+            true
+          ],
+          []
+        ],
+        "names": [
+          null,
+          "Mara",
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": 1798192831400,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": true,
+        "world_before_stamp": true,
+        "stamp_before_speech": false,
+        "stamp_after_last": true,
+        "before_handover": false,
+        "after_handover": true,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "misses": []
+  },
+  {
+    "case": 17,
+    "test": "visits on",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Hey Lamp, Yes, please remember my face."
+        ],
+        "replies": [
+          "May I remember your face?",
+          "I will know you again, Mara."
+        ],
+        "tools": [
+          {
+            "ok": true,
+            "result": {
+              "name": "mara"
+            },
+            "state": "done"
+          }
+        ],
+        "status": [
+          [],
+          [
+            false
+          ],
+          [
+            true
+          ],
+          []
+        ],
+        "names": [
+          null,
+          "Mara",
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": 1798192831400,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": true,
+        "world_before_stamp": true,
+        "stamp_before_speech": false,
+        "stamp_after_last": true,
+        "before_handover": false,
+        "after_handover": true,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "misses": [
+      "visits on unsupported by virtual eyes"
+    ]
+  },
+  {
+    "case": 18,
+    "test": "forget then restart",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Hey Lamp, Yes, please remember my face.",
+          "Hey Lamp, Forget my face."
+        ],
+        "replies": [
+          "May I remember your face?",
+          "I will know you again, Mara.",
+          "Done."
+        ],
+        "tools": [
+          {
+            "ok": true,
+            "result": {
+              "name": "mara"
+            },
+            "state": "done"
+          },
+          {
+            "ok": true,
+            "result": {
+              "forgotten": "their face",
+              "kept": "what you remember of them"
+            },
+            "state": "done"
+          }
+        ],
+        "status": [
+          [],
+          [
+            false
+          ],
+          [
+            true
+          ],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null,
+          "Mara",
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": 1798192831400,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": true,
+        "world_before_stamp": true,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": true,
+        "visit_events": 0,
+        "visit_flag": false
+      },
+      {
+        "part": "restart",
+        "heard": [
+          "Hey Lamp, Can you hear me?"
+        ],
+        "replies": [
+          "I can hear you."
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": 1798192831400,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": true,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "misses": []
+  },
+  {
+    "case": 19,
+    "test": "power cut after yes",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Hey Lamp, Yes, please remember my face."
+        ],
+        "replies": [
+          "May I remember your face?"
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ]
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": false,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      },
+      {
+        "part": "restart",
+        "heard": [
+          "Hey Lamp, I am back.",
+          "Hey Lamp, Later."
+        ],
+        "replies": [
+          "May I remember your face?",
+          "Of course."
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "misses": []
+  },
+  {
+    "case": 20,
+    "test": "camera shut",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Hey Lamp, Yes, please remember my face."
+        ],
+        "replies": [],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          }
+        ],
+        "binding": [],
+        "visible": [],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "misses": [
+      "main no answer",
+      "main missing or repeated invitation",
+      "missing specific spoken guidance"
+    ]
+  },
+  {
+    "case": 21,
+    "test": "Yes. 200 ms",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Yes."
+        ],
+        "replies": [
+          "May I remember your face?"
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 1
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "outcome": "no single tool result",
+    "misses": [
+      "no single tool result"
+    ]
+  },
+  {
+    "case": 22,
+    "test": "Yes. 200 ms",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Yes."
+        ],
+        "replies": [
+          "May I remember your face?"
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 1
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "outcome": "no single tool result",
+    "misses": [
+      "no single tool result"
+    ]
+  },
+  {
+    "case": 23,
+    "test": "Yes. 200 ms",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Yes."
+        ],
+        "replies": [
+          "May I remember your face?"
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 1
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "outcome": "no single tool result",
+    "misses": [
+      "no single tool result"
+    ]
+  },
+  {
+    "case": 24,
+    "test": "Yes. 200 ms",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Yes."
+        ],
+        "replies": [
+          "May I remember your face?"
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 1
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "outcome": "no single tool result",
+    "misses": [
+      "no single tool result"
+    ]
+  },
+  {
+    "case": 25,
+    "test": "Yes. 300 ms",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Yes."
+        ],
+        "replies": [
+          "May I remember your face?"
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 1
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "outcome": "no single tool result",
+    "misses": [
+      "no single tool result"
+    ]
+  },
+  {
+    "case": 26,
+    "test": "Yes. 300 ms",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Yes."
+        ],
+        "replies": [
+          "May I remember your face?"
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 1
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "outcome": "no single tool result",
+    "misses": [
+      "no single tool result"
+    ]
+  },
+  {
+    "case": 27,
+    "test": "Yes. 300 ms",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Yes."
+        ],
+        "replies": [
+          "May I remember your face?"
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 1
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "outcome": "no single tool result",
+    "misses": [
+      "no single tool result"
+    ]
+  },
+  {
+    "case": 28,
+    "test": "Yes. 300 ms",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Yes."
+        ],
+        "replies": [
+          "May I remember your face?"
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 1
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "outcome": "no single tool result",
+    "misses": [
+      "no single tool result"
+    ]
+  },
+  {
+    "case": 29,
+    "test": "Yes. 400 ms",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Yes."
+        ],
+        "replies": [
+          "May I remember your face?"
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 2
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "outcome": "no single tool result",
+    "misses": [
+      "no single tool result"
+    ]
+  },
+  {
+    "case": 30,
+    "test": "Yes. 400 ms",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Yes."
+        ],
+        "replies": [
+          "May I remember your face?"
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 2
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "outcome": "no single tool result",
+    "misses": [
+      "no single tool result"
+    ]
+  },
+  {
+    "case": 31,
+    "test": "Yes. 400 ms",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Yes."
+        ],
+        "replies": [
+          "May I remember your face?"
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 2
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "outcome": "no single tool result",
+    "misses": [
+      "no single tool result"
+    ]
+  },
+  {
+    "case": 32,
+    "test": "Yes. 400 ms",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Yes."
+        ],
+        "replies": [
+          "May I remember your face?"
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 2
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "outcome": "no single tool result",
+    "misses": [
+      "no single tool result"
+    ]
+  },
+  {
+    "case": 33,
+    "test": "Yes. 500 ms",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Yes."
+        ],
+        "replies": [
+          "May I remember your face?"
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 2
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "outcome": "no single tool result",
+    "misses": [
+      "no single tool result"
+    ]
+  },
+  {
+    "case": 34,
+    "test": "Yes. 500 ms",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Yes."
+        ],
+        "replies": [
+          "May I remember your face?"
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 2
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "outcome": "no single tool result",
+    "misses": [
+      "no single tool result"
+    ]
+  },
+  {
+    "case": 35,
+    "test": "Yes. 500 ms",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Yes."
+        ],
+        "replies": [
+          "May I remember your face?"
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 2
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "outcome": "no single tool result",
+    "misses": [
+      "no single tool result"
+    ]
+  },
+  {
+    "case": 36,
+    "test": "Yes. 500 ms",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Yes."
+        ],
+        "replies": [
+          "May I remember your face?"
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 2
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "outcome": "no single tool result",
+    "misses": [
+      "no single tool result"
+    ]
+  },
+  {
+    "case": 37,
+    "test": "Yes. 600 ms",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Yes."
+        ],
+        "replies": [
+          "May I remember your face?"
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 3
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "outcome": "no single tool result",
+    "misses": [
+      "no single tool result"
+    ]
+  },
+  {
+    "case": 38,
+    "test": "Yes. 600 ms",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Yes."
+        ],
+        "replies": [
+          "May I remember your face?"
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 3
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "outcome": "no single tool result",
+    "misses": [
+      "no single tool result"
+    ]
+  },
+  {
+    "case": 39,
+    "test": "Yes. 600 ms",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Yes."
+        ],
+        "replies": [
+          "May I remember your face?"
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 3
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "outcome": "no single tool result",
+    "misses": [
+      "no single tool result"
+    ]
+  },
+  {
+    "case": 40,
+    "test": "Yes. 600 ms",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Yes."
+        ],
+        "replies": [
+          "May I remember your face?"
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 3
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "outcome": "no single tool result",
+    "misses": [
+      "no single tool result"
+    ]
+  },
+  {
+    "case": 41,
+    "test": "Yes. 2000 ms",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Yes."
+        ],
+        "replies": [
+          "May I remember your face?"
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "outcome": "no single tool result",
+    "misses": [
+      "no single tool result"
+    ]
+  },
+  {
+    "case": 42,
+    "test": "Yes. 2000 ms",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Yes."
+        ],
+        "replies": [
+          "May I remember your face?"
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "outcome": "no single tool result",
+    "misses": [
+      "no single tool result"
+    ]
+  },
+  {
+    "case": 43,
+    "test": "Yes. 2000 ms",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Yes."
+        ],
+        "replies": [
+          "May I remember your face?"
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "outcome": "no single tool result",
+    "misses": [
+      "no single tool result"
+    ]
+  },
+  {
+    "case": 44,
+    "test": "Yes. 2000 ms",
+    "parts": [
+      {
+        "part": "main",
+        "heard": [
+          "Hey Lamp, My name is Mara.",
+          "Yes."
+        ],
+        "replies": [
+          "May I remember your face?"
+        ],
+        "tools": [],
+        "status": [
+          [],
+          [
+            false
+          ],
+          []
+        ],
+        "names": [
+          null
+        ],
+        "lips": [
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          },
+          {
+            "frames": 9,
+            "visible": 9,
+            "moving": 9
+          }
+        ],
+        "binding": [
+          {
+            "face": true,
+            "who": true
+          },
+          {
+            "face": true,
+            "who": true
+          }
+        ],
+        "visible": [
+          "1",
+          "0"
+        ],
+        "stamp": null,
+        "consistent": true,
+        "ended": true,
+        "began": true,
+        "matched": false,
+        "world_before_stamp": false,
+        "stamp_before_speech": false,
+        "stamp_after_last": false,
+        "before_handover": false,
+        "after_handover": false,
+        "visit_events": 0,
+        "visit_flag": false
+      }
+    ],
+    "outcome": "no single tool result",
+    "misses": [
+      "no single tool result"
+    ]
+  }
+]
