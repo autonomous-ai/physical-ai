@@ -274,6 +274,11 @@ impl ActLibrary {
     pub fn check(&self) -> Result<(), Invalid> {
         self.acts.iter().try_for_each(NamedAct::check)
     }
+
+    /// Whether the lamp can do the act `name`.
+    pub fn has(&self, name: &str) -> bool {
+        self.acts.iter().any(|act| act.name == name)
+    }
 }
 
 impl NamedAct {

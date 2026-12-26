@@ -15,7 +15,7 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use pai_body::bus_out::JOINTS;
 use pai_bus::{Bus, service::Calls};
 use pai_msgs::{
-    ActAskReply, ActFrom, ActLibrary, ActRequest, ActionKind, ConsentState, GateSenses, JointState,
+    ActAskReply, ActFrom, ActRequest, ActionKind, ConsentState, GateSenses, JointState,
     ReportsState, RobotOutcome, RobotTool, ScheduleAsker, ScheduleCaller, ServicesLinkedReply,
     ServicesLinkedRequest, SetupLanguage, SetupVoice, SpeakerVolume, TasksProgress, ToolCaller,
     Went, WorkStatus,
@@ -294,12 +294,10 @@ impl Tools {
         };
         let row = args["moves"].as_array().into_iter().flatten();
         let row: Vec<&str> = row.filter_map(|asked| asked["name"].as_str()).collect();
-        let Some(library) = self.kept::<ActLibrary>(ActLibrary::TOPIC) else {
+        let Some(library) = self.acts.library() else {
             return failed("away");
         };
-        let there = |name: &str| {
-            pai_msgs::stand_move(name).is_some() || library.acts.iter().any(|act| act.name == name)
-        };
+        let there = |name: &str| pai_msgs::stand_move(name).is_some() || library.has(name);
         if let Some(name) = row.iter().find(|name| !there(name)) {
             let mut said = failed("unknown_act");
             said["result"] =
@@ -379,7 +377,7 @@ impl Tools {
                     .is_some_and(|gate| gate.open),
                 self.kept(ConsentState::TOPIC).as_ref(),
             ),
-            status::MOVES => match self.kept(ActLibrary::TOPIC) {
+            status::MOVES => match self.acts.library() {
                 Some(library) => status::moves(&library),
                 None => return failed("away"),
             },
@@ -761,7 +759,7 @@ impl Drop for Going<'_> {
 pub(crate) mod tests {
     use super::*;
     use pai_bus::service::{Caller, Server, Writer};
-    use pai_msgs::{ActNow, NamedAct};
+    use pai_msgs::{ActLibrary, ActNow, NamedAct};
 
     /// In tests both are root's units, as the kernel would name them on a
     /// lamp (`pai` has no uid on a Mac).

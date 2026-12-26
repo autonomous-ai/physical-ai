@@ -2,7 +2,9 @@
 //! and for a paired computer (`crate::parts`): the ask (`act/ask`), and how the
 //! act went (`robot/outcome`, by the ask's id).
 use pai_bus::{Bus, Subscriber, service::Calls};
-use pai_msgs::{ActAskReply, ActFrom, ActNow, ActRequest, ActionKind, RobotOutcome, StepAction};
+use pai_msgs::{
+    ActAskReply, ActFrom, ActLibrary, ActNow, ActRequest, ActionKind, RobotOutcome, StepAction,
+};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
@@ -82,6 +84,12 @@ impl Acts {
     pub(crate) fn with_calls(bus: &Bus, calls: Calls) -> Self {
         let bus = bus.clone();
         Self { bus, calls }
+    }
+
+    /// The acts there are, as `pai-act` keeps them on `act/library`; none while it is away.
+    pub fn library(&self) -> Option<ActLibrary> {
+        let message = self.bus.latest(ActLibrary::TOPIC).ok()??;
+        (!message.expired).then(|| message.parse().ok())?
     }
 
     /// The bus it asks on.
