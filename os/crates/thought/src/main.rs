@@ -673,6 +673,17 @@ fn fresh_latest(bus: &Bus, topic: &str) -> Option<Value> {
         .and_then(|message| message.json().ok())
 }
 
+/// The opening and the typed wishes are separate answers. A missed read
+/// stays outstanding until the next publication, even with an unchanged count.
+fn needs_pages(
+    had: &pai_thought::day::Follow<pai_thought::day::PagesMark>,
+    pages: &MemoryPages,
+    room_read: bool,
+    expired: bool,
+) -> bool {
+    !room_read || expired || had.moved(&pai_thought::day::pages_mark(pages))
+}
+
 /// Whether everybody here may hear every reminder's words, as `pai-mind` has it.
 fn private_room() -> bool {
     pai_env::var("PAI_PRIVATE_ROOM").as_deref() == Ok("on")
@@ -1276,7 +1287,7 @@ fn run(args: Args) -> Result<(), String> {
             let asked_ends = newest_day.one_ended(pai_mind::clock::wall_ms());
             if let Some(pages) = memory_pages
                 && asking.is_none()
-                && (pages_had.moved(&pai_thought::day::pages_mark(pages)) || asked_ends)
+                && needs_pages(&pages_had, pages, room.is_some(), asked_ends)
             {
                 room = None;
                 let on = asks.clone();
@@ -1461,7 +1472,7 @@ fn run(args: Args) -> Result<(), String> {
                     .and_then(|m| m.parse::<pai_msgs::SetupLanguage>().ok())
                     .filter(|m| m.check().is_ok()).and_then(|m| m.language);
                 let personal = match in_view.as_slice() {
-                    [id] if room.is_some() => people.of(id).map(|page| (id.as_str(), page.asked)),
+                    [id] => people.of(id).map(|page| (id.as_str(), page.asked)),
                     _ => None,
                 };
                 view.choices = pai_thought::handover::Choices::new(&view, language, room.as_deref().unwrap_or_default(),
@@ -1624,6 +1635,28 @@ fn run(args: Args) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn missing_wishes_are_asked_again_on_the_same_count() {
+        let pages = MemoryPages {
+            run: "1".into(),
+            pages: Default::default(),
+            forgot: "2".into(),
+            at_us: 7,
+        };
+        let mut had = pai_thought::day::Follow::new();
+        let mut room: Option<Vec<String>> = None;
+        let mut reads = 0;
+        for response in [None, Some(vec![]), None] {
+            if needs_pages(&had, &pages, room.is_some(), false) {
+                reads += 1;
+                had.has(pai_thought::day::pages_mark(&pages));
+                room = response;
+            }
+        }
+        assert_eq!(reads, 2);
+        assert_eq!(room, Some(vec![]));
+    }
 
     /// A sign-in that waits for the person's yes is told once, with how to ask them, and so is its
     /// end; the topic says the same again each time it is read.

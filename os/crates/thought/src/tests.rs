@@ -2415,16 +2415,27 @@ fn a_skill_a_step_starts_is_asked_of_pai_tasks() {
     asked.iter().for_each(|ask| ask.check().unwrap());
     let own = json!({"id": "r1-7-1", "at_us": 9, "from": "thought", "skill": "act-it-out",
         "words": "be a cat waking up","then":"silent","speaks":"en",
-        "because":"a game just began (observed at 09:32 on Tuesday, one person in view). Check again before interrupting."});
+        "because":"The lamp chose this skill (observed at 09:32 on Tuesday, one person in view). Check again before interrupting."});
     let theirs = json!({"id": "r1-7-2", "at_us": 9, "from": "thought", "skill": "look-for-things",
         "words": "find the keys", "cause": "l-4","then":"summary","speaks":"en",
         "because":"A person asked (observed at 09:32 on Tuesday, one person in view). Check again before interrupting."});
     assert_eq!(serde_json::to_value(asked).unwrap(), json!([own, theirs]));
     let mut withheld = step;
     withheld.withheld = Some(pai_msgs::memory_record::Withheld::Care);
-    assert!(
-        skill_requests(&withheld, 9, &crate::handover::Seen::at(&awake()), &awake()).is_empty()
-    );
+    let jobs = skill_requests(&withheld, 9, &crate::handover::Seen::at(&awake()), &awake());
+    assert_eq!(jobs.len(), 2);
+    assert_eq!(jobs[1].cause.as_deref(), Some("l-4"));
+    assert!(jobs.iter().all(|job| job.handover == Default::default()));
+    withheld.withheld = None;
+    withheld.actions[2]
+        .args
+        .insert("wishes".into(), json!([77]));
+    let jobs = skill_requests(&withheld, 9, &crate::handover::Seen::at(&awake()), &awake());
+    assert_eq!(jobs.len(), 2);
+    assert_eq!(jobs[1].cause.as_deref(), Some("l-4"));
+    assert_eq!(jobs[1].words, "find the keys");
+    assert_eq!(jobs[1].handover, Default::default());
+    jobs[1].check().unwrap();
 }
 
 /// A published step's acts go to `pai-act` on `act/request` (the design's row 19): one per
@@ -4023,9 +4034,9 @@ async fn a_picked_page_has_a_job_and_no_invented_caller() {
     let page = skill("read-a-poem", "Reads verse.", &["short", "long"], true);
     let (model, mut stream) = Picks::stream(
         &[
-            r#"read-a-poem: the call just ended
-{"goal":"Choose four lines for the break","then":"verbatim","wishes":[2,2]}"#,
+            "read-a-poem: the private reason",
             "short",
+            r#"{"goal":"Choose four lines for the break","because":"the call just ended","then":"verbatim","wishes":[2,2]}"#,
         ],
         &[page],
     );
@@ -4050,7 +4061,32 @@ async fn a_picked_page_has_a_job_and_no_invented_caller() {
     for key in ["cause", "person", "said", "before", "tell", "line_us"] {
         assert!(wire.get(key).is_none(), "{wire}");
     }
-    assert!(model.asked()[0].contains("Wish 2: Only short poems."));
+    let prompts = model.asked();
+    assert!(prompts[0].contains("No word on how I sit."));
+    assert!(!prompts[0].contains("what to do this time"));
+    assert!(prompts[2].contains("Wish 2: Only short poems."));
+    for secret in ["No word on how I sit.", "the private reason", "coffee"] {
+        assert!(!prompts[2].contains(secret));
+        assert!(!wire.to_string().contains(secret));
+    }
+}
+
+#[tokio::test]
+async fn a_bad_wish_number_leaves_the_page_job_in_place() {
+    let page = skill("read-a-poem", "Reads verse.", &[], true);
+    let (_, mut stream) = Picks::stream(
+        &[
+            "read-a-poem: private reason",
+            r#"{"goal":"discard this","then":"summary","wishes":[8]}"#,
+        ],
+        &[page],
+    );
+    let picks = picked(&mut stream, 60_000_000, &awake(), Fresh::default()).await;
+    assert_eq!(picks.len(), 1);
+    let start = picks[0].skill_request().unwrap();
+    start.check().unwrap();
+    assert_eq!(start.words, "Carry out read-a-poem as its page describes.");
+    assert_eq!(start.handover, Default::default());
 }
 
 #[tokio::test]
@@ -4080,7 +4116,7 @@ actions:
             .because
             .as_deref()
             .unwrap()
-            .starts_with("a game began (observed at 09:32")
+            .starts_with("The lamp chose this skill (observed at 09:32")
     );
 }
 

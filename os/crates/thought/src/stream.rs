@@ -2941,9 +2941,19 @@ impl Stream {
             ));
         }
         let seen = crate::handover::Seen::at(view);
-        seen.instruction(&mut text, skills, true);
+        // Only facts fit for the agent. The paged history, who is here, their
+        // words and the private reason for the choice stay in the first call.
+        let mut facts = of_the_desk(view, now_us, true);
+        facts.push_str(&as_they_sit(view, now_us));
+        if let Some(at) = view.now.sitting {
+            facts.push_str(&format!(
+                "Someone has sat for {}.\n",
+                pai_mind::now::for_how_long(now_us.saturating_sub(at))
+            ));
+        }
+        let public = seen.occasion(&facts);
         let n = self.fitted.1;
-        let (fitting, ask) = crate::fits::Fitting::ask(&self.picks, &told, page, text, n);
+        let (fitting, ask) = crate::fits::Fitting::ask(&self.picks, &told, page, text, public, n);
         let forgot_us = view.forgot_us();
         let about = self.record.as_ref().map(|(record, model)| {
             let mut about = record.about(&self.fit_id(n));
@@ -3029,20 +3039,26 @@ impl Stream {
             };
         };
         let job = if skill.page {
-            if asking.withheld.is_some() || self.withheld.is_some() {
-                return None;
-            }
-            let handover = asking.seen.handover(
-                view,
-                now_us.saturating_sub(asking.asked_us),
-                why.as_deref(),
-                &job,
-            )?;
-            let goal = job["goal"]
-                .as_str()
+            let extra = if asking.withheld.is_some()
+                || self.withheld.is_some()
+                || !asking.seen.still_public(view)
+            {
+                None
+            } else {
+                asking.seen.handover(
+                    view,
+                    now_us.saturating_sub(asking.asked_us),
+                    why.as_deref(),
+                    &job,
+                )
+            };
+            let goal = extra
+                .as_ref()
+                .and_then(|_| job["goal"].as_str())
                 .and_then(crate::handover::brief)
                 .map(str::to_owned)
                 .unwrap_or_else(|| format!("Carry out {} as its page describes.", skill.name));
+            let handover = extra.unwrap_or_default();
             Some(Box::new((goal, handover)))
         } else {
             None
@@ -3130,7 +3146,7 @@ impl Stream {
         let images: Vec<&str> = urls.iter().map(String::as_str).collect();
         let mut moment = self.moment(cause, view, now_us, shown);
         let seen = crate::handover::Seen::at(view);
-        seen.instruction(&mut moment, &self.skills.0, false);
+        seen.instruction(&mut moment);
         let rang_us = self.unanswered(view, now_us);
         if let Some(at) = rang_us
             && let Some((_, when)) = &view.rang
@@ -3652,7 +3668,6 @@ impl Stream {
                                     format!("{} {}", record::name(action.kind), action.what);
                                 let ask = format!("{}-{n}", step.id);
                                 if let Some(skill) = skill_of(action)
-                                    && jobs.iter().any(|job| job.id == ask)
                                     && step.check().is_ok()
                                 {
                                     self.starting.push(Starting {
@@ -3945,19 +3960,25 @@ pub(crate) fn skill_requests(
     seen: &crate::handover::Seen,
     view: &View,
 ) -> Vec<pai_msgs::TasksRequest> {
-    if step.withheld.is_some() {
-        return vec![];
-    }
     let named = step.actions.iter().enumerate();
     let asked = named.filter_map(|(n, action)| Some((n, action, skill_of(action)?)));
     asked
-        .filter_map(|(n, action, skill)| {
-            let args = json!(action.args);
-            let reason = args["because"]
-                .as_str()
-                .or(action.answers.as_ref().map(|_| "A person asked"));
-            let handover = seen.handover(view, at_us.saturating_sub(step.at_us), reason, &args)?;
-            Some(pai_msgs::TasksRequest {
+        .map(|(n, action, skill)| {
+            // The step sees the private day. Its task is the one it already
+            // asked for. No new free text from that conversation goes with it.
+            let reason = action.answers.as_ref().map(|_| "A person asked");
+            let handover = if step.withheld.is_some() {
+                Default::default()
+            } else {
+                seen.handover(
+                    view,
+                    at_us.saturating_sub(step.at_us),
+                    reason,
+                    &json!(action.args),
+                )
+                .unwrap_or_default()
+            };
+            pai_msgs::TasksRequest {
                 handover,
                 id: format!("{}-{n}", step.id),
                 at_us,
@@ -3969,7 +3990,7 @@ pub(crate) fn skill_requests(
                 line_us: None,
                 person: None,
                 tell: false,
-            })
+            }
         })
         .collect()
 }

@@ -80,23 +80,40 @@ impl Seen {
         }
     }
 
-    pub fn instruction(&self, text: &mut String, pages: &[crate::fits::Skill], picker: bool) {
-        let names = pages
-            .iter()
-            .filter(|s| s.page)
-            .map(|s| s.name.as_str())
-            .collect::<Vec<_>>();
-        if (picker && names.is_empty()) || (!picker && !self.choices.enabled) {
-            return;
-        }
-        if picker {
-            text.push_str(&format!("\nOnly if you pick one of these skills ({}), keep the name and why now on the first line and add a second line like this: ", names.join(", ")));
-            text.push_str(r#"{"goal":"what to do this time","then":"summary","wishes":[]}"#);
-        } else {
+    pub fn instruction(&self, text: &mut String) {
+        if self.choices.enabled {
             text.push_str(r#"
-For a named task include the occasion and destination in its arguments, like {"skill":"NAME","because":"why now","then":"summary","wishes":[]}."#);
+For a named task choose the answer and wishes in its arguments, like {"skill":"NAME","then":"summary","wishes":[]}."#);
+            self.choices.tell(text);
         }
-        self.choices.tell(text);
+    }
+
+    /// Only anonymous observations and eligible wishes, never the first prompt.
+    pub fn occasion(&self, facts: &str) -> String {
+        let mut text = format!(
+            "{} {}. {}\n{}",
+            self.when,
+            self.audience,
+            if self.talking {
+                "A conversation is in progress."
+            } else {
+                ""
+            },
+            facts
+        );
+        text.push_str(r#"Return just one JSON object: {"goal":"what to do this time","because":"why now from the facts","then":"summary","wishes":[]}."#);
+        self.choices.tell(&mut text);
+        text
+    }
+
+    /// A free answer could echo any wish it saw, even one it did not select.
+    pub fn still_public(&self, now: &View) -> bool {
+        self.choices.person == now.choices.person
+            && self
+                .choices
+                .wishes
+                .iter()
+                .all(|wish| now.choices.wishes.contains(wish))
     }
 
     pub fn handover(
@@ -177,7 +194,7 @@ mod tests {
         view.choices = Choices::new(&view, None, &[], Some(("person-a", &wishes)));
         let seen = Seen::at(&view);
         let mut text = String::new();
-        seen.instruction(&mut text, &[], false);
+        seen.instruction(&mut text);
         assert!(text.contains("Wish 1: Keep it short"));
         for word in ["person-a", TO_ITSELF, "Never share", "Expired"] {
             assert!(!text.contains(word));
@@ -202,6 +219,7 @@ mod tests {
             view.people = people;
             view.wall_ms = time;
             view.choices = Choices::new(&view, None, &[], Some((id, &wishes)));
+            assert!(!seen.still_public(&view));
             assert!(seen.handover(&view, 0, None, &selected).is_none());
         }
     }
