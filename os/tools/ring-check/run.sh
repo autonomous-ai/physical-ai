@@ -9,7 +9,8 @@ chmod 755 "$work"
 id pai > /dev/null 2>&1 || useradd --system pai
 install -D -t $bin "$built/pai-light" "$built/examples/every_light"
 install -d -o pai -g pai -m 0750 /run/pai-bus
-install -d -m 0700 /var/lib/pai/light
+install -d -m 0700 /var/lib/pai/light /var/lib/pai-setup
+touch /var/lib/pai-setup/done
 echo '{"on":true,"colour":"blue","level":3}' > /var/lib/pai/light/person.json
 chmod 600 /var/lib/pai/light/person.json
 echo start > "$work/scene"
@@ -24,4 +25,5 @@ python3 -B -c "import sys; sys.path.insert(0, 'tools/brain-v3-arm'); import arm;
   > /etc/systemd/system/pai-light.service
 systemctl daemon-reload
 systemctl start pai-light
+systemctl is-active pai-light
 python3 -B -u tools/ring-check/every_light.py "$work/scene" "$work/film"
