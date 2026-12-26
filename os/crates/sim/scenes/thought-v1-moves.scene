@@ -3,7 +3,7 @@
 # answered after 7 s, then a quiet answer after 7 s, inside the 8 s the lamp waits for a model's first word (the first answer goes
 # to its start-up call). Each plays on the head as a
 # `robot/outcome` `did` for `act.NAME`, one at a time, every joint inside `body/limits`. Each is an act
-# of the library (contract 0.357). Run it with `pai-sim run DIR --brain --thought-script thought-v1-moves.thought.json`.
+# of the library (contract 0.197). Run it with `pai-sim run DIR --brain --thought-script thought-v1-moves.thought.json`.
 # Four quiet answers come first: until `pai-act` has heard the gate, every move is passed over (`held`), and the lamp's turn to who
 # has come in has the head for 6 s.
 0:05 arrive

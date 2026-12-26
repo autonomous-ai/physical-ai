@@ -2708,7 +2708,7 @@ def act_kind(request):
 
 
 def asks_move(request):
-    """It asks for a move: one of the body's own, or an act of the library (contract 0.357)."""
+    """It asks for a move: one of the body's own, or an act of the library (contract 0.197)."""
     return act_kind(request) in ("body", "act")
 
 
