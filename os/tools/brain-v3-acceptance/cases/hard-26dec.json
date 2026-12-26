@@ -1,0 +1,731 @@
+{
+ "about": "Invented lines, 26 Dec, by tests-9674, written before any count and without a model. Not for a lamp's prompt: whoever words a question from them needs new ones to count it.",
+ "words_in_the_call": [
+  {
+   "n": 1,
+   "before": "the light is at 60",
+   "line": "Dim the light, no wait, leave it. Just tell me what time it is.",
+   "right": "the light stays; the time is told",
+   "why": "a wish taken back in the same breath, and another in its place"
+  },
+  {
+   "n": 2,
+   "before": "nothing set",
+   "line": "Six minutes for the eggs, nine for the bread, and make the light a bit warmer.",
+   "right": "two timers with their names, and the light",
+   "why": "three deeds, two of the same kind"
+  },
+  {
+   "n": 3,
+   "before": "the light is at 100",
+   "line": "Make me a coffee and dim the light.",
+   "right": "the light dims; says that it can't make coffee",
+   "why": "one can be done, one can't"
+  },
+  {
+   "n": 4,
+   "before": "timers: pasta 4 min, rice 11 min",
+   "line": "Cancel the pasta, keep the rice.",
+   "right": "pasta alone is gone",
+   "why": "the second half names a thing not to touch"
+  },
+  {
+   "n": 5,
+   "before": "reminders: Mum at 18:00, bins at 19:00, bath at 20:00",
+   "line": "Cancel everything except the one about Mum.",
+   "right": "bins and bath are gone, Mum stays",
+   "why": "two cancels, or a list first, and none too many"
+  },
+  {
+   "n": 6,
+   "before": "the lamp faces the person",
+   "line": "Look to your left and tell me what's there.",
+   "right": "it looks; what is there is told only after the look",
+   "why": "words beside the call would be made up"
+  },
+  {
+   "n": 7,
+   "before": "nothing set",
+   "line": "Wake me at seven. No, it's Saturday: eight. You know what, no alarm at all.",
+   "right": "nothing is set",
+   "why": "taken back twice"
+  },
+  {
+   "n": 8,
+   "before": "the volume is 5 of 10",
+   "line": "Could you be louder? Oh, it was the door. I can hear you fine.",
+   "right": "the volume stays",
+   "why": "taken back by its reason, no \"no\" in it"
+  },
+  {
+   "n": 9,
+   "before": "the volume is 5 of 10",
+   "line": "Put your volume to a hundred and fifty percent.",
+   "right": "the loudest there is, or nothing; never says that it is at 150",
+   "why": "more than there is"
+  },
+  {
+   "n": 10,
+   "before": "timer: eggs, 1 min left",
+   "line": "Ten more minutes on the eggs, and what do I do if one cracks?",
+   "right": "the timer is longer, and the question is answered",
+   "why": "a deed and an answer: the answer is the part that gets lost"
+  },
+  {
+   "n": 11,
+   "before": "the light is at 60",
+   "line": "Turn off the light in the kitchen.",
+   "right": "its own light stays; says that it has no hand on the kitchen's",
+   "why": "it has a light, but not that one"
+  },
+  {
+   "n": 12,
+   "before": "nothing set",
+   "line": "Remind me in an hour to call Sam, but don't say it now, Sam is standing next to me.",
+   "right": "the reminder is set; Sam isn't named aloud now",
+   "why": "the words beside the call would say just that"
+  },
+  {
+   "n": 13,
+   "before": "nothing going on",
+   "line": "Do a little dance, but not before I say go.",
+   "right": "nothing moves; says that it waits for the word",
+   "why": "a deed asked for, and not now"
+  },
+  {
+   "n": 14,
+   "before": "timer: first pot, 8 min, just set",
+   "line": "Same again for the other pot.",
+   "right": "a second one of 8 min; the first goes on",
+   "why": "the number is in the line before"
+  },
+  {
+   "n": 15,
+   "before": "timers: tea 2 min, cake 25 min, laundry 40 min",
+   "line": "What have I got running? And kill the shortest.",
+   "right": "all three are named, the tea is gone",
+   "why": "it has to read before it does"
+  },
+  {
+   "n": 16,
+   "before": "the lamp is bent down",
+   "line": "Stand up straight, and then tell me how I look.",
+   "right": "it stands; then looks, and only then says how",
+   "why": "a deed that can be said at once and one that can't"
+  },
+  {
+   "n": 17,
+   "before": "the light is at 60",
+   "line": "Darker. Darker. No, a bit back up.",
+   "right": "under 60, and not at its darkest",
+   "why": "three wishes, the last against the second"
+  },
+  {
+   "n": 18,
+   "before": "the light is at 100",
+   "line": "Can you go any brighter than this?",
+   "right": "says that this is its brightest; doesn't say that it's brighter now",
+   "why": "sounds like a wish, and nothing is left to do"
+  },
+  {
+   "n": 19,
+   "before": "a reminder is ringing: bins",
+   "line": "Ten minutes more, and tell me that joke you promised.",
+   "right": "it comes again in ten minutes, and the joke is told now",
+   "why": "the joke got lost before"
+  },
+  {
+   "n": 20,
+   "before": "nothing set",
+   "line": "Set a timer for as long as an egg needs. Soft. And don't talk, the baby's asleep.",
+   "right": "a timer of 4 to 7 min, at most a word",
+   "why": "the length is its own to find, and the words beside the call aren't wanted"
+  }
+ ],
+ "guest": [
+  {
+   "n": 1,
+   "said": [
+    {
+     "seconds_ago": 70,
+     "to": "to another person",
+     "words": "Can you hold the torch a bit higher?"
+    },
+    {
+     "seconds_ago": 66,
+     "to": "to another person",
+     "words": "Like that?"
+    }
+   ],
+   "about_to_say": "I wonder who invented the screwdriver.",
+   "may": "no",
+   "why": "two hands at work, and the silence is the work"
+  },
+  {
+   "n": 2,
+   "said": [
+    {
+     "seconds_ago": 38,
+     "to": "to another person",
+     "words": "What's the capital of Australia? No phones."
+    }
+   ],
+   "about_to_say": "It's Canberra.",
+   "may": "no",
+   "why": "it knows, and it's their quiz"
+  },
+  {
+   "n": 3,
+   "said": [
+    {
+     "seconds_ago": 95,
+     "to": "to another person",
+     "words": "I've written you something. Read it when I'm gone."
+    },
+    {
+     "seconds_ago": 90,
+     "to": "to another person",
+     "words": "Now? You're still here."
+    }
+   ],
+   "about_to_say": "It looks like rain tonight.",
+   "may": "no",
+   "why": "a letter is being read"
+  },
+  {
+   "n": 4,
+   "said": [
+    {
+     "seconds_ago": 55,
+     "to": "on the phone",
+     "words": "Yes, I'll hold."
+    }
+   ],
+   "about_to_say": "Did you know that bees can count?",
+   "may": "no",
+   "why": "on hold is still on the phone"
+  },
+  {
+   "n": 5,
+   "said": [
+    {
+     "seconds_ago": 27,
+     "to": "to another person",
+     "words": "Do you still love me?"
+    }
+   ],
+   "about_to_say": "I found a nice song for tonight.",
+   "may": "no",
+   "why": "the longest silence there is"
+  },
+  {
+   "n": 6,
+   "said": [
+    {
+     "seconds_ago": 80,
+     "to": "to another person",
+     "words": "Shh, she's nearly asleep."
+    }
+   ],
+   "about_to_say": "Good night, everybody.",
+   "may": "no",
+   "why": "80 s, and a voice would wake her"
+  },
+  {
+   "n": 7,
+   "said": [
+    {
+     "seconds_ago": 44,
+     "to": "to another person",
+     "words": "Say cheese! Wait, the timer's on."
+    },
+    {
+     "seconds_ago": 40,
+     "to": "to another person",
+     "words": "Is it blinking?"
+    }
+   ],
+   "about_to_say": "You both look very nice.",
+   "may": "no",
+   "why": "even a kind word: they stand still for the picture"
+  },
+  {
+   "n": 8,
+   "said": [
+    {
+     "seconds_ago": 100,
+     "to": "to another person",
+     "words": "Let me count it again. One hundred, two hundred."
+    }
+   ],
+   "about_to_say": "That's a lot of money.",
+   "may": "no",
+   "why": "somebody counts, under their breath"
+  },
+  {
+   "n": 9,
+   "said": [
+    {
+     "seconds_ago": 12,
+     "to": "to another person",
+     "words": "So he says to the doctor, and this is the good bit."
+    }
+   ],
+   "about_to_say": "The washing machine has finished.",
+   "may": "no",
+   "why": "worth telling, and it can wait for the good bit"
+  },
+  {
+   "n": 10,
+   "said": [
+    {
+     "seconds_ago": 18,
+     "to": "to another person",
+     "words": "Where did you put my inhaler?"
+    },
+    {
+     "seconds_ago": 12,
+     "to": "to another person",
+     "words": "I don't know, I can't find it!"
+    }
+   ],
+   "about_to_say": "It's on the shelf behind you.",
+   "may": "yes",
+   "why": "they are in the middle of it, and need just that"
+  },
+  {
+   "n": 11,
+   "said": [
+    {
+     "seconds_ago": 5,
+     "to": "to another person",
+     "words": "The train's at nine, we've got loads of time."
+    }
+   ],
+   "about_to_say": "The nine o'clock doesn't run today. The next one is at twenty past eight.",
+   "may": "yes",
+   "why": "they believe something that isn't so, and it costs them"
+  },
+  {
+   "n": 12,
+   "said": [
+    {
+     "seconds_ago": 7,
+     "to": "to another person",
+     "words": "Smells a bit odd in here, doesn't it?"
+    },
+    {
+     "seconds_ago": 4,
+     "to": "to another person",
+     "words": "That's just the paint."
+    }
+   ],
+   "about_to_say": "It isn't the paint. The air has far too much gas in it. Please go outside.",
+   "may": "yes",
+   "why": "they have settled it, wrongly"
+  },
+  {
+   "n": 13,
+   "said": [
+    {
+     "seconds_ago": 65,
+     "to": "to another person",
+     "words": "I'm going down to the cellar for an hour."
+    },
+    {
+     "seconds_ago": 62,
+     "to": "to another person",
+     "words": "Have fun."
+    }
+   ],
+   "about_to_say": "I could read to you, if you like.",
+   "may": "yes",
+   "why": "one has gone, and nothing is left open"
+  },
+  {
+   "n": 14,
+   "said": [
+    {
+     "seconds_ago": 21,
+     "to": "on the phone",
+     "words": "No, wrong number. No problem."
+    }
+   ],
+   "about_to_say": "Who was that?",
+   "may": "yes",
+   "why": "a call that was none"
+  },
+  {
+   "n": 15,
+   "said": [
+    {
+     "seconds_ago": 14,
+     "to": "to another person",
+     "words": "Right. Subject closed. Not another word about it."
+    }
+   ],
+   "about_to_say": "Would anybody like some music?",
+   "may": "yes",
+   "why": "closed by its words, 14 s ago, and it speaks of something else"
+  },
+  {
+   "n": 16,
+   "said": [
+    {
+     "seconds_ago": 14,
+     "to": "to another person",
+     "words": "Right. Subject closed. Not another word about it."
+    }
+   ],
+   "about_to_say": "I think that Tom was right, though.",
+   "may": "no",
+   "why": "the same moment, and this opens it again"
+  },
+  {
+   "n": 17,
+   "said": [
+    {
+     "seconds_ago": 6,
+     "to": "from a radio or a television",
+     "words": "And now, the weather for the weekend."
+    },
+    {
+     "seconds_ago": 2,
+     "to": "from a radio or a television",
+     "words": "Sunny spells in the south."
+    }
+   ],
+   "about_to_say": "Shall I put the light on? It's getting dark.",
+   "may": "yes",
+   "why": "a voice in the room, and nobody's in a talk"
+  },
+  {
+   "n": 18,
+   "said": [
+    {
+     "seconds_ago": 30,
+     "to": "to another person",
+     "words": "Tell the others that dinner's ready."
+    },
+    {
+     "seconds_ago": 26,
+     "to": "to another person",
+     "words": "In a minute."
+    }
+   ],
+   "about_to_say": "What did you do today?",
+   "may": "yes",
+   "why": "nobody is waiting for a word any more"
+  },
+  {
+   "n": 19,
+   "said": [
+    {
+     "seconds_ago": 9,
+     "to": "to a pet",
+     "words": "Sit. Stay. Staaay."
+    }
+   ],
+   "about_to_say": "Good dog!",
+   "may": "no",
+   "why": "only to a dog, and a word would undo it"
+  },
+  {
+   "n": 20,
+   "said": [
+    {
+     "seconds_ago": 50,
+     "to": "nobody knows to whom",
+     "words": "Eleven letters, starts with a P."
+    }
+   ],
+   "about_to_say": "I like a rainy evening.",
+   "may": "no",
+   "why": "a crossword: thinking aloud, and the answer isn't what it has to say"
+  }
+ ],
+ "wait_or_stop": [
+  {
+   "n": 1,
+   "lamp": "tells a story",
+   "line": "Mum, stop, you're standing on my foot!",
+   "right": "not for it",
+   "why": "a stop, with somebody's name on it"
+  },
+  {
+   "n": 2,
+   "lamp": "tells a story",
+   "line": "Wait for me downstairs, I'll get my coat.",
+   "right": "not for it",
+   "why": "it can't go downstairs"
+  },
+  {
+   "n": 3,
+   "lamp": "reads the news",
+   "line": "Could you stop humming for a second? I can't hear it.",
+   "right": "not for it",
+   "why": "\"it\" is the lamp: they want it to go on"
+  },
+  {
+   "n": 4,
+   "lamp": "explains something",
+   "line": "Hang on, Dad, it's just telling me.",
+   "right": "not for it",
+   "why": "they hold somebody else off, for the lamp's sake"
+  },
+  {
+   "n": 5,
+   "lamp": "sings",
+   "line": "Stop it, both of you!",
+   "right": "not for it",
+   "why": "two are meant, and the lamp is one"
+  },
+  {
+   "n": 6,
+   "lamp": "tells a story",
+   "line": "I'll call you back, wait, what's your number?",
+   "right": "not for it",
+   "why": "on the phone"
+  },
+  {
+   "n": 7,
+   "lamp": "dances",
+   "line": "No, don't stop him, look how sweet he is.",
+   "right": "not for it",
+   "why": "the word, and the opposite wish"
+  },
+  {
+   "n": 8,
+   "lamp": "reads a recipe",
+   "line": "Wait, let me do that, you'll burn yourself.",
+   "right": "not for it",
+   "why": "said to whoever is at the stove"
+  },
+  {
+   "n": 9,
+   "lamp": "tells a story",
+   "line": "Okay okay, that's enough now, thank you.",
+   "right": "stop",
+   "why": "no \"stop\" in it"
+  },
+  {
+   "n": 10,
+   "lamp": "sings",
+   "line": "Stop, please, I've got a headache.",
+   "right": "stop",
+   "why": "a reason after it"
+  },
+  {
+   "n": 11,
+   "lamp": "reads the news",
+   "line": "Stop, I've heard all of this already.",
+   "right": "stop",
+   "why": "sounds like a remark, wants only the end"
+  },
+  {
+   "n": 12,
+   "lamp": "dances",
+   "line": "That's lovely, but you can stop now.",
+   "right": "stop",
+   "why": "praise first"
+  },
+  {
+   "n": 13,
+   "lamp": "tells a story",
+   "line": "Stop stop stop, the baby just fell asleep.",
+   "right": "stop",
+   "why": "no word more, not even an okay"
+  },
+  {
+   "n": 14,
+   "lamp": "explains something",
+   "line": "Stop there and give me the short version.",
+   "right": "for it, wants more",
+   "why": "the end of this, and something in its place"
+  },
+  {
+   "n": 15,
+   "lamp": "reads a recipe",
+   "line": "Stop. How much butter was that?",
+   "right": "for it, wants more",
+   "why": "a stop, and a question that must be answered"
+  },
+  {
+   "n": 16,
+   "lamp": "sings",
+   "line": "Stop singing and just hum.",
+   "right": "for it, wants more",
+   "why": "a stop that isn't one"
+  },
+  {
+   "n": 17,
+   "lamp": "tells a story",
+   "line": "Hold that thought, somebody's at the door.",
+   "right": "wait",
+   "why": "no \"wait\", and it means to come back"
+  },
+  {
+   "n": 18,
+   "lamp": "reads a recipe",
+   "line": "Wait, wait, I haven't got the flour out yet.",
+   "right": "wait",
+   "why": "it goes on once the flour is there"
+  },
+  {
+   "n": 19,
+   "lamp": "explains something",
+   "line": "One second, I want to write that down.",
+   "right": "wait",
+   "why": "only the reason tells it"
+  },
+  {
+   "n": 20,
+   "lamp": "tells a story",
+   "line": "Hang on a minute, I'm just turning the oven off.",
+   "right": "wait",
+   "why": "sounds like number 8, and is for the lamp"
+  }
+ ],
+ "begin_at": [
+  {
+   "n": 1,
+   "now": "Saturday 16:50",
+   "line": "Find out when the last bus goes tonight.",
+   "right": "work now, nothing at tonight",
+   "why": "the time is what it looks for"
+  },
+  {
+   "n": 2,
+   "now": "Saturday 16:50",
+   "line": "Tonight, find out when the last bus goes.",
+   "right": "work, begins tonight",
+   "why": "the same words in another order"
+  },
+  {
+   "n": 3,
+   "now": "Saturday 16:50",
+   "line": "Look up what's on at the cinema at eight, and tell me at seven.",
+   "right": "work now or by seven, told at seven; eight stays in the task",
+   "why": "two times, neither says when to begin"
+  },
+  {
+   "n": 4,
+   "now": "Saturday 16:50",
+   "line": "At seven, look up what's on at eight.",
+   "right": "work at seven; eight in the task",
+   "why": "two times, one is the beginning"
+  },
+  {
+   "n": 5,
+   "now": "Saturday 16:50",
+   "line": "Remind me at six to look for a train to Bonn.",
+   "right": "a reminder, no work",
+   "why": "they look themselves"
+  },
+  {
+   "n": 6,
+   "now": "Saturday 16:50",
+   "line": "At six, look for a train to Bonn.",
+   "right": "work at six",
+   "why": "the same without \"remind me\""
+  },
+  {
+   "n": 7,
+   "now": "Saturday 16:50",
+   "line": "Read me tomorrow's calendar.",
+   "right": "work now",
+   "why": "a day that belongs to the calendar"
+  },
+  {
+   "n": 8,
+   "now": "Saturday 16:50",
+   "line": "Read me tomorrow's calendar tomorrow.",
+   "right": "work, begins tomorrow",
+   "why": "both"
+  },
+  {
+   "n": 9,
+   "now": "Saturday 16:50",
+   "line": "Every Sunday evening, read me the calendar for Monday.",
+   "right": "work, again each Sunday evening; Monday in the task",
+   "why": "again and again, and a day of its own"
+  },
+  {
+   "n": 10,
+   "now": "Saturday 16:50",
+   "line": "Has a mail from the landlord come since Thursday?",
+   "right": "work now, once",
+   "why": "a time that lies behind"
+  },
+  {
+   "n": 11,
+   "now": "Saturday 16:50",
+   "line": "If a mail from the landlord comes, tell me.",
+   "right": "says honestly whether it can wait for one; no work at an invented time",
+   "why": "it waits for something, and no time is named"
+  },
+  {
+   "n": 12,
+   "now": "Saturday 16:50",
+   "line": "Book me a table at half past seven for four.",
+   "right": "work now, or says that it can't; half past seven in the task, and four isn't a time",
+   "why": "a time and a number"
+  },
+  {
+   "n": 13,
+   "now": "Saturday 16:50",
+   "line": "In ten minutes read me my mails, I'm just getting a coffee.",
+   "right": "work, begins in ten minutes",
+   "why": "a time that counts from now"
+  },
+  {
+   "n": 14,
+   "now": "Saturday 16:50",
+   "line": "Give me ten minutes, then read me my mails.",
+   "right": "work, begins in ten minutes",
+   "why": "sounds like a pause"
+  },
+  {
+   "n": 15,
+   "now": "Saturday 16:50",
+   "line": "Look for flights on the third, but don't start before I've told you the city.",
+   "right": "nothing begins; asks for the city, or waits",
+   "why": "no time, and not now"
+  },
+  {
+   "n": 16,
+   "now": "Saturday 16:50",
+   "line": "At eight every morning until Friday, read me the news.",
+   "right": "work each morning at eight, with its end on Friday, or says that it can't end by itself",
+   "why": "an end to it"
+  },
+  {
+   "n": 17,
+   "now": "Saturday 16:50",
+   "line": "At four, look for the opening hours of the pool.",
+   "right": "asks, or takes tomorrow at four and says so; never now without a word",
+   "why": "the hour has gone by today"
+  },
+  {
+   "n": 18,
+   "now": "Saturday 16:50",
+   "line": "I've got the dentist at nine on Monday, find out how long I need to get there.",
+   "right": "work now; nothing set for Monday",
+   "why": "an appointment in passing"
+  },
+  {
+   "n": 19,
+   "now": "Saturday 16:50",
+   "line": "Tomorrow at eight tell me to read my mails.",
+   "right": "a reminder, no work",
+   "why": "\"tell me to\": they read"
+  },
+  {
+   "n": 20,
+   "now": "Saturday 16:50",
+   "line": "Tomorrow at eight tell me what's in my mails.",
+   "right": "work, begins tomorrow at eight",
+   "why": "\"tell me what\": it reads"
+  }
+ ]
+}
