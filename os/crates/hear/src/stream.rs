@@ -124,6 +124,7 @@ pub enum Said {
 
 enum Out {
     Sound(Vec<u8>),
+    Recording(Vec<i16>),
     Ask,
     /// The line is read: nothing more comes.
     Close,
@@ -197,6 +198,13 @@ impl Stream {
         })
     }
 
+    /// Once on opening a reader beside speech already in progress. The captured part can
+    /// exceed the live queue before the writer has had even one turn. Queue that recording
+    /// as one, still sent in the usual blocks, ahead of any new speech.
+    pub fn start_with(&mut self, samples: &[i16]) -> bool {
+        self.out.try_send(Out::Recording(samples.to_vec())).is_ok()
+    }
+
     /// Hands on `samples`, 16 kHz mono, in blocks as they were heard: of a longer message Parakeet keeps the first
     /// 0.12 s and drops the rest without a word, which was the start of each line (hear-m2 on #12964, 26 Dec). False when
     /// the service stopped reading or is gone: never waits.
@@ -258,10 +266,27 @@ async fn carry(
     says: &mpsc::UnboundedSender<Said>,
 ) -> String {
     let (mut write, mut read) = socket.split();
+    let mut recording = Vec::<i16>::new().into_iter();
     loop {
+        // Stay receptive to results and cancellation while catching up.
+        let next = async {
+            if recording.as_slice().is_empty() {
+                return sounds.recv().await;
+            }
+            let bytes = recording
+                .by_ref()
+                .take(BLOCK)
+                .flat_map(i16::to_le_bytes)
+                .collect();
+            Some(Out::Sound(bytes))
+        };
         tokio::select! {
-            out = timeout(KEEP_ALIVE, sounds.recv()) => {
+            out = timeout(KEEP_ALIVE, next) => {
                 let message = match out {
+                    Ok(Some(Out::Recording(samples))) => {
+                        recording = samples.into_iter();
+                        continue;
+                    }
                     Ok(Some(Out::Sound(bytes))) => Message::binary(bytes),
                     Ok(Some(Out::Ask)) => Message::text(r#"{"type":"Finalize"}"#),
                     Err(_) => Message::text(r#"{"type":"KeepAlive"}"#),
@@ -354,6 +379,20 @@ mod tests {
             let _ = socket.close(None).await;
         });
         (address, got)
+    }
+
+    #[tokio::test]
+    async fn a_call_after_more_than_a_queue_of_radio_gets_all_of_it() {
+        let (address, _) = listener(1).await;
+        let mut stream = Stream::open(&service(address)).await.unwrap();
+        let before = vec![7; (QUEUE + 1) * BLOCK];
+        assert!(stream.start_with(&before));
+        assert!(stream.hear(&[8; BLOCK]));
+        assert!(stream.ask());
+        let Some(Said::Heard(heard)) = stream.said().await else {
+            panic!("no words")
+        };
+        assert_eq!(heard.to, (before.len() + BLOCK) as f64 / 16_000.0);
     }
 
     #[tokio::test]
