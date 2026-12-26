@@ -1699,6 +1699,9 @@ pub enum Ask {
         apart: bool,
         /// Kept only for a face the eyes know (#7704).
         known_only: bool,
+        /// The passing id of the face it is of, by the line that asked (contract 0.351): no other's is
+        /// kept.
+        of: Option<String>,
     },
     /// The old ask for a face from a photo in a folder shared with
     /// pai-cloud: answered `photos_off`, since a photo comes in parts on the
@@ -1894,6 +1897,7 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
         apart: Option<bool>,
         known_only: Option<bool>,
         photo: Option<String>,
+        of: Option<String>,
     }
     let line: Line = serde_json::from_slice(line).ok()?;
     match line {
@@ -1907,6 +1911,7 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
             apart: None,
             known_only: None,
             photo: None,
+            of: None,
         } => Some(Ask::Remember(name)),
         Line {
             remember: Some(name),
@@ -1918,11 +1923,13 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
             apart,
             known_only,
             photo: None,
+            of,
         } => Some(Ask::RememberOne {
             name,
             replace: replace.unwrap_or(false),
             apart: apart.unwrap_or(false),
             known_only: known_only.unwrap_or(false),
+            of,
         }),
         Line {
             remember: None,
@@ -1934,6 +1941,7 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
             apart: None,
             known_only: None,
             photo: None,
+            of: None,
         } => Some(Ask::Forget(name)),
         Line {
             remember: None,
@@ -1945,6 +1953,7 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
             apart: None,
             known_only: None,
             photo: None,
+            of: None,
         } => Some(Ask::List),
         Line {
             remember: None,
@@ -1956,6 +1965,7 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
             apart: None,
             known_only: None,
             photo: None,
+            of: None,
         } => Some(Ask::Who),
         Line {
             remember: Some(name),
@@ -1967,6 +1977,7 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
             apart: None,
             known_only: None,
             photo: Some(file),
+            of: None,
         } => Some(Ask::RememberPhoto { name, file }),
         _ => None,
     }
@@ -3202,11 +3213,14 @@ pub struct Taking {
     pub apart: bool,
     /// Kept only for a face the eyes know ([`Refused::NotKnown`], #7704).
     pub known_only: bool,
+    /// Whose face it is of, by its passing id ([`Ask::RememberOne`]); none: whoever is there.
+    pub of: Option<String>,
     prints: Vec<Vec<f32>>,
     started_us: u64,
     saw_any: bool,
     saw_far: bool,
     saw_two: bool,
+    saw_another: bool,
 }
 
 /// The name as it is kept, for a name asked in another case.
@@ -3297,6 +3311,8 @@ pub enum NotTaken {
     NoFace,
     TooFar,
     TwoFaces,
+    /// The face at the lamp isn't the one it was asked for.
+    NotThem,
 }
 
 impl NotTaken {
@@ -3305,6 +3321,7 @@ impl NotTaken {
             Self::NoFace => "no_face",
             Self::TooFar => "too_far",
             Self::TwoFaces => "two_faces",
+            Self::NotThem => "not_them",
         }
     }
 }
@@ -3316,18 +3333,27 @@ impl Taking {
             one_face: None,
             apart: false,
             known_only: false,
+            of: None,
             prints: Vec::new(),
             started_us: now_us,
             saw_any: false,
             saw_far: false,
             saw_two: false,
+            saw_another: false,
         }
     }
 
     /// One look: the heights of the faces in it, as shares of the
     /// picture's, and the print of the largest when there is one near.
-    /// A print counts only when that face is the one face at the lamp.
-    pub fn look(&mut self, heights: &[f32], print: Option<Vec<f32>>) {
+    /// A print counts only when that face is the one face at the lamp, and the one asked for: by its
+    /// passing id (`nearest`), or as the one it `follows`.
+    pub fn look(
+        &mut self,
+        heights: &[f32],
+        nearest: Option<&str>,
+        follows: Option<&str>,
+        print: Option<Vec<f32>>,
+    ) {
         let near = heights
             .iter()
             .filter(|height| **height >= NEAR_ENOUGH)
@@ -3335,7 +3361,13 @@ impl Taking {
         self.saw_any |= !heights.is_empty();
         self.saw_far |= !heights.is_empty() && near == 0;
         self.saw_two |= near > 1;
+        if self.of.is_some() && nearest.is_some() && self.of.as_deref() == follows {
+            self.of = nearest.map(str::to_owned);
+        }
+        let theirs = self.of.is_none() || self.of.as_deref() == nearest;
+        self.saw_another |= near == 1 && !theirs;
         if near == 1
+            && theirs
             && let Some(print) = print
             && self.prints.len() < MOST_PRINTS
         {
@@ -3352,6 +3384,8 @@ impl Taking {
     pub fn given_up(&self, now_us: u64) -> Option<NotTaken> {
         let why = if self.saw_two {
             NotTaken::TwoFaces
+        } else if self.saw_another {
+            NotTaken::NotThem
         } else if self.saw_far {
             NotTaken::TooFar
         } else {
@@ -6534,7 +6568,8 @@ mod tests {
                 name: "A".into(),
                 replace: false,
                 apart: false,
-                known_only: false
+                known_only: false,
+                of: None
             })
         );
         assert_eq!(
@@ -6543,7 +6578,8 @@ mod tests {
                 name: "A".into(),
                 replace: true,
                 apart: false,
-                known_only: false
+                known_only: false,
+                of: None
             })
         );
         assert_eq!(
@@ -6552,7 +6588,8 @@ mod tests {
                 name: "A".into(),
                 replace: false,
                 apart: true,
-                known_only: false
+                known_only: false,
+                of: None
             })
         );
         assert_eq!(
@@ -6561,9 +6598,22 @@ mod tests {
                 name: "A".into(),
                 replace: false,
                 apart: false,
-                known_only: true
+                known_only: true,
+                of: None
             })
         );
+        // For the one who said the line.
+        assert_eq!(
+            ask_of(br#"{"remember":"A","one_face":true,"of":"f3"}"#),
+            Some(Ask::RememberOne {
+                name: "A".into(),
+                replace: false,
+                apart: false,
+                known_only: false,
+                of: Some("f3".into())
+            })
+        );
+        assert_eq!(ask_of(br#"{"remember":"A","of":"f3"}"#), None);
         assert_eq!(ask_of(br#"{"remember":"A","known_only":true}"#), None);
         assert_eq!(ask_of(br#"{"remember":"A","apart":true}"#), None);
         assert_eq!(ask_of(br#"{"remember":"A","replace":true}"#), None);
@@ -6665,24 +6715,63 @@ mod tests {
     fn a_face_is_remembered_only_as_the_one_face_near_and_otherwise_says_why() {
         let mut taking = Taking::new("A".into(), 0);
         // Nobody there: said after a second and a half, not four.
-        taking.look(&[], None);
+        taking.look(&[], None, None, None);
         assert_eq!(taking.given_up(NOBODY_FOR_US - 1), None);
         assert_eq!(taking.given_up(NOBODY_FOR_US), Some(NotTaken::NoFace));
         // Then someone across the room, then two at the lamp: the full four
         // seconds to come closer or step aside.
-        taking.look(&[0.05], None);
+        taking.look(&[0.05], None, None, None);
         assert_eq!(taking.given_up(NOBODY_FOR_US), None);
         assert_eq!(taking.given_up(TAKING_FOR_US), Some(NotTaken::TooFar));
-        taking.look(&[0.2, 0.15], Some(print(0.3)));
+        taking.look(&[0.2, 0.15], None, None, Some(print(0.3)));
         assert_eq!(taking.given_up(TAKING_FOR_US), Some(NotTaken::TwoFaces));
         assert!(taking.taken().is_none());
         // One person at the lamp, five looks: taken.
         let mut taking = Taking::new("A".into(), 0);
         for n in 0..MOST_PRINTS {
             assert!(taking.taken().is_none());
-            taking.look(&[0.2, 0.04], Some(print(0.3 + n as f32 * 0.001)));
+            taking.look(
+                &[0.2, 0.04],
+                None,
+                None,
+                Some(print(0.3 + n as f32 * 0.001)),
+            );
         }
         assert_eq!(taking.given_up(1), None);
+        assert_eq!(taking.taken().unwrap().len(), MOST_PRINTS);
+    }
+
+    /// Asked for the one who said the line: whoever sits there instead, or comes after them, isn't kept.
+    /// A face lost and found again is still theirs.
+    #[test]
+    fn a_face_is_kept_only_of_the_one_who_asked() {
+        let asked = || {
+            let mut taking = Taking::new("A".into(), 0);
+            taking.of = Some("f3".into());
+            taking
+        };
+        let near = |taking: &mut Taking, id: &str, follows: Option<&str>| {
+            taking.look(&[0.2], Some(id), follows, Some(print(0.3)));
+        };
+        let mut taking = asked();
+        for _ in 0..MOST_PRINTS {
+            near(&mut taking, "f4", None);
+        }
+        assert!(taking.taken().is_none());
+        assert_eq!(taking.given_up(TAKING_FOR_US), Some(NotTaken::NotThem));
+        // They leave after two looks, and another sits down.
+        let mut taking = asked();
+        for id in ["f3", "f3", "f4", "f4", "f4", "f4"] {
+            near(&mut taking, id, None);
+        }
+        assert!(taking.taken().is_none());
+        // Lost and found again in the middle of it.
+        let mut taking = asked();
+        near(&mut taking, "f3", None);
+        near(&mut taking, "f5", Some("f3"));
+        for _ in 2..MOST_PRINTS {
+            near(&mut taking, "f5", None);
+        }
         assert_eq!(taking.taken().unwrap().len(), MOST_PRINTS);
     }
 
