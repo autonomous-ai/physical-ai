@@ -97,7 +97,7 @@ impl Mind {
             Some(_) => crate::held::Did::default(),
             None => self.held.did_for(&said.of),
         };
-        let calls_made = did.calls;
+        let calls_made = &did.calls;
         if let Some(last) = talk.last_mut().filter(|_| !calls_made.is_empty()) {
             let id = |at: usize| format!("before-{at}");
             let calls = calls_made.iter().enumerate().map(|(at, (call, _))| {
@@ -112,7 +112,7 @@ impl Mind {
         // A newer line ended the look back at it: "I'll remind you at nine", "Thanks", and nobody knew that no reminder
         // was set (Reviewer 1, 27 Dec).
         if did.open {
-            let fact = crate::undone::fact(!calls_made.is_empty());
+            let fact = crate::undone::fact(!calls_made.is_empty(), &did.moves);
             talk.push(json!({"role": "user", "content": fact}));
         }
         talk

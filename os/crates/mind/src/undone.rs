@@ -18,7 +18,10 @@ const NOTHING: &str =
 /// That it is done, and would be done twice, stands there since "There, my light's down", said after its call, was taken
 /// for words alone: dimmed a second time in 3 of 48 lights that the schedule brought up, with it in 0 of 60 (27 Dec).
 const THESE: &str = "What you have done with this so far is what you called above: it is done as its answer says, and \
-called again it would be done twice. Nothing else is done. Beyond it your words have set, changed and ended nothing:";
+called again it would be done twice.";
+/// Where that, or a move, is all there is.
+const NO_MORE: &str =
+    " Nothing else is done. Beyond it your words have set, changed and ended nothing:";
 const STILL: &str =
     " what was set before still runs, and what they asked of you before still stands.";
 /// What a look back is for, behind those. Its last but one sentence: without it "What should I remind you about?" went
@@ -29,16 +32,33 @@ const LOOK: &str = " What they want done, or no longer want, and what you have j
 function, without a word. What you have just asked them or offered them, they haven't answered yet: wait for it. If \
 there is nothing to do, answer: nothing.";
 
-/// What was done with a line whose answer `called` something, or nothing. Behind an exchange whose look back was ended
-/// it stands alone: with [`LOOK`] too, the next answer said no word, 12 times of 12 (27 Dec).
-pub(crate) fn fact(called: bool) -> String {
-    let what = if called { THESE } else { NOTHING };
-    format!("{what}{STILL}")
+/// What was done with a line whose answer `called` something, or nothing, and whose marks asked the body for `moves`:
+/// they are taken out of its words, and told "so far: nothing" of "[nod] There." it nodded once more. Asked for, not
+/// made: whether the body did them isn't known here. A marked light isn't told: it goes back by itself, and the one they
+/// asked for is still to be made. Behind an exchange whose look back was ended it stands alone: with [`LOOK`] too, the
+/// next answer said no word, 12 times of 12 (27 Dec).
+pub(crate) fn fact(called: bool, moves: &[String]) -> String {
+    if !called && moves.is_empty() {
+        return format!("{NOTHING}{STILL}");
+    }
+    let calls = if called {
+        THESE
+    } else {
+        "What you have done with this so far:"
+    };
+    let moved = match moves {
+        [] => String::new(),
+        moves => format!(
+            " Your body has been asked for the moves you marked: {}.",
+            moves.join(", ")
+        ),
+    };
+    format!("{calls}{moved}{NO_MORE}{STILL}")
 }
 
 /// What a look back is shown: what it said and didn't call anything beside, `own`, where it did so last, and what was
-/// done.
-pub(crate) fn shown(own: Option<&str>, called: bool) -> Vec<Value> {
+/// done ([`fact`]).
+pub(crate) fn shown(own: Option<&str>, called: bool, moves: &[String]) -> Vec<Value> {
     // One that said nothing at all is shown that too.
     let own = own.map(|said| match said.trim() {
         "" => "[quiet]",
@@ -46,7 +66,7 @@ pub(crate) fn shown(own: Option<&str>, called: bool) -> Vec<Value> {
     });
     (own.map(|said| json!({"role": "assistant", "content": said}))
         .into_iter())
-    .chain([json!({"role": "user", "content": fact(called) + LOOK})])
+    .chain([json!({"role": "user", "content": fact(called, moves) + LOOK})])
     .collect()
 }
 
@@ -106,12 +126,27 @@ mod tests {
     #[test]
     fn it_is_shown_its_words_and_what_was_done() {
         let own = json!({"role": "assistant", "content": "Okay, at nine."});
-        let look = |called| json!({"role": "user", "content": fact(called) + LOOK});
-        assert_eq!(shown(Some(" Okay, at nine. "), false), [own, look(false)]);
-        assert_eq!(shown(Some(""), false)[0]["content"], "[quiet]");
+        let look = |called| json!({"role": "user", "content": fact(called, &[]) + LOOK});
+        assert_eq!(
+            shown(Some(" Okay, at nine. "), false, &[]),
+            [own, look(false)]
+        );
+        assert_eq!(shown(Some(""), false, &[])[0]["content"], "[quiet]");
         // Words that went with a call are in the talk already, with it.
-        assert_eq!(shown(None, true), [look(true)]);
-        assert!(!fact(true).contains("so far: nothing"));
+        assert_eq!(shown(None, true, &[]), [look(true)]);
+        assert!(!fact(true, &[]).contains("so far: nothing"));
+    }
+
+    /// The moves are told beside what it called and beside nothing, and what is still to do stays so.
+    #[test]
+    fn a_move_its_marks_made_is_done_and_nothing_else_is() {
+        let moves = ["nod".to_owned(), "sway".to_owned()];
+        for called in [false, true] {
+            let told = fact(called, &moves);
+            assert!(told.contains("the moves you marked: nod, sway. Nothing else is done."));
+            assert_eq!(told.contains("what you called above"), called, "{told}");
+            assert!(!told.contains("so far: nothing"), "{told}");
+        }
     }
 
     #[test]
