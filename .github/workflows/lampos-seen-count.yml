@@ -45,7 +45,7 @@ jobs:
       # The service's settings want a key for its server. None is started here, and this is no key.
       - env:
           DL_API_KEY: no-server-is-started
-        run: python -B os/tools/seen-count/count.py service/integrations/perception-service/src answers-${{ matrix.part }}.jsonl --part ${{ matrix.part }}/8 --folder "$RUNNER_TEMP/clips"
+        run: python -B os/tools/seen-count/count.py service/integrations/perception-service/src answers-${{ matrix.part }}.jsonl --part ${{ matrix.part }}/8 --folder "$RUNNER_TEMP/clips" --how goes-on --does drinking eating nothing
       - uses: actions/upload-artifact@v4
         if: always()
         with:
