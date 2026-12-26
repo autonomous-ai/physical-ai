@@ -17,6 +17,19 @@ use std::time::Duration;
 
 /// The question.
 pub const QUESTION: &str = include_str!("for_me.md");
+/// What it says instead once the ears have said how sure they are that a person spoke: asked who somebody spoke to, the
+/// model named one for 20 of 20 noises of the lamp's motors, whatever it was told of the sound; asked so, for 4
+/// (core-loop-m2's words and count on #12964, 26 Dec). With nothing from the ears it is asked as ever.
+const OR_NOBODY: [(&str, &str); 2] = [
+    (
+        "Somebody in the room just said something. Decide who it was said to.",
+        "You just heard something in the room, written down as words. Decide who it was said to, or whether anybody said it at all.",
+    ),
+    (
+        "Answer with one word: lamp, person, phone, self, pet or radio.",
+        "Answer with one word: lamp, person, phone, self, pet, radio, or nobody when no person said it.",
+    ),
+];
 
 /// The question at a pause.
 pub const AT_A_PAUSE: &str = include_str!("at_a_pause.md");
@@ -204,6 +217,8 @@ pub enum To {
     Themselves,
     Pet,
     Radio,
+    /// No person said it. This one only of a line the ears said something of.
+    Nobody,
     /// To the lamp, and it tells it to stop. This one and the next only of a line that sounded so.
     Stop,
     Wait,
@@ -218,6 +233,7 @@ impl To {
             "self" => Self::Themselves,
             "pet" => Self::Pet,
             "radio" => Self::Radio,
+            "nobody" => Self::Nobody,
             "stop" => Self::Stop,
             "wait" => Self::Wait,
             _ => return None,
@@ -314,12 +330,6 @@ pub fn told(heard: &Heard) -> String {
              only has the word in it. For anything else answer as ever.\n",
         );
     }
-    if let Some(sure) = heard.person_sure {
-        let _ = writeln!(
-            text,
-            "By the sound alone, how sure you are that a person spoke just now: {sure} of 100. Your own motors and other noise can be written down as words too."
-        );
-    }
     let who = voices.told(&heard.who);
     let _ = write!(text, "Just now, {who} said: {}", quoted(&heard.words));
     text
@@ -348,7 +358,25 @@ pub fn told_at_a_pause(heard: &Heard, waited: &[Duration], quiet: Duration) -> S
 
 /// The whole ask.
 pub fn ask_of(heard: &Heard) -> Ask {
-    Ask::line(QUESTION.trim_end(), &told(heard), Vec::new())
+    let (question, text) = (QUESTION.trim_end(), told(heard));
+    let Some(sure) = heard.person_sure else {
+        return Ask::line(question, &text, Vec::new());
+    };
+    let question = OR_NOBODY
+        .iter()
+        .fold(question.to_owned(), |question, (as_ever, now)| {
+            question.replace(as_ever, now)
+        });
+    let nobody = 100_u8.saturating_sub(sure);
+    // What is likelier is told, and the model still decides.
+    let sound = if nobody > sure {
+        format!(
+            "By the sound alone you are {nobody} of 100 sure that nobody spoke just now, and that it was a noise, as your own motors make."
+        )
+    } else {
+        format!("By the sound alone you are {sure} of 100 sure that a person spoke just now.")
+    };
+    Ask::line(&question, &format!("{text}\n{sound}"), Vec::new())
 }
 
 /// The first word of `text`, once it is whole: something follows it, or the answer is `over`.
@@ -707,23 +735,43 @@ mod tests {
         assert_eq!(with.replace(&format!("{added}\n"), ""), without);
     }
 
-    /// "Yeah." written of the lamp's own motors (26 Dec): what the ears make of its sound is told, high or low.
+    /// "Yeah." written of the lamp's own motors (26 Dec): told that a noise is likelier, the model may say nobody. Asked
+    /// of a line the ears said nothing of, it is asked as ever.
     #[test]
-    fn how_sure_the_ears_are_of_a_person_is_told_and_no_other_line_changes() {
+    fn once_the_ears_have_said_how_sure_they_are_nobody_is_an_answer_too() {
         let line = |person_sure| Heard {
             person_sure,
             ..logo()
         };
-        let without = told(&line(None));
-        for sure in [5, 99] {
-            let with = told(&line(Some(sure)));
-            let said = format!(
-                "By the sound alone, how sure you are that a person spoke just now: {sure} of 100. \
-                 Your own motors and other noise can be written down as words too.\n"
-            );
-            assert!(with.contains(&said), "{with}");
-            assert_eq!(with.replace(&said, ""), without);
+        let asked = |sure| {
+            let ask = ask_of(&line(sure));
+            let text = |n: usize| ask.messages[n]["content"].as_str().unwrap().to_owned();
+            (text(0), text(1))
+        };
+        let (question, without) = asked(None);
+        assert_eq!(question, QUESTION.trim_end());
+        for (sure, said) in [
+            (
+                5,
+                "By the sound alone you are 95 of 100 sure that nobody spoke just now, and that it was a noise, as your own motors make.",
+            ),
+            (
+                97,
+                "By the sound alone you are 97 of 100 sure that a person spoke just now.",
+            ),
+        ] {
+            let (question, with) = asked(Some(sure));
+            assert_eq!(with, format!("{without}\n{said}"));
+            for (as_ever, now) in OR_NOBODY {
+                assert!(
+                    QUESTION.contains(as_ever) && question.contains(now),
+                    "{now}"
+                );
+                assert!(!question.contains(as_ever), "{as_ever}");
+            }
         }
+        assert_eq!(To::of("Nobody"), Some(To::Nobody));
+        assert!(!To::Nobody.for_lamp());
     }
 
     #[test]
