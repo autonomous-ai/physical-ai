@@ -26,7 +26,7 @@ use crate::model::Call;
 use crate::remembered::CORRECT;
 use pai_bus::Bus;
 use pai_bus::service::Client;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", test))]
 use pai_bus::service::Writer;
 use pai_msgs::memory_asked::{Keep, TakeBack, holds_of};
 use pai_msgs::memory_note::MOST_CHARS;
@@ -1232,8 +1232,8 @@ fn talk_request(id: &str, kind: ActionKind, what: &str) -> ActRequest {
 const EYES: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-eyes.service", "pai")];
 
 /// Who answers the private asks, as the kernel names each reply's sender (Linux).
-#[cfg(target_os = "linux")]
-fn servers(service: Service) -> &'static [Writer] {
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn servers(service: Service) -> &'static [Writer] {
     const MEMORY: &[Writer] = &[crate::bus_door::MEMORY];
     const ACT: &[Writer] = &[Writer::new("pai-act.service", "pai")];
     const GATE: &[Writer] = pai_msgs::GateStop::WRITERS;
@@ -1245,8 +1245,13 @@ fn servers(service: Service) -> &'static [Writer] {
         GATE
     } else if [WORK_TOLD, WORK_WORD, WORK_READ, FORGET_SESSIONS].contains(&service) {
         pai_msgs::TasksProgress::WRITERS
-    } else {
+    } else if service == SKILL_YES {
+        pai_msgs::SkillsWaiting::WRITERS
+    } else if [MEMORY_REMEMBER, CHECK_OWNER, MEMORY_FORGET].contains(&service) {
         MEMORY
+    } else {
+        // Nobody named: no reply is taken.
+        &[]
     }
 }
 

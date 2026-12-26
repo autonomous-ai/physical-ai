@@ -138,10 +138,18 @@ impl Mind {
         // With no word of it the skill is asked as it is: `pai-control` gives a run no more than it may have.
         let may = json!({"ok": true, "now": "It may run from now on, when its moment comes."});
         let lets = call.name == LET_SKILL;
-        let needs = tell(needs, format!("{ask}-needs")).await.ok();
-        let needs = needs.and_then(|needs| serde_json::from_value::<SkillNeeds>(needs).ok());
-        let Some(needs) = needs else {
-            return lets.then(|| acts::not_taken("not_there"));
+        let needs = tell(needs, format!("{ask}-needs")).await;
+        let needs = needs.and_then(|needs| {
+            serde_json::from_value::<SkillNeeds>(needs).map_err(|_| "no_answer".to_owned())
+        });
+        let needs = match needs {
+            Ok(needs) => needs,
+            Err(why) => {
+                eprintln!(
+                    "pai-mind: {ask}: what the skill {skill} needs a yes for isn't known: {why}"
+                );
+                return lets.then(|| acts::not_taken("not_there"));
+            }
         };
         if needs.stands == SkillStands::Free {
             return lets.then_some(may);

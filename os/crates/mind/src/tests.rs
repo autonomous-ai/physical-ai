@@ -18213,6 +18213,37 @@ async fn what_only_the_owner_may_ask_for_has_it_find_out_who_that_is() {
     }
 }
 
+/// Each private ask takes its answer from the program that serves it, by the unit the kernel names: from any other
+/// the answer is thrown away, and it is as if nobody had answered.
+#[test]
+fn each_private_ask_is_answered_by_the_program_that_serves_it() {
+    use acts::*;
+    for service in [
+        ACT_ASK,
+        SCHEDULE_CALL,
+        GATE_ASK_STOP,
+        GATE_MUTE,
+        WORK_TOLD,
+        WORK_WORD,
+        WORK_READ,
+        FORGET_SESSIONS,
+        SKILL_YES,
+        MEMORY_REMEMBER,
+        CHECK_OWNER,
+        MEMORY_FORGET,
+    ] {
+        let part = service.name.split('/').next().unwrap();
+        let unit = format!("pai-{part}.service");
+        let servers = acts::servers(service);
+        assert!(!servers.is_empty(), "{}", service.name);
+        assert!(
+            servers.iter().all(|one| one.unit == unit),
+            "{}: {servers:?}",
+            service.name
+        );
+    }
+}
+
 /// An installed skill that needs its owner's yes: they are told what `pai-control` says it would do, and with
 /// their own yes to all of it it is kept, for the files it had, and starts. Anybody else's word starts nothing,
 /// and while nobody knows who the owner is that is asked first. One that needs none starts as before.
