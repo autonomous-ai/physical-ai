@@ -15,7 +15,7 @@ counted by themselves, the small things and what a better score could cost:
 
 ```
 python3 os/tools/see-count/count.py OUT.jsonl --base https://HOST/... --key-file FILE --model NAME [--folder DIR] \
-    [--asks os/tools/see-count/asks-a.jsonl] [--stream nothing|saw] [--times N]
+    [--asks os/tools/see-count/asks-a.jsonl | --play model.asked.jsonl] [--stream nothing|saw] [--times N]
 ```
 
 Needs macOS (`sips`) and Python 3.9, nothing else. The key is read from its file and never printed.
@@ -73,13 +73,13 @@ asks-b.jsonl are the same with two other wordings (26 Dec), asked of build 3's t
 | b | as a | What is in front of you now you know only from see, which takes a picture at once: before that you can't tell whether it is dark there, or whether a thing is there. Look before you guess. |
 | c | What you have noticed with your eyes by yourself in the last minute: nothing. | as b |
 
-To make asks.jsonl again after a change to what the talk is told, from `os`:
+These files are older than the talk is now: 4,000 characters of system message and 27 functions, where a play of build 7
+has 16,000 and 35, the list of its moves among them. **To count the talk of today, ask with a play's own requests:** `--play
+FILE`, the `brain/model.asked.jsonl` of the scene `see-says` (artifact of `lampos-brain-v3-scenes.yml`). It takes the first
+look in it. Every question is then asked with the one person that scene has in view, so `doing` with two or three
+people is asked as if one were seen. How late the picture was (`taken`) is the time between the
+play's two requests: a scene's camera is on the computer's clock and its lines on the scene's, so the play's own number is wrong.
 
-```
-rm tools/see-count/asks.jsonl
-SEE_ASKS=$PWD/tools/see-count/asks.jsonl cargo test -p pai-mind --test program requests_for_the_see -- --ignored
-```
-
-What they stand for: a person who said the lamp's name, in the middle of the night, a lamp that stands, no memories.
+What the files stand for: a person who said the lamp's name, in the middle of the night, a lamp that stands, no memories.
 
 `count-test.py` runs with no key and no network.
