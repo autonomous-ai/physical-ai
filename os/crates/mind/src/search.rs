@@ -92,7 +92,7 @@ pub fn tool(placed: bool, says: bool) -> Value {
         "True when they mean the area where you stand and haven't named a place."
     };
     properties["here"] = json!({"type": "boolean", "description": here});
-    let mut required = vec!["query"];
+    let mut required = vec!["query", "here"];
     if says {
         description.push_str(SAYS);
         properties["say"] = json!({"type": "string",

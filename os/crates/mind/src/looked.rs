@@ -1231,11 +1231,15 @@ mod tests {
             }
             assert_eq!(*room.queries.lock().unwrap(), ["rain in Hue"]);
         }
-        let needs = |says| search::tool(false, says)["function"]["parameters"]["required"].clone();
-        assert_eq!(
-            (needs(true), needs(false)),
-            (json!(["query", "say"]), json!(["query"]))
-        );
+        // Whether the request means here is independent of whether the area is known.
+        for placed in [false, true] {
+            let needs =
+                |says| search::tool(placed, says)["function"]["parameters"]["required"].clone();
+            assert_eq!(
+                (needs(true), needs(false)),
+                (json!(["query", "here", "say"]), json!(["query", "here"]))
+            );
+        }
     }
 
     /// What came is worded while "let me look" is still being said, and only said once that is over: the
