@@ -3,6 +3,7 @@ use pai_msgs::Called;
 
 fn heard(line: &str, who: Option<PersonSlot>) -> HearingLine {
     HearingLine {
+        name_in_line: None,
         words_before_name: false,
         since_name: false,
         another_voice: false,
