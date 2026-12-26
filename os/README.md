@@ -85,7 +85,6 @@ The `pai-update` package still builds `lamp-update`.
 | [`pai-gemini`](crates/gemini/) | Exchanges audio and events with Gemini Live over a WebSocket. |
 | [`pai-voice`](crates/voice/) | Coordinates listening, replies, playback and interruptions. |
 | [`pai-observer`](crates/observer/) | Records room audio on a Mac and checks microphone access and speaker playback. |
-| [`pai-voice-eval`](crates/voice-eval/) | Runs [conversation evaluations](docs/voice-eval.md) and records each attempt. |
 | [`pai-station`](crates/station/) | Uses the [station matrices](crates/station/production/), self-test results and operator answers to produce a [production test verdict](docs/production-testing.md). |
 
 See the [directed runtime](docs/live-runtime.md),
@@ -107,13 +106,11 @@ cargo run -p pai-sound-fixtures -- render .cache/acoustic .cache/render-first.js
 cargo run -p pai-sound-fixtures -- verify .cache/acoustic
 cargo run --release -p pai-ipc --bin pai-ipc-probe -- --samples 1000
 cargo run --release -p pai-audio -- bench-aec 6000
-cargo run -p pai-voice-eval -- fake-run --out NEW_RUN_DIRECTORY
 ```
 
 Keep `.cache/acoustic/` when cleaning build output. Rendering uses installed Mac
 voices and reuses verified audio; it does not require cloud TTS or an LLM.
 Use a new report path for every render. The IPC probe measures control roundtrip
 between processes with a separate saturated bulk queue. The audio benchmark
-measures synthetic DSP processing and signal integrity. The voice-eval fake run
-simulates the directed turn policy against declared stimuli. None of these is an
+measures synthetic DSP processing and signal integrity. Neither is an
 acoustic speech-to-answer measurement or a completed live Lamp test.
