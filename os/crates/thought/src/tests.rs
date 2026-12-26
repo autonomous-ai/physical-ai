@@ -4287,7 +4287,12 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
     let (words, withheld) = told(world(looks("l-1"), false), true).await;
     let answering = "Your voice is answering \"will it rain in London tomorrow?\": it has";
     let web = "been looking it up for 3 s, and tells them itself what it finds.\n";
-    assert!(words.contains(&format!("{answering} {web}")), "{words}");
+    // Only that is the voice's: whatever else happens is still the thinking's to say.
+    let rest = "Anything else you see or think of is yours to say, now as ever.\n";
+    assert!(
+        words.contains(&format!("{answering} {web}{rest}")),
+        "{words}"
+    );
     let stretch = "Your voice keeps the time for \"stretch\" and says it by itself, in 42 s.\n";
     assert!(words.contains(stretch), "{words}");
     assert_eq!(withheld, None);
@@ -4333,7 +4338,7 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
     let asked = "Your voice is answering \"will it rain in London tomorrow?\": your agent has";
     let words = work(json!({})).await;
     let at_it = "been at it for 4 s, and your voice tells them itself what comes of it.\n";
-    assert!(words.contains(&format!("{asked} {at_it}")), "{words}");
+    assert!(words.contains(&format!("{asked} {at_it}{rest}")), "{words}");
     let words = work(json!({"status": "done", "note": "Yes.", "untold": 3})).await;
     let done = "something for them, and your voice tells them itself as soon as they are there, and says hello to them with it.\n";
     assert!(words.contains(&format!("{asked} {done}")), "{words}");
@@ -4359,6 +4364,7 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
     );
     let (words, _) = told(world(json!({}), false), true).await;
     assert!(!words.contains("Your voice is answering"), "{words}");
+    assert!(!words.contains(rest), "{words}");
 }
 
 /// News for Ana is told to be the voice's, with what she asked and its hello, only while she may hear it: to
