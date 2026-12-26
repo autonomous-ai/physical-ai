@@ -12778,6 +12778,7 @@ fn a_skill_only_a_persons_word_starts_is_never_picked() {
             "pose",
             "prepare-unplug",
             "smoky-air",
+            "startle",
             "who-was-here"
         ]
     );
