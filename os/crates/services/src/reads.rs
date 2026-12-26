@@ -510,6 +510,32 @@ pub(crate) fn zone_here() -> Option<String> {
     pai_local_time::LocalTime::zone("system").ok()?.name()
 }
 
+/// A day of the lamp's own, from its start to the next one's.
+fn day_here(day: &str, now: i64) -> Result<(String, String), String> {
+    let zone = pai_local_time::LocalTime::zone("system")
+        .map_err(|_| "the robot doesn't know its time zone, so use from and to")?;
+    day_in(day, now, &zone.time_zone())
+}
+
+/// `day` as a person's words come out: `today`, `tomorrow`, or a date.
+fn day_in(day: &str, now: i64, zone: &jiff::tz::TimeZone) -> Result<(String, String), String> {
+    let wrong = || "day is today, tomorrow or YYYY-MM-DD".to_owned();
+    let today = jiff::Timestamp::from_second(now)
+        .map_err(|_| wrong())?
+        .to_zoned(zone.clone())
+        .date();
+    let date = match day {
+        "today" => today,
+        "tomorrow" => today.tomorrow().map_err(|_| wrong())?,
+        date => date.parse().map_err(|_| wrong())?,
+    };
+    let start = |date: jiff::civil::Date| -> Result<String, String> {
+        let at = date.to_zoned(zone.clone()).map_err(|_| wrong())?;
+        Ok(rfc3339(at.timestamp().as_second()))
+    };
+    Ok((start(date)?, start(date.tomorrow().map_err(|_| wrong())?)?))
+}
+
 /// How a mail is found when a read of one mail (`message`, `attachment`)
 /// came with no id, or one no list gave: told with the refusal, so the
 /// model's next call is a valid one (#5826: on build 11830, 11 Nov, "find
@@ -602,6 +628,18 @@ pub fn plan(code: &str, args: &Value, entry: &Entry, now: i64) -> Result<Plan, S
             if calendar.len() > 256 || calendar.contains(['/', '\\']) {
                 return Err("calendar is a calendar's id".into());
             }
+            let mut args = args.clone();
+            if let Some(day) = text(&args, "day") {
+                let (from, to) = day_here(day, now)?;
+                args["from"] = json!(from);
+                args["to"] = json!(to);
+            }
+            // A day is whole: five of its eight events would be told as all of them.
+            let n = match (text(&args, "day"), args.get("count")) {
+                (Some(_), None) => COUNT_MOST.to_string(),
+                _ => n,
+            };
+            let args = &args;
             let (from, to) = (time(args, "from")?, time(args, "to")?);
             // The person's words (tracker row C132): an event from an
             // earlier conversation, weeks away or behind a busy day, is
@@ -2158,5 +2196,41 @@ mod tests {
         );
         assert_eq!(mails["quoted"][0]["subject"], "Code review", "{mails}");
         assert_eq!(mails["quoted"][1], mail::SECURITY_LEFT_OUT);
+    }
+
+    /// A day is the lamp's own, also the one of 23 hours, and is asked for whole.
+    #[test]
+    fn a_day_of_the_calendar_is_the_lamps_own() {
+        let zone = jiff::tz::TimeZone::get("Europe/Berlin").unwrap();
+        // 28 March 2026, 23:30 there: summer time begins that night.
+        let now = rfc3339_secs("2026-03-28T22:30:00Z").unwrap();
+        let of = |day: &str| day_in(day, now, &zone);
+        let whole = |from: &str, to: &str| Ok((from.to_owned(), to.to_owned()));
+        assert_eq!(
+            of("today"),
+            whole("2026-03-27T23:00:00Z", "2026-03-28T23:00:00Z")
+        );
+        assert_eq!(
+            of("tomorrow"),
+            whole("2026-03-28T23:00:00Z", "2026-03-29T22:00:00Z")
+        );
+        assert_eq!(
+            of("2026-07-01"),
+            whole("2026-06-30T22:00:00Z", "2026-07-01T22:00:00Z")
+        );
+        assert!(of("Friday").unwrap_err().contains("YYYY-MM-DD"));
+        let (_, url, _) = http(
+            plan(
+                "google_calendar",
+                &json!({"what": "events", "day": "2026-07-01"}),
+                &entry(),
+                now,
+            )
+            .unwrap(),
+        );
+        assert!(
+            url.contains("maxResults=10") && url.contains("timeMax="),
+            "{url}"
+        );
     }
 }

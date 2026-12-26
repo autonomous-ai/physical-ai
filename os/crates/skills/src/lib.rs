@@ -14412,7 +14412,7 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 48);
+        assert_eq!(all.len(), 49);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14424,7 +14424,7 @@ not a name!
         let names: BTreeSet<_> = skills.iter().map(|s| s.name.as_str()).collect();
         assert_eq!(
             names,
-            BTreeSet::from(["ask-grok", "bedtime-morning", "faq", "head-pat"])
+            BTreeSet::from(["ask-grok", "bedtime-morning", "calendar", "faq", "head-pat"])
         );
         assert_eq!(journal.len(), all.len() - names.len());
         let absent = ["body", "eyes", "air", "expression"];
@@ -14452,7 +14452,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 48);
+        assert_eq!(skills.len(), 49);
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus
