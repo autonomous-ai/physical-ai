@@ -2486,7 +2486,9 @@ impl Stream {
             ));
         }
         text.push_str(&view.timers);
-        if let Some(eyes) = self.eyes(now_us) {
+        if view.now.eyes_shut.is_none()
+            && let Some(eyes) = self.eyes(now_us)
+        {
             text.push_str(&eyes);
             text.push('\n');
         }
@@ -2954,9 +2956,11 @@ impl Stream {
     fn begin(&mut self, cause: Cause, view: &View, now_us: u64) {
         // Only pictures of now: one past `PICTURE_KEEPS` is let go, and while pictures rest none
         // is shown.
-        if self
-            .pictures_off_until_us
-            .is_some_and(|until| now_us < until)
+        // A frame from just before a desk opt-out can still be recent.
+        if view.now.eyes_shut.is_some()
+            || self
+                .pictures_off_until_us
+                .is_some_and(|until| now_us < until)
         {
             self.recent.clear();
         }

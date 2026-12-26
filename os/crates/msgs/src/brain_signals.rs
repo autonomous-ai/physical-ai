@@ -13,6 +13,24 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 
+/// Why the minds have no running view of the room. A desk preference does
+/// not close the physical slide or decide permission for a single picture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EyesShutBy {
+    Desk,
+    Slide,
+    Mute,
+}
+
+/// A reason World knows, for as long as the same source keeps saying it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EyesShut {
+    pub why: EyesShutBy,
+    /// First observed on this stretch, on the host's monotonic clock.
+    pub since_us: u64,
+}
+
 /// Each is absent until it was said, and once it no longer holds.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct WorldSignals {
@@ -68,6 +86,9 @@ pub struct WorldSignals {
     /// The camera may be open now: only while the gate says so (`gate/senses`).
     #[serde(default)]
     pub camera: bool,
+    /// The reason for no view, when known. Absence never grants a look.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eyes_shut: Option<EyesShut>,
     /// The light a person set (`light/command`), also while a feeling or a skill has the ring.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub own_light: Option<Light>,

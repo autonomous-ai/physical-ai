@@ -253,12 +253,31 @@ impl Signals {
 
     /// The gate's word: whether the lamp's senses, so its camera too, may be open.
     pub fn camera(&mut self, senses: &GateSenses, at_us: u64) {
-        self.now.camera = senses.check().is_ok() && senses.open;
+        use pai_msgs::{EyesShut, EyesShutBy};
+        let valid = senses.check().is_ok();
+        self.now.camera = valid && senses.open;
+        let why = match (valid && !senses.open, senses.why.as_deref()) {
+            (true, Some("slide")) => Some(EyesShutBy::Slide),
+            (true, Some("muted")) => Some(EyesShutBy::Mute),
+            _ => None,
+        };
+        self.now.eyes_shut = why.map(|why| {
+            self.now
+                .eyes_shut
+                .filter(|held| {
+                    held.why == why && at_us.saturating_sub(self.camera_at) <= us(GateSenses::LASTS)
+                })
+                .unwrap_or(EyesShut {
+                    why,
+                    since_us: at_us,
+                })
+        });
         self.camera_at = at_us;
     }
 
     pub fn camera_gone(&mut self) {
         self.now.camera = false;
+        self.now.eyes_shut = None;
     }
 
     pub fn own_light(&mut self, light: &Light) {
@@ -503,7 +522,10 @@ impl Signals {
         now.mute = now.mute.filter(|_| mute);
         now.told_to_wait
             .take_if(|_| !holds(self.hold_at, us(GateHold::LASTS)));
-        now.camera &= holds(self.camera_at, us(GateSenses::LASTS));
+        if !holds(self.camera_at, us(GateSenses::LASTS)) {
+            now.camera = false;
+            now.eyes_shut = None;
+        }
         let body = holds(self.body_at, us(BodyNow::LASTS));
         now.sits_since_us = now.sits_since_us.filter(|_| body);
         let desk = holds(self.desk_at, us(RoomActivity::LASTS));

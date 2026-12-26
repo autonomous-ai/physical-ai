@@ -1290,7 +1290,10 @@ fn run(args: Args) -> Result<(), String> {
             for message in take(&mut permits) {
                 permit.said(&message, &bus.now(), std::time::Instant::now());
             }
-            let eyes_open = permit.open(std::time::Instant::now());
+            let gate_open = permit.open(std::time::Instant::now());
+            // A desk opt-out ends the stream of pictures too, including one already
+            // under way. The ears and the skill question still have the gate's word.
+            let eyes_open = gate_open && view.now.eyes_shut.is_none();
             if eyes_were_open
                 && !eyes_open
                 && let Some(Out::Cut(id)) = stream.eyes_closed()
@@ -1303,7 +1306,7 @@ fn run(args: Args) -> Result<(), String> {
             }
             eyes_were_open = eyes_open;
             let wall_ms = pai_mind::clock::wall_ms();
-            (view.closed, view.wall_ms) = (!eyes_open, wall_ms);
+            (view.closed, view.wall_ms) = (!gate_open, wall_ms);
             match glimpses.taken() {
                 Some(pai_thought::glimpse::Given::Picture(jpeg, changed_pct, large)) if view.awake && eyes_open => {
                     let frame = stream::Frame { at_us: now, jpeg, changed_pct, large };
