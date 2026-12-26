@@ -2821,7 +2821,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/CameraPermit` v1 · **Kind** latest · **Rate** at least every 500 ms; each good for 1.5 s · **Seen** not seen on the lamp read
 
-Whether the camera may be open: the voice's `allowed`, yes every 0.5 s while the microphone is permitted and no at once when it is not. Until 26 Dec 2026 the camera's gate; the eyes go by `gate/senses` now, and `pai-thought` and `pai-world` still read this one, only from `pai-voice.service` run as root, by each datagram's kernel-named sender, never from the kept file
+Whether the camera may be open: the voice's `allowed`, yes every 0.5 s while the microphone is permitted and no at once when it is not. Until 26 Dec 2026 the camera's gate; the eyes, `pai-thought` and `pai-world` go by `gate/senses` now, and `pai-bridge` still reads this one, only from `pai-voice.service` run as root, by each datagram's kernel-named sender, never from the kept file
 
 - **Published by:** Voice, while it is given eyes (`PAI_EYES_PERMIT_SOCKET`; `body_link.rs`, `EyesLink`)
 - **Listened to by:** not said in docs/bus.md
@@ -7696,6 +7696,7 @@ Fields of `HearingLine` (`crates/msgs/src/brain_v3.rs`):
 | `words` | string (may be absent) | — | What was said. |
 | `until_us` | integer (may be absent) | µs | On a line not final yet, at a pause: `words` are all that whoever began the line had said by this moment, and they have said nothing since. |
 | `sound` | object, see [`HeardSound`](#type-heardsound) (may be absent) | — | How it sounded, with the final line. |
+| `person_sure` | integer (may be absent) | — | How sure the ears are that a person speaks in it, in hundredths, by its sound alone (contract 0.306): the lamp's motors sound like speech to who hears a line begin, and not to them. |
 | `opened` | one of `person`, `touch`, `computer`, `typed` (may be absent) | — | Who opened the line: a fact, not a judgment (contract 0.114). |
 | `care` | boolean (may be absent) | — | It belongs to a care turn (contract 0.121): its words say a person might harm themselves, or ask who they can call soon after such words. |
 | `harm` | boolean (may be absent) | — | Its own words say a person might harm themselves (contract 0.153): it is answered at once, whoever it was said to, so no reader waits for `call/verdict`. |
@@ -7726,6 +7727,7 @@ Example values (made up from the type, not from a lamp):
     "early": true,
     "voice": 1
   },
+  "person_sure": 1,
   "opened": "person",
   "care": true,
   "harm": true,

@@ -2,6 +2,7 @@
 //! one that was called. The live way takes sound hardly faster than it was spoken; this one took 0.91 s for a line of
 //! 12 s (hear-m2 on #12831, 25 Dec).
 use crate::{net, stream::Service};
+use reqwest::header::HeaderValue;
 use std::{io, time::Duration};
 
 const CONNECT: Duration = Duration::from_secs(5);
@@ -19,6 +20,7 @@ impl Whole {
     /// `service`'s address is the one that takes a whole recording, `https://…`.
     pub fn new(service: &Service) -> io::Result<Self> {
         url(service)?;
+        signed(service)?;
         let client = reqwest::Client::builder()
             .tls_backend_preconfigured(net::tls()?)
             // No answer sends the sound anywhere else.
@@ -51,7 +53,7 @@ impl Whole {
     async fn read_at(&self, service: &Service, sound: &[i16]) -> io::Result<Option<String>> {
         let failed = |why: &str| io::Error::other(format!("speech to text, a whole line: {why}"));
         let asked = (self.client.post(url(service)?))
-            .bearer_auth(&service.key)
+            .header("authorization", signed(service)?)
             .header("content-type", "audio/wav")
             .body(wav(sound)?)
             .send();
@@ -74,6 +76,14 @@ impl Whole {
             .trim();
         Ok((!words.is_empty()).then(|| words.to_owned()))
     }
+}
+
+/// The key as `service` wants it, kept out of every journal.
+fn signed(service: &Service) -> io::Result<HeaderValue> {
+    let mut key = HeaderValue::from_str(&format!("{} {}", service.signs, service.key))
+        .map_err(|_| io::Error::other("speech to text: the key can't be sent"))?;
+    key.set_sensitive(true);
+    Ok(key)
 }
 
 /// Where `service` takes a whole recording, with what it is asked.
@@ -138,6 +148,7 @@ mod tests {
         let service = Service {
             address,
             key: "the-key".into(),
+            signs: "Bearer",
             language: "en".into(),
             terms: vec!["Hey Lamp".into()],
             path: "listen",

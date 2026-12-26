@@ -7,8 +7,10 @@ use crate::{
     again::{Again, Coming},
     care::Care,
     line::{Lines, Read},
+    opened::Door,
     plain::Plain,
-    reading::{self, Ahead, Sound, Told},
+    reading::{self, Ahead, LAST_WORDS, Sound, Told},
+    somebody::{Asked, Asker},
     stream::{Service, Stream},
     turn::{BLOCK, BLOCK_US, Beside, Step, Turn},
     whole::Whole,
@@ -16,7 +18,7 @@ use crate::{
 use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us};
 use pai_msgs::{
     Audio, CallPause, CallVerdict, Diagnostic, Finished, GateSenses, HeardBy, HearingLine,
-    HearingTurn, Level, MicrophoneSound, SpeakerPlayed,
+    HearingTurn, Level, MicrophoneSound, OpenedBy, SetupLanguage, SpeakerPlayed,
 };
 use std::{
     io,
@@ -60,8 +62,9 @@ const JUDGE: &str = "call.";
 const LOOK: Duration = Duration::from_millis(20);
 const REPORT: Duration = Duration::from_millis(950);
 
-/// Where sound becomes words.
+/// Where sound becomes words, and where a computer opens the next line.
 pub struct Services {
+    pub door: Door,
     pub live: Service,
     pub by: HeardBy,
     pub whole: Service,
@@ -86,6 +89,8 @@ enum Heard {
     /// The line's sound, after its first words.
     Sound(Vec<i16>, Ahead),
     Again(Read, Option<String>),
+    /// How sure the ears are that a person speaks in it, up to its pause since then.
+    Sure(u64, u8),
 }
 
 /// A line being read.
@@ -97,6 +102,8 @@ struct Reading {
 struct Ear {
     runtime: Handle,
     services: Services,
+    /// The language the settings file names, for a lamp whose owner chose none.
+    language: String,
     whole: Whole,
     turn: Turn,
     beside: Beside,
@@ -113,6 +120,8 @@ struct Ear {
     care: Care,
     /// The pause the mind is asked about, and which judges were there to read it.
     asked: Option<(u64, Vec<String>)>,
+    /// Who asks the ears whether a person speaks.
+    somebody: Asker,
     bus: Bus,
     topics: Topics,
     tells: mpsc::UnboundedSender<(String, Heard)>,
@@ -154,6 +163,25 @@ impl Ear {
         if let Err(error) = self.says.publish_json(monotonic_us(), &line) {
             log(&format!("{}: {error}", self.topics.line));
         }
+    }
+
+    /// The owner chose the lamp's language: every line from the next on is heard in it.
+    fn speaks(&mut self, set: &SetupLanguage) -> io::Result<()> {
+        let chosen = set.language.as_ref().filter(|_| set.other_than_english());
+        let language = chosen.unwrap_or(&self.language);
+        if *language == self.services.live.language {
+            return Ok(());
+        }
+        log(&format!("lines are heard in {language}"));
+        self.services.live.language.clone_from(language);
+        self.services.whole.language.clone_from(language);
+        self.whole = Whole::new(&self.services.whole)?;
+        // The one that is open already was told the language before.
+        if let Some(next) = self.next.take() {
+            next.abort();
+            self.ready();
+        }
+        Ok(())
     }
 
     /// A connection for the next line, unless there is one.
@@ -202,12 +230,18 @@ impl Ear {
                 let missing = self.plain.spoke(since_us);
                 self.give_heard(missing);
                 self.pauses(true, since_us);
+                self.asks_the_ears(since_us);
                 if !self.judges().is_empty() {
                     self.turn.ask(since_us);
                 }
                 let first = self.services.by == HeardBy::Parakeet;
                 let called = first && self.lines.open().is_some_and(|line| self.again.comes(line));
-                self.give(Sound::Pause { since_us, called });
+                let spoke = self.turn.spoke();
+                self.give(Sound::Pause {
+                    since_us,
+                    spoke,
+                    called,
+                });
             }
             Step::Resumed => {
                 self.asked = None;
@@ -220,12 +254,24 @@ impl Ear {
                 let missing = self.plain.spoke(spoke_us);
                 self.give_heard(missing);
                 self.plain.over();
-                self.give(Sound::Over);
+                let spoke = self.turn.spoke();
+                self.give(Sound::Over { spoke });
                 self.sound = None;
                 if let Some(turn) = self.lines.ended(spoke_us, monotonic_us()) {
                     self.say_turn(&turn);
                 }
             }
+        }
+    }
+
+    /// Whether a person speaks in the open line, which pauses since `since_us`: mostly known as soon as its words are.
+    fn asks_the_ears(&self, since_us: u64) {
+        if let Some(line) = self.lines.open() {
+            self.somebody.ask(Asked {
+                line: line.to_owned(),
+                since_us,
+                sound: self.turn.sound().to_vec(),
+            });
         }
     }
 
@@ -237,7 +283,13 @@ impl Ear {
 
     fn began(&mut self, spoke_us: u64, sound: Vec<i16>) {
         self.counts.lines += 1;
-        let (line, turn) = self.lines.began(spoke_us, self.services.by);
+        let opened = if self.services.door.opened() {
+            OpenedBy::Computer
+        } else {
+            OpenedBy::Person
+        };
+        let (line, turn) = self.lines.began(spoke_us, self.services.by, opened);
+        self.services.door.is(&line.line);
         self.say_turn(&turn);
         self.say_line(&line);
         let (to, sounds) = mpsc::unbounded_channel();
@@ -305,6 +357,7 @@ impl Ear {
                         }
                     }
                 }
+                Heard::Sure(since_us, sure) => self.lines.sure(&line, since_us, sure),
                 Heard::Again(read, why) => {
                     self.readings.retain(|reading| reading.line != line);
                     if let Some(why) = why {
@@ -392,6 +445,7 @@ impl Ear {
     /// The senses shut: no sound is kept, and none goes out any more.
     fn shut(&mut self) {
         self.sound = None;
+        self.somebody.forget();
         if let Some(next) = self.next.take() {
             next.abort();
         }
@@ -417,7 +471,8 @@ impl Ear {
         self.counts.lost += 1;
         if let Some(spoke_us) = self.turn.forget() {
             self.plain.over();
-            self.give(Sound::Over);
+            let spoke = self.turn.spoke();
+            self.give(Sound::Over { spoke });
             self.sound = None;
             if let Some(turn) = self.lines.ended(spoke_us, monotonic_us()) {
                 self.say_turn(&turn);
@@ -460,10 +515,19 @@ pub fn serve(
     let mut plain = bus.subscribe_typed(PLAIN, NAME, Audio::TYPE)?;
     let writers = SpeakerPlayed::WRITERS;
     let mut played = from(bus, SpeakerPlayed::TOPIC, SpeakerPlayed::TYPE, writers)?;
+    // Kept, and said by programs that end once they have: nobody there to check.
+    let mut language = bus.subscribe_typed(SetupLanguage::TOPIC, NAME, SetupLanguage::TYPE)?;
     let whole = Whole::new(&services.whole)?;
     let (tells, told) = mpsc::unbounded_channel();
+    let somebody = {
+        let tells = tells.clone();
+        Asker::new(bus, LAST_WORDS, move |line, since_us, sure| {
+            let _ = tells.send((line, Heard::Sure(since_us, sure)));
+        })?
+    };
     let mut ear = Ear {
         runtime: runtime.clone(),
+        language: services.live.language.clone(),
         services,
         whole,
         turn,
@@ -477,6 +541,7 @@ pub fn serve(
         again: Again::default(),
         care: Care::default(),
         asked: None,
+        somebody,
         bus: bus.clone(),
         topics,
         tells,
@@ -503,6 +568,13 @@ pub fn serve(
                 open_until = (says.open && !message.expired).then_some(until);
             }
         }
+        while let Some(message) = language.recv(Duration::ZERO)? {
+            if let Ok(set) = message.parse::<SetupLanguage>()
+                && set.check().is_ok()
+            {
+                ear.speaks(&set)?;
+            }
+        }
         let now = Instant::now();
         let opens = open_until.is_some_and(|until| now < until);
         if opens != open {
@@ -515,6 +587,7 @@ pub fn serve(
                 ear.shut();
             }
         }
+        ear.services.door.look(open);
         while let Some(message) = played.recv(Duration::ZERO)? {
             if let Ok(played) = message.parse::<SpeakerPlayed>()
                 && played.check().is_ok()

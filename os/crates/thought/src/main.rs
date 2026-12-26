@@ -405,8 +405,17 @@ fn line_told(message: &Message, now_us: u64) -> Option<Told> {
     }
     let mut told = message.json().ok()?;
     let fields = told.as_object_mut()?;
-    // Its `face` is an id for programs, as the times are, and `again` is a word between programs.
-    for not_told in ["start_us", "end_us", "at_us", "final", "face", "again"] {
+    // Its `face` is an id for programs, as the times are, and `again` is a word between programs. `person_sure` is for
+    // the mind, which judges whom the line was for: its verdict is what is told here.
+    for not_told in [
+        "start_us",
+        "end_us",
+        "at_us",
+        "final",
+        "face",
+        "again",
+        "person_sure",
+    ] {
         fields.remove(not_told);
     }
     if !line.called.open {
@@ -658,9 +667,9 @@ fn run(args: Args) -> Result<(), String> {
     let mut glimpses = pai_thought::glimpse::Glimpses::start(args.bus_root.clone(), SOURCE);
     // What a step asks to know, on the host's clock as every ask is.
     let mut lookups = pai_thought::lookup::Lookups::start(asks.clone(), SOURCE);
-    // Pictures go only while the camera may be open, as the voice says it to the eyes.
+    // Pictures go only while the camera may be open, as the gate says it to the eyes.
     let mut permits = pai_thought::glimpse::permits(&bus, SOURCE)
-        .map_err(|error| format!("{}: {error}", pai_msgs::CameraPermit::TOPIC))?;
+        .map_err(|error| format!("{}: {error}", pai_msgs::GateSenses::TOPIC))?;
     let mut permit = pai_thought::glimpse::Permit::default();
     let mut eyes_were_open = false;
     let mut seen_said = std::time::Instant::now();
@@ -1081,9 +1090,7 @@ fn run(args: Args) -> Result<(), String> {
             view.knows_us = knows_us;
             view.awake &= stepping;
             for message in take(&mut permits) {
-                if let Ok(said) = message.parse::<pai_msgs::CameraPermit>() {
-                    permit.said(said.allowed, std::time::Instant::now());
-                }
+                permit.said(&message, &bus.now(), std::time::Instant::now());
             }
             let eyes_open = permit.open(std::time::Instant::now());
             if eyes_were_open
@@ -1347,8 +1354,8 @@ mod tests {
         assert!(!is_secret(&line("answers", "d-1-line"), &secrets));
     }
 
-    /// That a line is read a second time is between programs: the model is told what it would be told without it, and
-    /// the call only once.
+    /// That a line is read a second time, and how sure the ears are of a person in it, is between programs: the model is
+    /// told what it would be told without them, and the call only once.
     #[test]
     fn nothing_is_told_of_a_second_reading() {
         let root =
@@ -1364,6 +1371,7 @@ mod tests {
             "sound": {"for_ms": 900, "heard_by": "parakeet"}});
         says.publish_json(1, &line).unwrap();
         line["again"] = "coming".into();
+        line["person_sure"] = 5.into();
         says.publish_json(2, &line).unwrap();
         let mut told = || {
             let message = lines.recv(Duration::from_secs(5)).unwrap().unwrap();
