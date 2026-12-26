@@ -77,11 +77,11 @@ def under(day, lines):
 
 
 def how_much(args):
-    """HOW_MUCH=1: Builder #2's 15069dbe80, whether memory has more than this."""
+    """HOW_MUCH=1: Builder #2's 15069dbe80, whether memory has more than this. 2: the days' sentence also when the days come with words."""
     if not os.environ.get("HOW_MUCH"):
         return {}
     return {"how_much": "This is all that these words find. Other words may find more." if args.get("words")
-            else "This is all that memory has of these days."}
+            and not (os.environ["HOW_MUCH"] == "2" and (args.get("from") or args.get("to"))) else "This is all that memory has of these days."}
 
 
 def remembered(args):
