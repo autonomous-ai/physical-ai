@@ -55,6 +55,7 @@ jobs:
           mkdir -p crates/sim/examples
           cp ../../tool/os/crates/sim/examples/pauses_aloud.rs crates/sim/examples/
           cp ../../tool/os/crates/sim/src/listen.rs crates/sim/src/
+          [ -f crates/voice/pai-voice.service ] || cp deploy/product/pai-voice.service crates/voice/
           # The parts' table knows every new program but this one.
           python3 - <<'EOF'
           import re

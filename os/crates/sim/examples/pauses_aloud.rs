@@ -974,13 +974,9 @@ fn main() -> io::Result<()> {
                     if rising {
                         hearing = now_us;
                     }
-                    let heard = NameHeard {
-                        hearing,
-                        score: if rising { 0.7 } else { 0.97 },
-                        // Dated 0.45 s into "Hey Lamp", as on the test lamp (hear-m2, 24 Dec).
-                        ago_ms: if rising { 150 } else { 350 },
-                        rising,
-                    };
+                    // Dated 0.45 s into "Hey Lamp", as on the test lamp (hear-m2, 24 Dec).
+                    let (score, ago_ms) = if rising { (0.7, 150) } else { (0.97, 350) };
+                    let heard = json!({"hearing": hearing, "score": score, "ago_ms": ago_ms, "rising": rising});
                     let _ = names.lock().unwrap().publish_json(now_us, &heard);
                 }
                 feed.give(
@@ -1032,13 +1028,8 @@ fn main() -> io::Result<()> {
                 && stopped.is_none()
                 && began.is_some_and(|began| ended.elapsed().as_secs_f64() > began + 1.0)
             {
-                let heard = StopHeard {
-                    score: 0.95,
-                    ago_ms: 0,
-                    word: None,
-                    over: pai_msgs::StopOver::default(),
-                    word_us: pai_ipc::monotonic_us(),
-                };
+                let over = pai_msgs::StopOver::default();
+                let heard = json!({"score": 0.95, "ago_ms": 0, "over": over, "word_us": pai_ipc::monotonic_us()});
                 stop.publish_json(pai_ipc::monotonic_us(), &heard)
                     .map_err(io::Error::other)?;
                 stopped = Some((Instant::now(), sound));
