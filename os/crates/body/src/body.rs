@@ -13775,10 +13775,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             tried,
                         });
                     }
+                    // Where it is held, not where it was caught: a move takes a joint past where it may rest, and the
+                    // way back inside is its own, no hand's (#12964: a head let go was held up by its own weight for 20 s).
                     held_from[index] = if pushed && !left_by_goal {
                         written[index]
                     } else {
-                        is.position
+                        commanded[index].round() as u16
                     };
                     if last_held[index].is_none_or(|at| report.steps - at > u64::from(EASE_STEPS)) {
                         gave_first[index] = gave_at[index];
