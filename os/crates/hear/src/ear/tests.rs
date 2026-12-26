@@ -889,7 +889,11 @@ fn a_computer_opens_the_next_line() {
     assert_eq!(over(&mut room).opened, Some(OpenedBy::Person));
 
     assert_eq!(asks(1).join().unwrap(), refused("nobody_spoke"));
-    assert_eq!(asks(0).join().unwrap(), refused("invalid"));
+    // Taken back: whoever speaks then doesn't speak for the computer.
+    let waits = asks(9_003);
+    assert_eq!(asks(0).join().unwrap(), Ok(serde_json::json!({})));
+    assert_eq!(waits.join().unwrap(), refused("withdrawn"));
+    assert_eq!(over(&mut room).opened, Some(OpenedBy::Person));
 }
 
 /// The program that asked is gone before anybody speaks, started again perhaps: the lamp hears on, and whoever speaks

@@ -1,4 +1,4 @@
-//! Whose voice said a line, asked over the bus (`voices/whose`, contract 0.327) by `pai-hear` alone: a passing number,
+//! Whose voice said a line, asked over the bus (`voices/whose`, contract 0.332) by `pai-hear` alone: a passing number,
 //! never who somebody is. Nothing of the sound is kept, and the voices heard are let go as soon as the senses shut.
 use crate::lately::Lately;
 use pai_bus::{
