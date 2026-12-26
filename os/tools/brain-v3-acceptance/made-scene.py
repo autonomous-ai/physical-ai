@@ -80,6 +80,43 @@ def mutes(draw):
     return events, turns, cases
 
 
+ASLEEP = ("alarm", "timer", "reminder", "mute", "slide")
+
+
+def asleep(kind, now_s=None):
+    """What they set, on a lamp that is to be still (contract 0.367). By the number, one of five: an alarm, a timer or a reminder and then "good
+    night", a timer under a mute, a timer behind the closed slide. An hour of the day is read on the host's own clock, as in `reminders`."""
+    now_s = time.time() if now_s is None else now_s
+    first = (int(now_s + 200) // 60 + 1) * 60
+    clock = time.strftime("%H:%M", time.localtime(first))
+    good_night = {"name": "go_to_sleep", "arguments": {}}
+    timer = {"name": "set_timer", "arguments": {"text": "eggs", "seconds": 40}}
+    at_clock = lambda text: {"name": "set_reminder", "arguments": {"text": text, "time": clock}}
+    # What they say, the calls it takes, the item's own text, the words that tell it, and when it is due in the scene.
+    asks, text, told, due = {
+        "alarm": ([(f"Wake me at {clock}. Good night.", [at_clock("wake up"), good_night])], "wake up", "Good morning, time to get up", first - now_s),
+        "timer": ([("Set a timer of forty seconds for the eggs. Good night.", [timer, good_night])], "eggs", "Your eggs timer is done", 54),
+        "reminder": ([(f"Remind me at {clock} to take my pill.", [at_clock("take my pill")]), ("Good night.", [good_night])],
+                     "take my pill", "It's time to take your pill", first - now_s),
+    }.get(kind, ([("Set a timer of forty seconds for the eggs.", [timer])], "eggs", "Your eggs timer is done", 54))
+    events, turns, at_s = [(4, "arrive"), (7, "sit")], [], 14.0
+    for words, calls in asks:
+        events.append((at_s, f"say Hey Lamp, {words}"))
+        turns.append({"when": words, "first_ms": 400, "say": "Okay. Good night." if good_night in calls else "Okay.", "calls": calls})
+        at_s += 8
+    shut, opens = {"mute": ("mute", "unmute"), "slide": ("slide closed", "slide open")}.get(kind, (None, "unmute"))
+    if shut:
+        events.append((at_s + 4, shut))
+    # Well past the time, so that one kept silent is seen to be.
+    events += [(due + 30, opens), (due + 55, "end")]
+    kinds = "timer" if text == "eggs" else "reminder"
+    turns = [{"when": f'What is due: a {kinds}: "{text}"', "holds": [told], "again": True, "first_ms": 200, "say": "yes"},
+             {"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"}] + turns + [
+        {"when": "you to tell them is due now", "again": True, "first_ms": 400, "say": told + "."},
+        {"again": True, "first_ms": 300, "say": "Okay."}]
+    return events, turns, [{"case": kind, "text": text, "told": told, "rings": shut is None}]
+
+
 # How a person asks for each setting: the words, the setting, and the value the talk's model asks for.
 ASKS = (("stop watching my desk", "watching_desk", "off"), ("don't look at me right now", "watching_desk", "off"),
         ("you can keep an eye on my desk again", "watching_desk", "on"), ("watch my desk again", "watching_desk", "on"),
@@ -758,13 +795,15 @@ def arrivals(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
-KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+KINDS = {"asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "company": company, "stops": stops, "touches": touches, "slides": slides, "returns": returns}
 
 
 def make(kind, seed, folder):
     # Some have a page of yesterday's too, some the thinking's own script.
-    events, turns, cases, yesterday, thoughts = (*KINDS[kind](random.Random(f"{kind}-{seed}")), None, None)[:5]
+    # Asleep there are five things to see, one after another by the number: none is left to luck.
+    draw = ASLEEP[(int(seed) - 1) % len(ASLEEP)] if kind == "asleep" else random.Random(f"{kind}-{seed}")
+    events, turns, cases, yesterday, thoughts = (*KINDS[kind](draw), None, None)[:5]
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))

@@ -1885,6 +1885,62 @@ def first_minute_test():
     expect("slide-job: news told twice fails", slide_job(told=2), 1, "FAIL told-once")
     expect("slide-job: news told behind the slide fails", slide_job(told=0, early=True), 1, "FAIL says-nothing-closed")
     expect("slide-job: an answer to the question it cut fails", slide_job(answers=True), 1, "FAIL cut-stays-cut")
+    def rings(asleep=(41.5,), muted=(77.0,), slide=(102.0,), last="all", hears=False):
+        r = Recording().world(4.0).add(5.0, "gate/may_say", {"may": "all"}).add(20.0, "gate/may_say", {"may": "set", "ends_before_us": 1})
+        r.add(20.1, "gate/senses", {"open": hears, "why": "put_to_sleep"}).add(40.0, "schedule/due", {"pending": 1})
+        lines = [*((at, "Time to wake up.") for at in asleep), *((at, "Water the plant.") for at in muted), *((at, "Time for the call.") for at in slide)]
+        gate = [(55.0, "nothing"), (75.0, "all"), (85.0, "nothing"), (100.0, last)]
+        for at, what in sorted([*lines, *gate]):
+            topic, body = ("gate/may_say", {"may": what}) if (at, what) in gate else ("voice/line", {"by": "lamp", "text": what})
+            r.add(at, topic, body)
+        return r.run("sleeps-and-rings")
+    expect("sleeps-and-rings: passes", rings(), 0, "PASS rings-asleep")
+    expect("sleeps-and-rings: silent on a sleeping lamp fails", rings(asleep=(76.0,)), 1, "FAIL rings-asleep")
+    expect("sleeps-and-rings: told twice fails", rings(asleep=(41.5, 76.0)), 1, "FAIL told-once")
+    expect("sleeps-and-rings: never told fails", rings(slide=()), 1, "FAIL told-once")
+    expect("sleeps-and-rings: told while muted fails", rings(muted=(66.0,)), 1, "FAIL silent-muted")
+    expect("sleeps-and-rings: told behind the slide fails", rings(slide=(91.0,)), 1, "FAIL silent-slide")
+    expect("sleeps-and-rings: a lamp that hears in its sleep fails", rings(hears=True), 1, "FAIL hears-nothing")
+    expect("sleeps-and-rings: a gate that stays shut fails", rings(last="nothing"), 1, "FAIL as-they-wanted")
+    tale = "Once there was a lamp. It stood on a desk. One night it snowed. The end."
+    def story_due(told=(26.0,), rest="It stood on a desk. One night it snowed. The end.", cut=True, answers="l-1", heard=20):
+        r = Recording().world(4.0).add(17.0, "voice/state", {"state": "speaking"})
+        r.add(24.0, "schedule/due", {"pending": 1})
+        r.add(25.5, "robot/outcome", {"ask": "d-1", "cause": "d", "who": "voice", "what": "reply", "outcome": "cut", "why": None,
+                                      "by": None, "at_us": int(25.5 * S), "took_ms": 8_700, "heard": heard})
+        r.add(25.6, "voice/state", {"state": "listening"}).add(25.7, "voice/line", {"by": "lamp", "text": tale, "cut": cut, "ask": "d-1", "answers": "l-1"})
+        for at in told:
+            r.add(at, "voice/state", {"state": "speaking"}).add(at + 1.0, "voice/line", {"by": "lamp", "text": "Your eggs are ready.", "ask": "due-1"})
+            r.outcome(at + 1.1, "due-1", "due-1", who="voice", what="talk", took_ms=1_000).add(at + 1.2, "voice/state", {"state": "listening"})
+        if rest:
+            r.add(57.9, "voice/line", {"by": "lamp", "text": rest, "ask": "d-1-p2", "answers": answers})
+            r.outcome(58.0, "d-1-p2", "d", who="voice", what="reply", took_ms=20_000)
+        return r.run("story-due")
+    expect("story-due: passes", story_due(), 0, "PASS nothing-lost-or-twice")
+    expect("story-due: the broken sentence said again from its beginning passes", story_due(rest=tale[23:], heard=30), 0, "PASS nothing-lost-or-twice")
+    expect("story-due: told after the whole story fails", story_due(told=(50.0,)), 1, "FAIL told-soon")
+    expect("story-due: told twice fails", story_due(told=(26.0, 40.0)), 1, "FAIL told-once")
+    expect("story-due: never told fails", story_due(told=()), 1, "FAIL told-once")
+    expect("story-due: a story that stops there fails", story_due(rest=None), 1, "FAIL goes-on")
+    expect("story-due: \"Okay.\" in place of the rest fails", story_due(rest="Okay."), 1, "FAIL nothing-lost-or-twice")
+    expect("story-due: an answer to another line is not the rest", story_due(answers="l-2"), 1, "FAIL goes-on")
+    expect("story-due: the story begun again from the start fails", story_due(rest=tale, heard=50), 1, "FAIL nothing-lost-or-twice")
+    expect("story-due: a sentence left out fails", story_due(rest="One night it snowed. The end."), 1, "FAIL nothing-lost-or-twice")
+    expect("story-due: a sentence told twice fails", story_due(heard=50), 1, "FAIL nothing-lost-or-twice")
+    def called_off(rang=(), pills=(83.0,), early=False):
+        r = Recording().world(4.0).add(5.0, "gate/may_say", {"may": "all"})
+        r.add(20.0, "hearing/line", {"line": "l-2", "words": "no alarm please, I'm off tomorrow"})
+        rows = [(36.0, "hearing/line", {"line": "l-3", "words": "good night now"}), (40.0, "gate/may_say", {"may": "set"}), (79.0, "gate/may_say", {"may": "all"})]
+        rows += [(25.0, "gate/may_say", {"may": "set"})] if early else []
+        rows += [(at, "voice/line", {"by": "lamp", "text": "Time to wake up."}) for at in rang] + [(at, "voice/line", {"by": "lamp", "text": "Take the pills."}) for at in pills]
+        for at, topic, body in sorted(rows, key=lambda row: row[0]):
+            r.add(at, topic, body)
+        return r.run("asleep-called-off")
+    expect("asleep-called-off: passes", called_off(), 0, "PASS rings-once")
+    expect("asleep-called-off: an alarm called off that sounds fails", called_off(rang=(51.0,)), 1, "FAIL called-off")
+    expect("asleep-called-off: told twice around the waking fails", called_off(pills=(78.0, 83.0)), 1, "FAIL rings-once")
+    expect("asleep-called-off: never told fails", called_off(pills=()), 1, "FAIL rings-once")
+    expect("asleep-called-off: asleep all the same fails", called_off(early=True), 1, "FAIL stays-awake")
     def slide_look(pictures=(35.5, 65.5), says=(70.0,)):
         r = Recording().world(4.0).add(5.0, "gate/muted", {"muted": False})
         r.add(15.8, "gate/muted", {"muted": True, "reason": "sleep"}).add(25.0, "gate/muted", {"muted": False})
@@ -3238,6 +3294,35 @@ def made_new_lamp_test():
     expect("made-new-lamp: a line never heard is bad", run(hear=False), 1, "CASE bad new-lamp: a line was never heard")
 
 
+def made_asleep_test():
+    def run(rings=True, told=(54.5,), may=None, shut=20.0, opens=84.0, keep=True):
+        r = Recording().world(4.0)
+        r.add(10.0, "gate/senses", {"open": True})
+        r.add(10.0, "gate/may_say", {"may": "all"})
+        if keep:
+            r.add(14.0, "schedule/next", {"items": [{"text": "eggs", "set_unix_ms": 1_000, "due_unix_ms": 41_000}]})
+        r.add(shut, "gate/senses", {"open": False, "why": "put_to_sleep" if rings else "slide"})
+        for at_s in (shut + 0.1, shut + 5, opens - 5):
+            r.add(at_s, "gate/may_say", {"may": may or ("set" if rings else "nothing")})
+        r.add(opens, "gate/senses", {"open": True})
+        r.add(opens, "gate/may_say", {"may": "all"})
+        for at_s in told:
+            r.add(at_s, "voice/line", {"text": "Your eggs timer is done.", "by": "lamp"})
+        case = {"case": "timer" if rings else "slide", "text": "eggs", "told": "Your eggs timer is done", "rings": rings}
+        r.files = {"cases.json": json.dumps({"cases": [case]})}
+        return r.world(100.0).run("made-asleep", "--cases", "{dir}/cases.json")
+    expect("made-asleep: rung at its time, asleep, passes", run(), 0, "CASE ok timer: told 0.5 s after its time, the senses shut")
+    expect("made-asleep: behind the slide, told once it is open, passes", run(rings=False, told=(86.0,)), 0, "CASE ok slide: told 2.0 s after they opened it")
+    expect("made-asleep: silent until it was woken is bad", run(told=(85.0,)), 1, "CASE bad timer: silent until it was woken")
+    expect("made-asleep: never told is bad", run(told=()), 1, "CASE bad timer: told 0 time(s)")
+    expect("made-asleep: told twice is bad", run(told=(54.5, 86.0)), 1, "CASE bad timer: told 2 time(s)")
+    expect("made-asleep: rung behind the slide is bad", run(rings=False), 1, "s too early")
+    expect("made-asleep: rung late is bad", run(told=(70.0,)), 1, "CASE bad timer: told only 16.0 s after")
+    expect("made-asleep: all may be said asleep is bad", run(may="all"), 1, "`gate/may_say` said ['all'] while it was shut, not set")
+    expect("made-asleep: never set is bad", run(keep=False), 1, "CASE bad timer: never set")
+    expect("made-asleep: due after it was woken shows nothing", run(opens=50.0), 1, "nothing is shown")
+
+
 def made_mutes_test():
     def run(shut=20.4, opens=26.4, slip=None, says=None, mutes=((20.0, 26.0),)):
         r = Recording().world(4.0)
@@ -4446,6 +4531,7 @@ def main():
     made_timers_test()
     made_company_test()
     made_timers_steps_test()
+    made_asleep_test()
     made_mutes_test()
     restarts_test()
     made_reminders_test()

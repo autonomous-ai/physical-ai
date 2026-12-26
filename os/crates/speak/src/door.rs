@@ -2,8 +2,8 @@
 use crate::desk::Ask;
 use pai_bus::action::Goal;
 use pai_msgs::{
-    ActFor, AnswerEnd, Claim, LineBy, LineSource, OwnSound, Priority, SaidLine, TalkPiece,
-    chosen_voice::fit_voice, is_id,
+    ActFor, ActRequest, AnswerEnd, Claim, LineBy, LineSource, OwnSound, Priority, SaidLine,
+    TalkPiece, chosen_voice::fit_voice, is_id,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -146,6 +146,8 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
     if of_an_act && unit != ACT {
         return Err("not_allowed");
     }
+    // Its two askers say it: the mind of what is due, `pai-act` of a warning.
+    let rings = body.get(ActRequest::RINGS).and_then(Value::as_bool) == Some(true);
     let gives_way = of_an_act || sound.is_some();
     // Nothing is made ahead here yet.
     if body.get("made_only").and_then(Value::as_bool) == Some(true) {
@@ -200,6 +202,7 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
         voice,
         line,
         gives_way,
+        rings,
         speech: sound.is_none(),
     };
     let ask = Box::new(ask);
@@ -215,6 +218,16 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// It is heard on a sleeping lamp only where its asker says so.
+    #[test]
+    fn what_rings_is_said_by_its_asker() {
+        let mut body = json!({"skill": "smoky-air", "text": "Smoke.", "exact": true,
+            "expires_in_ms": 9_000});
+        assert!(!first(&body, ACT).unwrap().rings);
+        body["rings"] = json!(true);
+        assert!(first(&body, ACT).unwrap().rings);
+    }
 
     const S: u64 = 1_000_000;
 

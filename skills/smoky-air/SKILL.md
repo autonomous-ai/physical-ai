@@ -23,9 +23,9 @@ It waits for a pause, not for the end of a talk: the line goes in the first
 second of quiet, and is dropped if none comes within two minutes. It is
 never said over someone speaking.
 
-It has no quiet hours, but it is not for the night: a desk lamp's voice
-won't reliably wake a sleeper, and a lamp asleep (a hand held on its head,
-or muted) says nothing at all.
+It has no quiet hours, and the lamp says it when it was put to sleep too.
+Muted, or with its privacy slide closed, it says nothing at all. It is still
+not for the night: a desk lamp's voice won't reliably wake a sleeper.
 
 It can't tell burnt toast from a frying pan or anything else that smokes.
 It can't sense carbon monoxide or a gas leak, which have no particles. It

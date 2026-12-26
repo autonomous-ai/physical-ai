@@ -8447,7 +8447,12 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
         let answer = say("d-1.ab-1-s1", "d-1.ab-1", &[word_mark("m1", 3)], line);
         (
             answer,
-            say("d-1.ab-2-s1", "d-1.ab-2", &[], acts::SaidFor::Due),
+            say(
+                "d-1.ab-2-s1",
+                "d-1.ab-2",
+                &[],
+                acts::SaidFor::Due { rings: true },
+            ),
         )
     });
     let goal = loop {
@@ -8589,7 +8594,10 @@ fn the_rest_of_its_own_words_has_longer_to_begin_than_the_first() {
     assert_eq!(own("d-1.ab-1-s2"), acts::REST_START_WITHIN_US);
     const { assert!(acts::REST_START_WITHIN_US > acts::SAY_START_WITHIN_US) };
     const { assert!(acts::REST_START_WITHIN_US < acts::CLAIM_US) };
-    for to in [acts::SaidFor::Line("h-1.2-3"), acts::SaidFor::Due] {
+    for to in [
+        acts::SaidFor::Line("h-1.2-3"),
+        acts::SaidFor::Due { rings: false },
+    ] {
         let within = acts::start_within_us("d-1.ab-1-s1", to);
         assert_eq!(within, acts::ANSWER_START_WITHIN_US, "{to:?}");
     }
@@ -11976,6 +11984,32 @@ async fn a_lamp_told_to_sleep_says_good_night_first() {
         let heard = format!("{} {}", last.system, last.words);
         assert!(told.is_none_or(|told| heard.contains(told)), "{heard}");
         assert_eq!(heard.contains("still awake"), told.is_some(), "{heard}");
+    }
+}
+
+/// That what they set still rings is told with the good night only where something is set (contract 0.367): told so
+/// every time, the lamp could promise an alarm that isn't there.
+#[tokio::test]
+async fn the_good_night_is_told_of_an_alarm_only_where_one_is_set() {
+    for set in [false, true] {
+        let mut world = standing();
+        let alarm = json!({"id": 7, "kind": "reminder", "text": "wake me", "set_unix_ms": 0,
+            "due_unix_ms": 28_800_000, "due_local": "2026-12-27T07:00"});
+        let items = if set { vec![alarm] } else { Vec::new() };
+        world["self"]["timers"] = json!({"items": items, "more": 0});
+        let room = Room {
+            world: Mutex::new(Some(world)),
+            ..Room::default()
+        };
+        let turns = vec![
+            Turn::says(&[]).calling(acts::GO_TO_SLEEP, json!({})),
+            Turn::says(&["Good night."]),
+        ];
+        let (mind, model, ..) = in_a_room(room, Some(Went::Did), turns);
+        mind.hear_aloud(said_ago("h-1.2-3", "good night", 1)).await;
+        let told = format!("{:?}", model.asked()[1]);
+        assert!(told.contains("a tap on your head"));
+        assert_eq!(told.contains("still rings at its time"), set, "{told}");
     }
 }
 

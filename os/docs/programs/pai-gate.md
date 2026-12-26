@@ -6,6 +6,7 @@ The hard stops: what the lamp must not do now, whatever any model wants. It can 
 
 - **`gate/senses`:** may the lamp listen and look? Shut until the controls say the privacy slide is open, or that this lamp has none. Shut while the slide is closed or can't be read, and while a person has muted the lamp. Said twice a second, good for 1.5 s; a gate that is stopped says shut first.
 - **A person's stop,** asked once on `act/request`, from a line `pai-mind` judged a stop or from a press. Also from a stop heard in the sound while `pai-mind` is away, since nobody can then say that it was none.
+- **`gate/may_say`:** what may the lamp say? All of it awake, only what a person set to sound at its time once put to sleep, nothing while muted or behind a closed slide ([0.367](../contract/0.367.md)).
 - **`gate/hold`:** what the others must hold back. Everything for three seconds after a stop. Its moves and its own words, from the moment `pai-stop` hears what may be a stop until `pai-mind` says what it was.
 - **The record of a person's mute,** on disk, so it is still there after a restart. Today it follows `voice/mute`.
 
@@ -38,8 +39,9 @@ The design also gives it `voice/say` to ask, which is not in the code yet.
 |---|---|---|
 | `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-voice` |
 | `gate/hold` | kept | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-tasks`, `pai-voice`, `pai-world`; by the design, not seen in the code: `pai-schedule`, `pai-sound` |
-| `gate/muted` | kept | `pai-body`, `pai-cloud`, `pai-control`, `pai-controls`, `pai-selftest`, `pai-skills`, `pai-speak`, `pai-update`, `pai-world`; by the design, not seen in the code: `pai-bridge` |
-| `gate/senses` | kept | `pai-act`, `pai-cloud`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-mind`, `pai-npu`, `pai-same-voice`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-thought`, `pai-voice`, `pai-world` |
+| `gate/may_say` | kept | `pai-act`, `pai-mind`, `pai-speak` |
+| `gate/muted` | kept | `pai-body`, `pai-cloud`, `pai-control`, `pai-controls`, `pai-selftest`, `pai-skills`, `pai-update`, `pai-world`; by the design, not seen in the code: `pai-bridge` |
+| `gate/senses` | kept | `pai-cloud`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-mind`, `pai-npu`, `pai-same-voice`, `pai-skills`, `pai-sound`, `pai-thought`, `pai-voice`, `pai-world` |
 | `voice/say` (the design's; not seen in the code) | – | `pai-voice`; by the design, not seen in the code: `pai-expression`, `pai-mind`, `pai-skills`, `pai-world` |
 
 ## Asks
@@ -55,7 +57,7 @@ The design also gives it `voice/say` to ask, which is not in the code yet.
 - **On a lamp:** `os/deploy/product/pai-gate.service`
 - **Tests:** beside the code and in `os/crates/gate/tests/full_log.rs`, `os/crates/gate/tests/program.rs`, `os/crates/gate/tests/who_tells_the_slide.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-gate`
-- **Scenes that check a topic it writes:** `act-dance-wait`, `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `first-hold-new-wish`, `first-joke`, `first-two-talking`, `go-on-after-wait`, `idle-shift`, `living-heard`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `slide-sleeps`, `thought-feeling-acts`, `thought-hello-waits`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-tools`, `thought-welcome`, `told-to-sleep`
+- **Scenes that check a topic it writes:** `act-dance-wait`, `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `asleep-called-off`, `first-hold-new-wish`, `first-joke`, `first-two-talking`, `go-on-after-wait`, `idle-shift`, `living-heard`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `sleeps-and-rings`, `slide-sleeps`, `thought-feeling-acts`, `thought-hello-waits`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-tools`, `thought-welcome`, `told-to-sleep`
 
 <!-- /facts -->
 

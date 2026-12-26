@@ -61,8 +61,9 @@ pub enum SaidFor<'a> {
     /// The person's line they answer, by its id.
     Line(&'a str),
     /// What a person asked to be told of, now due: asked at a person's rank (contract 0.177), as a
-    /// talk whose end tells how much of it was heard (0.209).
-    Due,
+    /// talk whose end tells how much of it was heard (0.209). `rings`: they set it to sound at its
+    /// time, so it does on a lamp they sent to sleep too (0.367). Ended work doesn't.
+    Due { rings: bool },
     /// The same in plain words, which the voice has rendered already: one line, said with no link.
     Ring,
     /// Nobody asked: the lamp's own words.
@@ -78,7 +79,7 @@ impl<'a> SaidFor<'a> {
     pub fn line(self) -> Option<&'a str> {
         match self {
             Self::Line(line) => Some(line),
-            Self::Due | Self::Ring | Self::Own => None,
+            Self::Due { .. } | Self::Ring | Self::Own => None,
         }
     }
 }
@@ -1430,7 +1431,7 @@ impl Actors for BusActors {
         let (now, clock_id) = self.clock();
         let claim = Claim {
             source: "pai-mind".to_owned(),
-            priority: if matches!(to, SaidFor::Due | SaidFor::Ring) {
+            priority: if matches!(to, SaidFor::Due { .. } | SaidFor::Ring) {
                 Priority::Person
             } else {
                 Priority::Skill
@@ -1441,7 +1442,7 @@ impl Actors for BusActors {
         let mut asked = json!({"skill": SAY_SKILL, "text": text, "exact": true, "answers": to.line().is_some(),
             "expires_in_ms": SAY_EXPIRES_MS, "start_before_us": start_before_us,
             "cause": cause, "claim": claim});
-        if to == SaidFor::Due {
+        if matches!(to, SaidFor::Due { .. }) {
             let piece = pai_msgs::TalkPiece {
                 talk: call_id.to_owned(),
                 n: 1,
@@ -1461,6 +1462,9 @@ impl Actors for BusActors {
         }
         if let Some(line) = to.line() {
             asked["answers_line"] = json!(line);
+        }
+        if matches!(to, SaidFor::Due { rings: true } | SaidFor::Ring) {
+            asked[ActRequest::RINGS] = json!(true);
         }
         self.ask_voice(call_id, &asked, within)
     }
