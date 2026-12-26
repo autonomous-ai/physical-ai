@@ -1093,8 +1093,6 @@ pub struct Turn {
     pub end: End,
     /// It answers the ask that shows the model what its words left undone ([`crate::undone`]).
     pub undone: bool,
-    /// It answers the question what the line lets the lamp off ([`crate::let_off`]).
-    pub let_off: bool,
 }
 
 impl Turn {
@@ -1106,13 +1104,7 @@ impl Turn {
             every: Duration::ZERO,
             end: End::Done,
             undone: false,
-            let_off: false,
         }
-    }
-    /// For the question, beside the answer, what the line lets the lamp off.
-    pub fn let_off(mut self) -> Self {
-        self.let_off = true;
-        self
     }
     /// For the ask that shows it what its words left undone.
     pub fn undone(mut self) -> Self {
@@ -1179,12 +1171,7 @@ impl Model for Scripted {
         let undone = crate::undone::is_shown(&ask);
         let next_is =
             (self.turns.lock()).is_ok_and(|turns| turns.front().is_some_and(|t| t.undone));
-        // What a line lets the lamp off is asked beside its answer: of the script's turn for it, or nothing is.
-        let let_off = crate::let_off::is_asked(&ask);
-        let at = (self.turns.lock())
-            .ok()
-            .and_then(|turns| turns.iter().position(|turn| turn.let_off == let_off));
-        if (undone && !next_is) || (let_off && at.is_none()) {
+        if undone && !next_is {
             let (tx, rx) = mpsc::channel(1);
             let _ = tx.try_send(Piece::Done);
             return rx;
@@ -1228,7 +1215,7 @@ impl Model for Scripted {
             .turns
             .lock()
             .ok()
-            .and_then(|mut turns| turns.remove(at?));
+            .and_then(|mut turns| turns.pop_front());
         let (tx, rx) = mpsc::channel(64);
         tokio::spawn(async move {
             let Some(turn) = turn else {

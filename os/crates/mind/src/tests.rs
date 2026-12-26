@@ -19757,23 +19757,24 @@ async fn what_a_line_lets_the_lamp_off_is_taken_back() {
         ("I don't know.", vec![]),
     ] {
         let (mind, model, _, stage) = remembering(
-            vec![Turn::says(&["Sure!"]), Turn::says(&[off]).let_off()],
+            vec![Turn::says(&["Sure!"])],
             Stage::default().answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "removed": 1}))),
         );
+        let thinks = Scripted::new(vec![Turn::says(&[off])]);
+        mind.thinks_first_with(thinks.clone());
         hear(&mind, from("7", "You can talk to me again.")).await;
         tokio::time::sleep(Duration::from_millis(100)).await;
         let asked: Vec<Value> = stage.asked().into_iter().map(|asked| asked.2).collect();
         assert_eq!(asked, back, "{off}");
-        let asked = model.asked();
-        let question = asked
-            .iter()
-            .find(|ask| ask.words.starts_with("It was asked:"));
-        let question = &question.expect("it is asked").words;
-        assert!(question.contains("\n1. "), "{question}");
-        assert!(
-            question.ends_with("Now they say to it: \"You can talk to me again.\""),
-            "{question}"
-        );
+        assert_eq!(model.asked().len(), 1);
+        let question = &thinks.asked()[0].words;
+        for told in [
+            "\n1. \"",
+            "says to the lamp: \"You can talk to me again.\"\n",
+        ] {
+            assert!(question.contains(told), "{question}");
+        }
+        assert!(!question.contains('{'), "{question}");
         // The next line is told what came of it, as of any call.
         assert_eq!(mind.held.did_for(&["l-1".to_owned()]).len(), back.len());
     }
@@ -19782,18 +19783,12 @@ async fn what_a_line_lets_the_lamp_off_is_taken_back() {
 /// A program's note lets the lamp off nothing: nobody said it.
 #[tokio::test]
 async fn a_note_lets_the_lamp_off_nothing() {
-    let (mind, model, _, _) = remembering(
-        vec![Turn::says(&["Okay."]), Turn::says(&["1 over"]).let_off()],
-        Stage::default(),
-    );
+    let (mind, _, _, _) = remembering(vec![Turn::says(&["Okay."])], Stage::default());
+    let thinks = Scripted::new(vec![Turn::says(&["1 over"])]);
+    mind.thinks_first_with(thinks.clone());
     hear(&mind, note("n-1", "The quiet time is over.")).await;
     tokio::time::sleep(Duration::from_millis(50)).await;
-    let asked = model.asked();
-    assert!(
-        !asked
-            .iter()
-            .any(|ask| ask.words.starts_with("It was asked:"))
-    );
+    assert!(thinks.asked().is_empty());
 }
 
 /// A correction kept in nobody's place says so.

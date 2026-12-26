@@ -3,11 +3,13 @@
 //! quiet for good. Told that it holds, it went by it in 21 to 26 of 30 after such a line (27 Dec, #12992).
 //!
 //! - **A question of its own,** beside the answer, and only where something stands. In the whole talk it is one of a
-//!   hundred things to see to; asked by itself it has what it needs and nothing more: what stands, what the lamp said
-//!   last, and the line.
+//!   hundred things to see to; asked by itself it has what it needs and nothing more: what stands, and the line.
 //! - **That a wish binds the lamp and not the person** is told with it. Without it "Turn the light down" was read as
 //!   the end of "speak only when asked", as somebody spoke (Bench M2 (b)'s count: 13 of 48 such lines, with it 2).
 //! - **All of them at once, by number,** or "you can talk to me again" ends "call them Captain" too.
+//! - **It thinks before it answers,** on the thinking's model: without that it ended 11 wishes at 96 everyday lines,
+//!   with it none, and saw 26 let-offs of 30 in place of 22 (Bench M2 (b)). It takes 6 s, 16 s nine times in ten.
+//!   Nobody waits for the words, and the answer counts for its own line, whatever was said since.
 //! - **Only this once** is an answer of its own, and changes nothing.
 //! - **Taken back after the answer,** by the function the talk has for it and as whose it is. One that the answer took
 //!   back itself, or put another in the place of, is on the list no more, and memory finds nothing.
@@ -22,8 +24,8 @@ use tokio::task::JoinHandle;
 
 const QUESTION: &str = include_str!("let_off.md");
 
-/// Nobody waits for it, and a service that hangs holds nothing.
-const WITHIN: Duration = Duration::from_secs(20);
+/// The longest of 216 took 37 s. A service that hangs holds nothing.
+const WITHIN: Duration = Duration::from_secs(60);
 
 /// Which of the wishes a line was told with it lets the lamp off, as places in their list.
 pub(crate) type Asking = JoinHandle<Vec<usize>>;
@@ -33,28 +35,19 @@ fn quoted(words: &str) -> String {
     format!("\"{words}\"")
 }
 
-/// The question of `words`, with what stands and what the lamp `said` last.
-fn ask(wishes: &[Wish], said: Option<&str>, words: &str) -> Ask {
-    let mut text = "It was asked:".to_owned();
-    for (at, wish) in wishes.iter().enumerate() {
-        text.push_str(&format!("\n{}. {}", at + 1, wish.text));
-    }
-    if let Some(said) = said {
-        text.push_str(&format!("\nThe lamp said last: {}", quoted(said)));
-    }
-    text.push_str(&format!("\nNow they say to it: {}", quoted(words)));
+/// The question of `words`, with what stands.
+fn ask(wishes: &[Wish], words: &str) -> Ask {
+    let each = wishes.iter().enumerate();
+    let each = each.map(|(at, wish)| format!("{}. {}", at + 1, quoted(&wish.text)));
+    let each = each.collect::<Vec<_>>().join("\n");
+    // Each place is filled once: words that look like one stay words.
+    let fill = |text: &str, place: &str, with: &str| text.replacen(place, with, 1);
+    let (before, after) = QUESTION.split_once("{words}").unwrap_or((QUESTION, ""));
+    let text = fill(before, "{wishes}", &each) + &quoted(words) + after.trim_end();
     Ask {
-        messages: vec![
-            json!({"role": "system", "content": QUESTION.trim_end()}),
-            json!({"role": "user", "content": text}),
-        ],
+        messages: vec![json!({"role": "user", "content": text})],
         tools: Vec::new(),
     }
-}
-
-/// Whether an ask is this question.
-pub(crate) fn is_asked(ask: &Ask) -> bool {
-    (ask.messages.first()).is_some_and(|first| first["content"] == QUESTION.trim_end())
 }
 
 /// The places the answer calls over: "1 stands", "2 over", a line each. Any other line says nothing.
@@ -85,36 +78,29 @@ async fn answered(model: &dyn Model, ask: Ask) -> Option<String> {
 }
 
 impl Mind {
+    /// The model that thinks before it answers ([`crate::route::thinking_first`]), for a question nobody waits for. With
+    /// none, no line is asked what it lets the lamp off.
+    pub fn thinks_first_with(&self, model: Arc<dyn Model>) {
+        let _ = self.thinks_first.set(model);
+    }
+
     /// Asks beside its answer what `line` lets the lamp off of `wishes`; none where nothing stands, for a program's note
     /// and for a care turn.
     pub(crate) fn ask_let_off(&self, line: &Line, wishes: &[Wish]) -> Option<Asking> {
         if wishes.is_empty() || line.is_note() || line.care {
             return None;
         }
-        let mind = self.me.upgrade()?;
+        let model = Arc::clone(self.thinks_first.get()?);
         // The list is of whoever said the newest line: what somebody else said before it lets nothing on it go.
-        let theirs = line
-            .earlier
-            .iter()
-            .filter(|before| before.face == line.face);
-        let words = theirs
-            .map(|before| before.words.as_str())
-            .chain([line.words.as_str()]);
-        let (now, words, wishes) = (
-            line.also(),
-            words.collect::<Vec<_>>().join("\n"),
-            wishes.to_vec(),
-        );
-        let now: Vec<String> = now.into_iter().chain([line.line.clone()]).collect();
+        let theirs = line.earlier.iter();
+        let theirs = theirs.filter(|before| before.face == line.face);
+        let words = theirs.map(|before| before.words.as_str());
+        let words: Vec<_> = words.chain([line.words.as_str()]).collect();
+        let (ask, most) = (ask(wishes, &words.join("\n")), wishes.len());
         Some(tokio::spawn(async move {
-            let own = mind.last_lines(&now).await;
-            let last = own.iter().rev().find(|own| own.lamps());
-            let ask = ask(&wishes, last.map(|own| own.text.as_str()), &words);
-            let answer = answered(mind.model.as_ref(), ask);
-            match tokio::time::timeout(WITHIN, answer).await {
-                Ok(Some(answer)) => over(&answer, wishes.len()),
-                _ => Vec::new(),
-            }
+            let answer = tokio::time::timeout(WITHIN, answered(model.as_ref(), ask));
+            let answer = answer.await.ok().flatten().unwrap_or_default();
+            over(&answer, most)
         }))
     }
 
