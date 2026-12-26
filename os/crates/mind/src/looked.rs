@@ -13,8 +13,9 @@
 //!   So does nobody being there any more.
 //! - While the known person who asked is out of view and somebody else is there, it waits for them and
 //!   is told to nobody else. In a private room it is told: there everybody may hear everything.
-//! - A line under way is answered first, and what came is told after the answer it belongs behind:
-//!   the one that says that it looks, and any made knowing of it, as what is due is.
+//! - It is told after the answer it belongs behind: the one that says that it looks, and any made
+//!   knowing of it, as what is due is. No other line keeps it: `pai-speak` says it once an open one is
+//!   over and was nobody's, and ends it unheard, to be told again, when that was for the lamp.
 //! - Dropped or never heard, it is asked for again; begun and cut, or left unsaid by the model, it is
 //!   over, as any answer is. The model words it once: words that came too late, or that nobody heard,
 //!   are said as they are. When the model fails, the lamp says in its own line that it couldn't answer.
@@ -85,8 +86,6 @@ pub(crate) struct Looked {
     request: Option<ActRequest>,
     /// The last line whose answer was made knowing of it, until that answer is over.
     told_in: Option<String>,
-    /// Since when it waits for a line under way.
-    waits_since: Option<Instant>,
     next: Next,
     /// What the lamp had said since the question, as the model that wrote [`Next::Say`] was told.
     knew: Vec<String>,
@@ -318,7 +317,6 @@ impl Mind {
                 found: Some(json!({"ok": false, "why": search::why::FAILED})),
                 request,
                 told_in: None,
-                waits_since: None,
                 next: Next::Lost,
                 knew: Vec::new(),
                 before_whom: Vec::new(),
@@ -342,7 +340,6 @@ impl Mind {
             found: None,
             request: None,
             told_in,
-            waits_since: None,
             next: Next::Word,
             knew: Vec::new(),
             before_whom: Vec::new(),
@@ -527,7 +524,7 @@ impl Mind {
             || saying()
             || self.senses.voice_away()
             || self.out_of_view(one, world)
-            || self.answer_first(one.told_in.as_ref(), &mut one.waits_since)
+            || self.answer_first(one.told_in.as_ref())
     }
 
     /// Asks for a turn to tell what was found, and lets go of what is over. Blocking, and called as
@@ -1603,9 +1600,15 @@ mod tests {
         none_asked();
         mind.looked_answered("l-2");
         mind.aloud.store(0, Ordering::SeqCst);
-        // The lamp's own loop asks a few times a second; here it is asked once, so not before that.
+        // As the lamp's own loop asks, a few times a second: its words may still be being written ahead.
         voice_is_free(&mind).await;
-        mind.tell_found();
+        for _ in 0..900 {
+            mind.tell_found();
+            if !room.asked.lock().unwrap().is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
         assert_eq!(room.asked.lock().unwrap().len(), 1);
     }
 
@@ -1876,29 +1879,45 @@ mod tests {
         }
     }
 
-    /// Somebody speaks as it comes: they are answered first. The answer is told that it looks, and
-    /// only whoever asked is told for what.
+    /// Somebody speaks as it comes. Nobody knows yet for whom that is, so what came goes to the voice all the
+    /// same, which lets them finish: scraps nobody said took it back twice, and it came 42 s after the question
+    /// (the test lamp, 26 Dec). Was it for the lamp, the voice ends it unheard, and it is told after their
+    /// answer. That is told that the lamp looks, and only whoever asked is told for what.
     #[tokio::test]
-    async fn a_line_under_way_goes_first_and_is_told_of_it() {
-        let (room, web, mind, _) = lamp(vec![looks(), Turn::says(&["One moment."])]);
+    async fn a_line_that_is_open_as_it_comes_does_not_keep_it() {
+        let (room, web, mind, model) = lamp(vec![
+            looks(),
+            Turn::says(&["One moment."]),
+            Turn::says(&["Rain until six."]),
+        ]);
         asked(&mind).await;
+        web.send(Ok(rain())).unwrap();
+        let ask = turn_asked(&room, 1).await;
+        let line = |state: &str| {
+            let now = crate::clock::now_us();
+            let turn = json!({"line": "l-2", "state": state, "since_us": now});
+            *room.turn.lock().unwrap() = Some(serde_json::from_value(turn).unwrap());
+        };
+        line("speaking");
+        let told = worded(&mind, &ask).await;
+        assert!(told.said, "{told:?}");
+        ends(&room, "dropped", Some("user_interrupted"), Some(0));
         let note = |to| mind.looked_note("l-2", to).unwrap();
-        assert!(note(To::One(Some(ANA))).ends_with("\n- \"rain in Hue\": nothing yet"));
+        assert!(note(To::One(Some(ANA))).ends_with("\n- \"rain in Hue\": the answer is there"));
         assert!(!note(To::One(Some("p-fedcba9876543210"))).contains("Hue"));
         assert!(!note(To::One(None)).contains("Hue"));
         assert!(note(To::Room).contains("Hue"));
-        web.send(Ok(rain())).unwrap();
-        let ask = turn_asked(&room, 1).await;
-        let open = json!({"line": "l-2", "state": "speaking", "since_us": crate::clock::now_us()});
-        *room.turn.lock().unwrap() = Some(serde_json::from_value(open).unwrap());
-        assert_eq!(
-            worded(&mind, &ask).await.quiet.as_deref(),
-            Some(quiet::SUPERSEDED)
-        );
+        line("ended");
+        *room.said_to.lock().unwrap() = Some(SaidTo::TheLamp);
+        voice_is_free(&mind).await;
         mind.tell_found();
-        assert_eq!(room.asked.lock().unwrap().len(), 1, "it waits");
+        assert_eq!(room.asked.lock().unwrap().len(), 1, "their answer first");
         *room.turn.lock().unwrap() = None;
+        mind.looked_answered("l-2");
         mind.tell_found();
-        assert_eq!(room.asked.lock().unwrap().len(), 2);
+        let again = turn_asked(&room, 2).await;
+        assert!(worded(&mind, &again).await.said);
+        assert_eq!(room.said.lock().unwrap()[..], ["Rain until six."; 2]);
+        assert_eq!(model.asked().len(), 3, "its words are kept");
     }
 }

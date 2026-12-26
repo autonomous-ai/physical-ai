@@ -275,9 +275,9 @@ are taken, and any it took past it are stopped (`cancel`). The lamp never says a
 
 **A due reminder or timer** (`owed.rs`; contract 0.177, 0.209) is a talk the mind itself asks
 `pai-act` for, at a person's rank. Its words go to the voice as a talk of one piece, so its end says
-how much of it was heard (`heard`). A newer line doesn't drop it. While a line is open, not judged yet, or answered knowing what is due, it isn't asked: "is my tea
-ready?", said just then, is answered first. In a room that is never quiet it waits 15 s at most, and the voice then says it in its
-first pause. Cut, it is asked again, and the model is first asked, by the words that were heard, whether they have had it: a yes ends it, anything else tells it. So it is after an answer made knowing it ("Yes, it's ready!"), once that answer is over. Words nobody heard any
+how much of it was heard (`heard`). A newer line doesn't drop it. While a line is answered knowing what is due, it isn't asked: "is my tea
+ready?", said just then, is answered first. No other line keeps it, open or not judged yet: the voice begins nothing over one, says it at
+once when that was nobody's, and ends it unheard, to be told again, when it was for the lamp. Cut, it is asked again, and the model is first asked, by the words that were heard, whether they have had it: a yes ends it, anything else tells it. So it is after an answer made knowing it ("Yes, it's ready!"), once that answer is over. Words nobody heard any
 of are said at the next ask as they were written, but not past a forget or a mute. While the voice's own service is away
 (`voice/link`), the plain words are said, which it has rendered already. Until it was heard to its end, a line's own call
 is told that it is due, so "is my tea ready?" has an answer.
@@ -539,7 +539,7 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
   "right now" with no date, it gave pages of October and November.
 - **Waits for who asked:** while the known person who asked is out of view and somebody else is there. In a
   private room it is told to whoever is there.
-- **Said meanwhile:** another line is answered first, and is told what is being looked up. Its words only
+- **Said meanwhile:** another line for the lamp is answered first, and is told what is being looked up. Its words only
   to whoever asked, unless the room is private.
 - **The world is told of it** (0.315): `talk/state`'s `looking` has the line and since when, from the call until what came is told or let
   go of. "Let me look" is an answer that is over, so without this the thinking took the question for its own.
