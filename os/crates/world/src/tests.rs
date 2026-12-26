@@ -190,19 +190,6 @@ fn until(
     }
 }
 
-fn due(pending: u32) -> ScheduleDue {
-    serde_json::from_value(serde_json::json!({
-        "stamp": {"clock_id": "boot", "at_us": 1, "sequence": 1},
-        "store_id": "store",
-        "revision": 1,
-        "enabled": true,
-        "ready": true,
-        "pending": pending,
-        "waiting_for_clock": 0,
-    }))
-    .expect("a ScheduleDue")
-}
-
 #[test]
 fn a_call_and_an_answer_then_a_follow_up_in_the_window() {
     let mut world = World::new();
@@ -327,12 +314,42 @@ fn who_looks_at_the_lamp_goes_by_their_eyes_else_by_their_head() {
 }
 
 #[test]
+fn the_words_after_a_reminder_are_not_a_reminder() {
+    let mut world = World::new();
+    let mut line = SaidLine {
+        source: LineSource::Reply,
+        own: Some(pai_msgs::OwnLine::Reminder),
+        ..fixed("Time to drink some water.")
+    };
+    world.line(&line, T0);
+    assert_eq!(
+        world.snapshot(T0, false).lamp_last_spoke_kind,
+        Some(SpokeKind::Reminder)
+    );
+    line.own = None;
+    world.line(&line, T0 + 1);
+    assert_eq!(
+        world.snapshot(T0 + 1, false).lamp_last_spoke_kind,
+        Some(SpokeKind::Other)
+    );
+    line.answers = Some("l-1".into());
+    world.line(&line, T0 + 2);
+    assert_eq!(
+        world.snapshot(T0 + 2, false).lamp_last_spoke_kind,
+        Some(SpokeKind::Answer)
+    );
+}
+
+#[test]
 fn a_reminder_said_opens_the_window_for_a_reply() {
     let mut world = World::new();
     world.faces(&faces(vec![face("f1", true)]), T0);
-    world.due(&due(1), T0);
     world.voice_state(&state(Voice::Speaking), T0 + S);
-    world.line(&fixed("Time to drink some water."), T0 + S);
+    let reminder = SaidLine {
+        own: Some(pai_msgs::OwnLine::Reminder),
+        ..fixed("Time to drink some water.")
+    };
+    world.line(&reminder, T0 + S);
     world.voice_state(&state(Voice::Resting), T0 + 3 * S);
 
     let after = world.snapshot(T0 + 5 * S, false);
