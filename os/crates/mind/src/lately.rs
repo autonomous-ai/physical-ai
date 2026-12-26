@@ -86,6 +86,7 @@ impl Mind {
             return Vec::new();
         };
         let message = |role: &str, line: &Own| json!({"role": role, "content": quoted(&line.text)});
+        let theirs = before.is_some();
         let mut talk: Vec<Value> = (before.map(|line| message("user", line)).into_iter())
             .chain([message("assistant", said)])
             .collect();
@@ -93,10 +94,15 @@ impl Mind {
         // a "Thanks!" the light went warmer again, 12 times of 12, and a second timer was set, 8 of 12; with its calls 0
         // of 72 (27 Dec). An answer whose words are told as others ([`Mind::untold`]) goes without them: they are as much
         // of it as its words are.
-        let did = match self.untold(&said.of) {
+        let mut did = match self.untold(&said.of) {
             Some(_) => Vec::new(),
             None => self.held.did_for(&said.of),
         };
+        // To somebody else it is told that it was done, and not what another's wish was.
+        if !theirs {
+            did.iter_mut()
+                .for_each(|(_, result)| crate::acts::unworded(result));
+        }
         if let Some(last) = talk.last_mut().filter(|_| !did.is_empty()) {
             let id = |at: usize| format!("before-{at}");
             let calls = did.iter().enumerate().map(|(at, (call, _))| {

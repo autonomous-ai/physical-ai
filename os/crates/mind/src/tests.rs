@@ -19669,7 +19669,8 @@ async fn a_correction_takes_the_old_ones_place() {
         if asks == 1 {
             let told = model.asked()[1].messages.last().unwrap()["content"].clone();
             let told: Value = serde_json::from_str(told.as_str().unwrap()).unwrap();
-            assert_eq!(told["put_aside"], "her sister is Eva", "{told}");
+            assert_eq!(told["was"], "her sister is Eva", "{told}");
+            assert_eq!(told["now"], "Her sister is Hannah.", "{told}");
         }
         if let Some(plainly) = asked.get(1) {
             assert_ne!(plainly.1, asked[0].1, "an ask of its own");
@@ -20133,12 +20134,148 @@ async fn a_wish_that_changes_one_takes_its_place() {
     }
 }
 
+/// What it did to a wish or to a thing it kept is told with what was and what is now, for "no, the one before".
+/// Of a wish between the two of them neither is told, and of a forgotten thing never what it was.
+#[tokio::test]
+async fn a_deed_on_what_it_keeps_says_what_was_and_what_is_now() {
+    let wish = |number: Value| {
+        (
+            acts::FROM_NOW_ON,
+            json!({"text": "Sing.", "number": number}),
+        )
+    };
+    let kept = |id: u64, existing: bool| json!({"ok": true, "id": id, "existing": existing});
+    let gone = json!({"ok": true, "removed": 1});
+    let theirs = "Speak only when asked.";
+    let over = "it no longer holds";
+    for ((name, args), reply, effect, was, now) in [
+        (
+            wish(json!(1)),
+            kept(9, false),
+            None,
+            Some(theirs),
+            Some("Sing."),
+        ),
+        (wish(Value::Null), kept(9, false), None, None, Some("Sing.")),
+        // In the words of one that holds: of itself, and of another, whose place it takes.
+        (
+            wish(json!(1)),
+            kept(1, true),
+            Some("already"),
+            None,
+            Some("Sing."),
+        ),
+        (
+            wish(json!(1)),
+            kept(3, true),
+            None,
+            Some(theirs),
+            Some("Sing."),
+        ),
+        (wish(json!(2)), kept(9, false), None, None, None),
+        (
+            (acts::NOT_ANY_MORE, json!({"number": 1})),
+            gone.clone(),
+            None,
+            Some(theirs),
+            Some(over),
+        ),
+        (
+            (acts::NOT_ANY_MORE, json!({"number": 2})),
+            gone.clone(),
+            None,
+            None,
+            None,
+        ),
+        (
+            ("remember", json!({"text": "Her sister is Eva."})),
+            kept(9, false),
+            None,
+            None,
+            Some("Her sister is Eva."),
+        ),
+        (
+            (
+                acts::FORGET,
+                json!({"words": ["party"], "was": "the party"}),
+            ),
+            gone,
+            None,
+            None,
+            None,
+        ),
+    ] {
+        let what = format!("{name} {args}");
+        let stage = Stage::default()
+            .answering(acts::MEMORY_REMEMBER, Ok(reply.clone()))
+            .answering(acts::MEMORY_FORGET, Ok(reply));
+        let turns = vec![Turn::says(&[]).calling(name, args), Turn::says(&["Okay."])];
+        let (mind, model, _, _) = remembering(turns, stage);
+        hear(&mind, from("7", "do that")).await;
+        let told = model.asked()[1].messages.last().unwrap()["content"].clone();
+        let told: Value = serde_json::from_str(told.as_str().unwrap()).unwrap();
+        assert_eq!(told["effect"].as_str(), effect, "{what}: {told}");
+        assert_eq!(told["was"].as_str(), was, "{what}: {told}");
+        assert_eq!(told["now"].as_str(), now, "{what}: {told}");
+        assert_eq!(told["thing"].is_string(), now.is_some(), "{what}: {told}");
+    }
+}
+
+/// What a wish was goes along with the last exchange to the one it was with. Whoever else speaks next, known or
+/// not, is told with the call that it was done, and no old words.
+#[tokio::test]
+async fn an_old_wish_goes_along_to_the_one_who_asked_alone() {
+    for (face, told) in [(Some("7"), true), (None, false)] {
+        let (mind, model, senses, _) = remembering(
+            vec![
+                Turn::says(&["Singing, then."])
+                    .calling(acts::FROM_NOW_ON, json!({"text": "Sing.", "number": 1})),
+                Turn::says(&[]),
+                Turn::says(&["You're welcome."]),
+            ],
+            Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 9}))),
+        );
+        hear(&mind, from("7", "from now on, sing")).await;
+        let line_of = |theirs: bool, ago: u64, text: &str| Own {
+            ago: Duration::from_secs(ago),
+            theirs,
+            by: Sayer {
+                face: Some("7".into()),
+                person: Some(ANA.into()),
+                ..Sayer::default()
+            },
+            text: text.into(),
+            cut: false,
+            as_is: false,
+            of: vec!["l-1".into()],
+            unheard: String::new(),
+        };
+        *senses.own.lock().unwrap() = vec![
+            line_of(true, 2, "from now on, sing"),
+            line_of(false, 1, "Singing, then."),
+        ];
+        let next = Line {
+            face: face.map(str::to_owned),
+            ..line("l-2", "Thanks!")
+        };
+        hear(&mind, next).await;
+        let asked = model.asked().last().unwrap().messages.clone();
+        let came = asked.iter().find(|one| one["role"] == "tool");
+        let came = came.expect("the call and what came of it");
+        let came: Value = serde_json::from_str(came["content"].as_str().unwrap()).unwrap();
+        assert_eq!(came["ok"], true, "{came}");
+        for word in ["thing", "was", "now"] {
+            assert_eq!(came[word].is_string(), told, "{word}: {came}");
+        }
+    }
+}
+
 /// A correction kept in nobody's place says so.
 #[test]
 fn a_correction_in_nothings_place_put_nothing_aside() {
     let kept = [(4, "her sister is Eva".to_owned())];
     assert_eq!(put_aside(&json!({"ok": true}), &kept), Value::Null);
-    let result = json!({"ok": true, "put_aside": 4});
+    let result = json!({"ok": true, "was": 4});
     assert_eq!(put_aside(&result, &kept), "her sister is Eva");
 }
 
