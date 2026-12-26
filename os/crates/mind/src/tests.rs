@@ -10409,16 +10409,18 @@ async fn a_web_search_with_no_query_asks_nothing() {
     );
 }
 
-/// What `pai-search` answers is told in at most three results, each cut, a result with no title
+/// What `pai-search` answers is told in at most five results, each cut, a result with no title
 /// named by its address; its own why, or none found, when it has no results.
 #[test]
-fn a_search_answer_is_told_in_three_or_says_why() {
-    let long = "x".repeat(900);
+fn a_search_answer_is_told_in_five_or_says_why() {
+    let long = "x".repeat(1_900);
     let told = search::told(&json!({"results": [
         {"title": "One", "url": "https://a.invalid", "text": long},
         {"title": "Two", "url": "https://b.invalid", "content": "two"},
         {"url": "https://c.invalid", "text": "three"},
         {"title": "Four", "url": "https://d.invalid", "text": "four"},
+        {"title": "Five", "url": "https://e.invalid", "text": "five"},
+        {"title": "Six", "url": "https://f.invalid", "text": "six"},
         {"title": "no address"},
     ]}));
     let results = told["results"].as_array().unwrap();
