@@ -14,8 +14,9 @@ jobs:
       fail-fast: false
       matrix:
         build:
-          - {name: mended, run: 52021909347, ref: 68bf495182d929be4167b8188deb7a9beec11039}
-        part: [1, 2, 3, 4, 5, 6, 7, 8]
+          - {name: a, run: 52021909347, ref: 68bf495182d929be4167b8188deb7a9beec11039}
+          - {name: b, run: 52017563961, ref: 68bf495182d929be4167b8188deb7a9beec11039}
+        part: [1]
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -23,32 +24,39 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ matrix.build.ref }}
-      - name: the virtual lamp
+      - name: count
         run: |
-          gh run download ${{ matrix.build.run }} -R "$GITHUB_REPOSITORY" -n brain-v3-virtual-lamp -D "$RUNNER_TEMP"
-          mkdir -p os/target/release && tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C os/target/release
-          mkdir -m 700 -p "$HOME/.p"
-          sudo timeout -k 10 180 apt-get update >/dev/null && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64 >/dev/null
-      - name: play
-        env:
-          LANG: C.UTF-8
-        run: |
+          gh run download ${{ matrix.build.run }} -R "$GITHUB_REPOSITORY" -p 'brain-v3-scenes-[1-4]' -D "$RUNNER_TEMP/r"
           cat > "$RUNNER_TEMP/a.py" <<'P'
-          import sys, json
-          sys.path.insert(0, sys.argv[2])
-          import check
-          rows = check.read(sys.argv[1]); rows = rows[0] if isinstance(rows, tuple) else rows
-          ends = [m for m in rows if m.topic == 'act/progress' and m.payload.get('status') == 'done' and m.payload.get('changes')]
-          bad = [m for m in ends if 'another light' in str(m.payload['changes'][0].get('was'))]
-          print('LOOK ends', len(ends), 'covered', len(bad))
-          for b in bad:
-              for m in rows:
-                  if b.recv_us - 2500000 <= m.recv_us <= b.recv_us + 100000 and m.topic in ('light/request', 'light/show', 'act/progress', 'hearing/turn'):
-                      p = m.payload
-                      if m.topic == 'light/show': p = {'src': ((p.get('request') or {}).get('claim') or {}).get('source'), 'l': (p.get('request') or {}).get('light'), 'person': p.get('person')}
-                      print('LOOK N', m.recv_us - b.recv_us, m.topic, json.dumps(p)[:330])
+          import sys,json,collections
+          sys.path.insert(0,sys.argv[1]); import check
+          tot=collections.Counter(); ex=collections.defaultdict(collections.Counter); n=0
+          for f in sys.argv[2:]:
+              try: rows=check.read(f)
+              except Exception as e: continue
+              rows=rows[0] if isinstance(rows,tuple) else rows; n+=1
+              lines=set(); asked={}; frm={}; seen=set()
+              P=[(m.topic,m.payload) for m in rows if isinstance(m.payload,dict)]
+              for t,p in P:
+                  if t in("hearing/heard","hearing/turn","mind/turn","voice/heard"):
+                      for k in ("line","id"):
+                          if isinstance(p.get(k),str): lines.add(p[k])
+                  for q in (p,p.get("request") if isinstance(p.get("request"),dict) else {}):
+                      if "action" in q and "id" in q: frm[q["id"]]=(q.get("from"),bool(q.get("when")),(q.get("action") or {}).get("answers")); 
+                      if q.get("asked_by") and q.get("id"): asked[q["id"]]=q["asked_by"]
+                  if t=="act/now":
+                      for part in p.values():
+                          if isinstance(part,dict):
+                              for h in [part.get("now")]+(part.get("waiting") or []):
+                                  if isinstance(h,dict) and h.get("asked_by"): asked[h["id"]]=h["asked_by"]
+              for t,p in P:
+                  if t!="act/progress" or p.get("status") in("started","waits") or p["id"] in seen or p.get("kind") in("talk","speech","say"): continue
+                  seen.add(p["id"]); c=p.get("cause"); r=frm.get(p["id"])
+                  k=("cause a line" if c in lines else "cause else" if c else "no cause","asked" if p["id"] in asked else "no asker",(r[0],"marked" if r[1] else "") if r else "no request seen",p.get("kind"))
+                  tot[k]+=1; ex[k][p["what"]]+=1
+          print("recordings",n)
+          for k,v in tot.most_common(): print(v,k,dict(ex[k].most_common(4)))
           P
-          for k in 1 2 3 4; do
-            python3 -B -I os/tools/brain-v3-acceptance/run-scene.py light-at-its-lowest --root "$HOME/.p" --no-build 2>&1 | grep -E "^FAIL" | cut -c1-200 | sed "s/^/LOOK $k /" || true
-            d=$(ls -dt "$HOME"/.p/rs-* | head -1); python3 -B "$RUNNER_TEMP/a.py" $d/rec.jsonl os/tools/brain-v3-acceptance
-          done
+          find "$RUNNER_TEMP/r" -name '*.tgz' -o -name '*.tar.gz' | while read -r t; do tar -xzf "$t" -C "$(dirname "$t")"; done
+          find "$RUNNER_TEMP/r" -type f | sed 's/.*[.]//' | sort | uniq -c | sort -rn | head -5 | sed 's/^/LOOK /'
+          find "$RUNNER_TEMP/r" -name '*rec*.jsonl' -print0 | xargs -0 python3 -B "$RUNNER_TEMP/a.py" os/tools/brain-v3-acceptance | sed 's/^/LOOK /'
