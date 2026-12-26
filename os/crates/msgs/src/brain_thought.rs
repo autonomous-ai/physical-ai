@@ -921,6 +921,33 @@ pub struct PoseAsked<'a> {
 }
 
 impl ActRequest {
+    /// A due local skill goes through the same turn as a skill from the
+    /// stream. The private caller alone attests that its time has come.
+    pub fn scheduled_skill(id: String, cause: String, skill: String, at_us: u64) -> Self {
+        Self {
+            id,
+            at_us,
+            cause: Some(cause),
+            asked_by: None,
+            from: ActFrom::Thought,
+            action: StepAction {
+                kind: ActionKind::Skill,
+                what: skill,
+                answers: None,
+                args: BTreeMap::from([("at_its_time".into(), serde_json::Value::Bool(true))]),
+            },
+            when: None,
+            withheld: None,
+            forgot_us: None,
+            drawn: None,
+            work: None,
+            piece: None,
+            said_us: None,
+            caller: None,
+            task: None,
+        }
+    }
+
     /// The phrase it goes with, if it goes with one.
     pub fn phrase(&self) -> Option<&ActPhrase> {
         match &self.when {

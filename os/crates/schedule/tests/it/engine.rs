@@ -3249,3 +3249,89 @@ fn full_store_names_every_unscheduled_page_and_fills_a_freed_place() {
     );
     assert_eq!(e.answer(list, &at).unwrap()["skills"], json!([]));
 }
+
+#[test]
+fn installed_page_on_two_days_has_one_slot_through_friday_and_a_restart() {
+    use std::collections::BTreeMap;
+    let disk = Disk::default();
+    let pages = BTreeMap::from([(
+        "agenda".into(),
+        pai_msgs::SkillTime::Days {
+            time: "08:30".into(),
+            days: vec!["monday".into(), "friday".into()],
+        },
+    )]);
+    let schema = || {
+        let state = disk.0.lock().unwrap();
+        serde_json::from_slice::<Value>(state.bytes.as_ref().unwrap()).unwrap()["schema"].clone()
+    };
+    let day = |n: u64| now(n * 86_400_000 + 1_800_000);
+    let mut e = open(disk.clone(), &now(0));
+    e.installed(Some(&pages), &now(0)).unwrap(); // Wednesday
+    assert_eq!(schema(), 5);
+    assert_eq!(e.next().items.len(), 1);
+    let id = e.next().items[0].id;
+    for (offset, delivery) in [
+        (0, None),
+        (1, None),
+        (2, Some(1)),
+        (3, None),
+        (4, None),
+        (5, Some(2)),
+        (8, None),
+        (9, Some(3)),
+    ] {
+        let at = day(offset);
+        e = open(disk.clone(), &at);
+        e.installed(Some(&pages), &at).unwrap();
+        e.tick(&at).unwrap();
+        let notice = due(&e, &at);
+        assert!(!notice.missed_skill);
+        assert_eq!(
+            notice.skill.map(|s| (s.id, s.delivery)),
+            delivery.map(|n| (id, n)),
+            "day {offset}"
+        );
+        if let Some(delivery) = delivery {
+            e.answer(
+                Request::AckSkill {
+                    guard: guard(&e),
+                    id,
+                    delivery,
+                },
+                &at,
+            )
+            .unwrap();
+        }
+    }
+    e.installed(Some(&BTreeMap::new()), &day(9)).unwrap();
+    assert_eq!(schema(), 1);
+}
+
+#[test]
+fn installed_page_selected_days_are_checked_and_keep_local_time_across_dst() {
+    use pai_schedule::time::{advance, resolve, skill_when};
+    let schedule = |days: &[&str]| {
+        skill_when(&pai_msgs::SkillTime::Days {
+            time: "08:30".into(),
+            days: days.iter().map(|d| d.to_string()).collect(),
+        })
+    };
+    for days in [&[][..], &["wed"], &["monday", "monday"], &["yesterday"]] {
+        assert!(schedule(days).is_err());
+    }
+    let when = schedule(&["sunday", "saturday"]).unwrap();
+    // In Berlin the clocks go back on Sunday 25 October 2026.
+    let sat = resolve(&when, &now(9 * 86_400_000), "Europe/Berlin").unwrap();
+    let sun = advance(&sat).unwrap().unwrap();
+    assert!(sat.local.starts_with("2026-10-24T08:30"));
+    assert!(sun.local.starts_with("2026-10-25T08:30"));
+    assert_eq!(sun.unix_ms - sat.unix_ms, 25 * 3_600_000);
+    assert!(
+        advance(&sun)
+            .unwrap()
+            .unwrap()
+            .local
+            .starts_with("2026-10-31T08:30")
+    );
+}

@@ -17,7 +17,11 @@ use std::{
     thread,
 };
 
-type Times = BTreeMap<String, SkillTime>;
+#[derive(Debug, Default, PartialEq)]
+struct Times {
+    all: BTreeMap<String, SkillTime>,
+    code: std::collections::BTreeSet<String>,
+}
 type Latest = Arc<Mutex<Option<Arc<Times>>>>;
 
 #[derive(Default)]
@@ -110,8 +114,11 @@ impl Pages {
             _ => false,
         };
         if !same || self.revision != e.revision() {
-            e.installed(current.as_deref(), now)
+            e.installed(current.as_ref().map(|t| &t.all), now)
                 .map_err(io::Error::other)?;
+            if let Some(times) = &current {
+                e.code_skills(&times.code);
+            }
             self.applied = current;
             self.revision = e.revision();
         }
@@ -126,11 +133,14 @@ fn times(body: serde_json::Value) -> Option<Times> {
     }
     let list: SkillsBriefReply = serde_json::from_value(body).ok()?;
     list.check().ok()?;
-    let mut times = Times::new();
+    let mut times = Times::default();
     for skill in list.skills {
         if let Some(schedule) = skill.schedule {
             time::skill_when(&schedule).ok()?;
-            if times.insert(skill.skill, schedule).is_some() {
+            if !skill.page {
+                times.code.insert(skill.skill.clone());
+            }
+            if times.all.insert(skill.skill, schedule).is_some() {
                 return None;
             }
         }
@@ -144,11 +154,55 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn installed_page_and_code_due_together_have_separate_destinations() {
+        use crate::{protocol::Request, store::Store};
+        let dir = tempfile::tempdir_in("/tmp").unwrap();
+        let mut at = ClockSample {
+            unix_ms: 1_791_964_800_000,
+            boot_ms: 1,
+            boot_id: "boot-a".into(),
+            wall_trusted: true,
+        };
+        let store = "0123456789abcdef0123456789abcdef";
+        let mut e = Engine::open(
+            Store::open(&dir.path().join("db")).unwrap(),
+            "Etc/UTC",
+            &at,
+            store,
+        )
+        .unwrap();
+        let mut pages = Pages::default();
+        let list=times(json!({"skills":[
+            {"skill":"agenda","does":"Calendar","page":true,"schedule":{"kind":"daily","time":"08:30"}},
+            {"skill":"bell","does":"Bell","page":false,"schedule":{"kind":"daily","time":"08:30"}}
+        ]})).unwrap();
+        *pages.latest.lock().unwrap() = Some(Arc::new(list));
+        pages.apply(&mut e, &at).unwrap();
+        at.unix_ms += 1_800_000;
+        at.boot_ms += 1_800_000;
+        e.tick(&at).unwrap();
+        let get = |id| Request::GetSkill {
+            store_id: store.to_owned(),
+            id,
+            delivery: 1,
+        };
+        let agent = e.answer(get(1), &at).unwrap();
+        assert_eq!(agent["work"]["skill"], "agenda");
+        assert!(agent["work"].get("at_its_time").is_none());
+        let local = e.answer(get(2), &at).unwrap();
+        assert_eq!(local["work"]["skill"], "bell");
+        assert_eq!(local["work"]["at_its_time"], true);
+        *pages.latest.lock().unwrap() = None;
+        pages.apply(&mut e, &at).unwrap();
+        assert!(e.answer(get(2), &at).is_err());
+    }
+
+    #[test]
     fn installed_page_an_empty_list_and_an_unreadable_list_are_distinct() {
         let timed = json!({"skill":"agenda","page":true,"does":"Read a calendar.",
             "schedule":{"kind":"weekly","weekday":"monday","time":"08:30"}});
         let read = |row| times(json!({"brief":null,"skills":[row]}));
-        assert!(read(timed.clone()).unwrap().contains_key("agenda"));
+        assert!(read(timed.clone()).unwrap().all.contains_key("agenda"));
         let mut off = timed.clone();
         off["turned"] = json!("off");
         assert!(read(off).is_none());
@@ -156,7 +210,7 @@ mod tests {
         bad["schedule"]["weekday"] = json!("noday");
         assert!(read(bad).is_none());
         assert!(times(json!({"error":"busy"})).is_none());
-        assert_eq!(times(json!({"brief":null})), Some(Times::new()));
+        assert_eq!(times(json!({"brief":null})), Some(Times::default()));
     }
     #[test]
     fn installed_page_follows_the_skills_owner_over_the_private_bus() {
@@ -212,7 +266,7 @@ mod tests {
                 .lock()
                 .unwrap()
                 .as_ref()
-                .is_none_or(|t| t.contains_key("agenda") != (n == 1))
+                .is_none_or(|t| t.all.contains_key("agenda") != (n == 1))
             {
                 assert!(Instant::now() < until);
                 thread::sleep(Duration::from_millis(5));

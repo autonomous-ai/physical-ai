@@ -1,4 +1,4 @@
-//! The page owns its time. The schedule owns the occurrence and receipt.
+//! The skill owns its time. The schedule owns the occurrence and receipt.
 //! Matching by name and declared time keeps both through a reload or boot.
 use super::*;
 use pai_msgs::SkillTime;
@@ -22,6 +22,10 @@ impl Item {
 }
 
 impl<P: Persistence> Engine<P> {
+    pub(crate) fn code_skills(&mut self, code: &BTreeSet<String>) {
+        self.code_skills.clone_from(code);
+    }
+
     pub(crate) fn unplaced_count(&self) -> usize {
         self.unplaced.len()
     }
@@ -39,6 +43,7 @@ impl<P: Persistence> Engine<P> {
     ) -> Result<(), Error> {
         self.pages_live = false;
         self.unplaced.clear();
+        self.code_skills.clear();
         let Some(pages) = pages else { return Ok(()) };
         self.follow_zone();
         if self.no_wall_clock || !now.wall_trusted {

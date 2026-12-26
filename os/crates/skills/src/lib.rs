@@ -4666,7 +4666,7 @@ fn manifest(
         |file: &str| fs::read_to_string(dir.join(file)).map_err(|error| format!("{file}: {error}"));
     if let Some(time) = &file.schedule {
         pai_schedule::time::skill_when(time).map_err(
-            |_| "skill.toml: [schedule] needs local HH:MM and a lowercase weekday for weekly",
+            |_| "skill.toml: [schedule] needs local HH:MM, a lowercase weekday for weekly, or a list of distinct lowercase weekday names for days",
         )?;
     }
     match file.format {

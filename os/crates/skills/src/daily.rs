@@ -220,7 +220,7 @@ impl Weekdays {
         Ok(Self(bits))
     }
 
-    /// `time` on these days, as a skill's set time says it; none when it has no word for them.
+    /// `time` on these days, using the shortest form that names exactly this set.
     pub fn at(&self, time: String) -> Option<pai_msgs::SkillTime> {
         use pai_msgs::SkillTime;
         const LONG: [&str; 7] = [
@@ -239,7 +239,16 @@ impl Weekdays {
                 weekday: LONG[one.trailing_zeros() as usize].to_owned(),
                 time,
             }),
-            _ => None,
+            0 => None,
+            mask => Some(SkillTime::Days {
+                days: LONG
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| mask & (1 << i) != 0)
+                    .map(|(_, day)| (*day).to_owned())
+                    .collect(),
+                time,
+            }),
         }
     }
 

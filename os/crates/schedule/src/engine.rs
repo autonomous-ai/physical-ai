@@ -27,10 +27,18 @@ mod stored;
 /// which a build from before reads as it always did.
 /// 3: a scheduled skill or a Monday-to-Friday repeat.
 /// 4: an installed page's own time, started only while the page is on.
-const SCHEMA: u32 = 4;
+/// 5: one repeat on a list of local days.
+const SCHEMA: u32 = 5;
 
 /// Write the oldest schema whose readers understand the whole schedule.
 fn written_schema(state: &State) -> u32 {
+    if state
+        .items
+        .iter()
+        .any(|i| matches!(i.deadline.repeat, Some(time::Repeat::Days { .. })))
+    {
+        return 5;
+    }
     if state.items.iter().any(|i| i.text.installed()) {
         return 4;
     }
@@ -690,6 +698,8 @@ pub struct Engine<P: Persistence> {
     persistence: P,
     /// The saved deadlines are inert until this boot has the enabled list.
     pages_live: bool,
+    // Only the live enabled list can say that an installed skill has code.
+    code_skills: BTreeSet<String>,
     /// Missing from the store for lack of room, in the enabled list's name order.
     unplaced: Vec<String>,
     set_aside: Option<String>,
@@ -950,6 +960,7 @@ impl<P: Persistence> Engine<P> {
         Ok(Self {
             persistence,
             pages_live: false,
+            code_skills: BTreeSet::new(),
             unplaced: Vec::new(),
             set_aside: set_aside.map(|(_, name)| name),
             state,
@@ -1571,10 +1582,12 @@ impl<P: Persistence> Engine<P> {
                     .min_by_key(|i| key(i))
                     .map(|i| (i.id, i.delivery));
                 let blocked = item.pending.as_ref().and_then(|p| p.blocked.as_deref());
-                return Ok(
-                    self.reply(json!({"id":id, "delivery":delivery, "work":item.work(),
-                    "person":item.person, "blocked":blocked, "next":next})),
-                );
+                let mut work = item.work();
+                if item.text.installed() && self.code_skills.contains(item.text.label()) {
+                    work["at_its_time"] = json!(true);
+                }
+                return Ok(self.reply(json!({"id":id, "delivery":delivery, "work":work,
+                    "person":item.person, "blocked":blocked, "next":next})));
             }
             Request::SkillNews { store_id, after_id } => {
                 if *store_id != self.state.store_id {
@@ -1698,6 +1711,7 @@ impl<P: Persistence> Engine<P> {
                         When::At { zone: None, .. }
                             | When::Daily { zone: None, .. }
                             | When::Weekdays { zone: None, .. }
+                            | When::Days { zone: None, .. }
                             | When::Weekly { zone: None, .. }
                             | When::Every { zone: None, .. }
                     )

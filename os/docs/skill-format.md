@@ -206,6 +206,8 @@ time = "08:30"
 
 Use the lamp’s local clock in 24-hour `HH:MM`. Use `daily` for every day.
 For a single day each week use `kind = "weekly"` and add, for example, `weekday = "monday"`.
+For several days use `kind = "days"` and add `days = ["monday", "friday"]`.
+Name each day once in lowercase. The lamp keeps one slot for the whole list.
 The page itself tells the agent what to do. Turning the skill on enables its time.
 When the lamp is off at that time, it skips that run and tells someone what it missed when they return.
 Turning it off or removing it withdraws that time. A time someone gave the lamp
@@ -213,8 +215,10 @@ in conversation is a separate request. The camera and other permissions still ap
 
 A skill with steps may have a `[schedule]` too, in place of a trigger. A lone trigger on `clock/local`
 with a `during` of one minute (`from = "22:00", to = "22:01"`) says the same thing and is read as one,
-on every day, on `"weekdays"` or on a single day. With a `[[while]]`, a longer window or other days
-it stays a moment, which the lamp weighs.
+including a trigger with `days = ["mon", "fri"]` or `days = "weekend"`.
+With a `[[while]]`, a longer window or a second trigger, the lamp still weighs the moment.
+A linked service can be read only with its owner present and alone. Writing to one still
+needs the owner’s explicit approval. The schedule cannot give that permission.
 
 Any other skill needs a trigger or a tool, and at least one step (a core `own_move` skill has
 neither: the lamp's choice starts it). It says, sounds

@@ -33,8 +33,8 @@ pub fn said(skill: &Skill) -> Option<String> {
 
 /// The time of a skill whose one moment is a time and nothing else ("every day at 22:00", as a skill
 /// made by talking writes it): no judgment is asked, so `pai-schedule` keeps it and nobody picks it.
-/// None with a second moment, a while instead of a time, a condition, or days a set time has no word
-/// for: such a moment keeps its meaning, told in words ([`said`]).
+/// None with a second moment, a while instead of a time, or a condition.
+/// In those cases such a moment keeps its meaning, told in words ([`said`]).
 pub(crate) fn set_time(skill: &Skill) -> Option<pai_msgs::SkillTime> {
     let [trigger] = skill.triggers.as_slice() else {
         return None;
@@ -271,8 +271,8 @@ mod tests {
         fs::remove_dir_all(&dir).unwrap();
     }
 
-    /// A lone time is a set time, on every day, weekdays or one day, and then nobody picks its moment;
-    /// a while, a condition, a second moment or other days keep their meaning.
+    /// A lone time is a set time, on any combination of days, and then nobody picks its moment;
+    /// a window, a condition or a second moment keeps its meaning.
     #[test]
     fn a_time_that_stands_alone_is_a_set_time() {
         use pai_msgs::SkillTime;
@@ -326,12 +326,32 @@ mod tests {
             ),
             Some(SkillTime::Daily { time: time() })
         );
+        let pair = |a: &str, b: &str| {
+            Some(SkillTime::Days {
+                days: vec![a.to_owned(), b.to_owned()],
+                time: time(),
+            })
+        };
+        assert_eq!(
+            of(
+                "two-days",
+                &format!("{clock}{at}days = [\"mon\", \"fri\"]\n{ask}")
+            ),
+            pair("monday", "friday")
+        );
+        assert_eq!(
+            of("weekend", &format!("{clock}{at}days = \"weekend\"\n{ask}")),
+            pair("saturday", "sunday")
+        );
+        assert_eq!(
+            of(
+                "written-days",
+                "[schedule]\nkind = \"days\"\ntime = \"22:00\"\ndays = [\"monday\", \"friday\"]\n"
+            ),
+            pair("monday", "friday")
+        );
         let there = "[[while]]\ntopic = \"room/presence\"\nfield = \"someone\"\nequals = true\n";
         for (name, rules) in [
-            (
-                "two-days",
-                format!("{clock}{at}days = [\"mon\", \"fri\"]\n{ask}"),
-            ),
             (
                 "a-while",
                 format!("{clock}during = {{ from = \"22:00\", to = \"23:00\" }}\n{ask}"),

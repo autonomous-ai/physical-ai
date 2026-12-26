@@ -9215,7 +9215,7 @@ One skill in the stream's list: its name, what it does, the steps a `skills/run`
 | `does` | string | bytes | One line of at most `SkillsBriefReply::BRIEF_MOST` bytes. |
 | `asked` | boolean (may be absent) | — | It has a function of its own, so a person can ask for it: the skills the thinking is told of. |
 | `page` | boolean (may be absent) | — | An agent does it by its page (contract 0.200): it is started as work (`tasks/request {skill}`), never on `skills/run`. |
-| `schedule` | object, see [`SkillTime`](#type-skilltime) (may be absent) | — | Only for a page that is on. |
+| `schedule` | object, see [`SkillTime`](#type-skilltime) (may be absent) | — | Its own time, while it is on. |
 | `camera_waits` | boolean (may be absent) | — | It needs the camera, and its owner hasn't said yes to that (contract 0.206): started, it is refused with `camera_not_allowed`. |
 | `turned` | one of `on`, `off`, `off_until_tomorrow` (may be absent) | — | How it stands (contract 0.296). |
 | `unpicked` | boolean (may be absent) | — | Nobody picks its moment (contract 0.326): it starts itself, as a warning does, only a person's word starts it, or there is nothing in it to start. |
@@ -9851,9 +9851,9 @@ One thing a skill takes in `args`, from its manifest's `[choice]` or `[flag]`.
 
 ### `SkillTime`
 
-The local time an installed page asks to run.
+The local time an installed skill asks to run.
 
-An object tagged by `kind`: `daily` with `time`; `weekdays` with `time`; `weekly` with `weekday`, `time`.
+An object tagged by `kind`: `daily` with `time`; `weekdays` with `time`; `weekly` with `weekday`, `time`; `days` with `days`, `time`.
 
 <a id="type-speaking"></a>
 

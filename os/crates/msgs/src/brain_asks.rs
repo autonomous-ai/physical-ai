@@ -847,7 +847,7 @@ pub struct SkillsBriefReply {
     pub skills: Vec<SkillListed>,
 }
 
-/// The local time an installed page asks to run. A date relative to
+/// The local time an installed skill asks to run. A date relative to
 /// installation would start over each time the list was read.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -855,6 +855,7 @@ pub enum SkillTime {
     Daily { time: String },
     Weekdays { time: String },
     Weekly { weekday: String, time: String },
+    Days { days: Vec<String>, time: String },
 }
 
 /// One skill in the stream's list: its name, what it does, the steps a

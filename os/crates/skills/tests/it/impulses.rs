@@ -1072,10 +1072,30 @@ fn a_skill_that_reads_a_linked_service_runs_when_the_lamp_picks_it() {
          [[do]]\nread = { service = \"google_calendar\", what = \"events\", day = \"today\" }\n",
     )
     .unwrap();
+    // A time can authorize the run, never a write to a linked service.
+    let mail = root.join("skills/mail-at-eight");
+    fs::create_dir_all(&mail).unwrap();
+    fs::write(
+        mail.join("SKILL.md"),
+        "---\nname: mail-at-eight\ndescription: Send a test message.\n---\n",
+    )
+    .unwrap();
+    fs::write(mail.join("skill.toml"), r#"kind = "installable"
+version = "1.0.0"
+[permissions]
+services = { gmail = "write" }
+[schedule]
+kind = "days"
+time = "08:00"
+days = ["monday", "friday"]
+[[do]]
+write = { service = "gmail", action = "send_mail", to = ["test@example.test"], subject = "Test", text = "Test" }
+"#).unwrap();
     let bus = Bus::new(root.join("bus")).unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
     command
         .env("LAMPOS_CONTAINER", "1")
+        .env("PAI_SKILL_WRITES", "on")
         .env("PAI_SKILL_READS", "on")
         .args([
             "--boot-id".as_ref(),
@@ -1114,6 +1134,7 @@ fn a_skill_that_reads_a_linked_service_runs_when_the_lamp_picks_it() {
         ("r-1", "morning-agenda", json!({})),
         ("r-2", "morning-agenda", its_time()),
         ("r-3", "agenda-at-eight", json!({})),
+        ("r-write", "mail-at-eight", its_time()),
     ] {
         let persons = ask(id, "person", skill, args);
         assert_eq!(persons["why"], "needs_owner", "{id}: {persons}");

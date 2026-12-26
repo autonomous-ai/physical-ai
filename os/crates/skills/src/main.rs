@@ -2608,9 +2608,16 @@ impl ImpulseSide {
         let now_us = clock::now_us();
         // At its own time (contract 0.354), by the one who takes what is due: switching it on was its
         // owner's ask, so it runs as asked for, its own steps, and its words are said.
-        let at_its_time = body["args"]["at_its_time"] == true
-            && (engine.skills().iter())
-                .any(|loaded| loaded.name == skill && loaded.schedule.is_some());
+        let at_its_time = body["args"]["at_its_time"] == true;
+        if at_its_time
+            && !engine
+                .skills()
+                .iter()
+                .any(|loaded| loaded.name == skill && !loaded.page && loaded.schedule.is_some())
+        {
+            // Never fall back to a manual run after a removal or a change of kind.
+            return refuse("needs_owner");
+        }
         let made = if at_its_time {
             engine
                 .run_now_on(skill, None, now_us)
