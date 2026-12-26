@@ -43,6 +43,7 @@ mod names;
 mod old_mute;
 pub mod origin;
 mod ring;
+mod room_state;
 pub mod services;
 pub mod skills;
 pub mod slow;

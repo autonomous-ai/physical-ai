@@ -45,6 +45,8 @@ pub enum Source {
     Mute,
     /// `voice/heard`, `voice/said` or `voice/line` ([`crate::talk_lines`]).
     Talk(&'static str),
+    /// `room/state`, the old voice's or out of `world/state` ([`crate::room_state`]).
+    Room,
     /// A deployed app's lines, `apps/<name>/log`.
     AppLog,
 }
@@ -54,13 +56,14 @@ pub enum Source {
 pub const MOOD_STATE_TOPIC: &str = "mood/state";
 
 /// The channels the bridge makes, whose names a bus topic cannot have here.
-pub const MADE_TOPICS: [&str; 6] = [
+pub const MADE_TOPICS: [&str; 7] = [
     CAMERA_TOPIC,
     crate::slow::EVENTS_TOPIC,
     pai_msgs::VoiceMute::TOPIC,
     crate::talk_lines::TOPICS[0].0,
     crate::talk_lines::TOPICS[1].0,
     crate::talk_lines::TOPICS[2].0,
+    pai_msgs::RoomState::TOPIC,
 ];
 
 #[derive(Debug, PartialEq, Eq)]
@@ -140,6 +143,15 @@ impl Table {
                 Source::Talk(topic),
             );
         }
+        table.add(
+            &Found::new(
+                pai_msgs::RoomState::TOPIC,
+                pai_msgs::RoomState::TYPE,
+                LATEST,
+            ),
+            PERMISSIVE,
+            Source::Room,
+        );
         table
     }
 

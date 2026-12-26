@@ -477,6 +477,7 @@ impl Client {
                 .feeds
                 .mute(&self.shared.config.bus, self.shared.camera().voice)
                 .map(Some),
+            Source::Room => self.shared.feeds.room(&self.shared.config.bus).map(Some),
             Source::Made(_) | Source::AppLog => Ok(None),
         };
         let feed = match held {

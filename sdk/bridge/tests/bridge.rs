@@ -632,6 +632,33 @@ async fn the_first_program_of_voice_mute_is_told_what_the_gate_said_before() {
     assert_eq!(client.data(1).await, json!({"muted": false}));
 }
 
+/// The room, on a lamp whose voice says none: out of the lamp's picture, which
+/// itself carries far more.
+#[tokio::test]
+async fn a_client_reads_room_state_out_of_the_lamps_picture() {
+    use pai_msgs::WorldState;
+    let lamp = Lamp::start(|_, _| {}).await;
+    let mut client = Client::connect(&lamp).await;
+    let channel = client.channel("room/state").await;
+    assert_eq!(channel["schemaName"], "pai_msgs/RoomState");
+    client.subscribe(1, "room/state").await;
+    let mut world = lamp
+        .bus
+        .publisher_declared(
+            WorldState::TOPIC,
+            &WorldState::declaration(),
+            WorldState::SOURCE,
+        )
+        .unwrap();
+    for room in ["quiet", "busy"] {
+        let picture = json!({"room": room, "happened": [{"heard": {"words": "private"}}]});
+        world
+            .publish_json(pai_bus::monotonic_us(), &picture)
+            .unwrap();
+        assert_eq!(client.data(1).await, json!({"state": room}));
+    }
+}
+
 /// Lines heard before a program subscribed: a note's answer still reaches it,
 /// the answer to a line of care never does, nor its `mind/decision`.
 #[tokio::test]

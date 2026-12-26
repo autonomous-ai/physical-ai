@@ -252,6 +252,7 @@ enum Held {
     Mood,
     Mute,
     Talk(&'static str),
+    Room,
     Gestures,
 }
 
@@ -436,6 +437,23 @@ impl Feeds {
                     let _done = Done(&done);
                     watch(&camera, &voice, told, stop);
                 });
+            }))
+        })
+    }
+
+    /// The feed of `room/state` ([`crate::room_state::Rooms`]).
+    pub fn room(&self, bus: &Bus) -> io::Result<Arc<Feed>> {
+        self.hold(Held::Room, |told| {
+            let mut rooms = crate::room_state::Rooms::on(bus)?;
+            if let Some(message) = rooms.kept() {
+                told.tell(&message);
+            }
+            Ok(Box::new(move |told, stop| {
+                while !stop.now() {
+                    for message in rooms.next() {
+                        told.tell(&message);
+                    }
+                }
             }))
         })
     }
