@@ -393,20 +393,6 @@ fn work_item(work: &TaskWork, theirs: bool) -> Value {
     item
 }
 
-/// Whether an answer to the question `work` waits with is theirs to give, who are `person` or somebody
-/// the lamp can't tell: of whoever gave the work, as it is told them alone ([`told_to`]).
-pub(crate) fn may_answer(
-    work: &TaskWork,
-    person: Option<&str>,
-    world: &Value,
-    private: bool,
-) -> bool {
-    let known = person.zip(work.person.as_deref());
-    let theirs = known.map(|(person, asked)| person == asked);
-    work.asks.is_some()
-        && theirs.unwrap_or_else(|| private && told_to(work, world, private).is_some())
-}
-
 /// The word `word` of work `id` as `pai-tasks` keeps it.
 fn said_last(actors: &dyn Actors, id: u64, word: u64) -> Option<Value> {
     let call = format!("work-word-{}", clock::now_us());

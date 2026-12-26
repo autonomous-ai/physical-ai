@@ -720,19 +720,26 @@ impl Mind {
         let work = world.and_then(|world| Some((world, work::of(world)?)));
         let asks = work.into_iter().flat_map(|(world, work)| {
             work.into_iter().filter_map(move |work| {
-                // A line from before the question reached them answers something else.
-                let theirs = crate::owed::may_answer(&work, person, world, private)
-                    && self.asked_them(&work, line_us);
-                // Known, it is their own words alone that go to it. Else whoever is there may answer.
-                let known = person.filter(|person| work.person.as_deref() == Some(*person));
-                let whose = known.map_or(asked_first::Whose::Anybody, |id| {
-                    asked_first::Whose::Person(id.to_owned())
-                });
-                Some(Asked::of_work(
-                    work.id,
-                    work.asks.filter(|_| theirs)?,
-                    whose,
-                ))
+                let word = work.asks?;
+                if !self.asked_them(&work, line_us) {
+                    return None;
+                }
+                // A private room can hear the question. Only the person
+                // who gave the work can answer it.
+                let whose = match work.person {
+                    Some(id) if person == Some(&id) => asked_first::Whose::Person(id),
+                    Some(_) => return None,
+                    None if private => {
+                        let by = self.sayer_of(work.cause.as_deref()?)?;
+                        let face = by.face_n?;
+                        if crate::number_of(line.face.as_deref(), Some(world)) != Some(face) {
+                            return None;
+                        }
+                        asked_first::Whose::Face(face)
+                    }
+                    None => return None,
+                };
+                Some(Asked::of_work(work.id, word, whose))
             })
         });
         asks.collect()

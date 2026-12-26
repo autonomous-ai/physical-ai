@@ -7164,6 +7164,9 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
         fn world(&self) -> Option<Value> {
             let mut world = standing();
             world["people"] = json!([{"person": self.1, "face": {"n": 1, "ids": ["f1"]}}]);
+            if self.1.is_empty() {
+                world["people"][0]["person"] = Value::Null;
+            }
             world["self"]["tasks"] = json!([self.0]);
             Some(world)
         }
@@ -7361,6 +7364,48 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
             None,
             "hasn't got yet",
         ),
+        // In a private room neither an unplaced speaker nor a different
+        // face can answer for the person who gave the work.
+        (
+            work(json!({})),
+            "",
+            all,
+            true,
+            None,
+            &took,
+            None,
+            "hasn't got yet",
+        ),
+        (
+            work(json!({"person":null})),
+            BEN,
+            all,
+            true,
+            None,
+            &took,
+            None,
+            "hasn't got yet",
+        ),
+        (
+            work(json!({"person":null,"cause":"l-other"})),
+            "",
+            all,
+            true,
+            None,
+            &took,
+            None,
+            "hasn't got yet",
+        ),
+        (
+            work(json!({"person":null,"cause":"l-same"})),
+            "",
+            all,
+            true,
+            Some("yes"),
+            &took,
+            Some(true),
+            "with a yes",
+        ),
         // It is Ana's to answer, in a private room too.
         (
             work(json!({})),
@@ -7408,6 +7453,18 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
             Arc::new(Stage::default().answering(acts::WORK_WORD, Ok(question.clone()))),
             handed.clone(),
         );
+        for (id, n) in [("l-same", 1), ("l-other", 2)] {
+            mind.lines.lock().unwrap().push_back(LineKept {
+                id: id.into(),
+                words: "Answer the mail".into(),
+                by: Sayer {
+                    face_n: Some(n),
+                    ..Default::default()
+                },
+                care: false,
+                at_us: 1,
+            });
+        }
         let done = hear(&mind, said_by("l-1", "Yes, send it.", Some(0))).await;
         let asks = handed.asks();
         let to = |yes: bool| json!({"task": 7, "word": 5, "yes": yes});
