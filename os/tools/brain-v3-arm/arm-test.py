@@ -336,6 +336,9 @@ def start(name):
     kept = os.path.join(lamp, "stores", name, "store.db")
     if os.path.relpath(program, lamp).startswith("opt/") and os.path.exists(kept) and "newer" in open(kept).read():
         os.rename(kept, kept + ".newer-5-1766700000")
+        for beside in ("set-aside/people-person-0a1b.json", "forgets-pending.unreadable-1766700000"):  # as the eyes do
+            os.makedirs(os.path.dirname(os.path.join(os.path.dirname(kept), beside)), exist_ok=True)
+            open(os.path.join(os.path.dirname(kept), beside), "w").close()
 def held(unit):
     for l in unit.splitlines():
         if l.startswith("ConditionPathExists=") and not os.path.exists(l.split("=", 1)[1]):
@@ -379,7 +382,7 @@ elif verb == "is-active":
         print("activating")
         sys.exit(3)
     on = os.path.exists(flag(name))
-    print("active" if on else "failed" if os.path.exists(os.path.join(lamp, "refuse-" + name)) else "inactive")
+    print("active" if on else "failed" if any(os.path.exists(os.path.join(lamp, w + name)) for w in ("refuse-", "failed-")) else "inactive")
     sys.exit(0 if on else 3)
 elif verb == "show":
     name, on, unit = names[0], os.path.exists(flag(names[0])), text(names[0]) or ""
@@ -544,6 +547,18 @@ class OnTheLamp(unittest.TestCase):
         os.remove(self.at("run/pai-body.service"))
         self.systemctl("daemon-reload")
         self.assertEqual(self.running()["pai-body"], "opt/body/current/pai-body")
+
+    def test_a_body_that_let_go_after_a_fault_stays_down(self):
+        """It is `failed` then, not `inactive`, and has to stay down most of all (Pipeline, 26 Dec 2026)."""
+        self.a_has("pai-body", start=False)
+        self.put("failed-pai-body", "")
+        self.put("a-reload-starts-the-target", "")
+        self.assertIn("pai-body: it was off, so it is held off", self.good("on").stdout)
+        self.assertNotIn("pai-body", self.running())
+        self.good("on", take=("pai-body",))
+        self.assertEqual(self.running()["pai-body"], "B pai-body")
+        self.good("back")
+        self.assertNotIn("pai-body", self.running())
 
     def test_a_condition_on_a_file_of_the_builds_is_asked_of_that_file(self):
         """A new part starts only once its model is there, and the lamp's own disk doesn't have it (pai-same-voice)."""
@@ -816,11 +831,14 @@ class OnTheLamp(unittest.TestCase):
         self.assertEqual(self.good("back").stderr, "")
         self.good("on")
         self.put("stores/pai-world/store.db", "a newer build's")
+        self.put("a-reload-starts-the-target", "")  # so A's program is up before `back` starts it
         done = self.run_script("back")
         self.assertEqual(done.returncode, 1)
         self.assertIn("can't read what B wrote here", done.stderr)
         self.assertIn(self.at("stores/pai-world/store.db.newer-5-1766700000") + "\n", done.stderr)
         self.assertNotIn("store.db.newer-2-1\n", done.stderr)
+        self.assertIn("/set-aside/people-person-0a1b.json\n", done.stderr)
+        self.assertIn("/forgets-pending.unreadable-1766700000\n", done.stderr)
         self.assertNotIn("A is back", done.stdout)
         self.assertEqual(os.listdir(self.at("run")), [])
 
