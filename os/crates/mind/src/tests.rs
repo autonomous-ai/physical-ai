@@ -13936,6 +13936,69 @@ async fn it_thinks_back_and_answers_from_what_came() {
     assert!(told.as_str().unwrap().contains("her sister is Eva"));
 }
 
+/// Only the first conversation shares words with the question. The model can
+/// follow the name it found into a second conversation, for the same speaker.
+#[tokio::test]
+async fn recall_can_follow_a_name_from_one_conversation_to_another() {
+    #[derive(Default)]
+    struct TwoTalks(Mutex<Vec<remembered::Asked>>);
+    impl Senses for TwoTalks {
+        fn world(&self) -> Option<Value> {
+            Remembers::default().world()
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            unreachable!("find takes the speaker")
+        }
+        fn find(
+            &self,
+            ask: &remembered::Asked,
+            _: &dyn Fn(remembered::Found),
+        ) -> remembered::Found {
+            self.0.lock().unwrap().push(ask.clone());
+            let fact = match ask.words.as_str() {
+                "Where is my tutor going?" => "My tutor is Jules.",
+                "Jules" => "Jules is moving to Lima.",
+                _ => return remembered::Found::default(),
+            };
+            remembered::Found {
+                lines: vec![format!("the person here now said: {fact}")],
+                ..Default::default()
+            }
+        }
+    }
+    let senses = Arc::new(TwoTalks::default());
+    let model = Scripted::new(vec![
+        Turn::says(&[]).calling(remembered::RECALL, json!({"words":"Jules"})),
+        Turn::says(&["Lima."]),
+    ]);
+    let mind = Mind::new(
+        model.clone(),
+        senses.clone(),
+        Arc::new(Kept::default()),
+        Stage::none(),
+    );
+    hear(&mind, from("7", "Where is my tutor going?")).await;
+    let asked = model.asked();
+    assert!(asked[0].system.contains("My tutor is Jules."));
+    assert!(!asked[0].system.contains("Lima"));
+    assert!(asked[0].tools.iter().any(|name| name == remembered::RECALL));
+    let tool = remembered::tool();
+    let description = tool["function"]["description"].as_str().unwrap();
+    assert!(description.contains("first search used the current line"));
+    assert!(description.contains("another conversation"));
+    let answer = asked[1].messages.last().unwrap();
+    assert_eq!(answer["role"], "tool");
+    assert!(
+        answer["content"]
+            .as_str()
+            .unwrap()
+            .contains("Jules is moving to Lima.")
+    );
+    let calls = senses.0.lock().unwrap();
+    assert_eq!(calls.len(), 2);
+    assert!(calls.iter().all(|call| call.person.as_deref() == Some(ANA)));
+}
+
 /// "No, she is called Hannah": what is right takes the place of what was kept, by the number the
 /// lamp was told, and as who said it. The model's own word for either counts for nothing. What
 /// memory keeps no such thing of is kept plainly, so what is right is never lost.
