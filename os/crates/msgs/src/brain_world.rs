@@ -1252,7 +1252,8 @@ impl GateMuteRequest {
     }
 }
 
-/// `gate/mute`'s answer: the mute as it now is. `kept: false` is a mute that shuts the senses and
+/// `gate/mute`'s answer: the mute as `gate/muted` now has it, so a lift with the slide closed is still
+/// `muted`. `kept: false` is a mute that shuts the senses and
 /// isn't on the disk yet, which the gate goes on trying. A lift that couldn't be kept is refused.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GateMuteReply {

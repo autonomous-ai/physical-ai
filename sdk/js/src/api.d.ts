@@ -810,7 +810,7 @@ export type GateHold = { scopes: Array<string>; why?: string | null };
 /** Who asks for a mute or its lift on `gate/mute`. */
 export type GateMuteBy = "button" | "head" | "computer" | "app" | "said";
 
-/** `gate/mute`'s answer: the mute as it now is. */
+/** `gate/mute`'s answer: the mute as `gate/muted` now has it, so a lift with the slide closed is still `muted`. */
 export type GateMuteReply = { muted: boolean; kept: boolean };
 
 /** `gate/mute`: a person's mute or its lift, asked of the gate, which keeps it before it answers (contract 0.19, 0.21; "A person's mute, and what the senses may take"). */
