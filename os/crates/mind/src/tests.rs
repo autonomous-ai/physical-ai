@@ -6837,14 +6837,14 @@ fn when_they_last_drank_and_that_they_sit_down_first_today_are_told_as_far_as_it
         format!("{sitting}; before that nobody sat there for 5 min.\n")
     );
     assert_eq!(
-        sat(json!({"last_seen": {}})),
-        format!("{sitting}.\nYou have not seen them drink or eat since they sat down.\n")
+        sat(json!({"last_seen": {"since_us": min(12)}})),
+        format!("{sitting}.\nYou have not seen them drink or eat in the last 12 min.\n")
     );
     assert_eq!(
-        sat(json!({"last_seen": {"drank_us": min(40), "break_us": min(50)}})),
+        sat(json!({"last_seen": {"since_us": min(52), "drank_us": min(40), "break_us": min(50)}})),
         format!(
             "{sitting}.\nYou last saw them drink 40 min ago, take a break 50 min ago.\n\
-             You have not seen them eat since they sat down.\n"
+             You have not seen them eat in the last 52 min.\n"
         )
     );
 }

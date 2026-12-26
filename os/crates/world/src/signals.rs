@@ -274,22 +274,36 @@ impl Signals {
     /// `humans/doing`: when the one at the desk was last seen drinking, eating and on a break. A
     /// count that goes on is of the same time, though it is told in whole seconds.
     pub fn doing(&mut self, doing: &HumanDoing, at_us: u64) {
-        let Some(seen) = doing.seen else { return };
-        let was = self.last_seen.map(|(_, was)| was).unwrap_or_default();
-        let when = |seen: bool, ago_s: u32, was: Option<u64>| {
-            let at = at_us.saturating_sub(u64::from(ago_s) * 1_000_000);
-            let same = |was: &u64| at.abs_diff(*was) <= 1_000_000;
-            seen.then(|| was.filter(same).unwrap_or(at))
+        // Until a picture was read in this count nobody knows of any: what was seen before it is over.
+        let Some(seen) = doing.seen else {
+            self.last_seen = None;
+            return;
         };
+        let was = self.last_seen.map(|(_, was)| was);
+        let at = |ago_s: u32, was: Option<u64>| {
+            let at = at_us.saturating_sub(u64::from(ago_s) * 1_000_000);
+            was.filter(|was| at.abs_diff(*was) <= 1_000_000)
+                .unwrap_or(at)
+        };
+        let when = |seen: bool, ago_s, was| seen.then(|| at(ago_s, was));
         let now = LastSeen {
-            drank_us: when(seen.drank, doing.drank_s_ago, was.drank_us),
-            ate_us: when(seen.ate, doing.ate_s_ago, was.ate_us),
-            break_us: when(seen.broke, doing.break_s_ago, was.break_us),
+            since_us: at(seen.looked_s, was.map(|was| was.since_us)),
+            drank_us: when(
+                seen.drank,
+                doing.drank_s_ago,
+                was.and_then(|was| was.drank_us),
+            ),
+            ate_us: when(seen.ate, doing.ate_s_ago, was.and_then(|was| was.ate_us)),
+            break_us: when(
+                seen.broke,
+                doing.break_s_ago,
+                was.and_then(|was| was.break_us),
+            ),
         };
         self.last_seen = Some((at_us, now));
     }
 
-    /// The owner's yes to seen activity is gone: nothing of it is kept.
+    /// The owner's yes to seen activity is gone, or memory forgot: nothing of it is kept.
     pub fn doing_gone(&mut self) {
         self.last_seen = None;
     }

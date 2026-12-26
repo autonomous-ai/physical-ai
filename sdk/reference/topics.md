@@ -1890,7 +1890,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/HumanDoing` v1 · **Kind** latest · **Rate** at least every 30 s; each good for 90 s · **Seen** none in 4 s
 
-What the person at the desk was last seen doing this sitting, from pictures sent to be labelled (#6543, cloud perception): `drank_s_ago`, `ate_s_ago`, `break_s_ago`, whole seconds since a drink, eating or a stretch was seen (with `PAI_SEEN_BREAK_IS_STANDING=on`, `break_s_ago` is since their return from a stand-up, and `last` is never `break`; seen.md); `last`, `drinking`, `eating`, `break` or `none` (nothing seen yet); `confidence`, 0 to 1, of the read behind `last` (0 with `none`). The three timers are always said: with nothing seen (or no frames going out), each counts from the desk arrival, so it is the sitting's length and a skill's `[[while]]` `above` on it still holds, as on the clock alone. Read a timer as "not seen doing it for at least this long". `seen` `{drank, ate, break}` (contract 0.314): which of the three were seen this sitting, so which count from a sighting; absent until a picture of this sitting was read. Only this sitting: begun again on `room/stood_up`. Never a raw label, a count or a name. Producer: `pai-seen` (`lamp_seen`), coming with #6543 phases 2 and 3; nothing publishes it yet. `doing_topics()` lists it
+What the person at the desk was last seen doing this sitting, from pictures sent to be labelled (#6543, cloud perception): `drank_s_ago`, `ate_s_ago`, `break_s_ago`, whole seconds since a drink, eating or a stretch was seen (with `PAI_SEEN_BREAK_IS_STANDING=on`, `break_s_ago` is since their return from a stand-up, and `last` is never `break`; seen.md); `last`, `drinking`, `eating`, `break` or `none` (nothing seen yet); `confidence`, 0 to 1, of the read behind `last` (0 with `none`). The three timers are always said: with nothing seen (or no frames going out), each counts from the desk arrival, so it is the sitting's length and a skill's `[[while]]` `above` on it still holds, as on the clock alone. Read a timer as "not seen doing it for at least this long". `seen` `{looked_s, drank, ate, break}` (contract 0.314): which of the three were seen, so which count from a sighting, and for how long it has looked; absent until a picture was read since the count began, which is again after a stand-up. Only this sitting: begun again on `room/stood_up`. Never a raw label, a count or a name. Producer: `pai-seen` (`lamp_seen`), coming with #6543 phases 2 and 3; nothing publishes it yet. `doing_topics()` lists it
 
 - **Published by:** `pai-seen` (seen.md, #6543 phase 2); `pai-seen` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `pai_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published by `pai-seen` from phase 2, `humans/posture` by nobody yet
 - **Listened to by:** `pai-world`, `humans/doing` alone, for `signals.desk` (contract 0.314); memory, the policy and skills, each as it is built (#6543); a skill names them in `[permissions] topics`, the `seen` use (cloud.md)
@@ -1916,6 +1916,7 @@ Example values (made up from the type, not from a lamp):
   "last": "drinking",
   "confidence": 0.5,
   "seen": {
+    "looked_s": 1,
     "drank": true,
     "ate": true,
     "break": true
@@ -8726,10 +8727,11 @@ A device's reading: only the fields its kind has, `None` for one the cloud has n
 
 ### `DoingsSeen`
 
-What was seen this sitting, for `HumanDoing::seen`.
+What was seen since `pai-seen` began to count, for `HumanDoing::seen`.
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
+| `looked_s` | integer | s | Seconds since the first picture it read in this count: what wasn't seen, wasn't for so long. |
 | `drank` | boolean | — | — |
 | `ate` | boolean | — | — |
 | `break` | boolean | — | — |

@@ -5118,7 +5118,7 @@ fn when_they_last_drank_is_told_with_the_yes_alone_and_never_of_what_was_not_see
         }
         said
     };
-    let drank = json!({"drank": true, "ate": false, "break": false});
+    let drank = json!({"looked_s": 120, "drank": true, "ate": false, "break": false});
     let told = |run: &mut Replay, at: u64, yes: bool, said: Option<Value>| {
         run.feed(Input::Consent, "voice", at, consents(yes));
         let seen = json!({"state": "at_desk", "for_s": 0, "sitting_s": 0, "baseline": true});
@@ -5137,12 +5137,14 @@ fn when_they_last_drank_is_told_with_the_yes_alone_and_never_of_what_was_not_see
             .unwrap()
             .last_seen
     };
-    let sip = |at: u64| {
+    let sip = |at: u64, since_us: u64| {
         Some(LastSeen {
+            since_us,
             drank_us: Some(at),
             ..Default::default()
         })
     };
+    let from = T0 - 120 * S;
     let said = |seconds: u32, seen: &Value| Some(doing(seconds, seen.clone()));
     assert_eq!(told(&mut run, T0, false, said(5, &drank)), None, "no yes");
     assert_eq!(
@@ -5151,14 +5153,77 @@ fn when_they_last_drank_is_told_with_the_yes_alone_and_never_of_what_was_not_see
         "nothing is kept of it"
     );
     assert_eq!(told(&mut run, T0, true, said(5, &Value::Null)), None);
-    assert_eq!(told(&mut run, T0, true, said(5, &drank)), sip(T0 - 5 * S));
+    assert_eq!(
+        told(&mut run, T0, true, said(5, &drank)),
+        sip(T0 - 5 * S, from)
+    );
     let on = T0 + S + 400 * MS;
-    assert_eq!(told(&mut run, on, true, said(6, &drank)), sip(T0 - 5 * S));
+    let mut later = drank.clone();
+    later["looked_s"] = json!(121);
+    assert_eq!(
+        told(&mut run, on, true, said(6, &later)),
+        sip(T0 - 5 * S, from)
+    );
     // Another sip, then the owner's no.
     let next = T0 + 2 * S;
-    assert_eq!(told(&mut run, next, true, said(0, &drank)), sip(next));
+    assert_eq!(
+        told(&mut run, next, true, said(0, &drank)),
+        sip(next, next - 120 * S)
+    );
     assert_eq!(told(&mut run, next, false, None), None);
     assert_eq!(told(&mut run, next, true, None), None, "gone for good");
+}
+
+/// They drink, get up for a minute and sit down again, or only look up under a new passing id:
+/// `pai-seen` counts anew, and the sitting goes on. What wasn't seen is then told from the first picture
+/// of the new count alone, and never of the whole sitting, in which they drank. A forget takes all of it.
+#[test]
+fn after_a_minute_on_their_feet_what_was_not_seen_is_told_from_the_next_picture_on() {
+    let mut run = Replay::new();
+    run.feed(Input::Consent, "voice", T0, consents(true));
+    let desk = |run: &mut Replay, at: u64, state: &str, sitting_s: u32| {
+        run.feed(Input::Consent, "voice", at, consents(true));
+        let seen = json!({"state": state, "for_s": 0, "sitting_s": sitting_s, "baseline": true});
+        run.feed(Input::Desk, "eyes", at, seen);
+        run.world.view(at, false).signals.unwrap().desk.unwrap()
+    };
+    let doing = |run: &mut Replay, at: u64, drank_s: u32, seen: Value| {
+        run.feed(Input::Consent, "voice", at, consents(true));
+        let mut said = json!({"drank_s_ago": drank_s, "ate_s_ago": 600, "break_s_ago": 600,
+            "last": "none", "confidence": 0.0});
+        if !seen.is_null() {
+            said["seen"] = seen;
+        }
+        run.feed(Input::Doing, "seen", at, said);
+        assert_eq!(run.counts.unreadable, 0);
+    };
+    let began = Some(T0 - 600 * S);
+    let drank = json!({"looked_s": 540, "drank": true, "ate": false, "break": false});
+    doing(&mut run, T0, 30, drank.clone());
+    assert_eq!(desk(&mut run, T0, "at_desk", 600).sitting_since_us, began);
+    doing(&mut run, T0, 30, drank.clone());
+    let last = desk(&mut run, T0, "at_desk", 600).last_seen.unwrap();
+    assert_eq!(last.drank_us, Some(T0 - 30 * S));
+    desk(&mut run, T0 + S, "away", 0);
+    let back = T0 + 60 * S;
+    let sits = desk(&mut run, back, "at_desk", 660);
+    assert_eq!(sits.sitting_since_us, began);
+    doing(&mut run, back, 660, Value::Null);
+    assert_eq!(desk(&mut run, back, "at_desk", 660).last_seen, None);
+    let picture = back + 40 * S;
+    let nothing = json!({"looked_s": 0, "drank": false, "ate": false, "break": false});
+    doing(&mut run, picture, 700, nothing);
+    let sits = desk(&mut run, picture, "at_desk", 700);
+    let since = LastSeen {
+        since_us: picture,
+        ..Default::default()
+    };
+    assert_eq!(
+        (sits.sitting_since_us, sits.last_seen),
+        (began, Some(since))
+    );
+    run.feed(Input::Forgot, "memory", picture, json!({"forgot": 1}));
+    assert_eq!(desk(&mut run, picture, "at_desk", 700).last_seen, None);
 }
 
 /// Since when somebody sits is one time through a sitting, whatever their face shows and though the

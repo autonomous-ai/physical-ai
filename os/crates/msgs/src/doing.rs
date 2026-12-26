@@ -48,15 +48,18 @@ pub struct HumanDoing {
     /// How sure the read behind `last` was, 0 to 1; 0 with `none`.
     pub confidence: f32,
     /// Which of the timers count from something seen, and which from the desk arrival (contract
-    /// 0.314). Absent until a picture of this sitting was read, and from a writer that doesn't say:
+    /// 0.314). Absent until a picture was read in this count, and from a writer that doesn't say:
     /// then what wasn't seen tells nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen: Option<DoingsSeen>,
 }
 
-/// What was seen this sitting, for [`HumanDoing::seen`].
+/// What was seen since `pai-seen` began to count, for [`HumanDoing::seen`]. It begins again within a
+/// sitting too: when they stand up for a moment, at a forget, and when it starts again itself.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DoingsSeen {
+    /// Seconds since the first picture it read in this count: what wasn't seen, wasn't for so long.
+    pub looked_s: u32,
     pub drank: bool,
     pub ate: bool,
     #[serde(rename = "break")]
@@ -374,6 +377,7 @@ mod tests {
         nothing.check().unwrap();
         // Which of them were seen, from a writer that says it.
         let drank = DoingsSeen {
+            looked_s: 1500,
             drank: true,
             ..Default::default()
         };
@@ -384,7 +388,7 @@ mod tests {
             },
             &text.replace(
                 "0.75}",
-                r#"0.75,"seen":{"drank":true,"ate":false,"break":false}}"#,
+                r#"0.75,"seen":{"looked_s":1500,"drank":true,"ate":false,"break":false}}"#,
             ),
         );
         assert!(

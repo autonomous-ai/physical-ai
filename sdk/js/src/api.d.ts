@@ -757,8 +757,8 @@ export type Doing = "drinking" | "eating" | "break" | "none";
 /** One activity newly seen: an event, once each time, for Policy and logs. */
 export type DoingSeen = { what: Doing; confidence: number };
 
-/** What was seen this sitting, for `HumanDoing::seen`. */
-export type DoingsSeen = { drank: boolean; ate: boolean; break: boolean };
+/** What was seen since `pai-seen` began to count, for `HumanDoing::seen`. */
+export type DoingsSeen = { looked_s: number; drank: boolean; ate: boolean; break: boolean };
 
 /** A light over time, sent whole as a drawn move is, so that a script needn't send each picture in time: the ring at each step, blended from one to the next. */
 export type DrawnLight = { step_ms: number; frames: Array<Array<Array<number>>> };

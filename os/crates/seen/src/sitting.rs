@@ -207,8 +207,9 @@ pub struct Sitting {
     /// The kinds the last burst that answered saw, so a kind seen in two
     /// bursts in a row is one sighting.
     last_burst: [bool; 3],
-    /// A burst was answered this sitting: before that nobody looked, so nothing unseen is told.
-    looked: bool,
+    /// When the first burst of this count was answered: before that nobody looked, so nothing unseen
+    /// is told.
+    looked_us: Option<u64>,
     /// [`BREAK_IS_STANDING`] on: a stretch is not taken as a break.
     break_is_standing: bool,
     /// How many times a drink and eating were newly seen this sitting:
@@ -277,7 +278,7 @@ impl Sitting {
             last: Doing::Nothing,
             confidence: 0.0,
             last_burst: [false; 3],
-            looked: false,
+            looked_us: None,
             break_is_standing: false,
             drank_seen: 0,
             ate_seen: 0,
@@ -419,7 +420,7 @@ impl Sitting {
     /// Take one burst's sightings at `now_us`; returns those newly seen
     /// (not seen in the burst before), for `humans/doing_seen`.
     pub fn saw(&mut self, seen: &[DoingSeen], now_us: u64) -> Vec<DoingSeen> {
-        self.looked = true;
+        self.looked_us.get_or_insert(now_us);
         let mut this_burst = [false; 3];
         let mut newly = Vec::new();
         for sighting in seen {
@@ -494,7 +495,8 @@ impl Sitting {
             break_s_ago: since(self.break_us),
             last: self.last,
             confidence: self.confidence,
-            seen: self.looked.then(|| DoingsSeen {
+            seen: self.looked_us.map(|from| DoingsSeen {
+                looked_s: seconds(from, now_us),
                 drank: self.drank_us.is_some(),
                 ate: self.ate_us.is_some(),
                 broke: self.break_us.is_some(),
@@ -622,7 +624,11 @@ mod tests {
         // One that saw nothing says so of a sitting it looked at.
         let mut idle = Sitting::new(0);
         assert!(idle.saw(&[], 60 * S).is_empty());
-        assert_eq!(idle.doing(90 * S).seen, Some(DoingsSeen::default()));
+        let nothing = DoingsSeen {
+            looked_s: 30,
+            ..Default::default()
+        };
+        assert_eq!(idle.doing(90 * S).seen, Some(nothing));
         // A burst without it, then it again: new again.
         assert!(sitting.saw(&[], 720 * S).is_empty());
         assert_eq!(sitting.doing(720 * S).last, Doing::Drinking, "kept");
@@ -654,7 +660,7 @@ mod tests {
                 last: Doing::Nothing,
                 confidence: 0.0,
                 last_burst: [false; 3],
-                looked: false,
+                looked_us: None,
                 break_is_standing: false,
                 drank_seen: 0,
                 ate_seen: 0,

@@ -357,7 +357,6 @@ fn face_gone(world: &Value) -> bool {
     }
 }
 
-/// A span in words: `4 s`, `12 min`, `2 h 5 min`.
 /// What is known of a sitting begun at `since`, after how long it has lasted: whether it is the first
 /// today, how long nobody had sat there, and what they were last seen doing in it. The eyes look now
 /// and then, so it says what was seen, never that they didn't.
@@ -392,12 +391,14 @@ fn at_the_desk(desk: &pai_msgs::AtDesk, since: u64, now_us: u64) -> String {
     if !unseen.is_empty() {
         let unseen = unseen.join(" or ");
         text.push_str(&format!(
-            "You have not seen them {unseen} since they sat down.\n"
+            "You have not seen them {unseen} in the last {}.\n",
+            ago(seen.since_us)
         ));
     }
     text
 }
 
+/// A span in words: `4 s`, `12 min`, `2 h 5 min`.
 pub fn for_how_long(us: u64) -> String {
     let s = us / 1_000_000;
     match s {
