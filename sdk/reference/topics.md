@@ -7507,6 +7507,7 @@ Fields of `HearingLine` (`crates/msgs/src/brain_v3.rs`):
 | `words` | string (may be absent) | — | What was said. |
 | `until_us` | integer (may be absent) | µs | On a line not final yet, at a pause: `words` are all that whoever began the line had said by this moment, and they have said nothing since. |
 | `since_name` | boolean (may be absent) | — | With `until_us`, but at no pause (contract 0.331): somebody was speaking already as the lamp's name was said, and `words` are what was heard from the name on until that moment, whoever said it. |
+| `another_voice` | boolean (may be absent) | — | With `since_name`: by its sound the voice that speaks there is another than the one that called the lamp (`voices/whose`). |
 | `sound` | object, see [`HeardSound`](#type-heardsound) (may be absent) | — | How it sounded: with the final line, and at a pause (`until_us`), so far (contract 0.332). |
 | `person_sure` | integer (may be absent) | — | How sure the ears are that a person speaks in it, in hundredths, by its sound alone (contract 0.306): the lamp's motors sound like speech to who hears a line begin, and not to them. |
 | `opened` | one of `person`, `touch`, `computer`, `typed` (may be absent) | — | Who opened the line: a fact, not a judgment (contract 0.114). |
@@ -7533,6 +7534,7 @@ Example values (made up from the type, not from a lamp):
   "words": "example",
   "until_us": 1,
   "since_name": true,
+  "another_voice": true,
   "sound": {
     "for_ms": 1,
     "over_room_db": 1,
