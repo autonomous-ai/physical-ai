@@ -32,9 +32,6 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `body/unplug_state` | – | `pai-body` |
 | `clock/local` | – | – |
 | `consent/state` | – | `pai-setup` |
-| `controls/pet` | – | `pai-controls` |
-| `controls/state` | – | `pai-controls` |
-| `ears/classes` | – | `pai-ears` |
 | `expression/rest_state` | – | `pai-expression` |
 | `expression/state` | kept | `pai-expression` |
 | `expression/unplug_state` | – | `pai-expression` |
@@ -50,14 +47,11 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `robot/health` | – | – |
 | `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `robot/pause` | – | – |
-| `room/activity` | – | `pai-eyes` |
-| `room/stood_up` | – | `pai-eyes` |
 | `schedule/due` | – | `pai-schedule` |
 | `setup/language` | – | `pai-setup` |
 | `skills/folder` | – | – |
 | `skills/holds` | – | – |
 | `skills/push_kept` | – | `pai-control` |
-| `voice/heard` | – | `pai-voice` |
 | `voice/privacy` | – | `pai-voice` |
 | `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
 | `voice/state` | – | `pai-voice` |

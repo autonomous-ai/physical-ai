@@ -902,7 +902,11 @@ def table(uses: list[Use]) -> dict[str, dict[str, dict[str, list[str]]]]:
 
 
 def skill_reads(root: Path) -> list[Use]:
-    """Only count skills the scanned build puts on the lamp."""
+    """Only count skills the scanned build puts on the lamp. A sense's topic pai-skills never
+    subscribes to: it tells the skill what the world has of it (`SENSES` in its `room.rs`)."""
+    room = root / "crates" / "skills" / "src" / "room.rs"
+    listed = re.search(r"const SENSES: \[&str; \d+\] = \[(.*?)\];", room.read_text("utf-8"), re.S) if room.exists() else None
+    senses = tuple(re.findall(r'"([^"]+)"', listed.group(1))) if listed else ()
     above = root.absolute().parent
     if not (above / "skills").is_dir():
         return []
@@ -924,7 +928,7 @@ def skill_reads(root: Path) -> list[Use]:
             continue
         for name in manifest.get("permissions", {}).get("topics", []):
             # The subscription loop in pai-skills excludes LOCAL_CLOCK_TOPIC.
-            if NAME.match(name) and name != "clock/local":
+            if NAME.match(name) and name != "clock/local" and not (senses and name.startswith(senses)):
                 out.append(Use("read", name, "pai-skills", str(path.relative_to(above))))
     return out
 
