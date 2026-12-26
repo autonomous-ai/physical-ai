@@ -299,3 +299,44 @@ fn what_is_written_when_a_quick_move_is_ended() {
     }
     std::fs::write(folder.join("let_go.jsonl"), lines).unwrap();
 }
+
+/// Found standing, and ended before its first step, when nothing it read is
+/// kept yet: the servos do not keep the force limit they are given. Folded
+/// first; with a wire that falls silent as it does, the shoulder keeps holding.
+#[test]
+fn found_standing_and_ended_at_its_start_the_arm_is_not_let_go_up() {
+    for silent in [false, true] {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(60));
+        lamp.arm_moves = true;
+        lamp.limp_falls = true;
+        for (index, at) in [(1usize, 2_650.0f32), (2, 2_600.0), (PITCH, 1_900.0)] {
+            let servo = &mut lamp.servos[index];
+            (servo.position, servo.goal, servo.status) = (at, at as u16, 0);
+        }
+        for servo in &mut lamp.servos {
+            servo.keeps_force = false;
+        }
+        // As the fold after it begins.
+        lamp.silent_from = silent.then_some(Duration::from_millis(12));
+        let report = run_standing(
+            &mut lamp,
+            &mut clock,
+            Limits {
+                force: Some(600),
+                ..Limits::FOLDED
+            },
+            Some(HOME),
+            Some(standing(100, 60)),
+            || Some((Mood::Resting, 0)),
+            |_| {},
+        );
+        assert!(report.found.is_none(), "it ended before that: {report:?}");
+        assert!(matches!(report.stop, Stop::Bus { .. }), "{report:?}");
+        if silent {
+            assert!(report.kept_holding, "{report:?}");
+            assert_eq!(lamp.servos[1].torque, 1, "{:?}", lamp.registers);
+        } else {
+            assert_folded_then_let_go(&lamp);
+        }
+    }
+}
