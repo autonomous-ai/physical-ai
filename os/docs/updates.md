@@ -333,7 +333,9 @@ and a new one only gets its name once it is whole.
   `pai-speak` and `pai-sound`. A round that restarts any of them judges the
   same quiet moment once, before its first part restarts, and they restart
   together in it; a put-back does so between two turns. With `pai-speak` down
-  nobody can be cut off, and the round doesn't wait.
+  nobody can be cut off, and the round doesn't wait. The app's "restart the
+  lamp" (`pai-keeper restart-asked`) waits by the same rule for five seconds
+  after a turn, at most 45 s in all.
 - [The surround](surround.md) has a fuller design: TUF through `tough`,
   whole release sets of voice, body and eyes, and a supervisor that closes
   the voice's admission and proves the body at rest before a switch. It is
