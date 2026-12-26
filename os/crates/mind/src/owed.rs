@@ -3523,23 +3523,21 @@ mod tests {
         assert_eq!(room.asked.lock().unwrap().len(), 1);
     }
 
-    /// People talk to each other, or a television goes on: what is owed waits only until that is known of their words.
+    /// People talk to each other, or a television goes on: an open line is one to come only until it
+    /// is known that its words are for others.
     #[tokio::test]
-    async fn words_that_are_for_others_do_not_keep_it() {
+    async fn words_that_are_for_others_are_no_line_to_come() {
         let (room, mind, _) = lamp(Vec::new());
         *room.line.lock().unwrap() = Some(turn("l-1", "speaking"));
-        let asked = || {
-            mind.due(&one(1));
-            room.asked.lock().unwrap().len()
-        };
+        let to_come = || mind.line_to_come(|_| true);
         mind.words_are_for_others("l-0", true);
-        assert_eq!(asked(), 0, "nobody knows of these yet");
+        assert!(to_come(), "nobody knows of these yet");
         // They call the lamp after all.
         mind.words_are_for_others("l-1", true);
         mind.words_are_for_others("l-1", false);
-        assert_eq!(asked(), 0);
+        assert!(to_come());
         mind.words_are_for_others("l-1", true);
-        assert_eq!(asked(), 1);
+        assert!(!to_come());
     }
 
     /// In a room whose sound never ends it is told all the same.
