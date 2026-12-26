@@ -1935,16 +1935,23 @@ fn speaker_evidence_is_part_of_a_pause_verdict() {
         ..plain.clone()
     };
     let voice = with(Some(1), None, None);
-    let sure = with(None, Some(60), None);
+    let noise = with(None, Some(5), None);
     let face = with(None, None, Some("f1"));
     for open in [true, false] {
-        for extra in [&voice, &sure, &face] {
+        for extra in [&voice, &noise, &face] {
             try_pause(&plain, extra, true, open);
             try_pause(extra, &plain, true, open);
             try_pause(extra, extra, false, open);
         }
         try_pause(&voice, &with(Some(2), None, None), true, open);
-        try_pause(&sure, &with(None, Some(61), None), true, open);
+        try_pause(&noise, &with(None, Some(6), None), true, open);
+        for sure in [50, 91, 99, 100] {
+            let speech = with(None, Some(sure), None);
+            try_pause(&plain, &speech, false, open);
+            try_pause(&speech, &plain, false, open);
+            try_pause(&speech, &noise, true, open);
+            try_pause(&noise, &speech, true, open);
+        }
         try_pause(&face, &with(None, None, Some("f2")), true, open);
         // An empty sound report, duration and loudness say nothing about who spoke.
         try_pause(&plain, &with(None, None, None), false, open);
@@ -2775,7 +2782,7 @@ fn a_stop_at_a_pause_cannot_answer_for_another_speaker() {
     };
     for (kind, words) in [(CallKind::Stop, "So."), (CallKind::Pause, "How long?")] {
         for change in [
-            "same", "voice", "sure", "both", "saying", "missing", "person", "failed",
+            "same", "speech", "voice", "noise", "both", "saying", "missing", "person", "failed",
         ] {
             let mut call = over_its_words();
             stop_heard(&mut call, None, 101 * S);
@@ -2799,14 +2806,16 @@ fn a_stop_at_a_pause_cannot_answer_for_another_speaker() {
                     voice: Some(61),
                 });
             }
-            if matches!(change, "sure" | "both" | "failed") {
-                end.person_sure = Some(90);
+            if matches!(change, "noise" | "both" | "failed") {
+                end.person_sure = Some(5);
+            } else if change == "speech" {
+                end.person_sure = Some(100);
             }
             let saying = (change == "saying").then(|| "Once upon a time".to_owned());
             call.words_in(&end, 104 * S, |sounds| {
                 (change != "missing").then(|| room(&end, sounds, saying))
             });
-            if change == "same" {
+            if matches!(change, "same" | "speech") {
                 assert_eq!(settled_of(&mut call, 104 * S).kind, Some(kind));
                 assert!(call.to_ask().is_empty());
                 continue;
