@@ -56,7 +56,16 @@ jobs:
           cp ../../tool/os/crates/sim/examples/pauses_aloud.rs crates/sim/examples/
           cp ../../tool/os/crates/sim/src/listen.rs crates/sim/src/
           # The parts' table knows every new program but this one.
-          grep -q '"pai-same-voice"' crates/sim/src/units.rs || sed -i 's|^    ("pai-hear", include_str|    ("pai-same-voice", include_str!("../../same-voice/pai-same-voice.service")),\n&|' crates/sim/src/units.rs
+          python3 - <<'EOF'
+          import re
+          at = "crates/sim/src/units.rs"
+          said = open(at).read()
+          if '"pai-same-voice"' not in said:
+              part = '    ("pai-same-voice", include_str!("../../same-voice/pai-same-voice.service")),\n'
+              said, found = re.subn(r'(?m)^    \(\s*"pai-hear",', lambda hear: part + hear.group(0), said, count=1)
+              assert found
+              open(at, "w").write(said)
+          EOF
           grep -n '"pai-same-voice"' crates/sim/src/units.rs
           F=pai-bus/sim-paths,pai-sim/sim-paths
           cargo build --release --features $F -p pai-voice -p pai-mind -p pai-act -p pai-gate -p pai-controls -p pai-bus -p pai-turn-end -p pai-same-voice -p pai-sound -p pai-hear -p pai-speak -p pai-sim --bins
