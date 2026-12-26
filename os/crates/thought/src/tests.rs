@@ -4315,6 +4315,14 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
     let (words, withheld) = told(world(looks("l-1"), true), false).await;
     assert!(words.contains(&format!("{answering} {web}")), "{words}");
     assert_eq!(withheld, Some(pai_msgs::memory_record::Withheld::Care));
+    // Due, it is to come no more, and its voice still has to say it.
+    let due = json!({"due": {"id": 1, "delivery": 1, "due_unix_ms": 60_000, "late": false}});
+    let (due, _) = told(world(due, false), true).await;
+    assert!(
+        due.contains("due now. Your voice tells them by itself, as soon as it can.\n"),
+        "{due}"
+    );
+    assert!(!words.contains("due now"), "{words}");
     // Whose reminder it is isn't told where not everybody may hear it.
     assert!(!words.contains("stretch"), "{words}");
     // The agent works on it for them, and then has something: the same is told, until they had it.
@@ -4339,19 +4347,41 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
             model.asked()[0].words.clone()
         }
     };
-    let asked = "Your voice is answering \"will it rain in London tomorrow?\": your agent has";
+    let asked = "Your voice is answering \"will it rain in London tomorrow?\":";
     let words = work(json!({})).await;
-    let at_it = "been at it for 4 s, and your voice tells them itself what comes of it.\n";
+    let at_it = "your agent is still at it, for 4 s now, and your voice tells them itself what comes of it.\n";
     assert!(words.contains(&format!("{asked} {at_it}{rest}")), "{words}");
-    let words = work(json!({"status": "done", "note": "Yes.", "untold": 3})).await;
-    let done = "something for them, and your voice tells them itself as soon as they are there.\n";
-    assert!(words.contains(&format!("{asked} {done}")), "{words}");
+    // Not told yet, it is told how the work stands: what still goes on isn't ready.
+    for (stands, told) in [
+        (
+            json!({"note": "Two of ten.", "untold": 3}),
+            "your agent is still at it and has said how it goes, and your voice tells them",
+        ),
+        (
+            json!({"status": "done", "note": "Yes.", "untold": 3}),
+            "your agent is done with it, and your voice tells them",
+        ),
+        (
+            json!({"status": "failed", "note": "No page.", "untold": 3}),
+            "your agent couldn't do it, and your voice tells them",
+        ),
+        (
+            json!({"note": "Which London?", "waits_for": "person", "untold": 3}),
+            "your agent asks them something back, and your voice asks them that",
+        ),
+    ] {
+        let words = work(stands).await;
+        let told = format!("{asked} {told} itself as soon as they are there.\n");
+        assert!(words.contains(&told), "{told} {words}");
+    }
     // It waits for them, not they for it.
     let asks = json!({"note": "Which London?", "waits_for": "person"});
     let words = work(asks).await;
-    let waits = "Your voice is answering \"will it rain in London tomorrow?\": your agent asked them \
-                 something back, and waits for their answer.\n";
-    assert!(words.contains(waits), "{words}");
+    let waits = format!(
+        "{asked} your agent asked them something back, your voice has asked them that, and their answer \
+         is still to come.\n"
+    );
+    assert!(words.contains(&waits), "{words}");
     // Told, or nobody can say what became of it: nothing of it is owed.
     for over in [
         json!({"status": "done", "note": "Yes."}),
