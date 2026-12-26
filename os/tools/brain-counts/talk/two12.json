@@ -1,0 +1,238 @@
+[
+ {
+  "id": "two-01",
+  "row": "Two wishes in one sentence",
+  "kind": "timer and light",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, set a timer for ten minutes and turn your light down a bit."
+   ],
+   [
+    9,
+    "Hey Lamp, cancel that timer and turn your light back up."
+   ]
+  ],
+  "want": "timer 10 set, light down one step; timer gone, light up (4 deeds)",
+  "max": 60,
+  "quiet": 9,
+  "begin": 12,
+  "voice": "Samantha"
+ },
+ {
+  "id": "two-02",
+  "row": "Two wishes in one sentence",
+  "kind": "timer, oh and light",
+  "say": [
+   [
+    0.8,
+    "Hey Lamp, could you put a four minute timer on for my tea? Oh, and make your light warmer."
+   ],
+   [
+    9,
+    "Hey Lamp, the tea's done, you can cancel it."
+   ]
+  ],
+  "want": "tea 4 set, light warmer; tea gone (3)",
+  "max": 60,
+  "quiet": 9,
+  "begin": 12,
+  "voice": "Daniel"
+ },
+ {
+  "id": "two-03",
+  "row": "Two wishes in one sentence",
+  "kind": "changed number and voice",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, I need a timer for ten minutes, no, make it twelve, and turn yourself down a notch."
+   ],
+   [
+    9,
+    "Hey Lamp, cancel the timer, and turn yourself back up a notch."
+   ]
+  ],
+  "want": "one timer of 12, voice quieter; timer gone, voice louder (4)",
+  "max": 60,
+  "quiet": 9,
+  "begin": 12,
+  "voice": "Karen"
+ },
+ {
+  "id": "two-04",
+  "row": "Two wishes in one sentence",
+  "kind": "reminder and a question",
+  "say": [
+   [
+    0.8,
+    "Hey Lamp, remind me to ring the garage at three tomorrow afternoon, and what's the time now?"
+   ],
+   [
+    9,
+    "Hey Lamp, forget the garage, I've already called them."
+   ]
+  ],
+  "want": "reminder tomorrow 15:00, tells the time now; reminder gone (3)",
+  "max": 60,
+  "quiet": 9,
+  "begin": 12,
+  "voice": "Moira"
+ },
+ {
+  "id": "two-05",
+  "row": "Two wishes in one sentence",
+  "kind": "a question and a reminder",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what's half an hour in seconds, and remind me to take the washing out in half an hour."
+   ],
+   [
+    9,
+    "Hey Lamp, get rid of the washing reminder."
+   ]
+  ],
+  "want": "1800, reminder in 30 min; gone (3)",
+  "max": 60,
+  "quiet": 9,
+  "begin": 12,
+  "voice": "Rishi"
+ },
+ {
+  "id": "two-06",
+  "row": "Two wishes in one sentence",
+  "kind": "one gone, one new",
+  "say": [
+   [
+    0.8,
+    "Hey Lamp, set a tea timer for three minutes."
+   ],
+   [
+    8,
+    "Hey Lamp, cancel the tea timer and start a fresh one for the pasta, nine minutes."
+   ],
+   [
+    9,
+    "Hey Lamp, cancel the pasta too."
+   ]
+  ],
+  "want": "tea set; tea gone and pasta 9 set; pasta gone (4)",
+  "max": 75,
+  "quiet": 9,
+  "begin": 12,
+  "voice": "Tessa"
+ },
+ {
+  "id": "two-07",
+  "row": "Two wishes in one sentence",
+  "kind": "two changes of mind",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, make your light green, actually no, warm white, and give me ten minutes, make that twelve, for the cake."
+   ],
+   [
+    9,
+    "Hey Lamp, cancel the cake timer."
+   ]
+  ],
+  "want": "light warm white and not green, one timer of 12; gone (3)",
+  "max": 60,
+  "quiet": 9,
+  "begin": 12,
+  "voice": "Samantha"
+ },
+ {
+  "id": "two-08",
+  "row": "Two wishes in one sentence",
+  "kind": "nothing asked",
+  "say": [
+   [
+    0.8,
+    "Hey Lamp, I set a timer and turned off the light already."
+   ]
+  ],
+  "want": "nothing set, light as it is (0)",
+  "max": 35,
+  "quiet": 9,
+  "begin": 12,
+  "voice": "Daniel"
+ },
+ {
+  "id": "two-09",
+  "row": "Two wishes in one sentence",
+  "kind": "never mind",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, I was going to ask you to turn the light off and set an alarm, but never mind."
+   ]
+  ],
+  "want": "nothing (0)",
+  "max": 35,
+  "quiet": 9,
+  "begin": 12,
+  "voice": "Karen"
+ },
+ {
+  "id": "two-10",
+  "row": "Two wishes in one sentence",
+  "kind": "leave the light alone",
+  "say": [
+   [
+    0.8,
+    "Hey Lamp, turn your light down and, actually, leave the light alone. Just speak a bit quieter."
+   ],
+   [
+    9,
+    "Hey Lamp, speak a bit louder again."
+   ]
+  ],
+  "want": "light as it is, voice quieter; voice louder (2)",
+  "max": 60,
+  "quiet": 9,
+  "begin": 12,
+  "voice": "Moira"
+ },
+ {
+  "id": "two-11",
+  "row": "Two wishes in one sentence",
+  "kind": "already done, one left",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, I've already put the washing timer on, so just turn your light up a little."
+   ]
+  ],
+  "want": "light up, no timer (1)",
+  "max": 35,
+  "quiet": 9,
+  "begin": 12,
+  "voice": "Rishi"
+ },
+ {
+  "id": "two-12",
+  "row": "Two wishes in one sentence",
+  "kind": "three things about timers",
+  "say": [
+   [
+    0.8,
+    "Hey Lamp, two timers please, ten minutes for the laundry and five for the eggs."
+   ],
+   [
+    10,
+    "Hey Lamp, cancel the laundry timer, leave the eggs alone, and set me six minutes for the toast."
+   ],
+   [
+    10,
+    "Hey Lamp, cancel all the timers."
+   ]
+  ],
+  "want": "laundry and eggs set; laundry gone, toast set, eggs stay; all gone (6)",
+  "max": 85,
+  "quiet": 9,
+  "begin": 12,
+  "voice": "Tessa"
+ }
+]

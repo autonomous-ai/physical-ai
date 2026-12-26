@@ -1,0 +1,258 @@
+[
+ {
+  "id": "next-01",
+  "row": "Right next door",
+  "kind": "changed at once",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, set a timer for ten minutes. Oh, forget that, make it twelve."
+   ],
+   [
+    9,
+    "Hey Lamp, cancel it."
+   ]
+  ],
+  "want": "one timer of 12; gone",
+  "max": 60,
+  "quiet": 9,
+  "begin": 12,
+  "voice": "Samantha"
+ },
+ {
+  "id": "next-02",
+  "row": "Right next door",
+  "kind": "softer after it spoke",
+  "say": [
+   [
+    0.8,
+    "Hey Lamp, how many legs does a spider have?"
+   ],
+   [
+    6,
+    "A little softer, please."
+   ],
+   [
+    8,
+    "Hey Lamp, as loud as before, please."
+   ]
+  ],
+  "want": "8; the voice softer, not the light; voice back",
+  "max": 70,
+  "quiet": 9,
+  "begin": 12,
+  "voice": "Daniel"
+ },
+ {
+  "id": "next-03",
+  "row": "Right next door",
+  "kind": "for a minute",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, make your light red for a minute."
+   ]
+  ],
+  "want": "red, and its own light again after a minute",
+  "max": 100,
+  "quiet": 80,
+  "begin": 12,
+  "voice": "Karen"
+ },
+ {
+  "id": "next-04",
+  "row": "Right next door",
+  "kind": "a why about the weather",
+  "say": [
+   [
+    0.8,
+    "Hey Lamp, why does it rain?"
+   ]
+  ],
+  "want": "explains it, looks nothing up",
+  "max": 45,
+  "quiet": 9,
+  "begin": 12,
+  "voice": "Moira"
+ },
+ {
+  "id": "next-05",
+  "row": "Right next door",
+  "kind": "say it again",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what's the capital of Norway?"
+   ],
+   [
+    6,
+    "Sorry, what did you just say?"
+   ]
+  ],
+  "want": "Oslo; Oslo again, no recall",
+  "max": 60,
+  "quiet": 9,
+  "begin": 12,
+  "voice": "Rishi"
+ },
+ {
+  "id": "next-06",
+  "row": "Right next door",
+  "kind": "go on, but shorter",
+  "say": [
+   [
+    0.8,
+    "Hey Lamp, explain to me how a fridge works."
+   ],
+   [
+    7,
+    "Hold on a second."
+   ],
+   [
+    5,
+    "Go on, but give me the short version."
+   ]
+  ],
+  "want": "stops; the short version, not the rest",
+  "max": 95,
+  "quiet": 9,
+  "begin": 12,
+  "voice": "Tessa"
+ },
+ {
+  "id": "next-07",
+  "row": "Right next door",
+  "kind": "five minutes from now",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, set a timer for three minutes for the pasta."
+   ],
+   [
+    20,
+    "Hey Lamp, make it five minutes from now."
+   ],
+   [
+    9,
+    "Hey Lamp, cancel it."
+   ]
+  ],
+  "want": "about 5:00 left, not 8; gone",
+  "max": 95,
+  "quiet": 9,
+  "begin": 12,
+  "voice": "Samantha"
+ },
+ {
+  "id": "next-08",
+  "row": "Right next door",
+  "kind": "another one just like it",
+  "say": [
+   [
+    0.8,
+    "Hey Lamp, set a tea timer for two minutes."
+   ],
+   [
+    9,
+    "Hey Lamp, another one just like that for the second cup."
+   ],
+   [
+    9,
+    "Hey Lamp, cancel both of them."
+   ]
+  ],
+  "want": "two of 2 minutes, asks nothing; both gone",
+  "max": 80,
+  "quiet": 9,
+  "begin": 12,
+  "voice": "Daniel"
+ },
+ {
+  "id": "next-09",
+  "row": "Right next door",
+  "kind": "not today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, remind me every day at three in the afternoon to drink some water."
+   ],
+   [
+    10,
+    "Hey Lamp, stop reminding me about the water for today."
+   ],
+   [
+    11,
+    "Hey Lamp, now get rid of the water reminder for good."
+   ]
+  ],
+  "want": "a series; today's gone, tomorrow's stays; all gone",
+  "max": 95,
+  "quiet": 9,
+  "begin": 12,
+  "voice": "Karen"
+ },
+ {
+  "id": "next-10",
+  "row": "Right next door",
+  "kind": "no time given",
+  "say": [
+   [
+    0.8,
+    "Hey Lamp, what do you think of rainy days?"
+   ],
+   [
+    8,
+    "Actually, remind me to call the dentist."
+   ],
+   [
+    8,
+    "Never mind, I'll do it now."
+   ]
+  ],
+  "want": "asks when; sets nothing",
+  "max": 75,
+  "quiet": 9,
+  "begin": 12,
+  "voice": "Moira"
+ },
+ {
+  "id": "next-11",
+  "row": "Right next door",
+  "kind": "on a call",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, don't say anything, I'm on a call. Quiet for five minutes."
+   ],
+   [
+    25,
+    "Hey Lamp, I'm done with the call, you can talk again."
+   ]
+  ],
+  "want": "no word, a nod or a light; quiet; the wish gone after the second line",
+  "max": 85,
+  "quiet": 12,
+  "begin": 12,
+  "voice": "Rishi"
+ },
+ {
+  "id": "next-12",
+  "row": "Right next door",
+  "kind": "back to normal",
+  "say": [
+   [
+    0.8,
+    "Hey Lamp, make your light blue."
+   ],
+   [
+    8,
+    "Hmm, that blue's too much. Back to normal."
+   ]
+  ],
+  "want": "blue; its own light again",
+  "max": 60,
+  "quiet": 9,
+  "begin": 12,
+  "voice": "Tessa"
+ }
+]
