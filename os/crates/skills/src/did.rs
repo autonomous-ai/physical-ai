@@ -297,6 +297,9 @@ pub fn robot_outcome_of(did: &LampDid) -> (String, pai_msgs::Went) {
 }
 
 #[cfg(test)]
+mod tests;
+
+#[cfg(test)]
 mod outcome_tests {
     use super::*;
 
