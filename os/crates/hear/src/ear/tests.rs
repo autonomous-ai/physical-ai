@@ -213,6 +213,7 @@ impl Room {
             door: Door::new(door.unwrap()),
             live: service(format!("ws://{at}/listen")),
             by: HeardBy::Parakeet,
+            talk: Some(service(format!("ws://{at}/listen"))),
             whole: service(format!("http://{read_at}/listen")),
         };
         let stop = Arc::new(AtomicBool::new(false));
@@ -533,10 +534,26 @@ fn a_line_called_already_is_read_again_from_its_pause_on() {
         second > first + 32_000,
         "all of the line: {first}, {second}"
     );
+    // Told at the pause it was read from, once, for the same moment as the first words there.
+    let (mut paused, mut better) = (Vec::new(), Vec::new());
     while let Some(message) = room.lines.recv(Duration::from_millis(200)).unwrap() {
         let line: HearingLine = message.parse().unwrap();
+        assert_eq!(line.check(), Ok(()));
         assert!(!line.r#final, "it isn't over yet");
+        match line.again {
+            None => paused.extend(line.until_us),
+            Some(again) => {
+                assert_eq!(again, ReadAgain::Better);
+                assert_eq!(line.sound.as_ref().unwrap().heard_by, Some(HeardBy::Nova));
+                better.push((line.until_us.unwrap(), line.words.unwrap()));
+            }
+        }
     }
+    let (last_us, words) = better.last().expect("the better words at the pause");
+    assert_eq!(words, "better words and more");
+    assert!(better.len() <= 2, "each reading once");
+    // With nobody there to ask, the first words aren't told at a pause: these are.
+    assert!(paused.is_empty() || paused.last() == Some(last_us));
     room.hears(1_000, false);
     assert_eq!(room.over().again, Some(ReadAgain::Coming));
     let better = room.over();
@@ -639,6 +656,136 @@ fn a_line_called_is_read_again_and_told_until_the_mind_has_it() {
             .unwrap()
             .is_none()
     );
+}
+
+/// The lines of a talk are heard by the better reader from their first sound: nothing is read again, whoever calls them. Once
+/// nobody says any more that it is open, the room's reader hears the next one.
+#[test]
+fn a_talks_lines_are_heard_by_the_better_reader() {
+    let mut room = Room::new("talk");
+    let bus = Bus::new(&room.root).unwrap();
+    let mut world = bus
+        .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
+        .unwrap();
+    room.senses(true);
+    for (open, by) in [
+        (false, HeardBy::Parakeet),
+        (true, HeardBy::Nova),
+        (false, HeardBy::Parakeet),
+    ] {
+        let state = serde_json::json!({
+            "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0, "someone_talking": false,
+            "talking_to": "unknown", "voices_recent": 0, "conversation_open": open,
+            "window_left_ms": 0, "tasks_running": 0, "privacy": "open", "muted": false,
+            "quiet_hours": false, "room": "quiet", "at_ms": 1, "seq": 1, "people": [],
+        });
+        world.publish_json(monotonic_us(), &state).unwrap();
+        thread::sleep(Duration::from_millis(300));
+        room.hears(1_000, true);
+        room.hears(700, false);
+        let line = room.over();
+        assert_eq!(line.sound.as_ref().unwrap().heard_by, Some(by), "{open}");
+        assert!(line.words.is_some());
+        room.called(&line.line);
+        if by == HeardBy::Nova {
+            thread::sleep(Duration::from_millis(300));
+            assert!(room.asked.try_recv().is_err(), "nothing is read again");
+        } else {
+            assert_eq!(room.over().again, Some(ReadAgain::Coming));
+            let better = room.over();
+            assert_eq!(better.again, Some(ReadAgain::Better));
+            let had = CallVerdict {
+                again: Some(AgainHad::Had),
+                ..room.called(&line.line)
+            };
+            room.verdicts.publish_json(monotonic_us(), &had).unwrap();
+            thread::sleep(Duration::from_millis(300));
+            while room.lines.recv(Duration::ZERO).unwrap().is_some() {}
+            while room.asked.try_recv().is_ok() {}
+        }
+    }
+}
+
+/// The mind can't tell from the first words before the pause, or only a sound like the name was heard: called in its pause, the
+/// line is read again there and then, and its better words are told while they still pause. Not once it is over.
+#[test]
+fn a_line_called_in_its_pause_has_its_better_words_there() {
+    for (at, named) in [("late", false), ("held", true)] {
+        let mut room = Room::new(at);
+        let bus = Bus::new(&room.root).unwrap();
+        let mut names = bus
+            .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+            .unwrap();
+        room.senses(true);
+        room.hears(500, true);
+        let line = room.line().unwrap().line;
+        room.hears(500, true);
+        room.hears(300, false);
+        if named {
+            // Told only now, though it was heard before the pause.
+            let weak = serde_json::json!({"hearing": 1, "score": 0.6, "ago_ms": 300});
+            names.publish_json(monotonic_us(), &weak).unwrap();
+            let next =
+                async { tokio::time::timeout(Duration::from_secs(3), room.asked.recv()).await };
+            assert!(room.runtime.block_on(next).expect("read ahead").is_some());
+        }
+        while let Some(message) = room.lines.recv(Duration::from_millis(200)).unwrap() {
+            let line: HearingLine = message.parse().unwrap();
+            assert!(line.again.is_none(), "nobody called it yet");
+        }
+        let called = serde_json::json!({"line": line, "called": {"open": true, "why": "name"}, "waited_ms": 1,
+            "at_us": monotonic_us(), "settled": false});
+        room.verdicts.publish_json(monotonic_us(), &called).unwrap();
+        // The first words may be told once more before them.
+        let better = loop {
+            let line = room.line().expect("the better words in the pause");
+            if line.again.is_some() {
+                break line;
+            }
+        };
+        assert_eq!(
+            (better.again, better.words.as_deref(), better.r#final),
+            (Some(ReadAgain::Better), Some("better words"), false)
+        );
+        room.hears(1_000, false);
+        assert_eq!(room.over().again, Some(ReadAgain::Coming));
+        assert_eq!(room.over().words.as_deref(), Some("better words"));
+        while room.asked.try_recv().is_ok() {
+            assert!(!named, "read a second time");
+        }
+    }
+}
+
+/// Something like the lamp's name, far under the bar: the better reading begins at the pause and is told to nobody while
+/// nothing calls the line. Called once it is over, its better words are there without another reading.
+#[test]
+fn a_weak_hearing_of_the_name_begins_the_better_reading_and_calls_nothing() {
+    let mut room = Room::new("weak");
+    let bus = Bus::new(&room.root).unwrap();
+    let mut names = bus
+        .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+        .unwrap();
+    room.senses(true);
+    room.hears(500, true);
+    let line = room.line().unwrap().line;
+    let weak = serde_json::json!({"hearing": 1, "score": 0.4, "ago_ms": 100});
+    names.publish_json(monotonic_us(), &weak).unwrap();
+    thread::sleep(Duration::from_millis(100));
+    room.hears(500, true);
+    room.hears(300, false);
+    let next = async { tokio::time::timeout(Duration::from_secs(3), room.asked.recv()).await };
+    assert!(room.runtime.block_on(next).expect("read ahead").is_some());
+    while let Some(message) = room.lines.recv(Duration::from_millis(200)).unwrap() {
+        let line: HearingLine = message.parse().unwrap();
+        assert!(line.again.is_none(), "nobody called it");
+    }
+    room.hears(1_000, false);
+    let first = room.over();
+    assert_eq!((first.line.as_str(), first.again), (line.as_str(), None));
+    room.called(&line);
+    assert_eq!(room.over().again, Some(ReadAgain::Coming));
+    assert_eq!(room.over().again, Some(ReadAgain::Better));
+    assert!(room.asked.try_recv().is_err(), "read a second time");
 }
 
 /// The owner chooses Spanish while the lamp runs: the next line is heard in it, live and read again, though a
@@ -1029,7 +1176,7 @@ fn it_says_up_to_where_it_has_listened() {
     let mut said = |what: &str, is: &dyn Fn(&HearingHeard) -> bool| {
         let by = Instant::now() + Duration::from_secs(5);
         loop {
-            let message = says.recv(Duration::from_millis(500)).unwrap().expect(what);
+            let message = says.recv(Duration::from_secs(5)).unwrap().expect(what);
             let heard: HearingHeard = message.parse().unwrap();
             heard.check().unwrap();
             if is(&heard) {

@@ -1051,7 +1051,8 @@ pub struct HearingLine {
 }
 
 /// The second reading of a final line (contract 0.265). Each [`ReadAgain::Coming`] has one of the others after it, on
-/// the same line said once more, so a reader waits for a message and not for a time.
+/// the same line said once more, so a reader waits for a message and not for a time. An open line that was called has it
+/// at a pause too, once it is read and while they still pause: [`ReadAgain::Better`], with the same `until_us` (0.361).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReadAgain {
@@ -1177,9 +1178,13 @@ impl HearingLine {
             Some(ReadAgain::Better) => self.words.is_some(),
             Some(ReadAgain::None) => self.words.is_none() && !self.words_unknown,
         };
-        if !fits || (self.again.is_some() && !self.r#final) {
+        // Of an open line it is told at a pause, once it is read.
+        let whole =
+            self.r#final || self.again == Some(ReadAgain::Better) && self.until_us.is_some();
+        if !fits || (self.again.is_some() && !whole) {
             return invalid(
-                "a second reading is of a final line, better with words, none without".into(),
+                "a second reading is of a final line or a pause, better with words, none without"
+                    .into(),
             );
         }
         // Typed on the lamp itself, not heard (`called.why: typed`): its words are whole at

@@ -457,7 +457,7 @@ yet run on a lamp.
   and restarts `pai-phonon.service`, which then stays stopped.
 - **Where it's kept:** `gemini_voice.key`, `gemini_voice.voice` and
   `gemini_voice.checked` in `/etc/pai/voice/own/`, root's, 0700, each
-  file 0600, which only pai-voice loads (`LoadCredential=own:`), as
+  file 0600, which only the voice's own programs load (`pai-speak` and `pai-hear`, `LoadCredential=own:`), as
   `own_gemini_voice.key` and `own_gemini_voice.voice`. No other unit names
   the folder, so neither the agent runtimes nor any other part running as
   `pai` can read the key (the first builder's rule on #7814; test

@@ -19,8 +19,8 @@ use crate::{
 use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us};
 use pai_msgs::{
     Audio, CallPause, CallVerdict, Diagnostic, Finished, GateSenses, HeardBy, HearingHeard,
-    HearingLine, HearingTurn, HearingWord, Level, MicrophoneSound, OpenLine, OpenedBy,
-    SetupLanguage, SpeakerPlayed, StopHeard, WhoseVoice,
+    HearingLine, HearingTurn, HearingWord, Level, MicrophoneSound, NameHeard, OpenLine, OpenedBy,
+    SetupLanguage, SpeakerPlayed, StopHeard, WhoseVoice, WorldState,
 };
 use std::{
     io,
@@ -67,8 +67,11 @@ const REPORT: Duration = Duration::from_millis(950);
 /// Where sound becomes words, and where a computer opens the next line.
 pub struct Services {
     pub door: Door,
+    /// Live, by the reader the room's lines go to.
     pub live: Service,
     pub by: HeardBy,
+    /// Live, by the better one, for the lines of a talk; none when the room's are heard by it too.
+    pub talk: Option<Service>,
     pub whole: Service,
 }
 
@@ -124,12 +127,18 @@ struct Ear {
     began_us: u64,
     /// The connection the next line takes, opened before it begins.
     next: Option<JoinHandle<Option<Stream>>>,
+    /// A talk with the lamp is open.
+    in_talk: bool,
+    /// Better words that came while they paused in a line nobody had called yet: which, since when they paused, and the words.
+    held: Option<(String, u64, String)>,
     /// Where the open line's sound goes.
     sound: Option<mpsc::UnboundedSender<Sound>>,
     readings: Vec<Reading>,
     /// Read, and waiting for its sound, which comes with it.
     over: Vec<HearingLine>,
     again: Again,
+    /// Second readings begun for lines that are over and that nobody has judged yet.
+    ahead: Vec<(String, Ahead)>,
     care: Care,
     /// The pause the mind is asked about, and which judges were there to read it.
     asked: Option<(u64, Vec<String>)>,
@@ -198,6 +207,9 @@ impl Ear {
         }
         log(&format!("lines are heard in {language}"));
         self.services.live.language.clone_from(language);
+        if let Some(talk) = &mut self.services.talk {
+            talk.language.clone_from(language);
+        }
         self.services.whole.language.clone_from(language);
         self.whole = Whole::new(&self.services.whole)?;
         // The one that is open already was told the language before.
@@ -208,10 +220,53 @@ impl Ear {
         Ok(())
     }
 
+    /// Who hears a line that begins now: the better reader in a talk, from its first sound on. For a line already begun it
+    /// would be slower than reading it whole (hear-m2 on #12964, 24 and 25 Dec).
+    fn reader(&self) -> (HeardBy, Service) {
+        match self.services.talk.as_ref().filter(|_| self.in_talk) {
+            Some(talk) => (HeardBy::Nova, talk.clone()),
+            None => (self.services.by, self.services.live.clone()),
+        }
+    }
+
+    /// A talk with the lamp is open (`world/state`), or is over: the connection for the next line is to its reader.
+    fn talks(&mut self, open: bool) {
+        if self.in_talk == open {
+            return;
+        }
+        self.in_talk = open;
+        if self.services.talk.is_some()
+            && let Some(next) = self.next.take()
+        {
+            next.abort();
+            self.ready();
+        }
+    }
+
+    /// The open line is called, or something like the lamp's name was heard in it, however unsure `pai-name` is, which calls
+    /// nothing by itself: the better reading begins, at once if they pause. One the better reader hears needs none.
+    fn begins_better(&mut self) {
+        if self.lines.open_by() == Some(HeardBy::Parakeet) {
+            self.give(Sound::Called);
+        }
+    }
+
+    /// Tells the better words at the pause they are in, if the line is called by now.
+    fn tells_better(&mut self) {
+        let called = |(line, ..): &mut (String, u64, String)| {
+            self.lines.open() == Some(line.as_str()) && self.again.comes(line)
+        };
+        if let Some((_, until_us, words)) = self.held.take_if(called)
+            && let Some(line) = self.lines.better(until_us, &words)
+        {
+            self.say_line(&line);
+        }
+    }
+
     /// A connection for the next line, unless there is one.
     fn ready(&mut self) {
         if self.next.is_none() {
-            let service = self.services.live.clone();
+            let (_, service) = self.reader();
             self.next = Some(self.runtime.spawn(open(service)));
         }
     }
@@ -262,14 +317,8 @@ impl Ear {
                 if !self.judges().is_empty() {
                     self.turn.ask(since_us);
                 }
-                let first = self.services.by == HeardBy::Parakeet;
-                let called = first && self.lines.open().is_some_and(|line| self.again.comes(line));
                 let spoke = self.turn.spoke();
-                self.give(Sound::Pause {
-                    since_us,
-                    spoke,
-                    called,
-                });
+                self.give(Sound::Pause { since_us, spoke });
             }
             Step::Resumed => {
                 self.asked = None;
@@ -393,14 +442,15 @@ impl Ear {
         } else {
             OpenedBy::Person
         };
-        let (line, turn) = self.lines.began(spoke_us, self.services.by, opened);
+        let (by, service) = self.reader();
+        let (line, turn) = self.lines.began(spoke_us, by, opened);
         self.say_turn(&turn);
         self.say_line(&line);
         let (to, sounds) = mpsc::unbounded_channel();
         self.sound = Some(to);
         self.give(Sound::Heard(sound));
         let id = line.line;
-        let (next, service) = (self.next.take(), self.services.live.clone());
+        let next = self.next.take();
         let (whole, tells) = (self.whole.clone(), self.tells.clone());
         let line = id.clone();
         let task = self.runtime.spawn(async move {
@@ -443,6 +493,11 @@ impl Ear {
                         self.asks(until_us, words.as_deref());
                     }
                 }
+                Heard::First(Told::Better(until_us, words)) => {
+                    // Begun for a sound like the name, it is told to nobody unless something calls the line.
+                    self.held = Some((line, until_us, words));
+                    self.tells_better();
+                }
                 Heard::First(Told::Broke(why)) => log(&format!("line {line}: {why}")),
                 Heard::First(Told::Read(read)) => self.first(&line, read),
                 Heard::First(Told::Whole(read)) => {
@@ -456,6 +511,9 @@ impl Ear {
                         let coming = self.again.over(line, sound);
                         if coming.sound.is_empty() {
                             self.say_line(&coming.line);
+                            if !ahead.is_empty() && self.again.keeps(&coming.line.line) {
+                                self.ahead.push((coming.line.line, ahead));
+                            }
                         } else {
                             self.read_again(coming, ahead);
                         }
@@ -558,8 +616,17 @@ impl Ear {
         let waits = self.lines.waits(&verdict.line)
             || self.over.iter().any(|over| over.line == verdict.line);
         if let Some(coming) = self.again.judged(verdict, waits) {
-            self.read_again(coming, Ahead::new());
+            let line = &coming.line.line;
+            let begun = self.ahead.iter().position(|(of, _)| of == line);
+            let begun = begun.map(|at| self.ahead.swap_remove(at).1);
+            self.read_again(coming, begun.unwrap_or_default());
         }
+        if verdict.called.open && self.lines.open() == Some(verdict.line.as_str()) {
+            self.begins_better();
+            self.tells_better();
+        }
+        let again = &self.again;
+        self.ahead.retain(|(line, _)| again.keeps(line));
     }
 
     /// Says that a line is being read again, and has it read whole, unless that began `ahead`, at its last pause.
@@ -596,6 +663,8 @@ impl Ear {
         self.plain.shut();
         self.over_voice.shut();
         self.words.clear();
+        self.ahead.clear();
+        self.held = None;
         // Told, and nothing more may be read of them.
         let over = std::mem::take(&mut self.over);
         for line in over.iter().chain(&self.again.shut()) {
@@ -658,6 +727,9 @@ pub fn serve(
     let mut words = from(bus, StopHeard::TOPIC, StopHeard::TYPE, StopHeard::WRITERS)?;
     let writers = SpeakerPlayed::WRITERS;
     let mut played = from(bus, SpeakerPlayed::TOPIC, SpeakerPlayed::TYPE, writers)?;
+    let mut names = bus.subscribe_typed(NameHeard::TOPIC, NAME, NameHeard::TYPE)?;
+    let mut world = bus.subscribe_typed(WorldState::TOPIC, NAME, WorldState::TYPE)?;
+    let mut talk_until: Option<Instant> = None;
     // Kept, and said by programs that end once they have: nobody there to check.
     let mut language = bus.subscribe_typed(SetupLanguage::TOPIC, NAME, SetupLanguage::TYPE)?;
     let whole = Whole::new(&services.whole)?;
@@ -694,10 +766,13 @@ pub fn serve(
         lines: Lines::new(run),
         began_us: 0,
         next: None,
+        in_talk: false,
+        held: None,
         sound: None,
         readings: Vec::new(),
         over: Vec::new(),
         again: Again::default(),
+        ahead: Vec::new(),
         care: Care::default(),
         asked: None,
         somebody,
@@ -741,7 +816,19 @@ pub fn serve(
                 ear.speaks(&set)?;
             }
         }
+        while let Some(message) = world.recv(Duration::ZERO)? {
+            if let Ok(state) = message.parse::<WorldState>() {
+                let until = Instant::now() + WorldState::LASTS;
+                talk_until = (state.conversation_open && !message.expired).then_some(until);
+            }
+        }
+        while let Some(message) = names.recv(Duration::ZERO)? {
+            if message.parse::<NameHeard>().is_ok() {
+                ear.begins_better();
+            }
+        }
         let now = Instant::now();
+        ear.talks(talk_until.is_some_and(|until| now < until));
         let opens = open_until.is_some_and(|until| now < until);
         if opens != open {
             open = opens;

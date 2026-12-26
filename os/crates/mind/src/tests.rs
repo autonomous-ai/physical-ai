@@ -11816,7 +11816,7 @@ async fn a_stop_and_a_wait_have_a_decision_too() {
             words: true,
             r#move: false,
         };
-        judge.stop_heard(Some(kind), over, 2_400_000);
+        judge.stop_heard(Some(kind), over, 2_400_000, 2_400_000);
         judge.turn(line, pai_msgs::TurnState::Ended, 3_000_000);
         let heard = json!({"line": line, "final": true, "called": {"open": false},
             "start_us": 2_000_000, "words": words});

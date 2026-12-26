@@ -312,8 +312,12 @@ pub(crate) fn take_notes(
 }
 
 /// How the second reading of a line went, as `heard` says it on `hearing/line` (contract 0.265); None
-/// while it is still to come, and for a line that isn't read again.
+/// while it is still to come, for a line that isn't read again, and for one that is still open: what it has at a pause
+/// (0.361) isn't all of it.
 pub(crate) fn how_it_went(heard: &HearingLine) -> Option<MindHearRequest> {
+    if !heard.r#final {
+        return None;
+    }
     let (words, none_heard) = match heard.again? {
         ReadAgain::Coming => return None,
         ReadAgain::Better => (heard.words.clone().unwrap_or_default(), false),

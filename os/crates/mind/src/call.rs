@@ -46,7 +46,7 @@ pub(crate) use asked::{address, addressed};
 use crate::{aloud::same_words, for_me::Sounds};
 use pai_msgs::{
     CallKind, CallPause, CallVerdict, Called, CalledWhy, Finished, HearingLine, HearingWord,
-    NameHeard, OpenedBy, OverWhat, StopOver, TurnState, Voice,
+    NameHeard, OpenedBy, OverWhat, ReadAgain, StopOver, TurnState, Voice,
 };
 use std::collections::VecDeque;
 
@@ -279,6 +279,8 @@ pub struct Call {
     to_ask: Vec<String>,
     /// Lines whose pause to ask it about.
     pauses: Vec<String>,
+    /// Those read better since they were asked about.
+    better: Vec<String>,
 }
 
 impl Call {
@@ -379,6 +381,20 @@ impl Call {
         ask
     }
 
+    /// The lines read better at the pause they are in, or with a voice known since, drained: the answer begun there was to
+    /// other words. Whether they have finished was asked, and isn't asked again.
+    pub fn read_better(&mut self) -> Vec<HearingLine> {
+        let better = std::mem::take(&mut self.better);
+        let still = |id: &String| {
+            let line = self
+                .lines
+                .iter()
+                .find(|line| line.id == *id && !line.heard)?;
+            line.pause.as_ref().map(|pause| pause.heard.clone())
+        };
+        better.iter().filter_map(still).collect()
+    }
+
     /// `heard`, a line still open, came with what they had said when they paused. The same pause again
     /// says that they are quiet still and it was another voice that spoke: a radio's.
     /// The one told last is the line's newest, though it be an earlier moment: beside a radio, what the
@@ -394,6 +410,19 @@ impl Call {
             return;
         };
         if let Some(pause) = (line.pause.as_mut()).filter(|pause| pause.until_us == until_us) {
+            if heard.again == Some(ReadAgain::Better) {
+                let words = |line: &HearingLine| line.words.clone().unwrap_or_default();
+                let voice = |line: &HearingLine| line.sound.as_ref().and_then(|sound| sound.voice);
+                let same = same_words(&words(&pause.heard), &words(heard))
+                    && voice(&pause.heard) == voice(heard);
+                pause.heard = heard.clone();
+                // Not asked at all yet, it is asked with these, and the answer begun on them.
+                let first = pause.waited.is_empty() && self.pauses.contains(&heard.line);
+                if !same && !first {
+                    self.better.push(heard.line.clone());
+                }
+                return;
+            }
             if std::mem::take(&mut pause.over) && !pause.asked {
                 self.pauses.push(heard.line.clone());
             }
@@ -728,7 +757,10 @@ impl Call {
                 Answer::Asks(CallKind::Stop) | Answer::NobodyKnows => {
                     self.a_stop_nobody_judged(word_us, now_us);
                 }
-                Answer::Asks(CallKind::Start) | Answer::ForTheLamp | Answer::NotForIt => {}
+                Answer::Asks(CallKind::Start)
+                | Answer::ForTheLamp
+                | Answer::ByName
+                | Answer::NotForIt => {}
             }
             return;
         };

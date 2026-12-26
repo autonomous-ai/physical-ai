@@ -5479,6 +5479,7 @@ mod tests {
             hold: Some(GateHold {
                 scopes: vec!["all".into()],
                 why: Some("stop".into()),
+                word_us: None,
             }),
             ..open()
         };
