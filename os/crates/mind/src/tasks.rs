@@ -606,12 +606,13 @@ impl WorkPrivacy {
     }
 }
 
-/// Numbers refer to the opening list throughout a reply. A change in this
-/// round may be ordered after the job. Only confirmed changes outlive the round.
+/// A round names the wishes it was shown, even when a change follows the
+/// job. A later round can have new numbers. Keep confirmed changes by the
+/// identity memory uses to take back that wish, including its owner.
 #[derive(Default)]
 pub(super) struct WishChanges {
     pending: Vec<u64>,
-    changed: Vec<u64>,
+    changed: Vec<pai_msgs::memory_asked::TakeBack>,
 }
 
 impl WishChanges {
@@ -630,21 +631,64 @@ impl WishChanges {
         self.pending.extend(calls.iter().filter_map(Self::number));
     }
 
-    pub(super) fn confirmed(&mut self, call: &crate::model::Call, result: &serde_json::Value) {
+    pub(super) fn confirmed(
+        &mut self,
+        call: &crate::model::Call,
+        result: &Value,
+        wishes: &[crate::remembered::Wish],
+    ) {
         // An unchanged wish, or one kept separately, has no previous text.
         if result["ok"] == true
             && result[crate::acts::WAS].is_string()
-            && let Some(number) = Self::number(call)
+            && let Some(wish) = Self::number(call).and_then(|n| numbered(wishes, n))
         {
-            self.changed.push(number);
+            self.changed.push(wish.back.clone());
         }
     }
 
-    fn affects(&self, number: &serde_json::Value) -> bool {
-        number
-            .as_u64()
-            .is_some_and(|n| self.pending.contains(&n) || self.changed.contains(&n))
+    fn affects(&self, number: u64, wish: &crate::remembered::Wish) -> bool {
+        self.pending.contains(&number) || self.changed.contains(&wish.back)
     }
+}
+
+fn numbered(wishes: &[crate::remembered::Wish], number: u64) -> Option<&crate::remembered::Wish> {
+    wishes.get(usize::try_from(number.checked_sub(1)?).ok()?)
+}
+
+#[test]
+fn handover_a_new_list_can_reuse_the_number_of_a_withdrawn_wish() {
+    use crate::remembered::Wish;
+    use pai_msgs::memory_asked::TakeBack;
+
+    let wish = |id, text: &str| Wish {
+        back: TakeBack::of(None, id),
+        text: text.into(),
+        secret: false,
+        until_unix_ms: None,
+    };
+    let print = wish(7, "Large print.");
+    let binding = wish(9, "Hardcovers.");
+    let mut changes = WishChanges::default();
+    let drop_print = crate::model::Call {
+        id: "a".into(),
+        name: crate::acts::NOT_ANY_MORE.into(),
+        args: json!({"number":1}),
+    };
+    changes.observe(std::slice::from_ref(&drop_print));
+    changes.confirmed(
+        &drop_print,
+        &json!({"ok":true,"was":"Large print."}),
+        &[print.clone(), binding.clone()],
+    );
+    changes.observe(&[]);
+    let refreshed = [binding, wish(10, "Short answers.")];
+    assert!(!changes.affects(1, numbered(&refreshed, 1).unwrap()));
+    assert!(changes.affects(2, &print));
+    let other = Wish {
+        back: TakeBack::of(Some("p-0000000000000001"), 7),
+        ..print
+    };
+    assert!(!changes.affects(1, &other));
 }
 
 pub(super) enum Omitted {
@@ -665,10 +709,7 @@ impl crate::Mind {
         if matches!(answer.work_privacy, WorkPrivacy::BetweenUs) {
             return Err(Omitted::Private);
         }
-        let chosen = |number: &serde_json::Value| {
-            let index = usize::try_from(number.as_u64()?.checked_sub(1)?).ok()?;
-            answer.wishes.get(index)
-        };
+        let chosen = |number: &Value| numbered(&answer.wishes, number.as_u64()?);
         let numbers: &[serde_json::Value] = match call.args.get("wishes") {
             None => &[],
             Some(value) => value.as_array().ok_or(Omitted::WishUnavailable)?,
@@ -691,7 +732,8 @@ impl crate::Mind {
         let mut wishes = Vec::new();
         let now = crate::clock::wall_ms();
         for number in numbers {
-            let wish = chosen(number).ok_or(Omitted::WishUnavailable)?;
+            let number = number.as_u64().ok_or(Omitted::WishUnavailable)?;
+            let wish = numbered(&answer.wishes, number).ok_or(Omitted::WishUnavailable)?;
             if (wish.back.person.is_some() && wish.back.person != person)
                 || wish
                     .until_unix_ms
@@ -699,7 +741,7 @@ impl crate::Mind {
             {
                 return Err(Omitted::WishUnavailable);
             }
-            if !answer.wish_changes.affects(number) && !wishes.contains(&wish.text) {
+            if !answer.wish_changes.affects(number, wish) && !wishes.contains(&wish.text) {
                 wishes.push(wish.text.clone());
             }
         }
@@ -716,11 +758,7 @@ impl crate::Mind {
             before,
             wishes,
             speaks: (!language.is_empty()).then_some(language),
-            then: Some(if call.args["then"] == "verbatim" {
-                pai_msgs::TaskAnswer::Verbatim
-            } else {
-                pai_msgs::TaskAnswer::Summary
-            }),
+            then: Some(pai_msgs::TaskAnswer::Summary),
             ..Default::default()
         })
     }

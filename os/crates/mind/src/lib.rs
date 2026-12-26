@@ -3457,7 +3457,9 @@ impl Mind {
                         }
                     }
                     if acts::is_a_wish(&name) {
-                        answer.wish_changes.confirmed(&calls[at], &result);
+                        answer
+                            .wish_changes
+                            .confirmed(&calls[at], &result, &answer.wishes);
                         answer.heeded |= result["ok"] == true;
                     }
                     answer.acts.extend(act);
@@ -4110,6 +4112,10 @@ impl Mind {
             // second attempt just because optional context could not be sent.
             Err(tasks::Omitted::WishUnavailable) => true,
         };
+        // The delivery choice contains no personal context.
+        if call.args["then"] == "verbatim" {
+            ask.handover.then = Some(pai_msgs::TaskAnswer::Verbatim);
+        }
         if let Some((skill, when)) = skill.clone().zip(call.args.get("when").cloned()) {
             let pages = self.skills_listed().await.paged;
             if !pages

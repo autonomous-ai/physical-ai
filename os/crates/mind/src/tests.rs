@@ -9378,6 +9378,38 @@ async fn handover_the_talk_sees_both_conditions_and_can_give_the_complete_job() 
 }
 
 #[tokio::test]
+async fn handover_after_care_can_still_request_a_reading() {
+    let handed = Handed::answering(Ok(()));
+    let ask = Turn::says(&[]).calling(
+        START_TASK,
+        json!({"task":"Write a poem", "then":"verbatim", "continues":true}),
+    );
+    let (mind, _, _) = tasked(
+        vec![Turn::says(&["I am here."]), ask, Turn::says(&["Okay."])],
+        &handed,
+    );
+    hear(
+        &mind,
+        Line {
+            care: true,
+            ..line("l-1", "I need help.")
+        },
+    )
+    .await;
+    assert!(mind.withheld().is_some());
+    hear(&mind, line("l-2", "Write me a little poem.")).await;
+    let asks = handed.asks();
+    assert_eq!(asks.len(), 1);
+    assert_eq!(
+        asks[0].1.handover,
+        pai_msgs::TaskHandover {
+            then: Some(pai_msgs::TaskAnswer::Verbatim),
+            ..Default::default()
+        }
+    );
+}
+
+#[tokio::test]
 async fn handover_can_ask_for_the_words_themselves() {
     let handed = Handed::answering(Ok(()));
     let words = "Write a funny little poem about a sock that lives in a drawer.";
