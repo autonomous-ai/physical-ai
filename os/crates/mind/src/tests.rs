@@ -13567,9 +13567,8 @@ async fn a_talk_begun_before_the_name_was_heard_is_the_answer_when_it_is_told_th
     for (words, at_the_pause, over, asks) in [
         ("Hey Lamp, where are my keys?", ForMe, Name, 1),
         ("Hey Lamp, where are my keys?", Name, ForMe, 1),
-        ("Hey Lynn, where are my keys?", ForMe, Name, 2),
-        ("Hey Lynn, where are my keys?", Name, Name, 1),
         ("Where are my keys?", ForMe, Name, 2),
+        ("Where are my keys?", Name, Name, 1),
         ("", Touch, Name, 2),
     ] {
         let turns = (0..2).map(|_| Turn::says(&["On the shelf."])).collect();
@@ -13643,7 +13642,8 @@ fn what_a_line_is_told_otherwise_has_its_own_name() {
 
 /// Whose line it is, is looked at again as it is over: the eyes may have known their face only since.
 /// What was begun for somebody the lamp didn't know is no answer to the one it knows by then, whose
-/// own memory it hasn't read (Reviewer 1, #12964, 26 Dec). Somebody else coming in changes nothing.
+/// own memory it hasn't read (Reviewer 1, #12964, 26 Dec). Nor is it once somebody else came in: the
+/// model was told who is here.
 #[tokio::test]
 async fn a_talk_begun_for_somebody_not_known_yet_is_not_the_answer_to_who_they_are() {
     let not_known = json!({"track": "f1", "ids": ["f1"], "known": false,
@@ -13655,7 +13655,7 @@ async fn a_talk_begun_for_somebody_not_known_yet_is_not_the_answer_to_who_they_a
     for (at_the_pause, over, asks) in [
         (vec![&not_known], vec![&known], 2),
         (vec![&known], vec![&not_known], 2),
-        (vec![&known], vec![&known, &other], 1),
+        (vec![&known], vec![&known, &other], 2),
         (vec![&not_known], vec![&not_known], 1),
     ] {
         let turns = (0..2).map(|_| Turn::says(&["On the shelf."])).collect();
@@ -13830,6 +13830,8 @@ async fn a_talk_begun_at_a_pause_is_not_the_answer_once_what_it_was_told_is_no_l
             "people": [{"track": "f1", "ids": ["f1"], "known": false,
                 "face": {"n": 1, "ids": ["f1"]}}],
             "self": {"posture": {"stand": "standing", "share": 100},
+                "doing": [{"who": "pai-act", "what": "dance", "asked_by": "h-1.2-1",
+                    "since_us": now - 9_000_000}],
                 "light": {"on": true, "colour": "warm", "level": 3, "whose": "person",
                     "drawn": true, "since_us": now - 60_000_000},
                 "timers": {"items": [{"id": 12, "kind": "timer", "text": "tea", "set_unix_ms": 0,
@@ -13838,7 +13840,7 @@ async fn a_talk_begun_at_a_pause_is_not_the_answer_once_what_it_was_told_is_no_l
                     "goal": "sort the files"}]}})
     };
     type Change = fn(&mut Value);
-    let cases: [(&str, &str, Change, usize); 9] = [
+    let cases: [(&str, &str, Change, usize); 13] = [
         ("nothing", "Where are my keys?", |_| (), 1),
         (
             "it rises",
@@ -13899,6 +13901,33 @@ async fn a_talk_begun_at_a_pause_is_not_the_answer_once_what_it_was_told_is_no_l
             },
             2,
         ),
+        (
+            "the dance ended",
+            "Are you still dancing?",
+            |world| world["self"]["doing"] = json!([]),
+            2,
+        ),
+        (
+            "it folded up",
+            "Are you standing?",
+            |world| world["self"]["posture"] = json!({"stand": "folded", "share": 0}),
+            2,
+        ),
+        (
+            "a hand pushes it",
+            "Is anybody touching you?",
+            |world| {
+                world["self"]["hand"] =
+                    json!({"pushed": true, "since_us": world["at_ms"].as_u64().unwrap() * 1_000})
+            },
+            2,
+        ),
+        (
+            "a private room",
+            "Can you see me?",
+            |world| world["privacy"] = json!("closed"),
+            2,
+        ),
     ];
     let mut wrong = Vec::new();
     for (what, words, change, asks) in cases {
@@ -13915,7 +13944,12 @@ async fn a_talk_begun_at_a_pause_is_not_the_answer_once_what_it_was_told_is_no_l
         asked_times(&model, 1).await;
         // Told of all that changes here: else nothing about it could go wrong.
         let told = model.asked()[0].system.clone();
-        for fact in ["warm at level 3", "\"tea\"", "(number 41)"] {
+        for fact in [
+            "warm at level 3",
+            "\"tea\"",
+            "(number 41)",
+            "dance (pai-act",
+        ] {
             assert!(told.contains(fact), "{fact}: {told}");
         }
         let mut over = room(0);
