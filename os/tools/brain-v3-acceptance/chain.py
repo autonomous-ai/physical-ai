@@ -545,17 +545,19 @@ def stops(bus, case):
     # A sound that may be one is asked for as soon as it is known to be, by its words at the latest, however long they take.
     asks = bus.on("act/request", at - S // 2, min(case["until"], max(at + 3 * S, case.get("known", 0) + S)), lambda b: (b.get("action") or {}).get("kind") == "stop")
     steps.append(one(asks, "act/request stop", "asked"))
+    # Its words end once it is known to be a stop, not by a sound that may be one (contract 0.403).
+    ends = asks[0].at_us if asks else at
     if case.get("word") == "pause":
         # From contract 0.346 on nothing is held for a "wait". It is kept, until somebody speaks to the lamp or touches it.
         kept = [m for m in bus.on("gate/hold", at, min(case["until"], at + 30 * S)) if m.body.get("told_to_wait")]
         if kept:
             gone = [m for m in bus.on("gate/hold", kept[0].at_us, min(case["until"], at + 30 * S)) if not m.body.get("told_to_wait")]
             steps.append((WRONG, "told later than a second") if kept[0].at_us > at + S else (WRONG, "forgotten before anybody spoke") if gone else by_whom(kept[:1], "gate/hold"))
-            return steps + goes_still(bus, at, case["until"]) + settles(bus, heard, case["until"])
+            return steps + goes_still(bus, ends, case["until"]) + settles(bus, heard, case["until"])
     hold = bus.on("gate/hold", at, at + S, lambda b: b.get("scopes"))
-    whole = [m for m in hold if "all" in m.body["scopes"] or ({"speak"} if case.get("word") == "pause" else {"speak", "move"}) <= set(m.body["scopes"])]
+    whole = [m for m in hold if {"all", "move"} & set(m.body["scopes"])]
     steps.append(by_whom(whole[:1], "gate/hold") if whole else (WRONG, "never within a second"))
-    return steps + goes_still(bus, at, case["until"]) + settles(bus, heard, case["until"])
+    return steps + goes_still(bus, ends, case["until"]) + settles(bus, heard, case["until"])
 
 
 def no_stop(bus, case):

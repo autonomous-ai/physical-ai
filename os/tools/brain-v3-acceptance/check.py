@@ -7391,7 +7391,7 @@ def lifted_after(messages, held, after_us):
 def scene_first_hold_silent(messages, report, args, requests):
     """The hold, alone (PM 13:16): a stop or wait heard with no word over the lamp's words holds the body at once, nothing is
     judged of it before its words are read (contract 0.308), and it lifts as soon as the ears say that nobody spoke
-    (contract 0.338)."""
+    (contract 0.338). What it says goes on through it (contract 0.403)."""
     found = unnamed_hearing(messages, report)
     if not found:
         return
@@ -7399,6 +7399,11 @@ def scene_first_hold_silent(messages, report, args, requests):
     guessed = [m for m in on(messages, "call/verdict") if m.payload.get("kind") in ("pause", "stop") and 0 <= m.at_us - heard.at_us <= 1_000_000]
     report.check(not guessed, "not-guessed", "no `call/verdict` says what it was" if not guessed
                  else f"`call/verdict` says {guessed[0].payload['kind']} with no words read")
+    states = on(messages, "voice/state")
+    before = [m for m in states if m.at_us <= heard.at_us]
+    broke = [m for m in states if 0 < m.at_us - heard.at_us <= STOP_WITHIN_US and m.payload.get("state") != "speaking"]
+    if need(report, [m for m in before[-1:] if m.payload.get("state") == "speaking"], "speaking-at-the-sound", "the lamp speaking as it came"):
+        report.check(not broke, "words-go-on", "its words went on through it" if not broke else f"{broke[0].payload.get('state')} {(broke[0].at_us - heard.at_us) / 1000:.0f} ms after it")
     if not held:
         return
     lifted = lifted_after(messages, held, heard.at_us)

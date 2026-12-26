@@ -524,15 +524,12 @@ fn known(until_us: u64) -> StopSettled {
     StopSettled { until_us }
 }
 
-/// A stop word heard over something to stop (contracts 0.308 and 0.338): the lamp's moves and words are
-/// held at once, no stop is said, and they stay held, however long it takes, until the mind knows what
-/// that very word was. A stop among them is said as one.
+/// A stop word heard over something to stop (contracts 0.308 and 0.338): the lamp's moves are held at
+/// once, no stop is said, and they stay held, however long it takes, until the mind knows what that very
+/// word was. Its words are not held (0.403). A stop among them is said as one.
 #[test]
 fn a_word_that_may_be_a_stop_holds_the_lamp_until_it_is_known_what_it_was() {
-    let body = (
-        vec!["move".to_owned(), "speak".to_owned()],
-        Some("maybe_stop".to_owned()),
-    );
+    let body = (vec!["move".to_owned()], Some("maybe_stop".to_owned()));
     let mut gate = read_unmuted();
     gate.heard(&word(10 * S, false, true));
     for at_us in [10 * S, 13 * S, 40 * S] {
@@ -714,7 +711,7 @@ fn what_is_said_right_after_a_stop_is_not_hidden_by_it() {
     assert_eq!(held(&gate, 12 * S), all);
     // The first one's three seconds are over, and the word isn't known yet.
     gate.heard(&word(12 * S + 1, true, false));
-    assert_eq!(held(&gate, 10 * S + HOLDS_US).0, ["move", "speak"]);
+    assert_eq!(held(&gate, 10 * S + HOLDS_US).0, ["move"]);
     gate.settled(&known(13 * S));
 
     let wait = judged("line-2", Some(CallKind::Pause), 12 * S);
