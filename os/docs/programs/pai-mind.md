@@ -84,10 +84,10 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-voice` |
 | `apps/call` | – | `pai-control` |
 | `apps/trigger` | – | `pai-control` |
-| `call/pause` | event | `pai-voice` |
-| `call/verdict` | kept | `pai-act`, `pai-body`, `pai-cloud`, `pai-eyes`, `pai-gate`, `pai-tasks`, `pai-thought`, `pai-voice`, `pai-world` |
+| `call/pause` | event | `pai-hear`, `pai-voice` |
+| `call/verdict` | kept | `pai-act`, `pai-body`, `pai-cloud`, `pai-eyes`, `pai-gate`, `pai-hear`, `pai-speak`, `pai-tasks`, `pai-thought`, `pai-voice`, `pai-world` |
 | `hearing/line` | event | `pai-body`, `pai-eyes`, `pai-memory`, `pai-skills`, `pai-thought`, `pai-world` |
-| `mind/decision` | event | `pai-act`, `pai-skills`, `pai-thought`, `pai-world` |
+| `mind/decision` | event | `pai-act`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-world` |
 | `mind/thread` (not yet) | kept | not yet: `pai-learn`, `pai-memory` |
 | `mind/turn` (the design's; not seen in the code) | event | by the design, not seen in the code: `pai-world` |
 | `talk/state` | kept | `pai-world` |
