@@ -25,7 +25,8 @@
       "when": "smells like it is burning",
       "first_ms": 300,
       "every_ms": 10,
-      "say": "Careful, something is burning by the desk."
+      "say": "Careful, something is burning by the desk.",
+      "again": true
     },
     {
       "again": true,

@@ -978,6 +978,23 @@ def first_minute_test():
         why = "they spoke first, so it wasn't said, and they haven't heard it" if told else "dropped, user interrupted, by person"
         r.files = {"thought.jsonl": stream_asked([ask(21.0, "a moment"), ask(24.0, f"a moment\n  - your talk: {why}")])}
         return r.run("thought-gave-way", "--thought-asked", "{dir}/thought.jsonl")
+    def waited_scene(theirs=True, its_own=True, answered=True, waited=True):
+        r = Recording().world(4.0)
+        r.add(23.0, "act/request", {"id": "s1-1", "cause": "s1", "from": "thought", "action": {"kind": "talk", "what": "tell them the story of the walk in the forest"}})
+        if not waited:
+            r.add(23.1, "act/turns", {"id": "s1-1", "turn": "given"})
+        r.add(24.0, "voice/heard", {"text": "Hey Lamp, no more stories for today.", "finished": True})
+        if answered:
+            r.add(27.0, "voice/line", {"text": "All right, that's it for today.", "by": "lamp", "source": "reply", "request": 1})
+        if waited:
+            r.add(27.5, "act/turns", {"id": "s1-1", "turn": "given"})
+        r.world(50.0)
+        since = ('\nThey said: "no more stories for today."' if theirs else "") + ('\nYou said: "All right, that\'s it for today."' if its_own else "")
+        r.files = {"model.jsonl": stream_asked([ask(24.5, "Hey Lamp, no more stories for today."),
+                                                ask(25.0, "What to say: tell them the story of the walk in the forest"),
+                                                ask(27.8, 'It has said:\n1. 4 min ago: "Hello."\nIt is about to say: "tell them the story of the walk in the forest"'),
+                                                ask(28.0, "What to say: tell them the story of the walk in the forest" + since)])}
+        return r.run("thought-waited", "--asked", "{dir}/model.jsonl")
     def curious_scene(dropped=None, overlap=False, past=False, roll_at=None, host_ahead_s=0, yaw=2048, yaw_at=None, rolled=2250):
         r = Recording().world(4.0)
         r.add(5.4, "thought/step", {"id": "s1", "at_us": int(5.4 * S), "cause": "change", "actions": [],
@@ -1050,6 +1067,11 @@ def first_minute_test():
     expect("thought-gave-way: a remark that is lost fails", gave_way_scene(remarks=0), 1, "FAIL said-after")
     expect("thought-gave-way: said twice fails", gave_way_scene(remarks=2), 1, "FAIL said-after")
     expect("thought-gave-way: said before his answer fails", gave_way_scene(remark_first=True), 1, "FAIL answer-first")
+    expect("thought-waited: both sides of the exchange told, passes", waited_scene(), 0, "PASS told-theirs")
+    expect("thought-waited: not told what he said fails", waited_scene(theirs=False), 1, "FAIL told-theirs")
+    expect("thought-waited: not told what it said itself fails", waited_scene(its_own=False), 1, "FAIL told-its-own")
+    expect("thought-waited: he got no answer fails", waited_scene(answered=False), 1, "FAIL answered")
+    expect("thought-waited: a remark that never waited is no case", waited_scene(waited=False), 1, "FAIL case-waited")
     expect("thought-curious: all three did, one after another, passes", curious_scene(), 0, "PASS bob-did")
     expect("thought-curious: a dropped peek fails", curious_scene(dropped="peek"), 1, "FAIL peek-did")
     expect("thought-curious: a tilt over the peek fails", curious_scene(overlap=True), 1, "FAIL one-at-a-time")
