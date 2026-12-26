@@ -204,9 +204,6 @@ impl Window {
     fn newest(&self, length: usize) -> &[i16] {
         &self.samples[WINDOW - length..]
     }
-    fn sum(&self) -> i64 {
-        sum(&self.samples)
-    }
     /// Energy about the mean, so a microphone offset is not counted as signal.
     fn energy(&self) -> f64 {
         energy(&self.samples)
