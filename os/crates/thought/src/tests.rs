@@ -2569,18 +2569,18 @@ fn a_listening_answer_says_whether_it_was_for_the_lamp() {
 }
 
 #[test]
-fn a_moment_tells_the_lamps_local_time_and_weekday_once_the_clock_is_set() {
+fn a_moment_tells_the_lamps_local_time_and_date_once_the_clock_is_set() {
     use pai_local_time::LocalTime;
     // 2026-12-22 02:32 UTC, a Tuesday: 09:32 at seven hours east.
     let at = 1_797_906_720_000;
     assert_eq!(
         time_told(at, &LocalTime::Offset(7 * 60)),
-        "09:32 on Tuesday"
+        "09:32 on Tuesday 22 December 2026"
     );
-    // Across midnight the weekday follows the local day.
+    // Across midnight the date follows the local day.
     assert_eq!(
         time_told(at, &LocalTime::Offset(-3 * 60)),
-        "23:32 on Monday"
+        "23:32 on Monday 21 December 2026"
     );
     // A clock never set says nothing rather than a wrong time.
     assert_eq!(time_told(60_000, &LocalTime::Offset(0)), "");
