@@ -175,8 +175,10 @@ impl World {
             .count();
         self.faces = Some((at_us, count(faces.faces.len()), count(facing)));
         self.grown.faces(faces, at_us);
+        self.grown.named(&self.known_faces);
         self.mouths.look(faces, self.grown.mouths(), at_us);
         self.who_speaks(at_us);
+        self.named_late();
         // Nobody in view: whoever the eyes recognised has gone, and a face
         // that comes next is someone to recognise again (#9161).
         if faces.faces.is_empty() {
@@ -192,6 +194,7 @@ impl World {
 
     /// Whose faces the eyes know in view, by memory's id ([`known`]).
     pub fn known_faces(&mut self, known: Vec<known::KnownFace>) {
+        self.grown.named(&known);
         for one in &known {
             self.grown.knows(&one.face, &one.person);
         }

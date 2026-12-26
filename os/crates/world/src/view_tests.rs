@@ -3124,7 +3124,7 @@ fn a_face_the_eyes_say_follows_another_keeps_its_track_and_time() {
         Input::Faces,
         "eyes",
         T0 + 12 * S,
-        json!({ "faces": [follows] }),
+        json!({ "faces": [follows.clone()] }),
     );
     let person = &run.world.view(T0 + 12 * S, false).people[0];
     assert_eq!((person.track.as_str(), person.here_s), ("f1", 12));
@@ -3134,7 +3134,7 @@ fn a_face_the_eyes_say_follows_another_keeps_its_track_and_time() {
         Input::Faces,
         "eyes",
         T0 + 14 * S,
-        json!({ "faces": [face_json("f4", 0.2, true, None)] }),
+        json!({ "faces": [follows] }),
     );
     let person = &run.world.view(T0 + 15 * S, false).people[0];
     assert_eq!((person.track.as_str(), person.here_s), ("f1", 15));
@@ -5908,8 +5908,267 @@ fn who_comes_as_somebody_leaves_did_not_say_their_words() {
     for comes in [Some(bo), None] {
         assert_eq!(told(comes), (Some("f1".into()), None, None), "{comes:?}");
     }
-    let again = (Some("f3".into()), Some(1), Some(ana.into()));
+    // By the id they had as their lips were read, and where they are now.
+    let again = (Some("f1".into()), Some(1), Some(ana.into()));
     assert_eq!(told(Some(ana)), again);
+}
+
+/// Reviewer 4 and Rebrand, #12964: Ana speaks for 4 s, is lost in the middle of it, and by the place
+/// alone the new face there follows hers. Her words are the new one's only when a print or a name says
+/// that it is her again.
+#[test]
+fn who_steps_in_front_of_somebody_did_not_say_their_words() {
+    let (ana, bo) = ("p-0123456789abcdef", "p-fedcba9876543210");
+    let told = |name: Option<&str>, print: bool, over_us: u64| {
+        let mut run = Replay::new();
+        let known = |face: &str, person: &str| {
+            vec![crate::known::KnownFace {
+                face: face.into(),
+                person: person.into(),
+            }]
+        };
+        run.presence(T0 - S, true, 0);
+        let line = |whole: bool| {
+            let mut line = json!({"line": "l-1", "final": whole, "called": {"open": false},
+                "start_us": T0, "opened": "person"});
+            if whole {
+                line["words"] = json!("I'm off, see you later");
+                line["sound"] = json!({"for_ms": 4_000});
+            }
+            line
+        };
+        run.feed(Input::HearingLine, "hear", T0, line(false));
+        let ends = 20 + over_us / (200 * MS);
+        for fifth in 0..=ends {
+            let at = T0 + fifth * 200 * MS;
+            at_the_line(&mut run, "l-1", "speaking", T0, at.min(T0 + 4 * S));
+            let mouth = if fifth < 5 { "unknown" } else { "yes" };
+            let mut look = match fifth {
+                0..=10 => json!({"faces": [lips_json("f1", 0.3, true, mouth, T0 + S)]}),
+                11..=13 => json!({ "faces": [] }),
+                _ => {
+                    let mut new = face_json("f2", 0.7, true, Some("no"));
+                    new["follows"] = json!("f1");
+                    json!({ "faces": [new] })
+                }
+            };
+            if print && fifth >= 14 {
+                look["again"] = json!({"f2": "f1"});
+            }
+            run.presence(at, true, 0);
+            run.feed(Input::Faces, "eyes", at, look);
+            run.world.known_faces(match (fifth, name) {
+                (0..=10, _) => known("f1", ana),
+                (17.., Some(name)) => known("f2", name),
+                _ => vec![],
+            });
+        }
+        let over = T0 + 4 * S + over_us;
+        run.feed(Input::HearingLine, "hear", over, line(true));
+        assert_eq!(run.counts.unreadable, 0);
+        let view = run.world.view(over, false);
+        let there = &view.people[0];
+        let heard = (view.happened.unwrap().entries.into_iter()).find_map(|entry| entry.heard);
+        let line = heard.unwrap();
+        ((line.face, line.who, line.person), there.person.clone())
+    };
+    for over_us in [500 * MS, 1_300 * MS] {
+        let hers = (Some("f1".to_owned()), None, None);
+        assert_eq!(
+            told(Some(bo), false, over_us),
+            (hers.clone(), Some(bo.into()))
+        );
+        assert_eq!(told(None, false, over_us), (hers, None));
+        // It is her, by a print of her or by her name.
+        let again = (Some("f1".to_owned()), Some(0), Some(ana.to_owned()));
+        for print in [true, false] {
+            let told = told(Some(ana), print, over_us);
+            assert_eq!(told, (again.clone(), Some(ana.into())));
+        }
+    }
+}
+
+/// Rebrand, #12964: whoever steps into the very place Ana had gets her passing id from the eyes, as she
+/// speaks or right after it. What was read under it before they came is still hers.
+#[test]
+fn whoever_gets_somebodys_passing_id_gets_none_of_their_words() {
+    let (ana, bo) = ("p-0123456789abcdef", "p-fedcba9876543210");
+    let known = |person: &str| {
+        vec![crate::known::KnownFace {
+            face: "f1".into(),
+            person: person.into(),
+        }]
+    };
+    // She is lost for three looks after `lost`, a fifth of a second each; the eyes know the next one 0.6 s
+    // after they came, and hold her name until then.
+    let told = |lost: u64, comes: Option<&str>, over_us: u64| {
+        let mut run = Replay::new();
+        run.presence(T0 - S, true, 0);
+        let line = |whole: bool| {
+            let mut line = json!({"line": "l-1", "final": whole, "called": {"open": false},
+                "start_us": T0, "opened": "person"});
+            if whole {
+                line["words"] = json!("I'm off, see you later");
+                line["sound"] = json!({"for_ms": 4_000});
+            }
+            line
+        };
+        run.feed(Input::HearingLine, "hear", T0, line(false));
+        run.world.known_faces(known(ana));
+        for fifth in 0..=(20 + over_us / (200 * MS)) {
+            let at = T0 + fifth * 200 * MS;
+            at_the_line(&mut run, "l-1", "speaking", T0, at.min(T0 + 4 * S));
+            let read = T0 + (at - T0).saturating_sub(S).min(3 * S) / S * S;
+            let mouth = if read == T0 { "unknown" } else { "yes" };
+            let faces = match fifth.checked_sub(lost) {
+                None | Some(0) => vec![lips_json("f1", 0.26, true, mouth, read)],
+                Some(1..=3) => vec![],
+                // Their first look still has what was read of her.
+                Some(_) => vec![lips_json("f1", 0.52, true, "yes", T0 + S)],
+            };
+            run.presence(at, true, 0);
+            run.feed(Input::Faces, "eyes", at, json!({ "faces": faces }));
+            if fifth == lost + 7 {
+                run.world.known_faces(comes.map(known).unwrap_or_default());
+            }
+        }
+        let over = T0 + 4 * S + over_us;
+        run.feed(Input::HearingLine, "hear", over, line(true));
+        assert_eq!(run.counts.unreadable, 0);
+        let view = run.world.view(over, false);
+        let heard = view
+            .happened
+            .unwrap()
+            .entries
+            .into_iter()
+            .find(|entry| entry.heard.is_some());
+        let heard = heard.unwrap();
+        let line = heard.heard.unwrap();
+        let there = view.people[0].face.as_ref().map(|face| face.n);
+        let theirs = heard.face.map(|face| face.n);
+        (line.face, line.who, line.person, theirs == there)
+    };
+    let hers = Some("f1".to_owned());
+    for lost in [10, 19, 20] {
+        for over_us in [1_500 * MS, 1_900 * MS] {
+            let case = format!("lost at {lost}, over after {over_us}");
+            assert_eq!(
+                told(lost, Some(bo), over_us),
+                (hers.clone(), None, None, false),
+                "{case}"
+            );
+            let again = (hers.clone(), Some(0), Some(ana.to_owned()), true);
+            assert_eq!(told(lost, Some(ana), over_us), again, "{case}");
+        }
+    }
+}
+
+/// A name goes with an id only for as long as it was that person's: a third id, known by its print as one who
+/// had the first, isn't given the name of whoever has had it since.
+#[test]
+fn an_id_two_people_had_names_no_third_one() {
+    let (ana, bo) = ("p-0123456789abcdef", "p-fedcba9876543210");
+    let known = |face: &str, person: &str| crate::known::KnownFace {
+        face: face.into(),
+        person: person.into(),
+    };
+    let whose = |names: &[&str]| {
+        let mut run = Replay::new();
+        run.presence(T0, true, 0);
+        for (n, person) in names.iter().enumerate() {
+            let at = T0 + 2 * n as u64 * S;
+            run.feed(
+                Input::Faces,
+                "eyes",
+                at,
+                json!({"faces": [face_json("f1", 0.3, true, None)]}),
+            );
+            run.world.known_faces(vec![known("f1", person)]);
+            run.feed(Input::Faces, "eyes", at + S, json!({"faces": []}));
+        }
+        let at = T0 + 2 * names.len() as u64 * S;
+        let look = json!({"faces": [face_json("f3", 0.3, true, None)], "again": {"f3": "f1"}});
+        run.feed(Input::Faces, "eyes", at, look);
+        run.world.view(at, false).people[0].person.clone()
+    };
+    assert_eq!(whose(&[ana]), Some(ana.into()));
+    assert_eq!(whose(&[ana, bo]), None);
+}
+
+/// World, #12964: a "Yes." is over before its own second is read. Its entry says who said it as soon as that
+/// is known, once and with no news of it; a line that was somebody's stays theirs.
+#[test]
+fn a_line_told_before_its_last_second_was_read_is_named_after_it() {
+    let ana = "p-0123456789abcdef";
+    let mut run = Replay::new();
+    run.presence(T0 - S, true, 0);
+    let look = |run: &mut Replay, at: u64, mouth: &'static str, read: u64| {
+        let look = json!({ "faces": [lips_json("f1", 0.3, true, mouth, read)] });
+        run.feed(Input::Faces, "eyes", at, look);
+    };
+    run.world.known_faces(vec![crate::known::KnownFace {
+        face: "f1".into(),
+        person: ana.into(),
+    }]);
+    for fifth in 0..=6 {
+        look(&mut run, T0 + fifth * 200 * MS, "unknown", 0);
+    }
+    let line = json!({"line": "l-1", "final": true, "called": {"open": false}, "start_us": T0 + 100 * MS,
+        "opened": "person", "words": "Yes.", "sound": {"for_ms": 700}});
+    run.feed(Input::HearingLine, "hear", T0 + 1_200 * MS, line);
+    let told = |run: &mut Replay, at: u64| {
+        let view = run.world.view(at, false);
+        let mut list = view.happened.clone().unwrap();
+        list.check().unwrap();
+        let events = run
+            .world
+            .take_events()
+            .iter()
+            .filter(|event| event.kind == WorldEventKind::Heard)
+            .count();
+        let entry = list.entries.remove(0);
+        let line = entry.heard.unwrap();
+        (
+            (list.n, events),
+            (line.face, line.who, line.person),
+            entry.face.is_some(),
+        )
+    };
+    let (news, by, number) = told(&mut run, T0 + 1_200 * MS);
+    assert_eq!((by, number), ((None, None, None), false));
+    look(&mut run, T0 + 2 * S, "yes", T0 + S);
+    let hers = (Some("f1".to_owned()), Some(0), Some(ana.to_owned()));
+    let (n, _) = news;
+    assert_eq!(told(&mut run, T0 + 2 * S), ((n, 0), hers.clone(), true));
+    // What is read later says nothing of it any more.
+    look(&mut run, T0 + 4 * S, "no", T0 + 3 * S);
+    assert_eq!(told(&mut run, T0 + 4 * S).1, hers);
+    assert_eq!(run.counts.unreadable, 0);
+}
+
+/// The one lost is back beside whoever stood in their place: two people, each with a number of their own.
+#[test]
+fn two_faces_in_one_look_never_have_one_number() {
+    let mut run = Replay::new();
+    let ana = || face_json("f1", 0.3, true, None);
+    let mut steps_in = face_json("f2", 0.5, true, None);
+    steps_in["follows"] = json!("f1");
+    desk_second(&mut run, T0, 0, &[ana()]);
+    let number = |run: &mut Replay, at: u64| -> Vec<u64> {
+        let view = run.world.view(at, false);
+        view.check().unwrap();
+        (view.people.iter())
+            .map(|one| one.face.as_ref().unwrap().n)
+            .collect()
+    };
+    let hers = number(&mut run, T0);
+    desk_second(&mut run, T0 + S, 0, &[steps_in.clone()]);
+    assert_eq!(number(&mut run, T0 + S), hers);
+    steps_in["follows"] = json!(null);
+    desk_second(&mut run, T0 + 2 * S, 0, &[steps_in, ana()]);
+    let two = number(&mut run, T0 + 2 * S);
+    assert_eq!(two[1], hers[0]);
+    assert!(two[0] > two[1]);
 }
 
 /// Whoever the eyes saw saying it is the eyes' to follow: with nobody seen any more they are gone as
@@ -6073,7 +6332,7 @@ fn a_line_is_told_with_who_said_it_and_never_with_a_guess() {
         Input::Faces,
         "eyes",
         T0 + S,
-        json!({ "faces": [follows, face_json("f2", 0.2, true, None)] }),
+        json!({ "faces": [follows, face_json("f2", 0.2, true, None)], "again": {"f3": "f1"} }),
     );
     let person = "p-0123456789abcdef";
     run.world.known_faces(vec![crate::known::KnownFace {

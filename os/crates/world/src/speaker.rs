@@ -7,7 +7,7 @@ use pai_msgs::{FacedLooks, Faces, LipsRead, PersonSlot, WorldView};
 use std::collections::VecDeque;
 
 /// Longer than any line.
-const KEPT_US: u64 = 30_000_000;
+pub(crate) const KEPT_US: u64 = 30_000_000;
 /// What one read of the lips covers.
 const SECOND_US: u64 = 1_000_000;
 /// Lips that fit a line this well, on the mean of its seconds, said it. Counted on lines of two people in
@@ -24,9 +24,14 @@ const LINES_KEPT: usize = crate::PENDING_MOST;
 /// Who the eyes saw saying a line.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum SaidBy {
-    /// The eyes' own id of their face as they said it, and their place among the people in view: none
-    /// once they have left, as it is somebody else's then.
-    Face(String, Option<PersonSlot>),
+    Face {
+        /// The eyes' own id of their face as they said it.
+        face: String,
+        /// Their place among the people in view: none once they have left, as it is somebody else's then.
+        who: Option<PersonSlot>,
+        /// When their lips were last read in it: the eyes may give the id to somebody else later.
+        at_us: u64,
+    },
     /// Nobody in view: none was there, or nobody's lips fit it.
     Unseen,
     /// Somebody was in view, and it can't be told whether it was them.
@@ -37,11 +42,9 @@ pub enum SaidBy {
 /// A face in view, and how its lips fit the sound.
 #[derive(Clone, Debug)]
 pub struct Mouth {
-    /// The eyes' own id of the face now.
+    /// The eyes' own id of the face. Whose it is, is asked when a line is judged: by then more is known
+    /// than as it was seen.
     pub id: String,
-    /// The face, as the eyes tell it: the first of the ids that follow each other. Whose it is, is asked
-    /// when a line is judged: by then more is known than as it was seen.
-    pub face: String,
     /// The newest second read of it, told again in each look until the next.
     pub lips: Option<LipsRead>,
 }
@@ -56,7 +59,7 @@ struct Look {
 /// One second of somebody's lips against the sound.
 #[derive(Clone, Debug)]
 struct Read {
-    face: String,
+    id: String,
     lips: LipsRead,
 }
 
@@ -78,6 +81,9 @@ pub struct Mouths {
     faced: FacedLooks,
     /// The newest lines, by their id.
     lines: VecDeque<(String, SaidBy)>,
+    /// Those of them that are over with nobody named, each from when to when it was said: its last second
+    /// is read after its end.
+    unnamed: VecDeque<(String, u64, u64)>,
     /// When the camera last shut or the eyes began again: nothing seen before counts any more.
     blind_us: u64,
 }
@@ -96,10 +102,10 @@ impl Mouths {
         }
         for face in &faces {
             let Some(lips) = face.lips else { continue };
-            let told = |read: &Read| read.face == face.face && read.lips.end_us == lips.end_us;
+            let told = |read: &Read| read.id == face.id && read.lips.end_us == lips.end_us;
             if !self.reads.iter().any(told) {
-                let face = face.face.clone();
-                self.reads.push_back(Read { face, lips });
+                let id = face.id.clone();
+                self.reads.push_back(Read { id, lips });
             }
         }
         self.looks.push_back(Look { at_us, faces });
@@ -111,21 +117,56 @@ impl Mouths {
         self.looks.clear();
         self.reads.clear();
         self.lines.clear();
+        self.unnamed.clear();
         self.faced = FacedLooks::default();
         self.blind_us = at_us;
     }
 
-    /// `line` was said from `start_us` to `end_us`, or is being said and got so far. `whose` tells which
-    /// faces are one person's, by what is known of them now.
+    /// `line` was said from `start_us` to `end_us`, or is being said and got so far. `whose` tells who
+    /// had an id at a time, by what is known of them now.
     pub fn saying(
         &mut self,
         line: &str,
         start_us: u64,
         end_us: u64,
-        whose: impl Fn(&str) -> String,
+        whose: impl Fn(&str, u64) -> String,
     ) {
         let by = self.by(start_us, end_us, whose);
         self.said(line, by);
+    }
+
+    /// `line` is over, said from `start_us` to `end_us`.
+    pub fn over(
+        &mut self,
+        line: &str,
+        start_us: u64,
+        end_us: u64,
+        whose: impl Fn(&str, u64) -> String,
+    ) {
+        self.saying(line, start_us, end_us, whose);
+        self.unnamed.retain(|(id, ..)| id != line);
+        if !matches!(self.said_by(line), Some(SaidBy::Face { .. })) {
+            if self.unnamed.len() == LINES_KEPT {
+                self.unnamed.pop_front();
+            }
+            self.unnamed.push_back((line.to_owned(), start_us, end_us));
+        }
+    }
+
+    /// The lines that were over with nobody named, and that what was read since names.
+    pub fn named_late(&mut self, whose: impl Fn(&str, u64) -> String) -> Vec<String> {
+        let mut named = Vec::new();
+        for (line, start_us, end_us) in std::mem::take(&mut self.unnamed) {
+            let by = self.by(start_us, end_us, &whose);
+            if matches!(by, SaidBy::Face { .. }) {
+                self.said(&line, by);
+                named.push(line);
+            } else if !(self.reads.iter()).any(|read| read.lips.end_us > end_us + SECOND_US) {
+                // Nothing said after it has been read yet: more of its own may come.
+                self.unnamed.push_back((line, start_us, end_us));
+            }
+        }
+        named
     }
 
     /// `by` said `line`.
@@ -151,7 +192,7 @@ impl Mouths {
     }
 
     /// Who the eyes saw saying what was said from `start_us` to `end_us`.
-    fn by(&self, start_us: u64, end_us: u64, whose: impl Fn(&str) -> String) -> SaidBy {
+    fn by(&self, start_us: u64, end_us: u64, whose: impl Fn(&str, u64) -> String) -> SaidBy {
         if start_us <= self.blind_us {
             return SaidBy::NotKnown;
         }
@@ -168,54 +209,63 @@ impl Mouths {
         if looks.is_empty() {
             looks = since(from_us).collect();
         }
-        let of = |look: &Look, person: &str| {
-            let place = look
-                .faces
-                .iter()
-                .position(|seen| whose(&seen.face) == person)?;
-            Some((look.faces[place].id.clone(), place))
+        let place = |look: &Look, person: &str| {
+            let mut faces = look.faces.iter();
+            faces.position(|seen| whose(&seen.id, look.at_us) == person)
         };
         // Whoever was out of view for more than half of it can't be told to have said it.
         let mut people: Vec<String> = Vec::new();
-        for face in looks.iter().flat_map(|look| &look.faces) {
-            let person = whose(&face.face);
-            let seen = looks.iter().filter(|look| of(look, &person).is_some());
+        let seen = |look: &&Look| {
+            look.faces
+                .iter()
+                .map(|face| whose(&face.id, look.at_us))
+                .collect::<Vec<_>>()
+        };
+        for person in looks.iter().flat_map(seen) {
+            let seen = looks.iter().filter(|look| place(look, &person).is_some());
             if !people.contains(&person) && seen.count() * 2 >= looks.len() {
                 people.push(person);
             }
         }
         // A second told under two ids of one person counts once.
         let fit = |person: &str| {
-            let mut fits: Vec<LipsRead> = Vec::new();
-            let its = |read: &&Read| read.tells_of(start_us, end_us);
-            for read in self.reads.iter().filter(its) {
-                let told = fits.iter().any(|fit| fit.end_us == read.lips.end_us);
-                if !told && whose(&read.face) == person {
-                    fits.push(read.lips);
+            let mut fits: Vec<&Read> = Vec::new();
+            for read in self
+                .reads
+                .iter()
+                .filter(|read| read.tells_of(start_us, end_us))
+            {
+                let end_us = read.lips.end_us;
+                let told = fits.iter().any(|fit| fit.lips.end_us == end_us);
+                if !told && whose(&read.id, end_us) == person {
+                    fits.push(read);
                 }
             }
-            let sum: f32 = fits.iter().map(|lips| lips.fit).sum();
-            (!fits.is_empty()).then(|| sum / fits.len() as f32)
+            let newest = *fits.iter().max_by_key(|read| read.lips.end_us)?;
+            let sum: f32 = fits.iter().map(|read| read.lips.fit).sum();
+            Some((sum / fits.len() as f32, newest))
         };
-        let fits = people.iter().map(|person| Some((person, fit(person)?)));
+        let fits = people.iter().map(|person| {
+            let (fit, newest) = fit(person)?;
+            Some((person, fit, newest))
+        });
         let Some(mut fits) = fits.collect::<Option<Vec<_>>>() else {
             return SaidBy::NotKnown;
         };
         fits.sort_by(|a, b| b.1.total_cmp(&a.1));
         match fits[..] {
-            [(person, best), ref others @ ..]
-                if best >= SAID_IT && others.iter().all(|(_, fit)| best - fit >= AHEAD) =>
+            [(person, best, read), ref others @ ..]
+                if best >= SAID_IT && others.iter().all(|(_, fit, _)| best - fit >= AHEAD) =>
             {
-                // By the id they had as they said it, at its end, and where they are now.
-                let last = looks.iter().rev().find_map(|look| of(look, person));
-                let now = self.looks.back().and_then(|look| of(look, person));
-                let place = now.map(|(_, place)| place);
-                let place = place.filter(|place| *place < WorldView::PEOPLE_MOST);
-                last.map_or(SaidBy::NotKnown, |(id, _)| {
-                    SaidBy::Face(id, place.and_then(|place| PersonSlot::try_from(place).ok()))
-                })
+                let now = self.looks.back().and_then(|look| place(look, person));
+                let now = now.filter(|place| *place < WorldView::PEOPLE_MOST);
+                SaidBy::Face {
+                    face: read.id.clone(),
+                    who: now.and_then(|place| PersonSlot::try_from(place).ok()),
+                    at_us: read.lips.end_us,
+                }
             }
-            [(_, best), ..] if best < DID_NOT => SaidBy::Unseen,
+            [(_, best, _), ..] if best < DID_NOT => SaidBy::Unseen,
             _ => SaidBy::NotKnown,
         }
     }
@@ -241,7 +291,6 @@ mod tests {
             for at_us in [end_us + S, end_us + S + S / 2] {
                 let faces = faces.iter().map(|(id, fit)| Mouth {
                     id: (*id).to_owned(),
-                    face: (*id).to_owned(),
                     lips: fit.map(|fit| LipsRead { fit, end_us }),
                 });
                 let none = Faces { faces: Vec::new() };
@@ -252,13 +301,28 @@ mod tests {
     }
 
     /// "f1b" is "f1", known again by a print or a name.
-    fn whose(face: &str) -> String {
-        face[..2].to_owned()
+    fn whose(id: &str, _: u64) -> String {
+        id[..2].to_owned()
     }
 
     impl Mouths {
         fn told(&self, start_us: u64, end_us: u64) -> SaidBy {
-            self.by(start_us, end_us, whose)
+            match self.by(start_us, end_us, whose) {
+                SaidBy::Face { face, who, .. } => SaidBy::Face {
+                    face,
+                    who,
+                    at_us: 0,
+                },
+                by => by,
+            }
+        }
+    }
+
+    fn face(id: &str, place: usize) -> SaidBy {
+        SaidBy::Face {
+            face: id.to_owned(),
+            who: PersonSlot::try_from(place).ok(),
+            at_us: 0,
         }
     }
 
@@ -273,7 +337,7 @@ mod tests {
 
     #[test]
     fn the_one_whose_lips_fit_the_line_said_it_and_a_doubt_names_nobody() {
-        let ana = |place| SaidBy::Face("f1".into(), Some(place));
+        let ana = |place| face("f1", place);
         assert_eq!(by(&[("f1", [FITS, FITS])]), ana(0));
         // The other one sits nearer, and chews or listens.
         assert_eq!(by(&[("f2", [NOT, NOT]), ("f1", [FITS, FITS])]), ana(1));
@@ -306,11 +370,11 @@ mod tests {
         let bo = [("f1", NOT), ("f2", FITS)];
         let mouths = seen([&ana, &ana, &ana, &bo, &bo]);
         let said = |from: u64, to: u64| mouths.told(from * S / 10, to * S / 10);
-        assert_eq!(said(90, 110), SaidBy::Face("f1".into(), Some(0)));
-        assert_eq!(said(110, 130), SaidBy::Face("f2".into(), Some(1)));
+        assert_eq!(said(90, 110), face("f1", 0));
+        assert_eq!(said(110, 130), face("f2", 1));
         // Shorter than a second, with most of one in it. Shorter than that, nobody can tell.
-        assert_eq!(said(102, 108), SaidBy::Face("f1".into(), Some(0)));
-        assert_eq!(said(112, 118), SaidBy::Face("f2".into(), Some(1)));
+        assert_eq!(said(102, 108), face("f1", 0));
+        assert_eq!(said(112, 118), face("f2", 1));
         assert_eq!(said(102, 107), SaidBy::NotKnown);
     }
 
@@ -324,18 +388,12 @@ mod tests {
             &[("f1b", FITS)],
             &[("f1b", FITS)],
         ]);
-        assert_eq!(
-            mouths.told(10 * S, 13 * S),
-            SaidBy::Face("f1b".into(), Some(0))
-        );
+        assert_eq!(mouths.told(10 * S, 13 * S), face("f1b", 0));
         // Somebody passes by at its end: they are no doubt about who said it.
         let ana = [("f1", FITS)];
         let passes = [("f1", FITS), ("f3", None)];
         let mouths = seen([&ana, &ana, &ana, &passes, &passes]);
-        assert_eq!(
-            mouths.told(10 * S, 13 * S),
-            SaidBy::Face("f1".into(), Some(0))
-        );
+        assert_eq!(mouths.told(10 * S, 13 * S), face("f1", 0));
         // And with nobody else there, it can't be told.
         let mouths = seen([&[], &[], &[], &ana, &ana]);
         assert_eq!(mouths.told(10 * S, 13 * S), SaidBy::NotKnown);
@@ -347,10 +405,7 @@ mod tests {
     fn a_second_tells_of_one_line_alone() {
         let ana = [("f1", FITS), ("f2", NOT)];
         let bo = [("f1", NOT), ("f2", FITS)];
-        let (by_ana, by_bo) = (
-            SaidBy::Face("f1".into(), Some(0)),
-            SaidBy::Face("f2".into(), Some(1)),
-        );
+        let (by_ana, by_bo) = (face("f1", 0), face("f2", 1));
         let said = |mouths: &Mouths, from: u64, to: u64| mouths.told(from * S / 10, to * S / 10);
         // Ana until 10.6 s, then Bo: until 11.2 s neither second is mostly his.
         let after = seen([&ana, &ana, &ana, &bo, &bo]);
