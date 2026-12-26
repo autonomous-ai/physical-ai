@@ -3544,10 +3544,13 @@ impl Mind {
         };
         let now_us = clock::now_us();
         answer.asks_first = Some(Asked {
-            of: For::Call {
-                // A skill that asks them once it began is told their no as well.
-                on_no: call.args.get(acts::ASKS_THEN).map(|_| kept.clone()),
-                call: kept,
+            of: if call.args.get(acts::ASKS_THEN).is_some() {
+                For::Begun(kept)
+            } else {
+                For::Call {
+                    call: kept,
+                    on_no: None,
+                }
             },
             whether: whether.to_owned(),
             will: None,
@@ -3601,8 +3604,15 @@ impl Mind {
         }
         match (asked.of.clone(), reply) {
             // The call itself tells the talk what to ask them, when it was too soon.
-            (For::Call { call, .. }, Reply::Yes | Reply::TooSoon) => {
+            (For::Call { call, .. } | For::Begun(call), Reply::Yes | Reply::TooSoon) => {
                 answer.their_yes = Some((asked, reply, false));
+                Some(Came::Call(call))
+            }
+            // "Not now" ends the already-open run (e.g. folding up for
+            // unplugging). It says nothing about permission for future runs.
+            (For::Begun(call), Reply::No | Reply::Later | Reply::Conditional) => {
+                self.answered_first(&asked);
+                answer.their_yes = Some((asked, Reply::No, false));
                 Some(Came::Call(call))
             }
             (For::Call { call, on_no }, Reply::No) => {
@@ -3612,7 +3622,13 @@ impl Mind {
                 }
                 on_no.map(Came::Call)
             }
-            (For::Call { .. }, _) => None,
+            // Put the proposal down. A later yes to something else cannot
+            // grant it, and the owner can be asked afresh another time.
+            (For::Call { .. }, Reply::Later | Reply::Conditional) => {
+                self.answered_first(&asked);
+                None
+            }
+            (For::Call { .. } | For::Begun(_), _) => None,
             // Whoever says no needn't know all of it. With more said since, that line has these words too, and
             // is asked about whole.
             (For::Work { id, .. }, Reply::TooSoon) => {

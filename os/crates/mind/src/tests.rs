@@ -7433,6 +7433,26 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
             ANA,
             all,
             false,
+            Some("later"),
+            &took,
+            Some(false),
+            "they put it off",
+        ),
+        (
+            work(json!({})),
+            ANA,
+            all,
+            false,
+            Some("conditional"),
+            &took,
+            Some(false),
+            "they gave a condition",
+        ),
+        (
+            work(json!({})),
+            ANA,
+            all,
+            false,
             Some("change"),
             &took,
             Some(false),
@@ -7599,14 +7619,19 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
             Arc::new(Stage::default().answering(acts::WORK_WORD, Ok(question.clone()))),
             handed.clone(),
         );
-        let done = hear(&mind, said_by("l-1", "Yes, send it.", Some(0))).await;
+        let words = match judged {
+            Some("later") => "Not now.",
+            Some("conditional") => "Yes, if it costs under 20 euros.",
+            _ => "Yes, send it.",
+        };
+        let done = hear(&mind, said_by("l-1", words, Some(0))).await;
         let asks = handed.asks();
         let to = |yes: bool| json!({"task": 7, "word": 5, "yes": yes});
         assert_eq!(
             asks.iter()
                 .map(|ask| (ask.0, ask.2.clone()))
                 .collect::<Vec<_>>(),
-            Vec::from_iter(brought.map(|yes| ("answer", format!("{} Yes, send it.", to(yes))))),
+            Vec::from_iter(brought.map(|yes| ("answer", format!("{} {words}", to(yes))))),
         );
         let acts: Vec<_> = done.0.acts.iter().map(|act| act.verb.clone()).collect();
         assert_eq!(acts, Vec::from_iter(brought.map(|_| "answer".to_owned())));
@@ -20322,6 +20347,40 @@ async fn a_yes_to_a_skill_that_waited_starts_nothing() {
     }
 }
 
+/// Only an outright refusal may persist as a no. A pause or a condition
+/// also closes the old question before an unrelated yes can reach it.
+#[tokio::test]
+async fn a_skill_put_off_or_given_a_condition_gets_neither_a_grant_nor_a_refusal() {
+    let files = "ab".repeat(32);
+    let needs = json!({"stands": "waiting", "sha256": files, "may": ["uses the camera"]});
+    for (words, verdict) in [
+        ("Not now.", "later"),
+        ("Yes, if nobody else is here.", "conditional"),
+    ] {
+        let turns = vec![
+            Turn::says(&["Okay."]),
+            Turn::says(&[verdict]),
+            Turn::says(&["Okay."]),
+        ];
+        let stage = Stage::default()
+            .answering(acts::SKILL_YES, Ok(needs.clone()))
+            .answering(acts::CHECK_OWNER, Ok(json!({"owner": true})));
+        let (mind, _, _, stage) = remembering(turns, stage);
+        let of = serde_json::from_value(needs.clone()).unwrap();
+        let mut asked = crate::skill_yes::asked("photo-booth", &of, ANA, "t-9");
+        asked.question = "The skill photo-booth uses the camera. May it?".into();
+        mind.asked_first.lock().unwrap().push(asked);
+        mind.skill_files("photo-booth", Some(files.clone()));
+        hear(&mind, from("7", words)).await;
+        assert!(mind.asked_first.lock().unwrap().is_empty(), "{words}");
+        hear(&mind, from("8", "Yes.")).await;
+        for (service, _, body) in stage.asked() {
+            assert_ne!(service, SKILLS_RUN.name, "{words}");
+            assert_ne!(body["op"], "said", "{words}");
+        }
+    }
+}
+
 /// "I'm unplugging you" (contract 0.320): a skill that asks them once it began begins at once, and what
 /// they say to that, whoever they are, goes with its next run: a yes or a no. The model's own word never
 /// does, whatever it writes.
@@ -20370,6 +20429,30 @@ async fn a_skill_that_asks_them_is_told_their_yes_or_no_alone() {
                 Turn::says(&["Wait."]),
             ],
             ran(&[began.clone(), yes.clone()]),
+        ),
+        (
+            "put it off",
+            vec![ask, ("7", "Not now.")],
+            vec![
+                first(),
+                question(),
+                Turn::says(&["Okay."]),
+                Turn::says(&["later"]),
+                Turn::says(&["Okay."]),
+            ],
+            ran(&[began.clone(), no.clone()]),
+        ),
+        (
+            "only on a condition",
+            vec![ask, ("7", "Yes, if the update is finished.")],
+            vec![
+                first(),
+                question(),
+                Turn::says(&["Okay."]),
+                Turn::says(&["conditional"]),
+                Turn::says(&["Okay."]),
+            ],
+            ran(&[began.clone(), no.clone()]),
         ),
         (
             "no",
