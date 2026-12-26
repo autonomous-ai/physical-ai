@@ -2230,8 +2230,8 @@ fn body_command(
         .env("PAI_HEAD_TOUCH", "on")
         .env("PAI_BODY_REACH_MAP_FILE", &map);
     command
-        // As the product while someone is there (#7301): it stays up, from the `room/presence` this sim says (people.rs),
-        // instead of folding 90 s after the last request; and at rest nothing moves it by a clock (`--idle off`, #12872).
+        // As in the product, somebody there keeps it up (#7301). The simulator
+        // supplies presence and disables timed shifts at rest (`--idle off`).
         .args([
             "--device",
             &d("servo"),
