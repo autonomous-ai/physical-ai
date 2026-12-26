@@ -173,6 +173,9 @@ fn failed(error: &io::Error) -> &'static str {
     }
 }
 
+/// How long the answering thread sleeps when nobody asks. An ask wakes it at once.
+const SERVE_WAIT: Duration = Duration::from_secs(1);
+
 /// The pages of what was found in this conversation, by the look-up's id, for the voice to tell
 /// ([`thought_found`]): the thinking says that it wants to tell them, and one program words what the web
 /// said, its own finds and these. A forget empties it.
@@ -215,7 +218,7 @@ impl Shelf {
             .name("found".into())
             .spawn(move || {
                 loop {
-                    match server.recv(Duration::from_secs(1)) {
+                    match server.recv(SERVE_WAIT) {
                         Ok(Some(request)) => {
                             let said = self.answer(&request.body);
                             let _ = server.reply(request, said);

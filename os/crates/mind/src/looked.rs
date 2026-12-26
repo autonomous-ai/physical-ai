@@ -240,10 +240,9 @@ impl Looked {
     }
 }
 
-/// What came of a look, as the model is told it.
 /// The model's ask that tells what the thinking looked up by itself (`thought/found`'s answer), as one of the
-/// talk's own is told. The thought's words for it aren't among it: of 40 it wrote
-/// on old pages alone none said from when they were; told so, the voice did in 35 of 38 (on Qwen, 27 Dec).
+/// talk's own is told. The thought's words for it aren't told beside the pages: of 40 it wrote on old pages
+/// alone, none said from when they were, and the voice, told only the pages, did in 35 of 38 (on Qwen, 27 Dec).
 pub(crate) fn of_its_own(found: &Value) -> String {
     format!(
         "You looked something up on the web of your own accord: {}. {}\nTell them now, in one short spoken \
@@ -256,6 +255,7 @@ pub(crate) fn of_its_own(found: &Value) -> String {
     )
 }
 
+/// What came of a look, as the model is told it.
 fn came(found: &Value) -> String {
     if found["ok"] == true {
         format!(

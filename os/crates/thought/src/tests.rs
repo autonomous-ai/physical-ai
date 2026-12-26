@@ -6793,10 +6793,7 @@ async fn a_talk_about_a_look_up_goes_out_with_its_id() {
             panic!("{out:?}");
         };
         let talk = &step.actions[0];
-        assert_eq!(
-            (talk.kind, talk.what.as_str()),
-            (Kind::Talk, "the price")
-        );
+        assert_eq!((talk.kind, talk.what.as_str()), (Kind::Talk, "the price"));
         let given = talk.args.get(pai_msgs::MindTalk::LOOKED_UP);
         assert_eq!(given.and_then(serde_json::Value::as_str), id, "{named}");
     }
