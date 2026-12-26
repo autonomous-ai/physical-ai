@@ -854,7 +854,7 @@ pub struct SkillListed {
     /// How it stands (contract 0.296). Absent for one that is part of the robot itself, which nobody turns off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turned: Option<crate::SkillTurn>,
-    /// It starts itself, as a warning does, so nobody picks its moment (contract CONTRACTNO). Absent is no.
+    /// It starts itself, as a warning does, so nobody picks its moment (contract 0.326). Absent is no.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub by_itself: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
