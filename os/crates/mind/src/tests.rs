@@ -14846,6 +14846,34 @@ async fn a_correction_takes_the_old_ones_place() {
     }
 }
 
+/// What memory can't hold whole is kept nowhere, and the model hears why, so it can say it shorter: a
+/// correction isn't asked again as a plain keep either.
+#[tokio::test]
+async fn what_is_too_long_to_keep_is_told_to_the_model() {
+    for (name, args) in [
+        ("remember", json!({"text": "A long one."})),
+        (
+            crate::remembered::CORRECT,
+            json!({"text": "A long one.", "number": 4}),
+        ),
+    ] {
+        let stage = Stage::default().answering(acts::MEMORY_REMEMBER, Err("too_long".to_owned()));
+        let (mind, model, _, stage) = remembering(
+            vec![
+                Turn::says(&[]).calling(name, args),
+                Turn::says(&["In short?"]),
+            ],
+            stage,
+        );
+        hear(&mind, from("7", "remember all of this")).await;
+        assert_eq!(stage.asked().len(), 1, "{name}");
+        let told = model.asked()[1].messages.last().unwrap()["content"].clone();
+        let told: Value = serde_json::from_str(told.as_str().unwrap()).unwrap();
+        assert_ne!(told["ok"], true, "{told}");
+        assert!(told.to_string().contains("too_long"), "{told}");
+    }
+}
+
 /// "Don't talk to me unless I ask you" (the lamp of 25 Dec, 23:24): kept as theirs, for from then
 /// on. The line then has its answer, also when the lamp says nothing: no other talk answers it.
 #[tokio::test]
