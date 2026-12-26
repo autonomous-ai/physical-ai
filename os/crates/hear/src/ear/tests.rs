@@ -355,8 +355,8 @@ fn somebody_speaks_and_their_words_are_on_the_bus() {
     assert_eq!(room.over().line, "run-line-2");
 }
 
-/// The mind's judge reads the lines, so it is asked at a pause: its answer ends the line and no quiet does. With the
-/// judge gone, and with no words, nobody can say, and how it sounded decides.
+/// The mind's judge reads the lines, so it is asked at a pause: its answer ends the line, and no quiet does once it
+/// said that they haven't finished. With the judge gone, and with no words, nobody can say, and how it sounded decides.
 #[test]
 fn a_pause_is_judged_by_who_reads_the_words() {
     let mut room = Room::new("pause");
@@ -387,7 +387,7 @@ fn a_pause_is_judged_by_who_reads_the_words() {
     };
 
     room.hears(1_000, true);
-    room.hears(3_000, false);
+    room.hears(1_000, false);
     let first = paused(&mut room);
     says(&mut room, &first, Finished::No);
     room.hears(3_000, false);
@@ -400,7 +400,7 @@ fn a_pause_is_judged_by_who_reads_the_words() {
     assert_eq!(second.words.as_deref(), Some("words words"));
     assert!(second.until_us > first.until_us);
     says(&mut room, &first, Finished::Yes);
-    room.hears(1_000, false);
+    room.hears(300, false);
     nothing(&mut room);
     says(&mut room, &second, Finished::Yes);
     assert_eq!(room.over_in_quiet().words.as_deref(), Some("words words"));
@@ -419,9 +419,16 @@ fn a_pause_is_judged_by_who_reads_the_words() {
     room.hears(1_000, false);
     let knock = room.over_in_quiet();
     assert_eq!((knock.line.as_str(), knock.words), ("run-line-3", None));
+
+    // A judge that hangs says neither: over without it.
+    room.hears(1_000, true);
+    room.hears(1_000, false);
+    assert_eq!(paused(&mut room).line, "run-line-4");
+    room.hears(1_000, false);
+    assert_eq!(room.over().line, "run-line-4");
     // Over by its quiet, and not because the gate's word had lapsed: it hears on.
     room.hears(1_000, true);
-    assert_eq!(room.line().unwrap().line, "run-line-4");
+    assert_eq!(room.line().unwrap().line, "run-line-5");
 }
 
 /// The mind knows by its name that the open line is for the lamp: the second reading begins at the pause. They go on,
