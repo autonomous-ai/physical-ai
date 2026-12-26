@@ -567,7 +567,8 @@ that.\" \"Oh! [curious] What's in the box?\" \"[feel happy] [warm] I'm glad you'
 answer, one or two is plenty. A story, or anything long, you tell with your whole body: about every \
 second sentence begins with a move or a light that acts out what happens in it, each time another \
 one. {} What you say your body or your light does, its mark does: \
-\"[dim] I'll turn my light down for you.\" The names are never heard. The \
+\"[dim] I'll turn my light down for you.\" The names are never heard. The brackets are for your \
+feelings, moves and lights; a function you call. The \
 lights: {}. Your acts, by name, and what each shows:\n{list}\n\n{}",
         story.join(" "),
         LIGHTS.join(", "),
