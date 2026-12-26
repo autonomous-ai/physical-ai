@@ -18188,7 +18188,8 @@ async fn a_begun_talk_knows_what_became_of_the_answer_before() {
     }
 }
 
-/// The voice's end of the say of `words`, once it was asked, and the line it tells then of what was heard.
+/// The voice's end of the say of `words`, once it was asked, and the line it tells then of what was heard. An answer
+/// that called nothing ends with a space, as at [`hear`].
 async fn the_voice_ends(
     stage: &Stage,
     room: &Room,
@@ -18196,9 +18197,11 @@ async fn the_voice_ends(
     line: &str,
     (went, heard): (Went, u32),
 ) {
+    let by = std::time::Instant::now() + Duration::from_secs(10);
     let (ask, cause) = loop {
         let said = stage.said.lock().unwrap().clone();
-        match said.iter().position(|(_, text)| text == words) {
+        assert!(std::time::Instant::now() < by, "never asked: {said:?}");
+        match said.iter().position(|(_, text)| text.trim_end() == words) {
             Some(at) => {
                 let causes = stage.said_causes.lock().unwrap().clone();
                 break (said[at].0.clone(), causes[at].clone());
