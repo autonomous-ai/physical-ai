@@ -5271,12 +5271,47 @@ def scene_made_attention(messages, report, args, requests):
     focused = lambda m: m.payload.get("track")
     if not looks or not gazes or not focuses:
         wrong.append("no eyes, aim or focus to read")
+    # What a person can see, from the joints, in addition to the attention
+    # messages. Use the same 5-count turn as head_turn_began. Three seconds
+    # (one whole-arm look's hold) is a reading of a natural pause for this
+    # count only. It is a bound on *starting* to turn, in either direction.
+    joints = sorted(on(messages, "body/joint_states"), key=lambda m: m.recv_us)
+    def movement(start, finish=None, sign=1):
+        if not joints:
+            wrong.append("no joint samples")
+            return
+        yaw, _ = head_joints(joints[0].payload)
+        pos = lambda m: m.payload["position"][yaw] * COUNTS_A_RADIAN
+        def before(t):
+            return next(m for m in reversed(joints) if m.recv_us <= t)
+        base = pos(before(start))
+        def offset(m):
+            return sign * (pos(m) - base)
+        if finish is None:
+            delta = max(abs(offset(m)) for m in joints if start <= m.recv_us <= start + 3_000_000)
+            report.say("INFO", "yaw", f"peak change after sound {delta:.1f} counts")
+            if delta < TURN_BEGUN_COUNTS - 1e-6:
+                wrong.append("no visible turn")
+            return
+        during = [m for m in joints if start < m.recv_us <= finish]
+        onset = next((m for m in during if offset(m) >= TURN_BEGUN_COUNTS - 1e-6), None)
+        toward = offset(before(finish))
+        back = next((m for m in joints if m.recv_us > finish and offset(m) <= toward - TURN_BEGUN_COUNTS + 1e-6), None)
+        turn = (onset.recv_us - start) / 1e6 if onset else None
+        release = (back.recv_us - finish) / 1e6 if back else None
+        report.say("INFO", "yaw", f"at cue {start}, onset {turn}, at end {finish}, offset {toward:.1f} counts, return {release}")
+        if turn is None or turn > 3:
+            wrong.append("no timely turn to visitor")
+        elif toward >= TURN_BEGUN_COUNTS - 1e-6 and (release is None or release > 3):
+            wrong.append("head held over three seconds after cue ended")
+
     if kind == "leaves in view":
         saw = next((m for m in looks if faces(m)), None)
         gone = next((m for m in looks if saw and m.n > saw.n and not faces(m)), None)
         if gone is None:
             wrong.append("no departure")
         else:
+            movement(saw.recv_us, gone.recv_us, 1 if case["side"] == "right" else -1)
             before = [g for g in gazes if g.n < gone.n and aimed(g)]
             if not before or gone.recv_us - before[-1].recv_us > 500_000:
                 wrong.append("was not looking as the person left")
@@ -5298,6 +5333,7 @@ def scene_made_attention(messages, report, args, requests):
         if noise:
             # Count a visible look or orienting move, regardless of direction.
             at = noise[0].recv_us
+            movement(at)
             turns = [m for m in on(messages, "act/request") if m.source == "attention" and 0 <= m.recv_us - at <= 3_000_000]
             report.say("INFO", "noise", f"{case['noise']} {ns(noise)}, attention turns {ns(turns)}")
             if not turns:
@@ -5314,6 +5350,7 @@ def scene_made_attention(messages, report, args, requests):
         if not first or not done or not known or not identified:
             wrong.append("missing arrival, end of look or recognition")
         else:
+            movement(first.recv_us, done.recv_us, 1 if case["side"] == "right" else -1)
             def on_new(g):
                 return aimed(g) and (case["alone"] or g.payload["face"]["x"] > .35)
             new = [g for g in gazes if first.recv_us <= g.recv_us < done.recv_us and on_new(g)]
