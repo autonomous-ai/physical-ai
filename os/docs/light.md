@@ -46,10 +46,11 @@ What it draws (`crates/light/src/ring.rs`):
 | was put to sleep | the person's light, else the asleep face | `gate/senses`, `why: "put_to_sleep"` |
 | is muted another way, or the gate says nothing | dark; on a lamp without a slide the asleep face | `gate/senses` |
 
-- **The gate's word lasts 3 s.** Without a newer one no light says that the
-  lamp hears.
+- **The gate's word lasts as long as it says** (`GateSenses::LASTS`). Without a
+  newer one no light says that the lamp hears.
 - **It has a thread of its own,** so that a slow write to the ring never holds
-  up an ask.
+  up an ask. If that thread dies the program ends too, and systemd starts it
+  again. While the ring isn't drawn, `diagnostics` says so.
 - **It keeps the person's light** in `/var/lib/pai/light`, where the voice did.
 - **What it can open.** It runs as `pai`, with one right more
   (`CAP_DAC_OVERRIDE`), as the ring's device, that folder and the waking
@@ -60,8 +61,10 @@ What it draws (`crates/light/src/ring.rs`):
   the press. The two brightest lights have no room for more, so for either
   touch they turn amber or white for that moment, whichever is farther from
   their own colour.
-- **Not there yet:** the listening face on a tap's "hm?", which nobody says
-  on the bus without the old voice.
+- **Not there yet:** the point that goes round while it thinks, as
+  `pai-expression` learns that from the old voice's `voice/state`; and the
+  listening face on a tap's "hm?", which nobody says on the bus without the
+  old voice.
 
 ## Which light wins
 

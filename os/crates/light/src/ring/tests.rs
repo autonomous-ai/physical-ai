@@ -374,3 +374,29 @@ fn a_line_said_to_a_lamp_offline_gets_the_offline_breath() {
         );
     }
 }
+
+/// A dead drawing is no secret: the program is told, and one that only waits for the ring says that it draws nothing.
+#[test]
+fn a_drawing_that_died_is_an_error_and_one_that_waits_says_it_is_dark() {
+    let soon = |drawing: &Drawing, wanted: fn(&io::Result<bool>) -> bool| {
+        let begun = Instant::now();
+        while !wanted(&drawing.draws()) {
+            assert!(begun.elapsed().as_secs() < 5, "{:?}", drawing.draws());
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    };
+    let (go, goes) = std::sync::mpsc::channel::<()>();
+    let drawing = Drawing::of(move |dark| {
+        dark.store(true, Ordering::Relaxed);
+        let _ = goes.recv();
+        dark.store(false, Ordering::Relaxed);
+        let _ = goes.recv();
+        panic!("a fault in the drawing");
+    })
+    .unwrap();
+    soon(&drawing, |now| matches!(now, Ok(false)));
+    go.send(()).unwrap();
+    soon(&drawing, |now| matches!(now, Ok(true)));
+    drop(go);
+    soon(&drawing, Result::is_err);
+}

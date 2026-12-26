@@ -25,6 +25,7 @@ use pai_turn_owner::{
 use std::io;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::JoinHandle;
 use std::time::Duration;
 
 /// Its name on the bus: its own, so that what the ring reads never waits behind what settles the light.
@@ -313,6 +314,39 @@ impl RingLink for Awake<'_> {
     }
 }
 
+/// The thread that draws, as the program sees it.
+pub struct Drawing {
+    thread: JoinHandle<()>,
+    /// It draws nothing now: another has the ring, or a write failed.
+    dark: Arc<AtomicBool>,
+}
+
+impl Drawing {
+    /// Runs `draw`, which says in its flag when it draws nothing.
+    pub fn of(draw: impl FnOnce(&AtomicBool) + Send + 'static) -> io::Result<Self> {
+        let dark = Arc::new(AtomicBool::new(false));
+        let says = Arc::clone(&dark);
+        let thread = std::thread::Builder::new()
+            .name("light-ring".into())
+            .spawn(move || draw(&says))?;
+        Ok(Self { thread, dark })
+    }
+
+    /// Whether the ring is drawn. An error once the thread has ended though nobody stopped it: the ring stays dark
+    /// until this program starts again.
+    pub fn draws(&self) -> io::Result<bool> {
+        if self.thread.is_finished() {
+            return Err(io::Error::other("the ring's thread has ended"));
+        }
+        Ok(!self.dark.load(Ordering::Relaxed))
+    }
+
+    /// Waits for its end, once it was told to stop.
+    pub fn end(self) {
+        let _ = self.thread.join();
+    }
+}
+
 #[cfg(target_os = "linux")]
 pub use on_the_lamp::start;
 
@@ -325,7 +359,7 @@ mod on_the_lamp {
     use pai_ring::PrivacyObservation;
     use pai_ring_loop::{ring_asleep, ring_caps, ring_light, ring_sight, ring_worker};
     use std::path::Path;
-    use std::thread::{JoinHandle, sleep};
+    use std::thread::sleep;
 
     /// How soon it asks for the ring again, while another writer has it or a write failed.
     const AGAIN: Duration = Duration::from_secs(1);
@@ -334,12 +368,10 @@ mod on_the_lamp {
 
     /// Draws the ring from a thread of its own until `stop`: a write to the ring can wait on the kernel, and what is
     /// asked of the light must not.
-    pub fn start(bus: &Bus, ceiling: u16, stop: Arc<AtomicBool>) -> io::Result<JoinHandle<()>> {
+    pub fn start(bus: &Bus, ceiling: u16, stop: Arc<AtomicBool>) -> io::Result<Drawing> {
         let boot = one_of_its_own()?;
         let (bus, told) = (bus.clone(), Told::on(bus)?);
-        std::thread::Builder::new()
-            .name("light-ring".into())
-            .spawn(move || draw(&bus, told, ceiling, boot, &stop))
+        Drawing::of(move |dark| draw(&bus, told, ceiling, boot, &stop, dark))
     }
 
     /// Names this start of the ring's one controller.
@@ -350,7 +382,14 @@ mod on_the_lamp {
         BootId::new(bytes).map_err(io::Error::other)
     }
 
-    fn draw(bus: &Bus, mut told: Told, ceiling: u16, boot: BootId, stop: &Arc<AtomicBool>) {
+    fn draw(
+        bus: &Bus,
+        mut told: Told,
+        ceiling: u16,
+        boot: BootId,
+        stop: &Arc<AtomicBool>,
+        dark: &AtomicBool,
+    ) {
         let mut failed = None;
         while !stop.load(Ordering::Relaxed) {
             told.look();
@@ -368,6 +407,7 @@ mod on_the_lamp {
             if let Some(why) = why.as_ref().filter(|why| failed.as_ref() != Some(*why)) {
                 eprintln!("pai-light: the ring is not drawn, tried again each second: {why}");
             }
+            dark.store(why.is_some(), Ordering::Relaxed);
             if why.is_some() {
                 sleep(AGAIN);
             } else if failed.is_some() {
