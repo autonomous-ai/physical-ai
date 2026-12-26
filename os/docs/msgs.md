@@ -864,7 +864,6 @@ The owner's desk and Hydrate bottles, reached through the cloud
 |---|---|---|---|---|
 | `DevicesAsk` | `devices/ask` | event | none / 10 s | One question or command by its `req_id`: `list`, `state` of a `device_id`, or a `command` to a desk, `goto_height` (60 to 132 cm) or `stop`. Published by the voice; `pai-cloud` sends it up as `devices.list.get`, `devices.state.get` or `devices.command` |
 | `DevicesAnswer` | `devices/answer` | event | none / 30 s | The cloud's reply under the same `req_id`: `list` (the owner's devices), `state` (`height_cm`, `online`, `today_ml`, `sips_today`, `goal_ml`, each only when the cloud has it), `command` (`ok`, `refused` or `error`, and its reason for the journal), or `none` with why the lamp has no answer (`timeout`, `away`, `unlisted`, `busy`, `cancelled`). Published by `pai-cloud` |
-| `DevicesEvent` | `devices/event` | event | none / 60 s | A device's own news from the cloud (`hydrate.sip`, `desk.height`): `device_id`, `device_type` (`desk` or `hydrate`), `event`, `at` and a small `data`. Published by `pai-cloud` |
 
 `pai-cloud` takes an ask only from the publisher `voice`, sends a desk
 command only to a desk and a state only for a device the cloud's last list

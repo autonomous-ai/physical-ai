@@ -259,11 +259,9 @@ pub fn reply(
     let reply = match parse(payload).ok()? {
         Command::Info => identity.info(now),
         Command::Data { kind, data } => {
-            // The cloud's reply or news for the devices (#7470): taken by
+            // The cloud's reply for the devices (#7470): taken by
             // the bridge, never answered to the cloud.
-            if crate::devices::is_down(&kind)
-                && lamp.devices_down(&kind, &data, crate::chat::now_ms())
-            {
+            if crate::devices::is_down(&kind) && lamp.devices_down(&kind, &data) {
                 return None;
             }
             let answered = answer(lamp, &kind, &data);

@@ -127,7 +127,6 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::ChatOut>(&mut failed, "topics.md chat/out", r#"{"run_id": "example", "session_id": "example", "part": "delta", "text": "example"}"#);
     check::<pai_msgs::DevicesAnswer>(&mut failed, "topics.md devices/answer", r#"{"req_id": "example", "is": "list", "devices": [{"device_id": "example", "device_type": "desk", "name": "example", "commands": ["example"]}]}"#);
     check::<pai_msgs::DevicesAsk>(&mut failed, "topics.md devices/ask", r#"{"req_id": "example", "what": "list"}"#);
-    check::<pai_msgs::DevicesEvent>(&mut failed, "topics.md devices/event", r#"{"device_id": "example", "device_type": "desk", "event": "example", "at": "example", "data": {}}"#);
     check::<pai_msgs::MemoryAhead>(&mut failed, "topics.md memory/ahead", r#"{"line": "example", "known": true, "state": "recalling", "entries": 1, "took_ms": 1, "at_us": 1}"#);
     check::<pai_msgs::ServiceCall>(&mut failed, "topics.md memory/forget_calls", r#"{"started_us": 1, "duration_us": 1, "result": 0}"#);
     check::<pai_msgs::MemoryForgot>(&mut failed, "topics.md memory/forgot", r#"{"person": "example"}"#);
