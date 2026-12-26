@@ -3016,7 +3016,10 @@ impl Mind {
                 if previous["state"] == "unconfirmed"
                     && same_computer(on.as_deref(), ask.on.as_deref())
                 {
-                    return (None, previous.clone());
+                    let held = serde_json::json!({"ok":false, "why":"earlier_start_unconfirmed",
+                        "state":"not_sent",
+                        "now":"This request was not handed over because the earlier start is still unconfirmed."});
+                    return (None, held);
                 }
             }
             let started = blocking(move || tasks.start(&ask, &task)).await;

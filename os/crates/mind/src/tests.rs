@@ -6638,9 +6638,52 @@ async fn task_start_unconfirmed_holds_reworded_retries_to_that_computer() {
         }
         let asked = model.asked();
         let told = |n: usize| asked[n].messages.last().unwrap()["content"].clone();
-        assert_eq!(told(1), told(2));
-        assert!(told(2).as_str().unwrap().contains("unconfirmed"));
+        let first_reply: Value = serde_json::from_str(told(1).as_str().unwrap()).unwrap();
+        let held: Value = serde_json::from_str(told(2).as_str().unwrap()).unwrap();
+        assert_eq!(first_reply["state"], "unconfirmed");
+        assert_eq!(held["state"], "not_sent");
     }
+}
+
+#[tokio::test]
+async fn task_start_held_after_an_unclear_job_says_the_second_job_was_not_sent() {
+    let handed = Handed::answering(Err("uncertain".to_owned()));
+    let request =
+        |work: &str| Turn::says(&[]).calling(START_TASK, json!({"task":work,"on":"office"}));
+    let (mind, model, _) = tasked(
+        vec![
+            request("list the files"),
+            request("run the tests"),
+            Turn::says(&["I couldn't confirm the listing, so I didn't send the tests."]),
+        ],
+        &handed,
+    );
+    hear(
+        &mind,
+        said_by(
+            "l-48",
+            "List the files and run the tests on office.",
+            Some(1),
+        ),
+    )
+    .await;
+    assert_eq!(handed.asks().len(), 1);
+    let asked = model.asked();
+    let reply = |n: usize| {
+        serde_json::from_str::<Value>(
+            asked[n].messages.last().unwrap()["content"]
+                .as_str()
+                .unwrap(),
+        )
+        .unwrap()
+    };
+    assert_eq!(reply(1)["state"], "unconfirmed");
+    assert_eq!(
+        reply(2),
+        json!({"ok":false, "why":"earlier_start_unconfirmed",
+        "state":"not_sent",
+        "now":"This request was not handed over because the earlier start is still unconfirmed."})
+    );
 }
 
 #[tokio::test]
