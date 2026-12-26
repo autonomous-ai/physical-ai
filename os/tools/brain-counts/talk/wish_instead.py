@@ -12,7 +12,11 @@ WAS = "When it changes one they asked before, take that one back as well."; NEW 
 # both (05:31, after the first round, before its own): the number for a changed wish, 12 of 12 against 1, and not_any_more stays for one that ends, as the number did no better there (8 of 32 against 11)
 BOTH = "When it changes one they asked before, give that one's number: this takes its place, and without it the old one still holds."
 RULE = "A number is for not_any_more alone: never say it."
+# stage (06:00, before its run): 89d5d6c79d's functions and the sentence under the list, word for word out of its own requests (NEXT, stage/instead-count 1a6a7ccb3c)
+ASKED = "A number is for not_any_more and from_now_on alone: never say it."
 def tools(side):
+    if side == "stage":
+        t = json.load(open(os.environ["NEXT"]))["tools"]; assert "give that one's number: this takes its place" in json.dumps(t); return t
     out = []
     for t in M.D["tools"]:
         n = t["function"]["name"]
@@ -43,10 +47,11 @@ def jobs():
     return [j for j in J if not os.environ.get("ROWS") or j[0] in os.environ["ROWS"].split(",")]
 def one(j):
     side, (row, wish, line, r, number) = j; r = dict(r)
+    if side == "stage": r["messages"] = [dict(r["messages"][0], content=r["messages"][0]["content"].replace(RULE, ASKED + " Each stands, also after you have said okay, until you call not_any_more with its number: when they let you go back to how you were, call it."))] + r["messages"][1:]
     if side == "both": r["messages"] = [dict(r["messages"][0], content=r["messages"][0]["content"].replace(RULE, "A number is for from_now_on and not_any_more alone: never say it."))] + r["messages"][1:]
     if side == "new": r["messages"] = [dict(r["messages"][0], content=r["messages"][0]["content"].replace(RULE, "A number is for from_now_on alone: never say it."))] + r["messages"][1:]
     M.TOOLS.set(tools(side)); said, called = M.play(r, "lines"); keep = [a for n, a in called if n == "from_now_on"]; back = [a.get("number") for n, a in called if n == "not_any_more"]
-    if side == "both": took = sorted({a.get("number") for a in keep if a.get("number") is not None} | set(back))
+    if side in ("both", "stage"): took = sorted({a.get("number") for a in keep if a.get("number") is not None} | set(back))
     elif side == "new": took = [a.get("number") for a in keep if a.get("number") is not None]
     else: took = back
     right = {"not": not keep and not back, "everyday": not keep and not back, "beside": bool(keep) and not took, "changes": bool(keep) and took == [number]}.get(row, took == [number])
