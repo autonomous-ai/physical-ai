@@ -31,17 +31,10 @@ It says what it is given, at once, stops when told, and tells what was heard.
 | `gate/hold`, scope `speak` or `all` | The gate says no: it ends its words and takes none |
 | `gate/senses` | The slide is shut or a person muted the lamp: it ends what it says, whoever's words they are, and begins nothing (`shut`) |
 | `act/request`, a stop, from `pai-gate` | Somebody said or pressed stop, or laid a hand on its head while it speaks: it ends its words |
-<<<<<<< HEAD
-| `hearing/turn` | Somebody begins a line: from then on it is silent, until it is known what the line was. A line without words was nothing, and it goes on |
+| `hearing/turn` | Somebody begins a line: the connection to its voice is opened, and from then on it is silent, until it is known what the line was. A line without words was nothing, and it goes on |
 | `call/verdict` | Whom that line was for. For the lamp: its words are over, and the mind answers; until that is heard it thinks. For somebody else: it goes on where it stopped |
 | `mind/decision` | A line that gets no words: it thinks no longer |
 | `speaker/played` | How much was really heard, and when, and how loud the next moments are (0.291) |
-=======
-| `hearing/turn` | Somebody begins a line: the connection to its voice is opened, and from then on it is silent, until it is known what the line was. A line without words was nothing, and it goes on |
-| `call/verdict`, settled | Whom that line was for. For the lamp: its words are over, and the mind answers. For somebody else: it goes on where it stopped |
-| `speaker/played` | How much was really heard, and when |
-| `/run/pai-say/say.sock`, with its protocol as it is | People's own programs through `pai-bridge`, `pai-control`, `pai-cloud`, `pai-skills`, `pai-seen` and the body's first stand: none of them needs a change |
->>>>>>> origin/hearing-dec-22/voice-ready-early
 | The kept voice and language (setup) | Whose voice it is. A change is taken at the next talk |
 
 | It says | What |
