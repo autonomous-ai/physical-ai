@@ -8,9 +8,9 @@ use pai_mind::model::{ChatModel, Model, Unset};
 use pai_mind::{door, route};
 use pai_msgs::memory_moment;
 use pai_msgs::{
-    ActRequest, Actor, CallVerdict, HearingLine, MemoryPages, MindDecision, Online, RobotOutcome,
-    SaidLine, SkillsChanged, TaskSignIn, TasksRequest, ThoughtListening, ThoughtStep, Went,
-    WorldEvent, WorldEventKind, WorldState,
+    ActRequest, Actor, CallVerdict, HearingLine, MemoryPages, MindCause, MindDecision, Online,
+    RobotOutcome, SaidLine, SkillsChanged, TaskSignIn, TasksRequest, ThoughtListening, ThoughtStep,
+    Went, WorldEvent, WorldEventKind, WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::moment::{self, Moments};
@@ -924,6 +924,14 @@ fn run(args: Args) -> Result<(), String> {
                     && decision.check().is_ok()
                 {
                     fresh.model_answered |= decision.model_answered();
+                    if decision.cause == MindCause::Line {
+                        let answered = match decision.model_answered() {
+                            true => stream::Became::Answered,
+                            false => stream::Became::Nothing,
+                        };
+                        let lines = decision.also.iter().chain([&decision.cause_id]);
+                        fresh.answered.extend(lines.map(|line| (line.clone(), answered)));
+                    }
                     secret_told(decision, &mut secrets);
                 }
             }

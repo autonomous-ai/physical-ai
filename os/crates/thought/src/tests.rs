@@ -1582,32 +1582,97 @@ async fn what_answers_a_line_said_to_the_lamp_is_left_to_the_talker() {
 }
 
 /// What was left to the talker is told with why, as what is so to the next step and as what was from then on: its
-/// record comes back without it, and with nothing said of it the model wishes it again.
+/// record comes back without it, and with nothing said of it the model wishes it again. Why is what is known of
+/// the line now, never the step's own "for me": whom it was for, and what the voice made of it.
 #[tokio::test]
 async fn what_was_left_to_the_talker_is_told_with_why() {
-    let turns = [
-        "listening: for me: he asks the time\nactions:\n- body: nod\n- talk: tell him the time\n",
-        RECORD,
-        RECORD,
-    ];
-    let model = Scripted::new(turns.map(|said| Turn::says(&[said])).to_vec());
-    let mut stream = Stream::new(model.clone(), "opening".into());
-    stream.poll(1_000_000, &awake(), heard("what time is it?"));
-    for at in 2..=3 {
-        until_said(&mut stream, at * 1_000_000, &awake()).await;
+    use crate::stream::Became;
+    use pai_msgs::{Called, CalledWhy};
+    let judged = |open: bool| Called {
+        open,
+        why: open.then_some(CalledWhy::ForMe),
+    };
+    // What came of the line by the next step, and by the one after it.
+    for (called, answered, now, was) in [
+        (
+            Some(true),
+            Some(Became::Answered),
+            "not said, your voice is answering them now",
+            "not said, your voice answered them",
+        ),
+        (
+            Some(true),
+            Some(Became::Nothing),
+            "not said, your voice is answering them now",
+            "not said, and your voice said nothing to it",
+        ),
+        (
+            Some(false),
+            Some(Became::Stop),
+            "not said: that wasn't said to you",
+            "not said: they asked you to stop",
+        ),
+        (
+            Some(true),
+            None,
+            "not said, your voice is answering them now",
+            "not said, as that was your voice's to answer",
+        ),
+        (
+            Some(false),
+            None,
+            "not said: that wasn't said to you",
+            "not said: that wasn't said to you",
+        ),
+        (
+            None,
+            Some(Became::Answered),
+            "not said: whether that was said to you isn't known yet",
+            "not said, your voice answered them",
+        ),
+    ] {
+        let turns = [
+            "listening: for me: he asks the time\nactions:\n- body: nod\n- talk: tell him the time\n",
+            RECORD,
+            RECORD,
+        ];
+        let model = Scripted::new(turns.map(|said| Turn::says(&[said])).to_vec());
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let mut first = heard("what time is it?");
+        let line = first.line_ids[0].clone();
+        first
+            .called
+            .extend(called.map(|open| (line.clone(), judged(open))));
+        stream.poll(1_000_000, &awake(), first);
+        until_said(&mut stream, 2_000_000, &awake()).await;
+        let later = Fresh {
+            answered: answered.map(|became| (line, became)).into_iter().collect(),
+            ..Fresh::default()
+        };
+        stream.poll(2_500_000, &awake(), later);
+        until_said(&mut stream, 3_000_000, &awake()).await;
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let asked = model.asked();
+        let why = format!("your talk: tell him the time ({now})\n");
+        assert!(asked[1].words.contains(&why), "{}", asked[1].words);
+        // From then on its history has it, once, and the moment doesn't say it again.
+        let (moment, history) = asked[2].messages[1..].split_last().unwrap();
+        assert!(!json!(moment).to_string().contains("tell him the time"));
+        let history = json!(history).to_string();
+        let was = format!("your talk: tell him the time ({was})");
+        assert_eq!(history.matches("tell him the time").count(), 1, "{history}");
+        assert!(history.contains(&was), "{was}: {history}");
     }
-    tokio::time::sleep(Duration::from_millis(20)).await;
-    let asked = model.asked();
-    let why =
-        "  - 0 s ago, your talk: tell him the time (not said, your voice is answering them now)\n";
-    assert!(asked[1].words.contains(why), "{}", asked[1].words);
-    // From then on its history has it, once, and the moment doesn't say it again.
-    let (moment, history) = asked[2].messages[1..].split_last().unwrap();
-    assert!(!json!(moment).to_string().contains("tell him the time"));
-    let history = json!(history).to_string();
-    let was = "your talk: tell him the time (not said, your voice answered them)";
-    assert_eq!(history.matches("tell him the time").count(), 1, "{history}");
-    assert!(history.contains(was), "{history}");
+    // A stop is said to the lamp, though it opens nothing (`call/verdict`).
+    let mut stopped = Fresh::default();
+    let stop = json!({"line": "line-3", "called": {"open": false}, "waited_ms": 9, "at_us": 9,
+        "settled": true, "kind": "stop"});
+    stopped.judged(serde_json::from_value(stop).unwrap());
+    assert_eq!(stopped.answered, [("line-3".to_owned(), Became::Stop)]);
+    let not_ours = json!({"line": "line-4", "called": {"open": false}, "waited_ms": 9, "at_us": 9,
+        "settled": true});
+    stopped.judged(serde_json::from_value(not_ours).unwrap());
+    assert_eq!(stopped.answered.len(), 1);
 }
 
 /// The stream's history shows none of what was left to the talker: the model writes again what it

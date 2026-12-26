@@ -441,6 +441,16 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
     }
 }
 
+/// What became of a line said to the lamp.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Became {
+    /// The voice said or did something to it.
+    Answered,
+    Nothing,
+    /// It was a stop or a "wait".
+    Stop,
+}
+
 /// What arrived since the last poll.
 #[derive(Clone, Debug, Default)]
 pub struct Fresh {
@@ -463,6 +473,8 @@ pub struct Fresh {
     /// What `pai-call` said of a line since the last look (`call/verdict`), by the line's id: a line
     /// goes out before anyone has judged it (contract 0.114). Taken by [`Fresh::judged`].
     pub called: Vec<(String, pai_msgs::Called)>,
+    /// What became of lines said to the lamp, as `mind/decision` and `call/verdict` tell it.
+    pub answered: Vec<(String, Became)>,
     /// Whether any of those lines had words: a sound that brought none answers nobody.
     pub worded: bool,
     /// The words of those that had any, each with when it was heard: told in every moment for
@@ -502,6 +514,10 @@ impl Fresh {
     /// An early one is no no: the stream itself may still take that line as for the lamp. That a line's second
     /// reading was had (contract 0.265) is nothing new about it.
     pub fn judged(&mut self, verdict: pai_msgs::CallVerdict) {
+        // A stop or a "wait" is said to the lamp and opens nothing: there is nothing to say to it.
+        if verdict.to_the_lamp() == Some(true) && !verdict.called.open && !verdict.line.is_empty() {
+            self.answered.push((verdict.line.clone(), Became::Stop));
+        }
         // The line itself comes before `pai-gate`'s word on it.
         if verdict.kind == Some(pai_msgs::CallKind::Stop) {
             self.is_over(
@@ -612,8 +628,12 @@ enum What {
     Act(Act),
     /// What came of what a step asked to know.
     Found(crate::lookup::Found),
-    /// What a step wished to say and was left out, as the talk answers that line.
-    Left(String),
+    /// What a step wished to say to a line and was left out, as what is said to the lamp is the talk's to
+    /// answer.
+    Left {
+        what: String,
+        line: String,
+    },
 }
 
 /// What one line of a moment or of the history tells, and when it was.
@@ -667,7 +687,7 @@ impl Happening {
     fn is_news(&self) -> bool {
         match &self.what {
             What::Said(said) => !said.own,
-            What::Left(_) => false,
+            What::Left { .. } => false,
             What::Act(act) => act.asked.is_none() && !act.did.ask.is_empty(),
             What::World(_) | What::Heard(_) | What::Found(_) => true,
         }
@@ -677,7 +697,7 @@ impl Happening {
     fn size(&self) -> usize {
         let size = |text: &str| text.chars().count().min(SAID_CHARS);
         match &self.what {
-            What::World(what) | What::Left(what) => size(what),
+            What::World(what) | What::Left { what, .. } => size(what),
             What::Heard(heard) => size(&heard.text),
             What::Said(said) => size(&said.text),
             What::Act(act) => act.words().chars().count(),
@@ -1277,6 +1297,8 @@ pub struct Stream {
     /// `pai-call`'s newest word on each line, of the newest [`MOST_KEPT`]: it may come before the line
     /// itself, or while the line waits for its step.
     called: Vec<(String, pai_msgs::Called)>,
+    /// What became of lines said to the lamp, by their ids ([`Fresh::answered`]).
+    answered: Vec<(String, Became)>,
     /// The camera's newest pictures, oldest first, at most [`Self::pictures`] of them: what the
     /// next moment may show.
     recent: std::collections::VecDeque<Frame>,
@@ -1392,6 +1414,7 @@ impl Stream {
             lines: Vec::new(),
             line_ids: Vec::new(),
             called: Vec::new(),
+            answered: Vec::new(),
             pictures: PICTURES_SHOWN,
             pictures_off_until_us: None,
             images_refused: 0,
@@ -1520,7 +1543,7 @@ impl Stream {
         // What its steps wrote goes with them; that an act was done is still told.
         // One left out has no name but those words, so it goes too (Reviewer 1).
         self.past.retain(|past| match &past.what {
-            What::World(_) | What::Found(_) | What::Left(_) => false,
+            What::World(_) | What::Found(_) | What::Left { .. } => false,
             What::Act(act) => !act.did.ask.is_empty(),
             _ => true,
         });
@@ -1922,8 +1945,8 @@ impl Stream {
                     }
                 }
                 What::Act(act) => act.line(past.at_us),
-                What::Left(what) => Line {
-                    came_to: vec![(format!("not said, your voice {voice}"), 1)],
+                What::Left { what, line: to } => Line {
+                    came_to: vec![(self.why_left(to, voice), 1)],
                     ..line(format!("your talk: {}", quoted(what)))
                 },
             };
@@ -1983,6 +2006,31 @@ impl Stream {
             after_us = Some(entry.until_us);
         }
         told
+    }
+
+    /// Why a talk of its own to the line `to` wasn't said, by what is known of that line now: whom it was
+    /// for, and what the voice made of it. `voice` is what the voice does with one it answers. The step's own
+    /// "for me" is no word on either: it was told that its voice had answered a line said to somebody else,
+    /// and wished the same again (the laptop team's busy room, 26 Dec).
+    fn why_left(&self, to: &str, voice: &str) -> String {
+        let of = |(line, _): &&(String, Became)| line == to;
+        let called = self.called.iter().find(|(line, _)| line == to);
+        match (self.answered.iter().find(of), called) {
+            (Some((_, Became::Stop)), _) => "not said: they asked you to stop".to_owned(),
+            (Some((_, Became::Nothing)), _) => {
+                "not said, and your voice said nothing to it".to_owned()
+            }
+            (Some((_, Became::Answered)), _) => format!("not said, your voice {voice}"),
+            (None, Some((_, called))) if called.open && voice == ANSWERS_NOW => {
+                format!("not said, your voice {voice}")
+            }
+            // No word came of it, as when `pai-mind` began again.
+            (None, Some((_, called))) if called.open => {
+                "not said, as that was your voice's to answer".to_owned()
+            }
+            (None, Some(_)) => "not said: that wasn't said to you".to_owned(),
+            (None, None) => "not said: whether that was said to you isn't known yet".to_owned(),
+        }
     }
 
     /// How long the history is, in characters.
@@ -2137,7 +2185,7 @@ impl Stream {
             }
         }
         let since = self.conversation.until_us();
-        let mut happened = self.happened(since, now_us, "is answering them now");
+        let mut happened = self.happened(since, now_us, ANSWERS_NOW);
         happened.extend(self.not_said_yet());
         happened.sort_by_key(|(at_us, _)| *at_us);
         if !happened.is_empty() {
@@ -2369,6 +2417,15 @@ impl Stream {
             self.called.push((line, called));
         }
         keep_newest(&mut self.called, MOST_KEPT);
+        for (line, answered) in std::mem::take(&mut fresh.answered) {
+            // That it was a stop stands: its decision says only that nothing was said.
+            if self.answered.contains(&(line.clone(), Became::Stop)) {
+                continue;
+            }
+            self.answered.retain(|(of, _)| *of != line);
+            self.answered.push((line, answered));
+        }
+        keep_newest(&mut self.answered, MOST_KEPT);
         // `pai-act` has had the ask and no longer names it: it was said, or let go. Not heard, nobody
         // knows, and nothing is told.
         match &view.voice {
@@ -2562,7 +2619,7 @@ impl Stream {
                         // told why, in none, nor a step later once its history has it too
                         // (core-loop-m2, 25 Dec, on #12964).
                         for what in talks {
-                            self.happens(now_us, now_us, What::Left(what));
+                            self.happens(now_us, now_us, what);
                         }
                         if !left_out.is_empty() {
                             out.push(Out::TheTalkers(running.id, left_out.len()));
@@ -3080,19 +3137,22 @@ fn its_own(
     mut record: record::Record,
     said: Option<&Listened>,
     called: impl Fn(&str) -> bool,
-) -> (record::Record, Vec<usize>, Vec<String>) {
+) -> (record::Record, Vec<usize>, Vec<What>) {
     let for_me = matches!(said, Some(Listened::ForMe(_)));
     let (mut theirs, mut talks) = (Vec::new(), Vec::new());
     let mut lines = std::mem::take(&mut record.lines).into_iter();
     record.actions.retain_mut(|action| {
         let written = lines.next();
         let line = action.answers.take();
-        let own = line.is_none_or(|line| !for_me && !called(&line));
-        if !own {
-            theirs.extend(written);
-            talks.extend((action.kind == record::Kind::Talk).then(|| action.what.clone()));
-        }
-        own
+        let Some(line) = line.filter(|line| for_me || called(line)) else {
+            return true;
+        };
+        theirs.extend(written);
+        talks.extend((action.kind == record::Kind::Talk).then(|| What::Left {
+            what: action.what.clone(),
+            line,
+        }));
+        false
     });
     // Its places are the old ones, and what they marked has been settled here.
     record.asked.clear();
@@ -3103,6 +3163,9 @@ fn its_own(
 pub const TURNED_TO_YOU: &str = "said_turned_to_you";
 /// What a called line's field says of the talk, which has the same line and is answering it.
 const VOICE_ANSWERS: &str = "your_voice_is_answering_this";
+
+/// What the voice does, in the newest step, with a line it answers.
+const ANSWERS_NOW: &str = "is answering them now";
 
 /// How the model says, at the start of its `listening` answer, that what it heard was said to the
 /// lamp (`deploy/robots/lamp/thought/record.md`).
