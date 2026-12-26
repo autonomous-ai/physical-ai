@@ -388,33 +388,40 @@ fn a_named_voice_says_its_line_alone() {
     assert_eq!(*lamp.heard.lock().unwrap(), [100]);
 }
 
-/// Muted once a line was asked for and before it is heard: it stays silent, and its asker is told why.
+/// Muted before a line is heard, it stays silent; muted while one sounds, it ends there. Its asker is told why. The gate
+/// that only begins anew ends nothing.
 #[test]
-fn a_line_not_heard_yet_stays_silent_once_the_lamp_is_muted() {
+fn a_mute_ends_what_the_lamp_says_and_lets_nothing_begin() {
     let mut lamp = Lamp::new();
     let declared = GateSenses::declaration();
     let mut gate = (lamp
         .bus
         .publisher_declared(GateSenses::TOPIC, &declared, "gate"))
     .unwrap();
-    let mut says = |open: bool| {
+    let mut says = |why: Option<&str>| {
         let senses = GateSenses {
-            open,
-            why: (!open).then(|| "muted".to_owned()),
+            open: why.is_none(),
+            why: why.map(str::to_owned),
         };
         gate.publish_json(monotonic_us(), &senses).unwrap();
     };
-    let line = || json!({"skill": "app", "text": "Hello.", "exact": true, "expires_in_ms": 9_000});
-    says(false);
-    lamp.goal("c-1", line()).unwrap();
+    let line =
+        |text: &str| json!({"skill": "app", "text": text, "exact": true, "expires_in_ms": 9_000});
+    says(Some("muted"));
+    lamp.goal("c-1", line("Hello.")).unwrap();
     let end = lamp.outcome();
-    assert_eq!(
-        (end.outcome, end.why.as_deref()),
-        (pai_msgs::Went::Dropped, Some("shut"))
-    );
+    let shut = |end: &RobotOutcome| (end.outcome, end.why.clone());
+    let why = Some("shut".to_owned());
+    assert_eq!(shut(&end), (pai_msgs::Went::Dropped, why.clone()));
     assert!(lamp.heard.lock().unwrap().is_empty());
-    says(true);
-    lamp.goal("c-2", line()).unwrap();
+    says(None);
+    lamp.goal("c-2", line("One two three. Four five six."))
+        .unwrap();
+    lamp.soon(|heard| !heard.is_empty());
+    says(Some("muted"));
+    assert_eq!(shut(&lamp.outcome()), (pai_msgs::Went::Cut, why));
+    says(Some(GateSenses::STOPPING));
+    lamp.goal("c-3", line("Hello.")).unwrap();
     assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did);
 }
 
