@@ -61,7 +61,7 @@ SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-ask
 SCENES += ("asked-from-then-on",)
 SCENES += ("thought-hello-waits",)
 SCENES += ("made-touches", "made-slide", "made-company")
-SCENES += ("made-skills",)
+SCENES += ("made-skills", "made-moments")
 SCENES += ("thought-gave-way",)
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
@@ -6122,6 +6122,45 @@ def scene_made_skills(messages, report, args, requests):
     report.check(not more, "nothing-else", "no other skill said anything" if not more else f"{len(more)} more line(s) of a skill ({ns(more)})")
 
 
+# Where the bus first tells each moment, for `made-moments`: a topic, and what its message says.
+def moment_told(name, m):
+    p = m.payload
+    if name == "pat":
+        return m.topic == "controls/pet"
+    if name in ("drink", "eat", "yawn", "stretch", "celebrate"):
+        field = {"drink": "drank_seen", "eat": "ate_seen"}.get(name, f"{name}_seen")
+        return m.topic == "humans/doing_more" and (p.get(field) or 0) > 0
+    kind = {"laugh": "laughed", "music": "music_began", "leaves": "left", "back": "arrived"}[name]
+    return m.topic == "world/events" and p.get("kind") == kind
+
+
+# A moment's answer comes while it still is that moment: the next one in a made scene is this far away at the least.
+MOMENT_ANSWERED_WITHIN_US = 15_000_000
+
+
+def scene_made_moments(messages, report, args, requests):
+    """Each moment is told to the thinking, which has no skill and no trigger for it, and the act it asks for is played."""
+    asks = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and asks_move(m)]
+    ends, before = on(messages, "robot/outcome"), 0
+    facts = sorted((m for topic in ("controls/pet", "humans/doing_more", "world/events") for m in on(messages, topic)), key=lambda m: m.n)
+    for case in the_cases(report, args):
+        name, act = case["moment"], case["act"]
+        told = next((m for m in facts if m.n > before and moment_told(name, m)), None)
+        if told is None:
+            one_case(report, name, ["the bus never told it: nothing is shown"], "")
+            continue
+        before = told.n
+        near = [m for m in asks if told.at_us <= m.at_us <= told.at_us + MOMENT_ANSWERED_WITHIN_US]
+        its = next((m for m in near if act in str((m.payload.get("action") or {}).get("what"))), None)
+        if its is None:
+            one_case(report, name, [f"no {act} asked for within {MOMENT_ANSWERED_WITHIN_US / 1e6:.0f} s ({len(near)} other move(s))"], "")
+            continue
+        end = next((m for m in ends if m.payload.get("ask") == its.payload.get("id")), None)
+        how = end.payload.get("outcome") if end else "never told"
+        one_case(report, name, [] if how == "did" else [f"its {act} ended: {how}"],
+                 f"{act} asked for {(its.at_us - told.at_us) / 1e6:.1f} s after it was told, and done")
+
+
 def scene_made_stops(messages, report, args, requests):
     """Each stop and each wait finds the lamp speaking and has it quiet within a second. After a stop it says nothing for ten seconds; after a
     wait nothing until "go on", and then it speaks again within three."""
@@ -6528,7 +6567,7 @@ def scene_seam_need_focus(messages, report, args, requests):
 # The changes in the room that are news to the stream (`WorldEventKind::starts_a_step`, `docs/thought.md`). `world/events` also tells how
 # a line is being spoken and how the room sounds: about 95 of those came in a minute of `seam-need-focus` (Brain Loop, #12831
 # c8031911183), and with them counted no history could ever grow too much.
-NEWS = ("arrived", "left", "face_came", "facing", "touch", "called", "laughed", "hand_raised", "sudden_sound")
+NEWS = ("arrived", "left", "face_came", "facing", "touch", "called", "laughed", "hand_raised", "sudden_sound", "music_began")
 
 
 def happened(messages, start_us, end_us):

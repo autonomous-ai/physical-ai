@@ -289,6 +289,22 @@ pub(crate) fn let_go(laid: &TouchEvent, sequence: u64, now_us: u64) -> TouchEven
     }
 }
 
+/// The hand laid on as `contact` strokes the head, at its `nth` telling, or has `ended`.
+pub(crate) fn stroked(contact: u64, nth: u64, began_us: u64, now_us: u64, ended: bool) -> HeadPet {
+    let swaps = 3 + u32::try_from(nth).unwrap_or(0);
+    let long_s = now_us.saturating_sub(began_us).max(1) as f32 / 1_000_000.0;
+    HeadPet {
+        stamp: stamp(nth + 1, now_us),
+        began_us,
+        petted_us: now_us.min(began_us + 800_000),
+        swaps,
+        swaps_per_second: swaps as f32 / long_s,
+        resting: ended,
+        ended,
+        ..pet(contact, now_us)
+    }
+}
+
 /// A pet just told apart: three swaps in its first 800 ms.
 fn pet(contact: u64, now_us: u64) -> HeadPet {
     HeadPet {

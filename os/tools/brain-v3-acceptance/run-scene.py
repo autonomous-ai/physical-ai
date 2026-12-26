@@ -329,6 +329,7 @@ SCENES = {
     "made-wishes": dict(made="wishes", at="10:00", speed=1, run=LOOP),
     "made-new-lamp": dict(made="new-lamp", at="10:00", speed=1, run=("--brain", "--new")),
     # The skills of its cases, beside those every lamp has, as if their owner had put them on.
+    "made-moments": dict(made="moments", at="10:00", speed=1, run=LOOP + ("--settings",)),
     "made-skills": dict(made="skills", at="10:00", speed=1, installs=True, run=LOOP),
     "made-touches": dict(made="touches", at="10:00", speed=1, run=LOOP),
     "made-slide": dict(made="slides", at="10:00", speed=1, run=LOOP),
@@ -477,7 +478,7 @@ SCENES = {
                                run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY_OVER)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
-STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("made-returns", "made-skills", "asked-from-then-on", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "forget-everything", "unplug-asks"))
+STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("made-returns", "made-skills", "made-moments", "asked-from-then-on", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "forget-everything", "unplug-asks"))
 # A Unix socket's name holds 103 bytes on a Mac, and the lamp adds up to 64 to the folder's: the reply socket of a
 # caller that cancels an action, `/bus/voice/say/cancel/reply/subs/rpc.PID.<16 hex>.sock`. Past that a part can't
 # ask, and may say little of it: `pai-thought` got no picture and said "0 given" (24 Dec).

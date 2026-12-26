@@ -3320,6 +3320,25 @@ def made_skills_test():
     expect("made-skills: a line nobody picked is bad", run(more=True), 1, "FAIL nothing-else")
 
 
+def made_moments_test():
+    def run(told=True, act="sway", after_s=1.0, ended="did", who="thought"):
+        r = Recording().world(4.0).add(19.0, "controls/pet", {"contact_id": 1, "ended": False})
+        r.add(19.5, "act/request", {"id": "s-1-0", "from": "thought", "action": {"kind": "act", "what": "happy_wiggle"}})
+        r.add(21.0, "robot/outcome", {"who": "body", "what": "act", "ask": "s-1-0", "outcome": "did"})
+        if told:
+            r.add(40.0, "world/events", {"kind": "music_began", "at_us": 40_000_000})
+        r.add(40.0 + after_s, "act/request", {"id": "s-2-0", "from": who, "action": {"kind": "act", "what": act}})
+        r.add(43.0 + after_s, "robot/outcome", {"who": "body", "what": "act", "ask": "s-2-0", "outcome": ended})
+        r.files = {"cases.json": json.dumps({"cases": [{"moment": "pat", "act": "happy_wiggle"}, {"moment": "music", "act": "sway"}]})}
+        return r.world(70.0).run("made-moments", "--cases", "{dir}/cases.json")
+    expect("made-moments: told and answered is right", run(), 0, "CASE ok music: sway asked for 1.0 s after it was told, and done")
+    expect("made-moments: never told is bad", run(told=False), 1, "CASE bad music: the bus never told it")
+    expect("made-moments: answered with nothing is bad", run(act="nod"), 1, "CASE bad music: no sway asked for within 15 s (1 other move(s))")
+    expect("made-moments: answered late is bad", run(after_s=16.0), 1, "no sway asked for within 15 s (0 other move(s))")
+    expect("made-moments: asked for by another is bad", run(who="talk"), 1, "no sway asked for")
+    expect("made-moments: an act that failed is bad", run(ended="failed"), 1, "its sway ended: failed")
+
+
 def made_new_lamp_test():
     lines = [{"words": "who are you", "answer": "I'm Lamp.", "first_talk": True}, {"words": "good morning", "answer": "Good morning to you.", "first_talk": False}]
 
@@ -4663,6 +4682,7 @@ def main():
     made_settings_more_test()
     made_wishes_test()
     made_skills_test()
+    made_moments_test()
     made_new_lamp_test()
     made_stops_test()
     made_touches_test()

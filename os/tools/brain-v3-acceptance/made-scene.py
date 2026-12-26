@@ -889,8 +889,46 @@ def skills(draw):
         {"again": True, "first_ms": 300, "every_ms": 5, "say": calm}]
 
 
+# What happens at the desk, the words that make it in the scene, the fact as `pai-thought` tells it, and what the script answers it with. Each had a
+# skill with a trigger of its own once; now the thinking answers them (`check.py`'s MOMENTS has where each is told on the bus).
+MOMENTS = {"pat": ("pat", 3.0, '"patted":true', "act: happy_wiggle"), "laugh": ("laugh", 2.0, ": laughed", "act: lean"),
+           "music": ("music", 20.0, ": music_began", "act: sway"), "drink": ("does drink", None, "drink ", "act: nod"),
+           "eat": ("does eat", None, "eat ", "act: acknowledge"), "yawn": ("does yawn", None, "yawn ", "act: yawn"),
+           "stretch": ("does stretch", None, "stretch ", "act: stretching"), "celebrate": ("does celebrate", None, "celebrate ", "act: delight")}
+
+
+def moments(draw):
+    """Eleven moments, one after another in any order: a pat, a laugh, music, what the eyes see them do, that they leave and that they are back. The
+    script answers each as soon as it is told of it, so what is shown is that the fact arrives and that the act is played."""
+    # Quiet, so that nothing but the moment starts a step with news.
+    names, events, cases = list(MOMENTS), [(4, "arrive"), (7, "sit"), (9, "look away")], []
+    draw.shuffle(names)
+    said = ("seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: {}\nthought: nothing\n"
+            "habits: nothing\naction selection: nothing\nlearning: nothing\nactions:{}")
+    thoughts, now = [{"when": ": arrived", "first_ms": 300, "every_ms": 5, "say": said.format("someone came", " nothing")}], 24.0
+    for name in names + ["leaves", "back"]:
+        if name == "leaves":
+            word, fact, act = "leave", ": left", "look: left"
+        elif name == "back":
+            word, fact, act = "arrive", ": arrived", "act: greeting"
+        else:
+            word, long_s, fact, act = MOMENTS[name]
+            word += f" {at(now + long_s)}" if long_s else ""
+            if name in ("drink", "eat"):
+                # Not "You have not seen them drink or eat": a drink stands first in what it saw, and eating after it.
+                fact = ", eat " if name == "eat" and "does drink" in [one for _, one in events] else f"saw them {name} "
+        events.append((now, word))
+        thoughts.append({"when": fact, "first_ms": 400, "every_ms": 5, "say": said.format(name, f"\n- {act}")})
+        cases.append({"moment": name, "act": act.split(": ")[1]})
+        # Whoever left is gone for certain a minute and more after the last sign of them; music is over before the next.
+        now += 110 if name == "leaves" else 34 if name == "music" else draw.choice((16, 18, 20))
+    events.append((now, "end"))
+    return events, [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, thoughts + [
+        {"again": True, "first_ms": 300, "every_ms": 5, "say": said.format("nothing new", " nothing")}]
+
+
 KINDS = {"asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
-         "forgets-more": forgets_more, "company": company, "stops": stops, "touches": touches, "slides": slides, "returns": returns, "skills": skills}
+         "forgets-more": forgets_more, "company": company, "stops": stops, "touches": touches, "slides": slides, "returns": returns, "skills": skills, "moments": moments}
 
 
 def make(kind, seed, folder):

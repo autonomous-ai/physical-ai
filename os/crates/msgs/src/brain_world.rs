@@ -899,6 +899,9 @@ pub enum WorldEventKind {
     /// knock, a clap, something dropped), after none for a few seconds and
     /// not while a gesture of the lamp's own played.
     SuddenSound,
+    /// Music came on in the room (`ears/classes`): told once it is music for the picture too
+    /// ([`WorldHeard::MUSIC_HELD_S`]), and `since_us` is its beginning.
+    MusicBegan,
     /// A line is over, with its words: in `world/state`'s `happened` alone, as the two
     /// after it (contract 0.149).
     Heard,
@@ -929,6 +932,7 @@ impl WorldEventKind {
             Self::Laughed => "someone laughed",
             Self::HandRaised => "someone raised a hand",
             Self::SuddenSound => "there was a sudden sound",
+            Self::MusicBegan => "music came on",
             Self::Called => "someone said your name",
             Self::Conversation => "a talk with you began",
             Self::ConversationOver => "the talk with you ended",
@@ -980,7 +984,7 @@ impl WorldEventKind {
     /// Whether the stream starts a step at once on it (the PM's list,
     /// #12464 c7972389981 and c7972805912): someone comes, goes or looks, a
     /// face comes into view or is known (0.245), a touch, its name, a laugh, a hand raised to it,
-    /// a sudden sound. All else waits for
+    /// a sudden sound, music coming on. All else waits for
     /// the next step, a task's end too: the talker says its news at once.
     /// Any line heard brings several events (`talking`, `paused`,
     /// `conversation` and their ends), and in a room full of talk a step on
@@ -1000,6 +1004,7 @@ impl WorldEventKind {
                 | Self::FacedLine
                 | Self::HandRaised
                 | Self::SuddenSound
+                | Self::MusicBegan
         )
     }
 
