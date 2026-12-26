@@ -133,12 +133,17 @@ pub fn all_did(results: &[Value]) -> bool {
         })
 }
 
-/// Whether a function's act is the body's own motion, a skill's run or a look on the web, which goes
-/// on for seconds.
+/// Whether a function's act is the body's own motion, a skill's run, a look on the web or its agent's
+/// work, which goes on for seconds.
 pub fn goes_on(name: &str) -> bool {
     matches!(
         name,
-        ACT | LOOK | "run_skill" | SET_POSE | crate::search::NAME
+        ACT | LOOK
+            | "run_skill"
+            | SET_POSE
+            | crate::search::NAME
+            | crate::tasks::START_TASK
+            | crate::tasks::START_SKILL
     )
 }
 

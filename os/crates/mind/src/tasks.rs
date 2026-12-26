@@ -88,8 +88,7 @@ pub fn tools() -> Vec<Value> {
             "Start long work the person asks for (writing or changing code, research, making a \
          file or an app): the lamp's agent does it, and they are told when it is done. Call it \
          when they ask for such work, or say yes to it, with the work in their words, whole. It \
-         starts at once: say in a few words what your agent is doing. If you aren't sure what \
-         they want, ask first. Never do the work yourself.",
+         starts at once. If you aren't sure what they want, ask first. Never do the work yourself.",
             json!({"type": "object", "properties": {
                 "task": {"type": "string", "description": "The work, as the person asked for it."},
                 "on": {"type": "string", "description": "Only when they said where this work is to be \
@@ -157,7 +156,7 @@ pub fn skill_tool(pages: &[Paged]) -> Option<Value> {
             START_SKILL,
             &format!(
                 "Start a skill that takes you a while, when the person asks for what it does. It \
-                 starts at once: say in a few words what you are doing. The skills:\n{}",
+                 starts at once. The skills:\n{}",
                 lines.join("\n")
             ),
             json!({"type": "object", "properties": {

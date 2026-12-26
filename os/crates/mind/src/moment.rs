@@ -975,7 +975,7 @@ impl Mind {
             Some(words) => written_already(words),
             None => {
                 let tools = match again {
-                    Some(_) => vec![self.search_tool(false).await],
+                    Some(_) => vec![self.search_tool().await],
                     None => Vec::new(),
                 };
                 telling.ask(self.model.as_ref(), Ask::line(&system, &ask, tools))

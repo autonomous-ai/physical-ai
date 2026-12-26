@@ -974,11 +974,6 @@ mod tests {
             }
             assert_eq!(*room.queries.lock().unwrap(), ["rain in Hue"]);
         }
-        let needs = |says| search::tool(false, says)["function"]["parameters"]["required"].clone();
-        assert_eq!(
-            (needs(true), needs(false)),
-            (json!(["query", "say"]), json!(["query"]))
-        );
     }
 
     /// What came is worded while "let me look" is still being said, and only said once that is over: the
@@ -1102,8 +1097,8 @@ mod tests {
             *room.area.lock().unwrap() = set.then(|| AREA.to_owned());
             web.send(Ok(rain())).unwrap();
             asked(&mind).await;
-            assert_eq!(mind.search_tool(true).await, search::tool(set, true));
-            assert_eq!(search::tool(set, true).to_string().contains("`here`"), set);
+            assert_eq!(mind.search_tool().await, search::tool(set));
+            assert_eq!(search::tool(set).to_string().contains("`here`"), set);
             worded(&mind, &turn_asked(&room, 1).await).await;
             let asked = model.asked();
             for early in &asked[..2] {

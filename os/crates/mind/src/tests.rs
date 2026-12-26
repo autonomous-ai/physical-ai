@@ -6539,6 +6539,55 @@ async fn work_goes_where_the_person_said_or_nowhere() {
     assert_eq!(told["content"], why.to_string());
 }
 
+/// What its agent does is said by the call that hands it over (the PM, 26 Dec): one answer, and never a
+/// word of it when it isn't asked for: after a picture it asks first. Refused, the model is asked again,
+/// to say so.
+#[tokio::test]
+async fn the_call_that_hands_work_over_says_so_and_none_is_promised_without_it() {
+    let given = || Given {
+        world: Some(standing()),
+        recalled: Vec::new(),
+        recall_wait: Duration::ZERO,
+    };
+    let writes = "My agent's writing it.";
+    let work = json!({"task": "write a shopping list", "say": writes});
+    let hands = || Turn::says(&[]).calling(START_TASK, work.clone());
+    let shall = || Turn::says(&["Shall my agent do it?"]);
+    for (answer, script, heard, rounds, asked) in [
+        (Ok(()), vec![hands()], writes, 1, 1),
+        (
+            Err("no_agent".to_owned()),
+            vec![hands(), Turn::says(&["It couldn't."])],
+            "My agent's writing it. It couldn't.",
+            2,
+            1,
+        ),
+        (
+            Ok(()),
+            vec![
+                Turn::says(&[]).calling(see::NAME, json!({"say": "Let me see."})),
+                hands(),
+                shall(),
+            ],
+            "Let me see. Shall my agent do it?",
+            3,
+            0,
+        ),
+    ] {
+        let handed = Handed::answering(answer);
+        let model = Scripted::new(script);
+        let senses = Arc::new(Eyed(given(), Ok(b"a note"), AtomicU64::new(0)));
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::with_tasks(model.clone(), senses, kept, Stage::none(), handed.clone());
+        let (_, said) = hear(&mind, line("l-1", "write me a shopping list")).await;
+        let said = said.concat();
+        let words: Vec<&str> = said.split_whitespace().collect();
+        assert_eq!(words.join(" "), heard);
+        assert_eq!(model.asked().len(), rounds, "{heard}");
+        assert_eq!(handed.asks().len(), asked, "{heard}");
+    }
+}
+
 /// Work asked for starts on the asking, under its act's own id and the person's line, and the talk is
 /// told that it has begun and where. A second yes is nobody's business: nothing waits.
 #[tokio::test]

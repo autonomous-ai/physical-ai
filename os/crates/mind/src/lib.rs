@@ -24,6 +24,7 @@ pub mod clauses;
 pub mod clock;
 pub mod door;
 pub mod for_me;
+pub mod hand_over;
 pub mod held;
 pub mod http;
 pub mod lately;
@@ -2084,10 +2085,10 @@ impl Mind {
                 .iter()
                 .map(|call| acts::as_run(call.clone(), &skills))
                 .collect();
-            // A look says itself what they hear meanwhile, unless the model has just said it.
+            // What is handed on says so itself, unless the model has just said it.
             if answer.stopped.is_none()
                 && answer.text[told..].trim().is_empty()
-                && let Some(say) = search::say_of(&calls)
+                && let Some(say) = hand_over::say_of(&calls, answer.ask_first)
             {
                 let mut bits = answer.marks.push(say);
                 bits.extend(answer.marks.finish());
@@ -3084,10 +3085,10 @@ impl Mind {
     }
 
     /// `web_search` as the model may call it now ([`search::tool`]).
-    async fn search_tool(&self, says: bool) -> Value {
+    async fn search_tool(&self) -> Value {
         let senses = self.senses.clone();
         let placed = tokio::task::spawn_blocking(move || senses.area().is_some()).await;
-        search::tool(placed.unwrap_or_default(), says)
+        search::tool(placed.unwrap_or_default())
     }
 
     /// The running apps' tools, as pai-control lists them.

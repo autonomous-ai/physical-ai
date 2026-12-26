@@ -297,7 +297,7 @@ impl Mind {
                     self.apps_running(),
                     self.app_phrases(),
                     self.skills_listed(),
-                    self.search_tool(true)
+                    self.search_tool()
                 )
             }),
             timed(self.last_lines(&answering)),
@@ -543,6 +543,7 @@ impl Mind {
                 tools.extend(tasks::skill_tool(&read.paged));
             }
         }
+        let mut tools: Vec<Value> = tools.into_iter().map(crate::hand_over::with_say).collect();
         let words = if line.worded() {
             line.words.clone()
         } else {
