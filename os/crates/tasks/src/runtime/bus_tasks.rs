@@ -218,7 +218,8 @@ fn tell(out: &mut Option<ActEnds>, ask: &RunAsk, went: Went, why: Option<&str>) 
         who: Actor::Tasks,
         what: "run".to_owned(),
         outcome: went,
-        effect: None,
+        // A completed job changed from asked to done. Its words stay with the job.
+        effect: (went == Went::Did && ask.task.is_some()).then_some(pai_msgs::Effect::Changed),
         why,
         by: None,
         by_ask: None,

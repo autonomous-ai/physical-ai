@@ -177,7 +177,14 @@ fn work_asked_for_runs_and_is_told_once_as_pai_tasks_tells_it() {
     let list = pai_ipc::act_ends::held(&bus, "tasks").unwrap().unwrap();
     assert!(list.asks.is_empty());
     for outcome in &told {
-        assert_eq!(list.end_of(&outcome.ask).unwrap().at_us, outcome.at_us);
+        let held = list.end_of(&outcome.ask).unwrap();
+        assert_eq!(held.at_us, outcome.at_us);
+        assert!(held.task.is_some());
+        assert_eq!(held.effect, outcome.effect);
+        assert_eq!(
+            held.effect,
+            (outcome.outcome == Went::Did).then_some(pai_msgs::Effect::Changed)
+        );
     }
     let ends: Vec<_> = told
         .iter()

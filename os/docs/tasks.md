@@ -104,6 +104,18 @@ To follow one request, match its id at each step. All four times use the bus clo
 | Agent start confirmed | First `tasks/progress` publication with that `ask`, `status: started` and no wait for a turn. Its timestamp is when confirmation was reported. |
 | Ended or refused | `act/progress.at_us`, also kept with the end in `act/holds/tasks` |
 
+The private reply to `start_agent_task` keeps the original request in
+`was` and the first report in `now`. Both say whether the person asked to
+be told (`tell`). If they named a computer, `was.on` holds that request.
+`now.on` comes from the agent's report. A request alone cannot establish
+where a job runs. The talk matches the ask to `tasks/progress` when it
+reads the exchange again. Waiting for a turn still counts as asked.
+
+A completed job carries `effect: changed` on its end (contract 0.420).
+This describes the job's completion. A failed, refused or stopped job
+keeps its own outcome without an effect. The end carries neither the
+private snapshots nor the person's words.
+
 While a launch is in flight or being checked, the owner is still waiting
 for the agent to confirm a start. A creation key alone gives no agent to
 follow. That handoff ends as `uncertain`, with `status: unsure` for the

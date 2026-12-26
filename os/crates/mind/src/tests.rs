@@ -8716,6 +8716,147 @@ fn turns(lines: Vec<Vec<Turn>>) -> Vec<Turn> {
     lines.into_iter().flatten().collect()
 }
 
+struct LastExchange(Mutex<Vec<Own>>);
+impl Senses for LastExchange {
+    fn world(&self) -> Option<Value> {
+        Some(standing())
+    }
+    fn recall(&self, _: &str, _: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn own_lines(&self) -> Vec<Own> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+#[tokio::test]
+async fn thanks_from_an_unnamed_speaker_keeps_the_job_call_without_its_details() {
+    let senses = Arc::new(LastExchange(Mutex::default()));
+    let handed = Handed::with_start(Ok(()), Start::Asked);
+    let model = Scripted::new(vec![
+        Turn::says(&[]).calling(
+            START_TASK,
+            json!({"task":"write a plan","on":"Office","tell":true}),
+        ),
+        Turn::says(&["I asked."]),
+        Turn::says(&["You're welcome."]),
+    ]);
+    let mind = Mind::with_tasks(
+        model.clone(),
+        senses.clone(),
+        Arc::new(Kept::default()),
+        Stage::none(),
+        handed.clone(),
+    );
+    hear(&mind, said_by("l-21", "Write a plan on my laptop", None)).await;
+    assert!(handed.asks()[0].1.person.is_none());
+    *senses.0.lock().unwrap() = vec![Own {
+        ago: Duration::ZERO,
+        theirs: false,
+        by: Sayer::default(),
+        text: "I asked.".into(),
+        cut: false,
+        as_is: false,
+        of: vec!["l-21".into()],
+        unheard: String::new(),
+    }];
+    hear(&mind, said_by("l-22", "Thanks!", None)).await;
+    let messages = model.asked().last().unwrap().messages.clone();
+    let call = messages
+        .iter()
+        .find_map(|m| m["tool_calls"].as_array())
+        .expect("previous call");
+    assert_eq!(call.len(), 1);
+    let reply = messages
+        .iter()
+        .find(|m| m["role"] == "tool")
+        .expect("previous reply");
+    assert_eq!(reply["tool_call_id"], call[0]["id"]);
+    assert_eq!(call[0]["function"]["name"], START_TASK);
+    assert_eq!(call[0]["function"]["arguments"], "{}");
+    assert_eq!(reply["content"], json!({"state":"asked"}).to_string());
+    assert_eq!(handed.asks().len(), 1);
+}
+
+#[tokio::test]
+async fn the_next_exchange_reads_the_job_change_by_ask() {
+    let handed = Handed::with_start(Ok(()), Start::Asked);
+    let (mind, _, _) = tasked(
+        vec![
+            Turn::says(&[]).calling(START_TASK, json!({"task":"write a plan", "tell":true})),
+            Turn::says(&["I asked."]),
+        ],
+        &handed,
+    );
+    hear(&mind, said_by("l-21", "Write a plan", Some(1))).await;
+    let id = handed.asks()[0].1.id.clone();
+    let own = [Own {
+        ago: Duration::ZERO,
+        theirs: false,
+        by: Sayer::default(),
+        text: "I asked.".into(),
+        cut: false,
+        as_is: false,
+        of: vec!["l-21".into()],
+        unheard: String::new(),
+    }];
+    let world = json!({"self":{"tasks":[{"id":7, "ask":id, "status":"done", "line_us":7,
+        "person":BEN, "on":"Office","tell":true,"note":"private answer"}]}});
+    let read = |person: Option<&str>| {
+        mind.as_talk(
+            &own,
+            &Sayer {
+                person: person.map(str::to_owned),
+                ..Sayer::default()
+            },
+            Some(&world),
+        )
+    };
+    let talk = read(Some(BEN));
+    let result: Value = serde_json::from_str(talk[1]["content"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        result,
+        json!({"was":{"state":"asked","tell":true},
+        "now":{"state":"done","task":7,"on":"Office","tell":true}})
+    );
+    for person in [None, Some("other")] {
+        let talk = read(person);
+        let call = &talk[0]["tool_calls"][0];
+        assert_eq!(call["function"]["name"], START_TASK);
+        assert_eq!(call["function"]["arguments"], "{}");
+        assert_eq!(talk[1]["tool_call_id"], call["id"]);
+        assert_eq!(talk[1]["content"], json!({"state":"asked"}).to_string());
+    }
+}
+
+#[test]
+fn a_job_refused_before_dispatch_still_has_a_call() {
+    let (mind, _, _) = tasked(vec![], &Handed::answering(Ok(())));
+    let call = Call {
+        id: "start-1".into(),
+        name: START_TASK.into(),
+        args: json!({"task":"private request"}),
+    };
+    let result = json!({"ok":false, "why":tasks::UNDER_WAY, "going":["private work"]});
+    mind.held.did("l-1", 1, vec![(call, result)]);
+    let own = [Own {
+        ago: Duration::ZERO,
+        theirs: false,
+        by: Sayer::default(),
+        text: "Already busy.".into(),
+        cut: false,
+        as_is: false,
+        of: vec!["l-1".into()],
+        unheard: String::new(),
+    }];
+    let talk = mind.as_talk(&own, &Sayer::default(), None);
+    let call = &talk[0]["tool_calls"][0];
+    assert_eq!(call["function"]["name"], START_TASK);
+    assert_eq!(call["function"]["arguments"], "{}");
+    assert_eq!(talk[1]["tool_call_id"], call["id"]);
+    assert_eq!(talk[1]["content"], json!({"ok":false}).to_string());
+}
+
 #[tokio::test]
 async fn a_question_blocking_the_next_job_reaches_the_talk_on_its_first_reply() {
     let handed = Handed::with_start(Ok(()), Start::Blocked(12));
@@ -8731,7 +8872,8 @@ async fn a_question_blocking_the_next_job_reaches_the_talk_on_its_first_reply() 
     assert_eq!(
         told["content"],
         json!({"ok": true, "state":"asked","begun":false,
-        "waiting_for_answer_on_task":12})
+        "waiting_for_answer_on_task":12, "was":{"state":"asked","tell":false},
+        "now":{"state":"asked","tell":false,"begun":false}})
         .to_string()
     );
 }
@@ -8884,7 +9026,10 @@ async fn the_handoff_says_what_the_first_report_already_knows() {
         assert_eq!(result["begun"].as_bool(), why.map(|_| false));
         assert_eq!(result["reported_separately"], true);
         assert_ne!(result["ok"], true);
-        assert!(result["now"].is_null());
+        assert_eq!(result["was"], json!({"state":"asked","tell":false}));
+        assert_eq!(result["now"]["state"], state);
+        assert!(result["effect"].is_null());
+        assert!(result["note"].is_null());
     }
 }
 
@@ -8947,9 +9092,13 @@ async fn work_goes_where_the_person_said_or_nowhere() {
     assert_eq!(asks.len(), 1);
     assert_eq!(asks[0].1.on.as_deref(), Some("My laptop"));
     let asked = model.asked();
+    // This one reached the service and was refused, unlike an invalid place above.
     assert_eq!(
         asked[1].messages.last().unwrap()["content"],
-        why.to_string()
+        json!({"ok":false, "state":"failed", "why":"no_such_computer",
+            "was":{"state":"asked","tell":false,"on":"My laptop"},
+            "now":{"state":"failed","tell":false,"why":"no_such_computer"}})
+        .to_string()
     );
 }
 
@@ -9044,7 +9193,9 @@ async fn work_starts_on_the_line_that_asks_for_it() {
     ask.claim.check().unwrap();
     let asked = model.asked();
     let told = asked[1].messages.last().unwrap();
-    let begun = json!({"ok": true, "state": "started", "now": tasks::WORK_BEGUN, "on": "office"});
+    let begun = json!({"ok": true, "state": "started", "note": tasks::WORK_BEGUN, "on": "office",
+        "was":{"state":"asked","tell":false},
+        "now":{"state":"started","tell":false,"on":"office"}});
     assert_eq!(told["content"], begun.to_string());
     let published = serde_json::to_string(&kept.all()).unwrap();
     assert!(!published.contains("weather"), "no words");
@@ -9067,7 +9218,9 @@ async fn work_that_didnt_start_is_told_why() {
         let told = model.asked()[1].messages.last().unwrap().clone();
         assert_eq!(
             told["content"],
-            json!({"ok": false, "why": why}).to_string()
+            json!({"ok": false, "state":"failed", "why": why, "was":{"state":"asked","tell":false},
+                "now":{"state":"failed","tell":false,"why":why}})
+            .to_string()
         );
     }
 }
@@ -16925,18 +17078,6 @@ async fn a_look_back_ends_with_a_newer_line_and_with_a_cut() {
 /// second time (#12992). After a forget nothing of it is there.
 #[tokio::test]
 async fn the_last_exchange_is_told_with_what_was_done_in_it() {
-    struct Said(Mutex<Vec<Own>>);
-    impl Senses for Said {
-        fn world(&self) -> Option<Value> {
-            Some(standing())
-        }
-        fn recall(&self, _: &str, _: &str) -> Vec<String> {
-            Vec::new()
-        }
-        fn own_lines(&self) -> Vec<Own> {
-            self.0.lock().unwrap().clone()
-        }
-    }
     let kept = Ok(json!({"ok": true, "id": 3}));
     let stage = Stage::default().answering(acts::MEMORY_REMEMBER, kept);
     let model = Scripted::new(vec![
@@ -16947,7 +17088,7 @@ async fn the_last_exchange_is_told_with_what_was_done_in_it() {
         Turn::says(&["Any time."]),
         Turn::says(&["Sure."]),
     ]);
-    let senses = Arc::new(Said(Mutex::default()));
+    let senses = Arc::new(LastExchange(Mutex::default()));
     let memory = Arc::new(Kept::default());
     let mind = Mind::new(model.clone(), senses.clone(), memory, Arc::new(stage));
     hear(&mind, line("l-1", "Remember that I like tea.")).await;
@@ -20447,7 +20588,8 @@ async fn an_old_wish_goes_along_to_the_one_who_asked_alone() {
         };
         *senses.own.lock().unwrap() = vec![
             line_of(true, 2, "from now on, sing"),
-            line_of(false, 1, "Singing, then."),
+            // The reply follows the question just heard.
+            line_of(false, 0, "Singing, then."),
         ];
         let next = Line {
             face: face.map(str::to_owned),

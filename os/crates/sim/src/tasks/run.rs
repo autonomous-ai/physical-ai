@@ -21,6 +21,7 @@ struct Ask {
     id: String,
     cause: Option<String>,
     began_us: u64,
+    task: Option<u64>,
 }
 
 /// An ask whose task was told, and how it ended ([`super::Work`]'s `stands`).
@@ -95,7 +96,10 @@ impl Door {
     ) {
         let told = self.told.0.clone();
         let ended = ask.id.clone();
-        self.asks.push(ask);
+        self.asks.push(Ask {
+            task: Some(task),
+            ..ask
+        });
         tell(task, work, steps.clone(), status.clone(), move |how| {
             let _ = told.send((ended, how));
         });
@@ -114,6 +118,7 @@ impl Door {
             id: asked.id.clone(),
             cause: asked.cause.clone(),
             began_us: self.clock.now().monotonic_us,
+            task: None,
         };
         // The same receipt as the lamp's, before any decision on the ask.
         if self.outcomes.tells_again(&ask.id) || self.asks.iter().any(|one| one.id == ask.id) {
@@ -188,7 +193,8 @@ impl Door {
             who: Actor::Tasks,
             what: "run".to_owned(),
             outcome: went,
-            effect: None,
+            // A completed job changed from asked to done. Its words stay with the job.
+            effect: (went == Went::Did && ask.task.is_some()).then_some(pai_msgs::Effect::Changed),
             why: why.filter(|why| pai_msgs::is_code(why)).map(str::to_owned),
             by: None,
             by_ask: None,
@@ -198,7 +204,7 @@ impl Door {
             undone: Vec::new(),
             heard: None,
         };
-        if outcome.check().is_ok() && self.outcomes.tell(at_us, &outcome).is_err() {
+        if outcome.check().is_ok() && self.outcomes.tell_for(at_us, &outcome, ask.task).is_err() {
             eprintln!("pai-sim: --tasks: how a run went was not said");
         }
     }

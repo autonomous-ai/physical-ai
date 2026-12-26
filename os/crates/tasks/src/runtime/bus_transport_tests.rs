@@ -325,6 +325,10 @@ fn each_run_ask_ends_with_one_outcome() {
             ),
             ("mind-1-d-1-t0", Actor::Tasks, "run", went, why),
         );
+        assert_eq!(
+            told.effect,
+            (went == Went::Did).then_some(pai_msgs::Effect::Changed)
+        );
         // The confirm's cause, carried to its outcome.
         assert_eq!((told.cause.as_deref(), told.by), (Some("l-7"), None));
     }
@@ -360,6 +364,7 @@ fn work_from_before_a_restart_ends_its_ask() {
         (end.id.as_str(), end.status, end.why.as_deref()),
         ("d-0", pai_msgs::ActStatus::Failed, Some("not_known"))
     );
+    assert_eq!(end.effect, None);
     let never = end;
     let is = |state| {
         let mut report = current.lock().unwrap();
@@ -377,6 +382,7 @@ fn work_from_before_a_restart_ends_its_ask() {
         ("d-1", Some("l-7"), Some(7), pai_msgs::ActStatus::Done)
     );
     assert!(acts.recv(Duration::from_millis(20)).unwrap().is_none());
+    assert_eq!(end.effect, Some(pai_msgs::Effect::Changed));
     // Asked again after its end, under its own number: it is told that end again, and nothing is begun.
     let mut around = Around::on(&bus);
     around.gate(&[]);

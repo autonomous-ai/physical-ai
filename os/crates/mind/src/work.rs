@@ -50,6 +50,80 @@ fn is_theirs(one: &TaskWork, to: To<'_>) -> bool {
     }
 }
 
+/// The private reply records the request separately from the first report.
+/// A requested computer need not be where the job actually runs.
+pub(crate) fn job_reply(reply: &mut Value, args: &Value) {
+    let tell = args["tell"] == true;
+    let mut was = json!({"state":"asked","tell":tell});
+    if let Some(place) = args["on"].as_str().and_then(pai_msgs::place_named) {
+        was["on"] = place.into();
+    }
+    let mut now = json!({"state":reply["state"], "tell":tell});
+    for key in ["on", "why", "begun"] {
+        if let Some(value) = reply.get(key) {
+            now[key] = value.clone();
+        }
+    }
+    reply["was"] = was;
+    if reply["now"].is_string() {
+        reply["note"] = reply["now"].take();
+    }
+    reply["now"] = now;
+}
+
+/// What a job became, in the previous exchange. Only the caller sees
+/// the chosen computer and the request to be told. The end on the bus
+/// carries no such details. Join by ask, never by a reused job number.
+pub(crate) fn job_change(
+    prior: &Value,
+    work: &[TaskWork],
+    to: To<'_>,
+    asker: Option<&str>,
+) -> Option<Value> {
+    let ask = prior["ask"].as_str();
+    let job = ask.and_then(|id| work.iter().find(|one| one.ask.as_deref() == Some(id)));
+    let allowed = match (to, job) {
+        (To::Room, _) => true,
+        (To::One(person), None) => person.is_some() && person == asker,
+        (_, Some(one)) => is_theirs(one, to),
+    };
+    if !allowed {
+        return None;
+    }
+    // A refusal before dispatch has no ask to refresh.
+    if ask.is_none() {
+        return Some(prior.clone());
+    }
+    let was = &prior["was"];
+    let mut now = prior["now"].clone();
+    if let Some(job) = job {
+        now["task"] = job.id.into();
+        // An end can arrive before a stale "started" row.
+        let ended = WorkStatus::deserialize(&prior["state"])
+            .is_ok_and(|state| state != WorkStatus::Started);
+        if !ended || job.status != WorkStatus::Started {
+            now = json!({"task":job.id,"state":job.status,"tell":job.tell});
+            if let Some(wait) = job.waits_for {
+                now["waits_for"] = json!(wait);
+                if wait == WaitsFor::Turn {
+                    now["state"] = "asked".into();
+                }
+            }
+            let never = job.status == WorkStatus::Failed
+                && (job.why.is_some() || job.untold == Some(TaskWork::NEVER_BEGAN));
+            if never {
+                now["begun"] = false.into();
+                if let Some(why) = &job.why {
+                    now["why"] = crate::tasks::short_code(why).into();
+                }
+            } else if let Some(on) = &job.on {
+                now["on"] = json!(on);
+            }
+        }
+    }
+    Some(json!({"was":was,"now":now}))
+}
+
 /// Whether there is more to read of any of `work` that is theirs.
 pub(crate) fn to_read(work: &[TaskWork], to: To<'_>) -> bool {
     work.iter().any(|one| one.goes_on() && is_theirs(one, to))
@@ -294,6 +368,60 @@ mod tests {
             {"id": 15, "status": "stopped", "line_us": 7 * MIN_US, "person": ANA},
         ]}}))
         .unwrap()
+    }
+
+    #[test]
+    fn job_change_matches_one_ask_and_keeps_the_work_itself_private() {
+        let args = json!({"task":"private request","tell":true,"on":"Studio"});
+        let mut prior = json!({"ask":"a","state":"taken"});
+        job_reply(&mut prior, &args);
+        let owner = To::One(Some(ANA));
+        let mut jobs = work();
+        jobs[0].ask = Some("another".into());
+        jobs[2].ask = Some("a".into());
+        jobs[2].tell = true;
+        jobs[2].on = Some("Mac".into());
+        let view = |jobs: &[TaskWork], to| job_change(&prior, jobs, to, Some(ANA));
+        assert!(view(&jobs, To::One(None)).is_none());
+        assert!(view(&jobs, To::One(Some("other"))).is_none());
+        let done = view(&jobs, owner).unwrap();
+        assert_eq!(
+            done,
+            json!({"was":{"state":"asked","tell":true,"on":"Studio"},
+            "now":{"state":"done","task":14,"on":"Mac","tell":true}})
+        );
+        assert_eq!(
+            view(&[], owner).unwrap()["now"],
+            json!({"state":"taken","tell":true})
+        );
+        for (status, waits, state) in [
+            (WorkStatus::Started, Some(WaitsFor::Turn), "asked"),
+            (WorkStatus::Started, Some(WaitsFor::Person), "started"),
+            (WorkStatus::Started, None, "started"),
+            (WorkStatus::Stopped, None, "stopped"),
+            (WorkStatus::Unsure, None, "unsure"),
+            (WorkStatus::Failed, None, "failed"),
+        ] {
+            jobs[2].status = status;
+            jobs[2].waits_for = waits;
+            let change = view(&jobs, owner).unwrap();
+            assert_eq!(change["now"]["state"], state);
+            assert_eq!(change["now"]["waits_for"], json!(waits));
+            assert!(change["effect"].is_null());
+        }
+        jobs[2].why = Some("folder_missing".into());
+        let failed = view(&jobs, owner).unwrap();
+        assert_eq!(failed["now"]["begun"], false);
+        assert!(failed["now"]["on"].is_null());
+        assert_eq!(failed["now"]["why"], "folder_missing");
+        jobs[2].status = WorkStatus::Started;
+        jobs[2].why = None;
+        prior["state"] = "failed".into();
+        job_reply(&mut prior, &args);
+        assert_eq!(
+            job_change(&prior, &jobs, owner, None).unwrap()["now"]["state"],
+            "failed"
+        );
     }
 
     #[test]
