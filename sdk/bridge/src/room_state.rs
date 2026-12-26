@@ -135,7 +135,7 @@ mod tests {
     use std::time::Instant;
 
     fn on(tag: &str) -> (Bus, std::path::PathBuf) {
-        let root = std::env::temp_dir().join(format!("{tag}{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("rs{tag}{}", std::process::id()));
         (Bus::new(&root).unwrap(), root)
     }
 
