@@ -173,7 +173,7 @@ struct May {
     /// A skill made on this lamp (`made: here`, `pai_skills::usage::made_by`):
     /// its say is asked `made`, quoted with no functions (#6062).
     made: bool,
-    /// The run is the skill's own, its trigger holding (`Run::from`): its
+    /// The run is the lamp's own ([`pai_skills::Run::lamps_own`]): its
     /// note is asked `"moment": true`, one the voice's model may leave
     /// unsaid (#10683). Never a run a person asked for.
     moment: bool,
@@ -2705,6 +2705,7 @@ impl ImpulseSide {
         );
         let asked = Asked::of(body, id);
         run.asked = Some(asked.ask.clone());
+        run.picked = act == ActFor::Own;
         run.said_us = body["said_us"].as_u64();
         self.running.insert(skill.to_owned(), asked);
         // Nothing but the note for the asker's line: given back with the answer, as the voice's
@@ -3586,7 +3587,7 @@ impl Runs {
             match engine.still(&run, clock::now_us()) {
                 Some(calls) if !calls.is_empty() => {
                     let skill = run.skill.clone();
-                    let moment = run.from.is_some();
+                    let moment = run.lamps_own();
                     let hides = runner.hides_moves(&run);
                     let begun = start(
                         run.skill,
@@ -3632,7 +3633,7 @@ fn start_or_queue(
         // say began is kept for when it is done ([`Runs::told_begun`]).
         let starts = !runs.busy.contains(&run.skill);
         let skill = run.skill.clone();
-        let moment = run.from.is_some();
+        let moment = run.lamps_own();
         let hides = runner.hides_moves(&run);
         let begun = start(
             run.skill,
@@ -4148,11 +4149,11 @@ fn mark_signs(watching: &mut Watching, out: &mut Publisher, now_us: u64) -> Outs
 }
 
 impl Runner {
-    /// Whether `run` hides what it did (#1671): a run a trigger held, of a
-    /// skill that reads what stays on the lamp. A run no trigger held (a
-    /// tool's, one its owner asked for by voice, an end) is said as ever.
+    /// Whether `run` hides what it did (#1671): one of the lamp's own, of a
+    /// skill that reads what stays on the lamp. Any other (a tool's, one its
+    /// owner asked for by voice, an end) is said as ever.
     fn hides_moves(&self, run: &Run) -> bool {
-        run.from.is_some() && self.hidden.borrow().contains(&run.skill)
+        run.lamps_own() && self.hidden.borrow().contains(&run.skill)
     }
 
     /// The sockets for a run of `skill`, held to what it may use.
@@ -14425,6 +14426,11 @@ mod tests {
         assert!(told.whole.contains("move perk: asked"), "{}", told.whole);
         assert_eq!(told.said, told.whole);
         assert_eq!(told.moves, ["perk"]);
+        // Picked by the lamp for the moment, it is the lamp's own, as one its trigger started.
+        let mut run = pai_skills::Run::made("feelings", Vec::new(), Vec::new());
+        assert!(!rig.runner.hides_moves(&run));
+        run.picked = true;
+        assert!(rig.runner.hides_moves(&run));
     }
 
     /// A hidden run whose move is refused (a feelings skill without `body`)
