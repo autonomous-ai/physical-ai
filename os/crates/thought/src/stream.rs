@@ -1506,6 +1506,8 @@ impl Stream {
     /// let go.
     pub fn eyes_closed(&mut self) -> Option<Out> {
         self.no_picture();
+        // Nor is it told any more how somebody looked: no newer picture will say that they went.
+        self.last_people = None;
         if !self.running.as_ref().is_some_and(|running| running.seeing) {
             return None;
         }

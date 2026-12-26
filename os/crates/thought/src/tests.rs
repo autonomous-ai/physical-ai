@@ -4017,6 +4017,36 @@ async fn how_people_looked_goes_as_a_picture_shows_nobody() {
     assert!(stream.noticed().saw.is_some());
 }
 
+/// Whoever shuts the camera isn't described to the next one who asks: how they looked goes with the
+/// pictures, and a step without one brings nothing back.
+#[tokio::test]
+async fn how_people_looked_goes_as_the_camera_is_shut() {
+    let model = Scripted::new((0..3).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model, "opening".into());
+    let settle = || tokio::time::sleep(Duration::from_millis(20));
+    let frame = Frame {
+        at_us: 1_000_000,
+        jpeg: b"rose".to_vec(),
+        changed_pct: None,
+        large: None,
+    };
+    let picture = Fresh {
+        frames: vec![frame],
+        ..Fresh::default()
+    };
+    stream.poll(1_000_000, &awake(), picture);
+    settle().await;
+    stream.poll(1_000_001, &awake(), Fresh::default());
+    assert!(stream.noticed().people.is_some());
+    stream.eyes_closed();
+    assert!(stream.noticed().people.is_none());
+    settle().await;
+    stream.poll(9_000_000, &awake(), heard("Hi, how are you two?"));
+    settle().await;
+    stream.poll(9_000_001, &awake(), Fresh::default());
+    assert!(stream.noticed().people.is_none());
+}
+
 /// A long quiet with someone there is told: a minute or more with no words heard or said.
 #[tokio::test]
 async fn a_long_quiet_with_someone_there_is_told() {
