@@ -121,8 +121,9 @@ fn whose(line: &Line, world: Option<&Value>) -> Whose {
 }
 
 /// What the model was told of the room, as the world keeps it and not in words: a light has a "since"
-/// and a timer an hour it is due, so that time alone changes nothing here. How the lamp stands, which
-/// way they look and what its eyes noticed last move all the time, and what was begun outlives them.
+/// and a timer an hour it is due, so that time alone changes nothing here. How far up the lamp is on its
+/// way, its own small moves, which way they look and what its eyes noticed last change all the time, and
+/// what was begun outlives them.
 #[derive(Debug, PartialEq, Eq)]
 struct Room {
     /// Without when it came to be so, and of which ask.
@@ -133,6 +134,14 @@ struct Room {
     set: Vec<(&'static str, bool)>,
     /// How many are in view, and which faces these are, with memory's id of those it knows.
     people: (Option<u64>, Vec<(Option<u64>, Option<String>)>),
+    /// Up, or on its way there; folded, or on its way there.
+    up: Option<bool>,
+    /// What it does because a person asked: who carries it out, and what.
+    asked: Vec<(String, String)>,
+    /// A hand pushes its body.
+    hand: bool,
+    /// Whether its eyes and ears are shut in, as the world says it.
+    privacy: Option<Value>,
 }
 
 impl Room {
@@ -146,6 +155,8 @@ impl Room {
             })
             .collect();
         faces.sort();
+        let body = world.map(crate::now::Now::of).unwrap_or_default();
+        let asked = body.doing.into_iter().filter(|(.., asked)| *asked);
         Self {
             light: light.map(|light| pai_msgs::WorldLight {
                 since_us: None,
@@ -161,6 +172,10 @@ impl Room {
                 world.and_then(|world| world["people_in_view"].as_u64()),
                 faces,
             ),
+            up: (body.posture).map(|body| matches!(&*body.stand, "standing" | "rising")),
+            asked: asked.map(|(who, what, ..)| (who, what)).collect(),
+            hand: body.hand.is_some(),
+            privacy: world.and_then(|world| world.get("privacy").cloned()),
         }
     }
 
@@ -173,6 +188,10 @@ impl Room {
             sign_in,
             set,
             people,
+            up,
+            asked,
+            hand,
+            privacy,
         } = self;
         [
             ("the_light", *light != now.light),
@@ -181,6 +200,10 @@ impl Room {
             ("a_sign_in", *sign_in != now.sign_in),
             ("a_setting", *set != now.set),
             ("who_is_in_view", *people != now.people),
+            ("how_it_stands", *up != now.up),
+            ("what_was_asked_of_it", *asked != now.asked),
+            ("a_hand", *hand != now.hand),
+            ("its_privacy", *privacy != now.privacy),
         ]
         .into_iter()
         .find_map(|(what, changed)| changed.then_some(what))
