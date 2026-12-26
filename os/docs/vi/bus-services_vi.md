@@ -18,7 +18,7 @@ và lần thử lại cùng `call_id` nhận đúng lời từ chối đó (#101
 không bao giờ phải chờ đến hết thời hạn.
 
 Đèn ảo (`pai-sim`) tự đặt tên cho các phần của nó (#11774): pai-sim ghi một
-bảng `sim-units.tsv` trong thư mục gốc của bus (chỉ người dùng của nó đọc được; mọi phần tìm thấy nó qua thư mục gốc bus đã có, không cần thiết lập nào; script khởi động của container ghi thêm các phần nó tự khởi động bằng `pai-sim units started BUS PID PROGRAM`; một pai-sim đặt lời nhắc trong lịch như giọng nói, tức `remind` của một cảnh, tự ghi mình là pai-voice theo cùng cách; mỗi lần đổi đều đọc, sửa và ghi lại bảng khi giữ khóa `sim-units.lock`, và bên gọi đọc bảng ở mỗi lần gọi) gồm pid, thời điểm bắt
+bảng `sim-units.tsv` trong thư mục gốc của bus (chỉ người dùng của nó đọc được; mọi phần tìm thấy nó qua thư mục gốc bus đã có, không cần thiết lập nào; script khởi động của container khởi động các phần của nó bằng `pai-sim units run BUS PROGRAM [ARG...]`, lệnh này ghi thêm chúng vào bảng; một pai-sim đặt lời nhắc trong lịch như giọng nói, tức `remind` của một cảnh, tự ghi mình là pai-voice theo cùng cách; mỗi lần đổi đều đọc, sửa và ghi lại bảng khi giữ khóa `sim-units.lock`, và bên gọi đọc bảng ở mỗi lần gọi) gồm pid, thời điểm bắt
 đầu của tiến trình, và đơn vị cùng người dùng của đèn mà phần đó đại diện.
 Chỉ trong bản dựng `pai-bus` có tính năng `sim-paths` (bản dựng của đèn ảo,
 không bao giờ là của đèn thật), bên gọi mà bảng nêu tên được coi là phần đó;
