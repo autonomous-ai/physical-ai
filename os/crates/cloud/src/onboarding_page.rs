@@ -485,6 +485,7 @@ pub fn say(bus: Option<&pai_bus::Bus>, line: &str, english: bool) {
                 waits: SAY_WAITS,
                 first: false,
                 voice: None,
+                only_if_here: false,
             };
             let why = match speak::leave(&bus, BUS_NAME, &line) {
                 Ok(Ok(())) => return,

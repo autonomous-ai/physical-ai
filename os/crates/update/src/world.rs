@@ -856,6 +856,7 @@ impl Telling {
                 waits: GIVE_WAY_MOST * 2,
                 first: true,
                 voice: None,
+                only_if_here: true,
             };
             // And one more for a sentence begun at the end of them.
             let until = Instant::now() + GIVE_WAY_MOST * 3;

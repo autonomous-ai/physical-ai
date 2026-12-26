@@ -34,6 +34,8 @@ pub struct Line<'a> {
     pub first: bool,
     /// Said in this voice (`chosen_voice`), in place of the lamp's own: somebody listens to one before they choose it.
     pub voice: Option<&'a str>,
+    /// For whoever is there: with nobody there it isn't said.
+    pub only_if_here: bool,
 }
 
 /// What a developer's program has to say (`voice/say`).
@@ -119,6 +121,9 @@ impl Line<'_> {
         }
         if let Some(voice) = self.voice {
             args.insert(ActRequest::VOICE.to_owned(), json!(voice));
+        }
+        if self.only_if_here {
+            args.insert(ActRequest::ONLY_IF_HERE.to_owned(), json!(true));
         }
         let piece = match self.says {
             Says::Words(words) => Some(whole(id, words)),
@@ -421,6 +426,7 @@ mod tests {
             waits: Duration::from_secs(9),
             first,
             voice: None,
+            only_if_here: false,
         };
         let words = line(Says::Words("Hi."), true);
         let asks = |line: &Line| ask(&bus, "setup", line, Instant::now() + Duration::from_secs(5));
@@ -465,11 +471,13 @@ mod tests {
         let until = Instant::now() + Duration::from_secs(5);
         let in_hers = Line {
             voice: Some("Sarah"),
+            only_if_here: true,
             ..line(Says::Words("Hi."), false)
         };
         let back = follow(&bus, "setup", &in_hers, until, |_| Look::Back);
         assert_eq!(back.unwrap().to_string(), "dropped (withdrawn)");
-        assert_eq!(asked.recv().unwrap().voice(), Some("Sarah"));
+        let hers = asked.recv().unwrap();
+        assert_eq!((hers.voice(), hers.only_if_here()), (Some("Sarah"), true));
         let enough = follow(&bus, "setup", &in_hers, until, |_| Look::Enough);
         assert_eq!(enough.unwrap(), Ended::of(false, Ended::NOT_YET, None));
         let _ = std::fs::remove_dir_all(root);

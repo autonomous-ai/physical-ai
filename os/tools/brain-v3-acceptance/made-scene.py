@@ -81,11 +81,11 @@ def mutes(draw):
 
 
 def updates(draw):
-    """Eleven moments the updater gives the lamp to say that it goes: with nobody there yet, in the quiet, right after a question, in the
+    """Eleven moments the updater gives the lamp to say that it goes: with nobody there yet (not told), in the quiet, right after a question, in the
     middle of the lamp's own words, muted, for an update nobody asked for, and three times what may break it (Mirror PM's cases 3, 6 and
     20): a "stop" while it says so, a slow answer that is still going on as the moment ends, and an action layer that is killed and
     started again in the middle of it. Its words are its own, so no model is asked for them (his case 18)."""
-    events, cases = [(16, "arrive"), (19, "sit")], [{"at_s": 4, "when": "nobody there", "told": True}]
+    events, cases = [(16, "arrive"), (19, "sit")], [{"at_s": 4, "when": "nobody there", "told": False}]
     events += [(4, "update now"), (14, "update over")]
     rest = ["quiet", "asked", "asked", "over its words", "over its words", "muted", "nobody asked for it", "stopped", "slow answer",
             "act starts again"]

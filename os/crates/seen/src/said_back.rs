@@ -334,6 +334,7 @@ fn asked(bus: &pai_bus::Bus, words: &str, withdrawn: &AtomicBool) -> Heard {
         waits: WAITS,
         first: false,
         voice: None,
+        only_if_here: false,
     };
     let until = Instant::now() + WAITS + ANSWERS_WITHIN;
     let look = |begun: bool| match (begun, withdrawn.load(Ordering::Acquire)) {

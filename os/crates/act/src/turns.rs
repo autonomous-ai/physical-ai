@@ -143,6 +143,9 @@ pub struct Gate {
     /// Somebody is in need (`world/state`'s `signals.in_need_us`, contract 0.339): nothing nobody asked for
     /// is shown or said ([`unasked`]).
     pub in_need: bool,
+    /// Nobody is there, by `world/state`'s own word. Not known, as with the camera closed, isn't nobody: words for
+    /// whoever is there are said then ([`ActRequest::only_if_here`]).
+    pub nobody: bool,
 }
 
 /// An ask for one part, with the request's id and cause.
@@ -2718,6 +2721,9 @@ pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
     if gate.in_need && unasked(request) {
         return Some("held");
     }
+    if gate.nobody && request.only_if_here() {
+        return Some("nobody_here");
+    }
     let theirs = matches!(request.from, ActFrom::App | ActFrom::Computer) && !a_line(request);
     if theirs || request.owed() {
         return None;
@@ -2820,6 +2826,7 @@ mod tests {
             head_reflex: false,
             head_plays: None,
             in_need: false,
+            nobody: false,
         }
     }
 
@@ -2841,6 +2848,22 @@ mod tests {
         serde_json::from_value(json!({"id": id, "at_us": 1, "cause": cause, "from": from,
             "action": {"kind": kind, "what": what}}))
         .unwrap()
+    }
+
+    /// "I'm updating now" is for whoever is there: with nobody there it isn't said at all.
+    /// Another part's line is said to an empty room too, as somebody may hear it from the next one.
+    #[test]
+    fn a_line_for_whoever_is_there_is_not_said_to_nobody() {
+        let empty = Gate {
+            nobody: true,
+            ..open()
+        };
+        let mut update = req("a-1", "a", "part", "talk", "say");
+        (update.action.args).insert(ActRequest::SOURCE.into(), json!("part:update"));
+        assert_eq!(held(&update, &empty), None, "another part's line");
+        (update.action.args).insert(ActRequest::ONLY_IF_HERE.into(), json!(true));
+        assert_eq!(held(&update, &empty), Some("nobody_here"));
+        assert_eq!(held(&update, &open()), None, "somebody is there");
     }
 
     /// While somebody is in need nothing is shown or said that nobody asked for, whoever would; what a person
