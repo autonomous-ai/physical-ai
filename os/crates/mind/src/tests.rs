@@ -5818,6 +5818,7 @@ async fn a_timer_is_the_schedules_act_never_a_skill() {
         "snooze_reminder",
         "repeat_reminder",
         "move_reminder",
+        "change_timer",
         "set_setting",
         "light",
     ] {
@@ -11376,6 +11377,7 @@ async fn a_question_whose_answer_had_not_begun_is_told_with_the_next_line() {
             ..Stage::default()
         }
         .answering(acts::SCHEDULE_CALL, Ok(json!({"ok": true, "result": {}})))
+        .answering(ACT_CALL, Ok(json!({"ok": true, "result": {}})))
         .answering(BODY_MOVE, Ok(json!({"accepted": true})))
         .ending(BODY_MOVE, outcomes::MOTION_WAIT * 2, went, None);
         let (stage, room) = (Arc::new(stage), Arc::new(Room::default()));

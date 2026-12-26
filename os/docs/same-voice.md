@@ -53,35 +53,6 @@ until its model is put there and the voice is told where.
   frames left open, so a clip of any length runs.
 - `pai-same-voice pairs MODEL.onnx LIST.tsv` prints the cosine of every
   pair of clips and how long each took.
-- `cargo run --release -p pai-voice-eval --example same_voice_pairs --
-  MODEL.onnx INDEX.tsv [--end-silence-ms 600] [--pairs]` reads the bars on
-  labelled clips (`file<TAB>voice`) as the voice prints them. Each clip is
-  cut into lines by the voice's `TurnDetector` (its silence window alone),
-  and each line is printed from its start, pre-roll included, at most
-  `ASKED_AT`; lines under `LEAST_SAMPLES` are counted, not printed. It
-  prints the spread of three groups: pieces of one clip (the join's
-  question), the same voice in two clips, and another voice. It also gives
-  how many fall on each side of `DIFFERENT_BELOW` and `SAME_FROM`, and the
-  bar with the fewest pairs on the wrong side. Numbers only. In place of
-  the index it takes a microphone's recording (`--bus`, `pai-bus record
-  DIR mic2/audio`'s `mic2_audio.jsonl`), cut by when each line was played
-  (`--plays`, `start_unix_ms<TAB>end_unix_ms<TAB>voice` or the night
-  kit's round `.json`, whose `rows` give `start`, `end` in Unix seconds
-  and `voice`; `--offset-ms` for the two clocks). Each clip runs from 300 ms before its play to 700 ms
-  after, never past the plays on either side. Keep the 300 ms lead:
-  `afplay`'s start time is taken before its sound begins. It also counts
-  the plays with no line heard, the blocks lost inside the clips, the
-  lines too short to print, and the plays with no sound recorded at all,
-  which are left out (only none recorded for every play stops the run). These are diagnostics, not proof the times
-  line up: the first and last tend to rise when the times miss the sound,
-  but a recording with no loss counts 0 lost at any offset. `at_unix_ms`
-  is when a block was published, not when it was heard, so one constant
-  `--offset-ms` can't take out a delay that varies.
-  `tools/mic2-voice-table.sh` does the whole run from the computer that
-  plays a night-kit round: `pai-bus record` of `mic2/audio` on the lamp
-  over ssh, the round, the clocks' offset from `date` before and after,
-  then this table at 300 and 600 ms end silence. The recording is removed
-  from the lamp and from that computer at the end.
 
 ## A number for each voice (`hearing/line`'s `sound.voice`, contract 0.215)
 

@@ -6,10 +6,6 @@ use std::path::Path;
 const MAY_NAME_IT: &[(&str, &str)] = &[
     ("ears", "this privacy test"),
     ("msgs", "the type and its topic"),
-    (
-        "voice-eval",
-        "names the topic only to count a left-out message by it (BUS_TOPICS), never reads one",
-    ),
 ];
 
 /// What names a person's body sounds: the topic, the types and the five

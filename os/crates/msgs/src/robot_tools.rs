@@ -339,6 +339,7 @@ pub const ROBOT_TOOLS: [RobotTool; 18] = [
                     "id": {"type": "integer", "minimum": 1, "description": "As list gave it. Never guess one."},
                     "text": {"type": "string", "description": "What it is for, in a few of their words."},
                     "seconds": {"type": "integer", "minimum": 1, "description": "From now."},
+                    "more_seconds": {"type": "integer", "description": "With change, for a timer: so much longer than now, less than 0 for shorter."},
                     "time": time(""),
                     "day": {"type": "string",
                             "description": "today, tomorrow or YYYY-MM-DD. Left out: the next time it is that time, or with change the date it has."},

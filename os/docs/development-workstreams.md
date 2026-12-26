@@ -51,7 +51,7 @@ and multi-speaker speech, other-device speech, noise, failures/recovery and
 ring/voice consistency. Rank reproducible bugs and retain failed and
 expected-silence trials. Software timestamps are not acoustic measurements.
 Physical direct-human and speaker-replay cohorts stay separate; device work
-waits for restored access. See the runner's [integration proposals](voice-eval.md).
+waits for restored access. See the runner's integration proposals.
 
 A separate runner-hardening item remains: the relay's `BufRead::lines()` reads
 an entire line before `truncate(MAX_LINE_BYTES)`, and the Mac relay reader also
@@ -72,10 +72,10 @@ provider-credit IPC contract and is not silently fixed in the reporting patch.
   protocol does not change its CLI-level runner interface. Review fixes must
   keep invalid trials visible and require actual recording evidence before
   reporting acoustic results. Those two review defects are now fixed; see
-  [answer accounting](voice-eval-answer-review.md) and
-  [recording verification](voice-eval-recording-evidence.md). The earlier
+  answer accounting and
+  recording verification. The earlier
   696-test host gate is documented in [provider flow control](provider-flow-control.md);
-  the newer source is qualified separately in [integration evidence](voice-eval-integration-20261011.md).
+  the newer source is qualified separately in integration evidence.
 - [Provider output credits](provider-flow-control.md) add the strict control
   command `ProviderOutputCapacity { through }`. Count every provider packet,
   preserve counters across startup/turns/recovery, and return credits according

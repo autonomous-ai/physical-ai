@@ -104,7 +104,9 @@ language), said once, as an answer to the line:
 **`pai-speak` keeps the sound of these lines** (`keep.rs`, `--kept DIR`), of the line with a place to turn, and of what set-up says
 with no Wi-Fi or as the lamp goes off (`pai_msgs::setup_lines`). It makes them itself, in the lamp's voice and language, while nothing is said: as it starts, and whenever a voice has just said
 something whole, if one is missing. An ask that comes ends the making. A part whose sound is kept in the voice that
-speaks now sounds at once, with nobody asked. One kept in an older voice is used only when no voice can make it. A lamp
+speaks now sounds at once, with nobody asked. One kept in an older voice is used only when no voice can make it. An answer that
+says it is words (JSON or text) is no sound, whatever its status and whichever the service: it is never heard or kept, and the next
+voice speaks. A lamp
 that has never reached its voice's service has none of them, and stays silent. A factory reset removes
 them, as the voice may be a person's own.
 
