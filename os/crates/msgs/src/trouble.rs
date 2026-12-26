@@ -2,7 +2,6 @@
 //! can be kept as sound for a time with no internet (`docs/hear-and-speak.md`, "When there is no answer").
 //!
 //! `pai-mind` says them of its model, `pai-act` when no mind is there, and `pai-speak` keeps their sound.
-//! They are the old voice's, word for word (`pai_voice::language`), until it is deleted.
 use crate::TURN_LOST;
 
 /// The internet can't be reached.

@@ -330,7 +330,7 @@ class topics:
     speaker_volume = Topic("speaker/volume")
     """The speaker's volume as everyone sees it: `volume` 0–100 of the lamp's allowed range, `muted` exactly at 0."""
     speaker1_play = Topic("speaker1/play")
-    """The sound the VOICE plays, put on the bus instead of into a sound card (`pai-voice --speaker-device bus:speaker1`, for a developer's computer beside pai-sim): the voice publishes it and a simulator…"""
+    """The sound the VOICE plays, put on the bus instead of into a sound card (`pai-sound --speaker bus:speaker1`, for a developer's computer beside pai-sim): the voice publishes it and a simulator plays it."""
     stop_heard = Topic("stop/heard")
     """A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, `word_us` (0.338), when that was o…"""
     tasks_engines = Topic("tasks/engines")
@@ -437,6 +437,8 @@ class topics:
     """No longer sent: no topic says whether the setup walk is under way."""
     peek_monitor = Topic("peek/monitor")
     """No longer sent: nothing on the robot says it any more, and nothing replaces it."""
+    tasks_step = Topic("tasks/step")
+    """No longer sent: read tasks/status for the tasks under way; think_slow tells its own steps to on_step."""
     voice_arrival = Topic("voice/arrival")
     """No longer sent: read world/events and take the events of kind arrived."""
     voice_remarked = Topic("voice/remarked")

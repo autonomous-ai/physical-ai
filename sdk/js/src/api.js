@@ -322,7 +322,7 @@ export const topics = Object.freeze({
   speaker_state: new Topic("speaker/state"),
   /** The speaker's volume as everyone sees it: `volume` 0–100 of the lamp's allowed range, `muted` exactly at 0. */
   speaker_volume: new Topic("speaker/volume"),
-  /** The sound the VOICE plays, put on the bus instead of into a sound card (`pai-voice --speaker-device bus:speaker1`, for a developer's computer beside pai-sim): the voice publishes it and a simulator… */
+  /** The sound the VOICE plays, put on the bus instead of into a sound card (`pai-sound --speaker bus:speaker1`, for a developer's computer beside pai-sim): the voice publishes it and a simulator plays it. */
   speaker1_play: new Topic("speaker1/play"),
   /** A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, `word_us` (0.338), when that was o… */
   stop_heard: new Topic("stop/heard"),
@@ -435,6 +435,8 @@ export const topics = Object.freeze({
   onboarding_pending: new Topic("onboarding/pending"),
   /** No longer sent: nothing on the robot says it any more, and nothing replaces it. */
   peek_monitor: new Topic("peek/monitor"),
+  /** No longer sent: read tasks/status for the tasks under way; think_slow tells its own steps to on_step. */
+  tasks_step: new Topic("tasks/step"),
   /** No longer sent: read world/events and take the events of kind arrived. */
   voice_arrival: new Topic("voice/arrival"),
   /** No longer sent: nothing on the robot sends it, and nothing replaces it. */

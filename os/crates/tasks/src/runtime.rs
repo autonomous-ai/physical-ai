@@ -6419,7 +6419,7 @@ pub fn serve<C: Clock>(
     let ports = (skill_port, page_results);
     let served = serve_with_port(config, clock, stop, ports, move |session| {
         // The update hold (#5229): held, or lifted on a lamp following the
-        // pai-voice feed, the canary (#6300), decided once for every
+        // lamp-voice feed, the canary (#6300), decided once for every
         // writer below.
         let hold =
             pai_msgs::harness_hold::harness_hold(crate::hold::lamp_update_exec_start().as_deref());
@@ -6472,7 +6472,7 @@ pub fn serve<C: Clock>(
                 }
                 if hold == pai_msgs::harness_hold::HarnessHold::Lifted {
                     eprintln!(
-                        "tasks: Harness's own updates not held: this lamp follows the pai-voice feed, the canary for Harness's releases (#6300)"
+                        "tasks: Harness's own updates not held: this lamp follows the lamp-voice feed, the canary for Harness's releases (#6300)"
                     );
                 }
                 // The health line after each start, held or lifted.
@@ -10919,8 +10919,7 @@ mod tests {
     /// `not_sent` `openclaw_gateway_not_ready` and the fourth passes its
     /// queued life ([`crate::engine::QUEUED_MS`]) and ends `invalidated`
     /// `expired`, said yes to. Each ends once, none left queued; task news
-    /// tells each once (`pai_voice::task_news`'s
-    /// `an_expired_hand_over_said_yes_to_is_told_once`).
+    /// tells each once.
     #[test]
     fn four_tasks_behind_a_gateway_that_never_answers_each_end_once() {
         let root = tempfile::tempdir().unwrap();

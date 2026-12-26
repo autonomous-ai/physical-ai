@@ -72,8 +72,7 @@ impl RoomPresence {
     /// one late message never reads as not known.
     pub const LASTS: Duration = Duration::from_secs(3);
     /// A face lost or a voice gone quiet for less than this is someone who
-    /// looked away or paused, not someone who left: the voice's Arrival
-    /// forgives the same 20 s (`crates/voice/src/speak_up.rs`).
+    /// looked away or paused, not someone who left.
     pub const SOMEONE_WITHIN_S: u32 = 20;
     /// `someone_now`'s window: a face or voice within this long is someone
     /// at the lamp now. Past it, nobody is seen now, though `someone` may

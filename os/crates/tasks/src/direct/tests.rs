@@ -1984,7 +1984,7 @@ fn a_stop_between_the_pumps_pick_and_its_send_never_sends_it(engine: Engine) {
     );
 }
 
-/// The rebase of #8996 onto pai-voice's pump: `hand_over` claims the turn
+/// The rebase of #8996 onto lamp-voice's pump: `hand_over` claims the turn
 /// (`sending`), then finds the session full and leaves it queued while the
 /// rotation's reset runs on its own thread. Not being sent there, it is
 /// safely queued again: a stop meanwhile drops it at once, `stopped`, and
