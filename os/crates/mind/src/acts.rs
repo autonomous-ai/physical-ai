@@ -639,13 +639,13 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
         ),
         function(
             "remember",
-            "Keep something the person asked you to remember, in their words.",
+            "Keep a fact they ask you to remember, in their words. How they want you to address them belongs to from_now_on.",
             json!({"type": "object", "properties": {"text": {"type": "string"}},
                    "required": ["text"]}),
         ),
         function(
             FROM_NOW_ON,
-            "Keep what the person asks of you for good: who you are to be, how you are to speak or \
+            "Keep how they ask you to act, including what to call them, how to speak or \
              behave with them, or what you are to leave out. Playing along in one answer keeps \
              nothing: without this you have forgotten it by the next. Not for this one answer, and \
              not for something about them, which is remember. For a time is for good until then: \
