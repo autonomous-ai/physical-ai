@@ -66,6 +66,8 @@ pub(crate) struct Looked {
     begins: String,
     asked: AskedFor,
     query: String,
+    /// Since when it is looked up.
+    since_us: u64,
     /// What came, as the model is told it, once it has.
     found: Option<Value>,
     /// The ask for a turn to tell it.
@@ -211,6 +213,7 @@ impl Mind {
             begins: begins.clone(),
             asked,
             query: query.clone(),
+            since_us: clock::now_us(),
             found: None,
             request: None,
             told_in,
@@ -222,6 +225,7 @@ impl Mind {
         };
         looked.push(one);
         drop(looked);
+        self.talk(|_| ());
         let (senses, mind) = (self.senses.clone(), self.me.clone());
         tokio::task::spawn_blocking(move || {
             let found = senses.web_search(&query);
@@ -236,6 +240,7 @@ impl Mind {
             {
                 one.found = Some(found);
             }
+            mind.talk(|_| ());
             mind.tell_found();
         });
         true
@@ -364,6 +369,7 @@ impl Mind {
         let Ok(mut looked) = self.looked.lock() else {
             return;
         };
+        let were = looked.len();
         looked.retain_mut(|one| {
             if self.let_go_of(one, &world) {
                 return false;
@@ -387,6 +393,25 @@ impl Mind {
             }
             true
         });
+        let fewer = looked.len() < were;
+        drop(looked);
+        if fewer {
+            self.talk(|_| ());
+        }
+    }
+
+    /// What is looked up, or found, and not told yet, for the thinking (contract 0.314): it heard them
+    /// ask too, and answered them itself while this looked (5 of 20 on the lamp, 26 Dec).
+    pub(crate) fn owes_what_it_looks_up(&self) -> Vec<pai_msgs::TalkOwes> {
+        let Ok(looked) = self.looked.lock() else {
+            return Vec::new();
+        };
+        let owed = looked.iter().map(|one| pai_msgs::TalkOwes {
+            line: one.asked.line.clone(),
+            since_us: one.since_us,
+            came: one.found.is_some(),
+        });
+        owed.take(pai_msgs::TalkState::OWES_MOST).collect()
     }
 
     /// How to word the talk `id`, if it tells what was looked up, whether that was asked in a care
@@ -685,8 +710,17 @@ mod tests {
         assert!(told.contains("have nothing yet"), "{told}");
         mind.tell_found();
         assert!(room.asked.lock().unwrap().is_empty(), "nothing to tell yet");
+        // The world is told that they wait for it, after the answer that said so, until they had it.
+        let owed = || mind.talk.lock().unwrap().owes.clone();
+        let looks_for = owed();
+        assert_eq!(
+            (looks_for[0].line.as_str(), looks_for[0].came),
+            ("l-1", false)
+        );
+        assert!(looks_for[0].since_us > 0);
         web.send(Ok(rain())).unwrap();
         let ask = turn_asked(&room, 1).await;
+        assert!(owed()[0].came);
         assert_eq!(*room.queries.lock().unwrap(), ["rain in Hue"]);
         assert!(ask.asked_by.is_some());
         assert!(!json!(ask).to_string().contains("Hue"));
@@ -701,9 +735,11 @@ mod tests {
         ] {
             assert!(told.contains(part), "{part}: {told}");
         }
+        assert_eq!(owed().len(), 1, "nobody has heard it yet");
         ends(&room, "did", None, None);
         mind.tell_found();
         assert!(mind.looked.lock().unwrap().is_empty());
+        assert!(owed().is_empty());
     }
 
     /// The pages don't hold it: the turn that would tell it looks again, with other words, and says

@@ -669,9 +669,27 @@ pub struct TalkState {
     /// The newest forget that all the answer was told from knows of (contract 0.238).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub forgot_us: Option<u64>,
+    /// What it looks up for somebody and has yet to tell them, the oldest first (contract 0.314): the
+    /// answer that said "let me look" is over long before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub owes: Vec<TalkOwes>,
+}
+
+/// An answer the talk still owes (contract 0.314), by the line that asked for it. No words: neither
+/// what is looked for nor what was found.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TalkOwes {
+    pub line: String,
+    /// Since when it looks.
+    pub since_us: u64,
+    /// It has what came, and tells them as soon as nobody is spoken over.
+    #[serde(default)]
+    pub came: bool,
 }
 
 impl TalkState {
+    /// The most answers it says that it owes.
+    pub const OWES_MOST: usize = 8;
     pub const TYPE: &str = "pai_msgs/TalkState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "talk/state";
@@ -702,6 +720,12 @@ impl TalkState {
         }
         if self.said.len() > Self::SAID_MOST {
             return invalid(format!("said is over {} bytes", Self::SAID_MOST));
+        }
+        if self.owes.len() > Self::OWES_MOST {
+            return invalid(format!("owes: at most {}", Self::OWES_MOST));
+        }
+        for owed in &self.owes {
+            check_id("owes", &owed.line)?;
         }
         match &self.answers {
             Some(line) => check_id("answers", line),

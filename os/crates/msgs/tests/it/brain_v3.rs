@@ -3453,10 +3453,24 @@ fn the_talk_says_which_line_it_answers_and_how_far_it_is() {
     use pai_msgs::{MindDecision, TalkState, WorldTalk};
     let read: TalkState = contract(
         json!({"at_us": 9, "answers": "h-1.2-3", "at_it": true, "said": "Once a fox ",
-               "withheld": "care"}),
+               "withheld": "care", "owes": [{"line": "h-1.2-2", "since_us": 5, "came": true}]}),
         &["at_us"],
     );
     assert_eq!(read.check(), Ok(()));
+    let owes = |many: usize, line: &str| TalkState {
+        owes: vec![
+            pai_msgs::TalkOwes {
+                line: line.to_owned(),
+                ..read.owes[0].clone()
+            };
+            many
+        ],
+        ..read.clone()
+    };
+    assert_eq!(owes(TalkState::OWES_MOST, "l").check(), Ok(()));
+    for wrong in [owes(TalkState::OWES_MOST + 1, "l"), owes(1, "")] {
+        assert!(wrong.check().is_err());
+    }
     declared("talk/state", TalkState::declaration());
     assert_eq!(TalkState::WRITERS, MindDecision::WRITERS);
     let nobody = TalkState {

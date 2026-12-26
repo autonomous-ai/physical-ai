@@ -415,6 +415,34 @@ fn the_motors_are_told_beside_what_they_read_when_it_stood_up() {
     assert_eq!(elbow(&mut run, T0 + 9 * s + MS), None);
 }
 
+/// What the talk owes somebody is told also while the voice answers nobody, and is gone with the talk
+/// (contract 0.314).
+#[test]
+fn what_the_talk_owes_is_told_until_it_says_otherwise_or_is_gone() {
+    let mut run = Replay::new();
+    let s = 1_000 * MS;
+    let owes = |run: &mut Replay, at: u64, owes: Value| {
+        run.feed(Input::Talk, "mind", at, json!({"at_us": at, "owes": owes}));
+    };
+    let told = |run: &mut Replay, at: u64| {
+        let signals = run.world.view(at, false).signals.unwrap();
+        assert!(signals.talk.is_none());
+        json!(signals.owes)
+    };
+    let one = json!([{"line": "l-1", "since_us": T0, "came": false}]);
+    owes(&mut run, T0, one.clone());
+    assert_eq!(told(&mut run, T0), one);
+    assert_eq!(told(&mut run, T0 + 3 * s), one);
+    assert_eq!(
+        told(&mut run, T0 + 3 * s + 1),
+        json!([]),
+        "a talk that is gone"
+    );
+    owes(&mut run, T0 + 4 * s, one);
+    owes(&mut run, T0 + 5 * s, json!([]));
+    assert_eq!(told(&mut run, T0 + 5 * s), json!([]));
+}
+
 /// The line the voice answers now is `signals.talk` with the talk's words to it (contract 0.162): each
 /// new word is a new moment, words to another line or from before a forget aren't told, and it lasts
 /// as long as the voice says so.

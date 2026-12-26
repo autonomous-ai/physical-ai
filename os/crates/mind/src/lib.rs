@@ -1627,10 +1627,11 @@ impl Mind {
     }
 
     /// What the talk says back to the world, once `change` is made to it.
-    fn talk(&self, change: impl FnOnce(&mut pai_msgs::TalkState)) {
+    pub(crate) fn talk(&self, change: impl FnOnce(&mut pai_msgs::TalkState)) {
         if let Ok(mut talk) = self.talk.lock() {
             let state = &mut *talk;
             change(state);
+            state.owes = self.owes_what_it_looks_up();
             state.at_us = clock::now_us().max(1);
             // Sent under the lock, so an older word never comes after a newer one.
             if let Ok(publishing) = self.publishing.lock() {

@@ -87,6 +87,9 @@ pub struct WorldSignals {
     /// The line of a person's the lamp answers now (contract 0.162). Absent while it answers nobody.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub talk: Option<WorldTalk>,
+    /// [`crate::TalkState::owes`] (contract 0.314).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub owes: Vec<crate::TalkOwes>,
 }
 
 /// The talk under way (contract 0.162): the line the talk is at (`talk/state`), else the one the voice
