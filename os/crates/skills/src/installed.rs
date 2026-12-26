@@ -1,10 +1,6 @@
 //! Provenance, switches and limits for existing skill folders.
 //! The install record, never a self-declared mark, establishes origin.
-use std::{
-    fs, io,
-    path::Path,
-    time::{Duration, Instant},
-};
+use std::{fs, io, path::Path, time::Duration};
 pub const DIRECTORY: &str = "/var/lib/pai/voice/made-skills";
 
 pub const LOOSE_ENVIRONMENT: &str = "PAI_MADE_SKILL_LOOSE";
@@ -93,31 +89,7 @@ pub fn forget(directory: &Path, wait: Duration) -> io::Result<()> {
     if !directory.is_dir() {
         return Ok(());
     }
-    let lock = fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(directory.join(LOCK))?;
-    let until = Instant::now() + wait;
-    loop {
-        match lock.try_lock() {
-            Ok(()) => break,
-            Err(fs::TryLockError::WouldBlock) if Instant::now() < until => {
-                std::thread::sleep(Duration::from_millis(50));
-            }
-            Err(fs::TryLockError::WouldBlock) => {
-                return Err(io::Error::new(
-                    io::ErrorKind::WouldBlock,
-                    format!(
-                        "{}: held by another run for {} ms",
-                        directory.join(LOCK).display(),
-                        wait.as_millis()
-                    ),
-                ));
-            }
-            Err(fs::TryLockError::Error(error)) => return Err(error),
-        }
-    }
+    let _held = crate::usage::hold_counts(&directory.join(LOCK), wait, true)?;
     match fs::remove_file(directory.join(FILE)) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),
