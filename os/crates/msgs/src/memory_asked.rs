@@ -9,7 +9,7 @@
 //!
 //! - **Kept:** `memory/remember` `{op: "asked", at_unix_ms, text, person?, until_unix_ms?, secret?}` gives `{ok, id}`.
 //! - **In place of another:** with `takes`, an `asked_back` as below, that one goes in the same write.
-//!   Refused or failed, neither is changed.
+//!   Refused or failed, neither is changed. One that isn't there any more is refused as [`CHANGED_SINCE`].
 //! - **Between the two of them:** with `secret` the words are told in that person's own talk and on
 //!   the owner's own lines alone. Wherever somebody else could be told them, the room's list among
 //!   those, stands only that somebody asked it to keep something to itself ([`Asked::for_others`]).
@@ -66,6 +66,10 @@ pub struct Asked {
     pub secret: bool,
 }
 
+/// Why nothing was changed of what was asked, or of a kept thing: what it was to take the place of was itself
+/// changed or taken back since whoever asks was told of it. Whether this one takes the new one's place or
+/// stands beside it, they alone know.
+pub const CHANGED_SINCE: &str = "changed_since";
 /// What stands in front of a kept one that ends, before the digits of its time.
 const UNTIL: &str = "[until ";
 /// What stands in front of a kept one that is between the lamp and whoever asked it.

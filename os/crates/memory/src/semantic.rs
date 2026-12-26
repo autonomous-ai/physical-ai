@@ -2161,7 +2161,7 @@ mod tests {
                     (&json!(true), &entry["id"])
                 );
                 let again = op(&mut store, correct(&entry["id"], &shown));
-                assert_eq!(again["reason"], "inactive", "{again}");
+                assert_eq!(again["error"], "changed_since", "{again}");
             } else {
                 assert_eq!(done["reason"], "not_kept", "{done}");
             }
