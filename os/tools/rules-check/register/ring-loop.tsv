@@ -1,6 +1,7 @@
 ring-loop/ring_face.rs BEATS	signal	the look of one end of a dial; the model gives the dials and this only draws them (#12872, section 2): how a lively feeling beats, about once a second and at most twice, under the three flashes a second of the epilepsy guideline
 ring-loop/ring_face.rs GLOW_THERE	plumbing	when an ease, which never quite ends, counts as there: a touch shorter than that is still shown whole
 ring-loop/ring_face.rs LIVELY	signal	the look of one end of a dial; the model gives the dials and this only draws them (#12872, section 2): from which energy on a feeling beats wholly
+ring-loop/ring_face.rs QUICKER	signal	the look of one end of a dial; the model gives the dials and this only draws them (#12872, section 2): from which energy on a feeling beats quicker
 ring-loop/ring_face.rs SPEAKING_COOL	signal	the look of one end of a dial; the model gives the dials and this only draws them (#12872, section 2): the speaking light, cold
 ring-loop/ring_face.rs SPEAKING_LEAST_HIGH	signal	the look of one end of a dial; the model gives the dials and this only draws them (#12872, section 2): the light between its words, at its tallest
 ring-loop/ring_face.rs SPEAKING_LEAST_LOW	signal	the look of one end of a dial; the model gives the dials and this only draws them (#12872, section 2): the light between its words, wholly sunk
