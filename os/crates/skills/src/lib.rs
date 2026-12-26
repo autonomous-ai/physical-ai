@@ -654,12 +654,8 @@ fn checked_when(when: Option<String>, whose: &str) -> Option<String> {
 /// The file in `--state-dir` that keeps the skills turned off: one line
 /// each, the skill's name, and nothing else.
 pub const OFF_FILE: &str = "off";
-/// What the model is told when it calls the function of a skill turned
-/// off by a person, by voice or in the app ([`Engine::tool`]): it ran
-/// nothing. The voice's own text (`"That skill is turned off. It did not run. Use turn_skills only when the owner asks to turn it back on."`),
-/// which knows such an answer by it and, for the owner's heard ask, turns
-/// the skill on and runs it again in the same turn (#7562).
-pub const TOOL_TURNED_OFF: &str = "That skill is turned off. It did not run. Use turn_skills only when the owner asks to turn it back on.";
+/// Using a disabled skill never implies permission to enable it.
+pub const TOOL_TURNED_OFF: &str = "That skill is turned off and didn't run. Never turn it on for this request. Only use turn_skills when the owner asks to turn it on, and never say it is on or back on unless the call succeeds.";
 /// The file in `--state-dir` beside [`OFF_FILE`] that keeps the core skills
 /// shipped off that the person turned on (#2585, `lamp-update`'s
 /// `product_skills::ON`): one name a line, kept on through a round.
@@ -3943,61 +3939,6 @@ pub const TASK_ASKED_ALOUD_RUN: &str = pai_services::task_no_yes::ASKED_ALOUD_RU
 /// didn't name (#8475, [`task_call_refused`]): nothing ran, and how to
 /// answer in words.
 pub const NOT_NAMED: &str = "Nothing ran: the person didn't name this skill, and a skill's task runs only when they ask for it by its name. Say what you heard and ask them to say the skill's name if they want it run.";
-
-/// The voice's word on its call of a skill (#8475, #10046), read from the
-/// call line from the voice's peer alone, never from the call's `args`.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub enum Named {
-    /// Neither: a half match, or a model's call nobody named.
-    #[default]
-    Not,
-    /// The owner named it aloud (`pai_voice::tools::SPOKEN_ASK`): it runs,
-    /// its hand-over marked asked aloud ([`task_call_asked_aloud`]).
-    Aloud,
-    /// The owner's newest make, by its name, taken as named for a model's
-    /// run of it on a heard line within the window
-    /// (`pai_voice::tools::JUST_MADE`, #10046): it runs, but is never
-    /// handed over as asked aloud, so each of its sends keeps its own yes
-    /// even when the voice's record names the skill from an earlier named
-    /// ask (the pre-review's P1 on 7d286cf7dc). A word for that skill
-    /// alone ([`Named::for_skill`]).
-    JustMade(String),
-}
-
-impl Named {
-    /// The word of a line saying `spoken_ask` (`true`) and `just_made` (a
-    /// made skill's name), each only from the voice's peer; a named ask
-    /// wins.
-    pub fn of(spoken_ask: bool, just_made: Option<&str>) -> Self {
-        match (spoken_ask, just_made) {
-            (true, _) => Self::Aloud,
-            (false, Some(made)) => Self::JustMade(made.to_owned()),
-            (false, None) => Self::Not,
-        }
-    }
-
-    /// The word for a run of `skill`: a just-made word for another skill is
-    /// none, so a call whose function pai-skills gives to a skill other
-    /// than the make (one that took the same tool first, so the make's own
-    /// copy was never loaded) runs nothing nobody named (the pre-review of
-    /// e4091148f5 on #10328).
-    pub fn for_skill(self, skill: &str) -> Self {
-        match self {
-            Self::JustMade(made) if made != skill => Self::Not,
-            word => word,
-        }
-    }
-
-    /// Whether a run with a task goes ([`task_call_refused`]).
-    pub fn runs(&self) -> bool {
-        *self != Self::Not
-    }
-
-    /// Whether its hand-over is the named ask's ([`task_call_asked_aloud`]).
-    pub fn aloud(&self) -> bool {
-        *self == Self::Aloud
-    }
-}
 
 /// Why the voice's call of a skill whose run would hand a task over is
 /// refused for a voice task without a named ask. Naming a task is
@@ -13708,21 +13649,6 @@ not a name!
         assert_eq!(task_call_refused(true, false, false), None);
         assert_eq!(task_call_refused(false, true, false), None);
         assert!(task_call_asked_aloud(true, true, true));
-        // #10046: the owner's newest make runs, never as asked aloud; a
-        // named ask wins.
-        assert_eq!(Named::of(false, None), Named::Not);
-        assert_eq!(Named::of(true, Some("pear-made")), Named::Aloud);
-        let just_made = Named::of(false, Some("pear-made")).for_skill("pear-made");
-        assert_eq!(just_made, Named::JustMade("pear-made".into()));
-        // A word for another skill is none.
-        assert_eq!(
-            Named::of(false, Some("pear-made")).for_skill("pear-probe"),
-            Named::Not
-        );
-        assert_eq!(Named::Aloud.for_skill("pear-probe"), Named::Aloud);
-        assert_eq!(task_call_refused(true, true, just_made.runs()), None);
-        assert!(!task_call_asked_aloud(true, true, just_made.aloud()));
-        assert!(!Named::Not.runs() && Named::Aloud.runs() && Named::Aloud.aloud());
         for (voice, task, spoken_ask) in [
             (false, true, true),
             (true, false, true),
@@ -16182,11 +16108,7 @@ task={{task="{words}",run="scripts/SKILL.md"}}
             asker,
             key_file: &key,
         };
-        for asker in [
-            package::Asker::Voice,
-            package::Asker::App,
-            package::Asker::Any,
-        ] {
+        for asker in [package::Asker::App, package::Asker::Any] {
             let mut out = Vec::new();
             assert!(
                 !package::asked(

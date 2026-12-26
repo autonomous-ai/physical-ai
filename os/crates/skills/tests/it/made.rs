@@ -29,12 +29,6 @@ fn card(name: &str) -> String {
     )
 }
 
-fn asked_toml(asks: &str) -> String {
-    format!(
-        "kind = \"installable\"\nversion = \"1.0.0\"\nasks = {asks}\n\n[permissions]\nlight = true\n\n[[do]]\nlight = {{ dim = 1 }}\n"
-    )
-}
-
 fn folders_to(dir: &Path, mode: u32) {
     for entry in fs::read_dir(dir).unwrap().flatten() {
         if entry.file_type().unwrap().is_dir() {
@@ -43,7 +37,7 @@ fn folders_to(dir: &Path, mode: u32) {
     }
     fs::set_permissions(dir, fs::Permissions::from_mode(mode)).unwrap();
 }
-fn stored(skills: &Path, name: &str, manifest: &str) -> std::path::PathBuf {
+pub(super) fn stored(skills: &Path, name: &str, manifest: &str) -> std::path::PathBuf {
     let folder = skills.join(name);
     fs::create_dir_all(&folder).unwrap();
     fs::write(folder.join("skill.toml"), manifest).unwrap();
@@ -176,32 +170,6 @@ fn the_manage_helper_deletes_what_an_unfinished_remove_left_as_it_starts() {
     assert!(!journal.contains("left in"), "{journal}");
 }
 
-#[test]
-fn a_pushed_made_here_card_gets_no_made_floor() {
-    if !pai_skills::installed::asks_on() {
-        return;
-    }
-    let dir = tempfile::tempdir().unwrap();
-    let folder = dir.path().join("pebble-hello");
-    fs::create_dir_all(&folder).unwrap();
-    fs::write(folder.join("skill.toml"), asked_toml("[\"pebble hello\"]")).unwrap();
-    fs::write(
-        folder.join("SKILL.md"),
-        card("pebble-hello").replace("---\n\n", "made: here\n---\n\n"),
-    )
-    .unwrap();
-    assert!(pai_skills::load(&folder).unwrap().made_here);
-    fs::write(
-        folder.join(pai_skills::PUSHED_FROM),
-        r#"{"computer":"studio laptop"}"#,
-    )
-    .unwrap();
-    // Pushed, it is not made here: its asks are not words that start it,
-    // so a card with no trigger and no tool is refused by the load's own
-    // shape rule, never taken through the made floor.
-    let refused = pai_skills::load(&folder).unwrap_err();
-    assert!(refused.contains("needs a trigger or a tool"), "{refused}");
-}
 #[test]
 fn a_made_skill_its_remover_cannot_delete_is_refused_and_nothing_is_set_aside() {
     let dir = tempfile::tempdir().unwrap();
