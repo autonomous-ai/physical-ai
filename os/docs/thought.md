@@ -444,7 +444,10 @@ talker`). The stream's history keeps
 the step without them (`record::without`), as the model writes again what it sees it wrote: with the
 old answers still there it repeated them as remarks of its own in 6 of 9 runs, though none was sent
 (core-loop-m2, 24 Dec). The next step is told of a talk left out so, and why: `0 s ago, your talk: tell him the
-time (not said, your voice is answering them now)`, and the history has it from then on, `(not said, your voice answered them)`. With
+time (not said, your voice is answering them now)`, and the history has it from then on, `(not said, your voice answered them)`.
+Why is what is known of that line as it is told (`Stream::why_left`), and not the step's own "for me": `pai-mind`'s word on whom
+it was for (`not said: that wasn't said to you`, or that this `isn't known yet`), and its decision (`mind/decision`, 0.349), also
+when `your voice said nothing to it`. Told that its voice had answered a line said on the phone, it wished the same again. With
 nothing said of it, it wished it again in 27 of 30 steps; told so, in none, nor a step later (told once and not kept, 7 of
 30; core-loop-m2, 25 Dec, on #12964). The step's own nod, light and feeling go on. Beside any other line they are the lamp's own
 idea, and answer nobody.
@@ -741,11 +744,15 @@ reminder as soon as it guessed that the time was over. From the moment one is du
 already`, `they spoke first`, `they are on the phone`. As the code `unsaid` it read as a voice that had failed: a reminder that the voice
 had just told was wished again and said twice (26 December).
 
+**Somebody is in need** (`signals.in_need_us`, contract 0.339): `Somebody is in need: 4 min ago they said words that may mean
+they might harm themselves. Your body keeps still beside them.` Told with each moment as long as `pai-mind`'s care hold holds, and the
+rows of such a step have no words (`withheld`: `care`).
+
 ## Does a skill fit this moment
 
 Which skill runs by itself, and when, is one question (contract 0.326), a short one of its own beside the steps (`fits.rs`, `deploy/robots/lamp/thought/fits.md`), so no step waits for it.
 
-- **What it is given:** each skill's own sentence on when it is for (`skills/brief`'s `when`), the pages memory gives of the day (a wish of the person's is there), the day so far, and how things are now: how long they have sat, whether their head is down and since when, for how long music has played, that somebody has just left the desk and after how long, how the air feels and since when, what is under way, who is there. No picture: what was seen comes as what happened. A skill that is turned off isn't on the list, nor one that says no `when` (the smoke warning starts itself, others only when a person asks, and the lamp's own small acts are the step's own), nor one that still waits for its owner's yes to the camera (`camera_waits`).
+- **What it is given:** each skill's own sentence on when it is for (`skills/brief`'s `when`), the pages memory gives of the day (a wish of the person's is there), the day so far, and how things are now: how long they have sat, whether their head is down and since when, for how long music has played, that somebody has just left the desk and after how long, that somebody is in need, how the air feels and since when, what is under way, who is there. No picture: what was seen comes as what happened. A skill that is turned off isn't on the list, nor one that says no `when` (the smoke warning starts itself, others only when a person asks, and the lamp's own small acts are the step's own), nor one that still waits for its owner's yes to the camera (`camera_waits`).
 - **When it is asked:** when something about the people, the room or a routine has changed since the last time, one question at a time (`Stream::changed`). How long somebody has sat is told in whole minutes, so with somebody there that is about once a minute; with nothing new it isn't asked at all. The time of day, and the lamp's own doing (its body, its moves, its own light) are told, but they are no change: the body's share alone moved in nearly every step, and each asked again. With nobody there each minute counts while a light burns for nobody, so that `light-out` can be picked; once that is out, time alone asks nothing. There is no clock behind it, no pause after a skill and no count of a day.
 - **How it is asked:** the same model as the steps, but it thinks a little before it answers (`reasoning_effort: "low"`, `route::thinking_first`), as nobody waits for it. In the count that took 1.4 s in the middle; an answer that takes more than 10 s is let go.
 - **What takes a pick back:** something said while the question was out. The answer was given without those words, so it is nobody's, and the question is asked anew with them. The pick carries the time it was asked at, so a stop by a hand holds it too.

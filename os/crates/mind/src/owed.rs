@@ -181,7 +181,7 @@ pub(crate) fn request_for(begins: &str, what: &str) -> ActRequest {
 }
 
 /// That ask, made at `at_us`.
-fn asked(begins: &str, what: &str, at_us: u64) -> ActRequest {
+pub(crate) fn asked(begins: &str, what: &str, at_us: u64) -> ActRequest {
     let id = format!("{begins}{at_us}");
     ActRequest {
         cause: Some(id.clone()),
@@ -342,12 +342,12 @@ impl Owed {
     /// An ask of it ended so. Heard to its end, or stopped by a person, they have had it; so they
     /// have when the model, told that it was begun and cut, keeps quiet.
     fn ended(&mut self, end: &RobotOutcome) {
-        use crate::moment::quiet::{LATE, MODEL, NO_WORDS, UNSAID, VOICE};
+        use crate::moment::quiet::{ALREADY_SAID, LATE, MODEL, NO_WORDS, UNSAID, VOICE};
         let why = end.why.as_deref().unwrap_or_default();
         self.said = end.outcome == Went::Did
             || end.stopped_by_a_person()
             || self.had
-            || (self.cut > 0 && self.heard.is_empty() && why == UNSAID);
+            || (self.cut > 0 && self.heard.is_empty() && [ALREADY_SAID, UNSAID].contains(&why));
         let unheard = end.outcome == Went::Dropped || end.heard == Some(0);
         let cut = end.outcome == Went::Cut && !unheard;
         if cut {
@@ -876,8 +876,10 @@ impl Mind {
             let one = one.before(&world, &at_act);
             self.owe(|of| matches!(of, Of::Work { .. }), Some(one));
         }
-        // Theirs to hear, but not over their call.
-        if !self.had_whole(begins) && crate::moment::on_a_call(&*self.senses) {
+        // Theirs to hear, but not over their call, nor while somebody is in need (contract 0.339): it is
+        // said again each second, and told after that.
+        let waits = || crate::moment::on_a_call(&*self.senses) || self.somebody_in_need();
+        if !self.had_whole(begins) && waits() {
             return;
         }
         if let Some(ask) = self.press(begins, &world, &at_act) {
@@ -1878,6 +1880,22 @@ mod tests {
         assert!(item["why"].is_null(), "a code is no word for them");
     }
 
+    /// While somebody is in need, news of work waits, and a reminder they asked for is told.
+    #[tokio::test]
+    async fn news_of_work_waits_while_somebody_is_in_need_and_a_reminder_does_not() {
+        let (room, mind, _) = lamp(Vec::new());
+        ana_there(&room);
+        mind.place.goes_on(Instant::now());
+        mind.work(&works(Some(3)));
+        assert!(room.asked.lock().unwrap().is_empty());
+        mind.due(&one(1));
+        assert_eq!(room.asked.lock().unwrap().len(), 1);
+        let (room, mind, _) = lamp(Vec::new());
+        ana_there(&room);
+        mind.work(&works(Some(3)));
+        assert_eq!(room.asked.lock().unwrap().len(), 1, "else it is told");
+    }
+
     /// A line that isn't for the lamp, or has no words, keeps it no longer than its verdict; and one
     /// begun while it is worded goes first, the words kept for the next ask.
     #[tokio::test]
@@ -2267,6 +2285,11 @@ mod tests {
             (
                 vec![cut()],
                 vec![end(1_000, "dropped", Some("unsaid"))],
+                true,
+            ),
+            (
+                vec![cut()],
+                vec![end(1_000, "dropped", Some("already_said"))],
                 true,
             ),
             (vec![cut()], vec![end(98, "dropped", Some("unsaid"))], false),

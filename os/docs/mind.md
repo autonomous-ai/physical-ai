@@ -498,6 +498,10 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
   to whoever asked, unless the room is private.
 - **The world is told of it** (0.315): `talk/state`'s `looking` has the line and since when, from the call until what came is told or let
   go of. "Let me look" is an answer that is over, so without this the thinking took the question for its own.
+- **The mind started again meanwhile** (`Mind::take_up`): the look is gone with the mind that began it, and "let me look" stays a
+  promise. So the new one reads what its last `talk/state` said was looked up, and whoever asked hears
+  `pai_msgs::TURN_LOST`, under the rules of this list. The question isn't kept, so it can't look by itself. A line whose
+  answer was still under way is `pai-act`'s ([act.md](act.md#with-no-mind)).
 - **After the answers it belongs behind:** "let me look", and any answer made knowing of the look-up, are over
   before what came is told, also when the web is faster.
 - **Let go:** by a person's stop, a mute or a forget since the line, or when nobody is there any more.
