@@ -421,7 +421,8 @@ pub struct TaskWork {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
     /// Why it failed before its agent had it, as the tasks part names it
-    /// (`folder_missing`, `busy`): then there is no `note`.
+    /// (`folder_missing`, `busy`): then there is no `note`. Of work still under
+    /// way [`Self::NOT_STOPPED`], until whoever asked for its stop was told.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
     /// The number of that word (or [`Self::NEVER_BEGAN`]) while whoever asked
@@ -435,6 +436,9 @@ pub struct TaskWork {
 impl TaskWork {
     /// The number of the word that it never reached its agent.
     pub const NEVER_BEGAN: u64 = 0;
+    /// The `why` of work that goes on though a person asked for its stop: it
+    /// couldn't be stopped (contract 0.333).
+    pub const NOT_STOPPED: &str = "not_stopped";
     /// The `line_us` of work that was asked for before the lamp's start.
     pub const BEFORE_THIS_START: u64 = 0;
 }
