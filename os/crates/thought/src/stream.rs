@@ -523,6 +523,12 @@ fn attended(to: pai_msgs::AttendsTo, which: Option<&str>) -> String {
 /// How a skill it picked for the moment stands until what became of it is told.
 const PICKED: &str = "picked for this moment, under way";
 
+/// The minute a time is in: how long a thing has been so is told, and compared, in whole minutes.
+fn whole_minute(at_us: u64) -> u64 {
+    const MINUTE: u64 = 60_000_000;
+    at_us - at_us % MINUTE
+}
+
 /// How long ago, said simply.
 pub(crate) fn ago(us: u64) -> String {
     pai_mind::ago(Duration::from_micros(us))
@@ -2072,8 +2078,7 @@ impl Stream {
     /// The facts a skill may fit, in whole minutes: how long somebody has sat, what the air is like,
     /// who is there, what is under way. No picture: what is seen comes as what happened.
     fn facts(&self, view: &View, now_us: u64) -> String {
-        const MINUTE: u64 = 60_000_000;
-        let now_us = now_us - now_us % MINUTE;
+        let now_us = whole_minute(now_us);
         let mut text = String::new();
         for routine in &view.due {
             text.push_str(&format!("A routine due now, from their page: {routine}\n"));
@@ -2094,8 +2099,7 @@ impl Stream {
     /// air, a routine due, work under way. The lamp's own doing is told, but is no change: its body's
     /// share alone moved in nearly every step, and each asked again (#12964 c8085397522).
     fn changed(&self, view: &View, now_us: u64) -> String {
-        const MINUTE: u64 = 60_000_000;
-        let now_us = now_us - now_us % MINUTE;
+        let now_us = whole_minute(now_us);
         let people = view.world["people"].as_array().into_iter().flatten();
         let people: Vec<_> = people
             .map(|one| (one["track"].as_str(), one["person"].as_str()))
