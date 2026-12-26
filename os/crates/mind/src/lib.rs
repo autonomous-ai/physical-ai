@@ -67,7 +67,7 @@ use pai_msgs::{AnswerOver, memory_record::Withheld};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 use tasks::{TaskAsk, Tasks};
 use tokio::sync::mpsc;
@@ -1131,6 +1131,8 @@ pub struct Mind {
     newest_start: AtomicU64,
     /// How many answers are being said by the mind's own asks ([`aloud`]).
     aloud: AtomicU64,
+    /// The answer being said has had no moment to begin ([`Mind::waits_for_its_moment`]).
+    no_moment: AtomicBool,
     /// One of those at a time.
     aloud_turn: tokio::sync::Mutex<()>,
     /// The lines with no answer heard yet.
@@ -1183,6 +1185,8 @@ pub struct Mind {
     line_ends: std::sync::Mutex<std::collections::VecDeque<(String, moment::LineEnd)>>,
     /// Whom the lines nothing called were said to, by the judge, newest last ([`guest`]).
     said_to: std::sync::Mutex<std::collections::VecDeque<(String, for_me::To)>>,
+    /// The line whose words so far are for others ([`Mind::words_are_for_others`]).
+    for_others: std::sync::Mutex<Option<String>>,
     /// The last answer to a line as far as it is written, as the world is told it (`talk/state`,
     /// contract 0.162), and when it began.
     talk: std::sync::Mutex<pai_msgs::TalkState>,
@@ -1253,6 +1257,10 @@ functions does, you call it, and a few words go with it.\n",
 - They say \"Lamp\" and nothing else. You turn to them: \"Mm-hm?\"\n\
 - They say \"Hey Lamp\" and nothing else. You turn to them: \"Yeah?\"\n\
 - They ask what time it is. You: \"Ten past twelve.\"\n\
+- They ask what you told them about something. You call recall with its words, and then you tell them \
+what you said.\n\
+- They ask what a ticket costs, and what you know of it is from another day. You call web_search: it \
+may have changed.\n\
 - They ask what it's like outside, and your look on the web brought nothing. You: \"Can't tell from \
 my desk. Is it raining?\"\n\
 - They ask for a happy wiggle. You call act with happy_wiggle, and: \"Like this!\"\n\
@@ -1474,7 +1482,8 @@ pub fn prompt_remembering(
         // Lynn": the main test lamp, 23 Dec).
         text.push_str(
             "\n\nWhat memory holds that may bear on this line, oldest first. These are from \
-             everyone who has talked with you. A line says whose it is when that is known; a name \
+             everyone who has talked with you. What they said there was answered then, and none of \
+             it waits for you now. A line says whose it is when that is known; a name \
              in one that isn't from the person here now may be somebody else's:",
         );
         for line in recalled {
@@ -1700,6 +1709,7 @@ impl Mind {
             newest: AtomicU64::new(0),
             newest_start: AtomicU64::new(0),
             aloud: AtomicU64::new(0),
+            no_moment: AtomicBool::new(false),
             aloud_turn: tokio::sync::Mutex::default(),
             waiting: std::sync::Mutex::default(),
             begun: std::sync::Mutex::default(),
@@ -1721,6 +1731,7 @@ impl Mind {
             named: std::sync::Mutex::default(),
             line_ends: std::sync::Mutex::default(),
             said_to: std::sync::Mutex::default(),
+            for_others: std::sync::Mutex::default(),
             talk: std::sync::Mutex::default(),
             just_said: std::sync::Mutex::default(),
             line_ended: tokio::sync::Notify::new(),
@@ -2347,6 +2358,7 @@ impl Mind {
         for _ in 0..MOST_ROUNDS {
             let told = answer.text.len();
             answer.told = told;
+            answer.marks.offered(&ask.tools);
             let calls = match with_yes.take() {
                 Some(calls) => calls,
                 None => match self.round(turn, ask.clone(), begun.take(), answer).await {
@@ -2817,6 +2829,7 @@ impl Mind {
         let said = said.trim().to_owned();
         let (actors, senses) = (self.actors.clone(), self.senses.clone());
         let unnamed = self.unnamed.clone();
+        let looks = self.looks_for(&line.line);
         tokio::task::spawn_blocking(move || {
             // One at a time: a person's earlier lines are theirs before their next is written.
             let Ok(mut unnamed) = unnamed.lock() else {
@@ -2845,6 +2858,12 @@ impl Mind {
                 let body = journal_line(at_unix_ms, &heard, said, person);
                 match actors.journal(&new_id("journal"), &body) {
                     Ok(kept) => {
+                        // What was looked up for it goes where the lamp's answer stands.
+                        for look in looks.iter().filter(|_| n == last) {
+                            if let Some(id) = kept["id"].as_u64() {
+                                let _ = look.set((id, at_unix_ms));
+                            }
+                        }
                         if let (true, Some(face_n), Some(id)) =
                             (nobody, by.face_n, kept["id"].as_u64())
                         {
@@ -2872,7 +2891,7 @@ impl Mind {
         let pending = || {
             let newer = self.senses.voice_line();
             let said_to =
-                |(turn, _): &(pai_msgs::HearingTurn, bool)| self.senses.said_to(&turn.line);
+                |(turn, _): &(pai_msgs::HearingTurn, bool)| self.said_to_by_now(&turn.line);
             newer_line_pending(
                 newer.as_ref(),
                 newer.as_ref().and_then(said_to),
@@ -4170,12 +4189,19 @@ impl Mind {
         status::told(answer)
     }
 
-    async fn recall(&self, line: &str, words: &str, person: Option<String>) -> remembered::Found {
+    async fn recall(
+        &self,
+        line: &str,
+        words: &str,
+        person: Option<String>,
+        of_a_line: bool,
+    ) -> remembered::Found {
         let senses = self.senses.clone();
         let asked = remembered::Asked {
             line: line.to_owned(),
             words: words.to_owned(),
             person,
+            of_a_line,
             days: None,
         };
         let so_far = Arc::new(std::sync::Mutex::new(remembered::Found::default()));

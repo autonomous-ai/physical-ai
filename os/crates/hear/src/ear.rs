@@ -301,11 +301,10 @@ impl Ear {
     }
 
     fn hears(&mut self, at_us: u64, block: &[i16; BLOCK], own: Option<bool>) {
-        let step = if self.lines.is_beside() && self.lamp_us > at_us {
-            self.turn.covered(at_us, block, own)
-        } else {
-            self.turn.hear(at_us, block, own)
-        };
+        if self.lines.is_beside() {
+            self.turn.lamp_sounded(at_us, self.lamp_us);
+        }
+        let step = self.turn.hear(at_us, block, own);
         let read = self.is_read(at_us, block);
         if self.sound.is_some() && step != Step::Resumed {
             self.give(Sound::Heard(read.to_vec()));

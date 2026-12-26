@@ -11,7 +11,7 @@ use crate::clock::now_us as clock_now;
 use crate::for_me::{self, Heard, NoAnswer, Room, Sounds};
 use crate::model::Model;
 use crate::{Line, Mind, aloud};
-use pai_bus::{Bus, Message, Subscriber};
+use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{
     ActNow, ActProgress, ActSort, ActStatus, Acting, AgainHad, BodyLease, BodyNow, BodyPosture,
     CallKind, CallPause, CallVerdict, Called, Diagnostic, Finished, GateHold, HearingHeard,
@@ -529,6 +529,15 @@ impl Asking {
     }
 }
 
+/// Says `said` on `call/pause`. Whom the words are for, the talk goes by as well.
+fn tell_pause(pauses: &mut Publisher, asking: Option<&Asking>, said: &CallPause, now_us: u64) {
+    let talk = asking.and_then(|asking| asking.talk.as_ref());
+    if let Some((others, mind)) = said.to_others.zip(talk) {
+        mind.words_are_for_others(&said.line, others);
+    }
+    let _ = pauses.publish_json(now_us, said);
+}
+
 /// What the voice is told of a line with others in it.
 fn whose(
     line: String,
@@ -545,6 +554,7 @@ fn whose(
             Err(_) => Finished::NotKnown,
         },
         theirs: said.unwrap_or_default(),
+        to_others: None,
         at_us: now_us,
     }
 }
@@ -603,6 +613,8 @@ pub fn serve(
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
     let mut voice_seq = 0;
+    // Until when what the voice said last holds.
+    let mut voice_until: Option<Instant> = None;
     // `pai-hear` was there at the last look.
     let mut listens = false;
     let mut trouble_said = 0;
@@ -622,11 +634,15 @@ pub fn serve(
                     }
                     voice_seq = message.header.seq;
                     call.voice(state.state, message.header.at_us);
+                    voice_until = Some(Instant::now() + VoiceState::LASTS);
                     true
                 }
                 Err(_) => false,
             }
         });
+        if voice_until.take_if(|by| *by <= Instant::now()).is_some() {
+            call.voice_gone();
+        }
         // Which ask a line is said for, never its words. Read before the ends: it is told first.
         any |= take(&mut said_lines, &mut counts, |message| {
             match message.parse::<SaidLine>() {
@@ -768,8 +784,7 @@ pub fn serve(
                     {
                         keep_begun.push(line.line.clone());
                     }
-                    let sounds = call.sounds(&line.line);
-                    call.words_in(&line, now_us, || {
+                    call.words_in(&line, now_us, |sounds| {
                         let seen = as_seen(bus, line.clone());
                         let world = room_now(bus)?;
                         let mut heard = Heard::of(&seen, now_us, &world)?;
@@ -846,8 +861,11 @@ pub fn serve(
                             continue;
                         }
                         let now_us = clock_now();
-                        if let Some(said) = call.is_nobodys(&line, until_us, now_us) {
-                            let _ = pauses.publish_json(now_us, &said);
+                        let held = call.is_nobodys(&line, until_us, now_us);
+                        let others = to.is_some_and(for_me::To::for_others);
+                        let news = call.to_others(&line, until_us, others, now_us);
+                        if let Some(said) = news.or(held) {
+                            tell_pause(&mut pauses, asking, &said, now_us);
                         }
                         if answer == Answer::NotForIt
                             && let Some(mind) = mind
@@ -1063,6 +1081,12 @@ pub fn serve(
         for verdict in verdicts {
             if verdict.check().is_err() {
                 continue;
+            }
+            // Before the verdict itself, so whoever speaks beside the line is silent as it hears of the call.
+            if verdict.called.open
+                && let Some(said) = call.called_after_all(&verdict.line, now_us)
+            {
+                tell_pause(&mut pauses, asking, &said, now_us);
             }
             if verdict.settled {
                 settled.verdicts.retain(|(of, _)| call.knows(&of.line));

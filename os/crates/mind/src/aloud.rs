@@ -414,8 +414,13 @@ pub(crate) fn read_better(mind: &Mind, mut line: Line, read: MindHearRequest) ->
         turn: read.care,
     };
     line.care |= mind.care_of(&read.words, marked).turn;
-    if !read.words.trim().is_empty() && !same_words(&line.words, &read.words) {
-        line.words = read.words;
+    if !read.words.trim().is_empty() {
+        // A whole reading can confirm the first words exactly. Only a line
+        // still relying on the partial reading keeps its warning.
+        line.early = false;
+        if !same_words(&line.words, &read.words) {
+            line.words = read.words;
+        }
     }
     Some(line)
 }
@@ -522,6 +527,12 @@ impl Mind {
     /// Whether an answer is being said by [`Self::hear_aloud`]: a remark of the lamp's own waits.
     pub(crate) fn speaking_aloud(&self) -> bool {
         self.aloud.load(Ordering::SeqCst) > 0
+    }
+
+    /// Whether that answer isn't said at all yet, as the voice had no moment for it: for as long as somebody else talks, it
+    /// keeps nothing the lamp wishes to say from being asked for (a danger, Brain Loop on #12992).
+    pub(crate) fn waits_for_its_moment(&self) -> bool {
+        self.no_moment.load(Ordering::SeqCst)
     }
 
     /// Answers `line` as [`Self::hear`] does, its words said as they are written. One begun after
@@ -1108,6 +1119,7 @@ impl Mind {
         (taken, place): (&mut Vec<Waiting>, &mut Option<String>),
     ) -> Said {
         let mut left = Left {
+            made: None,
             words,
             open: true,
             text: String::new(),
@@ -1118,19 +1130,24 @@ impl Mind {
             went_out: String::new(),
             trouble: None,
         };
+        self.no_moment.store(false, Ordering::SeqCst);
         // What was heard of the parts before this one.
         let (mut part, mut heard) = (1, 0);
-        loop {
+        let said = loop {
             let kept = (&mut *taken, &mut *place);
             match self.say_part(talk, part, &on, &mut left, kept).await {
                 Part::GaveWay(more) => heard += more,
-                Part::Over(Said::Whole) => return Said::Whole,
-                Part::Over(Said::Cut(more)) => return Said::Cut(more.map(|more| heard + more)),
-                Part::Over(said) if part == 1 => return said,
-                Part::Over(Said::Nothing | Said::Unheard) => return Said::Cut(Some(heard)),
+                Part::Over(Said::Whole) => break Said::Whole,
+                Part::Over(Said::Cut(more)) => break Said::Cut(more.map(|more| heard + more)),
+                Part::Over(said) if part == 1 => break said,
+                // Parts that ran out before anybody heard them, and then this one was let go of.
+                Part::Over(Said::Nothing | Said::Unheard) if heard == 0 => break Said::Unheard,
+                Part::Over(Said::Nothing | Said::Unheard) => break Said::Cut(Some(heard)),
             }
             part += 1;
-        }
+        };
+        self.no_moment.store(false, Ordering::SeqCst);
+        said
     }
 
     /// Says what is `left` of `talk` to say, its part `part`: to its end, or up to the end of a
@@ -1207,6 +1224,7 @@ impl Mind {
                 && let Some(written) = left.written.take()
             {
                 left.end = written.await.ok();
+                left.made = Some(self.made().await);
                 if (left.end.as_ref()).is_some_and(|end| end.end == AnswerEnd::Cut) {
                     break Ends::Off;
                 }
@@ -1338,6 +1356,16 @@ impl Mind {
                     .await
             }
         };
+        // The voice found no moment for it: somebody else's line was open all the time. Nothing has made it wrong,
+        // so it is said once they are done. Lost without a word, it was 12 of 171 answers (26 Dec, #12992).
+        if matches!(went, Some((Went::Dropped, _)))
+            && on()
+            && self.ran_out(&first).await
+            && self.still_good(left.made.as_ref()).await
+        {
+            self.no_moment.store(true, Ordering::SeqCst);
+            return Part::GaveWay(left.go_on_from(&given, 0, marks));
+        }
         left.words.close();
         if let Some((Went::Failed, heard)) = went
             && (talk.asked || place.is_some())
@@ -1361,6 +1389,32 @@ impl Mind {
             Some((_, heard)) => Said::Cut(heard),
             None => Said::Cut(None),
         })
+    }
+
+    /// Whether the voice had the words asked as `ask` and no moment to begin them.
+    async fn ran_out(&self, ask: &str) -> bool {
+        let end = self.actors.outcome(ask, Instant::now());
+        end.is_some_and(|end| end.why.as_deref() == Some(EXPIRED))
+    }
+
+    /// What an answer is made knowing, as its last words are written.
+    async fn made(&self) -> Made {
+        let world = self.world().await.unwrap_or_default();
+        Made {
+            forgot_us: self.senses.forgot_us(),
+            before_whom: crate::looked::in_view(&world),
+        }
+    }
+
+    /// Whether an answer `made` a while ago is still to be said. Not after a forget since, as its words may be of what was
+    /// forgotten; one that answers "forget that" is made after its own. Not with nobody there, and not once somebody
+    /// is there who wasn't: they didn't hear the question. In a private room everybody may hear everything.
+    async fn still_good(&self, made: Option<&Made>) -> bool {
+        let world = self.world().await.unwrap_or_default();
+        let known = |who: &String| made.is_none_or(|made| made.before_whom.contains(who));
+        made.is_none_or(|made| made.forgot_us == self.senses.forgot_us())
+            && world["here"]["someone"] != false
+            && (self.senses.private_room() || crate::looked::in_view(&world).iter().all(known))
     }
 
     /// Whether something a person asked for, and not in `line`, has the voice's turn or waits for it.
@@ -1710,6 +1764,8 @@ struct Talk<'a> {
 
 /// What is left to say of a talk: written and not given to the voice, or still being written.
 struct Left {
+    /// What it was made knowing, once its last words are written.
+    made: Option<Made>,
     words: mpsc::Receiver<String>,
     /// More may be written.
     open: bool,
@@ -1782,10 +1838,21 @@ fn split_at(words: &str, at: u32) -> (&str, &str) {
     words.split_at(end.map_or(words.len(), |(end, _)| end))
 }
 
+/// What was so as an answer was made ([`Mind::still_good`]).
+struct Made {
+    forgot_us: u64,
+    /// Everybody in view ([`crate::looked::in_view`]).
+    before_whom: Vec<String>,
+}
+
+/// Why the voice ends words it had no moment to begin.
+const EXPIRED: &str = "expired";
+
 /// How a part of a talk ended.
 enum Part {
     Over(Said),
-    /// Something a person asked for goes first. How much of it was heard, spaces left out.
+    /// The rest is said in a part of its own: after something a person asked for, or as the voice had no moment for it.
+    /// How much of it was heard, spaces left out.
     GaveWay(u32),
 }
 
