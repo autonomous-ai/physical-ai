@@ -200,6 +200,7 @@ async fn asked(
         care: false,
         was: None,
         early: false,
+        voice: None,
     };
     let (out, mut pieces) = mpsc::channel(16);
     let said = seen.clone();
