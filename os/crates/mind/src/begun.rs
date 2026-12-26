@@ -403,13 +403,16 @@ impl Mind {
     }
 
     /// Who was asked before `line` whether everything about them is to be forgotten, as
-    /// [`Self::asked_which`]: none when nobody heard the question.
+    /// [`Self::asked_which`]: none when nobody heard the question, or the lamp said something else
+    /// since.
     fn asked_to_forget(&self, line: &Line) -> Option<crate::forget_me::Asked> {
         if line.is_note() {
             return None;
         }
         let asked = self.to_forget.lock().ok()?.clone()?;
-        let stands = asked.at_us > self.senses.forgot_us() && !self.held.nobody_heard(&asked.line);
+        let stands = asked.at_us > self.senses.forgot_us()
+            && !self.held.nobody_heard(&asked.line)
+            && !asked.spoken_past(&self.senses.own_lines(), clock::now_us());
         stands.then_some(asked)
     }
 
