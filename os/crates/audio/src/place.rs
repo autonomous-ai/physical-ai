@@ -17,6 +17,11 @@
 //!   silent. Jumps that agree on no beat count for nothing: then the echo is
 //!   followed as it is found, 0.9 s late.
 //!
+//! Both beats are one buffer's, which stays within its bounds: only together
+//! do they tell a silence. While one isn't known, as after a short first
+//! answer or on a chip of another pace, the place stays through a silence
+//! where the lamp was heard last.
+//!
 //! Between the jumps it slides, evenly, and that goes on through a silence as
 //! well: by what the ring before the canceller stretches the speaker's sound
 //! ([`EchoPlace::read_at`]), and by what the two clocks differ, which is
@@ -435,6 +440,8 @@ pub struct EchoPlace {
     /// The place less what the beats and the ring have added and taken, and the block it was so at.
     rest: Option<(f64, f64)>,
     slide: Slide,
+    /// Where it stays, while the lamp is silent and nobody can say where it goes.
+    stays: Option<f64>,
     /// What the ring moves the echo by in a block, and has moved it by up to each of the last blocks, newest last.
     stretch: f64,
     moved: VecDeque<f64>,
@@ -462,6 +469,7 @@ impl EchoPlace {
             takes: Beat::new(TAKES_EVERY),
             rest: None,
             slide: Slide::default(),
+            stays: None,
             stretch: 0.0,
             moved: VecDeque::with_capacity(MOVED + 1),
             sorted: Vec::with_capacity(DRIFT_LOOKS),
@@ -482,6 +490,7 @@ impl EchoPlace {
         self.takes.reset();
         self.rest = None;
         self.slide = Slide::default();
+        self.stays = None;
         self.stretch = 0.0;
         self.moved.clear();
     }
@@ -506,6 +515,9 @@ impl EchoPlace {
 
     /// Where it will lie `ahead` blocks after the last sample heard, by the beats known now.
     pub fn place_in(&self, ahead: f64) -> Option<f64> {
+        if self.stays.is_some() {
+            return self.stays;
+        }
         let at = self.blocks as f64 + ahead;
         let moved = self.moved.back().unwrap_or(&0.0) + self.stretch * ahead;
         self.rest.map(|(block, rest)| {
@@ -525,11 +537,25 @@ impl EchoPlace {
             self.moved.pop_front();
         }
         self.moved.push_back(moved);
+        self.stay();
         match self.blocks % HOP_BLOCKS {
             0 => self.matches.hear(&self.heard, &self.played),
             1 if self.blocks > HOP_BLOCKS => self.matches.compare(),
             2 if self.blocks > HOP_BLOCKS => self.settle(self.blocks - 2),
             _ => {}
+        }
+    }
+
+    /// The sure places are of a moment ago, and what is known of either beat bridges that. Longer than that nobody has
+    /// heard the lamp: then only both beats together go on.
+    fn stay(&mut self) {
+        let both = self.gives.at.is_some() && self.takes.at.is_some();
+        let sure =
+            |(block, _): (f64, f64)| self.blocks as f64 - block <= (MOVED + HOP_BLOCKS) as f64;
+        if both || self.rest.is_none_or(sure) {
+            self.stays = None;
+        } else if self.stays.is_none() {
+            self.stays = self.place();
         }
     }
 
@@ -713,9 +739,9 @@ mod tests {
     fn after_a_pause_the_place_is_right_from_the_first_word() {
         let mut room = Room::new();
         let speaks = |t: f64| !(16.0..26.0).contains(&t);
-        room.right(0.0, 26.0, speaks, beating(2.0));
-        // Three jumps came while it was silent, and nobody could hear them.
-        let right = room.right(26.0, 26.5, speaks, beating(2.0));
+        room.right(0.0, 26.0, speaks, beating_and_sliding);
+        // Five jumps came while it was silent, and nobody could hear them.
+        let right = room.right(26.0, 26.5, speaks, beating_and_sliding);
         assert!(right > 0.95, "{right}");
     }
 
@@ -739,20 +765,25 @@ mod tests {
 
     /// The same behind the ring that keeps the speaker's sound beside the microphone, as `pai-sound` has it. The speaker
     /// is 174 millionths faster than the microphone tells; its echo then stays within a jump or two for good, and what
-    /// moves it back is the ring. It has settled only half when the quiet begins, and goes on through it.
-    #[test]
-    fn after_ten_minutes_of_quiet_it_is_right_behind_the_ring_as_well() {
+    /// moves it back is the ring. The lamp speaks for `spoke` seconds after a start, is quiet, and speaks again, on a chip
+    /// whose beats are `beats` times as long. How far off the place is on average, from 0.2 to 0.8 s after the quiet, and
+    /// how far off it would be had it stayed where it truly was as the lamp fell silent: in milliseconds. By Sounds.
+    fn after_a_quiet(spoke: f64, quiet: f64, beats: f64) -> (f64, f64) {
         use crate::drift::{Controller, Resampler, TARGET_FRAMES};
         const FASTER: f64 = 174e-6;
         let speaker = 24_000.0 * (1.0 + FASTER);
-        let late = |t: f64| beating_and_sliding(t) + FASTER * t;
-        let speaks = |t: f64| !(60.0..660.0).contains(&t);
+        let late = |t: f64| {
+            let gives = ((t - 2.0) / (3.328 * beats)).floor();
+            let takes = ((t - 3.7) / (5.785 * beats)).floor().max(-1.0);
+            0.110 + 256.0 / 48_000.0 * (gives - 2.0 * takes) + (68.3e-6 + FASTER) * t
+        };
+        let speaks = |t: f64| t < spoke || t >= spoke + quiet;
         let (mut ring, mut rate, mut place) =
             (Resampler::new(), Controller::default(), EchoPlace::new());
         ring.push(&[0; TARGET_FRAMES]).unwrap();
         let (mut played, mut seed) = (Vec::<i16>::new(), 7u32);
-        let (mut right, mut all) = (0.0, 0.0);
-        for block in 0..66_080 {
+        let (mut off, mut still, mut all, mut before) = (0.0f64, 0.0f64, 0.0, None);
+        for block in 0..((spoke + quiet + 0.8) * 100.0) as i32 {
             let end = f64::from(block + 1) / 100.0;
             let taken = end * speaker + 480.0;
             while played.len() + RENDER_SAMPLES <= taken as usize {
@@ -786,14 +817,44 @@ mod tests {
             });
             place.capture(&heard);
             place.read_at(ppm);
-            if end > 660.2 {
-                let given = ring.consumed() as f64 - TARGET_FRAMES as f64;
-                let is = (given - (end - late(end)) * speaker) / 1.5;
+            let given = ring.consumed() as f64 - TARGET_FRAMES as f64;
+            let is = (given - (end - late(end)) * speaker) / 1.5;
+            if end <= spoke {
+                before = Some(is);
+            }
+            if end > spoke + quiet + 0.2 {
                 all += 1.0;
-                right += f64::from(place.place().is_some_and(|says| (says - is).abs() < 16.0));
+                off += (place.place().unwrap_or(0.0) - is).abs() / 16.0;
+                still += (before.unwrap_or(0.0) - is).abs() / 16.0;
             }
         }
-        assert!(right / all > 0.95, "{}", right / all);
+        (off / all, still / all)
+    }
+
+    #[test]
+    fn a_quiet_never_carries_the_place_away() {
+        // Seconds it spoke, and was quiet; how long the beats are; how far off the place may be.
+        let cases = [
+            (8.0, 60.0, 1.0, None),
+            (8.0, 240.0, 1.0, None),
+            (5.0, 60.0, 1.0, None),
+            (60.0, 600.0, 1.03, None),
+            (12.0, 240.0, 1.0, Some(1.5)),
+            (60.0, 600.0, 1.0, Some(1.0)),
+        ];
+        std::thread::scope(|all| {
+            let run = |(spoke, quiet, beats, least): (f64, f64, f64, Option<f64>)| {
+                all.spawn(move || {
+                    let (off, stayed) = after_a_quiet(spoke, quiet, beats);
+                    eprintln!("{spoke} s, quiet {quiet} s, beats x{beats}: {off:.1} ms off, {stayed:.1} if it had stayed");
+                    // Where nobody knows where it goes, no worse than staying, but for a jump in the second it takes to notice.
+                    assert!(off < least.unwrap_or(stayed + 5.4), "{off:.1} ms for {stayed:.1}");
+                })
+            };
+            for one in cases.map(run) {
+                one.join().unwrap();
+            }
+        });
     }
 
     #[test]
