@@ -10,6 +10,8 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::time::Duration;
 
+/// Whose words they are when they are the one's who is there now.
+const THEY: &str = "they said";
 /// Whose words they are when nobody can tell: "they" is the one speaking now alone.
 const SOMEONE: &str = "someone said";
 /// The same, once that face has gone out of view: not known to be the one speaking now, nor not to be.
@@ -73,6 +75,37 @@ impl Mind {
         };
         note_with(&own, &told, Some(self))
     }
+}
+
+/// Whether the one who is there `now` has said anything lately that shows the language they speak with
+/// the lamp: a line of theirs, or one nobody can tell whose it is.
+pub(crate) fn has_theirs(own: &[Own], now: &Sayer, world: Option<&Value>, forgot_us: u64) -> bool {
+    let told = Told {
+        now: Some(now),
+        world,
+        forgot_us,
+        ..Told::default()
+    };
+    let newer = (own.iter().filter(|line| line.theirs && !line.as_is))
+        .any(|line| matches!(they_said(&line.by, &told), THEY | SOMEONE));
+    let list = world.and_then(|world| world.get("happened"));
+    let list = list.and_then(|list| WorldHappened::deserialize(list).ok());
+    newer
+        || list.is_some_and(|list| {
+            let entries = list.entries.iter().filter(|one| one.at_us > forgot_us);
+            entries
+                .filter_map(|one| Some((one, one.heard.as_ref()?)))
+                .filter(|(_, line)| line.words.is_some() && !line.care)
+                .filter(|(one, line)| called_by(one, line, &list).is_some_and(|call| call.open))
+                .any(|(_, line)| {
+                    // Older than the mind's own lines, so by name: the eyes begin their ids anew.
+                    let by = Sayer {
+                        person: line.person.clone(),
+                        ..Sayer::default()
+                    };
+                    is_now(&by, &told) == Some(true)
+                })
+        })
 }
 
 /// The list, oldest first. Empty when there is nothing in it.
@@ -144,7 +177,7 @@ fn they_said(by: &Sayer, told: &Told<'_>) -> &'static str {
     };
     match is_now(by, told) {
         None if by.face_n.is_some_and(gone) => SOMEONE_GONE,
-        Some(true) => "they said",
+        Some(true) => THEY,
         Some(false) => "another person, not the one speaking to you now, said",
         None => SOMEONE,
     }
@@ -524,6 +557,43 @@ mod tests {
         );
         assert_eq!(words(&Sayer::default(), false), ["theirs, to the lamp"]);
         assert_eq!(words(&speaks, true).len(), 5);
+    }
+
+    /// A remark goes by the language of the one it is for: another's line shows none of theirs, and
+    /// one of nobody known may be theirs. What they said to the lamp long ago counts by their name.
+    #[test]
+    fn another_persons_line_shows_nothing_of_the_language_of_who_is_here() {
+        let ana = "p-0123456789abcdef";
+        let mut world = world(&[json!({"kind": "face_gone", "at_us": 950 * S, "face": {"n": 2}})]);
+        world["people"].as_array_mut().unwrap().truncate(1);
+        world["people"][0]["person"] = json!(ana);
+        let here = Sayer::alone(Some(&world));
+        let of = |face_n: Option<u64>, person: Option<&str>| Own {
+            ago: Duration::from_secs(60),
+            theirs: true,
+            by: Sayer {
+                face: None,
+                face_n,
+                person: person.map(str::to_owned),
+            },
+            text: "Mẹ đi chợ nhé".into(),
+            cut: false,
+            as_is: false,
+            of: Vec::new(),
+            misnamed: false,
+            unheard: String::new(),
+        };
+        let shows = |own: Own| has_theirs(&[own], &here, Some(&world), 0);
+        assert!(shows(of(Some(1), None)) && shows(of(None, None)));
+        assert!(!shows(of(Some(2), None)) && !shows(of(None, Some("p-fedcba9876543210"))));
+        let mine = json!({"person": ana, "called": {"open": true, "why": "for_me"}});
+        let entry = heard(100, "l-1", "Chào bạn", mine);
+        world["happened"]["entries"] = json!([entry]);
+        world["happened"]["entries"][0]["n"] = json!(1);
+        world["happened"]["entries"][0]["since_us"] = json!(100 * S);
+        world["happened"]["n"] = json!(1);
+        assert!(has_theirs(&[], &here, Some(&world), 0));
+        assert!(!has_theirs(&[], &here, Some(&world), 200 * S));
     }
 
     #[test]

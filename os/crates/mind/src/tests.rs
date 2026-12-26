@@ -4024,7 +4024,8 @@ async fn a_talk_is_held_against_what_the_lamp_said_since_it_was_chosen() {
         assert_eq!((quiet, said), (None, 1), "{word:?}");
         let worded = format!(
             "{} ask what kind\nSince you chose it, you said, 5 s ago: \"What kind?\"\n\
-             Say it in English, the language you are set to.\n\
+             You are set to English. If what you remember of the person here says that they speak \
+             another language with you, say it in that one; else say it in English.\n\
              If it is better left unsaid now, write only [quiet].",
             moment::TALK_ASK
         );
@@ -14880,7 +14881,8 @@ async fn a_remark_of_its_own_is_asked_for_in_the_language_spoken_here() {
         told
     };
     let told = ask("s-7-1", None).await;
-    let set = "\nSay it in Vietnamese, the language you are set to.\n";
+    let set = "\nYou are set to Vietnamese. If what you remember of the person here says that they speak \
+               another language with you, say it in that one; else say it in Vietnamese.\n";
     assert!(told.contains(set), "{told}");
     let line = said_ago("h-1.2-3", "xin chào", 2);
     lamp.mind.hear_aloud(line).await;
