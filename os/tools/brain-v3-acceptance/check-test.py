@@ -2120,11 +2120,11 @@ def skill_start_test():
 def act_dance_test():
     def run(stop=False, listed=True, asked=True, ends=("did",), moves=((14, 19, "did"), (19, 25, "did"), (25, 26, "did")), lights=(14, 15, 16), looks=None,
             waits=False, gate=True, held=False, known=True):
-        r = Recording().world(4.0)
-        r.add(1.0, "act/library", {"acts": [{"name": "dance_529", "line": "The 529 shake."}] if listed else []})
+        r, name = Recording().world(4.0), "music_hype" if waits else "dance_529"
+        r.add(1.0, "act/library", {"acts": [{"name": name, "line": "The 529 shake."}] if listed else []})
         r.add(12.0, "voice/heard", {"text": "Hey Lamp, do the 529 dance.", "finished": True})
         if asked:
-            r.add(13.0, "act/request", {"id": "a1", "cause": "l1", "from": "talk", "action": {"kind": "act", "what": "dance_529"}})
+            r.add(13.0, "act/request", {"id": "a1", "cause": "l1", "from": "talk", "action": {"kind": "act", "what": name}})
         for i, at in enumerate(lights):
             r.add(at, "light/show", {"request": {"id": "a1-light", "cause": "a1", "light": {"on": True, "colour": ("red", "green")[i % 2]}}})
         if stop:
@@ -2139,7 +2139,7 @@ def act_dance_test():
         for i, (start, end, how) in enumerate(moves):
             r.outcome(end, f"a1-{i}", "a1", who="body", what="drawn", outcome=how, took_ms=int((end - start) * 1000))
         for i, how in enumerate(ends):
-            r.outcome((moves[-1][1] if moves else 14) + 0.1 * (i + 1), "a1", "l1", who="act", what="act.dance_529", outcome=how)
+            r.outcome((moves[-1][1] if moves else 14) + 0.1 * (i + 1), "a1", "l1", who="act", what=f"act.{name}", outcome=how)
         if looks:
             for at in (12.1, 12.5):
                 r.add(at, "body/now", {"ask": None, "reflex": "called" if at in looks else None, "other": False})

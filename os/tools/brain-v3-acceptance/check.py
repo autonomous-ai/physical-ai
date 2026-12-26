@@ -4131,9 +4131,9 @@ def scene_act_sounds_stop(messages, report, args, requests):
     report.check(not late, "nothing-after", "no sound of it was heard after" if not late else f"sounded after his stop: {', '.join(late)}")
 
 
-def scene_act_dance_stop(messages, report, args, requests, word="stop"):
+def scene_act_dance_stop(messages, report, args, requests, word="stop", name="dance_529"):
     """A person's stop ends the act whole within 1 s: its move, its light and its file, and nothing of it comes after."""
-    act = act_run(messages, report, "dance_529")
+    act = act_run(messages, report, name)
     stops = [m for m in heard_lines(messages) if re.search(rf"\b{word}\b", m.payload["text"].lower())]
     if not act or not need(report, stops, f"the-{word}", f"a heard \"{word}\""):
         return
@@ -4154,7 +4154,7 @@ def scene_act_dance_stop(messages, report, args, requests, word="stop"):
 def scene_act_dance_wait(messages, report, args, requests):
     """A person's "wait" ends the act as a stop does, and the lamp knows that it was told to wait, with nothing held for it
     (contract 0.346)."""
-    scene_act_dance_stop(messages, report, args, requests, word="wait")
+    scene_act_dance_stop(messages, report, args, requests, word="wait", name="music_hype")
     waits = [m for m in heard_lines(messages) if re.search(r"\bwait\b", m.payload["text"].lower())]
     if not waits:
         return
