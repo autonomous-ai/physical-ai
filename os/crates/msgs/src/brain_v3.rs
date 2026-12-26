@@ -964,7 +964,7 @@ pub enum AgainHad {
 /// `opened` then `computer`; or refused with `nobody_spoke`, `muted`, or `newer`, when another ask took its place.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HearingOpen {
-    /// How long the asker waits for somebody to speak.
+    /// How long the asker waits for somebody to speak. 0 takes back the ask that waits, which then ends with `withdrawn`.
     pub for_ms: u32,
 }
 
@@ -974,13 +974,6 @@ impl HearingOpen {
     pub const CALLERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-control.service", "pai")];
     /// `pai-hear`: the only server whose answers are taken.
     pub const SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-hear.service", "pai")];
-
-    pub fn check(&self) -> Result<(), Invalid> {
-        if self.for_ms == 0 {
-            return invalid("for_ms is 0".into());
-        }
-        Ok(())
-    }
 }
 
 /// Who opened a line (`hearing/line`'s `opened`, contract 0.114).

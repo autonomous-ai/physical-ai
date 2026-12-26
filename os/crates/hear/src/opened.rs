@@ -52,7 +52,12 @@ impl Door {
 
     fn takes(&mut self, request: Request) {
         match serde_json::from_value::<HearingOpen>(request.body.clone()) {
-            Ok(asked) if asked.check().is_ok() => {
+            Ok(asked) => {
+                if asked.for_ms == 0 {
+                    self.ends("withdrawn");
+                    self.tells(request, Ok(serde_json::json!({})));
+                    return;
+                }
                 // One at a time: a newer one stands in its place.
                 self.ends("newer");
                 let until = Instant::now() + Duration::from_millis(asked.for_ms.into());
@@ -60,7 +65,7 @@ impl Door {
                 let until = until.min(request.deadline);
                 self.waits = Some(Waits { request, until });
             }
-            _ => self.tells(request, Err("invalid".into())),
+            Err(_) => self.tells(request, Err("invalid".into())),
         }
     }
 
