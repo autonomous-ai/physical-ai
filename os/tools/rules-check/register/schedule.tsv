@@ -1,3 +1,5 @@
 schedule/door.rs WITHIN	plumbing	How long the app and a skill's step wait for the answer to an ask, past pai-schedule's own limit for giving one. It was 1.25 s and 2 s in two places.
 schedule/engine.rs LOCAL_MINUTE	plumbing	the width of a written time up to its minute
+schedule/engine.rs OFFERED_HOLD_MS	plumbing	How long a start that was read just before that limit may still be reported as begun, so that one that did start isn't told as missed.
+schedule/engine.rs REMINDER_TOO_LATE_MS	safety	An installed skill that couldn't start at its time (its camera may not look, no agent is there) isn't started hours later out of nowhere: from two hours on, or on another day, it counts as missed and is told once. The old limit of every reminder, by the PM's word (#12992 c8090720498, 6) kept for such a skill alone; what a person set is never dropped for being late.
 schedule/tools.rs ADDED	plumbing	The names of the two functions its catalog adds after the six, so that the catalog's readers and its own service know the same ones. It decides nothing: with the names in two places the service refused one it offered.
