@@ -2200,6 +2200,14 @@ fn a_line_that_seems_for_the_lamp_says_so_once_until_it_is_settled() {
         call.answered_so_far("l-1", true, 106 * S);
         assert!(take(&mut call, 106 * S).is_empty());
     }
+    // Opened by a hand or a paired computer, it is called already: nobody is asked.
+    for opened in ["touch", "computer"] {
+        let mut call = Call::new();
+        let open = serde_json::json!({"line": "l-1", "final": false, "called": {"open": false},
+            "start_us": 100 * S, "words": "Can you make", "opened": opened});
+        call.words(&serde_json::from_value(open).unwrap(), 101 * S);
+        assert!(asks(&mut call).is_empty(), "{opened}");
+    }
     // Called by its name already, nobody is asked.
     let mut call = Call::new();
     begun(&mut call, "l-1", 100 * S);

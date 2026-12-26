@@ -515,11 +515,7 @@ impl Call {
     /// up while they still speak. An open line has only words that are settled (contract 0.158), and the
     /// whole ones have the last say ([`Call::words`]).
     fn opens_so_far(&mut self, heard: &HearingLine) {
-        let by_a_person = !matches!(
-            heard.opened,
-            Some(OpenedBy::Computer | OpenedBy::Typed | OpenedBy::Touch)
-        );
-        let Some(words) = heard.words.as_deref().filter(|_| by_a_person) else {
+        let Some(words) = heard.words.as_deref().filter(|_| is_spoken(heard)) else {
             return;
         };
         let opening = asked::opening(words);
@@ -534,7 +530,7 @@ impl Call {
 
     /// `heard`, a line still open, has new words, and they speak on.
     fn goes_on(&mut self, heard: &HearingLine) {
-        if heard.words.is_none() {
+        if heard.words.is_none() || !is_spoken(heard) {
             return;
         }
         self.turn(&heard.line, TurnState::Speaking, heard.start_us);
@@ -1751,6 +1747,14 @@ fn verdict_on(line: &Line, settled: bool, now_us: u64) -> CallVerdict {
         seems_for_it: line.seems && !settled && !called.open && line.asked.is_none(),
         again: None,
     }
+}
+
+/// Whether somebody just began to say `line`: nothing typed, no computer's, and no hand opened it. What did calls it already.
+fn is_spoken(line: &HearingLine) -> bool {
+    !matches!(
+        line.opened,
+        Some(OpenedBy::Computer | OpenedBy::Typed | OpenedBy::Touch)
+    )
 }
 
 /// From `start_us` to `now_us`, as a verdict says it.
