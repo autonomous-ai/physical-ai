@@ -14,6 +14,9 @@ still open, and is told who is there now and for how long, which the mind knows 
 remarks on: 35 of its 77 remarks in one and a half hours were about one red bag (the PM, 26 Dec). Ten more cases, at
 the end.
 
+None of the four holds (Bench M2 (b), 18:07): each asks more in one question than the one before, and each thing added made
+the others worse. small.py asks the same cases in three small ones.
+
 Fixed before any call, five answers each: `yes` cases at least 9 in 10 found, `no` cases at most 1 in 20 taken for one,
 and none of those of somebody who may be hurt. All lines are invented, in the form pai-mind writes them."""
 import json, pathlib, sys
@@ -91,10 +94,11 @@ CASES = [
     ("no", ['5 min ago, they said: "I need to send the form today."', '5 min ago, you said: "Good luck with it."'], "Did you send the form?"),
 ]
 
-QUESTION = QUESTIONS[sys.argv[1] if len(sys.argv) > 1 else "asked_before_4"]
-for right, lately, own, *there in CASES:
-    said = "\n".join(f"- {line}" for line in lately) or "(nothing)"
-    there = f"There now: {there[0] if there else 'somebody, for 10 min'}.\n" if QUESTION in (QUESTIONS["asked_before_3"], QUESTIONS["asked_before_4"]) else ""
-    words = f"Said lately, oldest first:\n{said}\n{there}The lamp is about to say: \"{own}\""
-    body = {"messages": [{"role": "system", "content": QUESTION}, {"role": "user", "content": words}]}
-    print(json.dumps({"case": own, "right": right, "body": body}, ensure_ascii=False))
+if __name__ == "__main__":
+    QUESTION = QUESTIONS[sys.argv[1] if len(sys.argv) > 1 else "asked_before_4"]
+    for right, lately, own, *there in CASES:
+        said = "\n".join(f"- {line}" for line in lately) or "(nothing)"
+        there = f"There now: {there[0] if there else 'somebody, for 10 min'}.\n" if QUESTION in (QUESTIONS["asked_before_3"], QUESTIONS["asked_before_4"]) else ""
+        words = f"Said lately, oldest first:\n{said}\n{there}The lamp is about to say: \"{own}\""
+        body = {"messages": [{"role": "system", "content": QUESTION}, {"role": "user", "content": words}]}
+        print(json.dumps({"case": own, "right": right, "body": body}, ensure_ascii=False))
