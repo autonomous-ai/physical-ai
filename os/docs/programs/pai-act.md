@@ -60,7 +60,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `light/request` | event | `pai-light` |
 | `policy/decisions` | event | no program |
 | `reports/request` | – | `pai-cloud` |
-| `robot/outcome` | event | `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `robot/outcome` | event | `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-world` |
 
 ## Asks
 
