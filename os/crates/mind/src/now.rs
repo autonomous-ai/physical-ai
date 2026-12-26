@@ -1,6 +1,7 @@
 //! What is so now and for how long, in plain words: the one place that words it, for the talk and
 //! for the thinking (contract 0.188, section 7), so that the two never differ in what they know.
 
+use pai_msgs::{DeskWork, PostureRegion};
 use serde_json::Value;
 
 /// What has been so for how long, from `world/state`, on the host's monotonic clock: whether
@@ -9,7 +10,7 @@ use serde_json::Value;
 /// moment says these in words ("with you for 40 min"), so the stream doesn't greet someone who
 /// has been there all along, nor ask again for what it is already doing (the PM's 17:34 plan on
 /// #12464, B1 and C1).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Now {
     /// Since when someone has been here, while they are.
     pub here: Option<u64>,
@@ -370,29 +371,58 @@ fn at_the_desk(desk: &pai_msgs::AtDesk, since: u64, now_us: u64) -> String {
         text.push_str(&format!("; before that nobody sat there for {empty}"));
     }
     text.push_str(".\n");
-    let Some(seen) = &desk.last_seen else {
-        return text;
-    };
+    let ago = |at: u64| for_how_long(now_us.saturating_sub(at));
+    let seen = desk.last_seen.unwrap_or_default();
+    let more = desk.seen_more.unwrap_or_default();
     let all = [
         ("drink", seen.drank_us),
         ("eat", seen.ate_us),
         ("take a break", seen.break_us),
+        ("yawn", more.yawned_us),
+        ("stretch", more.stretched_us),
+        ("celebrate", more.celebrated_us),
     ];
-    let ago = |at: u64| for_how_long(now_us.saturating_sub(at));
-    let told = all
-        .iter()
-        .filter_map(|(what, at)| Some(format!("{what} {} ago", ago((*at)?))));
+    let told = (all.iter()).filter_map(|(what, at)| Some(format!("{what} {} ago", ago((*at)?))));
     let told: Vec<String> = told.collect();
     if !told.is_empty() {
         text.push_str(&format!("You last saw them {}.\n", told.join(", ")));
     }
     let unseen = all[..2].iter().filter(|(_, at)| at.is_none());
     let unseen: Vec<&str> = unseen.map(|(what, _)| *what).collect();
-    if !unseen.is_empty() {
+    if desk.last_seen.is_some() && !unseen.is_empty() {
         let unseen = unseen.join(" or ");
         text.push_str(&format!(
             "You have not seen them {unseen} in the last {}.\n",
             ago(seen.since_us)
+        ));
+    }
+    if let Some(posture) = &desk.posture {
+        let over = for_how_long(u64::from(posture.window_s) * 1_000_000);
+        let bad = (posture.bad_share * 100.0).round();
+        let most = match posture.region {
+            PostureRegion::Neck => ", mostly their neck",
+            PostureRegion::Trunk => ", mostly their back",
+            PostureRegion::UpperArm => ", mostly their upper arms",
+            PostureRegion::LowerArm => ", mostly their lower arms",
+            PostureRegion::General => "",
+        };
+        text.push_str(&match bad > 0.0 {
+            true => format!("Of how they sat in the last {over}, {bad}% was bad for them{most}.\n"),
+            false => format!("In the last {over} they sat well.\n"),
+        });
+    }
+    if let Some(work) = &more.work {
+        let what = match work.what {
+            DeskWork::Computer => "at a computer",
+            DeskWork::Phone => "at their phone",
+            DeskWork::Reading => "reading",
+            DeskWork::Writing => "writing",
+            DeskWork::Nothing => return text,
+        };
+        text.push_str(&format!(
+            "You saw them {what} {} ago, and at work for at least {}.\n",
+            ago(work.last_us),
+            for_how_long(u64::from(work.for_s) * 1_000_000)
         ));
     }
     text

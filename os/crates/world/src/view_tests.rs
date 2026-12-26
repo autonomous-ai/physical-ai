@@ -5226,6 +5226,52 @@ fn after_a_minute_on_their_feet_what_was_not_seen_is_told_from_the_next_picture_
     assert_eq!(desk(&mut run, picture, "at_desk", 700).last_seen, None);
 }
 
+/// A yawn, work and how they sit reach `signals.desk` under the same yes, with the time of each and
+/// not of what wasn't seen; celebrating, of which only a count is said, when the count goes up. The
+/// next sitting begins with none of it.
+#[test]
+fn what_else_they_were_seen_at_is_told_with_the_yes_and_ends_with_the_sitting() {
+    let mut run = Replay::new();
+    let more = |yawns: u32, yawn_s: u32, cheers: u32| {
+        json!({"tired_s_ago": yawn_s, "tired_seen": yawns, "drank_seen": 0, "ate_seen": 0,
+            "desk_work_s_ago": 20, "desk_work": "computer", "desk_s": 600,
+            "celebrate_seen": cheers, "yawn_seen": yawns, "yawn_s_ago": yawn_s,
+            "stretch_seen": 0, "stretch_s_ago": 900})
+    };
+    let sits = json!({"window_s": 60, "bad_share": 0.5, "region": "neck"});
+    let desk = |run: &mut Replay, at: u64, sitting_s: u32| {
+        let seen =
+            json!({"state": "at_desk", "for_s": 0, "sitting_s": sitting_s, "baseline": true});
+        run.feed(Input::Desk, "eyes", at, seen);
+        run.world.view(at, false).signals.unwrap().desk.unwrap()
+    };
+    desk(&mut run, T0, 900);
+    run.feed(Input::Consent, "voice", T0, consents(false));
+    run.feed(Input::DoingMore, "seen", T0, more(1, 60, 0));
+    run.feed(Input::HowTheySit, "seen", T0, sits.clone());
+    let told = desk(&mut run, T0, 900);
+    assert_eq!((told.seen_more, told.posture), (None, None), "no yes");
+    run.feed(Input::Consent, "voice", T0, consents(true));
+    run.feed(Input::DoingMore, "seen", T0, more(1, 60, 2));
+    run.feed(Input::HowTheySit, "seen", T0, sits);
+    assert_eq!(run.counts.unreadable, 0);
+    let told = desk(&mut run, T0, 900);
+    assert_eq!(told.posture.unwrap().bad_share, 0.5);
+    let seen = told.seen_more.unwrap();
+    assert_eq!(seen.yawned_us, Some(T0 - 60 * S));
+    assert_eq!((seen.stretched_us, seen.celebrated_us), (None, None));
+    let work = seen.work.unwrap();
+    assert_eq!((work.last_us, work.for_s), (T0 - 20 * S, 600));
+    let at = T0 + 2 * S;
+    run.feed(Input::DoingMore, "seen", at, more(1, 62, 3));
+    let seen = desk(&mut run, at, 902).seen_more.unwrap();
+    assert_eq!(seen.yawned_us, Some(T0 - 60 * S), "the same yawn");
+    assert_eq!(seen.celebrated_us, Some(at));
+    // Somebody else sits down.
+    let next = desk(&mut run, T0 + 4 * S, 0);
+    assert_eq!((next.seen_more, next.posture), (None, None));
+}
+
 /// Since when somebody sits is one time through a sitting, whatever their face shows and though the
 /// eyes count in whole seconds; a count begun again is another sitting, and an empty chair has none.
 #[test]

@@ -1066,6 +1066,20 @@ impl World {
         }
     }
 
+    /// `humans/doing_more`: the same.
+    pub fn seen_doing_more(&mut self, doing: &pai_msgs::HumanDoingMore, at_us: u64) {
+        if self.seen_activity(at_us) {
+            self.signals.doing_more(doing, at_us);
+        }
+    }
+
+    /// `humans/posture`: the same.
+    pub fn how_they_sit(&mut self, posture: &pai_msgs::HumanPosture, at_us: u64) {
+        if self.seen_activity(at_us) {
+            self.signals.posture(posture, at_us);
+        }
+    }
+
     /// When today began, by the lamp's own zone.
     pub fn today(&mut self, began_us: u64) {
         self.signals.today(began_us);

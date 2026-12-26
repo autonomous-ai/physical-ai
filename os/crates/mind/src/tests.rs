@@ -6849,6 +6849,36 @@ fn when_they_last_drank_and_that_they_sit_down_first_today_are_told_as_far_as_it
     );
 }
 
+/// A yawn, work at the desk and how they sit, each in words with its age, and only what was seen.
+#[test]
+fn a_yawn_the_work_at_the_desk_and_how_they_sit_are_told_in_words() {
+    let min = |minutes_ago: u64| 100_000_000_000 - minutes_ago * 60_000_000;
+    let sat = |more: Value| {
+        let mut desk = json!({"state": "at_desk", "since_us": 1, "sitting_since_us": min(55)});
+        let more = more.as_object().unwrap().clone();
+        desk.as_object_mut().unwrap().extend(more);
+        let world = json!({"at_ms": 100_000_000, "signals": {"desk": desk}});
+        let told = now::Now::of(&world).words(100_000_000_000);
+        let first = "Someone has been sitting at the desk for 55 min.\n";
+        told.strip_prefix(first).unwrap().to_owned()
+    };
+    assert_eq!(sat(json!({"seen_more": {}})), "");
+    let work = json!({"what": "computer", "last_us": min(1), "for_s": 2_400});
+    assert_eq!(
+        sat(json!({"seen_more": {"yawned_us": min(5), "work": work}})),
+        "You last saw them yawn 5 min ago.\n\
+         You saw them at a computer 1 min ago, and at work for at least 40 min.\n"
+    );
+    let sits = |bad: f64, region: &str| {
+        sat(json!({"posture": {"window_s": 60, "bad_share": bad, "region": region}}))
+    };
+    assert_eq!(
+        sits(0.5, "neck"),
+        "Of how they sat in the last 1 min, 50% was bad for them, mostly their neck.\n"
+    );
+    assert_eq!(sits(0.0, "general"), "In the last 1 min they sat well.\n");
+}
+
 /// How long someone has been here and how the lamp stands are told in plain words, also when the
 /// view itself is too long and loses them (the product owner, 23 Dec: "you're back" at his desk,
 /// and "does it even know it's sitting?").

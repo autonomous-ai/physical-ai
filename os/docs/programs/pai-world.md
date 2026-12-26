@@ -52,10 +52,12 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `hearing/turn` | kept | `pai-voice` |
 | `humans/bodies/tracked` | – | `pai-eyes` |
 | `humans/doing` | – | `pai-seen` |
+| `humans/doing_more` | – | `pai-seen` |
 | `humans/doing_now` | – | `pai-eyes` |
 | `humans/faces/tracked` | – | `pai-eyes` |
 | `humans/familiar` | – | `pai-eyes` |
 | `humans/gestures` | – | `pai-eyes` |
+| `humans/posture` | – | `pai-seen` |
 | `light/command` | kept | `pai-actions`, `pai-light` |
 | `light/drawn` | – | – |
 | `light/show` | kept | `pai-light` |
