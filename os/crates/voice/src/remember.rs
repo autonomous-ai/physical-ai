@@ -32252,7 +32252,6 @@ mod tests {
         assert_eq!(
             note_ids_line(&Opened {
                 theirs: None,
-                to_others: None,
                 ..opened
             }),
             "pai-voice provider: note ids room=[3,9] theirs=[]"
