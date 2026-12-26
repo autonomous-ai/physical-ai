@@ -88,7 +88,7 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   - `act/request`, from its writers alone, as the kernel names them
     (`ActRequest::WRITERS`): `pai-thought` (root), `pai-attention` and
     `pai-expression` (pai), and the talker (`pai-mind`, pai);
-  - `gate/senses` and `gate/hold`, and the stops on `act/request`, from `pai-gate` alone, and `body/lease`
+  - `gate/may_say` and `gate/hold`, and the stops on `act/request`, from `pai-gate` alone, and `body/lease`
     and `body/now`, from `pai-body` alone: what holds the lamp, the head's
     lease, and the body's own look to someone who called, count only from their
     one writer;
@@ -494,10 +494,12 @@ turn: `pai-tasks` keeps its own queue.
 
 Only safety and privacy, never a pace:
 
-- An unheard or stale `gate/hold` or `gate/senses` holds every act of the
-  lamp's own. A `gate/hold` holds its scope.
-- A talk waits while `gate/senses` is shut, and the voice's mute and the slide
-  (`world/state`) hold the lamp's own speech.
+- An unheard or stale `gate/hold` holds every act of the lamp's own, and an
+  unheard or stale `gate/may_say` every talk. A `gate/hold` holds its scope.
+- A talk goes as `gate/may_say` lets it (0.367): none while the lamp is muted
+  or its slide closed, and on one put to sleep only what a person set to sound
+  at its time (`rings`). The world's mute and slide (`world/state`) hold the
+  lamp's own speech.
 - A talk that answers a line waits for `pai-mind`'s verdict on that line,
   which comes just after the stream's step, and goes only if the line was for
   the lamp. A stop heard in the sound alone has no verdict yet: "Hey Lamp"

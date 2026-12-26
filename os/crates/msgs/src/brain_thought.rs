@@ -1,4 +1,12 @@
-//! The stream (`thought/step`, `docs/brain-v3-contract.md` 0.33): one
+/    /// Whether a person set it to sound at its time ([`Self::RINGS`]).
+    pub fn rings(&self) -> bool {
+        self.from == ActFrom::Talk
+            && self.action.kind == ActionKind::Talk
+            && self.asked_by.is_some()
+            && self.action.args.get(Self::RINGS) == Some(&serde_json::Value::Bool(true))
+    }
+
+/! The stream (`thought/step`, `docs/brain-v3-contract.md` 0.33): one
 //! message for each step of `pai-thought`'s one continuing conversation with
 //! the model. A step answers ten questions in short text and ends in a set
 //! of actions, which `pai-choice` carries out.
@@ -971,6 +979,9 @@ impl ActRequest {
     /// A talk's arg, with its first piece: its words begin by then, on this boot's clock, or not at
     /// all. Without it the talk waits as long as others go before it.
     pub const BEGINS_BY: &str = "start_before_us";
+    /// A talk's arg, the mind's alone: a person set it to sound at its time, an alarm, a timer or a
+    /// reminder, so it sounds on a lamp put to sleep too ([`crate::GateMaySay`], contract 0.367).
+    pub const RINGS: &str = "rings";
     /// An act's arg: whose it is among the ring's and the body's askers, `skill:<name>`,
     /// `control:<client>`, or for a program on the developer's bridge any name that isn't the lamp's
     /// ([`Self::source`]). Its program says it, never a model.

@@ -1399,6 +1399,9 @@ impl Actors for BusActors {
         if let Some(line) = to.line() {
             asked["answers_line"] = json!(line);
         }
+        if matches!(to, SaidFor::Due | SaidFor::Ring) {
+            asked[ActRequest::RINGS] = json!(true);
+        }
         self.ask_voice(call_id, &asked, within)
     }
 

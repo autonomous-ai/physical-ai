@@ -15,9 +15,9 @@ use pai_bus::{
 };
 use pai_ipc::act_ends::ActEnds;
 use pai_msgs::{
-    ActProgress, ActRequest, Actor, Audio, CallVerdict, Diagnostic, GateHold, GateSenses, GateStop,
+    ActProgress, ActRequest, Actor, Audio, CallVerdict, Diagnostic, GateHold, GateMaySay, GateStop,
     HearingTurn, Level, MindDecision, PhrasesEnd, RobotOutcome, SaidLine, SpeakerPlay,
-    SpeakerPlayed, TurnState, Voice, VoiceMute, VoiceNow, VoicePhrase, VoiceSaying, VoiceState,
+    SpeakerPlayed, TurnState, Voice, VoiceNow, VoicePhrase, VoiceSaying, VoiceState,
     Went,
 };
 use serde_json::json;
@@ -53,8 +53,7 @@ pub struct Doors {
     pub played: Subscriber,
     pub stops: Subscriber,
     pub hold: Subscriber,
-    pub senses: Subscriber,
-    pub mute: Subscriber,
+    pub may_say: Subscriber,
     pub turns: Subscriber,
     pub verdicts: Subscriber,
     pub decisions: Subscriber,
@@ -78,17 +77,11 @@ impl Doors {
                 GateStop::WRITERS,
             )?,
             hold: bus.subscribe_from(GateHold::TOPIC, NAME, GateHold::TYPE, GateStop::WRITERS)?,
-            senses: bus.subscribe_from(
-                GateSenses::TOPIC,
+            may_say: bus.subscribe_from(
+                GateMaySay::TOPIC,
                 NAME,
-                GateSenses::TYPE,
-                GateSenses::WRITERS,
-            )?,
-            mute: bus.subscribe_from(
-                VoiceMute::GATE_TOPIC,
-                NAME,
-                VoiceMute::TYPE,
-                VoiceMute::GATE_WRITERS,
+                GateMaySay::TYPE,
+                GateMaySay::WRITERS,
             )?,
             turns: bus.subscribe_typed(HearingTurn::TOPIC, NAME, HearingTurn::TYPE)?,
             verdicts: bus.subscribe_from(
@@ -161,10 +154,8 @@ pub struct Serve {
     bus: Bus,
     /// Until when the newest hold and the newest turn stand, if nobody says them again.
     hold_until: Option<u64>,
-    /// Until when the gate's word that the senses are shut is good.
-    shut_until: Option<u64>,
-    /// A person shut them. That stands until a gate says otherwise: one that stops, or is gone, hasn't lifted it.
-    muted: bool,
+    /// The gate's newest word on what may be said.
+    may_say: Option<GateMaySay>,
     turn_until: Option<u64>,
     /// The line somebody is saying, or said last.
     line: Option<String>,
@@ -221,8 +212,7 @@ impl Serve {
             told: None,
             bus: bus.clone(),
             hold_until: None,
-            shut_until: None,
-            muted: false,
+            may_say: None,
             turn_until: None,
             line: None,
             passed: None,
@@ -295,8 +285,7 @@ impl Serve {
                 &doors.played,
                 &doors.stops,
                 &doors.hold,
-                &doors.senses,
-                &doors.mute,
+                &doors.may_say,
                 &doors.turns,
                 &doors.verdicts,
                 &doors.decisions,
@@ -567,23 +556,13 @@ impl Serve {
         {
             self.desk.hold(None);
         }
-        for message in waiting(&mut self.doors.senses) {
-            if let Ok(senses) = message.parse::<GateSenses>() {
-                // A gate that stops says nothing of a mute, neither yes nor no.
-                if senses.why.as_deref() != Some(GateSenses::STOPPING) {
-                    self.shut_until = (!senses.open).then(|| lasts(GateSenses::LASTS));
-                }
-            }
+        // Kept as it was last said: a gate that isn't there takes back no mute, and has muted nobody.
+        for message in waiting(&mut self.doors.may_say) {
+            let may = message.parse::<GateMaySay>().ok();
+            self.may_say = may.filter(|may| may.check().is_ok()).or(self.may_say.take());
         }
-        // Whether a person shut it is on `gate/muted`, a closed slide too, also while a fault shuts the senses.
-        for message in waiting(&mut self.doors.mute) {
-            if let Ok(mute) = message.parse::<VoiceMute>() {
-                self.muted = mute.muted;
-            }
-        }
-        self.shut_until.take_if(|by| *by <= monotonic_us());
-        if self.muted || self.shut_until.is_some() {
-            self.desk.shut(self.muted);
+        if let Some(may) = &self.may_say {
+            self.desk.may_say(may);
         }
     }
 
