@@ -20,11 +20,12 @@ const SHOWN: usize = 24;
 /// What the scripted judge says at a pause: they are done where somebody who can't know what follows would think so.
 pub fn judged(clips: &[Clip]) -> Vec<Value> {
     let said = clips.iter().filter(|clip| clip.kind == "turn");
-    said.flat_map(|clip| clip.done.iter())
-        .map(|done| {
-            json!({"first": "has just paused", "ends": format!("{done}\""), "again": true, "first_ms": 200, "say": "done"})
-        })
-        .collect()
+    // Asked again, in the middle of a sentence that goes on.
+    let again = json!({"first": "You said middle", "again": true, "first_ms": 200, "say": "wait"});
+    let done = said.flat_map(|clip| clip.done.iter()).map(|done| {
+        json!({"first": "has just paused", "ends": format!("{done}\""), "again": true, "first_ms": 200, "say": "done"})
+    });
+    std::iter::once(again).chain(done).collect()
 }
 
 struct Turn {

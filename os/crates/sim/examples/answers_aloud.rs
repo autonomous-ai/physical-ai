@@ -66,7 +66,7 @@ struct Clip {
 
 /// The clip playing, its words and its sound: whoever sends a piece of it gets the words said in that piece, as from a
 /// real service, whether it asks once or at each pause.
-struct Words(Arc<Mutex<(String, Vec<i16>)>>, bool);
+struct Words(Arc<Mutex<(String, Vec<i16>)>>, bool, usize);
 
 /// Samples of speech, not of the quiet around it.
 fn loud(sample: i16) -> bool {
@@ -85,12 +85,11 @@ fn place(piece: &[i16], clip: &[i16]) -> Option<(usize, usize)> {
 }
 
 /// The same by how loud each 10 ms is, for sound that a canceller or a level has changed since the clip.
-fn place_by_loudness(piece: &[i16], clip: &[i16]) -> Option<(usize, usize)> {
+/// `least`: how many of them there have to be.
+fn place_by_loudness(piece: &[i16], clip: &[i16], least: usize) -> Option<(usize, usize)> {
     const FRAME: usize = 160;
     /// As alike as the same words are after the canceller: other words stay under it.
     const ALIKE: f64 = 0.93;
-    /// Less than this many is no word that could be told from another.
-    const LEAST: usize = 40;
     let levels = |of: &[i16]| -> Vec<f64> {
         of.chunks(FRAME)
             .map(|f| f.iter().map(|&s| f64::from(s).powi(2)).sum::<f64>().sqrt())
@@ -101,7 +100,7 @@ fn place_by_loudness(piece: &[i16], clip: &[i16]) -> Option<(usize, usize)> {
     let first = piece_at.iter().position(|&l| l > most / 10.0)?;
     let last = piece_at.iter().rposition(|&l| l > most / 10.0)? + 1;
     let said = &piece_at[first..last];
-    if said.len() < LEAST || said.len() > clip_at.len() {
+    if said.len() < least || said.len() > clip_at.len() {
         return None;
     }
     let length = |of: &[f64]| of.iter().map(|l| l * l).sum::<f64>().sqrt();
@@ -121,7 +120,7 @@ impl listen::Recognizer for Words {
         if words.is_empty() {
             return Ok(String::new());
         }
-        let found = place(samples, clip).or_else(|| place_by_loudness(samples, clip));
+        let found = place(samples, clip).or_else(|| place_by_loudness(samples, clip, self.2));
         let Some((begins, ends)) = found else {
             // With the lamp's own sound in the room, what can't be found may be that: no words of a person's.
             if self.1 {
@@ -444,7 +443,9 @@ fn main() -> io::Result<()> {
         json!({"first": paused, "ends": ends, "again": true, "first_ms": 200, "say": "done"})
     });
     let mut judged: Vec<Value> = whole.collect();
-    judged.extend(turns::judged(&clips));
+    if turns_alone {
+        judged.splice(0..0, turns::judged(&clips));
+    }
     // The end of a sentence that began in another line.
     let rest = asks.iter().filter(|clip| clip.kind == "paused");
     judged.extend(rest.filter_map(|clip| {
@@ -456,7 +457,9 @@ fn main() -> io::Result<()> {
     if over_a_story {
         judged.extend(story::judged(&clips));
     }
-    judged.push(json!({"again": true, "first_ms": 200, "say": "lamp"}));
+    // Of the turns nothing is answered: what is looked at is the hearing alone, with no voice of the lamp's in it.
+    let whose = if turns_alone { "person" } else { "lamp" };
+    judged.push(json!({"again": true, "first_ms": 200, "say": whose}));
     let asked = Standin::start_at(
         script(json!({"model": "lamp-asked", "turns": judged}))?,
         here,
@@ -471,7 +474,12 @@ fn main() -> io::Result<()> {
     let speaks = speech::bind(here)?;
     let (hears_at, speaks_at) = (hears.local_addr()?, speaks.local_addr()?);
     let (one, two) = (token.clone(), token.clone());
-    let recognizer = Arc::new(Words(words.clone(), echo_db.is_some()));
+    let recognizer = Arc::new(Words(
+        words.clone(),
+        echo_db.is_some(),
+        // Less than 0.4 s is no word that could be told from another, but in sentences of words said one by one.
+        if turns_alone { 12 } else { 40 },
+    ));
     let speech = folder.join("lamp.wav");
     let speech = if speech.exists() {
         sound_of(&speech)?

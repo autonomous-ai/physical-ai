@@ -82,7 +82,7 @@ TURNS = (
     ("10 a tinny phone answers", 3, "Did you find the keys?|They were in the kitchen all the time.|Thank you.",
      (("Did you find the keys?", 0), 1.5, ("~", "They were in the kitchen all the time.", 1), 1.5, ("Thank you.", 0))),
     ("11 wait, and then a question", 2, "Hey Lamp, wait.|Okay. What is this?", (("Hey Lamp, wait.", 0), 3.0, ("Okay. What is this?", 0))),
-    ("12 a page read aloud", 2, (PAGE * 8).strip(), ((PAGE * 8, 1),)),
+    ("12 a page read aloud", 2, (PAGE * 10).strip(), ((PAGE * 10, 1),)),
     ("13 a sneeze first", 1, "Sorry, what's the time?", (("*", 0.35, 0.5), 0.4, ("Sorry, what's the time?", 0))),
     ("14 a dog barks through it", 1, "Hey Lamp, how old is the sun?",
      (("+", (3.0, ("Hey Lamp, how old is the sun?", 0)), ("bark", 10.0)),)),
