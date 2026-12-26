@@ -8594,9 +8594,16 @@ async fn a_line_over_an_answer_nobody_heard_takes_its_acts_over_at_once() {
         assert!(stage.asked().is_empty(), "waits {waits}");
         let asked = model.asked();
         assert_eq!(asked.len(), 2);
-        let system = &asked[1].system;
-        assert!(system.contains("- \"tell me a story\""), "{system}");
-        assert!(system.contains("asked for nothing"), "{system}");
+        // It waits still: it is in the talk before the new line, and no more in what is past.
+        let (system, said) = (&asked[1].system, &asked[1].messages);
+        let said = said.last().unwrap()["content"].as_str().unwrap();
+        let (open, now) = said.split_once('\n').expect("two lines");
+        assert!(
+            open.contains("not answered yet:) tell me a story"),
+            "{said}"
+        );
+        assert_eq!(now, "(now:) about a fox");
+        assert!(!system.contains("tell me a story"), "{system}");
     }
 }
 

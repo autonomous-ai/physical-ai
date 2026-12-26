@@ -96,8 +96,8 @@ viết, cùng các động tác của nó, từ cụm từ bị cắt, và bỏ 
 cho biết, kể cả sau một câu hỏi xen vào. Phần còn lại là của người được trả lời: ai được biết chắc là người khác thì không
 được cho biết và cũng không thể bảo đèn nói tiếp, và nó vẫn được giữ cho người đầu tiên. Khi không ai phân biệt được, nó được
 đưa ra, nhưng lời nói với một người đang cần giúp thì chỉ cho câu ngay sau đó. Người khác nói chen vào một câu trả lời như thế
-cũng không được cho biết lời của nó. Một yêu cầu mà chưa ai nghe được câu trả lời, vì người khác nói, thì vẫn còn đó: câu của
-người kia được cho biết về nó, và rằng người khác đã nói; lời của người đang cần giúp thì không. Nó được bỏ đi khi phần còn lại đã nói xong, khi có một "dừng" sau đó (nói hoặc
+cũng không được cho biết lời của nó. Một yêu cầu mà chưa ai nghe được câu trả lời, vì có người nói tiếp, thì vẫn đang chờ: nó đứng trong
+cuộc trò chuyện ngay trước câu mới, kèm ai đã nói và điều gì đã được làm cho nó; lời của người đang cần giúp thì không đưa cho ai khác. Lời bị cắt được bỏ đi khi phần còn lại đã nói xong, khi có một "dừng" sau đó (nói hoặc
 nhấn), khi quên, khi một câu trả lời mới hơn bị một câu "chờ" cắt, hoặc sau 10 phút. Câu trả lời bị cắt khi còn đang viết chỉ
 có phần đã viết: ghi chú chỉ được đưa một lần, và mô hình nói tiếp bằng lời của nó. Một điệu nhảy bị câu "chờ" dừng lại
 cũng đi tiếp bằng dấu ấy, từ đầu: đó là động tác mà kết thúc của nó ghi tên lời yêu cầu của `pai-gate` (`by_ask`).
