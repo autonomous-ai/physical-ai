@@ -89,14 +89,19 @@ impl Several {
         world: Option<&Value>,
         forgot_us: u64,
     ) -> Self {
-        let mut same = (open.iter().map(Same::of_open))
+        // One that waits beside the newest is among the earlier.
+        let open = || {
+            open.iter()
+                .filter(|one| !one.waits || !one.words.is_empty())
+        };
+        let mut same = (open().map(Same::of_open))
             .chain((line.earlier.iter()).map(|earlier| Same::of(earlier, line, world)));
         let one = same.all(|same| matches!(same, Same::Seen(true) | Same::Heard(true)));
         let earlier = line.earlier.iter().map(|one| (&one.face, &one.words));
         let said = earlier
             .chain([(&line.face, &line.words)])
             .map(|(face, words)| (Sayer::seen(face.as_deref(), world), plain(words)));
-        let open = open.iter().map(|one| (one.by.clone(), plain(&one.words)));
+        let open = open().map(|one| (one.by.clone(), plain(&one.words)));
         let lines: Vec<(Sayer, String)> = open.chain(said).collect();
         if one || line.is_note() || lines.iter().all(|(by, _)| by.person.is_none()) {
             return Self::default();
@@ -293,6 +298,7 @@ mod tests {
         let open = |theirs| StillOpen {
             line: "l-1".into(),
             words: "Remember that I hate olives.".into(),
+            waits: false,
             by: Sayer::seen(Some("f1"), Some(&world)),
             theirs,
             at_us: 1,

@@ -5110,14 +5110,17 @@ def main():
     expect("yours-later: the reminder beside it lost fails", yours_later(bell=0), 1, "FAIL the-reminder-too")
     expect("yours-later: still due at the end fails", yours_later(done=False), 1, "FAIL done-in-the-schedule")
 
-    def asked_again(answered=("l1", "l2", "l3"), lines=3):
+    def asked_again(answered=("l1", "l2", "l3"), lines=3, sea=1):
         r = Recording().world(0.0)
         for k in range(1, lines + 1):
-            r.add(4.0 * k, "hearing/line", {"line": f"l{k}", "to_lamp": True})
+            r.add(4.0 * k, "hearing/line", {"line": f"l{k}", "to_lamp": True, "words": ("The sea?", "The hill?", "Legs?")[k - 1]})
             if f"l{k}" in answered:
                 r.add(4.0 * k + 2, "voice/line", {"by": "lamp", "source": "reply", "text": "Yes.", "answers": f"l{k}"})
-        return r.world(16.0).run("asked-while-writing")
+        ask = {"body": {"messages": [{"role": "user", "content": "The sea?\n" * sea + "(now:) The hill?"}]}}
+        r.files = {"asked.jsonl": json.dumps(ask) + "\n"}
+        return r.world(16.0).run("asked-while-writing", "--asked", "{dir}/asked.jsonl")
     expect("asked-while-writing: both later lines answered passes", asked_again(("l2", "l3")), 0)
+    expect("asked-while-writing: a line told twice fails", asked_again(sea=2), 1, "FAIL each-told-once")
     expect("asked-while-writing: silent to the end fails", asked_again(()), 1, "FAIL second-answered")
     expect("asked-while-writing: the third unanswered fails", asked_again(("l1", "l2")), 1, "FAIL third-answered")
     expect("asked-while-writing: two lines alone aren't the case", asked_again(lines=2), 1, "FAIL lines")

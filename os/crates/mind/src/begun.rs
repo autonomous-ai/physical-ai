@@ -611,7 +611,7 @@ impl Mind {
         let judged = self.senses.judged();
         let speaks = held::Speaks::of(line, world);
         let open = (line.cut.as_ref())
-            .map(|cut| self.held.unheard(cut, judged.as_ref(), &speaks))
+            .map(|cut| (self.held).unheard(cut, judged.as_ref(), &speaks, &line.earlier))
             .unwrap_or_default();
         let stopped_us = self.senses.stopped_us();
         // Taken with it.
@@ -664,7 +664,7 @@ impl Mind {
         let judged = self.senses.judged();
         let speaks = held::Speaks::of(line, world);
         let open = (line.cut.as_ref())
-            .map(|cut| self.held.unheard(cut, judged.as_ref(), &speaks))
+            .map(|cut| (self.held).unheard(cut, judged.as_ref(), &speaks, &line.earlier))
             .unwrap_or_default();
         let held = self.held.to_tell_next(
             cut.as_deref(),
