@@ -146,6 +146,14 @@ pub enum Chosen {
 }
 
 impl Now {
+    /// The same for whoever is told more of the touch beside it ([`touched`]), so that it is told once.
+    pub fn without_the_touch(mut self, world: &Value) -> Self {
+        if world["touch"]["source"].is_string() {
+            self.unseen = self.unseen.and_then(|_| crate::not_seen(world));
+        }
+        self
+    }
+
     /// From a `world/state` as `pai-world` says it.
     pub fn of(world: &Value) -> Self {
         let since = |value: &Value| value["since_us"].as_u64();
@@ -479,8 +487,8 @@ fn new_here(met: &pai_msgs::SetupMeeting) -> String {
 }
 
 /// Whether a hand is on its head, in words (contract 0.360): that none is, too. Told only that it has
-/// pads there, the talk said that it felt a hand when nobody touched it (a lamp, 26 Dec). For the talk
-/// alone, until the thinking's steps are counted with it.
+/// pads there, the talk said that it felt a hand when nobody touched it (a lamp, 26 Dec). The thinking
+/// is told it its own way ([`hand_told`]).
 pub fn head(world: &Value, now_us: u64) -> Option<String> {
     let felt = world["signals"]["head"].clone();
     let felt: pai_msgs::HeadFelt = serde_json::from_value(felt).ok()?;
@@ -500,7 +508,7 @@ pub fn head(world: &Value, now_us: u64) -> Option<String> {
 
 /// The newest touch, in words: where, how, and how long ago (contract 0.371). Told only that it "was
 /// touched", the talk couldn't say where. Nothing while a hand is on its head, which is told by itself
-/// ([`head`]). For the talk alone, as that is.
+/// ([`head`]).
 pub fn touched(world: &Value) -> Option<String> {
     use pai_msgs::{TouchGesture, TouchSource};
     if world["signals"]["head"]["hand"].as_bool() == Some(true) {
@@ -519,6 +527,28 @@ pub fn touched(world: &Value) -> Option<String> {
     };
     let ago = crate::ago(std::time::Duration::from_millis(touch.ms_ago));
     Some(format!("Somebody last touched you {ago}: {how}."))
+}
+
+/// The hand on its head and the newest touch, a line each, as the thinking is told them (contract
+/// 0.403): it plays the acts, so it is told what one does while the hand is there, and that the hand
+/// has let go. Nothing of a head that no hand has touched, nor while nobody can say.
+pub fn hand_told(world: &Value, now_us: u64) -> String {
+    let felt = &world["signals"]["head"];
+    let hand = match (felt["hand"].as_bool(), felt["left_us"].as_u64()) {
+        (Some(true), _) => head(world, now_us).map(|told| {
+            format!("{told} Any act of yours now would push your head against that hand.")
+        }),
+        (Some(false), Some(left_us)) => {
+            let ago = crate::ago(std::time::Duration::from_micros(
+                now_us.saturating_sub(left_us),
+            ));
+            Some(format!("The hand on your head let go {ago}."))
+        }
+        _ => None,
+    };
+    (hand.into_iter().chain(touched(world)))
+        .map(|line| line + "\n")
+        .collect()
 }
 
 /// Whether the last face it saw has gone, and isn't only out of view for a moment as somebody looks

@@ -18,6 +18,8 @@ pub struct Signals {
     lines_over_us: u64,
     slide_at: u64,
     held_at: u64,
+    /// When a hand last let go of its head.
+    head_left_us: Option<u64>,
     camera_at: u64,
     hold_at: u64,
     mind_at: u64,
@@ -184,6 +186,7 @@ impl Signals {
             && head.hand == Some(false)
         {
             head.since_us = Some(at_us);
+            self.head_left_us = Some(at_us);
         }
     }
 
@@ -217,8 +220,15 @@ impl Signals {
         });
         // After a silence nobody knows who was there meanwhile: the time begins anew.
         if !heard || self.now.head.is_none_or(|head| head.hand != hand) {
-            let since_us = hand.map(|_| at_us);
-            self.now.head = Some(HeadFelt { hand, since_us });
+            let was = self.now.head.and_then(|head| head.hand);
+            if heard && was == Some(true) && hand == Some(false) {
+                self.head_left_us = Some(at_us);
+            }
+            self.now.head = Some(HeadFelt {
+                hand,
+                since_us: hand.map(|_| at_us),
+                left_us: None,
+            });
         }
         let lies = self.now.held.iter();
         lies.map(|hand| (hand.source, hand.contact_id)).collect()
@@ -406,6 +416,10 @@ impl Signals {
 
     pub fn pat(&mut self, pet: &HeadPet, at_us: u64) {
         self.pat_at = at_us;
+        // The pads' own state counts no hand that pats, so it can't say that this one left.
+        if pet.enabled && pet.ended {
+            self.head_left_us = Some(at_us);
+        }
         self.now.pat = (pet.enabled && !pet.ended).then_some(PatNow {
             contact_id: pet.contact_id,
             began_us: pet.began_us,
@@ -538,7 +552,13 @@ impl Signals {
             now.head = Some(HeadFelt {
                 hand: Some(true),
                 since_us: Some(pat.began_us),
+                left_us: None,
             });
+        }
+        if let Some(head) = &mut now.head
+            && head.hand == Some(false)
+        {
+            head.left_us = self.head_left_us;
         }
         // Gone from the moment its last word ran out, so that it is one state and not a new one at
         // every look. One never heard is given as long from the start, and isn't known till then.

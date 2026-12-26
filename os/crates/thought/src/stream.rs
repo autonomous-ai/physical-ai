@@ -2463,7 +2463,9 @@ impl Stream {
             text.push_str(one);
             text.push('\n');
         }
-        text.push_str(&view.now.words(now_us));
+        let now = view.now.clone().without_the_touch(&view.world);
+        text.push_str(&now.words(now_us));
+        text.push_str(&pai_mind::now::hand_told(&view.world, now_us));
         text.push_str(&self.under_way(view, now_us));
         text.push_str(&in_need(view, now_us));
         if let Some(talk) = &view.talk {

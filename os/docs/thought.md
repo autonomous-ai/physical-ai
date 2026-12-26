@@ -811,7 +811,8 @@ and decides, as it does with everything. `made-moments` on the virtual lamp play
 
 | The moment | The fact in the step | Where it comes from |
 |---|---|---|
-| A hand strokes its head | `touch {patted}` in the picture; the hand itself starts a step | `controls/pet` |
+| A hand on its head | "A hand is on your head now, for 12 s. Any act of yours now would push your head against that hand.", and `touch {patted}` in the picture; the hand itself starts a step | `signals.head`, `controls/pet` |
+| That hand leaves | "The hand on your head let go 2 s ago." (contract 0.403) | `signals.head.left_us` |
 | A laugh | the event `laughed`, then `heard {laughed_ms_ago}` for a minute | `ears/classes` |
 | Music | `heard {music_playing_s, music_style_guess_best_first}` | `ears/classes` |
 | They leave | the event `left`, and when the last face was seen | `room/presence` |

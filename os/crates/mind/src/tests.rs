@@ -9134,6 +9134,23 @@ fn the_talk_is_told_where_it_was_touched() {
         now_note(&alone),
         format!("\n{seen}\nSomebody is patting your head now, for 4 s.")
     );
+    // The thinking, which plays the acts, is told what one would do now.
+    assert_eq!(
+        now::hand_told(&alone, 725_000_000),
+        "Somebody is patting your head now, for 4 s. Any act of yours now would push your head \
+         against that hand.\n"
+    );
+    let mut free = alone.clone();
+    free["signals"] =
+        json!({"head": {"hand": false, "since_us": 723_000_000, "left_us": 723_000_000}});
+    assert_eq!(
+        now::hand_told(&free, 725_000_000),
+        "The hand on your head let go 2 s ago.\nSomebody last touched you 9 s ago: a tap on your head.\n"
+    );
+    // Pads that begin to be read are no hand that let go, and a head nobody touched is no news.
+    free["signals"]["head"] = json!({"hand": false, "since_us": 723_000_000});
+    free["touch"] = Value::Null;
+    assert_eq!(now::hand_told(&free, 725_000_000), "");
     // Stroked once and left there, it is a hand that is there.
     alone["signals"]["pat"]["resting"] = json!(true);
     assert_eq!(
