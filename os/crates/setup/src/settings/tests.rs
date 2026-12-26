@@ -257,10 +257,16 @@ fn looking_is_stopped_and_begun_again_by_asking() {
             assert_eq!(allowed(&files.at(key), key, true), on, "{key}");
         }
         was.replace(kept.was.unwrap());
+        if on {
+            let note = kept.note.as_deref().unwrap();
+            assert!(note.contains("now and then"));
+            assert!(note.contains("meals, drinks"));
+            assert!(note.contains("keep none of the pictures"));
+        }
         (kept.changed, kept.note.is_some())
     };
     // On by default: nothing to begin, and no file is written for it.
-    assert_eq!(told(true), (false, false));
+    assert_eq!(told(true), (false, true));
     assert!(!files.at(SEEN_ACTIVITY).exists());
     assert_eq!(told(false), (true, false));
     let no = read(&files.at(SEEN_ACTIVITY), SEEN_ACTIVITY);
@@ -271,7 +277,7 @@ fn looking_is_stopped_and_begun_again_by_asking() {
     let held = consent::hold(&files.0).unwrap();
     held.keep_no(FACE_EXPRESSIONS, 70, BY_APP).unwrap();
     drop(held);
-    assert_eq!(told(true), (true, false));
+    assert_eq!(told(true), (true, true));
     assert_eq!(was.take(), "on for what they do, off for their faces");
 }
 

@@ -147,9 +147,9 @@ fn watch(folder: &Path, by_default: bool, on: bool) -> Kept {
         } else {
             was != [false; 2]
         },
-        // pai-seen says what it will look for, and only then: a stop's one
-        // answer is the lamp's own (`said_back.rs`).
-        note: (on && !was[0]).then(|| "what you look for is being said in your voice".to_owned()),
+        // Keep the facts available for questions about pictures, even on a repeat.
+        // The eyes still give their own disclosure before the camera opens.
+        note: on.then(|| VoiceSetReply::DESK_NOTE.to_owned()),
     })
 }
 

@@ -34,6 +34,7 @@ struct Speech {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Kept {
     watching: bool,
+    by_voice: bool,
     reports: bool,
     /// None where they can't be kept.
     speech: Option<Speech>,
@@ -42,6 +43,7 @@ struct Kept {
 impl Kept {
     const FIRST: Self = Self {
         watching: true,
+        by_voice: false,
         reports: true,
         speech: None,
     };
@@ -67,7 +69,11 @@ impl Kept {
         let (was, note) = if ask.name == pai_msgs::WATCHING_DESK {
             let on = ask.value == "on";
             let was = std::mem::replace(&mut self.watching, on);
-            (if was { "on" } else { "off" }, None)
+            self.by_voice |= !on || !was;
+            (
+                if was { "on" } else { "off" },
+                on.then(|| VoiceSetReply::DESK_NOTE.to_owned()),
+            )
         } else {
             let speech = self.speech.as_mut().ok_or("not_kept")?;
             if ask.name == pai_msgs::SPEECH_SPEED {
@@ -114,7 +120,7 @@ impl Kept {
         let seen_activity = Consent {
             allowed: self.watching,
             no: !self.watching,
-            by: Some(if self.watching { "app" } else { "voice" }.into()),
+            by: Some(if self.by_voice { "voice" } else { "app" }.into()),
             ..Consent::default()
         };
         ConsentState {
@@ -255,6 +261,12 @@ mod tests {
         let consents = kept.consents();
         assert!(!consents.seen_activity.allowed && consents.seen_activity.no);
         consents.check().unwrap();
+        for was in ["off", "on"] {
+            let reply = kept.set(&ask(pai_msgs::WATCHING_DESK, "on")).unwrap();
+            assert_eq!(reply["was"], was);
+            assert_eq!(reply["note"], VoiceSetReply::DESK_NOTE);
+            assert_eq!(kept.consents().seen_activity.by.as_deref(), Some("voice"));
+        }
         kept.asked(&ReportsRequest::default());
         assert!(!kept.sends().share);
         // The bus never starts them again.

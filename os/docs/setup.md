@@ -1062,7 +1062,10 @@ setup that stays running (`crates/setup/src/settings.rs`), as root:
   from `pai-act` alone ([contract 0.167](contract/0.167.md)). `watching_desk`: a
   yes or a no by voice for seen activity and face expressions both, a stop with
   the app's mark raised under its lock, so no yes the app sent before it lands
-  after it. `language` and `voice`: by the change helper's own steps, checked by
+  after it. A spoken yes returns a `note` about what the lamp looks for and
+  that it keeps no pictures. The talker can answer questions about storage.
+  The eyes give the disclosure after that reply, before opening the camera.
+  `language` and `voice`: by the change helper's own steps, checked by
   the same `parse`, then published as below. It answers once the setting is
   kept; a voice asked for while the person uses one of their own is refused.
 - **Speech speed** travels through the same service. The person can ask for
