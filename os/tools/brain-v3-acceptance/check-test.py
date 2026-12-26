@@ -3373,7 +3373,7 @@ def made_wishes_test():
 def made_skills_test():
     note = "Suggest a sip of water in one short, warm line"
 
-    def run(picks=1, turn="given", runs=1, ends=("did",), noted=True, did=True, more=False, after_s=3.0, why="\nYou do it now because: they said that my throat is dry"):
+    def run(picks=1, turn="given", runs=1, ends=("did",), noted=True, did=" Last run 27 s ago, movement completed, speech completed.", more=False, after_s=3.0, why="\nYou do it now because: they said that my throat is dry"):
         r = Recording().world(4.0).add(20.0, "voice/heard", {"text": "my throat is dry", "finished": True})
         for n in range(picks):
             r.add(21.0 + n, "act/request", {"id": f"s-1-fits-{n}", "from": "thought", "cause": "s-1-fits", "action": {"kind": "skill", "what": "sip-of-water"}})
@@ -3388,7 +3388,7 @@ def made_skills_test():
         ask = lambda at_s, system, user: json.dumps({"body": {"messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}, "scene_us": int(at_s * 1e6)}) + "\n"
         r.files = {"cases.json": json.dumps({"cases": [{"skill": "sip-of-water", "words": "my throat is dry", "note": note, "line": "x", "with": "alone at the desk"}]}),
                    "asked.jsonl": ask(21.5, "You are a lamp.", note + "." + why if noted else "Something else."),
-                   "thought.jsonl": ask(20.5, question(""), "Now:") + ask(50.0, question(" You last did it 27 s ago." if did else ""), "Now:")}
+                   "thought.jsonl": ask(20.5, question(""), "Now:") + ask(50.0, question(did), "Now:")}
         return r.world(60.0).run("made-skills", "--cases", "{dir}/cases.json", "--asked", "{dir}/asked.jsonl", "--thought-asked", "{dir}/thought.jsonl")
     expect("made-skills: the whole way once is right", run(), 0, "CASE ok sip-of-water: alone at the desk: said once, 3.0 s after his words")
     expect("made-skills: never picked is bad", run(picks=0, runs=0, ends=()), 1, "asked for 0 time(s)")
@@ -3398,7 +3398,9 @@ def made_skills_test():
     expect("made-skills: said late is bad", run(after_s=16.0), 1, "said only 16.0 s after his words")
     expect("made-skills: worded from another note is bad", run(noted=False), 1, "the talk was never given its note")
     expect("made-skills: worded without the reason is bad", run(why=""), 1, "the talk was never told why it was picked")
-    expect("made-skills: not told that it was done is bad", run(did=False), 1, "the last question doesn't tell that it was done")
+    expect("made-skills: the old whole-run receipt is still read", run(did=" You last did it 27 s ago."), 0, "CASE ok sip-of-water")
+    for end in ("", " Last run 27 s ago, movement completed.", " Last run 27 s ago, light completed, speech failed."):
+        expect("made-skills: not told that speech completed is bad", run(did=end), 1, "the last question doesn't tell that it was done")
     expect("made-skills: a line nobody picked is bad", run(more=True), 1, "FAIL nothing-else")
 
 
