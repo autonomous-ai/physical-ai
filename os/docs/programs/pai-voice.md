@@ -126,7 +126,6 @@ From the hardware: microphone 2.
 | `voice/timing` | – | `pai-expression` |
 | `voice/turn` | – | no program |
 | `voice/turn_record` | – | `pai-control` |
-| `voice/turn_time` | – | `pai-cloud` |
 
 To the hardware: the speaker.
 
