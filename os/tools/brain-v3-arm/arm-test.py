@@ -332,6 +332,10 @@ def start(name):
     os.makedirs(os.path.join(lamp, "proc", name), exist_ok=True)
     os.symlink(os.path.realpath(program), os.path.join(lamp, "proc", name, "exe"))
     open(flag(name), "w").write(os.path.relpath(program, lamp))
+    # A's program can't read what B's wrote: it keeps that whole beside, and begins empty.
+    kept = os.path.join(lamp, "stores", name, "store.db")
+    if os.path.relpath(program, lamp).startswith("opt/") and os.path.exists(kept) and "newer" in open(kept).read():
+        os.rename(kept, kept + ".newer-5-1766700000")
 def held(unit):
     for l in unit.splitlines():
         if l.startswith("ConditionPathExists=") and not os.path.exists(l.split("=", 1)[1]):
@@ -461,7 +465,7 @@ class OnTheLamp(unittest.TestCase):
         for name, value in (("SHOWN", self.at("shown")), ("RUNS", self.at("runs")), ("A", self.at("opt")),
                             ("ETC", self.at("etc")), ("U", self.at("run")), ("EARLIER", self.at("earlier")), ("MARK", self.at("mark")),
                             ("SKILLS", self.at("skills")), ("SDK", self.at("sdk-python")), ("KEPT", self.at("kept")),
-                            ("PLACED", '"%s"' % self.at("state.json")), ("PROC", self.at("proc")), ("START_WAIT", "2"),
+                            ("PLACED", '"%s"' % self.at("state.json")), ("PROC", self.at("proc")), ("STORES", self.at("stores")), ("START_WAIT", "2"),
                             ("MUTE", '"%s"' % mute)):
             lines = [l for l in text.split("\n") if l.startswith(name + "=")]
             self.assertEqual(len(lines), 1, name)
@@ -767,6 +771,23 @@ class OnTheLamp(unittest.TestCase):
         self.good("on")
         self.systemctl("restart", "pai-policy")
         self.assertNotIn("pai-policy", self.running())
+
+    def test_back_fails_and_names_what_the_lamps_programs_could_not_read(self):
+        """An alarm of a kind the older pai-schedule doesn't know: it sets every alarm aside (Reviewer 4, 26 Dec 2026)."""
+        self.put("stores/pai-world/store.db.newer-2-1", "from an update long ago")
+        self.put("stores/pai-policy/store.db", "any build's")
+        self.put("stores/pai-world/store.db", "any build's")
+        self.good("on")
+        self.assertEqual(self.good("back").stderr, "")
+        self.good("on")
+        self.put("stores/pai-world/store.db", "a newer build's")
+        done = self.run_script("back")
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("can't read what B wrote here", done.stderr)
+        self.assertIn(self.at("stores/pai-world/store.db.newer-5-1766700000") + "\n", done.stderr)
+        self.assertNotIn("store.db.newer-2-1\n", done.stderr)
+        self.assertNotIn("A is back", done.stdout)
+        self.assertEqual(os.listdir(self.at("run")), [])
 
     def test_back_fails_and_names_a_program_that_does_not_start_again(self):
         for name in ("pai-policy", "pai-world"):  # one stopped, one of the build's
