@@ -45,6 +45,8 @@ def label(case):
         return KINDS[case-1]
     if case <= 44:
         return f'Yes. {span(case)} ms'
+    if case>=61:
+        return 'parent in front, same centre' if case<=62 else 'parent in front, quarter width beside'
     return ('turned on arrival','turned before yes','turned after yes','person replaced after yes')[(case-45)//4]
 
 
@@ -73,7 +75,11 @@ def scenario(seed, handoff):
 
     intro = {11:'Call me Boss.',12:'Me llamo Luz.'}.get(n,'My name is Mara.')
     end = 52
-    if case > 20:
+    if case>=61:
+        events += [(12, 'face new'), (15.1, 'face new')]
+        words="Remember my face, I am Mara."
+        request(15,words,words,delay=1500)
+    elif case > 20:
         line(15,intro,ASK)
         events.append((21-span(case)/1000,'speak 21 Yes.'))
         if 45<=case<=56:
@@ -158,7 +164,9 @@ def play(case, part, previous=None):
     env=dict(os.environ,PHONE_FOLDER=str(folder),PAI_SIM_SPEAKER='silent',SETUP_TEST_TRACKS='yes')
     if case == 13:
         env['SETUP_TALK_MEMORY']='yes'
-    if (case in (9,15) or case>=57) and part=='main':
+    if case>=61:
+        env['SETUP_LEAN']='0' if case<=62 else '0.25'
+    if (case in (9,15) or 57<=case<=60) and part=='main':
         env['SETUP_NEW_PERSON']='yes'
     cmd = [sys.executable,'-B','-I',str(ROOT/'run-scene.py'),'made-new-lamp','--seed',str(300+case),
            '--no-build','--bin',str(Path('os/target/release').resolve()),'--root',str(root)]
@@ -193,7 +201,8 @@ def main(case):
         if case<=20:
             result['misses']=judge(result)
         else:
-            result['outcome']=yes_outcome(result['parts'][0],case)
+            evaluate=lean_outcome if case>=61 else yes_outcome
+            result['outcome']=evaluate(result['parts'][0],case)
             result['misses']=[] if result['outcome'] in ('first','refused replacement') else [result['outcome']]
     except Exception as e:
         traceback.print_exc()
@@ -262,8 +271,67 @@ def collect(case, messages, requests, directory, api):
            after_handover=bool(met and any(t>=met[0].at_us for t,_ in person)),
            visit_events=len(on('humans/familiar')),
            visit_flag=any(p.get('known') for m in on('world/state') for p in m.payload.get('people',[])))
+    if case['hard']>=61:
+        d['lean']=lean_evidence(frames,last_t,case['probes'])
     (Path(directory)/'summary.json').write_text(json.dumps(d,indent=2)+'\n')
     print('Observed',json.dumps(d))
+
+
+def lean_evidence(frames,last_t,probes):
+    # Require the actual recording to show the same id across three
+    # uninterrupted phases, with only the larger face saying the line.
+    sequence=[]
+    ids=set()
+    speaking=[]
+    boxes={}
+    counts=[0,0,0]
+    for frame in frames:
+        dt=frame.at_us-last_t
+        if not -6000000<=dt<=5000000:
+            continue
+        faces=frame.payload.get('faces',[])
+        if len(faces)!=1:
+            return {}
+        f=faces[0]
+        ids.add(f['id'])
+        role='parent' if f['ymax']-f['ymin']>0.5 else 'child'
+        boxes[role]=f
+        if not sequence or sequence[-1]!=role:
+            sequence.append(role)
+        if len(sequence)>3:
+            return {}
+        counts[len(sequence)-1]+=1
+        if (f.get('speaking') or {}).get('state')=='yes':
+            speaking.append(role)
+    if sequence!=['child','parent','child'] or min(counts)<5:
+        return {}
+    a,b=boxes.values()
+    def area(f):
+        return (f['xmax']-f['xmin'])*(f['ymax']-f['ymin'])
+    overlap=1
+    for axis in 'xy':
+        lo,hi=axis+'min',axis+'max'
+        overlap*=max(0,min(a[hi],b[hi])-max(a[lo],b[lo]))
+    return dict(single_id=len(ids)==1, frames=counts, speaker_only=set(speaking)=={'parent'},
+                overlap=round(overlap/(area(a)+area(b)-overlap),2),
+                samples=[p.split()[-1] for p in probes if p.startswith('sample ')])
+
+
+def lean_outcome(d,case):
+    e=d.get('lean') or {}
+    if not (d['consistent'] and d['began'] and d['ended']):
+        return 'incomplete meeting'
+    if not (e.get('single_id') and e['speaker_only'] and 'child' in e['samples']
+            and e['overlap']==(0.42 if case<=62 else 0.36)):
+        return 'unverified overlap or speech'
+    if len(d['heard'])!=1 or 'Remember my face' not in d['heard'][0] or len(d['tools'])!=1:
+        return 'no single direct request and result'
+    tool=d['tools'][0]
+    if tool.get('ok') or d['stamp'] or d['matched'] or any(d['names']) or SAVED in ' '.join(d['replies']):
+        return 'child recognized as parent' if 'Mara' in d['names'] and d['matched'] else 'unexpected save or promise'
+    if tool.get('why')=='not_them' and OTHER in d['replies']:
+        return 'refused replacement'
+    return 'other refusal '+str(tool.get('why'))
 
 
 def yes_outcome(d,case):
