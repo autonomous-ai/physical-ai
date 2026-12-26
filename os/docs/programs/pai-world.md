@@ -85,7 +85,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `tasks/sign_in` | kept | `pai-tasks` |
 | `tasks/status` | – | `pai-tasks` |
 | `voice/line` | – | `pai-voice` |
-| `voice/now` | – | `pai-voice` |
+| `voice/now` | – | `pai-speak`, `pai-voice` |
 | `voice/playout` | – | `pai-voice` |
 | `voice/privacy` | – | `pai-voice` |
 | `voice/said` | – | `pai-voice` |

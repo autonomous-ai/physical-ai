@@ -135,7 +135,7 @@ To the hardware: the speaker.
 
 | It answers | Asked by |
 |---|---|
-| `voice/say` | `pai-body`, `pai-cloud`, `pai-mind`, `pai-seen`, `pai-skills` |
+| `voice/say` | by the design, not seen in the code: `pai-body`, `pai-mind`, `pai-skills` |
 | `voice/talk` | no program |
 
 | It asks | Answered by |
