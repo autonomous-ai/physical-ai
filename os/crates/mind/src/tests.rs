@@ -8456,7 +8456,7 @@ fn work_is_asked_for_once_and_known_to_have_begun_or_not() {
         kept.keep(end);
     };
     let asked: Vec<TasksRequest> = std::thread::scope(|scope| {
-        let each = ["d-4-a1", "d-5-a1", "d-6-a1"].map(|id| {
+        let each = ["d-4-a1", "d-5-a1", "d-6-a1", "d-8-a1"].map(|id| {
             let asking = scope.spawn(move || start(id, Some("office")));
             (asking, seen())
         });
@@ -8466,10 +8466,22 @@ fn work_is_asked_for_once_and_known_to_have_begun_or_not() {
         });
         asked.into()
     });
-    let [forgotten, refused, lost] = asked.as_slice() else {
+    let [forgotten, refused, lost, queued] = asked.as_slice() else {
         panic!("{asked:?}")
     };
+    assert_eq!((late(0).len(), unanswered()), (0, 4));
+    // "I asked" was all we could say. The queue is known, but the
+    // answer can still be no if the worker ends before the next report.
+    let mut waiting = begun(&queued.id, "office");
+    waiting[0]["waits_for"] = json!("turn");
+    works(1, waiting);
     assert_eq!((late(0).len(), unanswered()), (0, 3));
+    refuse(&queued.id);
+    let ended = late(0);
+    assert_eq!(ended.len(), 1, "{ended:?}");
+    assert_eq!(ended[0].0.id, queued.id);
+    assert_eq!(ended[0].1, "folder_missing");
+    assert!(late(0).is_empty());
     refuse(&forgotten.id);
     refuse(&refused.id);
     // What was asked before they had everything forgotten is let go.

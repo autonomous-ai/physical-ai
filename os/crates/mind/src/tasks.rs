@@ -792,8 +792,8 @@ impl Tasks for ActTasks {
             return refused;
         };
         asked.retain_mut(|request| {
-            // Work `pai-tasks` has is told of from there, its end too.
-            if request.at_us <= forgot_us || self.outcomes.has(&request.id) {
+            // A queued ask is still waiting for its start or refusal.
+            if request.at_us <= forgot_us || self.outcomes.past_queue(&request.id) {
                 return false;
             }
             match self

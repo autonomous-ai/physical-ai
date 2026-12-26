@@ -102,19 +102,21 @@ impl Kept {
     /// hasn't by `until`.
     pub fn began(&self, ask: &str, at_us: u64, until: Instant) -> Option<Began> {
         self.wait_for(until, |said| {
-            if let Some((_, begun, on)) = said.works.iter().find(|(work, ..)| work == ask) {
-                return begun.then(|| Began::Begun(on.clone()));
-            }
-            // A work that began and ended has its outcome; it was no refusal.
+            // The last progress report can outlive its writer. The end of this
+            // ask counts even if the report still has it waiting for its turn.
+            let work = said.works.iter().find(|(work, ..)| work == ask);
             match said.of(ask) {
                 Some(end) if matches!(end.outcome, Went::Did | Went::Cut) => {
-                    Some(Began::Begun(None))
+                    Some(Began::Begun(work.and_then(|(_, _, on)| on.clone())))
                 }
                 Some(end) => {
                     let why = end.why.clone().unwrap_or_else(|| "refused".to_owned());
                     Some(Began::Not(why))
                 }
-                None => (said.since_us > Some(at_us)).then_some(Began::Lost),
+                None => match work {
+                    Some((_, begun, on)) => begun.then(|| Began::Begun(on.clone())),
+                    None => (said.since_us > Some(at_us)).then_some(Began::Lost),
+                },
             }
         })
     }
@@ -124,6 +126,16 @@ impl Kept {
     pub fn has(&self, ask: &str) -> bool {
         let said = self.said.lock();
         said.is_ok_and(|said| said.works.iter().any(|(work, ..)| work == ask))
+    }
+
+    /// Only once the work is past the queue can the talk leave its
+    /// telling to the work reports. It can still be refused in the queue.
+    pub(crate) fn past_queue(&self, ask: &str) -> bool {
+        self.said.lock().is_ok_and(|said| {
+            said.works
+                .iter()
+                .any(|(work, begun, _)| work == ask && *begun)
+        })
     }
 
     fn wait_for<T>(&self, until: Instant, found: impl Fn(&Said) -> Option<T>) -> Option<T> {
@@ -342,6 +354,42 @@ mod tests {
             took_ms: 900,
             undone: Vec::new(),
             heard: None,
+        }
+    }
+
+    /// The last progress report and the end of the run travel on different topics.
+    #[test]
+    fn a_task_waiting_its_turn_cannot_hide_the_end_of_its_ask() {
+        let progress = || {
+            serde_json::from_value(json!({"store_id": "a".repeat(32), "since_us": 1,
+                "tasks": [{"id": 7, "ask":"ask-7", "line_us":2, "status":"started",
+                    "waits_for":"turn", "on":"robot"}]}))
+            .unwrap()
+        };
+        for end_first in [false, true] {
+            for (went, why, expected) in [
+                (Went::Failed, Some("failed"), Began::Not("failed".into())),
+                (Went::Dropped, Some("off"), Began::Not("off".into())),
+                (Went::Did, None, Began::Begun(Some("robot".into()))),
+                (Went::Cut, None, Began::Begun(Some("robot".into()))),
+            ] {
+                let kept = Kept::default();
+                let end = RobotOutcome {
+                    who: Actor::Tasks,
+                    what: "run".into(),
+                    ..outcome("ask-7", went, why)
+                };
+                if end_first {
+                    kept.keep(end);
+                    kept.works(progress());
+                } else {
+                    kept.works(progress());
+                    kept.keep(outcome("other", Went::Did, None));
+                    assert_eq!(kept.began("ask-7", 2, Instant::now()), None);
+                    kept.keep(end);
+                }
+                assert_eq!(kept.began("ask-7", 2, Instant::now()), Some(expected));
+            }
         }
     }
 
