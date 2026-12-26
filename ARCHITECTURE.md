@@ -102,7 +102,7 @@ The picture above is the design. On Dec 26, 2026, this is how far we are:
 | | Today | What we're building |
 |---|---|---|
 | **Knowledge** | One picture of the room, and a memory across days. The conversation uses both. | Every part of the brain reads the same picture. |
-| **Slow thinking** | Agents do tasks when you ask, and report back. | The robot can also start one when it sees a need. |
+| **Slow thinking** | Agents do tasks when you ask, and report back. | Proposed, not decided: the robot can also start one when it sees a need. |
 | **Deciding** | Many small rules and timers are still in the code. | Only reflexes and safety are programmed. The brain judges the rest. |
 | **Actions** | Several programs can ask for the light or the head. | One program gives turns, so a stop always comes first and nothing is fought over. |
 
@@ -156,7 +156,7 @@ These rules shape every review. They'll save you a rewrite.
 
 **It should feel alive.** A lamp that looks left, looks right and lets it go is alive. A lamp that scans the room in 18 steps is a security camera. We watch the robot, not only the test.
 
-**People come first.** A slide on the lamp cuts the microphones and the camera. Face and voice prints stay on the lamp. Today, some things do leave it, such as what's said near it, to be understood, a picture when you ask Lamp to look at something, and an encrypted picture of the desk to notice breaks and meals, which you can turn off by saying "stop looking at my desk". [The full list is here](os/docs/architecture.md#privacy-and-data).
+**People come first.** A slide on the lamp cuts the microphones and the camera. Face and voice prints stay on the lamp. Today, some things do leave it, such as what's said near it, to be understood, a picture when you ask Lamp to look at something, and an encrypted picture of the desk to notice breaks and meals, which you can turn off by saying "stop looking at my desk". [The full list is here](os/docs/architecture.md#privacy-and-data). A change that sends something new off the robot needs a very good reason.
 
 ## Where to read next
 
