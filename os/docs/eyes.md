@@ -3963,7 +3963,7 @@ when `someone` or `someone_now` changes, each good for 3 s
 is at least 0.10 of the picture tall by its own height, before the
 picture's edge cuts it (`away::face_counts`): a far face it is
 unsure of, as the empty desk's evenings found them, is nobody; a voice is
-any line on `voice/heard`, which the eyes
+any line with words on `hearing/line`, which the eyes
 subscribe to as `eyes_presence`, timed by when the voice heard it. A sure
 body in view (both shoulders, `bodies::sure`) on `humans/bodies/tracked`,
 the eyes' own runs read back off the bus as `eyes_presence`, holds someone
@@ -4608,7 +4608,7 @@ with the known face's id the eyes give with the name
   read open and shut only while shut looks are in the window.
 - **Only while a line is heard (`PAI_EYES_SPEAKING_HEARD=on`; off unless
   set, on in the product since #9157's switch-on).** With `PAI_BUS=on` the eyes subscribe to
-  the voice's lines (`voice/heard`) and keep `mesh::Heard`: for the speaking
+  the voice's lines (`hearing/line`) and keep `mesh::Heard`: for the speaking
   read a line is heard from its first words until 2 s after it is finished,
   and one still coming only 3 s past its last piece (`SPEECH_AFTER_PIECE_US`:
   a line whose end was lost stops counting at once, not after the mesh
@@ -4620,7 +4620,7 @@ with the known face's id the eyes give with the name
   sends no piece to come late), and the voice restarting or its topic going
   silent clears it. It needs
   `PAI_EYES_SPEAKING=on` and `PAI_BUS=on` (without either it is said once
-  at start and nothing changes), and a `voice/heard` the eyes cannot read is
+  at start and nothing changes), and a `hearing/line` the eyes cannot read is
   said once and the switch dropped, never a failed start. With no line heard, a window that would read `yes`
   reads `no` (`not_heard`), whichever read gave it. While one is heard, a
   meshed window is `yes` when the look-to-look score says so or the lips
@@ -4650,7 +4650,7 @@ with the known face's id the eyes give with the name
   ([row-10098-lines.txt](verification/attention-live-20261210/product-path-20261211/row-10098-lines.txt)).
   - **The voice's own detector too (`PAI_EYES_HEARD_ACTIVITY=on`;
     on in the product since #9157's switch-on).** The product voice
-    says a line on `voice/heard` only once it is finished (lamp-6baf, 9 Dec:
+    says a line on `hearing/line` only once it is finished (lamp-6baf, 9 Dec:
     430 of 430 messages in two look runs, no piece), so the gate above would
     open after the words. With this on as well, each `speaking` mark of a
     request on `voice/activity` opens its line (`Heard::activity`), for the
@@ -4660,7 +4660,7 @@ with the known face's id the eyes give with the name
     the voice can give a late transcript the next turn's number), and the
     voice restarting clears the finished requests with the line. A
     `voice/activity` the eyes cannot read is said once, and the lines come
-    from `voice/heard` alone.
+    from `hearing/line` alone.
   - **HEARD_SPAN with the Light-ASD veto (`PAI_EYES_SPEAKING_SPAN=on`;
     on in the product since #9157's switch-on).** The climb's best rule so far, live. The
     voice's line by its speech marks (`Heard::span`) runs from a request's
@@ -4720,7 +4720,7 @@ with the known face's id the eyes give with the name
     `the_spans_start_is_the_earlier_of_the_two_sources`,
     `both_sources_on_do_not_clobber_each_other`.
     With the eyes' own detector on, the look's own thread reads neither
-    `voice/heard` nor `voice/activity`, so `Heard`'s voice line is never fed
+    `hearing/line` nor `voice/activity`, so `Heard`'s voice line is never fed
     there: with `PAI_EYES_HEARD_ACTIVITY` on, as SPAN's voice line needs, the
     detector's thread, which reads every `voice/activity` mark, keeps the
     voice's lines too (`Spans::voice_line_mark`: each request's from its first
@@ -4895,7 +4895,7 @@ with the known face's id the eyes give with the name
   product since #9157's switch-on, its model named at the path
   `models.json` places it).**
   The line gate above opens on the
-  eyes' own spans of speech sound instead of `voice/heard`
+  eyes' own spans of speech sound instead of `hearing/line`
   (`own_speech`). Silero VAD v6 (`models/speech/SOURCE.md`, pinned by size
   and SHA-256, at `/opt/pai/eyes/models/silero_vad_16k_op15.onnx` or
   `PAI_EYES_SPEECH_OWN_MODEL`), computed here from the file's own numbers
@@ -4936,7 +4936,7 @@ with the known face's id the eyes give with the name
   0.2 s past that window's end (`GAP_US`, after which the detector's thread
   ends it anyway), so a look asked while the talk goes on is in the line and
   one in a pause is not until the talk comes back. A model or bus that
-  cannot be had is said once and the gate reads `voice/heard`, as without
+  cannot be had is said once and the gate reads `hearing/line`, as without
   the switch. The sound is in memory only, at most 160 ms of it at a time
   (the windows waiting for their burst of 4 and the samples not yet in a
   window, in a buffer of 2,560 samples; one 32 ms window before #10240),

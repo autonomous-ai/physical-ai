@@ -8,7 +8,7 @@ use crate::contract::{
 };
 use crate::read::{Clock, Counts, Input, feed};
 use pai_bus::{Header, Kind, Message};
-use pai_msgs::{AirFeel, ClockStamp, SelfHand, TouchGesture, TouchIntent, TouchSource};
+use pai_msgs::{AirFeel, ClockStamp, Room, SelfHand, TouchGesture, TouchIntent, TouchSource};
 use serde_json::{Value, json};
 
 const S: u64 = 1_000_000;
@@ -2309,10 +2309,11 @@ fn a_line_among_people_starts_no_step_and_its_name_does_each_time() {
         let turn = |state: &str, since: u64| json!({"line": format!("l-{n}"), "state": state, "since_us": since, "request": n});
         run.voice(at, "listening");
         run.feed(
-            Input::Heard,
+            Input::HearingLine,
             "voice",
             at,
-            json!({"text": "so", "finished": false}),
+            json!({"line": format!("l-{n}"), "final": false, "called": {"open": false},
+                "start_us": at, "words": "so"}),
         );
         run.feed(Input::HearingTurn, "voice", at, turn("speaking", at));
         run.world.view(at, false);
@@ -2383,8 +2384,43 @@ fn a_line_said_turned_to_the_lamp_is_told_once_and_any_other_is_not() {
     assert!(line("l-2", true, false, T0 + 300 * MS).is_empty());
 }
 
+/// Whether the room is quiet or busy comes from what is said in it and whom that was for, so it is
+/// known whichever program hears (it was `room/state`, the old voice's).
 #[test]
-fn a_switch_and_the_room_are_told_as_they_change_and_what_was_there_at_the_start_is_not() {
+fn a_room_where_two_talk_to_each_other_turns_busy_and_quiet_again() {
+    use WorldEventKind as Kind;
+    let mut run = Replay::new();
+    let room = |run: &mut Replay, at: u64| (run.world.view(at, false).state.room, run.kinds());
+    assert_eq!(room(&mut run, T0), (Room::Unknown, vec![]));
+    let quiet = T0 + 300 * S;
+    let first = room(&mut run, quiet);
+    assert_eq!(first, (Room::Quiet, vec![]), "first known is no change");
+    for n in 0..2 {
+        let (id, at) = (format!("l-{n}"), quiet + (1 + 5 * n) * S);
+        let line = json!({"line": id, "final": true, "called": {"open": false}, "start_us": at,
+            "words": "did you eat yet", "opened": "person"});
+        run.feed(Input::HearingLine, "voice", at, line);
+        run.feed(
+            Input::Verdict,
+            "mind",
+            at + S,
+            verdict(&id, false, true, at + S),
+        );
+    }
+    let busy = quiet + 7 * S;
+    assert_eq!(
+        room(&mut run, busy),
+        (Room::Busy, vec![Kind::Talking, Kind::RoomBusy])
+    );
+    let over = busy + 60 * S;
+    assert_eq!(
+        room(&mut run, over),
+        (Room::Quiet, vec![Kind::TalkingOver, Kind::RoomQuiet])
+    );
+}
+
+#[test]
+fn a_switch_is_told_as_it_changes_and_what_was_there_at_the_start_is_not() {
     use WorldEventKind as Kind;
     let mut run = Replay::new();
     let mute = |run: &mut Replay, at, muted: bool| {
@@ -2396,13 +2432,8 @@ fn a_switch_and_the_room_are_told_as_they_change_and_what_was_there_at_the_start
     mute(&mut run, T0 + S, false);
     run.world.view(T0 + S, true);
     assert_eq!(run.kinds(), [Kind::Unmuted]);
-    let room = |state: &str| json!({ "state": state });
-    run.feed(Input::Room, "voice", T0 + S, room("quiet"));
-    run.world.view(T0 + S + MS, true);
-    assert_eq!(run.kinds(), [], "a room first known is no change");
-    run.feed(Input::Room, "voice", T0 + 2 * S, room("busy"));
     run.world.view(T0 + 2 * S, false);
-    assert_eq!(run.kinds(), [Kind::RoomBusy, Kind::QuietHoursOver]);
+    assert_eq!(run.kinds(), [Kind::QuietHoursOver]);
     for n in 0..20 {
         run.world.view(T0 + 2 * S + n * 100 * MS, false);
     }
@@ -2681,10 +2712,10 @@ fn a_person_alone_is_speaking_across_a_span_of_talk_when_the_mouth_was_not_judge
     for n in 0..6u64 {
         let at = T0 + S + n * 500 * MS;
         run.feed(
-            Input::Heard,
+            Input::HearingLine,
             "voice",
             at,
-            json!({ "text": "w", "finished": false }),
+            json!({"line": "l-1", "final": false, "called": {"open": false}, "start_us": T0, "words": "w"}),
         );
         run.feed(
             Input::Faces,
@@ -2709,10 +2740,10 @@ fn a_person_alone_is_speaking_across_a_span_of_talk_when_the_mouth_was_not_judge
         json!({ "faces": [face_json("f1", 0.2, true, None), face_json("f3", 0.1, true, None)] }),
     );
     run.feed(
-        Input::Heard,
+        Input::HearingLine,
         "voice",
         T0 + 7 * S,
-        json!({ "text": "w", "finished": false }),
+        json!({"line": "l-2", "final": false, "called": {"open": false}, "start_us": T0, "words": "w"}),
     );
     assert!(
         run.world
@@ -4019,14 +4050,10 @@ fn how_long_since_anyone_spoke_is_told_however_long_the_quiet() {
     ));
     let told = serde_json::to_string(&run.world.view(T0 + 2 * S, false)).unwrap();
     assert!(!told.contains("Anna"), "{told}");
-    // Noise after it doesn't start the count again, and neither does `voice/heard` alone: it still
-    // carries the lamp's own voice heard back, which `hearing/line` takes out of the words.
+    // Noise after it doesn't start the count again.
     let later = T0 + 1_810 * S;
     run.feed(Input::HearingLine, "voice", later, line(later, Value::Null));
     assert_eq!(ago(&mut run, later), Some(1_809_000));
-    let heard = json!({"request": 1, "text": "hello", "finished": false});
-    run.feed(Input::Heard, "voice", later, heard);
-    assert_eq!(ago(&mut run, later + S), Some(1_810_000));
 }
 
 /// What changed in the last half minute, in one line, each kind once with its age; the lamp's own

@@ -3,7 +3,7 @@
 //! health), the disk's free room and the clock. The real ones are here.
 use crate::{judge::UnitState, quiet::Heard};
 use pai_bus::{Bus, Subscriber};
-use pai_msgs::{Health, MicrophonePrivacy, Speech, VoiceMute, VoiceState};
+use pai_msgs::{Health, MicrophonePrivacy, VoiceMute, VoiceState};
 use std::{
     collections::BTreeMap,
     fs, io,
@@ -855,9 +855,9 @@ impl BusEars {
             };
         let state = subscribe(VoiceState::TOPIC, VoiceState::TYPE);
         let mute = subscribe(VoiceMute::GATE_TOPIC, VoiceMute::TYPE);
-        let speech = Speech::TOPICS
+        let speech = crate::quiet::SPEECH
             .iter()
-            .filter_map(|topic| subscribe(topic, Speech::TYPE))
+            .filter_map(|(topic, type_name)| subscribe(topic, type_name))
             .collect();
         Self {
             bus: Some(bus),
@@ -956,8 +956,10 @@ impl Ears for BusEars {
                 }
             }
             for speech in &mut self.speech {
-                while let Ok(Some(_)) = speech.recv(Duration::ZERO) {
-                    heard.push(Heard::Speech);
+                while let Ok(Some(message)) = speech.recv(Duration::ZERO) {
+                    if crate::quiet::is_speech(&message) {
+                        heard.push(Heard::Speech);
+                    }
                 }
             }
             // The privacy slide (#4710): a voice it muted says no state and
@@ -1026,6 +1028,7 @@ impl Clock for Monotonic {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pai_msgs::HearingLine;
 
     /// c0a4, 11 Nov: systemd 252 refused `systemctl freeze` for the
     /// activating one-shot ("Unit has a pending job"), so the install was
@@ -1325,20 +1328,17 @@ mod tests {
         let mut said = |_: &str| {};
         let mut ears = BusEars::new(root.path(), &mut said);
         let mut heard_pub = bus
-            .publisher_declared("voice/heard", &Speech::declaration(), "voice")
+            .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
             .unwrap();
         // Subscribed now; a publisher finds a new subscriber within 200 ms.
         thread::sleep(Duration::from_millis(300));
+        let line = |id: &str, words: Option<&str>| {
+            serde_json::json!({"line": id, "final": true, "called": {"open": false}, "start_us": 1,
+                "words": words, "opened": "person"})
+        };
+        heard_pub.publish_json(2, &line("l-1", None)).unwrap();
         heard_pub
-            .publish_json(
-                2,
-                &Speech {
-                    text: "hello".into(),
-                    finished: true,
-                    locale: None,
-                    request: None,
-                },
-            )
+            .publish_json(3, &line("l-2", Some("hello")))
             .unwrap();
         // The state last, just before listening: one older than
         // `quiet::STATE_LASTS` (3 s) is not heard, so a stalled test thread
@@ -1351,7 +1351,8 @@ mod tests {
             heard.contains(&Heard::State(pai_msgs::Voice::Speaking)),
             "{heard:?}"
         );
-        assert!(heard.contains(&Heard::Speech), "{heard:?}");
+        let words = heard.iter().filter(|heard| **heard == Heard::Speech);
+        assert_eq!(words.count(), 1, "a sound with no words is none: {heard:?}");
         assert_eq!(ears.health(), None);
     }
 

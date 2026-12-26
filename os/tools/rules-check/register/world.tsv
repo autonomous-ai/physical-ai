@@ -1,4 +1,9 @@
 world/happened.rs LINES_KEPT	plumbing	a bound on memory: the lines known by id, with no words
+world/lib.rs PENDING_MOST	plumbing	a bound on memory: lines whose verdict hasn't come
+world/talk.rs BUSY_RUN	signal	moved from pai-voice's room_told.rs with its value, measured there: how many lines not for the lamp make a room busy
+world/talk.rs MINUTE_US	signal	moved from pai-voice's room_told.rs with its value, measured there: how close together those are, and how long busy outlasts them
+world/talk.rs QUIET_AFTER_US	signal	moved from pai-voice's room_told.rs with its value, measured there: how long without talk makes a room quiet
+world/talk.rs QUIET_ENDS_RUN	signal	moved from pai-voice's room_told.rs with its value, measured there: how many such lines end a quiet known
 world/view.rs LIGHT_US	plumbing	the light topics' own LASTS, in microseconds
 world/view.rs MOTORS_US	plumbing	the topic's own LASTS, in microseconds
 world/view.rs TIMERS_US	plumbing	the topic's own LASTS, in microseconds

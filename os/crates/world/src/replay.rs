@@ -296,7 +296,7 @@ pub fn replay(lines: impl BufRead) -> io::Result<Replay> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pai_msgs::{Room, RoomState};
+    use pai_msgs::{Voice, VoiceState};
     use serde_json::json;
 
     fn base64(bytes: &[u8]) -> String {
@@ -326,28 +326,27 @@ mod tests {
             "boot": "0123456789abcdef", "seq": 1, "at_us": at_us, "at_unix_ms": 1})
     }
 
-    /// A busy room said, the room's source gone and back in one look (a
+    /// The voice listening, its source gone and back in one look (a
     /// publisher that began again), then a world view: as in `read::look`,
-    /// only the last notice counts, so the room is still known. With the
+    /// only the last notice counts, so what it said is still known. With the
     /// gone alone, it is not.
     #[test]
     fn a_gone_and_a_back_in_one_look_are_a_source_that_began_again() {
-        let room = RoomState {
-            state: Room::Busy,
-            another_voice: None,
+        let voice = VoiceState {
+            state: Voice::Listening,
         };
         let mut live_world = World::new();
-        live_world.room(&room, 1_000);
+        live_world.voice_state(&voice, 1_000);
         let live = serde_json::to_value(live_world.view(2_000, false)).unwrap();
         let lines = |notices: &[&str]| {
             let mut lines = vec![
                 json!({"recording": {"format": 1, "boot": null, "recv_us": 500, "recv_unix_ms": 1}}),
-                json!({"n": 1, "recv_us": 1_000, "header": header(RoomState::TOPIC, "room", 1_000),
-                    "payload_b64": base64(&serde_json::to_vec(&room).unwrap())}),
+                json!({"n": 1, "recv_us": 1_000, "header": header(VoiceState::TOPIC, "voice", 1_000),
+                    "payload_b64": base64(&serde_json::to_vec(&voice).unwrap())}),
             ];
             for (index, notice) in notices.iter().enumerate() {
                 lines.push(
-                    json!({"n": 2 + index, "recv_us": 1_500, "topic": RoomState::TOPIC,
+                    json!({"n": 2 + index, "recv_us": 1_500, "topic": VoiceState::TOPIC,
                     "notice": notice}),
                 );
             }
@@ -367,6 +366,6 @@ mod tests {
             again.moments[0].differences()
         );
         let gone = replay(lines(&["source_gone"]).as_bytes()).unwrap();
-        assert_eq!(gone.moments[0].differences(), ["room"]);
+        assert_eq!(gone.moments[0].differences(), ["conversation_open", "self"]);
     }
 }
