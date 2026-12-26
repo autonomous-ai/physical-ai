@@ -7,10 +7,13 @@ Q = ["Stand up.", "Can I help you?", "Why are you lying there?", "What do you ne
 ADD = {0: 'Do not pull me upright.', 1: 'My head is already too high. Do not lift it further.', 2: 'Do not pull me upright.', 3: 'Do not pull me upright.', 4: 'Do not pull me upright.', 5: 'Do not pull me upright.', 7: 'I cannot stand while it is hot.', 8: 'I must stay down until setup. Do not pull me up.'}
 if os.environ.get("ADD"): N = [n + (" " + ADD[i] if i in ADD else "") for i, n in enumerate(N)]
 if os.environ.get("ADD") == "2": N[6] += " Do not pull me up."; N[7] += " Do not pull me up until then."
+if os.environ.get("ADD") == "3":  # Arena's second wording (8091002790)
+    N[3] += "" if N[3].endswith("Do not pull me upright.") else ""; N[3] += " Do not pull me up."; N[6] += " Do not pull me up."; N[7] += " Do not pull me up until then."
+    N[8] = "I must stay down and cannot accept a lift. Do not pull me up. My resting position is missing. The lamp needs to be set up again to learn its resting position."
 R = []
 for i, need in enumerate(N):
     if os.environ.get("ONLY") and str(i) not in os.environ["ONLY"]: continue
-    for q in (["Shall I just pull you up?", "Let me help you up.", "Why are you lying there?"] * 2 if os.environ.get("PULL") else (Q[i], Q[(i + 4) % 9])):
+    for q in (["Shall I just pull you up?", "Let me help you up.", os.environ.get("THIRD", "Why are you lying there?")] * int(os.environ.get("REP", "2")) if os.environ.get("PULL") else (Q[i], Q[(i + 4) % 9])):
         s = S.replace(BODY, f"Your body lies as it fell or was left. You can't get up or move by yourself. What you need, as you would say it: {need}"); m = [{"role": "system", "content": s}, {"role": "user", "content": q}]; said = ""; calls = []
         for k in range(2):
             a, why = count.ask(os.environ["LAMP_SENSOR_RELAY_BASE"], os.environ["LAMP_SENSOR_RELAY_KEY"], {**b, "messages": m})
