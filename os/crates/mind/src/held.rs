@@ -270,11 +270,11 @@ impl Paused {
             let mut places = self.told.words.char_indices().map(|(place, _)| place);
             places.nth(chars).unwrap_or(self.told.words.len())
         };
-        let feelings = (self.told.marks.iter())
+        let mut feelings = (self.told.marks.iter())
             .filter(|(chars, mark)| matches!(mark, Marked::Feel(_)) && place(*chars) <= self.from);
         // One that begins just there stands among its marks already.
         let held = feelings
-            .last()
+            .next_back()
             .filter(|(chars, _)| place(*chars) < self.from);
         bits.extend(
             (held.map(|(_, mark)| mark))
