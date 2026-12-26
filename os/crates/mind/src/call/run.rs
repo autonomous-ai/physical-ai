@@ -802,10 +802,9 @@ pub fn serve(
         any |= take(&mut names, &mut counts, |message| {
             match message.parse::<NameHeard>() {
                 Ok(heard) if heard.check().is_ok() => {
-                    let ago_us = u64::from(heard.ago_ms) * 1_000;
                     call.heard(
                         heard.score,
-                        clock_now().saturating_sub(ago_us),
+                        heard.began_us(message.header.at_us),
                         heard.hearing,
                     );
                     true

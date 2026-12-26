@@ -1656,8 +1656,7 @@ impl Act {
                 && (name.hearing == 0 || name.hearing != self.named)
             {
                 self.named = name.hearing;
-                let ago_us = u64::from(name.ago_ms) * 1_000;
-                self.alone.named(now_us.saturating_sub(ago_us));
+                self.alone.named(name.began_us(message.header.at_us));
             }
         }
         while let Ok(Some(message)) = self.heard.recv(Duration::ZERO) {
@@ -3424,6 +3423,31 @@ mod tests {
         assert_eq!(ends, [lost]);
         assert_eq!(act.unread.len(), 1);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_queued_name_cannot_call_the_fallback_voice_for_another_line() {
+        use pai_msgs::NameHeard;
+        let root = tempfile::tempdir_in("/tmp").unwrap();
+        let bus = Bus::new(root.path()).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let mut names = bus
+            .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+            .unwrap();
+        // The name was 900 ms old when sent, and waited another second on the bus.
+        // The fallback voice must not answer the next line on its account.
+        let read = pai_ipc::monotonic_us();
+        let sent = read - 1_000_000;
+        names
+            .publish_json(sent, &json!({"hearing":sent,"score":1.0,"ago_ms":900}))
+            .unwrap();
+        act.poll(read);
+        assert_eq!(act.named, sent);
+        let later =
+            json!({"line":"h-earlier","final":true,"called":{"open":false},"start_us":read});
+        act.alone
+            .heard(&serde_json::from_value(later).unwrap(), read);
+        assert!(!act.alone.waits(read));
     }
 
     /// Who calls a lamp with no mind is told so by the voice, once; so is who called one whose mind went in
