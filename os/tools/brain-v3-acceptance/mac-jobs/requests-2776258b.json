@@ -1,0 +1,143 @@
+[
+  {
+    "case": "drop",
+    "jobs": [
+      [
+        1,
+        "job-1",
+        "accepted"
+      ],
+      [
+        2,
+        "job-2",
+        "accepted"
+      ]
+    ],
+    "workers": [
+      "one",
+      "two"
+    ],
+    "launches": 2,
+    "marks": [
+      "one",
+      "two"
+    ],
+    "publications": 7,
+    "gate_expired": false
+  },
+  {
+    "case": "restart",
+    "jobs": [
+      [
+        1,
+        "job-1",
+        "accepted"
+      ],
+      [
+        2,
+        "job-2",
+        "accepted"
+      ]
+    ],
+    "workers": [
+      "one",
+      "two"
+    ],
+    "launches": 2,
+    "marks": [
+      "one",
+      "two"
+    ],
+    "publications": 7,
+    "gate_expired": false
+  },
+  {
+    "case": "interrupt",
+    "jobs": [
+      [
+        1,
+        "job-1",
+        "accepted"
+      ],
+      [
+        2,
+        "job-2",
+        "accepted"
+      ]
+    ],
+    "workers": [
+      "one",
+      "two"
+    ],
+    "launches": 2,
+    "marks": [
+      "one",
+      "two"
+    ],
+    "publications": 7,
+    "gate_expired": false
+  },
+  {
+    "case": "identity",
+    "probes": {
+      "other_person": [
+        [
+          "job-1",
+          "did",
+          null
+        ]
+      ],
+      "other_line": [
+        [
+          "job-1",
+          "did",
+          null
+        ]
+      ],
+      "other_place": [
+        [
+          "job-1",
+          "did",
+          null
+        ]
+      ],
+      "other_job": [
+        [
+          "job-1",
+          "dropped",
+          "request_conflict"
+        ]
+      ],
+      "same": [
+        [
+          "job-1",
+          "did",
+          null
+        ]
+      ]
+    },
+    "jobs": [
+      [
+        1,
+        "job-1",
+        "accepted"
+      ],
+      [
+        2,
+        "job-2",
+        "accepted"
+      ]
+    ],
+    "workers": [
+      "one",
+      "two"
+    ],
+    "launches": 2,
+    "marks": [
+      "one",
+      "two"
+    ],
+    "publications": 8,
+    "gate_expired": false
+  }
+]

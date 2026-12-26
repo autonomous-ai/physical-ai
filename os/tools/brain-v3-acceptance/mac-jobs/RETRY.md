@@ -15,3 +15,20 @@ python3.12 -B "$scripts/numbered.py" "$bin" "$scratch/restart" --restart
 The scripted model asks for approval, then requests two different jobs on the same computer. In the second play, after the first worker exits and before returning its ID to the lamp, the test kills only the local trial’s task service. It starts a replacement against the same store. Both tests require two distinct preparation IDs, two accepted tasks, two workers, two replies and exactly one of each mark. A failed assertion is a miss. The model's two replies are recorded separately from the worker count.
 
 [Control runs](retry-control.json) on `809c812aad`, before the single-request change. In both uninterrupted trials two workers finished. Both restart trials recovered the first worker and invalidated the second preparation. There was one mark in each. The second tool answer was `no_status` once and `timed_out` once. The first pair of trials used a strict adapter which also refused ordinary cleanup of an idle session. The repeat allowed a normal close for that finished worker. This left the counts unchanged.
+
+## One published request ID, delivered again
+
+```sh
+for case in drop restart interrupt identity
+do
+  python3.12 -B "$scripts/one.py" "$bin" "$scratch/$case" "$case"
+done
+```
+
+These tests run a real simulated lamp for its world and gate. A test publisher on its local Mac bus stands in for the talker. The test resends the original typed `tasks/request` event with the same ID. It deliberately ignores the first answer. The adapter is local and accepts repeated launches. An extra launch always writes an extra line. The `restart` case restarts the task service after acceptance. The `interrupt` case kills it after the first mark and before the adapter returns the agent ID.
+
+[2776258b, direct requests](requests-2776258b.json). In all three cases the test published seven events across two request IDs, with two launches, two accepted tasks and two marks. The identity probe waits for the second job to end, then resends job 1 with just one field changed. The outcome for a changed person, line or destination was `did` each time. Different words gave `dropped / request_conflict`. No extra worker ran. This check establishes what the task service says on reuse of a number. It does not test whether somebody can manufacture an ID through the talk model.
+
+[2776258b, two calls during one answer](retry-2776258b.json). The uninterrupted play passed. In both interrupted plays job 2 entered the queue before the service died. It was invalidated on restart with no launch attempt, yet the talker got `started` twice. In the direct restart tests job 2 was first published *after* the restart. That difference explains how those tests can pass while the two-job conversation fails.
+
+Before the first valid direct play I tried the service alone, without the virtual lamp’s live gate, and used the host process clock. These setup attempts reached no worker. The final driver uses the running virtual lamp and the timestamp from its latest task progress frame. The conversation trials use the virtual lamp's own normal clock throughout.
