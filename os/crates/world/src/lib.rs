@@ -9,10 +9,12 @@ pub mod contract;
 mod happened;
 mod here;
 pub mod known;
+mod open_line;
 pub mod outcome;
 pub mod read;
 pub mod replay;
 mod signals;
+mod speaker;
 mod talk;
 mod view;
 
@@ -116,8 +118,14 @@ pub struct World {
     called_at: Option<u64>,
     heard_at: Option<u64>,
     line_heard_at: Option<u64>,
-    /// The lines said aloud that nobody has judged yet, each with whether the eyes saw who said it.
-    pending: VecDeque<(String, bool)>,
+    /// The lines said aloud that nobody has judged yet.
+    pending: VecDeque<String>,
+    /// The line somebody is saying, and those whose judgment the talk waits for.
+    open_lines: open_line::OpenLines,
+    /// The mouths the eyes saw, and who said each of the newest lines by them.
+    mouths: speaker::Mouths,
+    /// Which start of the hearing said the newest turn.
+    hearing_boot: String,
     /// Whether the newest judged one was for the lamp, and when that was said.
     verdict: Option<(u64, bool)>,
     speech_score_at: Option<u64>,
@@ -138,7 +146,9 @@ impl World {
 
     /// Which start of the eyes' publisher the next look came from.
     pub fn eyes_boot(&mut self, boot: &str) {
-        self.grown.eyes_boot(boot);
+        if self.grown.eyes_boot(boot) {
+            self.mouths.forget_looks();
+        }
     }
 
     /// A look of the eyes. A face in it that shows nobody, by the eyes' own bar, is left out here,
@@ -163,6 +173,8 @@ impl World {
             .count();
         self.faces = Some((at_us, count(faces.faces.len()), count(facing)));
         self.grown.faces(faces, at_us);
+        self.mouths.look(faces, self.grown.mouths(), at_us);
+        self.who_speaks(at_us);
         // Nobody in view: whoever the eyes recognised has gone, and a face
         // that comes next is someone to recognise again (#9161).
         if faces.faces.is_empty() {
@@ -204,9 +216,11 @@ impl World {
         self.who_is_here(at_us);
     }
 
-    /// A sure body is in view, whoever's it is.
+    /// A sure body is in view. The eyes tell of one at most: with somebody there by their word, it is
+    /// theirs.
     pub fn body_seen(&mut self, at_us: u64) {
-        if let Some(heard) = self.heard_here.as_mut() {
+        let sees_nobody = (self.seen_here).is_some_and(|(_, unseen_since)| unseen_since.is_some());
+        if let Some(heard) = self.heard_here.as_mut().filter(|_| sees_nobody) {
             heard.body(at_us);
         }
     }
@@ -233,6 +247,7 @@ impl World {
     /// the start of its 15 s carry. Each is news, also in a conversation.
     pub fn name_heard(&mut self, at_us: u64) {
         self.called_at = Some(at_us);
+        self.open_lines.called(at_us);
         self.grown.called(at_us);
     }
 
@@ -275,15 +290,21 @@ impl World {
                 // It waits for its judgment from here on, also with no words yet: the second reading
                 // may find what the first one missed, as after a call by name.
                 None | Some(ReadAgain::Coming) if words || line.again.is_some() => {
-                    self.pending.retain(|(pending, _)| *pending != line.line);
-                    self.pending
-                        .push_back((line.line.clone(), line.face.is_some()));
-                    if self.pending.len() > PENDING_MOST {
-                        self.pending.pop_front();
+                    self.pending.retain(|pending| *pending != line.line);
+                    self.pending.push_back(line.line.clone());
+                    if self.pending.len() > PENDING_MOST
+                        && let Some(oldest) = self.pending.pop_front()
+                    {
+                        self.line_done(&oldest);
                     }
                 }
                 // Read a second time and nobody said a word: there is no line to judge.
-                Some(_) if !words => self.pending.retain(|(pending, _)| *pending != line.line),
+                Some(_) if !words => {
+                    self.pending.retain(|pending| *pending != line.line);
+                    self.line_done(&line.line);
+                }
+                // Nobody said a word in it, and nothing follows.
+                None => self.line_done(&line.line),
                 // The same line, judged already or still waiting.
                 _ => {}
             }
@@ -296,15 +317,59 @@ impl World {
         }
     }
 
+    /// Nothing more is to come of `line`: it keeps no talk open any more.
+    fn line_done(&mut self, line: &str) {
+        self.open_lines.done(line);
+    }
+
+    /// How long the lamp still listens for more after its own words. The window runs from the newest
+    /// of them, unless the voice that kept it has gone since.
+    fn window_left_us(&self, now_us: u64) -> u64 {
+        if self
+            .voice
+            .is_some_and(|(_, voice)| voice == Voice::Speaking)
+        {
+            return WINDOW_US;
+        }
+        self.words_end_at
+            .filter(|end| self.voice_gone_at.is_none_or(|gone| *end > gone))
+            .map_or(0, |end| {
+                WINDOW_US.saturating_sub(now_us.saturating_sub(end))
+            })
+    }
+
+    /// Whether a talk with the lamp is open: its voice is at one, it still listens after its words or
+    /// after a call, or somebody says a line of that talk.
+    fn talk_open(&self, now_us: u64) -> bool {
+        // "Listening" is the old voice's word for the very line being said.
+        self.voice
+            .is_some_and(|(_, voice)| voice == Voice::Listening)
+            || self.of_a_talk(now_us)
+            || self.open_lines.keep_the_talk(now_us)
+    }
+
+    /// Whether a line begun now is one of a talk with the lamp: by what the lamp does and by a call,
+    /// and never by the line before it, or a television's would hand the talk from one to the next.
+    fn of_a_talk(&self, now_us: u64) -> bool {
+        self.voice
+            .is_some_and(|(_, voice)| matches!(voice, Voice::Thinking | Voice::Speaking))
+            || self.window_left_us(now_us) >= 1_000
+            || (self.called_at).is_some_and(|at| now_us.saturating_sub(at) <= CALL_CARRIES_US)
+    }
+
     /// Whom a line said aloud was for (`call/verdict`), once that is settled.
     fn judged(&mut self, verdict: &CallVerdict, at_us: u64) {
-        let line = (self.pending.iter()).position(|(line, _)| *line == verdict.line);
+        if verdict.settled {
+            self.line_done(&verdict.line);
+        }
+        let line = self.pending.iter().position(|line| *line == verdict.line);
         let Some((line, to_it)) = line.zip(verdict.to_the_lamp()) else {
             return;
         };
-        let seen = self.pending.remove(line).is_some_and(|(_, seen)| seen);
-        // Whoever was seen saying it is the eyes' to follow, also as they leave.
-        if to_it && !seen {
+        self.pending.remove(line);
+        // Whoever was seen saying it is the eyes' to follow, also as they leave. So is somebody in view
+        // of whom it can't be told.
+        if to_it && self.mouths.said_by(&verdict.line) == Some(&speaker::SaidBy::Unseen) {
             self.somebody_heard(at_us);
         }
         self.verdict = Some((at_us, to_it));
@@ -468,23 +533,6 @@ impl World {
         };
         let voice = self.voice.map(|(_, voice)| voice);
         let speaking = voice == Some(Voice::Speaking);
-        // The window runs from the lamp's newest words, unless the voice
-        // that kept it has gone since.
-        let window_from = self
-            .words_end_at
-            .filter(|end| self.voice_gone_at.is_none_or(|gone| *end > gone));
-        let window_left_us = if speaking {
-            WINDOW_US
-        } else {
-            window_from.map_or(0, |end| {
-                WINDOW_US.saturating_sub(now_us.saturating_sub(end))
-            })
-        };
-        let call_carries = self.called_at.is_some_and(|at| fresh(at, CALL_CARRIES_US));
-        let in_turn = matches!(
-            voice,
-            Some(Voice::Listening | Voice::Thinking | Voice::Speaking)
-        );
         let (lamp_last_spoke_ms_ago, lamp_last_spoke_kind) = match self.words_end_at {
             Some(end) => (
                 Some(if speaking {
@@ -501,7 +549,7 @@ impl World {
             Some((at, state)) if fresh(at, SLIDE_US) => state,
             _ => SlideState::Unknown,
         };
-        let window_left_ms = u32::try_from(window_left_us / 1_000).unwrap_or(u32::MAX);
+        let window_left_ms = u32::try_from(self.window_left_us(now_us) / 1_000).unwrap_or(u32::MAX);
         WorldState {
             people_in_view,
             known_in_view,
@@ -511,7 +559,7 @@ impl World {
             voices_recent,
             lamp_last_spoke_ms_ago,
             lamp_last_spoke_kind,
-            conversation_open: in_turn || window_left_ms > 0 || call_carries,
+            conversation_open: self.talk_open(now_us),
             window_left_ms,
             tasks_running: self.tasks_running,
             privacy,

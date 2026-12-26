@@ -386,6 +386,10 @@ pub fn feed(
     if message.publisher_restarted && input == Input::VoiceState {
         world.voice_gone(at);
     }
+    // A mind begun again too fast to have been gone: it says how its talk stands each second.
+    if message.publisher_restarted && matches!(input, Input::Talk | Input::Verdict) {
+        world.mind_gone();
+    }
     let read = match input {
         Input::Privacy => return slide(world, message, clock, counts),
         Input::Faces => message.parse::<FacesAged>().map(|v| {
@@ -478,7 +482,7 @@ pub fn feed(
         }),
         Input::Camera => message
             .parse::<GateSenses>()
-            .map(|v| world.signals.camera(&v, at))
+            .map(|v| world.camera(&v, at))
             .inspect_err(|_| world.signals.camera_gone()),
         Input::BodyNow => message.parse::<BodyNow>().map(|v| {
             if v.check().is_ok() {
@@ -530,18 +534,22 @@ pub fn feed(
         }),
         // Said by the voice (`pai-voice`'s `hearing.rs`).
         Input::HearingTurn => message.parse::<HearingTurn>().map(|v| {
-            world.signals.turn(&v, at);
+            world.hearing_boot(&message.header.boot);
             world.hearing_turn(&v, at);
         }),
-        Input::HearingLine => message
-            .parse::<LineSeen>()
-            .map(|v| world.hearing_line(&v, at))
-            .and_then(|()| message.parse::<HearingLine>())
-            .map(|v| {
-                if v.check().is_ok() {
-                    world.line_over(&v, at);
-                }
-            }),
+        Input::HearingLine => message.parse::<LineSeen>().and_then(|mut seen| {
+            let mut line = message.parse::<HearingLine>();
+            let whole = line.as_mut().ok().filter(|line| line.check().is_ok());
+            if let Some(line) = whole {
+                world.seen_said(line, at);
+                seen.faced = line.faced;
+                world.hearing_line(&seen, at);
+                world.line_over(line, at);
+            } else {
+                world.hearing_line(&seen, at);
+            }
+            line.map(|_| ())
+        }),
         Input::Verdict => message.parse::<CallVerdict>().map(|v| {
             if v.check().is_ok() {
                 world.verdict(&v, at);
@@ -696,6 +704,8 @@ pub fn gone(world: &mut World, input: Input, now_us: u64) {
     match input {
         Input::VoiceState => world.voice_gone(now_us),
         Input::Camera => world.signals.camera_gone(),
+        Input::HearingTurn => world.hearing_gone(),
+        Input::Verdict | Input::Talk => world.mind_gone(),
         _ => {}
     }
 }
@@ -770,7 +780,13 @@ pub fn look_on(
             .rev()
             .find(|notice| matches!(notice, Notice::SourceGone | Notice::SourceBack))
             == Some(Notice::SourceGone);
-        if gone_now {
+        // A hearing begun again too fast to have been gone, in the middle of a line.
+        let another = input == Input::HearingTurn
+            && ready.is_none()
+            && world.owed_by_hearing().is_some_and(|owes| {
+                (subscriber.sources()).is_ok_and(|all| all.iter().all(|one| one.boot != owes))
+            });
+        if gone_now || another {
             gone(world, input, now().0);
         }
     }

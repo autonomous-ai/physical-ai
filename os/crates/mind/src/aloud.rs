@@ -187,7 +187,7 @@ pub fn serve_harm(
         let Some(heard) = heard.filter(|heard| heard.harm) else {
             continue;
         };
-        let Some(line) = line_of_harm(heard) else {
+        let Some(line) = line_of_harm(crate::bus_door::as_seen(bus, heard)) else {
             continue;
         };
         answer_on(&runtime, Arc::clone(&mind), line);
