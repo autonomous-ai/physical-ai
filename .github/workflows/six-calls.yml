@@ -1,0 +1,26 @@
+name: Where the six name calls go
+on:
+  push:
+    branches: [customize/six-calls-check]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 36
+    defaults:
+      run:
+        working-directory: os
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libasound2-dev libclang-dev
+      - name: Mind tests
+        run: timeout 13m cargo test --locked -p pai-mind --lib -- six_call_pairs_from_8102250771 --nocapture

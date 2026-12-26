@@ -3505,3 +3505,65 @@ fn a_name_after_the_last_sound_waits_for_the_callers_line() {
         );
     }
 }
+
+/// Which of the six could be taken, even by a perfect addressee judge?
+#[test]
+fn six_call_pairs_from_8102250771() {
+    use crate::for_me::{Heard, View, Who, told};
+    for (score, words, percent) in [
+        (0.894, Some("Hey, mom."), 89),
+        (0.8997, Some("Hey, mom."), 90),
+        (0.765, Some("Hey, man."), 77),
+        (0.867, Some("Hey, man."), 87),
+        (0.729, None, 73),
+        (0.865, Some("I'll take it."), 87),
+    ] {
+        for sound in [true, false] {
+            let mut call = Call::new();
+            begun(&mut call, "l-1", 100 * S);
+            if sound {
+                call.heard(score, 100 * S, 0);
+            }
+            let mut line = no_words("l-1", 100 * S);
+            line.words = words.map(String::from);
+            call.words(&line, 101 * S);
+            let mut verdicts = call.take(101 * S);
+            let ask = call.to_ask();
+            if let Some(words) = words {
+                assert_eq!(ask, ["l-1"]);
+                let heard = Heard {
+                    words: words.into(),
+                    who: Who::Somebody,
+                    view: View::NotKnown,
+                    before: Vec::new(),
+                    turned: None,
+                    person_sure: None,
+                    saying: None,
+                    unanswered: None,
+                    sounds: call.sounds("l-1"),
+                };
+                let prompt = told(&heard);
+                println!("input {}", serde_json::to_string(&prompt).unwrap());
+                assert_eq!(prompt.contains(&format!("name {percent} of 100")), sound);
+                call.answered(
+                    "l-1",
+                    if sound {
+                        Answer::ForTheLamp
+                    } else {
+                        Answer::NotForIt
+                    },
+                );
+                verdicts.extend(call.take(102 * S));
+            } else {
+                assert!(ask.is_empty());
+            }
+            let verdict = verdicts.iter().find(|v| v.settled).expect("no verdict");
+            println!(
+                "score {score} sound {sound} asked {} open {}",
+                ask.len(),
+                verdict.called.open
+            );
+            assert_eq!(verdict.called.open, sound && words.is_some());
+        }
+    }
+}
