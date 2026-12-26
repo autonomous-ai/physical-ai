@@ -314,7 +314,8 @@ fn over_note(line: &Line, told: bool) -> String {
 /// What the model answers for `line`, whose own words are `words`: those, or, with lines before it that
 /// wait for the same answer, each of them and then these, a line each and oldest first, with who said it,
 /// beside who said `line`, and how long ago. First those answered already with nobody hearing it, the
-/// `open`, with what was asked for them; then those said to the lamp meanwhile.
+/// `open`, with what was asked for them; then those said to the lamp meanwhile. A line that is both is told once,
+/// among the latter.
 ///
 /// In the talk itself: told of them in the system message, under all else and with the newest alone in the
 /// talk, it answered that one and did what those said meanwhile asked in 10 of 20 cases, twice saying that
@@ -332,8 +333,11 @@ fn all_said(
         return words;
     }
     let mut text = String::new();
-    let mut whose: Vec<whose::Same> = open.iter().map(whose::Same::of_open).collect();
-    for (open, same) in open.iter().zip(&whose) {
+    let told_here = |open: &&held::StillOpen| !open.waits || !open.words.is_empty();
+    let mut whose: Vec<whose::Same> = (open.iter().filter(told_here))
+        .map(whose::Same::of_open)
+        .collect();
+    for (open, same) in open.iter().filter(told_here).zip(&whose) {
         let ago = Duration::from_micros(now_us.saturating_sub(open.at_us)).as_secs();
         text.push_str(&format!(
             "({ago} s ago, {}, not answered yet:) {}{}\n",
@@ -362,9 +366,15 @@ fn all_said(
             } else {
                 ""
             },
-            moved_for(&earlier.line)
-                .map(|moved| format!(" (you have moved for it already: {moved})"))
-                .unwrap_or_default()
+            match open
+                .iter()
+                .find(|open| open.waits && open.line == earlier.line)
+            {
+                Some(open) => open.asked_for.clone(),
+                None => moved_for(&earlier.line)
+                    .map(|moved| format!(" (you have moved for it already: {moved})"))
+                    .unwrap_or_default(),
+            }
         ));
     }
     whose.extend(same);
@@ -2128,7 +2138,13 @@ impl Mind {
         if line.worded() || line.why.is_some() {
             let care = line.care;
             let whose = held::Whose { by, care };
-            (self.held).answering(&line.line, whose, &line.all_words(), clock::now_us());
+            (self.held).answering(
+                &line.line,
+                whose,
+                &line.words,
+                &line.earlier,
+                clock::now_us(),
+            );
         }
         let asked = std::time::Instant::now();
         let mut answer = Answer {
