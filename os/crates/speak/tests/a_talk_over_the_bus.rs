@@ -736,6 +736,7 @@ fn it_is_silent_only_while_somebody_can_say_why() {
         scopes: vec!["own".to_owned()],
         why: Some("quiet_hours".to_owned()),
         word_us: None,
+        told_to_wait: None,
     };
     gate.publish_json(monotonic_us(), &hold).unwrap();
     let own = || {

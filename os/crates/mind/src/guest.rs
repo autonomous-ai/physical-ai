@@ -23,7 +23,7 @@ fn whom(to: Option<To>) -> Option<&'static str> {
         Some(To::Themselves) => "to themselves",
         Some(To::Pet) => "to a pet",
         Some(To::Radio) => "from a radio or a television",
-        Some(To::Nobody | To::Lamp | To::Stop | To::Wait) => return None,
+        Some(To::Nobody | To::Own | To::Lamp | To::Stop | To::Wait) => return None,
         None => "nobody knows to whom",
     })
 }

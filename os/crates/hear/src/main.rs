@@ -7,6 +7,7 @@ use pai_hear::{
     settings,
     turn::Turn,
 };
+use pai_ipc::near::{self, Near};
 use pai_turn_end_wire::{
     Limits, ProcessClassifier, SMART_TURN_MODEL_FILE, WORKER_EXECUTABLE, WorkerCommand,
 };
@@ -79,8 +80,9 @@ fn args() -> Option<Args> {
 }
 
 fn run(args: &Args) -> io::Result<()> {
-    let set = settings::read(&args.settings, args.key.as_deref(), args.own.as_deref())?;
     let bus = Bus::new(args.root.clone())?;
+    let set = settings::read(&args.settings, args.key.as_deref(), args.own.as_deref())?
+        .nearer(|| Near::follow(&bus, ear::NAME, near::Service::Listening));
     let services = Services {
         live: set.live,
         by: set.by,
