@@ -7505,7 +7505,9 @@ Fields of `HearingLine` (`crates/msgs/src/brain_v3.rs`):
 | `start_us` | integer | µs | When the person began it. |
 | `words` | string (may be absent) | — | What was said. |
 | `until_us` | integer (may be absent) | µs | On a line not final yet, at a pause: `words` are all that whoever began the line had said by this moment, and they have said nothing since. |
-| `since_name` | boolean (may be absent) | — | With `until_us`, but at no pause (contract 0.331): somebody was speaking already as the lamp's name was said, and `words` are what was heard from the name on until that moment, whoever said it. |
+| `words_before_name` | boolean (may be absent) | — | On the whole line, including a pause: its reader already had words in the sound before a sure hearing of the name. |
+| `name_in_line` | object, see [`NameInLine`](#type-nameinline) (may be absent) | — | With `since_name`, a timed reading from the beginning of speech (0.412). |
+| `since_name` | boolean (may be absent) | — | With `until_us`, but at no pause: whose words are they beside other speech? |
 | `another_voice` | boolean (may be absent) | — | With `since_name`: by its sound the voice that speaks there is another than the one that called the lamp (`voices/whose`). |
 | `sound` | object, see [`HeardSound`](#type-heardsound) (may be absent) | — | How it sounded: with the final line, and at a pause (`until_us`), so far (contract 0.332). |
 | `person_sure` | integer (may be absent) | — | How sure the ears are that a person speaks in it, in hundredths, by its sound alone (contract 0.306): the lamp's motors sound like speech to who hears a line begin, and not to them. |
@@ -7532,6 +7534,12 @@ Example values (made up from the type, not from a lamp):
   "start_us": 1,
   "words": "example",
   "until_us": 1,
+  "words_before_name": true,
+  "name_in_line": {
+    "word": 1,
+    "before_other": true,
+    "after_other": true
+  },
   "since_name": true,
   "another_voice": true,
   "sound": {
@@ -9242,6 +9250,18 @@ One of the body's motors, as it reads itself.
 | `name` | string | — | The joint it turns, as `body/joint_states` names it. |
 | `temperature_c` | integer | °C | Its own reading, in degrees Celsius. |
 | `load` | number | 0 to 1 | How hard it pushes now, of all it can: 0 to 1. |
+
+<a id="type-nameinline"></a>
+
+### `NameInLine`
+
+Where the caller may be in a reading of the whole line (0.412).
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `word` | integer | — | Approximate word at the sound of the name, counting from zero. |
+| `before_other` | boolean (may be absent) | — | Whether the voice at the start differs from the caller's. |
+| `after_other` | boolean (may be absent) | — | Whether the latest voice differs from the caller's. |
 
 <a id="type-namedact"></a>
 

@@ -167,8 +167,11 @@ pub async fn read(
     let mut since_name: Option<SinceName> = None;
     let mut following = false;
     let mut after = Vec::new();
-    let write =
-        |text: &str, words: &Words, after: &[Word]| whole.address.live(text, words.each(), after);
+    let write = |text: &str, words: &Words, after: &[Word]| {
+        // The last result may be the first with word times, even on a live connection.
+        whole.address.timed(words.each());
+        whole.address.live(text, words.each(), after)
+    };
     let spoke = loop {
         if called && let Some(since_us) = unread.take() {
             let (whole, sound) = (whole.clone(), sound.clone());
@@ -280,6 +283,7 @@ pub async fn read(
             }
             said = next(&mut live) => match said {
                 Ok(heard) => {
+                    whole.address.words(&heard);
                     let (to, asked_for) = (heard.to, heard.asked_for);
                     if words.add(heard) && let Some(text) = words.settled() {
                         told(Told::Grew(write(text,&words,&after)));
