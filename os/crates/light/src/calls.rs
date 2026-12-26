@@ -48,8 +48,9 @@ pub struct Lit {
     pub cause: Option<String>,
     pub light: Light,
     pub pattern: Option<LightPattern>,
-    pub seconds: u64,
-    /// It ends sooner, by who is there.
+    /// None: it ends by its `until` alone.
+    pub seconds: Option<u64>,
+    /// It ends by who is there, sooner than its time.
     pub until: Option<jobs::Until>,
     /// The rank `pai-act` gave its asker: a person's stands over the lamp's own ideas.
     pub priority: Priority,
@@ -242,9 +243,9 @@ impl Calls {
         let was = base.as_ref().map(|base| as_it_shows(base, over.as_ref()));
         let job = jobs::job(args, base, covered);
         if let (Job::Ask { light, .. }, Some(asked)) = (&job, jobs::asked(args))
-            && let Some(seconds) = asked.seconds
+            && asked.ends()
         {
-            self.begin(request, light.clone(), seconds, &asked, now_us);
+            self.begin(request, light.clone(), &asked, now_us);
             return false;
         }
         match job {
@@ -277,14 +278,7 @@ impl Calls {
     }
 
     /// Hand on a light that ends by itself, and answer at once: its one end is told as it is over.
-    fn begin(
-        &mut self,
-        request: Request,
-        light: Light,
-        seconds: u64,
-        asked: &jobs::Asked,
-        now_us: u64,
-    ) {
+    fn begin(&mut self, request: Request, light: Light, asked: &jobs::Asked, now_us: u64) {
         let (pattern, light) = match asked.pattern.map(|kind| jobs::pattern(kind, light.clone())) {
             None => (None, light),
             Some(Some((pattern, light))) => (Some(pattern), light),
@@ -296,7 +290,8 @@ impl Calls {
             }
         };
         let (id, cause) = self.names(&request, now_us);
-        let mut line = Outcome::Done(jobs::for_a_while_line(&light, seconds)).line_for("light");
+        let said = jobs::for_a_while_line(&light, asked.seconds, asked.until);
+        let mut line = Outcome::Done(said).line_for("light");
         self.with_light(&mut line);
         // The lamp's own mind asks as `pai-act` itself, which has short lights of its own under
         // that name: they and this one don't end each other.
@@ -311,7 +306,7 @@ impl Calls {
             cause,
             light,
             pattern,
-            seconds,
+            seconds: asked.seconds,
             until: asked.until,
             priority: serde_json::from_value(request.body["claim"]["priority"].clone())
                 .unwrap_or(Priority::Idle),
