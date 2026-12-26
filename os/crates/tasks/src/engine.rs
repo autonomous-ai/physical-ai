@@ -54,6 +54,9 @@ pub const ENGINE_NOT_HERE: &str = "engine_not_here";
 /// held meanwhile ([`Request::Prepare`] refused with this code), and the
 /// person is told it is being checked.
 pub const START_CHECKING: &str = "start_checking";
+/// A scheduled dispatch ended before sending. Schedule owns the next
+/// offer and the news about it, including after the task service restarts.
+const SCHEDULE_WAITING: &str = "schedule_waiting_for_agent";
 /// ...not listed by the lamp's own name in all of [`START_WINDOW_MS`]:
 /// `not_sent` with this code, said plainly as not started.
 pub const NOT_STARTED: &str = "not_started";
@@ -1121,7 +1124,7 @@ fn expired(task: &Task, now: &Clock) -> bool {
 /// A stop, an ambiguous timeout or a permanent refusal is never tried again.
 fn unsent_start(task: &Task) -> Option<&'static str> {
     match (task.dispatch.state, task.dispatch.code.as_deref()) {
-        (DispatchState::NotSent, Some(crate::gateway::NOT_READY)) => {
+        (DispatchState::NotSent, Some(SCHEDULE_WAITING | crate::gateway::NOT_READY)) => {
             Some(crate::gateway::NOT_READY)
         }
         (DispatchState::Invalidated, Some("restart" | "expired")) => Some("not_sent"),
@@ -2110,6 +2113,15 @@ impl<P: Persistence> Engine<P> {
         }
         persistence.commit(&bytes).map_err(|_| storage())?;
         let kept_aside = persistence_kept(&persistence);
+        let handing_over = state
+            .tasks
+            .iter()
+            .filter(|t| {
+                t.dispatch.state == DispatchState::NotSent
+                    && t.dispatch.code.as_deref() == Some(SCHEDULE_WAITING)
+            })
+            .map(|t| t.id)
+            .collect();
         Ok(Self {
             persistence,
             targets,
@@ -2117,7 +2129,7 @@ impl<P: Persistence> Engine<P> {
             last_clock: now.clone(),
             failed: false,
             last_handover: None,
-            handing_over: BTreeSet::new(),
+            handing_over,
             writing: None,
             close_told: false,
             keep_untold: false,
@@ -3879,7 +3891,13 @@ impl<P: Persistence> Engine<P> {
             }
             LaunchOutcome::NotSent { code: value } if code(&value) => {
                 task.dispatch.state = DispatchState::NotSent;
-                task.dispatch.code = Some(value);
+                task.dispatch.code = Some(
+                    if self.handing_over.contains(&task_id) && value == crate::gateway::NOT_READY {
+                        SCHEDULE_WAITING.into()
+                    } else {
+                        value
+                    },
+                );
             }
             // A new start that timed out may still have begun there
             // (#8170): checked for, never sent again.
@@ -5915,6 +5933,17 @@ mod tests {
                 &clock(3),
             )
             .unwrap();
+            if phase == DispatchState::NotSent {
+                // Even before the first renewed schedule offer, nobody is
+                // told that the job failed while the schedule still owns it.
+                assert!(
+                    recovered
+                        .progress(&clock(4), &BTreeSet::new(), None)
+                        .tasks
+                        .is_empty()
+                );
+                assert!(recovered.works(&clock(4), None).is_empty());
+            }
             let result = recovered.scheduled(&ask, &clock(4));
             if matches!(phase, DispatchState::Queued | DispatchState::NotSent) {
                 assert!(result.is_err());
