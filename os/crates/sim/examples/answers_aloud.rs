@@ -1,6 +1,6 @@
 //! `cargo run --release -p pai-sim --example answers_aloud -- DIR BIN CLIPS [SEED] [--part 1/4] [--echo DB [--late MS]]`: every answer
-//! the mind writes is spoken, or its end says who stopped it. The real pai-voice, pai-mind, pai-act, pai-gate and
-//! pai-controls on one bus, asked aloud: 40 times by the bare name, 40 questions by name, 40 with no name in them, in an
+//! the mind writes is spoken, or its end says who stopped it. The real pai-sound, pai-hear, pai-speak, pai-mind, pai-act,
+//! pai-gate and pai-controls on one bus, asked aloud: 40 times by the bare name, 40 questions by name, 40 with no name in them, in an
 //! order made from the seed. A scene (`made-scene.py`) puts the lines on the bus itself, so it can't show an
 //! answer the voice loses; here the voice hears sound and speaks sound.
 //!
@@ -8,17 +8,13 @@
 //! models (scripted), pai-name (`name/heard` as the clip's name ends) and pai-world (one person near, who hasn't turned). CLIPS holds `clips.tsv`, a line for each:
 //! `KIND<TAB>FILE.wav<TAB>WORDS`, KIND `bare`, `named` or `unnamed`, 16 kHz mono 16-bit. No key, no speaker, no network.
 //!
-//! With `pai-hear` in BIN it runs beside the voice on the same sound, and each ask shows what both heard and when.
-//!
 //! `--echo DB`: the lamp's own sound comes back into its microphone, that much quieter (`--echo -10`).
-//!
-//! With `pai-sound` in BIN, `pai-sound`, `pai-hear` and `pai-speak` run in the voice's place (docs/hear-and-speak.md).
 //!
 //! Prints a line for each ask and the counts; exits 1 when an answer was lost or none was written.
 use pai_bus::Bus;
 use pai_model_standin::{Script, Standin};
 use pai_msgs::{Audio, NameHeard, Room, SlideState, TalkingTo, WorldState};
-use pai_sim::{keys, kit_parts, listen, mic_feed, real_voice, speech, units, units::SpawnPart};
+use pai_sim::{kit_parts, listen, mic_feed, real_voice, speech, units, units::SpawnPart};
 use serde_json::{Value, json};
 use std::{
     collections::VecDeque,
@@ -41,9 +37,6 @@ const TO_ANSWER: Duration = Duration::from_secs(12);
 const BETWEEN: Duration = Duration::from_millis(1_500);
 /// Samples of tone a character of an answer: 15 characters a second, as the lamp's own voice.
 const TONE: usize = 24_000 / 15;
-
-/// Where `pai-hear` says its lines while the old voice still hears for the lamp.
-const HEAR: &str = "hear2/line";
 
 struct Clip {
     kind: String,
@@ -319,15 +312,6 @@ impl Told {
         Ok(())
     }
 
-    /// The lines of `topic` that were over since `from`: how long after it, and the line.
-    fn over(&self, from: Instant, topic: &str) -> Vec<(Duration, Value)> {
-        let told = self.0.lock().unwrap();
-        told.iter()
-            .filter(|(at, of, line)| *at >= from && *of == topic && line["final"] == true)
-            .map(|(at, _, line)| (*at - from, line.clone()))
-            .collect()
-    }
-
     fn since(&self, from: Instant, topic: &str) -> Vec<Value> {
         let told = self.0.lock().unwrap();
         told.iter()
@@ -454,55 +438,25 @@ fn main() -> io::Result<()> {
     thread::spawn(move || listen::serve(hears, one, recognizer));
     thread::spawn(move || speech::serve(speaks, two, engine));
 
-    // The voice's settings, as pai-sim makes them for the relay, the addresses these ones'.
-    let environment = |name: &str| (name == "LAMPOS_VOICE_RELAY_KEY").then(|| token.clone().into());
-    let given =
-        keys::load_in(&environment, None, &[]).map_err(|refusal| io::Error::other(refusal.0))?;
-    let home = real_voice::key_home(&dir, None);
-    let setup = real_voice::Setup {
-        dir: &dir,
-        bin: &bin,
-        bus_root: &bus_root,
-        model: real_voice::DEFAULT_MODEL,
-        speaker: pai_sim::bus_speaker::DEVICE,
-        unix_ms: 1,
-        home: &home,
-    };
-    let mut launch = match real_voice::second_route(&given).map_err(io::Error::other)? {
-        real_voice::SecondRoute::Relay(relay) => real_voice::prepare_second_relay(&setup, &relay)?,
-        real_voice::SecondRoute::Own(_) => return Err(io::Error::other("own keys given")),
-    };
-    // The voice asks no model of its own here, and takes only an https address for one.
+    // The settings of the voice and the mind: this run's own services, on its own key.
+    let key = dir.join("mind.token");
+    private(&key, &token)?;
     let settings = json!({
         "llm_base_url": "https://model.invalid",
         "llm_model": "lamp-mind",
-        "llm_credential_file": launch.key_home.join("relay.key"),
-        "deepseek_base_url": "https://model.invalid",
+        "llm_credential_file": key,
         "stt_base_url": format!("http://{hears_at}"),
         "tts_provider": "openai",
         "tts_base_url": format!("http://{speaks_at}"),
     });
-    private(&launch.key_home.join("second.json"), &settings.to_string())?;
-    pai_sim::brain::hand_voice_to_mind(&mut launch.set);
-    launch
-        .set
-        .retain(|(name, _)| name != "PAI_SECOND_SPEECH_MODEL");
-    launch.set.extend(real_voice::say_environment(&dir));
-    launch.set.extend(real_voice::name_environment());
-    launch
-        .set
-        .push(("PAI_VOICE_LOOPBACK_SERVICES".into(), "on".into()));
-    // As the lamp's own unit has it: without it no line is on the bus before it is over.
-    launch.set.push(("PAI_EXPRESSION_OUT".into(), "on".into()));
+    let voice_settings = dir.join("second.json");
+    private(&voice_settings, &settings.to_string())?;
 
     let mind_settings = dir.join("mind.json");
     let mut own = settings.clone();
     own.as_object_mut()
         .unwrap()
         .retain(|name, _| name.starts_with("llm_"));
-    let key = dir.join("mind.token");
-    private(&key, &token)?;
-    own["llm_credential_file"] = json!(key);
     own["llm_base_url"] = json!(mind.base_url());
     private(&mind_settings, &own.to_string())?;
     let door = dir.join("asked.models");
@@ -560,28 +514,6 @@ fn main() -> io::Result<()> {
     }
 
     let told = Arc::new(Told::default());
-    let beside = bin.join("pai-hear");
-    let in_its_place = bin.join("pai-sound").exists();
-    let beside_it = beside.exists() && !in_its_place;
-    if beside_it {
-        running.0.push(start(
-            &beside,
-            &[
-                "--second-config".into(),
-                launch.key_home.join("second.json").display().to_string(),
-                // The room's sound as the voice has it here: with no speaker in the room there is no echo to take out.
-                "--microphone".into(),
-                "mic1".into(),
-                "--turn-end".into(),
-                bin.display().to_string(),
-                "--bus-root".into(),
-                bus_root.display().to_string(),
-            ],
-            &dir.join("pai-hear.log"),
-            &mut |_| {},
-        )?);
-        told.follow(&bus, HEAR)?;
-    }
     for topic in [
         "hearing/line",
         "hearing/turn",
@@ -612,64 +544,22 @@ fn main() -> io::Result<()> {
         }
     });
 
-    // How many of the programs just started are the voice.
-    let voices = if in_its_place {
-        let settings = launch.key_home.join("second.json").display().to_string();
-        let root = bus_root.display().to_string();
-        let words = |list: &[&str]| list.iter().map(|&word| word.to_owned()).collect();
-        let sound = ["--microphone", "bus:mic1", "--speaker", "bus:speaker1"];
-        let parts: [(&str, Vec<String>); 3] = [
-            ("pai-sound", words(&sound)),
-            ("pai-speak", words(&["--config", &settings])),
-            (
-                "pai-hear",
-                words(&[
-                    "--second-config",
-                    &settings,
-                    "--turn-end",
-                    &bin.display().to_string(),
-                ]),
-            ),
-        ];
-        for (name, mut args) in parts {
-            args.extend(["--bus-root".to_owned(), root.clone()]);
-            running.0.push(start(
-                &bin.join(name),
-                &args,
-                &dir.join(format!("{name}.log")),
-                &mut |_| {},
-            )?);
-        }
-        3
-    } else {
-        1
-    };
-    // The end-of-turn model, as the lamp's unit has it, when it is beside the voice.
-    if bin.join("pai-turn-end").exists() {
-        launch
-            .args
-            .extend(["--endpoint".into(), "smart-turn-fast".into()]);
-    }
-    let voice = real_voice::environment(&launch, std::env::vars_os());
-    let names = voice.iter().map(|(name, _)| name.to_string_lossy());
-    let mut names: Vec<_> = names.filter(|name| name.starts_with("PAI_")).collect();
-    names.sort();
-    println!("the voice's settings: {}", names.join(" "));
-    if !in_its_place {
+    for part in real_voice::parts(
+        &bin,
+        &bus_root,
+        &dir,
+        &voice_settings,
+        pai_sim::bus_speaker::DEVICE,
+    )? {
         running.0.push(start(
-            &launch.program,
-            &launch.args,
-            &dir.join("pai-voice.log"),
-            &mut |command| {
-                command.env_clear().envs(voice.iter().cloned());
-            },
+            &part.program,
+            &part.args,
+            &dir.join(format!("{}.log", part.name)),
+            &mut |_| {},
         )?);
     }
-    let (log, listens) = if in_its_place {
-        (dir.join("pai-sound.log"), "the microphone hears")
-    } else {
-        (dir.join("pai-voice.log"), "listening_ready")
-    };
+    let voices = real_voice::PROGRAMS.len();
+    let (log, listens) = (dir.join("pai-sound.log"), "the microphone hears");
     let ready = Instant::now();
     while !fs::read_to_string(&log)?.contains(listens) {
         if ready.elapsed() > Duration::from_secs(60) || running.ended(voices)?.is_some() {
@@ -811,21 +701,6 @@ fn main() -> io::Result<()> {
             .filter(|line| line["final"] == true)
             .filter_map(|line| line["words"].as_str())
             .collect();
-        if beside_it {
-            let both = ["hearing/line", HEAR].map(|topic| {
-                let told = told.over(from, topic);
-                let lines = told.iter().map(|(at, line)| {
-                    let said_ms = clip.sound.len() / 32;
-                    let after_ms = at.as_millis() as i64 - said_ms as i64;
-                    json!({"words": line["words"], "after_ms": after_ms, "for_ms": line["sound"]["for_ms"]})
-                });
-                Value::from(lines.collect::<Vec<_>>())
-            });
-            println!(
-                "BESIDE {}",
-                json!({"ask": number + 1, "kind": clip.kind, "said": clip.words, "voice": both[0], "hear": both[1]})
-            );
-        }
         println!(
             "{} {:3} {:7} heard {heard:?} written {answers} spoken {spoken} stopped {stopped} sound {sound_ms} ms over them {over_ms} ms{}",
             if is_lost { "LOST" } else { "ok  " },

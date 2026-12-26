@@ -2754,7 +2754,7 @@ fn targets_from_machines_are_written_and_used_while_signed_in() {
     // each choosing the machines or not, rather than just that the request
     // was answered. Not an idle report: the sign-in is asked every 20 ms
     // here, so on a slow runner the worker is busy at nearly every report
-    // (pai-voice's ARM64 at 07:58 and #2936's at 15:44, 22 Oct).
+    // (lamp-voice's ARM64 at 07:58 and #2936's at 15:44, 22 Oct).
     let reads = s.counts.sign_in_reads.load(Ordering::SeqCst);
     tasks_diagnostic_until(&s, |d| {
         unchanged();

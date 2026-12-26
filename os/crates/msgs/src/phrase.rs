@@ -1,6 +1,6 @@
 //! The lamp's words and its moves together (`docs/brain-v3-contract.md`,
 //! `voice/phrase`): the writer of the words marks a phrase ([`WordMark`]),
-//! apart from the words, and `pai-voice` says when that phrase plays
+//! apart from the words, and `pai-speak` says when that phrase plays
 //! ([`VoicePhrase`]). What a mark stands for, a move or a light, is known to
 //! its writer and to `pai-act`, never to the voice.
 use crate::brain_v3::check_id;

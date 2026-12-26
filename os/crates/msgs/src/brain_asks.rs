@@ -55,8 +55,7 @@ fn service_declaration(type_name: &str) -> Declaration {
 }
 
 /// A note the lamp or one of its programs wrote for the talker to word (`mind/hear`, asked by
-/// `pai-voice` and `pai-cloud`, served by `pai-mind`): an app's `voice/say` to be worded, a task's news, a write
-/// read back for a yes. Nobody said it, so it is on no `hearing/line`; a person's line never comes
+/// `pai-cloud`, served by `pai-mind`): a line of the app's set-up page to be worded. Nobody said it, so it is on no `hearing/line`; a person's line never comes
 /// here (contract 0.153). Private, as it carries words. Its answer is a talk whose `answers_line`
 /// is `line`. The one thing said here of a person's line is its second reading (`again`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -142,7 +141,7 @@ pub enum AnswerEnd {
 }
 
 /// One piece of a talk, as the words are written: what a `voice/say` carries beside its line's own
-/// fields, and what `pai-voice` hands on inside itself. The first piece's ask is the whole talk's: its
+/// fields. The first piece's ask is the whole talk's: its
 /// `robot/outcome` is the talk's one, and to cancel it stops the talk.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TalkPiece {

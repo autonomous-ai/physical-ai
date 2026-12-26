@@ -1155,7 +1155,7 @@ mod tests {
     }
 
     /// Today's stable pai-tasks' writer of `tools.exec`, the rollback
-    /// target (`openclaw_config.rs` on pai-voice, 14202): it inserts
+    /// target (`openclaw_config.rs` on lamp-voice, 14202): it inserts
     /// `mode = "ask"` and removes nothing else.
     fn stable_writer(exec: &mut Map<String, Value>) {
         exec.insert("mode".into(), json!("ask"));
