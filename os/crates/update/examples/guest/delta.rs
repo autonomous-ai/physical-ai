@@ -406,7 +406,7 @@ fn identical_hardware_failure_is_allowed_but_stale_and_lost_units_fail() {
         assert!(worse(&failed, &state(&failed.runtime, false, Some(reason))));
     }
     let units: BTreeMap<_, _> = pairs().collect();
-    assert_eq!(units.len(), 71);
+    assert_eq!(units.len(), 70);
     assert_eq!(units["lamp-memory.service"], "pai-memory.service");
     assert_eq!(units["lamp-seen.service"], "pai-seen.service");
     assert_eq!(units["lampos-setup-done.path"], "pai-setup-done.path");

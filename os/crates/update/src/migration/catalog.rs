@@ -41,6 +41,7 @@ pub(super) const ADDED: &[&str] = &[
     "lamp-sound.service",
     "lamp-hear.service",
     "lamp-stop.service",
+    "lamp-same-voice.service",
     "lamp-setup-language.service",
     "lamp-setup-meeting.service",
     "lamp-setup-settings.service",
@@ -63,6 +64,7 @@ pub(super) const BRAIN_V3_ADDED: &[&str] = &[
     "lamp-sound.service",
     "lamp-hear.service",
     "lamp-stop.service",
+    "lamp-same-voice.service",
     "lamp-setup-language.service",
     "lamp-setup-meeting.service",
     "lamp-setup-settings.service",
@@ -80,7 +82,8 @@ pub(super) const BRAIN_V3_ADDED: &[&str] = &[
 /// removed on `first/brain-v3` (it decided nothing, 20 Dec 2026), so a move
 /// retires it as it retires the old camera's. So is the old decision model,
 /// `lamp-policy.service` (the owner's split, 20 Dec 2026). So is
-/// `lamp-mood.service` (23 Dec 2026): `pai-thought` sleeps and feels now.
+/// `lamp-mood.service` (23 Dec 2026): `pai-thought` sleeps and feels now. So is
+/// `lamp-actions.service` (25 Dec 2026): each setting is its own program's.
 /// So is `lamp-peek.service`, the page of what was heard and said (26 Dec 2026). What it kept moves
 /// with the other stores, so that a return finds it.
 pub(super) const RETIRED: &[&str] = &[
@@ -89,6 +92,7 @@ pub(super) const RETIRED: &[&str] = &[
     "lamp-addons.service",
     "lamp-policy.service",
     "lamp-mood.service",
+    "lamp-actions.service",
     "lamp-peek.service",
 ];
 

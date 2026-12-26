@@ -1,6 +1,7 @@
 ---
 name: room-humidity
 description: When the air at the desk has been more humid than 65 % or drier than 35 % for five minutes, the lamp says so once, in one short line of its own words; never at night, never while someone talks to it, and at most once in 30 minutes. Installed off: the sensor reads the lamp's own heat.
+when: When the air at the desk has been humid or dry for five minutes, the lamp says so in one short line. Once, until the air has been good again.
 ---
 # Room humidity
 

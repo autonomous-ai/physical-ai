@@ -469,21 +469,26 @@ impl Feeds {
     }
 
     /// The feed of `camera/image`, the eyes' word on each frame, behind the same gate as the frames:
-    /// while it isn't open nothing is told, and nothing said before is kept for who joins.
+    /// while it isn't open nothing is told, and nothing said before it opened is told after.
     pub fn image(&self, camera: Camera) -> io::Result<Arc<Feed>> {
         let gate = self.gate(&camera.bus, camera.gate)?;
         self.hold(Held::Image, |told| {
             let mut images = camera.bus.subscribe(pai_msgs::ImageRef::TOPIC, NAME)?;
-            let kept = |images: &mut Subscriber, told: &Told| {
+            let tell = |gate: &Gate, told: &Told, message: &Message| {
+                if gate.was_open(message.header.at_us) {
+                    told.tell(message);
+                }
+            };
+            let kept = move |images: &mut Subscriber, gate: &Gate, told: &Told| {
                 if let Ok(Some(message)) = images.latest()
                     && !message.expired
                 {
-                    told.tell(&message);
+                    tell(gate, told, &message);
                 }
             };
             let mut was_open = open(&camera, &gate);
             if was_open {
-                kept(&mut images, told);
+                kept(&mut images, &gate, told);
             }
             Ok(Box::new(move |told, stop| {
                 while !stop.now() {
@@ -492,9 +497,9 @@ impl Feeds {
                     if !is_open {
                         told.kept().take();
                     } else if let Ok(Some(message)) = &said {
-                        told.tell(message);
+                        tell(&gate, told, message);
                     } else if !was_open {
-                        kept(&mut images, told);
+                        kept(&mut images, &gate, told);
                     }
                     was_open = is_open;
                     if said.is_err() {
@@ -921,6 +926,14 @@ impl Gate {
     fn open(&self, now_us: u64) -> bool {
         self.slide.open(now_us) && self.mute.open(now_us)
     }
+
+    /// Whether what was said `at_us` was said since both opened last: what was said before is not
+    /// told once they open.
+    fn was_open(&self, at_us: u64) -> bool {
+        [&self.slide, &self.mute]
+            .iter()
+            .all(|word| at_us >= word.since_us.load(Ordering::Acquire))
+    }
 }
 
 /// One of the two.
@@ -928,6 +941,8 @@ struct Word {
     /// When the newest was said, on this boot's monotonic clock, if it
     /// opens; 0 if it closes, or none was heard.
     said_us: AtomicU64,
+    /// When it opened last, on the same clock.
+    since_us: AtomicU64,
     good_us: u64,
     opens: fn(&Value) -> bool,
 }
@@ -936,6 +951,7 @@ impl Word {
     fn new(good_us: u64, opens: fn(&Value) -> bool) -> Self {
         Self {
             said_us: AtomicU64::new(0),
+            since_us: AtomicU64::new(u64::MAX),
             good_us,
             opens,
         }
@@ -952,6 +968,9 @@ impl Word {
         }
         let opens = message.json().is_ok_and(|said| (self.opens)(&said));
         let said_us = if opens { message.header.at_us } else { 0 };
+        if opens && !self.open(said_us) {
+            self.since_us.store(said_us, Ordering::Release);
+        }
         self.said_us.store(said_us, Ordering::Release);
     }
 

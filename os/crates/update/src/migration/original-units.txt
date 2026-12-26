@@ -8,7 +8,6 @@ lamp-body-port.service pai-body-port.service
 lamp-eyes.service pai-eyes.service
 lamp-name.service pai-name.service
 lamp-expression.service pai-expression.service
-lamp-actions.service pai-actions.service
 lamp-memory.service pai-memory.service
 lamp-cloud.service pai-cloud.service
 lamp-health.service pai-health.service
@@ -70,4 +69,5 @@ lamp-sound.service pai-sound.service
 lamp-hear.service pai-hear.service
 lamp-voice.service pai-speak.service
 lamp-stop.service pai-stop.service
+lamp-same-voice.service pai-same-voice.service
 lamp-setup-settings.service pai-setup-settings.service

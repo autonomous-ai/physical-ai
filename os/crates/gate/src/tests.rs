@@ -337,6 +337,7 @@ fn judged(line: &str, kind: Option<CallKind>, at_us: u64) -> CallVerdict {
         over: Vec::new(),
         stop_sound: false,
         ended_us: None,
+        name_confirmed: false,
         again: None,
     }
 }

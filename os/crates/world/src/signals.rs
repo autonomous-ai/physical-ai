@@ -2,10 +2,10 @@
 //! its writer would no longer say is left out, by the time the writer itself gives it.
 use pai_msgs::{
     Activity, AtDesk, Bodies, BodyNow, CallKind, CallVerdict, ControlGesture, ControlIntent,
-    ControlsState, DeskWork, FacesAged, GateHold, GateSenses, HandHeld, HeadFelt, HeadPet,
-    HearingLine, HearingTurn, HumanDoing, HumanDoingMore, HumanPosture, LastSeen, Light, MindState,
-    NameHeard, NameSaid, PatNow, RoomActivity, SaidAt, ScheduleDue, SeenAtWork, SeenMore,
-    SlideSaid, StoodUp, StopAsked, StopBy, StopHeard, SuddenSound, TalkState, TouchEvent,
+    ControlsState, DeskWork, FacesAged, GateHold, GateSenses, HandHeld, HeadDown, HeadFelt,
+    HeadPet, HearingLine, HearingTurn, HumanDoing, HumanDoingMore, HumanPosture, LastSeen, Light,
+    MindState, NameHeard, NameSaid, PatNow, RoomActivity, SaidAt, ScheduleDue, SeenAtWork,
+    SeenMore, SlideSaid, StoodUp, StopAsked, StopBy, StopHeard, SuddenSound, TalkState, TouchEvent,
     TouchSource, TouchState, TurnState, VoiceMute, VoiceNow, WorldSignals, WorldTalk,
 };
 
@@ -39,6 +39,8 @@ pub struct Signals {
     sat_s: u32,
     /// The newest sitting at the desk: when it began, and when they were last seen in it.
     sat: Option<(u64, u64)>,
+    /// The last time they had their head down: since when, and when it was last seen so.
+    down: Option<(u64, u64)>,
     /// When whoever sat there before that was last seen.
     sat_before_us: Option<u64>,
     /// What the one at the desk was last seen doing, and when that was said.
@@ -315,20 +317,38 @@ impl Signals {
             }
             self.sat = Some((since, at_us));
         }
+        let since_us = was
+            .filter(|was| was.state == seen.state)
+            .map_or(began(seen.for_s), |was| was.since_us);
+        let down = seen.state == Activity::HeadDown;
+        if down {
+            // A glance up ends it no more than a look away ends the sitting.
+            let gap_us = u64::from(RoomActivity::SITTING_GAP_S) * 1_000_000;
+            let goes_on = self
+                .down
+                .filter(|(_, until)| at_us.saturating_sub(*until) <= gap_us);
+            self.down = Some((goes_on.map_or(since_us, |(since, _)| since), at_us));
+        }
+        let this_sitting = |since: u64| sitting_since_us.is_some_and(|sat| since >= sat);
         self.now.desk = Some(AtDesk {
             state: seen.state,
-            since_us: was
-                .filter(|was| was.state == seen.state)
-                .map_or(began(seen.for_s), |was| was.since_us),
+            since_us,
             sitting_since_us,
             sat_until_us: match sits {
                 true => self.sat_before_us,
                 false => self.sat.map(|(_, until)| until),
             },
+            left_by: seen.left_by.filter(|_| !sits),
             first_today: None,
             last_seen: None,
             seen_more: None,
             posture: None,
+            head_down: (self.down.filter(|(since, _)| this_sitting(*since))).map(
+                |(since_us, until_us)| HeadDown {
+                    since_us,
+                    until_us: (!down).then_some(until_us),
+                },
+            ),
         });
     }
 
@@ -379,6 +399,8 @@ impl Signals {
             stretched_us: when(doing.stretch_seen, doing.stretch_s_ago, was.stretched_us),
             celebrated_us: again.then_some(at_us).or(was.celebrated_us),
             work: worked,
+            drank_times: doing.drank_seen,
+            ate_times: doing.ate_seen,
         };
         self.seen_more = Some((at_us, now));
     }
@@ -552,6 +574,7 @@ impl Signals {
             let after = |at_us: u64| at_us > self.forgot_us;
             mind.aware.take_if(|aware| !self.knows(aware.forgot_us));
             mind.saw.take_if(|saw| !self.knows(saw.forgot_us));
+            (mind.people).take_if(|people| !self.knows(people.forgot_us));
             mind.withheld.take_if(|told| !after(told.at_us));
         }
         now.talk = self.talk_at(now_us);

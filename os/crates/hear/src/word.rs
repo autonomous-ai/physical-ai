@@ -1,8 +1,10 @@
-//! The sound a word was heard in. `pai-stop` knows "stop" and "wait" by their sound, also over the lamp's own voice, as it
+//! Microphone 2 where a person over the lamp's voice is kept (`mic2/over_voice`): what they say is read from here.
+//!
+//! **The sound a word was heard in.** `pai-stop` knows "stop" and "wait" by their sound, also over the lamp's own voice, as it
 //! listens where a person over that voice is kept (`mic2/over_voice`). Lines begin by `mic2/audio`, where the person is taken
 //! out with the lamp. So the sound such a word was heard in is read by itself (`hearing/word`, contract 0.356): whoever
 //! judges the word has the words of the sound that has it.
-use crate::turn::BLOCK;
+use crate::turn::{BLOCK, BLOCK_US};
 use pai_msgs::StopHeard;
 use std::collections::VecDeque;
 
@@ -37,12 +39,24 @@ impl OverVoice {
             .filter(|(end_us, _)| *end_us > from_us)
             .peekable();
         let (end_us, first) = since.peek()?;
-        let from_us = end_us - (first.len() / BLOCK) as u64 * crate::turn::BLOCK_US;
+        let from_us = end_us - (first.len() / BLOCK) as u64 * BLOCK_US;
         let until_us = self.0.back()?.0;
         (from_us < word_us && word_us <= until_us).then(|| Around {
             from_us,
             until_us,
             sound: since.flat_map(|(_, samples)| samples).copied().collect(),
+        })
+    }
+
+    /// The block that `mic2/audio`'s of `at_us` was cut from: both microphones' sounds are one, cleaned in two ways, and say
+    /// the same time. None if it was lost.
+    pub fn block(&self, at_us: u64) -> Option<[i16; BLOCK]> {
+        let blocks = |samples: &[i16]| (samples.len() / BLOCK) as u64;
+        self.0.iter().rev().find_map(|(end_us, samples)| {
+            let behind_us = at_us.checked_sub(end_us - blocks(samples) * BLOCK_US)?;
+            let one = (behind_us / BLOCK_US) as usize;
+            let same = behind_us.is_multiple_of(BLOCK_US);
+            samples.as_chunks().0.get(one).copied().filter(|_| same)
         })
     }
 
@@ -77,6 +91,19 @@ mod tests {
         assert!((2_330_000..2_350_000).contains(&lasts_us), "{lasts_us}");
         assert_eq!(begins.sound.len() as u64 * 1_000 / 16, lasts_us);
         assert_eq!(begins.sound.last(), Some(&499));
+    }
+
+    #[test]
+    fn a_block_is_found_by_its_time_and_never_one_beside_it() {
+        let over = heard(1_000, 100 * S);
+        // The last piece, 49, is of 99.98 s to 100 s: two blocks.
+        for at_us in [100 * S - 20_000, 100 * S - 10_000] {
+            assert_eq!(over.block(at_us), Some([49; BLOCK]));
+        }
+        assert_eq!(over.block(100 * S - 30_000), Some([48; BLOCK]));
+        for not_there in [100 * S, 100 * S - 13_000, 99 * S - 10_000] {
+            assert_eq!(over.block(not_there), None);
+        }
     }
 
     #[test]

@@ -12,8 +12,18 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::time::{Duration, Instant};
 
-/// The question.
-const QUESTION: &str = include_str!("guest.md");
+/// Whether that talk of theirs still goes on, by what was said alone. And whether what the lamp means to
+/// say can't wait. As one question the model gave up the one for the other: a talk with 26 s of silence in
+/// it was over, and a danger was a remark. It was right in 45 of 59 such moments, and in 38 of 40 with
+/// two (tests-9674's, 26 Dec).
+const GOES_ON: &str = include_str!("guest.md");
+const CANT_WAIT: &str = include_str!("guest-wait.md");
+
+/// Beside somebody in need (contract 0.339): whether its words are of a danger in the room, and whether they
+/// tell how somebody is or what they said. "Can't it wait?" alone took a secret for as urgent as a fire, 22 of
+/// 24 times; the two together were right in 80 of 80 (Bench M2 (b) on #12992, 26 Dec).
+const IN_DANGER: &str = include_str!("need-danger.md");
+const ABOUT_SOMEBODY: &str = include_str!("need-somebody.md");
 
 /// Whom a line was said to, as the question is told it. None of what no person said.
 fn whom(to: Option<To>) -> Option<&'static str> {
@@ -74,8 +84,9 @@ impl Mind {
         }
     }
 
-    /// Whether the lamp's own `words` may be said now, known by `until`. With no talk of others lately
-    /// nobody is asked. With no answer they are said: nothing it did before is lost to a question.
+    /// Whether the lamp's own `words` may be said now, known by `until`: they are left unsaid when a talk
+    /// of others goes on and they can wait. With no talk of others lately nobody is asked. With no answer
+    /// they are said: nothing it did before is lost to a question.
     pub(crate) async fn may_say(&self, words: &str, until: Instant) -> bool {
         let Some(world) = self.world().await else {
             return true;
@@ -87,33 +98,66 @@ impl Mind {
         let Some(told) = told(&world, to, self.senses.forgot_us(), clock::now_us()) else {
             return true;
         };
-        let asked = format!(
-            "Said, and not to the lamp:\n{told}\nThe lamp is about to say: {}",
-            quoted(words)
-        );
-        let ask = Ask::line(QUESTION.trim_end(), &asked, Vec::new());
         let began = Instant::now();
+        let means = format!("Said:\n{told}\nThe lamp means to say: {}", quoted(words));
+        // Side by side: neither needs the other's answer.
+        let (goes_on, cant_wait) = tokio::join!(
+            self.guest_word(GOES_ON, format!("Said:\n{told}"), until),
+            self.guest_word(CANT_WAIT, means, until)
+        );
+        let is = |word: &Option<String>, it: &str| {
+            word.as_deref()
+                .is_some_and(|word| word.eq_ignore_ascii_case(it))
+        };
+        let may = !(is(&goes_on, "yes") && is(&cant_wait, "no"));
+        let told = |word: &Option<String>| word.clone().unwrap_or_else(|| "not known".into());
+        eprintln!(
+            "pai-mind: others talked near it: their talk goes on: {}, its own words can't wait: {}: they are {} (asked, {} ms)",
+            told(&goes_on),
+            told(&cant_wait),
+            if may { "said" } else { "left unsaid" },
+            began.elapsed().as_millis()
+        );
+        may
+    }
+
+    /// Whether the lamp's own `words`, all of them, may be said beside somebody in need: they are of a danger, and
+    /// tell nothing of anybody. Without both answers by `until` they are kept, as all else of its own is then.
+    pub(crate) async fn fits_beside_somebody_in_need(&self, words: &str, until: Instant) -> bool {
+        let means = format!("The lamp means to say: {}", quoted(words));
+        let (danger, somebody) = tokio::join!(
+            self.guest_word(IN_DANGER, means.clone(), until),
+            self.guest_word(ABOUT_SOMEBODY, means, until)
+        );
+        let fits = danger.as_deref() == Some("yes") && somebody.as_deref() == Some("no");
+        eprintln!(
+            "pai-mind: beside somebody in need its own words are {}",
+            if fits { "a danger's: said" } else { "kept" }
+        );
+        fits
+    }
+
+    /// The model's yes or no to one of a guest's two questions, or none by `until`.
+    async fn guest_word(&self, question: &str, asked: String, until: Instant) -> Option<String> {
+        let ask = Ask::line(question.trim_end(), &asked, Vec::new());
         let word = tokio::time::timeout_at(until.into(), one_word(&*self.model, ask)).await;
-        let may = match word {
-            Ok(Ok(word)) => !word.eq_ignore_ascii_case("no"),
+        match word {
+            Ok(Ok(word)) => ["yes", "no"]
+                .into_iter()
+                .find(|it| word.eq_ignore_ascii_case(it))
+                .map(str::to_owned),
             Ok(Err(why)) => {
                 eprintln!(
                     "pai-mind: whether its own words fit now isn't known: {}",
                     why.0
                 );
-                true
+                None
             }
             Err(_) => {
                 eprintln!("pai-mind: whether its own words fit now wasn't known in time");
-                true
+                None
             }
-        };
-        eprintln!(
-            "pai-mind: others talked near it: its own words {} (asked, {} ms)",
-            if may { "are said" } else { "are left unsaid" },
-            began.elapsed().as_millis()
-        );
-        may
+        }
     }
 }
 

@@ -148,10 +148,7 @@ fn act(held: &mut Held, asked: &LightRequest, clock: &str, now_us: u64) -> Optio
         let id = asked.id.clone().unwrap_or_else(|| {
             held.get(&source)
                 .filter(|(_, until_us)| *until_us > now_us)
-                .map_or_else(
-                    || pai_ipc::actions_call::call_id(SOURCE),
-                    |(id, _)| id.clone(),
-                )
+                .map_or_else(|| pai_ipc::call_id::call_id(SOURCE), |(id, _)| id.clone())
         });
         held.retain(|_, (_, until_us)| *until_us > now_us);
         held.insert(source, (id.clone(), claim.until_us));
@@ -174,7 +171,7 @@ fn act(held: &mut Held, asked: &LightRequest, clock: &str, now_us: u64) -> Optio
         (id, if asked.light.on { colour } else { "off".into() })
     } else {
         held.remove(&source);
-        (pai_ipc::actions_call::call_id(SOURCE), BACK.to_owned())
+        (pai_ipc::call_id::call_id(SOURCE), BACK.to_owned())
     };
     Some(ActRequest {
         id,

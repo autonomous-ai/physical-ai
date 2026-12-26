@@ -24,6 +24,8 @@ use tokio_tungstenite::{
     tungstenite::{Message, client::IntoClientRequest},
 };
 
+/// The type of what a program publishes of its own.
+const PROGRAMS: &str = "kit/Json";
 const WAIT: Duration = Duration::from_secs(10);
 
 /// The gate's stand-in while it is held: says every 100 ms, as the gate,
@@ -469,7 +471,7 @@ impl Client {
 
 #[tokio::test]
 async fn a_client_lists_the_topics_subscribes_and_gets_the_kept_value_then_new_ones() {
-    let declared = Declaration::new("test_msgs/State", 1, Kind::Latest);
+    let declared = Declaration::new(PROGRAMS, 1, Kind::Latest);
     let lamp = Lamp::start(|bus, _| {
         let mut state = bus
             .publisher_declared("test/state", &declared, "fixture")
@@ -485,7 +487,7 @@ async fn a_client_lists_the_topics_subscribes_and_gets_the_kept_value_then_new_o
     assert_eq!(client.info["supportedEncodings"], json!(["json"]));
     let channel = client.channel("test/state").await;
     assert_eq!(channel["encoding"], "json");
-    assert_eq!(channel["schemaName"], "test_msgs/State");
+    assert_eq!(channel["schemaName"], PROGRAMS);
     assert_eq!(channel["schemaEncoding"], "jsonschema");
     assert_eq!(channel["schema"], r#"{"type":"object"}"#);
     assert_eq!(channel["lamp_kind"], "latest");
@@ -731,9 +733,9 @@ impl Drop for RealWorld {
 /// all that the lamp does because of it if it `answers`: each topic and message, in its order.
 async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(String, Value)> {
     use pai_msgs::{
-        ActNow, ActProgress, ActRequest, ActTurn, HearingLine, HearingTurn, MindDecision, MindTurn,
-        RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, Speech, VoiceNow, VoicePhrase,
-        VoiceState, WorldEvent, WorldState,
+        ActNow, ActProgress, ActRequest, ActTurn, GateHold, HearingLine, HearingTurn, MindDecision,
+        MindTurn, RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, Speech, VoiceNow,
+        VoicePhrase, VoiceState, WorldEvent, WorldState,
     };
     let lamp = Lamp::start(|_, _| {}).await;
     let mut parts = std::collections::BTreeMap::new();
@@ -764,6 +766,7 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
         (ActProgress::TOPIC, ActProgress::declaration(), "act"),
         (ActNow::TOPIC, ActNow::declaration(), "act"),
         (RobotOutcome::TOPIC, RobotOutcome::declaration(), "act"),
+        (GateHold::TOPIC, GateHold::declaration(), "gate"),
     ] {
         if real && part == pai_world::PUBLISHER {
             continue;
@@ -808,12 +811,19 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
     // These two are said once a second, and at once on a change.
     say(VoiceNow::TOPIC, json!({"at_us": 1}));
     say(ActNow::TOPIC, idle());
+    let mut hold = json!({"scopes": []});
+    say(GateHold::TOPIC, hold.clone());
     say(HearingTurn::TOPIC, turn("speaking"));
     let mut over = turn("ended");
     over["words"] = heard.get("words").is_some().into();
     say(HearingTurn::TOPIC, over.clone());
     say("hear2/turn", over);
     say(HearingLine::TOPIC, heard);
+    // The lamp may be told to wait: said at once, and from then on.
+    if has_words {
+        hold["told_to_wait"] = json!({"line": "l1", "since_us": 3});
+        say(GateHold::TOPIC, hold.clone());
+    }
     let faced = json!({"kind": "faced_line", "at_us": 3, "ref": "l1"});
     say(WorldEvent::TOPIC, faced);
     say(WorldState::TOPIC, picture(3, false));
@@ -874,6 +884,10 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
                 MindDecision::TOPIC,
                 json!({"id": "d1", "cause": "line", "cause_id": "l1", "said": true}),
             ),
+            (
+                MindDecision::TOPIC,
+                json!({"id": "d1", "cause": "line", "cause_id": "l1", "said": true, "over": "whole"}),
+            ),
             (VoiceState::TOPIC, json!({"state": "resting"})),
             (VoiceNow::TOPIC, json!({"at_us": 9})),
             (ActNow::TOPIC, idle()),
@@ -884,6 +898,7 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
     let answered = says.len();
     says.push((VoiceNow::TOPIC, json!({"at_us": 10})));
     says.push((ActNow::TOPIC, idle()));
+    says.push((GateHold::TOPIC, hold));
     // One after the other, by a clock of their own: a slow computer moves none past its second.
     let began_us = pai_bus::monotonic_us();
     for (at, (topic, message)) in says.into_iter().enumerate() {
@@ -900,9 +915,11 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
         tokio::time::sleep(Duration::from_millis(40)).await;
     }
     let mut all = Vec::new();
-    // Until nothing more comes; what `pai-world` says again and again, until nobody talks any more.
+    // Until nothing more comes; what `pai-world` says again and again, until nobody talks any more
+    // and the talk is over: the voice here is heard of once, so `pai-world` soon takes it for gone.
     let mut until = real.then(|| Instant::now() + WAIT);
     let mut quiet = Duration::from_millis(500);
+    let mut open = false;
     while let Ok(event) = tokio::time::timeout(quiet, client.next()).await {
         if let Event::Data {
             subscription,
@@ -915,8 +932,15 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
                 payload["at_us"] = json!(0);
                 payload["since_us"] = json!(0);
             }
-            if real && own == "talking_over" {
-                until = Some(Instant::now() + Duration::from_millis(1_500));
+            let was_open = open;
+            open = payload["conversation_open"].as_bool().unwrap_or(open);
+            if real && (own == "talking_over" || open != was_open) {
+                let more = if open {
+                    WAIT
+                } else {
+                    Duration::from_millis(1_500)
+                };
+                until = Some(Instant::now() + more);
             }
             all.push((topics[subscription as usize - 1].to_owned(), payload));
         }
@@ -944,9 +968,11 @@ async fn a_line_of_care_is_told_as_one_with_no_words_on_every_topic() {
         cared.iter().for_each(|(on, what)| println!("{on} {what}"));
     }
     let mut answered = all_a_program_gets(json!({}), true, false).await;
-    // That it is over comes two seconds on, which not every one of these waits for.
+    // The bridge says that somebody talks by its own clock, before or after the other events; that it
+    // is over comes two seconds on, which not every one of these waits for.
     for all in [&mut cared, &mut answered, &mut silent] {
-        all.retain(|(_, what)| what["kind"] != "talking_over");
+        assert!(all.iter().any(|(_, what)| what["kind"] == "talking"));
+        all.retain(|(_, what)| what["kind"] != "talking" && what["kind"] != "talking_over");
     }
     assert_eq!(cared, answered);
     let speaks = json!({"at_ms": 6, "room": "quiet", "lamp_last_spoke_ms_ago": 0,
@@ -1010,6 +1036,10 @@ fn as_read(all: Vec<(String, Value)>) -> Vec<(String, Value)> {
         }
     }
     let mut read: Vec<_> = all;
+    // The 40 ms while the line is being said: a slow `pai-world` tells no moment of them.
+    read.retain(|(on, body)| on != "world/state" || body["turn"]["state"] != "speaking");
+    // The bridge says that somebody talks by its own clock, before or after the other events: first here.
+    read.sort_by_key(|(on, body)| (on.clone(), body["kind"] != "talking"));
     read.iter_mut().for_each(|(_, body)| ageless(body));
     read.dedup();
     read
@@ -1074,6 +1104,36 @@ fn every_field_a_program_is_told_has_been_looked_at() {
             assert!(fields.contains(&field), "{LOOK} {topic} {field}");
         }
     }
+    // `world/state` tells more than the catalogue has of it: its fields as `WorldView` names them.
+    let view = include_str!("../../../os/crates/msgs/src/brain_world.rs");
+    let view = view.split("pub struct WorldView {\n").nth(1).unwrap();
+    let view = view.split("\n}").next().unwrap();
+    let told = pai_msgs::FIELDS_STAY_ON_THE_LAMP;
+    let mut named = None;
+    let mut count = 0;
+    for line in view.lines().map(str::trim) {
+        if let Some((_, name)) = line.split_once("rename = \"") {
+            named = name.split('"').next();
+        }
+        let Some(field) = line.strip_prefix("pub ") else {
+            continue;
+        };
+        let field = (named.take()).unwrap_or_else(|| field.split(':').next().unwrap());
+        // `state` is flattened: the catalogue's own.
+        if field != "state" && !told.contains(&("world/state", field)) {
+            count += 1;
+            assert!(
+                looked["world/state"].contains(&field),
+                "{LOOK} world/state {field}"
+            );
+        }
+    }
+    let old = topics["world/state"]["fields"].as_array().unwrap().len();
+    assert_eq!(
+        looked["world/state"].len(),
+        old + count,
+        "world/state: take out what is gone"
+    );
     let gone: Vec<_> = looked
         .keys()
         .filter(|topic| !topics.contains_key(**topic))
@@ -1290,7 +1350,7 @@ async fn a_topic_a_client_made_goes_once_no_client_publishes_on_it() {
 #[tokio::test]
 async fn a_topic_on_the_bus_before_stays_when_its_client_goes() {
     let lamp = Lamp::start(|bus, _| {
-        let state = Declaration::new("test_msgs/State", 1, Kind::Latest);
+        let state = Declaration::new(PROGRAMS, 1, Kind::Latest);
         let mut kept = bus
             .publisher_declared("test/state", &state, "fixture")
             .unwrap();
@@ -1341,12 +1401,12 @@ async fn a_latest_topic_a_client_made_stays_once_its_publisher_goes() {
 #[tokio::test]
 async fn a_client_may_advertise_a_topic_that_keeps_its_newest_value() {
     let lamp = Lamp::start(|bus, _| {
-        let said = Declaration::new("test_msgs/Said", 1, Kind::Event);
+        let said = Declaration::new(PROGRAMS, 1, Kind::Event);
         drop(
             bus.publisher_declared("test/said", &said, "fixture")
                 .unwrap(),
         );
-        let state = Declaration::new("test_msgs/State", 1, Kind::Latest);
+        let state = Declaration::new(PROGRAMS, 1, Kind::Latest);
         drop(
             bus.publisher_declared("test/state", &state, "fixture")
                 .unwrap(),
@@ -1627,7 +1687,7 @@ async fn what_the_lamp_feels_never_reaches_a_client() {
 /// A topic of the lamp's own catalogue that isn't on the bus yet (after a
 /// boot, or a part that is off) is never declared for a client's ask:
 /// pai-bus has no undeclare, so the part's own publisher would be refused
-/// until a reboot. The client still publishes on it, undeclared.
+/// until a reboot. Nor does the client publish on it: on a lamp the lamp alone says it.
 #[tokio::test]
 async fn a_lamp_topic_not_yet_on_the_bus_is_never_declared_for_a_client() {
     let topic = pai_msgs::JointState::TOPIC;
@@ -1642,9 +1702,18 @@ async fn a_lamp_topic_not_yet_on_the_bus_is_never_declared_for_a_client() {
     );
     let mut client = Client::connect(&lamp).await;
     client.send(advertise(1, topic, Some("latest"))).await;
-    client.publish(1, json!({"name": []})).await;
-    client.channel_of_kind(topic, "unknown").await;
+    assert_eq!(
+        status(&mut client).await,
+        "body/joint_states: on a real lamp only the lamp itself can say this; try it on the \
+         virtual lamp, or use a name of your own, as my/joint_states"
+    );
     assert_eq!(lamp.bus.declaration(topic).unwrap(), None);
+    // A name of its own is free.
+    client
+        .send(advertise(2, "my/joint_states", Some("latest")))
+        .await;
+    client.publish(2, json!({"name": []})).await;
+    client.channel("my/joint_states").await;
 }
 
 #[tokio::test]
@@ -1676,7 +1745,7 @@ async fn body_targets_have_the_product_type_and_age_even_on_first_advertisement(
 async fn a_client_publish_goes_on_the_bus_as_the_bridge() {
     let lamp = Lamp::start(|bus, _| {
         // Declared latest: what the client sends there is kept.
-        let kept = Declaration::new("test_msgs/Kept", 1, Kind::Latest);
+        let kept = Declaration::new(PROGRAMS, 1, Kind::Latest);
         drop(
             bus.publisher_declared("test/kept", &kept, "fixture")
                 .unwrap(),
@@ -2225,9 +2294,9 @@ async fn camera_image_is_told_only_while_the_gate_is_open() {
     }
     say();
     assert!(silent(&mut client).await, "the gate was never heard");
-    // Open: the one said before comes, then the next.
+    // Open: not the one said before, but the next.
     let gate = Says::open(&lamp.bus);
-    client.data(1).await;
+    assert!(silent(&mut client).await, "said before the gate opened");
     let stamp = say();
     assert_eq!(client.data(1).await["stamp"], stamp);
     // Who asks now is answered at once with the one kept: well within the second that a program's
@@ -2255,6 +2324,8 @@ async fn camera_image_is_told_only_while_the_gate_is_open() {
     );
     // Shut: at once.
     let gate = Says::open(&lamp.bus);
+    assert!(silent(&mut client).await, "said while the gate was silent");
+    say();
     client.data(1).await;
     drop(gate);
     let senses = pai_msgs::GateSenses::declaration();
@@ -2330,7 +2401,7 @@ async fn status(client: &mut Client) -> String {
 #[tokio::test]
 async fn a_client_that_never_reads_stays_within_its_budget_while_others_receive() {
     const LAST: u64 = 699;
-    let declared = Declaration::new("test_msgs/Big", 1, Kind::Latest);
+    let declared = Declaration::new(PROGRAMS, 1, Kind::Latest);
     let lamp = Lamp::start(|_, _| {}).await;
     let mut publisher = lamp
         .bus
@@ -2899,13 +2970,149 @@ async fn a_body_that_stopped_reading_fails_the_call_in_time_and_others_still_ans
     );
 }
 
+/// A topic of the lamp's that is on no list: whoever asks for it is told so in a sentence, and gets
+/// nothing of it; what is on the list comes beside it, and so does a program's own. One that somebody
+/// has looked at and that isn't offered is no channel at all, nor is anything of an action's.
+#[tokio::test]
+async fn a_topic_that_is_not_offered_says_so() {
+    const TOPICS: [(&str, &str); 4] = [
+        ("new/things", "pai_msgs/NewThings"),
+        ("new/thing", "pai_msgs/NewThing"),
+        ("robot/health", "pai_msgs/Health"),
+        ("my/state", PROGRAMS),
+    ];
+    const NONE: [(&str, &str); 4] = [
+        ("agent/step", "pai_msgs/AgentStep"),
+        ("ears/somebody/request", "pai_msgs/EarsSomebody"),
+        ("speak/say/goal/request", "pai_msgs/SpeakSay"),
+        ("speak/say/status", "pai_msgs/SpeakSay"),
+    ];
+    let lamp = Lamp::start(|bus, _| {
+        for (topic, type_name) in NONE.into_iter().chain(TOPICS) {
+            let declared = Declaration::new(type_name, 1, Kind::Latest);
+            let mut kept = bus.publisher_declared(topic, &declared, "fixture").unwrap();
+            kept.publish_json(1, &json!({"of": topic})).unwrap();
+        }
+    })
+    .await;
+    let mut client = Client::connect(&lamp).await;
+    for (n, (topic, _)) in (1..).zip(TOPICS) {
+        client.subscribe(n, topic).await;
+    }
+    let (mut told, mut came) = (Vec::new(), Vec::new());
+    while told.len() < 2 || came.len() < 2 {
+        match client.next().await {
+            Event::Json(json) if json["op"] == "status" => {
+                assert_eq!(json["level"], 2);
+                told.push(json["message"].as_str().unwrap().to_owned());
+            }
+            Event::Data {
+                subscription,
+                payload,
+            } => came.push((subscription, payload["of"].clone())),
+            _ => {}
+        }
+    }
+    for (topic, _) in NONE {
+        assert!(
+            client.channels.iter().all(|on| on["topic"] != topic),
+            "{topic}"
+        );
+    }
+    for (topic, said) in ["new/things", "new/thing"].iter().zip(&told) {
+        assert_eq!(
+            *said,
+            format!(
+                "{topic}: programs aren't offered this topic, so nothing will come on it; the \
+                 reference (topics.md) has those they are"
+            )
+        );
+    }
+    came.sort_by_key(|(subscription, _)| *subscription);
+    assert_eq!(came, [(3, json!("robot/health")), (4, json!("my/state"))]);
+}
+
+/// A topic released programs know that nothing on the lamp says: it is listed still, and whoever asks
+/// for it is told so. Where the lamp says it, its word comes.
+#[tokio::test]
+async fn a_topic_that_is_gone_is_listed_and_says_so() {
+    let lamp = Lamp::start(|_, _| {}).await;
+    let mut client = Client::connect(&lamp).await;
+    let channel = client.channel("peek/monitor").await;
+    assert_eq!(channel["schemaName"], "pai_msgs/PeekMonitor");
+    assert_eq!(channel["lamp_kind"], "latest");
+    client.subscribe(1, "peek/monitor").await;
+    let told = loop {
+        match client.next().await {
+            Event::Json(json) if json["op"] == "status" => break json,
+            _ => {}
+        }
+    };
+    assert_eq!(
+        told["level"], 1,
+        "a warning: an error is what a program ends on"
+    );
+    let why = "peek/monitor is no longer sent: nothing on the robot says it any more, and nothing \
+               replaces it.";
+    assert_eq!(told["message"], why);
+
+    let lamp = Lamp::start(|bus, _| {
+        let declared = Declaration::new("pai_msgs/PeekMonitor", 1, Kind::Latest);
+        let mut kept = bus
+            .publisher_declared("peek/monitor", &declared, "fixture")
+            .unwrap();
+        kept.publish_json(1, &json!({"on": true})).unwrap();
+    })
+    .await;
+    let mut client = Client::connect(&lamp).await;
+    client.subscribe(1, "peek/monitor").await;
+    assert_eq!(client.data(1).await, json!({"on": true}));
+}
+
+/// A released program that waits for a gone topic, or publishes on one, is told once and goes on.
+#[tokio::test]
+async fn a_released_program_goes_on_after_the_sentence() {
+    let lamp = Lamp::start(|bus, _| {
+        let declared = Declaration::new(PROGRAMS, 1, Kind::Latest);
+        let mut kept = bus
+            .publisher_declared("test/after", &declared, "fixture")
+            .unwrap();
+        kept.publish_json(1, &json!({"on": true})).unwrap();
+    })
+    .await;
+    let mut client = Client::connect(&lamp).await;
+    client.subscribe(1, "goals/state").await;
+    let told = status(&mut client).await;
+    assert!(
+        told.starts_with("goals/state is no longer sent: read quiet_hours"),
+        "{told}"
+    );
+    client.send(advertise(1, "goals/set", None)).await;
+    let told = status(&mut client).await;
+    assert!(told.starts_with("goals/set is no longer sent: "), "{told}");
+    client
+        .publish(1, json!({"op": "set", "kind": "focus"}))
+        .await;
+    client.subscribe(2, "test/after").await;
+    assert_eq!(client.data(2).await, json!({"on": true}));
+    // The id is free once taken back: what comes on the next channel under it is not dropped.
+    client
+        .send(json!({"op": "unadvertise", "channelIds": [1]}))
+        .await;
+    client.send(advertise(1, "my/x", Some("latest"))).await;
+    client.publish(1, json!({"x": 1})).await;
+    client.subscribe(3, "my/x").await;
+    assert_eq!(client.data(3).await, json!({"x": 1}));
+}
+
 #[tokio::test]
 async fn a_client_holds_a_subscription_to_each_of_150_topics() {
     const TOPICS: usize = 150;
     let lamp = Lamp::start(|bus, _| {
+        let declared = Declaration::new(PROGRAMS, 1, Kind::Latest);
         for n in 0..TOPICS {
             let mut kept = bus
-                .publisher(&format!("many/t{n:03}"), Kind::Latest, "fixture")
+                .publisher_declared(&format!("many/t{n:03}"), &declared, "fixture")
                 .unwrap();
             kept.publish_json(1, &json!({"n": n})).unwrap();
         }
@@ -2941,7 +3148,7 @@ async fn a_client_holds_a_subscription_to_each_of_150_topics() {
 
 #[tokio::test]
 async fn only_a_topic_that_keeps_its_value_gives_one_on_subscribe() {
-    let said = Declaration::new("test_msgs/Said", 1, Kind::Event);
+    let said = Declaration::new(PROGRAMS, 1, Kind::Event);
     let lamp = Lamp::start(|bus, _| {
         let mut events = bus
             .publisher_declared("test/said", &said, "fixture")
@@ -2951,7 +3158,7 @@ async fn only_a_topic_that_keeps_its_value_gives_one_on_subscribe() {
         // event topic: still no kept value to give.
         let mut stray = bus.publisher("test/said", Kind::Latest, "stray").unwrap();
         stray.publish_json(1, &json!("stray kept")).unwrap();
-        let kept = Declaration::new("test_msgs/Kept", 1, Kind::Latest);
+        let kept = Declaration::new(PROGRAMS, 1, Kind::Latest);
         let mut kept = bus
             .publisher_declared("test/kept", &kept, "fixture")
             .unwrap();

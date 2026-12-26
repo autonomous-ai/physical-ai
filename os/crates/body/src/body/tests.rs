@@ -4938,6 +4938,7 @@ fn gesture_run_full(
                 expression: (glancing && expression_at.get() >= Duration::from_secs(6))
                     .then_some([-30.0, 0.0, 0.0]),
                 called: false,
+                addressed: false,
                 still: false,
                 paused: false,
                 stand_share: None,
@@ -5111,6 +5112,7 @@ fn expression_stream(
             gesture: None,
             expression: asked(time.get()),
             called: false,
+            addressed: false,
             still: false,
             paused: false,
             stand_share: None,
@@ -5343,12 +5345,21 @@ fn asked_lower_from_its_posture_it_never_rises_first() {
     }
 }
 
-/// Asked down for a moment and up again, as by a privacy slide that is only brushed, the lamp comes back
-/// to the posture it sits in, however far down it was by then. It stood up to its full height and sat
-/// down again (Quiet 2's play, 26 Dec).
+/// Asked down for a moment and up again, as by a privacy slide that is only brushed or goes to and fro,
+/// the lamp comes back to the posture it sits in by the way it went, however far down it was by then.
+/// It stood up to its full height and sat down again (Quiet 2's play, 26 Dec). Down for six seconds it
+/// has folded whole, and stands up as from any fold.
 #[test]
 fn asked_down_for_a_moment_it_keeps_its_seat() {
-    for down_ms in [200, 700, 1_500] {
+    type Down = fn(u128) -> bool;
+    let downs: [(&str, Down); 5] = [
+        ("0.2 s", |ms| ms < 200),
+        ("0.7 s", |ms| ms < 700),
+        ("1.5 s", |ms| ms < 1_500),
+        ("3 s", |ms| ms < 3_000),
+        ("five times 0.4 s", |ms| ms < 4_000 && ms / 400 % 2 == 0),
+    ];
+    for (how, down) in downs {
         let quiet = |_| {
             let asked = breathes(None).map(|asked| crate::breath::Asked {
                 rest: Some(0.0),
@@ -5356,23 +5367,63 @@ fn asked_down_for_a_moment_it_keeps_its_seat() {
             });
             (Mood::Resting, asked, false)
         };
-        let moment = move |at: Duration| {
-            let down = (30_000..30_000 + down_ms).contains(&at.as_millis());
-            Some(if down { 0.0 } else { 1.0 })
+        let height = move |at: Duration| {
+            let since = at.as_millis().checked_sub(30_000);
+            Some(if since.is_some_and(down) { 0.0 } else { 1.0 })
         };
-        let (report, seen, sits) = shifting_run(quiet, 50, true, moment, None);
+        let (report, seen, sits) = shifting_run(quiet, 50, true, height, None);
         assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
         assert!(sits.iter().any(|(at, sits)| at.as_secs() == 29 && *sits));
         let (before, after) = (arm_between(&seen, 16, 30), arm_between(&seen, 30, 48));
         assert!(
             after.1 <= before.1 + 3,
-            "down for {down_ms} ms it stood up: {before:?}, {after:?}"
+            "down for {how} it stood up: {before:?}, {after:?}"
         );
         let settled = arm_between(&seen, 38, 48);
         assert!(
             settled.0 + 3 >= before.0,
-            "down for {down_ms} ms it sits another way: {before:?}, {settled:?}"
+            "down for {how} it sits another way: {before:?}, {settled:?}"
         );
+    }
+}
+
+/// Asked to another height and back at any moment, also on the very step it arrives, it never jumps into
+/// its seat (Reviewer 4 on #12964): it goes hardly quicker than as it gets up.
+#[test]
+fn turned_back_at_any_moment_it_never_jumps_into_its_seat() {
+    let sits = |_| {
+        let asked = breathes(None).map(|asked| crate::breath::Asked {
+            rest: Some(0.0),
+            ..asked
+        });
+        (Mood::Resting, asked, false)
+    };
+    // The most its shoulder's goal goes in one step within `seconds`.
+    let quickest = |seen: &At<u16>, seconds: std::ops::Range<u64>| {
+        let seen = seen
+            .iter()
+            .filter(|(at, _)| seconds.contains(&at.as_secs()));
+        let seen: Vec<_> = seen.map(|(_, shoulder)| *shoulder).collect();
+        let steps = seen.windows(2).map(|two| two[0].abs_diff(two[1]));
+        steps.max().unwrap()
+    };
+    // Spoken to, it gets up from its fold.
+    let spoken_to = |_| (Mood::Listening, None, false);
+    let (_, rises, _) = shifting_run(spoken_to, 25, false, |_| Some(1.0), None);
+    let rise = quickest(&rises, 0..20);
+    for lower in [0.5, 0.95] {
+        for back in (100..3_000).step_by(20) {
+            let height = move |at: Duration| {
+                let away = (18_000..18_000 + back).contains(&at.as_millis());
+                Some(if away { lower } else { 1.0 })
+            };
+            let (_, seen, _) = shifting_run(sits, 25, true, height, None);
+            let most = quickest(&seen, 18..24);
+            assert!(
+                most <= rise + rise / 2,
+                "to {lower}, back after {back} ms: {most} in a step, getting up {rise}"
+            );
+        }
     }
 }
 
@@ -6629,6 +6680,7 @@ fn speaking_run_with(
             gesture: None,
             expression: (time.get() >= from && time.get() < until).then_some(offsets),
             called: false,
+            addressed: false,
             still: false,
             paused: false,
             stand_share: None,
@@ -7481,6 +7533,7 @@ fn rest_glances_watched(
                 .find(|(from, until, _)| (*from..*until).contains(&time.get()))
                 .map(|(_, _, pitch)| [*pitch, 0.0, 0.0]),
             called: false,
+            addressed: false,
             still: false,
             paused: false,
             stand_share: None,
@@ -7645,6 +7698,7 @@ fn rest_glance_under_a_held_look(down: f32, glance: bool) -> Vec<(Duration, u16,
                 expression: (glance && (GLANCE_FROM..Duration::from_secs(18)).contains(&now))
                     .then_some([40.0, 0.0, 0.0]),
                 called: false,
+                addressed: false,
                 still: false,
                 paused: false,
                 stand_share: None,
@@ -9508,6 +9562,7 @@ fn a_lamp_is_not_stood_up_farther_back_than_v1s_line() {
             gesture: None,
             expression: None,
             called: false,
+            addressed: false,
             still: false,
             paused: false,
             stand_share: None,
@@ -9597,6 +9652,7 @@ fn a_gesture_waits_for_a_lamp_that_is_rising_and_is_forgotten_by_one_that_is_not
             gesture: (!std::mem::replace(&mut asked_once, true)).then_some(&crate::clips::NOD),
             expression: None,
             called: false,
+            addressed: false,
             still: false,
             paused: false,
             stand_share: None,
@@ -9704,6 +9760,7 @@ fn the_heads_pitch_is_never_asked_under_its_floor_whatever_adds_up() {
                 gesture: due.then_some(&crate::clips::STRETCHING),
                 expression: None,
                 called: false,
+                addressed: false,
                 still: false,
                 paused: false,
                 stand_share: None,
@@ -10519,6 +10576,7 @@ fn it_stands_up_for_somebody_in_front_of_it_and_stays_up_while_they_are_there() 
                     gesture: None,
                     expression: None,
                     called: false,
+                    addressed: false,
                     still: false,
                     paused: false,
                     stand_share: None,
@@ -10621,6 +10679,7 @@ fn paused_with_somebody_still_in_front_of_it_a_standing_lamp_folds() {
                 gesture: None,
                 expression: None,
                 called: false,
+                addressed: false,
                 still: false,
                 paused: false,
                 stand_share: None,
@@ -10728,6 +10787,7 @@ fn put_to_sleep_by_the_head_with_somebody_in_front_of_it_a_standing_lamp_folds_n
                 gesture: None,
                 expression: None,
                 called: false,
+                addressed: false,
                 still: false,
                 paused: false,
                 stand_share: None,
@@ -13691,6 +13751,7 @@ fn called_run(
                 gesture: None,
                 expression: None,
                 called,
+                addressed: false,
                 still: false,
                 paused: false,
                 stand_share: None,
@@ -13811,6 +13872,7 @@ fn called_standing_run(
                 gesture: None,
                 expression: Some([(now.as_secs_f32() * 1.2).sin() * 4.0, 0.0, 0.0]),
                 called,
+                addressed: false,
                 still: false,
                 paused: false,
                 stand_share: None,

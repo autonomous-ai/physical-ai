@@ -5,7 +5,7 @@
 //! never guesses it.
 //!
 //! - `usage_reports`: `pai-cloud`'s kept `reports/state`.
-//! - `settings`: the volume (`speaker/volume`, `pai-actions`), the language and the voice
+//! - `settings`: the volume (`speaker/volume`, `pai-voice`), the language and the voice
 //!   (`setup/language`, `setup/voice`, setup), whether the camera is open (`gate/senses`, `pai-gate`), and the two yeses about
 //!   looking (`consent/state`, `pai-voice`), each as what it allows.
 //! - `yourself` ([`runs_on`]): the model that answers this talk, which the mind knows itself, and the

@@ -208,6 +208,10 @@ pub struct AtDesk {
     /// (contract 0.314). None when the lamp saw nobody sit there before, since it began to look.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sat_until_us: Option<u64>,
+    /// With the chair empty: the side of the picture they left by, when the eyes saw them stand up and
+    /// go (`room/stood_up`). None when it wasn't seen, or was near the middle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left_by: Option<crate::Side>,
     /// Whether nobody had sat there today before this sitting. None while nobody sits, and when the
     /// lamp began to look only today and has seen nobody before them: then it can't know.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -223,6 +227,19 @@ pub struct AtDesk {
     /// How they have sat lately (`humans/posture`). None as `seen_more`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub posture: Option<HumanPosture>,
+    /// The last time they had their head down this sitting, a short look up forgiven as a short look away
+    /// is ([`crate::RoomActivity::SITTING_GAP_S`], contract 0.379). None when it wasn't down.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head_down: Option<HeadDown>,
+}
+
+/// From when to when somebody at the desk had their head down.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeadDown {
+    pub since_us: u64,
+    /// When they looked up. None while it is down.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until_us: Option<u64>,
 }
 
 /// When the one at the desk was last seen doing each since they sat down, none for what wasn't seen,
@@ -237,6 +254,12 @@ pub struct SeenMore {
     pub celebrated_us: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub work: Option<SeenAtWork>,
+    /// How often they were seen drinking and eating since `pai-seen` has counted: it begins anew when
+    /// they stand up for a moment.
+    #[serde(default, skip_serializing_if = "crate::is_zero")]
+    pub drank_times: u32,
+    #[serde(default, skip_serializing_if = "crate::is_zero")]
+    pub ate_times: u32,
 }
 
 /// Work at the desk, as a coarse kind.

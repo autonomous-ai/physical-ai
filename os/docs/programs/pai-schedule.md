@@ -2,11 +2,12 @@
 
 ## What it owns
 
-It keeps every timer and reminder, and says on `schedule/due` when one is due.
+It keeps timers, reminders and scheduled skills. On `schedule/due` it names the next thing to say and the next skill to run separately.
 
 - **The store:** a private database on the lamp. A change is saved before anyone sees it, so a power cut loses nothing that was confirmed.
 - **Time:** repeats, days, time zones, and what happens when the clock was wrong or the lamp was off.
 - **What is too late:** an old timer or reminder is dropped, not said.
+- **A [page’s own time](../skill-format.md#a-pages-own-time)** comes from the enabled skills list. When due, `pai-tasks` starts it without a model choosing. If the lamp was off, the schedule skips that start. It keeps the name and time for `pai-mind` to tell someone when the room has company, even if the next run has already happened.
 - **The tools for them:** setting, listing, moving, putting off and cancelling, with the words the model reads and what it is told after each. A change comes from `pai-act` and ends with one `robot/outcome`; the list is answered at once.
 - **One change, once:** each change names the store, its revision and a request id, so the same ask sent twice is done once.
 
@@ -23,6 +24,7 @@ It keeps every timer and reminder, and says on `schedule/due` when one is due.
 | Topic | Kind | Written by |
 |---|---|---|
 | `gate/hold` (the design's; not seen in the code) | kept | `pai-gate` |
+| `skills/changed` | kept | `pai-skills` |
 
 ## What it writes
 
@@ -30,18 +32,19 @@ It keeps every timer and reminder, and says on `schedule/due` when one is due.
 |---|---|---|
 | `act/progress` | event | `pai-skills`, `pai-world` |
 | `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-world` |
-| `schedule/due` | – | `pai-mind`, `pai-skills`, `pai-voice`, `pai-world` |
+| `schedule/due` | – | `pai-mind`, `pai-tasks`, `pai-voice`, `pai-world`; by the design, not seen in the code: `pai-skills` |
 | `schedule/next` | – | `pai-world` |
 
 ## Asks
 
 | It answers | Asked by |
 |---|---|
-| `schedule/call` | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-voice` |
+| `schedule/call` | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-voice` |
 
 | It asks | Answered by |
 |---|---|
 | `schedule/call` | – |
+| `skills/brief` | `pai-skills` |
 
 ## Its code and tests
 
@@ -49,7 +52,7 @@ It keeps every timer and reminder, and says on `schedule/due` when one is due.
 - **On a lamp:** `os/deploy/product/pai-schedule.service`
 - **Tests:** beside the code and in `os/crates/schedule/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-schedule`
-- **Scenes that check a topic it writes:** `act-nod-called`, `act-sounds-stop`, `act-sounds-talk`, `act-turns`, `act-two-marks`, `answer-noise`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `idle-shift`, `mind-both-know`, `model-gone`, `power-gone`, `reminder`, `reminder-asked`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `setting-not-kept`, `settings`, `skill-look`, `skill-start-stop`, `slide-job`, `slide-sleeps`, `task`, `task-stop`, `thought-feeling-acts`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-skill-asked`, `thought-skill-twice`, `thought-tools`, `thought-welcome`, `told-to-sleep`
+- **Scenes that check a topic it writes:** `act-nod-called`, `act-sounds-stop`, `act-sounds-talk`, `act-turns`, `act-two-marks`, `answer-noise`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `go-on-after-wait`, `idle-shift`, `mind-both-know`, `model-gone`, `power-gone`, `reminder`, `reminder-asked`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `setting-not-kept`, `settings`, `skill-look`, `skill-start-stop`, `slide-job`, `slide-sleeps`, `task`, `task-stop`, `thought-feeling-acts`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-skill-asked`, `thought-skill-twice`, `thought-tools`, `thought-welcome`, `told-to-sleep`
 
 <!-- /facts -->
 

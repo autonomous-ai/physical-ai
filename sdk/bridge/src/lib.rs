@@ -40,6 +40,7 @@ mod gestures;
 mod http;
 mod light;
 mod names;
+mod offered;
 mod old_mute;
 pub mod origin;
 mod ring;

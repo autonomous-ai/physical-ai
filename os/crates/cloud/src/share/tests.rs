@@ -1141,7 +1141,7 @@ fn a_preview_says_pack_refused_in_vietnamese_for_vi_and_the_packers_line_otherwi
     let vi = preview("vi");
     assert_eq!(
         vi["pack_refused"],
-        "chưa đóng gói được: skill.toml cần một trigger hoặc một tool, và ít nhất một [[do]]",
+        "chưa đóng gói được: skill.toml cần một trigger, một tool hoặc [schedule] riêng và ít nhất một [[do]]",
         "{vi}"
     );
     assert_eq!(vi["sha256"], Value::Null);
@@ -1150,7 +1150,7 @@ fn a_preview_says_pack_refused_in_vietnamese_for_vi_and_the_packers_line_otherwi
         let other = preview(language);
         assert_eq!(
             other["pack_refused"],
-            "not packed: skill.toml needs a trigger or a tool, and at least one [[do]]",
+            "not packed: skill.toml needs a trigger or a tool (or its own [schedule]), and at least one [[do]]",
             "{language}"
         );
         assert_eq!(other["sha256"], Value::Null);
@@ -1278,8 +1278,8 @@ fn refusals(at: &str) -> Vec<(String, &'static str, &'static str)> {
     vec![
         (
             refused(made_by_words),
-            "not packed: skill.toml needs a trigger or a tool, and at least one [[do]]",
-            "chưa đóng gói được: skill.toml cần một trigger hoặc một tool, và ít nhất một [[do]]",
+            "not packed: skill.toml needs a trigger or a tool (or its own [schedule]), and at least one [[do]]",
+            "chưa đóng gói được: skill.toml cần một trigger, một tool hoặc [schedule] riêng và ít nhất một [[do]]",
         ),
         (
             refused(words_and_trigger),

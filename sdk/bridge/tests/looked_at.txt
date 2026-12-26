@@ -9,12 +9,14 @@ apps/took: turn app
 apps/trigger: turn line app trigger phrase at_ms
 body/gesture: name state source why by mark
 body/now: ask reflex other since_us sits_since_us
+gate/hold: scopes why word_us told_to_wait
 hearing/turn: line state since_us request words
 light/mark: claim kind blink
 light/mark_drawn: source clock_id at_us
 light/request: claim light pattern fade_ms pixels drawn id cause
 light/show: person person_at_ms request taken_at_us
-mind/decision: id cause cause_id also acts said says quiet withheld
+mind/decision: id cause cause_id also acts said says quiet withheld over
+relay/near: read_us chat speech listening
 robot/outcome: ask cause who what outcome why by by_ask from at_us took_ms undone heard
 speaker/played: of from to start_us end_us level coming ended
 voice/activity: stamp session_id turn request speaking
@@ -37,7 +39,7 @@ voice/turn: request verdict
 voice/turn_record: turn at_min heard_to_first_sound_ms cut_ins tool_calls tool_timeouts tool_errors outcome words_heard words_said heard_wrongly name_missed held_then_repeated failed proofs route build epoch seq admission origin terminal provider_wrote local_wrote provider_audio settled provider_complete playback_gaps build_id clock_set cases_truncated proofs_truncated signals_measured
 voice/turn_time: after_ms
 world/events: kind at_us ref since_us
-world/state: people_in_view known_in_view facing_lamp someone_talking talking_to voices_recent lamp_last_spoke_ms_ago lamp_last_spoke_kind conversation_open window_left_ms tasks_running privacy muted quiet_hours room at_ms seq self turn here hold lamp people air focus touch heard seen watching_s
+world/state: people_in_view known_in_view facing_lamp someone_talking talking_to voices_recent lamp_last_spoke_ms_ago lamp_last_spoke_kind conversation_open window_left_ms tasks_running privacy muted quiet_hours room at_ms seq self turn here hold people air focus touch heard seen news watching_s zone
 
 # Shows what the lamp does or what the room sounds like, and names no line: told as it is.
 actions/done: server caller operation outcome reason elapsed_us request_id
@@ -56,7 +58,6 @@ ears/classes:
 ears/level: level_db floor_db own_voice
 expression/body: lease offsets hold
 expression/state: stamp enabled turn request behaviours missing warnings body light asleep mood
-gate/hold: scopes why
 light/command: on colour level
 light/drawn: on colour level
 light/outranked: source by
@@ -79,7 +80,6 @@ speaker/audio: sample_rate channels sample_format sequence
 speaker/state: stamp session_id mute_generation volume_raw muted
 speaker/volume: volume muted
 tasks/status: store_id run tasks unread settled
-tasks/step: task engine n at_unix_ms kind tool args result ok store_id
 
 # Has nothing to do with a line.
 account/state: signed_out for_s
@@ -152,7 +152,6 @@ mind/moment/reply: taken said why say
 mind/moment/request: impulses opening deadline_ms talk
 name/heard: hearing score ago_ms rising
 output/caps: stamp session_id revision entries
-peek/monitor: on
 privacy/observation:
 privacy/state:
 privacy/switch:
@@ -186,7 +185,7 @@ skills/run/request: id cause claim renews skill impulse args said_us
 skills/tools: file
 speaker/play: of from last drop
 speaker1/play: sample_rate channels sample_format sequence
-stop/heard: score ago_ms word over
+stop/heard: score ago_ms word_us word over
 tasks/engines: default engines
 think/slow/events:
 update/check: retry now

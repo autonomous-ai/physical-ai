@@ -196,7 +196,7 @@ impl StepAction {
             }
             self.strength()?;
         }
-        // How many a setting takes is `pai-actions`' to say, which checks each of its own.
+        // How many a setting takes is its program's to say, which checks each of its own.
         if self.kind != ActionKind::Call && self.args.len() > ThoughtStep::ARGS_MOST {
             return invalid(format!(
                 "{} args: at most {}",
@@ -408,7 +408,7 @@ impl ThoughtStep {
         }
         for action in &self.actions {
             if action.kind == ActionKind::Call {
-                return invalid("a step asks no call of pai-actions' own".into());
+                return invalid("a step asks no call by name".into());
             }
             if action.kind == ActionKind::Feel {
                 return invalid("a step says what it feels in its answers".into());
@@ -570,6 +570,10 @@ pub struct MindState {
     /// What it last saw (0.162): a step's `seeing`, and when the picture it was shown was taken.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub saw: Option<MindNotice>,
+    /// How the people there seemed (0.353): the `people` of the newest step that was shown a picture, and
+    /// when that was taken. None when it said nothing of anybody. It goes as `saw` does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub people: Option<MindNotice>,
     /// The newest step told of words the record may not have (0.162): what the thinking says since
     /// then may say them again. Kept until a forget.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -623,6 +627,7 @@ impl MindState {
             attends: None,
             aware: None,
             saw: None,
+            people: None,
             withheld: None,
         }
     }
@@ -635,7 +640,11 @@ impl MindState {
         if self.since_us == 0 || self.since_us > self.at_us {
             return invalid("since_us is 0 or after at_us".into());
         }
-        for (what, notice) in [("aware", &self.aware), ("saw", &self.saw)] {
+        for (what, notice) in [
+            ("aware", &self.aware),
+            ("saw", &self.saw),
+            ("people", &self.people),
+        ] {
             if let Some(notice) = notice {
                 if notice.at_us == 0 || notice.at_us > self.at_us {
                     return invalid(format!("{what} is at 0 or after at_us"));
@@ -943,6 +952,35 @@ pub struct PoseAsked<'a> {
 }
 
 impl ActRequest {
+    /// A local skill at the time its owner enabled. Only the private
+    /// schedule reader can attest that its time has come.
+    pub fn scheduled_skill(id: String, cause: String, skill: String, at_us: u64) -> Self {
+        // Like a reminder, use the due ask's own id. There is no new
+        // heard line to wait for. Each step inherits its run's asker.
+        Self {
+            asked_by: Some(id.clone()),
+            id,
+            at_us,
+            cause: Some(cause),
+            from: ActFrom::Talk,
+            action: StepAction {
+                kind: ActionKind::Skill,
+                what: skill,
+                answers: None,
+                args: BTreeMap::from([("at_its_time".into(), serde_json::Value::Bool(true))]),
+            },
+            when: None,
+            withheld: None,
+            forgot_us: None,
+            drawn: None,
+            work: None,
+            piece: None,
+            said_us: None,
+            caller: None,
+            task: None,
+        }
+    }
+
     /// The phrase it goes with, if it goes with one.
     pub fn phrase(&self) -> Option<&ActPhrase> {
         match &self.when {
@@ -968,6 +1006,8 @@ impl ActRequest {
     pub const TYPE: &str = "pai_msgs/ActRequest";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "act/request";
+    /// `pai-act`'s name on this topic: it alone carries an ask out. Others read it for a person's stop.
+    pub const READER: &str = "act";
     /// A task's arg that stops work under way: its number, or `true` for the only one going.
     pub const STOP: &str = "stop";
     /// A task's arg, the talk's alone, about signing a person's computer in (contract 0.235): `"start"`

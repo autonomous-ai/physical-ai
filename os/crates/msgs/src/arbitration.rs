@@ -580,16 +580,10 @@ pub enum RunsAs {
 
 /// The most each part's caller may ask at, by its systemd unit (phase 0 of
 /// the lamp programming protocol, #3504): a claim above it is held to it.
-pub const MOST_BY_UNIT: [(&str, RunsAs, Priority); 6] = [
+pub const MOST_BY_UNIT: [(&str, RunsAs, Priority); 5] = [
     ("pai-voice.service", RunsAs::Root, Priority::Person),
     // The app's light preview asks at conversation (`cloud/src/lamp.rs`).
     ("pai-cloud.service", RunsAs::Lampos, Priority::Conversation),
-    // The voice's light and volume tools go through it.
-    (
-        "pai-actions.service",
-        RunsAs::Lampos,
-        Priority::Conversation,
-    ),
     ("pai-skills.service", RunsAs::Lampos, Priority::Skill),
     // The programming door (#3715), not `pai-controls`, the touch pads.
     ("pai-control.service", RunsAs::Lampos, Priority::Skill),
@@ -654,7 +648,8 @@ mod tests {
         let most = |unit, uid| most_for(unit, uid, lampos);
         assert_eq!(most(Some("pai-voice.service"), 0), Some(Person));
         assert_eq!(most(Some("pai-cloud.service"), 990), Some(Conversation));
-        assert_eq!(most(Some("pai-actions.service"), 990), Some(Conversation));
+        // Gone since 25 Dec 2026: a unit of that name asks as anyone does.
+        assert_eq!(most(Some("pai-actions.service"), 990), Some(Idle));
         assert_eq!(most(Some("pai-skills.service"), 990), Some(Skill));
         assert_eq!(most(Some("pai-control.service"), 990), Some(Skill));
         assert_eq!(most(Some("pai-expression.service"), 990), Some(Idle));

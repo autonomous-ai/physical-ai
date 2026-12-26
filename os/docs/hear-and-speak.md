@@ -69,6 +69,12 @@ with it: somebody who asked isn't left without one because a timer's line sounds
 voice is free and nobody talks, and the asker is told `begun` and one end,
 or that its own time ran out.
 
+**What the lamp had to say of its own, and hadn't begun,** ends as somebody's line turns out to be for it, like an answer
+it hadn't begun. The mind's ask says that it answers nobody (`answers: false`). Before 26 Dec it was said between the
+line and its answer, which then waited for it: 15 of 180 answers on the test lamp, 1 to 11 s each. Its asker reads that
+it wasn't heard. A line somebody is owed, a timer's or a program's, stays as it was: it is said once nobody talks, or
+after the answer if that was asked by then.
+
 **A piece that comes late** leaves a pause, as the sentence before it has ended. If the talk's writer is gone, its end
 is told as failed.
 
@@ -195,6 +201,9 @@ line end, the samples), always 24 kHz, one channel, 16 bits, 20 ms a block. The 
   holds at most 40 ms.
 - **`voice/playout` is the same fact with a number the old voice gave.** Its readers (`pai-expression`, `pai-stop`,
   `pai-world`) move to `speaker/played`, and it goes. `pai-stop` and `pai-name` read both (0.292).
+- **Its own sounds with no words**, "hm?" and the breath it falls asleep with, are acts of the library (0.304):
+  `pai-mood` asks for one as a hand taps the head, is about to put the lamp to sleep or wakes it, and `pai-act` has `pai-speak`
+  make its sound (`sound`). They are no speech, and any words end them.
 - **Other sounds** go the same way, through `pai-speak`: a recording, a paired computer's sound, the self-test's tone.
   A skill's, a computer's and set-up's are asked of `pai-act` as a talk with `args.file`, and take the voice's turn as words do.
 

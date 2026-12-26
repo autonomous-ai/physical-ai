@@ -64,6 +64,9 @@ macro_rules! embedded {
 /// `pai-voice` is three programs now, `pai-sound`, `pai-hear` and `pai-speak`
 /// (docs/hear-and-speak.md). Its settings in `/etc/pai/voice` are theirs, and
 /// what it kept in `/var/lib/pai/voice` stays.
+/// `pai-actions` has nothing left to do (25 Dec 2026): the volume is `pai-sound`'s, the light
+/// `pai-light`'s, timers and reminders `pai-schedule`'s. The kept level and the night's limits, which
+/// were its, stay where they are: `pai-sound` and `pai-light` keep them.
 /// `pai-peek`, the page of what was heard and said, is gone (the PM, 26 Dec 2026, #12964): only a
 /// developer opened it. The turns it kept, with their words, stay for the seven days it promised:
 /// `pai-mind` drops each at that age, and all of them with a "forget everything".
@@ -77,6 +80,7 @@ pub const RETIRED: &[(&str, &[&str])] = &[
     ("pai-mood.service", &["/opt/pai/mood"]),
     ("pai-call.service", &["/opt/pai/call"]),
     ("pai-voice.service", &["/opt/pai/voice"]),
+    ("pai-actions.service", &["/opt/pai/actions"]),
     ("pai-peek.service", &["/opt/pai/peek"]),
 ];
 
@@ -94,12 +98,13 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai-hear.service"),
     embedded!("pai-speak.service"),
     embedded!("pai-stop.service"),
+    // Whose voice said a line, for pai-hear (docs/same-voice.md).
+    embedded!("pai-same-voice.service"),
     embedded!("pai-body.service"),
     embedded!("pai-body-port.service"),
     embedded!("pai-eyes.service"),
     embedded!("pai-name.service"),
     embedded!("pai-expression.service"),
-    embedded!("pai-actions.service"),
     embedded!("pai-memory.service"),
     // The lamp on the company broker, for the Autonomous app (#1396); off
     // unless set.
@@ -237,7 +242,6 @@ pub const PRODUCT: &[(&str, &str)] = &[
 pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-act-run@.service",
     "pai-act.service",
-    "pai-actions.service",
     "pai-air-clock.service",
     "pai-air.service",
     "pai-apps-folders.service",
@@ -269,6 +273,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-posture.service",
     "pai-records.service",
     "pai-region.service",
+    "pai-same-voice.service",
     "pai-schedule.service",
     "pai-search.service",
     "pai-seen.service",
@@ -1373,13 +1378,10 @@ pub const BESIDE: &[(&str, &[&str])] = &[("pai-hear", &["pai-turn-end"])];
 /// once, when it does not: the factory's steps run the body's from the
 /// body's folder (`deploy/factory/steps.sh`, #2189), and a build from before
 /// they were made (19 Oct) must still install, as a lamp put back on one
-/// does (the reviewer on #2249). Whose voice it was is told from what the
-/// hearing took down, so that check stands beside it.
+/// does (the reviewer on #2249).
 /// A round puts them beside too when the build carries them (crate::round).
-pub const BESIDE_IF_CARRIED: &[(&str, &[&str])] = &[
-    ("pai-body", &["pai-body-measure", "pai-body-mood"]),
-    ("pai-hear", &["pai-same-voice"]),
-];
+pub const BESIDE_IF_CARRIED: &[(&str, &[&str])] =
+    &[("pai-body", &["pai-body-measure", "pai-body-mood"])];
 
 /// Whether a list of units holds the Wi-Fi helper only with its boot half
 /// listed and enabled (the first builder's P3 4 on #2617).

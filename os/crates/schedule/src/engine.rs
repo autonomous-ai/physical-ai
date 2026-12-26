@@ -16,6 +16,7 @@ use std::{
     fmt, io,
 };
 
+mod installed;
 mod stored;
 
 /// Optional stored metadata may be added without a bump. New enum values,
@@ -24,11 +25,28 @@ mod stored;
 /// 2: a reminder every so many minutes or hours (`Repeat::Every`). A store is
 /// written as 2 only while it holds one ([`written_schema`]); otherwise as 1,
 /// which a build from before reads as it always did.
-const SCHEMA: u32 = 2;
+/// 3: a scheduled skill or a Monday-to-Friday repeat.
+/// 4: an installed page's own time, started only while the page is on.
+/// 5: one repeat on a list of local days.
+const SCHEMA: u32 = 5;
 
-/// The oldest schema whose builds read every item in `state`: 2 with an
-/// `every` among its deadlines or snoozes, else 1.
+/// Write the oldest schema whose readers understand the whole schedule.
 fn written_schema(state: &State) -> u32 {
+    if state
+        .items
+        .iter()
+        .any(|i| matches!(i.deadline.repeat, Some(time::Repeat::Days { .. })))
+    {
+        return 5;
+    }
+    if state.items.iter().any(|i| i.text.installed()) {
+        return 4;
+    }
+    if state.items.iter().any(|item| {
+        !item.text.spoken() || matches!(item.deadline.repeat, Some(time::Repeat::Weekdays { .. }))
+    }) {
+        return 3;
+    }
     let every = |deadline: &crate::time::Deadline| {
         matches!(deadline.repeat, Some(crate::time::Repeat::Every { .. }))
     };
@@ -153,12 +171,80 @@ fn bad_time(_: impl fmt::Display) -> Error {
 struct Pending {
     overdue_at_detection_ms: u64,
     recovered_late: bool,
+    /// What kept this start waiting and whether the person heard it.
+    /// Both go with the occurrence on cancel, snooze, forget or start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    blocked: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    told: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(untagged, deny_unknown_fields)]
+enum Content {
+    // Old stores and ordinary reminders still hold a string. A reader that
+    // predates skills preserves a non-string as unread instead of saying it.
+    Speech(String),
+    Installed {
+        skill: String,
+        schedule: pai_msgs::SkillTime,
+    },
+    Skill {
+        skill: String,
+        words: String,
+        cause: String,
+    },
+}
+
+impl Content {
+    fn new(request: &Request, text: &str) -> Self {
+        let words = text.trim().to_owned();
+        match request {
+            Request::SetSkill { skill, cause, .. } => Self::Skill {
+                skill: skill.clone(),
+                words,
+                cause: cause.clone(),
+            },
+            _ => Self::Speech(words),
+        }
+    }
+    fn spoken(&self) -> bool {
+        matches!(self, Self::Speech(_))
+    }
+    fn label(&self) -> &str {
+        match self {
+            Self::Speech(text) => text,
+            Self::Skill { skill, .. } | Self::Installed { skill, .. } => skill,
+        }
+    }
+    fn valid(&self) -> bool {
+        match self {
+            Self::Speech(text) => valid_text(text),
+            Self::Installed { skill, schedule } => {
+                pai_msgs::is_skill(skill) && time::skill_when(schedule).is_ok()
+            }
+            Self::Skill {
+                skill,
+                words,
+                cause,
+            } => pai_msgs::is_skill(skill) && pai_msgs::is_id(cause) && valid_text(words),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+struct Missed {
+    delivery: u64,
+    unix_ms: i64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Item {
+    /// The last missed start of this page. Its next time is independent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    missed: Option<Missed>,
     id: u64,
-    text: String,
+    text: Content,
     created_unix_ms: i64,
     request_id: String,
     #[serde(deserialize_with = "stored::deadline")]
@@ -183,7 +269,7 @@ impl Item {
     /// whose deadline keeps an elapsed clock. A snooze never changes the
     /// original deadline, so a snoozed timer stays a timer (#1595).
     fn timer(&self) -> bool {
-        self.deadline.elapsed.is_some()
+        self.text.spoken() && self.deadline.elapsed.is_some()
     }
 
     /// A timer the room hears ([`visible`]): set with nobody sure, for at
@@ -274,7 +360,8 @@ impl Said {
                 && item.snooze.is_none()
                 && item.deadline.repeat.is_none()
                 && item.deadline.check().is_ok()
-                && valid_text(&item.text)
+                && item.text.spoken()
+                && item.text.valid()
                 && valid_request_id(&item.request_id)
                 && item.person == self.person
         }) && self.id > 0
@@ -487,7 +574,17 @@ impl State {
             if item.id <= last_id
                 || item.id >= self.next_id
                 || item.delivery == 0
-                || !valid_text(&item.text)
+                || !item.text.valid()
+                || item.missed.as_ref().is_some_and(|m| {
+                    !item.text.installed()
+                        || m.delivery == 0
+                        || m.delivery >= item.delivery
+                        || !(time::MIN_UNIX_MS..=time::MAX_UNIX_MS).contains(&m.unix_ms)
+                })
+                || item.pending.as_ref().is_some_and(|p| match &p.blocked {
+                    Some(why) => item.text.spoken() || !pai_msgs::is_code(why),
+                    None => p.told,
+                })
                 || !valid_request_id(&item.request_id)
                 || !(time::MIN_UNIX_MS..=time::MAX_UNIX_MS).contains(&item.created_unix_ms)
                 || item.person.as_deref().is_some_and(|p| !valid_person(p))
@@ -524,12 +621,12 @@ impl State {
             }
             let receipt_revision = guard.revision.checked_add(1).ok_or_else(invalid)?;
             let body = match &receipt.request {
-                Request::Set { text, person, .. } => {
+                Request::Set { text, person, .. } | Request::SetSkill { text, person, .. } => {
                     let item = self.items.last().ok_or_else(invalid)?;
                     if item.id != self.next_id - 1
                         || item.request_id != guard.request_id
                         || item.person != *person
-                        || item.text != text.trim()
+                        || item.text != Content::new(&receipt.request, text)
                         || item.delivery != 1
                         || item.snooze.is_some()
                         || !valid_text(text)
@@ -576,7 +673,7 @@ impl State {
                     }
                     json!({"snoozed":true,"id":id,"delivery":item.delivery,"due_unix_ms":until.unix_ms,"local":until.local})
                 }
-                Request::Ack { id, delivery, .. } => {
+                Request::Ack { id, delivery, .. } | Request::AckSkill { id, delivery, .. } => {
                     if *id == 0
                         || *delivery == 0
                         || self.items.iter().find(|i| i.id == *id).is_some_and(|i| {
@@ -599,6 +696,12 @@ impl State {
 
 pub struct Engine<P: Persistence> {
     persistence: P,
+    /// The saved deadlines are inert until this boot has the enabled list.
+    pages_live: bool,
+    // Only the live enabled list can say that an installed skill has code.
+    code_skills: BTreeSet<String>,
+    /// Missing from the store for lack of room, in the enabled list's name order.
+    unplaced: Vec<String>,
     set_aside: Option<String>,
     state: State,
     /// The zone a new reminder is set in, by name: `--zone`'s, or with
@@ -856,6 +959,9 @@ impl<P: Persistence> Engine<P> {
         let recovered = state.items.iter().map(|item| item.id).collect();
         Ok(Self {
             persistence,
+            pages_live: false,
+            code_skills: BTreeSet::new(),
+            unplaced: Vec::new(),
             set_aside: set_aside.map(|(_, name)| name),
             state,
             zone: zone.into(),
@@ -947,12 +1053,45 @@ impl<P: Persistence> Engine<P> {
             if item.pending.is_some() {
                 continue;
             }
-            if let Some(remaining) = time::remaining_ms(item.effective(), now).map_err(bad_time)? {
+            if let Some(mut remaining) =
+                time::remaining_ms(item.effective(), now).map_err(bad_time)?
+            {
                 let recovered = self.recovered.remove(&item.id);
+                if recovered && remaining < 0 && item.text.installed() {
+                    // A restart is not a new request to run a missed page.
+                    // Move the repeat on now so nobody has to hear the news
+                    // before tomorrow's work can start.
+                    // Only starts strictly before this sample were missed.
+                    let mut before = now.clone();
+                    before.unix_ms -= 1;
+                    let missed = time::newest_due(&item.deadline, &before).map_err(bad_time)?;
+                    item.missed = Some(Missed {
+                        delivery: item.delivery,
+                        unix_ms: missed.unix_ms,
+                    });
+                    item.deadline = time::next_ahead(&missed, &before)
+                        .map_err(bad_time)?
+                        .ok_or_else(|| err("storage", "An installed time must repeat."))?;
+                    item.delivery = item
+                        .delivery
+                        .checked_add(1)
+                        .ok_or_else(|| err("full", "Delivery identifiers are exhausted."))?;
+                    if next
+                        .last_receipt
+                        .as_ref()
+                        .is_some_and(|r| r.response["id"] == item.id)
+                    {
+                        next.last_receipt = None;
+                    }
+                    remaining = item.deadline.unix_ms - now.unix_ms;
+                    changed = true;
+                }
                 if remaining <= 0 {
                     item.pending = Some(Pending {
                         overdue_at_detection_ms: remaining.unsigned_abs(),
                         recovered_late: recovered && remaining < 0,
+                        blocked: None,
+                        told: false,
                     });
                     changed = true;
                 }
@@ -1059,6 +1198,10 @@ impl<P: Persistence> Engine<P> {
     /// lamp's zone. Only a pending one, and only when its lateness is known:
     /// none is dropped on a clock not yet trusted.
     fn too_late(&self, item: &Item, now: &ClockSample) -> Option<u64> {
+        // A late reminder may no longer make sense. Work still has to run.
+        if !item.text.spoken() {
+            return None;
+        }
         let (_, late_by_ms) = self.late(item, now);
         let late_by_ms = late_by_ms?;
         let too_late = if item.short_timer() {
@@ -1112,7 +1255,7 @@ impl<P: Persistence> Engine<P> {
             id: item.id,
             room: item.rooms(),
             timer: item.timer(),
-            text: item.text.clone(),
+            text: item.text.label().to_owned(),
             due_unix_ms: shown.unix_ms,
             due_local: shown.local,
             said_unix_ms: now.unix_ms,
@@ -1149,8 +1292,8 @@ impl<P: Persistence> Engine<P> {
         let remaining = time::remaining_ms(item.effective(), now).ok().flatten();
         let (late, late_by_ms) = self.late(item, now);
         json!({
-            "id": item.id, "delivery": item.delivery, "text": item.text,
-            "kind": if item.timer() { "timer" } else { "reminder" },
+            "id": item.id, "delivery": item.delivery, "text": item.text.label(),
+            "kind": if !item.text.spoken() { "skill" } else if item.timer() { "timer" } else { "reminder" },
             "request_id": item.request_id,
             "state": if item.pending.is_some() { "pending" } else if remaining.is_none() { "waiting_for_clock" } else { "scheduled" },
             "due_unix_ms": Self::shown(item, now).unix_ms, "local": Self::shown(item, now).local,
@@ -1204,29 +1347,39 @@ impl<P: Persistence> Engine<P> {
     }
 
     pub fn due(&self, now: &ClockSample, stamp: ClockStamp, ready: bool) -> ScheduleDue {
-        let (_, pending, waiting) = self.counts(now);
+        let (_, _, waiting) = self.counts(now);
+        let pending = self
+            .state
+            .items
+            .iter()
+            .filter(|item| item.pending.is_some() && item.text.spoken())
+            .count();
         let ready = ready && !self.failed;
-        let oldest = ready
-            .then(|| {
-                self.state
-                    .items
-                    .iter()
-                    .filter(|i| i.pending.is_some())
-                    // By the occurrence each stands for: after time off, a
-                    // repeat's newest missed one, not its stored deadline.
-                    .min_by_key(|i| (Self::shown(i, now).unix_ms, i.id))
-            })
-            .flatten()
-            .map(|item| {
-                let (late, late_by_ms) = self.late(item, now);
-                ScheduleNotice {
-                    id: item.id,
-                    delivery: item.delivery,
-                    due_unix_ms: Self::shown(item, now).unix_ms,
-                    late_by_ms,
-                    late,
-                }
-            });
+        let oldest = |speech| {
+            ready
+                .then(|| {
+                    self.state
+                        .items
+                        .iter()
+                        .filter(|i| {
+                            self.active(i) && i.pending.is_some() && i.text.spoken() == speech
+                        })
+                        // By the occurrence each stands for: after time off, a
+                        // repeat's newest missed one, not its stored deadline.
+                        .min_by_key(|i| (Self::shown(i, now).unix_ms, i.id))
+                })
+                .flatten()
+                .map(|item| {
+                    let (late, late_by_ms) = self.late(item, now);
+                    ScheduleNotice {
+                        id: item.id,
+                        delivery: item.delivery,
+                        due_unix_ms: Self::shown(item, now).unix_ms,
+                        late_by_ms,
+                        late,
+                    }
+                })
+        };
         ScheduleDue {
             stamp,
             store_id: self.state.store_id.clone(),
@@ -1235,25 +1388,32 @@ impl<P: Persistence> Engine<P> {
             ready,
             pending: pending as u32,
             waiting_for_clock: waiting as u32,
-            oldest,
+            oldest: oldest(true),
+            skill: oldest(false),
+            missed_skill: ready
+                && self.pages_live
+                && self.state.items.iter().any(|i| i.missed.is_some()),
         }
     }
 
     /// What is still to come, the soonest first (`schedule/next`, contract 0.189).
     pub fn next(&self) -> ScheduleNext {
         let mut ahead: Vec<&Item> = (self.state.items.iter())
-            .filter(|item| item.pending.is_none())
+            .filter(|item| self.active(item) && item.pending.is_none())
             .collect();
         ahead.sort_by_key(|item| (item.effective().unix_ms, item.id));
         let more = ahead.len().saturating_sub(ScheduleNext::MOST);
         ahead.truncate(ScheduleNext::MOST);
         let items = ahead.into_iter().map(|item| ScheduledItem {
             id: item.id,
-            kind: match item.timer() {
-                true => ScheduledKind::Timer,
-                false => ScheduledKind::Reminder,
+            kind: if !item.text.spoken() {
+                ScheduledKind::Skill
+            } else if item.timer() {
+                ScheduledKind::Timer
+            } else {
+                ScheduledKind::Reminder
             },
-            text: item.text.clone(),
+            text: item.text.label().to_owned(),
             person: item.person.clone(),
             set_unix_ms: item.created_unix_ms,
             due_unix_ms: item.effective().unix_ms,
@@ -1291,11 +1451,27 @@ impl<P: Persistence> Engine<P> {
         match &request {
             Request::Status {} => {
                 let (items, pending, waiting) = self.counts(now);
-                return Ok(self.reply(json!({"items":items,"pending":pending,"waiting_for_clock":waiting,
+                let mut status = json!({"items":items,"pending":pending,"waiting_for_clock":waiting,
                     "wall_trusted":now.wall_trusted,"zone":self.zone,"max_items":MAX_ITEMS,
                     "last_receipt":self.state.last_receipt.as_ref().map(|r| json!({
                         "request_id":r.request.guard().expect("validated mutation receipt").request_id,
-                        "op":r.request.name(),"response":r.response}))})));
+                        "op":r.request.name(),"response":r.response}))});
+                if !self.unplaced.is_empty() {
+                    status["unscheduled_skills"] = json!(self.unplaced.len());
+                }
+                return Ok(self.reply(status));
+            }
+            Request::UnscheduledSkills { after } => {
+                let start = self
+                    .unplaced
+                    .partition_point(|name| after.as_ref().is_some_and(|a| name <= a));
+                let end = (start + usize::from(MAX_PAGE_SIZE)).min(self.unplaced.len());
+                let names = &self.unplaced[start..end];
+                let mut page = json!({"skills": names, "confirmed": self.pages_live});
+                if end < self.unplaced.len() {
+                    page["next_after"] = json!(names.last());
+                }
+                return Ok(self.reply(page));
             }
             Request::List {
                 after_id,
@@ -1311,6 +1487,8 @@ impl<P: Persistence> Engine<P> {
                     .iter()
                     .filter(|item| {
                         item.id > *after_id
+                            && self.active(item)
+                            && (item.text.spoken() || (with_set && !pending_only))
                             && (!pending_only || item.pending.is_some())
                             && visible(asker.as_ref(), item)
                     })
@@ -1382,13 +1560,91 @@ impl<P: Persistence> Engine<P> {
                 }
                 return Ok(self.reply(body));
             }
+            Request::GetSkill {
+                store_id,
+                id,
+                delivery,
+            } => {
+                let item = &self.state.items[find_pending(&self.state, *id, *delivery)?];
+                if *store_id != self.state.store_id || item.text.spoken() || !self.active(item) {
+                    return Err(err("not_found", "No such scheduled skill."));
+                }
+                // A refusal of the first skill must not hold the ones behind it.
+                let key = |i: &Item| (Self::shown(i, now).unix_ms, i.id);
+                let here = key(item);
+                let next = self
+                    .state
+                    .items
+                    .iter()
+                    .filter(|i| {
+                        self.active(i) && !i.text.spoken() && i.pending.is_some() && key(i) > here
+                    })
+                    .min_by_key(|i| key(i))
+                    .map(|i| (i.id, i.delivery));
+                let blocked = item.pending.as_ref().and_then(|p| p.blocked.as_deref());
+                let mut work = item.work();
+                if item.text.installed() && self.code_skills.contains(item.text.label()) {
+                    work["at_its_time"] = json!(true);
+                }
+                return Ok(self.reply(json!({"id":id, "delivery":delivery, "work":work,
+                    "person":item.person, "blocked":blocked, "next":next})));
+            }
+            Request::SkillNews { store_id, after_id } => {
+                if *store_id != self.state.store_id {
+                    return Err(err("not_found", "Wrong schedule."));
+                }
+                let news = self.state.items.iter().find_map(|item| {
+                    if item.id <= *after_id || !self.active(item) {
+                        return None;
+                    }
+                    if let Some(missed) = &item.missed {
+                        let local = time::set_at(missed.unix_ms, now, &self.zone)
+                            .ok()
+                            .map(|(when, _)| when);
+                        return Some(json!({
+                            "id":item.id, "delivery":missed.delivery, "skill":item.text.label(),
+                            "person":null, "missed":true, "local":local,
+                            "late_by_ms":now.unix_ms.saturating_sub(missed.unix_ms).max(0)
+                        }));
+                    }
+                    let pending = item.pending.as_ref()?;
+                    let why = pending.blocked.as_ref()?;
+                    if pending.told {
+                        return None;
+                    }
+                    Some(json!({
+                        "id":item.id, "delivery":item.delivery, "skill":item.text.label(),
+                        "person":item.person, "why":why, "local":Self::shown(item,now).local,
+                        "late_by_ms":self.late(item,now).1
+                    }))
+                });
+                return Ok(self.reply(json!({"news":news})));
+            }
+            Request::SkillBlocked {
+                store_id,
+                id,
+                delivery,
+                why,
+            } => {
+                if !pai_msgs::is_code(why) {
+                    return Err(err("bad_request", "A refusal needs a reason code."));
+                }
+                return self.skill_news(store_id, *id, *delivery, Some(why));
+            }
+            Request::SkillTold {
+                store_id,
+                id,
+                delivery,
+            } => {
+                return self.skill_news(store_id, *id, *delivery, None);
+            }
             Request::Noticed {} => return self.noticed(now),
             Request::Get { id } => {
                 let item = self
                     .state
                     .items
                     .iter()
-                    .find(|i| i.id == *id)
+                    .find(|i| i.id == *id && i.text.spoken())
                     .ok_or_else(|| {
                         err("not_found", "That reminder or timer is no longer active.")
                     })?;
@@ -1416,7 +1672,17 @@ impl<P: Persistence> Engine<P> {
         let body = match &request {
             Request::Set {
                 text, when, person, ..
+            }
+            | Request::SetSkill {
+                text, when, person, ..
             } => {
+                let content = Content::new(&request, text);
+                if !content.spoken() && !content.valid() {
+                    return Err(err(
+                        "bad_request",
+                        "A scheduled skill needs a skill, a line and its words.",
+                    ));
+                }
                 if person.as_deref().is_some_and(|p| !valid_person(p)) {
                     return Err(err("bad_request", "The setter is not a person id."));
                 }
@@ -1444,6 +1710,8 @@ impl<P: Persistence> Engine<P> {
                         when,
                         When::At { zone: None, .. }
                             | When::Daily { zone: None, .. }
+                            | When::Weekdays { zone: None, .. }
+                            | When::Days { zone: None, .. }
                             | When::Weekly { zone: None, .. }
                             | When::Every { zone: None, .. }
                     )
@@ -1460,7 +1728,8 @@ impl<P: Persistence> Engine<P> {
                     .ok_or_else(|| err("full", "Schedule identifiers are exhausted."))?;
                 next.items.push(Item {
                     id,
-                    text: text.trim().into(),
+                    text: content,
+                    missed: None,
                     created_unix_ms: now.unix_ms,
                     request_id: guard.request_id.clone(),
                     deadline: deadline.clone(),
@@ -1479,6 +1748,12 @@ impl<P: Persistence> Engine<P> {
                     json!({"cancelled":true,"id":id,"delivery":delivery})
                 } else {
                     let index = find_for(&next, *id, asker.as_ref())?;
+                    if next.items[index].text.installed() {
+                        return Err(err(
+                            "skill_time",
+                            "Turn the skill off to stop its own schedule.",
+                        ));
+                    }
                     let delivery = next.items[index].delivery;
                     next.items.remove(index);
                     json!({"cancelled":true,"id":id,"delivery":delivery})
@@ -1538,11 +1813,17 @@ impl<P: Persistence> Engine<P> {
                     .retain(|s| s.person.as_deref() != Some(person.as_str()));
                 json!({"forgotten":before - next.items.len()})
             }
-            Request::Ack { id, delivery, .. } => {
+            Request::Ack { id, delivery, .. } | Request::AckSkill { id, delivery, .. } => {
                 let index = find_pending(&next, *id, *delivery)?;
+                let spoken = next.items[index].text.spoken();
+                if spoken != matches!(request, Request::Ack { .. }) {
+                    return Err(err("not_found", "Wrong delivery kind."));
+                }
                 // Said, and a one-time one kept in the said record: one said
                 // late waits there for an answer (29e7, 2 Nov).
-                if let (said, true) = self.settle(&mut next, index, now)? {
+                if let (said, true) = self.settle(&mut next, index, now)?
+                    && spoken
+                {
                     remember_said(&mut next.said, said, now);
                 }
                 json!({"acknowledged":true,"id":id,"delivery":delivery})
@@ -1586,6 +1867,47 @@ impl<P: Persistence> Engine<P> {
             .ok_or_else(|| err("full", "Schedule revision is exhausted."))?;
         self.save(next)?;
         Ok(self.reply(json!({"noticed":waiting})))
+    }
+
+    /// Each change is idempotent for the exact occurrence. Neither takes
+    /// the work out of the queue. Its eventual start still needs an ack.
+    fn skill_news(
+        &mut self,
+        store: &str,
+        id: u64,
+        delivery: u64,
+        why: Option<&str>,
+    ) -> Result<Value, Error> {
+        if store != self.state.store_id {
+            return Err(err("not_found", "Wrong schedule."));
+        }
+        let mut next = self.state.clone();
+        if why.is_none()
+            && let Some(item) = next.items.iter_mut().find(|item| {
+                item.id == id && item.missed.as_ref().is_some_and(|m| m.delivery == delivery)
+            })
+        {
+            item.missed = None;
+        } else {
+            let index = find_pending(&self.state, id, delivery)?;
+            if next.items[index].text.spoken() {
+                return Err(err("not_found", "No such scheduled skill."));
+            }
+            let p = next.items[index].pending.as_mut().expect("checked pending");
+            match why {
+                Some(code) if p.blocked.as_deref() != Some(code) => {
+                    p.blocked = Some(code.to_owned())
+                }
+                None if p.blocked.is_some() && !p.told => p.told = true,
+                _ => return Ok(self.reply(json!({"changed":false}))),
+            }
+        }
+        next.revision = next
+            .revision
+            .checked_add(1)
+            .ok_or_else(|| err("full", "Schedule revision is exhausted."))?;
+        self.save(next)?;
+        Ok(self.reply(json!({"changed":true})))
     }
 
     /// The said record as `asker`'s line may hear it, newest first, as

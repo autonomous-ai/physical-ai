@@ -1025,6 +1025,7 @@ impl Mind {
                 (began_us, told.unwrap_or(text))
             });
             *just_said = words.map(|(began_us, text)| crate::JustSaid {
+                line: line.to_owned(),
                 said_us,
                 began_us,
                 over_us: crate::clock::now_us(),

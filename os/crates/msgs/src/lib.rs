@@ -146,6 +146,7 @@ pub use memory_told::{
 /// lamp (`thought/listening` and `call/verdict`, contract 0.53; `mind/turn`, 0.155), what the lamp
 /// remembers of the days (`memory/today`, `memory/week`), the voice's care line (`voice/care`,
 /// contract 0.186), the area a person set for where the lamp stands (`setup/place`, contract 0.302),
+/// how they wrote that they would like the lamp to be (`setup/character`, contract 0.375),
 /// and what the thinking noticed and the talk is saying (`mind/state`, `talk/state`, 0.162).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
@@ -167,6 +168,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     ActLibrary::TOPIC,
     HearingLine::TOPIC,
     HearingLine::BESIDE,
+    HearingHeard::TOPIC,
     HearingWord::TOPIC,
     ThoughtListening::TOPIC,
     CallVerdict::TOPIC,
@@ -182,6 +184,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     VoiceSaying::TOPIC,
     ScheduleNext::TOPIC,
     SetupPlace::TOPIC,
+    SetupCharacter::TOPIC,
     MindState::TOPIC,
     TalkState::TOPIC,
 ];
@@ -345,6 +348,8 @@ mod setup_meeting;
 pub use setup_meeting::*;
 mod setup_voice;
 pub use setup_voice::*;
+mod setup_character;
+pub use setup_character::*;
 mod setup_place;
 mod setup_zone;
 pub use setup_place::*;
@@ -554,7 +559,7 @@ impl Audio {
     pub const TOPICS: [&str; 2] = ["mic1/audio", "mic2/audio"];
     /// Microphone 2 at the same moment as `mic2/audio`, cleaned so that a person who speaks while
     /// the lamp does is kept, and more of the lamp's own voice with them. For who listens for one
-    /// word it knows; who asks whether anybody speaks at all reads `mic2/audio`.
+    /// word it knows, or reads what is said; who asks whether anybody speaks at all reads `mic2/audio`.
     pub const OVER_VOICE_TOPIC: &str = "mic2/over_voice";
     /// Legacy 20 ms audio topic. Current voice and name services neither publish nor consume it.
     pub const SLEEP_TOPIC: &str = "mic2/sleep_audio";
@@ -1085,6 +1090,24 @@ pub struct FacesAged {
 pub const SAY_ACTION: &str = "speak/say";
 /// Its type.
 pub const SAY_TYPE: &str = "pai_msgs/Say";
+
+/// A sound of the lamp's own with no words, as `speak/say` is asked for it (`sound`). It isn't speech:
+/// `voice/state` never says `speaking` for it, so a hand that comes meanwhile stops nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OwnSound {
+    /// "Hm?": it felt a tap and listens, or it was woken.
+    Hm,
+    /// The breath it falls asleep with.
+    Breath,
+}
+
+impl OwnSound {
+    /// What an act's script names it under, beside its words (`robot.sound`).
+    pub const ARG: &str = "sound";
+    /// How long [`Self::Breath`] sounds.
+    pub const BREATH_MS: u32 = 900;
+}
 
 /// What was heard, or what was said, as text (`voice/heard`,
 /// `voice/said`). Both partial and final transcripts use the same
@@ -2200,8 +2223,8 @@ pub struct Health {
     pub quiet_ms: u64,
 }
 
-fn is_zero(value: &u64) -> bool {
-    *value == 0
+fn is_zero<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
 }
 
 impl Health {
@@ -3993,6 +4016,7 @@ mod tests {
                 super::ActLibrary::TOPIC,
                 super::HearingLine::TOPIC,
                 super::HearingLine::BESIDE,
+                super::HearingHeard::TOPIC,
                 super::HearingWord::TOPIC,
                 super::ThoughtListening::TOPIC,
                 super::CallVerdict::TOPIC,
@@ -4008,6 +4032,7 @@ mod tests {
                 super::VoiceSaying::TOPIC,
                 super::ScheduleNext::TOPIC,
                 super::SetupPlace::TOPIC,
+                super::SetupCharacter::TOPIC,
                 super::MindState::TOPIC,
                 super::TalkState::TOPIC,
             ]

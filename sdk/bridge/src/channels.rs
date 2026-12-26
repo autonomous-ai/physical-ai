@@ -49,6 +49,8 @@ pub enum Source {
     Room,
     /// A deployed app's lines, `apps/<name>/log`.
     AppLog,
+    /// A topic nothing on the lamp says any more ([`crate::offered::GONE`]).
+    Gone,
 }
 
 /// The lamp's mood as released programs read it. The bridge tells it itself
@@ -65,6 +67,29 @@ pub const MADE_TOPICS: [&str; 7] = [
     crate::talk_lines::TOPICS[2].0,
     pai_msgs::RoomState::TOPIC,
 ];
+
+/// The lamp's own topics a program may publish on: what it wishes of the light and the body. Each has
+/// its own checks, and the lamp's own parts weigh it.
+const WISHES: [&str; 4] = [
+    "light/command",
+    "light/request",
+    pai_msgs::body_command::GAZE_TOPIC,
+    pai_msgs::body_command::MOOD_TOPIC,
+];
+
+/// Why no program publishes on `topic` `on_a_lamp`, if so: there the lamp's own parts alone say what
+/// the lamp hears, sees and does. On the virtual lamp, where nothing else senses, a program may play
+/// their part. A name the lamp doesn't have is free on both.
+pub fn the_lamps_alone(topic: &str, on_a_lamp: bool) -> Option<String> {
+    let lamps = pai_msgs::declaration_of(topic).is_some() || MADE_TOPICS.contains(&topic);
+    (on_a_lamp && lamps && !WISHES.contains(&topic)).then(|| {
+        format!(
+            "{topic}: on a real lamp only the lamp itself can say this; try it on the virtual \
+             lamp, or use a name of your own, as my/{}",
+            topic.rsplit('/').next().unwrap_or(topic)
+        )
+    })
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Channel {
@@ -206,6 +231,21 @@ impl Table {
             }
             changed = true;
         }
+        for (topic, type_name, _) in crate::offered::GONE {
+            let told = |channel: &Channel| channel.source == Source::Gone && channel.topic == topic;
+            let telling = self.by_id.values().any(|channel| told(channel));
+            if telling && listed(topic) {
+                self.by_id.retain(|_, channel| !told(channel));
+                changed = true;
+            } else if !telling && !listed(topic) {
+                self.add(
+                    &Found::new(topic, type_name, LATEST),
+                    PERMISSIVE,
+                    Source::Gone,
+                );
+                changed = true;
+            }
+        }
         let present: BTreeSet<String> = self
             .by_id
             .values()
@@ -306,6 +346,11 @@ impl ClientTopics {
         self.made.contains_key(topic)
     }
 
+    /// Whether `topic` is a client's: one publishes on it, or made it.
+    pub fn is_a_clients(&self, topic: &str) -> bool {
+        self.held.contains_key(topic) || self.is_made(topic)
+    }
+
     /// A client's channel on `topic` stopped publishing: unadvertised, or
     /// the client went.
     pub fn released(&mut self, topic: &str, now: Instant) {
@@ -341,7 +386,7 @@ pub fn never_offered(topic: &str) -> bool {
 /// `None` when the root could not be read, so a passing fault does not take
 /// every channel away. A bus topic named as one of the bridge's own
 /// channels ([`MADE_TOPICS`]) is left out: the name is the bridge's. So is
-/// each no program gets ([`never_offered`]).
+/// each no program gets ([`never_offered`]) or is offered ([`crate::offered::not_offered`]).
 pub fn scan(bus: &Bus) -> Option<Vec<Found>> {
     let topics = bus.topics().ok()?;
     Some(
@@ -353,6 +398,7 @@ pub fn scan(bus: &Bus) -> Option<Vec<Found>> {
             // What stays on the lamp is never a channel, so no client reads
             // it, switched on or not (#7685, #7757).
             .filter(|topic| !never_offered(&topic.name))
+            .filter(|topic| !crate::offered::not_offered(&topic.name))
             .map(|topic| match bus.declaration(&topic.name).ok().flatten() {
                 Some(declared) => Found {
                     kind: match declared.kind {
@@ -465,6 +511,35 @@ mod tests {
     }
 
     #[test]
+    fn on_a_lamp_a_program_says_only_its_wishes_and_its_own_names() {
+        for topic in [
+            "body/joint_states",
+            "voice/state",
+            "humans/faces/tracked",
+            // On the virtual lamp the README's first lesson has the reader say it.
+            "room/presence",
+            CAMERA_TOPIC,
+        ] {
+            let why = the_lamps_alone(topic, true).expect(topic);
+            assert!(why.starts_with(&format!("{topic}: on a real lamp only the lamp")));
+            assert_eq!(
+                the_lamps_alone(topic, false),
+                None,
+                "{topic} on the virtual lamp"
+            );
+        }
+        for topic in WISHES.iter().chain(&["my/event", "kit/state"]) {
+            assert_eq!(the_lamps_alone(topic, true), None, "{topic}");
+        }
+        for wish in WISHES {
+            assert!(
+                pai_msgs::declaration_of(wish).is_some(),
+                "{wish} is the lamp's"
+            );
+        }
+    }
+
+    #[test]
     fn a_topic_keeps_its_id_and_a_new_type_is_a_new_channel() {
         let mut table = Table::new();
         let made: Vec<String> = table
@@ -499,8 +574,8 @@ mod tests {
         assert!(table.update(&[]));
         assert_eq!(
             table.all().len(),
-            MADE_TOPICS.len(),
-            "the bridge's own stay"
+            MADE_TOPICS.len() + crate::offered::GONE.len(),
+            "the bridge's own stay, and those that are gone"
         );
     }
 }

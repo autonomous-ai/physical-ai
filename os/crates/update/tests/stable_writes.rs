@@ -396,6 +396,10 @@ fn added_digest(name: &str) -> Option<&'static str> {
         "product/pai-stop.service" => {
             Some("bb5ea0e75df2058aa69d558fc504cc7482f270fb4e86b71396a7ec1ddab6a437")
         }
+        // Whose voice said a line, a child of the old voice's until now.
+        "product/pai-same-voice.service" => {
+            Some("c8b56afd4bd8006cd03753adce6e7f59af8913ca9f8f0f337ad61ddbeb77953f")
+        }
         _ => None,
     }
 }
@@ -529,9 +533,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #12831: `page`, a skill an agent does by its page alone.
         // Contract 0.212 takes out `[onboarding]`, its grant and `from = "onboarding"`: only that skill used them.
         // Contract 0.261 takes out `[news]` and `from = "tasks"`: only task-news did.
+        // Contract 0.341 lets an agent page declare its own local [schedule], and 0.358 any skill on its chosen days.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "3c453d49dc1b450d61f8e7be1be67d5cd0d26e60a4c686a613af3c0fc93c9790",
+            "09ea5bfc6f70ef70ed1878aafa600537fa55e8644ffa7a1f99a3c1e97d73ef81",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).
@@ -653,17 +658,6 @@ const EDITED: &[(&str, &str, &str)] = &[
          Environment=PAI_BUS_AUDIO=on\n\
          # mic1's capture level, pinned (#694, 21 Oct): --rise-db 30 and the quiet in docs/ears.md were measured at the C-Media\n",
     ),
-    // 0.173: the timers and reminders are pai-schedule's own.
-    (
-        "product/pai-actions.service",
-        "Environment=PAI_SCHEDULE_TOOLS=on\n\
-         Environment=PAI_SCHEDULE_SOCKET=/run/pai-schedule/call.sock\n\
-         # A reminder every so many minutes or hours, 15 minutes to 24 hours (repeat_reminder's interval, #4710 2 Nov):\n\
-         # on lamp-9adf on 3 Nov \"remind me to drink water every fifteen minutes\" was set and came due on time.\n\
-         # The room's reminder list says how many more belong to someone, a count only, never what or whose\n\
-         # (the memory owner's option 2, 4 Nov): never told as the whole list.\n",
-        "",
-    ),
     // 0.174: two comments that named pai-actions for the volume and the recordings.
     (
         "product/pai-control.service",
@@ -675,44 +669,32 @@ const EDITED: &[(&str, &str, &str)] = &[
         "# The same line in pai-voice, pai-skills and pai-actions; played on",
         "# The same line in pai-voice; played on",
     ),
-    // 0.174: the speaker's volume, its limits and its mixer are pai-voice's.
+    // pai-actions has nothing left to do (25 Dec 2026): no unit waits for it or is told where it is.
     (
-        "product/pai-actions.service",
-        "# lampOS actions: carries out what the model asks for: volume, light, reminders",
-        "# lampOS actions: carries out what the model asks for: the light",
+        "product/pai-control.service",
+        " pai-actions.service pai-skills-manage.socket",
+        " pai-skills-manage.socket",
     ),
     (
-        "product/pai-actions.service",
-        "SupplementaryGroups=audio\n",
+        "product/pai-control.service",
+        " --actions-socket /run/pai-actions/call.sock",
         "",
     ),
     (
-        "product/pai-actions.service",
-        "# Private durable cap state, separate from the runtime socket directory.\n\
-         # The path does not turn PAI_OUTPUT_CAPS on. It comes by environment, not --caps-dir: an\n\
-         # install takes this unit from the updater's build and the binary from the channel's newest,\n\
-         # and an older pai-actions ignores the line where it would exit 2 on the flag (#2157).\n\
-         StateDirectory=pai-output-caps\n\
-         StateDirectoryMode=0700\n\
-         Environment=PAI_OUTPUT_CAPS_DIR=/var/lib/pai-output-caps\n\
-         # Bedtime and Morning's night caps (#5753): light 24 and raw volume 35 from 21:00 to 06:00, never unmuting\n\
-         # and never writing an old volume back (#2804: all five cases on lamp-06c1, 22-23 Oct).\n\
-         Environment=PAI_OUTPUT_CAPS=on\n",
-        "",
+        "product/pai-skills.service",
+        "pai-body.service pai-actions.service\n",
+        "pai-body.service\n",
     ),
     (
-        "product/pai-actions.service",
-        "# Music to relax (#1685, #5749): a spoken request for a skill's checked local recording plays it after the\n\
-         # confirmation; Stop, an interruption, the privacy slide or mute ends it, and nothing resumes (requested-audio.md).\n\
-         # The same line in pai-voice, pai-skills and pai-actions; played on lamp-4ace on 6963 (#2793). Installing\n\
-         # the skill (relaxing-music, a Store skill) is separate: with none installed nothing plays.\n\
-         Environment=PAI_REQUESTED_AUDIO=on\n",
+        "product/pai-skills.service",
+        " --actions-socket /run/pai-actions/call.sock",
         "",
     ),
+    ("product/pai-health.service", " --expect actions", ""),
     (
-        "product/pai-actions.service",
-        " --mixer-card allwinnerhdmi --mixer-control Speaker --volume-ceiling 100 --bus-root",
-        " --bus-root",
+        "product/pai-cloud.service",
+        "ReadWritePaths=/run/pai-bus /run/pai-actions ",
+        "ReadWritePaths=/run/pai-bus ",
     ),
     // Brain v3 (contract 0.191): which accounts are linked, by name alone,
     // answered to pai-mind on the bus, for whoever speaks in the private room.
@@ -795,8 +777,8 @@ const EDITED: &[(&str, &str, &str)] = &[
     // So are its pose and its look (contract 0.194): it sends nothing on the body's own sockets.
     (
         "product/pai-skills.service",
-        " --gaze-socket /run/pai-body/gaze.sock --mood-socket /run/pai-body/mood.sock --actions-socket",
-        " --actions-socket",
+        " --gaze-socket /run/pai-body/gaze.sock --mood-socket /run/pai-body/mood.sock",
+        "",
     ),
     // A skill's light is asked of pai-act alone (contract 0.194), so the switch that sent it to the
     // ring is gone.
@@ -845,6 +827,20 @@ const EDITED: &[(&str, &str, &str)] = &[
     (
         "product/pai-eyes.service",
         " --body-socket /run/pai-body/gaze.sock",
+        "",
+    ),
+    // Who is speaking is read from the eyes' own ears alone: `voice/activity`
+    // was the old voice's, and went with it (#12964).
+    (
+        "product/pai-eyes.service",
+        "# Attention (#9157's switch-on): who is speaking, read from the eyes' own speech detector on mic2/audio\n\
+         # joined with the voice's speech marks (SPEECH_OWN, HEARD_ACTIVITY), the one near face speaking while that line is\n",
+        "# Attention (#9157's switch-on): who is speaking, read from the eyes' own speech detector on mic2/audio\n\
+         # (SPEECH_OWN) and no other program's word, the one near face speaking while that line is\n",
+    ),
+    (
+        "product/pai-eyes.service",
+        "Environment=PAI_EYES_HEARD_ACTIVITY=on\n",
         "",
     ),
     // The eyes do not read how a face seems (#12464, the PM's ruling of 24
@@ -984,8 +980,7 @@ const EDITED: &[(&str, &str, &str)] = &[
         "product/pai-cloud.service",
         "# The bus (the microphones, health and the light) and pai-actions' socket (the volume); the\n\
          # app's photos, for the eyes, with PAI_PHOTO_FACES=on (docs/cloud.md; made by pai.conf at boot);\n",
-        "# The bus (the microphones, health and the light, the app's photos for the eyes) and pai-actions'\n\
-         # socket (the volume);\n",
+        "# The bus (the microphones, health and the light, the app's photos for the eyes);\n",
     ),
     (
         "product/pai-cloud.service",
@@ -1063,7 +1058,7 @@ const EDITED: &[(&str, &str, &str)] = &[
         "After=network-online.target pai-actions.service\n",
         "# After the owner's language is on the bus (setup/language, published at boot by pai-setup-language, #10709's\n\
          # A41), so the app's first system.info as the lamp starts never says `en` for want of it.\n\
-         After=network-online.target pai-actions.service pai-setup-language.service\n",
+         After=network-online.target pai-setup-language.service\n",
     ),
     // Brain v3, the PM's 11:49 on #11876: what a skill starts by itself is
     // raised as an impulse for the choice (pai-choice), so `PAI_SKILLS_ASK`
@@ -1221,8 +1216,8 @@ const EDITED: &[(&str, &str, &str)] = &[
     ),
     (
         "product/pai-control.service",
-        "After=local-fs.target network-online.target pai-voice.service pai-body.service pai-actions.service pai-skills-manage.socket pai-apps-manage.socket\n",
-        "After=local-fs.target network-online.target pai-speak.service pai-body.service pai-actions.service pai-skills-manage.socket pai-apps-manage.socket\n",
+        "After=local-fs.target network-online.target pai-voice.service pai-body.service pai-skills-manage.socket pai-apps-manage.socket\n",
+        "After=local-fs.target network-online.target pai-speak.service pai-body.service pai-skills-manage.socket pai-apps-manage.socket\n",
     ),
     (
         "product/pai-expression.service",
@@ -1246,8 +1241,8 @@ const EDITED: &[(&str, &str, &str)] = &[
     ),
     (
         "product/pai-skills.service",
-        "After=local-fs.target pai-voice.service pai-body.service pai-actions.service\n",
-        "After=local-fs.target pai-speak.service pai-body.service pai-actions.service\n",
+        "After=local-fs.target pai-voice.service pai-body.service\n",
+        "After=local-fs.target pai-speak.service pai-body.service\n",
     ),
     (
         "product/pai-world.service",
@@ -1293,22 +1288,6 @@ const EDITED: &[(&str, &str, &str)] = &[
         "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
         "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): nobody says which part is down while it is gone.\nStartLimitIntervalSec=0\n",
     ),
-    // The camera's picture for programs opens by the gate's word (contract 0.294).
-    (
-        "product/pai-bridge.service",
-        "#  (b) it honours the privacy slide as pai-control does: voice/privacy saying private, never heard, or its lease a second\n",
-        "#  (b) it honours the privacy slide as pai-control does: gate/senses saying shut, never heard, or 1.5 s\n",
-    ),
-    (
-        "product/pai-bridge.service",
-        "#  (c) the lamp is not muted (voice/mute), whatever muted it, in place of the ring's mark since the PM's c7962976286,\n",
-        "#  (c) the lamp is not muted (gate/muted), whatever muted it, in place of the ring's mark since the PM's c7962976286,\n",
-    ),
-    (
-        "product/pai-bridge.service",
-        "#  Both words are taken only from pai-voice.service, as the kernel names each message's sender.\n",
-        "#  Both words are taken only from pai-gate.service, as the kernel names each message's sender.\n",
-    ),
     // That it sits is told in its own words, and it asks for no line (contract 0.325).
     (
         "product/pai-body.service",
@@ -1343,6 +1322,22 @@ const EDITED: &[(&str, &str, &str)] = &[
         "product/pai-waking.service",
         "# The release socket the voice asks on, /run/pai-waking/release.sock; gone when it ends.\n",
         "# The release socket pai-light asks on, /run/pai-waking/release.sock; gone when it ends.\n",
+    ),
+    // The camera's picture for programs opens by the gate's word (contract 0.294).
+    (
+        "product/pai-bridge.service",
+        "#  (b) it honours the privacy slide as pai-control does: voice/privacy saying private, never heard, or its lease a second\n",
+        "#  (b) it honours the privacy slide as pai-control does: gate/senses saying shut, never heard, or 1.5 s\n",
+    ),
+    (
+        "product/pai-bridge.service",
+        "#  (c) the lamp is not muted (voice/mute), whatever muted it, in place of the ring's mark since the PM's c7962976286,\n",
+        "#  (c) the lamp is not muted (gate/muted), whatever muted it, in place of the ring's mark since the PM's c7962976286,\n",
+    ),
+    (
+        "product/pai-bridge.service",
+        "#  Both words are taken only from pai-voice.service, as the kernel names each message's sender.\n",
+        "#  Both words are taken only from pai-gate.service, as the kernel names each message's sender.\n",
     ),
 ];
 
