@@ -91,11 +91,16 @@ impl Held {
         }
     }
 
-    fn told(&self) -> String {
+    fn told(&self, line: &Line) -> String {
         match self {
             Self::Unheard(note) => note.clone(),
-            Self::Cut(cut) => cut.told(),
+            Self::Cut(cut) => cut.told(line.was.as_ref()),
         }
+    }
+
+    /// [`Cut::tells_the_sound`].
+    fn tells_the_sound(&self, line: &Line) -> bool {
+        matches!(self, Self::Cut(cut) if cut.tells_the_sound(line.was.as_ref()))
     }
 }
 
@@ -431,7 +436,11 @@ impl Mind {
         system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
         system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
         system.push_str(&earlier_note(line, world, clock::now_us()));
-        system.push_str(&over_note(line));
+        let told = left
+            .held
+            .as_ref()
+            .is_some_and(|held| held.tells_the_sound(line));
+        system.push_str(&over_note(line, told));
         system.push_str(name_note(line));
         system.push_str(early_note(line));
         system.push_str(care);
@@ -439,7 +448,7 @@ impl Mind {
         // a "wait", it is told what they heard and what they did not.
         if let Some(held) = &left.held {
             system.push_str("\n\n");
-            system.push_str(&held.told());
+            system.push_str(&held.told(line));
         } else if left.cut {
             system.push_str("\n\n");
             system.push_str(repair::CUT_NOTE);

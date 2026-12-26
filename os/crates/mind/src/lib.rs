@@ -202,8 +202,10 @@ impl Line {
 }
 
 /// What the lamp was at as `line` was said, as the model is told it: the facts a stop is judged
-/// with, beside the words. Nothing for a line said to a still and silent lamp.
-fn over_note(line: &Line) -> String {
+/// with, beside the words. `told`: that its sound was like a stop is told beside the words it cut
+/// ([`held::Cut::tells_the_sound`]), and not here again. Nothing for a line said to a still and silent
+/// lamp.
+fn over_note(line: &Line, told: bool) -> String {
     let Some(was) = &line.was else {
         return String::new();
     };
@@ -218,15 +220,23 @@ fn over_note(line: &Line) -> String {
         (false, false) => return String::new(),
     };
     // Under the lamp's own sound the words come out wrong: of 16 stops heard over a story on the test
-    // lamp, 5 were written as something else and answered (hear-m2, 26 Dec).
+    // lamp, 5 were written as something else and answered (hear-m2, 26 Dec). Its words the sound has
+    // cut, but a move or a show only waits and goes on, so that is told as it is, with what it can do:
+    // of 92 stops written wrong it then stopped at 28 and asked at 10, and told only that it went
+    // still, at 23 and none.
     let sound = match (was.stop_sound, over(pai_msgs::OverWhat::Words)) {
+        (true, true) if told => {
+            " Your own voice lay over theirs, so their words may be written wrong."
+        }
         (true, true) => {
             " The sound itself was like somebody saying stop, so you went still. Your own voice lay \
              over theirs, so their words may be written wrong."
         }
         (true, false) => {
-            " The sound itself was like somebody saying stop, so you went still. The noise of your \
-             moving lay over it, so their words may be written wrong."
+            " The sound itself was like somebody saying stop, so you went still for a moment, no \
+             more: that stops nothing by itself. If it was a stop, call stop now. If you cannot tell, \
+             ask them whether you should stop. The noise of your moving lay over it, so their words \
+             may be written wrong."
         }
         (false, _) => "",
     };
