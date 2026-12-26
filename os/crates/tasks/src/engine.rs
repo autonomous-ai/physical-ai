@@ -3781,11 +3781,10 @@ impl<P: Persistence> Engine<P> {
                 // It may be under way there: looked for, not failed.
                 _ if checking(task) => WorkStatus::Started,
                 (DispatchState::Cancelled, _) | (_, Some("stopped")) => WorkStatus::Stopped,
-                (
-                    DispatchState::NotSent | DispatchState::Uncertain | DispatchState::Invalidated,
-                    _,
-                )
-                | (_, Some("failed")) => WorkStatus::Failed,
+                (DispatchState::NotSent | DispatchState::Invalidated, _) | (_, Some("failed")) => {
+                    WorkStatus::Failed
+                }
+                (DispatchState::Uncertain, _) => WorkStatus::Unsure,
                 (_, Some("idle")) => WorkStatus::Done,
                 (_, Some("needs-input")) => {
                     waits_for = Some(WaitsFor::Person);
@@ -3800,7 +3799,9 @@ impl<P: Persistence> Engine<P> {
             // Work a person stopped ends quietly: they know.
             let untold = match (end, task.observations.last()) {
                 (Some(_), Some(seen)) => (seen.told.is_none()).then_some(seen.id),
-                _ if status == WorkStatus::Failed && task.dispatch.told.is_none() => {
+                _ if matches!(status, WorkStatus::Failed | WorkStatus::Unsure)
+                    && task.dispatch.told.is_none() =>
+                {
                     Some(TaskWork::NEVER_BEGAN)
                 }
                 _ => None,
@@ -11316,6 +11317,8 @@ mod tests {
         engine
             .settle_start(checked, StartSettled::Unsure, &clock(180_000))
             .unwrap();
+        // Nobody can tell whether it began: never told as one that failed.
+        assert_eq!(status(&engine, 180_000, checked, &[]), WorkStatus::Unsure);
 
         let never = timed_out(&mut engine, 200_000);
         engine
