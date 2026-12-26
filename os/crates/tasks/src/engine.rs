@@ -4203,7 +4203,7 @@ impl<P: Persistence> Engine<P> {
         });
         let work = work.ok_or_else(|| err("not_found", "That work is told no more."))?;
         let answer = task.observations.last().map(|seen| &seen.data);
-        let cut = answer.is_some_and(|seen| seen.truncated) && work.waits_for.is_none();
+        let cut = answer.is_some_and(|seen| seen.truncated);
         Ok(pai_msgs::TaskWords {
             id,
             cut: cut && work.note.is_some(),
@@ -4278,10 +4278,10 @@ impl<P: Persistence> Engine<P> {
                 return None;
             }
         }
-        let note = end.filter(|_| status != WorkStatus::Stopped).map(|seen| {
-            let asks = seen.ask.as_deref().filter(|_| waits_for.is_some());
-            asks.unwrap_or(&seen.answer)
-        });
+        // What an agent asks the person is its last words too: Harness's `ask` is what the agent was asked.
+        let note = end
+            .filter(|_| status != WorkStatus::Stopped)
+            .map(|seen| seen.answer.as_str());
         Some(TaskWork {
             id: task.id,
             status,
@@ -5534,14 +5534,34 @@ mod tests {
         let goal = || "Review this project without changing files.".to_owned();
         assert_eq!(told(&engine), (None, goal(), None));
         let job = request_read(&mut engine, id, 20);
-        let mut question = data("I found two trains.");
+        let mut question = data("I found two trains. Day train or night train?");
         question.state = "needs-input".into();
-        question.ask = Some("Day train or night train?".into());
+        // As Harness gives it: what the agent was asked, never its question.
+        question.ask = Some(goal());
         engine
             .finish_observation(&job, question, &clock(20))
             .unwrap();
-        let asks = Some("Day train or night train?".to_owned());
+        let asks = Some("I found two trains. Day train or night train?".to_owned());
         assert_eq!(told(&engine), (Some(WaitsFor::Person), goal(), asks));
+        // Its last words may be cut before its question: then their end is missing, whether it waits or
+        // not. With no words there is nothing to miss.
+        for (at, words, cut) in [
+            (22, "", false),
+            (24, "First I looked at the timetables.", true),
+        ] {
+            let job = request_read(&mut engine, id, at);
+            let mut clipped = data(words);
+            clipped.state = "needs-input".into();
+            clipped.ask = Some(goal());
+            clipped.truncated = true;
+            engine
+                .finish_observation(&job, clipped, &clock(at))
+                .unwrap();
+            let whole = engine.read(engine.store_id(), id, &clock(50), &none, None);
+            let whole = whole.unwrap();
+            let note = Some(words.to_owned()).filter(|words| !words.is_empty());
+            assert_eq!((whole.note, whole.cut), (note, cut));
+        }
         observe(&mut engine, id, &"é".repeat(301), 30);
         let cut = format!("{}…", "é".repeat(299));
         assert_eq!(told(&engine), (None, goal(), Some(cut)));
