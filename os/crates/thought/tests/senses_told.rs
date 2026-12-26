@@ -467,6 +467,10 @@ fn is_a_sense(input: Input) -> Result<(), &'static str> {
         Input::BodyNow | Input::Turns | Input::Progress | Input::Impulses | Input::GateHold => {
             Err("what it does, or is held from")
         }
+        // Stands in until World says which it is (#12992): this branch only runs the tests.
+        Input::Stop => {
+            Err("the gate's word of a stop; the hand and the word are told as they are made")
+        }
         Input::OwnLight | Input::LightShow | Input::LightDrawn | Input::LightState => {
             Err("its own light")
         }
