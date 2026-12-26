@@ -18,7 +18,7 @@
 use crate::{
     camera_topic, channels,
     old_mute::{Ears, OldMute},
-    talk_lines::Talk,
+    talk_lines::{Marks, Talk, for_programs},
 };
 use base64::Engine as _;
 use pai_bus::{Bus, Header, Kind, Message, Now, Subscriber};
@@ -29,7 +29,7 @@ use std::{
     fmt, fs, io,
     path::PathBuf,
     sync::{
-        Arc, LazyLock, Mutex, MutexGuard, PoisonError, Weak,
+        Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError, Weak,
         atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering},
     },
     thread,
@@ -271,6 +271,8 @@ pub struct Feeds {
     running: Arc<AtomicUsize>,
     most: usize,
     stopping: Arc<AtomicBool>,
+    /// The marked lines, read from the bridge's start ([`Self::marks`]).
+    marks: OnceLock<Arc<Mutex<Marks>>>,
 }
 
 impl Default for Feeds {
@@ -287,7 +289,28 @@ impl Feeds {
             running: Arc::new(AtomicUsize::new(0)),
             most,
             stopping: Arc::new(AtomicBool::new(false)),
+            marks: OnceLock::new(),
         }
+    }
+
+    /// The marked lines every talk feed goes by: from the first call on, which
+    /// the bridge makes as it starts, read until the feeds stop.
+    pub fn marks(&self, bus: &Bus, from: VoiceFrom) -> io::Result<Arc<Mutex<Marks>>> {
+        if let Some(marks) = self.marks.get() {
+            return Ok(marks.clone());
+        }
+        let made = Marks::on(bus, from)?;
+        let marks = self.marks.get_or_init(|| made.clone()).clone();
+        if Arc::ptr_eq(&marks, &made) {
+            let (marks, stopping) = (made, self.stopping.clone());
+            thread::Builder::new().name("marks".into()).spawn(move || {
+                while !stopping.load(Ordering::Acquire) {
+                    marks.lock().unwrap_or_else(PoisonError::into_inner).read();
+                    thread::sleep(WAIT);
+                }
+            })?;
+        }
+        Ok(marks)
     }
 
     /// The feed of a bus topic, bound now if nobody holds one, so that what
@@ -302,6 +325,7 @@ impl Feeds {
             let mut subscriber = bus.subscribe(topic, NAME)?;
             if let Ok(Some(message)) = subscriber.latest()
                 && !message.expired
+                && let Some(message) = for_programs(message)
             {
                 told.tell(&message);
             }
@@ -409,10 +433,11 @@ impl Feeds {
 
     /// The feed of `voice/heard` or `voice/said` ([`Talk`]).
     pub fn talk(&self, bus: &Bus, topic: &'static str, from: VoiceFrom) -> io::Result<Arc<Feed>> {
+        let marks = self.marks(bus, from)?;
         self.hold(Held::Talk(topic), |told| {
             told.names
                 .store(crate::names::tells(topic), Ordering::Release);
-            let mut talk = Talk::on(bus, topic, from)?;
+            let mut talk = Talk::on(bus, topic, from, marks)?;
             Ok(Box::new(move |told, stop| {
                 while !stop.now() {
                     for message in talk.next() {
@@ -590,7 +615,9 @@ fn follow(mut subscriber: Subscriber, told: &Told, stop: &Stop) {
         match subscriber.recv(WAIT) {
             Ok(Some(message)) => {
                 failing = false;
-                told.tell(&message);
+                if let Some(message) = for_programs(message) {
+                    told.tell(&message);
+                }
             }
             Ok(None) => {}
             Err(error) => {

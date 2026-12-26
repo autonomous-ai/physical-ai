@@ -258,6 +258,10 @@ pub async fn serve(
         .to_string();
     let port = listener.local_addr()?.port();
     let shared = Arc::new(Shared::new(config, session, format!("127.0.0.1:{port}")));
+    // Which lines are marked is known from here on, whoever subscribes when.
+    shared
+        .feeds
+        .marks(&shared.config.bus, shared.camera().voice)?;
     // The first read before the first client, so it sees every topic.
     rescan_once(&shared).await;
     // Every deployed app that was running runs again.

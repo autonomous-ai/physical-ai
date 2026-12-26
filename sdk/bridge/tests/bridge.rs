@@ -599,6 +599,72 @@ async fn a_client_reads_voice_mute_from_the_gate_and_the_old_voice() {
     }
 }
 
+/// Lines heard before a program subscribed: a note's answer still reaches it,
+/// the answer to a line of care never does, and `mind/decision` says no why.
+#[tokio::test]
+async fn a_late_subscriber_gets_a_note_s_answer_and_never_one_of_care() {
+    use pai_msgs::{HearingLine, MindDecision, SaidLine};
+    let lamp = Lamp::start(|_, _| {}).await;
+    // The bridge is up once a client is in.
+    let _first = Client::connect(&lamp).await;
+    let mut hearing = lamp
+        .bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "hear")
+        .unwrap();
+    let line = json!({"line": "l1", "final": true, "called": {"open": true},
+        "start_us": 1, "words": "words of care", "care": true, "harm": true});
+    let later = json!({"line": "l2", "final": true, "called": {"open": false},
+        "start_us": 2, "words": "what is the time"});
+    for line in [&line, &later] {
+        hearing.publish_json(pai_bus::monotonic_us(), line).unwrap();
+    }
+    let mut speaks = lamp
+        .bus
+        .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "speak")
+        .unwrap();
+    let mut decides = lamp
+        .bus
+        .publisher_declared(MindDecision::TOPIC, &MindDecision::declaration(), "mind")
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let mut late = Client::connect(&lamp).await;
+    late.subscribe(1, "voice/line").await;
+    late.subscribe(2, "voice/said").await;
+    late.subscribe(3, "mind/decision").await;
+    let said = |to: &str| json!({"text": to, "by": "lamp", "source": "reply", "answers": to});
+    let decision = json!({"id": "d1", "cause": "line", "cause_id": "l1", "said": true,
+        "withheld": "care"});
+    let mut got = Vec::new();
+    let until = Instant::now() + WAIT;
+    while got.len() < 3 && Instant::now() < until {
+        for message in [said("l1"), said("note-1")] {
+            speaks
+                .publish_json(pai_bus::monotonic_us(), &message)
+                .unwrap();
+        }
+        decides
+            .publish_json(pai_bus::monotonic_us(), &decision)
+            .unwrap();
+        while let Ok(Event::Data {
+            subscription,
+            payload,
+        }) = tokio::time::timeout(Duration::from_millis(200), late.next()).await
+        {
+            let text = payload["text"].as_str().unwrap_or_default().to_owned();
+            assert_ne!(text, "l1", "the answer of care");
+            assert!(payload.get("withheld").is_none(), "{payload}");
+            if !got.contains(&subscription) {
+                got.push(subscription);
+            }
+            if got.len() == 3 {
+                break;
+            }
+        }
+    }
+    got.sort_unstable();
+    assert_eq!(got, [1, 2, 3], "a note on both topics, and the decision");
+}
+
 /// A client's own channel on `topic`, its id `id`, of `lamp_kind` if given.
 fn advertise(id: u32, topic: &str, kind: Option<&str>) -> Value {
     let mut channel = json!({"id": id, "topic": topic, "encoding": "json", "schemaName": "json"});
