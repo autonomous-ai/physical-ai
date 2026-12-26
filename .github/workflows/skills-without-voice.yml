@@ -1,0 +1,49 @@
+name: skills without old voice
+on:
+  push:
+    branches: [customize/prove-skills]
+permissions:
+  contents: read
+jobs:
+  skills:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: os
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set aside the retired writer and its evaluator in this runner
+        run: |
+          python3 - <<'PY'
+          import os,re,pathlib
+          from pathlib import Path
+          for d in ['voice', 'voice-eval']:
+              Path('crates',d).rename(Path(os.environ['RUNNER_TEMP'],d))
+          p=Path('Cargo.toml')
+          p.write_text(re.sub(r'"crates/voice(-eval)?", ?', '', p.read_text()))
+          for p in Path('crates').glob('*/Cargo.toml'):
+              s=p.read_text()
+              if 'pai-voice =' not in s:continue
+              assert p.parent.name != 'skills'
+              before,sep,tests=s.partition('[dev-dependencies]')
+              assert 'pai-voice =' not in before,p
+              print('Omit old test-only dependency in',p)
+              p.write_text(before+sep+re.sub('(?m)^pai-voice = .*\n','',tests))
+          PY
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libasound2-dev libclang-dev
+          cargo tree -p pai-skills --prefix none > "$RUNNER_TEMP/deps"
+          ! grep '^pai-voice ' "$RUNNER_TEMP/deps"
+      - name: Check library, executable and all tests
+        run: cargo clippy --locked -p pai-skills --all-targets --message-format=short -- -D warnings
+      - name: Load and run a stored skill, then run every skills test
+        if: success() || failure()
+        run: |
+          cargo test -q --locked -p pai-skills --no-fail-fast -- --test-threads=3
