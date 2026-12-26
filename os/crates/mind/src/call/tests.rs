@@ -1655,6 +1655,33 @@ fn a_tap_over_a_hello_is_no_call() {
     assert!(call.tapped(102 * S, 102 * S + 100 * MS, 102 * S + 110 * MS));
 }
 
+/// A voice that is gone in the middle of its words, or hangs, tells no end: once what it said last holds no more, a tap
+/// is a call, and its words were over when it was heard of last.
+#[test]
+fn a_voice_that_is_gone_speaks_no_more() {
+    for shown in [true, false] {
+        let mut call = Call::new();
+        if shown {
+            call.voice(Voice::Speaking, 90 * S);
+            call.voice(Voice::Speaking, 91 * S);
+        } else {
+            call.voice(Voice::Resting, 90 * S);
+            call.unshown(Some("hello"), 91 * S);
+        }
+        assert!(!call.tapped(93 * S, 93 * S + 100 * MS, 93 * S + 110 * MS));
+        call.voice_gone();
+        assert!(!call.speaks());
+        assert!(call.spoke_at(91 * S - MS) == shown && !call.spoke_at(92 * S));
+        assert!(call.tapped(95 * S, 95 * S + 100 * MS, 95 * S + 110 * MS));
+    }
+    // One that had said all is over as it was told.
+    let mut call = Call::new();
+    call.voice(Voice::Speaking, 90 * S);
+    call.voice(Voice::Listening, 91 * S);
+    call.voice_gone();
+    assert!(call.spoke_at(90 * S + 500 * MS) && !call.spoke_at(91 * S));
+}
+
 /// An answer's own outcome comes seconds after its cut: the end `voice/state` told stands.
 #[test]
 fn an_answers_outcome_moves_no_end() {
