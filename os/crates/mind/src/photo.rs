@@ -56,8 +56,6 @@ pub(crate) fn asked(face: u64, id: &str) -> Asked {
         at_us: now_us,
         first_us: now_us,
         said: true,
-        // The voice says what was heard of it.
-        question: String::new(),
     }
 }
 
@@ -85,13 +83,16 @@ impl Mind {
     ) -> Option<Value> {
         // The question they answered knows whose face it is of. The world is asked only for a call
         // of the talk's own.
-        let answered = (answer.their_yes.as_ref())
-            .filter(|(asked, ..)| {
-                asked
-                    .call()
-                    .is_some_and(|call| call.name == acts::KEEP_PHOTO_FACE)
+        let of_a_photo =
+            |asked: &Asked| (asked.call()).is_some_and(|call| call.name == acts::KEEP_PHOTO_FACE);
+        let mut photos = answer.their_yes.iter().map(|(asked, ..)| asked);
+        let answered = (answer.whose_yes(call))
+            .or_else(|| {
+                photos
+                    .find(|asked| of_a_photo(asked))
+                    .map(|asked| &asked.whose)
             })
-            .map(|(asked, ..)| asked.whose.clone());
+            .cloned();
         let whose = match answered {
             Some(whose) => whose,
             None => match self.world().await.as_ref().and_then(in_view) {
