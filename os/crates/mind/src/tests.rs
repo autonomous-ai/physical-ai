@@ -4071,6 +4071,36 @@ async fn what_a_step_would_say_to_a_line_of_the_talks_is_no_second_answer() {
     }
 }
 
+/// A line said to the lamp that the talk came to nothing with has no answer yet: what a later step has to say to
+/// it is said. Once the talk has answered it, or is at it, it is no second answer.
+#[tokio::test]
+async fn a_step_still_answers_a_line_the_talk_came_to_nothing_with() {
+    use moment::LineEnd;
+    for (end, said) in [
+        (LineEnd::Silent, true),
+        (LineEnd::Answered, false),
+        (LineEnd::Answering, false),
+    ] {
+        let hearing = Arc::new(Hearing::default());
+        *hearing.said_to.lock().unwrap() = Some(held::SaidTo::TheLamp);
+        let mind = Mind::new(
+            Scripted::new(vec![Turn::says(&["Yes, I like tea."])]),
+            hearing,
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default()),
+        );
+        mind.line_is("world-line-2", end);
+        let talk = json!({"id": "s-2-1", "what": "say that you like tea",
+            "args": {(pai_msgs::MindTalk::HEARD): "world-line-2"}});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        let decision = mind.talk_by(talk, by, |_| {}).await;
+        assert_eq!(decision.said, said, "{end:?}");
+        let quiet = (!said).then_some(moment::quiet::THE_TALKS);
+        assert_eq!(decision.quiet.as_deref(), quiet, "{end:?}");
+    }
+}
+
 /// The stream asks one question again before it has heard the lamp ask it. What the lamp said since
 /// the step that chose it began is held against it first, in a question of its own: done already, it
 /// is taken and never worded; if not, or if nobody knows, it is worded, knowing what was said.

@@ -282,8 +282,9 @@ impl MindTalk {
     /// Why the thinking picked the skill whose line this is, in its own words (contract 0.326). `pai-act`
     /// keeps it from the pick, whose args have it, and never sends it to `skills/run`, which takes codes.
     pub const WHY: &str = "why";
-    /// The line the step was about, by its `hearing/line` id, when it wasn't known to be said to the lamp. Judged said to
-    /// the lamp, the talk answers it, and this isn't said beside that.
+    /// The line the step was about, by its `hearing/line` id, when it wasn't known to be said to the lamp, or was told
+    /// in an earlier moment. Judged said to the lamp, the talk answers it, and this isn't said beside that, unless the
+    /// talk came to nothing with it.
     pub const HEARD: &str = "heard";
     /// The step's work for the agent, in its talk's args on `act/request`: `pai-act` sends it on
     /// as [`Self::task`], and never in `args`.
