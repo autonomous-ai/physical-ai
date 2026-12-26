@@ -33,7 +33,8 @@ pub struct ActHolds {
 impl ActHolds {
     pub const TYPE: &str = "pai_msgs/ActHolds";
     pub const VERSION: u32 = 1;
-    /// How many told ends are kept, so that the list has a size. An open ask is never left out for it.
+    /// How many told ends are kept, so that the list has a size. An open ask, and an end still to tell,
+    /// are never left out for it.
     pub const ENDS_KEPT: usize = 64;
 
     /// Where `part` says it, by the name it publishes under.
@@ -62,11 +63,6 @@ impl ActHolds {
         self.asks.retain(|ask| ask.id != end.id);
         if !self.telling.iter().any(|first| first.id == end.id) {
             self.telling.push(end);
-        }
-        // So many can't be told only while the bus is broken. The oldest is still found.
-        if self.telling.len() > Self::ENDS_KEPT {
-            let oldest = self.telling[0].id.clone();
-            self.told(&oldest);
         }
     }
 

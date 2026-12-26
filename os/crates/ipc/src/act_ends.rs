@@ -197,9 +197,11 @@ impl Kept {
 
     fn tell(&mut self, just: Option<(&str, u64)>) -> io::Result<()> {
         let mut done = Ok(());
-        for end in self.now.telling.clone() {
+        let mut due = self.now.telling.clone().into_iter();
+        // No more at once than the list keeps, so whoever misses one of them finds it there.
+        for end in due.by_ref().take(ActHolds::ENDS_KEPT) {
             let Some(tells) = &mut self.tells else {
-                break;
+                return self.write();
             };
             let at_us = just
                 .filter(|(id, _)| *id == end.id)
@@ -209,8 +211,15 @@ impl Kept {
                     self.now.told(&end.id);
                     self.unwritten = true;
                 }
-                Err(error) => done = Err(error),
+                // The rest wait behind it, so they go out in their order.
+                Err(error) => {
+                    done = Err(error);
+                    break;
+                }
             }
+        }
+        if done.is_ok() && due.next().is_some() {
+            done = Err(io::Error::other("the other ends are told next"));
         }
         done.and(self.write())
     }
@@ -697,6 +706,53 @@ mod tests {
         });
         assert_eq!(told.unwrap().parse::<ActProgress>().unwrap(), did("a-1"));
         assert_eq!(find(&bus, &["body"], "a-1"), its);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// `act/progress` can't be used for as long as it takes the part to end more asks than it keeps told
+    /// ends of. Each stays to be told, over a new start too, until it is; and once the list is too long
+    /// to be written, the part takes nothing more (Rooms A's case).
+    #[test]
+    fn however_many_ends_cant_go_out_none_is_taken_for_told() {
+        let root = std::env::temp_dir().join(format!("act-many-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap();
+        let mut heard = bus.subscribe(ActProgress::TOPIC, "test").unwrap();
+        let mut ends = ActEnds::on(&bus, "body").unwrap();
+        let (topic, away) = (root.join(ActProgress::TOPIC), root.join("away"));
+        std::fs::rename(&topic, &away).unwrap();
+        std::fs::write(&topic, "no topic").unwrap();
+        let mut taken = Vec::new();
+        while ends
+            .holds()
+            .takes(ask(&format!("e-{}", taken.len())), soon())
+        {
+            let id = format!("e-{}", taken.len());
+            assert!(ends.tell(90, &did(&id).end().unwrap()).is_err());
+            taken.push(id);
+            assert!(taken.len() < 10_000, "a list has a size");
+        }
+        assert!(taken.len() > 2 * ActHolds::ENDS_KEPT, "{}", taken.len());
+        for id in &taken[..taken.len() - 1] {
+            let its = Where::Ended(Box::new(did(id)));
+            assert_eq!(find(&bus, &["body"], id), its);
+        }
+        assert!(heard.recv(Duration::ZERO).unwrap().is_none());
+        // The next one of the part begins while it still can't tell any.
+        let written = held(&bus, "body").unwrap().unwrap().telling.len();
+        drop(ends);
+        std::fs::remove_file(&topic).unwrap();
+        std::fs::rename(&away, &topic).unwrap();
+        let _next = ActEnds::on(&bus, "body").unwrap();
+        let mut told: Vec<String> = Vec::new();
+        within_10_s(|| {
+            while let Some(message) = heard.recv(Duration::ZERO).unwrap() {
+                let end: ActProgress = message.parse().unwrap();
+                told.push(end.id);
+            }
+            told.len() >= written
+        });
+        assert_eq!(told, taken[..written], "each once, in their order");
         let _ = std::fs::remove_dir_all(&root);
     }
 
