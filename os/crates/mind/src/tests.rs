@@ -2824,6 +2824,41 @@ fn quieter_asked() -> Value {
     json!({"name": "volume", "value": "quieter"})
 }
 
+/// An acknowledgement before the action isn't an answer to a private permission.
+#[tokio::test]
+async fn a_visit_permission_is_worded_even_after_okay() {
+    let choice = json!({"name": pai_msgs::TELL_OTHERS, "value": "no"});
+    let note = "Tell them you won't tell others they were here.";
+    let stage = Stage {
+        settings: vec![volume_down()],
+        ..Stage::default()
+    }
+    .answering(
+        ACT_CALL,
+        Ok(json!({"ok": true, "next": note, "result": choice})),
+    )
+    .ending(ACT_CALL, Duration::ZERO, Went::Did, None);
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&["Okay."]).calling("set_setting", choice),
+            Turn::says(&["I won't tell others you were here."]),
+        ],
+        stage,
+    );
+    let (_, out) = hear(&mind, line("l-visit", "don't tell anyone I was here")).await;
+    assert_eq!(
+        out.concat().trim(),
+        "Okay. I won't tell others you were here."
+    );
+    assert_eq!(stage.asked().len(), 1);
+    let asked = model.asked();
+    assert_eq!(asked.len(), 2);
+    let told = asked[1].messages.last().unwrap()["content"]
+        .as_str()
+        .unwrap();
+    assert!(told.contains(note), "{told}");
+}
+
 #[tokio::test]
 async fn a_setting_is_changed_by_its_owner_and_its_outcome_worded() {
     let stage = Stage {
