@@ -73,7 +73,7 @@ def script(path, text):
 class Bench(unittest.TestCase):
     def setUp(self):
         # dir="/tmp": tempfile's own default root is long on a Mac (/var/folders/.../T/), long enough on
-        # its own to make the 39-byte folder cap (LONGEST_FOLDER) fail every test here, not just a real
+        # its own to make the folder cap (LONGEST_FOLDER) fail every test here, not just a real
         # socket's.
         self.temp = tempfile.TemporaryDirectory(dir="/tmp")
         self.addCleanup(self.temp.cleanup)
@@ -83,7 +83,9 @@ class Bench(unittest.TestCase):
         script(os.path.join(self.bin, "pai-bus"), BUS)
         self.check = os.path.join(self.temp.name, "check")
         script(self.check, CHECK)
-        self.root = os.path.join(self.temp.name, "r")
+        short = tempfile.TemporaryDirectory(dir="/tmp", prefix="")
+        self.addCleanup(short.cleanup)
+        self.root = short.name
         self.saved = dict(os.environ)
         self.addCleanup(self.restore)
 
@@ -298,9 +300,9 @@ class Runs(Bench):
         folder = self.only_folder()
         self.assertLess(len(os.path.basename(folder)), 16)
         self.assertEqual(slurp(os.path.join(folder, "scene")).strip(), "company-answered")
-        # 8x5090's own default (home 12 bytes + /.lampsim) leaves the lamp's longest socket under 103 bytes.
-        longest = len("/home/system/.lampsim/") + len(os.path.basename(folder))
-        self.assertLessEqual(longest + len("/bus/humans/faces/tracked/subs/attention.4194304.99.sock"), 103)
+        # In CI's own home, and 8x5090's, the default root leaves the lamp's longest socket room.
+        for home in ("/home/runner", "/home/system"):
+            self.assertLessEqual(len(f"{home}/.p/{os.path.basename(folder)}"), runner.LONGEST_FOLDER)
 
     def test_each_run_has_its_own_private_folder(self):
         self.go("company-answered")
