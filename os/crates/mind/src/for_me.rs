@@ -464,7 +464,7 @@ pub fn told(heard: &Heard) -> String {
         let when = if at < 0 { "before" } else { "after" };
         let _ = writeln!(
             text,
-            "{} ms {when} the start of this line, the sound detector scored your name {score} of 100. Someone may have called you there even if the words were written wrong. Your name can also sound like part of what people say to each other.",
+            "Two readings of the same speech follow. The ear listening for your name heard a possible “Lamp” {} ms {when} the start of this line (score {score} of 100). The written reading often mistakes a call to you for a call to someone else. Which reading fits what you can see and what they say?",
             at.unsigned_abs()
         );
     }
@@ -1238,16 +1238,18 @@ mod tests {
             (
                 -120,
                 0.59,
-                "120 ms before the start of this line, the sound detector scored your name 59 of 100.",
+                "Two readings of the same speech follow. The ear listening for your name heard a possible “Lamp” 120 ms before the start of this line (score 59 of 100).",
             ),
             (
                 9130,
                 0.95,
-                "9130 ms after the start of this line, the sound detector scored your name 95 of 100.",
+                "Two readings of the same speech follow. The ear listening for your name heard a possible “Lamp” 9130 ms after the start of this line (score 95 of 100).",
             ),
         ] {
             let with = told(&line(Some((ms, score))));
             let added = with.lines().find(|l| l.starts_with(expected)).unwrap();
+            assert!(added.contains("often mistakes a call"));
+            assert!(added.contains("someone else"));
             assert_eq!(with.replace(&format!("{added}\n"), ""), without);
         }
     }
