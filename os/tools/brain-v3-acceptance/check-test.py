@@ -3220,22 +3220,27 @@ def made_stops_test():
 
 
 def made_holds_test():
-    def run(how="nobody", free=20.6, stop=None, words=None, again=None, early=None, held=True):
+    def run(how="nobody", free=20.6, stop=None, words=None, again=None, early=None, held=True, read=None):
         r = Recording().world(4.0)
         r.add(12.0, "voice/heard", {"text": "Hey Lamp, tell me about the moon.", "finished": True})
-        r.add(20.0, "stop/heard", {"score": 0.9})
+        r.add(20.0, "stop/heard", {"score": 0.9, "word_us": int(20e6)})
         rows = [(20.1, {"held": ["move"], "why": "maybe_stop"})] if held else []
         rows += [(early, {"held": []}), (early + 0.5, {"held": ["move"], "why": "maybe_stop"})] if early else []
         rows += [(free, {"held": []})] if free else []
         if again:
             r.add(again, "stop/heard", {"score": 0.9})
         for at_s, hold in sorted(rows, key=lambda row: row[0]):
+            if read and at_s > read:
+                r.add(read, "hearing/word", {"word_us": int(20e6)})
+                read = None
             if words and at_s > words[0]:
                 r.add(words[0], "voice/heard", {"text": words[1], "finished": True})
                 words = None
             r.add(at_s, "gate/hold", hold)
         if stop:
             r.stop(stop, "s1")
+        if words:
+            r.add(words[0], "voice/heard", {"text": words[1], "finished": True})
         r.files = {"cases.json": json.dumps({"cases": [{"how": how, "words": how in ("in a sentence", "a late stop")}]})}
         return r.world(40.0).run("made-holds", "--cases", "{dir}/cases.json")
     expect("made-holds: nobody's, let go at once, passes", run(), 0, "CASE ok hold-1: nobody: free 0.6 s after it could be known")
@@ -3249,6 +3254,10 @@ def made_holds_test():
     expect("made-holds: let go before the words is bad", run("a late stop", words=late, early=22.0, free=24.2, stop=24.1), 1, "CASE bad hold-1: a late stop: let go 2.0 s before its words were in")
     expect("made-holds: a stop said and not asked is bad", run("a late stop", words=late, free=24.2), 1, "CASE bad hold-1: a late stop: the words said stop, and none was asked")
     expect("made-holds: a sentence that is none passes", run("in a sentence", words=(24.0, "the bus and the stop are both gone"), free=24.5), 0, "CASE ok hold-1: in a sentence")
+    expect("made-holds: known by its own sound, it goes before the line is over", run("in a sentence", words=(24.0, "the bus and the stop are both gone"), read=20.5, free=21.3), 0, "CASE ok hold-1: in a sentence: free 0.8 s")
+    expect("made-holds: not before its sound is read", run("in a sentence", words=(24.0, "the bus and the stop are both gone"), read=22.0, early=21.0, free=22.5), 1, "let go 1.0 s before its words were in")
+    expect("made-holds: read, and held till the line is over, is bad", run("in a sentence", words=(24.0, "the bus and the stop are both gone"), read=20.5, free=24.2), 1, "held for 3.7 s more")
+    expect("made-holds: a stop read in its sound is one", run("a late stop", words=late, read=20.5, free=21.3, stop=21.2), 0, "as a stop")
     expect("made-holds: the mind gone may take longer", run("the mind starts again", free=27.0), 0, "CASE ok hold-1: the mind starts again: free 7.0 s")
     expect("made-holds: the mind gone, and held for ever, is bad", run("the mind starts again", free=None), 1, "held for ever")
 
