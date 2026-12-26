@@ -46,7 +46,7 @@ It says what it is given, at once, stops when told, and tells what was heard.
 | `voice/saying` | Each piece of its words before it sounds, and where it lies in the ask's sound, in the samples `speaker/played` counts (0.292). By it `pai-stop` and `pai-name` know the lamp's own "stop" and "Hey Lamp" |
 | `voice/state` | `listening`, `thinking`, `speaking` or `resting`. Listening: somebody says a line that is known to be for the lamp. Thinking: that line is over, and nobody has heard its answer yet. Whether anybody at all is heard is on `hearing/turn` |
 
-**What ends its words:** a withdrawal by `pai-act`, the gate, or somebody who says something to the lamp over them. Each
+**What ends its words:** a withdrawal by `pai-act`, the gate, or somebody who says something to the lamp over them, a "wait" too. Each
 end names which. **What only silences them:** a noise, a word to somebody else, or a sound that may be a stop
 (`gate/hold`, `maybe_stop`), also over an answer somebody asked for, as that is what they would stop. It goes on from the sample where it stopped, and after a sound that may be a stop only once the gate says so. An answer that hadn't begun waits in the same
 way, so nobody who only paused is talked over. With no hearing or no mind there to say what a line was, it goes on.

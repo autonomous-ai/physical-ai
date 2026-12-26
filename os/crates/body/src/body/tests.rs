@@ -32067,6 +32067,150 @@ fn a_hold_on_its_moves_pauses_what_plays_and_it_goes_on_after() {
     }
 }
 
+/// The last bound is on the sum, independent of a move's own reach. A
+/// cut is reported once until the goal comes back inside. A bad encoder
+/// count is still a fault, as it is for the head.
+#[test]
+fn the_combined_arm_goal_is_bounded_by_the_active_window() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(1));
+    let mut bus = Bus::new(&mut lamp, &mut clock, Some(lamp_4ace_standing()));
+    for (joint, window) in ARM.into_iter().zip(bus.arm_windows) {
+        let (low, high) = window;
+        for (wanted, edge) in [(low - 1, low), (high + 1, high)] {
+            assert_eq!(bus.bound_goal(joint, wanted, window), edge);
+            assert_eq!(bus.bound_goal(joint, edge, window), edge);
+            assert!(bus.cutting[joint.index()]);
+            assert_eq!(bus.bound_goal(joint, low + 1, window), low + 1);
+            assert!(!bus.cutting[joint.index()]);
+        }
+        assert_eq!(
+            bus.bound_goal(joint, ENCODER_MAX + 1, window),
+            ENCODER_MAX + 1
+        );
+    }
+}
+
+/// A drawn move runs on as it comes to rest after a stop or a pause. Ask
+/// exactly 50 counts from each edge while the gesture is still at full
+/// speed. The elbow's upper case uses the incident window 1628..=2999.
+#[test]
+fn a_stop_in_a_fast_drawn_move_keeps_the_arm_in_its_window() {
+    let ms = Duration::from_millis;
+    for pause in [false, true] {
+        // Stand and frame spacing put the last fast step at the stop point.
+        // On the way down the elbow folds with the shoulder to keep balance.
+        for (joint, pose, travel, step_ms) in [
+            (Joint::BasePitch, [2_300, 2_200], [378, 0], 344),
+            (Joint::BasePitch, [2_050, 2_048], [-378, -378], 322),
+            (Joint::ElbowPitch, [2_650, 2_579], [0, 378], 384),
+            (Joint::ElbowPitch, [2_050, 2_048], [0, -378], 322),
+        ] {
+            let i = ARM.iter().position(|arm| *arm == joint).unwrap();
+            let up = Standing::new(
+                [2_050, 2_048],
+                [1_900, 2_044, 2_015, pose[0], pose[1]],
+                100,
+                4,
+                60,
+                [950, 950],
+            )
+            .unwrap();
+            let (low, high) = arm_windows(Some(up))[i];
+            let edge = if travel[i] > 0 { high } else { low };
+            let far = [0, 0, 0, travel[0], travel[1]];
+            let clip = Box::leak(Box::new(Clip {
+                name: "drawn",
+                step_ms,
+                frames: Box::leak(Box::new([[0; 5], far, far, far, [0; 5]])),
+            }));
+            crate::moves::kept_for_test(clip);
+            let (mut lamp, mut clock) = folded(ms(25_000));
+            lamp.arm_moves = true;
+            lamp.overload_clears = 1;
+            for (servo, range) in lamp.servos.iter_mut().zip(PAI_75C9_RANGES) {
+                servo.range = range;
+            }
+            let limits = Limits {
+                arbitration: true,
+                own_ranges: true,
+                app_reach: true,
+                ..gesture_limits()
+            };
+            let time = clock.time.clone();
+            let (mut asked, mut told) = (false, false);
+            let stop = Cell::new(None);
+            let mut seen = Vec::new();
+            let mut fates = Vec::new();
+            let report = run_arbitrated(
+                &mut lamp,
+                &mut clock,
+                limits,
+                Some(HOME),
+                Some(up),
+                None,
+                || Some((Mood::Resting, 0)),
+                || {
+                    let now = time.get();
+                    let first = !asked && now >= ms(8_000);
+                    asked |= first;
+                    let stopped = !told && stop.get().is_some();
+                    told |= stopped;
+                    let holding = stop.get().is_some_and(|at| now < at + ms(3_000));
+                    (
+                        Asked {
+                            gesture: first.then_some(clip),
+                            held_still: if pause { holding } else { told },
+                            maybe_stop: pause && holding,
+                            stopped: (stopped && !pause).then_some(u64::MAX),
+                            just_stopped: !pause && holding,
+                            ..Asked::default()
+                        },
+                        Priority::Conversation,
+                    )
+                },
+                |g| {
+                    let goal = g.arm_goals[i];
+                    fates.extend(g.gesture_fates);
+                    seen.push((time.get(), goal, f32::from(goal) - g.arm_led[i]));
+                    if g.gesture.is_some() && stop.get().is_none() && goal.abs_diff(edge) <= 50 {
+                        stop.set(Some(time.get()));
+                    }
+                },
+            );
+            let at = stop.get().expect("the move reached the stop point");
+            let k = seen.iter().position(|s| s.0 == at).unwrap();
+            assert_eq!(seen[k].1.abs_diff(edge), 50);
+            assert_eq!((seen[k].2 - seen[k - 1].2).abs(), GESTURE_STEP[3 + i]);
+            assert_eq!(fates.contains(&("drawn", STOPPED)), !pause);
+            assert_eq!(report.stop, Stop::Cancelled, "{joint:?} toward {edge}");
+            let after = |delay| seen.iter().find(|s| s.0 >= at + ms(delay)).unwrap().1;
+            // Both stop and pause rest at the end of the move's reach. A stop
+            // goes home from there on release, with no wait at the window for
+            // an offset past it to come back. A pause resumes the clip.
+            let rest = pose[i].checked_add_signed(travel[i]).unwrap();
+            assert_eq!(after(1_000), rest);
+            assert_eq!(after(2_900), rest);
+            if !pause {
+                assert!(after(3_000).abs_diff(pose[i]) < rest.abs_diff(pose[i]));
+            }
+            // Look for the return itself, before any later idle motion.
+            assert!(
+                seen.iter()
+                    .any(|s| s.0 >= at + ms(3_000) && s.1.abs_diff(pose[i]) <= STOOD_JITTER),
+                "{joint:?} toward {edge}, pause {pause}: {:?}",
+                [4_000, 5_000, 6_000, 7_000, 8_000].map(after)
+            );
+            let goals = goals_of(&lamp, joint);
+            assert!(goals.iter().all(|goal| (low..=high).contains(goal)));
+            assert!(
+                goals
+                    .windows(2)
+                    .all(|pair| pair[0].abs_diff(pair[1]) <= ARM_GOAL_STEP)
+            );
+        }
+    }
+}
+
 /// Told to stop, a move comes to rest where it is and stands there for the stop's own hold: with the pause of a
 /// stop it wasn't sure of before it, or without. Then it goes home, though the gate holds on until somebody
 /// speaks to the lamp or touches it. It eased home at once, 5 to 23 degrees between one and three seconds after

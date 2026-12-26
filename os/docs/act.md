@@ -489,8 +489,8 @@ Only safety and privacy, never a pace:
   (`world/state`) hold the lamp's own speech.
 - A talk that answers a line waits for `pai-mind`'s verdict on that line,
   which comes just after the stream's step, and goes only if the line was for
-  the lamp. A pause `pai-mind` is still `unsure` of is no verdict: "Hey Lamp"
-  itself can sound like a stop, so the talk waits for the next one. With no
+  the lamp. A stop heard in the sound alone has no verdict yet: "Hey Lamp"
+  itself can sound like one, so the talk waits for the words'. With no
   verdict within 8 s it's passed over.
 - **Attention's turn to who called, or is heard, waits for a hold to lift** (`held`,
   `world_holds`). Who calls within the three seconds after a stop

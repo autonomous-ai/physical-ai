@@ -297,7 +297,9 @@ impl Desk {
             }
         }
         if verdict.settled {
-            self.settled(&verdict.line, verdict.called.open);
+            // A "wait" is said to the lamp too, though nobody answers it.
+            let wait = verdict.kind == Some(CallKind::Pause);
+            self.settled(&verdict.line, verdict.called.open || wait);
         }
     }
 
