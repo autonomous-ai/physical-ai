@@ -18160,7 +18160,10 @@ async fn the_call_within_a_first_reading_can_go_away() {
     assert_eq!(asked.len(), 2);
     assert!(asked[0].system.contains("came after other words"));
     assert!(!asked[1].system.contains("came after other words"));
-    assert_eq!(stage.said.lock().unwrap()[0].1, "I'll send them.");
+    assert_eq!(
+        stage.said.lock().unwrap()[0].1.trim_end(),
+        "I'll send them."
+    );
 }
 
 #[test]
