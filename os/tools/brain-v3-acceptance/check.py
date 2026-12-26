@@ -1048,6 +1048,22 @@ def aims_the_focus(messages, report, speed=1.0):
                  f"{(wrong[0].payload or {}).get('face') or 'no face'}, with the focus on {tracks_at(wrong[0].at_us) or 'nobody'}")
 
 
+def talk_requests(requests):
+    """The talk's own calls. A separate check after the turn quotes both sides of the conversation."""
+    folder = os.path.join(os.path.dirname(__file__), "..", "..", "crates", "mind", "src")
+    checks = set()
+    for name in ("waits_new.md", "waits_still.md"):
+        with open(os.path.join(folder, name), encoding="utf-8") as prompt:
+            checks.add(prompt.read().strip())
+    for request in requests:
+        body = request.get("body", request)
+        messages = body.get("messages") or []
+        if (not body.get("tools") and messages and messages[0].get("role") == "system"
+                and str(messages[0].get("content")).strip() in checks):
+            continue
+        yield request
+
+
 def answered_line(messages, report, text, requests):
     """Scene 1's core, also scene 2's: the line, one decision, a spoken answer in time."""
     lines = [m for m in heard_lines(messages) if not text or text.lower() in m.payload["text"].lower()]
@@ -1070,7 +1086,7 @@ def answered_line(messages, report, text, requests):
         report.check(late_ms <= ANSWER_MS, "in-time", f"speech began {late_ms:.0f} ms after the line (at most {ANSWER_MS})")
     if requests is not None:
         # As the person's words: the next talk's ask tells of the line again, in what was said before it.
-        sent = [r for r in requests if any(m.get("role") == "user" and line.payload["text"].lower() in request_text(m)
+        sent = [r for r in talk_requests(requests) if any(m.get("role") == "user" and line.payload["text"].lower() in request_text(m)
                                            for m in r.get("body", r).get("messages") or [])]
         report.check(len(sent) == 1, "one-model-call", f"the scripted model was asked with the line {len(sent)} time(s)")
     return line, decisions, requests

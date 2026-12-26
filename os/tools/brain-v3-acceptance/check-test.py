@@ -4925,6 +4925,15 @@ def main():
         r = line_scene()
         r.files = {"asked.jsonl": json.dumps(ask) + "\n" + json.dumps(asked) + "\n"}
         expect("line: " + name, r.run("line", "--asked", "{dir}/asked.jsonl"), code, want)
+    for name in ("waits_new.md", "waits_still.md"):
+        with open(os.path.join(HERE, "..", "..", "crates", "mind", "src", name), encoding="utf-8") as prompt:
+            after = {"body": {"messages": [{"role": "system", "content": prompt.read()},
+                       {"role": "user", "content": 'They said: "Hey Lamp, what time is it?"'}]}}
+        for turns, code in (([ask, after], 0), ([after], 1), ([ask, ask, after], 1)):
+            r = line_scene()
+            r.files = {"asked.jsonl": stream_asked(turns)}
+            expect(f"line: {name} beside {len(turns)-1} talk calls", r.run("line", "--asked", "{dir}/asked.jsonl"),
+                   code, ("PASS" if code == 0 else "FAIL") + " one-model-call")
     expect("line: no asked file is no model call, not a crash",
            line_scene().run("line", "--asked", "{dir}/asked.jsonl"), 1, "FAIL one-model-call")
     r = line_scene()
