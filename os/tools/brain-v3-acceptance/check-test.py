@@ -54,7 +54,7 @@ class Recording:
                                               "tasks_running": tasks_running})
 
     def outcome(self, at_s, ask, cause, took_ms=800, who="voice", outcome="did", what="say", words_s=None,
-                host_ahead_s=0, why=None):
+                host_ahead_s=0, why=None, by_ask=None):
         """An act's end. A say's words begin at `words_s`, or as it was asked. `host_ahead_s`: stamped
         on the host's clock, that far ahead of the scene's."""
         if outcome == "did" and what.split(".")[0] in ("say", "talk"):
@@ -62,7 +62,7 @@ class Recording:
             self.add(began_s, "voice/state", {"state": "speaking"}).add(at_s, "voice/state", {"state": "resting"})
         at_s += host_ahead_s
         return self.add(at_s, "robot/outcome", {"ask": ask, "cause": cause, "who": who, "what": what,
-                                                "outcome": outcome, "why": why, "by": None,
+                                                "outcome": outcome, "why": why, "by": None, "by_ask": by_ask,
                                                 "at_us": int(at_s * S), "took_ms": took_ms},
                         **({"clock": "9f0c-kernel-boot"} if host_ahead_s else {}))
 
@@ -1289,7 +1289,7 @@ def first_minute_test():
         r.outcome(start + 0.6, "s1-1", "s1", who="body", what="move.nod", outcome=nod_went, took_ms=600)
         r.world(20.0)
         return r.run("act-rank")
-    def turns_scene(glance="waits", glance_given=7.2, lean_went="cut", rest_turn="passed", rest_why="before_ended"):
+    def turns_scene(glance="waits", glance_given=7.2, look_cut_by=None, lean_went="cut", rest_turn="passed", rest_why="before_ended"):
         r = Recording().world(4.0)
         def ask(at, ident, cause, what):
             r.add(at, "act/request", {"id": ident, "at_us": int(at * S), "cause": cause, "from": "thought",
@@ -1301,12 +1301,15 @@ def first_minute_test():
         ask(5.3, "s1-1", "s1", "glance")
         turn(5.3, "s1-1", "s1", glance, "busy" if glance == "passed" else None)
         turn(5.1, "attention-paisimsc-0", None, "given")
-        looked = lambda: r.outcome(7.0, "attention-paisimsc-0", None, who="body", what="look_at_face", took_ms=1700)
+        for at in (5.4, 6.5):
+            r.add(at, "body/now", {"ask": "attention-paisimsc-0"})
+        looked = lambda: r.outcome(7.0, "attention-paisimsc-0", None, who="body", what="look_at_face", took_ms=1700,
+                                   outcome="cut" if look_cut_by else "did", by_ask=look_cut_by)
         if glance != "waits" or glance_given > 7.0:
             looked()
         if glance == "waits":
             turn(glance_given, "s1-1", "s1", "given")
-            if glance_given < 7.0:
+            if glance_given <= 7.0:
                 looked()
             r.outcome(glance_given + 1, "s1-1", "s1", who="body", what="move.glance", took_ms=900)
         elif glance == "passed":
@@ -1332,6 +1335,8 @@ def first_minute_test():
            0, "PASS rest-passed")
     expect("act-turns: the glance given inside the turn fails", turns_scene(glance="given"), 1, "FAIL glance-waits")
     expect("act-turns: the glance given before the turn it waits for ended fails", turns_scene(glance_given=6.0), 1, "FAIL glance-waits")
+    expect("act-turns: the look's end recorded after the glance's turn, in the same moment, passes", turns_scene(glance_given=7.0), 0, "PASS glance-waits")
+    expect("act-turns: a glance that cuts the look fails", turns_scene(look_cut_by="s1-1"), 1, "FAIL glance-waits")
     expect("act-turns: the glance passed as busy fails", turns_scene(glance="passed"), 1, "FAIL glance-made")
     expect("act-turns: the lean playing on through the call fails", turns_scene(lean_went="did"), 1, "FAIL lean-cut-by-call")
     expect("act-turns: the lean passed over as held by the stop passes", turns_scene(rest_why="held"), 0, "PASS rest-passed")
