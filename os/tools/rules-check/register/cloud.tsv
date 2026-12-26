@@ -7,4 +7,5 @@ cloud/relay_near.rs LEAST_S	plumbing	the shortest time taken from the relay's an
 cloud/relay_near.rs MOST_ANSWER	plumbing	the most bytes of the relay's answer that are read
 cloud/relay_near.rs MOST_S	plumbing	the longest time taken from the relay's answer, so a server that is gone isn't named for a day
 cloud/relay_near.rs RETRY	plumbing	how soon a failed asking of the relay goes again; no answer waits for it
+cloud/reports/skills.rs COUNTS_WITHIN	plumbing	the same one second as VOICE_WITHIN for the helper to answer a report reading
 cloud/settings.rs PREVIEW_BEGINS_WITHIN	plumbing	a person at the app waits for the voice they pressed: past 15 s the app says that the lamp is busy, as before under another name
