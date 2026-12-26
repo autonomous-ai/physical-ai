@@ -401,10 +401,10 @@ pub struct Face {
     /// goes with it as shown, easing ([`BREATH_DEEP`], [`BREATH_SMALL`]).
     felt: Option<Dials>,
     depth: f32,
-    /// Whether the light shown is the feeling's own ([`Face::feeling`]), and its warmth and direction as shown,
-    /// easing: none, and the light is as asked.
+    /// Whether the light shown is the feeling's own ([`Face::feeling`]), and its warmth, its direction and its
+    /// bounce ([`bounce`]) as shown, easing: none, and the light is as asked.
     feeling: bool,
-    leans: [f32; 2],
+    leans: [f32; 3],
     /// The speaking face's colour and least glow now, eased toward the
     /// feeling's ([`speaking`]).
     speaking: ([f32; 3], f32),
@@ -458,7 +458,7 @@ impl Face {
             felt: None,
             depth: 1.0,
             feeling: false,
-            leans: [0.0; 2],
+            leans: [0.0; 3],
             speaking: (SPEAKING_TINT, SPEAKING_LEAST),
             dims: false,
             dimmed: 1.0,
@@ -859,12 +859,13 @@ impl Face {
             Dials::along(felt.energy, [BREATH_SMALL, 1.0, BREATH_DEEP])
         });
         self.depth += (deep - self.depth) * follow(step_us, FEELS_EASE_US);
-        let leans = (self.felt.filter(|_| self.feeling))
-            .map_or([0.0; 2], |felt| [felt.warmth, felt.direction]);
+        let leans = (self.felt.filter(|_| self.feeling)).map_or([0.0; 3], |felt| {
+            [felt.warmth, felt.direction, bounce(felt.energy)]
+        });
         for (shown, wanted) in self.leans.iter_mut().zip(leans) {
             *shown += (wanted - *shown) * follow(step_us, FEELS_EASE_US);
         }
-        let [warmth, direction] = self.leans;
+        let [warmth, direction, bounce] = self.leans;
         let lit = self.lit.felt(warmth);
         let (tint, least) = speaking(self.felt);
         let comes = follow(step_us, FEELS_EASE_US);
@@ -910,7 +911,7 @@ impl Face {
                     && !(*kind == PatternKind::Pulse && *cycles >= 1.0)
             };
             let wanted = match motion.filter(moves) {
-                Some(motion) => moving(lit, motion, direction, pixel),
+                Some(motion) => moving(lit, motion, [direction, bounce], pixel),
                 None => look(
                     mood, self.level, seconds, breath, depth, angle, lit, spoken, ceiling, look_to,
                 ),
@@ -1070,7 +1071,8 @@ pub fn toward(xmin: f32, ymin: f32, xmax: f32, ymax: f32) -> [f32; 2] {
 /// - Breathe: the whole ring on a sine between the glow of `low` and the
 ///   light's level, from its low. A feeling's own ([`Face::feeling`]) has a
 ///   shape too, by its `direction`: toward somebody, a wide bright side goes
-///   round; away, the breath draws in to the foot of the ring.
+///   round; away, the breath draws in to the foot of the ring. A lively one
+///   bounces in the breath's place ([`bounce`]).
 /// - Candle: each pixel wanders at most a fifth under the level (V1's
 ///   candle, `CANDLE_FLICKER_MIN` 0.8), on two slow waves of two and three
 ///   lobes, so neighbours stay close and the shimmer has no beat.
@@ -1082,7 +1084,7 @@ pub fn toward(xmin: f32, ymin: f32, xmax: f32, ymax: f32) -> [f32; 2] {
 fn moving(
     lit: Lit,
     (kind, cycles, low): (PatternKind, f32, u8),
-    direction: f32,
+    [direction, bounce]: [f32; 2],
     pixel: usize,
 ) -> [f32; 3] {
     let glow = |level: u8| LEVEL_GLOW[usize::from(level.clamp(1, LEVELS)) - 1].0;
@@ -1091,13 +1093,17 @@ fn moving(
     let shown = match kind {
         PatternKind::Breathe => {
             let bottom = glow(low);
-            let whole = 0.5 - 0.5 * (TAU * cycles).cos();
+            let breath = 0.5 - 0.5 * (TAU * cycles).cos();
+            // Up quickly, a moment at the top, and down to spring again, as a ball does.
+            let hop = (PI * BOUNCES * cycles).sin().abs();
+            let whole = breath + (hop - breath) * bounce;
             let shaped = if direction > 0.0 {
-                0.5 + 0.5 * (angle - TAU * cycles).cos()
+                (0.5 + 0.5 * (angle - TAU * cycles).cos()) * (1.0 - bounce * (1.0 - hop))
             } else {
                 whole * (0.5 - 0.5 * angle.cos()).powi(2)
             };
-            bottom + (top - bottom) * (whole + (shaped - whole) * direction.abs())
+            let up = whole + (shaped - whole) * direction.abs();
+            bottom + (top - bottom) * up
         }
         PatternKind::Candle => {
             let wander = 0.5
@@ -1124,6 +1130,15 @@ fn moving(
     };
     lit.tint.map(|channel| channel * shown)
 }
+
+/// How much a feeling bounces, from 0 to 1: from the energy at rest up to the most there is. Under it the breath alone
+/// moves, slower and slower.
+fn bounce(energy: f32) -> f32 {
+    Dials::along(energy, [0.0, 0.0, 1.0])
+}
+
+/// The bounces in one breath of a feeling: in its quickest, of 4 s, one a second, as a body bounces with joy or shakes.
+const BOUNCES: f32 = 4.0;
 
 /// How far under its level a candle dips at most: V1's 0.8 of its colour.
 const CANDLE_DIP: f32 = 0.2;
@@ -2960,6 +2975,46 @@ mod tests {
             .map(|frame| face.render(Mood::Resting, 0, 1_000_000 + frame * 20_000, 120))
             .skip(260)
             .collect()
+    }
+
+    /// The livelier a feeling, the more its breath bounces; one no livelier than at rest goes up and down once. So scared
+    /// and sad, both cold and low, and surprised and confused, both white, don't move alike.
+    #[test]
+    fn a_lively_feeling_bounces_and_a_quiet_one_does_not() {
+        // How often the ring's brightest pixel turns from dimmer to brighter by more than 6 steps, in one breath of 5.2 s.
+        let bounces = |kind| {
+            let film = breath_of("white", kind, true);
+            let bright = |frame: &[Rgb; PIXEL_COUNT]| frame.iter().map(|pixel| pixel.green).max();
+            let all: Vec<f32> = film.iter().filter_map(bright).map(f32::from).collect();
+            let deep = 6.0;
+            let (mut rises, mut low, mut high, mut up) = (0, all[0], all[0], true);
+            for now in all {
+                (low, high) = (low.min(now), high.max(now));
+                if !up && now > low + deep {
+                    (rises, up, high) = (rises + 1, true, now);
+                } else if up && now < high - deep {
+                    (up, low) = (false, now);
+                }
+            }
+            rises
+        };
+        for lively in [
+            FeltKind::Excited,
+            FeltKind::Happy,
+            FeltKind::Surprised,
+            FeltKind::Scared,
+        ] {
+            assert!(bounces(lively) >= 3, "{lively:?}: {}", bounces(lively));
+        }
+        for quiet in [
+            FeltKind::Curious,
+            FeltKind::Confused,
+            FeltKind::Sad,
+            FeltKind::Shy,
+            FeltKind::Sleepy,
+        ] {
+            assert!(bounces(quiet) <= 1, "{quiet:?}: {}", bounces(quiet));
+        }
     }
 
     /// The light of a feeling says all it is made of: cold makes white cool; toward somebody a bright side goes round,

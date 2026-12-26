@@ -170,7 +170,7 @@ living lamp, #12872).
 | Dial | The head | The ring |
 |---|---|---|
 | Height: the energy, but low for a feeling that pulls away | Up or down | Up to two levels brighter or dimmer |
-| Energy | How fast it comes in, 0.6 to 4.5 s | One breath in 4 to 12 s |
+| Energy | How fast it comes in, 0.6 to 4.5 s | One breath in 4 to 12 s, and above the energy at rest a bounce in its place, four to a breath, the more the livelier it is |
 | Warmth | | Amber, white, or for a cold one a cool white |
 | Direction: toward somebody or away | How near it leans | A wide bright side goes round, the breath draws in to the ring's foot, or with neither the whole ring breathes as one |
 
