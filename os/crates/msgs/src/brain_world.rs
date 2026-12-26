@@ -1031,14 +1031,12 @@ impl GateMaySay {
     pub const TYPE: &str = "pai_msgs/GateMaySay";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "gate/may_say";
-    pub const LASTS: Duration = GateSenses::LASTS;
-    pub const EVERY: Duration = GateSenses::EVERY;
     pub const WRITERS: &[pai_bus::Writer] = GateSenses::WRITERS;
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
-            .every(Self::EVERY)
-            .lasting(Self::LASTS)
+            .every(GateSenses::EVERY)
+            .lasting(GateSenses::LASTS)
     }
 
     pub fn check(&self) -> Result<(), Invalid> {

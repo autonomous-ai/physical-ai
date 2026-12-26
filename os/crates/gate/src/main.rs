@@ -391,7 +391,7 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
         let hold = gate.hold(now);
         // Before the senses, as the mute is.
         let may = gate.may_say(now);
-        let every = GateMaySay::EVERY.as_micros() as u64;
+        let every = GateSenses::EVERY.as_micros() as u64;
         if may_said
             .as_ref()
             .is_none_or(|(was, at)| *was != may || now.saturating_sub(*at) >= every)
@@ -451,7 +451,6 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
             senses_at = None;
         }
         let again = !senses.open && shut_said < SHUT_TIMES;
-        let every = GateSenses::EVERY.as_micros() as u64;
         if (again || senses_at.is_none_or(|at| now.saturating_sub(at) >= every))
             && senses.check().is_ok()
         {
