@@ -4515,6 +4515,7 @@ fn flush_provider_input_with(
             | ProviderInput::End { request, .. }
             | ProviderInput::Called { request, .. }
             | ProviderInput::Voiced { request, .. }
+            | ProviderInput::LiteLineBegan { request, .. }
             | ProviderInput::Paused { request, .. }
             | ProviderInput::PauseJoin { request, .. }
             | ProviderInput::StopWords { request, .. }
@@ -10720,6 +10721,13 @@ fn conversation_with_gate_inner(
                         }
                         _ => AnswerCut::Not,
                     };
+                    // On the ReSpeaker Lite, when the line began: its first
+                    // block's read, the second route told it just before the
+                    // Start, which the veto held to the line's first word
+                    // (#12837). Nothing is told off the Lite.
+                    let lite_began_us = lite_judges
+                        .then(|| accepted.audio.first().map(|block| block.captured_at_us))
+                        .flatten();
                     snapshot = commit_admitted_input(
                         owner,
                         reply,
@@ -10746,6 +10754,22 @@ fn conversation_with_gate_inner(
                     )?;
                     if let Some(current) = reply.as_mut() {
                         current.setup_input = setup_input;
+                    }
+                    // The admission cleared the queue and put the Start first:
+                    // the Lite's line's beginning goes just before it.
+                    if let Some(began_us) = lite_began_us
+                        && let Some(ProviderInput::Start {
+                            request,
+                            privacy_generation,
+                            ..
+                        }) = provider_queue.front()
+                    {
+                        let (request, privacy_generation) = (*request, *privacy_generation);
+                        provider_queue.push_front(ProviderInput::LiteLineBegan {
+                            request,
+                            privacy_generation,
+                            began_us,
+                        });
                     }
                     lite_backlog = if fresh { 0 } else { provider_queue.len() };
                     if let Some(line) = reply.as_ref().map(|current| current.owner.turn()) {

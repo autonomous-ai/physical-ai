@@ -536,7 +536,7 @@ impl Run {
 
 /// Start, Audio 1..=n in order, End: one whole line. The look held as it
 /// began (`LookHeld`, `PAI_LOOK_CARRIES_STILL`) is told beside it, not
-/// part of it.
+/// part of it, as is when a Lite line began (`LiteLineBegan`, #12837).
 fn whole_line(inputs: &[ProviderInput], request: u64) -> usize {
     let mine: Vec<_> = inputs
         .iter()
@@ -544,7 +544,9 @@ fn whole_line(inputs: &[ProviderInput], request: u64) -> usize {
         .filter(|input| {
             !matches!(
                 input,
-                ProviderInput::LookHeld { .. } | ProviderInput::LookLetGo { .. }
+                ProviderInput::LookHeld { .. }
+                    | ProviderInput::LookLetGo { .. }
+                    | ProviderInput::LiteLineBegan { .. }
             )
         })
         .collect();
@@ -572,6 +574,7 @@ fn request_of(input: &ProviderInput) -> u64 {
         | ProviderInput::End { request, .. }
         | ProviderInput::Called { request, .. }
         | ProviderInput::Voiced { request, .. }
+        | ProviderInput::LiteLineBegan { request, .. }
         | ProviderInput::Paused { request, .. }
         | ProviderInput::PauseJoin { request, .. }
         | ProviderInput::StopWords { request, .. }
@@ -8982,6 +8985,55 @@ fn on_the_lite_a_pause_begun_while_a_line_is_held_stops_it_though_a_person_spoke
         "{}",
         run.summary()
     );
+}
+
+/// #12837 on the Lite: each line its veto held is told to the second route
+/// just before its Start, with when its first block was read, so the route
+/// judges a carry by when the line began, not by its Start, which the veto
+/// held 1.4 to 1.6 s (d8b2, Jerry, 26 December). Off the Lite, nothing is
+/// told.
+#[test]
+fn on_the_lite_the_second_route_is_told_when_a_held_line_began() {
+    let _one = super::pilot_faults::one_session();
+    let before = quiet_line_after_a_question_12837(None);
+    let (veto, _) = lite_veto_12837(crate::coordinator::lite_veto::Heard::WordAfter(80));
+    let run = quiet_line_after_a_question_12837(Some(veto));
+    run.assert_clean();
+    assert!(
+        !before
+            .seen
+            .second
+            .iter()
+            .any(|input| matches!(input, ProviderInput::LiteLineBegan { .. })),
+        "{}",
+        before.summary()
+    );
+    let inputs = &run.seen.second;
+    for request in started_12837(&run) {
+        let at = inputs
+            .iter()
+            .position(
+                |input| matches!(input, ProviderInput::Start { request: r, .. } if *r == request),
+            )
+            .unwrap();
+        let first_read = inputs[at..].iter().find_map(|input| match input {
+            ProviderInput::Audio {
+                request: r,
+                read_completed_at_us,
+                ..
+            } if *r == request => Some(*read_completed_at_us),
+            _ => None,
+        });
+        assert!(
+            matches!(
+                inputs[..at].last(),
+                Some(ProviderInput::LiteLineBegan { request: r, began_us, .. })
+                    if *r == request && Some(*began_us) == first_read
+            ),
+            "{}",
+            run.summary()
+        );
+    }
 }
 
 /// #12837 on the Lite: a quiet line is admitted as soon as speech to text

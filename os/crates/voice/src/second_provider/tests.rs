@@ -16627,6 +16627,86 @@ async fn only_a_wordless_piece_carries_and_only_its_last_moments() {
     );
 }
 
+/// #12837 on the ReSpeaker Lite (d8b2, Jerry, 26 December): a soft "Hey
+/// Lamp" came as a piece of its own and heard 0 words, and the ask after it
+/// came as the next line, which the Lite's veto held to its first word. With
+/// `PAI_SIMPLE_CALL`, a piece with no words is held, and a held piece's sound
+/// was never carried. The ask was answered alone. `lite_began_ms` is how long
+/// before its Start the next line began, told only on the Lite
+/// (`LiteLineBegan`); `start_after_end_ms` is how long after the piece's End
+/// that Start came. The result is how much sound the next line's stream was
+/// sent: its own frame, after the piece's frame when the piece was carried.
+async fn sent_after_an_empty_call_12837(
+    lite_began_ms: Option<u64>,
+    start_after_end_ms: u64,
+) -> usize {
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok(String::new()), Ok("what's the weather?".to_owned())].into()),
+        chats: Mutex::new([vec![text("Sunny."), Ok(ChatEvent::Done)]].into()),
+        ..Script::default()
+    });
+    let (engine, _, now) = scripted(script.clone());
+    let mut engine = engine.taking_simple_calls();
+    engine.submit(start(1));
+    engine.submit(audio_at(1, 1, 1_000));
+    engine.submit(end(1));
+    assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
+    *now.lock().unwrap() += Duration::from_millis(start_after_end_ms);
+    if let Some(before) = lite_began_ms {
+        engine.submit(ProviderInput::LiteLineBegan {
+            request: 2,
+            privacy_generation: 1,
+            began_us: pai_ipc::monotonic_us() - before * 1_000,
+        });
+    }
+    engine.submit(start(2));
+    engine.submit(audio_at(2, 1, 9_000));
+    engine.submit(end(2));
+    assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
+    script.samples_heard.load(Ordering::Relaxed) - pai_audio::CAPTURE_SAMPLES
+}
+
+/// Request 129 heard 0 words; request 130's Start came 45 ms after those
+/// empty words, about 1.08 s after the piece's End, and its line began
+/// 1362 ms before that Start (`Lite line 142449`). On the Lite it goes on
+/// from the piece: the piece's sound goes first.
+#[tokio::test]
+async fn on_the_lite_a_line_begun_before_an_empty_call_piece_came_back_goes_on_from_it() {
+    let frame = pai_audio::CAPTURE_SAMPLES;
+    assert_eq!(
+        sent_after_an_empty_call_12837(Some(1_362), 1_080).await,
+        2 * frame
+    );
+}
+
+/// Request 197's Start came 1524 ms after request 196's End, past
+/// `CARRY_AFTER_END`, but its line began 1622 ms before that Start, before
+/// the End (`Lite line 203018`). On the Lite the carry is judged by when
+/// the line began, so it goes on from the piece. A line begun past
+/// `CARRY_AFTER_END` of the End is still not carried.
+#[tokio::test]
+async fn on_the_lite_a_line_whose_start_came_late_is_judged_by_when_it_began() {
+    let frame = pai_audio::CAPTURE_SAMPLES;
+    assert_eq!(
+        sent_after_an_empty_call_12837(Some(1_622), 1_524).await,
+        2 * frame
+    );
+    assert_eq!(
+        sent_after_an_empty_call_12837(Some(100), 1_700).await,
+        frame,
+        "begun 1.6 s after the End"
+    );
+}
+
+/// The same two sequences off the Lite, with no `LiteLineBegan`: neither is
+/// carried, as before #12837.
+#[tokio::test]
+async fn off_the_lite_a_line_after_an_empty_call_piece_is_not_carried() {
+    let frame = pai_audio::CAPTURE_SAMPLES;
+    assert_eq!(sent_after_an_empty_call_12837(None, 1_080).await, frame);
+    assert_eq!(sent_after_an_empty_call_12837(None, 1_524).await, frame);
+}
+
 thread_local! {
     /// `PAI_CARRY_UNANSWERED_SOUND` for a test on this thread.
     pub(super) static LONG_FOR_TEST: std::cell::Cell<Option<bool>> =

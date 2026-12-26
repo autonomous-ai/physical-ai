@@ -208,6 +208,9 @@ impl CloudRequest {
             {
                 Ok(())
             }
+            // On the ReSpeaker Lite, when its line began: just before its
+            // Start (#12837).
+            ProviderInput::LiteLineBegan { .. } if !self.start_submitted => Ok(()),
             // A whole request in writing is its own start and end.
             ProviderInput::Written { session, .. } | ProviderInput::Reminder { session, .. }
                 if !self.start_submitted && *session == self.session =>
@@ -231,6 +234,7 @@ impl CloudRequest {
             ProviderInput::Audio { .. }
             | ProviderInput::Called { .. }
             | ProviderInput::Voiced { .. }
+            | ProviderInput::LiteLineBegan { .. }
             | ProviderInput::Paused { .. }
             | ProviderInput::PauseJoin { .. }
             | ProviderInput::StopWords { .. }

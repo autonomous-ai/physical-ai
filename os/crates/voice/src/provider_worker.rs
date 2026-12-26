@@ -782,6 +782,19 @@ pub enum ProviderInput {
         median: u8,
         upper_tenth: u8,
     },
+    /// On the ReSpeaker Lite, a line its veto held until its first word
+    /// (`coordinator::lite_veto`, #12837): when its first block was read,
+    /// by the capture clock. Sent just before its Start, and only on the
+    /// Lite, so the Start and every other lamp's input are as before: the
+    /// second route judges whether the line goes on from the piece before
+    /// it by when it began, not by when its Start came, which the veto held
+    /// back 1.4 to 1.6 s (d8b2, Jerry, 26 December). The Live worker takes
+    /// nothing from it.
+    LiteLineBegan {
+        request: u64,
+        privacy_generation: u64,
+        began_us: u64,
+    },
     /// The request's line has gone quiet for a moment
     /// (`PAI_SECOND_EARLY_FINALIZE=on`, `coordinator::early_finalize`):
     /// the second route asks its speech to text for the words so far, the
@@ -1009,6 +1022,7 @@ impl ProviderInput {
             | Self::End { request, .. }
             | Self::Called { request, .. }
             | Self::Voiced { request, .. }
+            | Self::LiteLineBegan { request, .. }
             | Self::Paused { request, .. }
             | Self::PauseJoin { request, .. }
             | Self::StopWords { request, .. }
@@ -1040,6 +1054,9 @@ impl ProviderInput {
                 privacy_generation, ..
             }
             | Self::Voiced {
+                privacy_generation, ..
+            }
+            | Self::LiteLineBegan {
                 privacy_generation, ..
             }
             | Self::Paused {
@@ -6341,6 +6358,8 @@ impl InputHandoff {
             }
             // The second route's (the same caller).
             ProviderInput::Voiced { .. } => {}
+            // The second route's (#12837, the ReSpeaker Lite).
+            ProviderInput::LiteLineBegan { .. } => {}
             // The second route's (`PAI_SECOND_EARLY_FINALIZE`): Live's
             // service ends its own turns.
             ProviderInput::Paused { .. } => {}

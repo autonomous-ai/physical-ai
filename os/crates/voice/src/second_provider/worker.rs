@@ -265,6 +265,11 @@ impl Gate {
                 privacy_generation,
                 ..
             }
+            | ProviderInput::LiteLineBegan {
+                request,
+                privacy_generation,
+                ..
+            }
             | ProviderInput::Paused {
                 request,
                 privacy_generation,

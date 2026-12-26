@@ -729,6 +729,7 @@ fn provider_peer(
                 ProviderInput::TurnOpened { .. } => seen.provider.push("turn_opened"),
                 ProviderInput::LookHeld { .. } => seen.provider.push("look_held"),
                 ProviderInput::LookLetGo { .. } => seen.provider.push("look_let_go"),
+                ProviderInput::LiteLineBegan { .. } => seen.provider.push("lite_line_began"),
                 ProviderInput::WalkUnderWay { .. } => seen.provider.push("walk_under_way"),
                 ProviderInput::LongMakeHeard { .. } => seen.provider.push("long_make_heard"),
                 ProviderInput::Reminder { .. } => panic!("reminders are disabled in this fixture"),

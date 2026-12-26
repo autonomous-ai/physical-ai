@@ -5169,6 +5169,10 @@ pub struct Engine {
     /// The last spoken line's sound, for a line that goes on from it
     /// ([`KeptSound`], #1712).
     kept: Option<KeptSound>,
+    /// On the ReSpeaker Lite, the next line's request and when its first
+    /// block was read (`ProviderInput::LiteLineBegan`, #12837), taken at
+    /// its Start.
+    lite_began: Option<(u64, u64)>,
     /// A due reminder is said, not deferred ([`Engine::saying_reminders`]).
     reminders: bool,
     /// A plain one as a fixed line ([`Engine::saying_reminders_fixed`]).
@@ -5473,6 +5477,7 @@ impl Engine {
             look_again: None,
             look_read: None,
             kept: None,
+            lite_began: None,
             reminders: false,
             reminders_fixed: false,
             room_tick: None,
@@ -8632,6 +8637,13 @@ impl Engine {
                 // An offer of seen activity is answered only in the line
                 // right after it (#6543).
                 crate::seen_yes::turn_began(request);
+                // On the ReSpeaker Lite, when this line's first block was
+                // read: told only there, and only for this line (#12837).
+                let lite_began_us = self
+                    .lite_began
+                    .take()
+                    .filter(|(of, _)| *of == request)
+                    .map(|(_, began_us)| began_us);
                 // `PAI_SIMPLE_CALL`: an answer this line cut before any of
                 // it reached the speaker was never heard. Its words count
                 // for nothing: the route's own end of them comes back to
@@ -8778,6 +8790,18 @@ impl Engine {
                 // the words are heard whole; its words then are not put
                 // before this one's as well.
                 let now = (self.shared.clock)();
+                // On the ReSpeaker Lite, when this line began, by the same
+                // clock: its veto held it to its first word, so its Start
+                // came 1362 and 1622 ms after it opened (d8b2, Jerry, 26
+                // December, `Lite line 142449` and `Lite line 203018`), and
+                // a carry judged by the Start's arrival came too late for the
+                // call piece before it (#12837). Elsewhere it is `now`.
+                let line_began = lite_began_us.map(|began_us| {
+                    now.checked_sub(Duration::from_micros(
+                        monotonic_us().saturating_sub(began_us),
+                    ))
+                    .unwrap_or(now)
+                });
                 let answered = self
                     .shared
                     .answered_request
@@ -8809,7 +8833,9 @@ impl Engine {
                     .filter(|kept| kept.session == session && kept.request < request)
                     .map(|kept| (kept.request, kept.link, kept.began));
                 let carried = self.kept.take().filter(|kept| {
-                    let since = kept.ended.map(|end| now.saturating_duration_since(end));
+                    let since = kept
+                        .ended
+                        .map(|end| line_began.unwrap_or(now).saturating_duration_since(end));
                     // Only the name cut off on its own: a piece that came
                     // back with no words, or with the lamp's name alone. One
                     // whose other words came back carries nothing (#1712,
@@ -8832,7 +8858,19 @@ impl Engine {
                         // needs no separate call or conversation window.
                         // Never replay sound already held by the rule.
                         && (!self.shared.simple_call
-                            || self.shared.held_last.lock().is_ok_and(|held| *held != Some(kept.request)))
+                            || self.shared.held_last.lock().is_ok_and(|held| *held != Some(kept.request))
+                            // On the ReSpeaker Lite, a piece whose words came
+                            // back empty was held for having none, not by the
+                            // rule: the line begun within `CARRY_AFTER_END` of
+                            // its end goes on from it. "Hey Lamp" said softly
+                            // came as a piece of its own, heard 0 words, and
+                            // the ask after it was answered alone, its Start
+                            // 45 ms and 648 ms after those empty words came
+                            // back (d8b2, Jerry, 26 December: requests 129 and
+                            // 196, #12837).
+                            || line_began.is_some()
+                                && words_back(kept).is_some_and(str::is_empty)
+                                && since.is_some_and(|since| since <= CARRY_AFTER_END))
                 });
                 // The bare call this line is said by: the name waiting for
                 // it goes to it only when one person said both
@@ -9181,6 +9219,11 @@ impl Engine {
                     turn.marks.called.store(true, Ordering::Release);
                 }
             }
+            // On the ReSpeaker Lite, when the line about to start began
+            // (#12837).
+            ProviderInput::LiteLineBegan {
+                request, began_us, ..
+            } => self.lite_began = Some((request, began_us)),
             // The line's speech (the same caller), before its End and
             // so before the rule judges it.
             ProviderInput::Voiced {

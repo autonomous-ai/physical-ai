@@ -116,6 +116,7 @@ pub(super) fn request_of(command: &ProviderInput) -> u64 {
         | ProviderInput::End { request, .. }
         | ProviderInput::Called { request, .. }
         | ProviderInput::Voiced { request, .. }
+        | ProviderInput::LiteLineBegan { request, .. }
         | ProviderInput::Paused { request, .. }
         | ProviderInput::PauseJoin { request, .. }
         | ProviderInput::StopWords { request, .. }
