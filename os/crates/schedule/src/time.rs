@@ -658,13 +658,28 @@ const MOST_STEPS: usize = 4096;
 /// person who was away does not hear 'late' N times). A one-off, an untrusted
 /// wall clock, or an occurrence not yet passed is `previous` as it is.
 pub fn newest_due(previous: &Deadline, now: &ClockSample) -> Result<Deadline, TimeError> {
-    let mut newest = previous.clone();
     if previous.repeat.is_none() || !now.wall_trusted {
-        return Ok(newest);
+        return Ok(previous.clone());
     }
+    newest_while(previous, |next| next.unix_ms <= now.unix_ms)
+}
+
+/// Last occurrence belonging to the repeat, even after several days off.
+/// Compare civil dates in its own zone, including the final day.
+pub(crate) fn newest_through(previous: &Deadline, day: &str) -> Result<Deadline, TimeError> {
+    newest_while(previous, |next| {
+        next.repeat.as_ref().is_some_and(|r| r.through(day))
+    })
+}
+
+fn newest_while(
+    previous: &Deadline,
+    include: impl Fn(&Deadline) -> bool,
+) -> Result<Deadline, TimeError> {
+    let mut newest = previous.clone();
     for _ in 0..MOST_STEPS {
         match advance(&newest)? {
-            Some(next) if next.unix_ms <= now.unix_ms => newest = next,
+            Some(next) if include(&next) => newest = next,
             _ => break,
         }
     }

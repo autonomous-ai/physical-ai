@@ -254,7 +254,8 @@ struct Item {
     /// Inclusive civil date in the repeat's own zone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     until: Option<String>,
-    /// The last missed start of this page. Its next time is independent.
+    /// For a page, the missed start is independent of the next one.
+    /// A bounded skill keeps only the notice after its last day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     missed: Option<Missed>,
     id: u64,
@@ -301,11 +302,33 @@ impl Item {
         reply
     }
 
-    fn past_end(&self, now: &ClockSample) -> Result<bool, Error> {
-        match (&self.until, &self.deadline.repeat) {
-            (Some(day), Some(repeat)) => repeat.past(day, now).map_err(bad_time),
-            _ => Ok(false),
+    fn ended(&self) -> bool {
+        self.until.is_some() && self.missed.is_some()
+    }
+
+    /// Only an unstarted occurrence needs news. An unconfirmed offer
+    /// might already be running, and a heard refusal is already known.
+    fn close_repeat(&mut self, now: &ClockSample) -> Result<bool, Error> {
+        let (Some(day), Some(repeat)) = (&self.until, &self.deadline.repeat) else {
+            return Ok(false);
+        };
+        if self.ended() || !repeat.past(day, now).map_err(bad_time)? {
+            return Ok(false);
         }
+        if self
+            .pending
+            .as_ref()
+            .is_some_and(|p| p.told || p.blocked.is_none())
+        {
+            return Ok(true);
+        }
+        let last = time::newest_through(&self.deadline, day).map_err(bad_time)?;
+        self.missed = Some(Missed {
+            blocked: self.pending.take().and_then(|p| p.blocked),
+            delivery: self.delivery,
+            unix_ms: last.unix_ms,
+        });
+        Ok(true)
     }
 
     fn effective(&self) -> &Deadline {
@@ -610,12 +633,16 @@ impl State {
                 || item.delivery == 0
                 || !item.text.valid()
                 || item.missed.as_ref().is_some_and(|m| {
-                    !item.text.installed()
+                    let invalid_delivery = if item.text.installed() {
+                        m.delivery >= item.delivery
+                    } else {
+                        !item.ended() || item.pending.is_some() || m.delivery != item.delivery
+                    };
+                    invalid_delivery
                         || m.blocked
                             .as_deref()
                             .is_some_and(|why| !pai_msgs::is_code(why))
                         || m.delivery == 0
-                        || m.delivery >= item.delivery
                         || !(time::MIN_UNIX_MS..=time::MAX_UNIX_MS).contains(&m.unix_ms)
                 })
                 || item.pending.as_ref().is_some_and(|p| match &p.blocked {
@@ -1101,21 +1128,28 @@ impl<P: Persistence> Engine<P> {
         let mut next = self.state.clone();
         let mut changed = self.knows_the_time(&mut next, now)?;
         // A restart or a long refusal can skip the last day entirely.
-        // Retire it before publishing work, even if it was already pending.
+        // Retire the work before publication. Keep any unheard notice
+        // on its original id until the talker acknowledges that delivery.
         for index in (0..next.items.len()).rev() {
-            if next.items[index].past_end(now)? {
-                let ended = next.items.remove(index);
+            let item = &mut next.items[index];
+            if item.close_repeat(now)? {
                 if next
                     .last_receipt
                     .as_ref()
-                    .is_some_and(|r| r.response["id"] == ended.id)
+                    .is_some_and(|r| r.response["id"] == item.id)
                 {
                     next.last_receipt = None;
+                }
+                if !item.ended() {
+                    next.items.remove(index);
                 }
                 changed = true;
             }
         }
         for item in &mut next.items {
+            if item.ended() {
+                continue;
+            }
             // A blocked start still belongs to its original day. Never
             // treat yesterday's delivery as today's newly due occurrence.
             let expired = item.text.installed()
@@ -1397,7 +1431,8 @@ impl<P: Persistence> Engine<P> {
             .items
             .iter()
             .filter(|i| {
-                i.pending.is_none()
+                !i.ended()
+                    && i.pending.is_none()
                     && time::remaining_ms(i.effective(), now)
                         .ok()
                         .flatten()
@@ -1452,8 +1487,11 @@ impl<P: Persistence> Engine<P> {
             oldest: oldest(true),
             skill: oldest(false),
             missed_skill: ready
-                && self.pages_live
-                && self.state.items.iter().any(|i| i.missed.is_some()),
+                && self
+                    .state
+                    .items
+                    .iter()
+                    .any(|i| i.missed.is_some() && self.available(i)),
         }
     }
 
@@ -1586,7 +1624,9 @@ impl<P: Persistence> Engine<P> {
                         self.state
                             .items
                             .iter()
-                            .filter(|i| i.pending.is_none() && visible(Some(asker), i))
+                            .filter(|i| !i.ended()
+                                && i.pending.is_none()
+                                && visible(Some(asker), i))
                             .count()
                     );
                     // How many the room's line may not see, a person's own
@@ -1598,7 +1638,9 @@ impl<P: Persistence> Engine<P> {
                             .items
                             .iter()
                             .filter(|i| {
-                                (!pending_only || i.pending.is_some()) && !visible(Some(asker), i)
+                                !i.ended()
+                                    && (!pending_only || i.pending.is_some())
+                                    && !visible(Some(asker), i)
                             })
                             .count()
                     } else {
@@ -1658,7 +1700,7 @@ impl<P: Persistence> Engine<P> {
                     return Err(err("not_found", "Wrong schedule."));
                 }
                 let news = self.state.items.iter().find_map(|item| {
-                    if item.id <= *after_id || !self.active(item) {
+                    if item.id <= *after_id || !self.available(item) {
                         return None;
                     }
                     if let Some(missed) = &item.missed {
@@ -1667,7 +1709,7 @@ impl<P: Persistence> Engine<P> {
                             .map(|(when, _)| when);
                         return Some(json!({
                             "id":item.id, "delivery":missed.delivery, "skill":item.text.label(),
-                            "person":null, "missed":true, "local":local, "why":missed.blocked,
+                            "person":item.person, "missed":true, "local":local, "why":missed.blocked,
                             "late_by_ms":now.unix_ms.saturating_sub(missed.unix_ms).max(0)
                         }));
                     }
@@ -1952,11 +1994,15 @@ impl<P: Persistence> Engine<P> {
         }
         let mut next = self.state.clone();
         if why.is_none()
-            && let Some(item) = next.items.iter_mut().find(|item| {
+            && let Some(index) = next.items.iter().position(|item| {
                 item.id == id && item.missed.as_ref().is_some_and(|m| m.delivery == delivery)
             })
         {
-            item.missed = None;
+            if next.items[index].ended() {
+                next.items.remove(index);
+            } else {
+                next.items[index].missed = None;
+            }
         } else {
             let index = find_pending(&self.state, id, delivery)?;
             if next.items[index].text.spoken() {

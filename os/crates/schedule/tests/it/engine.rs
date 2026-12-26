@@ -2783,6 +2783,90 @@ fn scheduled_skill_expires_in_its_own_zone_even_if_it_was_waiting_or_the_lamp_wa
 }
 
 #[test]
+fn scheduled_skill_last_start_is_news_until_heard_never_a_new_job() {
+    const DAY: u64 = 86_400_000;
+    let friday = now(2 * DAY + 1_800_000);
+    let monday = now(5 * DAY + 3_600_000);
+    let read = Request::SkillNews {
+        store_id: STORE.into(),
+        after_id: 0,
+    };
+    let told = Request::SkillTold {
+        store_id: STORE.into(),
+        id: 1,
+        delivery: 1,
+    };
+    for (blocked, heard) in [(false, false), (true, false), (true, true)] {
+        let disk = Disk::default();
+        let mut e = open(disk.clone(), &now(0));
+        let mut set = through(
+            &e,
+            When::Weekdays {
+                time: "08:30".into(),
+                zone: None,
+            },
+            "friday",
+        );
+        let Request::SetSkill { person, .. } = &mut set else {
+            unreachable!()
+        };
+        *person = Some("p-0123456789abcdef".into());
+        e.answer(set, &now(0)).unwrap();
+        if blocked {
+            e.tick(&friday).unwrap();
+            e.answer(
+                Request::SkillBlocked {
+                    store_id: STORE.into(),
+                    id: 1,
+                    delivery: 1,
+                    why: "agent_not_signed_in".into(),
+                },
+                &friday,
+            )
+            .unwrap();
+            if heard {
+                e.answer(told.clone(), &friday).unwrap();
+            }
+        }
+        e = open(disk.clone(), &monday);
+        e.tick(&monday).unwrap();
+        e = open(disk.clone(), &monday);
+        assert!(!e.tick(&monday).unwrap());
+        let state = due(&e, &monday);
+        assert!(state.skill.is_none() && e.next().items.is_empty());
+        assert!(
+            e.answer(
+                Request::GetSkill {
+                    store_id: STORE.into(),
+                    id: 1,
+                    delivery: 1
+                },
+                &monday
+            )
+            .is_err()
+        );
+        assert_eq!(state.missed_skill, !heard);
+        let news = &e.answer(read.clone(), &monday).unwrap()["news"];
+        if !heard {
+            assert_eq!(news["person"], "p-0123456789abcdef");
+            assert_eq!(news["skill"], "agenda");
+            assert_eq!(news["missed"], true);
+            assert_eq!(news["late_by_ms"], monday.unix_ms - friday.unix_ms);
+            if blocked {
+                assert_eq!(news["why"], "agent_not_signed_in");
+            }
+            e.answer(told.clone(), &monday).unwrap();
+        } else {
+            assert!(news.is_null());
+        }
+        e = open(disk, &monday);
+        assert!(!due(&e, &monday).missed_skill);
+        assert!(e.answer(read.clone(), &monday).unwrap()["news"].is_null());
+        assert_eq!(e.counts(&monday), (0, 0, 0));
+    }
+}
+
+#[test]
 fn scheduled_skill_refuses_a_bad_end_or_one_before_the_first_start() {
     let mut e = open(Disk::default(), &now(0));
     for day in [

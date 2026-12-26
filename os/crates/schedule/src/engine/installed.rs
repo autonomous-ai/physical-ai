@@ -32,6 +32,10 @@ impl<P: Persistence> Engine<P> {
     }
 
     pub(super) fn active(&self, item: &Item) -> bool {
+        !item.ended() && self.available(item)
+    }
+
+    pub(super) fn available(&self, item: &Item) -> bool {
         // A pending run can survive a reboot with an untrusted clock.
         // Wait for the date before handing out a bounded repeat again.
         (self.pages_live || !item.text.installed())
