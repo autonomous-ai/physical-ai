@@ -777,7 +777,7 @@ impl Turns {
             line != lights.line.as_deref() && !older
         };
         if request.answers_a_call() {
-            let line = request.action.args.get("line").and_then(Value::as_str);
+            let line = Self::call_line(request);
             return !since(line, line.and_then(|line| found(&self.lines_ended, line)));
         }
         let theirs = request.phrase().is_none() && by_a_person(request);
@@ -846,6 +846,19 @@ impl Turns {
             .or(request.action.answers.as_ref())
             .or(request.phrase().map(|when| &when.of))?;
         found(&self.lines_ended, line)
+    }
+
+    /// The line whose call `request`, a light, answers, where it names one.
+    fn call_line(request: &ActRequest) -> Option<&str> {
+        let line = request.action.args.get("line").and_then(Value::as_str);
+        line.filter(|_| request.answers_a_call())
+    }
+
+    /// [`Self::line_us`], and of the light that answers a call the end of the line that calls: "Hey Lamp, wait."
+    /// is one line, whose light is no older than its stop.
+    fn asked_for_us(&self, request: &ActRequest) -> Option<u64> {
+        self.line_us(request)
+            .or_else(|| found(&self.lines_ended, Self::call_line(request)?))
     }
 
     /// The work `task`, if `pai-tasks` said it.
@@ -993,8 +1006,10 @@ impl Turns {
     /// known, by when the request was made and the stop taken.
     fn stopped_before(&self, request: &ActRequest) -> bool {
         self.stopped
-            .is_some_and(|stopped| match self.line_us(request) {
+            .is_some_and(|stopped| match self.asked_for_us(request) {
                 Some(asked) => asked < stopped.said_us,
+                // A line that isn't over yet wasn't said before the stop.
+                None if Self::call_line(request).is_some() => false,
                 None => request.at_us < stopped.at_us,
             })
     }
@@ -2197,7 +2212,7 @@ impl Turns {
     pub(crate) fn ask(&mut self, request: &ActRequest, now_us: u64) -> Option<Ask> {
         let action = &request.action;
         let line_us = self.line_us(request);
-        if let Some(line_us) = line_us {
+        if let Some(line_us) = self.asked_for_us(request) {
             keep(&mut self.asked_at, &request.id, line_us);
         }
         if action.kind == ActionKind::Skill {
@@ -3270,6 +3285,46 @@ mod tests {
                 "{cause}: {taken:?}"
             );
         }
+    }
+
+    /// "Hey Lamp, wait.": the light that answers the call is of the line that stops, so that stop neither keeps it
+    /// off nor ends it, whichever is read first. It ends the light for a call before it.
+    #[test]
+    fn a_stop_leaves_the_light_for_the_call_it_was_said_in() {
+        let light = |line: &str| {
+            let mut act = req(
+                "called-1",
+                ActRequest::CALLED,
+                "expression",
+                "light",
+                "white",
+            );
+            act.action.args =
+                serde_json::from_value(json!({"level": 5, "lasts_ms": 1_000, "line": line}))
+                    .unwrap();
+            act.at_us = 40;
+            act
+        };
+        for (line, over, given) in [
+            ("l-2", Some(30), true),
+            ("l-2", None, true),
+            ("l-1", Some(10), false),
+        ] {
+            let mut turns = Turns::new();
+            if let Some(at_us) = over {
+                turns.line_ended(line, at_us);
+            }
+            // Said in a line that ended at 30, and taken after the light was asked for.
+            turns.wait(30, 50);
+            let taken = turns.request(&light(line), &open(), &judged, 60);
+            assert_eq!(matches!(taken, Taken::Given(_)), given, "{line} {over:?}");
+        }
+        // Given before the stop came: known as asked for in that line.
+        let mut turns = Turns::new();
+        turns.line_ended("l-2", 30);
+        let taken = turns.request(&light("l-2"), &open(), &judged, 40);
+        assert!(matches!(taken, Taken::Given(_)));
+        assert_eq!(turns.asked_us("called-1"), Some(30));
     }
 
     /// Every code a request is passed over with here can be said on `act/turns`. One that a line
