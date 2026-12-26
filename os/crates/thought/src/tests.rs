@@ -7671,7 +7671,17 @@ async fn the_skill_question_separates_a_request_from_a_start_and_an_end() {
     let ask = picks[0].skill_request().unwrap().id;
     for (n, (status, wait, phrase)) in [
         ("started", Some("turn"), "waiting to start"),
+        (
+            "started",
+            Some("person"),
+            "Task status: waiting for an answer.",
+        ),
         ("started", None, "First seen running 0 s ago"),
+        (
+            "started",
+            Some("person"),
+            "Task status: waiting for an answer.",
+        ),
         ("done", None, "Reported completed 0 s ago"),
         ("done", None, "Reported completed 1 s ago"),
     ]
@@ -7705,7 +7715,23 @@ async fn the_skill_question_separates_a_request_from_a_start_and_an_end() {
             !text.contains("The most recent of these was desk-plan"),
             "{text}"
         );
-        assert_eq!(text.contains("Reported completed"), n >= 2, "{text}");
+        if wait.is_some() {
+            assert!(!text.contains("Task status: running"), "{text}");
+        }
+        // The first observation can already be a question. A later wait
+        // preserves a real start without dating it from the earlier wait.
+        assert_eq!(text.contains("First seen running"), n >= 2, "{text}");
+        if n >= 2 {
+            assert!(
+                text.contains(&format!("First seen running {} s ago.", n - 2)),
+                "{text}"
+            );
+        }
+        assert_eq!(
+            text.contains("Reported completed"),
+            status == "done",
+            "{text}"
+        );
     }
 }
 
