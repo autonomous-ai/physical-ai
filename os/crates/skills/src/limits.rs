@@ -483,6 +483,25 @@ mod tests {
         (server.join().unwrap(), result)
     }
 
+    #[test]
+    fn bedside_clock() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/bedtime-morning");
+        let client = Client(Arc::default());
+        client.replace(&[crate::load(&path).unwrap()]).unwrap();
+        let definitions = client.take().unwrap().definitions;
+        let nine = 1_800_000_000_000 + 13 * 3_600_000;
+        assert_eq!(
+            round(vec![], definitions.clone(), nine - 1000, 0),
+            [json!({"op":"caps_get"})]
+        );
+        let calls = round(vec![], definitions, nine, 1);
+        let put = &calls[1];
+        assert_eq!(put["op"], "caps_put");
+        assert_eq!(put["cap"]["valid_until_unix_ms"], nine + 9 * 3_600_000);
+        println!("20:59:59 no change. 21:00 {put}");
+        std::fs::write(std::env::var_os("NIGHT_REQUEST").unwrap(), put.to_string()).unwrap();
+    }
+
     fn restored() -> OutputCap {
         OutputCap {
             source: "skill-routine".into(),

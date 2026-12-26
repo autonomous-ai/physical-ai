@@ -1278,3 +1278,38 @@ fn the_volume_as_a_setting_is_told_as_it_is_now() {
     }
     assert_eq!(set("volume", "40")["result"]["already"], true);
 }
+
+#[test]
+fn bedside_speaker() {
+    let put: Value =
+        serde_json::from_slice(&std::fs::read(std::env::var_os("NIGHT_REQUEST").unwrap()).unwrap())
+            .unwrap();
+    let start = (put["cap"]["issued_unix_ms"].as_u64().unwrap() - WALL) * 1000;
+    let end = (put["cap"]["valid_until_unix_ms"].as_u64().unwrap() - WALL) * 1000;
+    for (initial, ask) in [(80, false), (80, true), (25, false), (0, false)] {
+        let (running, _) = Running::outputs(true, true, false, initial, false);
+        let raw = || running.control.level.load(Ordering::Acquire);
+        running.clock.store(start, Ordering::Release);
+        let reply = running.private(put.clone());
+        assert_eq!(reply["volume"]["confirmed"], true, "{reply}");
+        let capped = raw();
+        assert_eq!(capped, initial.min(35));
+        running
+            .clock
+            .store(start + 24 * 60_000_000, Ordering::Release);
+        assert_eq!(raw(), capped);
+        if ask {
+            let reply = running.ask("set_setting", json!({"name":"volume","value":"quieter"}));
+            assert_eq!(reply["ok"], true, "{reply}");
+            assert_eq!(raw(), 15);
+            println!("quieter reply {reply}");
+        }
+        let after = raw();
+        running.clock.store(end, Ordering::Release);
+        until("morning", || raw() == if ask { 15 } else { initial });
+        println!(
+            "initial {initial}, 21:00 {capped}, quieter {ask}, 21:24 {after}, 06:00 {}",
+            raw()
+        );
+    }
+}
