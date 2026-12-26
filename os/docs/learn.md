@@ -73,7 +73,10 @@ which rules, is memory's: [memory-days.md](memory-days.md), "Nightly pass B" and
 
 - **When:** in the same quiet as the list, at any hour, while anything is owed. Memory is asked at the start and when the local
   day turns, so a restart loses nothing.
-- **The days first**, the oldest first, then the weeks, for a week is written from its days.
+- **The days first**, the oldest first, then the weeks, for a week is written from its days. A week waits while one of its days
+  couldn't be read yet.
+- **A talk goes first.** Memory does one thing at a time, so what the model said is handed to it once nobody has been heard for
+  as long as the list waits, and never in the middle of a talk.
 - **Only with the slide open.** While `gate/senses` says the slide is shut, or says nothing, no word of anybody's is sent. Shut
   while the model answers, the call is dropped and the job stays owed. A mute or sleep doesn't stop it: nothing is heard for it.
 - **A failure** (no answer in time, or one that isn't a JSON object) keeps nothing. The job is asked once more that day, and

@@ -15,6 +15,8 @@ pub trait World {
     -> Result<(Value, Option<Value>), String>;
     /// What the model says to `user` under `system`; none when the slide was shut meanwhile.
     fn model(&mut self, system: &str, user: &str) -> Result<Option<String>, String>;
+    /// Waits until nobody is talking with the lamp; false when the slide was shut meanwhile.
+    fn quiet(&mut self) -> bool;
 }
 
 /// One thing to write.
@@ -134,6 +136,11 @@ fn write(job: &Job, world: &mut impl World) -> Result<Option<Kept>, String> {
         return Ok(None);
     };
     let said = object(&answer).ok_or("the model's answer is no JSON object")?;
+    // Memory does one thing at a time, and somebody may have come while the model answered: what they
+    // ask memory goes first.
+    if !world.quiet() {
+        return Ok(None);
+    }
     let keep = Ask::Keep {
         person: job.person().to_owned(),
         job: id.to_owned(),

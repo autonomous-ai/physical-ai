@@ -1221,10 +1221,17 @@ impl Days {
     /// no applied job has read (`nightly_read`), as (person, day,
     /// the last id read of it, 0 for none), oldest day first, at most
     /// [`PENDING_MOST`]. Ids and days only, never words.
+    pub fn nightly_pending(&self) -> Result<Vec<(String, String, u64)>> {
+        let mut unread = self.unread_days()?;
+        unread.truncate(PENDING_MOST as usize);
+        Ok(unread)
+    }
+
+    /// All of [`Self::nightly_pending`], however many.
     ///
     /// A day read by a build before `nightly_read` has no row there: its
     /// allowance or an item of its night says it was read.
-    pub fn nightly_pending(&self) -> Result<Vec<(String, String, u64)>> {
+    pub(crate) fn unread_days(&self) -> Result<Vec<(String, String, u64)>> {
         let Some(today) = Day::at(self.now, &self.local) else {
             return Ok(vec![]);
         };
@@ -1245,7 +1252,6 @@ impl Days {
         Ok(rows
             .into_iter()
             .filter(|(person, ..)| pai_msgs::known::is_person_id(person))
-            .take(PENDING_MOST as usize)
             .collect())
     }
 

@@ -69,6 +69,17 @@ struct Lamp {
     config: PathBuf,
     night: Client,
     open: watch::Receiver<bool>,
+    /// When the last line was heard, 0 for none yet.
+    heard_us: Arc<AtomicU64>,
+    stop: Arc<AtomicBool>,
+}
+
+impl Lamp {
+    /// Whether nobody is talking with it, by the last line heard.
+    fn is_quiet(&self) -> bool {
+        let heard = self.heard_us.load(Ordering::Relaxed);
+        quiet(monotonic_us(), (heard != 0).then_some(heard))
+    }
 }
 
 impl World for Lamp {
@@ -104,6 +115,16 @@ impl World for Lamp {
             }
         })
     }
+
+    fn quiet(&mut self) -> bool {
+        while !self.stop.load(Ordering::Relaxed) && *self.open.borrow() {
+            if self.is_quiet() {
+                return true;
+            }
+            thread::sleep(LEARN_LOOK);
+        }
+        false
+    }
 }
 
 /// Writes what is owed until `stop`. `heard_us` is when the last line was heard, 0 for none yet.
@@ -129,7 +150,9 @@ pub fn run(
         runtime,
         config,
         night,
-        open: open.clone(),
+        open,
+        heard_us,
+        stop: Arc::clone(&stop),
     };
     let mut night = Night::default();
     // The day with nothing more owed, and when something failed.
@@ -138,10 +161,9 @@ pub fn run(
         let now = monotonic_us();
         let unix = std::time::UNIX_EPOCH.elapsed().unwrap_or_default();
         let today = local.day(unix.as_millis() as u64);
-        let heard = heard_us.load(Ordering::Relaxed);
         let waits = done == Some(today)
-            || !*open.borrow()
-            || !quiet(now, (heard != 0).then_some(heard))
+            || !*lamp.open.borrow()
+            || !lamp.is_quiet()
             || failed_us.is_some_and(|at| now.saturating_sub(at) < EVERY_US);
         if waits {
             thread::sleep(LEARN_LOOK);

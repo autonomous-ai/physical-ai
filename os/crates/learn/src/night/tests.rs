@@ -13,6 +13,12 @@ struct Lamp {
     asked: Vec<Ask>,
     told: Vec<(String, String)>,
     kept: Vec<Value>,
+    /// How many looks somebody still talks once the model has answered; past them it is quiet.
+    talk: usize,
+    /// Whether the slide is shut in that talk.
+    shut: bool,
+    /// What was asked of memory while they talked.
+    in_talk: usize,
 }
 
 impl Lamp {
@@ -40,6 +46,7 @@ impl World for Lamp {
         ask: &Ask,
         said: Option<&Value>,
     ) -> Result<(Value, Option<Value>), String> {
+        self.in_talk += usize::from(self.talk > 0 && !self.told.is_empty());
         self.asked.push(ask.clone());
         let text = |job: &str| Ok((json!({}), Some(json!({"job": job, "most_bytes": 1024}))));
         match ask {
@@ -60,6 +67,11 @@ impl World for Lamp {
     fn model(&mut self, system: &str, user: &str) -> Result<Option<String>, String> {
         self.told.push((system.to_owned(), user.to_owned()));
         self.says.pop_front().unwrap()
+    }
+
+    fn quiet(&mut self) -> bool {
+        self.talk = 0;
+        !std::mem::take(&mut self.shut)
     }
 }
 
@@ -133,6 +145,21 @@ fn a_slide_shut_meanwhile_keeps_nothing_and_loses_nothing() {
     }
     assert!(lamp.kept.is_empty());
     assert_eq!(wrote(night.step(1, &mut lamp)), "a day");
+}
+
+/// Somebody came while the model answered: memory is asked nothing until they are done, and then has the
+/// answer. The slide shut in their talk lets it go, and the day stays owed.
+#[test]
+fn what_the_model_said_waits_for_the_end_of_a_talk() {
+    for shut in [false, true] {
+        let mut lamp = Lamp::says(&["{}"]).owes_day(ANA, "2026-12-24");
+        (lamp.talk, lamp.shut) = (3, shut);
+        let step = Night::default().step(1, &mut lamp);
+        assert_eq!(lamp.in_talk, 0, "{shut}");
+        assert_eq!(lamp.kept.len(), usize::from(!shut));
+        assert_eq!(lamp.owed.days.len(), usize::from(shut));
+        assert_eq!(step == Ok(Step::Shut), shut);
+    }
 }
 
 /// The habits' rule is told only of one whose habits the lamp holds.

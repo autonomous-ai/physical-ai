@@ -40,7 +40,7 @@ pub enum Ask {
 pub struct Owed {
     /// The days that are over and not read to their end, the oldest first.
     pub days: Vec<Day>,
-    /// Who has things kept of the week just over, and no chapter of it.
+    /// Who has things kept of the week just over, no unread day in it, and no chapter of it.
     pub weeks: Vec<Week>,
 }
 

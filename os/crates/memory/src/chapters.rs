@@ -347,7 +347,8 @@ impl Days {
     }
 
     /// Who has enough kept of the week just over for a chapter, and none yet, with that week's Monday.
-    /// Asked of the store each time, so that a restart in the week loses no chapter.
+    /// Whoever still has an unread day in it waits: a chapter is written once, and would never learn of that
+    /// day. Asked of the store each time, so that a restart in the week loses no chapter.
     pub fn weeks_owed(&self) -> Result<Vec<(String, String)>> {
         let Some(sunday) = Day::at(self.now, &self.local).and_then(|today| {
             (1..=7)
@@ -359,16 +360,21 @@ impl Days {
         let Some(monday) = sunday.before(6).map(|day| day.to_string()) else {
             return Ok(vec![]);
         };
+        let unread = self.unread_days()?;
+        let sunday = sunday.to_string();
+        let waits = |person: &str| {
+            (unread.iter()).any(|(who, day, _)| who == person && (&monday..=&sunday).contains(&day))
+        };
         let people = self
             .db
             .prepare(&format!("SELECT e.person FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.active=1 AND n.kind IN {FROM} AND e.day BETWEEN ?1 AND ?2 AND NOT EXISTS (SELECT 1 FROM nightly_items c WHERE c.person=e.person AND c.kind='chapter' AND c.night=?1) GROUP BY e.person HAVING count(*)>=?3 ORDER BY e.person"))?
-            .query_map(params![monday, sunday.to_string(), LEAST_ITEMS as u64], |r| {
+            .query_map(params![monday, sunday, LEAST_ITEMS as u64], |r| {
                 r.get::<_, String>(0)
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(people
             .into_iter()
-            .filter(|person| pai_msgs::known::is_person_id(person))
+            .filter(|person| pai_msgs::known::is_person_id(person) && !waits(person))
             .map(|person| (person, monday.clone()))
             .collect())
     }
@@ -768,6 +774,39 @@ pub(crate) mod tests {
             assert_eq!(owed(&mut s, NOW + 50 + day * DAY_MS), mais, "{day}");
         }
         assert_eq!(owed(&mut s, NOW + 6 * DAY_MS), json!([]));
+    }
+
+    /// A Sunday nobody could read holds the week's chapter up, for whoever said something on it and for nobody
+    /// else; once it is read, the chapter is owed.
+    #[test]
+    fn a_week_waits_for_its_unread_day() {
+        let mut s = Scratch::new("waits");
+        s.week();
+        let mai = Person::new(MAI).unwrap();
+        let sunday = NOW - 2 * DAY_MS;
+        s.1.append(&mai, sunday, "I planted beans.", "Nice.", &[])
+            .unwrap();
+        s.1.append(
+            &Person::new(LAN).unwrap(),
+            NOW - DAY_MS,
+            "It is raining.",
+            "Yes.",
+            &[],
+        )
+        .unwrap();
+        let owed = |s: &mut Scratch| s.ask(json!({"op":"nightly_pending"}), NOW)["weeks"].clone();
+        assert_eq!(owed(&mut s), json!([]));
+        let day = Day::at(sunday, &crate::store::LocalTime::Offset(0))
+            .unwrap()
+            .to_string();
+        let input = s.ask(json!({"op":"nightly_prepare","person":MAI,"day":day}), NOW);
+        assert_eq!(owed(&mut s), json!([]), "given, and not answered");
+        let job = &input["input"]["job"];
+        s.ask(
+            json!({"op":"nightly_apply","person":MAI,"job":job,"proposal":{}}),
+            NOW,
+        );
+        assert_eq!(owed(&mut s), json!([{"person":MAI,"week":WEEK}]));
     }
 
     /// `who`'s night of `day_ms` (#10672): a task handed to their agent

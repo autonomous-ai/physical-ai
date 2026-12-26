@@ -2755,7 +2755,7 @@ week. A chapter never reads an exchange; it cites the items it rests on
 (`crates/memory/src/chapters.rs`, `pai-learn`'s `night.rs`).
 
 - **When:** once a week is over and its days are read, within 7 days after its Sunday. The store says which are owed
-  (`Days::weeks_owed`: who has things kept of that week, and no chapter of it), so a restart loses none.
+  (`Days::weeks_owed`: who has things kept of that week, no unread day in it, and no chapter of it), so a restart loses none.
 - **`weekly_prepare`** `{"person","week"}` (`week` a Monday, `YYYY-MM-DD`,
   of a week over; `bad_day` otherwise): the person's current episodes,
   facts, ahead items, patterns and feelings whose day is in the week, in day
