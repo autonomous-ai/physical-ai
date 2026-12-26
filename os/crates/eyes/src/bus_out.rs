@@ -823,6 +823,11 @@ impl BusOut {
         }
     }
 
+    /// Whether a body is looked for though nobody is at the lamp ([`crate::away::Away::asks`]).
+    pub fn asks_for_the_place(&mut self, now_us: u64) -> bool {
+        (self.presence.as_mut()).is_some_and(|presence| presence.away.asks(now_us))
+    }
+
     /// Whether somebody is at the lamp at `now_us`, so that their body is looked for: by the eyes'
     /// own `room/presence`, or by the world's word, which knows them by their voice alone too. One
     /// who calls from out of the picture is found by it.
@@ -1213,7 +1218,9 @@ impl BusOut {
             while let Ok(Some(line)) = presence.bodies.recv(Duration::ZERO) {
                 if let Ok(said) = line.parse::<Bodies>() {
                     let sure = said.bodies.iter().any(crate::bodies::sure);
-                    presence.away.body_run(line.header.at_us.min(now_us), sure);
+                    let at_us = line.header.at_us.min(now_us);
+                    presence.away.place_run(at_us, !said.bodies.is_empty());
+                    presence.away.body_run(at_us, sure);
                 }
             }
             let before = presence.said_someone;
@@ -2079,6 +2086,7 @@ mod tests {
                 someone: false,
                 someone_now: Some(false),
                 nobody_s: 0,
+                seen_empty: false,
                 by: None,
             })
         );
@@ -2089,6 +2097,7 @@ mod tests {
                 someone: false,
                 someone_now: Some(false),
                 nobody_s: 24,
+                seen_empty: false,
                 by: None,
             }
         );

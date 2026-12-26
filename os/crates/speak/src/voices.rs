@@ -5,7 +5,7 @@
 //! go to the next at once, and don't wait for the first again. The next answer begins with the first.
 use crate::{
     keep::Keep,
-    service::{Fault, Provider, Service, Sound},
+    service::{Fault, Provider, Service, Sound, has_words},
 };
 use std::{
     io,
@@ -158,6 +158,10 @@ pub(crate) async fn begin(
                     voice.say(words).await?
                 };
                 let next = sound.next().await?;
+                // Whatever it calls its answer, there was nothing in it.
+                if next.is_none() && has_words(words) {
+                    return Err(Fault::NoSound);
+                }
                 Ok((sound, next))
             });
             match begun.await.unwrap_or(Err(Fault::Slow)) {
@@ -311,6 +315,50 @@ mod tests {
             made(Vec::new(), &["One."]),
             [(0, Made::Lost(Fault::Setting))]
         );
+    }
+
+    /// It says that it is sound, and there is none in it (Sounds on #12992, 26 Dec): the next voice says the sentence, and
+    /// without one it is lost. "…" alone may have none.
+    #[test]
+    fn a_sentence_with_no_sound_in_it_was_not_said() {
+        let silent = || {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let base_url = format!("http://{}", listener.local_addr().unwrap());
+            thread::spawn(move || {
+                for mut stream in listener.incoming().flatten() {
+                    let mut got = Vec::new();
+                    while !got.ends_with(b"}}") {
+                        let mut some = [0; 1_024];
+                        let n = stream.read(&mut some).unwrap();
+                        got.extend(&some[..n]);
+                    }
+                    let head = "HTTP/1.1 200 OK\r\ncontent-type: audio/pcm\r\n";
+                    let sent = format!("{head}content-length: 0\r\nconnection: close\r\n\r\n");
+                    stream.write_all(sent.as_bytes()).unwrap();
+                }
+            });
+            let (good, asked) = service(Some(200));
+            let setting = Setting {
+                base_url,
+                ..good.setting().clone()
+            };
+            (Service::new(setting).unwrap(), good, asked)
+        };
+        let (none, good, _) = silent();
+        assert_eq!(
+            made(vec![none, good], &["One."]),
+            [
+                (0, Made::Passed(Provider::ElevenLabs, Fault::NoSound)),
+                (0, Made::Sound(vec![14])),
+                (0, Made::Whole)
+            ]
+        );
+        let (none, _, _) = silent();
+        let lost = made(vec![none], &["One."]);
+        assert_eq!(lost.last(), Some(&(0, Made::Lost(Fault::NoSound))));
+        let (none, good, asked) = silent();
+        assert_eq!(made(vec![none, good], &["…"]), [(0, Made::Whole)]);
+        assert_eq!(asked.load(Ordering::Relaxed), 0);
     }
 
     /// A connection that was kept and says nothing any more: the sentence is asked on a new one, and

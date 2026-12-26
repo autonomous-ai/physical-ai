@@ -641,13 +641,13 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
             HumanFamiliar { level: Some(FamiliarLevel::New) },
         ], checked!(HumanFamiliar)),
         sense(Input::Presence, [
-            RoomPresence { someone: true, someone_now: Some(true), nobody_s: 0, by: Some(SeenBy::Face) },
-            RoomPresence { someone: false, someone_now: Some(false), nobody_s: 90, by: None },
+            RoomPresence { someone: true, someone_now: Some(true), nobody_s: 0, seen_empty: false, by: Some(SeenBy::Face) },
+            RoomPresence { someone: false, someone_now: Some(false), nobody_s: 90, seen_empty: true, by: None },
         ], checked!(RoomPresence)),
         sense(Input::Presence, [
-            RoomPresence { someone: true, someone_now: Some(true), nobody_s: 0, by: Some(SeenBy::Face) },
-            RoomPresence { someone: false, someone_now: Some(false), nobody_s: 90, by: None },
-        ], checked!(RoomPresence)).together(&["someone", "someone_now", "nobody_s", "by"]),
+            RoomPresence { someone: true, someone_now: Some(true), nobody_s: 0, seen_empty: false, by: Some(SeenBy::Face) },
+            RoomPresence { someone: false, someone_now: Some(false), nobody_s: 90, seen_empty: true, by: None },
+        ], checked!(RoomPresence)).together(&["someone", "someone_now", "nobody_s", "seen_empty", "by"]),
         sense(Input::NameHeard, [
             NameHeard { hearing: 4, score: 0.9, ago_ms: 100, rising: true },
             NameHeard { hearing: 5, score: 0.6, ago_ms: 300, rising: false },
@@ -871,6 +871,7 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
 /// What no model is told, and need not be, each with why.
 #[rustfmt::skip]
 const UNTOLD: &[(&str, &[&str])] = &[
+    ("contract 0.390: for whoever waits until somebody has gone, a light, and for no model", &["room/presence seen_empty"]),
     ("whose message it is and when it was made: its readers match and order by it", &[
         "body/gesture source", "body/posture at_us", "controls/pet contact_id", "controls/pet observed_us",
         "controls/pet reader_session_id", "controls/pet session_id", "controls/pet stamp.at_us",

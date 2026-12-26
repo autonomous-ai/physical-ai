@@ -435,7 +435,11 @@ fn why_not_said(code: &str) -> Option<&'static str> {
         quiet::UNSAID => Some(
             "not said: they had heard it from you already, or it no longer fitted what was going on",
         ),
-        quiet::SUPERSEDED => Some("not said: they spoke first"),
+        quiet::THE_TALKS => Some("not said, your voice answered them"),
+        // Before its voice had the words, or while they waited there for their turn.
+        quiet::SUPERSEDED | "user_interrupted" => {
+            Some("they spoke first, so it wasn't said, and they haven't heard it")
+        }
         quiet::ON_A_CALL => Some("not said: they are on the phone"),
         // The guest's question at the wording (core-loop-m2): nothing is said into others' talk.
         "others_are_talking" => Some("not said: they are talking with each other"),
@@ -796,7 +800,8 @@ fn run(args: Args) -> Result<(), String> {
     // The routines on the person's page (the night's tidy's `## Routines`), so each moment can say
     // which is due now; they follow the page as memory gives it again.
     let mut routines = first_day.routines.clone();
-    let mut asked = first_day.timed.clone();
+    // The newest that memory answered with: what was asked for a time, and what is told alone.
+    let mut newest_day = first_day.clone();
     let mut skills_had = pai_thought::day::Follow::<(String, u64)>::new();
     type Skills = Result<Listed, String>;
     let mut skills_asking: Option<((String, u64), tokio::task::JoinHandle<Skills>)> = None;
@@ -1125,7 +1130,7 @@ fn run(args: Args) -> Result<(), String> {
                 pages_had = pai_thought::day::Follow::new();
                 day_told = day.told();
                 routines.clone_from(&day.routines);
-                asked.clone_from(&day.timed);
+                newest_day.clone_from(&day);
                 // An ask under way began before the forget: its answer is never used.
                 if let Some((_, old)) = asking.take() {
                     old.abort();
@@ -1166,7 +1171,7 @@ fn run(args: Args) -> Result<(), String> {
             }
             // The newest count heard: one that isn't had is asked for now, and so is a list of which
             // something was asked for a time that is over by now.
-            let asked_ends = pai_thought::day::one_ended(&asked, pai_mind::clock::wall_ms());
+            let asked_ends = newest_day.one_ended(pai_mind::clock::wall_ms());
             if let Some(mark) = heard.as_ref().map(pai_thought::day::pages_mark)
                 && asking.is_none()
                 && (pages_had.moved(&mark) || asked_ends)
@@ -1182,7 +1187,7 @@ fn run(args: Args) -> Result<(), String> {
                 if let Ok(day) = finished.await {
                     if day.answered {
                         pages_had.has(mark);
-                        asked.clone_from(&day.timed);
+                        newest_day.clone_from(&day);
                         routines.clone_from(&day.routines);
                     }
                     // The first answer is said, pages or none, so a journal shows that memory
@@ -1313,7 +1318,7 @@ fn run(args: Args) -> Result<(), String> {
                 moments.came(&id, came);
             }
             let wall = pai_mind::clock::wall_ms();
-            view.asked = pai_thought::day::holds(&asked, zone.as_ref(), wall);
+            view.asked = pai_thought::day::holds(&newest_day.timed, zone.as_ref(), wall);
             view.kept = moments.told(now);
             view.kept_since_us = moments.since_us();
             if handing.as_ref().is_none_or(|task| task.is_finished())
@@ -1343,7 +1348,10 @@ fn run(args: Args) -> Result<(), String> {
             if let Some(note) = learned.ready().await {
                 view.who.push(note.to_owned());
             }
-            stream.may_pick(&skills_told.on, day_told.as_deref());
+            // With nobody there, what each of them asked holds too: it names a skill and says nothing.
+            let day_alone = view.nobody_here.then(|| newest_day.told_alone());
+            let day_now = day_alone.as_ref().unwrap_or(&day_told);
+            stream.may_pick(&skills_told.on, day_now.as_deref());
             let said = stream.poll(now, &view, fresh);
             macro_rules! say_back {
                 () => {
@@ -1804,7 +1812,14 @@ mod tests {
                 "already_said",
                 "not said: they had heard it from you already",
             ),
-            ("superseded", "not said: they spoke first"),
+            (
+                "superseded",
+                "they spoke first, so it wasn't said, and they haven't heard it",
+            ),
+            (
+                "user_interrupted",
+                "they spoke first, so it wasn't said, and they haven't heard it",
+            ),
             (
                 "others_are_talking",
                 "not said: they are talking with each other",

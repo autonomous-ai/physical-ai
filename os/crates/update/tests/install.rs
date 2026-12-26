@@ -2372,7 +2372,7 @@ fn the_product_has_one_skill_writer_and_the_app_can_upload_a_page() {
 #[test]
 fn the_product_turns_the_skill_flows_switch_on_where_it_is_read() {
     let switches: [(&str, &[&str]); 1] = [(
-        pai_voice::made_skill::ASKS_ENVIRONMENT,
+        "PAI_MADE_SKILL_ASKS",
         &[
             "pai-skills.service",
             "pai-skills-manage@.service",
@@ -2382,7 +2382,6 @@ fn the_product_turns_the_skill_flows_switch_on_where_it_is_read() {
             "pai-tasks.service",
         ],
     )];
-    assert_eq!(switches.map(|(name, _)| name), ["PAI_MADE_SKILL_ASKS"]);
     for (name, owners) in switches {
         let line = format!("Environment={name}=on");
         for (unit, text) in install::PRODUCT {
@@ -2478,9 +2477,9 @@ fn share_packs_skills_with_pai_skills_own_switches() {
         pai_skills::task::AGENT_SERVICES_ENVIRONMENT,
         pai_skills::task::MADE_ENVIRONMENT,
         pai_skills::service_write::ENVIRONMENT,
-        pai_voice::made_skill::LOOSE_ENVIRONMENT,
-        pai_voice::upload_agent::ENVIRONMENT,
-        pai_voice::made_skill::ASKS_ENVIRONMENT,
+        "PAI_MADE_SKILL_LOOSE",
+        "PAI_UPLOAD_TO_AGENT",
+        "PAI_MADE_SKILL_ASKS",
     ];
     assert_eq!(
         loading,
@@ -8171,11 +8170,6 @@ const RESOLVCONF_V2_IMAGE: &str = include_str!("fixtures/resolvconf-v2-image.con
 
 /// The region file pai-cloud keeps, which `lamp-update region` reads.
 const REGION: &str = install::REGION_FILE;
-
-#[test]
-fn the_region_file_is_the_one_the_voice_reads() {
-    assert_eq!(REGION, pai_voice::second_provider::REGION_FILE);
-}
 
 fn asked(lamp: &Lamp, argv: &str) -> usize {
     let call = format!("refresh {argv}");

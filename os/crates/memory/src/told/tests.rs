@@ -451,71 +451,80 @@ fn of_an_answer_the_thinking_has_the_one_person_alone() {
     assert_eq!((alone.today, alone.week), Default::default());
 }
 
-/// "Keep the light on" is a fact for the skills, which read no words: said as the wish is kept, gone
-/// with it when it is taken back, ends or is forgotten, and there again when memory starts again.
-/// Nothing is read out of the words of a wish that was not kept as one for the light.
+/// With nobody there the thinking has what each of them asked, with whose it is: by the name the eyes
+/// have, and the owner's without theirs. Another's list and a forget change it as they change their own.
 #[test]
-fn a_wish_for_the_light_is_a_fact_for_as_long_as_it_holds() {
-    use pai_msgs::memory_asked::{Keep, TakeBack};
-    const WORDS: &str = "Keep the light on.";
-    let mut lamp = Lamp::new("light");
-    let light = |lamp: &Lamp| -> bool {
-        let said: Rules = serde_json::from_value(lamp.said(Rules::TOPIC).unwrap().1).unwrap();
-        assert_eq!(said.person, "everyone");
-        said.keep_light_on
+fn what_each_of_them_asked_is_on_one_page_for_a_room_with_nobody_in_it() {
+    const BEN: &str = "p-fedcba9876543210";
+    let mut lamp = Lamp::new("of-all");
+    let mai = pai_msgs::known::person_id("Mai");
+    let names = Names::from([(BEN.to_owned(), "Ben".to_owned())]);
+    let owner = (mai.clone(), "Mai".to_owned());
+    let page = |lamp: &mut Lamp| {
+        let page = crate::asked::page_of_all(&mut lamp.store, Some(&owner), &names, NOW).unwrap();
+        assert!(page.check().is_ok());
+        assert_eq!(page.page, "asked_by_all");
+        let mut lines: Vec<_> = page.text.lines().map(str::to_owned).collect();
+        lines.sort();
+        lines
     };
-    let wish = |lamp: &mut Lamp, until| -> u64 {
-        let keep = Keep::of(Some(PERSON), NOW, WORDS).unwrap();
-        let keep = serde_json::to_value(keep.until(until).light(true)).unwrap();
+    assert!(page(&mut lamp).is_empty());
+    lamp.keep(None, "No music at night.");
+    lamp.keep(Some(&mai), "Call me Mai.");
+    lamp.keep(Some(BEN), "The light stays on when they are out.");
+    lamp.keep(Some(PERSON), "Hum.");
+    assert_eq!(
+        page(&mut lamp),
+        [
+            "- Ben: The light stays on when they are out.",
+            "- somebody you couldn't tell: No music at night.",
+            "- somebody you have no name for: Hum.",
+            "- the person you live with: Call me the person."
+        ]
+    );
+    lamp.ask(json!({"op": "forget_person", "person": BEN}));
+    assert_eq!(page(&mut lamp).len(), 3);
+}
+
+/// The room's wish is told on the page for the thinking until it is taken back or ends: "keep your light
+/// on" among them, which `memory/rules` says nothing of. So is what the voice before Brain v3 kept,
+/// without its mark.
+#[test]
+fn the_rooms_wish_is_on_the_thinkings_page_for_as_long_as_it_holds() {
+    use pai_msgs::memory_asked::{Keep, TakeBack};
+    let mut lamp = Lamp::new("rooms-wish");
+    let page = |lamp: &mut Lamp, at| crate::asked::page(&mut lamp.store, None, at).unwrap().text;
+    let wish = |lamp: &mut Lamp, person, until| -> u64 {
+        let keep = Keep::of(person, NOW, "Keep the light on.").unwrap();
+        let keep = serde_json::to_value(keep.until(until)).unwrap();
         let kept = lamp.ask(crate::asked::keep(&keep).unwrap());
         kept["id"].as_u64().unwrap()
     };
-    lamp.keep(None, WORDS);
-    lamp.tell(NOW);
-    assert!(!light(&lamp));
+    // A guest's own is told when they are there, and not to the thinking.
+    wish(&mut lamp, Some(PERSON), None);
+    assert_eq!(page(&mut lamp, NOW), "");
 
-    // Whoever asked it, it is the room's, told in its words alone.
-    let id = wish(&mut lamp, None);
+    let id = wish(&mut lamp, None, None);
+    assert!(page(&mut lamp, NOW).contains("somebody here: Keep the light on."));
     lamp.tell(NOW);
-    assert!(light(&lamp));
-    let rooms = crate::asked::list(&mut lamp.store, None, NOW).unwrap();
-    assert_eq!(rooms.last().unwrap().text, WORDS);
-    lamp.told = ToldOut::on_clock(&lamp.dir.join("bus"), Clock::Host).unwrap();
-    // Also before the clock is set.
-    lamp.tell(1);
-    assert!(light(&lamp));
+    let said: Rules = serde_json::from_value(lamp.said(Rules::TOPIC).unwrap().1).unwrap();
+    assert_eq!((said.rules, said.keep_light_on), (1, false));
     let back = serde_json::to_value(TakeBack::of(None, id)).unwrap();
     lamp.ask(crate::asked::take_back(&back).unwrap());
-    lamp.tell(NOW);
-    assert!(!light(&lamp));
+    assert_eq!(page(&mut lamp, NOW), "");
 
     // For a time: past its end memory looks again by itself.
     let end = NOW + 60_000;
-    wish(&mut lamp, Some(end));
+    wish(&mut lamp, None, Some(end));
     lamp.tell(NOW);
-    assert!(light(&lamp));
+    assert!(page(&mut lamp, end - 1).contains("Keep the light on."));
     assert!(!lamp.told.day_turned(&lamp.pages, end - 1));
     assert!(lamp.told.day_turned(&lamp.pages, end));
-    lamp.tell(end);
-    assert!(!light(&lamp));
-    assert!(!lamp.told.day_turned(&lamp.pages, end + 1));
+    assert_eq!(page(&mut lamp, end), "");
 
-    // Words that begin as that mark does are words, in the store too.
-    let words = "[unprompted light never] is what the old note said.";
-    lamp.keep(None, words);
-    lamp.tell(end);
-    assert!(!light(&lamp));
-    let rooms = crate::asked::list(&mut lamp.store, None, end).unwrap();
-    assert_eq!(rooms.last().unwrap().text, words);
-
-    // What the voice before Brain v3 kept holds on, until everything is forgotten.
     lamp.ask(
         json!({"op": "remember", "person": "r-everyone", "at_unix_ms": NOW,
         "text": "[unprompted light never] Leave the light on."}),
     );
-    lamp.tell(end);
-    assert!(light(&lamp));
-    lamp.ask(json!({"op": "forget_all", "person": null}));
-    lamp.tell(end);
-    assert!(!light(&lamp));
+    assert!(page(&mut lamp, end).contains("somebody here: Leave the light on."));
 }
