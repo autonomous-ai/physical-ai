@@ -4185,7 +4185,7 @@ Not a program's to publish: the bridge accepts it, but any message here can stop
 
 The ring's receipt that it drew the unplug picture, after its writer accepted the frame: `{request, asleep: true}`.
 
-- **Published by:** the voice's ring writer
+- **Published by:** `pai-light`, which draws the ring
 - **Listened to by:** the unplug skill
 
 ## Brain

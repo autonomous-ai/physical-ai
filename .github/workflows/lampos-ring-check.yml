@@ -1,7 +1,7 @@
 name: lampOS ring check
 
 # Every light of the lamp's ring once, by the real pai-light under its real unit, with no pai-voice, on a device that is
-# no ring and writes down what it is given (os/tools/ring-check). Run on branches named light/ring-check* and by hand.
+# no ring and writes down what it is given (os/tools/ring-check), and the waking face it takes the ring from at each start. Run on branches named light/ring-check* and by hand.
 on:
   push:
     branches: ['light/ring-check*']
@@ -27,6 +27,7 @@ jobs:
       - working-directory: os
         run: |
           cargo build --locked -p pai-light --bin pai-light --example every_light
+          cargo build --locked -p pai-setup --bin pai-setup
           gcc -O2 -Wall -Wextra tools/ring-check/ring_device.c -o /tmp/ring_device $(pkg-config --cflags --libs fuse3)
       - working-directory: os
         run: sudo bash tools/ring-check/run.sh target/debug /tmp/ring_device
@@ -36,4 +37,4 @@ jobs:
           name: film
           path: /tmp/tmp.*/film
       - if: always()
-        run: sudo journalctl -u pai-light -u pai-gate -u pai-sound -u rest -u ring_device --no-pager | tail -80
+        run: sudo journalctl -u pai-light -u pai-gate -u pai-sound -u rest -u ring_device -u pai-waking --no-pager | tail -120

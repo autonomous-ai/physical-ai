@@ -1,8 +1,7 @@
 # pai-light: which light the ring shows at rest
 
 `pai-light` (`crates/light`) takes every light asked of the lamp and settles
-which one its ring shows while the lamp rests. The old voice, `pai-voice`,
-draws it while it is there. Once it is gone, `pai-light` draws the ring too
+which one its ring shows while the lamp rests. It draws the ring too
 ("Who draws the ring" below).
 
 | | Topic | What |
@@ -23,15 +22,15 @@ It has no motor, camera, microphone or speaker of its own.
 
 ## Who draws the ring
 
-One program does, or it stays dark: `pai-voice`, or `pai-light` with
-`--draws CEILING` (contract 0.285). Both run the same loop
-(`crates/ring-loop`), so each face is the same one. The ring never has two
-writers:
+`pai-light` does, with `--draws CEILING` in its unit (contract 0.285), or it
+stays dark. The ring never has two writers:
 
-- `--draws` is not in the product's unit. The lines that add it
-  (`crates/light/pai-light-draws.conf`) come with the programs that take the
-  old voice's place, and say `Conflicts=pai-voice.service`. On the test lamp
-  `arm.py --new-voice` adds them.
+- Its unit says `Conflicts=pai-voice.service`: the old voice, which drew the
+  ring before, can't run beside it. `arm.py` puts the two on a test lamp only
+  one in place of the other (`--new-voice`).
+- Each start of it opens the ring like an eye: its unit wants
+  `pai-waking.service`, whose face shows until `pai-light` asks for the ring
+  ([ring-choreography.md](ring-choreography.md), "The waking face").
 - While something else has the ring's device, `pai-light` says so once, asks
   again each second and draws nothing.
 

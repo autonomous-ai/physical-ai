@@ -4,7 +4,7 @@
 
 FILM is what ring_device wrote: each frame the ring was given. SCENE_FILE is read by the example every_light, which says
 what the lamp's other programs say in that scene. Between two scenes this restarts pai-light where the row is about a
-restart. One line for each row; it fails if one of them isn't seen.
+restart; each start opens the ring like an eye (pai-waking.service) before pai-light takes it. One line for each row; it fails if one of them isn't seen.
 """
 import statistics
 import subprocess
@@ -12,6 +12,7 @@ import sys
 import time
 
 SCENE, FILM = sys.argv[1:]
+STARTS = 20
 
 
 def frames(since, until):
@@ -88,6 +89,17 @@ def dark(frame):
     return most(frame) == 0
 
 
+def opening(film, theirs):
+    """The frames before the first of `theirs`, and whether they are the waking face alone: warm, faint, brightest below."""
+    before = []
+    for _, frame in film:
+        if theirs(frame):
+            break
+        before.append(frame)
+    eye = [frame for frame in before if not dark(frame)]
+    return eye, bool(eye) and all(most(f) <= 24 and warm(f) and sum(f[16]) >= sum(f[0]) for f in eye)
+
+
 rows = []
 
 
@@ -103,7 +115,7 @@ def told(film, after=0.0):
     return f"{len(film)} frames, light {low:.0f} to {high:.0f}, at its end {r:.0f},{g:.0f},{b:.0f}"
 
 
-film = play("start", 4)
+film = play("start", 4, restart=True)
 row("the person's kept light, as the program starts", all_of(film, 2, blue), told(film, 2))
 film = play("green", 3)
 row("the light somebody asks for", all_of(film, 1.5, green), told(film, 1.5))
@@ -186,15 +198,28 @@ play("green", 3)
 
 film = play("purple", 2)
 film = play("start", 5, restart=True)
-lit = [frame for _, frame in film if not dark(frame)]
-row("started again: the light they had", lit and all_of(film, 3, purple), told(film, 3))
-row("  and no other light before it", all(purple(frame) or light(frame) < 4 for frame in lit), f"{len(lit)} lit frames")
+eye, alone = opening(film, purple)
+row("started again: the ring opens like an eye", alone, f"{len(eye)} frames of it")
+row("  and then the light they had", all_of(film, 3, purple), told(film, 3))
 play("slide", 2)
 play("slide-blue", 1.5)
 film = play("slide", 4, restart=True)
 row("started again with the slide closed: red", all_of(film, 3, red), told(film, 3))
 film = play("start", 3)
 row("  and then the light asked for while it was closed", all_of(film, 2, blue), told(film, 2))
+
+play("purple", 2)
+late_or_never = []
+for _ in range(STARTS):
+    film = play("start", 3.5, restart=True)
+    eye, alone = opening(film, purple)
+    if not (alone and all_of(film, 3, purple)):
+        late_or_never.append(f"{len(eye)} frames of the eye, {told(film, 3)}")
+row(f"{STARTS} more starts: the eye, then their light, each time", not late_or_never, "; ".join(late_or_never[:3]) or "all")
+subprocess.run(["systemctl", "kill", "-s", "KILL", "pai-light"], check=True)
+film = play("start", 5)
+eye, alone = opening(film, purple)
+row("it died: the eye, and their light is back", eye and all_of(film, 4, purple), f"{len(eye)} frames of it, {told(film, 4)}")
 
 print(f"{sum(rows)} of {len(rows)} seen")
 sys.exit(not all(rows))

@@ -1013,24 +1013,13 @@ class TheRepo(unittest.TestCase):
                 self.assertIn("ListenStream=/run/%s/" % socket, listens)
                 self.assertIn("ExecStart=%s/%s " % (arm.BIN, name), runs)
 
-    def test_the_ring_is_pai_lights_once_the_old_voice_is_gone(self):
-        """One program draws the ring: the old voice while it is there, then pai-light, or it stays dark."""
-        start = "ExecStart=%s/pai-light --bus-root /run/pai-bus" % arm.BIN
-        beside, alone = arm.unit_text(arm.ROOT, "pai-light"), arm.taking_over(arm.ROOT, "pai-light")
-        self.assertEqual([l for l in beside.split("\n") if l.startswith("ExecStart=")], [start])
-        self.assertEqual([l for l in alone.split("\n") if l.startswith("ExecStart=")][-2:],
-                         ["ExecStart=", start + " --draws 30"])
-        unit, service = alone.split("[Service]")
-        self.assertIn("Conflicts=pai-voice.service", unit)
-        self.assertIn("Environment=PAI_LIGHT_KEEP=on", service.split("[Install]")[0])
-        self.assertEqual([l for l in beside.split("\n") if l not in alone.split("\n")], [])
-        # What the voice's own unit has of the ring's settings, this one has too.
-        with open(arm.unit_file(arm.ROOT, "pai-voice")) as f:
-            voice = f.read()
-        for line in service.split("\n"):
-            if line.startswith("Environment="):
-                self.assertIn("\n" + line + "\n", voice)
-        self.assertRaises(arm.Refused, arm.with_lines, "[Unit]\n[Install]", "[Service]\nUser=pai")
+    def test_the_ring_is_pai_lights_and_never_beside_the_old_voice(self):
+        """The ring has one writer: the build's pai-light draws it, so a trial that leaves the old voice running is refused."""
+        unit = arm.unit_text(arm.ROOT, "pai-light")
+        self.assertIn("\nExecStart=%s/pai-light --bus-root /run/pai-bus --draws 30\n" % arm.BIN, unit)
+        self.assertIn("\nConflicts=pai-voice.service\n", unit)
+        beside = ([], ["pai-light"], [], [], [])
+        self.assertRaisesRegex(arm.Refused, "one writer", arm.make, "/nowhere", arm.ROOT, *beside)
 
     def test_every_program_that_takes_an_added_parts_asks_runs_from_b(self):
         """A program whose code names the unit of a part that asks (pai-mind.service or

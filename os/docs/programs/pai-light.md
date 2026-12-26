@@ -8,7 +8,7 @@ It decides which light the ring shows while the lamp rests, and says it on `ligh
 - **Every light asked for a short time** (`light/request`): one for each asker, 30 s at most unless it is renewed, and which of them wins.
 - **How each ask ended:** one `robot/outcome` for each request with an `id`, and `light/outranked` to an asker whose light is hidden.
 
-**Once `pai-voice` is gone it draws the ring too** (`--draws`): the lamp's own light, the speaking face, the red breath of the privacy slide and the asleep face. It then keeps the person's light across a restart. While `pai-voice` is there, that one does all of this, and the two never run together.
+**It draws the ring** (`--draws`): the lamp's own light, the speaking face, the red breath of the privacy slide and the asleep face. It keeps the person's light across a restart, and at each start the ring opens like an eye. The old voice did this before; the two never run together.
 
 ## What it never does
 
@@ -26,7 +26,7 @@ It decides which light the ring shows while the lamp rests, and says it on `ligh
 |---|---|---|
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `gate/hold` | kept | `pai-gate` |
-| `gate/senses` | kept | `pai-gate` |
+| `gate/senses` | kept | `pai-gate`, `pai-hear` |
 | `hearing/turn` | kept | `pai-voice` |
 | `light/command` | kept | `pai-actions` |
 | `light/drawn` | – | – |
@@ -34,10 +34,10 @@ It decides which light the ring shows while the lamp rests, and says it on `ligh
 | `light/request` | event | `pai-act`; by the design, not seen in the code: `pai-bridge` |
 | `light/state` | – | – |
 | `robot/online` | – | – |
-| `speaker/played` | – | – |
+| `speaker/played` | – | `pai-hear`, `pai-sound` |
 | `voice/level` (not yet) | kept | not yet: `pai-voice` |
 | `voice/progress` (not yet) | kept | `pai-voice` |
-| `voice/state` | – | `pai-voice` |
+| `voice/state` | – | `pai-speak`, `pai-voice` |
 
 ## What it writes
 
