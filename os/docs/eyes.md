@@ -1345,8 +1345,8 @@ second row and column. In office light the camera holds it near 120.
   3 levels) from what was last said. So each second the eyes look has it. Nothing is said while the camera is shut, and the last value runs
   out in 3 s. One number and a word: no picture, place or person.
   `dark` (contract 0.284) is whether that is under 70, the bound of the lift; it turns only once the light
-  is a real change past it (at 56 and at 84), and is said at once when it does. `pai-world` keeps it and
-  tells when it changed ([world.md](world.md)).
+  is a real change past it (at 56 and at 84), and is said at once when it does. The first look after the camera
+  opens doesn't say it: that picture is black or still coming up. `pai-world` keeps it, and since when ([world.md](world.md)).
 - **What it costs** (`examples/dark_cost.rs`, p50; the dim light kit runs
   it on the lamp):
 

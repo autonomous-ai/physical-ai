@@ -544,6 +544,10 @@ pub struct WorldSeen {
     /// while they don't look.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dark: Option<bool>,
+    /// How long ago that turned, in seconds. Absent when the eyes didn't see it turn: it was so when
+    /// the camera opened, and nobody knows since when.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dark_turned_s_ago: Option<u64>,
 }
 
 impl WorldSeen {
@@ -767,10 +771,6 @@ pub enum WorldEventKind {
     /// knock, a clap, something dropped), after none for a few seconds and
     /// not while a gesture of the lamp's own played.
     SuddenSound,
-    /// What the eyes see got dark, or light again, while they looked (`eyes/light`'s `dark`,
-    /// contract 0.284).
-    WentDark,
-    WentLight,
     /// A line is over, with its words: in `world/state`'s `happened` alone, as the two
     /// after it (contract 0.149).
     Heard,
@@ -801,8 +801,6 @@ impl WorldEventKind {
             Self::Laughed => "someone laughed",
             Self::HandRaised => "someone raised a hand",
             Self::SuddenSound => "there was a sudden sound",
-            Self::WentDark => "what you see got dark",
-            Self::WentLight => "what you see got light again",
             Self::Called => "someone said your name",
             Self::Conversation => "a talk with you began",
             Self::ConversationOver => "the talk with you ended",

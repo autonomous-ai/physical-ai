@@ -1995,6 +1995,17 @@ fn who_comes_back_has_how_long_they_were_away_and_is_told_as_known_once_a_stay()
         .filter(|told| told.0 == WorldEventKind::Known)
         .map(|told| told.1.as_deref());
     assert_eq!(told.collect::<Vec<_>>(), [Some("f1"), Some("f1")]);
+    // The list has each by the number of the face it was, and the time away with the second alone.
+    let list = run.world.view(T0 + 639 * S, false).happened.unwrap();
+    let known = (list.entries.iter()).filter(|one| one.kind == WorldEventKind::Known);
+    let known: Vec<_> = known.map(|one| one.face.unwrap()).collect();
+    assert_eq!([known[0].away_s, known[1].away_s], [None, Some(601)]);
+    assert!(known[0].n < known[1].n, "{known:?}");
+    let gone = (list.entries.iter()).find(|one| one.kind == WorldEventKind::FaceGone);
+    assert_eq!(
+        gone.and_then(|one| one.face).map(|face| face.n),
+        Some(known[0].n)
+    );
 }
 
 /// A look in which the eyes say by their print who was here before: this look's id, and that one's.
@@ -3897,33 +3908,32 @@ fn a_sudden_sound_is_told_once_and_never_the_lamp_s_own_motors() {
     assert_eq!(told(&mut run).len(), 1);
 }
 
-/// Dark by the eyes' own word is in the picture while they look, and its change is told at its time.
-/// One that came while the camera was shut has no time anybody knows, and is told as it is alone.
+/// Dark by the eyes' own word is in the picture while they look, with how long ago it turned. One
+/// that turned while the camera was shut has no time anybody knows. It is a state and no event: a film
+/// on a screen in the evening turned it 32 times in 14 minutes, and none of that is what happened.
 #[test]
-fn what_it_sees_got_dark_is_told_with_its_time_only_when_the_eyes_saw_it() {
+fn what_it_sees_is_dark_and_since_when_is_told_only_when_the_eyes_saw_it_turn() {
     let mut run = Replay::new();
     let mut light = |at: u64, dark: Value| {
         let mut said = json!({"luma": 50.0});
         said["dark"] = dark;
         run.feed(Input::EyesLight, "eyes", at, said);
-        let kinds: Vec<_> = (run.world.take_events().into_iter())
-            .map(|event| (event.kind, event.at_us))
-            .collect();
-        let seen = run.world.view(at + S, false).seen;
-        (kinds, seen.and_then(|seen| seen.dark))
+        let view = run.world.view(at + S, false);
+        assert!(run.world.take_events().is_empty());
+        assert!(view.happened.is_none_or(|list| list.entries.is_empty()));
+        let seen = view.seen;
+        seen.map_or((None, None), |seen| (seen.dark, seen.dark_turned_s_ago))
     };
-    assert_eq!(light(T0, Value::Null), (vec![], None), "nobody says");
-    assert_eq!(light(T0 + S, json!(false)), (vec![], Some(false)));
+    assert_eq!(light(T0, Value::Null), (None, None), "nobody says");
+    assert_eq!(light(T0 + S, json!(false)), (Some(false), None));
     let went = T0 + 2 * S;
-    let told = vec![(WorldEventKind::WentDark, went)];
-    assert_eq!(light(went, json!(true)), (told, Some(true)));
-    assert_eq!(light(went + S, json!(true)), (vec![], Some(true)));
+    assert_eq!(light(went, json!(true)), (Some(true), Some(1)));
+    assert_eq!(light(went + 2 * S, json!(true)), (Some(true), Some(3)));
     // The camera was shut for a minute.
-    let again = went + 61 * S;
-    assert_eq!(light(again, json!(false)), (vec![], Some(false)));
+    let again = went + 62 * S;
+    assert_eq!(light(again, json!(false)), (Some(false), None));
     let gone = run.world.view(again + 5 * S, false).seen;
     assert_eq!(gone.and_then(|seen| seen.dark), None, "not looking");
-    assert!(!WorldEventKind::WentDark.starts_a_step());
 }
 
 /// `pai-body` and `pai-air` stamp by the time since they started, the ears by

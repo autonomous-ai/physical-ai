@@ -4,7 +4,7 @@
 //! was forgotten. Asked "did anybody come by while I was away?", the talk had only the last four
 //! changes, each for 30 s, and its last acts with neither a time nor who had asked (26 Dec).
 use crate::now::for_how_long;
-use crate::{MISNAMED, Mind, OWN_CHARS, OWN_KEEPS, Own, Sayer, ago};
+use crate::{MISNAMED, Mind, OWN_CHARS, OWN_KEEPS, Own, Sayer, ago, person_with};
 use pai_msgs::{Actor, Happened, HappenedAct, HappenedLine, Went, WorldEventKind, WorldHappened};
 use serde::Deserialize;
 use serde_json::Value;
@@ -93,16 +93,16 @@ fn own_line(line: &Own, told: &Told<'_>) -> String {
 /// Another's words than the one's speaking now only when their faces or names say so
 /// ([`Sayer::is`]).
 fn they_said(by: &Sayer, told: &Told<'_>) -> &'static str {
-    let gone = |face: &str| {
-        let entries = told
-            .world
-            .and_then(|world| world["happened"]["entries"].as_array());
-        entries.is_some_and(|all| {
-            (all.iter()).any(|one| one["kind"] == "face_gone" && one["ref"] == face)
-        })
+    let gone = |n: u64| {
+        let list = |at: &str| told.world.and_then(|world| world.pointer(at)?.as_array());
+        let has =
+            |at: &str, is: &dyn Fn(&Value) -> bool| list(at).is_some_and(|all| all.iter().any(is));
+        has("/happened/entries", &|one| {
+            one["kind"] == "face_gone" && one["face"]["n"] == n
+        }) && !has("/people", &|one| one["face"]["n"] == n)
     };
     match is_now(by, told) {
-        None if by.face.as_deref().is_some_and(gone) => SOMEONE_GONE,
+        None if by.face_n.is_some_and(gone) => SOMEONE_GONE,
         Some(true) => "they said",
         Some(false) => "another person, not the one speaking to you now, said",
         None => SOMEONE,
@@ -164,7 +164,7 @@ fn in_words(
             return None;
         }
         let to_it = said_to_it(entry, line, list);
-        let mut by = Sayer::seen(line.face.as_deref(), told.world);
+        let mut by = of_entry(entry, line.face.as_deref(), told.world);
         if since >= OWN_KEEPS {
             // The eyes begin their ids anew when they start again, so who said it then goes by name.
             by = Sayer::default();
@@ -204,13 +204,13 @@ fn in_words(
     let mut words = entry.kind.in_words()?.to_owned();
     let long = match entry.kind {
         WorldEventKind::Unmuted => muted_for(entry, list),
-        WorldEventKind::Known => away_for(id, told.world),
+        WorldEventKind::Known => away_for(entry),
         _ => None,
     };
     if let Some(long) = long {
         words.push_str(&long);
     }
-    Some(match is_now(&Sayer::seen(id, told.world), told) {
+    Some(match is_now(&of_entry(entry, id, told.world), told) {
         Some(true) => format!("{words}: the one speaking to you now"),
         Some(false) => format!("{words}: not the one speaking to you now"),
         None => words,
@@ -234,13 +234,23 @@ fn muted_for(entry: &Happened, list: &WorldHappened) -> Option<String> {
     Some(format!(" after {long}"))
 }
 
-/// How long whoever has `face` had been out of view before this stay (`people[].away_s`, 0.245).
-fn away_for(face: Option<&str>, world: Option<&Value>) -> Option<String> {
-    let n = Sayer::seen(face, world).face_n?;
-    let people = world?["people"].as_array()?;
-    let away = people.iter().find(|person| person["face"]["n"] == n)?["away_s"].as_u64()?;
-    let long = for_how_long(away.saturating_mul(1_000_000));
+/// How long whoever it recognised had been out of view before this stay.
+fn away_for(entry: &Happened) -> Option<String> {
+    let long = for_how_long(u64::from(entry.face?.away_s?) * 1_000_000);
     Some(format!(", back after {long} away"))
+}
+
+/// Whose face `entry` is about: by the number `pai-world` wrote with it, since its `id` may be the
+/// first one of somebody who came back under another.
+fn of_entry(entry: &Happened, id: Option<&str>, world: Option<&Value>) -> Sayer {
+    let Some(face) = entry.face else {
+        return Sayer::seen(id, world);
+    };
+    Sayer {
+        face: id.map(str::to_owned),
+        face_n: Some(face.n),
+        person: person_with(Some(face.n), world),
+    }
 }
 
 /// How an act of the lamp's went, and whether a person had asked for it by a line in the list.
@@ -494,11 +504,12 @@ mod tests {
                 "Is nobody here?",
                 json!({"face": "c", "called": {"open": false}}),
             ),
-            json!({"kind": "face_gone", "at_us": 510 * S, "ref": "c"}),
-            json!({"kind": "known", "at_us": 940 * S, "ref": "a"}),
+            json!({"kind": "face_gone", "at_us": 510 * S, "ref": "c", "face": {"n": 3}}),
+            json!({"kind": "known", "at_us": 940 * S, "ref": "first", "face": {"n": 1, "away_s": 1_501}}),
             json!({"kind": "known", "at_us": 950 * S, "ref": "b"}),
         ]);
-        world["people"][0]["away_s"] = json!(1_501);
+        // By the number alone, as the lamp has it: who left has no id in `people` any more.
+        world["happened"]["entries"][2]["face"] = json!({"n": 3});
         let told = told(&[], &world, &[], 0);
         let lines: Vec<&str> = told.trim().lines().skip(1).collect();
         assert_eq!(
@@ -512,6 +523,69 @@ mod tests {
                 "- 1 min ago, you recognised someone, back after 25 min away: the one speaking to you now",
                 "- 50 s ago, you recognised someone: not the one speaking to you now",
             ]
+        );
+    }
+
+    /// Through `pai-world` itself, as on a lamp: somebody it knows comes, is away for 25 minutes and
+    /// comes back under a new id of the eyes. `known` names them by their first id both times.
+    #[test]
+    fn who_comes_back_under_a_new_id_is_told_with_how_long_they_were_away() {
+        let mut lamp = pai_world::World::new();
+        let begun = 10_000 * S;
+        let mut second = |at_s: u64, face: Option<&str>| {
+            let at = begun + at_s * S;
+            let presence = json!({"someone": true, "nobody_s": 0});
+            lamp.presence(&serde_json::from_value(presence).unwrap(), at);
+            let faces: Vec<Value> = face
+                .iter()
+                .map(|id| {
+                    json!({"id": id, "xmin": 0.3, "ymin": 0.1, "xmax": 0.5, "ymax": 0.4,
+                        "confidence": 0.9, "yaw": null, "facing": true})
+                })
+                .collect();
+            lamp.look(serde_json::from_value(json!({"faces": faces})).unwrap(), at);
+            let known = face.map(|face| pai_world::known::KnownFace {
+                face: face.into(),
+                person: "p-0123456789abcdef".into(),
+            });
+            lamp.known_faces(known.into_iter().collect());
+            serde_json::to_value(lamp.view(at, false)).unwrap()
+        };
+        for s in 0..5 {
+            second(s, None);
+        }
+        for s in 5..60 {
+            second(s, Some("f1"));
+        }
+        for s in 60..1_560 {
+            second(s, None);
+        }
+        let mut world = Value::Null;
+        for s in 1_560..1_580 {
+            world = second(s, Some("f9"));
+        }
+        let told = Told {
+            now: Some(&Sayer::seen(Some("f9"), Some(&world))),
+            world: Some(&world),
+            answering: &[],
+            forgot_us: 0,
+            private_room: true,
+            now_us: begun + 1_579 * S,
+        };
+        let note = note(&[], &told);
+        let known: Vec<&str> = (note.lines())
+            .filter(|line| line.contains("you recognised someone"))
+            .collect();
+        assert_eq!(known.len(), 2, "{note}");
+        assert!(
+            !known[0].contains("back after"),
+            "the first of the day: {note}"
+        );
+        assert!(
+            known[1].contains(
+                "you recognised someone, back after 25 min away: the one speaking to you now"
+            ),
+            "{note}"
         );
     }
 }
