@@ -994,7 +994,7 @@ fn follow_dropin(
 
 /// `line` kept at `path` as one line, root's, 0644 (the voice reads it as
 /// `lampos`), or the file removed for `None`; whether its bytes changed.
-fn keep_line(path: &Path, line: Option<&str>) -> io::Result<bool> {
+pub(crate) fn keep_line(path: &Path, line: Option<&str>) -> io::Result<bool> {
     let before = fs::read(path).ok();
     match line {
         Some(line) => {

@@ -2862,6 +2862,9 @@ async fn a_setting_is_asked_for_by_its_name_and_a_value_it_takes() {
     for (name, value) in [
         ("usage_reports", "off"),
         ("watching_desk", "off"),
+        ("speech_speed", "slow"),
+        ("speech_speed", "fast"),
+        ("speech_speed", "normal"),
         ("language", "es"),
     ] {
         let (mind, _, _, stage) = acting(turns(name, value), lamp());

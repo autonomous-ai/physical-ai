@@ -3,7 +3,7 @@
 //!
 //! - `usage_reports`: `pai-cloud`, on `reports/request`. It can only be asked to stop, and it has stopped
 //!   once its own `reports/state` says so.
-//! - `watching_desk`, `language`, `voice`: `pai-setup settings`, on `voice/set`.
+//! - `watching_desk`, `language`, `voice`, `speech_speed`: `pai-setup settings`, on `voice/set`.
 //! - `work_goes_to`: `pai-tasks` ([`Work::goes_to`]).
 //! - `tell_others_i_was_here`: `pai-eyes`, for who said the line ([`crate::own_face`]).
 //!
