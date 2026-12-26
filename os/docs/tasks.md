@@ -80,7 +80,8 @@ on `robot/outcome` as a goal's is.
 
 pai-act (the action layer, the one writer of the parts' asks, for either half of the mind) may ask `tasks/status`, `tasks/prepare`,
 `tasks/run`, `tasks/tasks_now`, `tasks/get_task`, `tasks/stop`, `tasks/targets`, `tasks/remote_default` and `tasks/remote_default_clear` beside Voice, on Voice's route; not `tasks/cancel`. pai-mind may read
-`tasks/targets` and nothing else, for its `status`. The voice
+`tasks/targets`, for its `status`, and `tasks/get_observation`, the whole of what a
+person's work said last ([0.312](contract/0.312.md)). The voice
 holds the yes before a confirm. For pai-act, which carries what
 the stream asks too, and the stream steps on everything it hears and sees,
 pai-tasks checks it itself: its confirm is refused, `dropped` with the code,

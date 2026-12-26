@@ -381,7 +381,7 @@ pub enum WaitsFor {
 }
 
 /// The most characters of `goal` and of `note` in a [`TaskWork`]. One that is
-/// longer ends in `…`: the whole answer is in `tasks/read`.
+/// longer ends in `…`: the whole of a note is in `tasks/get_observation`.
 pub const TASK_WORK_MOST_CHARS: usize = 300;
 
 /// One piece of work a person or the lamp's own thinking started.
@@ -433,6 +433,14 @@ pub struct TaskWork {
 }
 
 impl TaskWork {
+    /// Whether `note` is only the beginning of the work's last word, whose whole is read of
+    /// `tasks/get_observation` by its number.
+    pub fn note_is_cut(&self) -> bool {
+        self.note
+            .as_ref()
+            .is_some_and(|note| note.ends_with('…') && note.chars().count() == TASK_WORK_MOST_CHARS)
+    }
+
     /// The number of the word that it never reached its agent.
     pub const NEVER_BEGAN: u64 = 0;
     /// The `line_us` of work that was asked for before the lamp's start.
