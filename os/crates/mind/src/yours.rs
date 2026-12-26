@@ -9,7 +9,7 @@
 //!   way to whatever they say meanwhile, and what came of it is told as any answer is.
 //! - It begins only while nobody speaks and nothing is being said. `pai-schedule` lets it go once its
 //!   answer is over and what it looked up was told. Before that it is still due, also over a restart.
-//! - When the model fails, it is told as a reminder is: the person knows at least what was to be done.
+//! - When nothing came of the attempt, the person is told what was left undone.
 use crate::acts::{Actors, SCHEDULE_CALL};
 use crate::model::Call;
 use crate::{Act, Line, Mind, clock, quiet, time};
@@ -127,21 +127,30 @@ pub(crate) struct Doing {
     got: Value,
     /// When they asked and for when, on this mind's own clock, where that is known.
     at_ms: Option<[u64; 2]>,
-    /// The lamp was shut or off at its time.
-    missed: bool,
+    delay: Option<Delay>,
     /// The id of the line it is done as, once it is begun.
     line: String,
     stands: How,
 }
 
-/// `text` as the line of theirs it is, with what is so by now: when they asked and for when, the time now
-/// (`times`), and whether whoever asked is `away`. `missed`: the lamp was shut or off at that time. Told to
-/// do it if it still made sense, the talk's model dimmed the light "at ten tonight" at eight the next
-/// morning, 12 of 12 (Bench M2 (b)'s count, 26 Dec): so then it does nothing, says so, and they say
-/// whether they still want it.
-fn words(text: &Value, times: Option<[String; 3]>, away: bool, missed: bool) -> String {
+/// What is known when a job is first offered after its time.
+#[derive(Clone, Copy)]
+enum Delay {
+    Missed,
+    /// The talk restarted with work outstanding. It may already have done some of it.
+    Restarted,
+}
+
+/// The request keeps its original time even if it has waited for the person to return.
+fn words(
+    text: &Value,
+    times: Option<[String; 3]>,
+    away: bool,
+    delay: Option<Delay>,
+    late_ms: Option<u64>,
+) -> String {
     let asked = times.map_or_else(
-        || "Before, they asked you to do this about now".to_owned(),
+        || "Earlier they asked you to do this at a set time".to_owned(),
         |[asked, due, now]| format!("It is {now}. At {asked} they asked you to do this at {due}"),
     );
     let away = if away {
@@ -149,13 +158,25 @@ fn words(text: &Value, times: Option<[String; 3]>, away: bool, missed: bool) -> 
     } else {
         ""
     };
-    let then = if missed {
-        "You were shut or off then, so it hasn't been done, and its time has gone by. Do nothing of it now: \
-         tell them in a few words that you missed it, and ask whether they still want it, if that can \
-         still make sense."
+    let then = if let Some(delay) = delay {
+        let when = late_ms.map_or_else(
+            || "You don't know how late it is.".to_owned(),
+            |ms| format!("That was due {} ago.", crate::timers::length(ms / 1000)),
+        );
+        let what = match delay {
+            Delay::Missed => "You were shut or off and missed it.",
+            Delay::Restarted => {
+                "You restarted after it was due. You don't know what was already done."
+            }
+        };
+        format!(
+            "{what} {when} Would doing it now still serve their original purpose at the time they meant? \
+            If so, do it and tell them what came of it. If that time has passed for good, tell them what you missed. \
+            If unsure, including whether you'd be doing it twice, ask them first."
+        )
     } else {
-        "Do it now as they asked it. Then tell them what came of it, if they asked to be told or would want \
-         to know; else write only [quiet]."
+        "Do it now as they asked it. Then tell them what came of it if they asked to be told or would want \
+         to know. Otherwise write only [quiet].".to_owned()
     };
     format!("{asked}: {text}.{away} {then} They have said nothing just now.")
 }
@@ -175,13 +196,23 @@ impl Doing {
     }
 }
 
-/// How it stands once its answer ended: with `nothing` said or done, `failed` by the model, or `shut` up by
-/// a mute or the slide.
-fn after(nothing: bool, failed: bool, shut: bool) -> Stands {
-    match nothing {
-        // Still to be done, once the lamp is open again.
-        true if shut => Stands::ToDo,
-        true if failed => Stands::Failed,
+/// A turn can end cleanly with nothing said or done. A stop, a newer answer
+/// or a wish that was carried out silently is different.
+fn after(nothing: bool, end: Option<&str>, shut: bool) -> Stands {
+    if !nothing {
+        return Stands::Over;
+    }
+    if shut {
+        return Stands::ToDo;
+    }
+    match end {
+        Some(
+            quiet::MODEL_FAILED
+            | quiet::USAGE_LIMIT
+            | quiet::MODEL_EMPTY
+            | quiet::NO_WORDS
+            | crate::moment::quiet::UNSAID,
+        ) => Stands::Failed,
         _ => Stands::Over,
     }
 }
@@ -236,10 +267,13 @@ impl Mind {
                     continue;
                 };
                 let stands = one.stands.now();
-                one.missed |= !open && stands == Stands::ToDo;
-                // What was missed is only told, so it waits for somebody to tell it to, as any news does.
+                if !open && stands == Stands::ToDo {
+                    one.delay.get_or_insert(Delay::Missed);
+                }
+                // The person may need to decide what should still be done.
                 let person = one.got["person"].as_str();
-                let waits = one.missed && crate::owed::audience(person, &world, private).is_none();
+                let waits =
+                    one.delay.is_some() && crate::owed::audience(person, &world, private).is_none();
                 match stands {
                     Stands::Over => over.push((*notice, one.line.clone())),
                     Stands::ToDo if !waits && next.is_none() => next = Some(of.clone()),
@@ -276,7 +310,11 @@ impl Mind {
         if let Ok(mut doing) = self.doing.lock() {
             doing.push(Doing {
                 of: of.to_owned(),
-                missed: before || got["missed"] == true,
+                delay: if got["missed"] == true {
+                    Some(Delay::Missed)
+                } else {
+                    before.then_some(Delay::Restarted)
+                },
                 at_ms: at_ms.map(|(asked_ms, due_ms)| [asked_ms, due_ms]),
                 got,
                 line: String::new(),
@@ -319,7 +357,10 @@ impl Mind {
                 &doing.got["item"]["text"],
                 times,
                 person.is_some() && face.is_none(),
-                doing.missed,
+                doing.delay,
+                doing
+                    .at_ms
+                    .and_then(|[_, due]| clock::wall_ms()?.checked_sub(due)),
             ),
             // Nobody called the lamp by it, and it is no program's note.
             why: None,
@@ -355,14 +396,14 @@ impl Mind {
             let began_us = line.start_us;
             // None: answered with a newer line of theirs, or ended by their stop.
             let heard = mind.hear_aloud(line).await;
-            let nothing = heard
-                .as_ref()
-                .is_none_or(|heard| !heard.decision.said && heard.decision.acts.is_empty());
-            let failed = heard.is_some_and(|heard| {
-                [quiet::MODEL_FAILED, quiet::USAGE_LIMIT].contains(&heard.ended)
+            let nothing = heard.as_ref().is_none_or(|heard| {
+                !heard.chose_quiet && !heard.decision.said && heard.decision.acts.is_empty()
             });
+            let end = heard
+                .as_ref()
+                .and_then(|heard| heard.decision.quiet.as_deref());
             let shut = mind.senses.shut_us() > began_us;
-            stands.is(after(nothing, failed, shut));
+            stands.is(after(nothing, end, shut));
         });
     }
 }
@@ -374,21 +415,54 @@ mod tests {
     /// Muted before anything came of it, it is still to be done; begun and cut, it isn't done twice.
     #[test]
     fn a_mute_puts_it_off_only_while_nothing_came_of_it() {
-        for (nothing, failed, shut, stands) in [
-            (true, false, true, "to do"),
-            (true, true, true, "to do"),
-            (true, true, false, "failed"),
-            (true, false, false, "over"),
-            (false, true, true, "over"),
-            (false, false, false, "over"),
+        for (nothing, end, shut, stands) in [
+            (true, None, true, Stands::ToDo),
+            (true, Some(quiet::MODEL_FAILED), true, Stands::ToDo),
+            (true, Some(quiet::MODEL_FAILED), false, Stands::Failed),
+            (true, Some(quiet::MODEL_EMPTY), false, Stands::Failed),
+            (true, Some(quiet::USAGE_LIMIT), false, Stands::Failed),
+            (true, Some(quiet::ACTED), false, Stands::Over),
+            (true, Some(quiet::STOPPED), false, Stands::Over),
+            (true, Some(quiet::SUPERSEDED), false, Stands::Over),
+            (true, None, false, Stands::Over),
+            (false, Some(quiet::MODEL_FAILED), true, Stands::Over),
+            (false, None, false, Stands::Over),
         ] {
-            let now = match after(nothing, failed, shut) {
-                Stands::ToDo => "to do",
-                Stands::Begun => "begun",
-                Stands::Over => "over",
-                Stands::Failed => "failed",
-            };
-            assert_eq!(now, stands, "{nothing} {failed} {shut}");
+            assert!(
+                after(nothing, end, shut) == stands,
+                "{nothing} {end:?} {shut}"
+            );
+        }
+    }
+
+    #[test]
+    fn late_work_keeps_the_purpose_and_the_elapsed_time_when_known() {
+        let train = words(
+            &json!("check the train before I leave at eight"),
+            Some(["06:30", "07:00", "07:04"].map(str::to_owned)),
+            false,
+            Some(Delay::Missed),
+            Some(240_000),
+        );
+        assert!(train.contains("4 min 0 s ago") && train.contains("before I leave at eight"));
+        let light = words(
+            &json!("dim at ten tonight"),
+            Some(["21:00 on Saturday", "22:00 on Saturday", "08:00 on Sunday"].map(str::to_owned)),
+            false,
+            Some(Delay::Restarted),
+            Some(36_000_000),
+        );
+        assert!(light.contains("10 h 0 min ago") && light.contains("already done"));
+        let unknown = words(
+            &json!("tell me the score"),
+            None,
+            false,
+            Some(Delay::Missed),
+            None,
+        );
+        assert!(unknown.contains("don't know how late"));
+        for line in [train, light, unknown] {
+            assert!(line.contains("original purpose") && !line.contains("Do it now"));
         }
     }
 }

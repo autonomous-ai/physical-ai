@@ -247,6 +247,11 @@ fn lost_count(item: &Value) -> bool {
 /// so 65 (Bench M2's count, #12964, 26 Dec).
 fn told_of(item: &Value) -> Value {
     let mut told = json!({"kind": item["kind"], "text": item["text"]});
+    // Only unfinished work reaches the telling through said_instead.
+    if item["you_do_it"] == true {
+        told["stands"] =
+            json!("They asked you to do this. Your attempt ended without an action or an answer.");
+    }
     let clock = item["local"]
         .as_str()
         .and_then(pai_schedule::tools::clock_of);
@@ -347,6 +352,11 @@ fn plain(item: &Value) -> String {
     } else {
         pai_msgs::RING_REMINDER_DUE
     };
+    if item["you_do_it"] == true {
+        return format!("{begins} I couldn't finish this for you. {text}")
+            .trim_end()
+            .to_owned();
+    }
     format!("{begins} {text}").trim_end().to_owned()
 }
 
@@ -1085,9 +1095,12 @@ impl Mind {
             let lost = with[1..].iter().any(lost_count);
             also.insert_str(0, if lost { ALSO_LOST } else { ALSO });
         }
-        let ask = match lost_count(&with[0]) {
-            true => ASK_LOST,
-            false => ASK,
+        let ask = if with[0]["you_do_it"] == true {
+            "Tell them what you couldn't finish for them."
+        } else if lost_count(&with[0]) {
+            ASK_LOST
+        } else {
+            ASK
         };
         owed.sent_with = with;
         Some(Wording::Ask(format!(
@@ -2216,6 +2229,21 @@ mod tests {
             Arc::new(Hands(room.clone())),
         );
         (room, mind, model)
+    }
+
+    #[test]
+    fn unfinished_work_keeps_its_outcome_even_without_the_model() {
+        let mut item = json!({"kind":"reminder","text":"check the train","you_do_it":true});
+        assert!(
+            told_of(&item)["stands"]
+                .as_str()
+                .unwrap()
+                .contains("without an action")
+        );
+        assert!(plain(&item).contains("couldn't finish this for you. check the train"));
+        item["you_do_it"] = json!(false);
+        assert!(told_of(&item).get("stands").is_none());
+        assert_eq!(plain(&item), "You have a reminder. check the train");
     }
 
     fn one(delivery: u64) -> ScheduleDue {

@@ -633,6 +633,8 @@ pub struct Decision {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Heard {
     pub decision: Decision,
+    /// The final round explicitly chose silence. No new code on the decision wire.
+    chose_quiet: bool,
     pub ended: &'static str,
     /// When the model answers again (seconds since 1970 UTC), after [`quiet::USAGE_LIMIT`], if its
     /// service said.
@@ -2167,6 +2169,7 @@ impl Mind {
             marks_out: marks,
             forgot: false,
             heeded: false,
+            chose_quiet: false,
             handed_on: false,
             names_it: false,
             pictures: Default::default(),
@@ -2357,6 +2360,7 @@ impl Mind {
             self.published(None).await;
         }
         Heard {
+            chose_quiet: answer.chose_quiet && quiet == Some(quiet::MODEL_EMPTY),
             decision,
             ended,
             back_at: answer.back_at,
@@ -2579,6 +2583,7 @@ impl Mind {
             .any(|tool| tool["function"]["name"] == acts::STOP);
         let pieces = begun.unwrap_or_else(|| self.model.ask(ask.clone()));
         let mut pieces = answer.telling.asked(self.model.as_ref(), &ask, pieces);
+        answer.chose_quiet = false;
         answer.rounds.push(Round {
             asked: answer.asked_at(),
             came: None,
@@ -2752,6 +2757,7 @@ impl Mind {
                         return false;
                     }
                 }
+                marks::Bit::Mark(marks::Marked::Quiet) => answer.chose_quiet = true,
                 marks::Bit::Mark(mark) => answer.waiting.push(mark),
                 marks::Bit::Call(call) => answer.written.push(call),
             }
@@ -4588,6 +4594,8 @@ struct Answer {
     /// What the person asks from then on was kept, or taken back, at this line's ask
     /// ([`acts::is_a_wish`]): the line has its answer, words or none.
     heeded: bool,
+    /// The parsed quiet mark in this round, even when it has no words.
+    chose_quiet: bool,
     /// A running program took its line in this round ([`app_phrases::START_APP`]): it answers, and
     /// only what else the line asked is told here.
     handed_on: bool,
