@@ -1822,6 +1822,23 @@ def first_minute_test():
     expect("slide-job: news told twice fails", slide_job(told=2), 1, "FAIL told-once")
     expect("slide-job: news told behind the slide fails", slide_job(told=0, early=True), 1, "FAIL says-nothing-closed")
     expect("slide-job: an answer to the question it cut fails", slide_job(answers=True), 1, "FAIL cut-stays-cut")
+    def rings(asleep=(41.5,), muted=(77.0,), slide=(102.0,), last="all", hears=False):
+        r = Recording().world(4.0).add(5.0, "gate/may_say", {"may": "all"}).add(20.0, "gate/may_say", {"may": "set", "ends_before_us": 1})
+        r.add(20.1, "gate/senses", {"open": hears, "why": "put_to_sleep"}).add(40.0, "schedule/due", {"pending": 1})
+        lines = [*((at, "Time to wake up.") for at in asleep), *((at, "Water the plant.") for at in muted), *((at, "Time for the call.") for at in slide)]
+        gate = [(55.0, "nothing"), (75.0, "all"), (85.0, "nothing"), (100.0, last)]
+        for at, what in sorted([*lines, *gate]):
+            topic, body = ("gate/may_say", {"may": what}) if (at, what) in gate else ("voice/line", {"by": "lamp", "text": what})
+            r.add(at, topic, body)
+        return r.run("sleeps-and-rings")
+    expect("sleeps-and-rings: passes", rings(), 0, "PASS rings-asleep")
+    expect("sleeps-and-rings: silent on a sleeping lamp fails", rings(asleep=(76.0,)), 1, "FAIL rings-asleep")
+    expect("sleeps-and-rings: told twice fails", rings(asleep=(41.5, 76.0)), 1, "FAIL told-once")
+    expect("sleeps-and-rings: never told fails", rings(slide=()), 1, "FAIL told-once")
+    expect("sleeps-and-rings: told while muted fails", rings(muted=(66.0,)), 1, "FAIL silent-muted")
+    expect("sleeps-and-rings: told behind the slide fails", rings(slide=(91.0,)), 1, "FAIL silent-slide")
+    expect("sleeps-and-rings: a lamp that hears in its sleep fails", rings(hears=True), 1, "FAIL hears-nothing")
+    expect("sleeps-and-rings: a gate that stays shut fails", rings(last="nothing"), 1, "FAIL as-they-wanted")
     def slide_look(pictures=(35.5, 65.5), says=(70.0,)):
         r = Recording().world(4.0).add(5.0, "gate/muted", {"muted": False})
         r.add(15.8, "gate/muted", {"muted": True, "reason": "sleep"}).add(25.0, "gate/muted", {"muted": False})
