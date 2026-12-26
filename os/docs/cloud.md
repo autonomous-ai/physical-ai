@@ -874,14 +874,16 @@ the app's Update now takes a build that waits for a quiet moment at once.
   `a round is running`.
 - **What the round does.** Everything as any round (the lock, the signature
   and refusals, the room on the disk, the reset and boot holds, the minute's
-  watch and its put-back), but no quiet moment: it gives the voice up to
-  10 s for 3 s of quiet (`round.waiting` `give_way`), then switches, quiet
-  or not. With someone near, the voice ends its own reply and says once, in
-  the owner's language, "I'm updating now. I'll be back in a minute." (vi
-  "Mình cập nhật phần mềm nhé, một phút nữa mình quay lại."); a line heard
-  meanwhile goes to the mind as any other does. Nobody near, or
-  the lamp asleep or muted: nothing is said, and it switches as soon as the
-  voice is quiet (at once when muted).
+  watch and its put-back), but no quiet moment: it gives the lamp up to
+  10 s to say so (`round.waiting` `give_way`), then switches, said or not. It
+  asks `pai-act` to have it said, as set-up asks for its lines (`act/ask`,
+  `from: "part"`, 0.307), before the other lines that wait, in the lamp's
+  language: "I'm updating now. I'll be back in a minute." (vi "Mình cập nhật
+  phần mềm nhé, một phút nữa mình quay lại."). `robot/outcome` tells the
+  updater when it was said: it switches then. A line heard meanwhile goes to
+  the mind as any other does. The lamp asleep or muted, or its slide closed:
+  nothing is said, and it switches after 3 s of quiet (at once when muted), as
+  it does for Auto update.
 - **What the app reads.** `update.status`'s `round` gains `waiting`
   (`quiet` while it waits for a quiet moment with the build installed
   beside, `give_way` during the voice's moment, absent otherwise) and
@@ -905,7 +907,10 @@ Tests: pai-cloud's
 `update_now::tests` (`a_now_check_counts_only_within_five_seconds_of_lamp_clouds_mark_and_once`,
 `a_bare_now_from_anywhere_else_is_a_plain_check`) and the round's
 `update_now_takes_over_a_wait_for_quiet_and_switches_within_ten_seconds_while_someone_talks`,
-`update_now_from_the_start_waits_only_for_the_voices_moment` and
+`update_now_from_the_start_waits_only_for_the_voices_moment`,
+`update_now_waits_for_the_lamp_to_have_said_so`,
+`update_now_goes_on_when_the_talk_was_let_go`,
+`update_now_takes_back_a_talk_that_comes_too_late` and
 `without_update_now_a_talking_room_is_still_waited_for`; pai-voice's
 `coordinator::give_way::tests`.
 

@@ -1306,7 +1306,7 @@ def first_minute_test():
             looked()
         if glance == "waits":
             turn(glance_given, "s1-1", "s1", "given")
-            if glance_given < 7.0:
+            if glance_given <= 7.0:
                 looked()
             r.outcome(glance_given + 1, "s1-1", "s1", who="body", what="move.glance", took_ms=900)
         elif glance == "passed":
@@ -1332,6 +1332,7 @@ def first_minute_test():
            0, "PASS rest-passed")
     expect("act-turns: the glance given inside the turn fails", turns_scene(glance="given"), 1, "FAIL glance-waits")
     expect("act-turns: the glance given before the turn it waits for ended fails", turns_scene(glance_given=6.0), 1, "FAIL glance-waits")
+    expect("act-turns: the glance given in the moment that turn ended, and recorded before its end, passes", turns_scene(glance_given=7.0), 0, "PASS glance-waits")
     expect("act-turns: the glance passed as busy fails", turns_scene(glance="passed"), 1, "FAIL glance-made")
     expect("act-turns: the lean playing on through the call fails", turns_scene(lean_went="did"), 1, "FAIL lean-cut-by-call")
     expect("act-turns: the lean passed over as held by the stop passes", turns_scene(rest_why="held"), 0, "PASS rest-passed")
@@ -3177,6 +3178,36 @@ def made_new_lamp_test():
     expect("made-new-lamp: a line never heard is bad", run(hear=False), 1, "CASE bad new-lamp: a line was never heard")
 
 
+def made_updates_test():
+    def run(told=True, ends=((25.0, "did"),), rounds=((20.0, 30.0),), says=None):
+        r = Recording().world(4.0)
+        if says:
+            r.add(says, "voice/line", {"text": "I couldn't answer that.", "by": "lamp"})
+        for start, end in rounds:
+            r.add(start, "update/status", {"now": "switching", "round": {"started_at_unix_ms": 7, "asked": "now", "waiting": "give_way"}})
+            r.add(end, "update/status", {"now": "idle", "round": None})
+        for number, (at, went) in enumerate(ends):
+            r.add(at, "robot/outcome", {"ask": f"update-7-{number}", "who": "voice", "what": "talk", "outcome": went, "why": None})
+        r.files = {"cases.json": json.dumps({"cases": [{"at_s": 20, "when": "quiet" if told else "muted", "told": told}]})}
+        return r.world(40.0).run("made-updates", "--cases", "{dir}/cases.json")
+    expect("made-updates: told once in its moment passes", run(), 0, "CASE ok update-1: quiet: told by 5.0 s")
+    expect("made-updates: never told is bad", run(ends=()), 1, "CASE bad update-1: told 0 time(s), no ask of it ended")
+    expect("made-updates: cut is bad", run(ends=((25.0, "stopped"),)), 1, "CASE bad update-1: told 0 time(s), its asks ended: stopped")
+    expect("made-updates: told twice is bad", run(ends=((23.0, "did"), (27.0, "did"))), 1, "CASE bad update-1: told 2 time(s)")
+    expect("made-updates: told once it had gone is bad", run(ends=((33.0, "did"),)), 1, "CASE bad update-1: told to its end 3.0 s after")
+    expect("made-updates: silent when it should be passes", run(told=False, ends=()), 0, "CASE ok update-1: muted: not a word")
+    expect("made-updates: told all the same is bad", run(told=False), 1, "CASE bad update-1: it told of it")
+    expect("made-updates: other words when it should be silent is bad", run(told=False, ends=(), says=23.0), 1,
+           "CASE bad update-1: it said something else")
+    expect("made-updates: cut by a stop passes", run(told="cut", ends=((23.0, "stopped"),)), 0,
+           "cut by the stop")
+    expect("made-updates: said to its end over a stop is bad", run(told="cut"), 1, "CASE bad update-1: not cut by the stop")
+    expect("made-updates: told once by an action layer started again passes", run(told="once at most"), 0, "CASE ok update-1")
+    expect("made-updates: told twice by one is bad", run(told="once at most", ends=((23.0, "did"), (27.0, "did"))), 1,
+           "CASE bad update-1: told 2 times")
+    expect("made-updates: a round that wasn't played is no count", run(rounds=()), 1, "FAIL every-update-played")
+
+
 def made_mutes_test():
     def run(shut=20.4, opens=26.4, slip=None, says=None, mutes=((20.0, 26.0),)):
         r = Recording().world(4.0)
@@ -4305,6 +4336,7 @@ def main():
     made_timers_test()
     made_timers_steps_test()
     made_mutes_test()
+    made_updates_test()
     restarts_test()
     made_reminders_test()
     made_settings_test()

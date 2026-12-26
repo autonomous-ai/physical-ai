@@ -1485,9 +1485,11 @@ mod tests {
         ] {
             assert!(wrong.check().is_err(), "{wrong:?}");
         }
-        for unit in
-            (crate::ActAskReply::PARTS.into_iter()).chain(["pai-seen.service", "pai-cloud.service"])
-        {
+        for unit in (crate::ActAskReply::PARTS.into_iter()).chain([
+            crate::ActAskReply::UPDATER,
+            "pai-seen.service",
+            "pai-cloud.service",
+        ]) {
             assert!(crate::ActAskReply::may_ask(Some(unit), ActFrom::Part));
             assert!(!crate::ActAskReply::may_ask(Some(unit), ActFrom::Agent));
         }
