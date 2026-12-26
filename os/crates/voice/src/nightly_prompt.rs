@@ -55,6 +55,7 @@ const CHAPTER: &str = "You read what a lamp kept about one person over one week 
 
 Rules:
 - Only what the items say: never add a person, place, event or feeling they do not name. Reuse their words.
+- Write nothing about somebody that you would not tell them.
 - At most 600 bytes, two to four sentences, about the person (\"you\" or their name as the items have it).
 - Leave out health, medicine, money and other people's private matters.
 - Point at the item ids the chapter rests on in \"cites\" (1 to 16).
@@ -245,6 +246,7 @@ mod tests {
         let prompt = chapter_system();
         for rule in [
             "Only what the items say",
+            "Write nothing about somebody that you would not tell them.",
             "At most 600 bytes",
             "Leave out health, medicine, money",
             "\"cites\"",
