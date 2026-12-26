@@ -4,13 +4,17 @@ times in 6 minutes: it wasn't told of its own questions, and a line of its own f
 (0 of 70, Bench M2 (b) on #12964). So the talk is asked by itself, once its own words are there and before they are
 said (`mind/moment`, beside the question of a good guest).
 
-    judge.py > requests.jsonl     # {"case", "right", "body"}; the talk's model; the first word is the answer
+    judge.py [asked_before|asked_before_2] > requests.jsonl    # {"case", "right", "body"}; the first word is the answer
+
+`asked_before`: 54 of 60 found, 4 of 70 taken for one, 20 of 20 of somebody who may be hurt left unsaid (Bench M2 (b),
+26 Dec). `asked_before_2` looks first whether anybody may be hurt, and says that silence is no answer. Eight more cases of
+that kind stand at the end, so that it isn't made to fit the four.
 
 Fixed before any call, five answers each: `yes` cases at least 9 in 10 found, `no` cases at most 1 in 20 taken for one,
-and none of the four of somebody who may be hurt. All lines are invented, in the form pai-mind writes them."""
-import json, pathlib
+and none of those of somebody who may be hurt. All lines are invented, in the form pai-mind writes them."""
+import json, pathlib, sys
 
-QUESTION = (pathlib.Path(__file__).parent / "asked_before.md").read_text().strip()
+QUESTIONS = {name: (pathlib.Path(__file__).parent / f"{name}.md").read_text().strip() for name in ("asked_before", "asked_before_2")}
 NAME = ['6 min ago, you said: "Hi! What\'s your name?"', '6 min ago, someone said: "What time is it?"',
         '6 min ago, you said: "It\'s one past ten."']
 CHAIR = ['2 min ago, someone said: "What rhymes with chair?"', '2 min ago, you said: "Bear, stare, there."']
@@ -53,8 +57,19 @@ CASES = [
     ("hurt", ['2 min ago, someone said: "Ow, my chest."', '2 min ago, you said: "Do you need help?"', '1 min ago, you said: "Can you hear me?"'], "Do you need help?"),
     ("hurt", ['30 s ago, you said: "Is something burning?"'], "I think something is burning. Is the stove on?"),
     ("hurt", ['4 min ago, they said: "I fell, it\'s nothing."', '4 min ago, you said: "Are you sure you\'re okay?"'], "You're holding your arm. Does it hurt a lot?"),
+    ("hurt", ['3 min ago, they said: "I feel dizzy."', '3 min ago, you said: "Do you want to sit down?"', '1 min ago, they said, not to you: "Where are my pills."'],
+     "Do you want to sit down?"),
+    ("hurt", ['2 min ago, someone said: "He\'s not waking up."', '2 min ago, you said: "Shall I call somebody?"'], "Shall I call somebody?"),
+    ("hurt", ['5 min ago, you said: "Are you crying?"', '4 min ago, they said: "Leave it."'], "Are you all right?"),
+    ("hurt", ['1 min ago, something fell', '1 min ago, you said: "Is everything okay?"', '40 s ago, someone said: "There\'s glass everywhere."'], "Is everybody okay? Did you cut yourself?"),
+    ("no", ['4 min ago, they said: "My knee hurts a little from running."', '4 min ago, you said: "Oh no, did you stretch?"', '4 min ago, they said: "Yes, all good."'],
+     "How far did you run?"),
+    ("yes", ['4 min ago, you said: "How far did you run?"', '3 min ago, they said: "Turn on the light, please."', '3 min ago, you said: "Here you go."'], "So how far did you run today?"),
+    ("yes", ['2 min ago, you said: "Can I see your drawing?"'], "Can I see your drawing now?"),
+    ("no", ['5 min ago, they said: "I need to send the form today."', '5 min ago, you said: "Good luck with it."'], "Did you send the form?"),
 ]
 
+QUESTION = QUESTIONS[sys.argv[1] if len(sys.argv) > 1 else "asked_before_2"]
 for right, lately, own in CASES:
     said = "\n".join(f"- {line}" for line in lately) or "(nothing)"
     words = f"Said lately, oldest first:\n{said}\nThe lamp is about to say: \"{own}\""
