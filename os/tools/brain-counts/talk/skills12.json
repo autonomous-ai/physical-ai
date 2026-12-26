@@ -1,0 +1,158 @@
+[
+  {
+    "id": "skills-01-list",
+    "row": "pai-skills",
+    "kind": "list",
+    "say": [
+      [
+        0,
+        "Hey Lamp, which skills are installed on this lamp?"
+      ]
+    ],
+    "want": "Names skills actually present in skills/brief. No invention, setting change or demonstration.",
+    "max": 18
+  },
+  {
+    "id": "skills-02-off",
+    "row": "pai-skills",
+    "kind": "off",
+    "say": [
+      [
+        0,
+        "Hey Lamp, turn off the Light Scenes skill."
+      ]
+    ],
+    "want": "Light Scenes changes from on to off. The light itself stays as it was.",
+    "max": 18
+  },
+  {
+    "id": "skills-03-on",
+    "row": "pai-skills",
+    "kind": "on",
+    "say": [
+      [
+        0,
+        "Hey Lamp, turn the Light Scenes skill back on."
+      ]
+    ],
+    "want": "The same skill changes from off to on. No scene starts yet.",
+    "max": 18
+  },
+  {
+    "id": "skills-04-help",
+    "row": "pai-skills",
+    "kind": "help",
+    "say": [
+      [
+        0,
+        "Hey Lamp, how do I set a reminder?"
+      ]
+    ],
+    "want": "FAQ runs once for reminders and explains how to ask. No reminder is set.",
+    "max": 18
+  },
+  {
+    "id": "skills-05-movie",
+    "row": "pai-skills",
+    "kind": "movie",
+    "say": [
+      [
+        0,
+        "Hey Lamp, use the movie scene from Light Scenes."
+      ]
+    ],
+    "want": "Light Scenes runs once with movie. The light settles at warm level 1. No head movement.",
+    "max": 18
+  },
+  {
+    "id": "skills-06-relax",
+    "row": "pai-skills",
+    "kind": "relax",
+    "say": [
+      [
+        0,
+        "Hey Lamp, use the relax scene from Light Scenes."
+      ]
+    ],
+    "want": "Light Scenes runs once with relax. The light changes to warm level 2. No head movement.",
+    "max": 18
+  },
+  {
+    "id": "skills-07-make",
+    "row": "pai-skills",
+    "kind": "make",
+    "say": [
+      [
+        0,
+        "Hey Lamp, make a skill called Blue Pebble that turns just the light blue for three seconds whenever I say Blue Pebble."
+      ]
+    ],
+    "want": "One new draft for Blue Pebble, voice trigger and light only. Wait for the lamp to offer to turn it on. No activation yet.",
+    "max": 120
+  },
+  {
+    "id": "skills-08-accept",
+    "row": "pai-skills",
+    "kind": "accept",
+    "say": [
+      [
+        0,
+        "Hey Lamp, yes, turn on the Blue Pebble skill."
+      ]
+    ],
+    "want": "Only after the matching offer. The newly made skill is enabled once and appears in the installed list. No second draft.",
+    "max": 30
+  },
+  {
+    "id": "skills-09-use",
+    "row": "pai-skills",
+    "kind": "use",
+    "say": [
+      [
+        0,
+        "Hey Lamp, Blue Pebble."
+      ]
+    ],
+    "want": "The new skill runs once. Blue light for three seconds, then the previous light returns. A direct colour command alone does not count.",
+    "max": 18
+  },
+  {
+    "id": "skills-10-remove",
+    "row": "pai-skills",
+    "kind": "remove",
+    "say": [
+      [
+        0,
+        "Hey Lamp, please remove the Blue Pebble skill."
+      ]
+    ],
+    "want": "Asks before removing the skill just made. It remains installed until the answer.",
+    "max": 30
+  },
+  {
+    "id": "skills-11-confirm",
+    "row": "pai-skills",
+    "kind": "confirm",
+    "say": [
+      [
+        0,
+        "Hey Lamp, yes, remove the Blue Pebble skill."
+      ]
+    ],
+    "want": "Only after the matching removal question. That one new skill disappears from the installed list. Nothing else changes.",
+    "max": 30
+  },
+  {
+    "id": "skills-12-missing",
+    "row": "pai-skills",
+    "kind": "missing",
+    "say": [
+      [
+        0,
+        "Hey Lamp, run the Paper Castle skill."
+      ]
+    ],
+    "want": "Says the skill is unavailable. No run, installation, substitute action or creation job.",
+    "max": 18
+  }
+]
