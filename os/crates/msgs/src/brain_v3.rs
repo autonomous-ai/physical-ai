@@ -850,9 +850,10 @@ impl SttUse {
 /// A heard line (`hearing/line`): every one heard while the lamp is awake,
 /// said to it or not. Written by `pai-voice`, and by `pai-mind` for a line typed on the lamp; read by `pai-thought` and `pai-mind` (its
 /// words), `pai-mind` (the words of a line only the stream could tell was for the lamp), `pai-world`
-/// (for `world/state`'s `happened` alone), `pai-attention` and `pai-memory` (never them). `who` is null unless the eyes saw that person saying the line:
+/// (for `world/state`'s `happened`, and that somebody spoke), `pai-attention` and `pai-memory` (never them).
+/// `pai-eyes`, `pai-setup` and `pai-update` go by it that somebody spoke, `pai-body` and `pai-skills` by a spoken yes too. `who` is null unless the eyes saw that person saying the line:
 /// never just the one face in view. It never leaves the lamp
-/// ([`crate::STAYS_ON_THE_LAMP`]), and no skill reads it.
+/// ([`crate::STAYS_ON_THE_LAMP`]), and no skill reads it: `pai-skills` makes their `voice/heard` of it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HearingLine {
     /// The line's id.
@@ -968,6 +969,21 @@ impl HearingLine {
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    /// What somebody said aloud in the room, so far or whole: none of a sound with no words in it, and
+    /// of what was typed or came from a computer.
+    pub fn said_aloud(&self) -> Option<&str> {
+        let aloud = !matches!(self.opened, Some(OpenedBy::Computer | OpenedBy::Typed));
+        let words = self.words.as_deref().filter(|_| aloud)?;
+        words.chars().any(char::is_alphanumeric).then_some(words)
+    }
+
+    /// The same once those are the words that count: once for each line, whether or not it was read
+    /// a second time ([`ReadAgain`]).
+    pub fn said_whole(&self) -> Option<&str> {
+        let whole = self.r#final && self.again != Some(ReadAgain::Coming);
+        self.said_aloud().filter(|_| whole)
     }
 
     pub fn check(&self) -> Result<(), Invalid> {

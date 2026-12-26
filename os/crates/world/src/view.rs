@@ -1205,6 +1205,7 @@ impl World {
     /// The same line for `happened`, with its words, once it is over.
     pub fn line_over(&mut self, line: &pai_msgs::HearingLine, at_us: u64) {
         self.signals.line(line);
+        self.heard(line, at_us);
         if line.r#final {
             let person = line.face.as_ref().and_then(|face| self.person_of(face));
             self.grown.happened.heard(line, person, at_us);
@@ -1224,7 +1225,8 @@ impl World {
     }
 
     /// `call/verdict`: whether a line was for the lamp, once it is settled.
-    pub fn verdict(&mut self, verdict: &pai_msgs::CallVerdict) {
+    pub fn verdict(&mut self, verdict: &pai_msgs::CallVerdict, at_us: u64) {
+        self.judged(verdict, at_us);
         self.grown.happened.judged(verdict);
         self.signals.verdict(verdict);
     }

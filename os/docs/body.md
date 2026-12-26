@@ -4079,12 +4079,12 @@ first builder on #1711, 21 Oct). `pai-body-measure first-stand`
   and put back. An ask not said to its end is asked again later, and the
   journal says why (`dropped (user_interrupted)`, `expired`).
 - **Or a spoken yes** (the owner, 22 Oct: a customer doesn't know to touch):
-  a line on `voice/heard`, its pieces joined and judged whole once it
-  finishes, within the same window. Every piece of it must have been heard
-  (the bus stamp) at least 1.5 s after the ask's words ended, so the lamp's
+  a line on `hearing/line`, judged whole once it
+  is over, within the same window. It must have begun
+  (`start_us`) at least 1.5 s after the ask's words ended, so the lamp's
   own words and their echo never count, nor a line begun while it spoke; a
   line that is a run of the ask's own words is passed over too, and so is a
-  line begun within 1.5 s of anything else the lamp says (`voice/said`) or of
+  line begun within 1.5 s of anything else the lamp says (`voice/line`) or of
   the voice last seen speaking (`voice/state`), so the tail runs from the end
   of what it plays. The
   ask ends on words that aren't a yes. The line must be short (5 words at
@@ -4096,7 +4096,7 @@ first builder on #1711, 21 Oct). `pai-body-measure first-stand`
   a line cut off as "okay let's" and a lone "okay" are not (El on #2893 and
   #3093; `first_stand::is_yes`). A face must be near when it is heard. And, since a
   yes starts the arm (the first builder on #2602, 22 Oct 12:0x), **never in a
-  busy room** (`room/state`): an ask made in one says only "Rest your hand on
+  busy room** (`world/state`'s `room`): an ask made in one says only "Rest your hand on
   my head when you're ready", and takes the touch alone; nor once another
   line was heard in the window (a second voice, or "yes, wait"; an empty
   line is none), nor after
@@ -4105,7 +4105,7 @@ first builder on #1711, 21 Oct). `pai-body-measure first-stand`
 - **A beat before moving.** Once the yes is taken, by touch or by voice, the
   lamp says "Okay, here I go.", waits 1 s, and then starts. The words are read in
   memory and never journaled. It needs the voice on the bus (`PAI_BUS=on`),
-  `voice/heard` and `voice/said` read as the subscriber `first_stand`;
+  `hearing/line` and `voice/line` read as the subscriber `first_stand`;
   without them, or with `PAI_FIRST_STAND_SPOKEN=off` in the unit's
   environment, the ask is the touch-only one and the touch alone is the yes.
   So too when the owner's language is not English (`vi`, `ja`, `zh` or `ko`
