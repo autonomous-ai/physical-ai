@@ -2799,6 +2799,8 @@ def made_company_test():
         return r.world(99.0).run("made-company", "--cases", "{dir}/cases.json", "--asked", "{dir}/model.asked.jsonl")
     expect("made-company: at its time, and told who is there, passes", run(), 0, "CASE ok alone, tea: told once, 1.0 s after its time, and the setter is the only person in view")
     expect("made-company: at an empty desk too", run("nobody", "nobody is here"), 0, "CASE ok nobody, tea")
+    expect("made-company: or that nobody has been in view", run("nobody", "nobody has been in view for 15 s"), 0, "CASE ok nobody, tea")
+    expect("made-company: which isn't true with the setter there", run(fact="nobody has been in view for 15 s"), 1, "CASE bad alone, tea: not told who is there")
     expect("made-company: told the wrong room is bad", run("nobody"), 1, 'CASE bad nobody, tea: told "the setter is the only person in view"')
     expect("made-company: told nothing of the room is bad", run(fact="-"), 1, "CASE bad alone, tea: not told who is there")
     expect("made-company: kept without who set it is bad", run(person=False), 1, "CASE bad alone, tea: kept without who set it")

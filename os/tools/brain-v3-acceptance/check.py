@@ -5540,6 +5540,8 @@ def scene_made_stops(messages, report, args, requests):
 # What the talk is told of who set it and who is there as it is due (`pai-mind`, timers.rs).
 AT_THE_LAMP = {"alone": "the setter is the only person in view", "in company": "the setter is in view with company",
                "somebody else": "a different person is in view", "nobody": "nobody is here"}
+# Just left, the world still has somebody here, and the eyes saw nobody since: as true, and said so.
+NOBODY_IN_VIEW = "nobody has been in view"
 
 
 def scene_made_company(messages, report, args, requests):
@@ -5566,6 +5568,8 @@ def scene_made_company(messages, report, args, requests):
         asked = ["\n".join(texts(r)) for r in requests or [] if due_us - 2_000_000 <= request_us(r) <= due_us + TIMER_TOLD_WITHIN_US]
         asked = [text for text in asked if "you to tell them is due now" in text and f'"text":"{name}"' in text]
         fact = AT_THE_LAMP[case["how"]]
+        if case["how"] == "nobody" and any(NOBODY_IN_VIEW in text for text in asked):
+            fact = NOBODY_IN_VIEW
         if not any(fact in text for text in asked):
             other = next((said for said in AT_THE_LAMP.values() for text in asked if said in text), None)
             wrong.append("the talk was never asked for it" if not asked else f'told "{other}"' if other else "not told who is there")
