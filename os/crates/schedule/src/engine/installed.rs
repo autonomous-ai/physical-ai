@@ -104,9 +104,6 @@ impl<P: Persistence> Engine<P> {
                 pending: None,
                 missed: None,
                 person: None,
-                // Set only once the time of day is known.
-                guessed: false,
-                snooze_guessed: false,
             });
             changed = true;
         }
