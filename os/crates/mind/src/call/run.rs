@@ -733,7 +733,12 @@ pub fn serve(
                     answer,
                 } => {
                     // Of a pause before, the talk begun since is another.
-                    if call.answered_at_a_pause(&line, until_us, answer)
+                    let newest = call.answered_at_a_pause(&line, until_us, answer);
+                    let now_us = clock_now();
+                    if let Some(said) = call.is_nobodys(&line, until_us, now_us) {
+                        let _ = pauses.publish_json(now_us, &said);
+                    }
+                    if newest
                         && answer == Answer::NotForIt
                         && let Some(mind) = asking.and_then(|asking| asking.talk.as_ref())
                     {
