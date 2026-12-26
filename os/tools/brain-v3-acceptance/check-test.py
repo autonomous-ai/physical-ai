@@ -1727,6 +1727,29 @@ def first_minute_test():
     expect("sleep-muted: no steps while muted fails", muted(every_s=200.0).run("sleep-muted"), 1, "FAIL thinks-muted")
     expect("sleep-muted: never muted doesn't make the case", muted(said=False).run("sleep-muted"), 1, "FAIL muted")
 
+    def told_to_sleep(muted=19.0, reason="sleep", woken=True, answered=True):
+        r = Recording().world(4.0).add(5.0, "gate/senses", {"open": True})
+        r.add(15.0, "voice/heard", {"text": "Hey Lamp, go to sleep.", "finished": True})
+        said = lambda: r.outcome(18.0, "d1-1", "l1", took_ms=2000)
+        if muted is None or muted > 18:
+            said()
+        if muted:
+            r.add(muted, "gate/muted", {"muted": True, "reason": reason}).add(muted + 0.1, "gate/senses", {"open": False, "why": "muted"})
+        if muted and muted < 18:
+            said()
+        if woken:
+            r.add(35.0, "gate/muted", {"muted": False}).add(35.1, "gate/senses", {"open": True})
+        r.add(38.0, "voice/heard", {"text": "Hey Lamp, what's the time?", "finished": True})
+        if answered:
+            r.outcome(41.0, "d2-1", "l2", took_ms=1000)
+        return r.run("told-to-sleep")
+    expect("told-to-sleep: passes", told_to_sleep(), 0, "PASS sleeps-after")
+    expect("told-to-sleep: muted over its own good night fails", told_to_sleep(muted=17.0), 1, "FAIL sleeps-after")
+    expect("told-to-sleep: never muted fails", told_to_sleep(muted=None), 1, "FAIL senses-shut")
+    expect("told-to-sleep: a plain mute fails", told_to_sleep(reason=None), 1, "FAIL sleeps-after")
+    expect("told-to-sleep: a hand that doesn't wake it fails", told_to_sleep(woken=False), 1, "FAIL a-hand-wakes-it")
+    expect("told-to-sleep: deaf afterwards fails", told_to_sleep(answered=False), 1, "FAIL answers-again")
+
     r = Recording().world(4.0)
     r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})
     step(r, 5.4, "s2", actions=[("body", "look"), ("talk", "greet him, one word")])
@@ -2754,9 +2777,9 @@ def restarts_test():
     expect("made-timers-restarted: one restart of two shows nothing", timer(times=2), 1, "started again 1 time(s), not 2: nothing shown")
 
     def gate(boots=(1, 2), slip=False, asked=1, quiet=40.4, again=None, talks="speaking"):
-        r = Recording().world(4.0).add(10.0, "voice/mute", {"muted": False})
-        for at, name, said, boot in ((10.0, "gate/senses", {"open": True}, 1), (20.0, "voice/mute", {"muted": True}, 0), (20.3, "gate/senses", {"open": False}, 1),
-                                     (22.0, "gate/senses", {"open": slip}, boots[1]), (26.0, "voice/mute", {"muted": False}, 0),
+        r = Recording().world(4.0).add(10.0, "gate/muted", {"muted": False})
+        for at, name, said, boot in ((10.0, "gate/senses", {"open": True}, 1), (20.0, "gate/muted", {"muted": True}, 0), (20.3, "gate/senses", {"open": False}, 1),
+                                     (22.0, "gate/senses", {"open": slip}, boots[1]), (26.0, "gate/muted", {"muted": False}, 0),
                                      (26.4, "gate/senses", {"open": True}, boots[1]), (34.0, "voice/state", {"state": talks}, 0),
                                      (40.0, "controls/state", {"latest_stop": {"stamp": {"at_us": 40 * S}}}, 0)):
             r.add(at, name, said)
@@ -2989,11 +3012,11 @@ def made_new_lamp_test():
 def made_mutes_test():
     def run(shut=20.4, opens=26.4, slip=None, says=None, mutes=((20.0, 26.0),)):
         r = Recording().world(4.0)
-        r.add(10.0, "voice/mute", {"muted": False})
+        r.add(10.0, "gate/muted", {"muted": False})
         r.add(10.0, "gate/senses", {"open": True})
         for start, end in mutes:
-            r.add(start, "voice/mute", {"muted": True})
-            r.add(end, "voice/mute", {"muted": False})
+            r.add(start, "gate/muted", {"muted": True})
+            r.add(end, "gate/muted", {"muted": False})
         if shut:
             r.add(shut, "gate/senses", {"open": False, "why": "muted"})
         if slip:

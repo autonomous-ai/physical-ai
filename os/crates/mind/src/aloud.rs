@@ -300,6 +300,15 @@ fn is_read_again(heard: &HearingLine) -> bool {
     }
 }
 
+/// A sleep a person asked for, until the answer that says so is over.
+pub(crate) struct ToSleep {
+    /// The line it was asked in.
+    pub(crate) line: String,
+    /// The model's id of the call, and the ask's.
+    pub(crate) call: String,
+    pub(crate) ask: String,
+}
+
 /// What becomes of a line that waited, once its second reading is over.
 enum Reread {
     Answered(Line),
@@ -755,6 +764,9 @@ impl Mind {
                 self.keep_cut(&answers, said);
                 self.keep_said(&answers, said_us, said);
                 let _ = heard_tx.send(matches!(said, Said::Whole | Said::Cut(_)));
+                let whole = matches!(said, Said::Whole | Said::Nothing);
+                self.sleep_after(&answers, || whole && newest() && !ended())
+                    .await;
             }
         );
         if care && newest() {
@@ -806,6 +818,40 @@ impl Mind {
             };
             mind.hear_aloud(note).await;
         });
+    }
+
+    /// Puts the lamp to sleep, if somebody asked for that in `line` and its answer is `over`. The gate
+    /// is asked only now: a mute ends every answer begun before it ([`Self::ended_since`]), and what a
+    /// person asked for that waits for the voice, a timer that is due, so that is told first. Of an
+    /// answer that a stop, a newer line or a person's word ended, the next line is told that it stayed
+    /// awake.
+    async fn sleep_after(&self, line: &str, over: impl Fn() -> bool) {
+        let Some(sleep) = (self.to_sleep.lock().ok())
+            .and_then(|mut asked| asked.take_if(|asked| asked.line == line))
+        else {
+            return;
+        };
+        while over() && self.asked_beside(line).await {
+            tokio::time::sleep(LOOK_EVERY).await;
+        }
+        let over = over();
+        let slept = if over {
+            let (actors, ask) = (self.actors.clone(), sleep.ask);
+            tokio::task::spawn_blocking(move || crate::acts::sleep(actors.as_ref(), &ask))
+                .await
+                .unwrap_or_else(|_| Err("failed".to_owned()))
+        } else {
+            Err(crate::rules::why::CUT.to_owned())
+        };
+        if let Err(why) = slept {
+            eprintln!("pai-mind: line {line}: asked to sleep, and still awake: {why}");
+            let awake = if over {
+                "you said you would sleep and did not: you are still awake, and hear and see as before."
+            } else {
+                "your answer was cut before its end, so you are still awake."
+            };
+            self.held.not_done(line, &sleep.call, &why, Some(awake));
+        }
     }
 
     /// The answer to `line`, for whoever is asked before the voice has told its line. One cut is

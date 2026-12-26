@@ -968,7 +968,7 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `voice/line` | voice | control, world | events |
 | `voice/link` | voice | — | kept value |
 | `gate/muted` | gate | body, cloud, selftest, skills, update, world | kept value |
-| `voice/mute` | voice | gate | kept value |
+| `voice/mute` | voice | no program | kept value |
 | `voice/playout` | voice | world | events |
 | `voice/privacy` | voice | control, ears_privacy, lamp_seen, world | kept value |
 | `voice/progress` | voice | expression | kept value |

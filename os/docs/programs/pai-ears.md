@@ -41,7 +41,7 @@ From the hardware: microphone 1.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `ears/classes` | – | `pai-control`, `pai-skills`, `pai-world` |
+| `ears/classes` | – | `pai-skills`, `pai-world` |
 | `ears/level` | – | `pai-voice` |
 | `ears/sudden` | – | `pai-world` |
 | `mic1/audio` | – | `pai-control`, `pai-name`, `pai-voice` |

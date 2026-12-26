@@ -8,6 +8,7 @@ One list, for the robot's talk, for its thinking and for an agent at work for it
 | [`look`](#look) | talk, thinking, agent | with what came of it |
 | [`light`](#light) | talk, thinking, agent | as it begins |
 | [`stop`](#stop) | talk, thinking, agent | with what came of it |
+| [`go_to_sleep`](#go_to_sleep) | talk | as it begins |
 | [`see`](#see) | talk, thinking, agent | with what came of it |
 | [`remember_face`](#remember_face) | talk | with what came of it |
 | [`forget_face`](#forget_face) | talk | with what came of it |
@@ -89,6 +90,14 @@ End what you say and do, or a piece of work.
 For thinking and agent:
 
 End what you asked for yourself.
+
+It takes nothing.
+
+## `go_to_sleep`
+
+Done by `pai-gate`.
+
+Go to sleep yourself, because somebody tells you to, in whatever words. Only this puts you to sleep: call it before you say a word about it. With words alone you stay awake, and go on hearing and seeing. How they wake you comes back with it: tell them so in your good night.
 
 It takes nothing.
 
