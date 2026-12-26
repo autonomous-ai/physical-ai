@@ -21,6 +21,9 @@ One list, for the robot's talk, for its thinking and for an agent at work for it
 | [`timer`](#timer) | talk, thinking, agent | with what came of it |
 | [`start_task`](#start_task) | talk, thinking | as it begins |
 | [`status`](#status) | talk, thinking, agent | with what came of it |
+| [`account`](#account) | agent | with what came of it |
+| [`account_change`](#account_change) | agent | with what came of it |
+| [`ask_person`](#ask_person) | agent | with what came of it |
 | [`set_setting`](#set_setting) | talk | with what came of it |
 
 An agent is always answered at the end.
@@ -63,7 +66,7 @@ Done by `pai-light`.
 
 For talk:
 
-Change your own light, when somebody asks for it. Without seconds it stays as you set it; seconds only when they say for how long, and then it goes back to what it was: "your light on for ten minutes" is on with seconds 600, and no timer. For "a moment", 5. pattern, with seconds, is how it moves, beside to: "be a candle" is to warm, pattern candle. A colour by its name: warm is a warm white, and white and warm are colours, not brightness ("make it warm" is warm, "make it white" is white). brighter and dimmer are one step, for more light, or for a light too bright, harsh or not soft enough; 1 to 5 goes straight to that level: "as bright as you can" is 5, "as low as you can" is 1. warmer (cosier, more golden) and cooler (whiter, more like daylight) are one step in tone, also for "a little warm" or "a bit cooler". on and off keep its colour. "Turn yourself up" or "down" is your voice, not your light.
+Change your own light, when somebody asks for it. Without seconds it holds until you put your light out yourself, as you do when nobody is there; what they want of it for then, however they say it, is from_now_on. seconds only when they say for how long, and then it goes back to what it was: "your light on for ten minutes" is on with seconds 600, and no timer. For "a moment", 5. pattern, with seconds, is how it moves, beside to: "be a candle" is to warm, pattern candle. A colour by its name: warm is a warm white, and white and warm are colours, not brightness ("make it warm" is warm, "make it white" is white). brighter and dimmer are one step, for more light, or for a light too bright, harsh or not soft enough; 1 to 5 goes straight to that level: "as bright as you can" is 5, "as low as you can" is 1. warmer (cosier, more golden) and cooler (whiter, more like daylight) are one step in tone, also for "a little warm" or "a bit cooler". on and off keep its colour. "Turn yourself up" or "down" is your voice, not your light.
 
 - `pattern` (may be left out): `breathe`, `candle`, `pulse`.
 - `seconds` (may be left out): integer.
@@ -76,7 +79,7 @@ Your own light, for so many seconds; then it is as it was. pattern is how it mov
 - `pattern` (may be left out): `breathe`, `candle`, `pulse`.
 - `seconds`: integer.
 - `to`: `on`, `off`, `brighter`, `dimmer`, `warmer`, `cooler`, `yellow`, `red`, `green`, `blue`, `cyan`, `purple`, `orange`, `pink`, `white`, `warm`, `1`, `2`, `3`, `4`, `5`.
-- `until_someone` (may be left out): boolean. For while nobody is there: as it was again the moment somebody comes.
+- `until` (may be left out): `someone`. For while nobody is there: as it was again the moment somebody comes.
 
 For agent:
 
@@ -262,6 +265,34 @@ For agent:
 Look up the moves you can make, and what is set up and allowed on you: whether your camera is on and whose face you may read, your volume, voice and language, whether reports go out about you and who turned them off, their linked accounts, and which computers are on, signed in, and have agents that can work.
 
 - `of`: `accounts`, `computer`, `usage_reports`, `settings`, `moves`. accounts: their linked accounts; computer: their computers and the agents on them; usage_reports: the reports about how you run, that go to your makers; settings: camera, faces, volume, voice, language; moves: the names move takes.
+
+## `account`
+
+Done by `pai-services`.
+
+Read in an account the person linked to the robot, such as their calendar. The skill you work by says which service, what to read there, and with what.
+
+- `service`: string.
+- `what`: string.
+- `with` (may be left out): object. What that read takes, by its names.
+
+## `account_change`
+
+Done by `pai-services`, `pai-tasks`.
+
+Send, make or change something in an account the person linked to the robot, such as a mail or an event in their calendar. The skill you work by says which service, what to do there, and with what. The person is asked first: they are told all of it and it is done only on their yes, so don't ask them yourself. It waits until they have answered, and gives you their words, whether those were a yes, and what was done. When they want it otherwise, call it again with what they want.
+
+- `service`: string.
+- `what`: string.
+- `with`: object. What that takes, by its names.
+
+## `ask_person`
+
+Done by `pai-tasks`.
+
+Ask the person who gave you this work something only they can tell you: a choice, or their yes. Ask before you do what can't be undone, such as sending something, with all of it in the question, so that they know what they say yes to. Write it as the robot says it aloud to them. It waits until they have answered, however long that takes, and gives you their words and whether those were a yes.
+
+- `question`: string.
 
 ## `set_setting`
 

@@ -56,11 +56,10 @@ in `/etc/pai/voice` belong to root, and it reads `/etc/pai/voice` read-only.
 
 ## A step
 
-**The day's parts.** At start, after the bus opens, `pai-thought` asks `pai-memory` for three pages
+**The day's parts.** At start, after the bus opens, `pai-thought` asks `pai-memory` for four pages
 through its private `memory/page` (contract 0.40): the owner's page (`{"page": "person", "who":
 "owner"}`), what was asked of the lamp from then on (`{"page": "asked"}`, contract 0.263: "don't talk
-to me unless I ask you", each line with whose it is; what somebody else it knows asked is told to the talk
-alone) and yesterday's (`{"page": "yesterday"}`), 500 ms each, taking the reply from
+to me unless I ask you", each line with whose it is), what each of them asked (`{"page": "asked_by_all"}`, below) and yesterday's (`{"page": "yesterday"}`), 500 ms each, taking the reply from
 `pai-memory.service` alone. The owner page supplies structured routines only. The opening includes
 what was asked and yesterday's events just before the record. No memory, no
 answer or no page leaves a part out, and the stream starts without it. The journal says which
@@ -71,6 +70,13 @@ you live with asked of you at 14:10 on Saturday, and it holds: Say nothing to th
 2026-12-26T15:10)" (`day::holds`). In the opening alone it was gone by. It isn't kept with a moment gone
 by. One without an end stays in the opening alone: let off in soft words, it isn't always taken back,
 and told in each moment it might keep the lamp silent for good.
+
+**With nobody there, what each of them asked holds.** "Leave your light on when I go" may be a guest's,
+and it is meant for just the time when that guest isn't there. So while the world says that nobody is
+here, the question whether a skill fits (0.326) has everybody's wishes in place of the opening's, each
+with whose it is, by name where the lamp has one (`day::Day::told_alone`). That question alone has
+them, never a step: it is answered with a skill's name or none, so nothing one of them asked is said to
+another, whoever comes in meanwhile.
 
 **Asked again when a page changes** (contract 0.115), never on a clock. `pai-memory` says on
 `memory/pages` how often each page was written, on a change and each second. `pai-thought` reads
@@ -92,9 +98,13 @@ go. What is queued when the forget comes is let go first, before memory is asked
 second); what arrives during that ask came after the forget, and is told. The lamp's reply to a
 line from before it (`voice/line`'s `answers`) may name what was forgotten, so it goes with that line.
 
-**The skills' list.** It holds the skills a person can ask for by a function of their own (`asked`, contract 0.203); the others start by themselves. One that somebody turned off, for good or until tomorrow, is left out (`turned`, contract 0.296). At start `pai-thought` asks `pai-skills` privately (`skills/brief` with
-`all`, contract 0.36), for up to 5 s, and ends the opening with one line for each skill: what
-it does and, for one with several steps, their names. A forget keeps it. At a switch every
+**The skills' list.** At start `pai-thought` asks `pai-skills` privately for
+`skills/brief` with `all` (contract 0.36), waiting up to 5 s. The ordinary step
+lists available agent pages, one line each. It can start one with
+`- task: sort my notes {"skill":"sort-notes"}` (0.217). It leaves out pages
+that are off or waiting for camera permission. Talk has the tools for spoken
+requests. The separate moment picker uses `when` (0.326), and the schedule
+starts work at its set time (0.358). A forget keeps it. At a switch every
 program starts at once, so a list may not be given in those 5 s. `pai-skills` says on
 `skills/changed` (contract 0.115) when a skill was added, changed, removed, or turned on or off,
 from its start and each second, and the list is asked for again in the background when that count
@@ -378,7 +388,8 @@ the list immediately and invalidates an outstanding answer. The old personal pro
 Memory is asked for them once, as they first come into view, and then
 followed on `memory/people/<person>` from `pai-memory` alone (`src/people.rs`); a forget lets go of all of
 it, so it holds from the next step. Beside somebody else only the name, and how long they
-were away, is told. These are facts; whether it says hello is the model's.
+were away, is told. Of somebody whose face was added from a photo (`people[].photo`, contract 0.300), that is told, and
+whether they were asked if the lamp may remember them; the voice asks that by itself. These are facts; whether it says hello is the model's.
 
 A line is told with `called` only once `pai-mind` has said something of it, or when the voice
 itself heard the name or felt a touch. A line the stream is to judge itself carries no `called`:
@@ -545,7 +556,7 @@ step. A `to keep:` event still takes its picture. Only `pai-learn` writes the pe
 A `look` names one of the tool's five places, and is the whole-arm look there (`left` is
 `aim_left`). **A `light` says for how many seconds,** and is then the `light` tool's call, checked by the one
 list and sent to `pai-act` as `kind: call`; one the list refuses is left out, as a loose move is (0.195).
-With `until_someone` it is for while nobody is there, and ends as somebody comes ([light.md](light.md)).
+With `until: "someone"` it is for while nobody is there, and ends as somebody comes ([light.md](light.md)).
 
 An `act` names an act of the library (contract 0.197), as its file is called: `happy wiggle` is
 `happy_wiggle`. How a person wrote in the app that they would like the lamp to be (`setup/character`,
@@ -570,6 +581,10 @@ an `answers`:
 - with none named, a talk answers the line that started its step, or else the newest line the
   moment told (a clock step after a failed one can tell a line again);
 - a talk in a moment that told no line is the lamp's own and answers nobody.
+
+A line may be judged the lamp's only after the step that heard it. What that step would say goes out with
+the line (`args.heard`, contract 0.233), and `pai-mind` doesn't say it once the line was said to the lamp:
+the talk answers that. The next moment tells why.
 
 `tests/opening40.rs` reads forty answers Qwen 4 wrote with this opening, one for each of desk trial 3's
 synthetic cases (`tests/fixtures/opening40-qwen.jsonl`, written 23 Dec at the tip `4fcbcfb844`). It
@@ -745,7 +760,9 @@ reminder as soon as it guessed that the time was over. From the moment one is du
 `A timer or a reminder is due now. Your voice tells them by itself, as soon as it can.`
 
 **Why a talk of its own wasn't said** it is told in words (`why_not_said`), where that is no failure: `not said: they had heard it from you
-already`, `they spoke first`, `they are on the phone`. As the code `unsaid` it read as a voice that had failed: a reminder that the voice
+already`, `they spoke first, so it wasn't said, and they haven't heard it` (also while the words waited for their turn,
+`user_interrupted`), `not said: they are on the phone`. That nobody has heard it is the fact it needs: told `they spoke first` alone it warned of
+a burning pan again in 13 of 20, so in 19 (core-loop-m2, 26 December). As the code `unsaid` it read as a voice that had failed: a reminder that the voice
 had just told was wished again and said twice (26 December).
 
 **Somebody is in need** (`signals.in_need_us`, contract 0.339): `Somebody is in need: 4 min ago they said words that may mean

@@ -873,14 +873,16 @@ the app's Update now takes a build that waits for a quiet moment at once.
   `a round is running`.
 - **What the round does.** Everything as any round (the lock, the signature
   and refusals, the room on the disk, the reset and boot holds, the minute's
-  watch and its put-back), but no quiet moment: it gives the voice up to
-  10 s for 3 s of quiet (`round.waiting` `give_way`), then switches, quiet
-  or not. With someone near, the voice ends its own reply and says once, in
-  the owner's language, "I'm updating now. I'll be back in a minute." (vi
-  "Mình cập nhật phần mềm nhé, một phút nữa mình quay lại."); a line heard
-  meanwhile goes to the mind as any other does. Nobody near, or
-  the lamp asleep or muted: nothing is said, and it switches as soon as the
-  voice is quiet (at once when muted).
+  watch and its put-back), but no quiet moment: it gives the lamp up to
+  10 s to say so (`round.waiting` `give_way`), then switches, said or not. It
+  asks `pai-act` to have it said, as set-up asks for its lines (`act/ask`,
+  `from: "part"`, 0.307), before the other lines that wait, in the lamp's
+  language: "I'm updating now. I'll be back in a minute." (vi "Mình cập nhật
+  phần mềm nhé, một phút nữa mình quay lại."). `robot/outcome` tells the
+  updater when it was said: it switches then. A line heard meanwhile goes to
+  the mind as any other does. The lamp asleep or muted, or its slide closed:
+  nothing is said, and it switches after 3 s of quiet (at once when muted), as
+  it does for Auto update.
 - **What the app reads.** `update.status`'s `round` gains `waiting`
   (`quiet` while it waits for a quiet moment with the build installed
   beside, `give_way` during the voice's moment, absent otherwise) and
@@ -904,7 +906,10 @@ Tests: pai-cloud's
 `update_now::tests` (`a_now_check_counts_only_within_five_seconds_of_lamp_clouds_mark_and_once`,
 `a_bare_now_from_anywhere_else_is_a_plain_check`) and the round's
 `update_now_takes_over_a_wait_for_quiet_and_switches_within_ten_seconds_while_someone_talks`,
-`update_now_from_the_start_waits_only_for_the_voices_moment` and
+`update_now_from_the_start_waits_only_for_the_voices_moment`,
+`update_now_waits_for_the_lamp_to_have_said_so`,
+`update_now_goes_on_when_the_talk_was_let_go`,
+`update_now_takes_back_a_talk_that_comes_too_late` and
 `without_update_now_a_talking_room_is_still_waited_for`; pai-voice's
 `coordinator::give_way::tests`.
 
@@ -2448,8 +2453,9 @@ For Backend's B10 dashboard by region (a lamp in China against the rest):
 an added field under `lamp-report/1`, `metrics`, on a health report, in
 the shape Backend posted on #6256 (12 Nov, with Twelve's `mqtt` block).
 The shipped build omits `metrics`. Setting `PAI_REPORT_COUNTERS` has no
-effect. Cloud counting and setup's Wi-Fi counters are disabled, and voice
-starts without a timing publisher.
+effect: cloud counting and setup's Wi-Fi counters are disabled. How long an
+answer took is not among them (taken out on 26 December 2026, #12992: what a
+customer's lamp sends home is their yes, given for what they were told then).
 
 The example and collection rules below describe the implementation exercised
 by tests with counting enabled. Reports still require consent and pass through
@@ -2458,7 +2464,6 @@ by region.
 
 ```json
 "metrics": {
-  "voice_turn_ms": {"edges": [500,1000,1500,2000,3000,5000], "counts": [0,4,9,3,1,0,0]},
   "ota_download_s": {"edges": [30,60,120,300,600], "counts": [0,1,0,0,0,0]},
   "wifi_setup": {"attempts": 2, "ok": 1, "fail_password": 1, "fail_no_ip": 0, "fail_other": 0},
   "mqtt": {"transport": "tcp", "reconnects": 0, "tcp_fail": 0, "wss_switches": 0}
@@ -2471,7 +2476,6 @@ always there, zeros when nothing went wrong.
 
 | Block | Measured by | How it reaches `pai-cloud` |
 |---|---|---|
-| `voice_turn_ms` | `pai-voice`: the end of speech decided to the answer's first audio, the trace's `answer_first_audio` `after_decision_ms` (a lamp's own line, with no end of speech, is not counted) | `voice/turn_time` (`pai_msgs::VoiceTurnTime {after_ms}`, an event), published only with an explicit bus publisher (`TurnTimeOut::on` in `turn_time_out.rs`) |
 | `ota_download_s` | `lamp-update`'s `fetching` step: its `step_started_at_unix_ms` to the next step's in the same round; a round that ends in `fetching` (a failed download) counts nothing | `update/status`, read every second with the yes (`counters::Fetching`) |
 | `wifi_setup` | `pai-setup`'s join (`wifi::join`): `ok`, `fail_password` (`wrong_password`), `fail_no_ip` (`no_dhcp`), `fail_other` (any other reason) | running totals in `/etc/pai/setup/wifi-setup.json` (0644, wiped by a factory reset), written by `wifi_counts::count` in tests. In setup, `wifi_counts::on()` returns false |
 | `mqtt` | `pai-cloud`'s own connection (`online.rs`): `transport` now (`tcp`, or `wss` while F9's bridge lives), `reconnects` (every CONNACK after the first since `pai-cloud` started), `tcp_fail` (TCP connections that never reached a CONNACK), `wss_switches` (times it went over to WSS) | in process (`Reports::link`) |
@@ -2486,12 +2490,10 @@ always there, zeros when nothing went wrong.
 - **Setup's joins wait on the lamp** until a report takes them, so a lamp
   that joined after failures tells of them; what `pai-cloud` already took
   is kept as a base, so a join is sent once.
-- **Only with the yes:** a voice wait, a reconnect or a download that comes
-  while there is no yes is not counted (the voice's waits are still taken
-  off the bus and dropped). A no deletes the counts, and setup's joins up
+- **Only with the yes:** a reconnect or a download that comes while there is
+  no yes is not counted. A no deletes the counts, and setup's joins up
   to it are never sent.
-- **Bounded:** the counts are a fixed set of numbers (21), whatever
-  happens; `voice/turn_time` is read without waiting, each second.
+- **Bounded:** the counts are a fixed set of numbers (14), whatever happens.
 
 ### How often, and how it is sent
 

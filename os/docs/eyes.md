@@ -1904,8 +1904,8 @@ this room" until someone asks to be recognised.
   | `remember` with `one_face` alone | the kit's bridge | a program's, of whoever is there |
   | `theirs` with `do`: `forget`, `tell` or `dont_tell` | pai-act | `forget_face` and `tell_others_i_was_here`, for whoever said the line, by memory's id; no name is sent |
   | `remember` with `photo` | pai-cloud | an older pai-cloud's file ask, answered `photos_off` since #10152; the app's photo comes on `eyes/photo` |
-  | `photo_here` | the voice; pai-act | whether to ask, and whose answer it is |
-  | `photo_asked` | the voice | it asks the person at the lamp |
+  | `photo_here` | pai-mind; pai-act | under which name to ask, and whose answer it is |
+  | `photo_asked` | pai-mind | it asks the person at the lamp |
   | `photo_yes`, `photo_no` | pai-act | their answer, `keep_photo_face` (contract 0.268) |
   | `visits_yes`, `visits_no` | the voice | a yes or no said at the lamp; nothing sends them today |
   | `forget` | pai-cloud; the kit's bridge | the app's `face.remove`; the kit's forget |
@@ -3521,9 +3521,9 @@ kept **unconfirmed**, until its person says yes at the lamp:
 - **When it's at the lamp:** recognition finds nobody who asked, but an
   unconfirmed face matches. The eyes then note that face as here, and say
   only that when asked: `{"photo_here":true}` gives `{"photo_here":NAME,
-  "asked":BOOL}` or `null`, so the voice can ask the person once
+  "asked":BOOL}` or `null`, so the lamp can ask the person once
   (`{"photo_asked":NAME}`). `asked` is that face's own: a face let go and
-  added again under the same name is a new face, not asked yet, and the voice
+  added again under the same name is a new face, not asked yet, and the lamp
   asks it once more (Mobile on #1968, lamp-0c89).
 - **As the lamp sees them** (#2854): each print of that face at the lamp, of
   nobody who asked, is kept beside its photo's, the newest four, **in memory
@@ -3535,8 +3535,7 @@ kept **unconfirmed**, until its person says yes at the lamp:
 - **Their answer, taken only for the face at the lamp now** (seen within
   `KNOWN_FOR`, `photo::is_here`), so nothing elsewhere can say yes for
   someone (the reviewer on #1968, 22:28): `photo_asked` for a face not here
-  is `not_here`, and `photo_yes` is `not_here` or, if it wasn't asked,
-  `not_asked`.
+  is `not_here`, and so is `photo_yes`.
   - Confirmation uses the name alone. A supplied face ID is refused.
     not understood either way.
   - `{"photo_yes":NAME}` makes it an ordinary person (`People::remember_one`),
@@ -3565,39 +3564,26 @@ kept **unconfirmed**, until its person says yes at the lamp:
   `<people>.from-photos.new` with `people.json` (`reset-plan-product.json`).
 - **The answers** are the voice's: `photos_off`, `not_a_name`, `unreadable`
   (too large, not a JPEG), `no_face`, `too_far`,
-  `two_faces`, `known_as`, `full`, `not_here`, `not_asked`, `not_that_face`,
+  `two_faces`, `known_as`, `full`, `not_here`, `not_that_face`,
   `not_unconfirmed`, `busy`, `eyes_shut` or `storage`; `peer_closed` is
   logged only, as no one is left to answer. The
   journal says only which, never the name or the file.
 
-**The voice's asking** (`PAI_PHOTO_FACES=on` in the voice, with the eyes on
-the bus, `PAI_EYES_WHO_SOCKET` set; `crates/voice/src/photo_faces.rs`):
-- A thread asks the eyes `photo_here` every 2 s, off the voice's loop, so
-  the loop never waits on them (`photo_faces::Watch`).
-- When an unconfirmed face is here and wasn't asked about yet, and the lamp
-  is quiet (no turn under way, nothing queued, nothing said for 3 s, input
-  ready, a session open), the thread tells the eyes `photo_asked`, once:
-  a name the loop wants again while the eyes are still answering is not
-  told twice (on lamp-0c89 it was asked twice, 16 s apart, #1968). The
-  voice follows the eyes' own mark, which they save: a name the eyes say was
-  not asked is a new face under it and is asked again, and a face they say
-  was asked isn't asked again, even after the voice restarts. The
-  voice then says, once, as its own written turn (`photo_face_ask`): "Someone
-  added your face from a photo, as NAME. Shall I remember you?" It doesn't
-  use the name as theirs unless they agree. In English these are the lamp's
-  own words, said as they are with no chat (`photo_faces::turn`,
-  `onboarding::said_as_is`), so nothing in the thread changes them: on
-  lamp-52e6 (10 Nov, #5907) the model, writing the ask, once said "I didn't
-  catch that. Try once more when I stop talking." and, for a photo added
-  again after a no, "I already asked, and you said no", and the yes after
-  that was never taken. In another language, or for a name with a `"`, the
-  model still says the question in its own words.
+**The asking** ([contract 0.300](contract/0.300.md); until then the voice's own, `PAI_PHOTO_FACES=on`):
+- **While such a face is at the lamp,** the eyes say its passing id on `eyes/known`, and whether its person was
+  asked (`photo {face, asked}`, to pai-world alone, never the name). `world/state` has it as `people[].photo`.
+- **The thinking is told it** beside that person. Whether and when to ask is its own.
+- **`pai-mind` has the name:** while the world says so, it asks the eyes `photo_here` for each answer and each talk of
+  its own, so the lamp asks in whatever words it finds. The name isn't used as theirs unless they say yes.
+- **Asked once they heard it:** when the lamp's words end, the model judges whether what was heard of them asks it, and
+  `pai-mind` then tells the eyes `photo_asked`, which they save. Words cut before the question don't count, or the face
+  would be let go of somebody nobody asked. A face let go and added again is a new one, and is asked about.
 - **Their spoken answer** is a line like any other. `pai-mind` answers it and
   asks `pai-act` for `keep_photo_face {keep}` ([contract 0.268](contract/0.268.md),
   `crates/act/src/own_face.rs`). `pai-act` asks the eyes `photo_here`, and sends
-  `photo_yes` or `photo_no` for the name they give, if they say it was asked
-  about. The eyes take a yes only for that face, here and asked
-  (`not_here`, `not_asked`). The lamp says it did it only once they did.
+  `photo_yes` or `photo_no` for the name they give. The eyes take a yes only for that face, and only while it is here
+  (`not_here`), whether they have heard yet that it was asked or not: a yes may come as the question ends. The lamp says
+  it did it only once they did.
 - No answer is the eyes' to let go, at the meeting's end.
 
 **From the app:** pai-cloud's `faces.add_photo` sends the app's photo in
@@ -4185,7 +4171,8 @@ frame's capture stamp and the model's id, on `humans/bodies/tracked`
 face is out of view: standing at the desk, a back turned) and the gestures
 (a raised hand) (`crates/eyes/src/bodies.rs`).
 
-- **Only while someone is at the lamp:** the eyes' own `room/presence`
+- **While someone is at the lamp,** and once a second after them until the place is
+  seen empty (contract 0.390, `Away::asks`): the eyes' own `room/presence`
   says `someone`, or `world/state`'s `here` does, of one the lamp only heard
   (contract 0.324), so that who calls from out of the picture is looked for;
   and the camera open. A sure body holds `someone` as a face
@@ -4210,8 +4197,8 @@ face is out of view: standing at the desk, a back turned) and the gestures
   on 2,704 of AMI's 6,263 looks against 2,672 (lamp-6baf's 70 such looks
   were all within 20 s of a face); that gate is gone, and the runs now go
   while `someone` holds. A silent person turned away whose shoulders are
-  not both seen is followed only until `someone` ends. With nobody there nothing is fitted, asked or
-  said. The bar has little to spare and is not proven beyond those looks:
+  not both seen is followed only until `someone` ends. With nobody there, once the place
+  is seen empty, nothing is fitted, asked or said. The bar has little to spare and is not proven beyond those looks:
   on lamp-6baf's empty desk both shoulders reached 0.3 on 395 of the 832
   looks, at most 0.132 of the frame apart against the 0.15 asked, and the
   bar was chosen on those same looks; many of AMI's looks have no MoveNet

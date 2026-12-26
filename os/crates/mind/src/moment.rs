@@ -99,6 +99,8 @@ pub mod quiet {
     pub const UNSAID: &str = "unsaid";
     /// Its own words waited for no answer, and people there are talking to each other ([`crate::guest`]).
     pub const OTHERS_TALK: &str = "others_are_talking";
+    /// It was about a line that was said to the lamp, and the talk answers that.
+    pub const THE_TALKS: &str = "the_talks";
     /// Its own words, and none of a danger, while somebody is in need. As `pai-act` says of any hold: why stays
     /// on the lamp.
     pub const HELD: &str = "held";
@@ -195,6 +197,8 @@ pub struct Talk {
     pub forgot_us: Option<u64>,
     /// When the step that chose it began, if it says so ([`pai_msgs::MindTalk::CHOSEN_US`]).
     pub chosen_us: Option<u64>,
+    /// The line that step was about, not known to be the lamp's then ([`pai_msgs::MindTalk::HEARD`]).
+    pub heard: Option<String>,
 }
 
 impl Talk {
@@ -288,7 +292,14 @@ words and ask if you should."
 /// model began the same story again in 1 of 48; with the answer told alone, in 24 (core-loop-m2 on
 /// #12464, 24 Dec). `since`: what the lamp said that its stream didn't know as it chose this, for
 /// its own remark: it didn't do it already ([`DID_IT`]), but a remark may no longer fit after it.
-pub fn talk_ask(talk: &Talk, can: bool, saying: bool, since: &Since) -> String {
+/// `spoken`: the language of a remark of its own ([`spoken_in`]).
+pub fn talk_ask(
+    talk: &Talk,
+    can: bool,
+    saying: bool,
+    since: &Since,
+    spoken: Option<&str>,
+) -> String {
     let since = (since.as_ref()).filter(|_| talk.answers.is_none() && !saying);
     let mut text = format!("{TALK_ASK} {}", what_to_say(talk, can));
     text.push_str(&talk.with);
@@ -298,6 +309,9 @@ pub fn talk_ask(talk: &Talk, can: bool, saying: bool, since: &Since) -> String {
         text.push_str(&format!(
             "\nSince you chose it, you said, {ago}: \"{words}\""
         ));
+    }
+    if let Some(spoken) = spoken.filter(|_| talk.answers.is_none()) {
+        text.push_str(&format!("\n{spoken}"));
     }
     match &talk.answers {
         Some(answers) if !answers.words.trim().is_empty() => {
@@ -320,6 +334,20 @@ If it is already in what you are saying, or is better left unsaid now, write onl
 /// comfort beside the warning, and the warning was kept back with it: 2 of 28 (Bench M2 (b) on #12992, 26 Dec).
 const ONLY_A_WARNING: &str = "\nOnly a warning of a danger in the room is said aloud just now, and only by itself: \
 a word about anybody beside it, also a kind one, and none of it is heard.";
+
+/// What the model is told of the language to say its own remark in, which answers no line: the one
+/// the person speaks with it, when the lines said lately, `own`, have one of theirs, or the language
+/// the lamp is set to, by its code. Not told it, the model spoke English to somebody it had just
+/// spoken Vietnamese with. Told of their last words' language, it took a lone "Merci!" or another
+/// person's line for it: 28 of 40 right, and 39 of 40 so.
+fn spoken_in(own: &[crate::Own], set: &str) -> String {
+    if own.iter().any(|line| line.theirs && !line.as_is) {
+        return "Say it in the language the person speaks with you.".to_owned();
+    }
+    let name = pai_msgs::LANGUAGES.iter().find(|(code, _)| *code == set);
+    let name = name.map_or(set, |(_, name)| *name);
+    format!("Say it in {name}, the language you are set to.")
+}
 
 /// [`Since`] `chosen_us`, of the lines said lately, `own`: all of them, in the order they were said.
 fn said_since(own: &[crate::Own], chosen_us: Option<u64>) -> Since {
@@ -374,6 +402,9 @@ impl Mind {
             withheld: talk.withheld,
             forgot_us: talk.forgot_us,
             chosen_us: (talk.args.get(pai_msgs::MindTalk::CHOSEN_US)).and_then(Value::as_u64),
+            heard: (talk.args.get(pai_msgs::MindTalk::HEARD))
+                .and_then(Value::as_str)
+                .map(str::to_owned),
             answers: talk.answers.as_ref().map(|line| Answers {
                 words: self.line_words(line).unwrap_or_default(),
                 line: line.clone(),
@@ -467,6 +498,19 @@ impl Mind {
             let mut ends = ends.iter();
             ends.any(|(id, end)| id == line && *end != LineEnd::Silent)
         })
+    }
+
+    /// Whether `line` was said to the lamp, once that is settled: waited for until a talk due by `by` has to be
+    /// worded. Never settled, it is nobody's.
+    async fn is_the_talks(&self, line: &str, by: Instant) -> bool {
+        let until = by.checked_sub(TO_WORD_IT).unwrap_or(by);
+        loop {
+            match self.senses.said_to(line) {
+                Some(to) => return to != crate::held::SaidTo::Others,
+                None if Instant::now() >= until => return false,
+                None => tokio::time::sleep(crate::NEWER_LINE_LOOK_EVERY).await,
+            }
+        }
     }
 
     /// Whether the talker has `line`: heard it and answered it, or is still at it when a talk due
@@ -714,6 +758,7 @@ impl Mind {
             withheld: None,
             forgot_us: None,
             chosen_us: None,
+            heard: None,
         };
         let written = self.talk_or_write(talk, Instant::now(), true, |_| {}).await;
         written.quiet.as_deref() == Some(quiet::LATE)
@@ -743,8 +788,16 @@ impl Mind {
             Some((found, care, again)) => (Some(found), care, again),
             None => (None, false, None),
         };
-        self.owed_as_it_is(&talk.id).await;
-        let owed = self.owed_wording(&talk.id).or(found);
+        // The reminder and the general history must agree about the
+        // last words they heard. Read those lines just once.
+        let (owed, recent) = if self.tells_owed(&talk.id) {
+            self.owed_as_it_is().await;
+            let recent = self.last_lines(&[]).await;
+            let owed = self.owed_wording(&talk.id, &recent).await;
+            (Some(owed.unwrap_or(Owed::Absent)), Some(recent))
+        } else {
+            (found, None)
+        };
         let due = owed.is_some();
         // What a person asked to be told is as true after somebody's next line: only the lamp's own
         // words are for the moment they were written in.
@@ -788,9 +841,14 @@ impl Mind {
         if gone && ahead {
             return decide(false, Some(quiet::UNSAID));
         }
-        if gone {
+        if gone || matches!(owed, Some(Owed::Absent)) {
+            let why = if gone {
+                quiet::UNSAID
+            } else {
+                quiet::SUPERSEDED
+            };
             return self
-                .quiet(&mut reply, nothing, decide(false, Some(quiet::UNSAID)))
+                .quiet(&mut reply, nothing, decide(false, Some(why)))
                 .await;
         }
         // Said once by its id, and a line the talker heard as it was settled was answered there: the
@@ -809,6 +867,20 @@ impl Mind {
             };
             return self
                 .quiet(&mut reply, again, decide(false, Some(quiet::ALREADY_SAID)))
+                .await;
+        }
+        // Its step was about a line before that was judged the lamp's. It was said to the lamp: the
+        // talk answers it, and what the stream has to say to it is no second answer.
+        if !due
+            && let Some(line) = &talk.heard
+            && self.is_the_talks(line, by).await
+        {
+            let kept = Taken {
+                taken: vec![talk.id.clone()],
+                ..Taken::default()
+            };
+            return self
+                .quiet(&mut reply, kept, decide(false, Some(quiet::THE_TALKS)))
                 .await;
         }
         // What a person asked to be told doesn't wait for the end of their call, and the voice says it
@@ -856,7 +928,10 @@ impl Mind {
         let until = by.checked_sub(TO_WORD_IT).unwrap_or(by);
         let known = own_words && !talk.asks_sign_in();
         let own = async {
-            let own = self.last_lines(&answering).await;
+            let own = match recent {
+                Some(lines) => lines,
+                None => self.last_lines(&answering).await,
+            };
             let since = said_since(&own, talk.chosen_us);
             let did = known && self.did_it(&talk, &since, until).await;
             (own, since, did)
@@ -937,6 +1012,7 @@ impl Mind {
             system.push_str(&self.last_note(of, world.as_ref()).await);
         }
         system.push_str(&learned);
+        system.push_str(&crate::photo::note(world.as_ref()));
         let lately = self.lately(&own, &sayer, world.as_ref(), &[]);
         system.push_str(&lately);
         // Not the account of a sign-in: it has to be asked, and it goes into no other prompt.
@@ -965,6 +1041,9 @@ impl Mind {
             let why = told.called.why;
             system.push_str(crate::who_note(&told.line, face, why, world.as_ref()));
         }
+        let senses = self.senses.clone();
+        let set = tokio::task::spawn_blocking(move || senses.place().1).await;
+        let spoken = spoken_in(&own, set.as_deref().unwrap_or("en"));
         let ring = matches!(owed, Some(Owed::Plain(_)));
         let wording = Wording {
             id: &id,
@@ -972,7 +1051,7 @@ impl Mind {
             ask: match &owed {
                 Some(Owed::Ask(ask)) => ask.clone(),
                 _ => {
-                    let mut ask = talk_ask(&talk, can, !saying.is_empty(), &since);
+                    let mut ask = talk_ask(&talk, can, !saying.is_empty(), &since, Some(&spoken));
                     if own_words && self.somebody_in_need() {
                         ask.push_str(ONLY_A_WARNING);
                     }
@@ -1244,7 +1323,7 @@ impl Mind {
         let within = by.saturating_duration_since(Instant::now());
         let mut sent = words.clone();
         if matches!(to, SaidFor::Due { .. }) {
-            self.owed_words(&ids, whole.then_some(written.as_str()), &sent);
+            self.owed_words(&ids, id, whole.then_some(written.as_str()), &sent);
             // With a call, what it wrote isn't all it did: it is asked again.
             if whole && calls.is_empty() {
                 self.found_words(&ids, &written);
@@ -1329,7 +1408,7 @@ impl Mind {
                 }
                 if matches!(to, SaidFor::Due { .. }) {
                     let all = format!("{written} {}", rest.join(" "));
-                    self.owed_words(&ids, whole.then_some(all.as_str()), &sent);
+                    self.owed_words(&ids, id, whole.then_some(all.as_str()), &sent);
                 }
                 feeling = last.or(feeling);
                 self.ask_marked_say(id, 2, &marked, worded, &mut acts);

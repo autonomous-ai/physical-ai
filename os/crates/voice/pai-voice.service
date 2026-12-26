@@ -392,8 +392,6 @@ Environment=PAI_EYES_PERMIT_SOCKET=voice/camera_permit
 # Set (any value), this voice asks the eyes on the bus, eyes/who and eyes/known (#10152): it names the service, as
 # the permit's line names its topic. Until #10152 the eyes' who socket's path; they bind no socket now (docs/updates.md).
 Environment=PAI_EYES_WHO_SOCKET=eyes/who
-# PAI_PHOTO_FACES: its why and rules are its row in docs/switches.md (#1968, #5750).
-Environment=PAI_PHOTO_FACES=on
 # The name typed at setup (pai-setup writes it; a reset and the owner's own "forget everything" wipe it,
 # #4461), told to the model (docs/setup.md, #806). No file, no name.
 Environment=PAI_PERSON_NAME=/etc/pai/person/name

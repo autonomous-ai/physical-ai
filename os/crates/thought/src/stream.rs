@@ -290,11 +290,11 @@ impl Owed {
                     Unsure => "whether your agent began with it isn't known",
                     Stopped => "it was stopped",
                 };
-                format!("{stands}, and your voice tells them itself as soon as they are there")
+                format!("{stands}, and your voice tells them itself as soon as they are there, and says hello to them with it")
             }
             OwedFrom::Question => {
                 "your agent asks them something back, and your voice asks them that itself as soon as \
-                 they are there"
+                 they are there, and says hello to them with it"
                     .to_owned()
             }
             OwedFrom::TheirAnswer => {
@@ -335,8 +335,7 @@ pub fn timers_told(world: &Value, private: bool, wall_ms: u64) -> String {
 }
 
 /// What the thinking is told while a timer or a reminder is due and not heard yet.
-const DUE_NOW: &str =
-    "A timer or a reminder is due now. Your voice tells them by itself, as soon as it can.\n";
+const DUE_NOW: &str = "A timer or a reminder is due now. Your voice tells them by itself, as soon as it can. If they are back, it says hello with it.\n";
 
 /// The lamp as the newest `world/state`, the sleep rule and `robot/online` have it.
 #[derive(Clone, Debug, Default)]
@@ -506,6 +505,8 @@ pub struct Fresh {
     /// The words of those that had any, each with when it was heard: told in every moment for
     /// as long as there is room ([`SAID_ROOM`]), beside the lamp's own.
     pub heard: Vec<Heard>,
+    /// Lines given before, read a second time (contract 0.265): these are their words.
+    pub again: Vec<Again>,
     /// Pictures from the camera, about three a second: the newest few are shown to the model in
     /// the next moment, and none is kept in the history (the product owner: feed the image to
     /// Qwen, a VLM; the PM's 15:15 on #12464).
@@ -584,9 +585,22 @@ pub struct Heard {
     /// Its `hearing/line` id.
     pub line: String,
     pub text: String,
+    /// The same as they were read: once its own name is confirmed in them, `text` has it.
+    pub read: String,
     /// Whether it was said to the lamp, as far as the line itself says. `pai-call`'s word on it
     /// (`Fresh::called`) settles it, and may come after the line; none yet, and it isn't guessed.
     pub to_lamp: Option<bool>,
+}
+
+/// A line's second reading: a line has one text, the newest.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Again {
+    /// Its `hearing/line` id.
+    pub line: String,
+    /// The whole line as it is told now.
+    pub told: String,
+    /// Its words, or none: the first reader made them of a sound.
+    pub words: Option<String>,
 }
 
 /// One line the lamp said, as `voice/line` gives it.
@@ -804,7 +818,7 @@ fn as_they_sit(view: &View, now_us: u64) -> String {
 /// That somebody has just left the desk and after how long (`signals.stood_up`, there for the few seconds
 /// in which it happens), and how the air feels: a skill may be for them. The talk has the air among its
 /// own facts already, so these two stand in the skill question alone (contract 0.326).
-fn of_the_desk(view: &View, now_us: u64) -> String {
+fn of_the_desk(view: &View, now_us: u64, readings: bool) -> String {
     let mut text = String::new();
     if let Some(sat_s) = view.world["signals"]["stood_up"]["sitting_s"].as_u64() {
         let long = pai_mind::now::for_how_long(sat_s.saturating_mul(1_000_000));
@@ -814,27 +828,49 @@ fn of_the_desk(view: &View, now_us: u64) -> String {
     }
     if let Ok(air) = serde_json::from_value(view.world["air"].clone()) {
         text.push_str(&how_the_air_is(&air, now_us));
+        // A fresh number is useful when asking, but is not itself a reason to ask again.
+        if readings {
+            if let Some(ppm) = air.co2_ppm {
+                text.push_str(&format!("CO₂: {ppm} ppm.\n"));
+            }
+            if let Some(pm) = air.pm2_5_ug_m3 {
+                text.push_str(&format!("PM2.5: {pm} µg/m³"));
+                if let Some(times) = air.pm2_5_times_dust_mark {
+                    let comparison = pai_mind::now::dust_comparison(f64::from(times));
+                    text.push_str(&format!(" ({comparison})"));
+                }
+                text.push_str(".\n");
+            }
+        }
     }
     text
 }
 
-/// How the air feels, and for how long, once it was heard to turn. Nothing while the sensor can't say.
+/// These are independent judgments by the sensor. Only the CO₂ band has a duration.
 fn how_the_air_is(air: &pai_msgs::WorldAir, now_us: u64) -> String {
-    use pai_msgs::AirFeel;
+    use pai_msgs::{AirDust, AirFeel};
     let feel = match air.feel {
-        AirFeel::Fresh => "fresh",
-        AirFeel::Fine => "fine",
-        AirFeel::Stuffy => "stuffy",
-        AirFeel::VeryStuffy => "very stuffy",
-        AirFeel::Unknown => return String::new(),
+        AirFeel::Fresh => Some("not stuffy"),
+        AirFeel::Fine => Some("fine"),
+        AirFeel::Stuffy => Some("stuffy"),
+        AirFeel::VeryStuffy => Some("very stuffy"),
+        AirFeel::Unknown => None,
     };
-    match air.since_us {
-        Some(since) => format!(
-            "The air has been {feel} for {}.\n",
-            pai_mind::now::for_how_long(now_us.saturating_sub(since))
-        ),
-        None => format!("The air is {feel}.\n"),
+    let mut text = String::new();
+    if let Some(feel) = feel {
+        text.push_str(&format!("Stuffiness from CO₂: {feel}"));
+        if let Some(since) = air.since_us {
+            let long = pai_mind::now::for_how_long(now_us.saturating_sub(since));
+            text.push_str(&format!(" for {long}"));
+        }
+        text.push_str(".\n");
     }
+    match air.dust {
+        Some(AirDust::Dusty) => text.push_str("The air is dusty.\n"),
+        Some(AirDust::NotElevated) => text.push_str("Fine dust is not elevated.\n"),
+        None => {}
+    }
+    text
 }
 
 /// The minute a time is in: how long a thing has been so is told, and compared, in whole minutes.
@@ -1309,6 +1345,8 @@ struct Running {
     when: String,
     /// How many of each buffer the moment took: the events and the lines.
     took: (usize, usize),
+    /// The second readings it was told of.
+    again: Vec<(u64, String, Option<String>)>,
     /// Whether the ask carried a picture.
     seeing: bool,
     /// When the newest picture it carried was taken.
@@ -1489,6 +1527,11 @@ pub struct Stream {
     /// `pai-call`'s newest word on each line, of the newest [`MOST_KEPT`]: it may come before the line
     /// itself, or while the line waits for its step.
     called: Vec<(String, pai_msgs::Called)>,
+    /// The lines a step was told of whose words are others now ([`Again`]), each with when that came and
+    /// its words: told in the next moment.
+    again: Vec<(u64, String, Option<String>)>,
+    /// The lines with other words than they were judged by: that they called it by its name was said of the first.
+    reworded: Vec<String>,
     /// The lines that open with the lamp's own name, as `call/verdict` said ([`Fresh::named`]).
     named: Vec<String>,
     /// What became of lines said to the lamp, by their ids ([`Fresh::answered`]).
@@ -1625,6 +1668,8 @@ impl Stream {
             called: Vec::new(),
             named: Vec::new(),
             answered: Vec::new(),
+            again: Vec::new(),
+            reworded: Vec::new(),
             pictures: PICTURES_SHOWN,
             pictures_off_until_us: None,
             images_refused: 0,
@@ -1694,7 +1739,19 @@ impl Stream {
                             fields.insert("called".to_owned(), called);
                         }
                         let id = self.line_ids.get(n);
+                        let reworded = id.is_some_and(|id| self.reworded.contains(id));
+                        // Judged by the first words, it is said to the lamp still. That a name in these is
+                        // its own nobody has said: told so, the model took another's for it, 40 of 40 (Learn).
+                        if reworded
+                            && let Some(called) =
+                                fields.get_mut("called").and_then(Value::as_object_mut)
+                            && (called.get("why"))
+                                .is_some_and(|why| *why == "name" || *why == "for_me")
+                        {
+                            called.remove("why");
+                        }
                         if id.is_some_and(|id| self.named.contains(id))
+                            && !reworded
                             && let Some(words) = fields.get("words").and_then(Value::as_str)
                         {
                             let words = pai_mind::call::addressed(words, true).into_owned();
@@ -1716,6 +1773,67 @@ impl Stream {
             .collect()
     }
 
+    /// Takes a line's second reading. Not told yet, its words stand in place of the first; told already, the
+    /// history has them too, and the next moment says so. One that was let go since stays so.
+    fn read_again(&mut self, again: Again, now_us: u64) {
+        let heard = (self.past.iter())
+            .position(|past| matches!(&past.what, What::Heard(heard) if heard.line == again.line));
+        let Some(n) = heard else {
+            return;
+        };
+        let What::Heard(heard) = &mut self.past[n].what else {
+            return;
+        };
+        if again.words.as_ref() == Some(&heard.read) {
+            return;
+        }
+        let same = (again.words.as_ref())
+            .is_some_and(|words| pai_mind::aloud::same_words(&heard.read, words));
+        match &again.words {
+            Some(words) => {
+                heard.text.clone_from(words);
+                heard.read.clone_from(words);
+            }
+            None => drop(self.past.remove(n)),
+        }
+        if !same {
+            self.reworded.retain(|line| *line != again.line);
+            self.reworded.push(again.line.clone());
+            keep_newest(&mut self.reworded, MOST_KEPT);
+        }
+        let waits = self.line_ids.iter().position(|line| *line == again.line);
+        if let Some((_, line)) = waits.and_then(|n| self.lines.get_mut(n)) {
+            *line = again.told;
+        }
+        // The step under way was told the first words.
+        let took = self.running.as_ref().map_or(0, |running| running.took.1);
+        if !same && waits.is_none_or(|n| n < took) {
+            self.again.retain(|(_, line, _)| *line != again.line);
+            self.again.push((now_us, again.line, again.words));
+            keep_newest(&mut self.again, MOST_KEPT);
+        }
+    }
+
+    /// The lines told of before that have other words now, for the next moment.
+    fn again_told(&self) -> Vec<(u64, String)> {
+        // One whose step was let go is told anew, with these words.
+        let told = (self.again.iter()).filter(|(_, line, _)| !self.line_ids.contains(line));
+        told.map(|(at_us, line, words)| {
+            let to_it = (self.called.iter()).any(|(of, called)| of == line && called.open);
+            let what = match words {
+                // The talk had the first words, and has these.
+                Some(words) if to_it => format!(
+                    "they said to you, and that is your voice's to answer: \"{}\"",
+                    quoted(words)
+                ),
+                Some(words) => format!("they said: \"{}\"", quoted(words)),
+                None => "it was a sound, and nobody said a word".to_owned(),
+            };
+            (*at_us, what)
+        })
+        .collect()
+    }
+
     /// Lets go of everything waiting for the next moment.
     fn forget(&mut self) {
         self.past
@@ -1723,6 +1841,7 @@ impl Stream {
         self.events.clear();
         self.lines.clear();
         self.line_ids.clear();
+        self.again.clear();
         self.recent.clear();
         self.to_say = None;
         self.let_go = 0;
@@ -1775,6 +1894,7 @@ impl Stream {
         }
         self.lines.clear();
         self.line_ids.clear();
+        self.again.clear();
         self.recent.clear();
         self.let_go = 0;
         self.cause_id = None;
@@ -2339,6 +2459,11 @@ impl Stream {
             text.push_str("Heard since the last moment:\n");
             text.push_str(&told_lines(&self.lines_told(), now_us));
         }
+        let again = self.again_told();
+        if !again.is_empty() {
+            text.push_str("A line you were told before, now read a second time and better:\n");
+            text.push_str(&told(&again, now_us));
+        }
         if let Some(newest) = self.recent.back().filter(|_| shown > 0) {
             // The pictures go with this moment, after its words (`Conversation::ask_seeing`), and
             // with no other. Beside them, what the stream last said it saw: what is new in front
@@ -2372,6 +2497,7 @@ impl Stream {
         // picture alone is no news: the camera streams, as eyes do.
         if self.events.is_empty()
             && self.lines.is_empty()
+            && again.is_empty()
             && self.let_go == 0
             && let Some(last) = self.last_whole_us
         {
@@ -2532,7 +2658,7 @@ impl Stream {
             text.push('\n');
         }
         text.push_str(&view.now.words(now_us));
-        text.push_str(&of_the_desk(view, now_us));
+        text.push_str(&of_the_desk(view, now_us, true));
         text.push_str(&as_they_sit(view, now_us));
         text.push_str(&self.under_way(view, now_us));
         text.push_str(&in_need(view, now_us));
@@ -2602,7 +2728,7 @@ impl Stream {
             view.due,
             view.asked,
             now.words(now_us),
-            of_the_desk(view, now_us),
+            of_the_desk(view, now_us, false),
             unwell,
             self.under_way(view, minute)
         )
@@ -2858,6 +2984,7 @@ impl Stream {
             began: Instant::now(),
             when: view.time.clone(),
             took: (self.events.len(), self.lines.len()),
+            again: self.again.clone(),
             seeing,
             seen_at_us,
             newest: seen_at_us.zip(urls.pop()),
@@ -3021,15 +3148,6 @@ impl Stream {
         for heard in fresh.heard {
             self.happens(now_us, heard.at_us, What::Heard(heard));
         }
-        for past in &mut self.past {
-            if let What::Heard(heard) = &mut past.what
-                && let Some((_, called)) = self.called.iter().find(|(of, _)| *of == heard.line)
-            {
-                heard.to_lamp = Some(called.open);
-                let named = self.named.contains(&heard.line);
-                heard.text = pai_mind::call::addressed(&heard.text, named).into_owned();
-            }
-        }
         self.keep_to_room();
         if !fresh.lines.is_empty() {
             self.words_us = Some(now_us);
@@ -3045,6 +3163,20 @@ impl Stream {
         self.lines
             .extend(fresh.lines.into_iter().map(|line| (now_us, line)));
         self.line_ids.extend(fresh.line_ids);
+        for again in fresh.again {
+            self.read_again(again, now_us);
+        }
+        for past in &mut self.past {
+            if let What::Heard(heard) = &mut past.what
+                && let Some((_, called)) = self.called.iter().find(|(of, _)| *of == heard.line)
+            {
+                heard.to_lamp = Some(called.open);
+                // A name confirmed in the first words is none in others, whenever that word comes.
+                let named =
+                    self.named.contains(&heard.line) && !self.reworded.contains(&heard.line);
+                heard.text = pai_mind::call::addressed(&heard.text, named).into_owned();
+            }
+        }
         // The newest few wait for the next moment, whichever of them it shows.
         self.recent.extend(
             fresh
@@ -3104,9 +3236,15 @@ impl Stream {
             }
             match said {
                 Ok(text) => {
+                    self.again.retain(|again| !running.again.contains(again));
                     self.taken(running.took);
                     let record = record::parse(&text).and_then(|record| {
-                        answered(record, &running.line_ids, running.cause, &running.cause_id)
+                        // Its better words are a line's too. Only by itself, so that the numbers of the
+                        // new lines stay as they were told ([`ForMe`]).
+                        let better = (running.again.iter()).rfind(|(_, _, words)| words.is_some());
+                        let better = better.map(|(_, line, _)| line);
+                        let (told, cause) = (&running.line_ids, running.cause);
+                        answered(record, told, better, cause, &running.cause_id)
                     });
                     // Each line it was told gets its answer, a record refused or not: the model
                     // did hear it.
@@ -3341,6 +3479,7 @@ impl Stream {
                     // next step never sends it again; a step that failed on the way (no answer,
                     // a 5xx) keeps its moment for the next. Neither touches the history.
                     if refused(&why) {
+                        self.again.retain(|again| !running.again.contains(again));
                         self.taken(running.took);
                     }
                     // A step that carried a picture tells its failure without the service's own
@@ -3604,15 +3743,18 @@ pub fn refused(why: &str) -> bool {
 /// The line each action of a step would answer, in its `answers`: a talk's, a task's, and an act's
 /// that a person asked for (`(asked)`). The model may name a talk's in its args
 /// (`{"answers": "line-9"}`), and it must be a line this moment told. With none named, it is the
-/// line the step is about ([`about`]). None in a moment that told no line. What becomes of them is
-/// [`its_own`]'s.
+/// line the step is about ([`about`]). In a moment that told no new line it is the one it was told
+/// `better` words of ([`Fresh::again`]), if it was. None in one that told neither. What becomes of
+/// them is [`its_own`]'s.
 fn answered(
     mut record: record::Record,
     told: &[String],
+    better: Option<&String>,
     cause: Cause,
     cause_id: &Option<String>,
 ) -> Result<record::Record, Refused> {
-    let started_by_a_line = about(told, cause, cause_id, &record.answers.listening);
+    let started_by_a_line =
+        about(told, cause, cause_id, &record.answers.listening).or_else(|| better.cloned());
     for (n, action) in record.actions.iter_mut().enumerate() {
         if action.kind == record::Kind::Task {
             action.answers = started_by_a_line.clone();
@@ -3627,7 +3769,9 @@ fn answered(
             continue;
         }
         match action.args.remove("answers") {
-            Some(Value::String(line)) if told.contains(&line) => action.answers = Some(line),
+            Some(Value::String(line)) if told.contains(&line) || better == Some(&line) => {
+                action.answers = Some(line);
+            }
             Some(_) => return Err(Refused("a talk answering a line the moment didn't tell")),
             None => action.answers = started_by_a_line.clone(),
         }
@@ -3659,7 +3803,10 @@ fn about(
 /// owner, 24 Dec, #12831 c8029674363), which hears the same line, answers it and does what they
 /// asked. Asked here too, a person had two answers, and the stream asked its own again at each new
 /// line. A line is said to the lamp when the step says so (`for me`), or `pai-call` does
-/// (`called`). Whatever a step does beside any other line is its own idea, and answers nobody.
+/// (`called`). Whatever a step does beside any other line is its own idea, and answers nobody. But it
+/// may be judged the lamp's after the step: what it would say goes on with that line
+/// ([`pai_msgs::MindTalk::HEARD`]), or it came behind the talk's answer as an idea of its own (8 of 19
+/// remarks beside an answer on the main test lamp, 26 Dec, #12992).
 fn its_own(
     mut record: record::Record,
     said: Option<&Listened>,
@@ -3670,10 +3817,17 @@ fn its_own(
     let mut lines = std::mem::take(&mut record.lines).into_iter();
     record.actions.retain_mut(|action| {
         let written = lines.next();
-        let line = action.answers.take();
-        let Some(line) = line.filter(|line| for_me || called(line)) else {
+        let Some(line) = action.answers.take() else {
             return true;
         };
+        if !for_me && !called(&line) {
+            // It may yet be judged the lamp's: whoever says this will know.
+            if action.kind == record::Kind::Talk {
+                let heard = pai_msgs::MindTalk::HEARD.to_owned();
+                action.args.insert(heard, Value::from(line));
+            }
+            return true;
+        }
         theirs.extend(written);
         talks.extend((action.kind == record::Kind::Talk).then(|| What::Left {
             what: action.what.clone(),
@@ -3866,7 +4020,7 @@ pub fn picture(world: &Value) -> String {
     // a line to its person; how long they had been away is told in words ([`crate::who`]).
     if let Some(Value::Array(people)) = picture.get_mut("people") {
         for person in people.iter_mut().filter_map(Value::as_object_mut) {
-            for field in ["ids", "face", "person", "away_s"] {
+            for field in ["ids", "face", "person", "away_s", "photo"] {
                 person.remove(field);
             }
         }

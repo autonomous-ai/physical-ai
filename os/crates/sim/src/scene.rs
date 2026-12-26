@@ -29,6 +29,10 @@
 //!   further back. It looks at the lamp and says nothing; the words above and below are the first one's.
 //! - `known ID`, `known nobody`: the eyes know their face as the person's with that id in memory from now on, or as nobody's
 //!   (`eyes/known`). `another known ID`, `another known nobody`: the second face's.
+//! - `photo NAME`: somebody has added the first face's from a photo, as `NAME`. The eyes answer for it as on a lamp
+//!   (`eyes/known`, and `photo_*` on `eyes/who`): to be asked about, then known on a yes, gone on a no; and they
+//!   tell `pai-memory` the name.
+//!   With `--kit`, whose own stand-in answers on `eyes/who`, only beside `--eyes-by-scene`.
 //! - `pass UNTIL`: the time from now until then goes by at once, with nothing played in it: an hour or a night with nobody
 //!   there, in a scene at real time. The scene's clock jumps, so what was said before it is that old after it.
 //! - `sit`: they sit down; the sitting is counted from here (`sitting_s`).
@@ -76,6 +80,12 @@
 //!   limits, stamped with the scene's clock.
 //! - `mute`, `unmute`: a person's mute, and its lift, asked of `pai-gate` as
 //!   the button's (`gate/mute`). A `say` while muted is heard by nobody
+//! - `update now`, `update auto`, `update over`: the updater's word on `update/status`, which no
+//!   other program of the virtual lamp says. Somebody pressed Update now, or the lamp updates by
+//!   itself, and the updater gives the lamp its moment; and the round is over. For Update now it asks
+//!   `pai-act` to have it said, as the updater does (`from: "part"`), and takes that back at the end.
+//!   Words that have begun by then are said to their end first, and the round is over with them.
+//!   Nothing is updated, and nothing starts again
 //! - `slide open`, `slide closed`: the lamp's privacy slide, moved. The
 //!   player only leaves the word beside the clock ([`Clock::slide`]); the
 //!   virtual lamp's stand-in voice (`voice/privacy`) and `controls/state`
@@ -99,15 +109,17 @@
 //! `room/presence` and `room/activity` once a second and at once when they
 //! change. Played as fast as it can go, ten minutes take a few seconds.
 use crate::stimuli;
-use pai_bus::service::{Request, Server};
+use pai_bus::service::{Client, Request, Server};
 use pai_bus::{Bus, Publisher, Subscriber, Writer};
 use pai_eyes::known_now::{KnownNow, Of, Waiters};
+use pai_ipc::speak;
 use pai_msgs::known::KnownAnswer;
 use pai_msgs::{
-    Activity, BodyLimits, CallKind, EyesNear, Face, Faces, FacesAged, GateMuteBy, GateMuteRequest,
-    JointLimits, JointState, LipsRead, MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity,
-    RoomPresence, SoundClasses, SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState,
-    Speech, StoodUp, StopHeard, SuddenSound, TouchEvent,
+    ActAskReply, ActProgress, ActRequest, ActStatus, Activity, BodyLimits, CallKind, EyesNear,
+    Face, Faces, FacesAged, GateMuteBy, GateMuteRequest, JointLimits, JointState, LipsRead,
+    MutedBy, NameHeard, OwnVoiceEvidence, RobotOutcome, RoomActivity, RoomPresence, SoundClasses,
+    SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard,
+    SuddenSound, TouchEvent, UpdateRound, UpdateStatus, Voice, VoiceState, Went,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -387,6 +399,8 @@ pub enum Act {
     Known(Option<String>),
     /// The same of the second face.
     AnotherKnown(Option<String>),
+    /// Their face was added from a photo, under this name.
+    Photo(String),
     /// The time until this scene time goes by at once.
     Pass(Duration),
     /// The lamp's body: standing (true) or folded.
@@ -395,6 +409,8 @@ pub enum Act {
     Slide(Slide),
     /// Muted (true) by a person's hand, or open again.
     Mute(bool),
+    /// The updater gives the lamp its moment, asked for so (`UpdateRound::asked`), or is over.
+    Update(Option<&'static str>),
     /// The base's button pressed for a moment, which is a stop.
     Press,
     /// One of the lamp's programs killed and started again, as after a fault of its own.
@@ -524,6 +540,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             {
                 Act::AnotherKnown(known.strip_prefix("known ").map(str::to_owned))
             }
+            ("photo", name) if !name.is_empty() => Act::Photo(name.to_owned()),
             ("pass", until) => match time_of(until) {
                 Some(until) if until > at => Act::Pass(until),
                 _ => return Err(bad("pass takes the time it goes on until, after its own")),
@@ -535,6 +552,9 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             }
             ("slide", "open") => Act::Slide(Slide::Open),
             ("slide", "closed") => Act::Slide(Slide::Closed),
+            ("update", "now") => Act::Update(Some(UpdateRound::ASKED_NOW)),
+            ("update", "auto") => Act::Update(Some(UpdateRound::ASKED_AUTO)),
+            ("update", "over") => Act::Update(None),
             ("mute", "") => Act::Mute(true),
             ("unmute", "") => Act::Mute(false),
             ("press", "") => Act::Press,
@@ -689,11 +709,18 @@ struct Person {
     known: Option<String>,
     /// Whose the second one is.
     another_known: Option<String>,
+    /// The name the first face was added under from a photo, not agreed to yet, and whether its person
+    /// was asked.
+    photo: Option<(String, bool)>,
+    /// The name it was kept under, once they said yes.
+    named: Option<String>,
 }
 
 /// Whose face it is, asked and answered on `eyes/known` as the eyes do it, by their own code: only for a scene with a `known` word.
 struct Known {
     waits: Server,
+    /// `eyes/who`, for a scene with a `photo` word alone: the kit's own stand-in has it otherwise.
+    asks: Option<Server>,
     now: KnownNow,
     waiters: Waiters<Request>,
     /// Who was in view and known at the last look, and when that was last matched.
@@ -701,10 +728,14 @@ struct Known {
 }
 
 impl Known {
-    fn on(bus: &Bus) -> io::Result<Self> {
+    fn on(bus: &Bus, photo: bool) -> io::Result<Self> {
         let (service, kind) = (pai_msgs::known::KNOWN_SERVICE, pai_msgs::known::KNOWN_TYPE);
+        let who = (pai_msgs::known::WHO_SERVICE, pai_msgs::known::WHO_TYPE);
         Ok(Self {
             waits: Server::bind_private(bus, service, kind, "eyes", &[Writer::same_user()])?,
+            asks: photo
+                .then(|| Server::bind_private(bus, who.0, who.1, "eyes", &[Writer::same_user()]))
+                .transpose()?,
             now: KnownNow::default(),
             waiters: Waiters::default(),
             said: None,
@@ -764,6 +795,50 @@ impl Known {
         // No answer is given again: who is known may have changed since.
         self.waits.forget_kept();
     }
+
+    /// The asks about a face from a photo, for the first face, `face` while it is in view: answered as
+    /// the eyes answer them (`pai-eyes`' `photo_*`). A yes makes it known.
+    fn photo(&mut self, person: &mut Person) {
+        let Some(asks) = self.asks.as_mut() else {
+            return;
+        };
+        let here = person.in_view;
+        while let Ok(Some(call)) = asks.recv(Duration::ZERO) {
+            let name = |ask: &str| call.body[ask].as_str().map(str::to_owned);
+            let kept = person.photo.clone().filter(|_| here);
+            let is = |said: Option<String>| {
+                said.is_some() && said == kept.as_ref().map(|one| one.0.clone())
+            };
+            let answer = if call.body["list"] == true {
+                // Everybody the eyes have a name for, as they tell it to `pai-memory`.
+                let known = person.named.as_ref().zip(person.known.as_ref());
+                let (names, ids): (Vec<_>, Vec<_>) = known.into_iter().unzip();
+                json!({"people": names, "ids": ids})
+            } else if call.body["photo_here"] == true {
+                let (name, asked) = kept.unzip();
+                json!({"photo_here": name, "asked": asked})
+            } else if is(name("photo_asked")) {
+                person.photo = kept.map(|(name, _)| (name, true));
+                json!({"asked": true})
+            } else if is(name("photo_yes")) {
+                person.photo = None;
+                person.named = name("photo_yes");
+                person.known = name("photo_yes").map(|name| pai_msgs::known::person_id(&name));
+                json!({"remembered": name("photo_yes")})
+            } else if is(name("photo_no")) {
+                person.photo = None;
+                json!({"let_go": true})
+            } else {
+                json!({"error": "not_in_the_scene"})
+            };
+            let _ = asks.reply(call, Ok(answer));
+        }
+        asks.forget_kept();
+        let face = format!("scene{}", person.face);
+        let photo = person.photo.as_ref().filter(|_| here);
+        let photo = photo.map(|(_, asked)| (face.as_str(), *asked));
+        self.now.keep_photo(photo, Instant::now());
+    }
 }
 
 /// A publisher whose headers say the scene's clock (`clock`: the scene's boot
@@ -798,6 +873,94 @@ struct Out {
     camera: Option<Camera>,
     /// Who asks the gate for a mute, made at the first `mute` or `unmute`.
     mute: Option<pai_controls::mute_ask::Asker>,
+    /// `update/status`, made at the first `update`.
+    update: Option<Publisher>,
+    /// The updater's line asked for and not taken back yet.
+    telling: Option<Telling>,
+}
+
+/// The updater's moment for the lamp to say that it goes (`pai_update::update_now::GIVE_WAY_MOST`).
+const UPDATE_MOMENT_US: u64 = 10_000_000;
+/// How long the voice rests before the updater takes it for quiet (`pai_update::update_now::GIVE_WAY_QUIET`).
+const UPDATE_QUIET_US: u64 = 3_000_000;
+
+/// What the updater keeps of the line it asked for (`pai_update::round::Run::give_way`).
+struct Telling {
+    id: String,
+    /// Whether `pai-act` refused it.
+    refused: std::sync::mpsc::Receiver<bool>,
+    /// `act/progress` and `robot/outcome`, listened to since before it was asked.
+    goes: Subscriber,
+    ends: Subscriber,
+    /// When the voice last did anything but rest (`voice/state`), and whether it does so now.
+    voice: Subscriber,
+    busy_us: Option<u64>,
+    busy: bool,
+    /// How it goes, as last told.
+    status: Option<ActStatus>,
+    /// The scene's `update over` came while its words were being said, or before the voice was quiet: when the
+    /// updater goes at the latest, though they haven't begun.
+    over_us: Option<u64>,
+}
+
+impl Telling {
+    fn listen(&mut self, now_us: u64) {
+        while let Ok(Some(message)) = self.goes.recv(Duration::ZERO) {
+            if let Ok(act) = message.parse::<ActProgress>()
+                && act.id == self.id
+                && act.status == ActStatus::Started
+            {
+                self.status = Some(act.status);
+                // The silence before its words isn't the one after them.
+                self.busy_us = Some(now_us);
+            }
+        }
+        while let Ok(Some(message)) = self.ends.recv(Duration::ZERO) {
+            if let Ok(end) = message.parse::<RobotOutcome>()
+                && end.ask == self.id
+            {
+                let did = end.outcome == Went::Did;
+                self.status = Some(if did {
+                    ActStatus::Done
+                } else {
+                    ActStatus::Failed
+                });
+            }
+        }
+        if self.refused.try_recv() == Ok(true) {
+            self.status = Some(ActStatus::Failed);
+        }
+        while let Ok(Some(message)) = self.voice.recv(Duration::ZERO) {
+            if let Ok(said) = message.parse::<VoiceState>() {
+                self.busy = said.state != Voice::Resting;
+                self.busy_us = self.busy.then_some(now_us).or(self.busy_us);
+            }
+        }
+        if self.busy {
+            self.busy_us = Some(now_us);
+        }
+    }
+
+    /// Whether the voice has rested long enough to be quiet.
+    fn quiet(&self, now_us: u64) -> bool {
+        self.busy_us
+            .is_none_or(|busy_us| now_us.saturating_sub(busy_us) >= UPDATE_QUIET_US)
+    }
+
+    /// Whether its words are being said now. Silent though nobody told their end, as when `pai-act` started again
+    /// meanwhile, there is no sentence left to cut.
+    fn saying(&self, now_us: u64) -> bool {
+        self.status == Some(ActStatus::Started) && !self.quiet(now_us)
+    }
+
+    /// Whether the updater goes now, `update over` being past.
+    fn goes_now(&self, now_us: u64) -> bool {
+        let ended = matches!(self.status, Some(ActStatus::Done | ActStatus::Failed));
+        !self.saying(now_us)
+            && self
+                .over_us
+                .is_some_and(|over_us| ended || now_us >= over_us)
+    }
 }
 
 impl Out {
@@ -842,6 +1005,8 @@ impl Out {
             ))?,
             body: None,
             mute: None,
+            update: None,
+            telling: None,
             ears: stamped(bus.publisher_declared(
                 SoundClasses::TOPIC,
                 &SoundClasses::declaration(),
@@ -1239,14 +1404,17 @@ pub fn play_with(
         }
         _ => None,
     };
-    let mut known = if events
-        .iter()
-        .any(|event| matches!(event.act, Act::Known(_) | Act::AnotherKnown(_)))
-    {
+    let mut known = if events.iter().any(|event| {
+        matches!(
+            event.act,
+            Act::Known(_) | Act::AnotherKnown(_) | Act::Photo(_)
+        )
+    }) {
         let host = options.camera.as_ref().ok_or_else(|| {
             io::Error::other("known needs the lamp's bus: run the scene with `pai-sim scene`")
         })?;
-        Some(Known::on(host)?)
+        let photo = events.iter().any(|one| matches!(one.act, Act::Photo(_)));
+        Some(Known::on(host, photo)?)
     } else {
         None
     };
@@ -1444,6 +1612,7 @@ pub fn play_with(
                 }
                 Act::Known(id) => person.known.clone_from(id),
                 Act::AnotherKnown(id) => person.another_known.clone_from(id),
+                Act::Photo(name) => person.photo = Some((name.clone(), false)),
                 Act::Pass(until) => passes_until = Some(*until),
                 Act::Slide(slide) => clock.leave_slide(*slide)?,
                 Act::Press => clock.leave_press(Some(now_us))?,
@@ -1469,6 +1638,64 @@ pub fn play_with(
                     }
                     muted = Some(*on);
                 }
+                Act::Update(asked) => {
+                    if out.update.is_none() {
+                        let declared = UpdateStatus::declaration();
+                        out.update = Some(stamped(bus.publisher_declared(
+                            UpdateStatus::TOPIC,
+                            &declared,
+                            "update",
+                        ))?);
+                    }
+                    // A sentence once begun is finished before the lamp goes, and one that isn't quiet yet gets the
+                    // moment once more.
+                    if let Some(telling) = out.telling.as_mut() {
+                        telling.listen(now_us);
+                    }
+                    if asked.is_none()
+                        && let Some(telling) = out.telling.as_mut()
+                        && (telling.saying(now_us) || !telling.quiet(now_us))
+                    {
+                        let more_us = if telling.saying(now_us) {
+                            0
+                        } else {
+                            UPDATE_MOMENT_US
+                        };
+                        telling.over_us = Some(now_us + more_us);
+                    } else if let Some(update) = out.update.as_mut() {
+                        let round = now_us / 1_000;
+                        update.publish_json(now_us, &updater(*asked, round))?;
+                        if let Some(Telling { id, .. }) = out.telling.take() {
+                            let _ = ask_act(bus, format!("{id}-back"), Some(&id));
+                        }
+                        if *asked == Some(UpdateRound::ASKED_NOW) {
+                            let goes = bus.subscribe_typed(
+                                ActProgress::TOPIC,
+                                "scene",
+                                ActProgress::TYPE,
+                            )?;
+                            let ends = bus.subscribe_typed(
+                                RobotOutcome::TOPIC,
+                                "scene",
+                                RobotOutcome::TYPE,
+                            )?;
+                            let voice =
+                                bus.subscribe_typed(VoiceState::TOPIC, "scene", VoiceState::TYPE)?;
+                            let id = format!("update-{round}-1");
+                            out.telling = Some(Telling {
+                                refused: ask_act(bus, id.clone(), None),
+                                id,
+                                goes,
+                                ends,
+                                voice,
+                                busy_us: None,
+                                busy: false,
+                                status: None,
+                                over_us: None,
+                            });
+                        }
+                    }
+                }
                 Act::LampStands(up) => {
                     if out.body.is_none() {
                         out.body = Some(body_publishers(bus)?);
@@ -1476,6 +1703,17 @@ pub fn play_with(
                     stands = Some(*up);
                 }
                 Act::End => {}
+            }
+        }
+        if let Some(telling) = out.telling.as_mut() {
+            telling.listen(now_us);
+        }
+        if let Some(telling) = out.telling.take_if(|telling| telling.goes_now(now_us))
+            && let Some(update) = out.update.as_mut()
+        {
+            update.publish_json(now_us, &updater(None, 0))?;
+            if telling.status.is_none() {
+                let _ = ask_act(bus, format!("{}-back", telling.id), Some(&telling.id));
             }
         }
         // The real body's pose before the look, so that a place in the room is seen from where the head points now.
@@ -1539,6 +1777,7 @@ pub fn play_with(
             Vec::new()
         };
         if let Some(known) = known.as_mut() {
+            known.photo(&mut person);
             let here = person.in_view.then(|| person.known.clone()).flatten();
             let beside = person
                 .another
@@ -1794,6 +2033,56 @@ fn sets_a_reminder(events: &[Event]) -> bool {
         .any(|event| matches!(event.act, Act::Remind(..)))
 }
 
+/// What the updater says of a round begun at `began` that gives the lamp its moment, `asked` for so;
+/// with none, of no round.
+fn updater(asked: Option<&str>, began: u64) -> Value {
+    let round = asked.map(|asked| {
+        json!({"started_at_unix_ms": began, "step_started_at_unix_ms": began, "asked": asked,
+            "waiting": UpdateRound::WAITING_GIVE_WAY})
+    });
+    let now = if round.is_some() { "switching" } else { "idle" };
+    json!({"running": null, "now": now, "last": null, "round": round})
+}
+
+/// Asks `pai-act` as the updater does, by the updater's own way ([`speak::Line`]), on the host's clock, by which every
+/// ask is taken: a line of its own words, or `back`, the line it takes back. The play waits for no answer: whether it
+/// was refused comes back.
+fn ask_act(bus: &Bus, id: String, back: Option<&str>) -> std::sync::mpsc::Receiver<bool> {
+    let ask = match back {
+        Some(line) => {
+            json!({"id": id, "at_us": pai_ipc::monotonic_us(), "cause": null, "from": "part",
+            "action": {"kind": "withdraw", "what": line, "args": {ActRequest::SOURCE: "part:update"}}})
+        }
+        None => {
+            let line = speak::Line {
+                part: "update",
+                says: speak::Says::Words(pai_msgs::update_line::UPDATING_NOW),
+                waits: Duration::from_micros(2 * UPDATE_MOMENT_US),
+                first: true,
+                only_if_here: true,
+                voice: None,
+            };
+            json!(line.asked(&id).expect("the updater's line is a right ask"))
+        }
+    };
+    let (tell, refused) = std::sync::mpsc::channel();
+    let root = bus.root().to_owned();
+    std::thread::spawn(move || {
+        let (service, stem) = (ActAskReply::SERVICE, ActAskReply::STEM);
+        let answer = Bus::new(&root)
+            .and_then(|hosts| Client::new_private(&hosts, service, stem, "update"))
+            .and_then(|mut act| act.call(&id, &ask, ACT_ANSWERS_WITHIN));
+        if let Err(error) = &answer {
+            eprintln!("pai-sim: the updater's ask: {error}");
+        }
+        let _ = tell.send(answer.is_ok_and(|answer| answer["turn"] == "refused"));
+    });
+    refused
+}
+
+/// How long `pai-act` may take to say what becomes of an ask, in real time (`pai_ipc::speak`).
+const ACT_ANSWERS_WITHIN: Duration = Duration::from_secs(8);
+
 /// Whether the scene mutes (`mute`, `unmute`).
 fn mutes(events: &[Event]) -> bool {
     events.iter().any(|event| matches!(event.act, Act::Mute(_)))
@@ -1849,6 +2138,17 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
         for writer in StopHeard::WRITERS {
             crate::units::standing_in_too(&fs::canonicalize(&root)?, writer.unit, writer.user)?;
         }
+    }
+    // The updater's asks are taken from its unit alone.
+    if events
+        .iter()
+        .any(|event| matches!(event.act, Act::Update(_)))
+    {
+        crate::units::standing_in_too(
+            &fs::canonicalize(&root)?,
+            pai_msgs::ActAskReply::UPDATER,
+            "root",
+        )?;
     }
     // The stream takes a picture from the eyes alone.
     let sees = uses_the_camera(&events);
@@ -2085,6 +2385,132 @@ mod tests {
         assert_eq!(asked, [true, false]);
         assert_eq!(lines, ["thanks"]);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// `update` says what the updater does: a round that gives the lamp its moment, by whose ask, and
+    /// over; and for an Update now it asks `pai-act` to have it said, first and in its own words, and
+    /// takes that back.
+    #[test]
+    fn an_update_in_a_scene_is_the_updaters_own_word() {
+        let dir = folder("update");
+        let events =
+            parse("0:01 update now\n0:02 update over\n0:03 update auto\n0:04 end\n").unwrap();
+        assert!(parse("0:01 update soon\n").is_err());
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut says = bus
+            .subscribe_typed(UpdateStatus::TOPIC, "scene_test", UpdateStatus::TYPE)
+            .unwrap();
+        let mut act = an_act(&bus);
+        let (mut told, mut asked) = (Vec::new(), Vec::new());
+        play_with(&events, &clock, &bus, &Options::default(), |_| {
+            // The play goes faster than the asks, which are threads of their own.
+            let wait = Duration::from_millis(if asked.len() < 2 { 20 } else { 0 });
+            asked.extend(taken(&mut act, wait));
+            while let Some(said) = says.recv(Duration::ZERO).unwrap() {
+                let now: UpdateStatus = said.parse().unwrap();
+                let round = now.round.as_ref();
+                assert!(round.is_none_or(|round| round.giving_way() && now.now == "switching"));
+                told.push(round.map(|round| (round.asked_now(), round.asked_auto())));
+            }
+            true
+        })
+        .unwrap();
+        assert_eq!(told, [Some((true, false)), None, Some((false, true))]);
+        let [line, over] = &asked[..] else {
+            panic!("one line and its end: {asked:?}");
+        };
+        assert_eq!(line.source(), Some("part:update"));
+        assert!(line.goes_first() && line.only_if_here());
+        assert_eq!(
+            line.piece.as_ref().unwrap().text,
+            pai_msgs::update_line::UPDATING_NOW
+        );
+        assert_eq!(over.action.kind, pai_msgs::ActionKind::Withdraw);
+        assert_eq!(over.action.what, line.id);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// The updater's words have begun when its moment is over: the round goes on until they are said,
+    /// and they aren't taken back.
+    #[test]
+    fn an_update_in_a_scene_lets_the_lamp_finish_its_sentence() {
+        let dir = folder("update-begun");
+        let events = parse("0:01 update now\n0:02 update over\n0:06 end\n").unwrap();
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut says = bus
+            .subscribe_typed(UpdateStatus::TOPIC, "scene_test", UpdateStatus::TYPE)
+            .unwrap();
+        let mut act = an_act(&bus);
+        let mut goes = bus
+            .publisher_declared(ActProgress::TOPIC, &ActProgress::declaration(), "act")
+            .unwrap();
+        let mut ends = bus
+            .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "speak")
+            .unwrap();
+        let (mut asked, mut over_at, mut told_at) = (Vec::new(), None, None);
+        play_with(&events, &clock, &bus, &Options::default(), |at| {
+            let wait = if at >= Duration::from_secs(1) && asked.is_empty() {
+                Duration::from_secs(5)
+            } else {
+                Duration::ZERO
+            };
+            for ask in taken(&mut act, wait) {
+                let of = (ask.id.as_str(), None);
+                let kind = pai_msgs::ActSort::Speech;
+                let started = ActProgress::started(of, kind, "say".into(), 1, 0);
+                goes.publish_json(1, &started).unwrap();
+                asked.push(ask);
+            }
+            if told_at.is_none() && at >= Duration::from_secs(4) {
+                told_at = Some(at);
+                let end = json!({"ask": asked[0].id, "cause": null, "who": "voice", "what": "say",
+                    "outcome": "did", "why": null, "at_us": 1, "took_ms": 1});
+                ends.publish_json(1, &end).unwrap();
+            }
+            while let Some(said) = says.recv(Duration::ZERO).unwrap() {
+                if said.parse::<UpdateStatus>().unwrap().round.is_none() {
+                    over_at = Some(at);
+                }
+            }
+            true
+        })
+        .unwrap();
+        assert_eq!(asked.len(), 1, "not taken back: {asked:?}");
+        assert!(over_at >= told_at && told_at.is_some(), "{over_at:?}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A `pai-act` for the updater's asks, on the host's clock as the lamp's is.
+    fn an_act(bus: &Bus) -> pai_bus::service::Server {
+        use pai_bus::service::{Caller, Server, Writer};
+        let unit = ActAskReply::UPDATER;
+        let caller = Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some(unit.to_owned()),
+        };
+        let (service, stem) = (ActAskReply::SERVICE, ActAskReply::STEM);
+        let allowed = [Writer::new(unit, "root")];
+        let hosts = Bus::new(bus.root()).unwrap();
+        Server::bind_private_for_test(&hosts, service, stem, "act", &allowed, caller).unwrap()
+    }
+
+    /// The asks that came to it, each taken, the first within `wait`.
+    fn taken(act: &mut pai_bus::service::Server, mut wait: Duration) -> Vec<ActRequest> {
+        let mut asks = Vec::new();
+        while let Some(mut call) = act.recv(std::mem::take(&mut wait)).unwrap() {
+            let ask: ActRequest = serde_json::from_value(call.body.take()).unwrap();
+            ask.check().unwrap();
+            let given = ActAskReply {
+                turn: "given".to_owned(),
+                ..ActAskReply::default()
+            };
+            act.reply(call, Ok(json!(given))).unwrap();
+            asks.push(ask);
+        }
+        asks
     }
 
     /// `remind AT TEXT`: the real schedule is asked on real time, its status

@@ -105,6 +105,14 @@ impl ToldOut {
                 || self.rules_end.is_some_and(|end| end <= now_unix_ms))
     }
 
+    /// The same, asked again when `id` isn't among them: they may have met since.
+    pub fn names_with(&mut self, id: &str) -> &Names {
+        if !self.names.contains_key(id) {
+            self.ask_the_eyes();
+        }
+        &self.names
+    }
+
     /// Everybody the eyes have a name for, as they last said it.
     pub fn names(&self) -> &Names {
         &self.names
@@ -147,7 +155,9 @@ impl ToldOut {
             failed = today.and(week);
         }
         failed = failed.and(self.tell_rules(store, now_unix_ms, at));
-        self.ask_the_eyes();
+        if self.ask_the_eyes() {
+            failed = failed.and(pages.set_up_among(|id| self.names.contains_key(id)));
+        }
         let owner = owner_of(pages, &self.names);
         match known_people(pages, store, now_unix_ms) {
             Ok(ids) => {
@@ -163,11 +173,16 @@ impl ToldOut {
         }
         for (id, said) in &mut self.people {
             let who = who_is(id, owner.as_ref(), &self.names);
+            let may = may_have_set_up(id, pages, &self.names);
             let now = person(pages, store, id, who, now_unix_ms);
             let read = said.is_some() || self.followed.contains(id);
             let forgot = forgot.clone();
             let told = now.and_then(|now| {
-                let now = MemoryOfPerson { forgot, ..now };
+                let now = MemoryOfPerson {
+                    forgot,
+                    may_have_set_up: may,
+                    ..now
+                };
                 say_of(&self.bus, id, said, read, now, at)
             });
             failed = failed.and(told);
@@ -226,7 +241,11 @@ impl ToldOut {
         let owner = owner_of(pages, &self.names);
         let who = who_is(id, owner.as_ref(), &self.names);
         let now = person(pages, store, id, who, now_unix_ms)?;
-        let now = MemoryOfPerson { forgot, ..now };
+        let now = MemoryOfPerson {
+            forgot,
+            may_have_set_up: may_have_set_up(id, pages, &self.names),
+            ..now
+        };
         let said = self.people.entry(id.to_owned()).or_default();
         let read = said.is_some() || self.followed.contains(id);
         say_of(&self.bus, id, said, read, now, at)
@@ -253,23 +272,50 @@ fn say_of(
 /// Everybody the eyes have a name for, by memory's id.
 pub type Names = BTreeMap<String, String>;
 
-/// The owner's id and name. The eyes keep a person's id under a new name, so theirs goes first.
-pub(crate) fn owner_of(pages: &Pages, names: &Names) -> Option<(String, String)> {
-    let name = pages.owner_name()?;
-    let same = |of: &str| of.trim().to_lowercase() == name.trim().to_lowercase();
-    let kept = names.iter().find(|(_, of)| same(of));
-    let id = kept.map_or_else(|| known::person_id(&name), |(id, _)| id.clone());
-    Some((id, name))
+/// The owner's id, and their name when there is one.
+pub(crate) type Owner = (String, Option<String>);
+
+/// The owner: whoever the eyes know by the name typed when the lamp was set up, else whoever said that it
+/// was them (contract 0.366). The typed name goes first, so that nobody's yes stands in the way of the one
+/// it is the name of. The eyes keep a person's id under a new name, and an id is made of the first one, so
+/// a new name changes nothing.
+pub(crate) fn owner_of(pages: &Pages, names: &Names) -> Option<Owner> {
+    let typed = pages.owner_name();
+    if let Some(typed) = &typed {
+        let same = |of: &str| of.trim().to_lowercase() == typed.trim().to_lowercase();
+        if let Some((id, _)) = names.iter().find(|(_, of)| same(of)) {
+            return Some((id.clone(), Some(typed.clone())));
+        }
+        let id = known::person_id(typed);
+        if let Some(now) = names.get(&id) {
+            return Some((id, Some(now.clone())));
+        }
+    }
+    if let Some(id) = pages.set_up().by {
+        let name = names.get(&id).cloned();
+        return Some((id, name));
+    }
+    typed.map(|typed| (known::person_id(&typed), Some(typed)))
+}
+
+/// Whether it may have been `id` who set the lamp up: the eyes know them, and nobody they know is the owner,
+/// and `id` hasn't said that it wasn't them. The typed name itself is told to nobody.
+pub(crate) fn may_have_set_up(id: &str, pages: &Pages, names: &Names) -> bool {
+    let known = |id: &str| names.contains_key(id);
+    known(id)
+        && !owner_of(pages, names).is_some_and(|(owner, _)| known(&owner))
+        && !pages.set_up().not_by.iter().any(|not| not == id)
 }
 
 /// The name of `id`, if there is one, and whether they are the owner.
 pub(crate) fn who_is<'a>(
     id: &str,
-    owner: Option<&'a (String, String)>,
+    owner: Option<&'a Owner>,
     names: &'a Names,
 ) -> (Option<&'a str>, bool) {
     let own = owner.filter(|(owner, _)| owner == id);
-    let name = own.map(|(_, name)| name).or_else(|| names.get(id));
+    let name = own.and_then(|(_, name)| name.as_ref());
+    let name = name.or_else(|| names.get(id));
     (name.map(String::as_str), own.is_some())
 }
 
@@ -295,6 +341,7 @@ pub fn now(
         let who = who_is(id, owner.as_ref(), names);
         person(pages, store, id, who, now_unix_ms).map(|now| MemoryOfPerson {
             forgot: forgot.clone(),
+            may_have_set_up: may_have_set_up(id, pages, names),
             ..now
         })
     });

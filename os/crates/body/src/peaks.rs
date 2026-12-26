@@ -110,8 +110,23 @@ impl Peaks {
 
     fn write(&self) -> io::Result<()> {
         fs::create_dir_all(&self.dir)?;
-        crate::first_stand::write_json(&path(&self.dir, self.days), &self.kept)
+        write_json(&path(&self.dir, self.days), &self.kept)
     }
+}
+
+/// `value` as JSON at `path`, whole or not at all: written beside it, synced,
+/// renamed over it and the folder synced.
+fn write_json(path: &Path, value: &impl Serialize) -> io::Result<()> {
+    use std::io::Write;
+    let new = path.with_extension("json.new");
+    let mut file = fs::File::create(&new)?;
+    file.write_all(&serde_json::to_vec_pretty(value)?)?;
+    file.sync_all()?;
+    fs::rename(&new, path)?;
+    if let Some(parent) = path.parent() {
+        fs::File::open(parent)?.sync_all()?;
+    }
+    Ok(())
 }
 
 fn path(dir: &Path, days: i64) -> PathBuf {

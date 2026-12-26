@@ -454,6 +454,7 @@ fn say_preview(bus: Option<&pai_bus::Bus>, trial: &Preview) -> Result<Option<Val
         waits: PREVIEW_BEGINS_WITHIN,
         first: false,
         voice: trial.voice.as_deref(),
+        only_if_here: false,
     };
     let until = Instant::now() + PREVIEW_WAIT;
     let name = crate::onboarding_page::BUS_NAME;

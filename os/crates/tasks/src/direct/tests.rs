@@ -40,6 +40,10 @@ pub(crate) struct FakeState {
     /// Called at each `send`, with the turn: the agent's side (the
     /// launcher's claim, a make's `answer.md`).
     on_send: Option<OnSend>,
+    /// It takes no more than this many runs at once.
+    room: Option<usize>,
+    /// Sends it had no room for.
+    turned_away: u32,
     /// The next send is refused after `on_send`, never taken (a 4xx).
     refused_after_hook: bool,
     /// The next send is answered busy after `on_send`, never taken.
@@ -170,6 +174,11 @@ impl AgentSession for Fake {
         }
         let mut state = self.state();
         state.on_send = hook;
+        let going = (state.runs.values().filter(|(_, end)| end.is_none())).count();
+        if state.room.is_some_and(|room| going >= room) {
+            state.turned_away += 1;
+            return Err(Error::Full("as many runs as it takes".into()));
+        }
         if std::mem::take(&mut state.refused_after_hook) {
             return Err(Error::Refused("the gateway refused the turn".into()));
         }
@@ -2766,6 +2775,65 @@ fn hermes_tasks_go_side_by_side() {
     assert_eq!(state(&one), "working");
     lamp.fake.answer(&lamp.fake.run_of(1), "Two days in Hue.");
     until("the first answered", || state(&one) == "idle");
+}
+
+/// Hermes with room for `room` runs, ready.
+fn with_room(room: usize) -> Started {
+    let lamp = started(Fake::of(Engine::Hermes));
+    until("ready", || lamp.direct.is_ready());
+    lamp.fake.state().room = Some(room);
+    lamp
+}
+
+/// A task of its own name, handed to Hermes.
+fn hermes_task(lamp: &Started, name: &str) -> String {
+    let mut launch = launch(EngineKind::Hermes, name);
+    launch.name = name.into();
+    joined(lamp.direct.spoken_launch(&launch))
+}
+
+/// With every place taken a task isn't failed, however long the others take: it says that it hasn't
+/// begun, isn't sent again and again, and goes as soon as one of them ends.
+#[test]
+fn a_task_that_finds_no_room_goes_once_another_ends() {
+    let lamp = with_room(2);
+    let state = |agent: &str| lamp.direct.observe(agent).unwrap().state;
+    let one = hermes_task(&lamp, "lamp-1");
+    let two = hermes_task(&lamp, "lamp-2");
+    until("both sent", || lamp.fake.state().sent.len() == 2);
+    assert!(!lamp.direct.waits(&one) && !lamp.direct.waits(&two));
+    let three = hermes_task(&lamp, "lamp-3");
+    let four = hermes_task(&lamp, "lamp-4");
+    until("turned away", || lamp.fake.state().turned_away > 0);
+    std::thread::sleep(3 * BUSY_RETRY);
+    assert_eq!(lamp.fake.state().turned_away, 1);
+    assert!(lamp.direct.waits(&three) && lamp.direct.waits(&four));
+    assert!(lamp.direct.is_ready());
+    // One that waits can be stopped, and nothing of it was ever sent.
+    let stopped = lamp.direct.stop(&three, Duration::from_secs(5));
+    assert_eq!(stopped, Stop::Stopped);
+    lamp.fake.answer(&lamp.fake.run_of(2), "Done.");
+    until("the fourth sent", || lamp.fake.state().sent.len() == 3);
+    assert_eq!(lamp.fake.state().sent[2].task_id, "lamp-4");
+    until("begun", || !lamp.direct.waits(&four));
+    assert_eq!(
+        (state(&one), state(&four)),
+        ("working".into(), "working".into())
+    );
+}
+
+/// The places are taken by runs that aren't this part's: no end of its own would tell it that there
+/// is room, so it asks again, and is never failed for it.
+#[test]
+fn a_task_that_finds_no_room_among_others_runs_asks_again() {
+    let lamp = with_room(0);
+    let one = hermes_task(&lamp, "lamp-1");
+    let more = SEND_TRIES_MOST + 1;
+    until("asked again", || lamp.fake.state().turned_away >= more);
+    assert!(lamp.direct.waits(&one));
+    lamp.fake.state().room = None;
+    until("sent", || lamp.fake.state().sent.len() == 1);
+    assert!(!lamp.direct.waits(&one));
 }
 
 /// What a person adds to a task waits for that task's own turn, and for no
