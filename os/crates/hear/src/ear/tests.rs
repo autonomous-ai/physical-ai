@@ -39,24 +39,21 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<()>) {
                 return;
             };
             let _ = opened.send(());
-            let (mut samples, mut spoke) = (0_u32, 0);
-            let (mut from, mut asked_at) = (0.0, 0);
+            let (mut samples, mut from) = (0_u32, 0.0);
             let mut speech = Vec::new();
             while let Some(Ok(frame)) = socket.next().await {
                 match frame {
                     Frame::Binary(sound) => {
-                        samples += sound.len() as u32 / 2;
-                        if sound.iter().any(|byte| *byte != 0) {
-                            spoke = samples;
-                        }
-                        speech.extend(sound.iter().copied().filter(|byte| *byte != 0));
+                        // As Parakeet does: 0.12 s of each message, and the rest is dropped.
+                        let kept = &sound[..sound.len().min(3_840)];
+                        samples += kept.len() as u32 / 2;
+                        speech.extend(kept.iter().copied().filter(|byte| *byte != 0));
                     }
                     Frame::Text(text) if text.contains("Finalize") => {
-                        // As the real one does: up to where they last spoke, and not to the end of the quiet.
-                        let to = f64::from(spoke) / 16_000.0;
+                        let to = f64::from(samples) / 16_000.0;
                         // With the 300 ms before it and the pause after it, a knock is shorter.
                         let plain = speech.iter().all(|byte| *byte == FROM_MIC1);
-                        let words = match (samples - asked_at > 9_600, plain) {
+                        let words = match (to - from > 0.6, plain) {
                             (true, true) => "plain words",
                             (true, false) => "words",
                             _ => "",
@@ -67,7 +64,7 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<()>) {
                             "start": from, "duration": to - from,
                             "channel": {"alternatives": [{"transcript": words}]},
                         });
-                        (from, asked_at) = (to, samples);
+                        from = to;
                         let _ = socket.send(Frame::text(result.to_string())).await;
                     }
                     _ => {}
@@ -140,7 +137,10 @@ impl Room {
     }
 
     fn on(name: &str, topics: Topics) -> Self {
-        let root = PathBuf::from(format!("/tmp/hear-{}-{name}", std::process::id()));
+        let root = PathBuf::from(format!(
+            "/Volumes/hear2build/h{}-{name}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&root);
         let bus = Bus::new(&root).unwrap();
         let runtime = tokio::runtime::Runtime::new().unwrap();

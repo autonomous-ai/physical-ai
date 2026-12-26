@@ -53,9 +53,10 @@ acts on those; only the comparison reads them.
 2. **Speech to text** gets the sound as it comes. The room's lines go to Parakeet, a talk's lines to Nova
    (the product owner's split). A room's line that is called is read again whole by Nova (contract 0.265).
 3. **At a pause** it asks speech to text for what it has, and says it with `until_us` once speech to text
-   has listened that far: up to the end of what they said. It never answers for the quiet after it, which it was sent
-   too: `pai-hear` waited for that at first, and lost a second at each pause and at each end (the trial of 26 Dec, 8 of 8
-   lines). An answer that stops short of their speech is asked for again, until one goes no further than the one before.
+   has listened as far as they spoke. An answer that stops short of that is asked for again: Nova is 0.5 to 1 s
+   behind at times. If the next one goes no further, some of the sound never got there, and the line is read whole (6).
+   The sound goes there in blocks of 10 ms, as it was heard. In the trial of 26 Dec the start of each line went as one
+   message, of which Parakeet kept 0.12 s: "Hey Lamp" was lost, and no answer ever reached the end.
    If nobody speaks after that, these are the line's words, and nothing is asked for a second time.
 4. **It ends** when the mind says the person has finished. When it says they haven't, no quiet ends the line, however
    long. While it has said nothing, the line stays open for as long as it does at most by its sound (1.5 s): a model

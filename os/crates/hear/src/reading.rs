@@ -54,16 +54,23 @@ pub enum Told {
 /// A second reading begun at a pause; empty when there is none. Let go of, it ends.
 pub type Ahead = JoinSet<(Read, Option<String>)>;
 
-/// The words up to where they last spoke, asked of the live reading. It answers for speech: the quiet after it, which it
-/// was sent too, is in no answer, so nobody may wait for that.
+/// The words up to where they last spoke, asked of the live reading. How much of the quiet after it an answer takes in
+/// says nothing about them.
 #[derive(Clone, Copy)]
 struct Rest {
     spoke: f64,
     /// How far its last answer to an ask went.
     answered: Option<f64>,
-    /// They are here.
-    here: bool,
+    is: Is,
     by: Instant,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Is {
+    Asked,
+    Here,
+    /// It has not had all of the sound: what words it has are not all there were.
+    Missed,
 }
 
 impl Rest {
@@ -73,22 +80,21 @@ impl Rest {
         (here || live.ask()).then(|| Self {
             spoke,
             answered: None,
-            here,
+            is: if here { Is::Here } else { Is::Asked },
             by: Instant::now() + LAST_WORDS,
         })
     }
 
-    /// Its next result, which `words` has. One that stops short of their speech, as it hadn't heard all of it yet, is
-    /// asked again (hear-m2 on #12831, 24 Dec), until an answer goes no further than the one before: it has no more.
+    /// Its next result, which `words` has. One that stops short of their speech is asked again: Nova, asked at a pause,
+    /// was 0.5 to 1 s behind (hear-m2 on #12964, 26 Dec). When that goes no further, the rest never reached it.
     fn heard(&mut self, live: &mut Stream, words: &Words, to: f64, asked_for: bool) {
-        self.here |= words.covers(self.spoke);
-        if asked_for && !self.here {
-            self.here = self.answered.is_some_and(|before| to <= before);
-            self.answered = Some(to);
-            if !self.here {
-                // One it can't be asked again runs out by itself.
-                live.ask();
+        if words.covers(self.spoke) {
+            self.is = Is::Here;
+        } else if asked_for && self.is == Is::Asked {
+            if self.answered.is_some_and(|before| to <= before) || !live.ask() {
+                self.is = Is::Missed;
             }
+            self.answered = Some(to);
         }
     }
 }
@@ -111,8 +117,8 @@ pub async fn read(
     let spoke = loop {
         // What it was asked at a pause is here, or won't come.
         if let Some((since_us, rest)) = pause {
-            let here = live.is_some() && rest.here;
-            if here || live.is_none() || rest.by <= Instant::now() {
+            let here = live.is_some() && rest.is == Is::Here;
+            if live.is_none() || rest.is != Is::Asked || rest.by <= Instant::now() {
                 let words = words.settled().filter(|_| here);
                 told(Told::Paused(since_us, words.map(str::to_owned)));
                 (pause, said_all) = (None, here);
@@ -147,7 +153,7 @@ pub async fn read(
                         let nobody = Rest {
                             spoke,
                             answered: None,
-                            here: false,
+                            is: Is::Missed,
                             by: Instant::now(),
                         };
                         pause = Some((since_us, rest.flatten().unwrap_or(nobody)));
@@ -188,7 +194,7 @@ pub async fn read(
             if rest.is_none() {
                 why = Some("speech to text takes no more sound".to_owned());
             }
-            while let Some(rest) = rest.as_mut().filter(|rest| !rest.here)
+            while let Some(rest) = rest.as_mut().filter(|rest| rest.is == Is::Asked)
                 && why.is_none()
             {
                 match timeout_at(rest.by, stream.said()).await {
@@ -201,6 +207,9 @@ pub async fn read(
                     Ok(None) => why = Some("speech to text is gone".into()),
                     Err(_) => why = Some("no last words in time".into()),
                 }
+            }
+            if rest.is_some_and(|rest| rest.is == Is::Missed) {
+                why = Some("speech to text has not had all of the sound".into());
             }
         }
         match why {
@@ -271,22 +280,19 @@ mod tests {
         Hangs,
     }
 
+    /// Of a longer message Parakeet keeps so many samples and drops the rest.
+    const KEEPS: usize = 1_920;
+
     async fn live(answers: &'static [&'static str], then: Then) -> Stream {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = format!("ws://{}/live", listener.local_addr().unwrap());
         tokio::spawn(async move {
             let (socket, _) = listener.accept().await.unwrap();
             let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
-            let (mut samples, mut spoke) = (0, 0);
-            let (mut from, mut answers) = (0.0, answers.iter());
+            let (mut samples, mut from, mut answers) = (0, 0.0, answers.iter());
             while let Some(Ok(message)) = socket.next().await {
                 match message {
-                    Message::Binary(sound) => {
-                        samples += sound.len() / 2;
-                        if sound.iter().any(|byte| *byte != 0) {
-                            spoke = samples;
-                        }
-                    }
+                    Message::Binary(sound) => samples += (sound.len() / 2).min(KEEPS),
                     Message::Text(text) if text.contains("Finalize") => {
                         let Some(words) = answers.next() else {
                             match then {
@@ -294,9 +300,9 @@ mod tests {
                                 Then::Stays | Then::Hangs => continue,
                             }
                         };
-                        // As the real one does: up to where they last spoke. Behind by half a second, if so.
-                        let behind = if words.ends_with('…') { 8_000 } else { 0 };
-                        let to = f64::from(u32::try_from(spoke - behind).unwrap()) / 16_000.0;
+                        // As Nova does: 0.06 s short of what it was sent, or far behind.
+                        let behind = if words.ends_with('…') { 9_000 } else { 960 };
+                        let to = f64::from(u32::try_from(samples - behind).unwrap()) / 16_000.0;
                         let words = words.trim_end_matches('…');
                         let result = serde_json::json!({
                             "type": "Results", "is_final": true, "from_finalize": true,
@@ -420,21 +426,29 @@ mod tests {
         assert_eq!(last, Some(words("Hey Lamp.")));
     }
 
-    /// It hadn't heard all of it when it was asked: "Hey" for "Hey Lamp." (hear-m2, 24 Dec). Asked again, it has.
-    /// And one that never gets there, however often, holds nobody up once it says nothing more.
+    /// It hadn't heard all of it when it was asked: "Hey" for "Hey Lamp." (hear-m2, 24 Dec). Asked again, it has. One
+    /// that gets no further has lost some, so its words aren't taken for all: the line is read whole, at once.
     #[tokio::test]
     async fn an_answer_short_of_what_they_said_is_asked_for_again_at_once() {
-        let whole = whole("500 Not asked", "").await;
-        for (answers, at_the_pause) in [
-            (&["Hey…", "Lamp,", "play…", "jazz."][..], "Hey Lamp,"),
-            (&["Hey Lamp,…", "…", "play jazz.…", "…"], "Hey Lamp,"),
+        let whole = whole("200 OK", "All of it.").await;
+        for (answers, at_the_pause, last) in [
+            (
+                &["Hey…", "Lamp,", "play…", "jazz."][..],
+                Some("Hey Lamp,"),
+                words("Hey Lamp, play jazz."),
+            ),
+            (
+                &["Lamp,…", "…", "play jazz.…", "…"],
+                None,
+                Told::Whole(Read::Words("All of it.".into())),
+            ),
         ] {
             let began = Instant::now();
             let told = line(Some(live(answers, Then::Hangs).await), &whole).await;
             assert!(began.elapsed() < LAST_WORDS / 2, "{:?}", began.elapsed());
-            let paused = Told::Paused(7, Some(at_the_pause.into()));
+            let paused = Told::Paused(7, at_the_pause.map(str::to_owned));
             assert!(told.contains(&paused), "{told:?}");
-            assert_eq!(told.last(), Some(&words("Hey Lamp, play jazz.")));
+            assert_eq!(told.last(), Some(&last));
         }
     }
 

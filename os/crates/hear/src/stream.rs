@@ -5,6 +5,7 @@
 //! ([`Said::Gone`]) and the line's sound is read whole by another way: nothing here waits or tries again.
 use crate::{
     net,
+    turn::BLOCK,
     words::{self, Heard},
 };
 use futures_util::{SinkExt, StreamExt};
@@ -120,10 +121,14 @@ impl Stream {
         })
     }
 
-    /// Hands on `samples`, 16 kHz mono. False when the service stopped reading or is gone: never waits.
+    /// Hands on `samples`, 16 kHz mono, in blocks as they were heard: of a longer message Parakeet keeps the first
+    /// 0.12 s and drops the rest without a word, which was the start of each line (hear-m2 on #12964, 26 Dec). False when
+    /// the service stopped reading or is gone: never waits.
     pub fn hear(&mut self, samples: &[i16]) -> bool {
-        let bytes = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
-        self.out.try_send(Out::Sound(bytes)).is_ok()
+        samples.chunks(BLOCK).all(|block| {
+            let bytes = block.iter().flat_map(|s| s.to_le_bytes()).collect();
+            self.out.try_send(Out::Sound(bytes)).is_ok()
+        })
     }
 
     /// Asks for the words of everything sent so far, now. The answer has [`Heard::asked_for`].
@@ -247,7 +252,8 @@ mod tests {
                 && let Some(Ok(message)) = socket.next().await
             {
                 match message {
-                    Message::Binary(sound) => bytes += sound.len(),
+                    // As Parakeet does: 0.12 s of a message, and the rest is dropped.
+                    Message::Binary(sound) => bytes += sound.len().min(3_840),
                     Message::Text(text) if text.contains("Finalize") => {
                         answered += 1;
                         let seconds = bytes as f64 / 2.0 / 16_000.0;
@@ -273,7 +279,9 @@ mod tests {
     async fn sound_goes_in_and_its_words_come_back_when_asked() {
         let (address, got) = listener(1).await;
         let mut stream = Stream::open(&service(address)).await.unwrap();
-        for _ in 0..50 {
+        // The start of a line comes at once.
+        assert!(stream.hear(&[7; 9_600]));
+        for _ in 0..20 {
             assert!(stream.hear(&[7; 320]));
         }
         assert!(stream.ask());
