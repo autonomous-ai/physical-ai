@@ -2,10 +2,10 @@
 //! cleaned sound is, in dBFS.
 //!
 //! ```text
-//! own MIC.pcm RENDER.pcm [CLEAN.pcm]
+//! own MIC.pcm RENDER.pcm [CLEAN.pcm [OVER.pcm]]
 //! ```
 //!
-//! CLEAN.pcm gets the cleaned sound itself. Raw 16-bit samples from the same moment on: the microphone at 16 kHz, what the speaker played at 24 kHz.
+//! CLEAN.pcm gets the cleaned sound itself, OVER.pcm the one with a person over the lamp's voice kept (`mic2/over_voice`). Raw 16-bit samples from the same moment on: the microphone at 16 kHz, what the speaker played at 24 kHz.
 use pai_audio::{CAPTURE_SAMPLES, EchoProcessor, RENDER_SAMPLES};
 
 fn samples(path: &str) -> Vec<i16> {
@@ -19,6 +19,7 @@ fn main() {
     let (microphone, render) = (samples(&files[0]), samples(&files[1]));
     let mut canceller = EchoProcessor::new(false).with_over_voice();
     let mut cleaned: Vec<u8> = Vec::new();
+    let mut over: Vec<u8> = Vec::new();
     let mut half: Option<(Option<bool>, f64)> = None;
     let heard = microphone.chunks_exact(CAPTURE_SAMPLES);
     for (heard, played) in heard.zip(render.chunks_exact(RENDER_SAMPLES)) {
@@ -27,6 +28,8 @@ fn main() {
         let heard = heard.try_into().expect("a block");
         let clean = canceller.capture(heard, 0).expect("captured");
         cleaned.extend(clean.iter().flat_map(|sample| sample.to_le_bytes()));
+        let kept = canceller.over_voice().copied().unwrap_or(clean);
+        over.extend(kept.iter().flat_map(|sample| sample.to_le_bytes()));
         let power: f64 = clean
             .iter()
             .map(|&s| (f64::from(s) / 32_768.0).powi(2))
@@ -46,5 +49,8 @@ fn main() {
     }
     if let Some(file) = files.get(2) {
         std::fs::write(file, cleaned).expect("the cleaned sound");
+    }
+    if let Some(path) = files.get(3) {
+        std::fs::write(path, over).expect("written");
     }
 }
