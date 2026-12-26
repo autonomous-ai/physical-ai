@@ -1467,13 +1467,16 @@ def work_told(requests, words):
 
 
 def scene_task_two(messages, report, args, requests):
-    """Two jobs at once: each begins on its own asking and ends once; asked about in between, the talk is told both as under way; the one
+    """Two jobs at once: each begins on its own asking, the second as work beside the first, and ends once; asked about in between, the talk is told both as under way; the one
     stopped by name is the one that ends `cut`, and the other goes on to its end, which is told once."""
     decisions = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line"]
     ran = [m for m in decisions if ("run", "accepted") in task_acts(m)]
     if not report.check(len(ran) == 2, "two-begun", f"two jobs began, each on its asking ({ns(ran)})" if len(ran) == 2
                         else f"{len(ran)} jobs began"):
         return
+    # Work of theirs is going: the talk is told so, starts nothing, and asks again with `beside` for this is other work.
+    asked = [setting for verb, setting in task_acts(ran[1]) if verb == "run"]
+    report.check(asked == [ALREADY, "accepted"], "beside-what-goes", f"the second was asked for as {asked}")
     first, second = (m.payload.get("id") for m in ran)
     stop = next((m for m in heard_lines(messages) if "stop the packing list" in m.payload["text"].lower()), None)
     if not report.check(stop is not None, "the-stop", f"heard at n={stop.n}" if stop else "no line that stops one"):
