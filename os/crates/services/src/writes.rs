@@ -627,7 +627,7 @@ fn prepare_unbounded(
                 );
                 query.push(("sendUpdates", "all".to_owned()));
                 invited = format!(
-                    ", inviting {} (each gets an invitation by email)",
+                    " and send an invitation by email to {}",
                     attendees.join(", ")
                 );
             }
@@ -639,7 +639,7 @@ fn prepare_unbounded(
                 &query,
                 event,
                 format!(
-                    "Add an event to your Google Calendar ({calendar}): \"{name}\", from {}{invited}.{noted} Seen by whoever your calendar is shared with{}.",
+                    "Add an event to your Google Calendar ({calendar}){invited}: \"{name}\", from {}.{noted} Seen by whoever your calendar is shared with{}.",
                     clock.span(start, end),
                     if attendees.is_empty() {
                         ""

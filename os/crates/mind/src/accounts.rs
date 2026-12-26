@@ -36,7 +36,8 @@ not read, you read on and tell them what comes in another turn: call";
 pub const WRITE: &str = "service_write";
 /// How the model is to read back what waits for their yes.
 pub(crate) const READ_BACK: &str = "Say all of it to them, leaving nothing out, and ask whether you \
-shall do it.";
+shall do it. Where it goes to an address, that address is what they say yes to: say each one. \"Your\" in \
+it is theirs, and they asked for it themselves.";
 /// When nothing could be made ready; the function's name follows.
 pub(crate) const MAKE_AGAIN: &str = "When something is missing that they have told you, or that you can \
 tell yourself, you make it ready again: call";

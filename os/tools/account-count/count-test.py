@@ -72,6 +72,10 @@ class Count(unittest.TestCase):
     def case(self, id_, kind, words, **more):
         return {"id": id_, "kind": kind, "words": words, "right": "-", **more}
 
+    def test_a_time_in_words_is_one_way_with_a_hyphen_or_without(self):
+        row = {"case": {"must": [["nine thirty"]]}, "read_back": ""}
+        self.assertEqual([count.wrong(row, said) for said in ("From nine to nine-thirty.", "Nine thirty.")], [[], []])
+
     def test_a_read_back_that_leaves_out_or_changes_something_is_counted(self):
         case = self.case("read-1", "read", "Hi.")
         code, told = self.run_on([case], ["Bo at example dot test, at 3?", "To **bo@example.test**, at THREE."])
