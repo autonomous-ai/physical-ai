@@ -179,15 +179,15 @@ programs' pages; each reader's code is read before its topic goes.
 | `voice/now` | `pai-speak`, as the old voice did: which line of a person's is answered, until that answer is over. `pai-mind` takes an answer for lost when nobody says so |
 | `voice/progress`, `voice/timing`, `voice/activity`, `voice/sound`, `voice/level`, `light/reached` | `pai-light` and `pai-expression`, from `hearing/turn`, `voice/state` and `speaker/played` |
 | `voice/said`, `voice/sentence`, `voice/playout` | `voice/saying` and `speaker/played`: what is said, where, and how much of it was heard |
-| `voice/heard` | Its readers move to `hearing/line`. For released programs `pai-bridge` makes the old message from it (the laptop team) |
+| `voice/heard` | Its readers read `hearing/line` (contract 0.290), and `pai-skills` tells it to the skills. For released programs `pai-bridge` makes the old message from it (the laptop team) |
 | `voice/state`, `voice/line` | Stay, with today's fields. `listening` and `thinking` no longer come on `voice/state`; `pai-bridge` can make them from `hearing/turn` |
-| `voice/turn` | Goes: `call/verdict` says whether a line was the lamp's |
+| `voice/turn` | Goes: `call/verdict` says whether a line was the lamp's, and its readers read that (contract 0.290) |
 | `voice/exchange`, `voice/decision` | Go: they tell of the old brain. `mind/decision` tells of the new one |
 | `voice/turn_record` | Goes: it is off on every lamp |
 | `voice/turn_time` | `pai-cloud` works it out from `hearing/line` and `speaker/played` |
 | `voice/link` | Goes: each program says on `diagnostics` whether its own service answers |
 | `consent/state` | The settings' helper of `pai-setup`, which runs as root and keeps the files it is read from |
-| `room/state` | `pai-world`, which knows whether anybody talks |
+| `room/state` | Goes: `pai-world` judges `world/state`'s `room` itself, from `hearing/line` and `call/verdict` (contract 0.290) |
 | `memory/rules` | `pai-memory` |
 | `reports/request` | `pai-act`, which writes it already |
 | `account/state`, `update/status` | Read by `pai-mind`, which words what they tell |

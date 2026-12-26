@@ -130,7 +130,6 @@ class Flow:
     def play(self, robot: Any, colour: str = "warm") -> asyncio.Task[None]:
         """The move, and its light beside it. ``colour`` is the light's name for whoever asks what it shows."""
         self._robot, self._going = robot, robot.draw(self.poses, self.step_ms)
-        self._began = asyncio.get_running_loop().time()
         if self.light:
             pictures = min(MOST_PICTURES - 1, math.floor(self.seconds / 0.04))
             step_ms = math.ceil(self.seconds * 1000 / pictures)
@@ -139,8 +138,10 @@ class Flow:
         return self._going
 
     async def at(self, beat: float) -> None:
-        """Until that beat. A move cut, dropped or failed before it ends the act here."""
-        left = self._began + beat * self.beat - asyncio.get_running_loop().time()
+        """Until that beat of the move, from when the body began it. A move cut, dropped or failed before it ends
+        the act here."""
+        began = await self._robot.begins(self._going)
+        left = 0.0 if began is None else began + beat * self.beat - asyncio.get_running_loop().time()
         if left > 0:
             await asyncio.wait({self._going}, timeout=left)
         if self._going.done():

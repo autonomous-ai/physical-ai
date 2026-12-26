@@ -8,8 +8,7 @@ use pai_audio::{
     CAPTURE_RATE, CAPTURE_SAMPLES, CaptureBlock, EchoProcessor, Result,
     capture::CaptureConfig,
     device::{CaptureDevice, ConfigureError, DeviceState},
-    duplex::{Heard, Hearing},
-    evidence::EchoEvidence,
+    duplex::own,
 };
 use pai_bus::monotonic_us;
 use std::{
@@ -69,19 +68,6 @@ pub struct Counts {
     pub begun: AtomicU64,
     /// Blocks that went on as they were heard, as nobody knew what the speaker played.
     pub uncancelled: AtomicU64,
-}
-
-/// Whose the sound left in a block is, if somebody hears speech in it: by the same reading of the canceller's evidence
-/// that tells the old voice. That the speaker has long been quiet, nobody can say who began to listen just now: the room
-/// may still ring with what was played before.
-pub fn own(evidence: &EchoEvidence) -> Option<bool> {
-    let hearing = Hearing::EVALUATED;
-    match hearing.heard(1.0, evidence) {
-        Heard::Own => Some(true),
-        Heard::Clear if evidence.blocks < u32::from(hearing.clear_after_blocks) => None,
-        Heard::Clear | Heard::Over => Some(false),
-        Heard::Still | Heard::Under | Heard::Unknown => None,
-    }
 }
 
 struct Microphone<D> {

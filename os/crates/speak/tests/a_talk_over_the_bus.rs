@@ -201,6 +201,19 @@ impl Lamp {
         Some(message.parse().unwrap())
     }
 
+    /// Whether what it said since the last look was a remark, by `voice/state` while it spoke.
+    fn remarks(&mut self) -> Vec<bool> {
+        let mut said = Vec::new();
+        while let Some(message) = self.states.recv(Duration::ZERO).unwrap() {
+            let state: VoiceState = message.parse().unwrap();
+            if state.state == Voice::Speaking {
+                said.push(state.remark);
+            }
+        }
+        said.dedup();
+        said
+    }
+
     fn outcome(&mut self) -> RobotOutcome {
         let message = self.outcomes.recv(Duration::from_secs(20)).unwrap();
         message.expect("an outcome").parse().unwrap()
@@ -542,6 +555,12 @@ fn it_says_which_line_it_answers_until_the_answer_is_over() {
         }
     }
     assert_eq!(last, Some(None));
+    // An answer is no remark, and words that answer nobody are one (`voice/state`, contract 0.286).
+    assert_eq!(lamp.remarks(), [false]);
+    lamp.goal("c-3", talk(1, "Nice light.", json!({"ended": "whole"})))
+        .unwrap();
+    assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did);
+    assert_eq!(lamp.remarks(), [true]);
 }
 
 /// It dies in the middle of a sentence, and speaks again once it has started: the rest that never

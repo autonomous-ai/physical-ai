@@ -681,8 +681,8 @@ impl VoicePlan {
                     .extend(pai_sim::real_voice::tasks_environment(folder, harness));
             }
         }
-        // Only with the camera grant: the voice says on `voice/camera_permit` when the camera may be open, and
-        // `pai_sim::eyes` says `camera/image` from the lamp's picture while it may.
+        // The voice says `voice/camera_permit` for its readers left (the thinking and the world view); the eyes go by the
+        // real `pai-gate`: `pai_sim::eyes` says `camera/image` from the lamp's picture while `gate/senses` is open.
         if self.eyes {
             launch.set.extend(pai_sim::eyes::voice_environment());
         }
@@ -845,6 +845,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             }
         }
     }
+    // The body turns to a call where something says `name/heard`: the real pai-name, or, with `--called-looks`, a scene's own "Hey Lamp"
+    // (scene.rs). Without it a scene's body never looks to who called before it does what they asked, as a lamp's does.
+    let called_looks = sounds || args.iter().any(|a| a == "--called-looks");
     // `--region CN`: the voice reads a region file; this one says mainland China (said before anything starts when it cannot be).
     let region = pai_sim::real_voice::region_wanted(args).map_err(std::io::Error::other)?;
     // The mind, which answers every line the real voice hears, as on a lamp: a real voice that will run always has it, and one is
@@ -1428,8 +1431,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                     || (ring.camera_marked_us != 0
                         && pai_ipc::monotonic_us().saturating_sub(ring.camera_marked_us)
                             < 1_500_000);
-            // A client's look (`--camera`, pai-control's file) or the always switch opens any camera. The voice's permit (`voice/camera_permit`) opens only the SIMULATED head
-            // (the MuJoCo world's): the host's own webcam is never opened for the voice's listening, only for a mark, a kit program's `camera/jpeg` or `--camera=always`.
+            // A client's look (`--camera`, pai-control's file) or the always switch opens any camera. The gate's word (`gate/senses`) opens only the SIMULATED head
+            // (the MuJoCo world's): the host's own webcam is never opened for the lamp's own looking, only for a mark, a kit program's `camera/jpeg` or `--camera=always`.
             let (head_open, host_open) = pai_sim::eyes::camera_open(
                 camera_always,
                 camera_on_mark,
@@ -1479,7 +1482,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         dir,
         &bus_root,
         expression,
-        sounds,
+        called_looks,
         scene_clock.as_deref(),
     )?
     .spawn_part()?;
@@ -2090,7 +2093,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                     dir,
                     &bus_root,
                     expression,
-                    sounds,
+                    called_looks,
                     scene_clock.as_deref(),
                 )
                 .and_then(|mut c| c.spawn_part())
@@ -2197,7 +2200,7 @@ fn body_command(
     dir: &Path,
     bus_root: &Path,
     expression: bool,
-    sounds: bool,
+    called_looks: bool,
     scene_clock: Option<&Path>,
 ) -> std::io::Result<Command> {
     let counts = body_counts()?;
@@ -2287,8 +2290,8 @@ fn body_command(
     let mut clock = Vec::new();
     pai_sim::brain::on_scene_clock("pai-body", &mut clock, scene_clock);
     command.args(clock);
-    // With the real pai-name on the bus the body turns to a call, as the product unit has it.
-    command.args(pai_sim::sounds::body_arguments(sounds));
+    // Where the name is said on the bus the body turns to a call, as the product unit has it.
+    command.args(pai_sim::sounds::body_arguments(called_looks));
     command
         .stdout(
             std::fs::OpenOptions::new()

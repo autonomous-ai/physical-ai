@@ -7,7 +7,7 @@
 //! those, and still hears a stop.
 use super::{Answer, AtAPause, Call, LEAST_SCORE, PUBLISHER, SUBSCRIBER, opens_with};
 use crate::clock::now_us as clock_now;
-use crate::for_me::{self, Heard};
+use crate::for_me::{self, Heard, Sounds};
 use crate::model::Model;
 use crate::{Line, Mind, aloud};
 use pai_bus::{Bus, Message, Subscriber};
@@ -79,7 +79,7 @@ fn a_tap(touch: &TouchEvent) -> bool {
 
 /// The stop words heard in the sound, taken from `pai-stop` alone, as the kernel names it (Linux,
 /// every lamp): one makes the lamp go still at once.
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(test)))]
 fn stop_words(bus: &Bus) -> std::io::Result<Subscriber> {
     bus.subscribe_from(
         StopHeard::TOPIC,
@@ -89,8 +89,8 @@ fn stop_words(bus: &Bus) -> std::io::Result<Subscriber> {
     )
 }
 
-/// Off Linux no kernel names a sender: read by its type alone.
-#[cfg(not(target_os = "linux"))]
+/// Off Linux no kernel names a sender, and no test is `pai-stop`'s unit: read by its type alone.
+#[cfg(any(not(target_os = "linux"), test))]
 fn stop_words(bus: &Bus) -> std::io::Result<Subscriber> {
     bus.subscribe_typed(StopHeard::TOPIC, SUBSCRIBER, StopHeard::TYPE)
 }
@@ -236,12 +236,12 @@ impl Asking {
         now_us: u64,
         told: &mpsc::Sender<Told>,
         talk: Option<Line>,
-        nearly: Option<f32>,
+        sounds: Sounds,
     ) -> bool {
         let Some(heard) = heard_in_the_room(bus, line, now_us) else {
             return false;
         };
-        let heard = Heard { nearly, ..heard };
+        let heard = Heard { sounds, ..heard };
         let until_us = line.until_us;
         let (model, line, told) = (Arc::clone(&self.model), line.line.clone(), told.clone());
         let talk = self.talk.clone().zip(talk);
@@ -272,10 +272,10 @@ impl Asking {
             let answer = match answer {
                 Ok(to) => {
                     eprintln!("pai-call: line {line} was said to: {to:?} (asked, {after} ms)");
-                    if to.for_lamp() {
-                        Answer::ForTheLamp
-                    } else {
-                        Answer::NotForIt
+                    match to.asks() {
+                        Some(kind) => Answer::Asks(kind),
+                        None if to.for_lamp() => Answer::ForTheLamp,
+                        None => Answer::NotForIt,
                     }
                 }
                 Err(why) => {
@@ -630,14 +630,14 @@ pub fn serve(
         let verdicts = call.take(now_us);
         for pause in call.pauses_to_ask() {
             let (line, until_us) = (&pause.line, pause.until_us);
-            let nearly = call.nearly_named(&line.line);
+            let sounds = call.sounds(&line.line);
             let asks = |with: &dyn Fn(&Asking) -> bool| asking.is_some_and(with);
             // The answer is begun beside the questions, once for each pause.
             let talk = (call.if_for_me(&line.line, now_us))
                 .filter(|_| pause.waited.is_empty())
                 .and_then(|yes| aloud::line_of(line.clone(), &yes));
             if pause.to_whom
-                && !asks(&|asking| asking.ask(bus, line, now_us, &told, talk.clone(), nearly))
+                && !asks(&|asking| asking.ask(bus, line, now_us, &told, talk.clone(), sounds))
             {
                 call.answered_at_a_pause(&line.line, until_us, Answer::NobodyKnows);
             } else if let Some((asking, talk)) = asking.zip(talk)
@@ -670,9 +670,9 @@ pub fn serve(
             let talk = line
                 .zip(call.if_for_me(&id, now_us))
                 .and_then(|(line, yes)| aloud::line_of(line.clone(), &yes));
-            let nearly = call.nearly_named(&id);
+            let sounds = call.sounds(&id);
             let asked = asking.zip(line).filter(|(asking, line)| {
-                asking.ask(bus, line, now_us, &told, talk.clone(), nearly)
+                asking.ask(bus, line, now_us, &told, talk.clone(), sounds)
             });
             if let Some((asking, _)) = asked {
                 if let Some((mind, talk)) = asking.talk.as_ref().zip(talk) {

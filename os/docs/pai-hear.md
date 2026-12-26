@@ -18,7 +18,7 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 | `mic2/audio` | `pai-voice` today, `pai-sound` later | the sound, with the lamp's own voice taken out, and with each block whether what is left was the lamp's own (`own`, contract 0.266: yes, no or not known). `pai-voice` never says it |
 | `mic1/audio` | `pai-ears` | the plain microphone in the base: the words of a line said while the lamp was silent (below) |
 | `speaker/played` | `pai-sound` | until when the lamp itself sounded |
-| `gate/senses` | `pai-gate` | shut, or not said for 3 s: it takes nothing in, ends its open line without words, and forgets the sound it holds |
+| `gate/senses` | `pai-gate` | shut, or not said for 1.5 s: it takes nothing in, ends its open line without words, and forgets the sound it holds |
 | `call/verdict` | `pai-mind` | a line called, or a talk going on: which speech to text hears it (below); and that it has a second reading's words |
 | `call/pause` | `pai-mind` | whether the person has finished (contract 0.249) |
 

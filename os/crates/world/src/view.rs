@@ -14,10 +14,10 @@ use crate::contract::{
 use crate::outcome::Outcomes;
 use crate::{World, same};
 use pai_msgs::{
-    ActionDone, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, Faces, Health,
-    HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner, LightShow, MusicStyle,
-    SpeakingState, SuddenSound, TouchEvent, Voice, WorldDoing, WorldHappened, WorldLight,
-    WorldSignals, WorldState, consent,
+    ActionDone, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, Faces, HappenedFace,
+    Health, HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner, LightShow,
+    MusicStyle, SpeakingState, SuddenSound, TouchEvent, Voice, WorldDoing, WorldHappened,
+    WorldLight, WorldSignals, WorldState, consent,
 };
 use std::collections::VecDeque;
 
@@ -262,8 +262,21 @@ impl Grown {
         (!told.is_empty()).then(|| told.join(", "))
     }
 
+    /// The number of the very face told as `track`, and how long they had been away: of the one in
+    /// view, else of the last who had it.
+    fn face_of(&self, track: &str, people: &[WorldPerson]) -> Option<(u64, Option<u32>)> {
+        let one = people.iter().find(|person| person.track == track);
+        if let Some((one, face)) = one.and_then(|one| Some((one, one.face.as_ref()?))) {
+            return Some((face.n, one.away_s));
+        }
+        let theirs = self.tracks.iter().filter(|kept| kept.track == track);
+        theirs
+            .max_by_key(|kept| kept.seen)
+            .map(|kept| (kept.n, None))
+    }
+
     fn event(&mut self, kind: WorldEventKind, at_us: u64, reference: Option<String>) {
-        self.event_since(kind, at_us, reference, at_us);
+        self.event_since(kind, at_us, reference, at_us, None);
     }
 
     /// An event told at `at_us` of what has been so since `since_us`.
@@ -273,6 +286,7 @@ impl Grown {
         at_us: u64,
         reference: Option<String>,
         since_us: u64,
+        face: Option<HappenedFace>,
     ) {
         if kind.in_words().is_some() {
             self.news.retain(|(told, _)| *told != kind);
@@ -284,7 +298,7 @@ impl Grown {
         // An outcome is told there with what it came to ([`Self::outcome`]).
         if !kind.is_speech_edge() && kind != WorldEventKind::Outcome {
             self.happened
-                .room(kind, at_us, reference.clone(), since_us.min(at_us));
+                .room(kind, at_us, reference.clone(), since_us.min(at_us), face);
         }
         self.events.push(WorldEvent {
             kind,
@@ -418,7 +432,7 @@ impl Grown {
             Some(true) => {
                 let since = last_sign_us.max(self.shown_at).unwrap_or(at_us);
                 self.left_us = Some(since);
-                self.event_since(WorldEventKind::Left, at_us, None, since);
+                self.event_since(WorldEventKind::Left, at_us, None, since, None);
             }
             None => {}
         }
@@ -503,7 +517,7 @@ impl Grown {
                 id,
                 track,
                 height: (face.ymax - face.ymin).clamp(0.0, 1.0),
-                facing: face.facing == Some(true),
+                facing: face.turned_to_lamp() == Some(true),
                 speaking: face.speaking.map(|speaking| speaking.state),
             });
         }
@@ -1209,9 +1223,13 @@ impl World {
     /// The same line for `happened`, with its words, once it is over.
     pub fn line_over(&mut self, line: &pai_msgs::HearingLine, at_us: u64) {
         self.signals.line(line);
+        self.heard(line, at_us);
         if line.r#final {
             let person = line.face.as_ref().and_then(|face| self.person_of(face));
-            self.grown.happened.heard(line, person, at_us);
+            let face_n = (line.face.as_deref())
+                .and_then(|face| self.grown.kept(face))
+                .map(|kept| kept.n);
+            self.grown.happened.heard(line, face_n, person, at_us);
         }
     }
 
@@ -1228,11 +1246,12 @@ impl World {
     }
 
     /// `call/verdict`: whether a line was for the lamp, once it is settled.
-    pub fn verdict(&mut self, verdict: &pai_msgs::CallVerdict) {
+    pub fn verdict(&mut self, verdict: &pai_msgs::CallVerdict, at_us: u64) {
         // One said again for the line's second reading: another line may have been judged since.
         if verdict.again.is_some() {
             return;
         }
+        self.judged(verdict, at_us);
         self.grown.happened.judged(verdict);
         self.signals.verdict(verdict);
     }
@@ -1549,7 +1568,12 @@ impl World {
             .is_some_and(|at| fresh(at, crate::CALL_CARRIES_US));
         let person_in = called || view.turn.is_some();
         for (kind, about, since) in self.grown.changes.take(&view, person_in, now_us) {
-            self.grown.event_since(kind, now_us, about, since);
+            let face = (about.as_deref()).and_then(|track| self.grown.face_of(track, &view.people));
+            let face = face.map(|(n, away_s)| HappenedFace {
+                n,
+                away_s: away_s.filter(|_| kind == WorldEventKind::Known),
+            });
+            self.grown.event_since(kind, now_us, about, since, face);
         }
         // Last: a change seen in this look is news in it, and has happened.
         view.news = self.grown.news(now_us);

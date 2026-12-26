@@ -40,12 +40,18 @@ serde_json.workspace = true
 # package.
 # A picture in the chat wire's own form: the version pai-control builds.
 base64 = "0.22"
-reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+# "http2" brings one package, h2.
+reqwest = { version = "0.13", default-features = false, features = ["http2", "rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 webpki-roots = "1"
 tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync", "io-util"] }
 
 [dev-dependencies]
+# The world's own picture, told by the note a line is answered with.
+pai-world = { path = "../world" }
+# A door that speaks HTTP/2: the version reqwest builds, so no new package.
+h2 = "0.4"
+http = "1"
 tempfile = "3"
 # The day's record handed to a test in memory's place (`DayRecord::for_test`).
 pai-ipc = { path = "../ipc", features = ["test-seam"] }

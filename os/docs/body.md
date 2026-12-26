@@ -205,11 +205,11 @@ servo stuck short of its goal still ends on tracking
 
 Two loads are the body's own, and never a hand:
 
-- **What turning costs the base, and lifting the head.** A motor drives harder the faster it goes, so 0.25 for each count
+- **What turning costs the base and the roll, and lifting the head.** A motor drives harder the faster it goes, so 0.25 for each count
   a second it really turns toward its goal is taken off before the load is judged (`left_over`, `TURNING_COST`). The
-  head's only on its way up, against its weight. By the real speed, not
+  pitch's only on its way up, against the head's weight. By the real speed, not
   the asked one: a hand that slows it leaves more over. Turned away from its goal, nothing is taken off. On lamp-dbda the
-  quick turns said 59 hands in two hours with nobody near (25 Dec).
+  quick turns said 59 hands in two hours with nobody near (25 Dec), and the head's quick tilts 23 (26 Dec).
 - **The head's own weight.** The pitch ends a move **up** some 32 counts short, reading about 130. While it stands
   below its goal by no more than that (`WAKE_SETTLE`, 50) and under its load bound, and nothing took it away from its goal,
   it rests short (`rests_short`) and is not in a hand. Stopped short on its way down, where its weight helps it, it is. A hand that only blocks it there, moving nothing, is said once it is over 50 behind or over the bound.
@@ -553,6 +553,10 @@ lamp's own motor, heard as a voice, ends nothing the body plays. Until 26 Dec th
 body, a datagram every 40 ms that said `listening` for every sound taken for a line: on lamp-dbda, with nobody near, 15
 of 48 of its moves were cut off by that (#12964).
 
+A remark of the lamp's own (`remark` with `speaking`, contract 0.286) is rest to the body: nobody spoke to the lamp.
+The move that comes with the words goes on, somebody who calls it then is looked at, and a folded lamp isn't stood up
+by its own words.
+
 Taken from `pai-voice.service` as `root` alone. Three seconds without a word are a voice gone, and rest. How loud it
 speaks moves the head through Expression, which reads `voice/playout`. The datagram had three more things, and they
 went with it: the head came back to the person as the answer's first sound arrived, a few hundred milliseconds before
@@ -699,7 +703,7 @@ steps:
 
 The wander is an offset in degrees laid on the thinking pose's counts. A
 person's voice ends it at the next step (listening wins, as before), and
-while the lamp keeps still for someone (`{"quiet":true}`, the voice's care
+while the lamp keeps still for someone (`voice/care`'s `still`, the voice's care
 hold, #7689) there is none. Nor is there while the lamp is kept down
 (`kept_down`: tired after a load, a heat or tracking rest, unable to lift,
 seated, or a rest that ends folded; the Reviewer-lead's HOLD on #8678): a
@@ -1908,11 +1912,11 @@ Expression and pai-skills (each with `energy_in::EnergyIn`, the body's reader; t
   `a_gesture_not_the_holders_is_dropped_under_the_lease`,
   `a_replace_by_the_holder_plays_while_the_person_talks`).
 
-### Kept still for someone (`{"quiet":true}`, #7689)
+### Kept still for someone (`voice/care`, #7689)
 
-The voice tells the body `{"quiet":true}` on the mood socket every 40 ms, while its care hold holds (always on, [second-voice.md](second-voice.md), "Words of
-self-harm"), and `{"quiet":false}` once when it ends. The body keeps it until `{"quiet":false}` or for
-`MOOD_STALE` (1.5 s) after the last one, so a voice gone lets it go (`Asked::quiet`). While it holds:
+The body reads `still` on `voice/care` (contract 0.277, `care_in.rs`): the voice says it at once and each second
+while its care hold holds (30 minutes, [second-voice.md](second-voice.md), "Words of self-harm"). Three seconds
+without a word are a voice gone, and let it go (`Asked::quiet`). While it holds:
 
 - **No shift at rest:** the idle shifts do not begin, and no rest glance is taken from Expression.
 - **What is under way ends:** as it begins, a gesture playing or waiting to begin (but a plain nod),
@@ -1925,14 +1929,11 @@ self-harm"), and `{"quiet":false}` once when it ends. The body keeps it until `{
 - **The face is followed again** once the gate's hold after the stop lifts (below), whenever the lamp
   listens or speaks.
 
-Only the voice sends it. The socket lets in root and the four units named in
-[Who may ask: `senders`](#who-may-ask-senders-goal-9), and none of them passes a skill's or an app's
-words through as a datagram. The bridge, in whose cgroup every app program runs, is let in for a
-mood and a named gesture, so an app can reach the socket through it; it has no path that sends this
-one. Expression's small
-offsets (the head's breath) go on; only its rest glances stop.
-A body built before it drops the datagram (`not a mood or a gesture this body has`) and keeps the mood.
-A mood datagram with `quiet` in it is refused whole, as any unknown field is.
+It is taken from `pai-voice.service` as `root` alone. No skill or app can read or write the topic, and it stays on
+the lamp. The body uses `still` and nothing else of the message, and its own topics don't say why it holds.
+Expression's small offsets (the head's breath) go on; only its rest glances stop.
+Until 26 December it was a datagram on the mood socket, which root and four units could send. The socket takes it
+no more: `{"quiet":…}` is dropped there as unknown.
 
 ### A person's stop (on `act/request`; contracts 0.57 and 0.151)
 
@@ -1955,6 +1956,7 @@ body takes it from `pai-gate.service` alone, by datagram, never from the kept va
 - **What it ended comes to rest where it is,** as a pause does, and stands so for those 3 s (`Asked::just_stopped`). Only
   then the lamp eases back to its pose, also when `gate/hold` goes on, as it does until somebody speaks to the lamp or
   touches it. It went home at once until 26 Dec: 5 to 23 degrees of moving, between one and three seconds after the word.
+  What a person asks for meanwhile ends the standing: the lamp goes home and plays it.
 - **It stays alive:** its breath goes on, and the face is still followed. A stop is not a freeze.
 
 Each stop's `id` is acted on once. A body without the bus takes none and plays as before. On a virtual
@@ -2305,20 +2307,16 @@ log and no call is taken. On unless given `off` (the product passes
   It waits as long as rising takes; a face
   seen before or during it ends it, and the gaze has them. It takes the place
   of a shift at rest, never of another gesture.
-- **A line opened from rest is a call too** (`OPENED_AFTER`). When the
-  voice takes a line from rest (listening, or straight to thinking), a
-  person's line was heard on `hearing/turn` within the 3 s before
-  (`HEARD_WITHIN`), and the lamp hasn't spoken for 20 s, it is taken as a
-  call even if no `name/heard` came, so it gets the same one glance with nobody in view.
-  The morning check on 23 Dec showed why: `pai-name` scored 11 of 12
-  played "Hey Lamp"s under its bar, the voice heard each line by its words,
-  and the lamp never turned to one. A follow-up within 20 s of the lamp's
-  words is no call. Nor is the lamp's own line, written or spoken, though
-  the voice opens it the same way: no person's line is heard for it. A body
-  that starts in the middle of someone's line doesn't take it as opened: it
-  counts only once it has read the voice at rest itself. The same once in ten seconds holds, so a name heard as
-  well isn't a second glance (test
-  `a_line_opened_from_rest_with_nobody_in_view_gets_the_calls_glance`).
+- **A line `pai-mind` says was for the lamp is a call too** (`call/verdict`,
+  open, by its name or by its words: `why` `name` or `for_me`; contract
+  0.289), also when the ear missed the name. It is taken from `pai-mind`
+  alone, once for a line, however often its verdict is said, and not when it
+  was given more than 1.5 s before. A touch has its own answer, and a line
+  that was typed or came from a computer was spoken by nobody here. The same
+  once in ten seconds holds, so a name heard as well isn't a second glance
+  (test `a_line_the_mind_says_was_for_it_is_one_call`). Until 26 December the
+  body judged this for itself, from the voice's mood and three times of its
+  own: of 40 lines on the test lamp that only the mind took, it stirred at 5.
 - It never searches: one glance, then it lets it go.
 - The body accepts a valid name signal up to 1.5 seconds old on its next
   20 ms control step. It does not wait for the voice service to start listening.
@@ -2691,12 +2689,6 @@ Nor until 15 s after a move it was asked for began (`ASKED_MOVE_REST`): a look, 
 - **It stays exactly where it is** while a turn to someone arriving is due and the eyes' looks come with no picture's age (`a_breathing_lamp_turns_to_someone_arriving`: the gaze then needs the lamp still for 0.4 s, which a breath never is; with an age it breathes on, `a_breathing_lamp_turns_to_someone_arriving_and_breathes_on`), for 3 s after a person's stop, while the lamp is kept still for someone, with a hand on the arm, and while an app's own move plays (`an_apps_own_move_plays_the_same_on_a_lamp_that_breathes`): the move has the same shape as on a lamp that does not breathe, and a feeling that changes meanwhile leaves the height as it is.
 - **Someone working under the lamp does not stop it.** A lamp asked to sit lower, a folded one, one without the bus and one with `--rest-glance off` do not breathe.
 - Tests: `a_standing_lamp_at_rest_breathes_with_its_arm_at_the_height_it_feels`, `in_a_talk_the_lamp_stands_as_tall_as_it_feels_and_does_not_sway`, `a_breath_goes_for_an_app_and_comes_back`, `a_breath_kept_still_stays_where_it_was_and_goes_on`.
-
-**With nobody in view, a line opened from rest is a call at most every 2 minutes** (`OPENED_ALONE_EVERY`):
-- **What it does:** a line the voice opens from rest within 2 minutes of the last such glance is no call at all: no glance, and no listening pose. A glance for the lamp's name still plays, and doesn't count. Expression's rest glances, breath and drift aren't touched.
-- **"Nobody in view"** means eyes that look (`Looking`) with no face in several looks running. A lamp with no eyes takes every such line as before.
-- **Why:** in an empty office the voice opens lines at sounds without words. The main test lamp heard 58 lines from 05:35 to 05:58 on 23 Dec, most of 0 or 1 words. A glance at each would read as a lamp turning at every noise (CLAUDE.md rule 8).
-- Test: `alone_a_line_opened_from_rest_is_a_call_at_most_every_two_minutes`.
 
 - **What is taken.** The head's pitch and roll only, cut first to 50 and
   25 counts (`REST_GLANCE_REACH`, about four and two degrees) and then to
@@ -4079,12 +4071,12 @@ first builder on #1711, 21 Oct). `pai-body-measure first-stand`
   and put back. An ask not said to its end is asked again later, and the
   journal says why (`dropped (user_interrupted)`, `expired`).
 - **Or a spoken yes** (the owner, 22 Oct: a customer doesn't know to touch):
-  a line on `voice/heard`, its pieces joined and judged whole once it
-  finishes, within the same window. Every piece of it must have been heard
-  (the bus stamp) at least 1.5 s after the ask's words ended, so the lamp's
+  a line on `hearing/line`, judged whole once it
+  is over, within the same window. It must have begun
+  (`start_us`) at least 1.5 s after the ask's words ended, so the lamp's
   own words and their echo never count, nor a line begun while it spoke; a
   line that is a run of the ask's own words is passed over too, and so is a
-  line begun within 1.5 s of anything else the lamp says (`voice/said`) or of
+  line begun within 1.5 s of anything else the lamp says (`voice/line`) or of
   the voice last seen speaking (`voice/state`), so the tail runs from the end
   of what it plays. The
   ask ends on words that aren't a yes. The line must be short (5 words at
@@ -4096,7 +4088,7 @@ first builder on #1711, 21 Oct). `pai-body-measure first-stand`
   a line cut off as "okay let's" and a lone "okay" are not (El on #2893 and
   #3093; `first_stand::is_yes`). A face must be near when it is heard. And, since a
   yes starts the arm (the first builder on #2602, 22 Oct 12:0x), **never in a
-  busy room** (`room/state`): an ask made in one says only "Rest your hand on
+  busy room** (`world/state`'s `room`): an ask made in one says only "Rest your hand on
   my head when you're ready", and takes the touch alone; nor once another
   line was heard in the window (a second voice, or "yes, wait"; an empty
   line is none), nor after
@@ -4105,7 +4097,7 @@ first builder on #1711, 21 Oct). `pai-body-measure first-stand`
 - **A beat before moving.** Once the yes is taken, by touch or by voice, the
   lamp says "Okay, here I go.", waits 1 s, and then starts. The words are read in
   memory and never journaled. It needs the voice on the bus (`PAI_BUS=on`),
-  `voice/heard` and `voice/said` read as the subscriber `first_stand`;
+  `hearing/line` and `voice/line` read as the subscriber `first_stand`;
   without them, or with `PAI_FIRST_STAND_SPOKEN=off` in the unit's
   environment, the ask is the touch-only one and the touch alone is the yes.
   So too when the owner's language is not English (`vi`, `ja`, `zh` or `ko`

@@ -23,6 +23,8 @@ pub(crate) struct Playing {
     /// One of its asks was done, or the body said that a move of its own plays: something of it was seen,
     /// however that move ended.
     did_some: bool,
+    /// The move its script was told of last, as the body began to play it.
+    begun: Option<String>,
     /// It has had the head, and let it go: it lost nothing when somebody else took it since.
     let_go: bool,
     /// Its moves that wait for the end of the body's look to someone who called, in the order asked.
@@ -214,6 +216,7 @@ impl Act {
                     undone: Vec::new(),
                     ends: Vec::new(),
                     did_some: false,
+                    begun: None,
                     let_go: false,
                     waits: Vec::new(),
                     with: Vec::new(),
@@ -244,8 +247,12 @@ impl Act {
             self.turns.moves_on(&id, now_us);
         }
         let plays = gate.head_plays.as_ref();
-        if playing.moves().any(|id| plays == Some(id)) {
+        let plays = playing.moves().find(|id| plays == Some(id)).cloned();
+        if plays.is_some() && plays != playing.begun {
             playing.did_some = true;
+            let name = plays.as_deref().map(|id| playing.name_of(id));
+            playing.script.begins(&name.unwrap_or_default());
+            playing.begun = plays;
         }
         let has = self.turns.has_head(&id);
         if !has
@@ -1246,6 +1253,130 @@ mod tests {
         assert_eq!(lamp.moves(), 0, "stopped");
         let moves = lamp.ended.iter().filter(|end| end.what == "move.nod");
         assert_eq!(moves.count(), 1, "its move has one end");
+
+        // Asked for in the words of the answer ("Sure! [sway]"), which begin while the body still looks to
+        // them: the whole act waits for the end of the look, and isn't lost with it.
+        let mut lamp = Lamp::new("w3", nods);
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        let now = pai_ipc::monotonic_us();
+        let marked = json!({"id": "a1", "at_us": now, "cause": "l1", "from": "talk",
+            "action": {"kind": "act", "what": "sway"}, "when": {"of": "l1", "mark": "m1"}});
+        looks(&mut lamp, true);
+        lamp.requests.publish_json(now, &marked).unwrap();
+        looks(&mut lamp, true);
+        lamp.act.phrases.begins("l1", "m1", now);
+        for _ in 0..50 {
+            looks(&mut lamp, true);
+        }
+        assert!(lamp.act.playing.is_none(), "during the look");
+        assert_eq!(lamp.end_of("a1"), []);
+        looks(&mut lamp, false);
+        lamp.until("its move", |lamp| lamp.moves() == 1);
+        lamp.moved(0);
+        lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
+        assert_eq!(lamp.end_of("a1"), [(Went::Did, None)]);
+    }
+
+    /// A move marked in the lamp's words waits behind an app's that plays, and goes if that ends within the
+    /// words. Once they are all said it goes no further, however long the app's move is; behind the body's
+    /// look to who called it still goes, as that is over in a moment.
+    #[test]
+    fn a_marked_move_behind_an_apps_ends_with_its_words() {
+        for (name, plays, words_end_first, goes) in [
+            ("w4", "other", false, true),
+            ("w5", "other", true, false),
+            ("w6", "look", true, true),
+        ] {
+            let mut lamp = Lamp::new(name, SWAYS);
+            let bus = Bus::new(lamp.root.join("bus")).unwrap();
+            let mut body = bus
+                .publisher_declared(
+                    pai_msgs::BodyNow::TOPIC,
+                    &pai_msgs::BodyNow::declaration(),
+                    "body",
+                )
+                .unwrap();
+            let mut voice = bus
+                .publisher_declared(
+                    pai_msgs::VoicePhrase::TOPIC,
+                    &pai_msgs::VoicePhrase::declaration(),
+                    "voice",
+                )
+                .unwrap();
+            let mut says = |plays: &str| {
+                let now = pai_ipc::monotonic_us();
+                let reflex = (plays == "look").then_some("called");
+                let said = json!({"ask": null, "reflex": reflex, "other": plays == "other", "since_us": now});
+                body.publish_json(now, &said).unwrap();
+            };
+            lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+            says(plays);
+            lamp.until("it is told", |lamp| lamp.act.reflex_at.is_some());
+            let now = pai_ipc::monotonic_us();
+            let marked = json!({"id": "m1", "at_us": now, "cause": "l1", "from": "talk",
+                "action": {"kind": "body", "what": "nod"}, "when": {"of": "l1", "mark": "m1"}});
+            lamp.requests.publish_json(now, &marked).unwrap();
+            let begins = json!({"of": "l1", "mark": "m1", "at_us": now});
+            voice.publish_json(now, &begins).unwrap();
+            lamp.until("it waits", |lamp| lamp.act.turns.waiting() == 1);
+            if words_end_first {
+                let now = pai_ipc::monotonic_us();
+                let over = json!({"of": "l1", "ended": "done", "at_us": now});
+                voice.publish_json(now, &over).unwrap();
+                for _ in 0..50 {
+                    lamp.turn();
+                }
+            }
+            let speech_over = (Went::Dropped, Some("speech_over".to_owned()));
+            let ends = if goes { vec![] } else { vec![speech_over] };
+            assert_eq!(lamp.end_of("m1"), ends, "{name}: while the other plays");
+            assert_eq!(lamp.moves(), 0, "{name}");
+            says("nothing");
+            if goes {
+                lamp.until("its move", |lamp| lamp.moves() == 1);
+            }
+            for _ in 0..50 {
+                lamp.turn();
+            }
+            assert_eq!(lamp.moves(), usize::from(goes), "{name}: at the end");
+        }
+    }
+
+    /// The body takes a move and first ends what it was at: the script hears when its move begins, once, and
+    /// what it times by that move goes from there.
+    #[test]
+    fn a_script_hears_when_the_body_begins_its_move() {
+        let script = r#"
+            echo '{"id": "one", "action": {"kind": "body", "what": "nod"}}'
+            read said; case "$said" in *begins*one*|*one*begins*) ;; *) echo '{"failed": "no begin"}'; exit;; esac
+            echo '{"id": "light", "action": {"kind": "light", "what": "red"}}'
+            read end; case "$end" in *one*did*) ;; *) echo '{"failed": "told twice"}'; exit;; esac
+            echo '{"done": true}'"#;
+        let mut lamp = Lamp::new("g1", script);
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        lamp.ask("a1", "act", "sway");
+        lamp.until("its move", |lamp| lamp.moves() == 1);
+        let plays = |lamp: &mut Lamp, what: Option<String>| {
+            let now = pai_ipc::monotonic_us();
+            lamp.act.plays_at = Some((now, what));
+            lamp.turn_at(now);
+        };
+        for _ in 0..20 {
+            plays(&mut lamp, Some("somebody-elses".into()));
+        }
+        assert!(lamp.lit.is_empty(), "before its move plays");
+        let its = lamp.move_id(0);
+        let from = Instant::now();
+        while lamp.lit.is_empty() {
+            assert!(from.elapsed() < Duration::from_secs(15), "never told");
+            plays(&mut lamp, Some(its.clone()));
+        }
+        for _ in 0..20 {
+            plays(&mut lamp, Some(its.clone()));
+        }
+        lamp.moved(0);
+        lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
+        assert_eq!(lamp.end_of("a1"), [(Went::Did, None)]);
     }
 
     /// A move that played and came up short was seen, so an act whose next one is dropped was cut. One the
@@ -1253,7 +1384,8 @@ mod tests {
     #[test]
     fn an_act_whose_move_came_up_short_was_seen() {
         let two = r#"
-            echo '{"id": "1", "action": {"kind": "body", "what": "nod"}}'; read end
+            echo '{"id": "1", "action": {"kind": "body", "what": "nod"}}'
+            read end; case "$end" in *begins*) read end;; esac
             echo '{"id": "2", "action": {"kind": "body", "what": "nod"}}'; read end
             echo '{"failed": "dropped: hand", "id": "2"}'"#;
         for (dir, plays, told) in [("e1", true, Went::Cut), ("e2", false, Went::Dropped)] {
@@ -1519,7 +1651,8 @@ mod tests {
         echo '{"id": "s2", "action": {"kind": "talk", "what": "[sleepy, soft] Mrrrow?"}, "with": "one"}'
         echo '{"id": "one", "action": {"kind": "body", "what": "nod"}}'
         echo '{"id": "s3", "action": {"kind": "talk", "what": "Prrrr."}}'
-        read a; read b; read c; echo '{"done": true}'"#;
+        for one in s3 s2 one; do read end; case "$end" in *begins*) read end;; esac; done
+        echo '{"done": true}'"#;
 
     /// A sound of the act's own goes to the voice with its tags: one beside a move as that move begins,
     /// and only if it is made; the other now. It gives way to what the voice says to a person, and the
@@ -1571,7 +1704,7 @@ mod tests {
         let meow = r#"
             echo '{"id": "s2", "action": {"kind": "talk", "what": "Mrrrow?"}, "with": "one"}'
             echo '{"id": "one", "action": {"kind": "body", "what": "nod"}}'
-            read a; read b; echo '{"done": true}'"#;
+            read begins; read a; read b; echo '{"done": true}'"#;
         let mut lamp = Lamp::new("v4", meow);
         let voice = voice(&lamp);
         lamp.until("the list", |lamp| lamp.act.library.has("sway"));

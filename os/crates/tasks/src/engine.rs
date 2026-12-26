@@ -2935,7 +2935,7 @@ impl<P: Persistence> Engine<P> {
             .get(new.target)
             .filter(|_| new.session.is_none())
             .and_then(|known| known.refusal(target_value.engine))
-            .filter(|(code, _)| !(direct_here && *code == crate::readiness::ENGINE_NOT_SIGNED_IN))
+            .filter(|(code, _)| !(direct_here && *code == crate::readiness::AGENT_NOT_SIGNED_IN))
         {
             return Err(err(code, message));
         }
@@ -3781,11 +3781,10 @@ impl<P: Persistence> Engine<P> {
                 // It may be under way there: looked for, not failed.
                 _ if checking(task) => WorkStatus::Started,
                 (DispatchState::Cancelled, _) | (_, Some("stopped")) => WorkStatus::Stopped,
-                (
-                    DispatchState::NotSent | DispatchState::Uncertain | DispatchState::Invalidated,
-                    _,
-                )
-                | (_, Some("failed")) => WorkStatus::Failed,
+                (DispatchState::NotSent | DispatchState::Invalidated, _) | (_, Some("failed")) => {
+                    WorkStatus::Failed
+                }
+                (DispatchState::Uncertain, _) => WorkStatus::Unsure,
                 (_, Some("idle")) => WorkStatus::Done,
                 (_, Some("needs-input")) => {
                     waits_for = Some(WaitsFor::Person);
@@ -3800,7 +3799,9 @@ impl<P: Persistence> Engine<P> {
             // Work a person stopped ends quietly: they know.
             let untold = match (end, task.observations.last()) {
                 (Some(_), Some(seen)) => (seen.told.is_none()).then_some(seen.id),
-                _ if status == WorkStatus::Failed && task.dispatch.told.is_none() => {
+                _ if matches!(status, WorkStatus::Failed | WorkStatus::Unsure)
+                    && task.dispatch.told.is_none() =>
+                {
                     Some(TaskWork::NEVER_BEGAN)
                 }
                 _ => None,
@@ -8719,7 +8720,7 @@ mod tests {
     /// direct session off or not fenced, is refused as before.
     #[test]
     fn the_lamps_fenced_direct_codex_said_signed_out_still_prepares() {
-        use crate::readiness::{Computer, ENGINE_NOT_SIGNED_IN, EngineKnown, Reading};
+        use crate::readiness::{AGENT_NOT_SIGNED_IN, Computer, EngineKnown, Reading};
         use EngineKind::Codex;
         let signed_out = Computer {
             engines: BTreeMap::from([(
@@ -8775,9 +8776,9 @@ mod tests {
         let lamp_direct_off = prepared(&mut engine, "lamp");
         crate::direct::set_test_root(None);
         assert_eq!(lamp, Ok(Codex));
-        assert_eq!(desk, Err(ENGINE_NOT_SIGNED_IN));
-        assert_eq!(lamp_unfenced, Err(ENGINE_NOT_SIGNED_IN));
-        assert_eq!(lamp_direct_off, Err(ENGINE_NOT_SIGNED_IN));
+        assert_eq!(desk, Err(AGENT_NOT_SIGNED_IN));
+        assert_eq!(lamp_unfenced, Err(AGENT_NOT_SIGNED_IN));
+        assert_eq!(lamp_direct_off, Err(AGENT_NOT_SIGNED_IN));
     }
 
     /// #9646, #9647 (P2 on #9947): the targets answer says `"direct":true`
@@ -11316,6 +11317,8 @@ mod tests {
         engine
             .settle_start(checked, StartSettled::Unsure, &clock(180_000))
             .unwrap();
+        // Nobody can tell whether it began: never told as one that failed.
+        assert_eq!(status(&engine, 180_000, checked, &[]), WorkStatus::Unsure);
 
         let never = timed_out(&mut engine, 200_000);
         engine

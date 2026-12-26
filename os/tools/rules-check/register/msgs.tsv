@@ -22,7 +22,9 @@ msgs/brain_v3.rs BodyMotors::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs BodyMotors::LASTS	plumbing	how long a message is good for once its writer is gone
 msgs/brain_v3.rs BodyNow::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs BodyNow::LASTS	plumbing	three periods: a body that is gone plays nothing
-msgs/brain_world.rs GateHold::LASTS	plumbing	The name of the hold's declared lifetime, for a reader that must see it lapse
+msgs/brain_world.rs GateHold::EVERY	plumbing	How often a hold is said again, so that a reader that starts late has it; as before, now with its name.
+msgs/brain_world.rs GateHold::LASTS	safety	How long a hold counts after it was last said, so that a gate that dies holds nothing for ever; as before, now with its name.
+msgs/brain_world.rs GateSenses::EVERY	plumbing	How often the gate's word is said again: three times within the 1.5 s it is good for, the pace the voice's own permission had.
 msgs/changed.rs EVERY	plumbing	how often the topics here are said, beside on a change
 msgs/changed.rs MemoryPages::EVERY	plumbing	how often the topic is said
 msgs/changed.rs SkillsChanged::EVERY	plumbing	how often the topic is said
@@ -47,6 +49,7 @@ msgs/own_voice.rs GRADIUM_LANGUAGES	plumbing	the languages the service itself li
 msgs/own_voice.rs HEYGEN_LANGUAGES	plumbing	the languages the service itself lists
 msgs/own_voice.rs HEYGEN_SAMPLE_RATE	plumbing	the sound's format asked of the service
 msgs/phrase.rs VoiceCare::EVERY	plumbing	how often the topic is said
+msgs/phrase.rs VoiceCare::GOOD_FOR	plumbing	how long a message is good for once its writer is gone
 msgs/phrase.rs VoiceNow::EVERY	plumbing	how often the topic is said
 msgs/phrase.rs VoiceNow::GOOD_FOR	plumbing	how old a kept message may be before its writer is taken as gone (contract 0.120): three of its own periods
 msgs/schedule.rs ScheduleNext::EVERY	plumbing	how often the topic is said

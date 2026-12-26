@@ -136,8 +136,8 @@ impl Reference {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::microphone::own;
     use pai_audio::CAPTURE_SAMPLES;
+    use pai_audio::duplex::own;
 
     /// The lamp talks for eight seconds, on a clock 157 ppm faster than the microphone's, and is heard 60 ms later.
     /// Half way the card runs dry and starts again, as after a stall.

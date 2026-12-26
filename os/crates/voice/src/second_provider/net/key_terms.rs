@@ -278,6 +278,7 @@ mod tests {
             sent,
             [
                 "Lamp",
+                "Hey Lamp",
                 "Stop",
                 "plan my evening",
                 "plan my night",

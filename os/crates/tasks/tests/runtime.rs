@@ -3044,7 +3044,7 @@ fn engines_from_machines_choose_an_engine_there_and_refuse_early() {
         assert!(start.elapsed() < Duration::from_secs(5), "no codex target");
         thread::sleep(Duration::from_millis(10));
     }
-    let refused = prepared_until(&s, Some("engine_not_signed_in"));
+    let refused = prepared_until(&s, Some("agent_not_signed_in"));
     assert_eq!(refused["ok"], false, "{refused}");
     let known = read_engines(&engines_path(&path)).unwrap();
     assert_eq!(known.keys().collect::<Vec<_>>(), ["office"]);
@@ -3060,7 +3060,7 @@ fn engines_from_machines_choose_an_engine_there_and_refuse_early() {
         assert!(start.elapsed() < LOOKED_AGAIN_WITHIN, "not looked again");
         thread::sleep(Duration::from_millis(10));
     }
-    assert_eq!(prepare_office(&s)["error"], "engine_not_signed_in");
+    assert_eq!(prepare_office(&s)["error"], "agent_not_signed_in");
     // Signed in there: prepared.
     office_engines(&s, Ok(vec![row("codex", Some(true), Some(true))]));
     let prepared = prepared_until(&s, None);
@@ -3821,7 +3821,7 @@ fn an_engine_known_not_there_is_refused_and_told_and_unknown_proceeds() {
         ]),
     );
     s.start();
-    prepared_until(&s, Some("engine_missing"));
+    prepared_until(&s, Some("agent_missing"));
     // Claude Code installed and signed in there: its agent (#8664). A
     // prepare polled before Codex was known missing may have prepared a
     // task there: then its last one is said as `used`.
@@ -3844,7 +3844,7 @@ fn an_engine_known_not_there_is_refused_and_told_and_unknown_proceeds() {
 /// unknown, never 'not there'"; the computer's `installable` is
 /// `!installed && command && recipe`). Unknown: the office target is told
 /// without `installed: false`, so the voice keeps it in its staff, and a
-/// hand-over to it is prepared, never refused `engine_missing`.
+/// hand-over to it is prepared, never refused `agent_missing`.
 #[test]
 fn an_engine_harness_does_not_say_is_installed_is_unknown_never_missing() {
     let (mut s, path) = engines_running(true);
@@ -3895,10 +3895,10 @@ fn an_engine_harness_does_not_say_is_installed_is_unknown_never_missing() {
     let told = s.ask(json!({"op":"targets"}));
     assert_eq!(told["targets"], office, "{told}");
     assert_eq!(told["targets"][0].get("installed"), None, "{told}");
-    // Handed over: prepared, not refused `engine_missing`.
+    // Handed over: prepared, not refused `agent_missing`.
     let prepared = prepare_office(&s);
     assert_eq!(prepared["ok"], true, "{prepared}");
-    assert_ne!(prepared["error"], "engine_missing", "{prepared}");
+    assert_ne!(prepared["error"], "agent_missing", "{prepared}");
 }
 
 /// #5199: without `--engines-from-machines` nothing is asked or refused:
@@ -5374,7 +5374,11 @@ fn forget_sessions_holds_across_a_restart_of_lamp_tasks() {
     assert!(records_hold(&s, &id, "rice cookers", 3_000));
     let forgot = s.trusted(json!({"op":"forget_sessions"}));
     assert_eq!(forgot["ok"], true, "{forgot}");
+    // Handed over before the restart: one cut in the middle is looked for first, and that computer
+    // takes no other work until it is settled.
     s.counts.hold_launch.store(false, Ordering::SeqCst);
+    let handed = s.wait(&id, |v| v["task"]["dispatch"]["state"] == "accepted");
+    assert_eq!(handed["task"]["dispatch"]["state"], "accepted", "{handed}");
     s.stop();
     s.start();
     assert!(!records_hold(&s, &id, "rice cookers", 1_200));

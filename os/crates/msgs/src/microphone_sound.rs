@@ -9,8 +9,8 @@ use std::io;
 pub struct MicrophoneSound {
     #[serde(flatten)]
     pub audio: Audio,
-    /// Whether what is left in the block after the canceller is the lamp's own sound. Absent: not known, as from
-    /// `pai-voice`, which never says it. It tells whose a sound would be, never that anybody spoke.
+    /// Whether what is left in the block after the canceller is the lamp's own sound. Absent: not known, as in
+    /// `pai-voice`'s `mic2/audio`. It tells whose a sound would be, never that anybody spoke.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub own: Option<bool>,
 }
@@ -36,7 +36,7 @@ impl MicrophoneSound {
 mod tests {
     use super::*;
 
-    /// The old voice's block, which says nothing of `own`, reads as "not known", and a block with it reads as `Audio`.
+    /// A block that says nothing of `own`, as the old voice's `mic2/audio`, reads as "not known", and a block with it reads as `Audio`.
     #[test]
     fn whose_the_sound_was_may_be_not_known() {
         let audio = Audio {

@@ -204,6 +204,16 @@ impl Desk {
         self.asks.iter().any(|saying| saying.begun.is_some())
     }
 
+    /// Whether what sounds answers nobody: a remark of the lamp's own, or a line somebody else had it say.
+    pub fn remarks(&self) -> bool {
+        let mut begun = self.asks.iter().filter(|saying| saying.begun.is_some());
+        let answered = |saying: &Saying| {
+            let line = saying.ask.line.as_ref();
+            line.is_some_and(|line| line.answers.is_some())
+        };
+        begun.next().is_some_and(|saying| !answered(saying))
+    }
+
     /// Where somebody's line is; none if nobody is there who hears. From its beginning until it is
     /// settled the lamp says nothing ([`Desk::quiet`]).
     pub fn talks(&mut self, turn: Option<HearingTurn>) {

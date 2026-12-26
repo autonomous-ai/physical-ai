@@ -3,7 +3,7 @@
 //! sound itself, so the speaking read's line gate (`PAI_EYES_SPEAKING_HEARD`)
 //! opens on the talk: the eyes'
 //! own spans, or the voice's own speech parts (`voice/activity`), in place of
-//! `voice/heard`'s finished lines. The voice's line detector is made for
+//! `hearing/line`'s finished lines. The voice's line detector is made for
 //! conversation turns: on 9 Dec's first two monitor runs its lines covered
 //! 73% and 86% of the played talk (172 and 201 of 235 s), opened late and
 //! missed short or quiet bursts, while the same rule with the talk itself as
@@ -42,7 +42,7 @@
 //!   closed) or while the lamp itself speaks (`voice/state`) and
 //!   [`OWN_VOICE_TAIL_US`] after.
 //! - **Used:** at each look, whether a span or a voice part covers the
-//!   look's frame ([`Spans::speech_at`]) is the line, in place of `voice/heard`
+//!   look's frame ([`Spans::speech_at`]) is the line, in place of `hearing/line`
 //!   ([`feed_heard`] into [`crate::mesh::Heard`]). A span still open covers
 //!   its start to [`TAIL_BACK_US`] before its last speech window's end and,
 //!   while its newest window is speech, up to [`GAP_US`] past that window's
@@ -89,7 +89,7 @@
 //!
 //! Off unless `PAI_EYES_SPEECH_OWN=on` ([`ENVIRONMENT`]), read once at
 //! start, and only with `PAI_EYES_SPEAKING_HEARD` in force: off, nothing
-//! is loaded, nothing is subscribed and the gate reads `voice/heard` as
+//! is loaded, nothing is subscribed and the gate reads `hearing/line` as
 //! before.
 
 use std::{
@@ -304,7 +304,7 @@ pub fn model_path_from(value: Option<std::ffi::OsString>) -> PathBuf {
 /// speaking read's gate and anything else that reads
 /// [`crate::mesh::Heard`] follow them; the detector is told a look was made
 /// (it reads the sound only while looks are made). Off (`own` is `None`),
-/// nothing is touched: `heard` stays `voice/heard`'s.
+/// nothing is touched: `heard` stays `hearing/line`'s.
 pub fn feed_heard(own: Option<&Shared>, heard: &mut crate::mesh::Heard, look_us: u64, now_us: u64) {
     if let Some(spans) = own {
         spans.looked(now_us);
@@ -714,7 +714,7 @@ impl Spans {
     /// it: the earlier of the eyes' own span covering it and the newest of
     /// the voice's lines that does (from its request's first speech mark to
     /// [`VOICE_HOLD_US`] past its last, `mesh::SPAN_HOLD_US`'s shape). With `PAI_EYES_SPEECH_OWN` the
-    /// eyes read neither `voice/heard` nor `voice/activity` on the look's own
+    /// eyes read neither `hearing/line` nor `voice/activity` on the look's own
     /// thread, so `mesh::Heard::span`'s own voice line is never fed: this is
     /// where the voice's line joins the union.
     pub fn span_at(&self, at_us: u64) -> Option<u64> {
