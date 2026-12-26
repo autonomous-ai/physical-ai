@@ -215,7 +215,7 @@ impl Book {
             drop(book);
             return reply(json!({"refused":BUSY}));
         }
-        let _place = Place(busy);
+        let place = Place(busy);
         let work = if from == From::Talk {
             let (saved, stored) = std::sync::mpsc::channel();
             let begin = Update::Begin {
@@ -271,6 +271,11 @@ impl Book {
         {
             *entry = answer.clone();
         }
+        let state = match answer["state"].as_str() {
+            Some("on") => "on",
+            Some("off") => "off",
+            _ => "not_kept",
+        };
         if let Some((tx, ticket)) = work {
             let id = ticket.id;
             let result = match (answer["state"].as_str(), answer["name"].as_str()) {
@@ -283,6 +288,21 @@ impl Book {
             if tx.send(Update::Finished { id, result }).is_err() {
                 eprintln!("pai-tasks: stopped before the page result could be told");
             }
+        }
+        // Receipt retries return above. Neither the result nor the next
+        // writer waits on accounting, and a lost count never retries an install.
+        drop(place);
+        let origin = match from {
+            From::Talk => "talk",
+            From::App => "app",
+        };
+        if manage(
+            &self.helper,
+            json!({"count_page":{"from":origin,"state":state}}),
+        )
+        .is_err()
+        {
+            eprintln!("pai-tasks: skill receipt could not be counted");
         }
     }
 }
@@ -357,6 +377,18 @@ mod tests {
                         .unwrap();
                 }
                 writeln!(conn, "{result}").unwrap();
+                let (mut count, _) = helper.accept().unwrap();
+                let raw = read_line_within(&count, MOST_LINE_BYTES).unwrap();
+                let expected = if result["done"].is_object() {
+                    json!({"from":"talk","state":"on"})
+                } else {
+                    json!({"from":"app","state":"not_kept"})
+                };
+                assert_eq!(
+                    serde_json::from_slice::<Value>(&raw).unwrap(),
+                    json!({"count_page":expected})
+                );
+                writeln!(count, "{}", json!({"done":{"counted":true}})).unwrap();
             }
         });
         let busy = AtomicBool::new(false);

@@ -295,9 +295,10 @@ mod tests {
         fs::write(&path, &bytes).unwrap();
         let bundle = read(&files, &build).unwrap();
         let old = root.join(&OLD[1..]);
+        let current = bundle.files.len() / 2;
         for (n, file) in bundle.files.iter().enumerate() {
             // Mix already current and older recorded defaults.
-            let value = if n < 38 {
+            let value = if n < current {
                 file.text.as_bytes()
             } else {
                 b"prior product"
@@ -323,7 +324,7 @@ mod tests {
             .unwrap();
         baseline.install(&root, &build, &mut state).unwrap();
         let (steps, backs) = plan(&root, &bundle, &build.settings, &mut state).unwrap();
-        assert_eq!(backs.len(), bundle.files.len() - 38 + 1);
+        assert_eq!(backs.len(), bundle.files.len() - current + 1);
         graph
             .finish_with(true, &mut manager, || {
                 install(&root, &steps, &bundle, &state)

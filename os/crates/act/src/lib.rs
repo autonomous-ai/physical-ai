@@ -1592,9 +1592,10 @@ impl Act {
                 .as_ref()
                 .filter(|(at, _)| fresh(*at))
                 .and_then(|(_, ask)| ask.clone()),
+            // With no word of the world's it isn't known, and then nothing nobody asked for goes on.
             in_need: (self.world_at.as_ref().filter(|(at, _)| fresh(*at)))
                 .and(self.world_seen.as_ref())
-                .is_some_and(|world| world["signals"]["in_need_us"].is_u64()),
+                .is_none_or(|world| world["signals"]["in_need_us"].is_u64()),
             nobody: (self.world_at.as_ref().filter(|(at, _)| fresh(*at)))
                 .and(self.world_seen.as_ref())
                 .is_some_and(fold::nobody),
@@ -4437,6 +4438,8 @@ mod tests {
         let now = pai_ipc::monotonic_us();
         act.may_say_at = Some((now, all()));
         act.hold_at = Some((now, Vec::new()));
+        act.world_at = Some((now, Vec::new()));
+        act.world_seen = Some(json!({}));
         let speaks = thread::spawn(move || {
             let goal = voice.recv_goal(Duration::from_secs(9)).unwrap().unwrap();
             let heard = (goal.call_id.clone(), goal.body.clone());
@@ -4953,6 +4956,25 @@ mod tests {
         assert_eq!(why(left), Some("world_holds"));
         let heard = world(json!({"someone": true, "since_us": 1, "heard_us": 1}));
         assert_eq!(why(heard), None, "somebody it only heard");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Whether somebody is in need is the world's to say. While it says nothing, not yet or no more, it isn't
+    /// known, and nothing nobody asked for goes on.
+    #[test]
+    fn with_no_word_of_the_worlds_somebody_may_be_in_need() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-in-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        assert!(act.gate(1).in_need, "no world yet");
+        for (says, in_need) in [(json!({}), false), (json!({"in_need_us": 5}), true)] {
+            act.world_at = Some((10, Vec::new()));
+            act.world_seen = Some(json!({"signals": says}));
+            assert_eq!(act.gate(10 + STALE_US).in_need, in_need);
+            assert!(act.gate(11 + STALE_US).in_need, "the world is late");
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 

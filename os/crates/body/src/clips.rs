@@ -781,7 +781,7 @@ mod tests {
         clip
     }
 
-    /// `skills/music-sway`'s sway: a pose every half second.
+    /// A sway: a pose every half second.
     const SWAY: [[i16; 5]; 13] = [
         [0, 0, 0, 0, 0],
         [0, 20, 6, 0, 0],

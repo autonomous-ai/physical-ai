@@ -257,7 +257,9 @@ impl Mind {
             looks_us: clock::now_us().max(1),
             began_us: line.start_us,
             said_us: line.said_us(),
-            person: person_of(line, world.as_ref()),
+            person: self
+                .asked_before(&line.line)
+                .or_else(|| person_of(line, world.as_ref())),
             care: line.care,
             before: Vec::new(),
             written: Written::default(),
@@ -1029,6 +1031,7 @@ mod tests {
         assert!(told.contains("have nothing yet"), "{told}");
         mind.tell_found();
         assert!(room.asked.lock().unwrap().is_empty(), "nothing to tell yet");
+        assert!(!mind.looks_for("l-1").is_empty() && mind.looks_for("l-2").is_empty());
         web.send(Ok(rain())).unwrap();
         let ask = turn_asked(&room, 1).await;
         assert_eq!(*room.queries.lock().unwrap(), ["rain in Hue"]);

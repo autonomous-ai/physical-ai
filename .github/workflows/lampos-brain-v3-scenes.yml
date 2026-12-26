@@ -147,6 +147,7 @@ jobs:
             /home/runner/.lampsim/**/chain.log
             /home/runner/.lampsim/**/chain.json
             /home/runner/.lampsim/**/sim.log
+            /home/runner/.lampsim/**/skills.log
             /home/runner/.lampsim/**/topics.txt
             /home/runner/.lampsim/**/rec.log
             /home/runner/.lampsim/**/brain/*.asked.jsonl
@@ -243,6 +244,22 @@ jobs:
       - name: "a skill that fits somebody who came back: the stream picks sit-back, and it is said once"
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-welcome --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "five skills it picks by itself, each said once (number 1)"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-skills --seed 1 --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "five skills it picks by itself, each said once (number 2)"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-skills --seed 2 --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "five skills it picks by itself, each said once (number 3)"
+        if: matrix.part == 3 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-skills --seed 3 --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "five skills it picks by itself, each said once (number 4)"
+        if: matrix.part == 3 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-skills --seed 4 --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "a hello waits until they turn to it, and is let go when they leave first"
         if: matrix.part == 4 && (success() || failure())
@@ -654,6 +671,10 @@ jobs:
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py reminder-stalled --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "what the lamp is to do itself at a time it does then, and tells what came of it"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py yours-later --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "a reminder asked of as it falls due is told once, by the answer"
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py reminder-asked --root "$HOME/.lampsim" --no-build
@@ -686,6 +707,7 @@ jobs:
             /home/runner/.lampsim/**/chain.log
             /home/runner/.lampsim/**/chain.json
             /home/runner/.lampsim/**/sim.log
+            /home/runner/.lampsim/**/skills.log
             /home/runner/.lampsim/**/topics.txt
             /home/runner/.lampsim/**/rec.log
             /home/runner/.lampsim/**/brain/*.asked.jsonl

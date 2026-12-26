@@ -213,8 +213,9 @@ impl Talk {
     }
 }
 
-/// The package the stream hands over with a `talk` (contract 0.97): how it feels, and the moves and
-/// the light it had in mind, written as the marks the talker would use. What isn't one word, or no
+/// The package the stream hands over with a `talk` (contract 0.97): how it feels, why it picked the
+/// skill whose line this is (told no reason, the talker made one up), and the moves and the light it had
+/// in mind, written as the marks the talker would use. What isn't one word, or no
 /// mark takes, is left out.
 pub fn with_it(args: &BTreeMap<String, Value>, acts: &Arc<pai_msgs::ActLibrary>) -> String {
     use pai_msgs::MindTalk;
@@ -226,6 +227,9 @@ pub fn with_it(args: &BTreeMap<String, Value>, acts: &Arc<pai_msgs::ActLibrary>)
     let mut text = String::new();
     if let Some(feeling) = args.get(MindTalk::FEELING).and_then(word) {
         text.push_str(&format!("\nHow you feel saying it: {feeling}."));
+    }
+    if let Some(why) = args.get(MindTalk::WHY).and_then(Value::as_str) {
+        text.push_str(&format!("\nYou do it now because: {}", why.trim()));
     }
     let moves = args.get(MindTalk::MOVES).and_then(Value::as_array);
     let named: Vec<String> = moves

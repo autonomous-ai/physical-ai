@@ -33,9 +33,6 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 | `body/unplug_state` | – | `pai-body` |
 | `clock/local` | – | – |
 | `consent/state` | – | `pai-setup` |
-| `controls/pet` | – | `pai-controls` |
-| `controls/state` | – | `pai-controls` |
-| `ears/classes` | – | `pai-ears` |
 | `expression/rest_state` | – | `pai-expression` |
 | `expression/state` | kept | `pai-expression` |
 | `expression/unplug_state` | – | `pai-expression` |
@@ -51,9 +48,7 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 | `ring/unplug_state` | – | – |
 | `robot/health` | – | – |
 | `robot/pause` | – | – |
-| `room/activity` | – | `pai-eyes` |
 | `room/presence` | – | `pai-eyes` |
-| `room/stood_up` | – | `pai-eyes` |
 | `schedule/due` (the design's; not seen in the code) | – | `pai-schedule` |
 | `setup/language` | – | `pai-setup` |
 | `skills/folder` | – | – |

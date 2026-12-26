@@ -316,8 +316,8 @@ fn the_motors_are_told_beside_what_they_read_when_it_stood_up() {
     assert_eq!(elbow(&mut run, T0 + 9 * s + MS), None);
 }
 
-/// That somebody is in need is passed on for as long as the talk says so and lives, and is no skill's to
-/// know (contract 0.339).
+/// That somebody is in need is passed on until the talk says otherwise or the time is over, also while the mind
+/// begins again, and is no skill's to know (contract 0.339).
 #[test]
 fn that_somebody_is_in_need_is_told_while_the_talk_says_so() {
     let mut run = Replay::new();
@@ -336,8 +336,12 @@ fn that_somebody_is_in_need_is_told_while_the_talk_says_so() {
     assert!(!told(&mut run, T0));
     says(&mut run, T0, Some(5));
     assert!(told(&mut run, T0) && told(&mut run, T0 + 3 * s));
-    assert!(!told(&mut run, T0 + 3 * s + MS), "the mind is gone");
-    says(&mut run, T0 + 4 * s, Some(5));
+    assert!(
+        told(&mut run, T0 + 600 * s),
+        "the mind is gone, the need isn't"
+    );
+    let over = 5 + pai_care::HOLD.as_micros() as u64;
+    assert!(told(&mut run, over - 1) && !told(&mut run, over));
     let bytes = serde_json::to_vec(&run.world.view(T0 + 4 * s, false)).unwrap();
     let left = pai_msgs::WorldView::for_skills("world/state", &bytes);
     assert!(
@@ -347,6 +351,38 @@ fn that_somebody_is_in_need_is_told_while_the_talk_says_so() {
     );
     says(&mut run, T0 + 5 * s, None);
     assert!(!told(&mut run, T0 + 5 * s));
+}
+
+/// What the talk waits for from somebody (contract 0.388) is told also while the voice answers nobody,
+/// for as long as the talk says so and lives.
+#[test]
+fn what_the_talk_waits_for_is_told_for_as_long_as_it_says_so() {
+    let mut run = Replay::new();
+    let s = 1_000 * MS;
+    let waits = json!({"what": "their next guess", "since_us": T0});
+    let says = |run: &mut Replay, at: u64, waits: &Value| {
+        let mut talk = json!({"at_us": at, "answers": "l-1", "said": "Higher!"});
+        if waits.is_object() {
+            talk["waits_for"] = waits.clone();
+        }
+        run.feed(Input::Talk, "mind", at, talk);
+    };
+    let told = |run: &mut Replay, at: u64| {
+        let view = run.world.view(at, false);
+        assert_eq!(view.check(), Ok(()));
+        json!(view.signals.unwrap().waits_for)
+    };
+    says(&mut run, T0, &waits);
+    assert_eq!(told(&mut run, T0), waits);
+    assert_eq!(told(&mut run, T0 + 3 * s), waits);
+    assert_eq!(
+        told(&mut run, T0 + 3 * s + MS),
+        Value::Null,
+        "the talk is gone"
+    );
+    says(&mut run, T0 + 4 * s, &waits);
+    says(&mut run, T0 + 5 * s, &Value::Null);
+    assert_eq!(told(&mut run, T0 + 5 * s), Value::Null);
 }
 
 /// What the talk looks up for somebody (contract 0.315) is told also while the voice answers nobody,
@@ -738,6 +774,51 @@ fn the_pieces_of_an_act_are_not_told_and_the_act_is_once() {
     let last: Vec<_> = lamp.last.iter().map(|act| act.act.as_str()).collect();
     assert_eq!(last, ["act.tada", "move.nod", "move.nod"]);
     assert!(lamp.passed.is_empty(), "{:?}", lamp.passed);
+}
+
+/// An act's turn and its pieces' ends are told on two topics, so either may be read first: what the lamp did is
+/// the same, one act, and also when the pieces were told as acts already.
+#[test]
+fn a_piece_told_before_its_act_is_no_act_either() {
+    let turn = json!({"id": "d-1-0", "cause": "l-1", "from": "talk", "kind": "act", "turn": "given", "at_us": T0});
+    let mut seen = Vec::new();
+    for (turn_first, told_already) in [(true, false), (false, false), (false, true)] {
+        let mut run = Replay::new();
+        run.world.view(T0, false);
+        run.kinds();
+        if turn_first {
+            run.feed(Input::Turns, "act", T0, turn.clone());
+        }
+        for (ask, what, went) in [
+            ("act-7-0", "move.custom", "did"),
+            ("act-7-1", "move.custom", "dropped"),
+        ] {
+            let end = told("body", ask, Some("d-1-0"), what, went, T0 + S);
+            run.ended("body", T0 + S, end);
+        }
+        let other = told("body", "x-1", Some("d-2-0"), "move.nod", "did", T0 + S);
+        run.ended("body", T0 + S, other);
+        if told_already {
+            assert_eq!(listed(&mut run).len(), 3);
+        }
+        if !turn_first {
+            run.feed(Input::Turns, "act", T0, turn.clone());
+        }
+        let end = told("body", "d-1-0", Some("l-1"), "act.tada", "did", T0 + 2 * S);
+        run.ended("body", T0 + 2 * S, end);
+        assert_eq!(run.counts.unreadable, 0);
+        let list: Vec<_> = listed(&mut run).into_iter().map(|one| one.2).collect();
+        let lamp = run.world.view(T0 + 2 * S, false).lamp.unwrap();
+        let last: Vec<_> = lamp.last.iter().map(|act| act.act.clone()).collect();
+        assert!(lamp.passed.is_empty(), "{:?}", lamp.passed);
+        let events: Vec<_> = (run.world.take_events().into_iter())
+            .filter(|event| event.kind == WorldEventKind::Outcome)
+            .map(|event| event.r#ref)
+            .collect();
+        seen.push((list, last, events));
+    }
+    assert_eq!(seen[0].1, ["move.nod", "act.tada"]);
+    assert!(seen.iter().all(|one| *one == seen[0]), "{seen:?}");
 }
 
 /// He asks for a nod as the lamp turns to him: it waits for the look, is told `follows`, and nothing

@@ -342,6 +342,10 @@ const DUE_NOW: &str = "A timer or a reminder is due now. Your voice tells them b
 pub struct View {
     /// Awake ([`awake`]): only then does the stream step or keep what arrives.
     pub awake: bool,
+    /// Its eyes and ears are shut, by the slide or the mute.
+    pub closed: bool,
+    /// The wall clock, which `pai-skills` says by when a skill was last done.
+    pub wall_ms: Option<u64>,
     pub people: u8,
     /// Somebody in view is turned to the lamp.
     pub faced: bool,
@@ -369,6 +373,8 @@ pub struct View {
     pub in_need_us: Option<u64>,
     /// What its voice looks up for somebody and has yet to tell them (`signals.looking`, contract 0.315).
     pub owes: Vec<Owed>,
+    /// What its voice waits for from somebody, as in a game (`signals.waits_for`, contract 0.388).
+    pub waits_for: Option<pai_msgs::TalkWait>,
     /// The timers and reminders its voice keeps, in words ([`timers_told`]).
     pub timers: String,
     /// The lamp's local time ([`time_told`]), "09:32 on Tuesday"; empty when the clock isn't set.
@@ -379,6 +385,8 @@ pub struct View {
     pub asked: Vec<String>,
     /// Who is in view, and what is remembered of them ([`crate::who`]).
     pub who: Vec<String>,
+    /// The accounts that are linked, by name ([`crate::linked`]); none while that isn't known.
+    pub linked: Option<Vec<String>>,
     /// The moments it chose to keep, and what came of each ([`crate::moment::Moments::told`]).
     pub kept: Vec<String>,
     /// When the oldest of those was chosen: none with none kept.
@@ -438,6 +446,8 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         return View::default();
     };
     View {
+        closed: false,
+        wall_ms: None,
         awake: awake(world, online),
         people: state["people_in_view"].as_u64().unwrap_or(0).min(255) as u8,
         faced: state["facing_lamp"]
@@ -453,11 +463,13 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         talk: Talk::of(state),
         in_need_us: state["signals"]["in_need_us"].as_u64(),
         owes: Owed::of(state),
+        waits_for: Option::deserialize(&state["signals"]["waits_for"]).unwrap_or_default(),
         timers: String::new(),
         time: String::new(),
         due: Vec::new(),
         asked: Vec::new(),
         who: Vec::new(),
+        linked: None,
         kept: Vec::new(),
         kept_since_us: None,
         world: state.clone(),
@@ -846,6 +858,20 @@ fn of_the_desk(view: &View, now_us: u64, readings: bool) -> String {
     text
 }
 
+/// Whether the one in view is there alone, and which accounts a skill can read: some skills are for
+/// somebody alone, and one that reads a calendar has no moment without it. For the skill question alone.
+fn what_a_skill_needs(view: &View) -> String {
+    let alone = view.world["people"]
+        .as_array()
+        .is_some_and(|people| people.len() == 1);
+    let alone = if alone {
+        "Nobody else is in view.\n"
+    } else {
+        ""
+    };
+    format!("{alone}{}", crate::linked::told(view.linked.as_deref()))
+}
+
 /// These are independent judgments by the sensor. Only the CO₂ band has a duration.
 fn how_the_air_is(air: &pai_msgs::WorldAir, now_us: u64) -> String {
     use pai_msgs::{AirDust, AirFeel};
@@ -989,6 +1015,8 @@ pub struct Fit {
     pub id: String,
     pub skill: crate::fits::Skill,
     pub step: Option<String>,
+    /// Why now, in the model's own words.
+    pub why: Option<String>,
     pub withheld: Option<Withheld>,
     pub forgot_us: u64,
     /// When it was asked: what came after it the pick doesn't know of, a stop above all.
@@ -996,13 +1024,14 @@ pub struct Fit {
 }
 
 impl Fit {
-    fn ask(&self) -> String {
+    pub(crate) fn ask(&self) -> String {
         format!("{}-0", self.id)
     }
 
     /// The act that runs it, asked of `pai-act` as a step's own is; none for one an agent does.
     pub fn act_request(&self) -> Option<pai_msgs::ActRequest> {
         let on = self.step.iter().map(|step| ("on".to_owned(), json!(step)));
+        let why = (self.why.iter()).map(|why| (pai_msgs::MindTalk::WHY.to_owned(), json!(why)));
         (!self.skill.page).then(|| pai_msgs::ActRequest {
             id: self.ask(),
             at_us: self.asked_us,
@@ -1012,7 +1041,7 @@ impl Fit {
                 kind: ActionKind::Skill,
                 what: self.skill.name.clone(),
                 answers: None,
-                args: on.collect(),
+                args: on.chain(why).collect(),
             },
             when: None,
             asked_by: None,
@@ -1501,6 +1530,8 @@ pub struct Stream {
     picks: Arc<dyn Model>,
     /// The skills that are on, and what memory gives of the day, told beside them.
     skills: (Vec<crate::fits::Skill>, String),
+    /// When it last started each skill an agent does by its page: `pai-skills` knows the others' (`did_ms`).
+    did_skill: std::collections::HashMap<String, u64>,
     /// Whether one of them fits, being asked ([`Self::fits`]), with what it was told that the day's
     /// record may not have, the newest forget it knows of, and its rows there.
     fitting: Option<Asking>,
@@ -1647,6 +1678,7 @@ impl Stream {
             attended: std::collections::VecDeque::new(),
             finding: None,
             skills: (Vec::new(), String::new()),
+            did_skill: std::collections::HashMap::new(),
             fitting: None,
             fitted: (String::new(), 0),
             recent: std::collections::VecDeque::new(),
@@ -2446,6 +2478,13 @@ impl Stream {
         if !owes.is_empty() {
             text.push_str(THE_REST);
         }
+        if let Some(wait) = &view.waits_for {
+            let long = for_how_long(now_us.saturating_sub(wait.since_us));
+            text.push_str(&format!(
+                "You are waiting for {}, for {long} now.\n",
+                wait.what
+            ));
+        }
         text.push_str(&view.timers);
         if let Some(eyes) = self.eyes(now_us) {
             text.push_str(&eyes);
@@ -2657,6 +2696,7 @@ impl Stream {
             text.push_str(one);
             text.push('\n');
         }
+        text.push_str(&what_a_skill_needs(view));
         text.push_str(&view.now.words(now_us));
         text.push_str(&of_the_desk(view, now_us, true));
         text.push_str(&as_they_sit(view, now_us));
@@ -2723,13 +2763,14 @@ impl Stream {
             ..view.now.clone()
         };
         format!(
-            "{people:?}\n{:?}\n{:?}\n{:?}\n{}{}{}{}",
+            "{people:?}\n{:?}\n{:?}\n{:?}\n{}{}{}{}{}",
             nobody.then_some(now_us),
             view.due,
             view.asked,
             now.words(now_us),
             of_the_desk(view, now_us, false),
             unwell,
+            crate::linked::told(view.linked.as_deref()),
             self.under_way(view, minute)
         )
     }
@@ -2737,7 +2778,7 @@ impl Stream {
     /// Asks whether one of the skills fits ([`crate::fits`]), once something [changed](Self::changed)
     /// or happened since it was last asked. One question at a time.
     fn fits(&mut self, now_us: u64, view: &View) {
-        if self.fitting.is_some() || self.skills.0.is_empty() {
+        if view.closed || self.fitting.is_some() || self.skills.0.is_empty() {
             return;
         }
         let mut fits = self.changed(view, now_us);
@@ -2783,8 +2824,15 @@ impl Stream {
         }
         self.fitted = (fits, self.fitted.1 + 1);
         let (skills, page) = &self.skills;
+        let last = |skill: &crate::fits::Skill| {
+            let here = (self.did_skill.get(&skill.name)).map(|at_us| now_us.saturating_sub(*at_us));
+            let kept = (skill.did_ms.zip(view.wall_ms))
+                .and_then(|(at_ms, now_ms)| now_ms.checked_sub(at_ms));
+            here.or(kept.map(|ms| ms * 1_000)).map(ago)
+        };
+        let told = crate::fits::opening(skills, last, page);
         let n = self.fitted.1;
-        let (fitting, ask) = crate::fits::Fitting::ask(&self.picks, skills, page, text, n);
+        let (fitting, ask) = crate::fits::Fitting::ask(&self.picks, &told, page, text, n);
         let forgot_us = view.forgot_us();
         let about = self.record.as_ref().map(|(record, model)| {
             let mut about = record.about(&self.fit_id(n));
@@ -2839,7 +2887,7 @@ impl Stream {
             };
             crate::day_rows::came_back(about, now_us, took_ms, how, text, why);
         }
-        let Some((skill, step)) = picked else {
+        let Some(crate::fits::Pick { skill, step, why }) = picked else {
             return match said {
                 Ok(text) if crate::fits::is_none(&text) => None,
                 Ok(_) => Some(Out::FitUnknown("no skill by that name".to_owned())),
@@ -2858,6 +2906,7 @@ impl Stream {
             id: self.fit_id(asking.fitting.n),
             skill,
             step,
+            why,
             withheld: asking.withheld,
             forgot_us: asking.forgot_us,
             asked_us: asking.asked_us,
@@ -2869,6 +2918,7 @@ impl Stream {
         let words = format!("skill {}{step}", fit.skill.name);
         self.asked.push_back((fit.ask(), words.clone()));
         if fit.skill.page {
+            self.did_skill.insert(fit.skill.name.clone(), now_us);
             self.starting.push(Starting {
                 ask: fit.ask(),
                 skill: fit.skill.name.clone(),

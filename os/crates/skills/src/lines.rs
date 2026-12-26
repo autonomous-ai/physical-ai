@@ -69,15 +69,6 @@ pub fn private_room() -> bool {
 /// Match the built-in lines only. An installable skill cannot give
 /// arbitrary words the quiet-hours exception by setting exact.
 pub fn fixed(line: &str) -> bool {
-    const FIXED: &[&str] = &[
-        "The air reads like smoke. If something's burning, please check it.",
-        "Mm, that's nice.",
-        "Oh, I like that.",
-        "Hehe, that tickles.",
-        "Aw, thank you.",
-        "That feels good.",
-        "Mmm. More of that, please.",
-        "Oh, hello to you too.",
-    ];
+    const FIXED: &[&str] = &["The air reads like smoke. If something's burning, please check it."];
     FIXED.contains(&line)
 }

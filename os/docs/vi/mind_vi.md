@@ -99,7 +99,8 @@ viết, cùng các động tác của nó, từ cụm từ bị cắt, và bỏ 
 cho biết, kể cả sau một câu hỏi xen vào. Phần còn lại là của người được trả lời: ai được biết chắc là người khác thì không
 được cho biết và cũng không thể bảo đèn nói tiếp, và nó vẫn được giữ cho người đầu tiên. Khi không ai phân biệt được, nó được
 đưa ra, nhưng lời nói với một người đang cần giúp thì chỉ cho câu ngay sau đó. Người khác nói chen vào một câu trả lời như thế
-cũng không được cho biết lời của nó. Nó được bỏ đi khi phần còn lại đã nói xong, khi có một "dừng" sau đó (nói hoặc
+cũng không được cho biết lời của nó. Một yêu cầu mà chưa ai nghe được câu trả lời, vì có người nói tiếp, thì vẫn đang chờ: nó đứng trong
+cuộc trò chuyện ngay trước câu mới, kèm ai đã nói và điều gì đã được làm cho nó; nếu là lời của người đang cần giúp thì câu trả lời đó cũng là để giúp họ; lời của người đang cần giúp thì không đưa cho ai khác. Lời bị cắt được bỏ đi khi phần còn lại đã nói xong, khi có một "dừng" sau đó (nói hoặc
 nhấn), khi quên, khi một câu trả lời mới hơn bị một câu "chờ" cắt, hoặc sau 10 phút. Câu trả lời bị cắt khi còn đang viết chỉ
 có phần đã viết: ghi chú chỉ được đưa một lần, và mô hình nói tiếp bằng lời của nó. Một điệu nhảy bị câu "chờ" dừng lại
 cũng đi tiếp bằng dấu ấy, từ đầu: đó là động tác mà kết thúc của nó ghi tên lời yêu cầu của `pai-gate` (`by_ask`).
@@ -254,6 +255,14 @@ tôi xong chưa?" có câu trả lời.
 Mỗi câu của họ được mô hình xét riêng (`they_said.md`): đồng ý, từ chối, muốn khác đi, trả lời, hay chuyện khác. Với việc không thể hoàn lại và với câu hỏi của
 agent, sau lời đồng ý còn một câu hỏi riêng nữa (`heard_all.md`): trong việc sắp làm (`Asked::will`) có điều gì họ chưa được cho biết kể từ lần hỏi đầu tiên
 không? Nếu có thì không làm gì, và họ được hỏi lại kèm phần còn thiếu.
+
+**Việc chính đèn làm vào một giờ hẹn** (`yours.rs`; hợp đồng [0.382](../contract/0.382.md)): "bảy giờ thì tra xem tám giờ có gì".
+Các hàm đặt hẹn giờ hay lời nhắc có `yours`, dùng khi chính đèn là người làm việc đó. Lời gọi ấy do chính bộ óc gửi tới
+`schedule/call` (`set_yours`). Đến giờ (`yours` trên `schedule/due`), lời ấy được trả lời như chính câu nói của họ, với mọi
+hàm mà một câu nói có. Nó chỉ bắt đầu khi không ai đang nói và đèn không đang nói gì, nhường cho câu mới hơn, và kết quả
+được kể như mọi câu trả lời. Câu ấy có lúc họ nhờ, giờ đã hẹn, giờ hiện tại, và người nhờ có ở đó không. Nếu lúc ấy đèn đang đóng
+hay tắt, nó không làm việc đó nữa, mà khi người nhờ có mặt thì nói là đã lỡ, rồi hỏi: đèn mờ lúc mười giờ đêm không phải là điều mong muốn cho sáng hôm sau. `pai-schedule` chỉ được báo khi câu trả lời đã xong và điều tra được đã kể, nên nếu khởi động
+lại giữa chừng thì không mất gì: nó được kể là đã lỡ. Nếu mô hình lỗi, nó được nói như một lời nhắc.
 
 ## Luật của nó
 

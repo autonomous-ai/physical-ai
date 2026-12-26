@@ -3042,6 +3042,7 @@ version = "0.1.0"
 dependencies = [
  "nix 0.29.0",
  "pai-bus",
+ "pai-care",
  "pai-env",
  "pai-ipc",
  "pai-keeper",
@@ -4207,6 +4208,7 @@ name = "pai-world"
 version = "0.1.0"
 dependencies = [
  "pai-bus",
+ "pai-care",
  "pai-env",
  "pai-ipc",
  "pai-local-time",

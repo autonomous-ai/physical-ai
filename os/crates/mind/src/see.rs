@@ -1,6 +1,7 @@
 //! `see`: the talk looks for itself (contract 0.237). A person asks something only eyes can answer
 //! ("What does this label say?"), its model calls `see`, and the camera's newest picture goes back to
 //! it as the tool's answer: no other model is asked, and the head doesn't move (that is `look`).
+//! What they hear meanwhile is in the call (`say`, as a search's, [`crate::search::say_of`], 0.393).
 //!
 //! The picture is `pai-eyes`' (`camera/glimpse`, a private call), which judges each ask by the
 //! camera's permission and the yes to being seen. It stays in the one answer it was taken for: the
@@ -12,9 +13,10 @@ use std::time::Duration;
 
 /// The function's name, as the one list has it (`pai_msgs::RobotTool`).
 pub const NAME: &str = "see";
-/// The picture's longest side: print read at 1280 was read at this size too, and answered 0.4 s
-/// sooner (core-loop-m2's count on #12964, 25 Dec).
-pub const LONGEST: u32 = 640;
+/// The picture's longest side: all the camera has. Print is read as well at 640, but of 37 small
+/// things on real desks (a phone, keys, a stapler) the talk found 28 at this size and 16 at that one
+/// (tests-9674's count on #12992, 26 Dec). It takes 0.2 to 0.5 s more, while they hear its `say`.
+pub const LONGEST: u32 = 1280;
 /// The most the eyes are waited for: they need up to 40 ms.
 pub const WITHIN: Duration = Duration::from_millis(500);
 

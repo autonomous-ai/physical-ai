@@ -13,11 +13,8 @@
 //!   totals ([`pai_skills::usage::RUNS_FILE`] in its `--state-dir`, asked on
 //!   `skills/state`), made skills' split by the same card.
 //! - **Made-skill asks, by voice and from the app**, by [`Outcome`]: the
-//!   voice's running totals per maker, asked on its app-make socket
-//!   (`{"counts": {}}`). Nobody answers that since the old voice: `pai-tasks`
-//!   keeps no such totals, so the day goes without them. The app's makes are
-//!   counted here, on the lamp, never by the backend, so none is counted
-//!   twice.
+//!   manage helper's totals for pai-tasks' completed page requests. Only
+//!   the origin and outcome are counted, once at the end of each make.
 //!
 //! A day's counts are the change in the running totals between two
 //! readings, kept in [`Days`] in the reports' own state, and sent only once
@@ -41,8 +38,8 @@ pub const STORE_MOST: usize = 50;
 const DAY_STORE_MOST: usize = 64;
 /// The most days kept waiting: a week, as the queue keeps a report.
 const DAYS_MOST: u64 = 7;
-/// How long the voice has to answer `counts`: a health report waits on it.
-const VOICE_WITHIN: Duration = Duration::from_secs(1);
+/// How long the helper has to answer `page_counts`: a health report waits on it.
+const COUNTS_WITHIN: Duration = Duration::from_secs(1);
 const DAY_S: u64 = 86_400;
 
 /// Where a skill came from. Sent as a map's keys, so a source a later build
@@ -98,7 +95,7 @@ impl Source {
 pub enum Outcome {
     /// Kept as a made skill.
     Kept,
-    /// Put on by a spoken yes.
+    /// Installed and switched on.
     On,
     /// Made nothing.
     Refused,
@@ -139,10 +136,10 @@ pub struct Reading {
     pub off_unknown: bool,
     /// `None` when `pai-skills`' totals can't be read.
     pub runs: Option<Runs>,
-    /// Made-skill asks by voice; `None` when the voice did not answer.
+    /// Made-skill asks by voice; `None` when the helper did not answer.
     pub asks: Option<BTreeMap<Outcome, u64>>,
     /// Made-skill asks from the app, counted on the lamp as the voice's
-    /// are (the backend counts no app make); `None` when the voice did not
+    /// are (the backend counts no app make); `None` when the helper did not
     /// answer, or is one from before it counted them.
     pub app_asks: Option<BTreeMap<Outcome, u64>>,
     /// The lamp's zone, minutes east of UTC, at the reading: a day is the
@@ -160,8 +157,6 @@ pub struct Places {
     /// `--state-dir`, on `skills/state`; none asks nothing, and none is
     /// known.
     pub state: Option<PathBuf>,
-    /// The voice's app-make socket.
-    pub voice: PathBuf,
     /// The manage helper's socket, which deletes the counts after a no
     /// (`crate::skills::forget_counts`).
     pub manage: PathBuf,
@@ -181,7 +176,6 @@ impl Places {
         let page = crate::skills::Places::product(bus);
         Self {
             state: page.state,
-            voice: "/run/pai-app-make/make.sock".into(),
             manage: page.manage,
             addons: page.addons,
             localtime: pai_local_time::SYSTEM_LOCALTIME.into(),
@@ -259,7 +253,7 @@ pub fn read(places: &Places, now_s: u64) -> Option<Reading> {
             ]),
             store: totals.store_ids,
         });
-    let told = ask_voice(&places.voice);
+    let told = page_counts(&places.manage);
     let outcomes = |maker: &str| {
         let made = told.as_ref()?.get(maker)?;
         Some(
@@ -274,21 +268,20 @@ pub fn read(places: &Places, now_s: u64) -> Option<Reading> {
     Some(reading)
 }
 
-/// The voice's `counts`, within [`VOICE_WITHIN`]; nothing when it is not
-/// there (its app-make socket needs `PAI_MAKE_SKILL=on`) or
-/// does not answer. Said nowhere: an absent socket is the usual case.
-fn ask_voice(socket: &Path) -> Option<Value> {
+/// A missing or refused reading is unknown. Never treat it as a reset.
+fn page_counts(socket: &Path) -> Option<Value> {
     let mut stream = std::os::unix::net::UnixStream::connect(socket).ok()?;
-    stream.set_read_timeout(Some(VOICE_WITHIN)).ok()?;
-    stream.set_write_timeout(Some(VOICE_WITHIN)).ok()?;
+    stream.set_read_timeout(Some(COUNTS_WITHIN)).ok()?;
+    stream.set_write_timeout(Some(COUNTS_WITHIN)).ok()?;
     stream
-        .write_all(format!("{}\n", json!({"counts": {}})).as_bytes())
+        .write_all(format!("{}\n", json!({"page_counts": {}})).as_bytes())
         .ok()?;
     let mut reply = String::new();
     BufReader::new(stream.take(8_192))
         .read_line(&mut reply)
         .ok()?;
-    serde_json::from_str(reply.trim()).ok()
+    let mut answer: Value = serde_json::from_str(reply.trim()).ok()?;
+    answer["done"].is_object().then(|| answer["done"].take())
 }
 
 /// The days' counts kept beside the queue, until acknowledged. Flat, by
@@ -746,7 +739,6 @@ mod tests {
         fs::write(crate::skills::tests::off_file(&page), "eyes\n").unwrap();
         let answering = Places {
             state: page.state.clone(),
-            voice: page.folder.with_file_name("none.sock"),
             manage: page.manage.clone(),
             addons: false,
             localtime: page.folder.with_file_name("no-localtime"),
@@ -806,7 +798,6 @@ mod tests {
         fs::write(crate::skills::tests::off_file(&page), "eyes\n").unwrap();
         let answering = Places {
             state: page.state.clone(),
-            voice: page.folder.with_file_name("none.sock"),
             manage: page.manage.clone(),
             addons: false,
             localtime: page.folder.with_file_name("no-localtime"),
@@ -849,7 +840,7 @@ mod tests {
     }
 
     /// Thirteen's HOLD on #5096: six skills made, the first in the app,
-    /// read before and after, with the voice answering and not. Each made
+    /// read before and after, with and without the helper answering. Each made
     /// skill's maker is on its own card, so `run/made_app` and
     /// `run/made_voice` change only by the runs between readings, whatever
     /// the voice keeps or says; a card from before the marker is
@@ -862,7 +853,6 @@ mod tests {
         let silent = Places {
             state: page.state.clone(),
             // Nothing listens: the voice doesn't answer.
-            voice: page.folder.with_file_name("none.sock"),
             manage: page.manage.clone(),
             addons: false,
             // No zone here: the day is UTC.
@@ -870,17 +860,21 @@ mod tests {
             timezone: page.folder.with_file_name("no-timezone"),
         };
         let answering = Places {
-            voice: page.folder.with_file_name("v.sock"),
+            manage: page.folder.with_file_name("v.sock"),
             ..silent.clone()
         };
-        let listener = std::os::unix::net::UnixListener::bind(&answering.voice).unwrap();
+        let listener = std::os::unix::net::UnixListener::bind(&answering.manage).unwrap();
         std::thread::spawn(move || {
             for mut stream in listener.incoming().flatten() {
                 let mut line = String::new();
                 let _ = BufReader::new(stream.try_clone().unwrap()).read_line(&mut line);
                 let reply =
                     json!({"made_by_voice": {"kept": 5, "on": 5, "refused": 0, "left_off": 0}});
-                let _ = writeln!(stream, "{reply}");
+                assert_eq!(
+                    serde_json::from_str::<Value>(&line).unwrap(),
+                    json!({"page_counts":{}})
+                );
+                let _ = writeln!(stream, "{}", json!({"done":reply}));
             }
         });
         let make = |name: &str, front: &str| {

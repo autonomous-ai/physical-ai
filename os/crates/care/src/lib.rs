@@ -29,6 +29,13 @@ pub use words::{asks_who_to_call, said_harm};
 /// reminders the person set still go (the safety read, #7689).
 pub const HOLD: std::time::Duration = std::time::Duration::from_secs(30 * 60);
 
+/// Whether somebody who last said such words at `said_us` is still in need at `now_us` (contract 0.339): for
+/// [`HOLD`] from then, also while whoever told it says nothing more. A program that begins again ends nobody's
+/// need.
+pub fn still_in_need(said_us: u64, now_us: u64) -> bool {
+    u128::from(now_us.saturating_sub(said_us)) < HOLD.as_micros()
+}
+
 /// The fixed line is said in full on the first care turn, and not again
 /// within this long in the same conversation, unless the person asks who
 /// they can call: a lamp repeating one sentence each turn reads as a

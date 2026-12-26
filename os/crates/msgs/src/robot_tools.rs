@@ -197,15 +197,26 @@ pub const ROBOT_TOOLS: [RobotTool; 21] = [
             // As core-loop-m2 counted it on #12964, 25 Dec: seldom called in fewer words.
             ToolCaller::Talk => {
                 "Take a picture of what is in front of you now and look at it yourself, with no \
-                move: what somebody holds up or shows you, a label or a page to read, what lies on \
-                the desk."
+                move: the room you are in and what stands in it, somebody and what they are doing, \
+                what they hold up or show you, a label or a page to read, what lies on the desk. \
+                The few words that go with this call are its `say`, which they hear while you \
+                look, so you write none beside it."
             }
             ToolCaller::Thinking => "What is in front of you now, with no move.",
         },
         parts: &["pai-eyes"],
         answers: ToolAnswers::Result,
         callers: ALL,
-        inputs: nothing,
+        inputs: |caller| match caller {
+            ToolCaller::Talk => object(
+                json!({"say": {"type": "string",
+                    "description": "What they hear meanwhile: two to four words of yours. More than that is still \
+                        being said when you have the picture, and holds your answer up. You have seen nothing yet, \
+                        so no answer and no guess."}}),
+                &["say"],
+            ),
+            ToolCaller::Thinking | ToolCaller::Agent => nothing(caller),
+        },
     },
     RobotTool {
         name: "remember_face",
