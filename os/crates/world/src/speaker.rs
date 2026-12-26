@@ -248,6 +248,9 @@ mod tests {
         assert_eq!(by(&[("f2", [NOT, NOT]), ("f1", [FITS, HALF])]), ana(1));
         let poor = by(&[("f2", [NOT, NOT]), ("f1", [HALF, HALF])]);
         assert_eq!(poor, SaidBy::NotKnown);
+        // A cup hid their lips as they began (Rebrand, #12964): what was read after it tells.
+        let cup = by(&[("f2", [NOT, NOT]), ("f1", [None, FITS])]);
+        assert_eq!(cup, ana(1));
         // Both fit it as well: at once, or nobody can tell.
         let both = by(&[("f2", [FITS, FITS]), ("f1", [FITS, FITS])]);
         assert_eq!(both, SaidBy::NotKnown);
