@@ -47,8 +47,6 @@ pub const MANNERS_PER_HOUR: u32 = 1;
 
 pub const ADDED_FROM_FILE: &str = "added: file";
 
-pub const LEAST_WATCH_SECS: u64 = 90 * 60;
-
 pub const LIMITS_ASKED: &str = "limits: asked";
 
 pub const WRITTEN_MARK: &str = "written: app";

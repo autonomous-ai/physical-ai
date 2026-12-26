@@ -4629,15 +4629,7 @@ type ToolAsk = (
     bool,
 );
 
-/// Marks `skill`'s run, its steps `calls`, as asked by voice at `now_ms`
-/// when the voice asked it (`voice`), a switch is on (`switched`) and it
-/// has a task, whose own hand-over takes the mark
-/// ([`pai_skills::task::take_asked_by_voice`]): a run now
-/// ([`run_now_call`]) or the model's call of the skill's tool
-/// ([`tool_call`]) alike. True when marked.
-/// `owners`: the ask was the owner's own (a run now, which the voice runs
-/// only for the owner's line, or any ask in the private room), kept with
-/// the mark ([`pai_skills::task::asked_by_owner`], #7894).
+/// Keep the spoken request and owner scope for a tool that hands off a task.
 fn mark_voice_asked(skill: &str, calls: &[Call], voice: bool, owners: bool, now_ms: u64) -> bool {
     let marked = voice && calls.iter().any(|call| matches!(call, Call::Task(_)));
     if marked {
@@ -4947,7 +4939,7 @@ fn tool_call(
     let mut told = told(&run.calls);
     // A fresh run of a skill with a task, the voice's model's call (the
     // owner's spoken ask, lamp-9adf 18 Nov: "run my bitcoin price skill
-    // now" called `btc_price`): marked as `run_now_call`'s, so its failure
+    // now" called `btc_price`): marked as a spoken request, so its failure
     // answers the asking conversation and its answer lifts the quiet
     // (#7363); the voice is told which run, to let that answer through.
     if !nothing
@@ -8445,11 +8437,7 @@ fn tell_gate(news: &pai_msgs::SkillTask) {
     }
 }
 
-/// pai-skills' hand-overs to pai-tasks under way, a task's or a fixed
-/// write's ([`Handing`]). pai-tasks runs one at a time, so a run now's
-/// task is refused while one is ([`run_now_refused`]): on lamp-9adf, 15
-/// Nov at 21:40, a run now was said to be running while another skill's
-/// write held pai-tasks, which then refused it as busy.
+/// How many tasks or fixed writes are being handed to pai-tasks.
 static HANDING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// One hand-over to pai-tasks counted in [`HANDING`] while it lives.
@@ -8998,7 +8986,7 @@ struct LampRoom {
     quiet: Option<(u16, u16)>,
     /// Until when (unix ms) the lamp's quiet hours and the skill's own are
     /// lifted for a told answer its owner asked for by voice (#7180,
-    /// `pai_voice::told_when_asked`); none, they hold.
+    /// `pai_skills::lines::lifted_until`); none, they hold.
     quiet_lifted: Option<u64>,
 }
 
@@ -9133,7 +9121,7 @@ impl pai_skills::service_read::Room for LampRoom {
     fn answer(&mut self, text: &str) -> Result<(), String> {
         // Exact words, as the answer to the conversation that ran it now
         // (#7363): the voice lets it through that conversation only while
-        // its own record of the run says so (`pai_voice::made_run`).
+        // its own record of the run says so.
         let asking = json!({"text": text, "exact": true, "answers": true,
                             "priority": pai_skills::SAY_PRIORITY});
         let mut begun = false;
@@ -9774,7 +9762,7 @@ mod tests {
     /// paths: a trigger's run (`Run::from` set, `dispatch` ->
     /// `start_or_queue` -> `start` -> `perform`) asks its note with
     /// `"moment": true`; the same calls started as a run a person asked for
-    /// (`start` with `(None, false)`, as `run_now_call` and `tool_call` do)
+    /// (`start` with `(None, false)`, as `tool_call` does)
     /// ask it without.
     #[test]
     fn a_trigger_runs_note_is_asked_as_a_moment_and_an_asked_runs_is_not() {
@@ -10207,7 +10195,7 @@ mod tests {
         ));
         let line = pai_skills::task_sure::failed_line("fig-facts", &not_taken);
         assert_eq!(line.as_deref(), Some("Fig facts couldn't run this time."));
-        // The run as `run_now_call` marks it, and `hand_task` takes it.
+        // The run as the tool marks it, and `hand_task` takes it.
         pai_skills::task::asked_by_voice("fig-facts", unix_ms() - 2_000);
         let asked_at = pai_skills::task::take_asked_by_voice("fig-facts");
         let tell = |room: &mut LampRoom, asked_at| {

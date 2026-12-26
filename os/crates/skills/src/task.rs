@@ -412,11 +412,8 @@ pub fn set_made_here(on: Option<bool>) {
 /// say-back says it, when it is the lamp's own model's ([`origin_refuses`]).
 pub const FROM_MADE: &str = "the lamp's own model";
 
-/// Whether the skill in `folder` is one the lamp's own model made with code
-/// of its own (#6307), with [`made_on`]: its card says `made: here` and it
-/// went on as a package (`.package.json`, as the manage helper's
-/// `install_made` puts one on, a package said back and agreed to by its
-/// SHA-256), not from the Store, nor pushed, nor put on from a folder.
+/// Historic code must be locally installed. A pushed or Store package
+/// cannot opt in by adding a line to its card.
 pub fn made_with_code(folder: &Path, pushed: bool) -> bool {
     let card = fs::read_to_string(folder.join("SKILL.md")).unwrap_or_default();
     made_on()
@@ -425,12 +422,8 @@ pub fn made_with_code(folder: &Path, pushed: bool) -> bool {
         && package::installed_from(folder).is_some_and(|installed| !installed.from_store)
 }
 
-/// Whether the skill in `folder` is an agent skill added from a file in the
-/// app (`pai_voice::upload_agent`), with `PAI_UPLOAD_TO_AGENT` on: its
-/// card says `made: here`, `added: file` and `agent: file`, it went on as a
-/// package (the manage helper's `install_made`, held to
-/// `crate::agent_file::capped`), not from the Store nor pushed, and
-/// its one task runs its file ([`crate::agent_file::INSTRUCTIONS`]).
+/// Identify an existing app upload by its install record, card and
+/// one-task manifest. Never infer grants from the file's instructions.
 pub fn agent_from_file(folder: &Path, pushed: bool) -> bool {
     let card = fs::read_to_string(folder.join("SKILL.md")).unwrap_or_default();
     let toml = fs::read_to_string(folder.join("skill.toml")).unwrap_or_default();
@@ -805,10 +798,7 @@ static RUNS_HERE: Mutex<Vec<(String, u64)>> = Mutex::new(Vec::new());
 /// that run's told answer ([`take_asked_by_voice`], #7180).
 static ASKED_BY_VOICE: Mutex<BTreeMap<String, u64>> = Mutex::new(BTreeMap::new());
 
-/// `skill` run now at `at_ms` as its owner asked by voice (a run now, the
-/// voice's alone, `pai_voice::made_run`), with
-/// `crate::lines::ENVIRONMENT` on: its told answer may lift
-/// the quiet (`crate::lines::lifted_until`).
+/// Record a spoken request for the quiet-hours check on its reply.
 pub fn asked_by_voice(skill: &str, at_ms: u64) {
     ASKED_BY_VOICE
         .lock()
@@ -825,16 +815,7 @@ pub fn take_asked_by_voice(skill: &str) -> Option<u64> {
         .remove(skill)
 }
 
-/// The skills whose last run marked as asked by voice ([`asked_by_voice`])
-/// was asked by their owner (#7894, V2's 12:47 on #7902): a run now, which
-/// the voice runs only for the owner's own line (`pai_voice::made_run`,
-/// `services::owner_hears`: the person scope naming the owner, seen saying
-/// it alone), or any ask in the private room (`PAI_PRIVATE_ROOM`, where
-/// whoever speaks is the owner). Its told answer is then said at once.
-static ASKED_BY_OWNER: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
-
-/// Whether `skill`'s run just marked asked by voice was its owner's
-/// (`owners`), kept with that mark ([`ASKED_BY_OWNER`]).
+/// Record whether the spoken request was the owner's.
 pub fn asked_by_owner(skill: &str, owners: bool) {
     let mut asked = ASKED_BY_OWNER
         .lock()
@@ -1399,7 +1380,7 @@ pub enum Ran {
     Words,
     /// It ended well with no words (none, or a lone dash, as its brief
     /// asks when the condition doesn't hold,
-    /// `crate::installed::SCRIPT`): it doesn't hold now.
+    /// the original script): it doesn't hold now.
     Silent,
     /// Refused, failed or unread: nothing is known of the condition.
     Failed,
@@ -1468,7 +1449,7 @@ pub fn watch_marked(line: &str) -> bool {
 /// The hand-over `line` without its [`WATCH_MARK`] for a run asked by voice
 /// now (`asked`, #10046's P2): pai-tasks never asks the agent for the
 /// head or the dash, so the person who asked hears what it found. The
-/// made brief its script prints (`crate::installed::SCRIPT`)
+/// made brief its script prints (the original script)
 /// still asks for a lone dash when it doesn't hold, so the agent may still
 /// answer one and the person hear nothing, as before #10046. Any other
 /// line, as it is.
@@ -3867,17 +3848,6 @@ task = { task = "Glows three times.", run = "scripts/SKILL.md" }
         record(true);
         assert!(!made_with_code(&folder, false));
         set_made_here(None);
-    }
-
-    /// #8079: a watch on outside data made by voice runs on the lamp's
-    /// clock no more often than pai-voice's floor
-    /// (`made_skill::LEAST_WATCH_SECS`, 90 minutes), so its runs in any 24
-    /// hours (16) stay within [`PER_SKILL`] and it never stops for the day.
-    #[test]
-    fn a_made_watch_fits_the_task_runs_a_day() {
-        let least_ms = crate::installed::LEAST_WATCH_SECS * 1_000;
-        let runs = DAY_MS.div_ceil(least_ms);
-        assert!(runs <= PER_SKILL as u64, "{runs} runs a day");
     }
 
     /// The owner's ruling (17 Nov): a task for the lamp's agent made by

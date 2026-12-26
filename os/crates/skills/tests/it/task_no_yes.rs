@@ -89,7 +89,7 @@ fn made_task_skill(skills: &Path) {
     )
     .unwrap();
     fs::write(folder.join("scripts/main.py"), "print('pear')\n").unwrap();
-    // Put on by the manage helper (`install_made`): its record, not the
+    // Put on by the manage helper: its record, not the
     // Store's.
     let installed = pai_skills::package::Installed {
         sha256: "ef".repeat(32),

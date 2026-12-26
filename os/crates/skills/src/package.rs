@@ -573,7 +573,7 @@ pub fn pack_signed(
 }
 
 /// How [`pack`]'s refusal of a skill a trigger starts whose code would speak
-/// on its own begins (#8610, `crate::installed::told_only`): the one
+/// on its own begins (#8610, `package::speech::check`): the one
 /// marker a caller that is no agent, the Store's share and preview, tells it
 /// by ([`refused_told_only`]), never by the repair text after it.
 pub const TOLD_ONLY_REFUSED: &str = "not packed: told_only: ";
@@ -599,10 +599,7 @@ pub fn pack_signed_by(
     if let Some(why) = skill.made_refuses() {
         return Err(format!("not packed: {why}"));
     }
-    // #8610: a skill a trigger starts tells the person only through the
-    // lamp's told answer, by the voice's own rule at its keep
-    // (`crate::installed::told_only`), so the agent's check mid-make
-    // learns the shape before the keep refuses it.
+    // Enforce the same speech restrictions here as on kit input.
     let toml = fs::read_to_string(dir.join("skill.toml"))
         .map_err(|error| format!("not packed: skill.toml: {error}"))?;
     if let Err(why) = speech::check(&toml) {
@@ -1328,7 +1325,7 @@ pub fn grants_asked(skill: &Skill) -> Vec<(&'static str, &'static str)> {
 
 /// The pushed skill of `push`'s one push in flight, put into the developer
 /// folder `dev` (`docs/skills.md`, "Skills pushed from a computer"),
-/// shaped as [`install_made`]: only the push `pai-control` took last,
+/// only the push `pai-control` took last,
 /// within [`PUSH_WITHIN_MS`], its bytes read once and hashed, loaded with
 /// every check, held to the protocol's grants and to the computer's own,
 /// never in the place of a skill in `skills` or of another computer's.
@@ -2790,7 +2787,7 @@ fn kit_request(
 const NO_SIGNATURE: &str = "it carries no signature: a package installed by hand from a file";
 
 /// Whether a skill's `SKILL.md` says it was made on this lamp by voice
-/// (`made: here` in its front matter, `pai_voice::made_skill`).
+/// (`made: here` in its front matter).
 fn made_here(card: &str) -> bool {
     card.lines().any(|line| line.trim() == "made: here")
 }
@@ -3902,9 +3899,6 @@ pub fn task_asks(
 ///   [`install_from_url`]: only
 ///   over https, only signed with the Store's key, never core.
 ///   Without a `store`, refused;
-/// - `{"install_made": SHA256}`, a skill made here put on from the
-///   voice's made-skills folder `made` as soon as the voice kept it and
-///   marked it to go on, with no spoken yes ([`install_made`]);
 /// - `{"off": NAME}` or `{"on": NAME}`, the app's off and on (#2815), kept
 ///   in `state` (the running program's `--state-dir`) by [`turn`]: a skill
 ///   that is part of the lamp itself is refused with why;
