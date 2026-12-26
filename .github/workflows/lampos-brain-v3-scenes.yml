@@ -584,6 +584,18 @@ jobs:
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py slide-sleeps --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "what waits behind a closed slide: reminders are told once it opens, a question it cut is not answered"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py slide-waits --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "their agent finishes behind a closed slide: told once, after it opens"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py slide-job --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "the slide closes while it looks at something for them: no picture goes out, nothing is answered"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py slide-look --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "a reminder due while someone talks waits for their pause, and is said once"
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py reminder --root "$HOME/.lampsim" --no-build
