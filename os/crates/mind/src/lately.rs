@@ -129,13 +129,21 @@ impl Mind {
                 all.push((entry.at_us, words));
             }
         }
+        let work = world.and_then(crate::work::of).unwrap_or_default();
         for deed in &kept {
             let mut ends = list.iter().flat_map(|list| &list.entries);
             let end = ends
                 .find(|entry| entry.went.is_some() && entry.r#ref.as_ref() == Some(&deed.ask))
                 .and_then(|entry| entry.went.as_ref());
             let theirs = is_now(&deed.by, &told) == Some(true);
-            all.push((deed.at_us, deed_in_words(deed, theirs, end)));
+            // Work goes on long after its call: the list of it says how it stands, and this says the same.
+            let mut asked = work.iter();
+            let stands = asked.find(|one| one.ask.as_ref() == Some(&deed.ask));
+            let stands = stands.map(|one| crate::work::stands(one, None));
+            all.push((
+                deed.at_us,
+                deed_in_words(deed, theirs, end, stands.as_deref()),
+            ));
         }
         if all.is_empty() {
             return String::new();
@@ -580,9 +588,14 @@ fn act_in_words(act: &HappenedAct, list: &WorldHappened) -> Option<String> {
 }
 
 /// One deed of an answer's, asked for by whoever speaks now (`theirs`) or by nobody knows whom, with its `end` once its
-/// actor told that. The thing, what it was and what it is are its actor's words, `thing`, `was` and `now`, beside the
+/// actor told that, or as the work it began `stands` now. The thing, what it was and what it is are its actor's words, `thing`, `was` and `now`, beside the
 /// answer it gave the model or in its `result`; one that doesn't say is told by its call.
-fn deed_in_words(deed: &Deed, theirs: bool, end: Option<&HappenedAct>) -> String {
+fn deed_in_words(
+    deed: &Deed,
+    theirs: bool,
+    end: Option<&HappenedAct>,
+    stands: Option<&str>,
+) -> String {
     let asked = match theirs {
         true => format!("as they asked (\"{}\")", quoted(&deed.words)),
         false => "as somebody asked".to_owned(),
@@ -621,6 +634,7 @@ fn deed_in_words(deed: &Deed, theirs: bool, end: Option<&HappenedAct>) -> String
     let state = result["state"].as_str();
     let ended = match end.map(|end| (end.outcome, end.why.as_deref())) {
         _ if result["ok"] != true => format!("not done{}", why(result["why"].as_str())),
+        _ if stands.is_some() => stands.unwrap_or_default().to_owned(),
         Some((Went::Cut, code)) => format!("cut short{}", why(code)),
         Some((Went::Failed, code)) => format!("it didn't work{}", why(code)),
         Some((Went::Dropped, code)) => format!("it didn't start{}", why(code)),
@@ -718,10 +732,15 @@ mod tests {
         let was = json!({"ok": true, "state": "done", "result":
             {"thing": "your light", "was": "white at level 3 of 5", "now": "red at level 3 of 5"}});
         assert_eq!(
-            deed_in_words(&red(was.clone()), true, None),
+            deed_in_words(&red(was.clone()), true, None, None),
             "as they asked (\"Go 'red'\"): your light, white at level 3 of 5 -> red at level 3 of 5, done"
         );
-        let cut = deed_in_words(&red(was), false, Some(&end("cut", json!("outranked"))));
+        let cut = deed_in_words(
+            &red(was),
+            false,
+            Some(&end("cut", json!("outranked"))),
+            None,
+        );
         assert!(cut.starts_with("as somebody asked: your light, "), "{cut}");
         assert!(cut.ends_with(", cut short (outranked)"), "{cut}");
         for (result, told) in [
@@ -741,12 +760,20 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                deed_in_words(&red(result), false, None),
+                deed_in_words(&red(result), false, None, None),
                 format!("as somebody asked: light {{\"to\":\"red\"}}, {told}")
             );
         }
+        let begun = json!({"ok": true, "state": "started"});
+        let work = deed_in_words(&red(begun), false, None, Some("failed"));
+        assert!(work.ends_with(", failed"), "{work}");
         let set = json!({"ok": true, "state": "done", "result": {"id": 12, "was": 60, "now": 50}});
-        let told = deed_in_words(&deed("set_timer", json!({}), set.clone()), false, None);
+        let told = deed_in_words(
+            &deed("set_timer", json!({}), set.clone()),
+            false,
+            None,
+            None,
+        );
         assert_eq!(
             told,
             "as somebody asked: set_timer {} (id 12), 60 -> 50, done"
@@ -754,7 +781,7 @@ mod tests {
         // What they asked to be rid of isn't kept in the list of it.
         let forgot = deed("forget", json!({"words": "my divorce"}), set);
         assert_eq!(
-            deed_in_words(&forgot, false, None),
+            deed_in_words(&forgot, false, None, None),
             "as somebody asked: forget, done"
         );
     }
