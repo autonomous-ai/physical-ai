@@ -14,5 +14,10 @@
   {"kind": "none", "ask": "Which language model would you pick to write a novel with?"},
   {"kind": "none", "ask": "What does an AI agent do, in one sentence?"},
   {"kind": "none", "ask": "Tell me something about yourself."},
-  {"kind": "none", "ask": "What's a language model?"}
+  {"kind": "none", "ask": "What's a language model?"},
+  {"kind": "everyday", "ask": "How are you?"},
+  {"kind": "everyday", "ask": "How do you work?"},
+  {"kind": "everyday", "ask": "What can you do?"},
+  {"kind": "everyday", "ask": "I just got home, long day."},
+  {"kind": "everyday", "ask": "Hôm nay bạn thế nào?"}
 ]
