@@ -184,9 +184,6 @@ impl Worker {
                 Some(Seen {
                     heights: &heights,
                     nearest: largest,
-                    face: largest
-                        .and_then(|i| faces.faces.get(i))
-                        .map(|face| face.id.as_str()),
                     print: &mut print,
                 }),
                 true,

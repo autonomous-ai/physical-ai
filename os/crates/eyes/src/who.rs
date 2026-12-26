@@ -2622,31 +2622,30 @@ impl Held {
     pub fn printed(&mut self, print: &[f32], id: Option<&str>) -> Option<(Option<f32>, bool)> {
         let alike = self.last_print.as_deref().map(|last| likeness(last, print));
         let same = alike.is_some_and(|alike| alike >= SAME_PERSON);
-        self.read_on |= same;
-        if !self.gapped {
-            return None;
-        }
-        self.gapped = false;
-        match (same, self.matched_id.as_deref()) {
-            (true, Some(matched)) if id == Some(matched) => {
-                self.unbroken = true;
-                self.missed = 0;
+        if self.gapped {
+            match (same, self.matched_id.as_deref()) {
+                (true, Some(matched)) if id == Some(matched) => {
+                    self.unbroken = true;
+                    self.missed = 0;
+                }
+                (true, Some(_)) => self.pending = id.map(str::to_owned),
+                (true, None) => {}
+                // With `PAI_FACE_STICKY`, an unknown print on the held face's
+                // own or followed id never drops them (the plan's T3): only a new
+                // id does.
+                (false, _) if self.is_sticky() => {}
+                (false, _) => {
+                    self.unbroken = false;
+                    self.pending = None;
+                }
             }
-            (true, Some(_)) => self.pending = id.map(str::to_owned),
-            (true, None) => {}
-            // With `PAI_FACE_STICKY`, an unknown print on the held face's
-            // own or followed id never drops them (the plan's T3): only a new
-            // id does.
-            (false, _) if self.is_sticky() => {}
-            (false, _) => {
-                self.unbroken = false;
-                self.pending = None;
+            if same {
+                self.last_print = Some(print.to_vec());
             }
         }
-        if same {
-            self.last_print = Some(print.to_vec());
-        }
-        Some((alike, same))
+        // They may be on another id by now, beside whoever has theirs: that says nothing of the held face.
+        self.read_on |= same && self.on_held_face(id);
+        std::mem::take(&mut self.gapped).then_some((alike, same))
     }
 
     /// Whether a check that found nobody keeps the one known: only within
@@ -4283,6 +4282,20 @@ mod tests {
         assert!(moved.by_place());
         moved.matched_print(start, Some("f4".to_owned()), &theirs);
         assert!(!moved.by_place());
+
+        // Reviewer 6, #12964: another has their id and was printed, and then they are beside that one on a new
+        // id. Their print there leaves the name by the place. Printed first, they take it to the new id.
+        let mut beside = held();
+        empty(&mut beside, 1);
+        back(&mut beside);
+        beside.printed(&other, Some("f3"));
+        beside.printed(&theirs, Some("f4"));
+        assert!(beside.by_place());
+        let mut first = held();
+        empty(&mut first, 1);
+        back(&mut first);
+        first.printed(&theirs, Some("f4"));
+        assert!(!first.by_place() && first.carry(Some("f4")));
 
         // Poor prints of a face never out of view leave it theirs, and nobody held is nobody by the place.
         let mut stays = held();

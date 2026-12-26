@@ -60,7 +60,6 @@ const KNOWN_FOR: Duration = Duration::from_secs(3);
 pub struct Seen<'a> {
     pub heights: &'a [f32],
     pub nearest: Option<usize>,
-    pub face: Option<&'a str>,
     pub print: &'a mut dyn FnMut() -> Option<Vec<f32>>,
 }
 
@@ -129,6 +128,11 @@ impl Recognition {
     pub fn turn(&mut self, ids: &mut Ids, look: Option<Seen<'_>>, camera_open: bool) {
         if !camera_open {
             ids.forget_prints();
+            // As the eyes: nobody is known, and no name held, while they can't see.
+            if self.here.take().is_some() {
+                self.held.let_go();
+                self.known.keep(None, None, None);
+            }
         }
         for _ in 0..MOST_CALLS {
             let Ok(Some(call)) = self.asks.recv(Duration::ZERO) else {
@@ -270,10 +274,10 @@ impl Recognition {
             match self.people.who(&print) {
                 Some((name, likeness)) => {
                     let id = self.people.id_of(&name);
-                    self.known.keep(Some(&name), id.as_deref(), look.face);
-                    let now = Instant::now();
-                    self.held
-                        .matched_print(now, look.face.map(str::to_owned), &print);
+                    let face = look.nearest.and_then(|index| ids.id_at(index));
+                    let face = face.map(|id| format!("f{id}"));
+                    self.known.keep(Some(&name), id.as_deref(), face.as_deref());
+                    self.held.matched_print(Instant::now(), face, &print);
                     self.here = Some((name, likeness, Instant::now()));
                 }
                 None => {
@@ -444,7 +448,6 @@ mod tests {
                 Some(Seen {
                     heights: &[0.3],
                     nearest: Some(0),
-                    face: Some("f1"),
                     print: &mut give,
                 }),
                 true,
@@ -595,7 +598,6 @@ mod tests {
             let seen = Seen {
                 heights: if there { &[0.3] } else { &[] },
                 nearest: there.then_some(0),
-                face: there.then_some("f1"),
                 print: &mut || None,
             };
             recognition.turn(&mut ids, Some(seen), true);
@@ -615,6 +617,48 @@ mod tests {
         IDS.set(ids);
         ask(&mut recognition, &root, r#"{"who":true}"#, 0.37);
         assert!(!recognition.known.answer(Instant::now()).by_place);
+        // The camera shuts: nobody is known, and whoever is there as it opens is nobody either.
+        let mut ids = IDS.take();
+        recognition.turn(&mut ids, None, false);
+        assert_eq!(recognition.known.answer(Instant::now()).name, None);
+        ids.of(&[[0.4, 0.3, 0.6, 0.6]], pai_ipc::monotonic_us());
+        let seen = Seen {
+            heights: &[0.3],
+            nearest: Some(0),
+            print: &mut || None,
+        };
+        recognition.turn(&mut ids, Some(seen), true);
+        assert_eq!(recognition.known.answer(Instant::now()).name, None);
+    }
+
+    /// Rebrand, #12964: the name goes on the face the print is of, by its place among all that were found, and never on one
+    /// beside it that `humans/faces/tracked` has already.
+    #[test]
+    fn a_name_goes_on_the_face_that_was_printed_also_when_it_is_new() {
+        let (dir, root) = (lamp("beside"), bus_root());
+        let mut recognition = Recognition::open(&dir, &root).unwrap();
+        ask(&mut recognition, &root, r#"{"remember":"Ada"}"#, 0.37);
+        recognition.turn(&mut Ids::default(), None, false);
+        // Somebody small and far for two looks, and then Ada, near and new, first in the list.
+        let mut ids = Ids::default();
+        let far = [0.7, 0.4, 0.75, 0.48];
+        let near = [0.3, 0.2, 0.6, 0.7];
+        let now = pai_ipc::monotonic_us();
+        for look in 0..2 {
+            ids.of(&[far], now + look * 200_000);
+        }
+        ids.of(&[near, far], now + 400_000);
+        let seen = Seen {
+            heights: &[0.5, 0.08],
+            nearest: Some(0),
+            print: &mut || Some(print_of(0.37)),
+        };
+        recognition.turn(&mut ids, Some(seen), true);
+        let known = recognition.known.answer(Instant::now());
+        assert_eq!(
+            (known.name.as_deref(), known.face.as_deref()),
+            (Some("Ada"), Some("f2"))
+        );
     }
 
     #[test]

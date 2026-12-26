@@ -2142,8 +2142,8 @@ no longer pass it.
   place, so whoever sits down where somebody known was gets both. So a name
   is by the place alone as soon as one look lacks the face since a print
   last read it as theirs: nobody in it, or theirs not among the others. It
-  is so until a print is theirs again: a match, or one like their last
-  (`SAME_PERSON`). A check is due every half second meanwhile
+  is so until a print is theirs again: a match, or one of the face that has
+  the name, like their last (`SAME_PERSON`). A check is due every half second meanwhile
   (`who::recognise_due_unsure`).
   - **pai-skills and pai-world are told nobody then,** at the look itself,
     and the name again at the check that read it. The voice and root by hand
