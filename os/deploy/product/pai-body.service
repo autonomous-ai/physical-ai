@@ -59,6 +59,8 @@ Environment=PAI_UNPLUG=on
 # level 5 PASS (https://github.com/autonomous-ai/lampOS/issues/6893#issuecomment-6885667954).
 # While pai-act is there to ask it down, no time folds a standing lamp (#12872). With it gone, someone at the lamp
 # (world/state) keeps it up, never with a warm arm (#7301, body.md).
+# --idle off (#12872): no shift at rest by a clock, the old runtime's looped sway among them. At rest the lamp breathes, and
+# it moves when something makes it move.
 # A lamp with no --gaze of its own (every product lamp until it is measured with a face) looks with the product
 # camera's 760,555 instead of running with gaze off, so it turns to a face that calls it from a side desk (#8344, body.md).
 # The lamp's own reach map holds a pose that would leave it (#7513's switch-on, docs/switches.md; no map file: one line, the body as before).
@@ -75,7 +77,7 @@ EnvironmentFile=/etc/pai/body/lamp.env
 # 120.
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
-ExecStart=/opt/pai/body/current/pai-body --device /dev/ttyACM0 --unit-id %H --lock-directory /run/pai-locks/motor --mood-socket /run/pai-body/mood.sock --gaze-socket /run/pai-body/gaze.sock --lease-socket /run/pai-body/lease.sock --reach 150,15,1,250 --speed 300 --servo-speed 1000 --servo-acceleration 60 --gaze-reach 480,120 --stand-share 100 --stand-seconds 6 --awake-seconds 90 --idle on --force-limit 600 --recover-force 300 --recover-load 250 --recover-speed 100 --wake on --rest-glance on --look-at-name on $BODY_POSES
+ExecStart=/opt/pai/body/current/pai-body --device /dev/ttyACM0 --unit-id %H --lock-directory /run/pai-locks/motor --mood-socket /run/pai-body/mood.sock --gaze-socket /run/pai-body/gaze.sock --lease-socket /run/pai-body/lease.sock --reach 150,15,1,250 --speed 300 --servo-speed 1000 --servo-acceleration 60 --gaze-reach 480,120 --stand-share 100 --stand-seconds 6 --awake-seconds 90 --idle off --force-limit 600 --recover-force 300 --recover-load 250 --recover-speed 100 --wake on --rest-glance on --look-at-name on $BODY_POSES
 Restart=on-failure
 RestartSec=15s
 KillMode=mixed
