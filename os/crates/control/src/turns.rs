@@ -175,9 +175,11 @@ impl Turn {
         Ok(true)
     }
 
-    /// How the answer to `line` went. The mind tells its decision once its words are over, and the end of those words
-    /// was told before.
+    /// How the answer to `line` went. The mind tells its decision before the first words, and again when it came to
+    /// something else: an answer with words is over as the voice tells the end of them, which has the decision's id for
+    /// its cause.
     fn answered(&mut self, line: &str, let_go: &dyn Fn() -> bool) -> Over {
+        let mut says = None;
         while !let_go() {
             let decision = match self.decisions.recv(LOOK) {
                 Ok(Some(message)) => message.parse::<MindDecision>().ok(),
@@ -196,17 +198,22 @@ impl Turn {
             let of_it = |decision: &MindDecision| {
                 decision.cause_id == line || decision.also.iter().any(|also| also == line)
             };
-            let Some(decision) = decision.filter(of_it) else {
-                continue;
-            };
-            return match self.went.remove(&decision.id) {
-                Some((Went::Cut, why)) => ("cut_short", why),
-                Some((Went::Dropped | Went::Failed, why)) if !decision.said => {
-                    dropped(&why.unwrap_or_else(|| "failed".to_owned()))
+            if let Some(decision) = decision.filter(of_it) {
+                if !decision.said {
+                    return match self.went.remove(&decision.id) {
+                        Some((Went::Dropped | Went::Failed, Some(why))) => dropped(&why),
+                        _ if !decision.acts.is_empty() => ("finished", None),
+                        _ => dropped(decision.quiet.as_deref().unwrap_or("not answered")),
+                    };
                 }
-                _ if decision.said || !decision.acts.is_empty() => ("finished", None),
-                _ => dropped(decision.quiet.as_deref().unwrap_or("not answered")),
-            };
+                says = Some(decision.id);
+            }
+            match says.as_ref().and_then(|id| self.went.remove(id)) {
+                None => {}
+                Some((Went::Did, _)) => return ("finished", None),
+                Some((Went::Cut, why)) => return ("cut_short", why),
+                Some((_, why)) => return dropped(why.as_deref().unwrap_or("failed")),
+            }
         }
         ("cut_short", None)
     }
@@ -386,21 +393,46 @@ pub(crate) mod tests {
             );
         }
 
-        /// The mind answered `line` in the decision `id`, and its words went so.
+        /// The mind's word that it answers `line`, told before the first words as the real one tells it.
+        pub(crate) fn begins(&mut self, id: &str, line: &str) {
+            let begun = json!({"id": id, "cause": "line", "cause_id": line, "said": true});
+            self.tell(1, begun);
+        }
+
+        /// The answer to `line`, and how its words `went`: none, and it was left unanswered.
         pub(crate) fn answers(&mut self, id: &str, line: &str, went: Option<(&str, Option<&str>)>) {
-            if let Some((went, why)) = went {
-                self.tell(
-                    2,
-                    json!({"ask": format!("{id}-s1"), "cause": id, "who": "voice", "what": "say",
-                    "outcome": went, "why": why, "at_us": 9, "took_ms": 1}),
-                );
-            }
-            let said = went.is_some_and(|(went, _)| went != "dropped");
-            let quiet = (!said).then_some("not_heard");
+            let Some((went, why)) = went else {
+                return self.leaves(id, line, "not_heard");
+            };
+            self.begins(id, line);
             self.tell(
-                1,
-                json!({"id": id, "cause": "line", "cause_id": line, "said": said, "quiet": quiet}),
+                2,
+                json!({"ask": format!("{id}-s1"), "cause": id, "who": "voice", "what": "say",
+                    "outcome": went, "why": why, "at_us": 9, "took_ms": 1, "heard": 4}),
             );
+        }
+    }
+
+    /// The mind tells its decision before the first words: the turn goes on until the last. An answer that came to
+    /// nothing after all is told a second time, and that is its end.
+    #[test]
+    fn a_turn_is_not_over_as_the_answer_begins() {
+        for unsaid in [false, true] {
+            let mut lamp = Lamp::new();
+            let (turn, _) = lamp.turn(LONG, || true);
+            lamp.opens("h-1");
+            lamp.line("h-1", Some("What's next?"));
+            lamp.begins("d-1", "h-1");
+            std::thread::sleep(Duration::from_millis(300));
+            assert!(!turn.is_finished(), "over with the first words");
+            let over = if unsaid {
+                lamp.leaves("d-1", "h-1", "cut");
+                ("dropped", Some("dropped: cut".to_owned()))
+            } else {
+                lamp.answers("d-1", "h-1", Some(("did", None)));
+                ("finished", None)
+            };
+            assert_eq!(turn.join().unwrap(), over);
         }
     }
 
