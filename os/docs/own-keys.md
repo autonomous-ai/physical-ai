@@ -137,7 +137,9 @@ one plain path (`reset-plan-product.json`, the rule on #2060), and
   `temperature: 0.3`, with either the person's key or the relay's; memory's
   observation pass sends no temperature. A person's own model (#8362) keeps
   its separate configuration and sends no temperature override from this path.
-- `own_deepgram.key` there: speech to text goes straight to Deepgram.
+- `own_deepgram.key` there: speech to text goes straight to Deepgram. `pai-hear`, which hears in the old voice's place,
+  loads that one file alone (`--own-keys`): every line then goes to Deepgram's Nova with the person's key, live and whole,
+  and none to the relay, also when the key is refused. It takes a changed key as it starts.
 - Otherwise the relay. One journal line each, naming whose key and the
   host, never the key or a path: `DeepSeek: the person's own key, at
   api.deepseek.com (PAI_OWN_KEYS)`, `Deepgram: the relay, no key of the
@@ -455,7 +457,7 @@ yet run on a lamp.
   and restarts `pai-phonon.service`, which then stays stopped.
 - **Where it's kept:** `gemini_voice.key`, `gemini_voice.voice` and
   `gemini_voice.checked` in `/etc/pai/voice/own/`, root's, 0700, each
-  file 0600, which only pai-voice loads (`LoadCredential=own:`), as
+  file 0600, which only the voice's own programs load (`pai-speak` and `pai-hear`, `LoadCredential=own:`), as
   `own_gemini_voice.key` and `own_gemini_voice.voice`. No other unit names
   the folder, so neither the agent runtimes nor any other part running as
   `pai` can read the key (the first builder's rule on #7814; test

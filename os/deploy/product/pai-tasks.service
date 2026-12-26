@@ -47,10 +47,6 @@ Environment=PAI_SKILL_DEFAULT_AGENT=on
 # and agents.defaults elevatedDefault=full, sandbox.mode=off into openclaw.json at every start, inside openclaw-ns, and a
 # gateway make gets the guide's pai-skills pack check (owner: "whatever V1 gave, we give"; 18 Nov: the lamp is one
 # user's, OpenClaw unrestricted on it).
-# An OpenClaw task's own steps on the bus (#7267, docs/tasks.md "An agent's steps"): each tool call, its result's first
-# 120 bytes, the agent's reply and an error, read from its session in OpenClaw's SQLite every second (read-only),
-# nothing written. Read while pai-peek is in monitor mode (#9211: the words go only to its socket, the bus
-# copy has none).
 # --reply-named (#5535) types the work into the session the person names (pai-voice.service's PAI_TASKS_REPLY_NAMED),
 # never a new one.
 # A follow-up for a session --close-told already closed (#5978): it is found by its last ask with `harness show`

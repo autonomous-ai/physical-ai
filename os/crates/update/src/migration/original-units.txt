@@ -3,7 +3,6 @@ lampos.target pai.target
 lampos.slice pai.slice
 lampos-voice.slice pai-voice.slice
 lampos-parts.slice pai-parts.slice
-lamp-voice.service pai-voice.service
 lamp-body.service pai-body.service
 lamp-body-port.service pai-body-port.service
 lamp-eyes.service pai-eyes.service
@@ -25,7 +24,6 @@ lamp-phonon.service pai-phonon.service
 lamp-seen.service pai-seen.service
 lamp-npu.service pai-npu.service
 lamp-control.service pai-control.service
-lamp-peek.service pai-peek.service
 lamp-play.service pai-play.service
 lamp-skills.service pai-skills.service
 lamp-skills-manage.socket pai-skills-manage.socket
@@ -68,4 +66,8 @@ lamp-thought.service pai-thought.service
 lamp-search.service pai-search.service
 lamp-setup-language.service pai-setup-language.service
 lamp-setup-meeting.service pai-setup-meeting.service
+lamp-sound.service pai-sound.service
+lamp-hear.service pai-hear.service
+lamp-voice.service pai-speak.service
+lamp-stop.service pai-stop.service
 lamp-setup-settings.service pai-setup-settings.service

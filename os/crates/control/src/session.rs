@@ -87,10 +87,6 @@ pub trait Parts {
     /// The connection the next `act` or `reply` is for, told just before
     /// it: a part that tells an action's end later sends it there alone.
     fn asking(&mut self, _connection: Option<u64>) {}
-    /// The installed app the request in hand came from, by the app
-    /// socket's cgroup (its id and title), or none: an app's exact `say`
-    /// names it to the voice (#8386's stopgap, `PAI_APP_MEMORY`).
-    fn asking_app(&mut self, _app: Option<(&str, &str)>) {}
     /// How many of `client`'s `say`s the voice said whole (`done` with
     /// `how: finished`) since it was last asked, taken: a skill's `run`
     /// step succeeds only when its run said at least one (#8158). A run's
@@ -1868,11 +1864,6 @@ impl Door {
             op => op,
         };
         parts.asking(session.connection);
-        parts.asking_app(
-            session
-                .app_peer()
-                .map(|app| (app.name.as_str(), app.title.as_str())),
-        );
         // A make's tried run's `say` is the one op of a try not done live
         // (#8180): the voice holds the make's turn open until the make
         // answers, and the make waits on its try, so a line sent to the
@@ -2821,7 +2812,7 @@ mod tests {
         assert_eq!(
             shape(&lines[3]),
             format!(
-                "pai-control: {who}: say ({}, exact): ok, to the voice, by say.sock",
+                "pai-control: {who}: say ({}, exact): ok, to the voice, by act/ask",
                 door.journal.said(said)
             )
         );
@@ -3209,7 +3200,10 @@ mod tests {
             .find(|line| line.contains("turn.start ("))
             .expect("a turn's line");
         assert!(turn.contains("30 characters, tag "), "{turn}");
-        assert!(turn.contains("ok, to the voice, by say.sock"), "{turn}");
+        assert!(
+            turn.contains("ok, to the hearing, by hearing/open"),
+            "{turn}"
+        );
         assert!(
             !lines.iter().any(|line| line.contains("today")),
             "{lines:?}"

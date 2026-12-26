@@ -12,10 +12,11 @@
 //! `voice/say`. A program that is not beside pai-sim is left out with one line; the lamp runs on.
 use pai_bus::Bus;
 use pai_msgs::{
-    CallKind, CallVerdict, Called, ControlsState, FACED_BEFORE_US, FacedLooks, Faces, GateHold,
-    HeardSound, HearingLine, HearingTurn, LineBy, LineSource, MicrophonePrivacy, OpenedBy,
-    PersonSlot, PhrasesEnd, SaidLine, SpeakingState, Speech, TurnState, TurnVerdict, Voice,
-    VoicePhrase, VoicePlayout, VoiceSentence, VoiceState, VoiceTurn, WordMark, WorldView,
+    ActRequest, CallKind, CallVerdict, Called, ControlsState, FACED_BEFORE_US, FacedLooks, Faces,
+    GateHold, GateStop, HeardSound, HearingHeard, HearingLine, HearingTurn, LineBy, LineSource,
+    MicrophonePrivacy, OpenLine, OpenedBy, PersonSlot, PhrasesEnd, SaidLine, SpeakingState, Speech,
+    StopBy, TurnState, TurnVerdict, Voice, VoicePhrase, VoicePlayout, VoiceSentence, VoiceState,
+    VoiceTurn, WordMark, WorldView,
 };
 use serde_json::json;
 use std::{
@@ -555,6 +556,9 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
     let mut turns =
         bus.publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "voice")?;
     turns.stamp_monotonic_clock();
+    let mut listened =
+        bus.publisher_declared(HearingHeard::TOPIC, &HearingHeard::declaration(), "voice")?;
+    listened.stamp_monotonic_clock();
     let mut told = bus.publisher_declared(VoiceTurn::TOPIC, &VoiceTurn::declaration(), "voice")?;
     told.stamp_monotonic_clock();
     // The button's stop, which the real voice reads for itself too (`hand_controls`), and the last one taken.
@@ -581,6 +585,7 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
     let mut holds = bus.subscribe_typed(GateHold::TOPIC, "sim_hear_lines", GateHold::TYPE)?;
     // Whether the gate last held the lamp for a word that may be a stop.
     let mut maybe_stop = false;
+    let mut stops = bus.subscribe_typed(ActRequest::TOPIC, "sim_hear_lines", ActRequest::TYPE)?;
     let mut looks = bus.subscribe_typed(Faces::TOPIC, "sim_hear_lines", Faces::TYPE)?;
     // When someone was turned to the lamp, for a line's `faced`, as the real voice reads it.
     let mut faced = FacedLooks::default();
@@ -623,6 +628,20 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
                 shut = !lease.permitted || lease.physical_muted == Some(true);
             }
         }
+        // As the real ears say it: up to when what sounded is in a line that has begun, or in none.
+        let open = open_turn.as_ref().map(|(turn, _)| turn);
+        let decided = HearingHeard {
+            until_us: if shut {
+                now_us
+            } else {
+                now_us.saturating_sub(NOTICED_WITHIN_US)
+            },
+            line: begun.as_ref().or(open).map(|turn| OpenLine {
+                id: turn.line.clone(),
+                start_us: turn.since_us,
+            }),
+        };
+        listened.publish_json(now_us, &decided)?;
         while let Some(state) = controls.recv(Duration::ZERO)? {
             let press = state.parse::<ControlsState>().ok();
             let press = press.and_then(|state| state.latest_stop);
@@ -642,6 +661,9 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
                 cut(say_socket);
             }
             maybe_stop = maybe;
+        }
+        while let Some(asked) = stops.recv(Duration::ZERO)? {
+            cut_by_hand(&asked, now_us, say_socket);
         }
         while let Some(verdict) = verdicts.recv(Duration::ZERO)? {
             let Ok(verdict) = verdict.parse::<CallVerdict>() else {
@@ -787,6 +809,8 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
 
 /// How soon the voice says that it is quiet, once cut.
 const QUIET_WITHIN: Duration = Duration::from_millis(500);
+/// How much of the sound before the moment it is noticed a line takes along, as with the real ears.
+const NOTICED_WITHIN_US: u64 = 300_000;
 /// How long a line's turn stays open, and how often the bus is looked at.
 const TURN_OPEN: Duration = Duration::from_millis(100);
 /// The least a pause may be new to be acted on (the real voice's `pause_in`).
@@ -806,6 +830,16 @@ fn cut_as_judged(verdict: &CallVerdict, now_us: u64, say_socket: &Path) {
         && !verdict.settled
         && now_us.saturating_sub(verdict.at_us) < PAUSE_FRESH_US
     {
+        cut(say_socket);
+    }
+}
+
+/// A hand's stop, which the gate asks on `act/request` (0.293), ends its words, as `pai-speak` takes it. A spoken one has done
+/// so already ([`cut_as_judged`]).
+fn cut_by_hand(asked: &pai_bus::Message, now_us: u64, say_socket: &Path) {
+    if GateStop::read(asked).is_some_and(|stop| {
+        stop.by == StopBy::Touch && now_us.saturating_sub(stop.at_us) < PAUSE_FRESH_US
+    }) {
         cut(say_socket);
     }
 }
@@ -897,6 +931,7 @@ pub fn heard_line(
         start_us: at_us.max(1),
         words: Some(words.trim().to_owned()),
         until_us: None,
+        person_sure: None,
         sound: None,
         opened: Some(OpenedBy::Person),
         care: false,
@@ -1775,14 +1810,15 @@ mod tests {
         assert_eq!(heard_of(text, 1_000_000 + 20 * 70_000), 17);
     }
 
-    /// `pai-mind`'s stop or pause over the stand-in voice's answer cuts it at once, and its talk's end says how much of it was heard.
+    /// `pai-mind`'s stop or pause over the stand-in voice's answer cuts it at once, and so does a hand's stop from the gate (no words
+    /// here), and its talk's end says how much of it was heard.
     /// The line's turn ends under the line's own id, by which `pai-mind` judges it.
     #[test]
     fn a_stop_or_a_pause_cuts_the_answer_and_its_end_says_what_was_heard() {
         const LONG: &str =
             "Lamps began as shells and stones. They were filled with oil. Then came the bulb.";
         std::thread::scope(|scope| {
-            for (words, name) in [("Hey Lamp, stop.", "lsk"), ("wait", "lwk")] {
+            for (words, name) in [("Hey Lamp, stop.", "lsk"), ("wait", "lwk"), ("", "lhk")] {
                 scope.spawn(move || {
                     let dir = crate::test_root().join(format!("{name}-{}", std::process::id()));
                     let _ = std::fs::remove_dir_all(&dir);
@@ -1826,6 +1862,9 @@ mod tests {
                     let mut heard = bus
                         .publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")
                         .unwrap();
+                    let mut gate = bus
+                        .publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), "gate")
+                        .unwrap();
                     let up_by = Instant::now() + Duration::from_secs(10);
                     // Its file is there a moment before it takes a connection.
                     while UnixStream::connect(&socket).is_err()
@@ -1836,8 +1875,8 @@ mod tests {
                     }
                     let mut mind = pai_bus::action::Client::new_private(
                         &bus,
-                        "voice/say",
-                        "pai_msgs/Say",
+                        pai_msgs::SAY_ACTION,
+                        pai_msgs::SAY_TYPE,
                         "mind",
                     )
                     .unwrap();
@@ -1855,13 +1894,25 @@ mod tests {
                     assert_eq!(begun.parse::<Speech>().unwrap().text, LONG);
                     // Once its second sentence is under way.
                     std::thread::sleep(Duration::from_millis(1_000 + 70 * 40));
-                    let line = Speech {
-                        text: words.into(),
-                        finished: true,
-                        locale: None,
-                        request: None,
-                    };
-                    heard.publish_json(bus.now().monotonic_us, &line).unwrap();
+                    let by_hand = words.is_empty();
+                    if by_hand {
+                        let at_us = bus.now().monotonic_us;
+                        let stop = GateStop {
+                            id: "touch-1".into(),
+                            by: StopBy::Touch,
+                            at_us,
+                            said_us: None,
+                        };
+                        gate.publish_json(at_us, &stop.asks()).unwrap();
+                    } else {
+                        let line = Speech {
+                            text: words.into(),
+                            finished: true,
+                            locale: None,
+                            request: None,
+                        };
+                        heard.publish_json(bus.now().monotonic_us, &line).unwrap();
+                    }
                     let told = outcomes.recv(Duration::from_secs(10)).unwrap().unwrap();
                     let told = told.parse::<RobotOutcome>().unwrap();
                     // "Lamps began as shells and stones." has 28 characters, spaces left out, and some of the next sentence was said.
@@ -1876,9 +1927,11 @@ mod tests {
                         was_heard > 28 && ends.any(|end| end == was_heard),
                         "{words}: {was_heard}"
                     );
-                    let line = hearing.recv(Duration::from_secs(5)).unwrap().unwrap();
-                    let line = line.parse::<HearingLine>().unwrap().line;
-                    assert_eq!(ended.join().unwrap(), line);
+                    if !by_hand {
+                        let line = hearing.recv(Duration::from_secs(5)).unwrap().unwrap();
+                        let line = line.parse::<HearingLine>().unwrap().line;
+                        assert_eq!(ended.join().unwrap(), line);
+                    }
                     let _ = std::fs::remove_dir_all(&dir);
                 });
             }

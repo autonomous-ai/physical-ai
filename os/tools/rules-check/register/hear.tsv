@@ -2,6 +2,7 @@ hear/again.rs KEPT	plumbing	the memory for sound nobody has judged yet, two minu
 hear/ear.rs LOOK	plumbing	how long the loop waits for a block before it looks at the gate and the readings; a block is 20 ms
 hear/ear.rs REPORT	plumbing	how often it says on diagnostics that it runs, as every program does
 hear/ear.rs TERMS	plumbing	the service takes 100 key terms, two are the lamp's name; those left out are counted in the journal
+hear/plain.rs KEPT_US	plumbing	how much sound from before a line is kept of the plain microphone: the 300 ms a line begins with, and as long again for blocks on their way
 hear/reading.rs LAST_WORDS	plumbing	the live service's timeout for a line's last words, as pai-voice's; after it the kept sound is read whole, so no word is lost by it
 hear/stream.rs CONNECT	plumbing	a connection's timeout
 hear/stream.rs KEEP_ALIVE	plumbing	the service closes a socket that is quiet for 10 s
@@ -26,4 +27,5 @@ hear/turn.rs YES	signal	the end-of-turn model's score that means done, as pai-vo
 hear/turn.rs YES_ENDS	reflex	quiet that ends a line the model calls done when the mind says nothing, as pai-voice's
 hear/whole.rs CONNECT	plumbing	a connection's timeout
 hear/whole.rs STALL	plumbing	a reading's timeout; after it the line says that its words aren't known
+hear/word.rs KEPT_US	plumbing	how much sound of mic2/over_voice is kept, so that a word told late still has all of it: what one hearing is made from, and a second for its way here
 hear/words.rs COVERED	plumbing	a frame's length and rounding, in comparing two times of the service's

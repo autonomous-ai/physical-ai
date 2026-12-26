@@ -26,7 +26,7 @@ use pai_ipc::{
 };
 use pai_msgs::{
     ActionOutcome, ActionReason, ActionServer, Diagnostic, Level, TaskEngines, TaskStatus,
-    TaskStep, TasksProgress,
+    TasksProgress,
 };
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use serde::Deserialize;
@@ -2147,12 +2147,6 @@ struct Report {
     reads: Option<Reads>,
     /// With `serve --set-up-later`: what was last found.
     set_up: Option<SetUp>,
-    /// The tasks watched now, for their steps ([`crate::steps::wanted`]:
-    /// pai-peek in monitor mode).
-    watched: Vec<Watched>,
-    /// Their prompts as handed over, by task number, for each one's step 0
-    /// (#9211); empty while steps are not read.
-    prompts: BTreeMap<u64, String>,
     /// How far the newest sign-in has come (`tasks/sign_in`).
     sign_in: pai_msgs::TaskSignIn,
 }
@@ -3430,6 +3424,26 @@ fn owner<C: Clock>(
                     };
                     requests = requests.saturating_add(1);
                     let _ = work.response.try_send(answer);
+                } else if let Request::Read { store_id, id } = &work.request {
+                    // What a person had forgotten and what they stopped are known here.
+                    let answer = if work.route == Route::Voice {
+                        engine
+                            .read(
+                                store_id,
+                                *id,
+                                &clock.sample()?,
+                                &stop_asked,
+                                forgotten.as_ref(),
+                            )
+                            .and_then(|words| engine.identified(json!(words)))
+                    } else {
+                        Err(EngineError {
+                            code: "untrusted",
+                            message: "This operation requires the trusted Voice route.",
+                        })
+                    };
+                    requests = requests.saturating_add(1);
+                    let _ = work.response.try_send(answer);
                 } else if let Request::WorkList { limit } = &work.request {
                     let answer = if (1..=crate::works::LIST_MOST).contains(limit) {
                         works_refresh(
@@ -3984,15 +3998,6 @@ fn owner<C: Clock>(
             let number = status.as_ref().map_or(1, |(number, _)| number + 1);
             status = Some((number, Arc::new(fresh)));
         }
-        // For the steps' reader, while pai-peek is in monitor mode
-        // (one `lstat` a pass) (#9211): else
-        // nothing is read. Their prompts too.
-        let watched = if crate::steps::wanted() {
-            engine.watched(&clock.sample()?)
-        } else {
-            Vec::new()
-        };
-        let prompts = engine.prompts(&watched, pai_msgs::TASK_STEP_MOST_ANSWER_BYTES);
         if let Some(session) = &sign_in {
             sign_in_stands = session.stands(&sign_in_stands, pai_bus::monotonic_us());
         }
@@ -4007,8 +4012,6 @@ fn owner<C: Clock>(
             status: status.clone(),
             reads: tracker.as_ref().map(Tracker::reads),
             set_up,
-            watched,
-            prompts,
             sign_in: sign_in_stands.clone(),
         };
     }
@@ -6700,8 +6703,6 @@ fn serve_with_port<C: Clock, A: Adapter>(
         status: None,
         reads: None,
         set_up: None,
-        watched: Vec::new(),
-        prompts: BTreeMap::new(),
         sign_in: pai_msgs::TaskSignIn::default(),
     }));
     let (public, _public_binding) = bind(&config.socket)?;
@@ -6731,7 +6732,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
     if let Err(error) = crate::night_routines::start(&bus, &config.dir) {
         eprintln!("[pai-tasks] the night's tidy is off: {error}");
     }
-    if let Err(error) = crate::agent_steps::start(&bus) {
+    if let Err(error) = crate::agent_steps::start(&bus, engine.store_id()) {
         eprintln!("tasks: the agents' steps aren't said: {error}");
     }
     let mut diagnostic =
@@ -6770,66 +6771,6 @@ fn serve_with_port<C: Clock, A: Adapter>(
         None
     };
     let mut sign_in_said: Option<pai_msgs::TaskSignIn> = None;
-    // An OpenClaw task's own steps (#7267), on a thread of their own, never
-    // on this accept loop: read while pai-peek is in monitor mode
-    // (#9211); else nothing is read and a work
-    // record's step stays empty, its tools from `harness show` alone. While
-    // read, each tool call's number and name also go to its task's work
-    // record (#7930).
-    let reader = crate::steps::Steps::new(crate::steps::roots(
-        pai_env::var(crate::steps::STATE_SETTING).ok().as_deref(),
-    ));
-    // `tasks/step` is declared at its first step, so a lamp whose steps are
-    // never read outside monitor mode.
-    let step_bus = bus.clone();
-    let mut out: Option<Publisher> = None;
-    let report = current.clone();
-    let prompted = current.clone();
-    let mut errors = 0u64;
-    let _steps = crate::steps::spawn(
-        reader,
-        move || {
-            report
-                .lock()
-                .map(|report| report.watched.clone())
-                .unwrap_or_default()
-        },
-        move |task| {
-            prompted
-                .lock()
-                .ok()
-                .and_then(|report| report.prompts.get(&task).cloned())
-        },
-        move |step| {
-            let mut record = |task: u64, n: u64, tool: &str| {
-                let at = unix_ms();
-                crate::works::with(|board| board.step(task, n, tool, at));
-            };
-            // The bus gets the step with no words; its words go
-            // only to pai-peek's words socket, while it is in monitor mode (#9211).
-            crate::steps::deliver(
-                step,
-                &mut record,
-                &mut |step: &TaskStep| {
-                    if out.is_none() {
-                        out = step_bus
-                            .publisher_declared(TaskStep::TOPIC, &TaskStep::declaration(), "tasks")
-                            .ok();
-                    }
-                    match out.as_mut() {
-                        Some(out) => publish(out, step, &mut errors),
-                        None => errors = errors.saturating_add(1),
-                    }
-                },
-                &mut |step: &TaskStep| {
-                    pai_ipc::monitor::send_words(TaskStep::TOPIC, || {
-                        serde_json::to_value(step).ok()
-                    });
-                },
-            );
-        },
-        stop.clone(),
-    )?;
     let _stopping = StopOnDrop(stop.clone());
     let (jobs_tx, jobs_rx) = mpsc::sync_channel(1);
     let (outcomes_tx, outcomes_rx) = mpsc::sync_channel(1);
@@ -6883,7 +6824,9 @@ fn serve_with_port<C: Clock, A: Adapter>(
                                             || {
                                                 let skills =
                                                     || crate::skill_page::client(&skills_bus);
-                                                launch_skill(&adapter, skills, &job)
+                                                crate::agent_steps::of_task(job.task_id, || {
+                                                    launch_skill(&adapter, skills, &job)
+                                                })
                                             },
                                         )
                                     }),
@@ -6905,7 +6848,9 @@ fn serve_with_port<C: Clock, A: Adapter>(
                                 Outcome::Status(machine, result)
                             }
                             Job::Close(job) => {
-                                let result = close_told(&adapter, &job);
+                                let result = crate::agent_steps::of_task(job.task_id, || {
+                                    close_told(&adapter, &job)
+                                });
                                 Outcome::Close(job, result)
                             }
                             Job::Check(job, cancel) => {
@@ -7421,15 +7366,6 @@ mod tests {
                 })
             );
         }
-    }
-
-    #[test]
-    fn no_steps_read_outside_monitor_mode() {
-        assert!(
-            !pai_ipc::monitor::on(),
-            "a test machine has no pai-peek in monitor mode"
-        );
-        assert!(!crate::steps::wanted());
     }
 
     /// #5488: `status` says Harness's sign-in once it was read, and nothing
@@ -10122,6 +10058,7 @@ mod tests {
             id,
             prepared_digest: prepared["prepared_digest"].as_str().unwrap().into(),
             session_id: engine.session_id().into(),
+            ask: None,
             cause: None,
             claim: None,
             line_us: None,
@@ -10232,6 +10169,7 @@ mod tests {
                 id,
                 prepared_digest: prepared["prepared_digest"].as_str().unwrap().into(),
                 session_id: engine.session_id().into(),
+                ask: None,
                 cause: None,
                 claim: None,
                 line_us: None,
@@ -10840,6 +10778,7 @@ mod tests {
                 id,
                 prepared_digest: prepared["prepared_digest"].as_str().unwrap().into(),
                 session_id: engine.session_id().into(),
+                ask: None,
                 cause: None,
                 claim: None,
                 line_us: None,

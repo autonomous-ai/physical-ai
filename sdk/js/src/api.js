@@ -14,7 +14,7 @@ export const topics = Object.freeze({
   account_state: new Topic("account/state"),
   /** `turn` (`given`, `waits` or `refused`), `behind` (the ask it waits behind), `why` (a short code, only when refused), and the part's own `next` and `result` as they came. */
   act_ask_reply: new Topic("act/ask/reply"),
-  /** The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-mind`, and for an agent's work from `pai-control` or `pai-tasks`, to `pai-act`: an `ActRequest` as on `act/request`,… */
+  /** The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-mind`, for an agent's work from `pai-control` or `pai-tasks`, and for what they have to say from `pai-skills`, `pai-c`… */
   act_ask_request: new Topic("act/ask/request"),
   /** What holds each device and what waits for it (stage 1, seam 1), from `pai-act.service` alone (`ActNow::WRITERS`): `head`, `voice` and `skills`, each `now` (an act, or null) and `waiting` (the next… */
   act_now: new Topic("act/now"),
@@ -150,7 +150,7 @@ export const topics = Object.freeze({
   gate_ask_stop_request: new Topic("gate/ask_stop/request"),
   /** What every actor and the choice hold: at most 16 `scopes`, each a `GateScope` (`own`, `speak`, `move`, `light`, `all`; a scope this version does not know is passed over and the known ones still hol… */
   gate_hold: new Topic("gate/hold"),
-  /** `muted`, the mute as it now is, and `kept: true`, on disk. */
+  /** `muted`, the mute as it now is, and `kept`, whether it is on the disk: a mute that isn't yet still shuts the senses, and the gate goes on trying. */
   gate_mute_reply: new Topic("gate/mute/reply"),
   /** The ask `gate/mute` (stem `pai_msgs/GateMute`, contract 0.19), to `pai-gate`: a person's mute (`muted: true`, with `reason: "sleep"` for a lamp put to sleep, and `muted_by`) or its lift (`muted: fa`… */
   gate_mute_request: new Topic("gate/mute/request"),
@@ -158,6 +158,8 @@ export const topics = Object.freeze({
   gate_muted: new Topic("gate/muted"),
   /** Whether the senses may take anything in: `open`, `why` (always when shut) */
   gate_senses: new Topic("gate/senses"),
+  /** Up to which moment `pai-hear` has decided about what it hears (0.338): `until_us`, on `mic2/audio`'s clock, and `line` (`id`, `start_us`), the open one, if one is. */
+  hearing_heard: new Topic("hearing/heard"),
   /** Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known. */
   hearing_turn: new Topic("hearing/turn"),
   /** The body in view (`crates/msgs/src/bodies.rs`): `stamp`, the frame's capture time as its `camera/image` says it (wall-clock seconds), so a reader pairs a body with that frame; `bodies`, none or one… */
@@ -212,7 +214,7 @@ export const topics = Object.freeze({
   memory_forgot_one: new Topic("memory/forgot_one"),
   /** How often each of memory's pages was written since memory started (contract 0.115): `run`, `pages` (`person`, `yesterday`, `today`, `place`, `self`, `learned`, `moments`, and `asked`, what was aske… */
   memory_pages: new Topic("memory/pages"),
-  /** What the people at the lamp asked it about speaking first, as typed facts for the policy (#813, memory.md): `person` (the memory's id `p-<hex>` of the known person, or `everyone`), `quiet` (asked n… */
+  /** What the people at the lamp asked of it from then on, as facts for its skills, which read no words (contract 0.263): `keep_light_on` (#1677), that the light stays on while nobody is there, whoever… */
   memory_rules: new Topic("memory/rules"),
   /** A short text the lamp sends unasked, for the person's phone: `from` (`skill:<name>`) and `text`, one line of at most 280 bytes; guard mode's news (messages.md, "Unasked texts"). */
   messages_out: new Topic("messages/out"),
@@ -230,18 +232,10 @@ export const topics = Object.freeze({
   mind_moment_reply: new Topic("mind/moment/reply"),
   /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`, and a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own… */
   mind_moment_request: new Topic("mind/moment/request"),
-  /** The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began. */
+  /** Something like the lamp's name was heard in what its microphone hears (contract 0.342): `hearing`, which one it is, `score`, how sure `pai-name` is, from 0 to 1, how many milliseconds before this w… */
   name_heard: new Topic("name/heard"),
-  /** Diagnostic event from `pai-name --near` with the peak score and time since crossing its threshold. */
-  name_near: new Topic("name/near"),
-  /** The first sign of a hearing at `pai-name --nearing`'s bar, while the word is still being said (contract 0.259). */
-  name_nearing: new Topic("name/nearing"),
-  /** The same hearing's first sign, as soon as the score reaches the listener's bar and while the name is still being said: the score so far, and how long ago it reached the bar. */
-  name_rising: new Topic("name/rising"),
   /** Actions session, persisted revision and up to eight source-owned light/volume ceilings */
   output_caps: new Topic("output/caps"),
-  /** Whether pai-peek runs in monitor mode (`on`), said by pai-peek every 5 s while it runs (on once its words socket listens; off at start in any other mode and when it stops), read by the voice and pa… */
-  peek_monitor: new Topic("peek/monitor"),
   /** What the policy decided (policy.md): what it was about, the choice, its probability, the decision model's answer to each question by the question's name, who decided, how long the asking took, whet… */
   policy_decisions: new Topic("policy/decisions"),
   /** privacy/observation */
@@ -330,7 +324,7 @@ export const topics = Object.freeze({
   speaker_volume: new Topic("speaker/volume"),
   /** The sound the VOICE plays, put on the bus instead of into a sound card (`pai-voice --speaker-device bus:speaker1`, for a developer's computer beside pai-sim): the voice publishes it and a simulator… */
   speaker1_play: new Topic("speaker1/play"),
-  /** A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, and `word` (`stop` or `pause`), ab… */
+  /** A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, `word_us` (0.338), when that was o… */
   stop_heard: new Topic("stop/heard"),
   /** The lamp's own engines' health and readiness and the engine choice (#10724 step 1, tasks.md): `default`, the lamp's default agent as last read (absent until one is read), and for each engine with a… */
   tasks_engines: new Topic("tasks/engines"),

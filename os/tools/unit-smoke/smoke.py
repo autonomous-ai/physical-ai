@@ -13,8 +13,8 @@ DAEMONS = """act actions control expression health light memory npu
 schedule seen skills tasks update world
 attention gate learn posture""".split()
 ONESHOTS = "apps-folders apps-start region".split()
-# peek is disabled without an owner drop-in. play is a compatibility stub.
-CLEAN_EXIT = {"peek", "play"}
+# play is a compatibility stub.
+CLEAN_EXIT = {"play"}
 RECOVERY = {"update", "update-apply", "update-back"}
 UPDATE_ROOT = Path("/opt/lampOS/update")
 UPDATE_KEY = Path("/etc/lampOS/update/key.pub")
@@ -28,7 +28,10 @@ EXCLUDED = {
     "eyes": "USB camera and vision models",
     "eyes-camera-helper": "USB camera (the eyes' camera helper, #11729)",
     "name": "mic2 and wake models",
-    "voice": "ALSA capture, playback and provisioned voice",
+    "sound": "ALSA capture and playback",
+    "hear": "provisioned speech to text, and pai-sound's microphone",
+    "speak": "provisioned voice, and pai-sound's speaker",
+    "stop": "the stop word's model, and pai-sound's microphone",
     "mind": "provisioned voice settings and key (second.json)",
     "thought": "provisioned voice settings and key (second.json)",
     "waking": "boot LED ring",

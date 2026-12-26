@@ -9,11 +9,15 @@
 //! lies in that sound (`voice/sentence`), and a word lies in its sentence
 //! where its letters do. A line said as written, and a reply no sentence was
 //! told of, have only the letters before the word, at the lamp's pace, which
-//! is learnt from each such reply played to its end. A hearing that falls in
+//! is learnt from each such reply played to its end. `pai-speak` says both
+//! at once, a piece's words and its place, by the samples that
+//! `speaker/played` counts (`voice/saying`). A hearing that falls in
 //! a word's time is taken as the lamp's own. What a person says in that same
 //! moment is then left to its words, as with nobody listening for it.
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
-use pai_msgs::{LineSource, SaidLine, Speech, VoicePlayout, VoiceSentence};
+use pai_msgs::{
+    Audio, LineSource, SaidLine, SpeakerPlayed, Speech, VoicePlayout, VoiceSaying, VoiceSentence,
+};
 use std::collections::VecDeque;
 use std::time::Duration;
 
@@ -44,10 +48,20 @@ const TAIL_US: u64 = 900_000;
 const KEPT: usize = 4;
 const MOST_LETTERS: usize = 16_384;
 
+/// Whose words they are.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Of {
+    /// The old voice's reply, by its request.
+    Request(u64),
+    /// An ask of `pai-speak`'s.
+    Ask(String),
+    /// A line said as written.
+    Line,
+}
+
 /// One thing the lamp says.
 struct Saying {
-    /// The reply's request; none for a line said as written.
-    request: Option<u64>,
+    of: Of,
     text: String,
     /// Its sound so far and when the last of it ends.
     sounded_us: u64,
@@ -57,6 +71,14 @@ struct Saying {
 }
 
 impl Saying {
+    /// Where a sentence of it lies, told again with its end.
+    fn lies(&mut self, told: VoiceSentence) {
+        self.sentences.retain(|had| had.at < told.at);
+        if self.sentences.len() < MOST_LETTERS {
+            self.sentences.push(told);
+        }
+    }
+
     /// When a word of it sounds, in seconds into its sound: from when, until when, and when its end
     /// is due. None for one of a sentence not told yet, which has no sound.
     fn sounds(&self, (from, to): (usize, usize), learnt: Option<f64>) -> Option<(f64, f64, f64)> {
@@ -128,14 +150,11 @@ impl Own {
         }
     }
 
-    fn reply(&mut self, request: u64) -> &mut Saying {
-        let at = self
-            .sayings
-            .iter()
-            .position(|saying| saying.request == Some(request));
+    fn reply(&mut self, of: Of) -> &mut Saying {
+        let at = self.sayings.iter().position(|saying| saying.of == of);
         let at = at.unwrap_or_else(|| {
             self.push(Saying {
-                request: Some(request),
+                of,
                 text: String::new(),
                 sounded_us: 0,
                 sounds_until_us: None,
@@ -155,7 +174,7 @@ impl Own {
 
     /// A piece of a reply's text (`voice/said`), written before it sounds.
     pub fn said(&mut self, request: u64, text: &str) {
-        let saying = self.reply(request);
+        let saying = self.reply(Of::Request(request));
         if saying.text.len() + text.len() <= MOST_LETTERS {
             saying.text.push_str(text);
         }
@@ -165,7 +184,7 @@ impl Own {
     pub fn line(&mut self, text: &str, now_us: u64) {
         let lasts_us = text.chars().count() as f64 / (PACE * (1.0 - UNSURE)) * 1e6;
         self.push(Saying {
-            request: None,
+            of: Of::Line,
             text: text.chars().take(MOST_LETTERS).collect(),
             sounded_us: lasts_us as u64,
             sounds_until_us: Some(now_us + lasts_us as u64),
@@ -176,16 +195,42 @@ impl Own {
     /// Where a sentence of a reply lies in its sound (`voice/sentence`), told
     /// again with its end once all of it has come.
     pub fn sentence(&mut self, told: VoiceSentence) {
-        let sentences = &mut self.reply(told.request).sentences;
-        sentences.retain(|had| had.at < told.at);
-        if sentences.len() < MOST_LETTERS {
-            sentences.push(told);
+        self.reply(Of::Request(told.request)).lies(told);
+    }
+
+    /// What `pai-speak` says and where it lies in its sound (`voice/saying`).
+    pub fn says(&mut self, told: &VoiceSaying) {
+        let ms = |samples: u64| samples * 1_000 / u64::from(Audio::SPEAKER_SAMPLE_RATE);
+        let saying = self.reply(Of::Ask(told.of.clone()));
+        let had = saying.text.chars().count();
+        if had == told.at as usize && had + told.words.len() <= MOST_LETTERS {
+            saying.text.push_str(&told.words);
         }
+        saying.lies(VoiceSentence {
+            request: 0,
+            at: told.at,
+            characters: told.words.chars().count() as u32,
+            from_ms: ms(told.from),
+            to_ms: told.to.map(ms),
+        });
+    }
+
+    /// How much of an ask's sound was heard by when (`speaker/played`).
+    pub fn heard(&mut self, of: &str, to: u64, end_us: u64) {
+        let saying = self.reply(Of::Ask(of.to_owned()));
+        saying.sounded_us = to * 1_000_000 / u64::from(Audio::SPEAKER_SAMPLE_RATE);
+        saying.sounds_until_us = Some(end_us);
+    }
+
+    /// Whether where an ask's words lie in its sound is told.
+    fn is_told(&self, ask: Option<&str>) -> bool {
+        let told = |one: &Saying| matches!(&one.of, Of::Ask(of) if ask == Some(of));
+        self.sayings.iter().any(told)
     }
 
     /// A piece of a reply's sound, when it plays (`voice/playout`).
     pub fn sounds(&mut self, request: u64, start_us: u64, end_us: u64) {
-        let saying = self.reply(request);
+        let saying = self.reply(Of::Request(request));
         let from_us = match saying.sounds_until_us {
             Some(until) if start_us < until + JOIN_US => until,
             _ => start_us,
@@ -202,7 +247,7 @@ impl Own {
         let Some(saying) = self
             .sayings
             .iter()
-            .find(|saying| saying.request == Some(request))
+            .find(|saying| saying.of == Of::Request(request))
         else {
             return;
         };
@@ -303,6 +348,8 @@ pub struct Voice {
     said: Subscriber,
     sentences: Subscriber,
     playout: Subscriber,
+    sayings: Subscriber,
+    played: Subscriber,
     lines: Subscriber,
     pub own: Own,
 }
@@ -327,6 +374,8 @@ impl Voice {
             said: bus.subscribe_typed("voice/said", reader, Speech::TYPE)?,
             sentences: bus.subscribe_typed(VoiceSentence::TOPIC, reader, VoiceSentence::TYPE)?,
             playout: bus.subscribe_typed(VoicePlayout::TOPIC, reader, VoicePlayout::TYPE)?,
+            sayings: bus.subscribe_typed(VoiceSaying::TOPIC, reader, VoiceSaying::TYPE)?,
+            played: bus.subscribe_typed(SpeakerPlayed::TOPIC, reader, SpeakerPlayed::TYPE)?,
             lines: bus.subscribe_typed(SaidLine::TOPIC, reader, SaidLine::TYPE)?,
             own: Own::new(words),
         })
@@ -359,12 +408,34 @@ impl Voice {
                 own.sounds(piece.request, piece.start_us, piece.end_us);
             }
         });
+        // The words before their sound, so none sounds that isn't known.
+        take(&mut self.sayings, |message| {
+            if let Ok(saying) = message.parse::<VoiceSaying>()
+                && saying.check().is_ok()
+            {
+                own.says(&saying);
+            }
+        });
+        take(&mut self.played, |message| {
+            if let Ok(SpeakerPlayed {
+                of: Some(of),
+                from,
+                to,
+                end_us,
+                ..
+            }) = message.parse()
+                && to > from
+            {
+                own.heard(&of, to, end_us);
+            }
+        });
         // After its sound: a reply's line comes once it has played.
         take(&mut self.lines, |message| {
             if let Ok(line) = message.parse::<SaidLine>() {
                 match (line.source, line.request) {
                     (LineSource::Reply, Some(request)) if !line.cut => own.played(request),
                     (LineSource::Reply, _) => {}
+                    _ if own.is_told(line.ask.as_deref()) => {}
                     _ => own.line(&line.text, monotonic_us()),
                 }
             }
@@ -383,5 +454,39 @@ mod tests {
             [(15, 24), (30, 37)]
         );
         assert!(its_name("The lamps, a lamp, and hey, the lamplight.").is_empty());
+    }
+
+    fn saying(at: u32, words: &str, from_s: f64, to_s: Option<f64>) -> VoiceSaying {
+        let samples = |s: f64| (s * f64::from(Audio::SPEAKER_SAMPLE_RATE)) as u64;
+        VoiceSaying {
+            of: "say-1".to_owned(),
+            at,
+            words: words.to_owned(),
+            from: samples(from_s),
+            to: to_s.map(samples),
+        }
+    }
+
+    /// `pai-speak` tells each word's place in its sound. A silence in the middle of it, as while
+    /// somebody hums, moves nothing: what counts is how much was heard.
+    #[test]
+    fn its_name_in_a_talk_of_pai_speaks_is_its_own_where_it_sounds_and_nowhere_else() {
+        const S: u64 = 1_000_000;
+        let rate = u64::from(Audio::SPEAKER_SAMPLE_RATE);
+        let mut own = Own::new(its_name);
+        let first = "Once there was an owl who lived in an old barn. ";
+        own.says(&saying(0, first, 0.0, None));
+        own.says(&saying(0, first, 0.0, Some(4.0)));
+        let second = "Hey Lamp, it said.";
+        own.says(&saying(first.len() as u32, second, 4.0, Some(6.0)));
+        own.heard("say-1", 2 * rate, 102 * S);
+        assert!(!own.is_saying(102 * S), "a call in its first sentence");
+        // Ten seconds of silence, and on from there.
+        own.heard("say-1", 5 * rate, 115 * S);
+        assert!(own.is_saying(115 * S));
+        own.heard("say-1", 6 * rate, 116 * S);
+        assert!(!own.is_saying(116 * S + 700_000));
+        // A line said as written is told on `voice/line` too: once is enough.
+        assert!(own.is_told(Some("say-1")) && !own.is_told(Some("say-2")) && !own.is_told(None));
     }
 }

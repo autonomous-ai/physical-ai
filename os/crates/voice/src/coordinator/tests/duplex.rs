@@ -1824,7 +1824,7 @@ fn a_stop_word_heard_in_a_yield_commits_it_and_other_words_resume_it() {
 }
 
 /// The product's voice unit, for what it sets of the stop words.
-const PRODUCT_UNIT: &str = include_str!("../../../../../deploy/product/pai-voice.service");
+const PRODUCT_UNIT: &str = include_str!("../../../../../crates/voice/pai-voice.service");
 
 /// "Stop. Please stop talking.", 16 kHz mono s16le (`activity`'s fixture).
 pub(super) fn stop_recording() -> Vec<i16> {
@@ -2719,6 +2719,7 @@ fn a_stop_heard_by_the_listener_ends_the_reply_though_only_quiet_follows() {
             ago_ms: 0,
             word: None,
             over: pai_msgs::StopOver::default(),
+            word_us: 9,
         },
     )
     .unwrap();

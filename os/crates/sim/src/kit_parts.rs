@@ -619,13 +619,11 @@ mod tests {
             .lines()
             .find_map(|line| line.strip_prefix("ExecStart="))
             .unwrap();
+        // On a lamp it draws the ring too (`--draws`), by its switches. There is no ring here.
+        let (starts, draws) = start.split_once(" --draws ").unwrap_or((start, "30"));
         assert!(
-            start.ends_with("pai-light --bus-root /run/pai-bus"),
+            starts.ends_with("pai-light --bus-root /run/pai-bus") && draws.parse::<u32>().is_ok(),
             "the unit starts pai-light otherwise now: {start}"
-        );
-        assert!(
-            switches(unit).is_empty(),
-            "pai-light's unit has a switch now: give it to the part"
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -774,10 +772,16 @@ mod tests {
             "the unit starts pai-act otherwise now: {start}"
         );
         // Where it notes what held its loop is a folder of a lamp's `/run`: a virtual lamp's isn't told one.
-        let left_out = ("PAI_STALLS_DIR", "/run/pai-acts");
+        // The country and the owner's copy of the lines with a place to turn are root's files on a lamp:
+        // without them it goes by the time zone and the shipped lines.
+        let left_out = [
+            ("PAI_REGION_FILE", "%d/region"),
+            ("PAI_CARE_LINES_FILE", "%d/care-lines"),
+            ("PAI_STALLS_DIR", "/run/pai-acts"),
+        ];
         assert_eq!(
             switches(unit),
-            [part.env, &[left_out]].concat(),
+            [part.env, &left_out].concat(),
             "pai-act's unit has another switch now: give it to the part"
         );
         std::fs::remove_dir_all(&dir).unwrap();

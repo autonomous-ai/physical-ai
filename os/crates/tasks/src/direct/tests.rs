@@ -824,10 +824,8 @@ fn a_stalled_bus_never_holds_a_turn(engine: Engine) {
     let lamp = started(Fake::of(engine));
     until("ready", || lamp.direct.is_ready());
     let began = Instant::now();
-    let agent = joined(
-        lamp.direct
-            .spoken_launch(&launch(kind(engine), "Find a flight")),
-    );
+    let words = launch(kind(engine), "Find a flight");
+    let agent = joined(lamp.direct.launch_work(Some(12), &words));
     until("sent", || lamp.fake.state().sent.len() == 1);
     let run = lamp.fake.run_of(1);
     lamp.fake.set(&run, |progress| {
@@ -863,6 +861,8 @@ fn a_stalled_bus_never_holds_a_turn(engine: Engine) {
         "{told:?}"
     );
     assert!(told.iter().all(|step| step.check().is_ok()), "{told:?}");
+    // Each is said as its task's, from the hand-over on: before the store knows who has it.
+    assert!(told.iter().all(|step| step.task == Some(12)), "{told:?}");
 }
 
 /// U3: "how is it going?" mid-run: the tracker (`get_progress`), the work

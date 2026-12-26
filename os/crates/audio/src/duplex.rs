@@ -58,7 +58,20 @@ impl Heard {
 /// a voice that yields goes by. That the speaker has long been quiet, nobody can say who began to listen just now: the room
 /// may still ring with what was played before.
 pub fn own(evidence: &EchoEvidence) -> Option<bool> {
-    let hearing = Hearing::EVALUATED;
+    own_by(&Hearing::EVALUATED, evidence)
+}
+
+/// [`own`], and where the speaker was silent in the very moment its echo would come from, what is heard isn't the
+/// lamp's: a "yes" that begins with the lamp's last word.
+pub fn own_or_after(evidence: &EchoEvidence) -> Option<bool> {
+    let hearing = Hearing {
+        silence_heard: true,
+        ..Hearing::EVALUATED
+    };
+    own_by(&hearing, evidence)
+}
+
+fn own_by(hearing: &Hearing, evidence: &EchoEvidence) -> Option<bool> {
     match hearing.heard(1.0, evidence) {
         Heard::Own => Some(true),
         Heard::Clear if evidence.blocks < u32::from(hearing.clear_after_blocks) => None,
@@ -890,6 +903,16 @@ mod tests {
             silent_at_echo: Some(age),
             ..evidence(quiet, None)
         }
+    }
+
+    /// Said as the lamp ends, a "yes" isn't the lamp's: the speaker was silent where its echo would come from. With
+    /// nothing recent to go by, nobody can say.
+    #[test]
+    fn what_is_said_as_the_lamp_ends_is_not_its_own() {
+        assert_eq!(own_or_after(&silent(5, 12)), Some(false));
+        assert_eq!(own(&silent(5, 12)), None);
+        assert_eq!(own_or_after(&silent(5, 41)), None);
+        assert_eq!(own_or_after(&evidence(5, None)), None);
     }
 
     /// #828, listening gaps: in the lamp's own silence a person is heard

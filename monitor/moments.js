@@ -167,14 +167,17 @@
       const jobs = [], untold = [], steps = [];
       for (const [at, b] of this.all("agent/step")) if (at <= t) steps.push(Object.assign({}, b, { at, from: at - (b.ms || 0) }));
       const open = (engine, at) => jobs.filter(j => j.from <= at && (j.end == null || j.end >= at) && (!engine || !j.engine || j.engine === engine));
-      const job = (b, more) => { const j = Object.assign({ id: b.agent || null, engine: b.engine || null, from: b.at, end: null, outcome: null, made_for: null, did: [] }, more); jobs.push(j); return j; };
-      const own = b => jobs.find(j => j.id === b.agent && j.end == null)
-        || Object.assign(jobs.find(j => !j.id && j.engine === b.engine && j.end == null) || job(b), { id: b.agent });     // a computer's job has its id only once it runs
+      const job = (b, more) => { const j = Object.assign({ id: b.agent || null, task: b.task || null, engine: b.engine || null, from: b.at, end: null, outcome: null, made_for: null, did: [] }, more); jobs.push(j); return j; };
+      // A computer's job has its agent's id only once it runs: until then its task's number finds it, and with none its engine
+      const same = (j, b) => !j.task || !b.task || j.task === b.task;
+      const given = b => jobs.find(j => !j.id && j.end == null && b.task && j.task === b.task);
+      const own = b => jobs.find(j => j.id === b.agent && j.end == null && same(j, b))
+        || Object.assign(given(b) || jobs.find(j => !j.id && j.engine === b.engine && j.end == null && same(j, b)) || job(b), { id: b.agent });
       for (const b of steps) {
         if (b.what === "handed") job(b, { from: b.from, made_for: b.name || null, end: ["accepted", "ok"].includes(b.outcome) ? null : b.at, outcome: ["accepted", "ok"].includes(b.outcome) ? null : b.outcome });
         else if (b.agent && b.what === "ended") {
           // Its end may come after the stop that made it: then it is that job's word, never a new job
-          const j = jobs.find(x => x.id === b.agent && x.end == null) || jobs.filter(x => x.id === b.agent).pop() || job(b, { from: b.from });
+          const j = jobs.find(x => x.id === b.agent && x.end == null && same(x, b)) || jobs.filter(x => x.id === b.agent && same(x, b)).pop() || Object.assign(given(b) || job(b, { from: b.from }), { id: b.agent });
           j.end = b.at; j.outcome = b.outcome;
         }
         else if (b.agent) {
@@ -393,7 +396,7 @@
       if (d) for (const map of [this.requests, this.turns, this.outcomes]) for (const k of map.keys()) if (parent(k) === d[1].id) ids.add(k);
       for (const map of [this.requests, this.outcomes]) for (const [k, v] of map) if (v.some(([, b]) => b.cause === id)) ids.add(k);
       for (const k of turn && turn.turn.asked || []) ids.add(k);
-      const came = this.answered([id], [...ids].sort().map(k => this.whole(k)), d ? d[1].id : id), at = d ? d[0] : turn ? turn.end : h.at;
+      const came = this.answered([id], [...ids].sort().map(k => this.whole(k)), d ? d[1].id : id), at = d ? decisions.find(([, b]) => b.id === d[1].id)[0] : turn ? turn.end : h.at;
       return { kind: "line", id, number: number(id), title: "line " + number(id), at: h.start, end: Math.max(at, ...came.map(a => a.outcome ? a.outcome.at : 0)), result: turn && turn.ended && !came.length ? turn.result : this.result(came),
                took: m ? m.end_ms : turn ? turn.took : null, had: this.had(h.at, h.start - 5000, null, [id], words, null, null, { n: d ? d[1].happened_n : turn ? turn.body.happened_n : null, at }),
                made: { answers: [], decision: d ? d[1] : null, model: m || null, raw: d ? d[1] : turn ? turn.turn : null, turn: turn ? turn.turn : null, ended: turn ? turn.ended : null }, came };

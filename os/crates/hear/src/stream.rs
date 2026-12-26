@@ -5,6 +5,7 @@
 //! ([`Said::Gone`]) and the line's sound is read whole by another way: nothing here waits or tries again.
 use crate::{
     net,
+    turn::BLOCK,
     words::{self, Heard},
 };
 use futures_util::{SinkExt, StreamExt};
@@ -20,7 +21,6 @@ use tokio_tungstenite::{
     },
 };
 
-const RATE: f64 = 16_000.0;
 const CONNECT: Duration = Duration::from_secs(5);
 /// The service closes a socket that hears nothing for 10 s.
 const KEEP_ALIVE: Duration = Duration::from_secs(5);
@@ -35,6 +35,9 @@ pub struct Service {
     /// `wss://…`; plain `ws://` to this computer alone.
     pub address: String,
     pub key: String,
+    /// The word before the key where a whole line is read: the relay's is another than Deepgram's. Live it is Deepgram's
+    /// for both.
+    pub signs: &'static str,
     pub language: String,
     /// The words it is told to listen for, the lamp's name first.
     pub terms: Vec<String>,
@@ -84,7 +87,6 @@ pub struct Stream {
     carries: Option<AbortHandle>,
     out: mpsc::Sender<Out>,
     said: mpsc::UnboundedReceiver<Said>,
-    sent: u64,
 }
 
 impl Stream {
@@ -119,18 +121,17 @@ impl Stream {
             carries: Some(carries.abort_handle()),
             out,
             said,
-            sent: 0,
         })
     }
 
-    /// Hands on `samples`, 16 kHz mono. False when the service stopped reading or is gone: never waits.
+    /// Hands on `samples`, 16 kHz mono, in blocks as they were heard: of a longer message Parakeet keeps the first
+    /// 0.12 s and drops the rest without a word, which was the start of each line (hear-m2 on #12964, 26 Dec). False when
+    /// the service stopped reading or is gone: never waits.
     pub fn hear(&mut self, samples: &[i16]) -> bool {
-        let bytes = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
-        let taken = self.out.try_send(Out::Sound(bytes)).is_ok();
-        if taken {
-            self.sent += samples.len() as u64;
-        }
-        taken
+        samples.chunks(BLOCK).all(|block| {
+            let bytes = block.iter().flat_map(|s| s.to_le_bytes()).collect();
+            self.out.try_send(Out::Sound(bytes)).is_ok()
+        })
     }
 
     /// Asks for the words of everything sent so far, now. The answer has [`Heard::asked_for`].
@@ -148,11 +149,6 @@ impl Stream {
     /// Whether the service is still there: one kept open while nobody spoke may have gone.
     pub fn there(&self) -> bool {
         !self.out.is_closed()
-    }
-
-    /// Seconds of sound handed on: results tell their place in these.
-    pub fn sent(&self) -> f64 {
-        self.sent as f64 / RATE
     }
 
     /// The next result. `Gone` is the last; none after it.
@@ -230,6 +226,7 @@ mod tests {
         Service {
             address,
             key: "the-key".into(),
+            signs: "Bearer",
             language: "en".into(),
             terms: vec!["Lamp".into(), "Hey Lamp".into()],
         }
@@ -259,10 +256,11 @@ mod tests {
                 && let Some(Ok(message)) = socket.next().await
             {
                 match message {
-                    Message::Binary(sound) => bytes += sound.len(),
+                    // As Parakeet does: 0.12 s of a message, and the rest is dropped.
+                    Message::Binary(sound) => bytes += sound.len().min(3_840),
                     Message::Text(text) if text.contains("Finalize") => {
                         answered += 1;
-                        let seconds = bytes as f64 / 2.0 / RATE;
+                        let seconds = bytes as f64 / 2.0 / 16_000.0;
                         let result = serde_json::json!({
                             "type": "Results", "is_final": true, "from_finalize": true,
                             "start": 0.0, "duration": seconds,
@@ -285,10 +283,11 @@ mod tests {
     async fn sound_goes_in_and_its_words_come_back_when_asked() {
         let (address, got) = listener(1).await;
         let mut stream = Stream::open(&service(address)).await.unwrap();
-        for _ in 0..50 {
+        // The start of a line comes at once.
+        assert!(stream.hear(&[7; 9_600]));
+        for _ in 0..20 {
             assert!(stream.hear(&[7; 320]));
         }
-        assert_eq!(stream.sent(), 1.0);
         assert!(stream.ask());
         let Some(Said::Heard(heard)) = stream.said().await else {
             panic!("no words")

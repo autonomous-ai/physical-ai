@@ -32,10 +32,6 @@ pub struct WorldSignals {
     pub line: Option<HearingLine>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<NameSaid>,
-    /// Something like the lamp's name, from its first sign (`name/nearing`, contract 0.259). Never
-    /// a call: the name itself is `name`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub nearly_name: Option<NearlyNamed>,
     /// `pai-mind`'s newest word on a line, an early one too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verdict: Option<CallVerdict>,
@@ -54,6 +50,10 @@ pub struct WorldSignals {
     /// Where a hand is on the lamp now.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub held: Vec<HandHeld>,
+    /// Whether a hand is on its head, also when none is (contract 0.360). Absent from an older
+    /// `pai-world` alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head: Option<HeadFelt>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sudden: Option<SaidAt<SuddenSound>>,
     /// The reminder that is due.
@@ -120,20 +120,22 @@ pub struct SaidAt<T> {
     pub it: T,
 }
 
-/// The lamp's name (`name/rising`, then `name/heard`).
+/// Something like the lamp's name (`name/heard`), from its first sign on: the newest hearing, and
+/// how sure `pai-name` is of it so far. Whether it is a call is `pai-mind`'s to say.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NameSaid {
+    /// Which hearing, the same while it is told again ([`crate::NameHeard::hearing`]).
+    #[serde(default)]
+    pub hearing: u64,
+    /// When the sound was that it is so sure of.
     pub began_us: u64,
+    /// When it was told last.
     pub at_us: u64,
-    /// It was the name. False from its first sign until then, and for good after a near miss.
-    pub sure: bool,
-}
-
-/// A hearing that reached `pai-name --nearing`'s bar, whatever it became.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct NearlyNamed {
-    pub began_us: u64,
-    pub at_us: u64,
+    /// 0 to 100, the surest it was so far.
+    pub sure_percent: u8,
+    /// It is still being said, and may get surer.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rising: bool,
 }
 
 /// The newest stop a person asked for. What to do about it is `pai-gate`'s: it takes each `id`
@@ -170,6 +172,20 @@ pub struct HandHeld {
     pub contact_id: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub began_us: Option<u64>,
+}
+
+/// What the pads on its head feel. An empty [`WorldSignals::held`] doesn't tell "no hand" from "the
+/// pads aren't read", and a lamp that was told neither said that it felt one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeadFelt {
+    /// None while nobody can say: the pads aren't read, touch is switched off, or the body pushes
+    /// against something itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hand: Option<bool>,
+    /// Since when it is so: the hand came, the last one left, or the pads began to be read. None while
+    /// nobody can say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_us: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]

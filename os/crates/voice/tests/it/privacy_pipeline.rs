@@ -8,10 +8,7 @@ use pai_controls::{
     pins::Lines,
     privacy::{LineReader, Monitor, Reader},
 };
-use pai_ears::{
-    BLOCK, Settings,
-    privacy::{Capture, CaptureOwner, Emission},
-};
+use pai_ears::BLOCK;
 use pai_msgs::{ClockStamp, ControlsState, MicrophonePrivacy};
 use pai_turn_owner::{BootId, BoundaryGuard, Controller, MonoTime, Permission, Snapshot};
 use pai_voice::{
@@ -246,8 +243,8 @@ struct Device {
     buffered: VecDeque<i16>,
 }
 
-impl Capture for Device {
-    fn read(&mut self, into: &mut [i16]) -> io::Result<usize> {
+impl Device {
+    fn read(&mut self, into: &mut [i16]) -> usize {
         let count = into.len().min(self.limit.get()).min(self.buffered.len());
         for sample in &mut into[..count] {
             *sample = self.buffered.pop_front().unwrap();
@@ -256,15 +253,14 @@ impl Capture for Device {
             .borrow_mut()
             .events
             .push((now(), CaptureEvent::Read(count)));
-        Ok(count)
+        count
     }
 
-    fn discard(&mut self) -> io::Result<()> {
+    fn discard(&mut self) {
         let mut audio = self.audio.borrow_mut();
         audio.events.push((now(), CaptureEvent::Discard));
         audio.discarded_samples += self.buffered.len();
         self.buffered.clear();
-        Ok(())
     }
 }
 
@@ -276,11 +272,69 @@ impl Drop for Device {
     }
 }
 
+/// A reader that captures by the voice's lease alone: open while the newest one permits and lasts, its
+/// PCM dropped with it. (`pai-ears` goes by `gate/senses`; its own tests hold that.)
+#[derive(Default)]
+struct Taker {
+    lease: Option<MicrophonePrivacy>,
+    device: Option<Device>,
+    heard: usize,
+}
+
+impl Taker {
+    fn close(&mut self) {
+        if let Some(mut device) = self.device.take() {
+            device.discard();
+        }
+        self.heard = 0;
+    }
+
+    fn observe(&mut self, lease: &MicrophonePrivacy) {
+        let same = |old: &MicrophonePrivacy| {
+            (&old.session_id, old.microphone_generation)
+                == (&lease.session_id, lease.microphone_generation)
+        };
+        if !lease.permitted || !self.lease.as_ref().is_some_and(same) {
+            self.close();
+        }
+        self.lease = Some(lease.clone());
+    }
+
+    /// Whether the lease permits now.
+    fn maintain(&mut self) -> bool {
+        let permitted = (self.lease.as_ref())
+            .is_some_and(|lease| lease.permitted && now() < lease.expires_at_us);
+        if !permitted {
+            self.close();
+        }
+        permitted
+    }
+
+    /// One read, and whether it made a whole block.
+    fn tick(&mut self, open: impl FnOnce() -> Device) -> bool {
+        if !self.maintain() {
+            return false;
+        }
+        let mut block = [0; BLOCK];
+        let device = self.device.get_or_insert_with(open);
+        self.heard += device.read(&mut block[self.heard..]);
+        let whole = self.heard == BLOCK;
+        if whole {
+            self.heard = 0;
+        }
+        whole
+    }
+
+    fn is_open(&self) -> bool {
+        self.device.is_some()
+    }
+}
+
 struct Pipeline {
     controls: Controls,
     worker: Worker,
     controller: Controller,
-    ears: CaptureOwner<Device>,
+    taker: Taker,
     audio: Rc<RefCell<Audio>>,
     read_limit: Rc<Cell<usize>>,
 }
@@ -299,7 +353,7 @@ impl Pipeline {
             controls: Controls::new(),
             worker: Worker::new(VOICE),
             controller,
-            ears: CaptureOwner::new(CLOCK.into(), Settings::default()),
+            taker: Taker::default(),
             audio: Rc::new(RefCell::new(Audio::default())),
             read_limit: Rc::new(Cell::new(BLOCK)),
         }
@@ -322,28 +376,22 @@ impl Pipeline {
         let state = self.controller.snapshot(clock()).unwrap();
         let message = self.worker.message(state).unwrap();
         let lease = MicrophonePrivacy::from_message(&message, CLOCK, now(), wall(now())).unwrap();
-        self.ears.observe(&message, now(), wall(now())).unwrap();
+        self.taker.observe(&lease);
         (state, lease)
     }
 
-    fn tick(&mut self, limit: usize) -> Option<Emission> {
+    fn tick(&mut self, limit: usize) -> bool {
         self.read_limit.set(limit);
         let audio = self.audio.clone();
         let read_limit = self.read_limit.clone();
-        self.ears
-            .tick(
-                now,
-                || {
-                    audio.borrow_mut().events.push((now(), CaptureEvent::Open));
-                    Ok(Device {
-                        audio: audio.clone(),
-                        limit: read_limit.clone(),
-                        buffered: std::iter::repeat_n(2_000, BLOCK * 2).collect(),
-                    })
-                },
-                false,
-            )
-            .unwrap()
+        self.taker.tick(|| {
+            audio.borrow_mut().events.push((now(), CaptureEvent::Open));
+            Device {
+                audio: audio.clone(),
+                limit: read_limit,
+                buffered: std::iter::repeat_n(2_000, BLOCK * 2).collect(),
+            }
+        })
     }
 
     /// A lamp with no slide: Controls says so, and nothing is read.
@@ -367,7 +415,7 @@ impl Pipeline {
         for offset in [0, 20_000, 40_000] {
             let (_, lease) = self.sample(START + offset, Some(true)).unwrap();
             assert!(!lease.permitted);
-            assert!(self.tick(BLOCK).is_none());
+            assert!(!self.tick(BLOCK));
         }
         self.sample(START + 60_000, Some(true)).unwrap()
     }
@@ -380,8 +428,8 @@ fn stable_high_opens_then_low_discards_pcm_and_drops_the_actual_handle() {
     assert!(high.permitted);
     assert_eq!(high.observed_us, START + 60_000);
     assert_eq!(high.stamp.at_us, START + 63_000);
-    assert!(pipeline.tick(127).is_none());
-    assert!(pipeline.ears.is_open());
+    assert!(!pipeline.tick(127));
+    assert!(pipeline.taker.is_open());
 
     advance(START + 65_000);
     pipeline
@@ -392,8 +440,8 @@ fn stable_high_opens_then_low_discards_pcm_and_drops_the_actual_handle() {
     assert!(!low.permitted);
     assert_eq!(low.physical_muted, Some(true));
     assert_eq!(low.observed_us, START + 65_000);
-    assert!(!pipeline.ears.is_open());
-    assert!(pipeline.tick(BLOCK).is_none());
+    assert!(!pipeline.taker.is_open());
+    assert!(!pipeline.tick(BLOCK));
     let audio = pipeline.audio.borrow();
     assert_eq!(
         audio.events,
@@ -412,7 +460,7 @@ fn stable_high_opens_then_low_discards_pcm_and_drops_the_actual_handle() {
 fn low_then_high_needs_a_fresh_worker_and_restored_controller_generation() {
     let mut pipeline = Pipeline::new(Permission::Allowed);
     let (_, initial) = pipeline.stable_high();
-    assert!(pipeline.tick(127).is_none());
+    assert!(!pipeline.tick(127));
     advance(START + 65_000);
     pipeline
         .controller
@@ -423,7 +471,7 @@ fn low_then_high_needs_a_fresh_worker_and_restored_controller_generation() {
     for offset in [70_000, 90_000, 110_000, 130_000] {
         let (_, lease) = pipeline.sample(START + offset, Some(true)).unwrap();
         assert!(!lease.permitted);
-        assert!(pipeline.tick(BLOCK).is_none());
+        assert!(!pipeline.tick(BLOCK));
     }
     pipeline
         .controller
@@ -435,7 +483,7 @@ fn low_then_high_needs_a_fresh_worker_and_restored_controller_generation() {
         !same_worker.permitted,
         "an old worker cannot undo its LOW latch"
     );
-    assert!(pipeline.tick(BLOCK).is_none());
+    assert!(!pipeline.tick(BLOCK));
 
     // The supervisor owns actual cleanup. This fixture explicitly creates the
     // next worker only after the old fake handle's Discard/Drop were observed.
@@ -463,11 +511,8 @@ fn low_then_high_needs_a_fresh_worker_and_restored_controller_generation() {
     assert!(restored.permitted);
     assert_eq!(restored.session_id, NEXT_VOICE);
     assert!(restored.microphone_generation > same_worker.microphone_generation);
-    assert!(
-        pipeline.tick(BLOCK - 1).is_none(),
-        "old partial PCM must be gone"
-    );
-    assert!(pipeline.tick(1).is_some());
+    assert!(!pipeline.tick(BLOCK - 1), "old partial PCM must be gone");
+    assert!(pipeline.tick(1));
     assert_eq!(pipeline.audio.borrow().dropped_samples, 0);
 }
 
@@ -475,7 +520,7 @@ fn low_then_high_needs_a_fresh_worker_and_restored_controller_generation() {
 fn repeated_publication_preserves_original_acquisition_and_cannot_extend_capture() {
     let mut pipeline = Pipeline::new(Permission::Allowed);
     let (_, first) = pipeline.stable_high();
-    assert!(pipeline.tick(127).is_none());
+    assert!(!pipeline.tick(127));
     advance(first.observed_us + FRESH_US - 1);
     let message = pipeline.controls.message(now());
     pipeline.worker.accept(&message).unwrap();
@@ -483,15 +528,15 @@ fn repeated_publication_preserves_original_acquisition_and_cannot_extend_capture
     assert!(renewed.permitted);
     assert_eq!(renewed.observed_us, first.observed_us);
     assert_eq!(renewed.expires_at_us, first.observed_us + FRESH_US);
-    assert!(pipeline.ears.is_open());
+    assert!(pipeline.taker.is_open());
 
     advance(renewed.expires_at_us);
     let message = pipeline.controls.message(now());
     let state = message.parse::<ControlsState>().unwrap();
     assert_eq!(state.privacy.unwrap().muted, None);
     assert!(pipeline.worker.accept(&message).is_err());
-    assert!(pipeline.ears.maintain(now()).unwrap().is_none());
-    assert!(!pipeline.ears.is_open());
+    assert!(!pipeline.taker.maintain());
+    assert!(!pipeline.taker.is_open());
     assert_eq!(
         pipeline.audio.borrow().events.last().unwrap(),
         &(now(), CaptureEvent::Drop)
@@ -503,7 +548,7 @@ fn missing_controls_or_a_publisher_restart_cannot_renew_an_open_capture() {
     for failure in 0..3 {
         let mut pipeline = Pipeline::new(Permission::Allowed);
         let (_, permitted) = pipeline.stable_high();
-        assert!(pipeline.tick(127).is_none());
+        assert!(!pipeline.tick(127));
         let acquired = START + 65_000;
         pipeline
             .controls
@@ -524,9 +569,9 @@ fn missing_controls_or_a_publisher_restart_cannot_renew_an_open_capture() {
         // Production terminates this invalid worker. No replacement lease is
         // supplied, so the independent capture owner must expire by itself.
         advance(permitted.expires_at_us);
-        assert!(pipeline.ears.maintain(now()).unwrap().is_none());
-        assert!(!pipeline.ears.is_open());
-        assert!(pipeline.tick(BLOCK).is_none());
+        assert!(!pipeline.taker.maintain());
+        assert!(!pipeline.taker.is_open());
+        assert!(!pipeline.tick(BLOCK));
         assert_eq!(
             pipeline.audio.borrow().events.last().unwrap().1,
             CaptureEvent::Drop
@@ -578,20 +623,20 @@ fn controls_stopping_with_the_slide_open_closes_both_microphones_within_50_ms() 
         assert_eq!(lease.permitted, offset == 60_000, "{offset}");
         assert_eq!(mic2.open(), offset == 60_000, "{offset}");
     }
-    assert!(pipeline.tick(127).is_none());
-    assert!(pipeline.ears.is_open());
+    assert!(!pipeline.tick(127));
+    assert!(pipeline.taker.is_open());
 
     // Controls stops: nothing more is acquired or published.
     let last = START + 60_000;
     advance(last + FRESH_US - 1);
     assert!(mic2.open());
-    assert!(pipeline.ears.maintain(now()).unwrap().is_some());
-    assert!(pipeline.ears.is_open());
+    assert!(pipeline.taker.maintain());
+    assert!(pipeline.taker.is_open());
     advance(last + FRESH_US);
     assert_eq!(mic2.gate.state(clock()), PrivacyState::Unavailable);
     assert!(!mic2.open());
-    assert!(pipeline.ears.maintain(now()).unwrap().is_none());
-    assert!(!pipeline.ears.is_open());
+    assert!(!pipeline.taker.maintain());
+    assert!(!pipeline.taker.is_open());
     assert_eq!(
         pipeline.audio.borrow().events.last(),
         Some(&(last + FRESH_US, CaptureEvent::Drop))
@@ -605,8 +650,8 @@ fn controls_stopping_with_the_slide_open_closes_both_microphones_within_50_ms() 
     for later in [100_000, 200_000, 290_000] {
         advance(last + later);
         assert!(!mic2.open());
-        assert!(pipeline.ears.maintain(now()).unwrap().is_none());
-        assert!(pipeline.tick(BLOCK).is_none());
+        assert!(!pipeline.taker.maintain());
+        assert!(!pipeline.tick(BLOCK));
     }
     let opened = |pipeline: &Pipeline| {
         pipeline
@@ -631,15 +676,15 @@ fn controls_stopping_with_the_slide_open_closes_both_microphones_within_50_ms() 
         mic2.feed(&pipeline.worker);
         assert!(!lease.permitted, "{offset}");
         assert_eq!(mic2.gate.state(clock()), PrivacyState::Stabilizing);
-        assert!(pipeline.tick(BLOCK).is_none());
+        assert!(!pipeline.tick(BLOCK));
     }
     assert_eq!(opened(&pipeline), 1);
     let (_, lease) = pipeline.sample(back + 60_000, Some(true)).unwrap();
     mic2.feed(&pipeline.worker);
     assert!(lease.permitted);
     assert!(mic2.open());
-    assert!(pipeline.tick(127).is_none());
-    assert!(pipeline.ears.is_open());
+    assert!(!pipeline.tick(127));
+    assert!(pipeline.taker.is_open());
     assert_eq!(opened(&pipeline), 2);
 }
 
@@ -649,7 +694,7 @@ fn stable_high_never_grants_a_software_denied_controller() {
     let (_, lease) = pipeline.stable_high();
     assert!(!lease.permitted);
     assert_eq!(lease.physical_muted, Some(false));
-    assert!(pipeline.tick(BLOCK).is_none());
+    assert!(!pipeline.tick(BLOCK));
     assert!(pipeline.audio.borrow().events.is_empty());
 }
 
@@ -662,7 +707,7 @@ fn unavailable_startup_has_no_capture_and_does_not_claim_a_deliberate_mute() {
     assert!(!unknown.permitted);
     assert_eq!(unknown.physical_muted, None);
     assert_eq!(unknown.observed_us, 0);
-    assert!(pipeline.tick(BLOCK).is_none());
+    assert!(!pipeline.tick(BLOCK));
     assert!(pipeline.audio.borrow().events.is_empty());
 }
 
@@ -680,7 +725,7 @@ fn a_different_controller_cannot_replace_the_workers_private_authority() {
             .message(other.snapshot(clock()).unwrap())
             .is_err()
     );
-    assert!(pipeline.tick(BLOCK).is_none());
+    assert!(!pipeline.tick(BLOCK));
     assert!(pipeline.audio.borrow().events.is_empty());
 }
 
@@ -697,7 +742,7 @@ fn with_no_slide_steady_markers_open_capture_and_the_software_mute_closes_it() {
         assert!(lease.no_slide);
         assert_eq!(lease.physical_muted, None);
         assert_eq!(lease.observed_us, START + offset);
-        assert!(pipeline.tick(BLOCK).is_none());
+        assert!(!pipeline.tick(BLOCK));
     }
     let (_, open) = pipeline.marker(START + 60_000).unwrap();
     assert!(open.permitted);
@@ -705,8 +750,8 @@ fn with_no_slide_steady_markers_open_capture_and_the_software_mute_closes_it() {
     assert_eq!(open.physical_muted, None);
     assert_eq!(open.observed_us, START + 60_000);
     assert_eq!(open.expires_at_us, START + 60_000 + FRESH_US);
-    assert!(pipeline.tick(127).is_none());
-    assert!(pipeline.ears.is_open());
+    assert!(!pipeline.tick(127));
+    assert!(pipeline.taker.is_open());
 
     advance(START + 65_000);
     pipeline
@@ -716,11 +761,11 @@ fn with_no_slide_steady_markers_open_capture_and_the_software_mute_closes_it() {
     let (_, muted) = pipeline.forward();
     assert!(!muted.permitted);
     assert!(muted.microphone_generation > open.microphone_generation);
-    assert!(!pipeline.ears.is_open());
+    assert!(!pipeline.taker.is_open());
     for offset in [80_000, 100_000, 120_000, 140_000] {
         let (_, lease) = pipeline.marker(START + offset).unwrap();
         assert!(!lease.permitted, "a fresh marker cannot clear the mute");
-        assert!(pipeline.tick(BLOCK).is_none());
+        assert!(!pipeline.tick(BLOCK));
     }
     let audio = pipeline.audio.borrow();
     assert_eq!(
@@ -742,8 +787,8 @@ fn with_no_slide_capture_ends_fifty_ms_after_the_last_marker() {
     for offset in [0, 20_000, 40_000, 60_000] {
         pipeline.marker(START + offset).unwrap();
     }
-    assert!(pipeline.tick(127).is_none());
-    assert!(pipeline.ears.is_open());
+    assert!(!pipeline.tick(127));
+    assert!(pipeline.taker.is_open());
     let last = START + 60_000;
     advance(last + FRESH_US - 1);
     let (_, renewed) = pipeline.forward();
@@ -751,8 +796,8 @@ fn with_no_slide_capture_ends_fifty_ms_after_the_last_marker() {
     assert_eq!(renewed.observed_us, last);
     assert_eq!(renewed.expires_at_us, last + FRESH_US);
     advance(last + FRESH_US);
-    assert!(pipeline.ears.maintain(now()).unwrap().is_none());
-    assert!(!pipeline.ears.is_open());
+    assert!(!pipeline.taker.maintain());
+    assert!(!pipeline.taker.is_open());
     let (_, lease) = pipeline.forward();
     assert!(!lease.permitted);
     assert!(!lease.no_slide, "nothing fresh is observed: unknown");
@@ -768,7 +813,7 @@ fn with_no_slide_missing_restarted_or_unmarked_controls_never_keep_capture() {
     let (_, unknown) = pipeline.forward();
     assert!(!unknown.permitted && !unknown.no_slide);
     assert_eq!((unknown.physical_muted, unknown.observed_us), (None, 0));
-    assert!(pipeline.tick(BLOCK).is_none());
+    assert!(!pipeline.tick(BLOCK));
     assert!(pipeline.audio.borrow().events.is_empty());
     for failure in 0..4 {
         let mut pipeline = Pipeline::no_slide(Permission::Allowed);
@@ -777,7 +822,7 @@ fn with_no_slide_missing_restarted_or_unmarked_controls_never_keep_capture() {
         }
         let (_, permitted) = pipeline.forward();
         assert!(permitted.permitted);
-        assert!(pipeline.tick(127).is_none());
+        assert!(!pipeline.tick(127));
         let published = START + 80_000;
         let mut message = pipeline.controls.message(published);
         advance(published + 2_000);
@@ -808,8 +853,8 @@ fn with_no_slide_missing_restarted_or_unmarked_controls_never_keep_capture() {
             "failure {failure}"
         );
         advance(permitted.expires_at_us);
-        assert!(pipeline.ears.maintain(now()).unwrap().is_none());
-        assert!(!pipeline.ears.is_open());
+        assert!(!pipeline.taker.maintain());
+        assert!(!pipeline.taker.is_open());
         assert_eq!(
             pipeline.audio.borrow().events.last().unwrap().1,
             CaptureEvent::Drop
@@ -834,7 +879,7 @@ fn reachy_pinless_publisher_requires_fresh_state_and_persistent_permission() {
         .find_map(|line| line.strip_prefix("Environment=PAI_PRIVACY_CONTROLS="));
     assert_eq!(Route::from_value(route), Some(Route::NoSlide));
     assert!(pai_ears::privacy::enabled(route));
-    let unit = include_str!("../../../../deploy/product/pai-voice.service");
+    let unit = include_str!("../../../../crates/voice/pai-voice.service");
     refuse_no_slide_without_mute(
         Route::from_value(route),
         unit.contains(" --controls-mute /var/lib/pai/voice/mute/record.json "),
@@ -873,8 +918,8 @@ fn reachy_pinless_publisher_requires_fresh_state_and_persistent_permission() {
             let (_, lease) = pipeline.forward();
             assert_eq!(lease.permitted, offset == 60_000);
         }
-        assert!(pipeline.tick(127).is_none());
-        assert!(pipeline.ears.is_open());
+        assert!(!pipeline.tick(127));
+        assert!(pipeline.taker.is_open());
         if mute {
             let mut preference = MuteRecord::new(CLOCK).unwrap();
             assert!(preference.request_mute(now()));
@@ -893,10 +938,10 @@ fn reachy_pinless_publisher_requires_fresh_state_and_persistent_permission() {
         } else {
             drop(publisher);
             advance(now() + FRESH_US);
-            assert!(pipeline.ears.maintain(now()).unwrap().is_none());
+            assert!(!pipeline.taker.maintain());
         }
         assert!(!pipeline.forward().1.permitted);
-        assert!(!pipeline.ears.is_open());
+        assert!(!pipeline.taker.is_open());
     }
     fs::remove_dir_all(dir).unwrap();
 }

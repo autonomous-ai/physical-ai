@@ -201,7 +201,6 @@ yet, so none acts sooner than before:
 | Keep watch / Guard mode (`skills/guard-mode`, `watch.rs`) | `someone`, through `HeldPresence` | The desk empty: the watch counts; a visit ends; the asker's face back ends the watch aloud | 20 s | Unchanged: a 6 s turn away never starts it |
 | pai-seen's gate (`gate.rs`) | `someone`, through `HeldPresence`, with a face in view | Asks for no frame; the sitting kept 120 s (`keep.rs`) | 20 s; a face in view is needed anyway | Unchanged |
 | pai-world (`world/state`) | `someone`, `nobody_s`, through `HeldPresence` | Clears who was talking to whom after a while | 20 s, plus its own | Unchanged |
-| pai-peek's dev views (`view.rs`, `page.rs`) | `someone`, `nobody_s` | Shows "someone here" or "nobody for N s"; acts on nothing | none, a display | Shows the exact reading: nobody 3.5 or 5 s after the last evidence once the room is seen empty (above) |
 | lamp-mcp's events (`sdk/mcp`, `events.py`) | `someone`, `nobody_s`, held in Python | `person.left`, `person.arrived` to an agent | 20 s | Unchanged: a 6 s turn away is no left-then-arrived |
 | lamp-mcp's `state` tool and `robot://state/presence` | `room/presence` as said | Shows it to an agent | none | Shows the exact reading, as peek does |
 | The stretch reminder (`sdk/examples/sitting_nudge.py`) | `someone`, `nobody_s`, held in Python | Restarts its count of time at the desk | 20 s | Unchanged |
@@ -450,11 +449,10 @@ start then. A light that went out before 23:00 stays out until someone
 comes, whatever the hour.
 
 **"Keep the light on."** Said to the lamp ("keep the light on", "don't turn
-your light off when I leave"), it is kept as a rule with the voice's typed
-memory rules (`PAI_MEMORY_RULES=on`): `keep_rule` with `about = "light"`
-and `never`, kept in the room's scope (`r-everyone`) whoever says it, since
-the light is one thing everyone at the lamp shares and it goes out only when
-nobody is there (the first builder, 19 Oct). `memory/rules` then says
+your light off when I leave"), it is kept by the talk's `from_now_on` with
+`light_stays_on`, as the room's wish whoever says it, since the light is one
+thing everyone at the lamp shares and it goes out only when nobody is there
+(the first builder, 19 Oct). `memory/rules`, said by `pai-memory`, then has
 `keep_light_on: true`, and the skill's condition stops it:
 
     [[while]]
@@ -463,15 +461,10 @@ nobody is there (the first builder, 19 Oct). `memory/rules` then says
     not_equals = true
     unknown = "holds"
 
-`unknown = "holds"` lets it run on a lamp without the rules switch, where
-`memory/rules` says nothing; a value that has run out still does not hold.
-With the switch on, the voice reads the room's rules once as it starts and
-says them (`remember::tell_rules_at_start`, trying for up to a minute while
-the memory starts), so the rule holds after a reboot before anyone has
-spoken; a session that says its fact first is never replaced by it.
-"You can turn your light off again" is `forget_rule` with `about = "light"`
-and no number: every such rule of the room's goes, whoever asks (the room's
-rules are not numbered for a known person). A person who asks for their
+`unknown = "holds"` lets it run while `memory/rules` says nothing; a value
+that has run out still does not hold. `pai-memory` says it as it starts, so
+the wish holds after a reboot before anyone has spoken. "You can turn your
+light off again" takes it back, whoever asks (`not_any_more`). A person who asks for their
 light while it is out gets it at once (the person's `light/command` is over
 any skill's ask); said into a dark lamp, "keep the light on" is a voice
 heard, so `someone` comes back and the skill's ask ends with it.

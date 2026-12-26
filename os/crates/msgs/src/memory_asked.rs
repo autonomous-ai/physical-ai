@@ -9,6 +9,9 @@
 //! - **Kept:** `memory/remember` `{op: "asked", at_unix_ms, text, person?, until_unix_ms?}` gives `{ok, id}`.
 //! - **For a time:** "for an hour" is kept with when it ends (`until_unix_ms`). Once the clock is past
 //!   it, it is no longer told to anybody: nothing ends as it passes, and nobody has to judge it.
+//! - **The light:** a wish that the light stays on while nobody is there is kept with
+//!   `light_stays_on`, as whoever keeps it understood it, and is the room's: the light is everybody's.
+//!   Memory says it as [`crate::Rules::keep_light_on`], for the skills, which read no words.
 //! - **Taken back:** `memory/forget` `{op: "asked_back", id, person?}` gives `{ok, removed}`, 0 when
 //!   that person asked nothing under that id.
 //!
@@ -19,6 +22,17 @@ use serde::{Deserialize, Serialize};
 pub const KEEP: &str = "asked";
 /// Takes one back, on `memory/forget`.
 pub const TAKE_BACK: &str = "asked_back";
+
+/// The most bytes memory holds of one kept thing, a wish's marks with its words.
+pub const MOST_BYTES: usize = 300;
+
+/// How many characters of `text` memory holds, with `beside` bytes taken by what stands beside it.
+/// Whoever gave the text can't count its bytes: a character has more of them in many languages.
+pub fn holds_of(text: &str, beside: usize) -> usize {
+    let most = MOST_BYTES.saturating_sub(beside);
+    let within = |(at, one): &(usize, char)| at + one.len_utf8() <= most;
+    text.char_indices().take_while(within).count()
+}
 
 /// How the lists are told to a model, each entry after it with whose it is: by the talk and the
 /// thinking alike (the words of 0.171, counted on the talk's model on 25 Dec).
@@ -40,6 +54,13 @@ pub struct Asked {
 
 /// What stands in front of a kept one that ends, before the digits of its time.
 const UNTIL: &str = "[until ";
+/// What stands in front of one that keeps the light on: the mark of the voice before Brain v3, so
+/// what it kept holds on.
+const LIGHT: &str = "[unprompted light never] ";
+/// Where the marks end and the words begin, in front of words that begin with a bracket themselves:
+/// so none of them is read as a mark. A direction mark, which [`crate::memory_note::one_line`] takes
+/// out of every wish: so it is in none, whenever that was kept.
+const WORDS: char = '\u{200e}';
 
 impl Asked {
     /// Whether it still holds at `now_unix_ms`: one with no end of its own does until it is taken back.
@@ -51,6 +72,11 @@ impl Asked {
     /// `[quiet] `, `[quiet_mornings] ` or `[unprompted …] `, for programs to go by: the words after
     /// them say the same, and are all that is told.
     pub fn of_kept(id: u64, text: &str) -> Self {
+        Self::read(id, text).0
+    }
+
+    /// The same, and whether it keeps the light on.
+    pub fn read(id: u64, text: &str) -> (Self, bool) {
         let mut text = text;
         let mut until_unix_ms = None;
         if let Some((digits, words)) = text
@@ -63,17 +89,19 @@ impl Asked {
         for mark in ["[quiet] ", "[quiet_mornings] "] {
             text = text.strip_prefix(mark).unwrap_or(text);
         }
+        let light = text.starts_with(LIGHT);
         if let Some((_, words)) = text
             .strip_prefix("[unprompted ")
             .and_then(|rest| rest.split_once("] "))
         {
             text = words;
         }
-        Self {
+        let asked = Self {
             id,
-            text: text.to_owned(),
+            text: text.strip_prefix(WORDS).unwrap_or(text).to_owned(),
             until_unix_ms,
-        }
+        };
+        (asked, light)
     }
 }
 
@@ -88,12 +116,15 @@ pub struct Keep {
     pub person: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until_unix_ms: Option<u64>,
+    /// The light is to stay on while nobody is there: the room's, so with no `person`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub light_stays_on: bool,
 }
 
 impl Keep {
     /// `text` as one line, for `person` or the room, or a short code why not: `nothing_to_keep`,
-    /// or `too_long` for more than a note's line holds. Never cut: without its end an ask can say
-    /// the opposite.
+    /// or `too_long` for more than a note's line holds ([`Self::fits`]). Never cut: without its end an
+    /// ask can say the opposite.
     pub fn of(person: Option<&str>, at_unix_ms: u64, text: &str) -> Result<Self, &'static str> {
         let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
         let line = crate::memory_note::one_line(&words).ok_or("nothing_to_keep")?;
@@ -106,7 +137,17 @@ impl Keep {
             text: line,
             person: person.map(str::to_owned),
             until_unix_ms: None,
+            light_stays_on: false,
         })
+    }
+
+    /// The same, and with `stays` the room's wish that the light stays on.
+    pub fn light(self, stays: bool) -> Self {
+        Self {
+            light_stays_on: stays,
+            person: self.person.filter(|_| !stays),
+            ..self
+        }
     }
 
     /// The same, ending at `unix_ms`.
@@ -117,10 +158,22 @@ impl Keep {
         }
     }
 
+    /// Whether memory holds the whole of it: asked once its end and its light are said, which take
+    /// their place beside the words.
+    pub fn fits(&self) -> bool {
+        self.kept().len() <= MOST_BYTES
+    }
+
     /// Its line as memory keeps it, which [`Asked::of_kept`] reads back.
     pub fn kept(&self) -> String {
         let until = self.until_unix_ms.map(|until| format!("{UNTIL}{until}] "));
-        format!("{}{}", until.unwrap_or_default(), self.text)
+        let light = if self.light_stays_on { LIGHT } else { "" };
+        let words = if self.text.starts_with('[') {
+            WORDS.to_string()
+        } else {
+            String::new()
+        };
+        format!("{}{light}{words}{}", until.unwrap_or_default(), self.text)
     }
 
     /// Its own sense: this op, a line as a note's is, and one of memory's ids or none.
@@ -130,6 +183,12 @@ impl Keep {
         }
         if crate::memory_note::one_line(&self.text).as_deref() != Some(self.text.as_str()) {
             return crate::invalid("text: one line, as a note's is".into());
+        }
+        if !self.fits() {
+            return crate::invalid("text: more than memory holds".into());
+        }
+        if self.light_stays_on && self.person.is_some() {
+            return crate::invalid("light_stays_on: the room's, with no person".into());
         }
         check_person(self.person.as_deref())
     }
@@ -193,6 +252,106 @@ mod tests {
         }
         assert!(TakeBack::of(Some(PERSON), 1).check().is_ok());
         assert!(TakeBack::of(None, 0).check().is_err());
+    }
+
+    #[test]
+    fn a_wish_for_the_light_is_the_rooms_and_its_words_alone_say_nothing_of_it() {
+        let wish = |stays| {
+            Keep::of(Some(PERSON), 7, "Keep the light on.")
+                .unwrap()
+                .light(stays)
+        };
+        assert_eq!(wish(true).person, None);
+        assert_eq!(wish(false).person.as_deref(), Some(PERSON));
+        for (keep, light) in [
+            (wish(true), true),
+            (wish(true).until(Some(9)), true),
+            (wish(false), false),
+        ] {
+            assert!(keep.check().is_ok());
+            let (asked, stays) = Asked::read(1, &keep.kept());
+            assert_eq!((asked.text.as_str(), stays), ("Keep the light on.", light));
+            assert_eq!(asked.until_unix_ms, keep.until_unix_ms);
+        }
+        let theirs = Keep {
+            person: Some(PERSON.into()),
+            ..wish(true)
+        };
+        assert!(theirs.check().is_err());
+        assert!(!Asked::read(1, "[unprompted greeting never] No hello.").1);
+    }
+
+    #[test]
+    fn what_it_holds_is_told_in_characters_of_these_very_words() {
+        assert_eq!(holds_of(&"a".repeat(400), 0), MOST_BYTES);
+        assert_eq!(holds_of(&"ờ".repeat(400), 0), MOST_BYTES / 3);
+        assert_eq!(holds_of(&"ờ".repeat(400), 31), (MOST_BYTES - 31) / 3);
+        assert_eq!(holds_of("a short one", 0), 11);
+    }
+
+    /// Its marks count, and so do bytes: a line of 280 characters is longer in many languages.
+    #[test]
+    fn one_that_memory_cannot_hold_whole_is_refused() {
+        let wish = |text: &str| Keep::of(None, 7, text).unwrap();
+        let line = "a".repeat(MOST_BYTES - LIGHT.len());
+        assert!(wish(&line).light(true).fits());
+        assert!(!wish(&line).light(true).until(Some(9_000)).fits());
+        let theirs = wish(&"ờ".repeat(MOST_BYTES / 3 + 1));
+        assert!(!theirs.fits() && theirs.check().is_err());
+    }
+
+    /// A wish is read back as it was asked, whatever its words are: none of them is taken for a mark,
+    /// which would end it, or turn the light's skill off (Arena, 26 Dec).
+    #[test]
+    fn no_word_of_a_wish_is_read_as_a_mark() {
+        for text in [
+            "Keep the example.",
+            "[unprompted light never] Keep the example.",
+            "[until 1] A label.",
+            "[until 1] [unprompted light never] Both.",
+            "[quiet] Say this word first.",
+            "[quiet_mornings] And this.",
+            "[Avoid these] [quiet] In the middle.",
+            "\u{200e}[quiet] It never has the mark that says where words begin.",
+            "[unprompted",
+            "[",
+            "Say [quiet] now and then.",
+        ] {
+            for light in [false, true] {
+                for until in [None, Some(9_000)] {
+                    let wish = Keep::of(None, 100, text).unwrap().light(light).until(until);
+                    assert!(wish.check().is_ok());
+                    let (asked, stays) = Asked::read(1, &wish.kept());
+                    let read = (asked.text.as_str(), asked.until_unix_ms, stays);
+                    let words = text.trim_start_matches(WORDS);
+                    assert_eq!(read, (words, until, light), "{}", wish.kept());
+                }
+            }
+        }
+    }
+
+    /// What was kept before there was a mark for where the words begin is read as it was then: its line
+    /// was the marks and the words as they are, and those have no such mark.
+    #[test]
+    fn a_wish_kept_before_reads_as_it_did() {
+        for text in [
+            "[Avoid these] [words] Sing after midnight.",
+            "[words] [Keep this] A label.",
+            "[Keep this] A label.",
+            "[] Nothing in it.",
+            "[words]",
+            "Say [words] now and then.",
+        ] {
+            assert_eq!(Keep::of(None, 7, text).unwrap().text, text);
+            for light in ["", LIGHT] {
+                for until in [None, Some(9_000)] {
+                    let end = until.map_or(String::new(), |until| format!("{UNTIL}{until}] "));
+                    let (asked, stays) = Asked::read(1, &format!("{end}{light}{text}"));
+                    let read = (asked.text.as_str(), asked.until_unix_ms, stays);
+                    assert_eq!(read, (text, until, !light.is_empty()));
+                }
+            }
+        }
     }
 
     #[test]

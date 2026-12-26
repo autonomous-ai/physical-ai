@@ -44,7 +44,7 @@ After=dbus.socket
 FailureAction=poweroff
 SuccessAction=poweroff
 # Keep completed oneshots loaded so systemctl can read their results.
-Before=${prefix}-peek.service ${prefix}-play.service ${prefix}-region.service ${prefix}-apps-start.service ${prefix}-apps-folders.service
+Before=${prefix}-play.service ${prefix}-region.service ${prefix}-apps-start.service ${prefix}-apps-folders.service
 [Service]
 Type=simple
 ExecStart=/usr/bin/python3 -I -u /smoke/smoke.py

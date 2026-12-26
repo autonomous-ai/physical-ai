@@ -315,8 +315,11 @@ A `medium` or a `big` feeling (`felt.strength`) makes one move as it
 begins (`crates/expression/src/moves.rs`, the living lamp, #12872). A `small` one makes none.
 
 - **Which, at `big`:** one of v1's recorded gestures, the one nearest to the feeling's dials
-  (`gesture::nearest`) that wasn't the last one played. A gesture's warmth and direction are
-  authored, its energy is how fast the recording goes. Where nearly everyone who watched one took
+  (`gesture::nearest`) that wasn't the last one played. At either strength it is one that `pai-act` has
+  (`act/library`). When an act was taken out, the feeling takes the nearest there is that shows it
+  (`gesture::nearest_there`, `nearest_at_medium_there`): one that sits nearest to another feeling is passed
+  over, and with none left the feeling has its posture and its light alone. A gesture's warmth and
+  direction are authored, its energy is how fast the recording goes. Where nearly everyone who watched one took
   it for another feeling it sits at that feeling: `happy_wiggle` is excited's, `laugh` amused's,
   `excited` and `playful` playful's and happy's, and `sad` sleepy's. Sadness, surprise, joy and fright
   have one drawn for each (`droop`, `startle`, `delight` and `cower`, contract 0.164: `gesture::OURS`): v1's
@@ -354,7 +357,8 @@ the product has none, so the breath and drift go on with someone working
 close and still); late at night with
 nobody seen for 15 minutes it bows into a slow breath that no sound or talk
 breaks; its name, a touch, a reminder coming due or its own answer wake it
-with a 2.7 s stretch. Asleep, no clip begins and the voice's posture gives
+with a 2.7 s stretch, as large as it had fallen asleep: after a moment's sleep there is
+hardly one. Asleep, no clip begins and the voice's posture gives
 way to the sleeping pose. It reads two more signals, `press` and
 `due`, and a local time of day the service makes itself from
 `--zone system` or `--utc-offset-minutes`, one of which `serve` requires of
@@ -622,7 +626,7 @@ legacy observation age; it does not convert transcripts into audio timing.
 | `voice/state` | Existing Voice context; it cannot establish playback timing or safe listening readiness |
 | `body/joint_states` | Body: fresh readback is required for body requests; absolute servo-middle angles are not reused as relative offsets |
 | The local time of day (not a topic) | `serve --zone system` or `--utc-offset-minutes N` itself, at start and every minute; `import` with either, from a recording's wall clock. Only sleep reads it |
-| `voice/privacy` / `MicrophonePrivacy` | With `serve --head-touch` or rest requests, read at intake and final planning, never subscribed: the last lease said is the switch open only when it is valid and says `physical_muted: false`, or `no_slide` (a lamp with no slide has no switch to close); anything else, however late, is the privacy switch closed, and a tap gets no look up. A successful read with nothing ever said is open; an envelope or I/O read error is closed, including at the final planning boundary. Said only on the Controls privacy route (`PAI_PRIVACY_CONTROLS=on` or `no-slide`) ([alive.md](alive.md); #711; [privacy-switch.md](privacy-switch.md)) |
+| `gate/senses` / `GateSenses` | With `serve --head-touch` or rest requests, read at intake and final planning, never subscribed: the switch is open only when the last word said has the slide open, or a lamp with no slide; anything else, however late, is the privacy switch closed, and a tap gets no look up. A mute alone closes no switch. A successful read with nothing ever said is open; an envelope or I/O read error is closed, including at the final planning boundary ([alive.md](alive.md); #711; [privacy-switch.md](privacy-switch.md)) |
 | `expression/feel` / `FeelAsk` (a private service it answers) | `pai-act`, for the mind, and a person's own root shell for a test: what the lamp is to feel ([mood.md](mood.md)) |
 | `robot/pause` / `Pause` | The keeper, read as the body reads it ([keeper.md](keeper.md)): paused, nothing new is sent (below) |
 | `world/state` / `WorldView` | `pai-world`, taken from it alone: `room`, whose fresh quiet permits optional nods, sway and rest, and whose unknown, busy or expired state suppresses them; `hold`, what the gate holds, asked of `GateHold::holds` for the lamp's own acts by output (`own` and `all` hold its own moves and light, `move` its moves, `light` its light; what a person does is never held, and the requests go on, below); and `here.someone` rising or a new `happened` entry for a face joining someone in `people`, for the light's first answer ([alive.md](alive.md)); and its `signals`, where every sense comes from (below) |

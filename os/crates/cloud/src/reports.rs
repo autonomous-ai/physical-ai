@@ -72,6 +72,11 @@ pub const ASKED: u64 = 1;
 /// knows by name, plus this one. Any other is only counted.
 pub const PARTS: &[&str] = &[
     "board",
+    "sound",
+    "hear",
+    "speak",
+    "stop",
+    // The old voice, on a lamp that still has it.
     "voice",
     "volume",
     "eyes",
@@ -146,6 +151,7 @@ pub const UNITS: &[&str] = &[
     "pai-eyes.service",
     "pai-gate.service",
     "pai-health.service",
+    "pai-hear.service",
     "pai-keeper-restart@.service",
     "pai-learn.service",
     "pai-light.service",
@@ -153,7 +159,6 @@ pub const UNITS: &[&str] = &[
     "pai-mind.service",
     "pai-name.service",
     "pai-npu.service",
-    "pai-peek.service",
     "pai-phonon.service",
     "pai-play.service",
     "pai-posture.service",
@@ -176,12 +181,14 @@ pub const UNITS: &[&str] = &[
     "pai-setup.service",
     "pai-skills-manage@.service",
     "pai-skills.service",
+    "pai-sound.service",
+    "pai-speak.service",
+    "pai-stop.service",
     "pai-tasks.service",
     "pai-thought.service",
     "lamp-update-apply.service",
     "lamp-update-back.service",
     "lamp-update.service",
-    "pai-voice.service",
     "pai-waking.service",
     "pai-world.service",
 ];
@@ -303,7 +310,7 @@ pub fn unit(name: &str) -> Option<&'static str> {
     UNITS.iter().copied().find(|known| *known == name)
 }
 
-/// The part a unit runs, if it is one: `pai-voice.service` is `voice`.
+/// The part a unit runs, if it is one: `pai-speak.service` is `speak`.
 fn part_of(unit: &str) -> Option<&'static str> {
     // `lamp-` too: the updater keeps its old unit names (`lamp-update.service`).
     let name = unit.strip_suffix(".service")?;
@@ -2590,7 +2597,7 @@ pub(crate) mod tests {
 
         let mixed = format!(
             "{failed}\nId=PRIVATE_FAILED_UNIT\nActiveState=failed\n\n\
-             Id=pai-voice.service\nNRestarts=7\nActiveState=active\n\n\
+             Id=pai-speak.service\nNRestarts=7\nActiveState=active\n\n\
              Id=pai-eyes.service\nNRestarts=2\nActiveState=failed\n"
         );
         assert_eq!(
@@ -2672,7 +2679,7 @@ pub(crate) mod tests {
         .unwrap();
         fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
         let failed = "Id=lamp-update.service\nNRestarts=0\nActiveState=failed\n\n\
-                      Id=pai-voice.service\nNRestarts=7\nActiveState=active\n\n\
+                      Id=pai-speak.service\nNRestarts=7\nActiveState=active\n\n\
                       Id=PRIVATE_FAILED_UNIT\nNRestarts=99\nActiveState=failed\n";
         fs::write(&states, failed).unwrap();
         let mut source = Observation {
@@ -2723,7 +2730,7 @@ pub(crate) mod tests {
         assert_eq!(first[0]["failed_units"], json!(["lamp-update.service"]));
         assert_eq!(
             first[0]["restarts"],
-            json!({"lamp-update.service": 0, "pai-voice.service": 7})
+            json!({"lamp-update.service": 0, "pai-speak.service": 7})
         );
         assert!(!first[0].to_string().contains("PRIVATE_FAILED_UNIT"));
         shared.with(|reports| reports.acked(first[0]["seq"].as_u64().unwrap()));
@@ -2753,7 +2760,7 @@ pub(crate) mod tests {
         // A command failure is cached too; it does not retain a success
         // or start another process when the second field is read.
         fs::write(&program, format!("#!/bin/sh\n{record_call}exit 7\n")).unwrap();
-        assert_eq!(source.lamp.restarts().get("pai-voice.service"), Some(&7));
+        assert_eq!(source.lamp.restarts().get("pai-speak.service"), Some(&7));
         source.lamp.units_read.as_mut().unwrap().0 = Instant::now() - Duration::from_secs(61);
         assert!(source.lamp.failed_units().is_empty());
         assert!(source.lamp.restarts().is_empty());
@@ -3128,7 +3135,7 @@ pub(crate) mod tests {
         // As a lamp takes a crash: the unit's exit note, through `new_notes`.
         let note = write_exit_note(
             &places.exits,
-            &planted_note("pai-voice.service", 5_521_000_000),
+            &planted_note("pai-speak.service", 5_521_000_000),
         )
         .unwrap();
         let notes = reports.new_notes();
@@ -3666,7 +3673,7 @@ pub(crate) mod tests {
                 lamp: Some("lamp-Alice".into()),
             }),
             restarts: restarts(
-                "Id=pai-voice.service\nNRestarts=0\n\nId=Alice.service\nNRestarts=4\n\nId=pai-eyes.service\nNRestarts=1\n",
+                "Id=pai-speak.service\nNRestarts=0\n\nId=Alice.service\nNRestarts=4\n\nId=pai-eyes.service\nNRestarts=1\n",
             ),
             failed_units: vec![
                 "PRIVATE_FAILED_UNIT",
@@ -3725,7 +3732,7 @@ pub(crate) mod tests {
                 "online": true, "down_for_s": null,
                 "selftest": {"verdict": "fail", "failed": ["ring"], "other_failed": 1,
                              "not_checked": 1, "build": null},
-                "restarts": {"pai-eyes.service": 1, "pai-voice.service": 0},
+                "restarts": {"pai-eyes.service": 1, "pai-speak.service": 0},
                 "failed_units": ["lamp-update.service"]
             })
         );
@@ -3797,7 +3804,7 @@ pub(crate) mod tests {
         let mut seen = planted();
         seen.skills = skills::read(&skill_places, NOW);
         reports.health(NOW, build.as_ref(), &seen).unwrap();
-        let mut forged = planted_note("pai-voice.service", 1);
+        let mut forged = planted_note("pai-speak.service", 1);
         forged.result = "Alice said HomeWiFi-5G".into();
         forged.code = "killed".into();
         forged.status = "s3cret at 192.168.1.42".into();

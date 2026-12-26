@@ -1,0 +1,87 @@
+//! `ears/somebody` ([`Somebody`]): is there a voice in the sound that came with the call? The
+//! model of `ears/classes` hears it a second at a time, and the surest second is the answer. The
+//! sound is gone with the answer, and nothing is compared here: whoever asks decides.
+use crate::classes::{Frontend, Model, PATCH_HOP, bounds};
+use pai_bus::service::{Request, Server};
+use pai_msgs::Somebody;
+use std::{io, time::Duration};
+
+/// The surest second in `sound`: a patch each half second from its begin, and the last one at its
+/// end, so that no part is left out. A sound shorter than a patch is heard at its end, in its
+/// middle and at its begin, with silence around it: where in the second a short word lies changes
+/// what the model makes of it.
+pub fn surest(
+    frontend: &Frontend,
+    sound: &[i16],
+    mut score: impl FnMut(&[f32]) -> Result<f32, String>,
+) -> Result<f32, String> {
+    // Any patch but an era's first one: its samples are all real.
+    let patch = bounds(PATCH_HOP);
+    let long = patch.end_sample - patch.start_sample;
+    let silence = long.saturating_sub(sound.len());
+    let mut samples = vec![0.0; silence];
+    samples.extend(sound.iter().map(|&x| f32::from(x) / 32768.0));
+    samples.resize(samples.len() + silence, 0.0);
+    let last = samples.len() - long;
+    let step = if silence > 0 {
+        silence.div_ceil(2)
+    } else {
+        bounds(2 * PATCH_HOP).start_sample - patch.start_sample
+    };
+    let mut most: f32 = 0.0;
+    for from in (0..last).step_by(step).chain([last]) {
+        let mut features =
+            frontend.features(&samples[from..from + long], patch.start_sample, patch)?;
+        let sure = score(&features);
+        features.fill(0.0);
+        most = most.max(sure?);
+    }
+    samples.fill(0.0);
+    Ok(most)
+}
+
+/// `sure` is absent when there is no model, the microphones are closed, or no whole samples came.
+fn answer(
+    call: &mut Request,
+    frontend: &Frontend,
+    model: Option<&Model>,
+    open: bool,
+) -> Result<Somebody, String> {
+    let nothing = Ok(Somebody { sure: None });
+    let bytes = call.attachment(pai_bus::attach::MOST_BYTES);
+    let (Some(model), true, Ok(Some(mut bytes))) = (model, open, bytes) else {
+        return nothing;
+    };
+    if bytes.is_empty() || bytes.len() % 2 != 0 {
+        return nothing;
+    }
+    let mut sound: Vec<i16> = bytes
+        .chunks_exact(2)
+        .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
+        .collect();
+    bytes.fill(0);
+    let sure = surest(frontend, &sound, |features| model.somebody(features));
+    sound.fill(0);
+    sure.map(|sure| Somebody { sure: Some(sure) })
+}
+
+/// Answers one call, if one comes within `wait`. `open`: whether the microphones are, now.
+pub fn serve_one(
+    server: &mut Server,
+    frontend: &Frontend,
+    model: Option<&Model>,
+    open: impl FnOnce() -> bool,
+    wait: Duration,
+) -> io::Result<()> {
+    let Some(mut call) = server.recv(wait)? else {
+        return Ok(());
+    };
+    let result = answer(&mut call, frontend, model, open())
+        .and_then(|told| serde_json::to_value(told).map_err(|error| error.to_string()));
+    let done = server.reply(call, result);
+    server.clear_replies();
+    done
+}
+
+#[cfg(test)]
+mod tests;

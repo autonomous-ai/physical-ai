@@ -1,21 +1,21 @@
 {
   "_comment": "Workspace executables. core: the parts, packaged with their units. optional: carried when built, no unit. provisioning: factory tools, in the generic package's tools/. development: never packaged. A new binary goes in one list in the same pull request; CI fails otherwise (tools/package-binaries.sh). pai-bridge (optional) is carried for the developer kit (sdk/bridge); its product unit starts only with the existing developer choice on.",
   "core": [
-    "pai-keeper", "pai-voice", "pai-turn-end", "pai-body", "pai-body-worker",
+    "pai-keeper", "pai-sound", "pai-hear", "pai-speak", "pai-turn-end", "pai-body", "pai-body-worker",
     "pai-eyes", "pai-name", "pai-memory", "pai-actions", "pai-controls",
     "pai-expression", "pai-health", "pai-apps-manage"
   ],
   "optional": [
     "pai-surround", "lamp-update", "pai-ears", "pai-schedule", "pai-tasks", "pai-air",
     "pai-records", "pai-world", "pai-posture", "pai-learn", "pai-attention", "pai-bus", "pai-selftest", "pai-settings", "pai-setup",
-    "pai-cloud", "pai-skills", "pai-peek", "pai-control", "pai-services",
+    "pai-cloud", "pai-skills", "pai-control", "pai-services",
     "pai-bridge", "pai-same-voice", "pai-seen", "pai-play", "pai-npu", "pai-phonon", "pai-gate", "pai-light", "pai-mind", "pai-thought", "pai-act", "pai-stop", "pai-search"
   ],
   "provisioning": [
     "pai-body-measure", "pai-body-mood"
   ],
   "development": [
-    "pai-hear", "pai-sound", "pai-audio", "pai-body-inspect", "pai-ipc-probe", "pai-memory-eval", "pai-observer", "pai-sound-fixtures", "pai-tasks-harness-fixture",
+    "pai-voice", "pai-audio", "pai-body-inspect", "pai-ipc-probe", "pai-memory-eval", "pai-observer", "pai-sound-fixtures", "pai-tasks-harness-fixture",
     "pai-voice-eval", "pai-mind-eval", "pai-memory-bench", "pai-memory-fixture", "pai-records-fixture", "pai-station", "pai-sim",
     "pai-memory-tiers-arm", "pai-vision-eval", "pai-eyes-replay",
     "pai-memory-semantic-probe"

@@ -53,9 +53,11 @@ impl Hearings {
         }
         self.rising_said = true;
         Some(NameHeard {
+            hearing: 0,
             score,
             ago_ms: u32::try_from(now.saturating_duration_since(began).as_millis())
                 .unwrap_or(u32::MAX),
+            rising: true,
         })
     }
 
@@ -63,9 +65,11 @@ impl Hearings {
         let (began, score) = self.open.take()?;
         self.closed_through = self.last_score.take().map(|last| last + SAME_CALL);
         Some(NameHeard {
+            hearing: 0,
             score,
             ago_ms: u32::try_from(now.saturating_duration_since(began).as_millis())
                 .unwrap_or(u32::MAX),
+            rising: false,
         })
     }
 
@@ -127,6 +131,110 @@ impl Hearings {
     }
 }
 
+/// What `pai-name` tells of the scores, as they come (`name/heard`, contract 0.342): each hearing
+/// from its first sign, again each time it is surer, and once when it is over.
+///
+/// It has no bar for what is a name, so a hearing can't be "the scores over a bar", as [`Hearings`]
+/// has it: a weak sound just before the name, or a voice in the room that is a little like it all
+/// the time, would hide the name behind it. A hearing is one peak. It is over once the scores have
+/// stayed nearer to the least that is told than to its best for [`SAME_CALL`]; what comes sooner
+/// belongs to it, and what is surer is told at once.
+pub struct Telling {
+    least: f32,
+    open: Option<Peak>,
+    /// Sound before this has been told of.
+    over_until: Option<Instant>,
+}
+
+struct Peak {
+    best: f32,
+    /// The sound its best score is of.
+    best_at: Instant,
+    /// The last sound that was nearer to its best than to the least told.
+    high_at: Instant,
+    /// The last sound a score was of.
+    last: Instant,
+    told: Option<f32>,
+}
+
+impl Peak {
+    fn says(&self, now: Instant, rising: bool) -> NameHeard {
+        let ago = now.saturating_duration_since(self.best_at).as_millis();
+        NameHeard {
+            // `main` says which: it has the host's clock.
+            hearing: 0,
+            score: self.best,
+            ago_ms: u32::try_from(ago).unwrap_or(u32::MAX),
+            rising,
+        }
+    }
+}
+
+impl Telling {
+    /// Scores under `least` are told of nobody.
+    pub fn new(least: f32) -> Self {
+        Self {
+            least,
+            open: None,
+            over_until: None,
+        }
+    }
+
+    /// A score that came at `now`, of the sound at `at`: what it changes goes to `news`.
+    pub fn score_of(&mut self, score: f32, at: Instant, now: Instant, news: &mut Vec<NameHeard>) {
+        let (at, score) = (at.min(now), score.min(1.0));
+        if self.over_until.is_some_and(|until| at < until) {
+            return;
+        }
+        if self
+            .open
+            .as_ref()
+            .is_some_and(|peak| at >= peak.high_at + SAME_CALL)
+        {
+            self.cut(now, news);
+        }
+        if let Some(peak) = &mut self.open {
+            peak.last = peak.last.max(at);
+            if score > peak.best {
+                (peak.best, peak.best_at) = (score, at);
+            }
+            if score >= (self.least + peak.best) / 2.0 {
+                peak.high_at = peak.high_at.max(at);
+            }
+        } else if score >= self.least {
+            self.open = Some(Peak {
+                best: score,
+                best_at: at,
+                high_at: at,
+                last: at,
+                told: None,
+            });
+        }
+        if let Some(peak) = &mut self.open
+            && peak.told.is_none_or(|told| peak.best > told)
+        {
+            peak.told = Some(peak.best);
+            news.push(peak.says(now, true));
+        }
+    }
+
+    /// The sound stopped coming, or some of it was lost: what is open is over as it stands.
+    pub fn cut(&mut self, now: Instant, news: &mut Vec<NameHeard>) {
+        if let Some(peak) = self.open.take() {
+            self.over_until = Some(peak.high_at + SAME_CALL);
+            news.push(peak.says(now, false));
+        }
+    }
+
+    /// Time has passed with no score.
+    pub fn tick(&mut self, now: Instant, news: &mut Vec<NameHeard>) {
+        let gap = |peak: &Peak| now.saturating_duration_since(peak.last) >= GAP;
+        if self.open.as_ref().is_some_and(gap) {
+            self.cut(now, news);
+        }
+    }
+}
+
 /// When a stop word is heard (#828, `docs/stop-word.md`): at the first step
 /// the stop model's score reaches the bar, said at once, since a stop is
 /// wanted now and not when the word is over; then nothing new for
@@ -157,6 +265,8 @@ impl Stops {
             ago_ms: 0,
             word: None,
             over: pai_msgs::StopOver::default(),
+            // Whoever hands it on says it by its own clock.
+            word_us: 0,
         })
     }
 }
@@ -238,6 +348,101 @@ mod tests {
         }
         heard.extend(name.tick(came + Duration::from_secs(1)));
         assert_eq!(heard.len(), 2, "the stray and the call: {heard:?}");
+    }
+
+    /// What is told of `scores`, 80 ms apart: how sure, of the sound at which step, and whether it
+    /// was still being said.
+    fn told(scores: &[f32]) -> Vec<(f32, u64, bool)> {
+        let start = Instant::now();
+        let (mut telling, mut all) = (Telling::new(0.5), Vec::new());
+        for (step, &score) in (0u64..).zip(scores) {
+            let (now, mut news) = (start + ms(80 * step), Vec::new());
+            telling.score_of(score, now, now, &mut news);
+            all.extend(
+                news.iter()
+                    .map(|said| (said.score, step - u64::from(said.ago_ms) / 80, said.rising)),
+            );
+        }
+        all
+    }
+
+    #[test]
+    fn a_hearing_is_told_as_it_gets_surer_and_once_when_it_is_over() {
+        let quiet = [0.1; 5];
+        let name = [&[0.1, 0.55, 0.62, 0.58, 0.87, 0.93, 0.9][..], &quiet].concat();
+        let rising =
+            [(0.55, 1), (0.62, 2), (0.87, 4), (0.93, 5)].map(|(sure, at)| (sure, at, true));
+        assert_eq!(told(&name), [&rising[..], &[(0.93, 5, false)]].concat());
+    }
+
+    /// Reviewer 1, #12964, 26 Dec: a weak sound just before the name hid it, as what came within
+    /// 320 ms of a hearing's end was taken for its echo.
+    #[test]
+    fn a_weak_sound_just_before_the_name_hides_it_not() {
+        for before in [
+            &[0.55, 0.7][..],
+            &[0.55, 0.45],
+            &[0.6, 0.4, 0.3],
+            &[0.6, 0.1, 0.1, 0.1],
+        ] {
+            let all = told(&[before, &[0.93, 0.97, 0.95]].concat());
+            let its = before.len() as u64;
+            assert!(all.contains(&(0.93, its, true)), "{before:?}: {all:?}");
+            assert!(all.contains(&(0.97, its + 1, true)), "{before:?}: {all:?}");
+        }
+    }
+
+    /// Somebody talks on the radio, a little like the name all the time: each call is told, also the
+    /// second that is less sure than the first.
+    #[test]
+    fn a_room_that_sounds_a_little_like_it_hides_no_call() {
+        let room = [0.6; 8];
+        let all = told(&[&room[..], &[0.98, 0.99], &room, &[0.95], &room].concat());
+        let sure: Vec<_> = all.iter().filter(|said| said.0 >= 0.9).collect();
+        assert_eq!(
+            sure,
+            [
+                &(0.98, 8, true),
+                &(0.99, 9, true),
+                &(0.99, 9, false),
+                &(0.95, 18, true),
+                &(0.95, 18, false)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_dip_inside_one_call_makes_it_no_second_one() {
+        let all = told(&[0.95, 0.97, 0.3, 0.2, 0.96, 0.4, 0.1, 0.1, 0.1, 0.1]);
+        assert_eq!(all, [(0.95, 0, true), (0.97, 1, true), (0.97, 1, false)]);
+    }
+
+    #[test]
+    fn a_hearing_whose_sound_is_lost_or_stops_is_over_as_it_stands() {
+        let start = Instant::now();
+        let (mut telling, mut news) = (Telling::new(0.5), Vec::new());
+        telling.score_of(0.8, start, start, &mut news);
+        telling.tick(start + ms(400), &mut news);
+        assert_eq!(news.len(), 1);
+        telling.tick(start + ms(500), &mut news);
+        telling.cut(start + ms(520), &mut news);
+        telling.score_of(0.9, start + ms(700), start + ms(700), &mut news);
+        telling.cut(start + ms(720), &mut news);
+        let all: Vec<_> = (news.iter())
+            .map(|said| (said.score, said.ago_ms, said.rising))
+            .collect();
+        assert_eq!(
+            all,
+            [
+                (0.8, 0, true),
+                (0.8, 500, false),
+                (0.9, 0, true),
+                (0.9, 20, false)
+            ]
+        );
+        // A late score of sound that was told of already.
+        telling.score_of(0.99, start + ms(720), start + ms(800), &mut news);
+        assert_eq!(news.len(), 4);
     }
 
     fn ms(n: u64) -> Duration {

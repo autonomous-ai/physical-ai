@@ -65,7 +65,8 @@ ends `failed` with nothing handed over, its reason in the task's `code`
 
 Each `tasks/run` goal ends with exactly one `robot/outcome` (Brain v3,
 #11875): `who` `tasks`, `what` `run`, `ask` the goal's `call_id`, and
-`cause` the confirm's, when it carries one. `prepare` and `confirm` take an
+`cause` the confirm's, when it carries one. The work it began carries the same
+`ask` on `tasks/progress` for as long as it is told there (0.217). `prepare` and `confirm` take an
 optional `cause` and `claim` (contract 0.6); neither changes the work, and a
 malformed `claim` is refused `bad_request`.
 
@@ -3550,9 +3551,10 @@ them) (`crates/tasks/src/openclaw_config.rs`):
   there; `the_written_guidance_says_to_search_with_web_search`). Its last section, "Your last
   answer" (#7930), asks the agent for a last answer that says what it
   found or did first, in short plain sentences, never only "done" or
-  "saved", saying what a file it wrote holds and where, within about 800
-  characters and no markdown: only about the first 1,200 characters reach
-  the voice (`the_guidance_asks_for_a_last_answer_that_says_what_was_found`,
+  "saved", saying what a file it wrote holds and where, with no markdown, and
+  all they asked for in it, a list as one thing to a line: the talk has the
+  whole answer (`tasks/read`), tells what matters and reads the rest when they
+  ask (`the_guidance_asks_for_a_last_answer_that_says_what_was_found`,
   `hermes_config.rs`).
 - **V1's tool grants (#7245).** The owner's
   decision: "follow V1, so skills get made: whatever V1 gave, we give." The
@@ -3784,7 +3786,7 @@ pinned Harness (docs/install.md, "Hermes on the lamp").
 
 A skill's run is no task in the store, so `tasks/status` never lists it:
 with `serve --progress`, each one is said on `skills/tasks` instead (#7873,
-[msgs.md](msgs.md) `SkillTask`, for pai-peek), `started` with its run id
+[msgs.md](msgs.md) `SkillTask`), `started` with its run id
 and the engine it began on (`skill_task::tell_run`, where `HarnessRunner`
 picks the engine, with Harness or without), then `ran` or `failed` when its
 runner ends (`run_on_token`). Makes and the reserved
@@ -7293,7 +7295,7 @@ The reply is the usual `ok` envelope with
 | `unconfirmed` | The abort was sent, and no confirmed end came within `direct::STOP_CONFIRM_MOST` (30 s); or the adapter gave up following the run with no end from its engine (`Outcome::Aborted { confirmed: false }`) | Without a confirmed end nothing is marked: the task stays at work (`working`, never `stopped`), its run still followed, and a later stop tries again. Journal: `tasks: <id>: the person's stop was sent; no confirmation in <s> s, left to its engine`. Only an adapter that gave up following ends the task, `stopped` with no `stopped_by_person` (below) |
 | `unresolved` | A direct task whose send may have reached the gateway, and no run of it is known to abort (Hermes, below) | Nothing was sent to the engine. The task stays at work (`working`), the session sends no other turn until it resolves or expires, and the same stop again answers `unresolved` at once |
 | `not_started` | Prepared, or queued for its hand-over | Dropped as `cancel` drops it (`cancelled`), never handed over; the same request again gets the same answer |
-| `stopped`, on a computer | Work this lamp started on a paired computer (contract [0.333](contract/0.333.md)) | The stop is kept in the store, then carried out before anything new starts: one `harness close --now` of the machine and the agent this store recorded, with the tries and the pauses of any close. Closed, or gone already: the task ends `stopped`, `stopped_by_person`. Until then, and when the tries are used up, `unconfirmed`: it goes on. While it is still being started there, the stop waits for its agent |
+| `stopped`, on a computer | Work this lamp started on a paired computer (contract [0.333](contract/0.333.md)) | The stop is kept in the store, then carried out before anything new starts: one `harness close --now` of the machine and the agent this store recorded, with the tries and the pauses of any close. Closed, or gone already: the task ends `stopped`, `stopped_by_person`. Until then `unconfirmed`. When the tries are used up, or Harness refuses, it goes on, and whoever asked is told that once (`not_stopped` in `tasks/progress`). While it is still being started there, the stop waits for its agent |
 | `remote` | Harness has it on another computer and it isn't this lamp's to close: the person's own session it only typed into, an agent in the cloud, or a dispatch whose agent never became known | Nothing is sent |
 | `cannot_stop` | Harness says it isn't this lamp's to close; or the lamp's own agent with no direct session owning its work (a named session, which goes to Harness and never the direct path, or its direct run gone here, pruned or from before a restart), and no end read; or still being created | Nothing is sent: the lamp cannot stop it, and it is never said to be on a computer or finished. A missing direct entry alone is never an end (the Reviewer's P2 6 on #8996) |
 | `not_running` | No such task, or it already ended (answered, failed, stopped, given on) | Nothing changes |
@@ -10492,14 +10494,9 @@ active time, never its `about` words). A task is on the records once
 confirmed: while queued, while watched, or once settled, cancelled or not
 sent in this boot.
 
-**Steps, while they are read.** The transcript reader (`steps.rs`, "An
-agent's steps" below) reads only while pai-peek is in monitor mode (`peek/monitor`).
-Not read, a record's `step` stays empty and its `tools` come from `harness
-show` alone. Read, each OpenClaw tool call read also goes to its task's record
-(`steps::deliver`): only the call's number and the tool's name, never its
-arguments, results or reply text; the step whole still goes on
-`tasks/step`. A step read again (its result) or an older one changes
-nothing.
+**Steps.** A direct task's newest tool call is on its record by the call's
+number and the tool's name (`direct::record_steps`), never its arguments,
+results or reply text; any other's `tools` come from `harness show` alone.
 
 **The record.**
 
@@ -10522,7 +10519,7 @@ nothing.
 | `updated_ms` | When the record last changed, in Unix ms |
 | `elapsed_s` | From `started_ms` to now, or to when it was first seen over |
 | `last_active_ms` | When Harness last saw its agent active, in Unix ms (from `ps`); null when not known |
-| `tools` | The tools the agent used: the larger of `harness show`'s count and the tool calls read from the transcript (only while steps are read: pai-peek in monitor mode (`peek/monitor`)) |
+| `tools` | The tools the agent used: `harness show`'s count |
 | `step` | The latest tool call, `{"n","tool"}`: its step number and the tool's name only, never its arguments or result; null when none was read (always, while steps are not read) |
 | `done` | Whether the work is over (`stopped`, `failed`, `done`, `timed_out`, `cancelled`) |
 | `waiting` | Not yet handed to its agent though `state` reads `working`: true while the watch's read is `starting` or `installing` (OpenClaw direct's turn queued on a cold gateway; a Harness agent on a computer still coming up, its `ps` read at once after the hand-over) and the store says no state of its own; else false (#8510). `state` is unchanged by it |
@@ -10653,6 +10650,11 @@ its seconds went. `pai-tasks serve` says, always (no switch,
 - `ended`: a direct turn's end as its engine told it (`Direct::after_wait`:
   `answered`, `failed`, `aborted`, `stopped`, `lost`), and `harness watch`'s.
 
+A step of a task names it, `task` and `store_id` as `tasks/status` does: a
+direct turn has its number from the start (`Run::work`), and what is handed to
+a computer, seen there and ended there is said as the task's being worked on
+(`agent_steps::of_task`). A skill's own run and a make are no task.
+
 pai-skills says a `skill_call` and pai-cloud a `model_call`. Names, numbers,
 ids and codes only: never the words handed over or answered, a tool's
 arguments, or the command that asked for leave. What runs inside a computer's
@@ -10665,259 +10667,11 @@ bus or none drops the step and never waits, and the worker says in the journal
 how many (`a_stalled_bus_never_holds_a_turn`,
 `a_stalled_or_gone_worker_never_blocks_a_call`).
 
-### An agent's steps (`tasks/step`, #7267, monitor mode only)
+### An agent's steps (`tasks/step`)
 
-While a task pai-tasks started on the lamp's own OpenClaw is watched,
-pai-tasks reads that session's transcript every second and puts each step
-on the bus as `tasks/step` ([`TaskStep`](msgs.md)). The transcript is
-OpenClaw's own record, with one event per call, and the code is in
-`crates/tasks/src/steps.rs`. The `about` line above is not enough for this:
-it is a 3 × 140-character summary with no tool names, read every 30 s.
-
-- **When steps are read (#9211):** while pai-peek says monitor mode on `peek/monitor` (`steps::wanted`,
-  `pai_ipc::monitor::on`), looked at again at every pass of the store's
-  owner and every 100 ms on the steps thread. Outside monitor mode nothing is read, the store's owner does not hand the watched
-  tasks over, the steps' thread lets every task go, and a work record's
-  `step` stays empty ("Work records" above, #7930). The topic is declared
-  at its first step, so a lamp whose steps are never read never makes it.
-- **Where the transcript is:** OpenClaw 2026.11 keeps transcripts in SQLite,
-  not in files. This was read on lamp-52e6 on 16 Nov, which had no
-  `sessions.json` and no `*.jsonl`.
-  - The database is `<state>/agents/<agent>/agent/openclaw-agent.sqlite`.
-    `<state>` is `/var/lib/pai-openclaw/state`, the folder that
-    lamp-update's wrapper and the gateway's unit give OpenClaw. An
-    absolute `PAI_TASKS_STEPS_STATE` replaces it.
-  - The folder is `pai`'s, mode 0700. pai-tasks runs as `pai`, so it
-    can read it with no change.
-  - The database is opened read-only (`file:…?mode=ro`, never `immutable`,
-    because OpenClaw writes it in WAL), never through a link
-    (`SQLITE_OPEN_NOFOLLOW`), with a 100 ms busy wait. It is opened once
-    per read.
-  - `SQLITE_OPEN_NOFOLLOW` refuses a link anywhere in the path. So the
-    state folder is resolved first (`fs::canonicalize`, which allows a
-    data partition or a moved folder), and only what lies under it must
-    not be a link.
-- **Its own thread:** the reads, decoding and parsing run on a thread of
-  their own, `tasks-steps`, never on the serve loop that accepts the
-  voice's and the app's sockets. Every 100 ms that thread takes the
-  watched tasks from the store owner's report, then reads once a second.
-  Before publishing, each step is checked against `TaskStep::check()`.
-- **Secrets redacted:** before a step is cut, `args`, `result`, replies
-  and errors have `***` in place of each of these:
-  - the word after `Bearer` or `Basic`;
-  - the value of `NAME=value`, or of `NAME: value`, whose name says
-    secret (KEY, TOKEN, SECRET, PASSWORD, AUTH, COOKIE);
-  - such a key's value inside a call's JSON arguments, at any depth;
-  - a token-shaped word: 24 or more letters, digits, `-` or `_` with both
-    a letter and a digit, or a known key prefix (`sk-`, `ghp_`, `xoxb-`,
-    `AKIA` and others).
-
-  These are words matched, not understood, so a long hash or id is hidden
-  too.
-- **Which session:** Harness runs OpenClaw as `openclaw tui --session
-  harness-<agentId>`, and pai-tasks knows each task's `agentId`. On 52e6
-  the keys are exactly `agent:main:harness-<uuid>`. The task's session is
-  the `session_nodes` row whose `session_key` ends `:harness-<agentId>`
-  (case ignored), and its events are the `transcript_events` rows with
-  that row's `current_session_id`, read by `seq`.
-- **A task handed straight to the gateway (#9211):** it has no Harness session. Every such
-  task runs in pai-tasks' one kept session, the `session_nodes` row keyed
-  `agent:main:lamp` (`pai_agent_gateway::openclaw::SESSION_KEY`, case
-  ignored, `steps::kept`), as a run of its own, `lamp-<launch name>-<n>`
-  (the journal's "handed over as ..."). lamp-52e6 on 1 Dec: task 107 went
-  this way and no step was ever published, as only a `:harness-<agentId>`
-  key was looked for. A task is the direct path's when pai-tasks' direct
-  OpenClaw session holds its agent id (`Direct::run_seen`: its run id once
-  handed over, when its hand-over began, whether it ended). Then:
-  - nothing is read for it until its run is handed over;
-  - an event that names a run is its own only when it names its run. The
-    run is looked for in the event and in its message, at the JSON
-    pointers in `steps::RUN_ID_KEYS`: `/__openclaw/runId` (an assistant's
-    or a tool result's), `/runId`, and `/idempotencyKey` (a user message's,
-    kept as `<runId>:user`, `:user` cut off). These were chosen from
-    OpenClaw 2026.11.2's `chat.history` messages as recorded in
-    `crates/agent-gateway/tests/fixtures/openclaw-2026.11.2/`, not yet from
-    a lamp's `transcript_events` rows;
-  - an event that names no run is its own when it came at or after its
-    hand-over and no later than its end: its run's last event as the
-    gateway told it (`Progress::updated_at`, `RunSeen::ended_unix_ms`);
-    once the direct session says it ended, nothing past the session's last
-    event then is read either. The direct session hands over one turn at a
-    time; if two of its runs were ever in flight at once, neither task
-    takes an event that names no run, from then on. Two runs back to back
-    whose send and end touch (the later sent before the earlier's end, or
-    within a read, 1 s, of it) give an event that names no run, timed from
-    the later's send to a read past the earlier's end, to neither
-    (Reviewer-lead's P2 on #9254: the next task's event, written before the
-    first one's end was read, went to the first). The journal says so once;
-  - if the kept session is renewed (a reset), the new one is read from its
-    first event, as the run picks the task's own events out.
-- **When the database can't be read:** if it is locked, missing, or lacks
-  the tables and columns read (`session_nodes.session_key`,
-  `current_session_id`; `transcript_events.session_id`, `seq`,
-  `event_json`, `event_zstd`, `created_at`), nothing is published, and the
-  journal says so once. A read that fails is never taken for "no session".
-  If the task's start (its bound) cannot be read when the task is first
-  watched, the task has no bound yet. Nothing is read for it, and the bound
-  is read again a second later. It is never taken as 0 or as the whole
-  session, so earlier asks written meanwhile still stay out. A read that
-  fails later publishes nothing and is tried again; it never resets or
-  moves the task's position.
-- **Only the task's own words:** one session can hold many asks, because
-  #7258's one pane puts every ask in `agent:main:harness-<agent>`. So each
-  task begins at its own event:
-  - Its start is the session's highest `seq` at the moment the task is
-    first watched. This is checked at every turn of the serve loop, not
-    once a second.
-  - Nothing at or before that `seq` is read for it, even for a task handed
-    over in an earlier boot.
-  - Each task is kept with its Harness agent id. When a newer task starts
-    on the same agent, the older task reads no further than the newer
-    one's start, so a step goes out under one task only.
-    - This holds even when the older task began before OpenClaw made the
-      session: it is bounded at the session's last event when the newer
-      one starts, or at nothing (-1) if there is still no session.
-    - An older task on another session of that agent keeps reading its
-      own session, and never follows the agent to a new one.
-  - A session that first appears after the task is watched is the task's
-    own, and is read from its first event, up to a newer task's start.
-  - If the session moves to another id while the task is the newest on its
-    agent, the new id is read only after its last event at that moment.
-    Its bound is cleared only then.
-  - The cost: events written before the task is first watched (within a
-    turn of the hand-over) are not shown.
-- **What becomes a step:** `event_json` is read as OpenClaw writes it
-  (pi-agent style). The 52e6 counts were message 67, custom 34,
-  custom_message 6, session 4, thinking_level_change 4. Only `message`
-  events are read; every other kind, a user's message (the ask itself) and
-  a row that is not JSON are skipped.
-  - Each `toolCall` in an assistant message becomes a `call` step. It is
-    published as soon as it is read, with `ok` absent (still running).
-    `args` is the call's `arguments.command`, or its arguments as compact
-    JSON.
-  - The same step number is published again once the `toolResult` with
-    that `toolCallId` is read, with the start of its text as `result` and
-    `ok` (false when `isError`). The latest step for a `(task, n)` is the
-    one that counts.
-  - An assistant message's text becomes a `reply` step, with `tool` empty.
-  - An assistant message with `stopReason: "error"` or an `errorMessage`
-    becomes an `error` step.
-  - `tool` is cut at 40 bytes, `args` at 120, and `result` at 120 for a
-    call or an error and at 4,096 for a reply, the agent's answer whole
-    (#9211; it was 120), each on a whole character, with runs of
-    whitespace made one space.
-- **The prompt, step 0 (#9211):** each watched OpenClaw task's prompt, as
-  pai-tasks handed it over (its launch's `prompt`, not the transcript's
-  user message, which may come before the watch), is step 0, kind
-  `prompt`, once a run of pai-tasks, timed at its hand-over when that was
-  in this boot. It is redacted as a result is and cut at 4,096 bytes on a
-  whole character. The serve loop puts the watched tasks' prompts in the
-  report beside them; the steps' thread publishes step 0 before the read.
-- **No words on the bus (#9211):** the bus is a folder any lamp part may
-  subscribe in, so each step goes on `tasks/step` with `args` and `result`
-  empty (`TaskStep::without_words`). The step whole, its words in it, goes
-  only to pai-peek's words socket, `/run/pai-peek/words.sock`, and only
-  while pai-peek says monitor mode on `peek/monitor`,
-  looked at before each step (`pai_ipc::monitor::send_words`). It is
-  handed over only to a listener the kernel names `pai-peek.service` as
-  `pai` (`SO_PEERCRED` and its cgroup), and pai-peek takes it only
-  from `pai-tasks.service` as `pai` or `pai-voice.service` as root, as
-  the eyes hand their frames to pai-control alone. Never waiting: the caller only puts the line in a queue of 8; a thread of its own, `monitor-words`, connects and writes (a write waits at most 50 ms), so a hung pai-peek or a full backlog never holds a turn or a step. A line that finds the queue full is dropped, and the journal says so once (`pai_ipc::monitor::Handover`).
-  - The time is the message's numeric `timestamp`, or else the row's
-    `created_at` (milliseconds, or seconds read as such). An event with
-    neither is skipped. So is one from before the hand-over, when that
-    time is known in this boot.
-- **Compressed events:** 27 of 115 rows on 52e6 had `event_json` empty and
-  the event in `event_zstd`: these are the large tool results. Such a row
-  is decoded with `ruzstd` 0.7.3, a pure-Rust zstd decoder (decode only, no
-  C build, so the ARM64 cross-build is unchanged).
-  - It is decoded as it streams and stops at 64 KiB + 1 byte, so it never
-    decodes more.
-  - Its frame header is read first. A frame that asks for a window past
-    1 MiB is skipped and counted, because the decoder would reserve the
-    whole window (up to 100 MiB) before decoding a byte.
-  - A row that would decode past 64 KiB, or a corrupt one, is skipped and
-    counted. A compressed blob over 256 KiB is skipped and counted without
-    being decoded.
-  - The journal says so once, and gives the count when the task leaves the
-    watch.
-- **Never a skill's:** `tasks/step` (with `voice/decision`) is in `pai-skills`' `NEVER_READ`. A
-  skill that lists it in `[permissions] topics` is refused at load,
-  whatever else it may do ([skills.md](skills.md)).
-- **Bounds:**
-  - Each task puts at most 50 step numbers on the bus. Later steps are
-    dropped and counted, and the journal gives the count when the task
-    leaves the watch.
-  - Each read (once a second) takes at most 200 events and 256 KiB of event text, decoded or not, for every task together. The rest wait for the next read, and the first event of a read is taken whatever its size. Sizes are read first; an event's text is fetched from SQLite only once it fits.
-  - An event over 256 KiB is skipped unparsed.
-  - At most 64 calls are kept waiting for their result.
-- **Nothing kept:** nothing is written, and the database is never opened
-  for writing. The position (`seq`), the step count and the calls still
-  running live in memory. The bus event is the only copy. After a
-  restart, a task still watched begins again after the session's last
-  event. A read that fails publishes nothing and is tried at the next one.
-- **Latency:** a step is on the bus within 1 s of its event, and on peek's
-  page within about 2 s once the bus and peek's push are added. Peek shows
-  steps in every mode; a step's arguments and result, a reply and the
-  prompt only in monitor mode, from its words socket ([peek.md](peek.md),
-  #7267 PR 3, #9211).
-- **The link to the turn:** `tasks/step.task` is the same number as
-  `TaskProgress.task` and `voice/decision.task`. On peek's Tasks section a
-  task's card links to the Timeline's cards whose decision names it
-  ([peek.md](peek.md), #9211).
-
-The event shapes are those read on 52e6. The test fixture
-`crates/tasks/tests/fixtures/openclaw-session-research.jsonl` has one
-`event_json` per line, with every word invented, and the tests load it into
-a SQLite database with OpenClaw's tables. It is a placeholder until stripped
-real rows replace it.
-
-Tests (`crates/tasks/src/steps/tests.rs`):
-
-- `the_fixtures_tool_calls_give_that_many_steps_with_their_tools`
-- `a_result_is_cut_at_120_bytes_on_a_whole_character`
-- `at_most_50_steps_a_task_the_rest_counted`
-- `steps_are_read_only_while_peek_is_in_monitor_mode`
-- `nothing_is_written_to_disk`
-- `a_database_in_wal_is_read_while_its_writer_has_it_open`
-- `a_read_goes_on_after_its_last_event`
-- `a_step_is_on_the_bus_within_2_s_of_its_event`
-- `a_reply_an_error_and_unknown_records`
-- `an_event_with_no_time_of_its_own_is_skipped`
-- `events_before_the_hand_over_are_an_earlier_tasks`
-- `an_ask_already_in_the_session_is_never_this_tasks`
-- `two_asks_in_one_session_each_get_only_their_own`
-- `a_compressed_event_is_decoded` (the fixture's toolResult, compressed with
-  the `zstd` CLI: `tests/fixtures/openclaw-event-toolresult.zst`)
-- `a_compressed_event_past_64_kib_is_skipped_and_counted`
-- `a_corrupt_compressed_event_is_skipped_and_counted`
-- `a_locked_database_at_the_hand_over_never_lets_earlier_asks_out`
-- `a_busy_database_mid_task_reads_nothing_and_resets_nothing`
-- `a_read_takes_at_most_200_events`
-- `a_read_takes_at_most_256_kib`
-- `a_task_begun_before_its_session_is_bounded_by_the_next`
-- `two_tasks_begun_before_their_session_give_it_to_the_newer`
-- `a_compressed_event_asking_a_large_window_is_skipped`
-- `the_serve_loop_never_reads_steps`
-- `the_steps_thread_publishes_and_stops`
-- `a_state_folder_reached_through_a_link_is_read`
-- `secrets_in_args_and_results_are_redacted`
-- `a_tasks_prompt_is_its_step_0_once` (#9211)
-- `a_reply_is_the_whole_answer_up_to_4_kb` (#9211)
-- `a_work_record_gets_its_step_and_the_bus_the_whole_step` (#7930; since
-  #9211 the bus gets each step with no words, and the words socket the
-  whole step)
-- `the_session_is_harness_named_one`
-- `a_link_or_another_schema_is_never_read`
-- `the_root_is_the_wrappers_state_unless_set`
-- `a_direct_tasks_steps_come_from_the_kept_session_by_its_run_id` (#9211)
-- `a_direct_tasks_steps_without_a_run_id_are_its_window` (#9211)
-- `overlapping_direct_runs_take_no_event_without_a_run_id` (#9211)
-- `steps_are_read_only_while_peek_is_in_monitor_mode` (#9211)
-- `back_to_back_direct_runs_never_give_the_next_ones_event_to_the_first` (#9211)
-
-In `pai-skills`, `a_skill_reads_and_does_only_what_its_permissions_declare`
-refuses a skill that lists `tasks/step`. Not tried on a lamp.
+`pai-tasks` read them from OpenClaw's transcript for `pai-peek`'s monitor mode
+alone. Both went on 26 December 2026 (#12964), so nobody on the lamp says
+`tasks/step`. How a task stands is on `tasks/progress` and `tasks/status`.
 
 ## Who asked for the work (`tasks/progress`)
 
@@ -10935,11 +10689,14 @@ while it has asked something), `line_us`, `cause`, `person`, `goal` and
 - **`goal`** is what it is for, in the words it was started with. **`note`**
   is the work's own last word: what it asks while it waits for the person,
   what came of it once it is done or failed. Work a person stopped has none.
-  Each is at most 300 characters and ends in `…` when cut; the whole answer
-  is in `tasks/read`.
+  Each is at most 300 characters and ends in `…` when cut. The whole of both
+  is in `tasks/read` (`{store_id, id}`; `pai-mind` alone), by the same rules,
+  with `cut` when the agent wrote more than the 16 KiB kept of an answer. The
+  talk reads it before it tells a long result, and when somebody asks for all of it.
 - **`why`** (contract 0.261) is the dispatch's `code` for work that failed
   before its agent had it, which has no `note`: `folder_missing`,
   `busy`. What is refused at `prepare` never becomes work: its code goes to whoever asked.
+  Of work under way it is `not_stopped` (contract 0.333) until whoever asked for its stop was told that it goes on.
 - **`unsure`** (contract 0.281) is work that was handed over while nobody can tell whether it began (`start_unsure`):
   it may be going on there, so it is never told as failed.
 - **A forget** (`forget_sessions`, or memory's own word, contract 0.242) clears `person`, `goal` and `note` of the

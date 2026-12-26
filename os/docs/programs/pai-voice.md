@@ -41,8 +41,8 @@
 | `attachments/arrived` | – | `pai-cloud` |
 | `body/limits` | – | `pai-body` |
 | `body/unplug_state` | – | `pai-body` |
-| `call/pause` | event | `pai-mind` |
-| `call/verdict` | kept | `pai-mind` |
+| `call/pause` | event | `pai-hear`, `pai-mind` |
+| `call/verdict` | kept | `pai-hear`, `pai-mind` |
 | `chat/in` | – | `pai-cloud` |
 | `controls/gesture` | – | `pai-controls` |
 | `controls/state` | – | `pai-controls` |
@@ -53,7 +53,7 @@
 | `expression/state` | kept | `pai-expression` |
 | `eyes/near` | – | `pai-eyes` |
 | `gate/hold` | kept | `pai-gate` |
-| `gate/senses` | kept | `pai-gate` |
+| `gate/senses` | kept | `pai-gate`, `pai-hear` |
 | `hearing/turn` | kept | – |
 | `humans/faces/tracked` | – | `pai-eyes` |
 | `humans/familiar` | – | `pai-eyes` |
@@ -61,7 +61,7 @@
 | `memory/forgot` | – | `pai-memory` |
 | `mic1/audio` | – | `pai-ears` |
 | `name/heard` | – | `pai-name` |
-| `name/rising` | – | `pai-name` |
+| `name/rising` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-name` |
 | `robot/health` | – | – |
 | `robot/online` | – | – |
 | `room/activity` | – | `pai-eyes` |
@@ -74,14 +74,14 @@
 | `skills/holds` | – | `pai-skills` |
 | `skills/tools` | – | `pai-skills` |
 | `speaker/audio` | – | `pai-control` |
-| `stop/heard` | event | `pai-stop` |
+| `stop/heard` | event | `pai-hear`, `pai-stop` |
 | `tasks/status` | – | `pai-tasks` |
 | `update/status` | – | – |
 | `voice/activity` | – | – |
 | `voice/mute` | – | – |
 | `voice/privacy` | – | – |
 | `voice/say` | – | by the design, not seen in the code: `pai-gate` |
-| `voice/state` | – | – |
+| `voice/state` | – | `pai-speak` |
 
 From the hardware: microphone 2.
 
@@ -89,43 +89,43 @@ From the hardware: microphone 2.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/progress` | event | `pai-world` |
+| `act/progress` | event | `pai-skills`, `pai-world` |
 | `apps/said` | – | no program |
 | `chat/out` | – | `pai-cloud` |
 | `devices/ask` | – | `pai-cloud` |
-| `hearing/line` | event | `pai-body`, `pai-eyes`, `pai-memory`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
-| `hearing/turn` | kept | `pai-mind`, `pai-world` |
+| `hearing/line` | event | `pai-act`, `pai-body`, `pai-control`, `pai-eyes`, `pai-hear`, `pai-memory`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `hearing/turn` | kept | `pai-light`, `pai-mind`, `pai-speak`, `pai-world` |
 | `light/reached` | – | `pai-light`, `pai-skills` |
-| `memory/rules` | – | no program |
-| `mic1/audio` | – | `pai-control`, `pai-ears`, `pai-name` |
+| `memory/rules` (the design's; not seen in the code) | – | no program |
+| `mic1/audio` | – | `pai-control`, `pai-ears`, `pai-hear`, `pai-name`, `pai-sound` |
 | `mic2/audio` | – | `pai-eyes`, `pai-name`, `pai-selftest` |
-| `mic2/over_voice` | – | `pai-stop` |
-| `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `mic2/over_voice` | – | `pai-hear`, `pai-stop` |
+| `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-world` |
 | `room/state` | – | no program |
 | `selftest/speaker` | – | `pai-selftest` |
 | `speaker1/play` | – | no program |
 | `voice/activity` | – | `pai-eyes` |
 | `voice/camera_permit` | – | no program |
 | `voice/care` | – | `pai-body`, `pai-mind` |
-| `voice/decision` | – | `pai-peek` |
-| `voice/exchange` | – | `pai-peek` |
-| `voice/heard` | – | `pai-control`, `pai-peek`, `pai-skills` |
+| `voice/decision` | – | no program |
+| `voice/exchange` | – | no program |
+| `voice/heard` | – | `pai-skills` |
 | `voice/level` (not yet) | kept | not yet: `pai-light` |
-| `voice/line` | – | `pai-act`, `pai-body`, `pai-control`, `pai-mind`, `pai-name`, `pai-peek`, `pai-setup`, `pai-stop`, `pai-thought`, `pai-world` |
+| `voice/line` | – | `pai-act`, `pai-body`, `pai-mind`, `pai-name`, `pai-setup`, `pai-stop`, `pai-thought`, `pai-world` |
 | `voice/link` | – | `pai-mind` |
-| `voice/mute` | – | `pai-gate` |
+| `voice/mute` | – | no program |
 | `voice/now` | – | `pai-act`, `pai-mind`, `pai-world` |
 | `voice/phrase` | event | `pai-act` |
 | `voice/playout` | – | `pai-expression`, `pai-mind`, `pai-name`, `pai-stop`, `pai-world` |
-| `voice/privacy` | – | `pai-cloud`, `pai-control`, `pai-ears`, `pai-expression`, `pai-npu`, `pai-seen`, `pai-skills`, `pai-world` |
+| `voice/privacy` | – | `pai-seen` |
 | `voice/progress` | kept | `pai-expression`; not yet: `pai-light` |
-| `voice/said` | – | `pai-name`, `pai-peek`, `pai-stop`, `pai-world` |
+| `voice/said` | – | `pai-name`, `pai-stop`, `pai-world` |
 | `voice/sentence` | event | `pai-mind`, `pai-name`, `pai-stop` |
 | `voice/sound` | – | `pai-expression` |
-| `voice/state` | – | `pai-body`, `pai-control`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-mind`, `pai-peek`, `pai-selftest`, `pai-setup`, `pai-skills`, `pai-stop`, `pai-world` |
+| `voice/state` | – | `pai-body`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-gate`, `pai-light`, `pai-mind`, `pai-selftest`, `pai-setup`, `pai-skills`, `pai-stop`, `pai-world` |
 | `voice/stt` | – | no program |
 | `voice/timing` | – | `pai-expression` |
-| `voice/turn` | – | `pai-mind`, `pai-peek` |
+| `voice/turn` | – | `pai-mind` |
 | `voice/turn_record` | – | `pai-control` |
 | `voice/turn_time` | – | `pai-cloud` |
 
@@ -135,16 +135,16 @@ To the hardware: the speaker.
 
 | It answers | Asked by |
 |---|---|
-| `voice/say` | `pai-body`, `pai-cloud`, `pai-mind`, `pai-seen`, `pai-skills` |
+| `voice/say` | by the design, not seen in the code: `pai-body`, `pai-mind`, `pai-skills` |
 | `voice/talk` | no program |
 
 | It asks | Answered by |
 |---|---|
 | `eyes/who` | `pai-eyes` |
-| `memory/recall` | `pai-memory` |
+| `memory/recall` (the design's; not seen in the code) | `pai-memory` |
 | `mind/hear` | `pai-mind` |
 | `schedule/call` | `pai-schedule` |
-| `search/ask` | `pai-search` |
+| `search/ask` (the design's; not seen in the code) | `pai-search` |
 | `skills/call` | `pai-skills` |
 | `tasks/forget_sessions` | `pai-tasks` |
 | `voice/talk` | – |
@@ -152,10 +152,10 @@ To the hardware: the speaker.
 ## Its code and tests
 
 - **Code:** `os/crates/voice`
-- **On a lamp:** `os/deploy/product/pai-voice.service`
+- **On a lamp:** `os/crates/voice/pai-voice.service`
 - **Tests:** beside the code and in `os/crates/voice/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-voice`
-- **Scenes that check a topic it writes:** `act-nod-called`, `act-sounds-stop`, `act-sounds-talk`, `act-turns`, `act-two-marks`, `answer-noise`, `asked-from-then-on`, `asked-while-writing`, `company-answered`, `company-unanswered`, `cut-by-sound`, `cut-then-go-on`, `first-faced`, `first-hold-stop`, `first-hold-wait`, `first-joke`, `first-pause`, `first-rest`, `first-stop`, `first-two-talking`, `first-unnamed`, `idle-shift`, `living-heard`, `mind-both-know`, `model-gone`, `power-gone`, `reminder`, `reminder-asked`, `repeat-focus`, `repeat-long`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-need-focus`, `seam-offer-yes`, `seam-record`, `seam-same-ask`, `seam-stand-fold`, `seam-stop-waits`, `seam-wish-left`, `setting-not-kept`, `settings`, `skill-look`, `skill-start-stop`, `split-stop`, `task`, `task-stop`, `thought-busy`, `thought-feeling-acts`, `thought-hey`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-reply`, `thought-said`, `thought-saw`, `thought-skill-asked`, `thought-skill-twice`, `thought-tools`, `thought-welcome`, `words-of-harm`
+- **Scenes that check a topic it writes:** `act-nod-called`, `act-sounds-stop`, `act-sounds-talk`, `act-turns`, `act-two-marks`, `answer-noise`, `asked-from-then-on`, `asked-while-writing`, `company-answered`, `company-unanswered`, `cut-by-sound`, `cut-then-go-on`, `first-faced`, `first-hold-new-wish`, `first-hold-stop`, `first-hold-wait`, `first-joke`, `first-pause`, `first-rest`, `first-stop`, `first-two-talking`, `first-unnamed`, `idle-shift`, `living-heard`, `mind-both-know`, `model-gone`, `power-gone`, `reminder`, `reminder-asked`, `repeat-focus`, `repeat-long`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-need-focus`, `seam-offer-yes`, `seam-record`, `seam-same-ask`, `seam-stand-fold`, `seam-stop-waits`, `seam-wish-left`, `setting-not-kept`, `settings`, `skill-look`, `skill-start-stop`, `slide-job`, `slide-sleeps`, `split-stop`, `task`, `task-stop`, `thought-busy`, `thought-feeling-acts`, `thought-hey`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-reply`, `thought-said`, `thought-saw`, `thought-skill-asked`, `thought-skill-twice`, `thought-tools`, `thought-welcome`, `told-to-sleep`, `words-of-harm`
 
 <!-- /facts -->
 

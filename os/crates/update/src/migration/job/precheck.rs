@@ -348,7 +348,7 @@ mod tests {
                         "/etc/pai/parts/body",
                         "/etc/systemd/system/pai.slice",
                         "/etc/systemd/system/pai-region.path",
-                        "/opt/pai/voice/current/pai-voice",
+                        "/opt/pai/speak/current/pai-speak",
                     ] {
                         assert!(plan.contains(name), "{name}");
                     }
@@ -725,6 +725,11 @@ mod tests {
             // So is the old decision model (`catalog::RETIRED`).
             all.push((
                 "lamp-policy.service.d/exit-note.conf".into(),
+                fs::read("tests/fixtures/21233/exit-note.conf.fixture").unwrap(),
+            ));
+            // And the page of what was heard and said.
+            all.push((
+                "lamp-peek.service.d/exit-note.conf".into(),
                 fs::read("tests/fixtures/21233/exit-note.conf.fixture").unwrap(),
             ));
             // And the mood, `pai-thought`'s now.

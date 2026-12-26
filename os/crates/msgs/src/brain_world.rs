@@ -153,6 +153,19 @@ pub struct SelfMotors {
     pub folds_at_c: u8,
 }
 
+/// A part of the lamp that isn't well (`self.unwell`, contract 0.321), as `robot/health` said it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SelfUnwell {
+    /// The part, as it names itself on `diagnostics`.
+    pub part: String,
+    /// `warn` for one that works, though something is off; any other for one that doesn't.
+    pub level: crate::Level,
+    /// What is the matter, in the part's own words or `pai-health`'s for one that says nothing.
+    pub says: String,
+    /// Since when, on the host's monotonic clock.
+    pub since_us: u64,
+}
+
 /// Something the lamp is waiting on: an impulse held, an answer from the
 /// mind.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -180,6 +193,9 @@ pub struct WorldSelf {
     /// Its health, as a short code (`ok`, `hot`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub health: Option<String>,
+    /// Each part that isn't well, the worst first, at most [`Self::LIST_MOST`]. For the mind alone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unwell: Vec<SelfUnwell>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub posture: Option<SelfPosture>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -285,6 +301,8 @@ impl WorldSelf {
     pub const LAST_MOST: usize = 8;
     /// The most acts under way, and things waited on.
     pub const LIST_MOST: usize = 16;
+    /// The most bytes of what a part says is the matter: `pai-health`'s own bound.
+    pub const SAYS_MOST: usize = 160;
 
     pub fn check(&self) -> Result<(), Invalid> {
         if self.doing.len() > Self::LIST_MOST || self.waiting.len() > Self::LIST_MOST {
@@ -335,6 +353,18 @@ impl WorldSelf {
         }
         if let Some(health) = &self.health {
             check_code("self.health", health)?;
+        }
+        if self.unwell.len() > Self::LIST_MOST {
+            return invalid(format!("self.unwell: at most {}", Self::LIST_MOST));
+        }
+        for one in &self.unwell {
+            check_code("self.unwell.part", &one.part)?;
+            if one.says.len() > Self::SAYS_MOST || one.says.contains(char::is_control) {
+                return invalid(format!(
+                    "self.unwell.says: one line of at most {} bytes",
+                    Self::SAYS_MOST
+                ));
+            }
         }
         if let Some(posture) = &self.posture
             && posture.share > 100
@@ -424,7 +454,7 @@ pub struct WorldTurn {
 /// `world/state` with Brain v3's additions: today's [`WorldState`], and
 /// beside it the people, whether someone is here, their line, the lamp itself, the touch, the air
 /// and the holds, each absent until `pai-world` fills it. The same topic,
-/// type and declaration as [`WorldState`]. The words are in `happened` and `memory` alone, which
+/// type and declaration as [`WorldState`]. The words are in `happened` and `signals.line` alone, which
 /// stay on the lamp, as `signals` does.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldView {
@@ -576,7 +606,7 @@ impl WorldView {
     pub const NEWS_MOST: usize = 200;
     /// The field of `self` that stays on the lamp, as a dotted path.
     pub const FELT: &str = "self.mood.felt";
-    /// The parts that stay on the lamp whole: the words, the memory, and what the senses said.
+    /// The parts that stay on the lamp whole: the words, and what the senses said.
     pub const HAPPENED: &str = "happened";
     /// Memory's id for each of the people ([`WorldPerson::person`]).
     pub const PERSON: &str = "people.person";
@@ -584,7 +614,6 @@ impl WorldView {
     pub const FACE: &str = "people.face";
     /// Which line the one attended to says ([`WorldFocus::line`]).
     pub const FOCUS_LINE: &str = "focus.line";
-    pub const MEMORY: &str = "memory";
     pub const SIGNALS: &str = "signals";
     /// The timers and reminders still to come (contract 0.189): what people asked for, in their words.
     pub const TIMERS: &str = "self.timers";
@@ -592,6 +621,8 @@ impl WorldView {
     pub const TASKS: &str = "self.tasks";
     /// How far signing a person's computer in has come (contract 0.235).
     pub const SIGN_IN: &str = "self.sign_in";
+    /// What is the matter with which of its parts, in words.
+    pub const UNWELL: &str = "self.unwell";
 
     /// A message on `topic` as skills may see it: `world/state` without what stays on the lamp, whoever
     /// has said yes to what. Any other message is passed as it came.
@@ -599,7 +630,6 @@ impl WorldView {
         use std::borrow::Cow;
         let private = [
             Self::HAPPENED,
-            Self::MEMORY,
             Self::SIGNALS,
             Self::PERSON,
             Self::FACE,
@@ -607,6 +637,7 @@ impl WorldView {
             Self::TIMERS,
             Self::TASKS,
             Self::SIGN_IN,
+            Self::UNWELL,
         ];
         (topic == Self::TOPIC)
             .then(|| crate::without(payload, &private))
@@ -1220,8 +1251,12 @@ pub enum GateMuteBy {
     Button,
     /// The head (`pai-controls`).
     Head,
-    /// The app or a paired computer (`pai-control`).
+    /// A paired computer (`pai-control`): its lift lifts its own mute alone.
     Computer,
+    /// The app's `mic.set` (`pai-cloud`), which only lifts.
+    App,
+    /// A person's "go to sleep" (`pai-mind`), which only mutes: a muted lamp hears nobody.
+    Said,
 }
 
 impl GateMuteRequest {
@@ -1234,6 +1269,8 @@ impl GateMuteRequest {
     pub const CALLERS: &[pai_bus::Writer] = &[
         pai_bus::Writer::new("pai-controls.service", "pai"),
         pai_bus::Writer::new("pai-control.service", "pai"),
+        pai_bus::Writer::new("pai-cloud.service", "pai"),
+        pai_bus::Writer::new("pai-mind.service", "pai"),
     ];
 
     pub fn declaration() -> Declaration {
@@ -1248,8 +1285,9 @@ impl GateMuteRequest {
     }
 }
 
-/// `gate/mute`'s answer: the mute as it now is, kept on disk. An ask that
-/// could not be kept is refused instead.
+/// `gate/mute`'s answer: the mute as `gate/muted` now has it, so a lift with the slide closed is still
+/// `muted`. `kept: false` is a mute that shuts the senses and
+/// isn't on the disk yet, which the gate goes on trying. A lift that couldn't be kept is refused.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GateMuteReply {
     pub muted: bool,
@@ -1340,6 +1378,10 @@ pub struct GateHold {
     /// Why, as a short code; always given when anything is held.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
+    /// With [`GateHold::MAYBE_STOP`], the newest word it holds for ([`crate::StopHeard::word_us`],
+    /// contract 0.338), until `stop/settled` has reached it. `pai-mind` finds here a word it never read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub word_us: Option<u64>,
 }
 
 impl GateHold {
@@ -1375,6 +1417,9 @@ impl GateHold {
         // reader drop the whole hold (contract 0.9).
         for scope in &self.scopes {
             check_code("scope", scope)?;
+        }
+        if self.word_us.is_some() && self.why.as_deref() != Some(Self::MAYBE_STOP) {
+            return invalid("only what may be a stop is held for a word".into());
         }
         match &self.why {
             Some(why) => check_code("why", why),

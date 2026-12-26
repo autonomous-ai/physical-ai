@@ -41,10 +41,10 @@ pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
 use std::collections::VecDeque;
 
 use pai_msgs::{
-    AgentState, CallVerdict, Faces, FacesAged, HearingLine, HumanFamiliar, LineBy, LineSource,
-    MicrophonePrivacy, OverWhat, OwnVoiceEvidence, ReadAgain, RoomPresence, SaidLine, ScheduleDue,
-    SlideState, SoundClasses, Speech, SpokeKind, TalkingTo, TaskStatus, Voice, VoiceMute,
-    VoicePlayout, VoiceState, WorldState,
+    AgentState, CallKind, CallVerdict, CalledWhy, Faces, FacesAged, GateSenses, HearingLine,
+    HumanFamiliar, LineBy, LineSource, OverWhat, OwnVoiceEvidence, ReadAgain, RoomPresence,
+    SaidLine, ScheduleDue, SlideState, SoundClasses, SpeakerPlayed, Speech, SpokeKind, TalkingTo,
+    TaskStatus, Voice, VoiceMute, VoicePlayout, VoiceState, WorldState,
 };
 
 /// The voice's follow-on window after the lamp's words
@@ -61,9 +61,8 @@ pub const VOICES_US: u64 = 60_000_000;
 pub const VERDICT_US: u64 = 30_000_000;
 /// Faces, a recognition or a sound score older than this mean nothing.
 pub const SEEN_US: u64 = 5_000_000;
-/// The slide's reading is published many times a second: older than this,
-/// it is not known.
-pub const SLIDE_US: u64 = 1_000_000;
+/// The gate's word on the slide older than this is not known.
+pub const SLIDE_US: u64 = pai_msgs::GateSenses::LASTS.as_micros() as u64;
 /// At most this many lines wait to be judged.
 const PENDING_MOST: usize = 16;
 /// A reminder due this recently makes the lamp's next words a reminder.
@@ -109,6 +108,8 @@ pub struct World {
     words_end_at: Option<u64>,
     words_kind: Option<SpokeKind>,
     called_at: Option<u64>,
+    /// The line that called it by its name last.
+    called_line: Option<String>,
     heard_at: Option<u64>,
     line_heard_at: Option<u64>,
     /// The lines said aloud that nobody has judged yet.
@@ -196,9 +197,20 @@ impl World {
         self.grown.presence(presence.someone, nobody_since, at_us);
     }
 
-    /// pai-name heard its name: the call a line may be let out on, and
-    /// the start of its 15 s carry. Each is news, also in a conversation.
-    pub fn name_heard(&mut self, at_us: u64) {
+    /// A line called it by its name, as `pai-mind` says (`call/verdict`): the call a line may be let
+    /// out on, and the start of its 15 s carry. Each is news, also in a conversation, and one that
+    /// is said again none.
+    fn called(&mut self, verdict: &CallVerdict, at_us: u64) {
+        let by_name = verdict.kind == Some(CallKind::Start)
+            && verdict.called.open
+            && verdict.called.why == Some(CalledWhy::Name);
+        if by_name && self.called_line.as_ref() != Some(&verdict.line) {
+            self.called_line = Some(verdict.line.clone());
+            self.name_heard(at_us);
+        }
+    }
+
+    fn name_heard(&mut self, at_us: u64) {
         self.called_at = Some(at_us);
         self.open_lines.called(at_us);
         self.grown.called(at_us);
@@ -321,6 +333,11 @@ impl World {
         };
         self.pending.remove(line);
         self.verdict = Some((at_us, to_it));
+        // Its own line's no ends a call: the first words can have its name and the whole ones another's,
+        // and people say it to each other too. Any other line's no says nothing of it.
+        if !to_it && self.called_line.as_ref() == Some(&verdict.line) {
+            self.called_at = None;
+        }
         if to_it {
             self.talk.for_the_lamp(at_us);
         } else {
@@ -365,24 +382,22 @@ impl World {
         self.words_end(at_us, None);
     }
 
+    /// The same without the old voice: what was heard of the lamp's sound. An end tells of none.
+    pub fn played(&mut self, played: &SpeakerPlayed, at_us: u64) {
+        if played.to > played.from {
+            self.words_end(at_us, None);
+        }
+    }
+
     pub fn mute(&mut self, mute: &VoiceMute, at_us: u64) {
         self.mute = Some((at_us, mute.muted));
     }
 
-    /// The slide as the voice reads it, from a reading already checked as
-    /// the voice checks it ([`read::feed`]). A closed or unknown slide is
-    /// never taken as open, and an older reading never replaces a newer one.
-    pub fn privacy(&mut self, privacy: &MicrophonePrivacy, at_us: u64) {
-        if self.slide.is_some_and(|(newest, _)| at_us < newest) {
-            return;
+    /// The slide, as the gate tells it with the senses. An older word never replaces a newer one.
+    pub fn senses(&mut self, senses: &GateSenses, at_us: u64) {
+        if self.slide.is_none_or(|(newest, _)| at_us >= newest) {
+            self.slide = Some((at_us, senses.slide()));
         }
-        let state = match privacy.physical_muted {
-            Some(true) => SlideState::Closed,
-            Some(false) => SlideState::Open,
-            None if privacy.no_slide && privacy.permitted => SlideState::Open,
-            None => SlideState::Unknown,
-        };
-        self.slide = Some((at_us, state));
     }
 
     pub fn tasks(&mut self, status: &TaskStatus) {

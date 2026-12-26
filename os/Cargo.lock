@@ -2250,6 +2250,7 @@ dependencies = [
  "pai-robot-file",
  "pai-schedule",
  "pai-volume",
+ "pai-world",
  "rustix",
  "serde",
  "serde_json",
@@ -2949,12 +2950,15 @@ name = "pai-act"
 version = "0.1.0"
 dependencies = [
  "pai-bus",
+ "pai-care",
  "pai-env",
  "pai-ipc",
  "pai-msgs",
+ "pai-speak",
  "serde",
  "serde_json",
  "signal-hook",
+ "tempfile",
 ]
 
 [[package]]
@@ -3093,6 +3097,7 @@ name = "pai-care"
 version = "0.1.0"
 dependencies = [
  "pai-env",
+ "pai-local-time",
  "serde",
  "serde_json",
  "unicode-normalization",
@@ -3308,6 +3313,7 @@ dependencies = [
  "hound",
  "log",
  "pai-bus",
+ "pai-care",
  "pai-env",
  "pai-msgs",
  "pai-turn-end-wire",
@@ -3389,6 +3395,9 @@ dependencies = [
  "pai-env",
  "pai-ipc",
  "pai-msgs",
+ "pai-ring",
+ "pai-ring-loop",
+ "pai-turn-owner",
  "serde_json",
  "signal-hook",
  "tempfile",
@@ -3591,23 +3600,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "pai-peek"
-version = "0.1.0"
-dependencies = [
- "axum",
- "futures-util",
- "libc",
- "pai-bus",
- "pai-env",
- "pai-ipc",
- "pai-keeper",
- "pai-msgs",
- "serde",
- "serde_json",
- "tokio",
-]
-
-[[package]]
 name = "pai-phonon"
 version = "0.1.0"
 dependencies = [
@@ -3695,7 +3687,12 @@ version = "0.1.0"
 dependencies = [
  "hound",
  "libc",
+ "pai-bus",
+ "pai-env",
+ "pai-msgs",
  "rustfft",
+ "serde_json",
+ "signal-hook",
  "tract-onnx",
 ]
 
@@ -3744,6 +3741,7 @@ dependencies = [
  "pai-bus",
  "pai-camera",
  "pai-env",
+ "pai-ipc",
  "pai-msgs",
  "rand_core 0.6.4",
  "reqwest",
@@ -3859,6 +3857,7 @@ dependencies = [
  "objc2-foundation",
  "pai-act",
  "pai-bus",
+ "pai-controls",
  "pai-env",
  "pai-eyes",
  "pai-ipc",
@@ -3937,6 +3936,31 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "pai-speak"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "hound",
+ "pai-bus",
+ "pai-care",
+ "pai-env",
+ "pai-ipc",
+ "pai-msgs",
+ "pai-sound",
+ "pai-voice",
+ "reqwest",
+ "rustix",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2",
+ "signal-hook",
+ "tempfile",
+ "tokio",
+ "webpki-roots 1.0.9",
 ]
 
 [[package]]
@@ -4030,6 +4054,7 @@ name = "pai-thought"
 version = "0.1.0"
 dependencies = [
  "pai-bus",
+ "pai-env",
  "pai-ipc",
  "pai-local-time",
  "pai-mind",

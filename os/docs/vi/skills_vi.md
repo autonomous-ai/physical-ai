@@ -3588,7 +3588,7 @@ hours`, `Room::waits`), để câu bị giữ trong giờ yên lặng vẫn đ�
 một dòng (#7180), và câu trả lời cho chủ bị giữ ghi `private`, `paused`
 hoặc `another read under way` một lần mỗi dòng; cả hai đều lên `skills/tasks`
 là `held` kèm cùng lý do, rồi `told` hoặc `dropped` khi kết thúc
-(`service_read::held_news`, `answer_news`; #7873, cho pai-peek); mỗi lần lý do đó đổi trong lúc chờ, nhật ký ghi thêm một
+(`service_read::held_news`, `answer_news`; #7873); mỗi lần lý do đó đổi trong lúc chờ, nhật ký ghi thêm một
 lần, tối đa một dòng mỗi giây (`service_read::SAY_WHY_EVERY`), không bao giờ
 ghi ở mỗi lần nhìn, để một lần chờ kéo dài cho thấy điều kiện nào đang giữ
 (lamp-9adf, 17 Nov). Kết thúc vẫn được ghi như trước (`told N`, hoặc
@@ -7364,9 +7364,9 @@ của pai-voice (`/pai.slice/pai-voice.slice/pai-voice.service`,
   ("Requested audio is disabled or has no spoken context.").
 - `audio_authorize` và `audio_finish` bị từ chối (`watch::NOT_THE_VOICE`).
 - Một `call` chỉ được phục vụ khi có tín hiệu riêng tư còn mới và cho phép
-  thu âm (`routine::private_for_others`): lease `voice/privacy` mới nhất hợp
-  lệ, theo đồng hồ của lần khởi động này và chưa hết hạn, cho phép với công
-  tắc đọc là mở (hoặc đèn không có công tắc trượt), và giọng nói không bị tắt
+  thu âm (`routine::private_for_others`): `gate/senses` mới nhất hợp
+  lệ, chưa quá 3 s, nói các giác quan đang mở (đèn không có công tắc trượt
+  đọc là mở), và giọng nói không bị tắt
   mic vì riêng tư cũng không đang ngủ. Ngược lại nó bị từ chối kèm lý do
   (`watch::PRIVATE_FOR_OTHERS`); tín hiệu thiếu hoặc đã cũ ("the privacy
   reading is not known") được coi là riêng tư, không phải mở, như chính giọng
@@ -8365,8 +8365,8 @@ tính từ lần thử đó, không trả lại gì và không thử lại sau 3
 lần sau theo bộ hẹn giờ của chính nó, không bao giờ ngay khi nắp mở; nhật ký
 ghi `SKILL's line went unheard behind the privacy slide or a mute: let pass,
 its cooldown spent, not tried again`. Nắp được đọc như `drops_kept` của các
-phản ứng seen-* (`voice/privacy` mới nhất trong 3 s: đóng trừ khi
-`permitted`, không có thì coi là đóng). Một câu không ai nghe vì lý do khác
+phản ứng seen-* (`gate/senses` mới nhất trong 1,5 s: đóng trừ khi
+`open`, không có thì coi là đóng). Một câu không ai nghe vì lý do khác
 (giọng nói đang bận) vẫn được báo `Engine::unsaid` như trước và thử lại sau
 30 s (kiểm thử
 `a_wellbeing_line_unheard_behind_the_slide_is_let_pass_and_with_it_open_retries_at_30_s`,
@@ -8442,9 +8442,7 @@ sẽ bị chính lượt chạy của mình kích) nằm trong `NEVER_READ`
 này trong `[permissions] topics` đều bị từ chối lúc nạp
 (`[permissions] topics: <topic> is never a skill's to read`). Với `world/state`,
 kỹ năng không bao giờ nhận `signals`, `happened` hay `memory` (`WorldView::for_skills`, contract 0.149). Từ #9211 không
-chủ đề nào trong số đó mang lời trên bus: lời của một bước và của một trao
-đổi chỉ đi tới socket riêng của pai-peek ở chế độ monitor
-([peek.md](../peek.md)).
+chủ đề nào trong số đó mang lời trên bus.
 `humans/doing_more` (mệt, việc ở bàn theo loại thô
 và ăn mừng, `pai-seen` chỉ phát khi `PAI_SEEN_MORE_DOINGS=on`, tắt trong
 sản phẩm từ 30/11: chủ đèn và sếp thấy các phản ứng làm đèn nói nhiều) là một chủ
@@ -8700,12 +8698,11 @@ bỏ, nắp riêng tư, một lời nhận xét vào ban đêm và một câu kh
 `crates/skills/tests/it/seen.rs`. Khóa `[[while]]` mới
 `drops_kept = true` (#6543): chỉ trên `voice/privacy`, phép thử của một
 trường, không có `for` hay `unknown` (nếu không, kỹ năng bị từ chối).
-pai-skills khi đó không đăng ký `voice/privacy` (giọng nói gia hạn nó mỗi 10
-ms): chương trình đọc giá trị mới nhất trên bus như các watch, nhưng báo
-cho kỹ năng toàn bộ `permitted` của nó (`closed_for_skills`: đóng trừ khi
-`permitted` là true, nên chế độ tắt mic bằng phần mềm, lamp không có nắp và
-trạng thái vật lý chưa rõ cũng tính là đóng; không có giá trị nào trong 3 s
-cũng là đóng, nghiêng về im lặng; các watch vẫn đọc `physical_muted`) và chỉ báo cho kỹ năng khi nó đổi (`Engine::privacy`); khi một tin của chủ đề
+pai-skills khi đó không đăng ký chủ đề nào: chương trình đọc `gate/senses`
+mới nhất trên bus như các watch, và báo cho kỹ năng `open` của nó dưới tên
+`permitted` (`closed_for_skills`: đóng trừ khi `open` là true, nên chế độ tắt
+mic bằng phần mềm và trạng thái vật lý chưa rõ cũng tính là đóng; không có
+giá trị nào trong 1,5 s cũng là đóng, nghiêng về im lặng) và chỉ báo cho kỹ năng khi nó đổi (`Engine::privacy`); khi một tin của chủ đề
 đó không thỏa, mọi cơ hội mà trigger của kỹ năng đang giữ cho `wait` bị bỏ
 ngay, ghi một lần vào nhật ký, và một `rise` quên các lần đọc trước đó; một
 cơ hội bị nó giữ lại thì bị bỏ, không bao giờ được giữ. Hai điều pai-skills thêm cho chúng

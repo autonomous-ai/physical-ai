@@ -38,7 +38,8 @@ class Fixture:
         os.makedirs(os.path.join(self.root, "os", "crates", "thought"))
         sums = []
         for name in ("pai-world", "pai-voice", "pai-mind", "pai-thought", "pai-bus", "pai-other",
-                     "pai-same-voice", "pai-turn-end", "pai-body", "pai-body-measure", "pai-body-mood", "pai-act"):
+                     "pai-same-voice", "pai-turn-end", "pai-body", "pai-body-measure", "pai-body-mood", "pai-act",
+                     "pai-setup", *arm.NEW_VOICE):
             data = ("binary " + name).encode()
             with open(os.path.join(self.artifact, name), "wb") as f:
                 f.write(data)
@@ -51,11 +52,16 @@ class Fixture:
             self.unit(os.path.join("os", "deploy", "product"), name)
         product = os.path.join("os", "deploy", "product")
         self.unit(product, "pai-act")
+        self.unit(product, "pai-setup-settings", UNIT % ("the yeses", "setup", "pai-setup settings"))
         self.unit(product, "pai-act-run@", UNIT % ("one act", "act", "pai-act"))
         with open(os.path.join(self.root, product, "pai-act-run.socket"), "w") as f:
             f.write("# A comment\n[Socket]\nListenStream=/run/pai-act-run/run.sock\nAccept=yes\n")
         self.unit(os.path.join("os", "crates", "mind"), "pai-mind")
         self.unit(os.path.join("os", "crates", "thought"), "pai-thought")
+        for name in arm.NEW_VOICE:
+            crate = os.path.join("os", "crates", name[len("pai-"):])
+            os.makedirs(os.path.join(self.root, crate))
+            self.unit(crate, name)
         # What the build brings beside its programs, by the updater's own two lists.
         self.write(arm.INSTALL, """
     skill_file!("faq", "skill.toml"),
@@ -233,6 +239,12 @@ class Refused(unittest.TestCase):
 
     def test_the_stream_with_the_voice_on_the_lamp(self):
         self.refused("pai-thought needs pai-voice swapped", swap=("pai-world",), new=("pai-thought",))
+
+    def test_the_old_voice_goes_for_the_four_together_or_stays(self):
+        together = "pai-sound, pai-hear, pai-speak, pai-same-voice together"
+        self.refused(together, swap=("pai-world",), stop=("pai-voice",))
+        self.refused(together, swap=("pai-world",), stop=("pai-voice",), new=("pai-mind", "pai-sound", "pai-hear"))
+        self.refused(together, new=("pai-mind", "pai-speak"))
 
     def test_the_builds_own_line_for_a_program_that_is_not_swapped(self):
         self.refused("is not swapped", own=("pai-mind",))
@@ -735,6 +747,42 @@ class OnTheLamp(unittest.TestCase):
         self.assertEqual(self.running(), b1)
         self.assertEqual(self.run_script("back").returncode, 0)
 
+    def test_the_new_voice_takes_the_old_ones_place_and_gives_it_back(self):
+        before = self.running()
+        sets = {"swap": ("pai-world",), "new": (*arm.NEW_VOICE, *arm.VOICE_NEW, "pai-mind"), "stop": ("pai-policy", "pai-voice")}
+        for _ in range(2):  # a second `on` too
+            done = self.run_script("on", **sets)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            b = os.path.join(self.lamp, "bin")
+            self.assertEqual(self.running(), {n: os.path.join(b, arm.PROGRAMS.get(n, n))
+                                              for n in (*arm.NEW_VOICE, *arm.VOICE_NEW, "pai-mind", "pai-world")})
+            checked = self.run_script("check", **sets)
+            self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+        # From the old voice's build to this one and back to it, with no A between.
+        self.assertEqual(self.run_script("back", **sets).returncode, 0)
+        self.assertEqual(self.running(), before)
+        self.assertEqual(os.listdir(os.path.join(self.lamp, "run")), [])
+        self.assertEqual(self.run_script("on").returncode, 0)
+        self.assertEqual(self.run_script("on", **sets).returncode, 0)
+        self.assertNotIn("pai-voice", self.running())
+        self.assertEqual(self.run_script("back", **sets).returncode, 0)
+        self.assertEqual(self.running(), before)
+
+    def test_the_new_hearing_gets_the_plain_microphone_from_the_builds_ears(self):
+        said = arm.own_settings(arm.ROOT, "pai-ears")
+        self.assertIn("\nEnvironment=PAI_BUS_AUDIO=on\n", said)
+        made = {}
+        make = arm.make
+        arm.make = lambda _artifact, _root, swap, new, _tools, stop, _own: made.update(swap=swap, new=new, stop=stop) or ""
+        try:
+            for more in ([], ["--new-voice"]):
+                self.assertEqual(arm.main([self.f.artifact, *more, "--out", os.path.join(self.f.dir, "made")]), 0)
+                self.assertEqual("pai-ears" in made["swap"], bool(more))
+                self.assertEqual("pai-voice" in made["stop"], bool(more))
+                self.assertEqual("pai-setup-settings" in made["new"], bool(more))
+        finally:
+            arm.make = make
+
     def test_the_voice_is_given_the_bus_way_and_no_other(self):
         self.assertEqual(self.run_script("on").returncode, 0)
         checked = self.run_script("check")
@@ -961,12 +1009,20 @@ class TheRepo(unittest.TestCase):
         for name in arm.STOP:
             # A program Brain v3 removed (#11999) has no unit here any more.
             self.assertRaises(arm.Refused, arm.unit_file, arm.ROOT, name)
-        for name in arm.NEW:
-            self.assertIn("ExecStart=%s/%s" % (arm.BIN, name), arm.unit_text(arm.ROOT, name))
+        for name in arm.NEW + arm.NEW_VOICE + arm.VOICE_NEW:
+            self.assertIn("ExecStart=%s/%s" % (arm.BIN, arm.PROGRAMS.get(name, name)), arm.unit_text(arm.ROOT, name))
             for socket in arm.SOCKETS.get(name, []):
                 (_, listens), (_, runs) = arm.socket_texts(arm.ROOT, socket, name)
                 self.assertIn("ListenStream=/run/%s/" % socket, listens)
                 self.assertIn("ExecStart=%s/%s " % (arm.BIN, name), runs)
+
+    def test_the_ring_is_pai_lights_and_never_beside_the_old_voice(self):
+        """The ring has one writer: the build's pai-light draws it, so a trial that leaves the old voice running is refused."""
+        unit = arm.unit_text(arm.ROOT, "pai-light")
+        self.assertIn("\nExecStart=%s/pai-light --bus-root /run/pai-bus --draws 30\n" % arm.BIN, unit)
+        self.assertIn("\nConflicts=pai-voice.service\n", unit)
+        beside = ([], ["pai-light"], [], [], [])
+        self.assertRaisesRegex(arm.Refused, "one writer", arm.make, "/nowhere", arm.ROOT, *beside)
 
     def test_every_program_that_takes_an_added_parts_asks_runs_from_b(self):
         """A program whose code names the unit of a part that asks (pai-mind.service or
@@ -1003,7 +1059,7 @@ class TheRepo(unittest.TestCase):
         askers = {"pai-act", "pai-setup"}
         lamp = {name: sorted(parts) for name, parts in takers.items()
                 if on_the_lamp(name) and name not in askers}
-        self.assertEqual({n: p for n, p in lamp.items() if n not in arm.SWAP + arm.NEW}, {})
+        self.assertEqual({n: p for n, p in lamp.items() if n not in arm.SWAP + arm.NEW + arm.NEW_VOICE}, {})
 
     def test_no_decider_runs_in_b(self):
         """Today's pai-policy is kept down, never swapped, and no choice is added: each part

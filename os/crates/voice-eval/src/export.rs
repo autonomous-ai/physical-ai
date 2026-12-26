@@ -153,6 +153,7 @@ const PARTS: &[&str] = &[
     "pai-eyes-camera-helper",
     "pai-gate",
     "pai-health",
+    "pai-hear",
     "pai-keeper-restart",
     "pai-learn",
     "pai-light",
@@ -160,7 +161,6 @@ const PARTS: &[&str] = &[
     "pai-mind",
     "pai-name",
     "pai-npu",
-    "pai-peek",
     "pai-phonon",
     "pai-play",
     "pai-posture",
@@ -182,6 +182,9 @@ const PARTS: &[&str] = &[
     "pai-setup-wifi",
     "pai-setup-wifi-restore",
     "pai-skills",
+    "pai-sound",
+    "pai-speak",
+    "pai-stop",
     "pai-tasks",
     "pai-thought",
     "lamp-update",
@@ -804,8 +807,12 @@ const BUS_TOPICS: &[&str] = &[
     "gate/senses",
     "goals/set",
     "goals/state",
+    "hear2/line",
+    "hear2/turn",
+    "hearing/heard",
     "hearing/line",
     "hearing/turn",
+    "hearing/word",
     "humans/bodies/tracked",
     "humans/doing",
     "humans/doing_more",
@@ -865,7 +872,6 @@ const BUS_TOPICS: &[&str] = &[
     "output/caps",
     "policy/decisions",
     "account/state",
-    "peek/monitor",
     "eyes/near",
     "eyes/light",
     "reports/request",
@@ -911,6 +917,7 @@ const BUS_TOPICS: &[&str] = &[
     "speaker/volume",
     "speaker1/play",
     "stop/heard",
+    "stop/settled",
     "tasks/engines",
     "talk/state",
     "tasks/progress",
@@ -941,6 +948,7 @@ const BUS_TOPICS: &[&str] = &[
     "voice/progress",
     "voice/remarked",
     "voice/said",
+    "voice/saying",
     "voice/sentence",
     "voice/set/reply",
     "voice/set/request",
@@ -2078,6 +2086,8 @@ mod tests {
                 Some(tag.trim().to_owned())
             })
             .collect();
+        // The old voice, in the journals from before the programs in its place.
+        units.push("pai-voice".to_owned());
         units.sort();
         units.dedup();
         let mut parts: Vec<String> = PARTS.iter().map(|part| (*part).to_owned()).collect();

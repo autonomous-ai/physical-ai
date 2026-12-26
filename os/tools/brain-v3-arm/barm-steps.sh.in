@@ -19,6 +19,15 @@ U=/run/systemd/system
 SWAP="@SWAP@"   # A's, run from B's binaries while B is on
 among() { case " $2 " in *" $1 "*) return 0;; esac; return 1; }   # is $1 a word of $2
 swapped() { among "$1" "$SWAP"; }
+# The program a part runs: its own name, but for a unit that starts another part's.
+runs() {
+  case "$1" in
+@RUNS@
+  *) echo "$1";;
+  esac
+}
+# Whether the old voice runs while B is on: else pai-sound, pai-hear and pai-speak are in its place.
+old_voice() { ! among pai-voice "$STOP"; }
 NEW="@NEW@"   # B's own, added
 STOP="@STOP@"   # A's, not run while B is on: B has no such program, or another does its job
 SOCKETS="@SOCKETS@"   # B's own too: each a socket and the unit systemd starts for each of its connections
@@ -49,7 +58,7 @@ PLACED="/var/lib/lampos-update/state.json /var/lib/pai-update/state.json"   # th
 PROC=/proc
 has_unit() { systemctl cat "$1" >/dev/null 2>&1; }
 folder_lines() { printf 'BindPaths=%s:%s\nBindReadOnlyPaths=%s:%s\n' "$SHOWN/skills" "$SKILLS" "$SHOWN/sdk-python" "$SDK"; }
-others() { for b in $FOLDERS; do swapped "$b" || echo "$b"; done; }   # those of them that keep the lamp's program
+others() { for b in $FOLDERS; do swapped "$b" || among "$b" "$STOP" || echo "$b"; done; }   # those of them that run the lamp's program
 # Those of them that run now: one started by its socket takes its drop-in at its next start by itself.
 restart_others() { for b in $(others); do case "$b" in *@) ;; *) ! has_unit "$b" || systemctl --no-block try-restart "$b" || true;; esac; done; }
 # start_all UNIT...: started again together. One whose first start fails is waited for, as its unit starts it
@@ -254,7 +263,7 @@ SUMS
       else rm -rf "$t"; echo "$b: $n from $dir not copied" >&2; fi
     done
   done
-  for b in $SWAP $NEW $TOOLS; do install -m 0755 "$SRC/$b" "$BIN/.$b.b-arm-new"; mv -f "$BIN/.$b.b-arm-new" "$BIN/$b"; done
+  for p in $SWAP $NEW $TOOLS; do b=$(runs "$p"); install -m 0755 "$SRC/$b" "$BIN/.$b.b-arm-new"; mv -f "$BIN/.$b.b-arm-new" "$BIN/$b"; done
   # 2. A's programs in SWAP take B's binary, with the same arguments as today's unit, but for those
   # own_line names: these take the start line of the build's own unit. The drop-in's
   # name sorts after the lamp's own (systemd applies them by name across /etc and /run), so a lamp
@@ -283,8 +292,10 @@ SUMS
   # 3. B's own units, as built, pointed at $BIN.
 @UNITS@
   # 4. The voice's second line goes to the mind.
-  install -d $U/pai-voice.service.d
-  printf '[Service]\nEnvironment=PAI_SECOND_CHAT=agent\nEnvironment=PAI_SECOND_AGENT_URL=%s\n' "$HEAR" > $U/pai-voice.service.d/zz-b-arm-mind.conf
+  if old_voice; then
+    install -d $U/pai-voice.service.d
+    printf '[Service]\nEnvironment=PAI_SECOND_CHAT=agent\nEnvironment=PAI_SECOND_AGENT_URL=%s\n' "$HEAR" > $U/pai-voice.service.d/zz-b-arm-mind.conf
+  else rm -f $U/pai-voice.service.d/zz-b-arm-mind.conf; fi
   rm -f $U/pai-voice.service.d/b-arm-mind.conf
   # The folder shown before is put aside until the programs that still have it are started again.
   rm -rf "$SHOWN.old"; [ ! -d "$SHOWN" ] || mv "$SHOWN" "$SHOWN.old"
@@ -299,7 +310,7 @@ SUMS
   for b in $SOCKETS; do systemctl restart "$b.socket"; done   # before the program that connects to it
   # restart, not start: on a second `on` the running units take the new binaries too.
   start_all $NEW
-  swapped pai-voice || systemctl restart pai-voice
+  swapped pai-voice || ! old_voice || systemctl restart pai-voice
   record_current "$SRC"
   echo "B is on: post PLAYING on the lamp's issue"
   ;;
@@ -361,7 +372,7 @@ check)
   # the bench puts A back when this fails. Each failing line says why, so a fail is never a bare verdict.
   bad=0
   why() { echo "B is not fully on: $*" >&2; bad=1; }
-  all="$SWAP $NEW"; swapped pai-voice || all="$all pai-voice"
+  all="$SWAP $NEW"; swapped pai-voice || ! old_voice || all="$all pai-voice"
   for b in $all; do
     st=$(systemctl is-active $b || true)
     pid=$(systemctl show -p MainPID --value $b)
@@ -375,7 +386,7 @@ check)
     [ "$st" = active ] || why "$b is ${st:-unknown}, not active"
     # Every program runs from $BIN, but an unswapped voice runs today's binary.
     if [ "$b" = pai-voice ] && ! swapped pai-voice; then :
-    elif [ "$st" = active ] && [ "$exe" != "$BIN/$b" ]; then why "$b runs ${exe:-a binary not read}, not $BIN/$b"; fi
+    elif [ "$st" = active ] && [ "$exe" != "$BIN/$(runs "$b")" ]; then why "$b runs ${exe:-a binary not read}, not $BIN/$(runs "$b")"; fi
   done
   for b in $SOCKETS; do
     st=$(systemctl is-active "$b.socket" || true); printf '%-14s %s\n' "$b.socket" "$st"
@@ -396,10 +407,12 @@ check)
   done
   left=$(strangers | tr '\n' ' ')
   [ -z "$left" ] || why "an earlier B is still on for: $left"
-  env=$(systemctl show -p Environment --value pai-voice | tr ' ' '\n')
-  echo "$env" | grep -E 'PAI_SECOND_(CHAT|AGENT_URL)' || true
-  echo "$env" | grep -qx 'PAI_SECOND_CHAT=agent' || why "the voice has no PAI_SECOND_CHAT=agent"
-  echo "$env" | grep -qxF "PAI_SECOND_AGENT_URL=$HEAR" || why "the voice's PAI_SECOND_AGENT_URL is not $HEAR"
+  if old_voice; then
+    env=$(systemctl show -p Environment --value pai-voice | tr ' ' '\n')
+    echo "$env" | grep -E 'PAI_SECOND_(CHAT|AGENT_URL)' || true
+    echo "$env" | grep -qx 'PAI_SECOND_CHAT=agent' || why "the voice has no PAI_SECOND_CHAT=agent"
+    echo "$env" | grep -qxF "PAI_SECOND_AGENT_URL=$HEAR" || why "the voice's PAI_SECOND_AGENT_URL is not $HEAR"
+  fi
   # The mind's own word on its model (#11951): why it won't start (the file it can't read, named),
   # or whether its model answered when it started. Quoted, so a failed check says why. A lamp's
   # journal keeps under an hour, so on a mind that has run longer its start's word is gone: then the

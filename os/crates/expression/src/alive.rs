@@ -1245,7 +1245,7 @@ impl Life {
     }
 
     /// Whether the privacy switch was closed at the last request from the
-    /// head (`voice/privacy`, read then).
+    /// head (`gate/senses`, read then).
     pub(crate) fn set_privacy_muted(&mut self, muted: bool) {
         self.privacy_muted = muted;
     }
@@ -1670,7 +1670,8 @@ impl Life {
     }
 
     /// The current stretch and its contribution, shared with cancellation so
-    /// switching to release preserves both the pose and the other layer's weight.
+    /// switching to release preserves both the pose and the other layer's weight. It stretches by as much
+    /// as it had fallen asleep: `kept` is what was awake still as it woke.
     fn waking(
         &self,
         now_us: u64,
@@ -1687,7 +1688,8 @@ impl Life {
         let share = elapsed as f64 / length;
         let stretch = self.alive.wake.as_ref().map_or(BodyOffsets::ZERO, |wake| {
             let at = (elapsed as f64 / pace) as u64;
-            add(BodyOffsets::ZERO, wake.sample(at), size(self.alive.energy))
+            let whole = size(self.alive.energy);
+            add(BodyOffsets::ZERO, wake.sample(at), whole * (1.0 - kept))
         });
         (
             add(stretch, from, 1.0 - ease(share)),
@@ -1841,6 +1843,22 @@ mod routine_tests {
         let now = night(&mut life);
         life.set_rule_asleep(None);
         assert!(life.step(now + 60 * SECOND, &resting()).asleep);
+    }
+
+    /// Asleep for a moment, as by a privacy slide that is only brushed, it doesn't stretch as after a night.
+    #[test]
+    fn it_stretches_by_as_much_as_it_slept() {
+        let life = life();
+        // How far its head lifts while it wakes.
+        let lifts = |slept_us: u64| {
+            let (from, settled) = life.sleeping(START + slept_us, START);
+            let at = |tick: u64| life.waking(START + tick * 20_000, START, from, 1.0 - settled);
+            let lifted = (0..250).map(|tick| -at(tick).0.head_pitch);
+            lifted.fold(0.0, f64::max)
+        };
+        let (night, moment) = (lifts(60 * SECOND), lifts(SECOND / 5));
+        assert!(night > 0.03, "{night}");
+        assert!(moment < night / 5.0, "{moment} of {night}");
     }
 
     /// The rule says awake every second: a person's own sleep (a hand held on

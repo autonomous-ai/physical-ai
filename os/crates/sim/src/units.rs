@@ -78,9 +78,19 @@ const PARTS: &[(&str, &str)] = &[
         "pai-tasks",
         include_str!("../../../deploy/product/pai-tasks.service"),
     ),
+    // The old voice, which scenes of it still start (docs/hear-and-speak.md).
+    ("pai-voice", include_str!("../../voice/pai-voice.service")),
     (
-        "pai-voice",
-        include_str!("../../../deploy/product/pai-voice.service"),
+        "pai-sound",
+        include_str!("../../../deploy/product/pai-sound.service"),
+    ),
+    (
+        "pai-hear",
+        include_str!("../../../deploy/product/pai-hear.service"),
+    ),
+    (
+        "pai-speak",
+        include_str!("../../../deploy/product/pai-speak.service"),
     ),
     (
         "pai-world",
@@ -414,6 +424,7 @@ mod tests {
                     crate::tasks::LASTS,
                     std::time::Duration::ZERO,
                     false,
+                    None,
                 );
             });
         }

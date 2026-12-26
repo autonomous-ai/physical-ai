@@ -33,8 +33,10 @@ use pai_msgs::{
     VoiceDecision, VoiceLink, VoiceState, VoiceTurn,
 };
 use std::{
+    collections::BTreeMap,
     io,
     path::{Path, PathBuf},
+    sync::{Arc, Mutex, PoisonError},
 };
 
 /// Where the coordinator reads whether to publish. `on` only. The root is
@@ -191,29 +193,13 @@ impl DecisionOut {
 
 /// Each answered or failed turn's exchange with the model
 /// (`voice/exchange`, #9211): on the bus with no words, ever (its calls'
-/// names and its stages' times), since any lamp part may subscribe there;
-/// its words, for a turn the lamp answered only, handed to `words`:
-/// pai-peek's words socket, which takes them only while it is in monitor mode and only for a listener the kernel names pai-peek
-/// (`pai_ipc::monitor::send_words`).
+/// names and its stages' times), since any lamp part may subscribe there.
 pub struct ExchangeOut {
     exchange: Publisher,
-    words: Box<dyn FnMut(&pai_msgs::VoiceExchange) + Send>,
 }
 
 impl ExchangeOut {
     pub fn on(root: &Path) -> io::Result<Self> {
-        Self::with_words(root, |exchange| {
-            pai_ipc::monitor::send_words(pai_msgs::VoiceExchange::TOPIC, || {
-                serde_json::to_value(exchange).ok()
-            });
-        })
-    }
-
-    /// Its words handed to `words` in place of pai-peek's socket.
-    pub fn with_words(
-        root: &Path,
-        words: impl FnMut(&pai_msgs::VoiceExchange) + Send + 'static,
-    ) -> io::Result<Self> {
         let bus = Bus::new(root)?;
         Ok(Self {
             exchange: bus.publisher_declared(
@@ -221,22 +207,16 @@ impl ExchangeOut {
                 &pai_msgs::VoiceExchange::declaration(),
                 SOURCE,
             )?,
-            words: Box::new(words),
         })
     }
 
-    /// Says `exchange`: its words to `words` only when the lamp `answered`
-    /// the turn and they were kept, then the bus's copy with none. One its
-    /// own check refuses is not sent; a send that fails changes nothing
-    /// for the voice.
-    pub fn tell(&mut self, exchange: pai_msgs::VoiceExchange, answered: bool, now_us: u64) {
+    /// Says `exchange` with none of its words. One its own check refuses is not sent; a send that
+    /// fails changes nothing for the voice.
+    pub fn tell(&mut self, exchange: pai_msgs::VoiceExchange, now_us: u64) {
         if exchange.check().is_err() {
             return;
         }
-        let bare = exchange.clone().without_words();
-        if answered && exchange != bare {
-            (self.words)(&exchange);
-        }
+        let bare = exchange.without_words();
         crate::bus_out::loud(
             self.exchange.publish_json(now_us, &bare),
             self.exchange.topic(),
@@ -411,6 +391,8 @@ impl MicOut {
 /// whether an answer is played (`crate::attention`).
 pub struct NameIn {
     heard: pai_bus::Subscriber,
+    /// Whether the name counts from its first sign, or once it has been said.
+    rising: bool,
     looked_at_us: Option<u64>,
 }
 
@@ -424,8 +406,7 @@ impl NameIn {
         Self::on_topic(root, pai_msgs::NameHeard::TOPIC)
     }
 
-    /// The same for `topic`: `name/heard`, each hearing when it is over, or
-    /// `name/rising`, its first sign as the name is said (#782).
+    /// The same for `topic`: `name/heard`, or a stop word's.
     pub fn on_topic(root: &Path, topic: &str) -> io::Result<Self> {
         Self::on_topic_as(root, topic, SOURCE)
     }
@@ -440,6 +421,7 @@ impl NameIn {
         };
         Ok(Self {
             heard: Bus::new(root)?.subscribe_typed(topic, name, kind)?,
+            rising: false,
             looked_at_us: None,
         })
     }
@@ -448,6 +430,12 @@ impl NameIn {
     /// that cannot is said once and the voice goes on without.
     pub fn from_environment() -> Option<Self> {
         Self::from_environment_on(pai_msgs::NameHeard::TOPIC)
+    }
+
+    /// The name from its first sign on, while it is still being said (#782).
+    pub fn rising(mut self) -> Self {
+        self.rising = true;
+        self
     }
 
     /// The same for `topic`.
@@ -497,13 +485,18 @@ impl NameIn {
             // age as the name's.
             let heard = message
                 .parse::<pai_msgs::NameHeard>()
-                .map(|heard| (heard.score, heard.ago_ms))
+                .map(|heard| {
+                    // Every hearing is told, with how sure it is (contract 0.342).
+                    let its_name =
+                        heard.rising == self.rising && heard.score >= crate::called::LEAST_SCORE;
+                    its_name.then_some((heard.score, heard.ago_ms))
+                })
                 .or_else(|_| {
                     message
                         .parse::<pai_msgs::StopHeard>()
-                        .map(|heard| (heard.score, heard.ago_ms))
+                        .map(|heard| Some((heard.score, heard.ago_ms)))
                 });
-            if let Ok((score, ago_ms)) = heard {
+            if let Ok(Some((score, ago_ms))) = heard {
                 let began = now_us.saturating_sub(u64::from(ago_ms) * 1_000);
                 if newest.is_none_or(|(before, _)| began >= before) {
                     newest = Some((began, score));
@@ -1325,7 +1318,7 @@ pub struct BusOut {
     /// `voice/sentence`: where each sentence lies in its answer's sound.
     sentence: Publisher,
     /// `voice/now`: the line of a person's the voice answers now.
-    now: Publisher,
+    now: Arc<Mutex<Publisher>>,
     last_now: Option<pai_msgs::VoiceNow>,
     /// The reply whose pieces are being gathered into its line, and the
     /// words so far.
@@ -1403,6 +1396,40 @@ impl Drop for BusOut {
     }
 }
 
+/// `voice/now`'s publisher on `bus`, one for as long as the program runs: by its header's `boot` a
+/// reader knows a voice that began again, and a conversation that begins anew isn't one.
+fn now_on(bus: &Bus) -> io::Result<Arc<Mutex<Publisher>>> {
+    static NOW: Mutex<BTreeMap<PathBuf, Arc<Mutex<Publisher>>>> = Mutex::new(BTreeMap::new());
+    let mut kept = NOW.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(now) = kept.get(bus.root()) {
+        return Ok(now.clone());
+    }
+    let now = Arc::new(Mutex::new(bus.publisher_declared(
+        pai_msgs::VoiceNow::TOPIC,
+        &pai_msgs::VoiceNow::declaration(),
+        SOURCE,
+    )?));
+    kept.insert(bus.root().to_owned(), now.clone());
+    Ok(now)
+}
+
+fn say_now(publisher: &Mutex<Publisher>, now: &pai_msgs::VoiceNow) {
+    let mut publisher = publisher.lock().unwrap_or_else(PoisonError::into_inner);
+    let said = publisher.publish_json(now.at_us, now);
+    crate::bus_out::loud(said, publisher.topic());
+}
+
+/// Says that this voice is there, before it takes its first ask: whoever waits for the end of what
+/// the last one had learns by it that nobody will tell.
+pub fn begins(bus: &Bus) -> io::Result<()> {
+    let nobody = pai_msgs::VoiceNow {
+        answers: None,
+        at_us: pai_ipc::monotonic_us(),
+    };
+    say_now(&*now_on(bus)?, &nobody);
+    Ok(())
+}
+
 impl BusOut {
     /// The publishers, if the environment says `on` and the bus can be
     /// used. A bus that cannot is said once and the voice goes on without.
@@ -1440,11 +1467,7 @@ impl BusOut {
                 &pai_msgs::VoicePhrase::declaration(),
                 SOURCE,
             )?,
-            now: bus.publisher_declared(
-                pai_msgs::VoiceNow::TOPIC,
-                &pai_msgs::VoiceNow::declaration(),
-                SOURCE,
-            )?,
+            now: now_on(bus)?,
             last_now: None,
             replying: None,
             told_cut: None,
@@ -1773,7 +1796,7 @@ impl BusOut {
             answers,
             at_us: now_us,
         };
-        crate::bus_out::loud(self.now.publish_json(now_us, &now), self.now.topic());
+        say_now(&self.now, &now);
         self.last_now = Some(now);
     }
 
@@ -2003,34 +2026,12 @@ mod tests {
         assert_eq!(keeping_hand_over(&mut handed, weather.clone()), weather);
     }
 
-    /// #9211: a turn's exchange goes on the bus with no words, ever; its
-    /// words go to pai-peek's words socket only for a turn the lamp
-    /// answered and only while pai-peek is in monitor mode (`peek/monitor`):
-    /// a held line's never, even in it, and the mode ended mid-turn stops
-    /// the next hand-over.
+    /// #9211: a turn's exchange goes on the bus with no words, ever.
     #[test]
-    fn an_exchange_is_on_the_bus_without_words_and_its_words_go_only_to_peek() {
-        use pai_ipc::monitor::{WORDS_SOCKET_NAME, line, send_when};
+    fn an_exchange_is_on_the_bus_without_words() {
         use pai_msgs::{ExchangeCall, ExchangeWords, VoiceExchange};
-        use std::io::Read;
         let (bus, root) = bus("exchange");
-        let peek = root.join("peek");
-        std::fs::create_dir_all(&peek).unwrap();
-        let socket = peek.join(WORDS_SOCKET_NAME);
-        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-        listener.set_nonblocking(true).unwrap();
-        let mode = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
-        let (looked, sent_to) = (mode.clone(), socket.clone());
-        let mut out = ExchangeOut::with_words(&root, move |exchange| {
-            let message = serde_json::to_value(exchange).unwrap();
-            send_when(
-                &|| looked.load(std::sync::atomic::Ordering::Acquire),
-                &sent_to,
-                &line(VoiceExchange::TOPIC, &message),
-                |_| true,
-            );
-        })
-        .unwrap();
+        let mut out = ExchangeOut::on(&root).unwrap();
         let mut watch = bus
             .subscribe_typed(VoiceExchange::TOPIC, "watch", VoiceExchange::TYPE)
             .unwrap();
@@ -2048,59 +2049,15 @@ mod tests {
             sent: Some(ExchangeWords::of("What is the weather in Hanoi?")),
             reply: Some(ExchangeWords::of("Clear and warm in Hanoi.")),
         };
-        let on_the_bus = |watch: &mut pai_bus::Subscriber, request: u64| {
-            let message = watch
-                .recv(Duration::from_millis(500))
-                .unwrap()
-                .expect("on the bus");
-            let text = String::from_utf8(message.payload.clone()).unwrap();
-            for word in ["Hanoi", "Clear", "sent", "reply", "args", "result", "text"] {
-                assert!(!text.contains(word), "{word} in {text}");
-            }
-            let said = message.parse::<VoiceExchange>().unwrap();
-            assert_eq!(said.request, request);
-            said
-        };
-        let handed = |listener: &std::os::unix::net::UnixListener| {
-            let (mut stream, _) = listener.accept().ok()?;
-            stream.set_nonblocking(false).unwrap();
-            let mut text = String::new();
-            stream.read_to_string(&mut text).unwrap();
-            Some(serde_json::from_str::<serde_json::Value>(&text).unwrap())
-        };
-        // Answered, in monitor mode: the words to pai-peek alone.
-        out.tell(exchange.clone(), true, 1);
-        assert_eq!(on_the_bus(&mut watch, 3), exchange.clone().without_words());
-        let got = handed(&listener).expect("handed to pai-peek");
-        assert_eq!(got["topic"], "voice/exchange");
-        assert_eq!(got["message"]["reply"]["text"], "Clear and warm in Hanoi.");
-        assert_eq!(
-            got["message"]["calls"][0]["result"]["text"],
-            "Clear and warm"
-        );
-        // Held (not answered), still in monitor mode: no words anywhere.
-        out.tell(
-            VoiceExchange {
-                request: 4,
-                ..exchange.clone()
-            },
-            false,
-            2,
-        );
-        on_the_bus(&mut watch, 4);
-        assert!(handed(&listener).is_none(), "a held line's words went out");
-        // Monitor mode ended mid-turn: the next answered turn hands nothing.
-        mode.store(false, std::sync::atomic::Ordering::Release);
-        out.tell(
-            VoiceExchange {
-                request: 5,
-                ..exchange.clone()
-            },
-            true,
-            3,
-        );
-        on_the_bus(&mut watch, 5);
-        assert!(handed(&listener).is_none(), "words went with the flag gone");
+        out.tell(exchange.clone(), 1);
+        let message = watch.recv(Duration::from_millis(500)).unwrap();
+        let message = message.expect("on the bus");
+        let text = String::from_utf8(message.payload.clone()).unwrap();
+        for word in ["Hanoi", "Clear", "sent", "reply", "args", "result", "text"] {
+            assert!(!text.contains(word), "{word} in {text}");
+        }
+        let said = message.parse::<VoiceExchange>().unwrap();
+        assert_eq!(said, exchange.without_words());
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -2820,7 +2777,12 @@ mod tests {
         let mut says = bus
             .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
             .unwrap();
-        let heard = |score, ago_ms| NameHeard { score, ago_ms };
+        let heard = |score, ago_ms| NameHeard {
+            hearing: 0,
+            score,
+            ago_ms,
+            rising: false,
+        };
         says.publish_json(1, &heard(0.95, 400)).unwrap();
         let since = std::time::Instant::now();
         let mut now = 9_000_000;
@@ -3509,6 +3471,27 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
         out.state(Some(RingPhase::Speaking), false, 2);
         out.said(1, "still talking", true, 3);
+    }
+
+    /// Whoever waits for the end of what a voice had knows by `boot` that it is gone. A conversation
+    /// that begins anew is the same voice, and it says that it is there before any asks it.
+    #[test]
+    fn a_conversation_that_begins_anew_is_the_same_voice() {
+        let (bus, root) = bus("same-voice");
+        let mut told = bus
+            .subscribe_typed("voice/now", "a", pai_msgs::VoiceNow::TYPE)
+            .unwrap();
+        let mut boot = || {
+            let said = told.recv(std::time::Duration::from_secs(2)).unwrap();
+            said.expect("it is told").header.boot
+        };
+        begins(&bus).unwrap();
+        let voice = boot();
+        for at_us in [1, 2] {
+            BusOut::on(&bus).unwrap().answers(None, at_us);
+            assert_eq!(boot(), voice);
+        }
+        let _ = std::fs::remove_dir_all(root);
     }
 
     /// The line answered is told as it changes and once a second, so a

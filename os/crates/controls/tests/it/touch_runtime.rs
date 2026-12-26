@@ -1215,6 +1215,52 @@ fn served_reading(
     last.unwrap()
 }
 
+/// One publish that fails is told in the next report, with what failed, and gone in the one after it.
+#[test]
+fn a_publish_that_failed_once_is_not_told_for_good() {
+    let config = Config {
+        base_selected_mask: None,
+        ..config(true)
+    };
+    let wiring = TouchPinsConfig {
+        base: None,
+        ..wiring()
+    };
+    let mut rig = Rig::with_config(config, wiring);
+    let mut reports = rig
+        .bus
+        .subscribe_typed(Diagnostic::TOPIC, "test", Diagnostic::TYPE)
+        .unwrap();
+    let mut report = |rig: &mut Rig, at: u64| -> (Level, String) {
+        // The pins are read all the while, as on the lamp: a silent source is not ready.
+        for at in (at - 980_000..=at).step_by(20_000) {
+            rig.gpio(at, false, false, false);
+            rig.step(at);
+        }
+        let mut newest = None;
+        while let Some(message) = reports.recv(Duration::from_millis(50)).unwrap() {
+            let report: Diagnostic = message.parse().unwrap();
+            if report.name == "controls" {
+                newest = Some((report.level, report.message));
+            }
+        }
+        newest.unwrap()
+    };
+    let well = report(&mut rig, 1_000_000);
+    assert_eq!(well.0, Level::Ok, "{}", well.1);
+    rig.service.counts.publish_errors += 1;
+    rig.service.counts.last_publish_error = Some("no room".to_owned());
+    assert_eq!(
+        report(&mut rig, 2_000_000),
+        (
+            Level::Error,
+            "1 of its messages could not be put on the bus: no room".to_owned()
+        )
+    );
+    assert_eq!(report(&mut rig, 3_000_000), well);
+    assert_eq!(rig.service.counts.publish_errors, 1, "still counted");
+}
+
 fn latest_touch(rig: &Rig) -> TouchState {
     rig.bus
         .latest(TouchState::TOPIC)
@@ -1579,7 +1625,7 @@ fn controls_runs_at_real_time_priority_above_the_voice() {
             .unwrap()
     }
     let controls = include_str!("../../../../deploy/product/pai-controls.service");
-    let voice = include_str!("../../../../deploy/product/pai-voice.service");
+    let voice = include_str!("../../../../crates/voice/pai-voice.service");
     assert_eq!(setting(controls, "CPUSchedulingPolicy="), Some("rr"));
     assert_eq!(priority(controls), 30);
     // The hand's strip worker must not fall below the voice's priority.

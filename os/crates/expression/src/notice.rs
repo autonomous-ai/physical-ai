@@ -37,7 +37,7 @@
 //!
 //! **A call** (contract 0.258) is answered over every light, also the one they work by, and over a
 //! dance's: it is for the lamp and for nobody else. The ring lifts at its name's first sign, while
-//! it is still being said, or that of something so like it that it may be it (`name/nearing`),
+//! it is still being said, or that of something so like it that it may be it ([`LIFTS_AT`]),
 //! for a moment; and for as long as a line is said that calls it, or that is said in an open
 //! conversation with it and not after one to somebody else ([`call`]). It takes no face for that:
 //! who calls from behind it, or with the camera shut, is answered like anyone. At the two brightest, where one level more is
@@ -65,6 +65,11 @@ use pai_msgs::{
     ActRequest, CalledWhy, Faces, Light, LightPattern, PatternKind, TurnState, WorldEventKind,
     WorldHappened, WorldView,
 };
+
+/// How sure `pai-name` is, in percent, when the light lifts at a word like the lamp's name: a person
+/// looks up at such a word too. The PM's choice of 25 Dec (contract 0.259): in a full office about 6
+/// an hour with nobody calling, against 65 at 50.
+const LIFTS_AT: u8 = 85;
 
 /// What it is asked for: its own cause, not the glow's, as the ring keeps one
 /// request per asker (`light/src/requests.rs`).
@@ -124,8 +129,8 @@ impl Said {
                 .and_then(|lamp| lamp.light.as_ref())
                 .map(|shows| shows.light.clone()),
             name: view.signals.as_ref().and_then(|now| {
-                let nearly = now.nearly_name.map(|near| near.at_us);
-                nearly.max(now.name.map(|name| name.at_us))
+                let name = now.name.filter(|name| name.sure_percent >= LIFTS_AT);
+                name.map(|name| name.at_us)
             }),
         }
     }
@@ -314,7 +319,16 @@ pub struct Notice {
     hearing: Option<Hearing>,
 }
 
-/// `ask`, a light for a call, says the line it is for once there is one: a show asked for in that line is its answer.
+/// `ask`, a light for the name, says when that sign of it was told: its line may not have an id yet, or never get one.
+fn for_name(ask: &mut ActRequest, sign_us: Option<u64>) {
+    if let Some(sign_us) = sign_us {
+        ask.action
+            .args
+            .insert("named_us".to_owned(), sign_us.into());
+    }
+}
+
+/// `ask`, a light for a line, says which once there is one: a show asked for in the line of a call is its answer.
 fn for_line(ask: &mut ActRequest, line: Option<&str>) {
     if let Some(line) = line {
         ask.action.args.insert("line".to_owned(), line.into());
@@ -396,17 +410,25 @@ impl Notice {
         if !may {
             return None;
         }
-        if sign.is_some() || (calls.is_some() && self.named.is_none()) {
+        if sign.is_some()
+            && let Some(up) = &mut self.named
+        {
+            // Its name said again while the light is up is one ask, asked on, for the light it was: what it went from
+            // may be gone, as a show that the call has ended.
+            up.at_us = now_us;
+            for_line(up, its);
+            for_name(up, sign);
+            self.lifted_at = Some(now_us);
+            return Some(up.clone());
+        }
+        if self.named.is_none() && (sign.is_some() || calls.is_some()) {
             let first = at_first();
             // From the light one sees: over another's the person's own would ask for what is there already.
             let shows = said.light.as_ref().or(person);
             let light = at_its_name(shows.unwrap_or(&first))?;
             let mut ask = lift(CALLED, &light, clock_id, now_us, LOOK_US);
-            // Its name said again while the light is up is one ask, asked on.
-            if let Some(now) = &self.named {
-                ask.id.clone_from(&now.id);
-            }
             for_line(&mut ask, its);
+            for_name(&mut ask, sign);
             self.named = Some(ask);
             self.lifted_at = Some(now_us);
             return self.named.clone();
@@ -442,7 +464,11 @@ impl Notice {
             let light = over.and_then(lifted);
             self.hearing = Some(Hearing {
                 line: line.to_owned(),
-                ask: light.map(|light| lift(CAUSE, &light, clock_id, now_us, LOOK_US)),
+                ask: light.map(|light| {
+                    let mut ask = lift(CAUSE, &light, clock_id, now_us, LOOK_US);
+                    for_line(&mut ask, Some(line));
+                    ask
+                }),
             });
             // It takes the place of any other lift, and is this stay's answer to a look.
             self.lit_until = None;
@@ -665,6 +691,25 @@ mod tests {
         }
     }
 
+    /// A person looks up at a word like their name too, and not at every word.
+    #[test]
+    fn the_light_lifts_at_a_word_like_its_name_from_its_first_sign() {
+        for (sure, rising, lifts) in [(84, true, false), (85, true, true), (96, false, true)] {
+            let view: WorldView = serde_json::from_value(json!({
+                "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0,
+                "someone_talking": true, "talking_to": "unknown", "voices_recent": 0,
+                "lamp_last_spoke_ms_ago": null, "lamp_last_spoke_kind": null,
+                "conversation_open": false, "window_left_ms": 0, "tasks_running": 0,
+                "privacy": "open", "muted": false, "quiet_hours": false, "room": "quiet",
+                "at_ms": 1, "seq": 1, "focus": null,
+                "signals": {"name": {"began_us": S, "at_us": 2 * S,
+                    "sure_percent": sure, "rising": rising}},
+            }))
+            .unwrap();
+            assert_eq!(Said::of(&view).name, lifts.then_some(2 * S), "{sure}");
+        }
+    }
+
     /// Over their white 5 an answer has marked a warm one, which shows still as they call again: asked from their own light,
     /// its lift would be that very warm light, and nobody would see it.
     #[test]
@@ -684,6 +729,41 @@ mod tests {
             let wanted = at_its_name(&shows).unwrap();
             assert_eq!(lift, (wanted.colour.as_str(), Some(wanted.level.into())));
         }
+    }
+
+    /// It is called in a light show: at the first sign the lift goes from the show's light, and by the time the name
+    /// itself is there the show is over and their own light shows. It is one call, and one light.
+    #[test]
+    fn the_signs_of_one_call_are_one_light() {
+        let person = Light::new(true, "warm", 3).unwrap();
+        let mut notice = Notice::default();
+        named(&mut notice, (0, S), &Said::default(), &person);
+        let shows = |light: Light, at| Said {
+            light: Some(light),
+            ..signed(at)
+        };
+        let show = shows(Light::new(true, "blue", 3).unwrap(), S);
+        let mut asks = named(&mut notice, (S, S + 120 * MS), &show, &person);
+        let own = shows(person.clone(), S + 120 * MS);
+        asks.extend(named(
+            &mut notice,
+            (S + 120 * MS, S + 400 * MS),
+            &own,
+            &person,
+        ));
+        assert_eq!(asks.len(), 2, "asked on at its name");
+        // Each says which sign of the name it answers.
+        let signs = [&asks[0], &asks[1]].map(|(.., ask)| ask.action.args["named_us"].as_u64());
+        assert_eq!(signs, [Some(S), Some(S + 120 * MS)]);
+        let of = |n: usize| {
+            let action = &asks[n].2.action;
+            (&asks[n].2.id, &action.what, &action.args["level"])
+        };
+        assert_eq!(of(0), of(1));
+        // Called again once the light is down, it goes from what shows then.
+        let again = shows(person.clone(), 9 * S);
+        let later = named(&mut notice, (9 * S, 9 * S + 100 * MS), &again, &person);
+        assert_eq!(later[0].2.action.what, "warm");
     }
 
     /// Its name lifts every light in the tick its first sign is there, the one they work by too, and
@@ -1033,6 +1113,9 @@ mod tests {
         let (first, second): (Vec<_>, Vec<_>) = asks.iter().partition(|(at, ..)| *at < 7 * S);
         for (said, from, to) in [(first, 2 * S, 6 * S), (second, 8 * S, 9 * S)] {
             assert_eq!(said[0].0, from);
+            // It says which line it answers.
+            let line = if from == 2 * S { "l-1" } else { "l-2" };
+            assert!(said.iter().all(|(.., ask)| ask.action.args["line"] == line));
             assert!(said.iter().all(|(_, _, ask)| ask.id == said[0].2.id));
             // Each at its own time: `pai-act` passes over one asked before a stop.
             assert!(said.iter().all(|(at, _, ask)| ask.at_us == *at));

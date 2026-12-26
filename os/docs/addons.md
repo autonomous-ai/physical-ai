@@ -176,7 +176,7 @@ on a lamp without the head's controls):
 
 | Rule | Read from | Dropped when |
 |---|---|---|
-| Privacy | `voice/privacy` | the voice does not permit capture now, or nothing fresh (1 s) |
+| Privacy | `gate/senses` | the gate does not say open now, or nothing fresh (1.5 s) |
 | Pause | `robot/pause` | paused; never said is not paused, as `pai-keeper` means it ([keeper.md](keeper.md)) |
 | Asleep | `voice/mute`, `expression/rest_state` | muted for sleep, or the rest skill resting (its word fresh within 1 s), or a mute once said gone stale (3 s). The voice says its mute every second only with the head's controls on (`PAI_HEAD_TOUCH`, `--controls-mute`); with none said 3 s after the judge starts, or after the voice restarts (a new publisher on `voice/state`, which may run without the controls), the rest skill alone tells sleep |
 | Talking or speaking | `voice/state` | not `resting`, or nothing fresh (3 s) |

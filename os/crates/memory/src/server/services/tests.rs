@@ -393,6 +393,49 @@ fn what_is_said_again_is_one_thing_of_the_last_time_for_whoever_said_it() {
     assert_ne!(wish(&mut store, "Always sing."), quiet);
 }
 
+/// What the talk keeps or corrects is kept whole or not at all, and it is told which: the end of what
+/// somebody said is not lost behind an "I'll keep that". Bytes count, as they are what is held.
+#[test]
+fn what_the_talk_keeps_is_kept_whole_or_not_at_all() {
+    let _turn = one_store_at_a_time();
+    let dir = PathBuf::from(format!("/tmp/lmholds{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    let scratch = Scratch(dir.clone());
+    fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+    let options = Options {
+        dir: scratch.0.clone(),
+        keep_days: 30,
+        local: LocalTime::Offset(0),
+    };
+    let mut store = Days::open(options, NOW).unwrap();
+    let ask = |store: &mut Days, body: Value| {
+        let line = Operation::Remember.line(Some(MIND.unit), body).unwrap();
+        let answer = crate::days_protocol::answer(store, &line, NOW);
+        Operation::Remember.result(&answer.line)
+    };
+    let kept = |store: &mut Days| -> Vec<String> {
+        let line = json!({"op": "kept", "max_bytes": 16_384}).to_string();
+        let answer = crate::days_protocol::answer(store, line.as_bytes(), NOW);
+        let answer: Value = serde_json::from_str(&answer.line).unwrap();
+        let all = answer["entries"].as_array().unwrap().iter();
+        all.map(|e| e["text"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let most = crate::store::TEXT_BYTES;
+    let (fits, longer) = ("ờ".repeat(most / 3), "ờ".repeat(most / 3 + 1));
+    let id = ask(&mut store, json!({"text": fits, "at_unix_ms": NOW})).unwrap()["id"].clone();
+    let right =
+        |text: &str| json!({"text": text, "at_unix_ms": NOW, "replaces": id, "shown": [id]});
+    for body in [json!({"text": longer, "at_unix_ms": NOW}), right(&longer)] {
+        assert_eq!(ask(&mut store, body), Err("too_long".to_owned()));
+        assert_eq!(kept(&mut store), std::slice::from_ref(&fits));
+    }
+    // Spaces that aren't kept don't count.
+    let spaced = format!("  she  is   called Hannah{}", " ".repeat(most));
+    assert_eq!(ask(&mut store, right(&spaced)).unwrap()["ok"], true);
+    assert_eq!(kept(&mut store), ["she is called Hannah"]);
+}
+
 /// What a person asked of the lamp is kept beside their own things, for the mind alone and in its
 /// one shape; the other list is another person's or the room's, and one can't be taken back there.
 #[test]
@@ -966,6 +1009,7 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
                     faced: false,
                     start_us: 1,
                     until_us: None,
+                    person_sure: None,
                     words: None,
                     sound: None,
                     opened: None,

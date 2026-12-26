@@ -3,12 +3,15 @@
 //! as a test says.
 use pai_bus::{Bus, Publisher, Writer, caller::Caller, service::Server};
 use pai_msgs::{
-    ActAskReply, ActRequest, ActionKind, Actor, Claim, Light, LightRequest, Priority, RobotOutcome,
-    Went,
+    ActAskReply, ActProgress, ActRequest, ActionKind, Actor, Claim, Light, LightRequest, Priority,
+    RobotOutcome, Went,
 };
 use serde_json::json;
 use std::{
     collections::HashMap,
+    io::{BufRead, BufReader, Write},
+    os::unix::net::UnixStream,
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -30,6 +33,9 @@ pub struct ActStandIn {
     /// How a move ends as soon as it is asked; none, once [`ActStandIn::end`] says.
     ends: Arc<Mutex<Option<End>>>,
     outcomes: Arc<Mutex<Publisher>>,
+    starts: Arc<Mutex<Publisher>>,
+    /// The pretend voice a line is said at; none, once [`ActStandIn::says`] says.
+    voice: Arc<Mutex<Option<PathBuf>>>,
     over: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
@@ -57,6 +63,11 @@ impl ActStandIn {
             .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "act")
             .unwrap();
         let outcomes = Arc::new(Mutex::new(outcomes));
+        let starts = bus
+            .publisher_declared(ActProgress::TOPIC, &ActProgress::declaration(), "act")
+            .unwrap();
+        let starts = Arc::new(Mutex::new(starts));
+        let voice: Arc<Mutex<Option<PathBuf>>> = Arc::default();
         let ends = Arc::new(Mutex::new(Some((Went::Did, None))));
         let (asked, refuses, over) = (Arc::default(), Arc::default(), Arc::default());
         let mut stand_in = Self {
@@ -64,9 +75,13 @@ impl ActStandIn {
             refuses: Arc::clone(&refuses),
             ends: Arc::clone(&ends),
             outcomes: Arc::clone(&outcomes),
+            starts: Arc::clone(&starts),
+            voice: Arc::clone(&voice),
             over: Arc::clone(&over),
             thread: None,
         };
+        // The lines under way, by their ask, to take back.
+        let said_now: Arc<Mutex<HashMap<String, UnixStream>>> = Arc::default();
         stand_in.thread = Some(std::thread::spawn(move || {
             let mut lit: HashMap<String, LightRequest> = HashMap::new();
             while !over.load(Ordering::SeqCst) {
@@ -75,7 +90,13 @@ impl ActStandIn {
                 };
                 let ask: ActRequest = serde_json::from_value(request.body.clone()).unwrap();
                 ask.check().unwrap();
-                asked.lock().unwrap().push(ask.clone());
+                let speaks_at = voice.lock().unwrap().clone();
+                let line = ask.action.kind == ActionKind::Talk
+                    || said_now.lock().unwrap().contains_key(&ask.action.what);
+                // A line is seen at the pretend voice, where there is one.
+                if !(line && speaks_at.is_some()) {
+                    asked.lock().unwrap().push(ask.clone());
+                }
                 let why = refuses.lock().unwrap().clone();
                 let light = match ask.action.kind {
                     _ if why.is_some() => None,
@@ -97,6 +118,7 @@ impl ActStandIn {
                 }
                 let moves = matches!(ask.action.kind, ActionKind::Act | ActionKind::Body);
                 let end = (*ends.lock().unwrap()).filter(|_| moves && why.is_none());
+                let goes = line && why.is_none();
                 let turn = if why.is_some() { "refused" } else { "given" };
                 let said = ActAskReply {
                     turn: turn.into(),
@@ -107,9 +129,50 @@ impl ActStandIn {
                 if let Some(end) = end {
                     tell(&outcomes, &ask, end);
                 }
+                let Some(at) = speaks_at.filter(|_| goes) else {
+                    continue;
+                };
+                if ask.action.kind == ActionKind::Withdraw {
+                    if let Some(mut line) = said_now.lock().unwrap().remove(&ask.action.what) {
+                        let _ = writeln!(line, "{}", pai_voice::say::CANCEL_LINE);
+                    }
+                    continue;
+                }
+                let (starts, outcomes) = (Arc::clone(&starts), Arc::clone(&outcomes));
+                let Ok(stream) = UnixStream::connect(&at) else {
+                    says(&outcomes, &ask, (Went::Failed, Some("not_reached")));
+                    continue;
+                };
+                let taken_back_by = stream.try_clone().unwrap();
+                said_now
+                    .lock()
+                    .unwrap()
+                    .insert(ask.id.clone(), taken_back_by);
+                let said_now = Arc::clone(&said_now);
+                std::thread::spawn(move || {
+                    let end = say_at(stream, &ask, &starts);
+                    said_now.lock().unwrap().remove(&ask.id);
+                    says(&outcomes, &ask, end);
+                });
             }
         }));
         stand_in
+    }
+
+    /// Every line from now on is said at the pretend voice's socket `at`, and every sound played there.
+    pub fn speaks_at(self, at: &Path) -> Self {
+        *self.voice.lock().unwrap() = Some(at.to_owned());
+        self
+    }
+
+    /// The voice begins the line `ask`.
+    pub fn begins(&self, ask: &ActRequest) {
+        begins(&self.starts, ask);
+    }
+
+    /// The line `ask` ended.
+    pub fn says(&self, ask: &ActRequest, end: End) {
+        says(&self.outcomes, ask, end);
     }
 
     /// Every ask from now on is refused for `why`, or taken again.
@@ -185,18 +248,81 @@ impl Drop for ActStandIn {
     }
 }
 
+/// The line `ask` said at the pretend voice, `voice`: its start is told as the voice tells it, and how it ended comes
+/// back.
+fn say_at(mut voice: UnixStream, ask: &ActRequest, starts: &Mutex<Publisher>) -> End {
+    let skill = ask
+        .source()
+        .and_then(|source| source.strip_prefix("skill:"));
+    let by_us = ask.action.args[ActRequest::BEGINS_BY].as_u64().unwrap();
+    let left_ms = by_us.saturating_sub(pai_ipc::monotonic_us()) / 1_000;
+    let mut line = json!({"skill": skill, "expires_in_ms": left_ms, "start_before_us": by_us,
+        "priority": if ask.goes_first() { 8 } else { 5 }});
+    match &ask.piece {
+        Some(piece) => {
+            line["text"] = json!(piece.text);
+            line["exact"] = json!(true);
+        }
+        None => match ask.file() {
+            Some(file) => line["sound"] = json!(file),
+            None => line["note"] = json!(ask.action.what),
+        },
+    }
+    let _ = writeln!(voice, "{line}");
+    for told in BufReader::new(voice).lines().map_while(Result::ok) {
+        let told: serde_json::Value = serde_json::from_str(&told).unwrap();
+        if told["event"] == "begun" {
+            begins(starts, ask);
+        }
+        let Some(outcome) = told["outcome"].as_str() else {
+            continue;
+        };
+        return match outcome {
+            "spoken" | "said" | "played" => (Went::Did, None),
+            "expired" => (Went::Dropped, Some("late")),
+            _ if told["why"] == pai_voice::say::STOPPED_BY_ASKER => {
+                (Went::Dropped, Some("withdrawn"))
+            }
+            "refused" => (Went::Dropped, Some("busy")),
+            _ => (Went::Dropped, Some("dropped")),
+        };
+    }
+    (Went::Failed, Some("unsaid"))
+}
+
+fn begins(starts: &Mutex<Publisher>, ask: &ActRequest) {
+    let now_us = pai_ipc::monotonic_us();
+    let of = (ask.id.as_str(), ask.cause.as_deref());
+    let told = ActProgress::started(of, Actor::Voice, "say".into(), now_us, 0).unwrap();
+    starts.lock().unwrap().publish_json(now_us, &told).unwrap();
+}
+
+fn says(outcomes: &Mutex<Publisher>, ask: &ActRequest, end: End) {
+    tell_of(outcomes, ask, (Actor::Voice, "say".into()), end);
+}
+
 /// The one end of `ask`, as the body's or an act's.
-pub fn tell(outcomes: &Mutex<Publisher>, ask: &ActRequest, (outcome, why): End) {
+pub fn tell(outcomes: &Mutex<Publisher>, ask: &ActRequest, end: End) {
     let verb = if ask.action.kind == ActionKind::Act {
         "act"
     } else {
         "move"
     };
+    let what = RobotOutcome::act(verb, Some(&ask.action.what)).unwrap();
+    tell_of(outcomes, ask, (Actor::Body, what), end);
+}
+
+fn tell_of(
+    outcomes: &Mutex<Publisher>,
+    ask: &ActRequest,
+    (who, what): (Actor, String),
+    (outcome, why): End,
+) {
     let told = RobotOutcome {
         ask: ask.id.clone(),
         cause: ask.cause.clone(),
-        who: Actor::Body,
-        what: RobotOutcome::act(verb, Some(&ask.action.what)).unwrap(),
+        who,
+        what,
         outcome,
         why: why.map(str::to_owned),
         by: None,

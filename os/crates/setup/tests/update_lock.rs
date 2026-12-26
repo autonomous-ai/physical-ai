@@ -1002,203 +1002,6 @@ fn the_loudness_boost_runs_the_speakers_pins_once_unlocked() {
     let _ = fs::remove_dir_all(folder);
 }
 
-/// #5883: the dev monitor goes the way developer access does, for
-/// pai-peek. On is answered with the drop-in written, then pai-peek is
-/// restarted under lamp-update's lock; off with the drop-in there stops
-/// pai-peek under the lock before the reply exists.
-#[test]
-fn the_dev_monitor_starts_once_unlocked_and_stops_before_the_reply() {
-    let root = Root::new();
-    let config = root.config();
-    let (folder, records) = records_folder("peek");
-    let (reply, done) = answer(r#"{"monitor": true}"#, &config, true);
-    assert_eq!(reply, json!({"done": {"on": true}}));
-    let done = done.unwrap();
-    assert!(done.restart_peek && !done.restart_control);
-    assert_eq!(
-        fs::read_to_string(&config.monitor_dropin).unwrap(),
-        "[Service]\nEnvironment=PAI_PEEK=monitor\n"
-    );
-    let mut ears = Script {
-        now: 0,
-        at: Box::new(|_| Vec::new()),
-    };
-    let mut units = Units {
-        records: &records,
-        calls: Vec::new(),
-        stop_fails: false,
-    };
-    let said = change::restart_peek_when_unlocked(&mut ears, &records, &mut units);
-    assert_eq!(said, "pai-peek restarted on the dev monitor");
-    assert_eq!(
-        units.calls,
-        vec![
-            ("daemon-reload".to_owned(), true),
-            ("restart pai-peek.service".to_owned(), true)
-        ]
-    );
-    // Off: stopped under the lock, and only then the reply.
-    units.calls.clear();
-    let off = r#"{"monitor": false}"#;
-    let (reply, done) =
-        change::close_before_answer(off, &config, true, &records, &mut ears, &mut units).unwrap();
-    assert_eq!(
-        units.calls,
-        vec![
-            ("daemon-reload".to_owned(), true),
-            ("stop pai-peek.service".to_owned(), true)
-        ]
-    );
-    assert_eq!(reply, json!({"done": {"on": false, "closed": true}}));
-    assert_eq!(
-        done.unwrap().said,
-        "the dev monitor is off; pai-peek stopped"
-    );
-    assert!(!config.monitor_dropin.exists());
-    // Off again with nothing there: answered as any change, systemd not asked.
-    units.calls.clear();
-    assert!(
-        change::close_before_answer(off, &config, true, &records, &mut ears, &mut units).is_none()
-    );
-    assert!(units.calls.is_empty());
-    // A stop that fails is said, never claimed closed.
-    answer(r#"{"monitor": true}"#, &config, true);
-    let mut failing = Units {
-        records: &records,
-        calls: Vec::new(),
-        stop_fails: true,
-    };
-    let (reply, _) =
-        change::close_before_answer(off, &config, true, &records, &mut ears, &mut failing).unwrap();
-    assert_eq!(
-        reply,
-        json!({"done": {"on": false, "closed": false, "note": change::MONITOR_MAY_STAY_OPEN}})
-    );
-    assert!(!config.monitor_dropin.exists());
-    let _ = fs::remove_dir_all(folder);
-}
-
-/// systemd as the dev monitor's Off drives it, noting at each call
-/// whether pai-peek's kept turns were still there.
-struct Watching<'a> {
-    kept: &'a std::path::Path,
-    calls: Vec<(String, bool)>,
-    stop_fails: bool,
-}
-
-impl change::Systemd for Watching<'_> {
-    fn systemctl(&mut self, args: &[&str]) -> Result<(), String> {
-        self.calls.push((args.join(" "), self.kept.exists()));
-        if self.stop_fails && args[0] == "stop" {
-            return Err("exit status: 1".into());
-        }
-        Ok(())
-    }
-}
-
-/// #9211, the first builder's condition: the owner's Off removes
-/// pai-peek's kept turns, and the `.new` beside them, at once, but only
-/// once pai-peek stopped (its stop writes the turns over since its last
-/// look). A stop that fails leaves them to pai-peek's next start; a
-/// removal that fails is said, never claimed. Root's unit may write the
-/// folder, and the product's path is pai-peek's.
-#[test]
-fn the_dev_monitor_off_removes_the_kept_turns_after_lamp_peek_stopped() {
-    let root = Root::new();
-    let config = root.config();
-    let (folder, records) = records_folder("peek-kept");
-    let kept = config.monitor_kept.clone();
-    let kept_new = kept.with_extension("jsonl.new");
-    let keep = || {
-        fs::create_dir_all(kept.parent().unwrap()).unwrap();
-        fs::write(&kept, "{}\n").unwrap();
-        fs::write(&kept_new, "{}\n").unwrap();
-    };
-    let mut ears = Script {
-        now: 0,
-        at: Box::new(|_| Vec::new()),
-    };
-    let off = r#"{"monitor": false}"#;
-    answer(r#"{"monitor": true}"#, &config, true);
-    keep();
-    let mut units = Watching {
-        kept: &kept,
-        calls: Vec::new(),
-        stop_fails: false,
-    };
-    let (reply, done) =
-        change::close_before_answer(off, &config, true, &records, &mut ears, &mut units).unwrap();
-    // Still there at the stop, gone after it.
-    assert_eq!(
-        units.calls,
-        vec![
-            ("daemon-reload".to_owned(), true),
-            ("stop pai-peek.service".to_owned(), true)
-        ]
-    );
-    assert!(!kept.exists() && !kept_new.exists());
-    assert_eq!(reply, json!({"done": {"on": false, "closed": true}}));
-    assert_eq!(
-        done.unwrap().said,
-        "the dev monitor is off; pai-peek stopped"
-    );
-    // A stop that fails: pai-peek may still write them, so they stay.
-    answer(r#"{"monitor": true}"#, &config, true);
-    keep();
-    let mut failing = Watching {
-        kept: &kept,
-        calls: Vec::new(),
-        stop_fails: true,
-    };
-    let (reply, _) =
-        change::close_before_answer(off, &config, true, &records, &mut ears, &mut failing).unwrap();
-    assert_eq!(
-        reply,
-        json!({"done": {"on": false, "closed": false, "note": change::MONITOR_MAY_STAY_OPEN}})
-    );
-    assert!(kept.exists());
-    // A removal that fails (a folder where the file is) is said.
-    fs::remove_file(&kept).unwrap();
-    fs::create_dir_all(kept.join("in-the-way")).unwrap();
-    answer(r#"{"monitor": true}"#, &config, true);
-    let mut units = Watching {
-        kept: &kept,
-        calls: Vec::new(),
-        stop_fails: false,
-    };
-    let (reply, done) =
-        change::close_before_answer(off, &config, true, &records, &mut ears, &mut units).unwrap();
-    assert_eq!(
-        reply,
-        json!({"done": {"on": false, "closed": true, "note": change::MONITOR_KEPT_STAYS}})
-    );
-    assert!(done.unwrap().said.starts_with(
-        "the dev monitor is off; pai-peek stopped; its kept turns could not be removed"
-    ));
-    assert!(!kept_new.exists());
-    // The product's: pai-peek's file, in a folder root's unit may write
-    // and the reset wipes.
-    let own: pai_setup::serve::Config =
-        serde_json::from_str(include_str!("../fixtures/serve-own-page.json")).unwrap();
-    assert_eq!(own.monitor_kept, std::path::Path::new(change::MONITOR_KEPT));
-    let unit = include_str!("../../../deploy/product/pai-setup-change@.service");
-    assert!(
-        unit.lines()
-            .any(|line| line.starts_with("ReadWritePaths=")
-                && line.contains(" -/var/lib/pai-peek"))
-    );
-    let plan: serde_json::Value =
-        serde_json::from_str(include_str!("../fixtures/reset-plan-product.json")).unwrap();
-    assert!(
-        plan["wipe"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|wiped| wiped == "/var/lib/pai-peek")
-    );
-    let _ = fs::remove_dir_all(folder);
-}
-
 /// A person's key saved or removed (#8710, the lead's call, 26 Nov): the
 /// voice restarts to take it after 1 s of quiet, not an update's 45 s, so
 /// the next words already go the new way; never in a turn. At rest: the
@@ -1309,7 +1112,7 @@ fn a_model_key_change_restarts_the_voice_then_lamp_cloud_once_quiet() {
         // The voice after 1 s of quiet (#8710); pai-cloud 5 s after it, its
         // reply relayed by then (#8741, option b).
         assert_eq!(ears.now, if cloud { 6 * S } else { S }, "{line}");
-        let mut want = vec![("try-restart pai-voice.service".to_owned(), true)];
+        let mut want = vec![("try-restart pai-speak.service".to_owned(), true)];
         if cloud {
             // A model key: the mind's too, just before the voice.
             want.insert(0, ("try-restart pai-mind.service".to_owned(), true));
@@ -1429,7 +1232,7 @@ fn lamp_cloud_restarts_5_s_after_the_voice_even_while_the_room_keeps_sounding() 
             units.calls,
             vec![
                 ("try-restart pai-mind.service".to_owned(), S, true),
-                ("try-restart pai-voice.service".to_owned(), S, true),
+                ("try-restart pai-speak.service".to_owned(), S, true),
                 ("try-restart pai-cloud.service".to_owned(), 6 * S, true),
             ],
             "busy {busy}: {said:?}"
@@ -1475,7 +1278,7 @@ fn a_phonon_choice_restarts_lamp_phonon_then_the_voice_once_quiet() {
             units.calls,
             vec![
                 ("restart pai-phonon.service".to_owned(), true),
-                ("try-restart pai-voice.service".to_owned(), true),
+                ("try-restart pai-speak.service".to_owned(), true),
             ],
             "missing {missing}"
         );
@@ -1509,7 +1312,7 @@ fn a_phonon_choice_restarts_lamp_phonon_then_the_voice_once_quiet() {
     keys::restart_after(&done, &mut ears, &records, &mut units);
     assert_eq!(
         units.calls,
-        vec![("try-restart pai-voice.service".to_owned(), true)]
+        vec![("try-restart pai-speak.service".to_owned(), true)]
     );
     let _ = fs::remove_dir_all(folder);
 }
@@ -1519,7 +1322,7 @@ fn a_phonon_choice_restarts_lamp_phonon_then_the_voice_once_quiet() {
 /// it holds is what the file said then, whatever the file says since.
 struct Readers {
     choice: PathBuf,
-    /// The choice the running `pai-phonon` and `pai-voice` hold.
+    /// The choice the running `pai-phonon` and `pai-speak` hold.
     phonon_holds: Option<String>,
     voice_holds: Option<String>,
     calls: Vec<String>,
@@ -1543,7 +1346,7 @@ impl change::Systemd for Readers {
         let now = fs::read_to_string(&self.choice).ok();
         match args {
             ["restart" | "try-restart", "pai-phonon.service"] => self.phonon_holds = now,
-            ["restart" | "try-restart", "pai-voice.service"] => self.voice_holds = now,
+            ["restart" | "try-restart", "pai-speak.service"] => self.voice_holds = now,
             _ => {}
         }
         Ok(())
@@ -1629,7 +1432,7 @@ fn a_removed_phonon_choice_is_still_taken_once_a_blocked_restart_clears() {
                 readers.calls,
                 [
                     "restart pai-phonon.service",
-                    "try-restart pai-voice.service"
+                    "try-restart pai-speak.service"
                 ],
                 "{said:?}"
             );
@@ -1696,7 +1499,7 @@ fn a_removed_phonon_choice_is_still_taken_once_a_blocked_restart_clears() {
             readers.calls,
             [
                 "restart pai-phonon.service",
-                "try-restart pai-voice.service"
+                "try-restart pai-speak.service"
             ],
             "{said:?}"
         );
@@ -1757,7 +1560,7 @@ fn an_owed_restart_is_paid_once_and_leaves_nothing_owed() {
         readers.calls,
         [
             "try-restart pai-mind.service",
-            "try-restart pai-voice.service",
+            "try-restart pai-speak.service",
             "try-restart pai-cloud.service"
         ]
     );
@@ -1837,7 +1640,7 @@ struct Lamp {
 const UNITS: [&str; 4] = [
     "pai-phonon.service",
     "pai-mind.service",
-    "pai-voice.service",
+    "pai-speak.service",
     "pai-cloud.service",
 ];
 
@@ -1969,7 +1772,7 @@ fn a_failed_restart_stays_owed_and_is_tried_again_until_it_works() {
         lamp.calls,
         [
             "restart pai-phonon.service",
-            "try-restart pai-voice.service",
+            "try-restart pai-speak.service",
             "restart pai-phonon.service",
             "restart pai-phonon.service",
         ],
@@ -2015,7 +1818,7 @@ fn a_failed_restart_stays_owed_and_is_tried_again_until_it_works() {
             phonon: true
         }
     );
-    assert_eq!(lamp.count("try-restart pai-voice.service"), 1);
+    assert_eq!(lamp.count("try-restart pai-speak.service"), 1);
     let tries = lamp.count("restart pai-phonon.service");
     assert!((5..=12).contains(&tries), "{tries}");
     assert!(ears.now <= (change::QUIET_MOST + Duration::from_secs(1)).as_millis() as u64);
@@ -2062,13 +1865,13 @@ fn a_unit_not_on_the_lamp_is_nothing_to_do_but_a_failed_one_stays_owed() {
             &records,
             &mut lamp,
         );
-        assert_eq!(lamp.count("try-restart pai-voice.service"), 1, "{here:?}");
+        assert_eq!(lamp.count("try-restart pai-speak.service"), 1, "{here:?}");
         if !stays {
             assert_eq!(
                 lamp.calls,
                 [
                     "restart pai-phonon.service",
-                    "try-restart pai-voice.service"
+                    "try-restart pai-speak.service"
                 ]
             );
             assert_eq!(
@@ -2135,7 +1938,7 @@ fn an_older_restart_never_strikes_out_a_newer_change_for_the_same_unit() {
         let (landing_file, landing_kept) = (owed_file.clone(), kept.clone());
         let mut units = Shared {
             lamp: Arc::clone(&lamp),
-            midway: "pai-voice.service",
+            midway: "pai-speak.service",
             then: Some(Box::new(move || {
                 // The second request: its change kept, then published.
                 fs::write(&landing_kept, "second").unwrap();
@@ -2157,15 +1960,15 @@ fn an_older_restart_never_strikes_out_a_newer_change_for_the_same_unit() {
         assert_eq!(second.get(), Some(2));
         assert!(
             said.iter().any(|line| line
-                == "pai-voice.service took the change it was owed for, but a newer one came meanwhile: it stays owed for that one"),
+                == "pai-speak.service took the change it was owed for, but a newer one came meanwhile: it stays owed for that one"),
             "{said:?}"
         );
         let lamp = lamp.lock().unwrap();
         assert_eq!(lamp.holds("pai-phonon.service"), Some("first"));
         assert_eq!(lamp.holds("pai-cloud.service"), Some("second"));
         if quiet_after {
-            assert_eq!(lamp.count("try-restart pai-voice.service"), 2, "{said:?}");
-            assert_eq!(lamp.holds("pai-voice.service"), Some("second"));
+            assert_eq!(lamp.count("try-restart pai-speak.service"), 2, "{said:?}");
+            assert_eq!(lamp.holds("pai-speak.service"), Some("second"));
             assert_eq!(
                 Debt::read(&owed_file),
                 Debt {
@@ -2174,8 +1977,8 @@ fn an_older_restart_never_strikes_out_a_newer_change_for_the_same_unit() {
                 }
             );
         } else {
-            assert_eq!(lamp.count("try-restart pai-voice.service"), 1, "{said:?}");
-            assert_eq!(lamp.holds("pai-voice.service"), Some("first"));
+            assert_eq!(lamp.count("try-restart pai-speak.service"), 1, "{said:?}");
+            assert_eq!(lamp.holds("pai-speak.service"), Some("first"));
             assert_eq!(
                 Debt::read(&owed_file),
                 Debt {
@@ -2315,7 +2118,7 @@ fn a_request_waiting_for_the_update_lock_keeps_its_own_restart_owed() {
     });
     let mut units = Shared {
         lamp: Arc::clone(&lamp),
-        midway: "pai-voice.service",
+        midway: "pai-speak.service",
         then: Some(Box::new(move || {
             go.send(()).unwrap();
             // Until the second helper is refused the lock this one holds.
@@ -2331,18 +2134,18 @@ fn a_request_waiting_for_the_update_lock_keeps_its_own_restart_owed() {
     assert!(looked.contains(&change::UPDATE_LOOK_EVERY), "{looked:?}");
     assert!(
         said.iter().any(|line| line.starts_with(
-            "pai-voice.service took the change it was owed for, but a newer one came meanwhile"
+            "pai-speak.service took the change it was owed for, but a newer one came meanwhile"
         )),
         "{said:?}"
     );
     let lamp = lamp.lock().unwrap();
     // Phonon paid for the first change; the mind, the voice and pai-cloud on the second.
     assert_eq!(lamp.holds("pai-phonon.service"), Some("first"));
-    assert_eq!(lamp.holds("pai-voice.service"), Some("second"));
+    assert_eq!(lamp.holds("pai-speak.service"), Some("second"));
     assert_eq!(lamp.holds("pai-mind.service"), Some("second"));
     assert_eq!(lamp.holds("pai-cloud.service"), Some("second"));
     assert_eq!(lamp.count("restart pai-phonon.service"), 1);
-    assert_eq!(lamp.count("try-restart pai-voice.service"), 2);
+    assert_eq!(lamp.count("try-restart pai-speak.service"), 2);
     assert_eq!(lamp.count("try-restart pai-cloud.service"), 1);
     assert!(
         Owed::read(&owed_file).is_empty(),
@@ -2489,7 +2292,7 @@ fn a_reply_that_cannot_be_delivered_leaves_the_restart_owed() {
             readers.calls,
             [
                 "restart pai-phonon.service",
-                "try-restart pai-voice.service"
+                "try-restart pai-speak.service"
             ],
             "{case}: {said:?}"
         );
@@ -2553,7 +2356,7 @@ fn a_debt_that_cannot_be_read_stays_owed_and_is_paid_once_it_can() {
                     lamp.calls,
                     [
                         "restart pai-phonon.service",
-                        "try-restart pai-voice.service"
+                        "try-restart pai-speak.service"
                     ]
                 );
                 assert_eq!(ears.now, S);
@@ -2568,13 +2371,13 @@ fn a_debt_that_cannot_be_read_stays_owed_and_is_paid_once_it_can() {
                     lamp.calls,
                     [
                         "restart pai-phonon.service",
-                        "try-restart pai-voice.service"
+                        "try-restart pai-speak.service"
                     ],
                     "{said:?}"
                 );
                 assert!(ears.now > 20 * S);
                 assert!(Owed::read(&owed_file).is_empty());
-                assert_eq!(lamp.holds("pai-voice.service"), Some("removed"));
+                assert_eq!(lamp.holds("pai-speak.service"), Some("removed"));
             }
             _ => {
                 assert!(lamp.calls.is_empty(), "{said:?}");
@@ -3049,7 +2852,7 @@ fn a_request_that_changes_nothing_makes_one_pass_and_leaves() {
         readers.calls,
         [
             "restart pai-phonon.service",
-            "try-restart pai-voice.service"
+            "try-restart pai-speak.service"
         ],
         "{said:?}"
     );

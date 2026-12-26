@@ -314,10 +314,9 @@ pub const TASK_STEP_MOST_ANSWER_BYTES: usize = 4_096;
 /// One step an agent took on a task handed over (`tasks/step`, #7267), from
 /// the engine's own session transcript: the tool it called and the start
 /// of its result; step 0 is the task's prompt as handed over, and a reply
-/// is the agent's answer (#9211). Published by `pai-tasks` with
-/// pai-peek in monitor mode (#7267, `docs/tasks.md`). On the bus `args` and
-/// `result` are always empty ([`TaskStep::without_words`], #9211): the
-/// words go only to pai-peek's words socket, while it is in monitor mode (`pai_ipc::monitor`).
+/// is the agent's answer (#9211). Nobody on the lamp
+/// says it since `pai-peek` went (#12964). On the bus `args` and
+/// `result` are always empty ([`TaskStep::without_words`], #9211).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TaskStep {
     /// The task's number, as `tasks/status` and `voice/decision` give it.
@@ -354,7 +353,7 @@ pub struct TaskStep {
 }
 
 /// Whether `id` is a store's id: 32 lowercase hexadecimal characters.
-fn store_named(id: &str) -> bool {
+pub(crate) fn store_named(id: &str) -> bool {
     id.len() == 32
         && id
             .bytes()
@@ -381,7 +380,7 @@ pub enum WaitsFor {
 }
 
 /// The most characters of `goal` and of `note` in a [`TaskWork`]. One that is
-/// longer ends in `…`: the whole answer is in `tasks/read`.
+/// longer ends in `…` ([`TaskWork::goes_on`]): the whole of it is in `tasks/read` ([`TaskWords`]).
 pub const TASK_WORK_MOST_CHARS: usize = 300;
 
 /// One piece of work a person or the lamp's own thinking started.
@@ -392,8 +391,10 @@ pub struct TaskWork {
     pub status: WorkStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits_for: Option<WaitsFor>,
-    /// The ask that started it, for a skill (`tasks/request`'s id): how its
-    /// asker knows that it began.
+    /// The ask that started it, by which its asker knows that it began and
+    /// what became of it: `tasks/request`'s id for a skill, else the
+    /// `tasks/run` goal's, which is the `act/ask`'s (contract 0.217). None
+    /// for work from a program that names none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<String>,
     /// When the line that asked for it ended, on the bus's clock; with no
@@ -421,7 +422,8 @@ pub struct TaskWork {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
     /// Why it failed before its agent had it, as the tasks part names it
-    /// (`folder_missing`, `busy`): then there is no `note`.
+    /// (`folder_missing`, `busy`): then there is no `note`. Of work still under
+    /// way [`Self::NOT_STOPPED`], until whoever asked for its stop was told.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
     /// The number of that word (or [`Self::NEVER_BEGAN`]) while whoever asked
@@ -435,8 +437,49 @@ pub struct TaskWork {
 impl TaskWork {
     /// The number of the word that it never reached its agent.
     pub const NEVER_BEGAN: u64 = 0;
+    /// The `why` of work that goes on though a person asked for its stop: it
+    /// couldn't be stopped (contract 0.333).
+    pub const NOT_STOPPED: &str = "not_stopped";
     /// The `line_us` of work that was asked for before the lamp's start.
     pub const BEFORE_THIS_START: u64 = 0;
+
+    /// `words` as `goal` and `note` have them: none when there are none, and ending in `…` when they
+    /// are cut ([`TASK_WORK_MOST_CHARS`]).
+    pub fn shown(words: &str) -> Option<String> {
+        let words = words.trim();
+        if words.chars().nth(TASK_WORK_MOST_CHARS).is_none() {
+            return Some(words.to_owned()).filter(|words| !words.is_empty());
+        }
+        let kept = words.chars().take(TASK_WORK_MOST_CHARS - 1);
+        Some(kept.chain(['…']).collect())
+    }
+
+    /// Whether `note` was cut, and `tasks/read` has more of it.
+    pub fn goes_on(&self) -> bool {
+        let note = self.note.as_deref().unwrap_or_default();
+        note.ends_with('…') && note.chars().count() == TASK_WORK_MOST_CHARS
+    }
+}
+
+/// The words of one piece of work, uncut: what `tasks/read` answers to `{store_id, id}`. They are
+/// what [`TaskWork`] has, by the same rules: none once they were forgotten, or when it is no longer
+/// there.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskWords {
+    pub id: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// The agent wrote more than the tasks part keeps of an answer: the end isn't there.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cut: bool,
+}
+
+impl TaskWords {
+    /// Serves it, to the talk alone.
+    pub const SERVICE: &str = "tasks/read";
+    pub const TYPE: &str = "pai_msgs/TasksRead";
 }
 
 /// The work started since the lamp's start, open or ended, as far as the

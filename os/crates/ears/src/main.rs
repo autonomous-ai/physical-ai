@@ -26,6 +26,8 @@ Speech, music and laughter are scored on ears/classes with the
 pinned YAMNet at PAI_EARS_CLASSES_MODEL (yamnet.onnx, yamnet.data beside it),
 with PAI_PRIVACY_CONTROLS=on (a lamp with a slide), or with no-slide while the
 person's room sounds yes holds on consent/state; else no classifier runs.
+It answers ears/somebody, for pai-hear alone, with the same model: how sure it is that
+somebody speaks in the sound that came with the call.
 Ears remains the only microphone reader; an explicit bus recorder may retain PCM.
 
 pai-ears check FILE... runs the same listening over files of sound (16 kHz, one channel,
@@ -451,6 +453,15 @@ mod tests {
         assert!(pre < start);
         assert!(unit.contains("--rise-db 30 "));
         assert!(unit.contains("SupplementaryGroups=audio"));
+    }
+
+    /// `pai-hear` reads `mic1/audio`. Without the privacy controls the ears would refuse to start with it.
+    #[test]
+    fn the_product_unit_shares_the_room_microphone_only_with_the_privacy_controls() {
+        let unit = include_str!("../../../deploy/product/pai-ears.service");
+        let is = |line: &str| unit.lines().any(|own| own == line);
+        assert!(is("Environment=PAI_BUS_AUDIO=on"));
+        assert!(is("Environment=PAI_PRIVACY_CONTROLS=on"));
     }
 
     #[test]

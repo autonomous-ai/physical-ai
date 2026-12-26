@@ -292,32 +292,17 @@ impl OpenLease {
         let renewer = std::thread::spawn(move || {
             let mut lease = bus
                 .publisher_declared(
-                    pai_msgs::MicrophonePrivacy::TOPIC,
-                    &pai_msgs::MicrophonePrivacy::declaration(),
-                    "voice",
+                    pai_msgs::GateSenses::TOPIC,
+                    &pai_msgs::GateSenses::declaration(),
+                    "gate",
                 )
                 .unwrap();
-            let clock = pai_bus::kernel_boot_id().unwrap_or("host").to_owned();
-            for sequence in 1u64.. {
-                if !flag.load(std::sync::atomic::Ordering::Relaxed) {
-                    break;
-                }
+            let open = pai_msgs::GateSenses {
+                open: true,
+                why: None,
+            };
+            while flag.load(std::sync::atomic::Ordering::Relaxed) {
                 let now = pai_ipc::monotonic_us();
-                let open = pai_msgs::MicrophonePrivacy {
-                    stamp: pai_msgs::ClockStamp {
-                        clock_id: clock.clone(),
-                        at_us: now,
-                        sequence,
-                    },
-                    session_id: "0123456789abcdef".into(),
-                    controller_boot: "0123456789abcdef0123456789abcdef".into(),
-                    microphone_generation: 1,
-                    observed_us: now,
-                    expires_at_us: now + pai_msgs::MICROPHONE_PRIVACY_FRESH_US,
-                    permitted: true,
-                    physical_muted: Some(false),
-                    no_slide: false,
-                };
                 lease.publish_json(now, &open).unwrap();
                 std::thread::sleep(Duration::from_millis(10));
             }

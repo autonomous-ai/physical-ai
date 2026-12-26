@@ -34,10 +34,10 @@ use std::{
 
 /// The most that is kept of what a person said in one exchange, of what the
 /// lamp answered, and of one thing it was asked to keep. Longer text is cut,
-/// never refused.
+/// but for what the talk keeps and corrects, which is refused (`too_long`).
 pub const HEARD_BYTES: usize = 600;
 pub const SAID_BYTES: usize = 800;
-pub const TEXT_BYTES: usize = 300;
+pub const TEXT_BYTES: usize = pai_msgs::memory_asked::MOST_BYTES;
 /// What one person can ask the lamp to keep. The oldest goes when one more
 /// is added.
 pub const KEPT_ENTRIES: usize = 200;

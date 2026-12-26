@@ -724,6 +724,97 @@ impl HearingTurn {
     }
 }
 
+/// Up to which moment `pai-hear` has decided about what it hears (`hearing/heard`, contract 0.338): what
+/// sounded before then belongs to a line that has begun, or to none. So whoever heard something in the
+/// same sound knows, without waiting, that nobody spoke. It reaches the end of all the sound there was
+/// once no more comes: a mute, the slide, a microphone that is gone.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HearingHeard {
+    /// On the clock of `mic2/audio`'s own stamps. A little behind the sound: a line takes along what was
+    /// said just before it is noticed.
+    pub until_us: u64,
+    /// The line that is open, if one is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<OpenLine>,
+}
+
+/// The line that is open as [`HearingHeard`] is said.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpenLine {
+    pub id: String,
+    /// When it began, as `hearing/line` says it.
+    pub start_us: u64,
+}
+
+impl HearingHeard {
+    pub const TYPE: &str = "pai_msgs/HearingHeard";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "hearing/heard";
+    pub const EVERY: Duration = Duration::from_millis(100);
+    /// With nobody saying it for so long, nobody listens.
+    pub const LASTS: Duration = Duration::from_secs(1);
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if let Some(line) = &self.line {
+            check_id("line", &line.id)?;
+            if line.start_us == 0 {
+                return invalid("start_us is 0".into());
+            }
+        }
+        Ok(())
+    }
+}
+
+/// What stands in the sound a stop word was heard in (`hearing/word`, contract 0.356). A person over the lamp's voice is taken
+/// out of the sound that lines begin by, and a line beside the lamp can go on for minutes, so the word is read by itself. It
+/// is there to settle that word alone: nobody answers it, nothing keeps it, and most of its words can be the lamp's own.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HearingWord {
+    /// Which word, as `stop/heard` names it.
+    pub word_us: u64,
+    /// The sound it was read from, on the clock of `mic2/over_voice`'s own stamps.
+    pub from_us: u64,
+    pub until_us: u64,
+    /// Absent when there were none in it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<String>,
+    /// It couldn't be read: what the word was isn't known.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub words_unknown: bool,
+}
+
+impl HearingWord {
+    pub const TYPE: &str = "pai_msgs/HearingWord";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "hearing/word";
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-hear.service", "pai")];
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.word_us == 0 || !(self.from_us..=self.until_us).contains(&self.word_us) {
+            return invalid("a word lies in the sound it was heard in".into());
+        }
+        if self.words.is_some() && self.words_unknown {
+            return invalid("words that are there are known".into());
+        }
+        if (self.words.as_ref())
+            .is_some_and(|words| words.trim().is_empty() || words.len() > HearingLine::WORDS_MOST)
+        {
+            return invalid("words are some, and no more than a line's".into());
+        }
+        Ok(())
+    }
+}
+
 /// Why a line was taken as said to the lamp.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -734,7 +825,7 @@ pub enum CalledWhy {
     Window,
     /// A hand on the lamp.
     Touch,
-    /// A paired computer opened it.
+    /// A paired computer opened it, and a person said it.
     Computer,
     /// With none of the others: the model took it as said to the lamp, asked
     /// by `pai-mind` once its words were in (`call/verdict` only).
@@ -790,6 +881,30 @@ pub struct HeardSound {
     /// Absent when no print was made of it: too short a line, or one said over the lamp's own voice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<u64>,
+}
+
+/// What `voices/whose` answers (contract 0.332): `pai-hear` attaches the start of a line's own sound from the cleaned
+/// microphone (16 kHz, one channel, S16LE), and is told whose voice it is among those heard lately. The sound is kept
+/// nowhere, the print of the voice in that program's memory alone.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WhoseVoice {
+    /// As [`HeardSound::voice`]: a passing number, never who somebody is. Absent when no print could be made of it, as of a
+    /// line under 1.5 s.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<u64>,
+}
+
+impl WhoseVoice {
+    pub const SERVICE: &str = "voices/whose";
+    pub const TYPE: &str = "pai_msgs/WhoseVoice";
+    pub const CALLERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-hear.service", "pai")];
+    /// `pai-same-voice`: the only server whose answers are taken.
+    pub const SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-same-voice.service", "pai")];
+    /// The least of a line that is judged, in samples: 1.5 s.
+    pub const LEAST_SAMPLES: usize = 24_000;
+    /// What is judged of a longer one: its first 1.8 s, the 0.3 s before its first speech with them. They told the voices
+    /// apart no worse than 3 s, and are there before the line is over (`docs/same-voice.md`).
+    pub const ASKED_SAMPLES: usize = 28_800;
 }
 
 /// The speech-to-text model that heard a line ([`HeardSound::heard_by`]).
@@ -901,10 +1016,14 @@ pub struct HearingLine {
     /// another voice has spoken in the line since. [`CallPause`] answers it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until_us: Option<u64>,
-    /// How it sounded, with
-    /// the final line.
+    /// How it sounded: with the final line, and at a pause (`until_us`), so far (contract 0.332).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sound: Option<HeardSound>,
+    /// How sure the ears are that a person speaks in it, in hundredths, by its sound alone (contract 0.306): the lamp's
+    /// motors sound like speech to who hears a line begin, and not to them. A fact for who judges the line, never a bar.
+    /// On a final line, and at a pause. Absent when they didn't say in time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person_sure: Option<u8>,
     /// Who opened the line: a fact, not a judgment (contract 0.114). Absent
     /// from a writer before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -933,7 +1052,8 @@ pub struct HearingLine {
 }
 
 /// The second reading of a final line (contract 0.265). Each [`ReadAgain::Coming`] has one of the others after it, on
-/// the same line said once more, so a reader waits for a message and not for a time.
+/// the same line said once more, so a reader waits for a message and not for a time. An open line that was called has it
+/// at a pause too, once it is read and while they still pause: [`ReadAgain::Better`], with the same `until_us` (0.361).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReadAgain {
@@ -953,6 +1073,23 @@ pub enum ReadAgain {
 pub enum AgainHad {
     /// It has how that went, so it needn't be said any more.
     Had,
+}
+
+/// A paired computer opens the next line (`hearing/open`, contract 0.316), asked by `pai-control` of `pai-hear`:
+/// whoever begins to speak within `for_ms` speaks to the lamp. Answered `{line}` as they begin, with that line's
+/// `opened` then `computer`; or refused with `nobody_spoke`, `muted`, or `newer`, when another ask took its place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HearingOpen {
+    /// How long the asker waits for somebody to speak. 0 takes back the ask that waits, which then ends with `withdrawn`.
+    pub for_ms: u32,
+}
+
+impl HearingOpen {
+    pub const SERVICE: &str = "hearing/open";
+    pub const TYPE: &str = "pai_msgs/HearingOpen";
+    pub const CALLERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-control.service", "pai")];
+    /// `pai-hear`: the only server whose answers are taken.
+    pub const SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-hear.service", "pai")];
 }
 
 /// Who opened a line (`hearing/line`'s `opened`, contract 0.114).
@@ -984,9 +1121,9 @@ impl HearingLine {
     }
 
     /// What somebody said aloud in the room, so far or whole: none of a sound with no words in it, and
-    /// of what was typed or came from a computer.
+    /// of what was typed. A line a computer opened is said by a person as any other.
     pub fn said_aloud(&self) -> Option<&str> {
-        let aloud = !matches!(self.opened, Some(OpenedBy::Computer | OpenedBy::Typed));
+        let aloud = self.opened != Some(OpenedBy::Typed);
         let words = self.words.as_deref().filter(|_| aloud)?;
         words.chars().any(char::is_alphanumeric).then_some(words)
     }
@@ -1002,13 +1139,21 @@ impl HearingLine {
         check_id("line", &self.line)?;
         self.called.check()?;
         check_face(self.face.as_deref(), self.who)?;
-        if !self.r#final && (self.sound.is_some() || self.faced) {
-            return invalid("a line has its sound and faced only once it is final".into());
+        if !self.r#final && self.faced {
+            return invalid("a line has faced only once it is final".into());
+        }
+        if self.sound.is_some() && !self.r#final && self.until_us.is_none() {
+            return invalid("a line has its sound at a pause, and once it is final".into());
         }
         if let Some(until_us) = self.until_us
             && (self.r#final || self.words.is_none() || until_us == 0)
         {
             return invalid("until_us is a moment, of an open line's words".into());
+        }
+        if (self.person_sure)
+            .is_some_and(|sure| sure > 100 || !(self.r#final || self.until_us.is_some()))
+        {
+            return invalid("person_sure is 0 to 100, of a final line or a pause".into());
         }
         if self.harm && !self.care {
             return invalid("words of harm belong to a care turn".into());
@@ -1034,9 +1179,13 @@ impl HearingLine {
             Some(ReadAgain::Better) => self.words.is_some(),
             Some(ReadAgain::None) => self.words.is_none() && !self.words_unknown,
         };
-        if !fits || (self.again.is_some() && !self.r#final) {
+        // Of an open line it is told at a pause, once it is read.
+        let whole =
+            self.r#final || self.again == Some(ReadAgain::Better) && self.until_us.is_some();
+        if !fits || (self.again.is_some() && !whole) {
             return invalid(
-                "a second reading is of a final line, better with words, none without".into(),
+                "a second reading is of a final line or a pause, better with words, none without"
+                    .into(),
             );
         }
         // Typed on the lamp itself, not heard (`called.why: typed`): its words are whole at
@@ -1114,6 +1263,33 @@ impl CallPause {
     }
 }
 
+/// Up to where `pai-mind` knows what every stop word heard was (`stop/settled`, contract 0.338): a stop,
+/// a "wait", or neither. Read by `pai-gate`, which holds the lamp for a word until this has reached it.
+/// A state, said again and again: one lost holds nobody, and two words in a row need no counting.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StopSettled {
+    /// Every word up to this [`crate::StopHeard::word_us`] is known. 0 before any was heard.
+    pub until_us: u64,
+}
+
+impl StopSettled {
+    pub const TYPE: &str = "pai_msgs/StopSettled";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "stop/settled";
+    /// Said again this often, and at once on a change.
+    pub const EVERY: std::time::Duration = std::time::Duration::from_secs(1);
+    /// Good for three periods: with nobody saying it, nobody judges.
+    pub const LASTS: std::time::Duration = std::time::Duration::from_secs(3);
+    /// Its one writer, as the kernel names it: it lets the lamp go on.
+    pub const WRITERS: &[pai_bus::Writer] = CallVerdict::WRITERS;
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
+    }
+}
+
 /// Whether they had finished at a pause ([`CallPause`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1163,15 +1339,16 @@ pub struct CallVerdict {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub over: Vec<OverWhat>,
     /// `pai-stop` heard what may be a stop in the line, or just before it
-    /// began (contract 0.122), and this verdict says what it was: `pai-gate`,
-    /// which holds its moves and words since, lets them go (contract 0.308).
-    /// One said while the model is asked about the line hasn't it. A fact for
-    /// the model that answers, too, which judges by the words.
+    /// began (contract 0.122), and this verdict says what it was. One said
+    /// while the model is asked about the line hasn't it. A fact for the model
+    /// that answers, which judges by the words. `pai-gate` goes by
+    /// `stop/settled` (contract 0.338).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stop_sound: bool,
     /// With `settled`, or on a stop (contract 0.122): when the line ended, the
     /// time of a stop asked in it. Absent when its end isn't known, as for one
-    /// typed or still open.
+    /// typed or still open. A stop with no line, as nobody could judge the word heard, has the word's own
+    /// time here (contract 0.338).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended_us: Option<u64>,
     /// The mind has how the line's second reading went (contract 0.265): until this is said, `hearing/line` says it
@@ -1196,12 +1373,9 @@ impl CallVerdict {
         self.settled.then_some(self.called.open || halts)
     }
 
-    /// Whether somebody in the room said it aloud to the lamp: not one typed, nor a computer's.
+    /// Whether somebody in the room said it aloud to the lamp: not one typed.
     pub fn said_aloud_to_the_lamp(&self) -> bool {
-        let aloud = !matches!(
-            self.called.why,
-            Some(CalledWhy::Computer | CalledWhy::Typed)
-        );
+        let aloud = self.called.why != Some(CalledWhy::Typed);
         aloud && self.to_the_lamp() == Some(true)
     }
 
@@ -1717,6 +1891,21 @@ pub struct MindDecision {
     /// (contract 0.235). Told before those words are heard, for who keeps what the lamp says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub withheld: Option<crate::memory_record::Withheld>,
+    /// Its answer to a line is over, and how: told again with this once the last of its words were
+    /// said (contract 0.359). An answer may be said in parts, so no one end the voice tells is that.
+    /// Never of one that said nothing: that is over as it is told.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub over: Option<AnswerOver>,
+}
+
+/// How an answer that was said ended ([`MindDecision::over`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnswerOver {
+    /// All of its words were said.
+    Whole,
+    /// It was ended before its end, or its end isn't known.
+    Cut,
 }
 
 impl MindDecision {
@@ -1752,6 +1941,9 @@ impl MindDecision {
                 return invalid("a decision that said something did not stay quiet".into());
             }
             check_code("quiet", quiet)?;
+        }
+        if self.over.is_some() && !(self.said && self.cause == MindCause::Line) {
+            return invalid("only an answer that was said is told as over".into());
         }
         Ok(())
     }
@@ -1817,15 +2009,19 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
         (RobotOutcome::TOPIC, RobotOutcome::declaration()),
         (crate::ActProgress::TOPIC, crate::ActProgress::declaration()),
         (HearingTurn::TOPIC, HearingTurn::declaration()),
+        (HearingHeard::TOPIC, HearingHeard::declaration()),
+        (HearingWord::TOPIC, HearingWord::declaration()),
         (HearingLine::TOPIC, HearingLine::declaration()),
         (SttUse::TOPIC, SttUse::declaration()),
         (CallVerdict::TOPIC, CallVerdict::declaration()),
         (CallPause::TOPIC, CallPause::declaration()),
+        (StopSettled::TOPIC, StopSettled::declaration()),
         (crate::VoicePhrase::TOPIC, crate::VoicePhrase::declaration()),
         (
             crate::VoiceSentence::TOPIC,
             crate::VoiceSentence::declaration(),
         ),
+        (crate::VoiceSaying::TOPIC, crate::VoiceSaying::declaration()),
         (crate::VoiceNow::TOPIC, crate::VoiceNow::declaration()),
         (crate::VoiceCare::TOPIC, crate::VoiceCare::declaration()),
         (Impulses::TOPIC, Impulses::declaration()),

@@ -12,6 +12,11 @@ It hears the room, not the words. It owns microphone 1, in the base, and says:
   with how sure it is. It puts no bar on them: who reads them decides. Beside
   them the scores of speech, music, laughter, a door and footsteps, always.
 
+Asked with a sound attached (`ears/somebody`, from `pai-hear` alone), it answers
+how sure the same model is that somebody speaks in it, in the second where it is
+surest. It puts no bar on that either, the sound is gone with the answer, and it
+needs no yes to room sounds: it is given a line, never the room.
+
 It listens only while the voice's lease on `voice/privacy` says yes. It names
 sounds only with a person's yes to room sounds. It keeps no sound.
 
@@ -31,9 +36,10 @@ sounds only with a person's yes to room sounds. It keeps no sound.
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `gate/senses` | kept | `pai-gate`, `pai-hear` |
 | `mic1/audio` | – | `pai-voice` |
-| `voice/privacy` | – | `pai-voice` |
-| `voice/state` | – | `pai-voice` |
+| `speaker/played` | – | `pai-hear`, `pai-sound` |
+| `voice/state` | – | `pai-speak`, `pai-voice` |
 
 From the hardware: microphone 1.
 
@@ -41,16 +47,22 @@ From the hardware: microphone 1.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `ears/classes` | – | `pai-control`, `pai-skills`, `pai-world` |
+| `ears/classes` | – | `pai-skills`, `pai-world` |
 | `ears/level` | – | `pai-voice` |
 | `ears/sudden` | – | `pai-world` |
-| `mic1/audio` | – | `pai-control`, `pai-name`, `pai-voice` |
+| `mic1/audio` | – | `pai-control`, `pai-hear`, `pai-name`, `pai-sound`, `pai-voice` |
+
+## Asks
+
+| It answers | Asked by |
+|---|---|
+| `ears/somebody` | no program |
 
 ## Its code and tests
 
 - **Code:** `os/crates/ears`
 - **On a lamp:** `os/deploy/product/pai-ears.service`
-- **Tests:** beside the code and in `os/crates/ears/tests/body_sounds_stay_home.rs`, `os/crates/ears/tests/pcm_bus.rs`
+- **Tests:** beside the code and in `os/crates/ears/tests/body_sounds_stay_home.rs`, `os/crates/ears/tests/its_own_sounds.rs`, `os/crates/ears/tests/pcm_bus.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-ears`
 - **Scenes that check a topic it writes:** `thought-knock`
 
@@ -99,6 +111,7 @@ target/release/pai-bus --root ~/.lampsim/ears/bus tap ears/sudden
 - `os/crates/ears/src/privacy.rs`: when it may listen. One comment there says the
   model never runs on a lamp with no slide; the code does run it, with the yes.
 - `os/crates/ears/src/classes.rs`: the model, its sounds and music styles.
+- `os/crates/ears/src/somebody.rs`: `ears/somebody`, "is there a voice in this?".
 - `os/crates/ears/src/main.rs`: the options and `check`.
 
 Long pages: [ears.md](../ears.md), [sound-events.md](../sound-events.md).

@@ -105,7 +105,7 @@ pub const HEYGEN_VOICE_FILE: &str = "heygen.voice";
 /// `POST` [`pai_msgs::own_voice::heygen_speech`] of it.
 pub const HEYGEN_VOICE_API: &str = pai_msgs::own_voice::HEYGEN_API;
 /// The unit the helper restarts at a quiet moment, so the voice takes it.
-pub const VOICE_UNIT: &str = "pai-voice.service";
+pub const VOICE_UNIT: &str = "pai-speak.service";
 /// The unit that answers a person's lines on their own model: restarted with
 /// the voice after a model key's change, which its `LoadCredential=` copies
 /// only at its start.
@@ -141,8 +141,8 @@ pub const TURN_OFF_UNIT: &str = "pai-skills.service";
 /// (`Slice=pai-parts.slice` in its product unit), as [`ASKER_CGROUP`].
 pub const TURN_OFF_CGROUP: &str = "/pai.slice/pai-parts.slice/pai-skills.service";
 
-/// The mind, which may ask the change helper for one thing alone, the town the person set gone, once they
-/// asked it to forget everything about them and said yes to its question
+/// The mind, which may ask the change helper for two things alone, the town the person set and the kept
+/// logs gone, once they asked it to forget everything about them and said yes to its question
 /// (contract 0.297; `change::mind_asker_may`).
 pub const MIND_CGROUP: &str = "/pai.slice/pai-parts.slice/pai-mind.service";
 
