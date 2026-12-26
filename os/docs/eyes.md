@@ -1744,6 +1744,12 @@ this room" until someone asks to be recognised.
   rest, as the recording names them; scholes-P1's F3), said once the check
   has decided, so a journal shows why a name was kept or let go. Numbers
   and the path only, never a name.
+- **An old print of the owner's voice goes.** Until 10 November 2026 the old
+  voice could keep one beside the faces, for sending a mail in the owner's name
+  ([same-voice.md](same-voice.md)). Nothing makes one or goes by one since only
+  `pai-mind` answers, so the eyes remove `owner-voice.json` and
+  `owner-voice.json.new` as they start (`who::clear_old_voice_print`), and the
+  journal says so once.
 - **Kept.** `--people FILE` (on lamp-4ace `/var/lib/pai-eyes/people.json`,
   in a directory of mode 0700 and a file of mode 0600). Per person: the
   name, up to five prints and when they were added; with
