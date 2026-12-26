@@ -899,6 +899,33 @@ fn named_zone(name: &str) -> Result<TimeZone, TimeError> {
     Ok(zone)
 }
 
+/// A page uses the same civil hours and weekday names as a spoken request.
+pub fn skill_when(schedule: &pai_msgs::SkillTime) -> Result<When, TimeError> {
+    use pai_msgs::SkillTime;
+    let time = match schedule {
+        SkillTime::Daily { time }
+        | SkillTime::Weekdays { time }
+        | SkillTime::Weekly { time, .. } => time,
+    };
+    parse_time(time)?;
+    Ok(match schedule {
+        SkillTime::Daily { .. } => When::Daily {
+            time: time.clone(),
+            zone: None,
+        },
+        SkillTime::Weekdays { .. } => When::Weekdays {
+            time: time.clone(),
+            zone: None,
+        },
+        SkillTime::Weekly { weekday, .. } => When::Weekly {
+            weekday: serde_json::from_value(serde_json::Value::String(weekday.clone()))
+                .map_err(|_| TimeError::InvalidTime)?,
+            time: time.clone(),
+            zone: None,
+        },
+    })
+}
+
 fn parse_time(raw: &str) -> Result<Time, TimeError> {
     let b = raw.as_bytes();
     if b.len() != 5 || b[2] != b':' || ![b[0], b[1], b[3], b[4]].iter().all(u8::is_ascii_digit) {

@@ -41,6 +41,19 @@ The list shows the skill by name. Cancellation removes a future run and forgetti
 The store writes schema 3 while it contains a skill or a weekday repeat. Older builds set that store aside on downgrade.
 With ordinary timers and reminders alone the store still uses schema 1 or 2.
 
+### A time that belongs to a skill
+
+The [page’s own time](skill-format.md#a-pages-own-time) comes from the enabled list.
+`pai-schedule` listens to `skills/changed` and reads `skills/brief` on a separate thread.
+Only a complete answer can remove a time. A saved page waits for confirmation on restart.
+A reload that keeps the same name and time keeps the same occurrence and delivery id.
+A different time replaces the old one. Disabling or removing the skill withdraws its own time.
+A time the person set separately stays theirs to cancel. The task owner opens the page at launch,
+so the skill owner still checks whether the skill is on and permitted.
+
+The store writes schema 4 while a page has its own time. An earlier build sets the whole
+store aside, including ordinary reminders. Reading older stores still works.
+
 ## Who asks, and how
 
 `pai-schedule` does the timer and reminder tools itself (`schedule/src/tools.rs`; contract 0.173).

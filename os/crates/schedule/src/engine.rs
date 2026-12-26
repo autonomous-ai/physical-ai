@@ -16,6 +16,7 @@ use std::{
     fmt, io,
 };
 
+mod installed;
 mod stored;
 
 /// Optional stored metadata may be added without a bump. New enum values,
@@ -25,10 +26,14 @@ mod stored;
 /// written as 2 only while it holds one ([`written_schema`]); otherwise as 1,
 /// which a build from before reads as it always did.
 /// 3: a scheduled skill or a Monday-to-Friday repeat.
-const SCHEMA: u32 = 3;
+/// 4: an installed page's own time, started only while the page is on.
+const SCHEMA: u32 = 4;
 
 /// Write the oldest schema whose readers understand the whole schedule.
 fn written_schema(state: &State) -> u32 {
+    if state.items.iter().any(|i| i.text.installed()) {
+        return 4;
+    }
     if state.items.iter().any(|item| {
         !item.text.spoken() || matches!(item.deadline.repeat, Some(time::Repeat::Weekdays { .. }))
     }) {
@@ -172,6 +177,10 @@ enum Content {
     // Old stores and ordinary reminders still hold a string. A reader that
     // predates skills preserves a non-string as unread instead of saying it.
     Speech(String),
+    Installed {
+        skill: String,
+        schedule: pai_msgs::SkillTime,
+    },
     Skill {
         skill: String,
         words: String,
@@ -197,12 +206,15 @@ impl Content {
     fn label(&self) -> &str {
         match self {
             Self::Speech(text) => text,
-            Self::Skill { skill, .. } => skill,
+            Self::Skill { skill, .. } | Self::Installed { skill, .. } => skill,
         }
     }
     fn valid(&self) -> bool {
         match self {
             Self::Speech(text) => valid_text(text),
+            Self::Installed { skill, schedule } => {
+                pai_msgs::is_skill(skill) && time::skill_when(schedule).is_ok()
+            }
             Self::Skill {
                 skill,
                 words,
@@ -661,6 +673,8 @@ impl State {
 
 pub struct Engine<P: Persistence> {
     persistence: P,
+    /// The saved deadlines are inert until this boot has the enabled list.
+    pages_live: bool,
     set_aside: Option<String>,
     state: State,
     /// The zone a new reminder is set in, by name: `--zone`'s, or with
@@ -918,6 +932,7 @@ impl<P: Persistence> Engine<P> {
         let recovered = state.items.iter().map(|item| item.id).collect();
         Ok(Self {
             persistence,
+            pages_live: false,
             set_aside: set_aside.map(|(_, name)| name),
             state,
             zone: zone.into(),
@@ -1286,7 +1301,9 @@ impl<P: Persistence> Engine<P> {
                     self.state
                         .items
                         .iter()
-                        .filter(|i| i.pending.is_some() && i.text.spoken() == speech)
+                        .filter(|i| {
+                            self.active(i) && i.pending.is_some() && i.text.spoken() == speech
+                        })
                         // By the occurrence each stands for: after time off, a
                         // repeat's newest missed one, not its stored deadline.
                         .min_by_key(|i| (Self::shown(i, now).unix_ms, i.id))
@@ -1319,7 +1336,7 @@ impl<P: Persistence> Engine<P> {
     /// What is still to come, the soonest first (`schedule/next`, contract 0.189).
     pub fn next(&self) -> ScheduleNext {
         let mut ahead: Vec<&Item> = (self.state.items.iter())
-            .filter(|item| item.pending.is_none())
+            .filter(|item| self.active(item) && item.pending.is_none())
             .collect();
         ahead.sort_by_key(|item| (item.effective().unix_ms, item.id));
         let more = ahead.len().saturating_sub(ScheduleNext::MOST);
@@ -1391,6 +1408,7 @@ impl<P: Persistence> Engine<P> {
                     .iter()
                     .filter(|item| {
                         item.id > *after_id
+                            && self.active(item)
                             && (item.text.spoken() || (with_set && !pending_only))
                             && (!pending_only || item.pending.is_some())
                             && visible(asker.as_ref(), item)
@@ -1469,7 +1487,7 @@ impl<P: Persistence> Engine<P> {
                 delivery,
             } => {
                 let item = &self.state.items[find_pending(&self.state, *id, *delivery)?];
-                if *store_id != self.state.store_id || item.text.spoken() {
+                if *store_id != self.state.store_id || item.text.spoken() || !self.active(item) {
                     return Err(err("not_found", "No such scheduled skill."));
                 }
                 // A refusal of the first skill must not hold the ones behind it.
@@ -1479,12 +1497,14 @@ impl<P: Persistence> Engine<P> {
                     .state
                     .items
                     .iter()
-                    .filter(|i| !i.text.spoken() && i.pending.is_some() && key(i) > here)
+                    .filter(|i| {
+                        self.active(i) && !i.text.spoken() && i.pending.is_some() && key(i) > here
+                    })
                     .min_by_key(|i| key(i))
                     .map(|i| (i.id, i.delivery));
                 let blocked = item.pending.as_ref().and_then(|p| p.blocked.as_deref());
                 return Ok(
-                    self.reply(json!({"id":id, "delivery":delivery, "work":item.text,
+                    self.reply(json!({"id":id, "delivery":delivery, "work":item.work(),
                     "person":item.person, "blocked":blocked, "next":next})),
                 );
             }
@@ -1495,7 +1515,7 @@ impl<P: Persistence> Engine<P> {
                 let news = self.state.items.iter().find_map(|item| {
                     let pending = item.pending.as_ref()?;
                     let why = pending.blocked.as_ref()?;
-                    if item.id <= *after_id || pending.told {
+                    if item.id <= *after_id || pending.told || !self.active(item) {
                         return None;
                     }
                     Some(json!({
@@ -1632,6 +1652,12 @@ impl<P: Persistence> Engine<P> {
                     json!({"cancelled":true,"id":id,"delivery":delivery})
                 } else {
                     let index = find_for(&next, *id, asker.as_ref())?;
+                    if next.items[index].text.installed() {
+                        return Err(err(
+                            "skill_time",
+                            "Turn the skill off to stop its own schedule.",
+                        ));
+                    }
                     let delivery = next.items[index].delivery;
                     next.items.remove(index);
                     json!({"cancelled":true,"id":id,"delivery":delivery})
