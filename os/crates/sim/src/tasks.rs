@@ -439,13 +439,12 @@ fn answer(
 /// Where work asked for goes: `on` as `status` names the place, else where the person's work goes.
 fn place(store: &Mutex<Store>, on: Option<&str>) -> Result<String, &'static str> {
     let targets = reply(&json!({"op": "targets"}), true, store, |_, _| {});
-    let to = match on.map(str::to_owned).or(pai_msgs::work_goes_to(&targets)) {
+    match on.map(str::to_owned).or(pai_msgs::work_goes_to(&targets)) {
         Some(on) if on != pai_msgs::ROBOT => {
-            pai_msgs::GoesTo::said(&on).ok_or(pai_msgs::NO_COMPUTER)?
+            pai_msgs::computer_for(&targets, &on).map(|(computer, _)| computer.name)
         }
-        _ => return Ok(pai_msgs::ROBOT.to_owned()),
-    };
-    pai_msgs::computer_for(&targets, &to).map(|_| to.computer)
+        _ => Ok(pai_msgs::ROBOT.to_owned()),
+    }
 }
 
 /// One request's answer: pai-tasks' shapes, its route's rule (prepare and

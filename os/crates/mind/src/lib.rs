@@ -3951,7 +3951,7 @@ impl Mind {
         }
         // A place that is none is said back, never left out: the work would go elsewhere.
         if let Some(on) = given("on").filter(|_| !is_skill) {
-            ask.on = pai_msgs::GoesTo::place(&on);
+            ask.on = pai_msgs::place_named(&on);
             if ask.on.is_none() {
                 let told = serde_json::json!({"ok": false, "why": pai_msgs::NO_COMPUTER});
                 return (None, told);
