@@ -9058,9 +9058,12 @@ fn carried_12837(
 
 /// #12837 on the Lite, lamp-9e5f on 26 December: a person's line begun
 /// while a wordless line of the room's is held for its words is carried in
-/// it, on its stream: one request, with the sound of both lines, admitted
-/// at the person's first word. The held line was admitted in its place,
-/// with none of the person's sound, and its request heard no words.
+/// it, on its stream, and admitted at the person's first word. The held
+/// line, answered with no word once the person's had begun, is the room's
+/// and left out: the request has the person's line alone, block for block
+/// as it would without the room's before it. The held line was admitted in
+/// the person's place, with none of their sound; then, carried whole, its
+/// room's sound came first and the request's words that much later.
 #[test]
 fn on_the_lite_a_line_begun_while_a_wordless_one_is_held_is_carried_in_it() {
     let _one = super::pilot_faults::one_session();
@@ -9076,7 +9079,7 @@ fn on_the_lite_a_line_begun_while_a_wordless_one_is_held_is_carried_in_it() {
     assert!(interrupted_12837(&run), "{}", run.summary());
     assert_eq!(
         whole_line(&run.seen.second, 2),
-        whole_line(&before.seen.second, 2) + whole_line(&before.seen.second, 3),
+        whole_line(&before.seen.second, 3),
         "{}",
         run.summary()
     );
