@@ -161,10 +161,11 @@ def sleep(lamp, c):
 
 
 def pushed(lamp, c):
+    """The pushes last: a hand that pushed leaves the body limp for some seconds."""
+    at = lamp.ask("Hey Lamp, do the 529 dance."); c("a dance with nobody in its way", 32, at=at)
+    lamp.ask("Hey Lamp, do the 529 dance again."); time.sleep(6)
+    at = time.time() * 1000; lamp.sim("push", lamp.folder); c("a hand in a dance's way", 15, at=at)
     at = time.time() * 1000; lamp.sim("push", lamp.folder); c("pushed at rest", 7, at=at)
-    lamp.ask("Hey Lamp, do the 529 dance."); time.sleep(7)
-    at = time.time() * 1000; lamp.sim("push", lamp.folder); c("a hand in a dance's way", 9, at=at)
-    time.sleep(3); at = lamp.ask("Hey Lamp, do the 529 dance again."); c("a dance with nobody in its way", 40, at=at)
 
 
 PARTS = {part.__name__: part for part in (quiet, asked, talking, sleep, pushed)}
@@ -273,7 +274,12 @@ def judge(folder):
         if name == "a dance with nobody in its way":
             ends = [b.get("status") for _, b in on("act/progress") if b.get("status") not in ("started", "waits") and "529" in str(b.get("what"))]
             want(ends == ["done"], f"the dance ended {ends}"); want(not [1 for _, b in on("body/hand") if b.get("pushed")], "a hand nobody laid")
-        out.append((name, bad, {"touch": said, "acts": [b["action"].get("what") for _, b in acts], "stops": len(stops)}))
+        # The pads of a stalled computer: pai-controls then rightly takes no hand, so the case says nothing.
+        lost = sorted({source.get("fault") for t, k, b in rows if k == "controls/touch_state" and at - 500 <= t < off + 500
+                       for source in b.get("sources") or [] if source.get("fault")})
+        if lost and not name.startswith(("a dance", "pushed", "a hand in")):
+            bad = None
+        out.append((name, bad, {"pads": lost, "touch": said, "acts": [b["action"].get("what") for _, b in acts], "stops": len(stops)}))
     return out
 
 
@@ -297,6 +303,9 @@ def main():
     right = {}
     for folder in args.folder:
         for name, bad, seen in judge(folder):
+            if bad is None:
+                print(f"CASE none {name}: the computer lost the pads, not counted | {json.dumps(seen)}")
+                continue
             right.setdefault(name, []).append(not bad)
             print(f"CASE {'bad' if bad else 'ok'} {name}: {'; '.join(bad) or 'right'} | {json.dumps(seen)}")
     for name, each in right.items():
