@@ -102,6 +102,9 @@ speaks now sounds at once, with nobody asked. One kept in an older voice is used
 that has never reached its voice's service has none of them, and stays silent. A factory reset removes
 them, as the voice may be a person's own.
 
+**Only sound is played or kept.** Any service, and the relay before it, may say what is wrong in words with a 200. An answer that
+says of itself that it is JSON or text is no sound, whichever service it is of: the next voice is asked, as when a service refuses.
+
 While `pai-voice` runs it says all this itself, as before, and neither of the two does.
 
 ### It must sound as it does now
