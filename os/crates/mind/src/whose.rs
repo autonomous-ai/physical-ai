@@ -57,8 +57,9 @@ pub(crate) fn now(all: &[Same]) -> &'static str {
 }
 
 /// The argument in which a call says which of the lines asks for it: one of them, letter for letter, as the
-/// function's own shape lists them. A number was 1 whichever line it was; the words were wrong in none of 48,
-/// and the very line in 59 of 59 (core-loop-m2's counts, 26 and 27 Dec), so nothing is left to be matched.
+/// function lists them. A number was 1 whichever line it was. With the lines told there it wrote the very line
+/// in 76 of 76; held to them by the function's `enum`, it named another person's in 5 of 64 plays, as its own first
+/// word wasn't one of theirs (core-loop-m2's counts, 26 and 27 Dec).
 pub(crate) const ASKED_IN: &str = "asked_in";
 
 /// Whether what `name` does is done for one person: whoever asked for it.
@@ -124,9 +125,10 @@ impl Several {
                 continue;
             }
             let parameters = &mut function["parameters"];
-            parameters["properties"][ASKED_IN] = json!({"type": "string", "enum": lines, "description":
+            parameters["properties"][ASKED_IN] = json!({"type": "string", "description":
                 "The line that asks for this, word for word as it was said to you. The lines that wait \
-                 aren't all one person's, and this is done for whoever said it."});
+                 aren't all one person's, and this is done for whoever said it. One of these: "
+                .to_owned() + &json!(lines).to_string()});
             match parameters["required"].as_array_mut() {
                 Some(required) => required.insert(0, ASKED_IN.into()),
                 None => parameters["required"] = json!([ASKED_IN]),
@@ -263,7 +265,8 @@ mod tests {
         let required = &tools[0]["function"]["parameters"]["required"];
         assert_eq!(required, &json!([ASKED_IN, "text"]));
         let asked_in = &tools[0]["function"]["parameters"]["properties"][ASKED_IN];
-        assert_eq!(asked_in["enum"], json!([first, then]));
+        let told = asked_in["description"].as_str().unwrap();
+        assert!(told.ends_with(&json!([first, then]).to_string()), "{told}");
         assert!(tools[1]["function"]["parameters"]["required"].is_null());
     }
 
