@@ -282,6 +282,8 @@ struct TurnNow {
     line: Option<String>,
     /// Why it is no longer wanted: its `turn.end`, a newer turn, or its computer is gone.
     over: Option<&'static str>,
+    /// `pai-act` has taken back all that its line asked for: nothing comes of that line any more.
+    let_go: bool,
 }
 
 impl Going {
@@ -1073,20 +1075,28 @@ impl Lamp {
             re,
             now: Mutex::default(),
         });
-        {
+        // The ask of an earlier one is taken back here: this one may never come to ask, as when its prompt isn't said.
+        let waits = {
             let mut voice = self.voice.lock().expect("voice");
             if voice.turns.keys().any(|other| other != client) {
                 return Err(Error::new(ErrorCode::Busy, ANOTHERS_TURN));
             }
             let earlier = voice.turns.insert(client.to_owned(), Arc::clone(&going));
-            if let Some(earlier) = earlier {
-                earlier.ends(turns::NEWER);
-            }
-        }
+            // One that was ended before is being taken back already.
+            let waits = earlier.is_some_and(|earlier| {
+                let wanted = earlier.now().over.is_none();
+                earlier.ends(turns::NEWER).is_none() && wanted
+            });
+            waits.then(|| door.taking_back())
+        };
         let (voice, events, client) = (self.voice.clone(), self.events.clone(), client.to_owned());
         // Off the door's lock, as a say.
         std::thread::spawn(move || {
+            if let Some(ask) = waits {
+                ask.now();
+            }
             let still = || going.now().over.is_none();
+            let let_go = || going.now().let_go;
             let opened = |line: Option<&str>| {
                 let mut now = going.now();
                 now.line = line.map(str::to_owned);
@@ -1094,14 +1104,15 @@ impl Lamp {
                 drop(now);
                 // It was ended as somebody began to speak.
                 if over && let Some(line) = line {
-                    drop(line_back(&acts, &client, line));
+                    let let_go = line_back(&acts, &client, line).is_ok();
+                    going.now().let_go = let_go;
                 }
             };
             let said = prompt.map(|prompt| said_by_act(&acts, &prompt, &|| !still()));
             let over = match said {
                 Some((how, why)) if how != "finished" => (how, why),
                 _ => match door.turn() {
-                    Ok(turn) => turn.goes(turns::FOR, &still, opened),
+                    Ok(turn) => turn.goes(turns::FOR, &still, &let_go, opened),
                     Err(error) => (
                         "dropped",
                         Some(format!("the hearing did not take it: {error}")),
@@ -1143,7 +1154,10 @@ impl Lamp {
         Ok(Reply::Later(Box::new(move || {
             match line {
                 Err(ask) => ask.now(),
-                Ok(line) => line_back(&acts, &client, &line)?,
+                Ok(line) => {
+                    line_back(&acts, &client, &line)?;
+                    going.now().let_go = true;
+                }
             }
             Ok(json!({"turn": "ended", "started": going.re}))
         })))
@@ -3163,7 +3177,7 @@ mod tests {
     }
 
     /// Once somebody has spoken, `turn.end` takes back what their line asked for and nothing else, by the line's id;
-    /// also when they began in the moment it was ended.
+    /// also when they began in the moment it was ended. That is the end of the turn: no word of the mind is waited for.
     #[test]
     fn a_turn_that_is_answered_ends_by_its_line() {
         for as_it_ends in [false, true] {
@@ -3190,10 +3204,70 @@ mod tests {
             );
             assert_eq!(of, (ActionKind::Withdraw, "h-1", Some("h-1")));
             assert_eq!(ending.join().unwrap().unwrap()["started"], 3);
-            hears.line("h-1", Some("What's on my list?"));
-            hears.answers("d-1", "h-1", Some(("cut", Some("withdrawn"))));
             let ended = json!({"ev": "done", "re": 3, "how": "cut_short", "why": ENDED});
             assert_eq!(done(&told).1, ended);
+            answer(&mut lamp, "c_2", 5, &op(START)).unwrap();
+            hears.asked();
+        }
+    }
+
+    /// The ask `waits` is asked back, and let go.
+    fn is_taken_back(hears: &mut turns::tests::Lamp, waits: pai_bus::service::Request) {
+        let back = hears.asked();
+        assert_eq!(back.body, json!({"for_ms": 0}));
+        hears.door.reply(waits, Err("withdrawn".into())).unwrap();
+        hears.door.reply(back, Ok(json!({}))).unwrap();
+    }
+
+    /// The `done` of turn 3 as a newer one of its computer's took its place.
+    fn newer() -> Value {
+        let why = "dropped: a newer turn of its computer's";
+        json!({"ev": "done", "re": 3, "how": "dropped", "why": why})
+    }
+
+    /// A turn that never comes to ask, its prompt refused, leaves no ask of the one it took the place of.
+    #[test]
+    fn a_newer_turn_whose_prompt_is_not_said_leaves_no_ask_behind() {
+        let shut = |_: &ActRequest| json!({"turn": "refused", "why": "shut"});
+        let (mut lamp, _act, mut hears, told) = with_turns(shut);
+        answer(&mut lamp, "c_1", 3, &op(START)).unwrap();
+        let waits = hears.asked();
+        let start = op(r#"{"id":5,"op":"turn.start","prompt":"Hello?"}"#);
+        answer(&mut lamp, "c_1", 5, &start).unwrap();
+        is_taken_back(&mut hears, waits);
+        let (one, other) = (done(&told).1, done(&told).1);
+        let (first, second) = if one["re"] == 3 {
+            (one, other)
+        } else {
+            (other, one)
+        };
+        assert_eq!(first, newer());
+        assert_eq!(second["why"], "refused: the lamp is muted");
+        assert!(
+            hears
+                .door
+                .recv(Duration::from_millis(50))
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    /// The person says "stop" or "wait", or the lamp is muted before its first word: the mind says of that line too what
+    /// became of it, with nothing said. The turn ends, and another computer's is taken.
+    #[test]
+    fn a_turn_ends_when_its_line_asks_for_no_answer() {
+        for quiet in ["stop", "pause", "muted"] {
+            let (mut lamp, _act, mut hears, told) = with_turns(given);
+            answer(&mut lamp, "c_1", 3, &op(START)).unwrap();
+            let waits = hears.asked();
+            hears.door.reply(waits, Ok(json!({"line": "h-1"}))).unwrap();
+            hears.line("h-1", Some("Stop."));
+            hears.leaves("d-1", "h-1", quiet);
+            let why = format!("dropped: {quiet}");
+            let left = json!({"ev": "done", "re": 3, "how": "dropped", "why": why});
+            assert_eq!(done(&told).1, left);
+            answer(&mut lamp, "c_2", 4, &op(START)).unwrap();
+            hears.asked();
         }
     }
 
@@ -3204,11 +3278,9 @@ mod tests {
         answer(&mut lamp, "c_1", 3, &op(START)).unwrap();
         let first = hears.asked();
         answer(&mut lamp, "c_1", 5, &op(r#"{"id":5,"op":"turn.start"}"#)).unwrap();
+        is_taken_back(&mut hears, first);
+        assert_eq!(done(&told).1, newer());
         let second = hears.asked();
-        hears.door.reply(first, Err("newer".into())).unwrap();
-        let why = "dropped: a newer turn of its computer's";
-        let newer = json!({"ev": "done", "re": 3, "how": "dropped", "why": why});
-        assert_eq!(done(&told).1, newer);
         hears
             .door
             .reply(second, Ok(json!({"line": "h-1"})))

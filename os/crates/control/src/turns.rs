@@ -118,11 +118,12 @@ pub struct Turn {
 impl Turn {
     /// Opens the next line and waits for the end of its answer: `line` is told the id of the line that was opened. A
     /// sound with no words in it asked nothing: while the turn is `still` wanted the next one is opened, in what is left
-    /// of `within`.
+    /// of `within`. A line that was `let_go` is over there and then, whatever the mind says of it.
     pub fn goes(
         mut self,
         within: Duration,
         still: &dyn Fn() -> bool,
+        let_go: &dyn Fn() -> bool,
         line: impl Fn(Option<&str>),
     ) -> Over {
         self.door.is_free();
@@ -145,8 +146,8 @@ impl Turn {
                 return dropped("the hearing did not take it");
             };
             line(Some(&opened));
-            match self.worded(&opened) {
-                Ok(true) => return self.answered(&opened),
+            match self.worded(&opened, let_go) {
+                Ok(true) => return self.answered(&opened, let_go),
                 Ok(false) => line(None),
                 Err(why) => return dropped(why),
             }
@@ -154,8 +155,8 @@ impl Turn {
     }
 
     /// Whether `line`, now that it is over, has any words. Words nobody could read are words.
-    fn worded(&mut self, line: &str) -> Result<bool, &'static str> {
-        loop {
+    fn worded(&mut self, line: &str, let_go: &dyn Fn() -> bool) -> Result<bool, &'static str> {
+        while !let_go() {
             match self.lines.recv(LOOK) {
                 Ok(Some(message)) => {
                     let Ok(said) = message.parse::<HearingLine>() else {
@@ -171,12 +172,13 @@ impl Turn {
                 Err(_) => return Err("the hearing is gone"),
             }
         }
+        Ok(true)
     }
 
     /// How the answer to `line` went. The mind tells its decision once its words are over, and the end of those words
     /// was told before.
-    fn answered(&mut self, line: &str) -> Over {
-        loop {
+    fn answered(&mut self, line: &str, let_go: &dyn Fn() -> bool) -> Over {
+        while !let_go() {
             let decision = match self.decisions.recv(LOOK) {
                 Ok(Some(message)) => message.parse::<MindDecision>().ok(),
                 Ok(None) if self.gone(MindDecision::TOPIC) => return dropped("the mind is gone"),
@@ -206,6 +208,7 @@ impl Turn {
                 _ => dropped(decision.quiet.as_deref().unwrap_or("not answered")),
             };
         }
+        ("cut_short", None)
     }
 
     /// Whether nobody publishes `topic` any more.
@@ -337,7 +340,7 @@ pub(crate) mod tests {
                     let line = line.unwrap_or("no words").to_owned();
                     told.lock().unwrap().push(line);
                 };
-                turn.goes(within, &still, line)
+                turn.goes(within, &still, &|| false, line)
             });
             is_ready.recv().unwrap();
             (turn, lines)
@@ -373,6 +376,14 @@ pub(crate) mod tests {
                 said["words"] = json!(words);
             }
             self.tell(0, said);
+        }
+
+        /// The mind leaves `line` unanswered, and says why.
+        pub(crate) fn leaves(&mut self, id: &str, line: &str, quiet: &str) {
+            self.tell(
+                1,
+                json!({"id": id, "cause": "line", "cause_id": line, "said": false, "quiet": quiet}),
+            );
         }
 
         /// The mind answered `line` in the decision `id`, and its words went so.

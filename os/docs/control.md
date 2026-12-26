@@ -976,16 +976,21 @@ listening. The person wins over each, as "Who wins" says.
   | it is answered | `mind/decision`, by the line's id |
   | how its words went | `robot/outcome`, by the decision's id |
 
+  A "stop", a "wait" and a line let go by a mute get no answer, and a decision
+  with nothing said and why: the `done` is `dropped` with that why. An earlier
+  turn's ask that still waits is taken back as a newer one starts, also when
+  the newer one never comes to ask, its prompt refused.
+
   When `pai-hear` or `pai-mind` is gone in the middle of it, the `done` says
   that. Nothing is waited for by a clock but the 20 s.
 - **`turn.end`** asks `hearing/open {for_ms: 0}` while the turn waits, and
   after that `act/ask` a `withdraw` of its line, `asked_by` the same line
   (contract 0.335). The reply is `{"turn":"ended","started":18}`, the
   `turn.start` it ended. The start's `done` follows: `dropped: ended by this
-  computer` if nothing of its answer had sounded, or `cut_short`, "ended by
-  this computer", if the end cut an answer that had begun, so a developer can
-  tell it from one heard whole. Somebody who began to speak in the same
-  moment is heard, and their line taken back.
+  computer` if nobody had spoken yet, or `cut_short`, "ended by this
+  computer", once somebody had. It is told as `pai-act` has taken the line
+  back, and another computer may have its turn then. Somebody who began to
+  speak in the same moment is heard, and their line taken back.
 - **`listen.set false`** opens one say socket connection for the computer
   and sends `{"skill":"control","listen":false}` on it; the reply waits for
   the voice's `muted`: `{"mute":"held"}`. The door keeps that connection,
