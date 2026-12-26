@@ -7161,7 +7161,7 @@ Fields of `CallPause` (`crates/msgs/src/brain_v3.rs`):
 |---|---|---|---|
 | `line` | string | — | The line's id, as `hearing/line` carries it. |
 | `until_us` | integer | µs | The pause it is of, as it came. |
-| `finished` | one of `yes`, `no`, `not_known` | — | — |
+| `finished` | one of `yes`, `no`, `not_known`, `asked` | — | — |
 | `at_us` | integer | µs | — |
 
 Example values (made up from the type, not from a lamp):

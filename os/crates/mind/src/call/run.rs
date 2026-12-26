@@ -738,7 +738,12 @@ pub fn serve(
                     answer,
                 } => {
                     // Of a pause before, the talk begun since is another.
-                    if call.answered_at_a_pause(&line, until_us, answer)
+                    let newest = call.answered_at_a_pause(&line, until_us, answer);
+                    let now_us = clock_now();
+                    if let Some(said) = call.is_nobodys(&line, until_us, now_us) {
+                        let _ = pauses.publish_json(now_us, &said);
+                    }
+                    if newest
                         && answer == Answer::NotForIt
                         && let Some(mind) = asking.and_then(|asking| asking.talk.as_ref())
                     {
@@ -867,6 +872,13 @@ pub fn serve(
             if let Some(said) = said {
                 eprintln!("pai-call: line {}: no answer at a pause", line.line);
                 let _ = pauses.publish_json(now_us, &said);
+            }
+        }
+        // A model that takes a moment cuts nobody off (contract 0.377). One that gave no answer the last time isn't waited
+        // for: how it sounded decides, as was just said.
+        if in_reach {
+            for asked in call.being_asked(now_us) {
+                let _ = pauses.publish_json(now_us, &asked);
             }
         }
         // An answer begun at that pause gives way to one for the better words.
