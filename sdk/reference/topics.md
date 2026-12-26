@@ -6811,7 +6811,8 @@ Example values (made up from the type, not from a lamp):
       "voice_only": true,
       "says": [
         "example"
-      ]
+      ],
+      "reflex": true
     }
   ]
 }
@@ -9098,6 +9099,7 @@ One act the lamp can do: its file's name, and what it shows.
 | `voice` | string (may be absent) | — | How the voice says the words the act is marked on, in plain words (`whispers`; contract 0.221). |
 | `voice_only` | boolean (may be absent) | — | It has that and asks nothing of the body or the light. |
 | `says` | list of string (may be absent) | — | What the act itself says as it goes (contract 0.256), as its file has it written out: the voice makes each ahead. |
+| `reflex` | boolean (may be absent) | — | Its file says that it is a reflex (contract 0.304): the lamp does it by itself for what was done to it, and no mind is offered it. |
 
 <a id="type-openline"></a>
 

@@ -30,6 +30,7 @@ use pai_msgs::{
     Drawn, DrawnLight, DrawnMove, GateHold, Output, Priority, RobotOutcome, Stand, TasksProgress,
     Went, WorkStatus, memory_note::Note, rank,
 };
+use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::collections::{BTreeSet, HashMap, VecDeque};
 
@@ -231,6 +232,8 @@ pub enum Ask {
         id: String,
         cause: Option<String>,
         words: String,
+        /// One of the lamp's own with no words, in place of them (contract 0.304).
+        own: Option<pai_msgs::OwnSound>,
         made: bool,
         priority: Priority,
     },
@@ -1305,10 +1308,15 @@ impl Turns {
             return Taken::Passed("seen");
         }
         if kind == ActionKind::Talk {
+            let own = request.action.args.get(pai_msgs::OwnSound::ARG);
+            let Ok(own) = own.map(pai_msgs::OwnSound::deserialize).transpose() else {
+                return Taken::Passed("empty");
+            };
             return Taken::Given(Ask::Sound {
                 id: request.id.clone(),
                 cause: request.cause.clone(),
                 words: request.action.what.trim().to_owned(),
+                own,
                 made: false,
                 priority: claim_of(request),
             });
