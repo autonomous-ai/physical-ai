@@ -270,7 +270,7 @@ export declare const topics: {
   readonly room_state: Topic<"room/state", RoomState>;
   /** Someone at the desk stood up and left (#1678): `sitting_s`, the sitting they left, and `side` (`left` or `right`, the side of the picture they were last seen at; added 2026-10-20, optional, left ou… */
   readonly room_stood_up: Topic<"room/stood_up", StoodUp>;
-  /** Counts and, while enabled and ready, the identity and timing of the first pending speech and the first pending skill. */
+  /** Counts and, while enabled and ready, the identity and timing of the first pending speech, the first pending skill and the first thing the talk does itself (`yours`, contract 0.382; not in `pending`). */
   readonly schedule_due: Topic<"schedule/due", ScheduleDue>;
   /** Whether the owner's opt-in to seen activity stands as `pai-seen` holds it (#6543, seen.md): `on`, yes or no, with no name, time or word; no fresh value is no. */
   readonly seen_opt_in: Topic<"seen/opt_in", SeenOptIn>;
@@ -1149,7 +1149,7 @@ export type Rules = { person: string; quiet: boolean; quiet_mornings: boolean; r
 export type SaidLine = { text: string; by: LineBy; source: LineSource; app?: string | null; request?: number | null; cut?: boolean; scope?: LineScope | null; ask?: string | null; own?: OwnLine | null; answers?: string | null };
 
 /** The oldest actionable notice from the Schedule owner's persistent queue. */
-export type ScheduleDue = { stamp: ClockStamp; store_id: string; revision: number; enabled: boolean; ready: boolean; pending: number; waiting_for_clock: number; oldest?: ScheduleNotice | null; skill?: ScheduleNotice | null; missed_skill?: boolean };
+export type ScheduleDue = { stamp: ClockStamp; store_id: string; revision: number; enabled: boolean; ready: boolean; pending: number; waiting_for_clock: number; oldest?: ScheduleNotice | null; skill?: ScheduleNotice | null; yours?: ScheduleNotice | null; missed_skill?: boolean };
 
 /** One pending occurrence, without the person's reminder text. */
 export type ScheduleNotice = { id: number; delivery: number; due_unix_ms: number; late_by_ms?: number | null; late: boolean };

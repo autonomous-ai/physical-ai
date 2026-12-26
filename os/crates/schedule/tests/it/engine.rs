@@ -3448,3 +3448,51 @@ fn installed_page_selected_days_are_checked_and_keep_local_time_across_dst() {
             .starts_with("2026-10-31T08:30")
     );
 }
+
+/// What the talk does itself at a time is offered beside what is only to be said, so neither waits for
+/// the other. It keeps who asked and when, over a restart, and only a reader that knows it reads a store
+/// with one: an older one would say its words.
+#[test]
+fn what_the_talk_does_itself_is_offered_beside_what_is_to_be_said() {
+    const ANA: &str = "p-0123456789abcdef";
+    let disk = Disk::default();
+    let mut e = open(disk.clone(), &now(0));
+    let schema = || {
+        let state = disk.0.lock().unwrap();
+        serde_json::from_slice::<Value>(state.bytes.as_ref().unwrap()).unwrap()["schema"].clone()
+    };
+    set(&mut e, &now(0), 60);
+    assert_eq!(schema(), 1);
+    let ask = Request::SetYours {
+        guard: guard(&e),
+        text: "Look up what's on at eight".into(),
+        when: When::After { seconds: 60 },
+        person: Some(ANA.into()),
+    };
+    let id = e.answer(ask, &now(0)).unwrap()["id"].as_u64().unwrap();
+    assert_eq!(schema(), 6);
+    let ahead = e.next().items;
+    let yours: Vec<bool> = ahead.iter().map(|item| item.yours).collect();
+    assert_eq!(yours, [false, true]);
+    let mut e = open(disk.clone(), &now(1));
+    let at = now(60_000);
+    e.tick(&at).unwrap();
+    let told = due(&e, &at);
+    told.check().unwrap();
+    assert_eq!((told.pending, told.yours.unwrap().id), (1, id));
+    let said = told.oldest.unwrap().id;
+    assert_ne!(said, id);
+    let got = e.answer(Request::Get { id }, &at).unwrap();
+    assert_eq!(
+        (&got["person"], &got["item"]["you_do_it"]),
+        (&json!(ANA), &json!(true))
+    );
+    assert!(got["set_unix_ms"].is_i64());
+    let other = e.answer(Request::Get { id: said }, &at).unwrap();
+    assert!(other.get("person").is_none() && other["item"].get("you_do_it").is_none());
+    ack(&mut e, &at, id, 1);
+    let told = due(&e, &at);
+    assert!(told.yours.is_none() && told.oldest.is_some());
+    ack(&mut e, &at, said, 1);
+    assert!(e.next().items.is_empty());
+}

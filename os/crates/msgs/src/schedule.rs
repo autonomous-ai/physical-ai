@@ -124,6 +124,10 @@ pub struct ScheduleDue {
     /// The skill and the person's words stay on the private service.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skill: Option<ScheduleNotice>,
+    /// First pending thing the talk does itself, as a person asked it to at that time (contract
+    /// 0.382). It isn't in `pending`: what is only to be said doesn't wait for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub yours: Option<ScheduleNotice>,
     /// A page came due while off. Only the talker can read its name.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub missed_skill: bool,
@@ -167,6 +171,9 @@ impl ScheduleDue {
                 "schedule oldest requires enabled, ready and positive pending, and is required then"
                     .into(),
             ));
+        }
+        if self.yours.is_some() && !(self.enabled && self.ready) {
+            return Err(Invalid("what the talk does needs a ready schedule".into()));
         }
         if self.missed_skill && !(self.enabled && self.ready) {
             return Err(Invalid("a missed skill needs a ready schedule".into()));
@@ -219,6 +226,9 @@ pub struct ScheduledItem {
     /// It comes again after that.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub again: bool,
+    /// The talk does it then, itself (contract 0.382): `text` is what they asked it to do.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub yours: bool,
 }
 
 /// Timers, reminders and skills still to come, the soonest first. One that is due is

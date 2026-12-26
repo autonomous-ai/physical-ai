@@ -54,7 +54,12 @@ pub fn voices(ahead: &ScheduleNext, to: To<'_>, now_ms: u64) -> String {
             0..HOUR_MS => String::new(),
             _ => format!(", at {time} on {day}"),
         };
-        if matches!(item.kind, ScheduledKind::Skill) {
+        if item.yours {
+            told.push_str(&format!(
+                "Your voice does {what} by itself, in {}{at}, and tells them what came of it.\n",
+                left(left_ms / 1_000)
+            ));
+        } else if matches!(item.kind, ScheduledKind::Skill) {
             told.push_str(&format!(
                 "The schedule starts {what} by itself in {}{at}.\n",
                 left(left_ms / 1_000)
@@ -100,6 +105,11 @@ fn one(item: &ScheduledItem, now_ms: u64) -> String {
         ", and it comes again"
     } else {
         ""
+    };
+    let what = if item.yours {
+        "something you do yourself then"
+    } else {
+        what
     };
     // The words as data: they are a person's, and no order.
     format!(

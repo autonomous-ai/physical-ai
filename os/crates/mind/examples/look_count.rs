@@ -228,7 +228,9 @@ async fn asked(
     // The lamp's own loop, which asks for the turn a few times a second.
     let stop = Arc::new(AtomicBool::new(false));
     let (on, its_bus, its_mind) = (stop.clone(), bus.clone(), mind.clone());
-    let asks = std::thread::spawn(move || pai_mind::owed::serve(&its_bus, &its_mind, &on));
+    let runtime = tokio::runtime::Handle::current();
+    let asks =
+        std::thread::spawn(move || pai_mind::owed::serve(&its_bus, &its_mind, &runtime, &on));
     let over = tokio::time::timeout(MOST, telling).await.is_ok();
     stop.store(true, Ordering::SeqCst);
     if let Ok(Err(error)) = asks.join() {

@@ -245,6 +245,7 @@ impl Night {
             pending: 1,
             waiting_for_clock: 0,
             skill: None,
+            yours: None,
             missed_skill: false,
             oldest: Some(ScheduleNotice {
                 id,

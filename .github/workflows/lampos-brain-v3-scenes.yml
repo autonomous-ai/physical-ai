@@ -604,6 +604,10 @@ jobs:
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py reminder-stalled --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "what the lamp is to do itself at a time it does then, and tells what came of it"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py yours-later --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "a reminder asked of as it falls due is told once, by the answer"
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py reminder-asked --root "$HOME/.lampsim" --no-build

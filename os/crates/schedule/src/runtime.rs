@@ -534,9 +534,10 @@ fn too_long_request() -> Value {
 // The raw socket has no service identity. A skill is never made out of a reminder.
 fn permits(unit: Option<&str>, request: &Request) -> bool {
     match request {
-        Request::SetSkill { .. } | Request::SkillNews { .. } | Request::SkillTold { .. } => {
-            unit == Some("pai-mind.service")
-        }
+        Request::SetSkill { .. }
+        | Request::SetYours { .. }
+        | Request::SkillNews { .. }
+        | Request::SkillTold { .. } => unit == Some("pai-mind.service"),
         Request::GetSkill { .. } | Request::SkillBlocked { .. } | Request::AckSkill { .. } => {
             unit == Some("pai-tasks.service")
         }
@@ -873,6 +874,7 @@ fn serve_bound<C: Clock>(
                 if !ready {
                     state.oldest = None;
                     state.skill = None;
+                    state.yours = None;
                     state.missed_skill = false;
                 }
                 // The value's own stamp stays the schedule's clock; the
@@ -1070,6 +1072,13 @@ mod tests {
             cause: "line-1".into(),
             person: None,
         };
+        // From a program its words would pass for a person's wish.
+        let yours = Request::SetYours {
+            guard: guard.clone(),
+            text: "Look up what's on at eight".into(),
+            when: crate::time::When::After { seconds: 30 },
+            person: None,
+        };
         let get = Request::GetSkill {
             store_id: guard.store_id.clone(),
             id: 1,
@@ -1104,7 +1113,7 @@ mod tests {
             Some("pai-mind.service"),
             Some("pai-tasks.service"),
         ] {
-            for call in [&set, &news, &told] {
+            for call in [&set, &yours, &news, &told] {
                 assert_eq!(permits(unit, call), unit == Some("pai-mind.service"));
             }
             for call in [&get, &blocked, &ack] {

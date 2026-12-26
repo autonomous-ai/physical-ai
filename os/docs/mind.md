@@ -263,6 +263,13 @@ of are said at the next ask as they were written, but not past a forget or a mut
 (`voice/link`), the plain words are said, which it has rendered already. Until it was heard to its end, a line's own call
 is told that it is due, so "is my tea ready?" has an answer.
 
+**What the lamp does itself at a time** (`yours.rs`; contract [0.382](contract/0.382.md)): "at seven, look up what's on at eight".
+The functions that set a timer or a reminder have `yours`, for when it is the lamp who does it then. Such a call goes to
+`schedule/call` (`set_yours`) from the mind itself. Come due (`yours` on `schedule/due`), its words are answered as the
+line of theirs they are, with every function a line has. It begins only while nobody speaks and nothing is being said,
+gives way to a newer line, and what came of it is told as any answer is. `pai-schedule` is told once that answer is over
+and what it looked up was told, so a restart in between begins it anew. Did the model fail, it is told as a reminder.
+
 **A long talk makes room for it** (`aloud.rs`, `sounding.rs`; contract 0.275). While something a person asked for waits for the
 voice (`act/now`), the mind ends its own talk as the sentence under way ends (`voice/sentence`, `voice/playout`, each taken as it comes; sound whose
 telling was lost on the way has played too, and a pause of the voice has not). What waits has its

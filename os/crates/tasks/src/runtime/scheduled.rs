@@ -245,6 +245,7 @@ mod tests {
             pending: 0,
             waiting_for_clock: 0,
             oldest: None,
+            yours: None,
             missed_skill: false,
             skill: Some(pai_msgs::ScheduleNotice {
                 id: 2,
