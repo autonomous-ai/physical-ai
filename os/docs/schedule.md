@@ -753,7 +753,7 @@ an earlier day were dropped with only a journal line: due at 23:58 with the
 power back at 00:01, nobody ever heard of it. The limits came from a one-minute
 timer that rang 18.4 hours late, as a lamp woke, as if it were over just now
 (#5258, #5219). What was wrong there was how it was told: `pai-mind` tells the
-model how long ago it was due (`late_by`, `owed.rs`), and asks `pai-schedule` for
+model how long ago it was due (`was_due`, `owed.rs`: "5 h 30 min ago, at 12:00"), and asks `pai-schedule` for
 that as it is told, not as it fell due: of one that comes every hour, another is
 meant after a night asleep. Said without the model, in the words made ahead ("Your
 timer is done."), a late one still sounds like one that is over now.

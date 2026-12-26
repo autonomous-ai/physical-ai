@@ -2835,6 +2835,15 @@ impl Mind {
         }
         self.came_to(awaited, &mut results).await;
         self.not_done(cause, calls, &results);
+        if (calls.iter()).any(|call| pai_schedule::tools::is_tool(&call.name))
+            && let Ok(Some((zone, now_ms))) = tokio::task::spawn_blocking(time::zone_now).await
+        {
+            for (call, result) in calls.iter().zip(&mut results) {
+                if pai_schedule::tools::is_tool(&call.name) {
+                    time::when_in_words(result, &zone, now_ms);
+                }
+            }
+        }
         for (call, result) in calls.iter().zip(&results) {
             if call.name == acts::ACT && result["ok"] == true {
                 answer

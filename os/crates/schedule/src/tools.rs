@@ -45,7 +45,7 @@ pub fn with_move(mut catalog: Vec<Function>) -> Vec<Function> {
 }
 
 /// `move_reminder`'s description.
-const MOVE_DESCRIBED: &str = "Change the time of a reminder the person set, only when asked: \"move my 4 PM reminder to 4:30\", \"make the go-home reminder 5 o'clock\". It keeps the reminder's words and how it repeats (daily stays daily, weekly keeps its weekday) and changes only its time; never cancel and set it again yourself. Give its id from the current list, or, with no id, its text: the words of what it reminds them of. If several match, or none, you are told which and nothing moves: ask which, naming each in a few words. A timer, or a reminder every so many minutes or hours, is not moved by clock: you are told so. Say the change once, with `clock` and how it repeats, only after moved is true.";
+const MOVE_DESCRIBED: &str = "Change the time of a reminder the person set, only when asked: \"move my 4 PM reminder to 4:30\", \"make the go-home reminder 5 o'clock\". It keeps the reminder's words and how it repeats (daily stays daily, weekly keeps its weekday) and changes only its time; never cancel and set it again yourself. Give its id from the current list, or, with no id, its text: the words of what it reminds them of. If several match, or none, you are told which and nothing moves: ask which, naming each in a few words. A timer, or a reminder every so many minutes or hours, is not moved by clock: you are told so. Say the change once, with its new time and how it repeats, only after moved is true.";
 /// Told beside a list that left out `hidden` reminders or timers as
 /// someone's own ([`HIDDEN`]): never told as the whole list, and
 /// nothing of them guessed.
@@ -102,6 +102,10 @@ pub const SNOOZE_DEFAULT_SECONDS: u64 = 300;
 /// than `crate::engine::SAID_SNOOZABLE_MS`, or already snoozed or
 /// cancelled since (C68): nothing changed.
 pub const SAID_TOO_LONG_AGO: &str = "That reminder was already said, and it can no longer be snoozed or cancelled: nothing was snoozed or cancelled now. Say so plainly, never that it is snoozed; if they still want it, offer to set it again.";
+
+/// Beside the time one is due. `pai-mind` puts the time in words for the talk, and says so in its place.
+pub const SAY_CLOCK: &str =
+    "Say its time as `clock`, the local HH:MM it is due, never read from `local`.";
 
 /// Told when one is set or put off while the time of day isn't known.
 pub const NO_CLOCK: &str = "It is saved, and is counted from now. You don't know the time of day just now: say how long it takes, and no time.";
@@ -505,7 +509,7 @@ impl<'a> Tools<'a> {
         };
         let mut done = committed(&request, &response)?;
         if before["wall_trusted"] == false && done["clock"].is_string() {
-            for guess in ["due_unix_ms", "local", "clock"] {
+            for guess in ["due_unix_ms", "local", "clock", "say"] {
                 done[guess].take();
             }
             done["message"] = json!(NO_CLOCK);
@@ -690,7 +694,7 @@ impl Tools<'_> {
             room.as_ref().or(caller),
         )?;
         let new = set["id"].as_u64().ok_or(Failure::Uncertain)?;
-        let mut moved = json!({"moved": true, "status": "committed", "id": new, "old_id": old, "text": text, "repeat": repeat, "weekday": one["repeat"]["weekday"], "local": set["local"], "clock": set["clock"], "message": "Moved. Say it once: its words, the new time as `clock`, and how it repeats."});
+        let mut moved = json!({"moved": true, "status": "committed", "id": new, "old_id": old, "text": text, "repeat": repeat, "weekday": one["repeat"]["weekday"], "due_unix_ms": set["due_unix_ms"], "local": set["local"], "clock": set["clock"], "message": "Moved. Say it once: its words, the new time, and how it repeats.", "say": SAY_CLOCK});
         if let Err(why) = self.perform(Call::Cancel { id: old }, caller) {
             // The new one is set and the old one may still be: never told
             // as moved.
@@ -957,7 +961,7 @@ fn same_timer(page: &Value, text: &str, seconds: u64) -> Option<Value> {
     let id = item["id"].as_u64().filter(|id| *id > 0)?;
     let (due, local) = resolved(item).ok()?;
     Some(
-        json!({"status":"already_set","id":id,"delivery":1,"due_unix_ms":due,"local":local,"clock":clock_of(local),"message":"This exact timer was set a moment ago, so nothing new was set: there is one, not two. Say its time as `clock`, the local HH:MM it is due."}),
+        json!({"status":"already_set","id":id,"delivery":1,"due_unix_ms":due,"local":local,"clock":clock_of(local),"message":"This exact timer was set a moment ago, so nothing new was set: there is one, not two.","say":SAY_CLOCK}),
     )
 }
 
@@ -1489,7 +1493,7 @@ fn committed(request: &Request, reply: &Value) -> Result<Value, Failure> {
         Request::Set { .. } if delivery == 1 => {
             let (due, local) = resolved(reply)?;
             Ok(
-                json!({"status":"committed","id":id,"delivery":delivery,"due_unix_ms":due,"local":local,"clock":clock_of(local),"message":"The timer or reminder is saved. Say its time as `clock`, the local HH:MM it is due, never read from `local`."}),
+                json!({"status":"committed","id":id,"delivery":delivery,"due_unix_ms":due,"local":local,"clock":clock_of(local),"message":"The timer or reminder is saved.","say":SAY_CLOCK}),
             )
         }
         Request::Cancel { id: asked, .. } if *asked == id && reply["cancelled"] == true => Ok(
@@ -1502,7 +1506,7 @@ fn committed(request: &Request, reply: &Value) -> Result<Value, Failure> {
         } if *asked == id && old.checked_add(1) == Some(delivery) && reply["snoozed"] == true => {
             let (due, local) = resolved(reply)?;
             Ok(
-                json!({"status":"committed","id":id,"delivery":delivery,"snoozed":true,"due_unix_ms":due,"local":local,"clock":clock_of(local),"message":"The current occurrence is postponed; its repeating schedule is unchanged. Say its new time as `clock`, the local HH:MM, never read from `local`."}),
+                json!({"status":"committed","id":id,"delivery":delivery,"snoozed":true,"due_unix_ms":due,"local":local,"clock":clock_of(local),"message":"The current occurrence is postponed; its repeating schedule is unchanged.","say":SAY_CLOCK}),
             )
         }
         _ => Err(Failure::Uncertain),

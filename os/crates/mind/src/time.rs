@@ -111,19 +111,84 @@ fn said(zone: &LocalTime, unix_ms: u64) -> String {
     let days = zone.day(unix_ms);
     let (year, month, day) = civil(days);
     let (hour, minute) = (minute_of_day / 60, minute_of_day % 60);
-    let part = match hour {
-        5..=11 => "in the morning",
-        12..=16 => "in the afternoon",
-        17..=20 => "in the evening",
-        _ => "at night",
-    };
+    let part = part_of_day(hour);
     let weekday = DAYS[days.rem_euclid(7) as usize];
     let month = MONTHS[month - 1];
-    let hour = if hour % 12 == 0 { 12 } else { hour % 12 };
+    let hour = by_twelve(hour);
     format!(
         "{hour}:{minute:02} {part}, {weekday} {day} {month} {year}. Said aloud: {} {part}",
         aloud(hour, minute)
     )
+}
+
+fn part_of_day(hour: i64) -> &'static str {
+    match hour {
+        5..=11 => "in the morning",
+        12..=16 => "in the afternoon",
+        17..=20 => "in the evening",
+        _ => "at night",
+    }
+}
+
+fn by_twelve(hour: i64) -> i64 {
+    if hour % 12 == 0 { 12 } else { hour % 12 }
+}
+
+/// When something is due, as it is said aloud: "tomorrow, Thursday 24 December, twelve o'clock in the afternoon".
+fn due_in_words(zone: &LocalTime, now_ms: u64, due_ms: u64) -> String {
+    let (today, days) = (zone.day(now_ms), zone.day(due_ms));
+    let ((this_year, ..), (year, month, day)) = (civil(today), civil(days));
+    let near = match days - today {
+        0 => "today, ",
+        1 => "tomorrow, ",
+        _ => "",
+    };
+    let year = if year == this_year {
+        String::new()
+    } else {
+        format!(" {year}")
+    };
+    let minute_of_day = i64::from(zone.minute_of_day(due_ms));
+    let (hour, minute) = (minute_of_day / 60, minute_of_day % 60);
+    format!(
+        "{near}{} {day} {}{year}, {} {}",
+        DAYS[days.rem_euclid(7) as usize],
+        MONTHS[month - 1],
+        aloud(by_twelve(hour), minute),
+        part_of_day(hour)
+    )
+}
+
+/// Beside [`when_in_words`].
+const SAY_WHEN: &str = "`when` is when it is due (first), as you say it aloud.";
+
+/// What `pai-schedule` answered, with each time something is due in words (`when`) in place of its digits. By `"clock":
+/// "14:35"` the talk said a wrong time for 7 of 12 short timers and none by the words, and only by its day did it see that
+/// "next Wednesday" was set for tomorrow (Bench M2's count, #12964, 26 Dec).
+pub fn when_in_words(answer: &mut Value, zone: &LocalTime, now_ms: u64) {
+    match answer {
+        Value::Array(all) => {
+            for one in all {
+                when_in_words(one, zone, now_ms);
+            }
+        }
+        Value::Object(fields) => {
+            let due_ms = fields.get("due_unix_ms").and_then(Value::as_u64);
+            if let Some(due_ms) = due_ms.filter(|_| fields.contains_key("clock")) {
+                for digits in ["due_unix_ms", "local", "clock"] {
+                    fields.remove(digits);
+                }
+                fields.insert("when".into(), json!(due_in_words(zone, now_ms, due_ms)));
+                if let Some(say) = fields.get_mut("say") {
+                    *say = json!(SAY_WHEN);
+                }
+            }
+            for one in fields.values_mut() {
+                when_in_words(one, zone, now_ms);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// What a line's call adds to the time paragraph while `list_reminders` is offered: a person's own
@@ -267,6 +332,55 @@ fn minute_words(minute: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What `pai-schedule` answers has its times in words, by the lamp's own zone and day, and nothing else of it changes.
+    #[test]
+    fn a_time_something_is_due_is_told_in_words_and_not_in_digits() {
+        let zone = LocalTime::zone("Europe/Berlin").unwrap();
+        // Wednesday 23 December 2026, 14:30.
+        let now_ms = 1_798_032_600_000;
+        let hour = 3_600_000;
+        for (ms, said) in [
+            (
+                300_000,
+                "today, Wednesday 23 December, twenty-five to three in the afternoon",
+            ),
+            (
+                hour * 21 + hour / 2,
+                "tomorrow, Thursday 24 December, twelve o'clock in the afternoon",
+            ),
+            (
+                hour * 24 * 7 - 9_000_000,
+                "Wednesday 30 December, twelve o'clock in the afternoon",
+            ),
+            (
+                hour * 24 * 9 - 16_200_000,
+                "Friday 1 January 2027, ten o'clock in the morning",
+            ),
+        ] {
+            let mut answer = json!({"ok": true, "result": {"status": "committed", "id": 3, "due_unix_ms": now_ms + ms,
+                "local": "x", "clock": "00:00", "message": "It is saved.", "say": "Say `clock`."}});
+            when_in_words(&mut answer, &zone, now_ms);
+            assert_eq!(
+                answer,
+                json!({"ok": true, "result": {"status": "committed", "id": 3, "when": said, "message": "It is saved.",
+                    "say": SAY_WHEN}})
+            );
+        }
+        // A list too, and what has no such time stays.
+        let mut listed = json!({"result": {"items": [{"id": 1, "text": "tea", "due_unix_ms": now_ms, "local": "x",
+            "clock": "14:30"}], "said_recently": [{"due_clock": "14:00"}]}});
+        when_in_words(&mut listed, &zone, now_ms);
+        assert_eq!(
+            listed["result"],
+            json!({"items": [{"id": 1, "text": "tea", "when": "today, Wednesday 23 December, thirty past two in the afternoon"}],
+                "said_recently": [{"due_clock": "14:00"}]})
+        );
+        let refused = json!({"ok": false, "code": "bad_time"});
+        let mut same = refused.clone();
+        when_in_words(&mut same, &zone, now_ms);
+        assert_eq!(same, refused);
+    }
 
     #[test]
     fn the_time_is_told_exactly_with_the_date_and_how_it_is_said() {
