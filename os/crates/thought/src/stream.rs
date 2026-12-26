@@ -190,8 +190,11 @@ pub enum OwedFrom {
     Web,
     /// Its agent works on it (`tasks/progress`).
     Agent,
-    /// Its agent has said something, and they weren't told it yet: they may be out of the room.
-    AgentSaid,
+    /// Its agent has said something while the work stands so, and they weren't told it yet: they may be out
+    /// of the room.
+    AgentSaid(pai_msgs::WorkStatus),
+    /// Its agent asks them something, and they weren't told that yet.
+    Question,
     /// Its agent asked them something, and they were told that.
     TheirAnswer,
 }
@@ -221,7 +224,7 @@ impl Owed {
     /// it had answered one of these itself, and wrongly (on the lamp, 26 Dec). A skill's is told as the
     /// lamp's own doing ([`Stream::under_way`]).
     fn of_the_agent(view: &View) -> impl Iterator<Item = Self> + '_ {
-        use pai_msgs::WorkStatus::Started;
+        use pai_msgs::{WaitsFor::Person, WorkStatus::Started};
         let works = (view.works.iter()).flat_map(|works| &works.tasks);
         works
             .filter(|work| work.skill.is_none())
@@ -234,8 +237,9 @@ impl Owed {
                     words,
                     since_us: work.line_us,
                     from: match (work.untold, work.waits_for) {
-                        (Some(_), _) => OwedFrom::AgentSaid,
-                        (None, Some(pai_msgs::WaitsFor::Person)) => OwedFrom::TheirAnswer,
+                        (Some(_), Some(Person)) => OwedFrom::Question,
+                        (Some(_), None) => OwedFrom::AgentSaid(work.status),
+                        (None, Some(Person)) => OwedFrom::TheirAnswer,
                         (None, None) => OwedFrom::Agent,
                     },
                     care,
@@ -258,15 +262,31 @@ impl Owed {
                 format!("it has been looking it up for {long}, and tells them itself what it finds")
             }
             OwedFrom::Agent => format!(
-                "your agent has been at it for {long}, and your voice tells them itself what comes of it"
+                "your agent is still at it, for {long} now, and your voice tells them itself what comes \
+                 of it"
             ),
-            OwedFrom::AgentSaid => {
-                "your agent has something for them, and your voice tells them itself as soon as they \
-                 are there"
+            // How the work stands: told only that there is something for them, it called work that still
+            // went on ready (the test lamp, 26 Dec).
+            OwedFrom::AgentSaid(status) => {
+                use pai_msgs::WorkStatus::{Done, Failed, Started, Stopped, Unsure};
+                let stands = match status {
+                    Started => "your agent is still at it and has said how it goes",
+                    Done => "your agent is done with it",
+                    Failed => "your agent couldn't do it",
+                    Unsure => "whether your agent began with it isn't known",
+                    Stopped => "it was stopped",
+                };
+                format!("{stands}, and your voice tells them itself as soon as they are there")
+            }
+            OwedFrom::Question => {
+                "your agent asks them something back, and your voice asks them that itself as soon as \
+                 they are there"
                     .to_owned()
             }
             OwedFrom::TheirAnswer => {
-                "your agent asked them something back, and waits for their answer".to_owned()
+                "your agent asked them something back, your voice has asked them that, and their answer \
+                 is still to come"
+                    .to_owned()
             }
         };
         format!("Your voice is answering {whom}: {how}.\n")
@@ -285,15 +305,24 @@ fn heard_as(state: &Value, line: &str) -> (String, bool) {
 }
 
 /// What its voice keeps for people, and says at its time ([`pai_mind::timers`]), at `wall_ms`:
-/// `private` is a private room, where everybody may hear everything.
+/// `private` is a private room, where everybody may hear everything. One that is due is among those to come no
+/// more, and its voice is at it until they have heard it (`signals.due`).
 pub fn timers_told(world: &Value, private: bool, wall_ms: u64) -> String {
     use pai_mind::timers::{To, of, voices};
     let to = match private {
         true => To::Room,
         false => To::One(None),
     };
-    of(world).map_or_else(String::new, |ahead| voices(&ahead, to, wall_ms))
+    let mut told = of(world).map_or_else(String::new, |ahead| voices(&ahead, to, wall_ms));
+    if world["signals"]["due"].is_object() {
+        told.push_str(DUE_NOW);
+    }
+    told
 }
+
+/// What the thinking is told while a timer or a reminder is due and not heard yet.
+const DUE_NOW: &str =
+    "A timer or a reminder is due now. Your voice tells them by itself, as soon as it can.\n";
 
 /// The lamp as the newest `world/state`, the sleep rule and `robot/online` have it.
 #[derive(Clone, Debug, Default)]

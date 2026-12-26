@@ -1924,7 +1924,6 @@ fn alone_request(line: &str, words: String, now_us: u64) -> ActRequest {
         when: None,
         withheld: None,
         forgot_us: None,
-        withheld: None,
         drawn: None,
         work: None,
         piece: Some(pai_msgs::TalkPiece {
