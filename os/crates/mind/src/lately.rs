@@ -97,9 +97,9 @@ impl Mind {
     /// What the lamp has done lately, the newest last: how long ago, whose words asked for it, what it was done to, what
     /// that was and what it is since, and how it ended. As the last exchange's calls and "you did light.red" among what
     /// was said, "put your light back how it was" and "a bit more" had nothing to go by: 11 of 18 such lines were
-    /// answered rightly, with this 67 of 72, and of forty others 67 and 72 of 80 (Qwen, 27 Dec). It is what was before
+    /// answered rightly, with this 67 of 72, and of forty others 99 and 105 of 120 (Qwen, 27 Dec). It is what was before
     /// that does it: without it, 27 of 54. The calls of the last exchange stay beside it ([`Mind::as_talk`]): with the
-    /// list alone 66 of 80, a deed done twice and one promised and not done among them.
+    /// list alone a deed was done twice, and one promised and not done.
     ///
     /// Somebody else's, one done for words of need, and one between the two of them are told by their kind alone, as an
     /// act nobody asked for is. Empty for none.
@@ -131,6 +131,10 @@ impl Mind {
         }
         let work = world.and_then(crate::work::of).unwrap_or_default();
         for deed in &kept {
+            // Asked whether a skill is on: nothing was turned, and its end in the world's list says no more.
+            if deed.call.name == pai_msgs::TURN_SKILLS && deed.call.args["to"].is_null() {
+                continue;
+            }
             let mut ends = list.iter().flat_map(|list| &list.entries);
             let end = ends
                 .find(|entry| entry.went.is_some() && entry.r#ref.as_ref() == Some(&deed.ask))
@@ -609,7 +613,9 @@ fn deed_in_words(
     };
     // What was forgotten is told to nobody, not by its words either.
     let forgot = [crate::acts::FORGET, crate::acts::FORGET_ME].contains(&deed.call.name.as_str());
-    let thing = field("thing").filter(|_| !forgot);
+    // Several at once, each with what it was: one may have been so already.
+    let thing = field("thing").or_else(|| changes_in_words(result));
+    let thing = thing.filter(|_| !forgot);
     let named = thing.is_some();
     let mut told = match thing {
         _ if forgot => format!("{asked}: {}", deed.call.name),
@@ -654,6 +660,23 @@ fn deed_in_words(
     };
     told.push_str(&format!(", {ended}"));
     told
+}
+
+/// Each thing one deed changed, as its actor names them in `changes`; none where it names none.
+fn changes_in_words(result: &Value) -> Option<String> {
+    let all = [&result["changes"], &result["result"]["changes"]];
+    let each: Vec<String> = (all.into_iter().find_map(Value::as_array)?.iter())
+        .filter_map(|one| {
+            let field = |name: &str| one[name].as_str().map(quoted);
+            Some(format!(
+                "{}, {} -> {}",
+                field("thing")?,
+                field("was")?,
+                field("now")?
+            ))
+        })
+        .collect();
+    (!each.is_empty()).then(|| each.join("; "))
 }
 
 #[cfg(test)]
@@ -777,6 +800,15 @@ mod tests {
         assert_eq!(
             told,
             "as somebody asked: set_timer {} (id 12), 60 -> 50, done"
+        );
+        // Two switches at once, one of them off before: each says what it was.
+        let both = json!({"ok": true, "state": "done", "result": {"changes": [
+            {"thing": "bedtime-morning skill", "was": "on", "now": "off", "kept": true},
+            {"thing": "sit-back skill", "was": "off", "now": "off", "kept": true}]}});
+        let told = deed_in_words(&deed("turn_skills", json!({}), both), false, None, None);
+        assert_eq!(
+            told,
+            "as somebody asked: bedtime-morning skill, on -> off; sit-back skill, off -> off, done"
         );
         // What they asked to be rid of isn't kept in the list of it.
         let forgot = deed("forget", json!({"words": "my divorce"}), set);
