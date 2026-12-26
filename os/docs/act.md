@@ -346,7 +346,8 @@ before that.
 - **A move or a light marked in the lamp's words waits for its phrase** (the
   PM's 22:46 on #12464, point 2). The talker asks it with `when: {of, mark}`,
   and it goes as the voice begins that phrase (`voice/phrase`, from
-  `pai-voice.service` as root alone; `phrases.rs`):
+  `pai-voice.service` as root alone; `phrases.rs`). The voice names the phrase by the ask of its talk, the
+  mark by the line the talk answers: `pai-act` gave that talk its turn, so it knows one by the other:
   - a move goes 200 ms before its phrase sounds, or at once if that is told
     later: the head and the base take about that long to start (the test lamp,
     23 Dec; the shoulder about 360 ms, so it still starts a little after). A

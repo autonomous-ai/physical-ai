@@ -1591,11 +1591,10 @@ impl Act {
         while let Ok(Some(message)) = self.spoken.recv(Duration::ZERO) {
             match message.parse::<Value>() {
                 Ok(said) => {
-                    phrase(&mut self.phrases, &said);
-                    if let Some(of) = said["of"].as_str() {
+                    if let Some(of) = phrase(&mut self.phrases, &said) {
                         match said["ended"].as_str() {
-                            Some("cut") => self.turns.speech_cut(of),
-                            Some(_) => self.turns.speech_said(of, self.other_plays),
+                            Some("cut") => self.turns.speech_cut(&of),
+                            Some(_) => self.turns.speech_said(&of, self.other_plays),
                             None => {}
                         }
                     }
@@ -1867,16 +1866,17 @@ pub fn decision(
 }
 
 /// One `voice/phrase`: a phrase begins (`of`, `mark`, `at_us`), or its speech
-/// is over (`of`, `ended`: `done` or `cut`). Anything else says nothing.
-fn phrase(phrases: &mut phrases::Phrases, said: &Value) {
-    let Some(of) = said["of"].as_str() else {
-        return;
-    };
+/// is over (`of`, `ended`: `done` or `cut`). Anything else says nothing. The voice names it by the ask
+/// that had it said, and what waits for a phrase of a talk names the line that talk answers: returned
+/// is the speech as they name it, none when a newer talk answers that line.
+fn phrase(phrases: &mut phrases::Phrases, said: &Value) -> Option<String> {
+    let of = phrases.speech_of_ask(said["of"].as_str()?)?;
     if let Some(how) = said["ended"].as_str() {
-        phrases.ends(of, how == "cut");
+        phrases.ends(&of, how == "cut");
     } else if let (Some(mark), Some(at_us)) = (said["mark"].as_str(), said["at_us"].as_u64()) {
-        phrases.begins(of, mark, at_us);
+        phrases.begins(&of, mark, at_us);
     }
+    Some(of)
 }
 
 /// The newest message waiting on a kept topic, read as `T`.
@@ -4421,6 +4421,40 @@ mod tests {
             waiting.poll(30),
             [phrases::Out::Passed(asked("a2", "m2"), "speech_over")]
         );
+    }
+
+    /// The voice names a talk's phrases by its ask, and its marks wait by the line it answers: they go
+    /// as that talk's phrase begins, and no word of an older talk to the same line ends them.
+    #[test]
+    fn a_talks_phrase_moves_what_waits_for_the_line_it_answers() {
+        let asked = |id: &str, mark: &str| -> ActRequest {
+            serde_json::from_value(json!({"id": id, "at_us": 1, "from": "talk",
+                "action": {"kind": "light", "what": "warm"}, "when": {"of": "l-7", "mark": mark}}))
+            .unwrap()
+        };
+        let mut waiting = phrases::Phrases::default();
+        waiting.says("d-1-s1", "l-7");
+        waiting.says("d-1-s2", "l-7");
+        for (id, mark) in [("a1", "m1"), ("a2", "m2")] {
+            assert_eq!(waiting.wait(&asked(id, mark), 0), None);
+        }
+        let old = json!({"of": "d-1-s1", "ended": "cut", "at_us": 5});
+        assert_eq!(phrase(&mut waiting, &old), None);
+        assert!(waiting.poll(10).is_empty());
+        let begins = json!({"of": "d-1-s2", "mark": "m1", "at_us": 20});
+        assert_eq!(phrase(&mut waiting, &begins).as_deref(), Some("l-7"));
+        assert_eq!(waiting.poll(20), [phrases::Out::Goes(asked("a1", "m1"))]);
+        phrase(
+            &mut waiting,
+            &json!({"of": "d-1-s2", "ended": "done", "at_us": 30}),
+        );
+        assert_eq!(
+            waiting.poll(30),
+            [phrases::Out::Passed(asked("a2", "m2"), "speech_over")]
+        );
+        // A remark's marks wait by its own ask.
+        let own = json!({"of": "d-2-s1", "mark": "m1", "at_us": 40});
+        assert_eq!(phrase(&mut waiting, &own).as_deref(), Some("d-2-s1"));
     }
 
     /// `act/now` is said at once on a change, again each second, and not in between.
