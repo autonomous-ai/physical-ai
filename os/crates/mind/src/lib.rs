@@ -4203,7 +4203,11 @@ impl Mind {
                 } else {
                     let words: String = just.text.chars().take(OWN_CHARS).collect();
                     let words = words.replace('"', "'").replace(['\n', '\r'], " ");
-                    format!("you were saying: \"{words}\" (nobody told you yet how much was heard)")
+                    let pictured = self.held.from_a_picture(std::slice::from_ref(&just.line));
+                    let (you, it) = held::you(pictured);
+                    format!(
+                        "{you} were saying{it}: \"{words}\" (nobody told you yet how much was heard)"
+                    )
                 },
                 cut: false,
                 as_is: !just.whole,
@@ -4302,6 +4306,7 @@ impl Mind {
                 let told = see::told(&seen.glimpse, line.said_us(), there, world.as_ref());
                 let bytes = seen.jpeg.len();
                 answer.pictures.insert(call.id.clone(), seen.jpeg);
+                self.held.took_a_picture(&line.line, line.said_us());
                 (told, bytes)
             }
             Ok(Err(why)) => (serde_json::json!({"ok": false, "why": why}), 0),
