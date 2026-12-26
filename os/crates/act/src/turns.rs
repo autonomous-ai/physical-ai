@@ -140,7 +140,8 @@ pub struct Gate {
     /// The ask whose move plays now, as the body says it (`body/now`): one of
     /// these turns, or one of a sender that still asks the body itself.
     pub head_plays: Option<String>,
-    /// Somebody is in need (`world/state`'s `signals.in_need_us`, contract 0.339): nothing nobody asked for
+    /// Somebody is in need (`world/state`'s `signals.in_need_us`, contract 0.339), or no world says whether
+    /// anybody is: nothing nobody asked for
     /// is shown or said ([`unasked`]).
     pub in_need: bool,
     /// Nobody is there, by `world/state`'s own word. Not known, as with the camera closed, isn't nobody: words for
