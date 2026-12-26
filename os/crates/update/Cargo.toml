@@ -63,7 +63,7 @@ pai-schedule = { path = "../schedule" }
 # Read installed Store records and stop marks across a migration.
 pai-apps = { path = "../apps" }
 # The functions a product lamp declares to a session, worked out by the
-# voice, the actions part and the skills' own code (tests/functions.rs).
+# voice, the volume, the timers and the skills' own code (tests/functions.rs).
 pai-voice = { path = "../voice" }
 pai-volume = { path = "../volume" }
 pai-skills = { path = "../skills" }

@@ -201,7 +201,7 @@ before that.
 - **The ring is kept by the act a person asked for** (a dance, a light show), from its first light until it is over or
   gives its light back. A light marked in the lamp's words, an idea of the thinking's, and one asked for in the act's own line or
   an older one are passed over as `busy`: each would take the one place the ring has for `pai-act`'s light. So is the light for a call
-  the act already answers: a call's light says its line (`args.line`, [0.279](contract/0.279.md)), as attention's turn does. The light for a newer
+  the act already answers: a call's light says its line (`args.line`, [0.279](contract/0.279.md), and since [0.344](contract/0.344.md) which sign of its name it answers), as attention's turn does. The light for a newer
   call goes, under a name of its own at the ring, and the act's light is there again after it.
 - **The developer kit's bridge** (`pai-bridge`) asks `act/ask` too, and `pai-act` takes from it the
   volume's, timers' and reminders' changes and `light {to}` as an app's own, for nobody by name. In a program's own
@@ -587,6 +587,25 @@ own code. Ids and codes only, never words, so it may leave the lamp. A
 line not for the lamp is said `held` there, and the journal keeps the exact
 reason (`ActTurn::check`). The Stream screen and the live
 watch read it, and `pai-world`, to tell an act and not its pieces.
+
+## With no mind
+
+`pai-mind` tells whoever called the lamp why it has no answer. While it is gone, or starting, `pai-act` does
+(`alone.rs`): no program publishes `mind/decision` then, which the bus itself says, so no time is waited for.
+
+- **Whom it answers:** the newest line, if `call/verdict` said it was for the lamp before the mind went, if the lamp's
+  name was heard at its start (`name/heard`, by the same bound as `pai-mind`'s: `NameHeard::opens`), or if a hand or a
+  paired computer opened it. A line without
+  the name in a talk under way isn't answered: with no mind nobody can say it was for the lamp.
+- **What it says:** one of the lamp's lines ([hear-and-speak.md](hear-and-speak.md#when-there-is-no-answer)), as a
+  `talk` that answers the line, once. Words of self-harm (`harm`) get the line with a place to turn, whoever they were
+  said to. If that wasn't heard whole it is said once more.
+- **An answer the mind left half written** is ended first (`hush`): its writer can't, and the voice would wait for it.
+- **Not** after a person's stop, except for words of self-harm; not for a line older than 30 s, the longest any ask may
+  stand; and not while `pai-voice` runs, which tells it itself: it alone
+  says `voice/care`.
+
+A mind that runs and hangs is still there by this, and then nobody answers: not covered yet.
 
 ## A lamp nobody can think for
 

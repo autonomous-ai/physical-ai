@@ -1,6 +1,7 @@
 mind/acts.rs FACE_LIMIT	plumbing	pai-act's wait for the eyes to learn a face, and the answer's way back
 mind/aloud.rs LOOK_EVERY	plumbing	how often a wait for the words' own outcome looks whether a newer line came
 mind/aloud.rs MOST_SAY_BYTES	plumbing	the most bytes one `voice/say` takes, the voice's own limit; a longer answer goes in parts
+mind/aloud.rs ONLINE_EVERY	plumbing	how often the wait for the internet to be back looks, as robot/online itself is said once a second; what ends the wait is that word, not a time
 mind/aloud.rs READ_EVERY	plumbing	the reader thread's longest wait for one message
 mind/app_phrases.rs TAKEN_WITHIN	plumbing	how long a start is waited on; pai-control lets go of an offer after the same time
 mind/bus_door.rs READ_EVERY	plumbing	how often a thread that keeps a topic read looks at it, or whether anyone still needs it; an answer reads for itself at once

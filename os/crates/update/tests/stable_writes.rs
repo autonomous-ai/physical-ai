@@ -334,7 +334,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("6db5bc32537c2eb81b5879bea0428e5bc002b86e1cc157941b8a9747d3e3dc4d")
         }
         "product/pai-act.service" => {
-            Some("092c0eed174aab6e143d7cd0f868c8b4506041e9106e475330568bd1c1133ded")
+            Some("f2be29c53371be117ecef03a1e8466579c2b1b0fe51aae704929e145e91dee8f")
         }
         // One act of the library's, in a unit of its own (contract 0.197).
         "product/pai-act-run@.service" => {
@@ -378,7 +378,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("223a7df38aab572f2b41827c58c0f183ebcaef3062a007655624d342066c007f")
         }
         "product/pai-speak.service" => {
-            Some("a6ca8c1dde8382c32dca55a23d0189d676c60fe3550ddd796d959b4c75c02935")
+            Some("a3306c6c4bfb820d0f9f3a1e49d2d184f4fd75bcff4a68a10fe82f389c656933")
         }
         "product/pai-stop.service" => {
             Some("bb5ea0e75df2058aa69d558fc504cc7482f270fb4e86b71396a7ec1ddab6a437")
@@ -700,6 +700,14 @@ const EDITED: &[(&str, &str, &str)] = &[
         "InaccessiblePaths=-/run/pai-act-run -/var/lib/pai-acts\n\
          # The pictures the lamp's agent was given, in memory (install.md, \"Hermes on the lamp\").\n\
          InaccessiblePaths=-/run/pai-hermes-pictures\n",
+    ),
+    // The lamp's own lines as pai-speak keeps their sound, closed to the bridge as every part's state is.
+    (
+        "product/pai-bridge.service",
+        "InaccessiblePaths=-/var/lib/pai-thought\n",
+        "InaccessiblePaths=-/var/lib/pai-thought\n\
+         # The lamp's own few lines as sound, in what may be a person's own voice (hear-and-speak.md).\n\
+         InaccessiblePaths=-/var/lib/pai-speak\n",
     ),
     // pai-cloud's state folder closed to pai-skills, which asks the relay's
     // day used on cloud/day_used now (#10709 A43, the app team's P3 on #12156).
@@ -1210,6 +1218,12 @@ const EDITED: &[(&str, &str, &str)] = &[
         "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
         "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): nobody says which part is down while it is gone.\nStartLimitIntervalSec=0\n",
     ),
+    // That it sits is told in its own words, and it asks for no line (contract 0.325).
+    (
+        "product/pai-body.service",
+        "once an hour; a seat says one line (#7281).\n",
+        "once an hour (#7281).\n",
+    ),
     // `pai-light` draws the ring now, and is shown the face's folder as it starts.
     (
         "product/pai-waking.service",
@@ -1254,12 +1268,6 @@ const EDITED: &[(&str, &str, &str)] = &[
         "product/pai-bridge.service",
         "#  Both words are taken only from pai-voice.service, as the kernel names each message's sender.\n",
         "#  Both words are taken only from pai-gate.service, as the kernel names each message's sender.\n",
-    ),
-    // That it sits is told in its own words, and it asks for no line (contract 0.325).
-    (
-        "product/pai-body.service",
-        "once an hour; a seat says one line (#7281).\n",
-        "once an hour (#7281).\n",
     ),
 ];
 

@@ -86,6 +86,11 @@ impl Pieces {
         self.0.retain(|open| stays(&open.ask));
     }
 
+    /// Whether the talk asked under `ask` has all its words, as one that isn't open here has.
+    pub fn is_written(&self, ask: &str) -> bool {
+        self.0.iter().all(|open| open.ask != ask || open.ended)
+    }
+
     /// Whether the talk asked under `ask` came in pieces, and is with the voice.
     pub fn sent(&self, ask: &str) -> bool {
         self.0

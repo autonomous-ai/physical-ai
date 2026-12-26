@@ -207,7 +207,7 @@ export declare const topics: {
   readonly memory_forgot_one: Topic<"memory/forgot_one", MemoryForgotOne>;
   /** How often each of memory's pages was written since memory started (contract 0.115): `run`, `pages` (`person`, `yesterday`, `today`, `place`, `self`, `learned`, `moments`, and `asked`, what was aske… */
   readonly memory_pages: Topic<"memory/pages", MemoryPages>;
-  /** What the people at the lamp asked it about speaking first, as typed facts for the policy (#813, memory.md): `person` (the memory's id `p-<hex>` of the known person, or `everyone`), `quiet` (asked n… */
+  /** What the people at the lamp asked of it from then on, as facts for its skills, which read no words (contract 0.263): `keep_light_on` (#1677), that the light stays on while nobody is there, whoever… */
   readonly memory_rules: Topic<"memory/rules", Rules>;
   /** A short text the lamp sends unasked, for the person's phone: `from` (`skill:<name>`) and `text`, one line of at most 280 bytes; guard mode's news (messages.md, "Unasked texts"). */
   readonly messages_out: Topic<"messages/out", MessageOut>;
@@ -513,7 +513,7 @@ export type Actor = "voice" | "body" | "light" | "actions" | "skills" | "tasks" 
 export type AgentState = "working" | "idle" | "needs_input" | "starting" | "installing" | "stopped" | "offline" | "failed" | "unknown" | "missing";
 
 /** One step of an agent's job (`agent/step`). */
-export type AgentStep = { what: AgentStepKind; engine?: string | null; agent?: string | null; name?: string; outcome: string; bytes_in: number; bytes_out: number; ms: number; at_unix_ms: number };
+export type AgentStep = { what: AgentStepKind; engine?: string | null; agent?: string | null; task?: number | null; store_id?: string | null; name?: string; outcome: string; bytes_in: number; bytes_out: number; ms: number; at_unix_ms: number };
 
 /** What was done. */
 export type AgentStepKind = "handed" | "doing" | "asked_leave" | "skill_start" | "skill_call" | "model_call" | "stopped" | "ended";
@@ -641,6 +641,9 @@ export type Claim = { source: string; priority: Priority; clock_id: string; unti
 /** Microseconds on this machine's CLOCK_MONOTONIC, never a publisher's private process clock or Unix time. */
 export type ClockStamp = { clock_id: string; at_us: number; sequence: number };
 
+/** How a feeling comes over time (contract 0.327), whatever it is. */
+export type Comes = "steady" | "around" | "in_bursts";
+
 /** One consent as `consent::allowed` reads its file, and what a reader needs beside it: who kept it, when, and whether there is a file at all. */
 export type Consent = { allowed: boolean; no?: boolean; by?: string | null; at_unix_s?: number | null; gone?: boolean };
 
@@ -700,7 +703,7 @@ export type DevicesEvent = { device_id: string; device_type: DeviceType; event: 
 export type Diagnostic = { level: Level; name: string; message: string; values: Array<KeyValue> };
 
 /** What a feeling is made of (the living lamp, #12872): the movement and the light read the same three, so that they say one thing. */
-export type Dials = { energy: number; warmth: number; direction: number };
+export type Dials = { energy: number; warmth: number; direction: number; comes?: Comes };
 
 /** What the person was last seen doing, as a coarse kind: never the raw label ("eating burger"). */
 export type Doing = "drinking" | "eating" | "break" | "none";
@@ -810,7 +813,7 @@ export type GateHold = { scopes: Array<string>; why?: string | null };
 /** Who asks for a mute or its lift on `gate/mute`. */
 export type GateMuteBy = "button" | "head" | "computer" | "app" | "said";
 
-/** `gate/mute`'s answer: the mute as it now is. */
+/** `gate/mute`'s answer: the mute as `gate/muted` now has it, so a lift with the slide closed is still `muted`. */
 export type GateMuteReply = { muted: boolean; kept: boolean };
 
 /** `gate/mute`: a person's mute or its lift, asked of the gate, which keeps it before it answers (contract 0.19, 0.21; "A person's mute, and what the senses may take"). */
@@ -1139,7 +1142,7 @@ export type RoomState = { state: Room; another_voice?: boolean | null };
 /** Which of the voice's two routes took a turn. */
 export type Route = "first" | "second" | "unknown";
 
-/** What the people at the lamp asked it about speaking up, as typed facts for the policy (`memory/rules`, `docs/memory-days.md`, "Rules"). */
+/** What the people at the lamp asked of it from then on, as facts for its skills, which read no words (`memory/rules`, contract 0.263). */
 export type Rules = { person: string; quiet: boolean; quiet_mornings: boolean; rules: number; hello?: Unprompted; news?: Unprompted; keep_light_on?: boolean };
 
 /** A line the lamp says (`voice/line`, #4209): once, when it begins to play (a reply: when it has played to its end or been cut). */

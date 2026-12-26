@@ -801,8 +801,11 @@ impl Lamp for Real {
         );
         pai_bus::service::Client::new_private(bus, name, stem, SOURCE)
             .and_then(|mut gate| gate.call(&call_id(SOURCE), &json!(ask), ANSWERED_WITHIN))
-            .map(|_| ())
             .map_err(|error| format!("the lamp is still muted: {error}"))
+            .and_then(|now| match now["muted"] == true {
+                true => Err("the lamp's privacy slide is closed".to_owned()),
+                false => Ok(()),
+            })
     }
 
     fn mic(&mut self) -> Result<Mic, String> {
@@ -1690,6 +1693,24 @@ mod tests {
             attachments: None,
             shutdown: None,
         };
+        // A lift is the gate's to answer: with the slide closed the lamp is muted still, and says why.
+        let muted = |muted| json!({"muted": muted, "kept": true});
+        let (service, stem) = (
+            pai_msgs::GateMuteRequest::SERVICE,
+            pai_msgs::GateMuteRequest::STEM,
+        );
+        let gate = fake(
+            &bus_root,
+            (service, stem, "gate"),
+            vec![muted(false), muted(true)],
+        );
+        assert_eq!(lamp.clear_mute(), Ok(()));
+        assert_eq!(
+            lamp.clear_mute(),
+            Err("the lamp's privacy slide is closed".into())
+        );
+        let asked = json!({"muted": false, "by": "app"});
+        assert_eq!(gate.join().unwrap(), [asked.clone(), asked]);
         // A retained backup must not supply the current lamp's settings.
         let backup = places.etc.join("lampOS");
         std::fs::create_dir_all(backup.join("setup")).unwrap();

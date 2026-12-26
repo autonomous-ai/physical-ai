@@ -82,7 +82,8 @@
     "/etc/lampOS/setup/auto-update-off",
     "/etc/systemd/system/pai-cmedia-speaker.service.d/zzz-loudness-boost.conf",
     "/etc/pai/setup/quiet-hours",
-    "/etc/wpa_supplicant/wpa_supplicant-wlan0.conf"
+    "/etc/wpa_supplicant/wpa_supplicant-wlan0.conf",
+    "/var/lib/pai-speak"
   ],
   "stop": [
     "/usr/bin/systemctl",

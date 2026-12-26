@@ -131,6 +131,8 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.314 | `sat_until_us`, `first_today` and `last_seen` on `signals.desk`, and `seen` on `humans/doing` | nobody but a skill's trigger knew when somebody last drank, or that they sit down first today (#12964, flow 3) | World | built, not yet tested on a lamp | no |
 | 0.317 | `seen_more` and `posture` on `signals.desk`, from `humans/doing_more` and `humans/posture` | what `pai-seen` can say of the one at the desk reached the skills' triggers alone (#12964, flow 3) | World | built, not yet tested on a lamp | no |
 | 0.301 | `dark` on `eyes/light`, and `seen.light{dark, since_us, before_us}` | the lamp didn't know that it is dark, nor since when (#12964, the sixty questions) | World | built, not yet tested on a lamp | no |
+| 0.349 | `mind/decision` for every line that is the lamp's: a stop, a "wait" and a line let go of too | whoever follows a line by its id waited for ever (#12964) | Brain Loop; Reviewer 5 found it | built, not yet tested on a lamp | no |
+| 0.350 | `call/verdict` says "called" as soon as an open line's words open with the lamp's name | the better reading, the light and the turn came only after the line, where the name's sound was missed (#12964) | Brain Loop; the PM found it; Hear 2 reads | built, not yet tested on a lamp | no |
 
 The next free number is 0.160 (0.126, 0.127, 0.129, 0.130, 0.132, 0.134, 0.135, 0.142, 0.147, 0.150, 0.151, 0.153, 0.154 and 0.156 to 0.158 are given and not in yet; 0.138 was withdrawn, and it and 0.145 stay unused): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 

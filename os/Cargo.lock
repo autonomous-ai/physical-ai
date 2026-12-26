@@ -2949,12 +2949,15 @@ name = "pai-act"
 version = "0.1.0"
 dependencies = [
  "pai-bus",
+ "pai-care",
  "pai-env",
  "pai-ipc",
  "pai-msgs",
+ "pai-speak",
  "serde",
  "serde_json",
  "signal-hook",
+ "tempfile",
 ]
 
 [[package]]
@@ -3076,6 +3079,7 @@ name = "pai-care"
 version = "0.1.0"
 dependencies = [
  "pai-env",
+ "pai-local-time",
  "serde",
  "serde_json",
  "unicode-normalization",
@@ -3934,6 +3938,7 @@ dependencies = [
  "base64 0.22.1",
  "hound",
  "pai-bus",
+ "pai-care",
  "pai-env",
  "pai-ipc",
  "pai-msgs",
@@ -3944,6 +3949,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "sha2",
  "signal-hook",
  "tempfile",
  "tokio",

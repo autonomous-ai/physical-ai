@@ -5398,6 +5398,8 @@ impl Drop for CallReceipt<'_> {
             what: pai_msgs::AgentStepKind::SkillCall,
             engine: Some(self.caller.into()),
             agent: None,
+            task: None,
+            store_id: None,
             name: String::new(),
             outcome: self.outcome.into(),
             bytes_in: self.bytes_in as u64,

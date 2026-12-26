@@ -238,9 +238,6 @@ enum Extra {
         #[serde(default)]
         words_first: bool,
     },
-    /// A correction by the number a `with_room` recall gave
-    /// (contract 0.239): the text takes the place of that kept thing, in
-    /// whosever scope it is. Checked as `remember`'s `replaces`.
     /// What somebody asked the lamp to remember ([`Days::keep`]).
     Keep {
         #[serde(default)]
@@ -250,6 +247,9 @@ enum Extra {
         #[serde(default)]
         speaker: Option<String>,
     },
+    /// A correction by the number a `with_room` recall gave
+    /// (contract 0.239): the text takes the place of that kept thing, in
+    /// whosever scope it is. Checked as `remember`'s `replaces`.
     Correct {
         at_unix_ms: u64,
         text: String,
