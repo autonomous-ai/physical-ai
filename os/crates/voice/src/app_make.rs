@@ -951,8 +951,8 @@ pub fn talk_answer(
     ) else {
         return no;
     };
-    if !body.as_object().is_some_and(|m| m.len() == 1)
-        || !talk.as_object().is_some_and(|m| m.len() == 4)
+    if body.as_object().is_none_or(|m| m.len() != 1)
+        || talk.as_object().is_none_or(|m| m.len() != 4)
         || !pai_msgs::is_id(id)
         || !pai_msgs::is_id(cause)
         || !pai_msgs::ActRequest::changes_skill(op)
