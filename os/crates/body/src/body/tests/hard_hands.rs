@@ -53,6 +53,11 @@ struct Went {
 
 /// `below`: what the head's motor reads as it goes down onto a hand.
 fn play(case: &Case, below: Option<f32>) -> Went {
+    play_with(case, below, false)
+}
+
+/// `limp`: as a lamp runs, which lets go of a head still pushed a second on.
+fn play_with(case: &Case, below: Option<f32>, limp: bool) -> Went {
     let ms = Duration::from_millis;
     let (mut lamp, mut clock) = folded(Duration::from_secs(24));
     lamp.arm_moves = true;
@@ -100,6 +105,7 @@ fn play(case: &Case, below: Option<f32>) -> Went {
         Limits {
             give_way: Some(GiveWay::Return),
             force: Some(600),
+            limp,
             ..gesture_limits()
         },
         Some(HOME),
@@ -487,6 +493,33 @@ fn nobody_is_no_hand_and_a_firm_one_is_felt_at_any_moment() {
         late("a hand on a quick move", 150.0, 200.0) > 0,
         "mended: say so above"
     );
+}
+
+/// With `--limp on`, as every lamp runs, V1's contact floor feels a firm hand first. The move ends there too: it played
+/// on until the head was let go a second later, and its end named no hand (eight dances of eight on the virtual lamp).
+#[test]
+fn a_hand_ends_the_move_on_a_lamp_that_goes_limp_too() {
+    let all = cases();
+    let firm = [
+        "a firm hand that holds it",
+        "a hand on a quick move",
+        "a hand on the turning base",
+    ];
+    for name in firm {
+        let mut case = all.iter().find(|case| case.name == name).unwrap().clone();
+        case.hand = Some((600, 400, 300.0, 0.0));
+        let went = play_with(&case, Some(300.0), true);
+        assert_eq!(
+            went.fate,
+            Some(crate::moves::ENDED_BY_HAND),
+            "{name}: {went:?}"
+        );
+        assert!(went.felt.is_some_and(|ms| ms <= 300), "{name}: {went:?}");
+    }
+    for case in all.iter().filter(|case| case.name.starts_with("nobody")) {
+        let went = play_with(case, None, true);
+        assert!(went.felt.is_none(), "{}: {went:?}", case.name);
+    }
 }
 
 /// A hand holds a joint for a second at each fifth of a second of ten moves and goes away: how long is it still said?

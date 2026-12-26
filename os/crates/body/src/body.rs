@@ -13912,7 +13912,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // Something is in the way of a move: the move ends there, whoever asked for it, and the lamp eases back. A
             // joint that gives way with no move playing does so below.
             if in_a_hand
-                && resisted
+                && (resisted || touched)
                 && !held[index]
                 && playing_by.0 != Priority::Safety
                 && let Some((clip, _)) = playing
