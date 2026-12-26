@@ -32,10 +32,10 @@ const CASES: [(&str, &str); 10] = [
 ];
 
 fn situation(words: &str, reply: Option<&str>) -> (View, Fresh) {
-    spoken(words, reply, true)
+    spoken(words, reply, true, false)
 }
 
-fn spoken(words: &str, reply: Option<&str>, wake: bool) -> (View, Fresh) {
+fn spoken(words: &str, reply: Option<&str>, wake: bool, eyes_shut: bool) -> (View, Fresh) {
     let mut fresh = reply.map_or_else(Fresh::default, |answer| worded(RANG + 1_000_000, answer));
     fresh.said.push(Said {
         at_us: RANG,
@@ -52,7 +52,10 @@ fn spoken(words: &str, reply: Option<&str>, wake: bool) -> (View, Fresh) {
             "state":"at_desk","since_us":1,"sitting_since_us":1,
             "seen_more":{"work":{"what":"reading","last_us":RANG,"for_s":90}}
         });
-    } else if reply.is_none() {
+    } else if eyes_shut {
+        world["signals"]["eyes_shut"] = json!({"why":"desk","since_us":1});
+    }
+    if wake && reply.is_none() {
         world["signals"]["rang"] = json!({"at_us":RANG,"due_unix_ms":1798354800000_i64});
     }
     let mut view = crate::stream::view(Some(&world), Some(true));
@@ -68,7 +71,7 @@ async fn wake_count() {
         for answered in [false, true] {
             let model = Scripted::new(vec![Turn::says(&[AGAIN])]);
             let mut stream = Stream::new(model.clone(), DEFAULT_OPENING.into());
-            let (view, fresh) = situation(words, answered.then_some(answer));
+            let (view, fresh) = spoken(words, answered.then_some(answer), true, n == 9);
             let now = RANG + (n as u64 + 2) * 1_000_000;
             stream.poll(now, &view, fresh);
             let out = until_said(&mut stream, now, &view).await;
@@ -86,6 +89,13 @@ async fn wake_count() {
             let text = json!(ask.messages).to_string();
             assert!(text.contains(words), "{text}");
             assert_eq!(text.contains(MindTalk::WAKE_AGAIN), !answered);
+            if !answered {
+                assert_eq!(
+                    text.contains("can't see whether anyone has stirred"),
+                    n == 9
+                );
+                assert_eq!(text.contains("haven't seen anyone stir"), n != 9);
+            }
             if answered {
                 assert!(text.contains(answer));
             }
@@ -162,7 +172,7 @@ async fn later(n: usize, words: &str, wake: bool) {
     let wait = Turn::says(&["thought: wait\nmy notes: PREVIOUS_NOTES\nactions: none"]);
     let model = Scripted::new(vec![wait; 5]);
     let mut stream = Stream::new(model.clone(), DEFAULT_OPENING.into());
-    let (view, fresh) = spoken(words, None, wake);
+    let (view, fresh) = spoken(words, None, wake, n == 9);
     let now = RANG + (n as u64 + 2) * 1_000_000;
     stream.poll(now, &view, fresh);
     for elapsed in [4, 10, 20, 35] {

@@ -1451,6 +1451,10 @@ impl<P: Persistence> Engine<P> {
                     };
                     if with_setter && (with_set || *pending_only) {
                         view["person"] = json!(item.person);
+                        // The mind refreshes the pending item just before wording it.
+                        if item.wake {
+                            view["wake"] = json!(true);
+                        }
                     }
                     views.push(view);
                     // Reserve the largest cursor representation. Text is never
@@ -2085,7 +2089,17 @@ mod tests {
         at.boot_ms += 60_000;
         at.unix_ms += 60_000;
         let mut engine = open(&at);
+        let pending = Request::List {
+            after_id: 0,
+            limit: 8,
+            pending_only: true,
+        };
+        let ledger = engine.answer(pending.clone(), &at).unwrap();
+        let refresh = engine.read_for(pending, &at, true).unwrap();
         for (id, wake) in [(1, false), (2, true)] {
+            let index = (id - 1) as usize;
+            assert!(ledger["items"][index].get("wake").is_none());
+            assert_eq!(refresh["items"][index]["wake"] == true, wake, "{refresh}");
             let get = Request::Get { id };
             assert!(
                 engine.answer(get.clone(), &at).unwrap()["item"]
