@@ -398,18 +398,19 @@ fn work_item(work: &TaskWork, theirs: bool) -> Value {
     item
 }
 
-/// Whether an answer to the question `work` waits with is theirs to give, who are `person` or somebody
-/// the lamp can't tell: of whoever gave the work, as it is told them alone ([`told_to`]).
-pub(crate) fn may_answer(
+/// A private room can hear the question. Only the person who gave the work
+/// can answer it, by memory id or, for unnamed work, by the same tracked face.
+pub(crate) fn answerer(
     work: &TaskWork,
     person: Option<&str>,
-    world: &Value,
-    private: bool,
-) -> bool {
-    let known = person.zip(work.person.as_deref());
-    let theirs = known.map(|(person, asked)| person == asked);
-    work.asks.is_some()
-        && theirs.unwrap_or_else(|| private && told_to(work, world, private).is_some())
+    same_face: impl FnOnce() -> Option<u64>,
+) -> Option<crate::asked_first::Whose> {
+    use crate::asked_first::Whose;
+    match work.person.as_deref() {
+        Some(id) if person == Some(id) => Some(Whose::Person(id.to_owned())),
+        Some(_) => None,
+        None => same_face().map(Whose::Face),
+    }
 }
 
 /// The word `word` of work `id` as `pai-tasks` keeps it.
@@ -3653,13 +3654,9 @@ mod tests {
         };
         let world = json!({"people": [ben]});
         assert_eq!(told_to(&ended, &world, true), None);
-        assert!(may_answer(&ended, Some(ANA), &world, true));
-        assert!(!may_answer(
-            &ended,
-            Some("p-00000000000000bb"),
-            &world,
-            true
-        ));
+        assert!(answerer(&ended, Some(ANA), || None).is_some());
+        assert!(answerer(&ended, Some("p-00000000000000bb"), || Some(5)).is_none());
+        assert!(answerer(&ended, None, || Some(5)).is_none());
     }
 
     /// Refused after the talk had told them that it was asked: they are told it didn't begin and why, once

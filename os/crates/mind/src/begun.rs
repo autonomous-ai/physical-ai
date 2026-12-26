@@ -720,18 +720,19 @@ impl Mind {
         let work = world.and_then(|world| Some((world, work::of(world)?)));
         let asks = work.into_iter().flat_map(|(world, work)| {
             work.into_iter().filter_map(move |work| {
-                // A line from before the question reached them answers something else.
-                let theirs = crate::owed::may_answer(&work, person, world, private)
-                    && self.asked_them(&work, line_us);
-                // Known, it is their own words alone that go to it. Else whoever is there may answer.
-                let known = person.filter(|person| work.person.as_deref() == Some(*person));
-                let whose = known.map_or(asked_first::Whose::Anybody, |id| {
-                    asked_first::Whose::Person(id.to_owned())
-                });
-                // A question's number is when it was asked. The last word of work that ended has one of
-                // its own, and is from after the work was asked for.
+                let word = work.asks?;
+                if !self.asked_them(&work, line_us) {
+                    return None;
+                }
+                let whose = crate::owed::answerer(&work, person, || {
+                    if !private {
+                        return None;
+                    }
+                    let by = self.sayer_of(work.cause.as_deref()?)?.face_n?;
+                    (crate::number_of(line.face.as_deref(), Some(world)) == Some(by)).then_some(by)
+                })?;
+                // The last word of work that ended has a number of its own.
                 let since_us = work.waits_with().unwrap_or(work.line_us);
-                let word = work.asks.filter(|_| theirs)?;
                 Some(Asked::of_work(work.id, word, whose).from_us(since_us))
             })
         });
