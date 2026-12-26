@@ -14,12 +14,13 @@ use crate::{
     stream::{Service, Stream},
     turn::{BLOCK, BLOCK_US, Beside, Step, Turn},
     whole::Whole,
+    word::OverVoice,
 };
 use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us};
 use pai_msgs::{
     Audio, CallPause, CallVerdict, Diagnostic, Finished, GateSenses, HeardBy, HearingHeard,
-    HearingLine, HearingTurn, Level, MicrophoneSound, OpenLine, OpenedBy, SetupLanguage,
-    SpeakerPlayed, WhoseVoice,
+    HearingLine, HearingTurn, HearingWord, Level, MicrophoneSound, OpenLine, OpenedBy,
+    SetupLanguage, SpeakerPlayed, StopHeard, WhoseVoice,
 };
 use std::{
     io,
@@ -94,6 +95,8 @@ enum Heard {
     Sure(u64, u8),
     /// Whose voice it is.
     Voice(u64),
+    /// What stands in the sound a stop word was heard in, and why it couldn't be read.
+    Word(HearingWord, Option<String>),
 }
 
 /// A line being read.
@@ -111,6 +114,11 @@ struct Ear {
     turn: Turn,
     beside: Beside,
     plain: Plain,
+    over_voice: OverVoice,
+    /// The newest stop word told, and those whose sound is being read.
+    word_us: u64,
+    words: Vec<u64>,
+    says_word: Publisher,
     lines: Lines,
     /// When the newest line's sound begins.
     began_us: u64,
@@ -151,6 +159,8 @@ struct Counts {
     lines: u64,
     /// Of these, read from the plain microphone.
     plain: u64,
+    /// Lines a word heard over the lamp\'s voice began.
+    words: u64,
     unread: u64,
     again: u64,
     lost: u64,
@@ -282,6 +292,64 @@ impl Ear {
         }
     }
 
+    /// "Stop" or "wait" was heard at `word_us`, over something of the lamp's. The sound it was heard in is read for that word
+    /// alone, whatever line is open: a line begins by `mic2/audio`, where a person over the lamp's voice is taken out, and
+    /// beside a radio it can go on for minutes.
+    fn word(&mut self, word_us: u64) {
+        if word_us <= self.word_us {
+            return;
+        }
+        self.word_us = word_us;
+        let Some(around) = self.over_voice.around(word_us) else {
+            // Nobody can say what it was.
+            let unknown = HearingWord {
+                word_us,
+                from_us: word_us,
+                until_us: word_us,
+                words: None,
+                words_unknown: true,
+            };
+            self.word_read("", &unknown, Some("it isn't there".into()));
+            return;
+        };
+        self.counts.words += 1;
+        self.words.push(word_us);
+        let (whole, tells) = (self.whole.clone(), self.tells.clone());
+        let line = format!("word-{word_us}");
+        let of = line.clone();
+        let task = self.runtime.spawn(async move {
+            let (read, why) = reading::whole_read(&whole, &around.sound).await;
+            let (words, words_unknown) = match read {
+                Read::Words(words) => (crate::line::kept(&words), false),
+                Read::Early(_) | Read::Nothing => (None, false),
+                Read::Failed => (None, true),
+            };
+            let word = HearingWord {
+                word_us,
+                from_us: around.from_us,
+                until_us: around.until_us,
+                words,
+                words_unknown,
+            };
+            let _ = tells.send((of, Heard::Word(word, why)));
+        });
+        self.readings.push(Reading {
+            line,
+            task: task.abort_handle(),
+        });
+    }
+
+    fn word_read(&mut self, of: &str, word: &HearingWord, why: Option<String>) {
+        self.readings.retain(|reading| reading.line != of);
+        self.words.retain(|waits| *waits != word.word_us);
+        if let Some(why) = why {
+            log(&format!("a stop word's sound: {why}"));
+        }
+        if let Err(error) = self.says_word.publish_json(monotonic_us(), word) {
+            log(&format!("{}: {error}", HearingWord::TOPIC));
+        }
+    }
+
     /// Whose voice the open line is said in, asked once, when so much of it has been spoken. Not of one the lamp sounded in: what
     /// it left is in the sound, too.
     fn asks_whose(&mut self, least: usize) {
@@ -395,6 +463,7 @@ impl Ear {
                 }
                 Heard::Sure(since_us, sure) => self.lines.sure(&line, since_us, sure),
                 Heard::Voice(voice) => self.lines.voice(&line, voice),
+                Heard::Word(word, why) => self.word_read(&line, &word, why),
                 Heard::Again(read, why) => {
                     self.readings.retain(|reading| reading.line != line);
                     if let Some(why) = why {
@@ -409,7 +478,8 @@ impl Ear {
     }
 
     /// Up to where it has listened. A line is told of until its last message is out, so nobody takes a word in it for one
-    /// that no line had. With two of them, it is decided up to where the second begins.
+    /// that no line had. With two of them, it is decided up to where the second begins. And a stop word is decided
+    /// once its own sound is read (`hearing/word`).
     fn listened(&self) -> HearingHeard {
         let read = self.over.iter().map(|line| OpenLine {
             id: line.line.clone(),
@@ -418,12 +488,10 @@ impl Ear {
         let mut untold = read.chain(self.lines.untold());
         let line = untold.next();
         let decided_us = self.turn.decided_us(self.heard_us);
-        HearingHeard {
-            until_us: untold
-                .next()
-                .map_or(decided_us, |next| decided_us.min(next.start_us)),
-            line,
-        }
+        let next_us = untold.next().map(|next| next.start_us);
+        let word_us = self.words.iter().map(|word_us| word_us - 1).min();
+        let until_us = (next_us.into_iter().chain(word_us)).fold(decided_us, u64::min);
+        HearingHeard { until_us, line }
     }
 
     /// Says it as often as it is to be said, and at once when the line is another.
@@ -526,6 +594,8 @@ impl Ear {
         self.turn.forget();
         self.beside.forget();
         self.plain.shut();
+        self.over_voice.shut();
+        self.words.clear();
         // Told, and nothing more may be read of them.
         let over = std::mem::take(&mut self.over);
         for line in over.iter().chain(&self.again.shut()) {
@@ -584,6 +654,8 @@ pub fn serve(
     let mut pauses = from(bus, CallPause::TOPIC, CallPause::TYPE, CallPause::WRITERS)?;
     let mut sound = bus.subscribe_typed(topics.microphone, NAME, Audio::TYPE)?;
     let mut plain = bus.subscribe_typed(PLAIN, NAME, Audio::TYPE)?;
+    let mut over_voice = bus.subscribe_typed(Audio::OVER_VOICE_TOPIC, NAME, Audio::TYPE)?;
+    let mut words = from(bus, StopHeard::TOPIC, StopHeard::TYPE, StopHeard::WRITERS)?;
     let writers = SpeakerPlayed::WRITERS;
     let mut played = from(bus, SpeakerPlayed::TOPIC, SpeakerPlayed::TYPE, writers)?;
     // Kept, and said by programs that end once they have: nobody there to check.
@@ -602,6 +674,8 @@ pub fn serve(
             let _ = tells.send((line, Heard::Voice(voice)));
         })?
     };
+    let says_word =
+        bus.publisher_declared(HearingWord::TOPIC, &HearingWord::declaration(), NAME)?;
     let listens = (topics.line == HearingLine::TOPIC)
         .then(|| bus.publisher_declared(HearingHeard::TOPIC, &HearingHeard::declaration(), NAME))
         .transpose()?;
@@ -613,6 +687,10 @@ pub fn serve(
         turn,
         beside: Beside::default(),
         plain: Plain::default(),
+        over_voice: OverVoice::default(),
+        word_us: 0,
+        words: Vec::new(),
+        says_word,
         lines: Lines::new(run),
         began_us: 0,
         next: None,
@@ -747,6 +825,25 @@ pub fn serve(
                 _ => ear.counts.lost += 1,
             }
         }
+        while let Some(message) = over_voice.recv(Duration::ZERO)? {
+            if let Ok((header, samples)) = Audio::split(&message.payload)
+                && open
+                && heard_as_wanted(&header)
+            {
+                (ear.over_voice).heard(message.header.at_us, samples_of(samples));
+            }
+        }
+        while let Some(message) = words.recv(Duration::ZERO)? {
+            if let Ok(heard) = message.parse::<StopHeard>()
+                && heard.check().is_ok()
+                // One that names itself is known as it is heard.
+                && heard.word.is_none()
+                && !heard.over.is_nothing()
+                && open
+            {
+                ear.word(heard.word_us);
+            }
+        }
         ear.tells();
         while let Some(message) = verdicts.recv(Duration::ZERO)? {
             if let Ok(verdict) = message.parse::<CallVerdict>()
@@ -788,6 +885,7 @@ pub fn serve(
                 .with("senses", if open { "open" } else { "shut" })
                 .with("lines", ear.counts.lines)
                 .with("from_mic1", ear.counts.plain)
+                .with("by_a_word", ear.counts.words)
                 .with("unread", ear.counts.unread)
                 .with("read_again", ear.counts.again)
                 .with("sound_lost", ear.counts.lost);

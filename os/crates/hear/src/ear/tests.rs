@@ -8,7 +8,7 @@ use pai_bus::{
 };
 use pai_msgs::{
     AgainHad, CallPause, Finished, HearingHeard, HearingOpen, MicrophoneSound, ReadAgain, Somebody,
-    TurnState,
+    StopHeard, TurnState,
 };
 use pai_turn_end_wire::{Availability, Classifier, Outcome, Submit, Token};
 use std::{
@@ -1091,4 +1091,94 @@ fn it_says_up_to_where_it_has_listened() {
     said("no more sound", &|heard| {
         heard.line.is_none() && heard.until_us == now_us
     });
+}
+
+/// "Stop" said over the lamp's voice: in `mic2/audio` that person is taken out with the lamp, so nobody spoke there. The
+/// sound the word was heard in is read by itself, and told as no line; also when the ears are past it already, and while a
+/// line of somebody else's goes on.
+#[test]
+fn the_sound_around_a_stop_word_is_read_for_that_word_alone() {
+    let mut room = Room::new("word");
+    let bus = Bus::new(&room.root).unwrap();
+    let _judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
+    let says =
+        |topic: &str, of: &pai_bus::Declaration| bus.publisher_declared(topic, of, "test").unwrap();
+    let mut over = says(Audio::OVER_VOICE_TOPIC, &Audio::declaration());
+    let mut stops = says(StopHeard::TOPIC, &StopHeard::declaration());
+    let mut listened =
+        (bus.subscribe_typed(HearingHeard::TOPIC, "test", HearingHeard::TYPE)).unwrap();
+    let mut read = (bus.subscribe_typed(HearingWord::TOPIC, "test", HearingWord::TYPE)).unwrap();
+    room.clock = Some(monotonic_us());
+    room.senses(true);
+    let mut sequence = 0;
+    // The lamp tells its story, and somebody speaks over it; or, not its own, a radio talks beside it.
+    let mut story = |room: &mut Room, ms: u64, own: bool| {
+        for _ in 0..ms / 20 {
+            room.hears_of(20, true, Some(own));
+            let head = Audio {
+                sample_rate: 16_000,
+                channels: 1,
+                sample_format: Audio::S16LE.to_owned(),
+                sequence,
+            };
+            sequence += 1;
+            let block = head.block(&[1; 640]).unwrap();
+            let at_us = room.clock.unwrap();
+            over.publish_bytes(at_us, Audio::ENCODING, &block).unwrap();
+        }
+        thread::sleep(Duration::from_millis(50));
+    };
+    let mut stop = |word_us: u64, words: bool| {
+        let heard = serde_json::json!({"score": 0.8, "ago_ms": 100, "word_us": word_us,
+            "over": {"words": words, "move": false}});
+        stops.publish_json(monotonic_us(), &heard).unwrap();
+    };
+    let mut word = |wait_ms: u64| {
+        let message = read.recv(Duration::from_millis(wait_ms)).unwrap()?;
+        let word: HearingWord = message.parse().unwrap();
+        word.check().unwrap();
+        Some(word)
+    };
+    story(&mut room, 4_000, true);
+
+    // Told 0.1 s after the word, then so late that the ears are long past it, then while a line is open.
+    for (late_us, own) in [(100_000, true), (900_000, true), (100_000, false)] {
+        story(&mut room, 3_000, own);
+        let word_us = room.clock.unwrap() - late_us;
+        stop(word_us, true);
+        let heard = word(3_000).expect("what stands around the word");
+        assert_eq!((heard.word_us, heard.words_unknown), (word_us, false));
+        assert_eq!(heard.words.as_deref(), Some("better words and more"));
+        let before_us = word_us - heard.from_us;
+        assert!((2_000_000..=2_060_000).contains(&before_us), "{before_us}");
+        assert!(heard.until_us >= word_us);
+        // Whoever holds the lamp for the word learns that the ears are past it.
+        let past = (0..100).any(|_| {
+            let heard = listened.recv(Duration::from_millis(100)).unwrap();
+            heard.is_some_and(|heard| heard.parse::<HearingHeard>().unwrap().until_us >= word_us)
+        });
+        assert!(past);
+        // The same word again, an older one, and one over nothing: each is read once, and only for something to stop.
+        stop(word_us, true);
+        stop(word_us - 200_000, true);
+        stop(word_us + 1, false);
+        assert!(word(300).is_none());
+        if own {
+            let line = room.lines.recv(Duration::from_millis(200)).unwrap();
+            assert!(line.is_none(), "no line begins by it");
+        }
+    }
+    assert!(room.line().is_some(), "the radio's own line went on");
+
+    // Of sound that isn't there, nobody can say what it was.
+    let gone_us = room.clock.unwrap() + 60_000_000;
+    stop(gone_us, true);
+    let heard = word(3_000).expect("it is told all the same");
+    assert_eq!((heard.word_us, heard.words), (gone_us, None));
+    assert!(heard.words_unknown);
+
+    room.senses(false);
+    thread::sleep(Duration::from_millis(100));
+    stop(gone_us + 1_000, true);
+    assert!(word(300).is_none(), "its senses are shut");
 }
