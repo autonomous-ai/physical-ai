@@ -377,9 +377,9 @@ relay, gọi DeepSeek, giới hạn tần suất và xử lý phương án dự 
 câu hỏi hay kết quả vào nhật ký.
 
 **Cuộc trò chuyện nói rằng nó đang tra, và kể điều tìm được khi đã có** (0.240, `looked.rs`). Lời gọi chỉ
-bắt đầu việc tra và được trả lời ngay; mô hình nói rằng nó đang tra, trừ khi vừa nói rồi. Khi tra xong,
-`pai-mind` xin `pai-act` một lượt nói, như với lời nhắc đến giờ (`asked_by`, id `found-…`), và lúc đó mới
-đặt lời, theo căn phòng khi ấy. Không tìm thấy gì cũng được nói ra, và cả lý do khi
+bắt đầu việc tra, và mang theo câu người đó nghe trong lúc chờ (`say`): chỉ hỏi mô hình một lần, và không có
+"để mình xem" nào mà không tra. Câu ấy không được nói khi mô hình đã tự viết lời bên cạnh lời gọi. Khi tra xong,
+`pai-mind` xin `pai-act` một lượt nói, như với lời nhắc đến giờ (`asked_by`, id `found-…`). Không tìm thấy gì cũng được nói ra, và cả lý do khi
 không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc việc tra bị lỗi.
 
 - **Tra lại** (0.250): lượt kể kết quả cũng có `web_search`, và không có hàm nào khác. Khi các trang không có
@@ -404,7 +404,10 @@ không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc v
 - **Thế giới được cho biết** (0.315): `looking` của `talk/state` có câu đó và từ khi nào, từ lúc gọi cho đến khi điều tìm được đã được
   kể hoặc đã bỏ. "Để mình xem" là một câu trả lời đã xong, nên nếu không có điều này, dòng suy nghĩ tưởng câu hỏi là việc của nó.
 - **Sau những câu trả lời đi trước nó:** câu "để mình xem", và mọi câu trả lời đã biết về lượt tra, phải nói
-  xong rồi mới kể kết quả, kể cả khi web nhanh hơn.
+  xong rồi mới kể kết quả, kể cả khi web nhanh hơn. **Lời kể được viết trong lúc đó:** mô hình được hỏi ngay khi
+  có kết quả, với đúng những gì nó sẽ được biết ở lượt của mình; lời ấy chờ câu "để mình xem" nói xong rồi được nói
+  ngay sau đó (`word_ahead`). Nếu trước đó đèn nói thêm điều khác thì viết lại, và không viết trước khi giọng nói
+  còn đang giữ lời khác của đèn.
 - **Bỏ:** khi có người bảo dừng, tắt tiếng hoặc bảo quên kể từ câu đó, hoặc khi không còn ai ở đó.
   Sau ba việc đầu cũng không có lượt tra nào khác được gửi đi, kể cả khi mô hình còn đang viết.
 - **Nói một lần:** dòng suy nghĩ có thể tự biết câu trả lời và nói ra trong lúc đang tra web. Điều tìm được chờ đến khi giọng nói đã nói xong câu đó, hoặc đã bỏ nó. Lượt kể điều tìm được được cho biết đèn đã nói gì từ lúc có câu hỏi, đúng phần họ đã nghe được, và có thể thôi không nói nữa (`[quiet]`). Nếu bị ngắt trước khi tới câu trả lời thì vẫn kể. Phần họ chưa nghe không được ghi ở đó: khi đọc thấy nó bên cạnh câu nói, mô hình tưởng là đã nói rồi. Câu bị ngắt mà không ai cho biết họ đã nghe được bao nhiêu thì không được liệt kê (`pai-voice` chỉ cho biết điều đó với một lượt trò chuyện, `pai-speak` với mọi câu): khi đó vẫn kể điều tìm được.

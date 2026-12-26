@@ -474,9 +474,10 @@ For current facts, only `pai-mind.service` (pai), `pai-voice.service` (root), `p
 request, rate limits and fallback. The service logs neither questions nor results.
 
 **The talk says that it looks, and tells what it found when it is there** (0.240, `looked.rs`). The call
-only begins the search, and is answered at once; the model says that it looks, unless it just did. When
+only begins the search, and carries the words the person hears meanwhile (`say`): one ask of the model, and no
+"let me look" without a look. They go unsaid when the model wrote words of its own beside the call. When
 the search is over, `pai-mind` asks `pai-act` for a turn to speak, as for a reminder that is due
-(`asked_by`, id `found-…`), and words it then, with the room as it is. That nothing was found is told
+(`asked_by`, id `found-…`). That nothing was found is told
 too, and so is why nothing came: it took too long, too many look-ups were under way, or the search failed.
 
 - **Looks again** (0.250): the turn that tells it has `web_search` too, and no other function. When the pages
@@ -501,7 +502,10 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
 - **The world is told of it** (0.315): `talk/state`'s `looking` has the line and since when, from the call until what came is told or let
   go of. "Let me look" is an answer that is over, so without this the thinking took the question for its own.
 - **After the answers it belongs behind:** "let me look", and any answer made knowing of the look-up, are over
-  before what came is told, also when the web is faster.
+  before what came is told, also when the web is faster. **It is worded meanwhile:** the model is asked as the find
+  comes, told what it would be told in its turn, and its words wait for the end of "let me look" and are said
+  right after it (`word_ahead`). They are written anew when the lamp says something else before that, and not
+  written ahead while other words of the lamp's are still with the voice.
 - **Let go:** by a person's stop, a mute or a forget since the line, or when nobody is there any more.
   After any of the first three no other look goes out either, also when the model was still writing.
 - **Said once:** the thinking may know the answer by itself and say it while the web is asked. What was found
