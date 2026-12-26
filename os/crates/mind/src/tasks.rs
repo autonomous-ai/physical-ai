@@ -550,8 +550,15 @@ impl ActTasks {
                     )?,
             ),
         };
-        let sent = publisher.publish_json(pai_bus::monotonic_us(), request)?;
-        Ok(sent.delivered > 0)
+        // As in pai-thought, only a delivery to the worker counts. A recorder can
+        // receive every request even while pai-tasks is down.
+        let before = publisher.subscribers();
+        publisher.publish_json(pai_bus::monotonic_us(), request)?;
+        Ok(publisher.subscribers().iter().any(|now| {
+            let was = before.iter().find(|was| was.socket == now.socket);
+            now.socket.split('.').next() == Some(TasksRequest::READER)
+                && now.delivered > was.map_or(0, |was| was.delivered)
+        }))
     }
 
     fn ask(&self, ask: &TaskAsk, mut request: Value) -> Result<ActAskReply, String> {
