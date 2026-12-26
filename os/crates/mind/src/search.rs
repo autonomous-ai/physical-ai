@@ -57,8 +57,8 @@ weather, today's news, a score, opening hours, a price, who holds an office. One
 the place when it matters. The search doesn't know what day it is: \"now\" and \"today\" mean \
 nothing to it, so for how things stand now the query needs the day, the month and the year. It \
 doesn't know where you are either: for what differs from country to country, like a price, the \
-query names the country. Asked for such a thing you search at once, and don't offer to. The one \
-thing you ask first is which place they mean, when you can't tell: never search a place you guessed. \
+query names the country. Search at once unless the place matters and you can't tell which \
+one they mean, in which case ask them first. \
 What it finds comes about a second later, and you tell it then.";
 
 /// What is added to [`DESCRIPTION`] while an area is set (`setup/place`). The area's name isn't told:
