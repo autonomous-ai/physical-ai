@@ -796,6 +796,104 @@ mod tests {
         assert!(right / all > 0.95, "{}", right / all);
     }
 
+    /// Reviewer's probe: the lamp speaks `spoke` seconds after a start, is quiet, and speaks again.
+    /// The ring behind it, as in the test above. `beats`: how long this lamp's beats are against the one measured.
+    fn probe(spoke: f64, quiet: f64, beats: f64) -> (f64, f64, bool, bool, f64) {
+        use crate::drift::{Controller, Resampler, TARGET_FRAMES};
+        const FASTER: f64 = 174e-6;
+        let speaker = 24_000.0 * (1.0 + FASTER);
+        let late = |t: f64| {
+            let gives = ((t - 2.0) / (3.328 * beats)).floor();
+            let takes = ((t - 3.7) / (5.785 * beats)).floor().max(-1.0);
+            0.110 + 256.0 / 48_000.0 * (gives - 2.0 * takes) + (68.3e-6 + FASTER) * t
+        };
+        let speaks = |t: f64| t < spoke || t >= spoke + quiet;
+        let (mut ring, mut rate, mut place) =
+            (Resampler::new(), Controller::default(), EchoPlace::new());
+        ring.push(&[0; TARGET_FRAMES]).unwrap();
+        let (mut played, mut seed) = (Vec::<i16>::new(), 7u32);
+        let (mut off, mut still, mut all, mut before) = (0.0f64, 0.0f64, 0.0, None);
+        for block in 0..((spoke + quiet + 0.8) * 100.0) as i32 {
+            let end = f64::from(block + 1) / 100.0;
+            let taken = end * speaker + 480.0;
+            while played.len() + RENDER_SAMPLES <= taken as usize {
+                let sounds = speaks(played.len() as f64 / speaker);
+                let from = played.len();
+                played.extend((0..RENDER_SAMPLES).map(|_| {
+                    seed ^= seed << 13;
+                    seed ^= seed >> 17;
+                    seed ^= seed << 5;
+                    if sounds {
+                        (seed >> 18) as i16 - 8_192
+                    } else {
+                        0
+                    }
+                }));
+                ring.push(&played[from..]).unwrap();
+            }
+            let mut render = [0; RENDER_SAMPLES];
+            ring.take(&mut render).unwrap();
+            place.render(&render);
+            let ppm = rate.observe(ring.unread() as f64 + taken - played.len() as f64);
+            ring.set_ppm(ppm);
+            let heard: CaptureBlock = std::array::from_fn(|index| {
+                let t = f64::from(block) / 100.0 + index as f64 / 16_000.0;
+                let at = (t - late(t)) * speaker;
+                if at < 0.0 {
+                    return 0;
+                }
+                let (one, two) = (played[at as usize], played[at as usize + 1]);
+                ((f64::from(one) + f64::from(two - one) * at.fract()) * 0.5) as i16
+            });
+            place.capture(&heard);
+            place.read_at(ppm);
+            if end <= spoke {
+                before = place.place();
+            }
+            if end > spoke + quiet + 0.2 {
+                let given = ring.consumed() as f64 - TARGET_FRAMES as f64;
+                let is = (given - (end - late(end)) * speaker) / 1.5;
+                all += 1.0;
+                off += (place.place().unwrap_or(0.0) - is).abs() / 16.0;
+                still += (before.unwrap_or(0.0) - is).abs() / 16.0;
+            }
+        }
+        (
+            off / all,
+            still / all,
+            place.gives.at.is_some(),
+            place.takes.at.is_some(),
+            place.slide.slides() / 160.0 * 1e6,
+        )
+    }
+    #[test]
+    fn zz_probe() {
+        let cases = [
+            (8.0, 60.0, 1.0),
+            (8.0, 240.0, 1.0),
+            (5.0, 60.0, 1.0),
+            (12.0, 240.0, 1.0),
+            (20.0, 240.0, 1.0),
+            (60.0, 240.0, 1.0),
+            (60.0, 240.0, 1.03),
+            (60.0, 600.0, 1.03),
+            (60.0, 600.0, 1.002),
+            (60.0, 600.0, 1.005),
+        ];
+        std::thread::scope(|s| {
+            let runs: Vec<_> = cases
+                .iter()
+                .map(|&(a, b, c)| s.spawn(move || (a, b, c, probe(a, b, c))))
+                .collect();
+            for run in runs {
+                let (a, b, c, (off, still, g, t, slides)) = run.join().unwrap();
+                eprintln!(
+                    "PROBE spoke {a:>3} quiet {b:>3} beats x{c}: off {off:.1} ms, left where it was {still:.1} ms; gives {g} takes {t} slides {slides:.0} ppm"
+                );
+            }
+        });
+    }
+
     #[test]
     fn clocks_that_differ_otherwise_are_learned_while_the_lamp_speaks() {
         // Another lamp: 60 millionths less.
