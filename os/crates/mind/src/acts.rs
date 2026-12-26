@@ -855,7 +855,10 @@ pub fn act(
             if words.is_empty() {
                 return refused("nothing_named");
             }
-            let body = json!({"op": "forget_about", "about": [words]});
+            let mut body = json!({"op": "forget_about", "about": [words]});
+            if let Some(speaker) = call.args[SPEAKER].as_str() {
+                body[SPEAKER] = speaker.into();
+            }
             let mut result = told(actors.ask(MEMORY_FORGET, ask, &body));
             // Nothing found is no forget done: the model says it kept nothing of it.
             if result["ok"] == true && result["removed"] == 0 {

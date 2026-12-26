@@ -2515,11 +2515,21 @@ impl Days {
     /// them, and forgotten as `forget {id}` forgets each. In Brain v3 the
     /// mind keeps what it hears and is asked to keep as the room's, so
     /// this is what "forget about the recheck party" reaches (hear-m2 on
-    /// #12756). Nothing of any known person's own scope goes. A subject so
+    /// #12756). Of a known person's own scope only what the night wrote from
+    /// the room's lines goes ([`Self::pages_forget`]). Marked for the night,
+    /// found or not ([`Self::forget_mark`]). A subject so
     /// common that it would take most of what the room has
     /// ([`ROOM_FORGET_FREELY`]) is refused `too_much`, and nothing goes. How
     /// many of the matching records went.
-    pub fn room_forget_about(&mut self, about: &[Vec<String>]) -> Result<u64> {
+    ///
+    /// The night passes over the unread lines of whoever asked it, `asker`,
+    /// for they may say the same in other words; over everybody's when the
+    /// lamp doesn't know who did ([`Self::forget_mark`]).
+    pub fn room_forget_about(
+        &mut self,
+        about: &[Vec<String>],
+        asker: Option<&Person>,
+    ) -> Result<u64> {
         let subjects = crate::service_records::subjects_of(about);
         if subjects.is_empty() {
             return Err(bad("a forget about a thing names its key words"));
@@ -2555,7 +2565,41 @@ impl Days {
                 "the words match most of what the room has kept",
             ));
         }
-        self.forget_each(&person, matching)
+        let known = asker.filter(|who| pai_msgs::known::is_person_id(who.as_str()));
+        self.forget_mark(known.unwrap_or(&person))?;
+        let removed = self.forget_each(&person, matching)?;
+        Ok(removed + self.pages_forget(&subjects)?)
+    }
+
+    /// What the night wrote on anybody's pages from the room's lines, with
+    /// every key word of any of `subjects`: the same thing in other words
+    /// than the line's, so it doesn't always go with the line. Only the
+    /// writing goes, with what rests on it; its lines were looked through
+    /// themselves. How many matched.
+    fn pages_forget(&mut self, subjects: &[Vec<String>]) -> Result<u64> {
+        let tx = self.db.transaction()?;
+        let matching: Vec<i64> = tx
+            .prepare("WITH RECURSIVE made(rid) AS (SELECT s.child FROM sources s JOIN nightly_items n ON n.rid=s.child JOIN entries p ON p.rid=s.parent WHERE p.person=?1 UNION SELECT s.child FROM sources s JOIN nightly_items n ON n.rid=s.child JOIN made m ON s.parent=m.rid) SELECT rowid,body FROM search WHERE rowid IN (SELECT rid FROM made)")?
+            .query_map([Person::EVERYONE], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?
+            .into_iter()
+            .filter(|(_, text)| crate::service_records::about_any(subjects, text))
+            .map(|(rid, _)| rid)
+            .collect();
+        if matching.is_empty() {
+            return Ok(0);
+        }
+        tx.execute("DELETE FROM doomed", [])?;
+        for rid in &matching {
+            tx.execute("INSERT OR IGNORE INTO doomed VALUES (?1)", [rid])?;
+        }
+        crate::nightly::with_doomed(&tx)?;
+        erase(&tx)?;
+        tx.commit()?;
+        self.forget_set_aside()?;
+        Ok(matching.len() as u64)
     }
 
     /// Each of `person`'s records in `matching` forgotten, all in one
@@ -2644,7 +2688,8 @@ impl Days {
     /// spoke in, said by someone unseen, stays. One also made from anyone
     /// else's line stays, and so does that line: the walk never climbs from
     /// what goes to its other sources, and takes no sibling (the #3127
-    /// shape). Nothing of any person's own scope is reached. How many went.
+    /// shape). Of a person's own scope only what the night made of those
+    /// lines goes. How many went.
     pub fn forget_said(&mut self, speaker: &str) -> Result<u64> {
         if !pai_msgs::known::is_person_id(speaker) {
             return Err(bad("a speaker is the id of one person the eyes know"));
@@ -2674,6 +2719,8 @@ impl Days {
             tx.execute("INSERT OR IGNORE INTO doomed VALUES (?1)", [rid])?;
         }
         talk_with_doomed(&tx)?;
+        // What the night made of those lines, on the person's own pages.
+        crate::nightly::with_doomed(&tx)?;
         said_again_with_doomed(&tx)?;
         let gone = doomed_exchanges(&tx)?;
         let unsent = crate::history_unsent::keep(&tx, self.unsent_asked, &self.epoch, &gone, None)?;
@@ -2713,6 +2760,9 @@ impl Days {
         let tx = self.db.transaction()?;
         let mut gone = Vec::new();
         let count = empty(&tx, person, &mut gone)?;
+        if let Some(person) = person {
+            crate::nightly::mark_said(&tx, person, self.now)?;
+        }
         crate::service_records::mark_forgot(&tx, person, self.now)?;
         // Everyone's forget everything reaches nothing on the account: none
         // kept for it. A known person's is kept as their whole history.
@@ -4279,7 +4329,20 @@ impl Days {
             .collect::<rusqlite::Result<_>>()?;
         let mut moved = Vec::with_capacity(moving.len());
         for (rid, old) in moving {
-            let new = next_id(&tx, to)?;
+            // A line the night has read as theirs keeps its number, so it
+            // stays read.
+            let numbered: Option<u64> = tx
+                .query_row(
+                    "SELECT id FROM nightly_lines WHERE rid=?1 AND person=?2",
+                    params![rid, to.as_str()],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let new = match numbered {
+                Some(id) => id,
+                None => next_id(&tx, to)?,
+            };
+            tx.execute("DELETE FROM nightly_lines WHERE rid=?1", [rid])?;
             tx.execute(
                 "UPDATE entries SET person=?2,id=?3 WHERE rid=?1",
                 params![rid, to.as_str(), new],
@@ -4892,7 +4955,7 @@ fn forget_in(
     // kept thing goes with the conversation it came up in (#1693,
     // `remember_from`). This can remove an entire exchange containing
     // more than one subject. One step back, the person's own exchanges
-    // only: an exchange's own sources are what its session was shown,
+    // only, with the room's they were seen saying (the night's sources): an exchange's own sources are what its session was shown,
     // not where the fact came from, so climbing them removed kept things
     // that were only shown (#2003). A rule the exchange followed, in the
     // scope beside theirs, is not evidence either.
@@ -4907,7 +4970,7 @@ fn forget_in(
     // after it; a link from something kept to a removed exchange goes by
     // the foreign key, as on expiry.
     let evidence: Vec<i64> = if record.kind == "observation" || record.kind == "kept" {
-        tx.prepare("SELECT DISTINCT s.parent FROM sources s JOIN doomed d ON s.child=d.rid JOIN entries e ON e.rid=s.parent WHERE e.person=?1 AND e.kind='exchange'")?
+        tx.prepare("SELECT DISTINCT s.parent FROM sources s JOIN doomed d ON s.child=d.rid JOIN entries e ON e.rid=s.parent WHERE e.kind='exchange' AND (e.person=?1 OR EXISTS (SELECT 1 FROM speakers p WHERE p.rid=e.rid AND p.speaker=?1))")?
             .query_map([person.as_str()], |r| r.get(0))?
             .collect::<rusqlite::Result<_>>()?
     } else {
@@ -5373,6 +5436,9 @@ fn empty(
         room_from_citing(tx, person)?;
         talk_with_doomed(tx)?;
     }
+    // What the night made of a line going, on whosever pages: the room's
+    // forget everything takes the lines a person's pages rest on.
+    crate::nightly::with_doomed(tx)?;
     // erase advances people with doomed entries. Advance empty people too:
     // closing/reopening the same session name cannot revive a pre-forget token.
     tx.execute(

@@ -1529,6 +1529,7 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
         json!({"op":"forget_about","about":[[]]}),
         json!({"op":"forget_about","about":[[" "]]}),
         json!({"op":"forget_about","about":[["party"]],"person":PERSON}),
+        json!({"op":"forget_about","about":[["party"]],"speaker":1}),
     ]
     .iter()
     .enumerate()
@@ -1538,7 +1539,8 @@ fn the_mind_has_one_thing_of_the_rooms_forgotten_everywhere() {
     let mut remember = client(&bus, Operation::Remember);
     let begin = json!({"op":"learned","begin":true});
     let from = remember.call("b1", &begin, WAIT).unwrap()["from"].clone();
-    let ask = json!({"op":"forget_about","about":[["Recheck","party"]]});
+    // With who asked it, as the mind sends it when it knows.
+    let ask = json!({"op":"forget_about","about":[["Recheck","party"]],"speaker":PERSON});
     let mut page = client(&bus, Operation::Page);
     let before = page.call("p1", &json!({"page":"today"}), WAIT).unwrap();
     assert!(before.to_string().contains("recheck"), "{before}");

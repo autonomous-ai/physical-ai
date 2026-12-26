@@ -209,11 +209,15 @@ impl Operation {
     }
 }
 
-/// The folded key words of a `forget_about`, `{"op", "about": [[word]]}`
-/// exactly: at most 4 subjects of at most 6 words of at most 64 bytes, and at
+/// The folded key words of a `forget_about`, `{"op", "about": [[word]], "speaker"?}`
+/// exactly, `speaker` being who asked it (contract 0.278): at most 4 subjects of at most 6 words of at most 64 bytes, and at
 /// least one of each. None for any other shape.
 fn forgotten_subjects(ask: &serde_json::Map<String, Value>) -> Option<Vec<Vec<String>>> {
-    if ask.len() != 2 || ask.get("op")?.as_str()? != "forget_about" {
+    let speaker = ask.get("speaker");
+    if ask.len() != 2 + usize::from(speaker.is_some())
+        || ask.get("op")?.as_str()? != "forget_about"
+        || speaker.is_some_and(|who| !who.is_string())
+    {
         return None;
     }
     let about: Vec<Vec<String>> = serde_json::from_value(ask.get("about")?.clone()).ok()?;
