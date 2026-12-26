@@ -2226,16 +2226,16 @@ mod product_counter_regression {
     use super::*;
 
     #[test]
-    fn actual_search_subscriber_accepts_zero_and_u64_max() {
+    fn actual_counted_subscriber_accepts_zero_and_u64_max() {
         // Read the production expression, not another copy of its prefix.
         // This test catches a regression even if no lamp ever reaches 10^18.
-        let file = syn::parse_file(include_str!("../../../crates/skills/src/main.rs")).unwrap();
+        let file = syn::parse_file(include_str!("../../../crates/skills/src/glow.rs")).unwrap();
         let mut constants = Constants::default();
         constants.visit_file(&file);
         let mut scan = Scan {
             constants: &constants,
             local: Bindings::new(),
-            path: "crates/skills/src/main.rs".to_owned(),
+            path: "crates/skills/src/glow.rs".to_owned(),
             function: String::new(),
             findings: Vec::new(),
             calls: 0,
@@ -2245,7 +2245,7 @@ mod product_counter_regression {
             .findings
             .iter()
             .filter(|f| {
-                f.function == "new"
+                f.function == "outranked"
                     && matches!(f.method.as_str(), "subscribe" | "subscribe_typed")
                     && f.role == Role::Subscriber
                     && f.expression.contains("format!")
@@ -2254,7 +2254,7 @@ mod product_counter_regression {
         assert_eq!(
             names.len(),
             2,
-            "the search counter's two boundary values must resolve"
+            "the counter's two boundary values must resolve"
         );
         for name in &names {
             assert!(name.error.is_none(), "{:?}", name);
