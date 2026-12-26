@@ -120,7 +120,7 @@ pub const MOST_FORGET_WORDS: usize = 6;
 pub const MOST_ACTS: usize = 4;
 /// What the person hears as a call is done, in the call itself: for the functions whose answer only says
 /// that it was done ([`done_is_all`]), and for a look on the web. The words and the call were two
-/// things of the model's: of 235 answers that did one thing, 71 did it without a word and asked the
+/// things of the model's: of 316 answers that did something, 70 did it without a word and asked the
 /// model again only to say so, twice as long until the first word (the test lamp, 26 Dec).
 pub const SAY: &str = "say";
 /// Told only of a few words that fit, it left out what else they had asked in 14 of 20 ("tell me a joke
