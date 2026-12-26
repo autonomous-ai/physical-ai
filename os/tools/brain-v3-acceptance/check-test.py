@@ -3270,9 +3270,9 @@ def made_skills_test():
             r.add(21.0 + n, "act/request", {"id": f"s-1-fits-{n}", "from": "thought", "cause": "s-1-fits", "action": {"kind": "skill", "what": "sip-of-water"}})
             r.add(21.1 + n, "act/turns", {"id": f"s-1-fits-{n}", "turn": turn})
         for n in range(runs):
-            r.add(21.2 + n, "skills/run/request", {"id": f"act-{n}", "cause": "s-1-fits", "skill": "sip-of-water"})
+            r.add(21.2 + n, "skills/events", {"skill": "sip-of-water", "stage": "answered", "why": "let through on skills/run", "allowed": True})
         for n, end in enumerate(ends):
-            r.add(20.0 + after_s + n, "robot/outcome", {"who": "skills", "what": "say", "ask": f"say-{n}", "cause": "s-1-fits", "outcome": end})
+            r.add(20.0 + after_s + n, "robot/outcome", {"who": "skills", "what": "say", "ask": "s-1-fits-0", "cause": "s-1-fits", "outcome": end})
         if more:
             r.add(40.0, "robot/outcome", {"who": "skills", "what": "say", "ask": "say-9", "cause": "other", "outcome": "did"})
         question = lambda told: "You are a lamp, and these are your skills, each with what it is for:\n- sip-of-water: Suggests a sip." + told

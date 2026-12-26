@@ -5262,14 +5262,17 @@ fn manifest(
             })
         }
     };
-    // What a person stops is what the lamp starts itself, so only in a
-    // skill with a trigger, and not with an each trigger, whose items' runs
-    // are news they asked for (chosen, as `[quiet]` is not with one).
+    // The thinking starts it by itself: it says in one sentence when it is for (contract 0.326).
+    let picked = triggers.is_empty() && when.is_some() && file.tool.is_none();
+    // What a person stops is what the lamp starts itself: a skill picked by its sentence, or one with a
+    // trigger, and not with an each trigger, whose items' runs are news they asked for (chosen, as
+    // `[quiet]` is not with one).
+    let own = picked || !triggers.is_empty();
     let stop = match file.stop {
         None => None,
-        Some(_) if triggers.is_empty() || triggers.iter().any(|trigger| trigger.each.is_some()) => {
+        Some(_) if !own || triggers.iter().any(|trigger| trigger.each.is_some()) => {
             return Err(
-                "[stop] stops what a skill starts itself: in a skill with a trigger, not an each trigger"
+                "[stop] stops what a skill starts itself: in a skill with SKILL.md's when or a trigger, not an each trigger"
                     .into(),
             );
         }
@@ -5413,8 +5416,7 @@ fn manifest(
     if (1..names.len()).any(|at| names[..at].contains(&names[at])) {
         return Err("two triggers have one name".into());
     }
-    // A skill the lamp picks by its sentence names its steps by itself: which of them it is, is picked too.
-    let picked = triggers.is_empty() && when.is_some() && file.tool.is_none();
+    // Picked by its sentence, a skill names its steps by itself: which of them it is, is picked too.
     let steps_own: Vec<String> = file
         .steps
         .iter()
@@ -5495,11 +5497,11 @@ fn manifest(
         };
         if !matches!(file.steps.as_slice(), [step] if alone(step))
             || file.tool.is_some()
-            || (triggers.is_empty() && file.schedule.is_none() && !by_words)
+            || (!own && file.schedule.is_none() && !by_words)
             || triggers.iter().any(|trigger| trigger.each.is_some())
         {
             return Err(format!(
-                "{} is its skill's only step, alone in it, in a skill a trigger or its own [schedule] starts (no each) and with no tool",
+                "{} is its skill's only step, alone in it, in a skill that SKILL.md's when, a trigger or its own [schedule] starts (no each) and with no tool",
                 if writes { "write" } else { "read" }
             ));
         }
@@ -13587,6 +13589,13 @@ mod tests {
         let skill = load(&folder).unwrap();
         assert_eq!(skill.when.as_deref(), Some("They might welcome a stretch."));
         assert!(skill.triggers.is_empty());
+        // The lamp starts it by itself, so a person can stop it; one with no sentence starts nothing.
+        let stop = "[stop]\ntool = 'no_stretch'\nabout = 'Stop the stretches.'\n";
+        fs::write(&file, format!("{permission}{stop}{step}")).unwrap();
+        assert_eq!(load(&folder).unwrap().stop.unwrap().tool, "no_stretch");
+        page("");
+        assert!(load(&folder).is_err());
+        page("when: They might welcome a stretch.");
         fs::write(&file, permission).unwrap();
         assert!(load(&folder).unwrap_err().contains("[[do]]"));
         fs::write(&file, step).unwrap();

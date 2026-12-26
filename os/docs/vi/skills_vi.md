@@ -8127,7 +8127,9 @@ lamp-update, những nơi phục vụ lần chạy (#6432, #6306). Chi tiết đ
 ## Một `[stop]` dùng chung gọi tên một loại (`[stop] kind`, #6543)
 
 Các kỹ năng của một nhóm `[budget]`, hoặc của một `[stop] group` (#7401),
-dùng chung một hàm `[stop]` (như `wellbeing_nudges`). Từ 27/11 (chủ sở
+dùng chung một hàm `[stop]` (như `wellbeing_nudges`). `[stop]` chỉ dành cho kỹ
+năng mà đèn tự bắt đầu: kỹ năng được chọn theo câu `when` trong `SKILL.md`
+(contract 0.326), hoặc kỹ năng có trigger (không có `each`). Từ 27/11 (chủ sở
 hữu, 27/11) cả chín lời nhắc wellbeing (Sip of water, Comfort break, Stand
 up, Stretch break, Rest your eyes, Sit back, Wind down, A meal check và Quiet
 focus) không còn ở nhóm `[budget]` nào: chúng ghi `[stop] group =
