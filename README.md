@@ -85,9 +85,9 @@ This is the design we're building towards. [The architecture guide](ARCHITECTURE
 
 ## Get started
 
-You'll write a reflex: when someone arrives, the robot nods. It's only a few lines, and the first version will be wrong in an interesting way. Give it half an hour, and type the code yourself.
+You'll make a robot, say hello through it, and then write a reflex: when someone arrives, the robot nods. It's only a few lines, and the first version will be wrong in an interesting way. Give it half an hour, and type the code yourself.
 
-### 1. Make a robot
+### Make a robot
 
 You need Python 3.10 to 3.13, ideally in a [virtual environment](sdk/guide/python-setup.md).
 
@@ -100,15 +100,43 @@ pai env open home-office-night     # puts it on a desk, and shows it
 
 Your browser shows the lamp on a desk at night. If it doesn't open by itself, open the address after `Viewer:`. A folder called `home-office-night` appears too. Leave it for now.
 
-Say something through it:
+### Write your first program
+
+You can talk to the robot from the terminal:
 
 ```sh
 pai say "Hello, world"
 ```
 
-### 2. Watch what it notices
+Or from a program. In Python, save this as `hello.py` and run `python hello.py`:
 
-Before you write any code, listen in. Leave this running in a terminal of its own:
+```python
+import pai
+
+robot = pai.connect()              # the robot you chose
+robot.say("Hello, world")
+robot.gesture("nod")
+```
+
+<details>
+<summary>The same in JavaScript</summary>
+
+You need Node.js 22 or newer. Run `npm install @autonomous-ai/physical-ai`, save this as `hello.mjs` and run `node hello.mjs`:
+
+```js
+import * as pai from "@autonomous-ai/physical-ai";
+
+const robot = await pai.connect();
+await robot.say("Hello, world");
+await robot.gesture("nod");
+robot.close();
+```
+
+</details>
+
+### Watch what it notices
+
+Before you write anything bigger, listen in. Leave this running in a terminal of its own:
 
 ```sh
 pai topic sub room/presence
@@ -124,7 +152,7 @@ by: face
 
 `someone` says whether anyone is there. `nobody_s` says for how many seconds nobody has been. To see everything else the robot can tell you, run `pai topic ls`.
 
-### 3. Write a reflex
+### Write a reflex
 
 Save this as `reflex.py`:
 
@@ -140,9 +168,9 @@ for message in pai.listen("room/presence"):
 
 **Before you run it, write down what you think the robot will do.** Then run `python reflex.py`.
 
-Watch its head, and the small **See** picture, which shows what the lamp sees. It nods. Then it nods again, and it won't stop. Press Ctrl-C and look at step 2 once more. Why does it happen?
+Watch its head, and the small **See** picture, which shows what the lamp sees. It nods. Then it nods again, and it won't stop. Press Ctrl-C and look at those messages once more. Why does it happen?
 
-### 4. Fix it
+### Fix it
 
 The topic tells you how things *are*, again and again. You wanted to know when something *changed*. Try to fix the program yourself before you open this.
 
@@ -173,7 +201,7 @@ pai topic pub room/presence '{"someone": true, "nobody_s": 0}'
 
 One nod. Only do this with a virtual robot. A real one has its own eyes.
 
-### 5. Break it again
+### Break it again
 
 Each of these teaches something you'll need later. Guess first, then try.
 
