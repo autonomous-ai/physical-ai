@@ -3373,7 +3373,8 @@ Example values (made up from the type, not from a lamp):
   "at": 1,
   "words": "example",
   "from": 1,
-  "to": 1
+  "to": 1,
+  "goes_on": true
 }
 ```
 
