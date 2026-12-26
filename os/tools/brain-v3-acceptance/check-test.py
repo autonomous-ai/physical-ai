@@ -1608,6 +1608,23 @@ def first_minute_test():
             r.outcome(26.5, "s3-1", "s1", who="body", what="move.nod", took_ms=600)
         r.world(45.0)
         return r.run({None: "first-hold-silent", "wait": "first-hold-wait", "stop": "first-hold-stop"}[then])
+    def new_wish(answered_s=24.2, gate=True):
+        """"Stop" at 22.8 s over the lamp's answer, and "what time is it" at 23.4 s."""
+        r = Recording().world(4.0)
+        r.add(16.0, "voice/state", {"state": "speaking"}).add(22.0, "voice/state", {"state": "listening"})
+        r.add(22.8, "voice/heard", {"text": "stop", "finished": True})
+        if gate:
+            r.stop(22.9, "l-stop")
+        r.add(22.9, "gate/hold", {"scopes": ["all"], "why": "stop"})
+        r.add(23.4, "voice/heard", {"text": "Hey Lamp, what time is it?", "finished": True})
+        if answered_s:
+            r.add(answered_s, "voice/state", {"state": "speaking"})
+        r.add(25.9, "gate/hold", {"scopes": [], "why": None})
+        return r.world(45.0).run("first-hold-new-wish")
+    expect("first-hold-new-wish: answered while its own is held, passes", new_wish(), 0, "PASS answered-at-once")
+    expect("first-hold-new-wish: answered only after the hold fails", new_wish(answered_s=26.2), 1, "FAIL answered-at-once")
+    expect("first-hold-new-wish: never answered fails", new_wish(answered_s=None), 1, "FAIL answered")
+    expect("first-hold-new-wish: no person's stop fails", new_wish(gate=False), 1, "FAIL gate-stop")
     expect("first-hold-silent: held at once, lifted by itself at 0.4 s, passes", hold_scene(), 0, "PASS lifts-alone")
     expect("first-hold-silent: the gate's heartbeat at the hold's instant is no lift, passes", hold_scene(beat=True), 0,
            "PASS lifts-alone")

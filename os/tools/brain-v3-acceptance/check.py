@@ -47,7 +47,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "made-timers-restarted", "made-timers-steps", "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-arrivals",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-dance-mind-gone", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-called", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
-           "first-hold-silent", "first-hold-wait", "first-hold-stop",
+           "first-hold-silent", "first-hold-wait", "first-hold-stop", "first-hold-new-wish",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
 SCENES += ("reminder-asked", "asked-while-writing")
@@ -6381,6 +6381,25 @@ def scene_first_hold_stop(messages, report, args, requests):
              and m.payload.get("state") == "speaking"]
     report.check(not spoke, "stays-stopped", "nothing spoken from the sound to 10 s after the stop" if not spoke
                  else f"speaking at {ns(spoke)}")
+
+
+def scene_first_hold_new_wish(messages, report, args, requests):
+    """Stop, and a new wish 0.6 s later: a person's stop, and the wish is answered while the lamp's own is still held."""
+    lines = heard_lines(messages)
+    stops = [m for m in lines if re.search(r"\bstop\b", m.payload["text"].lower())]
+    wishes = [m for m in lines if stops and m.at_us > stops[0].at_us and "what time" in m.payload["text"].lower()]
+    if not need(report, stops, "the-stop", "a heard \"stop\"") or not need(report, wishes, "the-wish", "a wish after it"):
+        return
+    at, wish = stops[0].at_us, wishes[0].at_us
+    gated = [m for m in on(messages, STOPS) if at - HOLD_AT_US <= m.at_us <= at + 1_000_000]
+    if not need(report, gated, "gate-stop", "a person's stop within 1 s of it"):
+        return
+    free = next((m for m in on(messages, "gate/hold") if m.at_us > gated[0].at_us and "all" not in (m.payload.get("scopes") or [])), None)
+    spoke = next((m for m in on(messages, "voice/state") if m.at_us > wish and m.payload.get("state") == "speaking"), None)
+    if not need(report, [spoke] if spoke else [], "answered", "the wish answered"):
+        return
+    report.check(free is None or spoke.at_us < free.at_us, "answered-at-once", f"answered {(spoke.at_us - wish) / 1000:.0f} ms after the wish"
+                 + ("" if free is None or spoke.at_us < free.at_us else ", only once the hold after the stop was over"))
 
 
 SEES_WITHIN_MS = 5_000       # a picture is asked for three times a second, and a step's ask takes the newest
