@@ -6890,7 +6890,8 @@ fn the_talker_is_told_what_is_so_now_once_and_in_the_thinkings_words() {
             "light": {"on": true, "colour": "warm", "level": 3, "whose": "lamp",
                 "since_us": 60_000_000, "drawn": true},
             "hand": {"pushed": true, "since_us": 96_000_000},
-            "doing": [{"who": "body", "what": "move.nod", "since_us": 99_000_000},
+            "doing": [{"who": "voice", "what": "listening", "since_us": 98_000_000},
+                {"who": "body", "what": "move.nod", "since_us": 99_000_000},
                 {"who": "body", "what": "dance_529", "since_us": 98_000_000, "asked_by": "l-1"}]}});
     let words = now::Now::of(&world).words(100_000_000);
     assert_eq!(

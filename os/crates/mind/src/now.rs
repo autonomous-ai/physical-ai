@@ -97,6 +97,8 @@ impl Now {
             .as_array()
             .map(|acts| {
                 acts.iter()
+                    // That somebody speaks is told by their line (`turn`).
+                    .filter(|act| act["what"] != "listening")
                     .filter_map(|act| {
                         Some((
                             act["who"].as_str()?.to_owned(),
