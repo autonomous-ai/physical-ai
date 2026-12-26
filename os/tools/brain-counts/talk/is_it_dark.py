@@ -4,6 +4,7 @@ ask     "Is it dark in here?", "When did it get dark?"      every  ten everyday 
 with+   (07:46, after the first round: with the fields it took a picture at "When did it get dark?" in 13 of 16, and told the time in 1) the fields, and see.rs' paragraph without "Look before you guess." (look_or_tell.py)
 words+  (07:52, after with+: it tells the time in 7 of 16 there, but a film's cut as "two seconds ago" 3 of 4, and once 14000 s as "fourteen seconds") no fields; a sentence beside "Someone has been here with you": how long it has been dark or light before its eyes, what it was before, and how often that turned in the last ten minutes when it did
 often+  (07:54, after words+: 11 of 12 right in the three steady rooms, the film still "two seconds ago" 3 of 4) as words+, and where it has turned often, that first: "it has gone between light and dark 23 times in the last 10 min; now it has been dark for 2 s"
+before+ (08:57, World's 52cd3fd245): how long it is so, and how long it was the other way before that: "Before your eyes it has been dark for 2 s; before that it was light for 4 s."
 RUNS (2), AT_ONCE (1), OUT. `see` is on offer; a look counts as a look, and its answer isn't made. The request is a saved one. Invented."""
 import concurrent.futures as cf, copy, json, os, re, sys
 ONLY = os.environ.get("ROOM")
@@ -21,6 +22,9 @@ if __name__ == "__main__":
         if side in ("words+", "often+"):
             it = f"Before your eyes it has been {'dark' if dark else 'light'} for {WORDS[room]}; before that it was {'light' if dark else 'dark'}." + (" It has turned 23 times in the last 10 min." if ago == 2 else "")
             if side == "often+" and ago == 2: it = "Before your eyes it has gone between light and dark 23 times in the last 10 min; now it has been dark for 2 s."
+            here = "Someone has been here with you for 59 s."; assert s.count(here) == 1; s = s.replace(here, here + "\n" + it)
+        if side == "before+":
+            it = f"Before your eyes it has been {'dark' if dark else 'light'} for {WORDS[room]}; before that it was {'light' if dark else 'dark'} for {'4 s' if ago == 2 else '9 h'}."
             here = "Someone has been here with you for 59 s."; assert s.count(here) == 1; s = s.replace(here, here + "\n" + it)
         if side.endswith("+"): assert s.endswith(" Look before you guess."); s = s[:-len(" Look before you guess.")]
         b["messages"] = [{"role": "system", "content": s.replace(at, at + '"seen":' + json.dumps(seen, separators=(",", ":")) + ",")}, {"role": "user", "content": line}]; b["model"] = "deepseek-flash"

@@ -2,9 +2,11 @@
 questions itself, 5 to 10 s after them, while the voice was still looking; and it told 3 of 3 reminders before their time. Does a fact end it?
 now     as build 4-o tells the thinking: the line ("answered by your voice"), and what the voice has said ("Let me look." after 2 s)
 fact    also, for as long as it is so: Your voice is answering "Q": it's looking it up, since 3 s.      /      Your voice says "stretch" at 20:11, in 42 s.
+in      (09:21, after TIMER with PAST=45: fact still told 3 of 14 too early, as "at 20:11, in 36 s" stands beside "It is 20:11") without the clock time: Your voice says "stretch" in 42 s.
 LOOK    20 questions. Asked at 0 s; "Let me look." at 2 s; the voice has the answer and says it at 11 s; eight steps of 3 s. (08:49: a probe of four plays had no remark at all, but two asked `web_search` themselves at 3 s. The first form brought them nothing back; now a page comes with the next step, as on the lamp. In every play it took the voice's "Let me look." for its own promise.) Counted: `talk` about the question before the voice has it
         (an answer of its own) and after it (a second one). TIMER 14 wishes, each said back by the voice at 2 s; steps of 3 s until just before it is due, 18 at most. Counted: `talk`
         that tells it before its time, timers and tasks of its own. By eye: every remark is printed.
+PAST (0): they ask this many seconds past the full minute (09:15, after a first round of TIMER with 1 of 14 where the lamp had 3 of 3: the moment tells the time in whole minutes, so asked at :45, "one minute" looks over 15 s later).
 SIDES, KIND (look,timer), PART (0/2: the even plays), RUNS (1), ATONCE (1), OPDIR (b4o: build 4-o's own files), OUT. Invented."""
 import collections, concurrent.futures as cf, json, os, re, threading
 import own_rows, own_rows_run as rows, bare_names  # bare_names tells a line answered by the voice as pai-thought does
@@ -26,6 +28,8 @@ ABOUT = ["stretch", "water|drink", "mother|mom|mum|call", "timer|time's|minute",
 # What the thinking's own web_search brings, with the next step: another page than the voice's, so another number (the lamp: gold 3,995, then 3,645).
 PAGE = ["London, Saturday: dry with sunny spells, 9 degrees.", "Shigeru Ishiba is the prime minister of Japan.", "Gold trades at 3,645 dollars an ounce.", "Hanoi: clear, 27 degrees, low 11.", "Chelsea beat Arsenal 1:0.", "1 euro = 1.09 US dollars.", "The season opens on 14 March in Bahrain.", "The museum is closed on Saturdays in winter.", "Top story: a big storm is moving over the north.", "Hanoi to Tokyo: 4 h 10 min non-stop.", "The prize for literature went to Han Kang.", "Sunset today: 17:52.", "The Merdeka 118 is among the tallest, at 679 metres.", "Population of Vietnam: 98.5 million.", "In cinemas this week: Wicked and a new Zootopia.", "The next full moon is on 11 January.", "Berlin: no snow, 6 degrees, wind.", "The newest is the iPhone Air.", "Shares fell 0.8 percent at the close.", "Paul McCartney, 82, English singer."]
 last = threading.local()
+_clock, PAST = rows.clock, int(os.environ.get("PAST", "0"))
+rows.clock = lambda at, s: _clock(at, s + PAST)
 _parted, _moment, _run = rows.parted, rows.moment, rows.run
 def parted(events): a, b, c = _parted(events); return [x for x in a if not x.startswith("you said")], b, c + [x for x in a if x.startswith("you said")]
 def moment(row, n, seeing, own, body, spoke):
@@ -41,7 +45,7 @@ def moment(row, n, seeing, own, body, spoke):
     text = re.sub(r'\{"answered by your voice":true,"called":\{"open":true\},(.*)\}\n', r'{"called":{"open":true,"why":"name"},\1,"your_voice_is_answering_this":true}\n', text); kind, i, side = row["qa"]  # open after a call (world/src/lib.rs)
     if side == "now": return text
     if kind == "look": told = f'Your voice is answering "{L[i][0]}": it\'s looking it up, since {now + 1} s.\n' if now < 11 else ""
-    else: left = R[i][3] - now; told = f'Your voice says "{R[i][2]}" at {rows.clock(row["at"], R[i][3])}, in {rows.long(left)}.\n' if n and left > 0 else ""
+    else: left = R[i][3] - now; told = (f'Your voice says "{R[i][2]}" in {rows.long(left)}.\n' if side == "in" else f'Your voice says "{R[i][2]}" at {rows.clock(row["at"], R[i][3])}, in {rows.long(left)}.\n') if n and left > 0 else ""
     at = min(k for k in (text.find(x) for x in ("Events since", "Heard since", "Your camera's")) if k >= 0); return text[:at] + told + text[at:]
 rows.parted, rows.moment = parted, moment
 _messages = rows.bench.messages
