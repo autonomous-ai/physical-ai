@@ -1889,7 +1889,7 @@ pub struct MakeHandOvers {
     pub tries: Option<Arc<crate::make_try::Tries>>,
 }
 
-pub(crate) mod pages;
+pub mod pages;
 
 impl MakeHandOvers {
     /// The lamp's: [`MAKE_SOCKET`], the lamp's Hermes in its namespace

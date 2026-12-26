@@ -2884,7 +2884,7 @@ impl<P: Persistence> Engine<P> {
 
     /// The agent writes outside the owner loop. Store the start before
     /// returning its work number, so even a restart has an answer to give.
-    pub(crate) fn page_update(
+    pub fn page_update(
         &mut self,
         update: crate::skill_make::pages::Update,
         now: &Clock,
