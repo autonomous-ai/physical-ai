@@ -145,7 +145,7 @@ impl Reference {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::microphone::own;
+    use crate::microphone::whose;
 
     /// The lamp talks for eight seconds, on a clock 157 ppm faster than the microphone's, and is heard 60 ms later.
     /// Half way the card runs dry and starts again, as after a stall.
@@ -194,7 +194,7 @@ mod tests {
             let heard = heard.try_into().unwrap();
             let late = reference.step(0, now, &mut echo).unwrap();
             let left = echo.capture(&heard, late.expect("it knows")).unwrap();
-            told.push((heard, left, echo.evidence().as_ref().and_then(own)));
+            told.push((heard, left, whose(&echo)));
         }
         assert_eq!(reference.begun, 2);
         // Never said to be somebody else's: not at the start either, nor while the room rings with what it played before
