@@ -1560,8 +1560,9 @@ pub struct Stream {
     words_us: Option<u64>,
     /// When the lamp's own words were last said: known also once the page of the day has them.
     spoke_us: Option<u64>,
-    /// The newest scheduled call a step has already considered.
-    considered_us: u64,
+    /// The latest scheduled call a step has asked to repeat. A step that
+    /// chooses to wait leaves the same observation for the next one.
+    called_again_us: u64,
     /// When a line with words was last heard, so the stream knows whether it spoke last.
     heard_us: Option<u64>,
     /// The world's events said while not awake, with when: the newest [`WAKE_KEEPS`] of them
@@ -1704,7 +1705,7 @@ impl Stream {
             recent: std::collections::VecDeque::new(),
             words_us: None,
             spoke_us: None,
-            considered_us: 0,
+            called_again_us: 0,
             heard_us: None,
             once: Vec::new(),
             asked: std::collections::VecDeque::new(),
@@ -2474,7 +2475,7 @@ impl Stream {
     /// say what they were for. The room can change while the model is answering.
     fn unanswered(&self, view: &View, now_us: u64) -> Option<u64> {
         let (at, _) = view.rang.as_ref()?;
-        (*at > self.considered_us
+        (*at > self.called_again_us
             && *at <= now_us
             && self.spoke_us == Some(*at)
             && self.heard_us.is_none_or(|heard| heard < *at)
@@ -3398,9 +3399,6 @@ impl Stream {
                         let mut still = running
                             .rang_us
                             .filter(|at| self.unanswered(view, now_us) == Some(*at));
-                        if let Some(at) = running.rang_us {
-                            self.considered_us = self.considered_us.max(at);
-                        }
                         record.actions.retain_mut(|action| {
                             if action.kind != ActionKind::Talk {
                                 return true;
@@ -3412,6 +3410,7 @@ impl Stream {
                             let Some(at) = still.take() else {
                                 return false;
                             };
+                            self.called_again_us = at;
                             action.args.clear();
                             action
                                 .args
