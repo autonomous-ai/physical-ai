@@ -1730,7 +1730,7 @@ fn a_name_the_whole_words_take_back_is_judged_like_any_line() {
         let mut call = Call::new();
         begun(&mut call, "l-1", 100 * S);
         if sound {
-            call.heard(0.99, 100 * S);
+            call.heard(0.99, 100 * S, 0);
         }
         so_far(&mut call, "l-1", "Hey Lam, can you", 101 * S);
         assert!(take(&mut call, 101 * S)[0].called.open);
