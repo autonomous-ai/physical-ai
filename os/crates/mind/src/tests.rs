@@ -282,6 +282,8 @@ struct Stage {
     outcomes: Arc<outcomes::Kept>,
     /// Each line journalled in memory, as its body.
     journalled: Mutex<Vec<Value>>,
+    /// The old monitor kept something, and whether it can be removed.
+    monitored: Option<bool>,
     /// How each say ends on `robot/outcome`, as soon as it is taken: never by default.
     says_end: Option<Went>,
     /// How much of a talk was heard, as its end tells it.
@@ -373,6 +375,12 @@ impl acts::Actors for Stage {
             .get(service.name)
             .cloned()
             .unwrap_or_else(|| Err("not_there".into()))
+    }
+    fn forget_monitored(&self) -> std::io::Result<bool> {
+        match self.monitored {
+            Some(false) => Err(std::io::ErrorKind::PermissionDenied.into()),
+            there => Ok(there.is_some()),
+        }
     }
     fn set_up(&self, change: &Value) -> Result<(), String> {
         let service = acts::Service {
@@ -15313,6 +15321,7 @@ async fn everything_about_them_is_forgotten_once_they_said_yes() {
             asked.extend([
                 ("tasks/forget_sessions", json!({})),
                 ("set_up", json!({"owner_place": null})),
+                ("set_up", json!({"kept_logs": null})),
             ]);
         }
         let did: Vec<_> = stage
@@ -15572,11 +15581,63 @@ async fn what_could_not_be_forgotten_is_said() {
         said[4]
     );
     let not_gone = r#""not_gone":["their reminders and timers"]"#;
-    for (owner, asked) in [(false, 2), (true, 4)] {
+    for (owner, asked) in [(false, 2), (true, 5)] {
         let gone = json!({"ok": true, "removed": 12, "owner": owner});
         let (stage, said) = everything(gone, Err("no_answer".into()), &yes_to_it()).await;
         assert!(said[4].contains(not_gone), "{}", said[4]);
         assert_eq!(stage.asked().len(), asked, "{:?}", stage.asked());
+    }
+}
+
+/// What the old monitor kept goes with anybody's, and is told of only on a lamp that has any.
+#[test]
+fn what_the_old_monitor_kept_goes_too() {
+    for (monitored, told) in [
+        (None, None),
+        (Some(true), Some("gone")),
+        (Some(false), Some("not_gone")),
+    ] {
+        let stage = Stage {
+            monitored,
+            ..Stage::default()
+        };
+        let stage = stage
+            .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true})))
+            .answering(acts::SCHEDULE_CALL, Ok(json!({"ok": true})));
+        let said = forget_me::forget(&stage, ANA, "a-1");
+        let named = |list: &str| said[list].to_string().contains("your old monitor kept");
+        assert_eq!(
+            ["gone", "not_gone"].into_iter().find(|list| named(list)),
+            told,
+            "{said}"
+        );
+        assert_eq!(said["ok"], monitored != Some(false));
+    }
+    // Memory first: while that hasn't let go, nothing else does.
+    let stage = Stage {
+        monitored: Some(true),
+        ..Stage::default()
+    };
+    let said = forget_me::forget(&stage, ANA, "a-1").to_string();
+    assert!(!said.contains("your old monitor kept"), "{said}");
+}
+
+/// The town and the kept logs of who set the lamp up are gone only once their helper says so.
+#[test]
+fn what_the_helper_refuses_is_not_told_as_gone() {
+    for helper in [Ok(json!({"ok": true})), Err("refused".to_owned())] {
+        let took = helper.is_ok();
+        let stage = Stage::default()
+            .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "owner": true})))
+            .answering(acts::SCHEDULE_CALL, Ok(json!({"ok": true})))
+            .answering(acts::FORGET_SESSIONS, Ok(json!({"forgotten": true})));
+        stage.replies.lock().unwrap().insert("set_up", helper);
+        let said = forget_me::forget(&stage, ANA, "a-1");
+        let list = said[if took { "gone" } else { "not_gone" }].to_string();
+        for what in ["the town they set", "the logs you kept"] {
+            assert!(list.contains(what), "{said}");
+        }
+        assert_eq!(said["ok"], took);
     }
 }
 

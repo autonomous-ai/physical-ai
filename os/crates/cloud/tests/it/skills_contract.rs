@@ -128,7 +128,6 @@ fn real(skills: Option<skills::Places>) -> Real {
         consent: None,
         desk_noticing: None,
         privacy_light: None,
-        monitor: None,
         devices: None,
         apps: None,
         upload: None,

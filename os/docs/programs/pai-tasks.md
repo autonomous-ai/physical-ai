@@ -40,8 +40,7 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 | `tasks/engines` | – | no program |
 | `tasks/progress` | kept | `pai-act`, `pai-control`, `pai-mind`, `pai-thought`, `pai-world` |
 | `tasks/sign_in` | kept | `pai-thought`, `pai-world` |
-| `tasks/status` | – | `pai-control`, `pai-peek`, `pai-voice`, `pai-world` |
-| `tasks/step` | – | `pai-control`, `pai-peek` |
+| `tasks/status` | – | `pai-control`, `pai-voice`, `pai-world` |
 
 ## Asks
 

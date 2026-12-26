@@ -339,6 +339,11 @@ pub trait Actors: Send + Sync + 'static {
     fn set_up(&self, _change: &Value) -> Result<(), String> {
         Err("not_there".to_owned())
     }
+    /// What the lamp's old monitor kept, gone ([`crate::old_monitor`]). Whether there was any; none by
+    /// default.
+    fn forget_monitored(&self) -> std::io::Result<bool> {
+        Ok(false)
+    }
     /// Words the voice took too late to count: stopped before they are said.
     fn unsay(&self, _call_id: &str, _goal: &str) {}
     /// A line and what was said to it, journalled in memory (`memory/remember`'s `append`), or
@@ -1267,8 +1272,8 @@ fn private(bus: &Bus, name: &str, stem: &str, _service: Service) -> io::Result<C
 }
 
 /// `pai-setup change`'s socket, for the group the mind is in
-/// (`deploy/product/pai-setup-change.socket`). The helper takes one line of the mind's and no other:
-/// the person's town, gone (`pai_setup::change::mind_asker_may`).
+/// (`deploy/product/pai-setup-change.socket`). The helper takes two lines of the mind's and no other:
+/// the person's town, or the kept logs, gone (`pai_setup::change::mind_asker_may`).
 const SET_UP: &str = "/run/pai-setup-change/change.sock";
 
 /// One line to the helper at `socket`, and its one answer.
@@ -1335,6 +1340,10 @@ impl Actors for BusActors {
 
     fn set_up(&self, change: &Value) -> Result<(), String> {
         set_up_at(Path::new(SET_UP), change)
+    }
+
+    fn forget_monitored(&self) -> io::Result<bool> {
+        crate::old_monitor::forget(Path::new(crate::old_monitor::FILE))
     }
 
     fn act(&self, request: &ActRequest) -> Result<ActAskReply, String> {
