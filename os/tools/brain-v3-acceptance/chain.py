@@ -428,8 +428,10 @@ def call(bus, case):
                                                       and t.body.get("turn") == "given" for t in turns)]
     said = bus.on("voice/line", a, bus.end_us, lambda b: b.get("answers") in lines and b.get("by") != "person")
     past = [m for m in said if m.body.get("ask") not in talks]
+    # They went on: this line has its answer with the next one, or none, which flow 20 follows.
+    onward = (NOTHING, "they spoke again first") if went_on(bus, lines, e) else None
     if not said:
-        steps += [(WRONG, "nothing said"), (WRONG, "nothing said")]
+        steps += [onward or (WRONG, "nothing said")] * 2
     else:
         steps.append((WRONG, "words that were never asked for there") if past else by_whom(said, "voice/line"))
         # A timer that falls due may come between, with a turn of its own. Words with none are a second voice.
@@ -439,7 +441,8 @@ def call(bus, case):
         steps.append((WRONG, f"{len(other)} other line(s) between with no turn") if other else by_whom(said, "voice/line"))
     began = bus.on("voice/state", e, z, lambda b: b.get("state") == "speaking")
     if not began:
-        steps.append((WRONG, "never"))
+        # They went on before the 4 s were over: it was theirs to speak, and nothing is shown of how fast it is.
+        steps.append(onward or (WRONG, "never"))
     else:
         case["began_ms"] = (began[0].at_us - e) // 1000
         steps.append((WRONG, "later") if began[0].at_us - e > 4 * S else by_whom(began[:1], "voice/state"))
@@ -1258,6 +1261,12 @@ def began(line):
     return start if start and 0 <= line.at_us - start < 60 * S else line.at_us - its - (S if its else 0)
 
 
+def went_on(bus, lines, e):
+    """Whether somebody began to speak within the 4 s after `e`: by what was said, else by what it heard beside `lines`."""
+    begins = [began(m) for m in bus.finals if m.body.get("line") not in lines] if bus.said is None else [s.a for s in bus.said]
+    return any(e < at <= e + 4 * S for at in begins)
+
+
 def in_line(bus, final, s):
     """Whether the voice of `s` is in the line that `final` gives the words of."""
     told = bus.lines.get(final.body.get("line")) or []
@@ -1339,7 +1348,8 @@ def overheard(bus, start_us):
         if line in named:
             e = ended[line] if a < ended.get(line, 0) < e else e
             if after(m.at_us) - e >= 3 * S or after(m.at_us) != bus.end_us:
-                calls.append({"from": a, "to": e, "until": after(m.at_us), "words": m.body["words"], "spoken": spoken, "guessed": True, "id": f"call at {(a - start_us) / S:.0f} s"})
+                # Up to the next line, which isn't in it.
+                calls.append({"from": a, "to": e, "until": after(m.at_us) - 1, "words": m.body["words"], "spoken": spoken, "guessed": True, "id": f"call at {(a - start_us) / S:.0f} s"})
         elif e < bus.end_us - 10 * S:
             lines.append({"line": line, "from": e, "until": after(e), "id": f"line at {(e - start_us) / S:.0f} s"})
     sounds, last = bus.of["stop/heard"], 0

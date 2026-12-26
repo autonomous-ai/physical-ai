@@ -150,6 +150,14 @@ class Chain(unittest.TestCase):
         self.breaks(4, called(but(CALL, "voice/line", ask="another")), "its words go through the shared action")
         late = [(at + 5 if topic == "voice/state" else at, topic, by, body) for at, topic, by, body in CALL]
         self.breaks(4, called(late), "it begins within 4 s")
+        # They went on speaking 2.5 s after it, or 5 s.
+        begins = [step for step, _ in chain.FLOWS[4][1]].index("it begins within 4 s")
+        silent = without(CALL, "voice/state")
+        def went_on(at):
+            more = {"line": "l2", "final": True, "words": "and tomorrow", "start_us": int(at * S)}
+            case = {"from": 10 * S, "to": 11 * S, "until": int((at + 2) * S), "words": "Hey Lamp, what day is it?", "spoken": [], "id": ""}
+            return chain.follow(4, bus(silent + [(1, "voice/state", "voice", {"state": "resting"}), (at + 2, "hearing/line", "hear", more), world(40)]), case)[begins]
+        self.assertEqual((went_on(13.5), went_on(16)), ((chain.NOTHING, "they spoke again first"), (chain.WRONG, "never")))
         self.breaks(4, called(but(CALL, "act/progress", so=lambda b: b["kind"] == "speech", status="stopped")), "it speaks to its end")
         self.breaks(4, called(CALL + [(20, "hearing/line", "hear", {"line": "l2", "final": True, "words": "you"})]), "nothing is heard that nobody said")
         self.breaks(4, called(CALL + [end(13.1, "world_outcomes", "voice-1", cause="d1")]), "one end for every ask")
