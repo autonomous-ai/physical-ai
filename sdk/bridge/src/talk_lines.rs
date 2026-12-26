@@ -21,7 +21,7 @@
 //!
 //! `mind/decision` passes without its `withheld` ([`for_programs`]).
 
-use crate::feeds::VoiceFrom;
+use crate::feeds::GateFrom;
 use pai_bus::{Bus, Kind, Message, Subscriber};
 use pai_msgs::{
     HearingLine, LineBy, LineSource, MindCause, MindDecision, OwnLine, ReadAgain, SaidLine, Speech,
@@ -147,14 +147,14 @@ pub struct Marks {
 /// A part's subscription to `line`, taken from `writers` alone on a lamp.
 fn part(
     bus: &Bus,
-    from: VoiceFrom,
+    from: GateFrom,
     line: &str,
     type_name: &str,
     writers: &'static [pai_bus::Writer],
 ) -> io::Result<Subscriber> {
     match from {
-        VoiceFrom::Service => bus.subscribe_from(line, crate::feeds::NAME, type_name, writers),
-        VoiceFrom::Simulator => bus.subscribe_typed(line, crate::feeds::NAME, type_name),
+        GateFrom::Service => bus.subscribe_from(line, crate::feeds::NAME, type_name, writers),
+        GateFrom::Simulator => bus.subscribe_typed(line, crate::feeds::NAME, type_name),
     }
 }
 
@@ -175,7 +175,7 @@ fn drain(subscriber: &mut Subscriber, mut wait: Duration) -> Vec<Message> {
 }
 
 impl Marks {
-    pub fn on(bus: &Bus, from: VoiceFrom) -> io::Result<Arc<Mutex<Self>>> {
+    pub fn on(bus: &Bus, from: GateFrom) -> io::Result<Arc<Mutex<Self>>> {
         Ok(Arc::new(Mutex::new(Self {
             hearing: part(bus, from, HearingLine::TOPIC, HearingLine::TYPE, HEARD_BY)?,
             decided: part(
@@ -280,7 +280,7 @@ pub struct Talk {
     hearing: Option<Subscriber>,
     /// The speaking part's lines, for `voice/said`.
     speaking: Option<Subscriber>,
-    from: VoiceFrom,
+    from: GateFrom,
     told: Ids,
     marks: Arc<Mutex<Marks>>,
 }
@@ -290,7 +290,7 @@ impl Talk {
     pub fn on(
         bus: &Bus,
         topic: &'static str,
-        from: VoiceFrom,
+        from: GateFrom,
         marks: Arc<Mutex<Marks>>,
     ) -> io::Result<Self> {
         Ok(Self {
@@ -323,7 +323,7 @@ impl Talk {
                 .filter(|message| !lines || passes(&marks, message)),
         );
         for message in speaking.into_iter().flatten() {
-            if (self.from == VoiceFrom::Service || message.header.source == "speak")
+            if (self.from == GateFrom::Service || message.header.source == "speak")
                 && passes(&marks, &message)
                 && let Ok(line) = message.parse::<SaidLine>()
                 && let Some(words) = said(&line)
@@ -410,8 +410,8 @@ mod tests {
         let mut talk = Talk::on(
             &bus,
             topic,
-            VoiceFrom::Simulator,
-            Marks::on(&bus, VoiceFrom::Simulator).unwrap(),
+            GateFrom::Simulator,
+            Marks::on(&bus, GateFrom::Simulator).unwrap(),
         )
         .unwrap();
         let mut publishers = Vec::new();
@@ -545,8 +545,8 @@ mod tests {
     fn a_line_that_names_no_type_is_judged_too() {
         let root = std::env::temp_dir().join(format!("nt{}", std::process::id()));
         let bus = Bus::new(&root).unwrap();
-        let marks = Marks::on(&bus, VoiceFrom::Simulator).unwrap();
-        let mut talk = Talk::on(&bus, SaidLine::TOPIC, VoiceFrom::Simulator, marks).unwrap();
+        let marks = Marks::on(&bus, GateFrom::Simulator).unwrap();
+        let mut talk = Talk::on(&bus, SaidLine::TOPIC, GateFrom::Simulator, marks).unwrap();
         let mut voice = bus
             .publisher(SaidLine::TOPIC, Kind::Event, "voice")
             .unwrap();
@@ -582,7 +582,7 @@ mod tests {
     fn a_decision_on_a_marked_line_or_a_sign_in_is_not_told_at_all() {
         let root = std::env::temp_dir().join(format!("dd{}", std::process::id()));
         let bus = Bus::new(&root).unwrap();
-        let marks = Marks::on(&bus, VoiceFrom::Simulator).unwrap();
+        let marks = Marks::on(&bus, GateFrom::Simulator).unwrap();
         let mut hearing = bus
             .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "hear")
             .unwrap();
@@ -643,8 +643,8 @@ mod tests {
         let mut talk = Talk::on(
             &bus,
             SAID,
-            VoiceFrom::Simulator,
-            Marks::on(&bus, VoiceFrom::Simulator).unwrap(),
+            GateFrom::Simulator,
+            Marks::on(&bus, GateFrom::Simulator).unwrap(),
         )
         .unwrap();
         let mut voice = bus

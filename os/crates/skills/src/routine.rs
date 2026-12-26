@@ -10,7 +10,7 @@ use pai_local_time::LocalTime;
 use pai_msgs::{
     ClockStamp, ExpressionRestOp as Op, ExpressionRestPhase as Phase,
     ExpressionRestRequest as Request, ExpressionRestState as Receipt, ExpressionState, Faces,
-    MicrophonePrivacy, Voice, VoiceMute, VoiceState,
+    GateSenses, SlideState, Voice, VoiceMute, VoiceState,
 };
 use serde::Deserialize;
 use std::{
@@ -1016,12 +1016,11 @@ impl Manager {
 }
 
 /// Why the lamp must not be moved: put to sleep by hand (the voice's mute,
-/// reason `sleep`), or kept private (the voice's own mute, or the privacy
-/// switch closed on `voice/privacy`), as Expression reads them
+/// reason `sleep`), or kept private (a person's mute, or the privacy slide
+/// closed on `gate/senses`), as Expression reads them
 /// (`crates/expression/src/alive.rs`, `runtime.rs`'s `privacy_muted_in`).
-/// The newest word on each, however old: a muted voice that went quiet is
-/// still muted, and a privacy word that is not a valid open lease counts as
-/// closed. Never said is awake: a lamp without either route.
+/// The newest word on each, however old: a muted lamp whose gate went quiet
+/// is still muted, and a slide not known to be open counts as closed. Never said is awake: a lamp without either route.
 pub fn kept_asleep(bus: &Bus) -> Option<&'static str> {
     let latest = |topic| bus.latest(topic).ok().flatten();
     if let Some(mute) = latest(VoiceMute::GATE_TOPIC)
@@ -1034,47 +1033,35 @@ pub fn kept_asleep(bus: &Bus) -> Option<&'static str> {
             "the lamp's microphones are muted for privacy"
         });
     }
-    latest(MicrophonePrivacy::TOPIC)
+    latest(GateSenses::TOPIC)
         .is_some_and(|message| {
             message
-                .parse::<MicrophonePrivacy>()
+                .parse::<GateSenses>()
                 .ok()
-                .filter(|lease| lease.check().is_ok())
-                .is_none_or(|lease| lease.physical_muted != Some(false) && !lease.no_slide)
+                .filter(|senses| senses.check().is_ok())
+                .is_none_or(|senses| senses.slide() != SlideState::Open)
         })
         .then_some("the privacy switch is closed")
 }
 
-/// Why another program's call is not served now (#6128), or `None`: only a
-/// fresh lease that permits capture with the switch read open (or a lamp
-/// with no slide), and the voice neither muted nor put to sleep. Unlike
-/// [`kept_asleep`], a reading that is missing or past its life counts as
-/// private, not open: the voice itself treats it as closed.
+/// Why another program's call is not served now (#6128), or `None`: only
+/// while the gate says the senses are open, and the lamp is neither muted nor
+/// put to sleep. Unlike [`kept_asleep`], a word that is missing or past its
+/// life counts as private, not open.
 pub fn private_for_others(bus: &Bus) -> Option<&'static str> {
     let latest = |topic| bus.latest(topic).ok().flatten();
     let mute = latest(VoiceMute::GATE_TOPIC).and_then(|message| message.parse::<VoiceMute>().ok());
-    let lease = latest(MicrophonePrivacy::TOPIC)
-        .and_then(|message| message.parse::<MicrophonePrivacy>().ok());
-    private_reading(
-        mute.as_ref(),
-        lease.as_ref(),
-        pai_bus::kernel_boot_id(),
-        pai_bus::monotonic_us(),
-    )
+    let senses = latest(GateSenses::TOPIC)
+        .filter(|message| !message.expired)
+        .and_then(|message| message.parse::<GateSenses>().ok());
+    private_reading(mute.as_ref(), senses.as_ref())
 }
 
-/// The privacy reading not known: none, past its life, or from another clock.
+/// The privacy reading not known: none, or past its life.
 pub const PRIVACY_NOT_KNOWN: &str = "the privacy reading is not known";
 
-/// [`private_for_others`] on what it read: `clock` is this boot's
-/// (`None` where there is none to read, and then only the lease's own times
-/// are judged), `now_us` its CLOCK_MONOTONIC.
-pub fn private_reading(
-    mute: Option<&VoiceMute>,
-    lease: Option<&MicrophonePrivacy>,
-    clock: Option<&str>,
-    now_us: u64,
-) -> Option<&'static str> {
+/// [`private_for_others`] on what it read.
+fn private_reading(mute: Option<&VoiceMute>, senses: Option<&GateSenses>) -> Option<&'static str> {
     if let Some(mute) = mute.filter(|mute| mute.check().is_ok() && mute.muted) {
         return Some(if mute.asleep() {
             "the lamp was put to sleep by hand"
@@ -1082,22 +1069,13 @@ pub fn private_reading(
             "the lamp's microphones are muted for privacy"
         });
     }
-    let Some(lease) = lease else {
-        return Some(PRIVACY_NOT_KNOWN);
-    };
-    let fresh = match clock {
-        Some(clock) => lease.fresh_at(clock, now_us),
-        None => {
-            lease.check().is_ok() && lease.stamp.at_us <= now_us && now_us < lease.expires_at_us
+    match senses.filter(|senses| senses.check().is_ok()) {
+        Some(senses) if senses.open => None,
+        Some(senses) if senses.slide() == SlideState::Closed => {
+            Some("the privacy switch is closed")
         }
-    };
-    if !fresh {
-        return Some(PRIVACY_NOT_KNOWN);
+        _ => Some(PRIVACY_NOT_KNOWN),
     }
-    if !lease.permitted || !(lease.physical_muted == Some(false) || lease.no_slide) {
-        return Some("the privacy switch is closed");
-    }
-    None
 }
 
 /// After Expression ended an admitted rest: whether it may settle again,
@@ -1176,55 +1154,33 @@ fn cancel(publisher: &mut Publisher, source: &mut Source, now: u64) {
 mod tests {
     use super::*;
 
-    fn lease(clock: &str, at_us: u64, permitted: bool) -> MicrophonePrivacy {
-        MicrophonePrivacy {
-            stamp: ClockStamp {
-                clock_id: clock.into(),
-                at_us,
-                sequence: 1,
-            },
-            session_id: "0123456789abcdef".into(),
-            controller_boot: "0123456789abcdef0123456789abcdef".into(),
-            microphone_generation: 1,
-            observed_us: at_us,
-            expires_at_us: at_us + pai_msgs::MICROPHONE_PRIVACY_FRESH_US,
-            permitted,
-            physical_muted: Some(!permitted),
-            no_slide: false,
-        }
-    }
-
-    /// #6128, Thirteen's P2: another program's call is served only on a
-    /// fresh lease that permits capture; none, an expired one, one from
-    /// another clock or a closed one is private, and so is a mute.
+    /// #6128, Thirteen's P2: another program's call is served only while the gate says open. None said,
+    /// a slide not known or a closed one is private, and so is a mute.
     #[test]
-    fn another_programs_call_needs_a_fresh_open_privacy_reading() {
-        let now = 10_000_000;
-        let open = lease("boot", now - 1_000, true);
-        assert_eq!(private_reading(None, Some(&open), Some("boot"), now), None);
-        assert_eq!(private_reading(None, Some(&open), None, now), None);
-        assert_eq!(
-            private_reading(None, None, Some("boot"), now),
-            Some(PRIVACY_NOT_KNOWN)
-        );
-        let expired = lease("boot", now - 60_000, true);
-        assert_eq!(
-            private_reading(None, Some(&expired), Some("boot"), now),
-            Some(PRIVACY_NOT_KNOWN)
-        );
-        assert_eq!(
-            private_reading(None, Some(&expired), None, now),
-            Some(PRIVACY_NOT_KNOWN)
-        );
-        assert_eq!(
-            private_reading(None, Some(&open), Some("another-boot"), now),
-            Some(PRIVACY_NOT_KNOWN)
-        );
-        let closed = lease("boot", now - 1_000, false);
-        assert_eq!(
-            private_reading(None, Some(&closed), Some("boot"), now),
-            Some("the privacy switch is closed")
-        );
+    fn another_programs_call_needs_the_gates_open() {
+        let said = |open: bool, why: Option<&str>| GateSenses {
+            open,
+            why: why.map(Into::into),
+        };
+        for (senses, private) in [
+            (Some(said(true, None)), None),
+            (Some(said(true, Some("no_slide"))), None),
+            (None, Some(PRIVACY_NOT_KNOWN)),
+            (
+                Some(said(false, Some("controls_gone"))),
+                Some(PRIVACY_NOT_KNOWN),
+            ),
+            (
+                Some(said(false, Some("slide"))),
+                Some("the privacy switch is closed"),
+            ),
+        ] {
+            assert_eq!(
+                private_reading(None, senses.as_ref()),
+                private,
+                "{senses:?}"
+            );
+        }
         let muted = VoiceMute {
             muted: true,
             reason: None,
@@ -1233,7 +1189,7 @@ mod tests {
             hears_name: false,
         };
         assert_eq!(
-            private_reading(Some(&muted), Some(&open), Some("boot"), now),
+            private_reading(Some(&muted), Some(&said(false, Some("muted")))),
             Some("the lamp's microphones are muted for privacy")
         );
     }
@@ -3067,7 +3023,7 @@ mod tests {
 
     #[test]
     fn a_lamp_asleep_by_hand_or_private_is_not_stretched_the_morning_after() {
-        let closed = serde_json::json!({ "physical_muted": true });
+        let closed = serde_json::json!({ "open": false, "why": "slide" });
         for kept in ["by hand", "muted", "switch"] {
             let mut f = Fixture::new();
             rested_then_stirred(&mut f);
@@ -3079,11 +3035,7 @@ mod tests {
             let mut privacy = f
                 .manager
                 .bus
-                .publisher_declared(
-                    MicrophonePrivacy::TOPIC,
-                    &MicrophonePrivacy::declaration(),
-                    "voice",
-                )
+                .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "voice")
                 .unwrap();
             f.now += 3_600_000_000 + 40 * 60_000_000;
             match kept {

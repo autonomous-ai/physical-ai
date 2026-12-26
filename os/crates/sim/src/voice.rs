@@ -168,8 +168,7 @@ fn standing(
         bus,
     )));
     let mut lease = Lease::new(bus, scene)?;
-    // The voice's software mute, never on here: a computer's camera, microphone and speaker open only on its word.
-    // A scene that mutes says it itself, and this says none meanwhile.
+    // The voice's own mute, never on here: a person's is `pai-gate`'s.
     let mut mute = bus.publisher_declared(VoiceMute::TOPIC, &VoiceMute::declaration(), "voice")?;
     // What pai-expression reads of the voice (`voice/progress`, every 100 ms, as the product's catalogue asks): a voice at rest, ready to
     // listen. With it, and a quiet room as pai-world has it, it grants a skill's rest, as on a lamp.
@@ -192,9 +191,7 @@ fn standing(
         for sequence in 1_u64.. {
             lease.say();
             let at_us = pai_ipc::monotonic_us();
-            if mute_due(muted_said_us, at_us)
-                && !lease.scene.as_ref().is_some_and(Clock::says_the_mute)
-            {
+            if mute_due(muted_said_us, at_us) {
                 muted_said_us = at_us;
                 // Paced by the host's clock, stamped on the bus's, as the lease is.
                 let _ = mute.publish_json(lease.now_us(), &json!({"muted": false}));

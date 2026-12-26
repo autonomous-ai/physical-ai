@@ -18,8 +18,8 @@ the camera and the microphone closing). So `deploy/product`'s pins file has
 the `privacy` section, and its Controls, Voice and Ears units set
 `PAI_PRIVACY_CONTROLS=on`. With the route off, the switch closes only the
 voice's microphone, and pai-ears keeps reading the room microphone for
-`ears/levels` and `ears/sudden`. With it on, Ears captures only under the
-voice's lease, which a closed switch withdraws. The first builder turns it on
+`ears/levels` and `ears/sudden`. With it on, Ears captures only while the
+gate says that the senses are open (`gate/senses`, [ears.md](ears.md)), which a closed switch ends. The first builder turns it on
 by default once lamp-52e6 has run it for an hour. A lamp's own pins file
 (the factory's head pads, a calibration), which an update keeps, gains the
 build's `privacy` section when it has none, with everything else in it kept
@@ -218,9 +218,9 @@ that was only muted.
 
 ## The second microphone
 
-Ears owns MIC1; Voice normally owns MIC2. `voice/privacy`
-(`pai_msgs/MicrophonePrivacy`, version 1) is Voice's short permission lease
-for Ears, with this structure:
+Ears owns MIC1 and goes by the gate's word (`gate/senses`, [ears.md](ears.md)); Voice normally owns MIC2. `voice/privacy`
+(`pai_msgs/MicrophonePrivacy`, version 1) is Voice's short permission lease for
+the readers it still has, with this structure:
 
 | Field | Meaning |
 |---|---|
@@ -297,8 +297,8 @@ switch on:
 - The privacy worker skips a granting authority that lapsed in its queue and
   rides a granting lease that lapsed while it held it, at both looks of a
   pass, publishing nothing until a fresh authority comes, for at most 1.5 s
-  from the expiry (`DENIED_LAPSE_MOST_US`). Ears and capture expire what they
-  hold on their own monotonic clocks meanwhile: every `voice/privacy` lease
+  from the expiry (`DENIED_LAPSE_MOST_US`). Capture expires what it
+  holds on its own monotonic clock meanwhile: every `voice/privacy` lease
   ends 50 ms after its stamp at the latest, capture closes on
   `AuthorityExpired`, and the speaker goes silent on its own lapse. The
   journal says `pai-voice: privacy worker re-armed its lease after <N> ms
@@ -488,14 +488,10 @@ and the kill is the switch unreadable, read again after 1 s (lamp-06c1's cold
 boot on stock 9528, `Directory not empty`, #4332). Anything else at those
 paths stays, and stays a cleanup failure that ends the service.
 
-Ears also holds Voice to its latch: once a `voice/privacy` session has reported
-the switch closed, Ears refuses any later permit from that session, and only a
-new worker's session can reopen MIC1.
-
 Ears has one capture owner and one bounded Bus pump. Its selected capture reads
 are nonblocking; it checks permission before opening, before and after reading,
-and before handing on derived sound metadata. Revocation, expiry, generation
-change and queue loss discard held samples and drop the actual PCM handle.
+and before handing on derived sound metadata. A shut, a word that runs out, another
+gate and queue loss discard held samples and drop the actual PCM handle.
 Driver discard failure still drops that handle. No PCM is queued to the Bus
 pump. Slow Bus I/O cannot keep that handle alive; native ALSA open/configure,
 read/discard and process scheduling still require device timing measurements.
@@ -545,9 +541,8 @@ check a slide's state has. Its gate needs 60 ms of such steady observations,
 as for a slide read open. The lease then needs Voice's controller to allow
 the microphone. It says `no_slide: true`, `physical_muted` unknown,
 `observed_us` the publication's time, and expires no later than 50 ms after
-it. Ears captures only under that lease, with the same lineage, generation
-(`microphone_generation`), epoch and fence as with a slide; its observation
-regression check now applies to any lease with a nonzero `observed_us`.
+it. Ears captures by the gate's word here as well, with the same epoch and
+fence as with a slide.
 
 **What closes it.** The software mute: a long press, or a hand held on the
 head for sleep, sets Voice's controller to Denied, which revokes the lease and
@@ -583,11 +578,10 @@ hand's sleep", #1362). Controls never opens microphones or clears a
 software mute.
 
 **Expression's head touch.** `pai-expression serve --head-touch` reads
-`voice/privacy` and counts a valid lease as the switch open when it says
-`physical_muted: false`, or `no_slide` (`runtime::privacy_muted_in`): a lamp
-with no slide has no switch to close, so a head tap looks up as on a lamp
-without the route, muted by software or not. The unknown lease, with the
-Controls word stale, still counts as closed.
+`gate/senses` and counts the switch as open when the gate has read the slide
+open, or the lamp has none (`runtime::privacy_muted_in`): a lamp with no slide
+has no switch to close, so a head tap looks up, muted by software or not. A
+slide not known, as with the Controls word stale, counts as closed.
 
 **The yeses come on `consent/state`.** No part that acts on a yes reads the
 consent folder (`/var/lib/pai/consent`): it is the store of its
@@ -730,8 +724,8 @@ one on chip 1, line 9, `hardware-contract.md`) can't be detected here, and
 `no-slide` on such a lamp ignores it. Set it only on a lamp with none fitted,
 as lamp-4ace (`creature.md`).
 
-**Ears doesn't check its own route.** An Ears set to `on` takes a `no_slide`
-lease. That's safe: the voice makes one only on Controls' marker, which
+**Ears doesn't check its own route.** An Ears set to `on` opens on a lamp with
+no slide too. That's safe: the gate opens there only on Controls' marker, which
 needs `no-slide` in Controls and no `privacy` section.
 
 **Rollback.** Builds before `no-slide` read it as off, in all three services.

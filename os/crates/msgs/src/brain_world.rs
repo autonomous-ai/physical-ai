@@ -974,6 +974,18 @@ impl GateSenses {
             None => invalid("shut senses say why".into()),
         }
     }
+
+    /// The privacy slide, as `why` tells it: the slide's reason comes before a mute's, so a lamp shut by
+    /// a mute has its slide open. A lamp with no slide counts as open. Whether anything may be taken in is
+    /// `open`, not this.
+    pub fn slide(&self) -> crate::SlideState {
+        match self.why.as_deref() {
+            Some("slide") => crate::SlideState::Closed,
+            Some("muted" | "put_to_sleep") => crate::SlideState::Open,
+            _ if self.open => crate::SlideState::Open,
+            _ => crate::SlideState::Unknown,
+        }
+    }
 }
 
 /// How a person asked a stop ([`GateStop`]).
@@ -1191,8 +1203,12 @@ pub enum GateMuteBy {
     Button,
     /// The head (`pai-controls`).
     Head,
-    /// The app or a paired computer (`pai-control`).
+    /// A paired computer (`pai-control`): its lift lifts its own mute alone.
     Computer,
+    /// The app's `mic.set` (`pai-cloud`), which only lifts.
+    App,
+    /// A person's "go to sleep" (`pai-mind`), which only mutes: a muted lamp hears nobody.
+    Said,
 }
 
 impl GateMuteRequest {
@@ -1205,6 +1221,8 @@ impl GateMuteRequest {
     pub const CALLERS: &[pai_bus::Writer] = &[
         pai_bus::Writer::new("pai-controls.service", "pai"),
         pai_bus::Writer::new("pai-control.service", "pai"),
+        pai_bus::Writer::new("pai-cloud.service", "pai"),
+        pai_bus::Writer::new("pai-mind.service", "pai"),
     ];
 
     pub fn declaration() -> Declaration {
@@ -1219,8 +1237,8 @@ impl GateMuteRequest {
     }
 }
 
-/// `gate/mute`'s answer: the mute as it now is, kept on disk. An ask that
-/// could not be kept is refused instead.
+/// `gate/mute`'s answer: the mute as it now is. `kept: false` is a mute that shuts the senses and
+/// isn't on the disk yet, which the gate goes on trying. A lift that couldn't be kept is refused.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GateMuteReply {
     pub muted: bool,

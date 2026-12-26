@@ -7,9 +7,7 @@
 //!
 //! The recording is read in its order (`n`). A message on one of pai-world's
 //! topics is taken as [`read::feed`] takes it, judged by the clocks the
-//! recording kept: its `recv_us`, the wall clock the first line ties to it,
-//! and the recording host's boot id, so the slide's lease is judged as the
-//! lamp judged it. A source gone, as the recorder heard it, is gone here
+//! recording kept: its `recv_us`, and the wall clock the first line ties to it. A source gone, as the recorder heard it, is gone here
 //! too, judged as [`read::look`] judges it: of the gone and back notices a
 //! look gave a topic (one `recv_us`), only the last counts, so a publisher
 //! that began again is no source gone (Builder 4's P2 on #11801). Each slide
@@ -88,7 +86,6 @@ pub struct Replay {
 
 /// The first line of a recording: what it was made on.
 struct MadeOn {
-    boot: Option<String>,
     recv_us: u64,
     recv_unix_ms: u64,
 }
@@ -201,7 +198,6 @@ pub fn replay(lines: impl BufRead) -> io::Result<Replay> {
         let line: Value = serde_json::from_str(&text).map_err(|error| invalid(number, error))?;
         if let Some(made) = line.get("recording") {
             made_on = Some(MadeOn {
-                boot: made["boot"].as_str().map(str::to_owned),
                 recv_us: made["recv_us"].as_u64().unwrap_or(0),
                 recv_unix_ms: made["recv_unix_ms"].as_u64().unwrap_or(0),
             });
@@ -212,7 +208,6 @@ pub fn replay(lines: impl BufRead) -> io::Result<Replay> {
             .ok_or_else(|| invalid(number, "a recording begins with what it was made on"))?;
         let recv_us = line["recv_us"].as_u64().unwrap_or(made.recv_us);
         let clock = Clock {
-            boot: made.boot.as_deref(),
             now_us: recv_us,
             now_unix_ms: made.recv_unix_ms + recv_us.saturating_sub(made.recv_us) / 1_000,
         };

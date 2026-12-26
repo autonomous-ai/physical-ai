@@ -1,0 +1,9 @@
+# Told to go to sleep: the lamp says good night, and how to wake it, to its end; only then the gate shuts what it hears and
+# sees. `unmute` is a person's hand (the button, asked of the gate). Then it hears them again. Run it with
+# `pai-sim run DIR --brain --mind-script told-to-sleep.model.json`.
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, go to sleep.
+0:35 unmute
+0:38 say Hey Lamp, what's the time?
+0:50 end

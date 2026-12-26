@@ -36,6 +36,7 @@ pub mod build;
 pub mod camera;
 pub mod camera_topic;
 pub mod cert;
+pub mod computers_mute;
 pub mod feelings;
 pub mod hands;
 pub mod journal;

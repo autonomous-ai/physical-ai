@@ -1055,6 +1055,17 @@ const EDITED: &[(&str, &str, &str)] = &[
          # its tracking worse (55 -> 71 degrees). Each servo still runs at the lower of 150 and its own EEPROM cap (#7946). Before:\n\
          # --speed 300, Tuning::SPEED_CAP then (24 Oct; energy level 1, Tuning::ENERGY_SPEED_CAP is 800 for the levels above): ",
     ),
+    // The room's microphone opens by the gate's word, no longer by the voice's (contract 0.294).
+    (
+        "product/pai-ears.service",
+        "After=sound.target local-fs.target pai-voice.service\n",
+        "After=sound.target local-fs.target pai-gate.service\n",
+    ),
+    (
+        "product/pai-ears.service",
+        "Voice leases the microphones from it and Ears captures only under that lease.",
+        "and Ears captures only while pai-gate says that the senses are open (gate/senses).",
+    ),
     // The yeses are said by setup's settings program, which keeps the language and the voice asked for too.
     (
         "product/pai-setup-change.socket",
@@ -1134,6 +1145,22 @@ const EDITED: &[(&str, &str, &str)] = &[
         "product/pai-health.service",
         "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
         "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): nobody says which part is down while it is gone.\nStartLimitIntervalSec=0\n",
+    ),
+    // The camera's picture for programs opens by the gate's word (contract 0.294).
+    (
+        "product/pai-bridge.service",
+        "#  (b) it honours the privacy slide as pai-control does: voice/privacy saying private, never heard, or its lease a second\n",
+        "#  (b) it honours the privacy slide as pai-control does: gate/senses saying shut, never heard, or 1.5 s\n",
+    ),
+    (
+        "product/pai-bridge.service",
+        "#  (c) the lamp is not muted (voice/mute), whatever muted it, in place of the ring's mark since the PM's c7962976286,\n",
+        "#  (c) the lamp is not muted (gate/muted), whatever muted it, in place of the ring's mark since the PM's c7962976286,\n",
+    ),
+    (
+        "product/pai-bridge.service",
+        "#  Both words are taken only from pai-voice.service, as the kernel names each message's sender.\n",
+        "#  Both words are taken only from pai-gate.service, as the kernel names each message's sender.\n",
     ),
 ];
 

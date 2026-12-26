@@ -470,12 +470,12 @@ impl Client {
             Source::Talk(topic) => self
                 .shared
                 .feeds
-                .talk(&self.shared.config.bus, topic, self.shared.camera().voice)
+                .talk(&self.shared.config.bus, topic, self.shared.camera().gate)
                 .map(Some),
             Source::Mute => self
                 .shared
                 .feeds
-                .mute(&self.shared.config.bus, self.shared.camera().voice)
+                .mute(&self.shared.config.bus, self.shared.camera().gate)
                 .map(Some),
             Source::Room => self.shared.feeds.room(&self.shared.config.bus).map(Some),
             Source::Made(_) | Source::AppLog => Ok(None),

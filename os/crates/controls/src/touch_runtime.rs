@@ -73,6 +73,8 @@ pub struct Service<G: PinReader, S: StripReader> {
     /// `controls/pet`, declared only with head pads
     /// ([`Self::head_pet`]).
     pets: Option<Publisher>,
+    /// What a hand asks of the person's mute; none in shadow.
+    mute: Option<crate::mute_ask::Asker>,
     /// With `PAI_SHUTDOWN=on`: [`pai_msgs::ShutdownRequest`], which setup's
     /// watcher acts on (#3697).
     shutdown_requests: Option<Publisher>,
@@ -345,6 +347,7 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
                 "controls",
             )?,
             pets: None,
+            mute: (config.enabled.then(|| crate::mute_ask::Asker::start(bus))).transpose()?,
             shutdown_requests: shutdown
                 .then(|| {
                     bus.publisher_declared(
@@ -665,6 +668,9 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
         );
         for event in &output.events {
             account(&mut self.counts, self.events.publish_json(at_us, event));
+            if let Some(mute) = &mut self.mute {
+                mute.felt(event);
+            }
             if let Some(requests) = &mut self.shutdown_requests
                 && let Some(request) = crate::touch::shutdown_request(event)
             {

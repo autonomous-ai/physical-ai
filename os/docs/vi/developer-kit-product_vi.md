@@ -102,9 +102,8 @@ mà Bridge giữ ở mỗi lần nhìn camera, theo thứ tự này
   và không gửi gì. Một trình mô phỏng chỉ công tắc riêng
   bằng `--kit-flag FILE` (file của chính user chạy Bridge, như pai-sim ghi
   cho pai-control của nó); unit sản phẩm không bao giờ truyền cờ này.
-- **Công tắc riêng tư đang mở**, như pai-control xét: lease `voice/privacy`
-  của Voice nói được phép thu và công tắc không đóng, và được nói cách đây
-  chưa đến 1 s.
+- **Công tắc riêng tư đang mở**, như pai-control xét: `gate/senses`
+  của cổng nói các giác quan đang mở, và được nói cách đây chưa đến 1,5 s.
 - **Không bị tắt tiếng** (PM, c7962976286 mục 4, thay cho dấu camera trên vòng
   đèn): `gate/muted` của `pai-gate` nói không tắt tiếng, và được nói cách đây chưa
   đến 3 s. Bất kể điều gì tắt tiếng đèn (đang ngủ, nút bấm, restart guard hay

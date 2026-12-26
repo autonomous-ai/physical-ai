@@ -5,7 +5,7 @@
 //! microphones and camera by a hand the gate may have missed), or when the
 //! gate says nothing. Otherwise open.
 
-use crate::feeds::{MUTE_LAPSE_US, VoiceFrom};
+use crate::feeds::{GateFrom, MUTE_LAPSE_US};
 use pai_bus::{Bus, Header, Kind, Message, Subscriber};
 use pai_msgs::VoiceMute;
 use serde_json::{Value, json};
@@ -103,16 +103,16 @@ impl OldMute {
 pub struct Ears {
     gate: Subscriber,
     voice: Subscriber,
-    from: VoiceFrom,
+    from: GateFrom,
 }
 
 impl Ears {
-    pub fn on(bus: &Bus, from: VoiceFrom) -> io::Result<Self> {
+    pub fn on(bus: &Bus, from: GateFrom) -> io::Result<Self> {
         let on = |topic, writers| match from {
-            VoiceFrom::Service => {
+            GateFrom::Service => {
                 bus.subscribe_from(topic, crate::feeds::NAME, VoiceMute::TYPE, writers)
             }
-            VoiceFrom::Simulator => bus.subscribe_typed(topic, crate::feeds::NAME, VoiceMute::TYPE),
+            GateFrom::Simulator => bus.subscribe_typed(topic, crate::feeds::NAME, VoiceMute::TYPE),
         };
         Ok(Self {
             gate: on(VoiceMute::GATE_TOPIC, VoiceMute::GATE_WRITERS)?,
@@ -163,8 +163,8 @@ fn locked(mute: &Mutex<OldMute>) -> MutexGuard<'_, OldMute> {
 }
 
 /// A message's word, unless a simulator's was said by another part.
-fn take(from: VoiceFrom, by: &str, message: &Message, keep: impl FnOnce(u64, Value)) {
-    if message.expired || (from == VoiceFrom::Simulator && message.header.source != by) {
+fn take(from: GateFrom, by: &str, message: &Message, keep: impl FnOnce(u64, Value)) {
+    if message.expired || (from == GateFrom::Simulator && message.header.source != by) {
         return;
     }
     // One that can't be read takes the place of the word before it, so the
@@ -221,7 +221,7 @@ mod tests {
         let mut gate = bus
             .publisher_declared(VoiceMute::GATE_TOPIC, &VoiceMute::declaration(), "gate")
             .unwrap();
-        let mut ears = Ears::on(&bus, VoiceFrom::Simulator).unwrap();
+        let mut ears = Ears::on(&bus, GateFrom::Simulator).unwrap();
         let mute = Mutex::new(OldMute::default());
         gate.publish_json(bus.now().monotonic_us, &open()).unwrap();
         ears.listen(&mute);
