@@ -2185,13 +2185,11 @@ task = { task = "Take a photo and send it to my phone", run = "scripts/main.py" 
   the one that holds the most first falls short (counts and places only,
   never a word). Test:
   `a_cut_task_read_back_is_said_again_whole_before_its_yes_is_taken`.
-  The voice reads the skill again through the
-  manage helper and, only while its folder still hashes to that SHA-256
-  and declares exactly those grants, asks pai-control to record the yes
-  (`{"task_yes_record": {"name", "sha256", "grants"}}` on
-  `/run/pai-control/admin.sock`); otherwise "the skill on the lamp is
-  not the one said back: nothing was agreed" and nothing is recorded.
-  pai-control takes the record from the voice's cgroup alone and keeps it
+  The old voice used to send `task_yes_record` on `/run/pai-control/admin.sock`.
+  That request is now refused for every peer (#12992, 59). The socket
+  can check a recorded grant or take it back. See [0.385](contract/0.385.md)
+  for installed skills and [0.298](contract/0.298.md) for the personal
+  SKILL.md an agent runs without a script grant. Pai-control keeps each yes
   in its own `--state-dir`'s `task-yes.json` (`/var/lib/pai-control`,
   0600, at most 50): the skill, its folder's SHA-256, the grants and when
   (the first builder's ruling on #6059: the yes goes to pai-control),
@@ -2204,8 +2202,7 @@ task = { task = "Take a photo and send it to my phone", run = "scripts/main.py" 
   makes it at its first start, so on the very first boot a part started
   before it is not hidden from it until its next start). lamp-update's
   install test `no_other_lampos_unit_can_write_lamp_controls_yes` holds
-  every `pai` unit to one of the two, and pai-control takes a record
-  only from the voice's cgroup. pai-skills only asks (`task_yes_check`).
+  every `pai` unit to one of the two. pai-skills only asks (`task_yes_check`).
   The move pays off once #6304 mints the one-run token in pai-control,
   from this record. A remove
   asks pai-control to take the yes back (`task_yes_forget`); pai-control
@@ -4845,8 +4842,8 @@ gone ([switches.md](switches.md)). What happens:
      package said back, by its SHA-256 (`made_skill::put_on_agreed`, the
      manage helper installing only those bytes; a skill with no code never
      goes on by that path), then reads the
-     skill as it went on (#6305's `task_asks`) and has pai-control record
-     its task's yes (`task_yes_record`, never pai-skills' state) for the
+     skill as it went on (#6305's `task_asks`) and formerly had pai-control record
+     its task's yes (the retired `task_yes_record`) for the
      SHA-256 of its folder then and its grants, only when those are the
      grants said back and the folder of that name went on as that very
      package (its `.package.json`'s SHA-256 the one agreed, the helper's
@@ -9803,9 +9800,9 @@ bytes, as above):
   when you ask for it, the lamp's agent follows the file, and it changes
   the light, speaks and plays sounds, uses the camera and reaches the
   internet. The first time it runs, I'll ask you to agree." With grants
-  only of `light`, `speak` and `body` (#6659's at-once set), the voice records its
-  task's yes with pai-control as it goes on (`upload_agent::went_on`,
-  `task_yes_record`, the folder as the manage helper reads it) and the
+  only of `light`, `speak` and `body` (#6659's at-once set), the old voice recorded its
+  task's yes with pai-control as it went on (`upload_agent::went_on`,
+  now-retired `task_yes_record`, the folder as the manage helper reads it) and the
   line ends at what it uses. With `sound` (hearing), the microphone, the
   camera, a send or `net`, it keeps its spoken yes once (the first builder's 19:14 line):
   the model's first call of its tool is answered with the task's say-back

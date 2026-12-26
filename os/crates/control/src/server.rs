@@ -2902,6 +2902,11 @@ fn admin_answer(
     let Ok(Value::Object(asked)) = serde_json::from_str::<Value>(line) else {
         return json!({"error": "one JSON object a line"});
     };
+    // Refuse the retired request even from its former caller, before any other
+    // field can change state. Installed skills use control/skill_yes (0.385).
+    if asked.contains_key("task_yes_record") {
+        return json!({"error": "this socket cannot grant permission to a skill"});
+    }
     // A made skill's notes (#7245): its remove (`task_yes_forget`, sent
     // by pai-skills' remove) takes its notes too, before its yes below;
     // "forget everything" (`notes_forget_skills`) takes every made
@@ -2917,15 +2922,12 @@ fn admin_answer(
         let forgot = shared.door.lock().expect("door").forget_skill_notes(None);
         return json!({"forgot": forgot});
     }
-    // The owner's yes to a skill's task (#6305): recorded by the voice
-    // alone, checked by pai-skills, taken back by a remove.
+    // Check a recorded grant or take it back on removal.
     let folder = shared.task_yes.lock().expect("task_yes").clone();
     if let Some(answer) = crate::task_yes::answer(
         std::path::Path::new(crate::task_yes::SKILLS),
         folder.as_deref(),
         &asked,
-        from_the_voice,
-        wall_ms(),
     ) {
         // Refused for want of a yes: its owner is asked, once they are there.
         let name = asked
@@ -3198,7 +3200,7 @@ fn admin_answer(
             "listening": shared.listening.load(Ordering::Relaxed),
         });
     }
-    json!({"error": "ask for code, set_grants, cancel_code, take_back, revoke, clients, note_changes, task_yes_record, task_yes_check, task_yes_forget, app_yes_record, app_yes_take, app_state, app_settings_set or notes_forget_skills"})
+    json!({"error": "ask for code, set_grants, cancel_code, take_back, revoke, clients, note_changes, task_yes_check, task_yes_forget, app_yes_record, app_yes_take, app_state, app_settings_set or notes_forget_skills"})
 }
 
 /// Who says the spoken pin check, as the voice's say socket and a `stop`
@@ -4689,6 +4691,46 @@ mod tests {
             EventKind::BodyState,
             json!({"joints": {"yaw": {"deg": yaw}}, "lamp": {}}),
         )
+    }
+
+    #[test]
+    fn the_socket_cannot_add_or_replace_grants_even_for_the_old_voice() {
+        use crate::app_yes::Peer;
+        let state = std::env::temp_dir().join(format!("lamp-grants-{}", std::process::id()));
+        std::fs::create_dir_all(&state).unwrap();
+        let (shared, ..) = stalled_keeping(Some(&state));
+        shared.set_task_yes_folder(state.clone());
+        let file = state.join(crate::task_yes::FILE);
+        let old = json!({"name": "photo-booth", "sha256": "ab".repeat(32),
+                         "grants": ["light"], "agreed_unix_ms": 1});
+        let saved = json!([old]).to_string();
+        std::fs::write(&file, &saved).unwrap();
+        let new = json!({"name":"photo-booth", "sha256":"cd".repeat(32), "grants":["camera"]});
+        let ask = |body: Value, voice| {
+            admin_answer(
+                &shared,
+                &body.to_string(),
+                voice,
+                if voice { Peer::Voice } else { Peer::Other },
+            )
+        };
+        for voice in [false, true] {
+            for body in [
+                json!({"task_yes_record": new}),
+                json!({"task_yes_record": new, "task_yes_forget":"photo-booth"}),
+            ] {
+                assert!(ask(body, voice)["error"].is_string());
+                assert_eq!(std::fs::read_to_string(&file).unwrap(), saved);
+            }
+        }
+        assert_eq!(ask(json!({"task_yes_check": new}), false)["why"], "changed");
+        assert_eq!(
+            ask(json!({"task_yes_forget":"photo-booth"}), false)["forgot"],
+            true
+        );
+        assert!(ask(json!({"task_yes_record": new}), true)["error"].is_string());
+        assert_eq!(ask(json!({"task_yes_check": new}), false)["why"], "waiting");
+        std::fs::remove_dir_all(state).unwrap();
     }
 
     /// The notes counts (C157) are the voice's alone to read, and name a

@@ -15,11 +15,8 @@
 //!   `lamp-update`'s `no_other_lampos_unit_can_write_lamp_controls_yes`
 //!   holds every `lampos` unit to one of the two). The file is read and
 //!   written never through a link.
-//! - **Recorded by the voice alone** ([`RECORD`] on the owner's socket,
-//!   `admin.sock`): only a peer in the voice's cgroup ([`VOICE`], by its
-//!   `SO_PEERCRED` pid) may record, after the person's spoken yes to the
-//!   say-back. Any other peer, `pai-skills` included, is refused
-//!   ([`NOT_THE_VOICE`]).
+//! - **Kept through the private service** (`control/skill_yes`, contract 0.385).
+//!   The owner's socket, `admin.sock`, can only check or forget a skill's yes.
 //! - **Read by anyone on that socket** ([`CHECK`]): agreed, waiting (no yes
 //!   of that name) or changed (a yes for other bytes or other grants).
 //! - **Taken back** ([`FORGET`]): by a remove of the skill (its manage
@@ -40,21 +37,14 @@ pub const FILE: &str = "task-yes.json";
 /// The most yeses kept, every skill's together.
 pub const MOST: usize = 50;
 
-/// `{"task_yes_record": {"name", "sha256", "grants"}}`: the voice's, after
-/// the person's spoken yes; answered `{"recorded": true}`.
-pub const RECORD: &str = "task_yes_record";
 /// `{"task_yes_check": {"name", "sha256", "grants"}}`: answered `{"agreed":
 /// true}`, or `{"agreed": false, "why": "waiting" | "changed"}`.
 pub const CHECK: &str = "task_yes_check";
 /// `{"task_yes_forget": NAME}`: answered `{"forgot": BOOL}`.
 pub const FORGET: &str = "task_yes_forget";
 
-/// `pai-voice`, where the system's manager puts it: the one peer that may
-/// record a yes (as `pai_skills::package::VOICE_LINK`).
+/// The old voice's unit, still used to identify peers for other requests.
 pub const VOICE: &str = "/pai.slice/pai-voice.slice/pai-voice.service";
-
-/// What a record from any peer but the voice is told.
-pub const NOT_THE_VOICE: &str = "only the voice records the person's yes to a skill's task";
 
 /// One yes, as [`FILE`] keeps it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -763,7 +753,7 @@ pub fn serve(
 
 /// The person's yes to `asked` kept in `state` at `now_ms`, in the place of
 /// any of its name.
-pub fn record(state: &Path, asked: &Asked, now_ms: u64) -> Result<(), String> {
+fn record(state: &Path, asked: &Asked, now_ms: u64) -> Result<(), String> {
     if let Some(why) = asked.refuses() {
         return Err(why);
     }
@@ -834,17 +824,8 @@ pub fn peer_is_voice_with(pid: Option<i32>, read: &dyn Fn(&str) -> Option<String
     crate::peer::cgroup_with(pid, read).is_some_and(|cgroup| from_voice(&cgroup))
 }
 
-/// The answer on the owner's socket to a yes request in `asked`, kept in
-/// `state`, from a peer that is the voice or not, with the switch `on`, at
-/// `now_ms`; none for any other request.
-pub fn answer(
-    skills: &Path,
-    state: Option<&Path>,
-    asked: &Map<String, Value>,
-    from_the_voice: bool,
-    now_ms: u64,
-) -> Option<Value> {
-    let fields = |value: &Value| serde_json::from_value::<Asked>(value.clone());
+/// The owner's socket can check or take back a yes. No peer can give one here.
+pub fn answer(skills: &Path, state: Option<&Path>, asked: &Map<String, Value>) -> Option<Value> {
     let no_state = || json!({"error": "no state folder for the owner's yeses"});
     if let Some(value) = asked.get(FORGET) {
         // Taking a yes back grants nothing: any peer, the switch on or off.
@@ -864,49 +845,27 @@ pub fn answer(
             Err(why) => json!({"error": why}),
         });
     }
-    let (key, value) = [RECORD, CHECK]
-        .into_iter()
-        .find_map(|key| asked.get(key).map(|value| (key, value)))?;
+    let value = asked.get(CHECK)?;
     let Some(state) = state else {
         return Some(no_state());
     };
-    let Ok(asked) = fields(value) else {
-        return Some(json!({"error": format!("{key}: {{\"name\", \"sha256\", \"grants\"}}")}));
+    let Ok(asked) = serde_json::from_value::<Asked>(value.clone()) else {
+        return Some(json!({"error": format!("{CHECK}: {{\"name\", \"sha256\", \"grants\"}}")}));
     };
     if let Some(why) = asked.refuses() {
         return Some(json!({"error": why}));
     }
-    if key == CHECK {
-        // #8180: a made skill's folder as it is is agreed with no yes kept.
-        if agreed_with_no_yes(skills, &asked.name, &asked.sha256, &asked.grants) {
-            return Some(json!({"agreed": true}));
-        }
-        return Some(
-            match verdict(state, &asked.name, &asked.sha256, &asked.grants) {
-                Verdict::Agreed(_) => json!({"agreed": true}),
-                Verdict::Waiting => json!({"agreed": false, "why": "waiting"}),
-                Verdict::Changed => json!({"agreed": false, "why": "changed"}),
-            },
-        );
+    // #8180: a made skill's folder as it is is agreed with no yes kept.
+    if agreed_with_no_yes(skills, &asked.name, &asked.sha256, &asked.grants) {
+        return Some(json!({"agreed": true}));
     }
-    if !from_the_voice {
-        eprintln!(
-            "pai-control: a yes to {}'s task refused: not from the voice",
-            asked.name
-        );
-        return Some(json!({"error": NOT_THE_VOICE}));
-    }
-    Some(match record(state, &asked, now_ms) {
-        Ok(()) => {
-            eprintln!(
-                "pai-control: the owner's yes to {}'s task kept ({} grant(s))",
-                asked.name,
-                asked.grants.len()
-            );
-            json!({"recorded": true})
-        }
-        Err(why) => json!({"error": why}),
-    })
+    Some(
+        match verdict(state, &asked.name, &asked.sha256, &asked.grants) {
+            Verdict::Agreed(_) => json!({"agreed": true}),
+            Verdict::Waiting => json!({"agreed": false, "why": "waiting"}),
+            Verdict::Changed => json!({"agreed": false, "why": "changed"}),
+        },
+    )
 }
 
 #[cfg(test)]
@@ -934,10 +893,13 @@ mod tests {
         json!({"name": "photo-booth", "sha256": sha256, "grants": grants})
     }
 
-    /// Only the voice records; anyone may check; the yes holds for its
-    /// folder's SHA-256 and grants in any order, and is kept with its time.
+    /// Set up an existing grant without using a socket request.
+    fn prior(state: &Path, value: Value) -> Result<(), String> {
+        record(state, &serde_json::from_value(value).unwrap(), 5)
+    }
+
     #[test]
-    fn only_the_voice_records_and_the_yes_holds_for_its_sha256_and_grants() {
+    fn an_existing_yes_holds_only_for_its_sha256_and_grants_until_revoked() {
         let dir = folder("holds");
         let state = Some(dir.as_path());
         let sha256 = "ab".repeat(32);
@@ -947,8 +909,6 @@ mod tests {
                 Path::new("/nonexistent-skills"),
                 state,
                 &asked(CHECK, value),
-                false,
-                0,
             )
             .unwrap()
         };
@@ -956,25 +916,7 @@ mod tests {
             check(booth(&sha256, grants.clone())),
             json!({"agreed": false, "why": "waiting"})
         );
-        let refused = answer(
-            Path::new("/nonexistent-skills"),
-            state,
-            &asked(RECORD, booth(&sha256, grants.clone())),
-            false,
-            5,
-        )
-        .unwrap();
-        assert_eq!(refused["error"], NOT_THE_VOICE);
-        assert!(yeses(dir.as_path()).is_empty());
-        let kept = answer(
-            Path::new("/nonexistent-skills"),
-            state,
-            &asked(RECORD, booth(&sha256, grants.clone())),
-            true,
-            5,
-        )
-        .unwrap();
-        assert_eq!(kept, json!({"recorded": true}));
+        prior(&dir, booth(&sha256, grants.clone())).unwrap();
         assert_eq!(yeses(dir.as_path())[0].agreed_unix_ms, 5);
         assert_eq!(
             check(booth(&sha256, json!(["light", "camera"]))),
@@ -1006,8 +948,6 @@ mod tests {
                 Path::new("/nonexistent-skills"),
                 state,
                 &asked(FORGET, json!("photo-booth")),
-                false,
-                0
             ),
             Some(json!({"forgot": true}))
         );
@@ -1028,29 +968,14 @@ mod tests {
         let state = dir.join("state");
         let skills = dir.join("skills");
         std::fs::create_dir_all(&state).unwrap();
-        let record = |grants: Value, sha256: &str| {
-            answer(
-                Path::new("/nonexistent-skills"),
-                Some(state.as_path()),
-                &asked(
-                    RECORD,
-                    json!({"name": "photo-booth", "sha256": sha256, "grants": grants}),
-                ),
-                true,
-                5,
-            )
-            .unwrap()
-        };
+        let saved = |grants: Value, sha256: &str| prior(&state, booth(sha256, grants));
         let booth = task_skill(&skills, "photo-booth", r#"["light", "speak", "net"]"#);
         let sha256 = pai_skills::task::folder_sha256(&booth).unwrap();
         assert_eq!(
-            record(json!(["net", "net"]), &sha256)["error"],
+            saved(json!(["net", "net"]), &sha256).unwrap_err(),
             "grants: net is listed twice"
         );
-        assert_eq!(
-            record(json!(["light", "speak", "net"]), &sha256),
-            json!({"recorded": true})
-        );
+        saved(json!(["light", "speak", "net"]), &sha256).unwrap();
         let kept = KeptYes {
             state: state.clone(),
             skills: skills.clone(),
@@ -1060,10 +985,7 @@ mod tests {
             BTreeSet::from([Grant::Light, Grant::Speak])
         );
         // A yes without `net` for a folder that declares it asks again.
-        assert_eq!(
-            record(json!(["light", "speak"]), &sha256),
-            json!({"recorded": true})
-        );
+        saved(json!(["light", "speak"]), &sha256).unwrap();
         assert_eq!(kept.grants("photo-booth").unwrap_err(), CHANGED);
     }
 
@@ -1114,23 +1036,12 @@ mod tests {
                 Path::new("/nonexistent-skills"),
                 st,
                 &asked(CHECK, line(json!(["net"]))),
-                false,
-                0,
-            )
-        };
-        let record = |grants: Value| {
-            answer(
-                Path::new("/nonexistent-skills"),
-                st,
-                &asked(RECORD, line(grants)),
-                true,
-                5,
             )
         };
         assert_eq!(check(), Some(json!({"agreed": false, "why": "waiting"})));
-        assert_eq!(record(json!([])), Some(json!({"recorded": true})));
+        prior(&state, line(json!([]))).unwrap();
         assert_eq!(check(), Some(json!({"agreed": false, "why": "changed"})));
-        assert_eq!(record(json!(["net"])), Some(json!({"recorded": true})));
+        prior(&state, line(json!(["net"]))).unwrap();
         assert_eq!(check(), Some(json!({"agreed": true})));
         let kept = KeptYes {
             state: state.clone(),
@@ -1219,8 +1130,6 @@ mod tests {
                     CHECK,
                     json!({"name": name, "sha256": sha256, "grants": grants}),
                 ),
-                false,
-                0,
             )
             .unwrap()
         };
@@ -1316,8 +1225,6 @@ mod tests {
                     CHECK,
                     json!({"name": name, "sha256": sha256, "grants": grants}),
                 ),
-                false,
-                0,
             )
             .unwrap()
         };
@@ -1479,23 +1386,13 @@ mod tests {
         let state = dir.join("state");
         std::fs::create_dir_all(&state).unwrap();
         let sha256 = "ab".repeat(32);
-        let record = |grants: Value| {
-            answer(
-                Path::new("/nonexistent-skills"),
-                Some(state.as_path()),
-                &asked(
-                    RECORD,
-                    json!({"name": "morning-mail", "sha256": sha256, "grants": grants}),
-                ),
-                true,
-                5,
+        let saved = |grants: Value| {
+            prior(
+                &state,
+                json!({"name": "morning-mail", "sha256": sha256, "grants": grants}),
             )
-            .unwrap()
         };
-        assert_eq!(
-            record(json!(["gmail-read", "gmail-write"])),
-            json!({"recorded": true})
-        );
+        saved(json!(["gmail-read", "gmail-write"])).unwrap();
         let declared = ["gmail-write".to_owned(), "gmail-read".to_owned()];
         let yes = yes_for_token(&state, "morning-mail", &sha256, &declared).unwrap();
         let named: BTreeSet<Grant> = yes
@@ -1506,11 +1403,11 @@ mod tests {
         assert_eq!(named.len(), 2);
         assert!(named.iter().all(|grant| matches!(grant, Grant::Service(_))));
         // A yes for the read alone names no token for a skill that also sends.
-        assert_eq!(record(json!(["gmail-read"])), json!({"recorded": true}));
+        saved(json!(["gmail-read"])).unwrap();
         assert!(yes_for_token(&state, "morning-mail", &sha256, &declared).is_none());
         // An unknown service, or a second code, is never a grant.
         for bad in ["myspace-read", "gmail-app-read"] {
-            assert!(record(json!([bad]))["error"].is_string(), "{bad}");
+            assert!(saved(json!([bad])).is_err(), "{bad}");
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1532,28 +1429,16 @@ mod tests {
         };
         assert_eq!(kept.grants("photo-booth").unwrap_err(), NO_YES);
         let sha256 = pai_skills::task::folder_sha256(&booth).unwrap();
-        let said = |grants: Value| {
-            answer(
-                Path::new("/nonexistent-skills"),
-                Some(state.as_path()),
-                &asked(
-                    RECORD,
-                    json!({"name": "photo-booth", "sha256": sha256, "grants": grants}),
-                ),
-                true,
-                5,
-            )
-            .unwrap()
-        };
-        assert_eq!(said(json!(["light", "camera"])), json!({"recorded": true}));
+        let saved = |grants: Value| prior(&state, self::booth(&sha256, grants));
+        saved(json!(["light", "camera"])).unwrap();
         assert_eq!(
             kept.grants("photo-booth").unwrap(),
             BTreeSet::from([Grant::Camera, Grant::Light])
         );
         // A yes for fewer grants than the folder declares names none of them.
-        assert_eq!(said(json!(["light"])), json!({"recorded": true}));
+        saved(json!(["light"])).unwrap();
         assert_eq!(kept.grants("photo-booth").unwrap_err(), CHANGED);
-        assert_eq!(said(json!(["camera", "light"])), json!({"recorded": true}));
+        saved(json!(["camera", "light"])).unwrap();
         // The script changed since the yes: asks again.
         std::fs::write(booth.join("scripts/main.py"), "print('smile')\n").unwrap();
         assert_eq!(kept.grants("photo-booth").unwrap_err(), CHANGED);
@@ -1715,17 +1600,7 @@ mod tests {
         assert_eq!(folder_of(&skills, "photo-booth"), booth);
         assert_eq!(kept.grants("photo-booth").unwrap_err(), NO_YES);
         let sha256 = pai_skills::task::folder_sha256(&booth).unwrap();
-        let recorded = answer(
-            Path::new("/nonexistent-skills"),
-            Some(state.as_path()),
-            &asked(
-                RECORD,
-                json!({"name": "photo-booth", "sha256": sha256, "grants": ["camera", "light"]}),
-            ),
-            true,
-            5,
-        );
-        assert_eq!(recorded, Some(json!({"recorded": true})));
+        prior(&state, self::booth(&sha256, json!(["camera", "light"]))).unwrap();
         assert_eq!(
             kept.grants("photo-booth").unwrap(),
             BTreeSet::from([Grant::Camera, Grant::Light])
@@ -1788,7 +1663,7 @@ mod tests {
     /// Off, nothing is recorded or checked; bad fields and grants are
     /// refused by name; other requests are not these.
     #[test]
-    fn bad_fields_record_nothing() {
+    fn a_bad_check_is_refused() {
         let dir = folder("off");
         let state = Some(dir.as_path());
         let sha256 = "ab".repeat(32);
@@ -1801,14 +1676,12 @@ mod tests {
                 json!({"name": "../x", "sha256": sha256, "grants": []}),
                 "not a skill's name",
             ),
-            (json!({"name": "x"}), "task_yes_record"),
+            (json!({"name": "x"}), CHECK),
         ] {
             let refused = answer(
                 Path::new("/nonexistent-skills"),
                 state,
-                &asked(RECORD, value),
-                true,
-                0,
+                &asked(CHECK, value),
             )
             .unwrap();
             let refused = refused["error"].as_str().unwrap().to_owned();
@@ -1820,8 +1693,6 @@ mod tests {
                 Path::new("/nonexistent-skills"),
                 state,
                 &asked("clients", json!(true)),
-                true,
-                0
             )
             .is_none()
         );
