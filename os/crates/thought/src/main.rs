@@ -10,7 +10,7 @@ use pai_msgs::memory_moment;
 use pai_msgs::{
     ActProgress, ActRequest, Actor, CallVerdict, HearingLine, MemoryPages, MindCause, MindDecision,
     Online, ReadAgain, RobotOutcome, SaidLine, SetupCharacter, SkillsChanged, TaskSignIn,
-    TasksRequest, ThoughtListening, ThoughtStep, Went, WorldEvent, WorldEventKind, WorldState,
+    TasksRequest, ThoughtStep, Went, WorldEvent, WorldEventKind, WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::moment::{self, Moments};
@@ -888,14 +888,6 @@ fn run(args: Args) -> Result<(), String> {
         .rescan_every(Duration::ZERO)
         .publisher_declared(TasksRequest::TOPIC, &TasksRequest::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", TasksRequest::TOPIC))?;
-    // Whether a line was for the lamp, for `pai-call`: no words, beside the record.
-    let mut listening = bus
-        .publisher_declared(
-            ThoughtListening::TOPIC,
-            &ThoughtListening::declaration(),
-            SOURCE,
-        )
-        .map_err(|error| format!("{}: {error}", ThoughtListening::TOPIC))?;
     // What it says back to the world: whether it can think, and what it attends to when nothing asks
     // for the head (contract 0.152). No words.
     let mut back = bus
@@ -1387,16 +1379,6 @@ fn run(args: Args) -> Result<(), String> {
                         eprintln!("pai-thought: {} not said: {error}", pai_msgs::MindState::TOPIC);
                     }
                 };
-            }
-            // Before the record, so a line's answer is there when its talk is weighed.
-            for heard in stream.lines_answered() {
-                if let Err(error) = listening.publish_json(now, &heard) {
-                    eprintln!(
-                        "pai-thought: step {}: {} not published: {error}",
-                        heard.step.as_deref().unwrap_or("none"),
-                        ThoughtListening::TOPIC
-                    );
-                }
             }
             for said in said {
                 match &said {

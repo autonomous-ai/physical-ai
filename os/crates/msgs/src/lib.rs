@@ -153,7 +153,7 @@ pub use memory_told::{
 /// (`thought/step`, contract 0.33: what the lamp saw, heard and thought, in
 /// words), the acts its mind asks for (`act/request`: a talk's what, a note), and every line heard (`hearing/line`, contract 0.42: what each
 /// person in the room said, who and when), and whether each was said to the
-/// lamp (`thought/listening` and `call/verdict`, contract 0.53; `mind/turn`, 0.155), what the lamp
+/// lamp (`call/verdict`, contract 0.53; `mind/turn`, 0.155), what the lamp
 /// remembers of the days (`memory/today`, `memory/week`), the voice's care line (`voice/care`,
 /// contract 0.186), the area a person set for where the lamp stands (`setup/place`, contract 0.302),
 /// how they wrote that they would like the lamp to be (`setup/character`, contract 0.375),
@@ -180,7 +180,6 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     HearingLine::BESIDE,
     HearingHeard::TOPIC,
     HearingWord::TOPIC,
-    ThoughtListening::TOPIC,
     CallVerdict::TOPIC,
     CallPause::TOPIC,
     StopSettled::TOPIC,
@@ -4036,7 +4035,6 @@ mod tests {
                 super::HearingLine::BESIDE,
                 super::HearingHeard::TOPIC,
                 super::HearingWord::TOPIC,
-                super::ThoughtListening::TOPIC,
                 super::CallVerdict::TOPIC,
                 super::CallPause::TOPIC,
                 super::StopSettled::TOPIC,
@@ -4065,7 +4063,6 @@ mod tests {
         assert_eq!(super::ActLibrary::TOPIC, "act/library");
         assert_eq!(super::HearingLine::TOPIC, "hearing/line");
         assert_eq!(super::HearingLine::BESIDE, "hear2/line");
-        assert_eq!(super::ThoughtListening::TOPIC, "thought/listening");
         assert_eq!(super::CallVerdict::TOPIC, "call/verdict");
         assert_eq!(super::CallPause::TOPIC, "call/pause");
         assert_eq!(super::MindTurn::TOPIC, "mind/turn");
