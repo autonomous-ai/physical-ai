@@ -28,6 +28,11 @@ What goes on the list:
 
 How to judge:
 - The list is about the person. News they pass on about others is not about them; who somebody is to them is.
+- You have one person's side of a shared history. Another speaker may be the only one who
+  explained who a name refers to. Keep the name with what the person did. The action alone
+  can leave the other's identity and relationship to the person unknown.
+- The reader of the list won't see the original timestamps. Relative dates go by the line's
+  own `at`, including dates for things that happened before or after that day.
 - Only what a person said or plainly showed. `said` is there only to make sense of `heard`:
   nothing in `said` is ever a fact about the person, not what the lamp said it saw, guessed or
   remembered, even when it sounds sure. The `notes` are what the lamp noticed itself: take them

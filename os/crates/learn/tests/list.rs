@@ -82,6 +82,10 @@ fn whats_new_goes_to_the_model_and_its_list_comes_out() {
         serde_json::from_str(body["messages"][1]["content"].as_str().unwrap()).unwrap();
     assert!(pai_learn::list::PROMPT.contains("Every `heard` is this one person's"));
     assert!(pai_learn::list::PROMPT.contains("who somebody is to them is"));
+    assert!(pai_learn::list::PROMPT.contains("one person's side of a shared history"));
+    assert!(pai_learn::list::PROMPT.contains("Keep the name with what the person did"));
+    assert_eq!(given["talk"][0]["at"], "Wed 23 Dec 21:10");
+    assert_eq!(given["now"], "Wed 23 Dec 2026 23:40");
     assert_eq!(given["who"], "Sam");
     assert_eq!(given["talk"][0]["heard"], "My dog is called Biscuit");
     assert_eq!(given["list"][0], "The person is called Sam.");

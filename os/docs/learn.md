@@ -87,7 +87,10 @@ the learned page reply, or `null` when memory has no name or omits the field. Ev
 `heard` line belongs to that speaker, even when it names somebody else. The speaker's
 internal id stays on the lamp. Even without a display name, all the lines belong to
 one speaker. A name in their story can refer to someone else. The list keeps relationships
-and the speaker's own news. `list` holds strings. `talk` lines carry `heard` and `said`, and
+and the speaker's own news. The learner sees one side of a shared history. It keeps
+names with actions even when the other party's identity or relationship is unknown.
+Relative dates use the original line's `at` because the list carries no timestamps of its own.
+`list` holds strings. `talk` lines carry `heard` and `said`, and
 `notes` carry `text`. `at` and `feeling` are passed on as text when given, and any other field
 is dropped. A line or note with no words is dropped. Each side is cut at 1,000 characters,
 each kept entry at 200, and only the newest 200 lines and 200 notes are sent.
