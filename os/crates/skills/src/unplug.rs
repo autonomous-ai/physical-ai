@@ -61,6 +61,8 @@ pub enum Progress {
     Waiting,
     Ready,
     Failed(String),
+    /// They want it no more: it stands up again, and nothing is waited for or told of.
+    TakenBack,
 }
 
 /// Both receipts must be live at the same instant. Neither the initial tool
@@ -169,7 +171,15 @@ pub fn cancel(bus: &Bus, request: &str, now: u64) -> io::Result<()> {
     Ok(())
 }
 
+/// How the fold `request` asks for is going. Once it was cancelled the face confirms no sleep any more, so
+/// that comes first.
 pub fn read(bus: &Bus, request: &str, since: u64, now: u64) -> io::Result<Progress> {
+    let asked = Request {
+        request: request.to_owned(),
+    };
+    if pai_body::unplug::cancelled(bus, &asked) {
+        return Ok(Progress::TakenBack);
+    }
     let body = bus.latest(State::TOPIC)?;
     let expression = bus.latest(EXPRESSION_TOPIC)?;
     let ring = bus.latest(RING_TOPIC)?;
@@ -348,10 +358,13 @@ mod tests {
         assert_eq!(may_stay(&bus, 0, false).unwrap_err(), no, "no latch");
         let (request, _) = begin(&bus, &granted(), 100).unwrap();
         assert_ne!(may_stay(&bus, 0, false).unwrap_err(), no, "latched");
+        assert_eq!(read(&bus, &request, 100, 150).unwrap(), Progress::Waiting);
         cancel(&bus, &request, 200).unwrap();
         assert_eq!(may_stay(&bus, 0, false).unwrap_err(), no, "cancelled");
+        assert_eq!(read(&bus, &request, 100, 250).unwrap(), Progress::TakenBack);
         let (next, _) = begin(&bus, &granted(), 300).unwrap();
         assert_ne!(next, request, "the next unplug gets a fresh request");
+        assert_eq!(read(&bus, &next, 300, 350).unwrap(), Progress::Waiting);
         let foreign = tempfile::tempdir().unwrap();
         let foreign = Bus::new(foreign.path()).unwrap();
         publish(

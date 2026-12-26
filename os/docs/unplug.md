@@ -185,7 +185,8 @@ intake plus its next step targets 70 ms under normal scheduling (50 ms poll +
 20 ms motor step). Folding uses the lamp's configured trajectory and needs a
 further 500 ms of physical settling. These are design targets, not device
 measurements. Body fails preparation if it is not Ready within 30 s (a Ready proven again after a gap is not held to that limit); the skill waits at most 32 s
-for completion and the asleep presentation. Readiness speech uses priority 8
+for completion and the asleep presentation, and no longer than until the fold is
+taken back (a no, or a "never mind"): then it says nothing. Readiness speech uses priority 8
 (the existing one-second quiet rule) and a 500 ms queue expiry; an expired,
 unbegun attempt can be retried only inside that bounded wait, with proof read
 again each time. A begun or dropped line is never replayed automatically.

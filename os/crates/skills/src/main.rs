@@ -5757,10 +5757,16 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
         let minutes = unplug::STAY_MIN;
         std::thread::spawn(move || {
             // Nobody waits for the fold of a run that is over: seen to here.
-            if asks_them && let Err(why) = folded(&bus, &request, since, began) {
-                let said = say_unplug_failure(&sockets.may.skill, &sockets);
-                eprintln!("pai-skills: unplug preparation failed: {why}; {said}");
-                return;
+            if asks_them {
+                match folded(&bus, &request, since, began) {
+                    Ok(Fold::Proven) => {}
+                    Ok(Fold::TakenBack) => return,
+                    Err(why) => {
+                        let said = say_unplug_failure(&sockets.may.skill, &sockets);
+                        eprintln!("pai-skills: unplug preparation failed: {why}; {said}");
+                        return;
+                    }
+                }
             }
             if let Some(outcome) =
                 stay_after(&sockets, &bus, &request, Duration::from_secs(minutes * 60))
@@ -5779,7 +5785,8 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
     // storage still written, never says it may be unplugged. They said yes.
     if let Some(socket) = off_socket {
         return match folded(bus, &request, since, began) {
-            Ok(()) => turn_off(sockets, bus, &request, since, Path::new(&socket)),
+            Ok(Fold::Proven) => turn_off(sockets, bus, &request, since, Path::new(&socket)),
+            Ok(Fold::TakenBack) => taken_back(&request),
             Err(why) => {
                 // The run that began the fold says so itself.
                 let said = match since == began {
@@ -5808,6 +5815,7 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
                 }
             }
             Ok(Progress::Failed(why)) => break why,
+            Ok(Progress::TakenBack) => return taken_back(&request),
             Err(error) => break format!("completion evidence could not be read: {error}"),
             Ok(Progress::Waiting) => {}
         }
@@ -5825,12 +5833,28 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
     )
 }
 
-/// Waits until the fold `request` asks for is proven, or why it isn't.
-fn folded(bus: &Bus, request: &str, since: u64, began: u64) -> Result<(), String> {
+/// How the wait for a fold ended.
+enum Fold {
+    Proven,
+    /// They said "no" or "never mind" while it folded.
+    TakenBack,
+}
+
+/// The run of a fold they took back. It says nothing: whoever took it back is told by what they said it to.
+fn taken_back(request: &str) -> (String, RunWent) {
+    (
+        format!("unplug: {request} was taken back while it folded"),
+        RunWent::over(Went::Cut, "taken_back", None),
+    )
+}
+
+/// Waits until the fold `request` asks for is proven or not wanted any more, or why it isn't proven.
+fn folded(bus: &Bus, request: &str, since: u64, began: u64) -> Result<Fold, String> {
     use pai_skills::unplug::{self, Progress};
     loop {
         match unplug::read(bus, request, since, clock::now_us()) {
-            Ok(Progress::Ready) => return Ok(()),
+            Ok(Progress::Ready) => return Ok(Fold::Proven),
+            Ok(Progress::TakenBack) => return Ok(Fold::TakenBack),
             Ok(Progress::Failed(why)) => return Err(why),
             Err(error) => return Err(format!("completion evidence could not be read: {error}")),
             Ok(Progress::Waiting) => {}
@@ -6221,6 +6245,13 @@ fn turn_off(
         Ok(answer) => format!("the turn-off was not taken: {answer}"),
         Err(error) => format!("the turn-off could not be asked: {error}"),
     };
+    // Taken back just now: it stands up already.
+    if matches!(
+        pai_skills::unplug::read(bus, request, since, clock::now_us()),
+        Ok(pai_skills::unplug::Progress::TakenBack)
+    ) {
+        return taken_back(request);
+    }
     // Not off: the note, then it stands up as a "never mind" makes it, even
     // when the note never began; a kept request would hold it folded until
     // a reboot (lamp-52e6, build 11913).

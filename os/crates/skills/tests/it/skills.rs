@@ -14792,10 +14792,12 @@ const INSTALLING: &str = "an update is being installed: try again once it is don
 /// The helper answers each line with the next of `answers` (the last again
 /// after them). Told "I'm unplugging you" it folds at once and turns nothing
 /// off; then `they_said` yes or no to that, as `pai-act` brings it, while it
-/// still folds. Runs `for_s` seconds; returns what the helper was asked, every
+/// still folds. With `folds` it is down right after that; else it is still on its way when they take it
+/// back, by that no or by a "never mind" after their yes. Runs `for_s` seconds; returns what the helper was asked, every
 /// say asked, and whether the fold was cancelled (the lamp stood up).
 fn unplug_with_turn_off(
     they_said: bool,
+    folds: bool,
     answers: &[serde_json::Value],
     for_s: u64,
 ) -> (Vec<String>, Vec<serde_json::Value>, bool) {
@@ -14910,6 +14912,13 @@ fn unplug_with_turn_off(
         assert!(Instant::now() < deadline, "{taken}");
         std::thread::sleep(Duration::from_millis(50));
     }
+    if they_said && !folds {
+        // The run of their yes is under way by then: one that began after this would fold anew.
+        std::thread::sleep(Duration::from_secs(1));
+        body.publish_json(pai_ipc::monotonic_us(), &folding)
+            .unwrap();
+        pai_skills::unplug::cancel(&bus, &request.request, pai_ipc::monotonic_us()).unwrap();
+    }
     let (mut asked, mut said) = (Vec::new(), Vec::new());
     let mut answers = answers.iter();
     let mut answer = answers.next().unwrap().clone();
@@ -14923,9 +14932,12 @@ fn unplug_with_turn_off(
             .unwrap()
             .is_none()
         {
-            body.publish_json(now, &state).unwrap();
-            expression.publish_json(now, &asleep).unwrap();
-            ring.publish_json(now, &asleep).unwrap();
+            body.publish_json(now, if folds { &state } else { &folding })
+                .unwrap();
+            if folds {
+                expression.publish_json(now, &asleep).unwrap();
+                ring.publish_json(now, &asleep).unwrap();
+            }
         }
         if let Ok((stream, _)) = helper.accept() {
             stream.set_nonblocking(false).unwrap();
@@ -14987,6 +14999,7 @@ fn notes(said: &[serde_json::Value]) -> Vec<String> {
 fn a_lamp_with_a_turn_off_socket_folds_and_turns_off_only_after_a_yes() {
     let (asked, said, stood) = unplug_with_turn_off(
         true,
+        true,
         &[serde_json::json!({"done":{"shutting_down":true}})],
         5,
     );
@@ -15000,6 +15013,7 @@ fn a_lamp_with_a_turn_off_socket_folds_and_turns_off_only_after_a_yes() {
 fn a_lamp_told_no_stands_up_again_and_stays_on() {
     let (asked, said, stood) = unplug_with_turn_off(
         false,
+        true,
         &[serde_json::json!({"done":{"shutting_down":true}})],
         3,
     );
@@ -15008,11 +15022,32 @@ fn a_lamp_told_no_stands_up_again_and_stays_on() {
     assert!(stood);
 }
 
+/// Taken back while the arm is still on its way down, by a no or by a "never mind" after the yes, it stands
+/// up and says nothing, also once the wait for the fold would be over: it said "I could not confirm a safe
+/// folded position" then, standing, half a minute later (Reviewer 6 on #12964, 26 Dec).
+#[test]
+fn a_fold_taken_back_on_its_way_is_never_told_as_one_that_failed() {
+    let wait_s = pai_skills::unplug::WAIT_US / 1_000_000 + 3;
+    let answers = [serde_json::json!({"done":{"shutting_down":true}})];
+    std::thread::scope(|both| {
+        for they_said in [false, true] {
+            let answers = &answers;
+            both.spawn(move || {
+                let (asked, said, stood) = unplug_with_turn_off(they_said, false, answers, wait_s);
+                assert_eq!(notes(&said), [""; 0], "{they_said}");
+                assert_eq!(asked, [""; 0], "{they_said}");
+                assert!(stood, "{they_said}");
+            });
+        }
+    });
+}
+
 /// Refused, the lamp says not to unplug it yet and stands up as after
 /// "never mind": nothing kept holds it folded.
 #[test]
 fn a_refused_turn_off_says_not_to_unplug_yet_and_never_says_unplug_me_now() {
     let (asked, said, stood) = unplug_with_turn_off(
+        true,
         true,
         &[serde_json::json!({"refused":"the change helper is busy"})],
         5,
@@ -15038,6 +15073,7 @@ fn a_refused_turn_off_says_not_to_unplug_yet_and_never_says_unplug_me_now() {
 #[test]
 fn a_turn_off_held_by_an_update_stands_up_at_once_and_asks_to_be_told_again() {
     let (asked, said, stood) = unplug_with_turn_off(
+        true,
         true,
         &[
             serde_json::json!({"refused": INSTALLING}),
