@@ -23,7 +23,6 @@ lamp-phonon.service pai-phonon.service
 lamp-seen.service pai-seen.service
 lamp-npu.service pai-npu.service
 lamp-control.service pai-control.service
-lamp-peek.service pai-peek.service
 lamp-play.service pai-play.service
 lamp-skills.service pai-skills.service
 lamp-skills-manage.socket pai-skills-manage.socket

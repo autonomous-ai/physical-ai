@@ -304,6 +304,13 @@ fn run(args: Args) -> Result<(), String> {
             })
             .map_err(|error| format!("hearing/line thread: {error}"))?
     };
+    let old_turns = std::path::Path::new(pai_mind::old_monitor::FILE);
+    if let Err(why) = pai_mind::old_monitor::keep_its_promise(old_turns) {
+        eprintln!(
+            "pai-mind: what the old monitor kept can't be looked for: {}",
+            why.kind()
+        );
+    }
     {
         let (mind, bus) = (mind.clone(), bus.clone());
         std::thread::Builder::new()

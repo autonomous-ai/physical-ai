@@ -23,7 +23,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 - It does not hear the name or a stop itself: `pai-name` and `pai-stop` hear them in the sound. It does not stop anything either: `pai-gate` asks a stop on `act/request`, and `pai-voice` cuts the speech.
 - It does not think about a line with no name in it. That is `pai-thought`; the judge only takes its yes.
 - It does not decide when the lamp speaks up by itself. That is `pai-thought`, and `pai-act` gives the turn.
-- It does not do the acts. It asks `pai-body`, `pai-skills`, `pai-actions`, `pai-tasks` and `pai-memory`, and tells the model how each went.
+- It does not do the acts. It asks `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-tasks` and `pai-memory`, and tells the model how each went.
 
 <!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
 

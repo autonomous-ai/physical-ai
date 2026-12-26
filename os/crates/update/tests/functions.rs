@@ -458,8 +458,10 @@ fn a_core_skill_stays_at_the_bound() {
             "point_light"
         ]
     );
-    // Without the light's seven they fit Live's bound too: no route has one to cut.
-    assert!(chat.len() <= pai_gemini::MAX_TOOLS, "{chat:?}");
+    assert!(
+        chat.len() <= pai_voice::second_provider::MAX_TOOLS,
+        "{chat:?}"
+    );
     assert!(
         chat.iter().any(|told| told == pai_voice::use_skill::NAME),
         "{chat:?}"

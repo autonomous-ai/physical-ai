@@ -11,3 +11,7 @@ voice/stt	reader	tests-9674's split scenes: which model heard a line, and a re-r
 thought/listening	reader	Core Loop: nobody reads it since pai-mind asks the model itself (step 3 of the one mind, #12831); it goes out with the other old topics, in the last commit of that step
 voice/mute	reader	none: every program reads gate/muted; it goes out with the old voice (#12964)
 room/state	reader	World: since 0.290 only the old voice reads its own word; it goes out with the old voice (#12964)
+skills/tasks	reader	Bus: only pai-peek read it, which went on 26 December; a skill's own work is on tasks/progress too (#12964)
+tasks/step	publisher	the laptop team: said for pai-peek's monitor mode alone, which went; task.progress has steps by it, and their answer says whether it goes too (#12964)
+voice/decision	reader	nobody: only pai-peek read it; it goes with the old voice (#12964)
+voice/exchange	reader	nobody: only pai-peek read it; it goes with the old voice (#12964)

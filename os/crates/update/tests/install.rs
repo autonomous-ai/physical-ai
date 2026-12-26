@@ -1171,7 +1171,7 @@ fn an_edited_setting_or_environment_file_that_turns_a_switch_off_is_named() {
 #[test]
 fn a_failed_exit_note_write_keeps_reload_debt_for_the_next_install() {
     let mut lamp = Lamp::new(188, &[]);
-    let blocked = "/etc/systemd/system/pai-peek.service.d/exit-note.conf";
+    let blocked = "/etc/systemd/system/pai-records.service.d/exit-note.conf";
     fs::create_dir_all(lamp.on(blocked)).unwrap();
     let why = lamp.install().unwrap_err();
     assert!(why.contains(blocked), "{why}");
@@ -1639,12 +1639,6 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
         } else if *name == "pai-setup-recover.service" {
             // Recovery is for a set-up lamp only (#3020): before the
             // marker, setup itself serves.
-            assert!(unit.contains(&condition.as_str()), "{name}");
-            assert!(section(text, "Install").contains(&"WantedBy=multi-user.target"));
-        } else if *name == "pai-peek.service" {
-            // The owner's dev monitor (#5883): a set-up lamp only, since
-            // setup's page has port 80 before the marker; outside the target
-            // so a reset in place never starts it again.
             assert!(unit.contains(&condition.as_str()), "{name}");
             assert!(section(text, "Install").contains(&"WantedBy=multi-user.target"));
         } else if *name == "pai-body-port.service" {

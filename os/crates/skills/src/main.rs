@@ -1397,7 +1397,7 @@ fn serve(
         }
     }
     // A skill's answer at its gate (#7873), beside the runs pai-tasks
-    // tells there: for pai-peek. Not declared, nothing else changes.
+    // tells there. Not declared, nothing else changes.
     match bus.publisher_declared(
         pai_msgs::SkillTask::TOPIC,
         &pai_msgs::SkillTask::declaration(),
