@@ -1,0 +1,87 @@
+name: lampOS computer jobs
+
+# A job on the person's computer, played on the virtual lamp: eight kinds, five of each (os/tools/brain-v3-acceptance/mac-jobs). The lamp's
+# programs are the real ones and the job is a real process; the talk's model and the computer's Harness are stand-ins. Push `NAME/jobs-*`.
+
+on:
+  push:
+    branches: ['*/jobs-*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lampos-computer-jobs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - run: |
+          sudo timeout -k 10 180 apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential pkg-config clang libclang-dev libasound2-dev
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: build the virtual lamp
+        env:
+          CARGO_PROFILE_DEV_DEBUG: 0
+          CARGO_INCREMENTAL: 0
+        run: |
+          cd os
+          cargo build --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-expression -p pai-world -p pai-posture -p pai-gate \
+            -p pai-light -p pai-attention -p pai-mind -p pai-thought -p pai-act -p pai-tasks -p pai-bus --features pai-bus/sim-paths,pai-sim/sim-paths
+          cargo build --locked -p pai-controls -p pai-bus --features pai-bus/sim-paths
+          cd target/debug
+          find . -maxdepth 1 -type f -perm -u+x > "$RUNNER_TEMP/programs"
+          [ ! -d builtin-skills ] || echo ./builtin-skills >> "$RUNNER_TEMP/programs"
+          tar -czf "$RUNNER_TEMP/lamp.tgz" -T "$RUNNER_TEMP/programs"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jobs-lamp
+          path: ${{ runner.temp }}/lamp.tgz
+          retention-days: 1
+          compression-level: 0
+
+  play:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: jobs-lamp
+          path: ${{ runner.temp }}
+      - name: play, one after another
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
+          umask 077
+          mkdir -p "$HOME/b" "$HOME/j" && tar -xzf "$RUNNER_TEMP/lamp.tgz" -C "$HOME/b"
+          python3 -B os/tools/brain-v3-acceptance/mac-jobs/batch.py "$HOME/b" "$HOME/j/r" 1 "$PART"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jobs-${{ matrix.part }}
+          path: |
+            /home/runner/j/r/cases.json
+            /home/runner/j/r/*.log
+            /home/runner/j/r/*/*.log
+            /home/runner/j/r/*/events.jsonl
+            /home/runner/j/r/*/brain/*.asked.jsonl
+          if-no-files-found: warn
+          include-hidden-files: true
+          retention-days: 7
