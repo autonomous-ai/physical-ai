@@ -69,9 +69,6 @@ pub(crate) fn job_reply(reply: &mut Value, args: &Value) {
         reply["note"] = reply["now"].take();
     }
     reply["now"] = now;
-    if reply["state"] == "done" {
-        reply["effect"] = json!(pai_msgs::Effect::Changed);
-    }
 }
 
 /// What a job became, in the previous exchange. Only the caller sees
@@ -83,8 +80,8 @@ pub(crate) fn job_change(
     to: To<'_>,
     asker: Option<&str>,
 ) -> Option<Value> {
-    let ask = prior["ask"].as_str()?;
-    let job = work.iter().find(|one| one.ask.as_deref() == Some(ask));
+    let ask = prior["ask"].as_str();
+    let job = ask.and_then(|id| work.iter().find(|one| one.ask.as_deref() == Some(id)));
     let allowed = match (to, job) {
         (To::Room, _) => true,
         (To::One(person), None) => person.is_some() && person == asker,
@@ -92,6 +89,10 @@ pub(crate) fn job_change(
     };
     if !allowed {
         return None;
+    }
+    // A refusal before dispatch has no ask to refresh.
+    if ask.is_none() {
+        return Some(prior.clone());
     }
     let was = &prior["was"];
     let mut now = prior["now"].clone();
@@ -120,11 +121,7 @@ pub(crate) fn job_change(
             }
         }
     }
-    let mut change = json!({"was":was,"now":now});
-    if change["now"]["state"] == "done" {
-        change["effect"] = json!(pai_msgs::Effect::Changed);
-    }
-    Some(change)
+    Some(json!({"was":was,"now":now}))
 }
 
 /// Whether there is more to read of any of `work` that is theirs.
@@ -391,7 +388,7 @@ mod tests {
         assert_eq!(
             done,
             json!({"was":{"state":"asked","tell":true,"on":"Studio"},
-            "now":{"state":"done","task":14,"on":"Mac","tell":true},"effect":"changed"})
+            "now":{"state":"done","task":14,"on":"Mac","tell":true}})
         );
         assert_eq!(
             view(&[], owner).unwrap()["now"],
