@@ -1441,7 +1441,7 @@ def first_minute_test():
         r = Recording().world(4.0)
         state = {"watching_desk": True, "usage_reports": True, "volume": 50, "muted": False}
         def say(at):
-            r.add(at, "consent/state", {"seen_activity": {"allowed": state["watching_desk"]}}, source="voice")
+            r.add(at, "consent/state", {"seen_activity": {"allowed": state["watching_desk"]}}, source="setup")
             r.add(at, "reports/state", {"share": state["usage_reports"], "queued": 0}, source="cloud")
             r.add(at, "speaker/volume", {"volume": state["volume"], "muted": False}, source="volume")
         say(5.0)
