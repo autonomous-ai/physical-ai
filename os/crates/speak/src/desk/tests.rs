@@ -553,8 +553,11 @@ fn an_answer_goes_on_once_the_words_beside_it_are_known_to_be_for_others() {
         to_others: others,
         at_us: S,
     };
+    // Long enough to be under way still as they speak to it.
+    let long = "One two three four five six seven eight nine ten.";
+    let words = piece("t-a", 1, long, Some(AnswerEnd::Whole));
     let mut room = Room::new();
-    room.desk.ask(for_somebody("a"), line("t-a")).unwrap();
+    room.desk.ask(for_somebody("a"), words).unwrap();
     assert_eq!(room.steps(4), ["a: begun"]);
     room.desk.talks(of_line("l-2", TurnState::Speaking, None));
     room.steps(20);
@@ -575,6 +578,7 @@ fn an_answer_goes_on_once_the_words_beside_it_are_known_to_be_for_others() {
     let stopped = room.heard();
     room.steps(20);
     assert_eq!(room.heard(), stopped, "they speak to it");
+    assert_eq!(room.desk.sounds(), Some("a"), "it isn't over yet");
     // The line is over, and was for the lamp after all.
     room.desk
         .talks(of_line("l-2", TurnState::Ended, Some(true)));
