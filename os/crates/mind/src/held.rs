@@ -421,9 +421,6 @@ const ASKED_KEPT: usize = 4;
 /// The lines answered from a picture that are kept: as many as `world/state` keeps of what was said.
 const PICTURED_KEPT: usize = 128;
 
-/// The deeds that are kept: "the one before that" is said of the last few, and no more than that is told.
-const DEEDS_KEPT: usize = 12;
-
 /// One thing an answer set, changed or ended.
 #[derive(Clone, Debug)]
 pub(crate) struct Deed {
@@ -446,7 +443,7 @@ pub(crate) struct Deed {
 pub struct Held {
     /// The lines whose answers took a picture, each with when it was said.
     pictured: Mutex<VecDeque<(String, u64)>>,
-    /// What the last answers set, changed or ended, the newest last.
+    /// What the last answers set, changed or ended, the newest last: as many as lines are told ([`crate::OWN_MOST`]).
     did: Mutex<VecDeque<Deed>>,
     telling: Mutex<Option<Telling>>,
     /// What a "wait" cut before the last answer, or cut of that one, once a line came after it.
@@ -700,7 +697,7 @@ impl Held {
                 call,
                 result,
             }));
-            let over = did.len().saturating_sub(DEEDS_KEPT);
+            let over = did.len().saturating_sub(crate::OWN_MOST);
             did.drain(..over);
         }
     }
