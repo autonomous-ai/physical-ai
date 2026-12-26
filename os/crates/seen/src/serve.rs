@@ -32,10 +32,10 @@ use crate::{
     switched_on,
     watch::Readings,
 };
-use pai_bus::{Bus, Publisher, Subscriber};
+use pai_bus::{Bus, Publisher, StampClock, Subscriber};
 use pai_msgs::{
-    Diagnostic, DoingSeen, ExpressionState, Faces, HumanDoing, HumanDoingMore, HumanPosture, Level,
-    MemoryForgot, MicrophonePrivacy, RoomActivity, RoomPresence, StoodUp,
+    Diagnostic, DoingSeen, ExpressionState, Faces, GateSenses, HumanDoing, HumanDoingMore,
+    HumanPosture, Level, MemoryForgot, RoomActivity, RoomPresence, StoodUp,
 };
 use std::{
     io,
@@ -120,6 +120,16 @@ fn newest<T: serde::de::DeserializeOwned>(subscriber: &mut Subscriber) -> Option
     newest_said(subscriber).map(|(value, _)| value)
 }
 
+/// The gate's word, from its service alone. Off Linux no kernel names a writer, and a test is no service.
+fn gate(bus: &Bus) -> io::Result<Subscriber> {
+    let (topic, of) = (GateSenses::TOPIC, GateSenses::TYPE);
+    if cfg!(all(target_os = "linux", not(test))) {
+        bus.subscribe_from(topic, BUS_NAME, of, GateSenses::WRITERS)
+    } else {
+        bus.subscribe_typed(topic, BUS_NAME, of)
+    }
+}
+
 /// As [`newest`], with when it was said (its header's `at_us`).
 fn newest_said<T: serde::de::DeserializeOwned>(subscriber: &mut Subscriber) -> Option<(T, u64)> {
     let mut newest = None;
@@ -177,7 +187,7 @@ impl Inputs {
     fn subscribe(bus: &Bus) -> io::Result<Self> {
         let typed = |topic, type_name| bus.subscribe_typed(topic, BUS_NAME, type_name);
         Ok(Self {
-            privacy: typed(MicrophonePrivacy::TOPIC, MicrophonePrivacy::TYPE)?,
+            privacy: gate(bus)?,
             presence: typed(RoomPresence::TOPIC, RoomPresence::TYPE)?,
             faces: typed(Faces::TOPIC, Faces::TYPE)?,
             expression: typed(ExpressionState::TOPIC, ExpressionState::TYPE)?,
@@ -203,9 +213,21 @@ impl Inputs {
     /// Read what came into `readings`.
     fn read(&mut self, readings: &mut Readings) -> Came {
         let now = monotonic_us();
-        if let Some(lease) = newest::<MicrophonePrivacy>(&mut self.privacy) {
-            readings.privacy(&lease, now);
+        for _ in 0..DRAIN {
+            let Ok(Some(word)) = self.privacy.recv(Duration::ZERO) else {
+                break;
+            };
+            // A word that waited in the queue has aged there.
+            let on_our_clock =
+                word.header.stamp_clock(&self.privacy.now()) == StampClock::Monotonic;
+            let said_us = if on_our_clock {
+                word.header.at_us.min(now)
+            } else {
+                now
+            };
+            readings.privacy(word.parse::<GateSenses>().ok().as_ref(), said_us);
         }
+        let _ = self.privacy.notices();
         if let Some((presence, said_us)) = newest_said::<RoomPresence>(&mut self.presence) {
             readings.presence(&presence, said_us, now);
         }

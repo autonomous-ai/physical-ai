@@ -149,7 +149,7 @@ lamp also says once when the opt-in is turned off.
    or not. The voice's start leaves a kept no in place too
    ([onboarding.md](onboarding.md), "Room sounds"). The reset still removes
    the file, the no too, so the next setup starts at the default.
-2. **No red dot.** The ring's camera mark is removed (the product owner, 23 Dec: "yes remove it!", #12464). A frame goes out only behind the gate below: the privacy slide open and capture not muted (the voice's privacy lease), the opt-in said back, someone at the desk, and the lamp awake.
+2. **No red dot.** The ring's camera mark is removed (the product owner, 23 Dec: "yes remove it!", #12464). A frame goes out only behind the gate below: the privacy slide open and capture not muted (the gate's word), the opt-in said back, someone at the desk, and the lamp awake.
 3. **No frames** while the privacy slide is on, nobody is at the desk, or
    the lamp is asleep. Phase 0 also closed on a stranger in view; the
    owner removed that check on #6543 (17 Nov: "just remove it completely,
@@ -177,7 +177,7 @@ lamp also says once when the opt-in is turned off.
   |---|---|---|
   | The opt-in | `consent/state`'s `seen_activity`, from `pai-setup-settings.service` alone (below) | no good message (none yet, the last run out, or one that can't be read), no kept yes, or a forget came after it |
   | The opt-in said back | the said-back record (below) | the on line for the kept yes has not begun (`not_said_yet`), so no frame goes before the lamp said it would look; the default's yes under `PAI_NOTICING_BY_DEFAULT` needs no line (#7767) |
-  | The privacy is open | `voice/privacy` (`MicrophonePrivacy`) | the lease is invalid, is not permitted, or is older than 50 ms. The camera looks exactly while the microphone may listen ([eyes.md](eyes.md#when-the-camera-is-open)) |
+  | The privacy is open | `gate/senses` (`GateSenses`), from `pai-gate` alone | the word can't be read, says shut, or was said more than 1.5 s ago. The camera opens by the same word ([eyes.md](eyes.md#when-the-camera-is-open)) |
   | Someone is at the desk | `room/presence` (`someone`) and `humans/faces/tracked` | nobody, no face in view, or either value stale |
   | Awake | `expression/state` (`says_asleep()`, valid and enabled) | asleep, falling asleep, disabled or stale |
 
@@ -230,7 +230,7 @@ lamp also says once when the opt-in is turned off.
   (`mark.rs`) asked the ring for its red dot on `light/mark` before every
   frame and passed none until `light/mark_drawn` said it was drawn. The
   gate above was already the privacy rule: the slide open and capture not
-  muted (`voice/privacy`), so removing the mark lets through no frame the
+  muted (`gate/senses`), so removing the mark lets through no frame the
   gate would stop.
 
 - **The opt-in** (`opt_in.rs`). It is kept as room sounds and face
@@ -890,7 +890,7 @@ up to 120 s (`keep.rs`, `KEEP_US`):
   opt-in: a sitting never ends on those alone. A stranger, a second face
   or a misread wipes nothing ([No stranger check](#no-stranger-check)).
 - **Kept, for up to 120 s:** any other closing. Nobody in view, the face
-  lost, and a reading gone stale (presence, the privacy lease, sleep not
+  lost, and a reading gone stale (presence, the gate's word, sleep not
   known).
 - **Nothing is sent or said while kept.** The gate is unchanged: no frame
   is asked of the camera, a burst or pose request under way is stopped and
@@ -970,7 +970,7 @@ model sees a close person (`hold.rs`):
   be tuned on a lamp). Posture keeps its frame every 30 s and activity its
   bursts, each behind the gate; the short-closing keep sees the gate
   open meanwhile. The opt-in, its line, the privacy and sleep
-  still hold every step: a privacy lease or a state not known closes that
+  still hold every step: a gate's word or a state not known closes that
   step, and the hold stays.
 - **Ends**, the gate closed as it would be, then the short-closing keep
   above applies: two answers in a row with no close person (one is forgiven,

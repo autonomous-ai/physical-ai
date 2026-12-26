@@ -50,7 +50,6 @@ one picture for one ask, is.
 | `room/presence` | – | – |
 | `room/stood_up` | – | – |
 | `voice/activity` | – | `pai-voice` |
-| `voice/privacy` | – | `pai-voice` |
 | `voice/state` | – | `pai-voice` |
 
 From the hardware: the camera.

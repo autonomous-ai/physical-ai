@@ -6,9 +6,8 @@
 //!    saying so for this yes ([`crate::said_back`]), so the ring's first
 //!    camera mark is never one the person was not told of. A lamp with no
 //!    say service never opens the gate;
-//! 2. the camera's privacy is open: a fresh `voice/privacy` lease that
-//!    permits capture (the camera looks exactly while the microphone may
-//!    listen, docs/eyes.md); a frame's own lineage is checked again when it
+//! 2. the camera's privacy is open: the gate's fresh word that the senses are
+//!    open (`gate/senses`, by which the camera opens too, docs/eyes.md); a frame's own lineage is checked again when it
 //!    comes ([`crate::frames`]);
 //! 3. someone is at the desk: a fresh `room/presence` saying someone, and a
 //!    face in view now on `humans/faces/tracked` (a voice alone shows
@@ -31,7 +30,7 @@ pub struct Inputs {
     /// The on line for the kept yes has begun (said back, in this run or
     /// kept from an earlier one).
     pub said_on: bool,
-    /// `voice/privacy`: a fresh, valid lease, and whether it permits.
+    /// `gate/senses`: the gate's fresh word, and whether the senses are open.
     pub privacy_open: Option<bool>,
     /// `room/presence`: someone at the lamp.
     pub someone: Option<bool>,
@@ -48,9 +47,9 @@ pub enum Closed {
     NoOptIn,
     /// Opted in, but the on line for this yes has not begun yet.
     NotSaidYet,
-    /// The privacy slide is closed, or the voice muted capture.
+    /// The privacy slide is closed, or a person muted the lamp.
     PrivacyClosed,
-    /// No fresh privacy lease: not known to be open.
+    /// No fresh word of the gate's: not known to be open.
     PrivacyUnknown,
     /// Nobody is at the lamp, or no face is in view now.
     Nobody,
