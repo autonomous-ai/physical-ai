@@ -161,6 +161,84 @@ async fn a_line_with_no_name_is_called_when_the_model_says_it_was_for_the_lamp()
     assert!(asked[0].words.ends_with("said: \"And tomorrow?\""));
 }
 
+/// Only the judge sees the ambiguous transcript. The same spelling can address
+/// someone across the table. A greeting can also start an ordinary request.
+#[tokio::test]
+async fn the_judge_tells_a_name_call_from_a_request_and_from_a_real_person() {
+    let model = Scripted::new(vec![
+        Turn::says(&["person"]),
+        Turn::says(&["named"]),
+        Turn::says(&["lamp"]),
+    ]);
+    let talker = Scripted::new(vec![Turn::says(&["Yes?"]), Turn::says(&["Sure."])]);
+    let mut lamp = Lamp::with_talker("address", Some(model.clone()), Some(talker.clone()));
+    lamp.room();
+    let other = "Hey Lynn, can you pass me that?";
+    lamp.says("l-1", other);
+    assert!(!lamp.settled("l-1").await.called.open);
+    assert!(model.asked()[0].words.contains(other));
+    assert!(talker.asked().is_empty());
+    for (id, words, why, wanted) in [
+        ("l-2", "Hey Lynn", CalledWhy::ForMe, "Hey Lamp"),
+        ("l-3", "Hey, play.", CalledWhy::ForMe, "Hey, play."),
+    ] {
+        lamp.says(id, words);
+        let verdict = lamp.settled(id).await;
+        assert_eq!(verdict.called.why, Some(why));
+        assert_eq!(verdict.kind, None);
+        let mind = lamp.mind.as_ref().unwrap();
+        let line = aloud::line_of(mind.senses.heard_line(id).unwrap(), &verdict).unwrap();
+        crate::tests::hear(mind, line).await;
+        assert_eq!(talker.asked().last().unwrap().words, wanted);
+    }
+    assert_eq!(talker.asked().len(), 2);
+}
+
+#[tokio::test]
+async fn twenty_name_calls_by_the_judge_reach_the_talk_and_the_next_turn() {
+    let model = Scripted::new((0..20).map(|_| Turn::says(&["named"])).collect());
+    let talker = Scripted::new((0..20).map(|_| Turn::says(&["Yes?"])).collect());
+    let mut lamp = Lamp::with_talker("names", Some(model), Some(talker.clone()));
+    let mut n = 0;
+    let mut last = None;
+    for written in ["Lynn", "ma'am", "Matt", "mom", "Helen"] {
+        for (words, expected) in [
+            (format!("{written}."), "Lamp."),
+            (
+                format!("Hey {written}, what time is it?"),
+                "Hey Lamp, what time is it?",
+            ),
+            (format!("Hey, {written}!"), "Hey, Lamp!"),
+            (format!("Hey {written}"), "Hey Lamp"),
+        ] {
+            n += 1;
+            let id = format!("l-{n}");
+            lamp.room();
+            lamp.says(&id, &words);
+            let verdict = lamp.settled(&id).await;
+            assert_eq!(verdict.called.why, Some(CalledWhy::ForMe));
+            let mind = lamp.mind.as_ref().unwrap();
+            let heard = mind.senses.heard_line(&id).unwrap();
+            let line = aloud::line_of(heard, &verdict).unwrap();
+            assert!(!mind.has_a_talk_begun(&id));
+            crate::tests::hear(mind, line).await;
+            let asks = talker.asked();
+            assert_eq!(asks.len(), n);
+            let ask = &asks[n - 1];
+            assert_eq!(ask.words, expected);
+            assert!(!ask.system.contains(&words));
+            if let Some(before) = last {
+                assert!(ask.system.contains(&format!("said: \"{before}\"")));
+            }
+            last = Some(expected);
+            assert_eq!(
+                mind.name_in(&id, "A different reading.", verdict.called.why),
+                Some(CalledWhy::ForMe)
+            );
+        }
+    }
+}
+
 /// A sound near the name, not near enough to call, is told to the model with the line it opened, and
 /// with no other.
 #[tokio::test]

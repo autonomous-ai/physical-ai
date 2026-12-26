@@ -162,6 +162,14 @@ impl Mind {
     /// Begins the talk for `line` on `runtime`, while somebody is asked whether it was said to the
     /// lamp. Its settled verdict takes it up ([`Self::first_of`]) or lets it go ([`Self::drop_begun`]).
     pub fn begin(self: &Arc<Self>, line: Line, runtime: &tokio::runtime::Handle) {
+        // If the word we would send depends on who they called, wait for that
+        // one answer. A real person's name goes only to the judge.
+        if line.why == Some(pai_msgs::CalledWhy::ForMe)
+            && crate::call::address(&line.words).is_some()
+        {
+            self.drop_begun(&line.line, "awaiting_address");
+            return;
+        }
         let (mind, of) = (Arc::clone(self), line.clone());
         let task = runtime.spawn(async move { mind.begun(of).await });
         if let Ok(mut begun) = self.begun.lock() {
@@ -183,7 +191,7 @@ impl Mind {
 
     async fn begun(&self, line: Line) -> Begun {
         let (at, forgot_us) = (Instant::now(), self.senses.forgot_us());
-        let line = self.with_the_waiting(line).for_talk();
+        let line = self.with_the_waiting(line).for_talk(self);
         let read = self.read_for(&line).await;
         let own = read.own.clone();
         let whose = whose(&line, read.world.as_ref());

@@ -38,8 +38,8 @@
 //! opened has that one alone.
 mod asked;
 pub mod run;
-pub(crate) use asked::addressed;
 pub use asked::opens_with;
+pub(crate) use asked::{address, addressed};
 
 use crate::{aloud::same_words, for_me::Sounds};
 use pai_msgs::{
@@ -122,6 +122,8 @@ const ACTED_US: u64 = 1_000_000;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Answer {
     ForTheLamp,
+    /// The addressee judge also identified an opening call by name.
+    ByName,
     NotForIt,
     /// It asks the lamp to stop, or to wait: said only of a line whose sound was like one
     /// ([`Sounds::stop`]).
@@ -1040,7 +1042,7 @@ impl Call {
         } else if self.is_named(line) {
             Some(CalledWhy::Name)
         } else if let Some(answer) = line.answer {
-            (answer == Answer::ForTheLamp).then_some(CalledWhy::ForMe)
+            matches!(answer, Answer::ForTheLamp | Answer::ByName).then_some(CalledWhy::ForMe)
         } else if line.wordless {
             None
         } else if line.heard || now_us < last_us.saturating_add(LINE_LONGEST_US) {

@@ -123,6 +123,16 @@ pub(crate) fn addressed(text: &str, why: Option<CalledWhy>) -> Cow<'_, str> {
     if why != Some(CalledWhy::Name) {
         return text.into();
     }
+    let Some(range) = address(text) else {
+        return text.into();
+    };
+    let mut words = text.to_owned();
+    words.replace_range(range, "Lamp");
+    words.into()
+}
+
+/// The word that could be an opening address, for the judge to identify or leave alone.
+pub(crate) fn address(text: &str) -> Option<std::ops::Range<usize>> {
     let separator = |c: char| !c.is_alphanumeric() && !matches!(c, '\'' | '’');
     let mut rest = text;
     let mut word = || {
@@ -147,12 +157,10 @@ pub(crate) fn addressed(text: &str, why: Option<CalledWhy>) -> Cow<'_, str> {
                 .trim_start()
                 .starts_with([',', '.', '!', '?', '，', '。', '！', '？']))
     {
-        return text.into();
+        return None;
     }
     let end = text.len() - rest.len();
-    let mut words = text.to_owned();
-    words.replace_range(end - name.len()..end, "Lamp");
-    words.into()
+    Some(end - name.len()..end)
 }
 
 /// Whether one of `text`'s words is the lamp's name.

@@ -205,6 +205,7 @@ impl Asking {
                     eprintln!("pai-call: line {line} was said to: {to:?} (asked, {after} ms)");
                     match to.asks() {
                         Some(kind) => Answer::Asks(kind),
+                        None if to == for_me::To::Named => Answer::ByName,
                         None if to.for_lamp() => Answer::ForTheLamp,
                         None => Answer::NotForIt,
                     }
@@ -630,6 +631,19 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
                 if verdict.settled { "settled: " } else { "" },
                 verdict.waited_ms
             );
+            // The addressee stays ForMe on the wire. Only the talker needs to
+            // know which address the judge confirmed. A superseded pause has
+            // no say, nor does a no or a stop.
+            if verdict.settled
+                && verdict.called.why == Some(pai_msgs::CalledWhy::ForMe)
+                && let Some(mind) = asking.and_then(|asking| asking.talk.as_ref())
+                && call
+                    .lines
+                    .iter()
+                    .any(|line| line.id == verdict.line && line.answer == Some(Answer::ByName))
+            {
+                mind.called_by_name(&verdict.line);
+            }
             let _ = out.publish_json(now_us, &verdict);
         }
         if said_at.is_none_or(|at| now_us.saturating_sub(at) >= DIAGNOSTIC_US) {

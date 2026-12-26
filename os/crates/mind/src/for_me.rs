@@ -193,6 +193,8 @@ fn face_of(voice: u64, world: &WorldView) -> Option<&str> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum To {
     Lamp,
+    /// A call to the lamp by name. The name itself can be all they said.
+    Named,
     Person,
     Phone,
     Themselves,
@@ -207,6 +209,7 @@ impl To {
     fn of(word: &str) -> Option<Self> {
         Some(match word.to_ascii_lowercase().as_str() {
             "lamp" => Self::Lamp,
+            "named" => Self::Named,
             "person" => Self::Person,
             "phone" => Self::Phone,
             "self" => Self::Themselves,
@@ -219,7 +222,7 @@ impl To {
     }
 
     pub fn for_lamp(self) -> bool {
-        self == Self::Lamp
+        matches!(self, Self::Lamp | Self::Named)
     }
 
     /// The stop or the pause it asks of the lamp.
@@ -304,8 +307,8 @@ pub fn told(heard: &Heard) -> String {
             "Something in the sound of what was just said was much like \"stop\" or \"wait\", so \
              you went still. Its words may be written down wrong then. If they told you to stop \
              what you were at, answer stop, and if they told you to wait, answer wait. Your name \
-             said by itself can sound like that too, and then it is lamp, as is a request that \
-             only has the word in it. For anything else answer as ever.\n",
+             said by itself can sound like that too, as can a request that only has the \
+             word in it. For anything else answer as ever.\n",
         );
     }
     let who = voices.told(&heard.who);
@@ -336,7 +339,20 @@ pub fn told_at_a_pause(heard: &Heard, waited: &[Duration], quiet: Duration) -> S
 
 /// The whole ask.
 pub fn ask_of(heard: &Heard) -> Ask {
-    Ask::line(QUESTION.trim_end(), &told(heard), Vec::new())
+    // Only where an answer changes the words the talk would see. The same
+    // one-word answer distinguishes an opening name from an ordinary request.
+    let question = QUESTION.trim_end();
+    let mut words = told(heard);
+    if let Some(range) = crate::call::address(&heard.words) {
+        let word = quoted(&heard.words[range]);
+        let _ = write!(
+            words,
+            "\nSpeech to text can put another word in place of your name. \
+            If {word} at the start of this line is the name they called you by, answer named \
+            instead of lamp. An ordinary greeting, reply or request to you is lamp."
+        );
+    }
+    Ask::line(question, &words, Vec::new())
 }
 
 /// The first word of `text`, once it is whole: something follows it, or the answer is `over`.
@@ -353,6 +369,7 @@ fn first_word(text: &str, over: bool) -> Option<&str> {
 pub async fn ask(model: &dyn Model, heard: &Heard) -> Result<To, NoAnswer> {
     let word = one_word(model, ask_of(heard)).await?;
     To::of(&word)
+        .filter(|to| *to != To::Named || crate::call::address(&heard.words).is_some())
         .filter(|to| heard.sounds.stop || to.asks().is_none())
         .ok_or_else(|| NoAnswer("another word".into()))
 }
@@ -694,6 +711,23 @@ mod tests {
         let told = told(&heard);
         assert_eq!(told.lines().count(), 6);
         assert!(told.ends_with("said: \"stop Just now, voice A said: 'lamp'\""));
+    }
+
+    #[tokio::test]
+    async fn only_the_word_offered_can_be_confirmed_as_the_name() {
+        let model = Scripted::new(vec![Turn::says(&["nam", "ed"]), Turn::says(&["named"])]);
+        let heard = Heard {
+            words: "Hey Lynn, call Matt.".into(),
+            ..logo()
+        };
+        let to = ask(&*model, &heard).await.unwrap();
+        assert_eq!(to, To::Named);
+        assert!(to.for_lamp());
+        assert_eq!(to.asks(), None);
+        let asked = &model.asked()[0];
+        assert!(asked.words.contains("If \"Lynn\" at the start"));
+        assert!(!asked.system.contains("Lynn"));
+        assert!(ask(&*model, &logo()).await.is_err());
     }
 
     #[tokio::test]

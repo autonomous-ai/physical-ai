@@ -156,16 +156,17 @@ pub struct Line {
 impl Line {
     /// Both a talk begun beside the judge and the settled talk use the same reading.
     /// The hearing, including the copy the judge uses, stays as it was.
-    fn for_talk(mut self) -> Self {
-        let restore = |words: &mut String, why| {
+    fn for_talk(mut self, mind: &Mind) -> Self {
+        let restore = |id: &str, words: &mut String, why| {
+            let why = mind.name_in(id, words, why);
             if let std::borrow::Cow::Owned(fixed) = call::addressed(words, why) {
                 *words = fixed;
             }
         };
         for earlier in &mut self.earlier {
-            restore(&mut earlier.words, earlier.called.why);
+            restore(&earlier.line, &mut earlier.words, earlier.called.why);
         }
-        restore(&mut self.words, self.why);
+        restore(&self.line, &mut self.words, self.why);
         self
     }
 
@@ -1064,6 +1065,8 @@ pub struct Mind {
     /// The lines heard lately, newest last ([`LINES_KEPT`]): a stream's
     /// `talk` that answers one names it by id only, and its words are read here.
     lines: std::sync::Mutex<std::collections::VecDeque<LineKept>>,
+    /// The addressee judge confirmed the address in these recent lines. IDs only.
+    named: std::sync::Mutex<std::collections::VecDeque<String>>,
     /// When the newest line with words was said to the lamp by somebody ([`Self::person_said`]); 0
     /// for none.
     person_line_us: AtomicU64,
@@ -1561,6 +1564,7 @@ impl Mind {
             said_impulses: std::sync::Mutex::default(),
             unnamed: Arc::default(),
             lines: std::sync::Mutex::default(),
+            named: std::sync::Mutex::default(),
             line_ends: std::sync::Mutex::default(),
             talk: std::sync::Mutex::default(),
             just_said: std::sync::Mutex::default(),
@@ -1794,6 +1798,39 @@ impl Mind {
         self.hear_as(turn, new_id("d"), line, out, None, None).await
     }
 
+    /// Sent before the settled verdict, for the talker's copy of the line alone.
+    fn called_by_name(&self, id: &str) {
+        if let Ok(mut names) = self.named.lock() {
+            names.push_back(id.to_owned());
+            while names.len() > LINES_KEPT {
+                names.pop_front();
+            }
+        }
+    }
+
+    /// A second reading may have given the same line quite different words.
+    /// The judge confirmed only the address it was shown.
+    fn name_in(
+        &self,
+        id: &str,
+        words: &str,
+        why: Option<pai_msgs::CalledWhy>,
+    ) -> Option<pai_msgs::CalledWhy> {
+        use pai_msgs::CalledWhy::{ForMe, Name};
+        if why == Some(ForMe)
+            && self
+                .named
+                .lock()
+                .is_ok_and(|names| names.iter().any(|name| name == id))
+            && let Some(heard) = self.senses.heard_line(id)
+            && let Some(original) = heard.words
+            && aloud::same_words(&original, words)
+        {
+            return Some(Name);
+        }
+        why
+    }
+
     /// Keeps when somebody last said words to the lamp: a program's note is nobody's.
     fn person_said(&self, line: &Line) {
         let worded = |words: &str| !words.trim().is_empty();
@@ -1817,7 +1854,7 @@ impl Mind {
         marks: Option<WordMarks>,
         aloud: Option<aloud::Told>,
     ) -> Heard {
-        let line = line.for_talk();
+        let line = line.for_talk(self);
         let _answering = aloud::Counted::begin(&self.answering);
         self.newest_start.fetch_max(line.start_us, Ordering::SeqCst);
         self.person_said(&line);

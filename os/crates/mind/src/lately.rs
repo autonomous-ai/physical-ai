@@ -48,14 +48,18 @@ impl Mind {
             private_room: self.senses.private_room(),
             now_us: crate::clock::now_us(),
         };
-        note(own, &told)
+        note_with(own, &told, Some(self))
     }
 }
 
 /// The list, oldest first. Empty when there is nothing in it.
 pub fn note(own: &[Own], told: &Told<'_>) -> String {
+    note_with(own, told, None)
+}
+
+fn note_with(own: &[Own], told: &Told<'_>, mind: Option<&Mind>) -> String {
     let lines = own.iter().map(|line| (line.ago, own_line(line, told)));
-    let mut all: Vec<(Duration, String)> = lines.chain(happened(own, told)).collect();
+    let mut all: Vec<(Duration, String)> = lines.chain(happened(own, told, mind)).collect();
     if all.is_empty() {
         return String::new();
     }
@@ -119,7 +123,7 @@ fn quoted(words: &str) -> String {
 
 /// What `world/state` has beside the mind's `own` lines, each with how long ago. What came at one
 /// moment is one entry: somebody came, and their face was known.
-fn happened(own: &[Own], told: &Told<'_>) -> Vec<(Duration, String)> {
+fn happened(own: &[Own], told: &Told<'_>, mind: Option<&Mind>) -> Vec<(Duration, String)> {
     let list = told.world.and_then(|world| world.get("happened"));
     let Some(list) = list.and_then(|list| WorldHappened::deserialize(list).ok()) else {
         return Vec::new();
@@ -129,7 +133,7 @@ fn happened(own: &[Own], told: &Told<'_>) -> Vec<(Duration, String)> {
         if entry.at_us <= told.forgot_us {
             continue;
         }
-        let Some(words) = in_words(entry, &list, own, told) else {
+        let Some(words) = in_words(entry, &list, own, told, mind) else {
             continue;
         };
         match all.last_mut() {
@@ -151,6 +155,7 @@ fn in_words(
     list: &WorldHappened,
     own: &[Own],
     told: &Told<'_>,
+    mind: Option<&Mind>,
 ) -> Option<String> {
     let id = entry.r#ref.as_deref();
     if let Some(line) = &entry.heard {
@@ -158,7 +163,11 @@ fn in_words(
         // A newer one the mind has itself is told as its own.
         let since = Duration::from_micros(told.now_us.saturating_sub(entry.at_us));
         let called = called_by(entry, line, list);
-        let words = crate::call::addressed(words, called.and_then(|call| call.why));
+        let why = called.and_then(|call| call.why);
+        let why = mind
+            .zip(id)
+            .map_or(why, |(mind, id)| mind.name_in(id, words, why));
+        let words = crate::call::addressed(words, why);
         // The mind may already have the verdict while the world's copy is still unjudged.
         let has = |line: &Own| {
             since < OWN_KEEPS
