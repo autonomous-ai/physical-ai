@@ -597,8 +597,6 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
     let mut open_turn: Option<(HearingTurn, Instant)> = None;
     // A line that has begun and whose words haven't come (a scene's `speak`).
     let mut begun: Option<HearingTurn> = None;
-    // Whether it cut what the lamp was saying (`hearing/line`'s `cut_answer`).
-    let mut cut_an_answer = false;
     let mut speaks = bus.subscribe_typed(VoiceState::TOPIC, "sim_hear_lines", VoiceState::TYPE)?;
     let mut leases = bus.subscribe_typed(
         MicrophonePrivacy::TOPIC,
@@ -698,7 +696,7 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             // just before it says the line, as the real one does. Asked of the voice itself: of an exact line
             // `voice/state` says nothing.
             let mut since_us = now_us;
-            cut_an_answer = stop_saying(say_socket, true).unwrap_or_else(|error| {
+            let cut_an_answer = stop_saying(say_socket, true).unwrap_or_else(|error| {
                 eprintln!("pai-sim: a cut did not reach the voice ({error})");
                 false
             });
@@ -724,7 +722,7 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             turns.publish_json(since_us, &turn)?;
             begun = Some(turn);
         }
-        // The sound is over and no word came of it (a scene's `sound`): `pai-mind` asks what to say now if it cut an answer.
+        // The sound is over and no word came of it (a scene's `sound`).
         if line.finished
             && line.text.trim().is_empty()
             && let Some(turn) = begun.take()
@@ -737,7 +735,6 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             let sound = HearingLine {
                 words: None,
                 sound: Some(sounded(turn.since_us, now_us)),
-                cut_answer: cut_an_answer,
                 ..heard_line(turn.line.clone(), "", nobody, seen, turn.since_us)
             };
             let ended = HearingTurn {
