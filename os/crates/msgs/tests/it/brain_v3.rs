@@ -792,6 +792,22 @@ fn a_call_verdict_says_once_per_line_whether_it_was_called_and_why() {
     settled["settled"] = json!(true);
     let settled: CallVerdict = contract(settled, &["called", "waited_ms", "at_us"]);
     assert!(settled.settled && !read.settled);
+    assert!(!read.name_confirmed);
+    assert!(
+        serde_json::to_value(&read)
+            .unwrap()
+            .get("name_confirmed")
+            .is_none()
+    );
+    let mut named = settled.clone();
+    named.name_confirmed = true;
+    assert_eq!(named.check(), Ok(()));
+    assert!(serde_json::to_value(&named).unwrap()["name_confirmed"] == true);
+    named.settled = false;
+    assert!(named.check().is_err());
+    named.settled = true;
+    named.called.why = Some(CalledWhy::Typed);
+    assert!(named.check().is_err());
     let computers = CallVerdict {
         called: Called {
             open: true,

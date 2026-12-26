@@ -1801,6 +1801,7 @@ mod tests {
                         over: Vec::new(),
                         stop_sound: false,
                         ended_us: None,
+                        name_confirmed: false,
                         again: None,
                     };
                     verdict.check().unwrap();
