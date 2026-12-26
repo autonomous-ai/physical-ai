@@ -941,19 +941,9 @@ pub fn serve(
                 if verdict.settled { "settled: " } else { "" },
                 verdict.waited_ms
             );
-            // The reason stays as it was on the wire. Only the talker needs to
-            // know which address the judge confirmed. A superseded pause has
-            // no say, nor does a no or a stop.
-            if verdict.settled
-                && matches!(
-                    verdict.called.why,
-                    Some(pai_msgs::CalledWhy::ForMe | pai_msgs::CalledWhy::Name)
-                )
+            // Before it is told, for the talk begun in this program.
+            if verdict.named
                 && let Some(mind) = asking.and_then(|asking| asking.talk.as_ref())
-                && call
-                    .lines
-                    .iter()
-                    .any(|line| line.id == verdict.line && line.answer == Some(Answer::ByName))
             {
                 mind.called_by_name(&verdict.line);
             }

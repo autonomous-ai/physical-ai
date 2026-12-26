@@ -160,6 +160,8 @@ fn a_name_by_sound_starts_at_once_and_keeps_its_verdict() {
         answer(&mut call, "l-1", said);
         let settled = settled_of(&mut call, 104 * S);
         assert_eq!(settled.called.why, Some(CalledWhy::Name));
+        // Told to all: who keeps the line has "Lamp" there, not "Lynn".
+        assert_eq!(settled.named, said == Answer::ByName);
         assert!(call.take(105 * S).is_empty());
     }
 }

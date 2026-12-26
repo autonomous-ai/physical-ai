@@ -626,6 +626,35 @@ fn worded(at_us: u64, words: &str) -> Fresh {
     }
 }
 
+/// "Hey Helen" was "Hey Lamp", written down wrong: the mind says so with its verdict, and from then on the
+/// line has the lamp's name wherever the stream tells it. Said of no line, the words stay as they are.
+#[tokio::test]
+async fn a_line_that_opens_with_its_own_name_is_told_with_it() {
+    for named in [true, false] {
+        let model = Scripted::new(vec![Turn::says(&[RECORD]), Turn::says(&[RECORD])]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let words = "Hey Helen, what does Helen want?";
+        let mut first = worded(1_000_000, words);
+        let id = first.line_ids[0].clone();
+        first.lines = vec![json!({"line": id, "words": words}).to_string()];
+        first.events = vec![format!("called ({id})")];
+        let verdict = json!({"line": id, "called": {"open": true, "why": "for_me"}, "waited_ms": 9,
+            "at_us": 9, "settled": true, "named": named});
+        first.judged(serde_json::from_value(verdict).unwrap());
+        stream.poll(1_000_000, &awake(), first);
+        until_said(&mut stream, 2_000_000, &awake()).await;
+        stream.poll(3_000_000, &awake(), called("and now?"));
+        until_said(&mut stream, 4_000_000, &awake()).await;
+        let asked = model.asked();
+        assert_eq!(asked.len(), 2);
+        for ask in &asked {
+            let told = json!(ask.messages).to_string();
+            let fixed = told.contains("Hey Lamp, what does Helen want?");
+            assert_eq!((fixed, told.contains(words)), (named, !named), "{told}");
+        }
+    }
+}
+
 /// What the stream is told of what has happened, whole: each entry of its history, then the last
 /// moment asked.
 fn all_told(stream: &Stream, model: &Scripted) -> String {

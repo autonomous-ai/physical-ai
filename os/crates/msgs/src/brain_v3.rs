@@ -1368,6 +1368,11 @@ pub struct CallVerdict {
     /// again and again, as an event may be lost.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub again: Option<AgainHad>,
+    /// The line opens with the lamp's own name, whatever word stands there: the mind's model said so of
+    /// "Hey Helen, what time is it?". Only with `settled`, on a line it was called by. Who keeps or tells
+    /// the line's words has the name there.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub named: bool,
 }
 
 impl CallVerdict {
@@ -1418,6 +1423,9 @@ impl CallVerdict {
         }
         if self.again.is_some() && !self.settled {
             return invalid("only a settled verdict has a second reading".into());
+        }
+        if self.named && !(self.settled && self.called.open) {
+            return invalid("only a settled call opens with the lamp's name".into());
         }
         if self.over.len() > 2 || (self.over.len() == 2 && self.over[0] == self.over[1]) {
             return invalid("over names each thing once".into());

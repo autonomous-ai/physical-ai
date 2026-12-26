@@ -1802,6 +1802,7 @@ mod tests {
                         stop_sound: false,
                         ended_us: None,
                         again: None,
+                        named: false,
                     };
                     verdict.check().unwrap();
                     if call.publish_json(at_us, &verdict).is_err() {

@@ -906,6 +906,7 @@ moving too, which makes a sound of its own. "
             stop_sound: false,
             ended_us: None,
             again: None,
+            named: false,
         };
         let calls = Calls::default();
         calls.keep(&verdict(true));

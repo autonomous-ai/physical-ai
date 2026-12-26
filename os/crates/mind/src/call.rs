@@ -40,8 +40,8 @@
 mod asked;
 pub mod run;
 mod saying;
-pub use asked::opens_with;
-pub(crate) use asked::{address, addressed};
+pub(crate) use asked::address;
+pub use asked::{addressed, opens_with};
 
 use crate::{aloud::same_words, for_me::Sounds};
 use pai_msgs::{
@@ -1025,6 +1025,7 @@ impl Call {
             stop_sound: known.is_some_and(|known| known.stop_at_us.is_some()),
             ended_us,
             again: None,
+            named: false,
         });
     }
 
@@ -1275,6 +1276,7 @@ impl Call {
                 stop_sound: line.stop_at_us.is_some(),
                 ended_us: None,
                 again: None,
+                named: false,
             });
         }
         for index in 0..self.lines.len() {
@@ -1458,6 +1460,10 @@ fn verdict_on(line: &Line, settled: bool, now_us: u64) -> CallVerdict {
         stop_sound: (settled || called.open) && line.stop_at_us.is_some(),
         ended_us: line.ended_us.filter(|_| settled),
         again: None,
+        // A superseded pause has no say, nor does a no, a stop, a touch or a computer's turn.
+        named: settled
+            && matches!(called.why, Some(CalledWhy::ForMe | CalledWhy::Name))
+            && line.answer == Some(Answer::ByName),
     }
 }
 

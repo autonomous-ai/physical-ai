@@ -3711,6 +3711,15 @@ fn a_stop_says_when_it_was_asked_and_a_settled_line_what_it_was_over() {
     assert_eq!(verdict(false, json!([])).check(), Ok(()));
     assert!(verdict(false, json!(["move"])).check().is_err());
     assert!(verdict(true, json!(["move", "move"])).check().is_err());
+    // Its name is said of a line that called it, once that is settled.
+    let named = |open: bool, settled| CallVerdict {
+        named: true,
+        called: serde_json::from_value(json!({"open": open, "why": open.then_some("for_me")}))
+            .unwrap(),
+        ..verdict(settled, json!([]))
+    };
+    assert!(named(true, true).check().is_ok());
+    assert!(named(false, true).check().is_err() && named(true, false).check().is_err());
     // A stop and a wait say when their line ended at once, as they end what was asked before that.
     let early = |kind| CallVerdict {
         kind: Some(kind),

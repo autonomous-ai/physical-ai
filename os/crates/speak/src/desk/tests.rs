@@ -372,6 +372,7 @@ fn verdict(line: &str, open: bool) -> CallVerdict {
         stop_sound: false,
         ended_us: None,
         again: None,
+        named: false,
     }
 }
 
