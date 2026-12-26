@@ -37,10 +37,7 @@
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `air/state` | – | `pai-air` |
 | `apps/context` | – | `pai-control` |
-| `apps/help` | – | `pai-control` |
 | `apps/said` | – | – |
-| `apps/took` | – | `pai-control` |
-| `apps/triggers` | – | `pai-control` |
 | `attachments/arrived` | – | `pai-cloud` |
 | `body/limits` | – | `pai-body` |
 | `body/unplug_state` | – | `pai-body` |
@@ -94,9 +91,7 @@ From the hardware: microphone 2.
 |---|---|---|
 | `act/progress` | event | `pai-world` |
 | `apps/said` | – | no program |
-| `apps/trigger` | – | `pai-control`, `pai-mind` |
 | `chat/out` | – | `pai-cloud` |
-| `consent/state` | – | `pai-mind`, `pai-skills`, `pai-world` |
 | `devices/ask` | – | `pai-cloud` |
 | `hearing/line` | event | `pai-body`, `pai-eyes`, `pai-memory`, `pai-mind`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-update`, `pai-world` |
 | `hearing/turn` | kept | `pai-mind`, `pai-world` |
@@ -119,7 +114,7 @@ From the hardware: microphone 2.
 | `voice/line` | – | `pai-act`, `pai-body`, `pai-control`, `pai-mind`, `pai-name`, `pai-peek`, `pai-setup`, `pai-stop`, `pai-thought`, `pai-world` |
 | `voice/link` | – | `pai-mind` |
 | `voice/mute` | – | `pai-gate` |
-| `voice/now` | – | `pai-act`, `pai-mind` |
+| `voice/now` | – | `pai-act`, `pai-mind`, `pai-world` |
 | `voice/phrase` | event | `pai-act` |
 | `voice/playout` | – | `pai-expression`, `pai-mind`, `pai-name`, `pai-stop`, `pai-world` |
 | `voice/privacy` | – | `pai-seen`, `pai-skills` |
@@ -141,7 +136,6 @@ To the hardware: the speaker.
 | It answers | Asked by |
 |---|---|
 | `voice/say` | by the design, not seen in the code: `pai-body`, `pai-mind`, `pai-skills` |
-| `voice/set` | `pai-act` |
 | `voice/talk` | no program |
 
 | It asks | Answered by |

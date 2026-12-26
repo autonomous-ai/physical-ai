@@ -1482,16 +1482,6 @@ pub fn serve(
         )),
         _ => None,
     };
-    // A running app's trigger, said word for word, starts it
-    // (`PAI_APP_TRIGGERS`, #7415).
-    let app_taker = crate::app_triggers::on()
-        .then(|| {
-            files
-                .bus_root
-                .as_deref()
-                .and_then(crate::app_triggers::AppTaker::start)
-        })
-        .flatten();
     let net = services(config, &provider, route, credentials.as_deref())?
         .asking_the_mind_on(files.bus_root.as_deref())?;
     let thread = files.thread;
@@ -1600,7 +1590,6 @@ pub fn serve(
     if crate::lamp_lines_owner::on() {
         crate::known_faces::keep_owner_fresh(owner_file.clone(), owner_faces.clone());
     }
-    let app_start = app_taker.map(|taker| crate::app_triggers::AppStart(taker));
     // The relay's routes, asked on the runtime below (#2882).
     let routes_task = net.routes_task();
     // Forgets reach the account's history (`PAI_HISTORY_FORGET`, #7771).
@@ -1685,10 +1674,6 @@ pub fn serve(
             crate::unfinished_words::ENVIRONMENT
         );
         engine = engine.telling_unfinished_words(true);
-    }
-    // A running app's trigger, said word for word, starts it in code.
-    if let Some(start) = app_start {
-        engine = engine.starting_apps_by_words(start);
     }
     // The makes under way told to the coordinator as they change, so a
     // make whose turn a stall cut keeps the lamp thinking (#7418).

@@ -659,9 +659,12 @@ def signals_as_said(messages, report, speed=1):
     times = sorted({m.at_us for m in messages})
     jumps = [at for at, then in zip(times, times[1:]) if then - at > CLOCK_JUMPS_US]
     lost, took, soon, jumped = [], [], 0, 0
+    forgets = [m.at_us for topic in ("memory/forgot", "memory/forgot_one") for m in on(messages, topic)]
     for name, topic in SIGNALS.items():
         timed = name in SAID_AT
-        what = lambda p: in_32_bits({k: v for k, v in p.items() if v is not None and not (timed and k == "at_us")})
+        # What the mind noticed before a forget goes with it (contract 0.162): the world leaves it out, though the mind may still say it.
+        gone = lambda k, v, at: name == "mind" and k in ("aware", "saw", "withheld") and any(v["at_us"] <= f <= at + within_us for f in forgets)
+        what = lambda p, at: in_32_bits({k: v for k, v in p.items() if v is not None and not (timed and k == "at_us") and not gone(k, v, at)})
         said = [m for m in on(messages, topic) if views[0].at_us <= m.at_us <= until]
         k = 0
         for i, m in enumerate(said):
@@ -672,7 +675,7 @@ def signals_as_said(messages, report, speed=1):
                 if view.at_us > m.at_us + within_us:
                     break
                 held = view.payload["signals"].get(name)
-                if held is not None and as_said(name, what(held), what(m.payload)):
+                if held is not None and as_said(name, what(held, m.at_us), what(m.payload, m.at_us)):
                     told = view
                     break
             if told is not None:

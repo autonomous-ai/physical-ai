@@ -1262,7 +1262,10 @@ impl World {
         self.grown.happened.forget(at_us);
         self.signals.lines_over(at_us);
         // Never later than what was let go of.
-        self.grown.happened.knows(told_us.min(at_us));
+        let told_us = told_us.min(at_us);
+        // What others wrote says which forget it knows of by memory's own time too.
+        self.signals.forget(told_us);
+        self.grown.happened.knows(told_us);
     }
 
     /// It listens to every topic from `at_us` on: a forget from before is one its list knows of, as

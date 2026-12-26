@@ -1101,8 +1101,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 eprintln!("pai-sim: the volume ended: {error}");
             }
         }));
-        // `--settings`: the settings' keepers, played; with a real voice it keeps its own.
-        if real_voice.is_none() && args.iter().any(|arg| arg == pai_sim::kept_settings::FLAG) {
+        // `--settings`: the settings' keepers, played, beside a real voice too, which keeps none.
+        if args.iter().any(|arg| arg == pai_sim::kept_settings::FLAG) {
             let bus = bus.clone();
             let helper = args
                 .iter()

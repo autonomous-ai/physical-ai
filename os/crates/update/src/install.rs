@@ -178,6 +178,8 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai-setup-language.service"),
     // What a new lamp has met, until it has met all of it (contract 0.212).
     embedded!("pai-setup-meeting.service"),
+    // The lamp's yeses on the bus, and the settings asked for out loud.
+    embedded!("pai-setup-settings.service"),
     embedded!("pai-setup-done.path"),
     // Root's helpers for what the app changes after setup, without a reset
     // (#1959, #2853): the names' and zone's, and the Wi-Fi's with its boot
@@ -268,6 +270,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-setup-meeting.service",
     "pai-setup-recover.service",
     "pai-setup-reset.service",
+    "pai-setup-settings.service",
     "pai-setup-wifi-restore.service",
     "pai-setup-wifi@.service",
     "pai-setup.service",
@@ -4268,9 +4271,10 @@ mod tests {
             assert!(part(text).is_some(), "{name} starts through a current link");
         }
         // Setup, its reset, the waking face, its recovery (#3020) and
-        // setup's six helpers (the names', the Wi-Fi's and its boot
+        // setup's seven helpers (the names', the Wi-Fi's and its boot
         // restore, the own keys', #8367, the owner's language at boot,
-        // #10709's A41, and what a new lamp has met, contract 0.212) share one binary, and so do the air and its bus clock,
+        // #10709's A41, what a new lamp has met, contract 0.212, and the
+        // settings asked for at the lamp) share one binary, and so do the air and its bus clock,
         // the skills and their manage helper, the eyes and their camera
         // helper (#2892), pai-act and the unit of one act under way (contract 0.197), the apps' manage helper with its boot start, its folders and its two app templates, and lamp-update
         // and its region one-shot (#6256) and the body's port one-shot (#8594);
@@ -4278,7 +4282,7 @@ mod tests {
         let services = PRODUCT.iter().filter(|(name, _)| linked(name)).count();
         assert_eq!(
             parts.len(),
-            services - 19,
+            services - 20,
             "every product service is a part"
         );
         for part in &parts {
