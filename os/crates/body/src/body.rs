@@ -5408,7 +5408,8 @@ fn arm_may_go<P: PortIo, R: Runtime>(
 ) -> bool {
     let rests =
         |last: &[Sample; 5]| arm_rests(ARM.map(|joint| last[joint.index()].position), up.folded);
-    if report.last.as_ref().is_none_or(rests) {
+    // Nothing read yet is not a folded arm: it is looked at below.
+    if report.last.as_ref().is_some_and(rests) {
         return true;
     }
     let elbow = Joint::ElbowPitch;
@@ -5503,6 +5504,10 @@ fn put_down<P: PortIo, R: Runtime>(
     up: Standing,
     watch: &mut dyn FnMut(&Glimpse),
 ) {
+    // A start may end before it keeps what it read.
+    if report.last.is_none() {
+        report.last = bus.samples().ok();
+    }
     let raised = report
         .last
         .is_some_and(|last| !arm_rests(ARM.map(|joint| last[joint.index()].position), up.folded));
