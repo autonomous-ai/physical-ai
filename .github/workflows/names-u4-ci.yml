@@ -23,12 +23,14 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq libasound2-dev libclang-dev
       - name: Hearing tests
-        run: timeout 13m cargo test --locked -p pai-hear --bin pai-hear -- --test-threads=2
+        run: |
+          timeout 13m cargo test --locked -p pai-hear --bin pai-hear -- --test-threads=2
 
       - name: Mind tests
         if: success() || failure()
 
-        run: timeout 13m cargo test --locked -p pai-mind --lib -- call:: for_me:: --nocapture --test-threads=2
+        run: |
+          timeout 13m cargo test --locked -p pai-mind --lib -- call:: for_me:: --nocapture --test-threads=2
       - name: Formatting
         if: success() || failure()
         run: cargo fmt --check -p pai-mind -p pai-hear
