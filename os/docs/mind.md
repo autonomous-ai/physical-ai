@@ -149,6 +149,8 @@ Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do;
   words. A whole answer ends with `[DONE]` (one that only acted, with no words, too); a cut one
   doesn't; a line with nothing said and nothing done gets a 502.
   When it can't have its port, or fails later, the journal says so and the program goes on without it.
+- **A call whose arguments can't be read** runs as one with none, and the journal says so with the function's name alone
+  (`pai-mind: cancel_timer was called with arguments that can't be read, taken as none`). None has been seen (27 Dec 2026).
 - **What an ask weighed, in the journal:** `pai-mind: an ask: told 21034 bytes, functions 61200, lines 4100; 26210 tokens, 24832 known from before; headers at 690 ms, begun at 1310 ms`. The tokens are the service's own count (`usage`); what it still had from an ask before is read sooner. Never a word of the ask.
 - **A line's answer** goes out by **`act/ask`** in pieces, one talk for each answer (contract 0.153, 0.160; "Every
   line said to the lamp" below). Nobody hands a line over and nobody asks for the words.

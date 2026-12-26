@@ -1,5 +1,17 @@
 //! The model's connection over HTTP/2: shared by the asks, and left when it is dead.
 use super::*;
+
+/// A call with nothing beside it is a call of nothing. What is no object can't be read, and only that is told.
+#[test]
+fn arguments_that_cannot_be_read_are_told_from_none() {
+    for nothing in ["", " ", "null", "{}"] {
+        assert_eq!(given(nothing), Some(json!({})), "{nothing:?}");
+    }
+    assert_eq!(given(r#"{"id":"t-1"}"#), Some(json!({"id": "t-1"})));
+    for unread in [r#"{"id":"t-"#, "kitchen", "[1]", "7"] {
+        assert_eq!(given(unread), None, "{unread:?}");
+    }
+}
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// What the door does with an ask, by its message.
