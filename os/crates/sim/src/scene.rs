@@ -1471,6 +1471,17 @@ pub fn play_with(
     clock: &Clock,
     bus: &Bus,
     options: &Options,
+    after_tick: impl FnMut(Duration) -> bool,
+) -> io::Result<Played> {
+    play_paced(events, clock, bus, options, None, after_tick)
+}
+
+fn play_paced(
+    events: &[Event],
+    clock: &Clock,
+    bus: &Bus,
+    options: &Options,
+    speed: Option<f64>,
     mut after_tick: impl FnMut(Duration) -> bool,
 ) -> io::Result<Played> {
     let warmup = options.warmup;
@@ -1589,6 +1600,7 @@ pub fn play_with(
     let mut doing_said: Option<u64> = None;
     let mut elapsed = Duration::ZERO;
     let mut passes_until: Option<Duration> = None;
+    let began = Instant::now();
     loop {
         let now_us = start_us + elapsed.as_micros() as u64;
         // This look's events, as they fall due.
@@ -2121,6 +2133,15 @@ pub fn play_with(
             .map_or(LOOK_EVERY, |until| until.saturating_sub(elapsed))
             .max(LOOK_EVERY);
         elapsed += step;
+        // Wait for the look about to be published. Waiting for the one
+        // just sent made the first two looks arrive together, 200 ms
+        // apart on the scene clock, before the head could aim at either.
+        if let Some(speed) = speed.filter(|speed| *speed > 0.0) {
+            let due = elapsed
+                .saturating_sub(passed(events, elapsed))
+                .div_f64(speed);
+            wait_for(clock, due, began, speed);
+        }
         clock.stand_at(start, elapsed)?;
     }
     Ok(played)
@@ -2356,7 +2377,6 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
             ));
         }
     }
-    let began = std::time::Instant::now() + WARMUP;
     // The schedule keeps the host's time: a scene that sets a reminder plays
     // at real time, never faster.
     let reminds = sets_a_reminder(&events);
@@ -2375,16 +2395,7 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
         real_body: Some(Bus::new(&root)?),
         camera: Some(Bus::new(&root)?),
     };
-    play_with(&events, &clock, &bus, &options, |at| {
-        // At most `speed` times real time: a recorder reading every topic
-        // then keeps up (`pai-bus record-all` misses messages when a scene
-        // goes as fast as it can).
-        if let Some(speed) = speed.filter(|speed| *speed > 0.0) {
-            let due = at.saturating_sub(passed(&events, at)).div_f64(speed);
-            wait_for(&clock, due, began, speed);
-        }
-        true
-    })
+    play_paced(&events, &clock, &bus, &options, speed, |_| true)
 }
 
 /// Waits for the next look, `due` after `began`. At real speed the clock goes on meanwhile, so that what is told by it (how
@@ -2419,6 +2430,32 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("bus")).unwrap();
         dir
+    }
+
+    #[test]
+    fn the_first_two_looks_are_a_step_apart_at_real_speed() {
+        let dir = folder("first-look");
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 0).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let events = parse("0 arrive\n1 end\n").unwrap();
+        let mut looks = Vec::new();
+        let began = Instant::now();
+        play_paced(
+            &events,
+            &clock,
+            &bus,
+            &Options::default(),
+            Some(1.0),
+            |at| {
+                looks.push((at, began.elapsed()));
+                looks.len() < 2
+            },
+        )
+        .unwrap();
+        assert_eq!(looks[0].0, Duration::ZERO);
+        assert_eq!(looks[1].0, LOOK_EVERY);
+        assert!(looks[1].1 >= LOOK_EVERY);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
