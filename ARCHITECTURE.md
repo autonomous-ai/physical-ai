@@ -2,13 +2,11 @@
 
 **The goal: robots as curious as Curious George, that find the world around them interesting, ask questions, and learn from their person. Lamp first, then other robots.**
 
-🟩 works well · 🟨 average · 🟥 bad or not built · Updated 26 Dec, 14:58
+![The whole design. Boxes are programs and models, pills are topics, six-sided shapes are services](os/docs/images/architecture.webp)
 
-![The whole design. Boxes are programs and models, pills are topics, six-sided shapes are services. Green works well, yellow is average or hardly tested, red is bad or not built](os/docs/images/architecture.webp)
+*The whole design. Boxes are programs and models, pills are topics, six-sided shapes are services.*
 
-*The whole design. Boxes are programs and models, pills are topics, six-sided shapes are services. Green works well, yellow is average or hardly tested, red is bad or not built.*
-
-The rest of this page explains the messages in the drawing, and where your own code joins in.
+This is the design we're building towards. The rest of this page explains the messages in the drawing, and where your own code joins in.
 
 ## The one idea
 
