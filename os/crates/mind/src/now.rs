@@ -225,13 +225,11 @@ impl Now {
                 text.push_str(&format!("Someone {what}, for {}.\n", long(*since)));
             }
         }
-        if let Some(posture) = self.posture.as_ref().filter(|now| now.waits_for_hand) {
-            let since =
-                (posture.since_us).map_or(String::new(), |since| format!(", for {}", long(since)));
-            text.push_str(&format!(
-                "Your body lies as it fell or was left{since}. You can't get up or move by yourself: \
-                 somebody has to set you upright with their hands.\n"
-            ));
+        if self.posture.as_ref().is_some_and(|now| now.waits_for_hand) {
+            text.push_str(
+                "Your body lies as it fell or was left. You can't get up or move by yourself: somebody has to \
+                 set you upright with their hands.\n",
+            );
         } else if let Some(posture) = &self.posture {
             text.push_str(&format!(
                 "Your body: {}, {}% up",
