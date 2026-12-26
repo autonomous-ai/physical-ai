@@ -489,12 +489,10 @@ pub fn turn_skills(skills: &[(String, String)]) -> Option<Value> {
         function(
             TURN_SKILLS,
             &format!(
-                "Your skills, and whether each is on: what you do by yourself, such as reminding them to drink \
-                 water, telling them how to sit or stretch, saying hello or giving the morning's agenda. Asked to \
-                 stop one, or to do it again, turn it off or on here: \"Stop reminding me to drink water\" is this, \
-                 when they set no such reminder themselves. Saying okay without this changes nothing: you would do \
-                 it again the next time. Asked whether one is on, leave `to` out: then nothing changes, and you are \
-                 told. What each does:{each}"
+                "Turn a skill below off or on when asked to stop or start what you do on your own, \
+                 such as helping with posture when they lean in. Offer only what the skill does. A promise \
+                 alone changes nothing. To check whether it's on, leave `to` out. For a reminder they \
+                 set, use their list of reminders instead. What each does:{each}"
             ),
             json!({"type": "object", "properties": {
                 "skills": {"type": "array", "items": {"type": "string", "enum": names},
