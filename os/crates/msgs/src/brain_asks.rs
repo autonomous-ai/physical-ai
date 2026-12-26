@@ -857,7 +857,7 @@ pub struct SkillListed {
     /// (`tasks/request {skill}`), never on `skills/run`. Absent is no.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub page: bool,
-    /// Only for a page that is on. Absent for a skill without a set time.
+    /// Its own time, while it is on. Absent for a skill without a set time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedule: Option<SkillTime>,
     /// It needs the camera, and its owner hasn't said yes to that (contract 0.206): started, it is
@@ -896,10 +896,8 @@ pub struct SkillTakes {
 impl SkillListed {
     pub fn check(&self) -> Result<(), Invalid> {
         check_skill(&self.skill)?;
-        if self.schedule.is_some()
-            && (!self.page || self.turned.is_some_and(|t| t != crate::SkillTurn::On))
-        {
-            return invalid("only an enabled page has its own schedule".into());
+        if self.schedule.is_some() && self.turned.is_some_and(|t| t != crate::SkillTurn::On) {
+            return invalid("only an enabled skill has its own schedule".into());
         }
         if !one_line(&self.does, SkillsBriefReply::BRIEF_MOST) {
             return invalid(format!(

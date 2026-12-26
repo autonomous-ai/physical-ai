@@ -59,8 +59,8 @@ pub struct Window {
 impl std::fmt::Display for Window {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let clock = |minute: u16| format!("{:02}:{:02}", minute / 60, minute % 60);
-        if (self.from + 1) % 1440 == self.to {
-            return write!(f, "at {}", clock(self.from));
+        if let Some(time) = self.time() {
+            return write!(f, "at {time}");
         }
         write!(f, "between {} and {}", clock(self.from), clock(self.to))
     }
@@ -146,6 +146,11 @@ impl Window {
         Some(minutes * 60_000 + minute_ms)
     }
 
+    /// The time it is, as `HH:MM`, for a window of one minute: a time, not a while.
+    pub fn time(&self) -> Option<String> {
+        ((self.from + 1) % 1440 == self.to).then(|| self.opens())
+    }
+
     /// When it opens, as `HH:MM`.
     pub fn opens(&self) -> String {
         format!("{:02}:{:02}", self.from / 60, self.from % 60)
@@ -213,6 +218,29 @@ impl Weekdays {
             };
         }
         Ok(Self(bits))
+    }
+
+    /// `time` on these days, as a skill's set time says it; none when it has no word for them.
+    pub fn at(&self, time: String) -> Option<pai_msgs::SkillTime> {
+        use pai_msgs::SkillTime;
+        const LONG: [&str; 7] = [
+            "monday",
+            "tuesday",
+            "wednesday",
+            "thursday",
+            "friday",
+            "saturday",
+            "sunday",
+        ];
+        match self.0 {
+            0b111_1111 => Some(SkillTime::Daily { time }),
+            0b001_1111 => Some(SkillTime::Weekdays { time }),
+            one if one.count_ones() == 1 => Some(SkillTime::Weekly {
+                weekday: LONG[one.trailing_zeros() as usize].to_owned(),
+                time,
+            }),
+            _ => None,
+        }
     }
 
     /// Whether the local day `day` (days since 1970-01-01, a Thursday) is one

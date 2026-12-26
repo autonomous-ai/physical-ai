@@ -2613,7 +2613,18 @@ impl ImpulseSide {
             return refuse("no_skill");
         };
         let now_us = clock::now_us();
-        let made = made_for(engine, skill, id, &body["args"], now_us);
+        // At its own time (contract 0.352), by the one who takes what is due: switching it on was its
+        // owner's ask, so it runs as asked for, its own steps, and its words are said.
+        let at_its_time = body["args"]["at_its_time"] == true
+            && (engine.skills().iter())
+                .any(|loaded| loaded.name == skill && loaded.schedule.is_some());
+        let made = if at_its_time {
+            engine
+                .run_now_on(skill, None, now_us)
+                .map(|run| (run, false))
+        } else {
+            made_for(engine, skill, id, &body["args"], now_us)
+        };
         let (mut run, by_function) = match made {
             Ok(made) => made,
             Err(why) => {
@@ -2625,7 +2636,11 @@ impl ImpulseSide {
         for event in &mut run.events {
             event.why = "let through on skills/run".into();
         }
-        let act = asked_for(body, ActFor::Own);
+        let act = if at_its_time {
+            ActFor::Person
+        } else {
+            asked_for(body, ActFor::Own)
+        };
         // A linked service written waits for the person's own yes at its tool (rule R12), never
         // started on another part's word. One read is started for the lamp's own pick alone (the
         // PM's ruling, 26 Dec), and says nothing until its own check has seen the owner there, alone
@@ -2633,7 +2648,7 @@ impl ImpulseSide {
         // person's ask the mind gave the skill's function (the PM's ruling, 23 Dec: the model
         // decides, by no words of the person's), and on nobody else's. Its hand-over still
         // holds the owner's yes for the folder and its grants, and the day's bounds.
-        let persons = by_function && act == ActFor::Person;
+        let persons = (by_function || at_its_time) && act == ActFor::Person;
         if run.calls.iter().any(|call| match call {
             Call::ServiceWrite(_) => true,
             Call::ServiceRead(_) => act == ActFor::Person,

@@ -211,6 +211,11 @@ When the lamp is off at that time, it skips that run and tells someone what it m
 Turning it off or removing it withdraws that time. A time someone gave the lamp
 in conversation is a separate request. The camera and other permissions still apply.
 
+A skill with steps may have a `[schedule]` too, in place of a trigger. A lone trigger on `clock/local`
+with a `during` of one minute (`from = "22:00", to = "22:01"`) says the same thing and is read as one,
+on every day, on `"weekdays"` or on a single day. With a `[[while]]`, a longer window or other days
+it stays a moment, which the lamp weighs.
+
 Any other skill needs a trigger or a tool, and at least one step (a core `own_move` skill has
 neither: the lamp's choice starts it). It says, sounds
 or cues at most once a run. Its `[[do]]` steps all start together, never one

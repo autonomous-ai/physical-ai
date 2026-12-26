@@ -31,6 +31,29 @@ pub fn said(skill: &Skill) -> Option<String> {
     Some(text)
 }
 
+/// The time of a skill whose one moment is a time and nothing else ("every day at 22:00", as a skill
+/// made by talking writes it): no judgment is asked, so `pai-schedule` keeps it and nobody picks it.
+/// None with a second moment, a while instead of a time, a condition, or days a set time has no word
+/// for: such a moment keeps its meaning, told in words ([`said`]).
+pub(crate) fn set_time(skill: &Skill) -> Option<pai_msgs::SkillTime> {
+    let [trigger] = skill.triggers.as_slice() else {
+        return None;
+    };
+    let plain = trigger.topic == crate::LOCAL_CLOCK_TOPIC
+        && matches!(&trigger.test, Test::Equals(field, Value::Bool(true)) if field == "known")
+        && matches!(trigger.when, When::Present)
+        && (trigger.for_us, trigger.wait_us) == (0, 0)
+        && !trigger.unless_heard
+        && trigger.follows.is_none()
+        && trigger.yields_to.is_none()
+        && (skill.conditions.iter()).all(|condition| condition.topic == "voice/state");
+    let time = trigger.during.filter(|_| plain)?.time()?;
+    match &trigger.days {
+        None => Some(pai_msgs::SkillTime::Daily { time }),
+        Some(days) => days.at(time),
+    }
+}
+
 fn of(trigger: &Trigger) -> String {
     let mut text = match trigger.when {
         When::Appears => begins(trigger),
@@ -45,6 +68,12 @@ fn of(trigger: &Trigger) -> String {
         ));
     }
     if let Some(window) = &trigger.during {
+        let window = window.to_string();
+        // "it is 22:00", but "comes to the desk at 22:00".
+        let window = match trigger.topic == crate::LOCAL_CLOCK_TOPIC {
+            true => window.trim_start_matches("at "),
+            false => &window,
+        };
         text.push_str(&format!(" {window}"));
     }
     if let Some(days) = &trigger.days {
@@ -86,6 +115,9 @@ fn holds(topic: &str, test: &Test) -> String {
                 true => "somebody is at the desk".to_owned(),
                 false => "nobody is at the desk".to_owned(),
             }
+        }
+        (crate::LOCAL_CLOCK_TOPIC, Test::Equals(field, Value::Bool(true))) if field == "known" => {
+            "it is".to_owned()
         }
         ("humans/faces/tracked", Test::Faces(_)) => "somebody is in view".to_owned(),
         ("humans/faces/tracked", Test::NoFaces) => "nobody is in view".to_owned(),
@@ -236,6 +268,78 @@ mod tests {
             ),
             "When somebody gets up and leaves the desk between 17:00 and 18:30 on mon, tue, wed, thu, fri"
         );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A lone time is a set time, on every day, weekdays or one day, and then nobody picks its moment;
+    /// a while, a condition, a second moment or other days keep their meaning.
+    #[test]
+    fn a_time_that_stands_alone_is_a_set_time() {
+        use pai_msgs::SkillTime;
+        let dir = std::env::temp_dir().join(format!("pai-skills-time-{}", std::process::id()));
+        let of = |name: &str, rules: &str| {
+            let folder = dir.join(name);
+            fs::create_dir_all(&folder).unwrap();
+            let front =
+                format!("---\nname: {name}\ndescription: A slow blue wave.\n---\n\n# Wave\n");
+            fs::write(folder.join("SKILL.md"), front).unwrap();
+            let file = format!(
+                "[permissions]\ntopics = [\"clock/local\", \"room/presence\", \"voice/state\"]\n\
+                 light = true\n{rules}\n\
+                 [[do]]\nlight = {{ colour = \"blue\", level = 2, for = \"20s\" }}\n"
+            );
+            fs::write(folder.join("skill.toml"), file).unwrap();
+            let skill = crate::load_with(&folder, false).unwrap();
+            assert_eq!(skill.unpicked(), skill.schedule.is_some(), "{name}");
+            if name == "every-day" {
+                assert_eq!(said(&skill).as_deref(), Some("When it is 22:00"));
+            }
+            skill.schedule
+        };
+        let clock = "[[trigger]]\ntopic = \"clock/local\"\nfield = \"known\"\nequals = true\n\
+                     rearm = \"ends\"\n";
+        let at = "during = { from = \"22:00\", to = \"22:01\" }\n";
+        let ask = "[ask]\npolicy = \"nudge\"\n";
+        let time = || "22:00".to_owned();
+        assert_eq!(
+            of("every-day", &format!("{clock}{at}{ask}")),
+            Some(SkillTime::Daily { time: time() })
+        );
+        assert_eq!(
+            of(
+                "weekdays",
+                &format!("{clock}{at}days = [\"weekdays\"]\n{ask}")
+            ),
+            Some(SkillTime::Weekdays { time: time() })
+        );
+        assert_eq!(
+            of("fridays", &format!("{clock}{at}days = [\"fri\"]\n{ask}")),
+            Some(SkillTime::Weekly {
+                weekday: "friday".into(),
+                time: time()
+            })
+        );
+        assert_eq!(
+            of(
+                "written",
+                "[schedule]\nkind = \"daily\"\ntime = \"22:00\"\n"
+            ),
+            Some(SkillTime::Daily { time: time() })
+        );
+        let there = "[[while]]\ntopic = \"room/presence\"\nfield = \"someone\"\nequals = true\n";
+        for (name, rules) in [
+            (
+                "two-days",
+                format!("{clock}{at}days = [\"mon\", \"fri\"]\n{ask}"),
+            ),
+            (
+                "a-while",
+                format!("{clock}during = {{ from = \"22:00\", to = \"23:00\" }}\n{ask}"),
+            ),
+            ("if-somebody-is-there", format!("{clock}{at}{there}{ask}")),
+        ] {
+            assert_eq!(of(name, &rules), None, "{name}");
+        }
         fs::remove_dir_all(&dir).unwrap();
     }
 }
