@@ -1909,7 +1909,7 @@ impl Mind {
             reads: None,
             started: asked,
             which: None,
-            stopped: Vec::new(),
+            work_stopped: Vec::new(),
             to_forget: None,
             may_forget: None,
             person: None,
@@ -3142,7 +3142,7 @@ impl Mind {
             let (setting, told) = match stopped {
                 Ok(Ok(result)) => {
                     if result["stop"] == "stopped" {
-                        answer.stopped.push(task);
+                        answer.work_stopped.push(task);
                     }
                     let mut told = serde_json::json!({"ok": true});
                     for key in ["stop", "asked_by", "work"] {
@@ -3242,7 +3242,7 @@ impl Mind {
         let mut works = (self.senses.world().as_ref().and_then(work::of)).unwrap_or_default();
         works.retain(|one| {
             !answer
-                .stopped
+                .work_stopped
                 .iter()
                 .any(|id| id.is_none_or(|id| id == one.id))
         });
@@ -3651,7 +3651,7 @@ struct Answer {
     which: Option<tasks::AskedWhich>,
     /// The work this answer has stopped, by its number; none for the only one that was going. The world
     /// view may still have it as going.
-    stopped: Vec<Option<u64>>,
+    work_stopped: Vec<Option<u64>>,
     /// Who is asked in this answer whether everything about them is to be forgotten.
     to_forget: Option<forget_me::Asked>,
     /// Who was asked it before this line, which may be their yes.
