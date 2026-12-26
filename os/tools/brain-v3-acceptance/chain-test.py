@@ -335,6 +335,15 @@ class Chain(unittest.TestCase):
         self.breaks(14, follow([(*m[:3], {**m[3], "status": "failed"}) if m[1] == "search/ask/done" else m for m in rows]), "the search answers")
         self.breaks(14, follow([m for m in rows if m[0] != 20] + [end(13, "speak", "d1-s2")]), "what it found is said, to its end")
         self.assertEqual(follow([m for m in rows if m[1] != "hearing/line"])[0][0], chain.UNSEEN)
+        # The answer may have a turn of its own; when the thinking says it, it isn't the talk's.
+        asked = [m for m in rows if m[1] in ("hearing/line", "search/ask/done", "world/state") or m[0] == 10] + [end(1, "speak", "before")]
+        own = lambda cause, status="done": asked + [(18, "mind/decision", "mind", {"id": "d2", "cause": "moment", "cause_id": cause, "said": True, "says": ["d2-s1"]}),
+                                                    end(22, "speak", "d2-s1", status)]
+        self.breaks(14, follow(own("found-1-0-9")))
+        for messages, why in ((own("85cf-1"), "the thinking says it, not the talk"), (own("found-1-0-9", "stopped"), "cut, with nobody speaking"), (asked, "nothing said after it")):
+            self.assertEqual(follow(messages)[2], (chain.WRONG, why))
+        after = [(22.5, "hearing/line", "hear", {"line": "l2", "final": True, "words": "thanks", "start_us": 22 * S})]
+        self.breaks(14, follow(own("found-1-0-9", "stopped") + after))
 
     def test_its_own_words_break_where_they_break(self):
         self.breaks(3, thought(without(OWN, "thought/step") + [(1, "thought/step", "thought", {"id": "t0"})]), "one step chooses it")

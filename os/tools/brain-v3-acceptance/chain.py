@@ -707,9 +707,17 @@ def look_up(bus, case, topic="search/ask/done"):
     before = [d for d in bus.of["mind/decision"] if d.body.get("cause") == "line" and d.body.get("cause_id") in lines and d.at_us <= m.at_us]
     steps = [by_whom(before[-1:], "mind/decision") if before else (UNSEEN, "for no line in here")]
     steps.append(by_whom([m], topic) if m.body.get("status") == "ok" else (WRONG, str(m.body.get("status"))))
-    said = [d for d in bus.of["mind/decision"] if before and d.body.get("id") == before[-1].body.get("id")]
-    ends = [end for d in said for i in (d.body.get("says") or [])[-1:] for end in bus.ends[i] if end.body.get("status") == "done" and end.at_us > m.at_us]
-    steps.append(by_whom(ends[-1:], "end speech") if ends else (WRONG, "nothing said after it"))
+    # The answer goes on in the line's own decision, or comes with a turn of its own, `found-…`. Until somebody speaks again.
+    spoken = [began(line) for line in bus.of["hearing/line"] if line.body.get("final") and began(line) > m.at_us]
+    until = min(spoken + [m.at_us + 30 * S])
+    of = lambda d: ("talk" if before and d.body.get("id") == before[-1].body.get("id") or str(d.body.get("cause_id")).startswith("found-")
+                    else "thinking" if d.body.get("cause") == "moment" else None)
+    said = {i: of(d) for d in bus.of["mind/decision"] if of(d) and m.at_us - S <= d.at_us <= until or before and d.body.get("id") == before[-1].body.get("id")
+            for i in (d.body.get("says") or [])[-1:]}
+    ends = [(end, whose) for i, whose in said.items() for end in bus.ends[i] if end.at_us > m.at_us]
+    whole = [end for end, whose in ends if whose == "talk" and (end.body.get("status") == "done" or end.at_us >= until - S and spoken)]
+    steps.append(by_whom(whole[:1], "end speech") if whole else (WRONG, "cut, with nobody speaking") if any(whose == "talk" for _, whose in ends)
+                 else (WRONG, "the thinking says it, not the talk") if ends else (WRONG, "nothing said after it"))
     return steps
 
 
