@@ -447,6 +447,9 @@ struct Wait {
     told: pai_msgs::TalkWait,
     /// The words it asked for it with.
     asked: String,
+    /// What was said to each other as it began, theirs and the lamp's. By the last words alone "Is it a
+    /// bird?", "Yes!" was the game won: "think of an animal and I'll guess it" says what isn't found yet.
+    began: (String, String),
     /// Whom it waits for: who said the line it answered so.
     from: Sayer,
 }
@@ -555,10 +558,19 @@ async fn waits_after(
     let said = format!("They said: \"{they}\"\nYou said: \"{lamp}\"");
     let on = match &before {
         None => false,
-        Some(Wait { told, asked, .. }) => {
+        Some(Wait {
+            told, asked, began, ..
+        }) => {
+            let opened = format!(
+                "It began so:\nThey said: \"{}\"\nLamp said: \"{}\"\n\nNow:\n",
+                began.0, began.1
+            );
+            let last = match *asked == began.1 {
+                true => String::new(),
+                false => format!("Lamp said: \"{asked}\"\n"),
+            };
             let told = format!(
-                "Lamp said: \"{asked}\"\nSo it was waiting for {}.\nThey said: \"{they}\"\nLamp said: \
-                 \"{lamp}\"",
+                "{opened}{last}So it was waiting for {}.\nThey said: \"{they}\"\nLamp said: \"{lamp}\"",
                 told.what
             );
             let word = crate::for_me::first_word_of(model.ask(Ask::line(OVER, &told, Vec::new())));
@@ -567,7 +579,13 @@ async fn waits_after(
     };
     let (question, told) = match &before {
         None => (NEW, said),
-        Some(wait) if on => (STILL, format!("{WAITING} {}.\n{said}", wait.told.what)),
+        Some(Wait { told, began, .. }) if on => (
+            STILL,
+            format!(
+                "It began so:\nThey said: \"{}\"\nYou said: \"{}\"\n\n{WAITING} {}.\n{said}",
+                began.0, began.1, told.what
+            ),
+        ),
         Some(wait) => {
             let was = &wait.told.what;
             (
@@ -585,13 +603,17 @@ async fn waits_after(
     match before {
         // The same still, whatever was said in between, and by whom.
         Some(same) if on && same.told.what == what => Some(same),
-        _ => {
+        before => {
             let since_us = clock::now_us().max(1);
             let told = pai_msgs::TalkWait { what, since_us };
+            // The next thing in the same game goes on from how that one began.
+            let began = before.filter(|_| on).map(|wait| wait.began);
+            let began = began.unwrap_or_else(|| (they, lamp.clone()));
             // Too long for `talk/state`, it would keep all of that from being said.
             told.check().is_ok().then_some(Wait {
                 told,
                 asked: lamp,
+                began,
                 from,
             })
         }
@@ -649,7 +671,7 @@ mod tests {
         assert!(
             asked[1]
                 .words
-                .starts_with("Lamp said: \"Got one!\"\nSo it was")
+                .starts_with("It began so:\nThey said: \"Think of an animal.\"\nLamp said: \"Got one!\"\n\nNow:\nSo it was")
         );
         said("A penguin?", "Yes! You got it!").await;
         assert_eq!(now(), None);
