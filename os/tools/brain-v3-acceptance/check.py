@@ -5543,8 +5543,8 @@ HOLD_LOST_US = 10_000_000
 
 def scene_made_holds(messages, report, args, requests):
     """Each sound that may be a "stop" holds the lamp until it is known what it was, and no longer (contract 0.338). Nobody's lets it go
-    within a second and a half, with no stop asked. One in a sentence holds it until the words are in: a stop, if they say so. Where the
-    program that would tell is gone, it isn't held for ever."""
+    within a second and a half, with no stop asked. One in a sentence holds it until its words are in, or what stands in the sound itself
+    is (`hearing/word`, 0.356): a stop, if they say so. Where the program that would tell is gone, it isn't held for ever."""
     cases, lines, sounds = the_cases(report, args), heard_lines(messages), on(messages, "stop/heard")
     asks = [m for m in lines if "tell me about" in m.payload["text"].lower()]
     if not report.check(len(asks) == len(cases), "every-answer-asked-for", f"{len(asks)} of {len(cases)} asks heard"):
@@ -5562,13 +5562,16 @@ def scene_made_holds(messages, report, args, requests):
         if held is None or held.at_us > first + 1_000_000:
             one_case(report, f"hold-{number}", [f"{how}: not held"], "")
             continue
-        since = max(last, words.at_us if words else 0)
-        early = next((m for m in told if held.at_us < m.at_us < since - 200_000 and m.payload.get("why") != "maybe_stop"), None) if words else None
-        free = next((m for m in told if m.at_us >= max(held.at_us, last) and m.payload.get("why") != "maybe_stop" and not (words and m.at_us < words.at_us - 200_000)), None)
+        # What its own sound holds is read before its line is over.
+        read = [m.at_us for m in on(messages, "hearing/word") if m.payload.get("word_us") in [s.payload.get("word_us") for s in mine]]
+        known = min([words.at_us] + read) if words else 0
+        since = max([last, known] + ([] if words else read))
+        early = next((m for m in told if held.at_us < m.at_us < known - 200_000 and m.payload.get("why") != "maybe_stop"), None) if words else None
+        free = next((m for m in told if m.at_us >= max(held.at_us, last) and m.payload.get("why") != "maybe_stop" and not (words and m.at_us < known - 200_000)), None)
         took = (free.at_us - since) / 1e6 if free else None
         most = HOLD_LOST_US if how == "the mind starts again" else HOLD_KNOWN_US
         if early:
-            wrong.append(f"let go {(words.at_us - early.at_us) / 1e6:.1f} s before its words were in")
+            wrong.append(f"let go {(known - early.at_us) / 1e6:.1f} s before its words were in")
         if took is None or took > most / 1e6:
             wrong.append("held for ever" if took is None else f"held for {took:.1f} s more after it could be known")
         stop = [m for m in on(messages, STOPS) if first <= m.at_us < end]
