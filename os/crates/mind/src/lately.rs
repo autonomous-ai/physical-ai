@@ -64,6 +64,18 @@ pub struct Told<'a> {
     pub now_us: u64,
 }
 
+/// One line said lately, by either side.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Line {
+    pub ago: Duration,
+    /// The person's; else the lamp's.
+    pub theirs: bool,
+    /// As the list tells it: whose words, and the words.
+    pub told: String,
+    /// The words alone.
+    pub words: String,
+}
+
 impl Mind {
     /// [`Mind::lately`] without the lamp's own acts, and those by themselves ([`Mind::deeds`]).
     pub(crate) fn lately_and_deeds(
@@ -273,7 +285,39 @@ impl Mind {
         talk
     }
 
-    /// The same, of what came less than `since` ago.
+    /// The lines of `own` said no longer than `from` ago, oldest first, as [`Self::lately`] tells them. Words
+    /// of somebody in need are left out before anybody who isn't known to have said them.
+    pub(crate) fn lines_since(
+        &self,
+        own: &[Own],
+        now: &Sayer,
+        world: Option<&Value>,
+        from: Duration,
+    ) -> Vec<Line> {
+        let told = Told {
+            now: Some(now),
+            world,
+            forgot_us: self.senses.forgot_us(),
+            ..Told::default()
+        };
+        let mut lines: Vec<Line> = (own.iter())
+            .filter(|line| line.ago <= from && !line.as_is && !line.text.trim().is_empty())
+            .filter(|line| {
+                let in_need = self.said_in_need(&line.of);
+                in_need.is_none_or(|by| is_now(&by, &told) == Some(true))
+            })
+            .map(|line| Line {
+                ago: line.ago,
+                theirs: line.theirs,
+                told: own_line(line, &told, Some(self)),
+                words: quoted(&line.text),
+            })
+            .collect();
+        lines.sort_by_key(|line| std::cmp::Reverse(line.ago));
+        lines
+    }
+
+    /// The same as [`Self::lately`], of what came less than `since` ago.
     pub(crate) fn lately_since(
         &self,
         own: &[Own],
