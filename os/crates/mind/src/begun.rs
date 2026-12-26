@@ -590,8 +590,18 @@ impl Mind {
         }
     }
 
+    /// What their actors let go before it began is told as not done.
+    fn never_begun(&self) {
+        self.held.let_go(|ask| {
+            let end = self.actors.outcome(ask, Instant::now())?;
+            (end.outcome == pai_msgs::Went::Dropped)
+                .then(|| end.why.unwrap_or_else(|| "dropped".to_owned()))
+        });
+    }
+
     /// What the line before leaves for `line`, taken: the next line is told nothing of it.
     fn take_left(&self, line: &Line, answer: &mut Answer) -> Left {
+        self.never_begun();
         let cut = self.take_cut(line);
         let judged = self.senses.judged();
         let unheard = line
@@ -635,6 +645,7 @@ impl Mind {
 
     /// The same, only looked at.
     fn look_at_left(&self, line: &Line) -> Left {
+        self.never_begun();
         let cut = self.actors.cut(&self.spoken.recent());
         let judged = self.senses.judged();
         let unheard = line

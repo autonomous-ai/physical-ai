@@ -232,6 +232,8 @@ pub enum Ask {
         id: String,
         cause: Option<String>,
         words: String,
+        /// One of the lamp's own with no words, in place of them (contract 0.304).
+        own: Option<pai_msgs::OwnSound>,
         made: bool,
         priority: Priority,
     },
@@ -256,7 +258,7 @@ pub enum Ask {
         by: AskedBy,
         priority: Priority,
     },
-    /// A setting of `pai-actions`' own, or a change of `pai-schedule`'s, by its name.
+    /// A change of the volume, of the light, or of a timer or reminder, by its name.
     Call {
         /// Whose it is, when it isn't the lamp's own ([`ActRequest::source`]).
         source: Option<String>,
@@ -1316,10 +1318,15 @@ impl Turns {
             return Taken::Passed("seen");
         }
         if kind == ActionKind::Talk {
+            let own = request.action.args.get(pai_msgs::OwnSound::ARG);
+            let Ok(own) = own.map(pai_msgs::OwnSound::deserialize).transpose() else {
+                return Taken::Passed("empty");
+            };
             return Taken::Given(Ask::Sound {
                 id: request.id.clone(),
                 cause: request.cause.clone(),
                 words: request.action.what.trim().to_owned(),
+                own,
                 made: false,
                 priority: claim_of(request),
             });
@@ -2542,10 +2549,11 @@ impl Whose {
             ActFrom::Skill => (source.strip_prefix("skill:")?, None),
             ActFrom::Part => (source.strip_prefix("part:")?, None),
             // Its own name, as a program's line always had; one that gives none is the bridge's, and
-            // so is one with the name of a computer's lines, which would be told as a computer's.
+            // so is one with the name of a computer's lines or of the lamp's own mind's, which would
+            // be told as theirs.
             ActFrom::Program => {
                 let name = source.strip_prefix("program:");
-                let own = name.filter(|name| *name != "control");
+                let own = name.filter(|name| !["control", "mind"].contains(name));
                 (own.unwrap_or("bridge"), None)
             }
             ActFrom::Computer => (
@@ -3290,7 +3298,7 @@ mod tests {
             let mut turns = Turns::new();
             let going = json!([{"id": 7, "status": "started", "line_us": 100}]);
             turns.works_are(works('a', going));
-            let mut step = req("m1", "run-1", "thought", "body", "bob");
+            let mut step = req("m1", "run-1", "thought", "body", "look_up");
             (step.from, step.task) = (ActFrom::Agent, Some(7));
             let taken = turns.request(&step, &open(), &judged, 200);
             assert!(matches!(taken, Taken::Given(_)), "{taken:?}");
@@ -4760,7 +4768,8 @@ mod tests {
         }
     }
 
-    /// A program's line is told by the program's own name, and never as a paired computer's.
+    /// A program's line is told by the program's own name, and never as a paired computer's or as the
+    /// lamp's own.
     #[test]
     fn a_programs_line_has_its_own_name() {
         let named = |source: &str| {
@@ -4773,6 +4782,7 @@ mod tests {
             ("program:sitting-nudge", "sitting-nudge"),
             ("program:bridge", "bridge"),
             ("program:control", "bridge"),
+            ("program:mind", "bridge"),
         ] {
             assert_eq!(named(source), Some((skill.to_owned(), None)), "{source}");
         }
@@ -5826,7 +5836,7 @@ mod tests {
             assert_eq!(asked(&shut), Taken::Passed("shut"), "{from}");
             assert!(matches!(asked(&held), Taken::Given(_)), "{from}");
         }
-        let mut nod = req("m1", "m1", "computer", "body", "nod");
+        let mut nod = req("m1", "m1", "computer", "body", "look_up");
         nod.action.args = [("source".to_owned(), json!("control:c_1"))].into();
         assert!(matches!(
             Turns::new().request(&nod, &shut, &judged, 0),

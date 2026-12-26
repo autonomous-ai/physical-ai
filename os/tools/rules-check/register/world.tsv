@@ -11,6 +11,7 @@ world/talk.rs BUSY_RUN	signal	moved from pai-voice's room_told.rs with its value
 world/talk.rs MINUTE_US	signal	moved from pai-voice's room_told.rs with its value, measured there: how close together those are, and how long busy outlasts them
 world/talk.rs QUIET_AFTER_US	signal	moved from pai-voice's room_told.rs with its value, measured there: how long without talk makes a room quiet
 world/talk.rs QUIET_ENDS_RUN	signal	moved from pai-voice's room_told.rs with its value, measured there: how many such lines end a quiet known
+world/view.rs ACCOUNT_US	plumbing	`AccountState::LASTS` in microseconds: past it nobody says that the account is signed out
 world/view.rs LIGHT_US	plumbing	the light topics' own LASTS, in microseconds
 world/view.rs MOTORS_US	plumbing	the topic's own LASTS, in microseconds
 world/view.rs TIMERS_US	plumbing	the topic's own LASTS, in microseconds

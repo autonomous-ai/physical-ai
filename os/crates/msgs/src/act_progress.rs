@@ -101,7 +101,6 @@ impl ActProgress {
         pai_bus::Writer::new("pai-speak.service", "pai"),
         // The volume is a setting it does itself.
         pai_bus::Writer::new("pai-sound.service", "pai"),
-        pai_bus::Writer::new("pai-actions.service", "pai"),
         pai_bus::Writer::new("pai-schedule.service", "pai"),
         pai_bus::Writer::new("pai-act.service", "pai"),
         pai_bus::Writer::new("pai-world.service", "pai"),

@@ -1,0 +1,660 @@
+//! Which of the lamp's topics a program is offered: those on [`OFFERED`], and the ends of [`SERVICES`]
+//! and [`ACTIONS`]. A new topic of the lamp's is offered once it is on the list. A program that asks for
+//! another is told so in a sentence ([`why_not`]), and so is one that asks for a topic nothing says any
+//! more ([`GONE`]). A program's own topics need no list.
+use crate::channels::{CLIENT_TYPE, UNDECLARED, never_offered};
+
+/// The lamp's topics that programs are offered, in order.
+pub const OFFERED: [&str; 174] = [
+    "account/state",
+    "act/now",
+    "act/progress",
+    "act/turns",
+    "actions/coverage",
+    "actions/done",
+    "air/state",
+    "apps/call",
+    "apps/called",
+    "apps/context",
+    "apps/help",
+    "apps/installed",
+    "apps/said",
+    "apps/took",
+    "apps/tools",
+    "apps/trigger",
+    "apps/triggers",
+    "attachments/arrived",
+    "attention/focus",
+    "board/heat",
+    "board/state",
+    "body/gaze_command",
+    "body/gesture",
+    "body/hand",
+    "body/joint_states",
+    "body/lease",
+    "body/limits",
+    "body/mood_command",
+    "body/motors",
+    "body/now",
+    "body/posture",
+    "body/request",
+    "body/stand_asked",
+    "body/unplug_cancel",
+    "body/unplug_request",
+    "body/unplug_state",
+    "camera/decoded",
+    "camera/image",
+    "camera/jpeg",
+    "character/energy",
+    "chat/in",
+    "chat/out",
+    "clock/local",
+    "consent/state",
+    "controls/gesture",
+    "controls/pet",
+    "controls/state",
+    "controls/touch",
+    "controls/touch_state",
+    "devices/answer",
+    "devices/ask",
+    "devices/event",
+    "diagnostics",
+    "ears/classes",
+    "ears/level",
+    "ears/sudden",
+    "expression/body",
+    "expression/rest_request",
+    "expression/rest_state",
+    "expression/sleep_claim",
+    "expression/state",
+    "expression/unplug_state",
+    "eyes/light",
+    "eyes/near",
+    "gate/hold",
+    "gate/muted",
+    "gate/senses",
+    "hear2/turn",
+    "hearing/turn",
+    "humans/bodies/tracked",
+    "humans/doing",
+    "humans/doing_more",
+    "humans/doing_seen",
+    "humans/faces/tracked",
+    "humans/familiar",
+    "humans/gestures",
+    "humans/hands/tracked",
+    "humans/hands/wanted",
+    "humans/posture",
+    "light/command",
+    "light/drawn",
+    "light/mark",
+    "light/mark_drawn",
+    "light/outranked",
+    "light/reached",
+    "light/request",
+    "light/show",
+    "light/state",
+    "light/test",
+    "logs",
+    "memory/ahead",
+    "memory/forget_calls",
+    "memory/forgot",
+    "memory/forgot_one",
+    "memory/pages",
+    "memory/rules",
+    "messages/out",
+    "mic1/audio",
+    "mic2/audio",
+    "mic2/over_voice",
+    "mic2/sleep_audio",
+    "mind/decision",
+    "name/heard",
+    "name/nearing",
+    "output/caps",
+    "policy/decisions",
+    "reports/request",
+    "reports/state",
+    "ring/unplug_state",
+    "robot/health",
+    "robot/online",
+    "robot/outcome",
+    "robot/pause",
+    "robot/selftest",
+    "robot/shutdown_request",
+    "room/activity",
+    "room/presence",
+    "room/state",
+    "room/stood_up",
+    "schedule/due",
+    "seen/opt_in",
+    "selftest/speaker",
+    "selftest/speaker/request",
+    "setup/language",
+    "setup/meeting",
+    "setup/voice",
+    "setup/zone",
+    "skills/ask",
+    "skills/changed",
+    "skills/events",
+    "skills/folder",
+    "skills/holds",
+    "skills/impulses",
+    "skills/push_kept",
+    "skills/tasks",
+    "skills/tools",
+    "speaker/audio",
+    "speaker/played",
+    "speaker/state",
+    "speaker/volume",
+    "speaker1/play",
+    "stop/heard",
+    "tasks/engines",
+    "tasks/status",
+    "tasks/step",
+    "think/slow/events",
+    "update/check",
+    "update/engine_install",
+    "update/status",
+    "voice/activity",
+    "voice/camera_permit",
+    "voice/decision",
+    "voice/exchange",
+    "voice/heard",
+    "voice/line",
+    "voice/link",
+    "voice/mute",
+    "voice/now",
+    "voice/phrase",
+    "voice/playout",
+    "voice/privacy",
+    "voice/progress",
+    "voice/said",
+    "voice/sentence",
+    "voice/sound",
+    "voice/state",
+    "voice/stt",
+    "voice/timing",
+    "voice/tone",
+    "voice/turn",
+    "voice/turn_record",
+    "voice/turn_time",
+    "world/events",
+    "world/state",
+];
+
+/// The lamp's services, by name: a program is offered what the bus tells of each, its `/request`,
+/// `/reply` and `/done`. Of a private one that is a receipt alone, with no words and no ids.
+pub const SERVICES: [&str; 71] = [
+    "act/ask",
+    "actions/call",
+    "body/move",
+    "camera/glimpse",
+    "camera/reauthorize",
+    "camera/ring",
+    "cloud/day_used",
+    "expression/feel",
+    "eyes/eval_who",
+    "eyes/known",
+    "eyes/photo",
+    "eyes/who",
+    "gate/ask_stop",
+    "gate/mute",
+    "light/call",
+    "memory/forget",
+    "memory/note",
+    "memory/page",
+    "memory/person",
+    "memory/recall",
+    "memory/record",
+    "memory/remember",
+    "memory/routines",
+    "mind/hear",
+    "mind/moment",
+    "npu/activity",
+    "npu/app",
+    "npu/asd",
+    "npu/body",
+    "npu/look",
+    "schedule/call",
+    "search/ask",
+    "services/linked",
+    "skills/brief",
+    "skills/call",
+    "skills/catalog",
+    "skills/open",
+    "skills/run",
+    "skills/state",
+    "skills/turn",
+    "tasks/ack_speech",
+    "tasks/answer",
+    "tasks/app_engine_default",
+    "tasks/app_engine_default_state",
+    "tasks/cancel",
+    "tasks/claim_speech",
+    "tasks/confirm",
+    "tasks/forget_sessions",
+    "tasks/get_observation",
+    "tasks/get_progress",
+    "tasks/get_task",
+    "tasks/list",
+    "tasks/observe",
+    "tasks/prepare",
+    "tasks/remote_default",
+    "tasks/remote_default_clear",
+    "tasks/session",
+    "tasks/sign_in_confirm",
+    "tasks/sign_in_start",
+    "tasks/sign_in_state",
+    "tasks/status",
+    "tasks/stop",
+    "tasks/targets",
+    "tasks/tasks_now",
+    "tasks/told",
+    "tasks/work",
+    "tasks/work_list",
+    "tasks/work_told",
+    "voice/set",
+    "voice/talk",
+    "volume/call",
+];
+
+/// The lamp's actions, by name, offered as the services are: what the bus tells of each.
+pub const ACTIONS: [&str; 2] = ["tasks/run", "voice/say"];
+
+/// The lamp's topics that somebody has looked at and that programs aren't offered, beside those that
+/// stay on the lamp (`pai_msgs::STAYS_ON_THE_LAMP`).
+pub const NOT_OFFERED: [&str; 5] = [
+    // An agent's step names no ask, so whose line it came of can't be told.
+    "agent/step",
+    // The lamp's own parts ask these four of each other: whether a person speaks in a sound, the next
+    // line for a paired computer, what people said on days that are over, and the lamp's words before
+    // they are said.
+    "ears/somebody",
+    "hearing/open",
+    "memory/night",
+    "speak/say",
+];
+
+/// Topics released programs know that nothing on this lamp says any more, each with its type and
+/// what to read instead. While the bus has none, the bridge lists it still, so that a program that
+/// asks for it goes on without it and is told in one sentence. sdk/reference/gen.py reads this list
+/// to keep the names in the libraries.
+pub const GONE: [(&str, &str, &str); 23] = [
+    (
+        "addon/ask",
+        "pai_msgs/AddonAsk",
+        "add-ons do not run any more, and nothing replaces this",
+    ),
+    (
+        "addon/decision",
+        "pai_msgs/AddonDecision",
+        "add-ons do not run any more, and nothing replaces this",
+    ),
+    (
+        "addon/proposal",
+        "pai_msgs/AddonProposal",
+        "add-ons do not run any more, and nothing replaces this",
+    ),
+    (
+        "apps/remember",
+        "pai_msgs/AppRemember",
+        "nothing replaces it yet, since a program cannot write into the robot's memory",
+    ),
+    (
+        "apps/remembered",
+        "pai_msgs/AppRemembered",
+        "it only answered apps/remember, which was always refused",
+    ),
+    (
+        "attention/addressed",
+        "pai_msgs/Addressed",
+        "read talking_to in world/state (lamp, each_other or unknown) to know whom the last words were for",
+    ),
+    (
+        "brain/events",
+        "pai_msgs/BrainEvent",
+        "read tasks/status, which holds the list of tasks and changes when one of them does",
+    ),
+    (
+        "expression/light",
+        "pai_msgs/ExpressionLight",
+        "read light/drawn for the light the ring is showing",
+    ),
+    (
+        "eyes/camera_closed",
+        "pai_msgs/CameraClosed",
+        "nothing replaces this receipt; world/state says in privacy whether the camera may see",
+    ),
+    (
+        "goals/set",
+        "pai_msgs/GoalSet",
+        "a program cannot set quiet hours on this robot, the owner sets them in the app",
+    ),
+    (
+        "goals/state",
+        "pai_msgs/Goals",
+        "read quiet_hours (true or false) in world/state; focus windows and the nudge limit are gone",
+    ),
+    (
+        "mood/nudge",
+        "pai_msgs/MoodNudge",
+        "a program cannot push the robot's mood any more",
+    ),
+    (
+        "name/near",
+        "pai_msgs/NameHeard",
+        "read name/heard, which tells each hearing of the name with how sure it is",
+    ),
+    (
+        "name/rising",
+        "pai_msgs/NameHeard",
+        "read name/heard, which tells each hearing of the name with how sure it is",
+    ),
+    (
+        "onboarding/pending",
+        "pai_msgs/OnboardingPending",
+        "no topic says whether the setup walk is under way",
+    ),
+    (
+        "peek/monitor",
+        "pai_msgs/PeekMonitor",
+        "nothing on the robot says it any more, and nothing replaces it",
+    ),
+    (
+        "privacy/observation",
+        "json",
+        "nothing on the robot says it, and world/state says in privacy whether the robot may see and hear",
+    ),
+    ("privacy/state", "json", "read privacy in world/state"),
+    ("privacy/switch", "json", "read privacy in world/state"),
+    (
+        "voice/arrival",
+        "pai_msgs/VoiceArrival",
+        "read world/events and take the events of kind arrived",
+    ),
+    (
+        "voice/permission",
+        "json",
+        "nothing on the robot says it, and nothing replaces it",
+    ),
+    (
+        "voice/remarked",
+        "pai_msgs/VoiceRemarked",
+        "nothing on the robot sends it, and nothing replaces it",
+    ),
+    (
+        "voice/turn_accounting",
+        "pai_msgs/TurnAccounting",
+        "the voice's own counts are not told to programs",
+    ),
+];
+
+/// Why nothing comes on `topic`, one of [`GONE`].
+pub fn gone(topic: &str) -> String {
+    let instead = GONE.iter().find(|(gone, ..)| *gone == topic);
+    let instead = instead.map_or("nothing replaces it", |(.., instead)| instead);
+    format!("{topic} is no longer sent: {instead}.")
+}
+
+/// Whether `topic` is what the bus tells of a service or an action of the lamp's.
+fn of_a_service(topic: &str) -> bool {
+    let ask = |end: &str| matches!(end, "/request" | "/reply" | "/done");
+    let ends = |name: &&str| topic.strip_prefix(*name);
+    SERVICES.iter().filter_map(ends).any(ask)
+        || ACTIONS.iter().filter_map(ends).any(|end| {
+            matches!(end, "/feedback" | "/result" | "/status")
+                || (end.strip_prefix("/goal"))
+                    .or_else(|| end.strip_prefix("/cancel"))
+                    .is_some_and(ask)
+        })
+}
+
+/// Whether `topic` is on a list of those programs are offered.
+fn is_offered(topic: &str) -> bool {
+    OFFERED.contains(&topic) || GONE.iter().any(|(gone, ..)| *gone == topic) || of_a_service(topic)
+}
+
+/// Why no program is offered `topic`, whose declared type is `type_name`, if so. `a_clients`: a program
+/// publishes on it, or made it.
+pub fn why_not(topic: &str, type_name: &str, a_clients: bool) -> Option<String> {
+    let offered = is_offered(topic) && !never_offered(topic);
+    let looked_at = NOT_OFFERED.contains(&topic) || never_offered(topic);
+    // What says no type on the virtual lamp is a stand-in somebody runs there by hand.
+    let by_hand = pai_bus::sim_units::SIM_PATHS && type_name == UNDECLARED;
+    let a_programs = type_name == CLIENT_TYPE || (type_name == UNDECLARED && a_clients) || by_hand;
+    if offered || (a_programs && !looked_at) {
+        return None;
+    }
+    Some(format!(
+        "{topic}: programs aren't offered this topic, so nothing will come on it; the reference \
+         (topics.md) has those they are"
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        collections::BTreeMap,
+        path::{Path, PathBuf},
+    };
+
+    fn sources(folder: &Path, found: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                sources(&path, found);
+            } else if path.extension().is_some_and(|kind| kind == "rs") {
+                found.push(path);
+            }
+        }
+    }
+
+    /// The code of the lamp's own parts, by file, without its tests.
+    fn the_lamps_code() -> Vec<(PathBuf, String)> {
+        let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../os/crates");
+        let mut files = Vec::new();
+        for each in std::fs::read_dir(crates).unwrap() {
+            let part = each.unwrap().path();
+            // The virtual lamp's stand-ins have no topic of their own, and the updater's names with a
+            // slash are files.
+            if part.join("src").is_dir() && !part.ends_with("sim") && !part.ends_with("update") {
+                sources(&part.join("src"), &mut files);
+            }
+        }
+        files
+            .into_iter()
+            .filter(|file| {
+                !file.ends_with("tests.rs") && !file.components().any(|c| c.as_os_str() == "tests")
+            })
+            .map(|file| {
+                let code = std::fs::read_to_string(&file).unwrap();
+                let code = code.split("\n#[cfg(test)]\nmod ").next().unwrap();
+                (file, code.to_owned())
+            })
+            .collect()
+    }
+
+    /// The names the lamp's own code gives its topics and services: each constant that is such a name,
+    /// each a publisher is made with, and each that stands with its type.
+    fn the_lamps_names() -> BTreeMap<String, PathBuf> {
+        let is_name = |name: &str| {
+            let part = |part: &str| {
+                let of_a_name = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_';
+                !part.is_empty() && part.bytes().all(of_a_name)
+            };
+            name.contains('/') && name.split('/').all(part)
+        };
+        let mut names = BTreeMap::new();
+        for (file, code) in the_lamps_code() {
+            let constants = code.split("const ").skip(1).filter_map(|rest| {
+                let line = rest.split(';').next()?;
+                let (_, value) = (line.split_once(": &str ="))
+                    .or_else(|| line.split_once(": &'static str ="))?;
+                Some(value)
+            });
+            let made = ["publisher(", "publisher_declared("]
+                .into_iter()
+                .flat_map(|call| code.split(call).skip(1));
+            let typed = code.match_indices("\"pai_msgs/").filter_map(|(at, _)| {
+                let before = code[..at].trim_end().strip_suffix(',')?.strip_suffix('"')?;
+                Some(&code[before.rfind('"')?..])
+            });
+            for value in constants.chain(made).chain(typed) {
+                let Some(name) = value.trim_start().strip_prefix('"') else {
+                    continue;
+                };
+                let name = name.split('"').next().unwrap();
+                if is_name(name) {
+                    let file = || file.clone();
+                    names.entry(name.to_owned()).or_insert_with(file);
+                }
+            }
+        }
+        names
+    }
+
+    fn is_a_service(name: &str) -> bool {
+        SERVICES.contains(&name) || ACTIONS.contains(&name)
+    }
+
+    #[test]
+    fn every_topic_of_the_lamps_is_on_a_list() {
+        let names = the_lamps_names();
+        assert!(names.len() > 150, "the sources were not read: {names:?}");
+        let undecided: Vec<_> = names
+            .iter()
+            .filter(|(name, _)| {
+                let name = name.as_str();
+                !is_offered(name)
+                    && !is_a_service(name)
+                    && !NOT_OFFERED.contains(&name)
+                    && !never_offered(name)
+            })
+            .collect();
+        assert!(
+            undecided.is_empty(),
+            "a new topic or service: put it on OFFERED (a service: SERVICES) or on NOT_OFFERED in \
+             sdk/bridge/src/offered.rs, after asking: does it hold somebody's words, or show that a \
+             line marked `care` or `harm` was there? If either, or if you can't tell, it is \
+             NOT_OFFERED: {undecided:#?}"
+        );
+    }
+
+    #[test]
+    fn every_offered_topic_is_still_the_lamps() {
+        let mut code = the_lamps_code();
+        let mut own = Vec::new();
+        sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut own);
+        own.retain(|file| !file.ends_with("offered.rs"));
+        code.extend(own.into_iter().map(|file| {
+            let text = std::fs::read_to_string(&file).unwrap();
+            (file, text)
+        }));
+        let says = |word: &str, part: &str| {
+            let word = format!("\"{word}\"");
+            (code.iter()).any(|(file, code)| {
+                code.contains(&word)
+                    && (part.is_empty()
+                        || file.to_string_lossy().contains(&format!("/crates/{part}/")))
+            })
+        };
+        // `tasks/list` is named `list` in the part that serves it.
+        let in_its_part = |name: &str| {
+            let (part, last) = name.split_once('/').unwrap();
+            is_a_service(name) && says(last, part)
+        };
+        let gone: Vec<_> = (OFFERED.iter().chain(&SERVICES).chain(&ACTIONS))
+            .filter(|name| !says(name, "") && !in_its_part(name))
+            .collect();
+        assert!(
+            gone.is_empty(),
+            "no part of the lamp has these any more, and a released program that asks for one would \
+             end with UnknownTopic: move each, with its type, to GONE in sdk/bridge/src/offered.rs: \
+             {gone:#?}"
+        );
+    }
+
+    #[test]
+    fn every_released_name_is_offered_or_says_what_to_read() {
+        let released: serde_json::Value =
+            serde_json::from_str(include_str!("../../reference/released.json")).unwrap();
+        let of = |kind: &str| {
+            let names = released[kind].as_array().unwrap().iter();
+            names
+                .map(|name| name.as_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        };
+        let answered = |topic: &str| {
+            is_offered(pai_bus::compat::topic_for(topic, true))
+                || never_offered(topic)
+                || topic == crate::channels::MOOD_STATE_TOPIC
+        };
+        let unanswered: Vec<_> = of("topics").into_iter().filter(|t| !answered(t)).collect();
+        assert!(
+            unanswered.is_empty(),
+            "say what to read in GONE: {unanswered:#?}"
+        );
+        // A `lamp/` name of an old program is its `robot/` one here: the wire translates both ways.
+        let gone: Vec<_> = (of("services").into_iter())
+            .filter(|name| {
+                let ours = pai_bus::compat::topic_for(name, true);
+                !(crate::services::Service::ALL.iter()).any(|service| service.name() == ours)
+            })
+            .collect();
+        assert!(
+            gone.is_empty(),
+            "a released service is not offered: {gone:#?}"
+        );
+    }
+
+    #[test]
+    fn the_lists_are_in_order_and_no_topic_is_on_two() {
+        assert!(OFFERED.is_sorted() && NOT_OFFERED.is_sorted());
+        assert!(SERVICES.is_sorted() && ACTIONS.is_sorted());
+        for topic in OFFERED {
+            assert!(
+                !NOT_OFFERED.contains(&topic) && !never_offered(topic) && !of_a_service(topic),
+                "{topic}"
+            );
+            assert_eq!(why_not(topic, "pai_msgs/Any", false), None, "{topic}");
+        }
+    }
+
+    #[test]
+    fn what_the_bus_tells_of_a_service_is_offered_by_its_name() {
+        for topic in [
+            "mind/hear/done",
+            "volume/call/request",
+            "tasks/list/reply",
+            "voice/say/status",
+            "voice/say/goal/done",
+            "tasks/run/cancel/reply",
+            "tasks/run/feedback",
+        ] {
+            assert_eq!(why_not(topic, "pai_msgs/Any", false), None, "{topic}");
+        }
+        for topic in ["new/service/done", "volume/call/status", "tasks/run/done"] {
+            assert!(why_not(topic, "pai_msgs/Any", false).is_some(), "{topic}");
+        }
+    }
+
+    #[test]
+    fn what_is_on_no_list_is_not_offered_and_a_programs_own_is() {
+        for (topic, type_name) in [
+            ("agent/step", "pai_msgs/AgentStep"),
+            ("agent/step", CLIENT_TYPE),
+            (pai_msgs::STAYS_ON_THE_LAMP[0], "pai_msgs/Any"),
+        ] {
+            for a_clients in [true, false] {
+                let why = why_not(topic, type_name, a_clients).expect(topic);
+                assert!(why.starts_with(&format!("{topic}: programs aren't offered")));
+            }
+        }
+        // On the virtual lamp it is somebody's stand-in.
+        let by_hand = pai_bus::sim_units::SIM_PATHS;
+        assert_eq!(why_not("new/thing", UNDECLARED, false).is_none(), by_hand);
+        assert_eq!(why_not("my/event", UNDECLARED, true), None);
+        assert_eq!(why_not("my/state", CLIENT_TYPE, false), None);
+    }
+}

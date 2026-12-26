@@ -205,7 +205,7 @@ def stop_reply(lamp):
     return quiet, SPEAK_WAIT_S * 1000 if reply is None else reply
 
 
-WARMEST = "orange"  # the light's scale is white, warm, orange (`WARMTH` in actions/src/light.rs)
+WARMEST = "orange"  # the light's scale is white, warm, orange (`WARMTH` in light/src/jobs.rs)
 
 
 def light_colour(lamp):

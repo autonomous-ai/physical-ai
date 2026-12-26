@@ -1557,7 +1557,7 @@ fn the_permissions_refuse_every_call_and_action_they_do_not_give() {
         ..Permissions::default()
     };
     assert_eq!(named.refuses_action("volume_up"), None);
-    assert!(named.refuses_action("light_colour").is_some());
+    assert!(named.refuses_action("light").is_some());
     assert_eq!(none.said(), "nothing");
     assert_eq!(lit.said(), "reads voice/state; light");
     assert!(

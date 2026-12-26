@@ -177,3 +177,12 @@ fn the_same_pieces_make_the_same_requests_and_the_same_sound() {
     // Four pieces with words in them, by each of the four.
     assert_eq!(requests, 16);
 }
+
+#[test]
+fn its_own_sounds_are_the_old_voices() {
+    use pai_msgs::OwnSound;
+    use pai_voice::head_cue::{DBFS, breath, hum};
+    let now = pai_speak::own_sound::samples;
+    assert_eq!(now(OwnSound::Hm), hum(DBFS));
+    assert_eq!(now(OwnSound::Breath), breath(DBFS));
+}

@@ -79,7 +79,12 @@ pub struct Asked {
     pub seconds: Option<u64>,
     /// How it moves, for a light that ends by itself.
     pub pattern: Option<PatternKind>,
+    /// A light that ends by itself ends sooner, once somebody is there ([`UNTIL_SOMEONE`]).
+    pub until_someone: bool,
 }
+
+/// The argument for a light that is for while nobody is there: whoever comes has their own light at once.
+pub const UNTIL_SOMEONE: &str = "until_someone";
 
 /// The longest a light may be asked for to end by itself: a day. Longer is a light that stays.
 pub const MOST_SECONDS: u64 = 24 * 60 * 60;
@@ -93,7 +98,8 @@ pub fn asked(args: &Value) -> Option<Asked> {
     if let Some(light) = args.get(WHOLE).filter(|_| args.len() == 1) {
         return whole(light);
     }
-    let known = |name: &String| ["to", "seconds", "pattern"].contains(&name.as_str());
+    let known =
+        |name: &String| ["to", "seconds", "pattern", UNTIL_SOMEONE].contains(&name.as_str());
     if !args.keys().all(known) {
         return None;
     }
@@ -105,7 +111,11 @@ pub fn asked(args: &Value) -> Option<Asked> {
         None => None,
         Some(pattern) => Some(serde_json::from_value(pattern.clone()).ok()?),
     };
-    if pattern.is_some() && seconds.is_none() {
+    let until_someone = match args.get(UNTIL_SOMEONE) {
+        None => false,
+        Some(until) => until.as_bool()?,
+    };
+    if (pattern.is_some() || until_someone) && seconds.is_none() {
         return None;
     }
     Some(Asked {
@@ -113,6 +123,7 @@ pub fn asked(args: &Value) -> Option<Asked> {
         whole: None,
         seconds,
         pattern,
+        until_someone,
     })
 }
 
@@ -133,6 +144,7 @@ fn whole(light: &Value) -> Option<Asked> {
         whole: Some(light),
         seconds: None,
         pattern: None,
+        until_someone: false,
     })
 }
 

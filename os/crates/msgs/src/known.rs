@@ -148,6 +148,11 @@ pub struct KnownAnswer {
     /// old `known-held` mark, fresh).
     #[serde(default)]
     pub held: bool,
+    /// The name is held by the place alone (contract 0.374): the face was out of view since a print last read
+    /// it as theirs, so it may be somebody else's by now. Whoever goes by the name is told nobody then
+    /// ([`Self::for_skills`], [`Self::for_world`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_place: bool,
     /// The one known held unsure, with no print read as theirs since a gap
     /// (`PAI_FACE_KNOWN_UNSURE`, #5738; the old `known-unsure`): to the
     /// voice alone.
@@ -229,10 +234,11 @@ impl KnownAnswer {
     /// alone, as they read the known answer (#10152): never the face, anybody
     /// else in view, the hold, the one held unsure or the v2 record.
     pub fn for_skills(self) -> Self {
+        let seen = !self.by_place;
         Self {
-            name: self.name,
-            id: self.id,
-            age_ms: self.age_ms,
+            name: self.name.filter(|_| seen),
+            id: self.id.filter(|_| seen),
+            age_ms: self.age_ms.filter(|_| seen),
             names_rev: self.names_rev,
             rev: self.rev,
             ..Self::default()
@@ -245,9 +251,10 @@ impl KnownAnswer {
     pub fn for_world(self) -> Self {
         let (face, faces) = (self.face.clone(), self.faces.clone());
         let photo = self.photo.clone();
+        let seen = !self.by_place;
         Self {
             name: None,
-            face,
+            face: face.filter(|_| seen),
             faces,
             photo,
             ..self.for_skills()
@@ -468,6 +475,25 @@ mod tests {
         let world = answer.clone().for_world();
         assert_eq!((&world.name, &world.unsure), (&None, &None));
         assert_eq!((&world.id, &world.face), (&answer.id, &answer.face));
+        assert!(!answer.by_place && !line.contains("by_place"));
+        // Held by the place alone (contract 0.374): whoever goes by the name is told nobody. The others in
+        // view are told as they are.
+        let other = KnownFace {
+            id: "p-be9688998f085098".to_owned(),
+            face: "f4".to_owned(),
+            age_ms: 0,
+        };
+        let held = KnownAnswer {
+            id: Some("p-094a367b026246fb".to_owned()),
+            by_place: true,
+            faces: vec![other.clone()],
+            ..answer
+        };
+        for told in [held.clone().for_skills(), held.clone().for_world()] {
+            assert_eq!((told.name, told.id), (None, None));
+            assert_eq!((told.face, told.age_ms, told.by_place), (None, None, false));
+        }
+        assert_eq!(held.for_world().faces, [other]);
     }
 
     #[test]

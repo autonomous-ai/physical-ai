@@ -95,6 +95,8 @@ pub struct KnownNow {
     /// The held mark: the name kept by a hold, not matched (the old
     /// `known-held`, [`Self::mark_held`]).
     held: Option<Instant>,
+    /// The name is held by the place alone ([`Self::goes_by_place`]).
+    by_place: bool,
     /// Everybody else in view who is known, as (passing id, memory's id), and
     /// when they were matched ([`crate::others`], [`Self::keep_others`]).
     others: Vec<(String, String)>,
@@ -119,6 +121,7 @@ pub struct KnownNow {
 type Said = (
     Option<(String, Option<String>, Option<String>)>,
     Option<(String, Option<String>, Option<String>)>,
+    bool,
     bool,
     u64,
 );
@@ -231,10 +234,29 @@ impl KnownNow {
         }
     }
 
+    /// Whether the name is held by the place alone now (`who::Held::by_place`): then it is nobody's for
+    /// whoever goes by it ([`KnownAnswer::by_place`]), until a print reads them again.
+    pub fn goes_by_place(&mut self, by_place: bool) {
+        if self.by_place != by_place {
+            self.by_place = by_place;
+            self.touched();
+        }
+    }
+
     /// Its person has been asked about the face kept by [`Self::keep_photo`].
     pub fn photo_asked(&mut self) {
         if let Some((face, _, at)) = self.photo.take() {
             self.photo = Some((face, true, at));
+            self.touched();
+        }
+    }
+
+    /// One look, and whether each passing id is in it: another in view who is out of it is nobody known until
+    /// the next check reads them, as somebody else may have their id by then.
+    pub fn others_looked(&mut self, in_view: impl Fn(&str) -> bool) {
+        let before = self.others.len();
+        self.others.retain(|(face, _)| in_view(face));
+        if self.others.len() != before {
             self.touched();
         }
     }
@@ -262,6 +284,7 @@ impl KnownNow {
             part(&self.record),
             part(&self.unsure),
             self.held.is_some(),
+            self.by_place,
             self.names_rev,
         );
         if self.said.as_ref() != Some(&said) {
@@ -294,6 +317,7 @@ impl KnownNow {
             held: self
                 .held
                 .is_some_and(|at| now.saturating_duration_since(at) < FRESH),
+            by_place: self.by_place && self.record.is_some(),
             unsure: self.unsure.as_ref().map(|unsure| KnownUnsure {
                 name: unsure.name.clone(),
                 id: unsure.id.clone(),
@@ -459,6 +483,57 @@ fn waited(of: Of, known: &KnownNow, now: Instant) -> KnownAnswer {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    /// Contract 0.374: a name held by the place alone is nobody's for the world and the skills, whoever
+    /// waits hears it at once, and another in view who was gone is nobody known too.
+    #[test]
+    fn a_name_by_the_place_is_told_at_once_and_is_nobodys() {
+        let id = "p-be9688998f085098";
+        let mut known = KnownNow::default();
+        let mut waiters = Waiters::default();
+        let start = Instant::now();
+        known.keep(Some("Ada"), Some(id), Some("f1"));
+        known.keep_others(
+            vec![("f2".to_owned(), "p-094a367b026246fb".to_owned())],
+            start,
+        );
+        // Each wait asks again with the count it was given, and hears what changed.
+        let mut told = |known: &KnownNow, after: Option<u64>| {
+            let mut heard = None;
+            waiters
+                .add(1, Of::World, after, known, start, &mut |_, said| {
+                    heard = Some(said)
+                })
+                .unwrap();
+            waiters.turn(known, start, &mut |_, said| heard = Some(said));
+            let told = heard.expect("told in the same turn");
+            let faces: Vec<_> = told.faces.into_iter().map(|one| one.face).collect();
+            (told.id, told.face, faces, told.rev)
+        };
+        let hers = (Some(id.to_owned()), Some("f1".to_owned()));
+        let first = told(&known, None);
+        assert_eq!((first.0, first.1), hers);
+        assert_eq!(first.2, ["f2"]);
+        known.goes_by_place(true);
+        let held = told(&known, first.3);
+        assert_eq!((held.0, held.1), (None, None));
+        assert_eq!(held.2, ["f2"]);
+        // The voice is told both, as it holds the name on purpose.
+        let voice = known.answer(start);
+        assert_eq!((voice.name.as_deref(), voice.by_place), (Some("Ada"), true));
+        known.goes_by_place(false);
+        let back = told(&known, held.3);
+        assert_eq!((back.0, back.1), hers);
+        // The other one is out of one look.
+        known.others_looked(|_| true);
+        assert_eq!(known.answer(start).faces.len(), 1);
+        known.others_looked(|face| face == "f1");
+        assert!(told(&known, back.3).2.is_empty());
+        // Nobody known is nobody by the place.
+        known.goes_by_place(true);
+        known.keep(None, None, None);
+        assert!(!known.answer(start).by_place);
+    }
 
     /// The bus's waits (#10152): answered at once for a count not the eyes'
     /// own, kept for their own, answered at the turn after a change or a

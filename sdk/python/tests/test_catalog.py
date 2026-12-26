@@ -3,6 +3,7 @@ reference names that no client may reach."""
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -84,9 +85,12 @@ def test_the_sim_does_not_serve_what_stays_on_the_robot(sim):
 
 
 def test_every_name_has_its_entry_in_lamp_api():
+    # Beside the catalog's, the library keeps released names that no page lists any more.
+    released = json.loads((Path(__file__).resolve().parents[2] / "reference/released.json").read_text())
     for kind, entries in (("topics", pai.api.topics), ("services", pai.api.services)):
         made = {value.name for key, value in vars(entries).items() if not key.startswith("_")}
-        assert made == set(catalog()[kind])
+        assert set(catalog()[kind]) <= made
+        assert made - set(catalog()[kind]) <= set(released[kind])
 
 
 @pytest.mark.parametrize("name", sorted(TOPICS))

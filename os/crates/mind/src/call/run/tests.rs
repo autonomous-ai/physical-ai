@@ -214,13 +214,14 @@ async fn the_judge_tells_a_name_call_from_a_request_and_from_a_real_person() {
     assert_eq!(model.asked().len(), 1);
     assert!(model.asked()[0].words.contains(other));
     assert!(talker.asked().is_empty());
-    for (id, words, why, wanted) in [
-        ("l-2", "Hey Lynn", CalledWhy::ForMe, "Hey Lamp"),
-        ("l-3", "Hey, play.", CalledWhy::ForMe, "Hey, play."),
+    for (id, words, why, confirmed, wanted) in [
+        ("l-2", "Hey Lynn", CalledWhy::ForMe, true, "Hey Lamp"),
+        ("l-3", "Hey, play.", CalledWhy::ForMe, false, "Hey, play."),
     ] {
         lamp.says(id, words);
         let verdict = lamp.settled(id).await;
         assert_eq!(verdict.called.why, Some(why));
+        assert_eq!(verdict.name_confirmed, confirmed);
         assert_eq!(verdict.kind, None);
         let mind = lamp.mind.as_ref().unwrap();
         let line = aloud::line_of(mind.senses.heard_line(id).unwrap(), &verdict).unwrap();
@@ -284,6 +285,7 @@ async fn twenty_calls(room: &str, why: CalledWhy) {
             lamp.says(&id, &words);
             let verdict = lamp.settled(&id).await;
             assert_eq!(verdict.called.why, Some(why));
+            assert!(verdict.name_confirmed, "{verdict:?}");
             assert_eq!(
                 verdict.kind,
                 (why == CalledWhy::Name).then_some(CallKind::Start)
@@ -867,8 +869,13 @@ async fn a_line_that_opens_with_its_name_is_a_call_before_it_is_over() {
         slowest = slowest.max(from.elapsed());
         assert_eq!(early.called.why, Some(CalledWhy::Name));
         assert!(!early.settled);
+        assert!(!early.name_confirmed);
         lamp.says(&line, "Hey Lamp, what time is it?");
-        assert!(lamp.settled(&line).await.called.open);
+        let final_call = lamp.settled(&line).await;
+        assert!(
+            final_call.called.open && final_call.name_confirmed,
+            "{final_call:?}"
+        );
     }
     eprintln!("called at most {slowest:?} after the words");
 }

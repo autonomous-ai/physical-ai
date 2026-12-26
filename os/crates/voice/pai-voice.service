@@ -11,8 +11,8 @@ ConditionPathExists=|/etc/pai/parts/voice
 PartOf=pai.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/pai-setup/done
-# Memory, actions, schedule and tasks answer its calls from the first turn: all first.
-After=network-online.target sound.target pai-memory.service pai-actions.service pai-schedule.service pai-tasks.service
+# Memory, schedule and tasks answer its calls from the first turn: all first.
+After=network-online.target sound.target pai-memory.service pai-schedule.service pai-tasks.service
 # The image's speaker level, set by udev when the C-Media card appears (lampOS/docs/install.md): after it, so the
 # first word is at its level. Not Wanted: a lamp without that card or unit starts the voice all the same.
 After=pai-cmedia-speaker.service
@@ -277,7 +277,7 @@ Environment=PAI_MEMORY_PERSONAL_NEEDS_FACE=on
 # A line that plainly asks the lamp to keep something calls remember in its first round, so the lamp never says
 # it kept what it didn't (lamp-4ace, 25 Oct: "remember that I take my coffee black" got "Noted" and no call).
 Environment=PAI_MEMORY_KEEP_ASKED=on
-# A timer or reminder with no heard length or time is asked, never set (#8182); same line in pai-actions.
+# A timer or reminder with no heard length or time is asked, never set (#8182).
 Environment=PAI_TIMER_ASKS_HOW_LONG=on
 # An installed skill's name said plainly calls it as round 1, for a non-core skill with no choice or yes-or-no (#6772, #6782, docs/skills.md); second route only.
 Environment=PAI_SKILL_NAMED=on
