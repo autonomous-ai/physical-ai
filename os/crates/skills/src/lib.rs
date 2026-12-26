@@ -13624,7 +13624,6 @@ mod tests {
             "self.mood.felt.kind",
             "signals.stop",
             "happened",
-            "memory",
             "people",
             "people.person",
             "people.face",
