@@ -1124,10 +1124,15 @@ fn number(entry: &Value) -> String {
 
 /// Memory's answer to a recall: its lines, and the kept ones among them by number.
 pub fn found(reply: &Value, now: Option<(&LocalTime, u64)>, why: Recalling) -> Found {
-    let entries = reply["entries"].as_array().into_iter().flatten();
+    let entries = || reply["entries"].as_array().into_iter().flatten();
+    let said = entries()
+        .filter(|entry| entry["kind"] == "exchange")
+        .count() as u64;
+    let those_days = reply["said_those_days"].as_u64().unwrap_or(0);
     Found {
+        not_told: those_days.saturating_sub(said),
         lines: recalled_lines(reply, now, why),
-        kept: entries
+        kept: entries()
             .filter(|entry| entry["kind"] == "kept")
             .filter_map(|entry| Some((entry["id"].as_u64()?, entry["text"].as_str()?.to_owned())))
             .collect(),
