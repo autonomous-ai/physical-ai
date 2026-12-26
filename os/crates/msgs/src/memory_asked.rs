@@ -9,6 +9,9 @@
 //! - **Kept:** `memory/remember` `{op: "asked", at_unix_ms, text, person?, until_unix_ms?}` gives `{ok, id}`.
 //! - **For a time:** "for an hour" is kept with when it ends (`until_unix_ms`). Once the clock is past
 //!   it, it is no longer told to anybody: nothing ends as it passes, and nobody has to judge it.
+//! - **The light:** a wish that the light stays on while nobody is there is kept with
+//!   `light_stays_on`, as whoever keeps it understood it, and is the room's: the light is everybody's.
+//!   Memory says it as [`crate::Rules::keep_light_on`], for the skills, which read no words.
 //! - **Taken back:** `memory/forget` `{op: "asked_back", id, person?}` gives `{ok, removed}`, 0 when
 //!   that person asked nothing under that id.
 //!
@@ -40,6 +43,9 @@ pub struct Asked {
 
 /// What stands in front of a kept one that ends, before the digits of its time.
 const UNTIL: &str = "[until ";
+/// What stands in front of one that keeps the light on: the mark of the voice before Brain v3, so
+/// what it kept holds on.
+const LIGHT: &str = "[unprompted light never] ";
 
 impl Asked {
     /// Whether it still holds at `now_unix_ms`: one with no end of its own does until it is taken back.
@@ -51,6 +57,11 @@ impl Asked {
     /// `[quiet] `, `[quiet_mornings] ` or `[unprompted …] `, for programs to go by: the words after
     /// them say the same, and are all that is told.
     pub fn of_kept(id: u64, text: &str) -> Self {
+        Self::read(id, text).0
+    }
+
+    /// The same, and whether it keeps the light on.
+    pub fn read(id: u64, text: &str) -> (Self, bool) {
         let mut text = text;
         let mut until_unix_ms = None;
         if let Some((digits, words)) = text
@@ -63,17 +74,19 @@ impl Asked {
         for mark in ["[quiet] ", "[quiet_mornings] "] {
             text = text.strip_prefix(mark).unwrap_or(text);
         }
+        let light = text.starts_with(LIGHT);
         if let Some((_, words)) = text
             .strip_prefix("[unprompted ")
             .and_then(|rest| rest.split_once("] "))
         {
             text = words;
         }
-        Self {
+        let asked = Self {
             id,
             text: text.to_owned(),
             until_unix_ms,
-        }
+        };
+        (asked, light)
     }
 }
 
@@ -88,6 +101,9 @@ pub struct Keep {
     pub person: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until_unix_ms: Option<u64>,
+    /// The light is to stay on while nobody is there: the room's, so with no `person`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub light_stays_on: bool,
 }
 
 impl Keep {
@@ -106,7 +122,17 @@ impl Keep {
             text: line,
             person: person.map(str::to_owned),
             until_unix_ms: None,
+            light_stays_on: false,
         })
+    }
+
+    /// The same, and with `stays` the room's wish that the light stays on.
+    pub fn light(self, stays: bool) -> Self {
+        Self {
+            light_stays_on: stays,
+            person: self.person.filter(|_| !stays),
+            ..self
+        }
     }
 
     /// The same, ending at `unix_ms`.
@@ -120,7 +146,8 @@ impl Keep {
     /// Its line as memory keeps it, which [`Asked::of_kept`] reads back.
     pub fn kept(&self) -> String {
         let until = self.until_unix_ms.map(|until| format!("{UNTIL}{until}] "));
-        format!("{}{}", until.unwrap_or_default(), self.text)
+        let light = if self.light_stays_on { LIGHT } else { "" };
+        format!("{}{light}{}", until.unwrap_or_default(), self.text)
     }
 
     /// Its own sense: this op, a line as a note's is, and one of memory's ids or none.
@@ -130,6 +157,9 @@ impl Keep {
         }
         if crate::memory_note::one_line(&self.text).as_deref() != Some(self.text.as_str()) {
             return crate::invalid("text: one line, as a note's is".into());
+        }
+        if self.light_stays_on && self.person.is_some() {
+            return crate::invalid("light_stays_on: the room's, with no person".into());
         }
         check_person(self.person.as_deref())
     }
@@ -193,6 +223,33 @@ mod tests {
         }
         assert!(TakeBack::of(Some(PERSON), 1).check().is_ok());
         assert!(TakeBack::of(None, 0).check().is_err());
+    }
+
+    #[test]
+    fn a_wish_for_the_light_is_the_rooms_and_its_words_alone_say_nothing_of_it() {
+        let wish = |stays| {
+            Keep::of(Some(PERSON), 7, "Keep the light on.")
+                .unwrap()
+                .light(stays)
+        };
+        assert_eq!(wish(true).person, None);
+        assert_eq!(wish(false).person.as_deref(), Some(PERSON));
+        for (keep, light) in [
+            (wish(true), true),
+            (wish(true).until(Some(9)), true),
+            (wish(false), false),
+        ] {
+            assert!(keep.check().is_ok());
+            let (asked, stays) = Asked::read(1, &keep.kept());
+            assert_eq!((asked.text.as_str(), stays), ("Keep the light on.", light));
+            assert_eq!(asked.until_unix_ms, keep.until_unix_ms);
+        }
+        let theirs = Keep {
+            person: Some(PERSON.into()),
+            ..wish(true)
+        };
+        assert!(theirs.check().is_err());
+        assert!(!Asked::read(1, "[unprompted greeting never] No hello.").1);
     }
 
     #[test]

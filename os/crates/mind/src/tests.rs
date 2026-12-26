@@ -14032,6 +14032,32 @@ async fn what_they_ask_from_now_on_is_kept_as_theirs() {
     }
 }
 
+/// That the light stays on is kept as the room's, whoever asked it, and only when the model says that
+/// this is what they ask.
+#[tokio::test]
+async fn a_wish_for_the_light_is_kept_as_the_rooms() {
+    for (field, light) in [
+        (json!(true), true),
+        (json!(false), false),
+        (json!(null), false),
+    ] {
+        let args = json!({"text": "Keep the light on.", "light_stays_on": field});
+        let (mind, _, _, stage) = remembering(
+            vec![
+                Turn::says(&[]).calling(acts::FROM_NOW_ON, args),
+                Turn::says(&["Okay."]),
+            ],
+            Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 9}))),
+        );
+        hear(&mind, from("7", "leave your light on when I go out")).await;
+        let keep: pai_msgs::memory_asked::Keep =
+            serde_json::from_value(stage.asked()[0].2.clone()).unwrap();
+        assert_eq!(keep.check(), Ok(()));
+        assert_eq!(keep.light_stays_on, light);
+        assert_eq!(keep.person.as_deref(), (!light).then_some(ANA));
+    }
+}
+
 /// "For an hour" is kept with when that is, by the lamp's clock. A time that is past or is none is
 /// not kept as one for good, and the model is told why.
 #[tokio::test]
