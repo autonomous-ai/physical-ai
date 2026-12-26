@@ -266,7 +266,7 @@ mod tests {
     #[test]
     fn the_phone_explains_where_to_get_a_missing_voice_key() {
         assert!(PAGE.contains(r#"aria-describedby="key-hint""#));
-        assert!(PAGE.contains("setup link from the box"));
+        assert!(PAGE.contains("Open your setup link again"));
         assert!(PAGE.contains("autonomous.ai account"));
         assert!(PAGE.contains(r#"e.message === "the lamp needs its voice key""#));
         assert!(PAGE.contains(r#"? $("key-hint").textContent"#));
