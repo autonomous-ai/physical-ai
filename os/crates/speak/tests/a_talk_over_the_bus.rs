@@ -299,19 +299,9 @@ fn serve(root: &Path, services: Vec<String>) -> Serve {
         unit: Some("pai-act.service".to_owned()),
     };
     let allowed = [pai_bus::Writer::new("pai-act.service", "root")];
-    let typed = |topic, of| bus.subscribe_typed(topic, NAME, of).unwrap();
-    let doors = Doors {
-        goals: Server::bind_private_for_test(&bus, SAY, "pai_msgs/Say", NAME, &allowed, act)
-            .unwrap(),
-        played: typed(SpeakerPlayed::TOPIC, SpeakerPlayed::TYPE),
-        stops: typed(ActRequest::TOPIC, ActRequest::TYPE),
-        hold: typed(GateHold::TOPIC, GateHold::TYPE),
-        senses: typed(GateSenses::TOPIC, GateSenses::TYPE),
-        mute: typed(VoiceMute::GATE_TOPIC, VoiceMute::TYPE),
-        turns: typed(HearingTurn::TOPIC, HearingTurn::TYPE),
-        verdicts: typed(CallVerdict::TOPIC, CallVerdict::TYPE),
-        decisions: typed(MindDecision::TOPIC, MindDecision::TYPE),
-    };
+    let goals =
+        Server::bind_private_for_test(&bus, SAY, "pai_msgs/Say", NAME, &allowed, act).unwrap();
+    let doors = Doors::for_a_test(&bus, goals).unwrap();
     let of = |base_url: &String| Setting {
         provider: Provider::ElevenLabs,
         base_url: base_url.clone(),
