@@ -346,7 +346,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
         // Ruling 1 of 23 Dec 2026: the mind moves from its crate's folder into the
         // product, as the B arm ran it. It judges each line too.
         "product/pai-mind.service" => {
-            Some("4bcf332181d3780935f256550b2de919fc2b569335206c17b1d193ea438cc409")
+            Some("6eed401e425bbd0c7a527b887618e08c7d0c0fd18476f3c21f80b3d88df82544")
         }
         "product/pai-thought.service" => {
             Some("b20106768bc19b5ffb0f21d206ba6cc8c6970a45c5c6fe06d8c9a955db5f820c")
@@ -372,13 +372,13 @@ fn added_digest(name: &str) -> Option<&'static str> {
         // The programs in the old voice's place (#12964): the sound card, the words out of it, the words
         // into it, and the stop word.
         "product/pai-sound.service" => {
-            Some("d4b1dd4198d292b10d3382179f8e14938ada5dbece7e27907b17117b9f377405")
+            Some("0a7db5b3f5303fee90ebd3bbf77cf9618133d379d8d0541ec30385990fe5930d")
         }
         "product/pai-hear.service" => {
-            Some("223a7df38aab572f2b41827c58c0f183ebcaef3062a007655624d342066c007f")
+            Some("84e7949707edc50b6fdbd59d1321cdf6a1c69237186fe8ef28ce6a5791c7f213")
         }
         "product/pai-speak.service" => {
-            Some("a3306c6c4bfb820d0f9f3a1e49d2d184f4fd75bcff4a68a10fe82f389c656933")
+            Some("8c48d695ca18a2b3669952dd4d8602f862c143a397dbff443943141553aca589")
         }
         "product/pai-stop.service" => {
             Some("bb5ea0e75df2058aa69d558fc504cc7482f270fb4e86b71396a7ec1ddab6a437")
@@ -593,6 +593,43 @@ const OLD_NAMES: &str = concat!(
 /// piece of its replayed historical bytes, and what replaces it. Each piece
 /// is there exactly once, so an edit never matches by accident.
 const EDITED: &[(&str, &str, &str)] = &[
+    // `pai-peek` retired (#12964): nothing starts after it, reads an agent's steps for it, or removes
+    // what it kept.
+    (
+        "product/pai-bridge.service",
+        "pai-npu.service pai-peek.service pai-services.service",
+        "pai-npu.service pai-services.service",
+    ),
+    (
+        "product/pai-bridge.service",
+        " -/run/pai-npu -/run/pai-peek -/run/pai-phonon",
+        " -/run/pai-npu -/run/pai-phonon",
+    ),
+    (
+        "product/pai-cloud.service",
+        "# The owner's dev monitor from the app (#5883, #6401; cloud.md \"The dev monitor\"): monitor.set/get/link in `can`, so the\n\
+         # app shows its switch. The monitor itself stays off until the owner turns it on in the app. On for every lamp: the lead's call (16 Nov).\n",
+        "",
+    ),
+    (
+        "product/pai-tasks.service",
+        "# An OpenClaw task's own steps on the bus (#7267, docs/tasks.md \"An agent's steps\"): each tool call, its result's first\n\
+         # 120 bytes, the agent's reply and an error, read from its session in OpenClaw's SQLite every second (read-only),\n\
+         # nothing written. Read while pai-peek is in monitor mode (#9211: the words go only to its socket, the bus\n\
+         # copy has none).\n",
+        "",
+    ),
+    (
+        "product/pai-setup-change@.service",
+        "only from pai-cloud; the\n\
+         # dev monitor's kept turns (#9211, pai-peek's StateDirectory), removed at the owner's Off once pai-peek stopped.\n",
+        "only from pai-cloud.\n",
+    ),
+    (
+        "product/pai-setup-change@.service",
+        " -/var/lib/pai/light -/var/lib/pai-peek\n",
+        " -/var/lib/pai/light\n",
+    ),
     // The room's plain microphone for pai-hear (docs/pai-hear.md, 26 Dec).
     (
         "product/pai-ears.service",
@@ -692,7 +729,7 @@ const EDITED: &[(&str, &str, &str)] = &[
     (
         "product/pai-bridge.service",
         "peek's, seen's, the linked services',\n",
-        "peek's, seen's, the mind's, the linked services',\n",
+        "seen's, the mind's, the linked services',\n",
     ),
     (
         "product/pai-bridge.service",
@@ -1530,7 +1567,6 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             ),
             1,
         ),
-        "product/pai-peek.service" => text.replacen("$$LAMP_PEEK", "$${PAI_PEEK-$$LAMP_PEEK}", 1),
         "product/pai-schedule.service" => {
             text.replacen("--zone ${PAI_ZONE}", "--zone environment", 1)
         }
@@ -1854,7 +1890,8 @@ fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // its socket (contract 0.197).
     // What a new lamp has met (contract 0.212).
     // The settings program of setup.
-    assert_eq!(install::PRODUCT.len(), 80);
+    // `pai-peek` retired (#12964).
+    assert_eq!(install::PRODUCT.len(), 79);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1895,8 +1932,8 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     // ruling 1 of 23 Dec 2026 (`added_digest`). `pai-search` (#12578).
     // `pai-call` retired: it runs inside `pai-mind`. The unit of one act and its socket (contract 0.197).
     // What a new lamp has met (contract 0.212).
-    // The settings program of setup.
-    assert_eq!(build.units.len(), 68);
+    // The settings program of setup. `pai-peek` retired (#12964).
+    assert_eq!(build.units.len(), 67);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),

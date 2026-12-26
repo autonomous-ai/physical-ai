@@ -282,6 +282,8 @@ struct Stage {
     outcomes: Arc<outcomes::Kept>,
     /// Each line journalled in memory, as its body.
     journalled: Mutex<Vec<Value>>,
+    /// The old monitor kept something, and whether it can be removed.
+    monitored: Option<bool>,
     /// How each say ends on `robot/outcome`, as soon as it is taken: never by default.
     says_end: Option<Went>,
     /// How much of a talk was heard, as its end tells it.
@@ -373,6 +375,12 @@ impl acts::Actors for Stage {
             .get(service.name)
             .cloned()
             .unwrap_or_else(|| Err("not_there".into()))
+    }
+    fn forget_monitored(&self) -> std::io::Result<bool> {
+        match self.monitored {
+            Some(false) => Err(std::io::ErrorKind::PermissionDenied.into()),
+            there => Ok(there.is_some()),
+        }
     }
     fn set_up(&self, change: &Value) -> Result<(), String> {
         let service = acts::Service {
@@ -1450,6 +1458,7 @@ async fn a_line_is_answered_as_the_model_writes_from_the_moment_and_memory() {
             says: vec![],
             quiet: None,
             withheld: None,
+            over: None,
         }
     );
     assert_eq!(kept.all(), std::slice::from_ref(&decision));
@@ -1831,6 +1840,14 @@ fn a_recalled_line_says_whose_it_is_when_memory_knows() {
             "earlier, Lynn said: I sing on Tuesdays",
             "kept (number 2), from Lynn: has a cat"
         ]
+    );
+    // Of the day that was asked for, and put right since: the words are today's, and it says so.
+    let changed = json!({"entries": [
+        {"kind": "kept", "id": 3, "at_unix_ms": 3, "text": "the dentist is on Monday", "changed": true},
+    ]});
+    assert_eq!(
+        bus_door::recalled_lines(&changed, None),
+        ["kept (number 3), changed since, now: the dentist is on Monday"]
     );
     for unknown in [json!("unknown"), json!(null), json!("Lynn")] {
         assert_eq!(
@@ -4201,6 +4218,7 @@ fn the_decision_is_the_contracts_and_passes_its_checks() {
         says: vec![],
         quiet: None,
         withheld: None,
+        over: None,
     };
     let said = bus_door::contract(&decision).unwrap();
     said.check().unwrap();
@@ -4955,6 +4973,7 @@ async fn a_moment_says_the_hello_through_the_voice_and_takes_it_at_its_first_wor
             says: vec![format!("{}-s1", decision.id)],
             quiet: None,
             withheld: None,
+            over: None,
         }]
     );
     bus_door::contract(&decision).unwrap().check().unwrap();
@@ -10110,7 +10129,7 @@ fn a_story_with(
 /// rest is said after it, once, with the move that goes with it.
 #[tokio::test]
 async fn a_story_makes_room_at_the_end_of_a_sentence_and_goes_on_after() {
-    let ((mind, model, room, stage, _), first, _) = a_story_with_the_tea_ready(true);
+    let ((mind, model, room, stage, kept), first, _) = a_story_with_the_tea_ready(true);
     let tea = async {
         while stage.unsaid.lock().unwrap().is_empty() {
             tokio::time::sleep(Duration::from_millis(5)).await;
@@ -10118,11 +10137,18 @@ async fn a_story_makes_room_at_the_end_of_a_sentence_and_goes_on_after() {
         // While the tea is told, no more of the story is asked for.
         tokio::time::sleep(Duration::from_millis(400)).await;
         assert_eq!(stage.said.lock().unwrap().len(), 1);
+        let over = kept.all().iter().any(|decision| decision.over.is_some());
+        assert!(!over, "the rest of it is to come");
         room.beside.store(false, Ordering::SeqCst);
     };
     let story = mind.hear_aloud(said_ago("h-1.2-3", "tell me a long story", 2));
     let (heard, ()) = tokio::join!(story, tea);
     assert!(heard.expect("answered").decision.said);
+    // Told as over once, by its last decision: after the rest was said, not after the first part.
+    let told = kept.all();
+    let over: Vec<_> = told.iter().map(|decision| decision.over).collect();
+    assert_eq!(over, [None, Some(pai_msgs::AnswerOver::Whole)], "{told:?}");
+    assert_eq!(told[0].id, told[1].id);
     assert_eq!(model.asked().len(), 1, "the rest is not written again");
     let said = stage.said.lock().unwrap().clone();
     assert_eq!(said.len(), 2, "{said:?}");
@@ -11435,6 +11461,7 @@ async fn a_stop_found_in_a_line_ends_what_was_asked_before_it_and_not_its_own_an
     assert_eq!(stage.said.lock().unwrap()[0].1, "On the shelf.");
     mind.published(None).await;
     let told: Vec<_> = (kept.all().into_iter())
+        .filter(|one| one.over.is_none())
         .map(|one| (one.cause_id, one.quiet))
         .collect();
     let let_go = ("h-1.2-5".to_owned(), Some("stopped".to_owned()));
@@ -11664,7 +11691,8 @@ async fn a_line_overtaken_by_a_newer_one_has_one_decision() {
     let of = |line: &str| {
         let lines =
             |one: &&Decision| one.cause_id == line || one.also.iter().any(|also| also == line);
-        told.iter().filter(lines).filter(|one| one.said).count()
+        let begun = |one: &&Decision| one.said && one.over.is_none();
+        told.iter().filter(lines).filter(begun).count()
     };
     assert_eq!((of("h-1.2-3"), of("h-1.2-4")), (1, 1), "{told:?}");
     assert!(told.iter().all(|one| one.quiet.is_none()), "{told:?}");
@@ -14834,6 +14862,42 @@ async fn a_correction_takes_the_old_ones_place() {
     }
 }
 
+/// What memory can't hold whole is kept nowhere, and the model hears why, so it can say it shorter: a
+/// correction isn't asked again as a plain keep either.
+#[tokio::test]
+async fn what_is_too_long_to_keep_is_told_to_the_model() {
+    let long = "ờ".repeat(130);
+    for (name, args) in [
+        ("remember", json!({"text": long})),
+        (
+            crate::remembered::CORRECT,
+            json!({"text": long, "number": 4}),
+        ),
+    ] {
+        let stage = Stage::default().answering(acts::MEMORY_REMEMBER, Err("too_long".to_owned()));
+        let (mind, model, _, stage) = remembering(
+            vec![
+                Turn::says(&[]).calling(name, args),
+                Turn::says(&["In short?"]),
+            ],
+            stage,
+        );
+        hear(&mind, from("7", "remember all of this")).await;
+        assert_eq!(stage.asked().len(), 1, "{name}");
+        let told = model.asked()[1].messages.last().unwrap()["content"].clone();
+        let told: Value = serde_json::from_str(told.as_str().unwrap()).unwrap();
+        assert_eq!(
+            (&told["ok"], &told["why"]),
+            (&json!(false), &json!("too_long"))
+        );
+        // In characters of these very words: it can't count bytes.
+        assert_eq!(
+            (&told["most_characters"], &told["yours_has"]),
+            (&json!(100), &json!(130))
+        );
+    }
+}
+
 /// "Don't talk to me unless I ask you" (the lamp of 25 Dec, 23:24): kept as theirs, for from then
 /// on. The line then has its answer, also when the lamp says nothing: no other talk answers it.
 #[tokio::test]
@@ -14893,18 +14957,44 @@ async fn a_wish_for_the_light_is_kept_as_the_rooms() {
 /// end it can say the opposite.
 #[tokio::test]
 async fn a_wish_that_memory_cannot_hold_whole_is_not_kept() {
-    let args = json!({"text": "Đừng bật nhạc khi có khách, ".repeat(10) + "trừ khi tôi nhờ."});
-    let (mind, model, _, stage) = remembering(
-        vec![
-            Turn::says(&[]).calling(acts::FROM_NOW_ON, args),
-            Turn::says(&["Say it shorter?"]),
-        ],
-        Stage::default(),
-    );
-    hear(&mind, from("7", "no music when there are guests")).await;
-    assert!(stage.asked().is_empty());
-    let told = model.asked()[1].messages.last().unwrap()["content"].clone();
-    assert!(told.as_str().unwrap().contains("too_long"), "{told}");
+    let text = "Đừng bật nhạc khi có khách, ".repeat(10) + "trừ khi tôi nhờ.";
+    let mut holds = Vec::new();
+    // Its end and its light stand beside the words, and leave them less.
+    for beside in [json!({}), json!({"light_stays_on": true})] {
+        let mut args = beside.clone();
+        args["text"] = json!(text);
+        let (mind, model, _, stage) = remembering(
+            vec![
+                Turn::says(&[]).calling(acts::FROM_NOW_ON, args),
+                Turn::says(&["Say it shorter?"]),
+            ],
+            Stage::default(),
+        );
+        hear(&mind, from("7", "no music when there are guests")).await;
+        assert!(stage.asked().is_empty());
+        let told = model.asked()[1].messages.last().unwrap()["content"].clone();
+        let told: Value = serde_json::from_str(told.as_str().unwrap()).unwrap();
+        assert_eq!(told["why"], "too_long", "{told}");
+        assert_eq!(told["yours_has"], json!(text.chars().count()));
+        holds.push(told["most_characters"].as_u64().unwrap() as usize);
+        // What it was told fits, does.
+        let mut args = beside;
+        args["text"] = json!(
+            text.chars()
+                .take(*holds.last().unwrap())
+                .collect::<String>()
+        );
+        let (mind, _, _, stage) = remembering(
+            vec![
+                Turn::says(&[]).calling(acts::FROM_NOW_ON, args),
+                Turn::says(&["Okay."]),
+            ],
+            Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 9}))),
+        );
+        hear(&mind, from("7", "no music when there are guests")).await;
+        assert_eq!(stage.asked().len(), 1);
+    }
+    assert!(holds[1] < holds[0], "{holds:?}");
 }
 
 /// "For an hour" is kept with when that is, by the lamp's clock. A time that is past or is none is
@@ -15231,6 +15321,7 @@ async fn everything_about_them_is_forgotten_once_they_said_yes() {
             asked.extend([
                 ("tasks/forget_sessions", json!({})),
                 ("set_up", json!({"owner_place": null})),
+                ("set_up", json!({"kept_logs": null})),
             ]);
         }
         let did: Vec<_> = stage
@@ -15490,11 +15581,63 @@ async fn what_could_not_be_forgotten_is_said() {
         said[4]
     );
     let not_gone = r#""not_gone":["their reminders and timers"]"#;
-    for (owner, asked) in [(false, 2), (true, 4)] {
+    for (owner, asked) in [(false, 2), (true, 5)] {
         let gone = json!({"ok": true, "removed": 12, "owner": owner});
         let (stage, said) = everything(gone, Err("no_answer".into()), &yes_to_it()).await;
         assert!(said[4].contains(not_gone), "{}", said[4]);
         assert_eq!(stage.asked().len(), asked, "{:?}", stage.asked());
+    }
+}
+
+/// What the old monitor kept goes with anybody's, and is told of only on a lamp that has any.
+#[test]
+fn what_the_old_monitor_kept_goes_too() {
+    for (monitored, told) in [
+        (None, None),
+        (Some(true), Some("gone")),
+        (Some(false), Some("not_gone")),
+    ] {
+        let stage = Stage {
+            monitored,
+            ..Stage::default()
+        };
+        let stage = stage
+            .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true})))
+            .answering(acts::SCHEDULE_CALL, Ok(json!({"ok": true})));
+        let said = forget_me::forget(&stage, ANA, "a-1");
+        let named = |list: &str| said[list].to_string().contains("your old monitor kept");
+        assert_eq!(
+            ["gone", "not_gone"].into_iter().find(|list| named(list)),
+            told,
+            "{said}"
+        );
+        assert_eq!(said["ok"], monitored != Some(false));
+    }
+    // Memory first: while that hasn't let go, nothing else does.
+    let stage = Stage {
+        monitored: Some(true),
+        ..Stage::default()
+    };
+    let said = forget_me::forget(&stage, ANA, "a-1").to_string();
+    assert!(!said.contains("your old monitor kept"), "{said}");
+}
+
+/// The town and the kept logs of who set the lamp up are gone only once their helper says so.
+#[test]
+fn what_the_helper_refuses_is_not_told_as_gone() {
+    for helper in [Ok(json!({"ok": true})), Err("refused".to_owned())] {
+        let took = helper.is_ok();
+        let stage = Stage::default()
+            .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "owner": true})))
+            .answering(acts::SCHEDULE_CALL, Ok(json!({"ok": true})))
+            .answering(acts::FORGET_SESSIONS, Ok(json!({"forgotten": true})));
+        stage.replies.lock().unwrap().insert("set_up", helper);
+        let said = forget_me::forget(&stage, ANA, "a-1");
+        let list = said[if took { "gone" } else { "not_gone" }].to_string();
+        for what in ["the town they set", "the logs you kept"] {
+            assert!(list.contains(what), "{said}");
+        }
+        assert_eq!(said["ok"], took);
     }
 }
 

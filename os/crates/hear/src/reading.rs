@@ -266,6 +266,7 @@ mod tests {
         Service {
             address,
             key: "the-key".into(),
+            signs: "Bearer",
             language: "en".into(),
             terms: Vec::new(),
         }

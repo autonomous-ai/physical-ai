@@ -624,7 +624,7 @@ FIELDS = {
                      "start_us": _us},
     "mind/decision": {"id": _id, "cause": _enum("line", "moment", "repair"), "cause_id": _id,
                       "acts": _list(8, _obj({"actor": _enum(*ACTORS), "verb": _name, "setting": _code})),
-                      "said": _boolean, "quiet": _code},
+                      "said": _boolean, "quiet": _code, "over": _enum("whole", "cut")},
     "robot/outcome": OUTCOME,
     # What the lamp feels is not listed: it stays on the lamp (pai_msgs::FIELDS_STAY_ON_THE_LAMP).
     "world/events": {"kind": _enum(*WORLD_EVENTS), "at_us": _us},

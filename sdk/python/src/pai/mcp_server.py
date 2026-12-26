@@ -85,7 +85,7 @@ ears/sudden expression/body expression/rest_request expression/rest_state
 expression/sleep_claim expression/state expression/unplug_state eyes/light eyes/near robot/health robot/online
 robot/pause robot/selftest robot/shutdown_request light/command light/drawn light/mark light/mark_drawn
 light/outranked light/reached light/request light/show light/state light/test logs name/heard
-output/caps peek/monitor privacy/observation privacy/state privacy/switch reports/request
+output/caps privacy/observation privacy/state privacy/switch reports/request
 reports/state ring/unplug_state room/presence room/state selftest/speaker selftest/speaker/request setup/language skills/events
 speaker/state speaker/volume stop/heard update/check update/engine_install update/status voice/activity
 gate/muted voice/camera_permit voice/link voice/mute voice/permission voice/playout voice/privacy voice/progress

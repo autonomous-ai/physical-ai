@@ -1093,6 +1093,15 @@ fn a_mind_decision_names_acts_and_never_words() {
             ..read.clone()
         },
         MindDecision {
+            over: Some(pai_msgs::AnswerOver::Whole),
+            said: false,
+            ..read.clone()
+        },
+        MindDecision {
+            over: Some(pai_msgs::AnswerOver::Cut),
+            ..moment
+        },
+        MindDecision {
             cause_id: String::new(),
             ..read
         },

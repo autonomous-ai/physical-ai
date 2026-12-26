@@ -236,8 +236,6 @@ class topics:
     """Something like the lamp's name was heard in what its microphone hears (contract 0.342): `hearing`, which one it is, `score`, how sure `pai-name` is, from 0 to 1, how many milliseconds before this w…"""
     output_caps = Topic("output/caps")
     """Actions session, persisted revision and up to eight source-owned light/volume ceilings"""
-    peek_monitor = Topic("peek/monitor")
-    """Whether pai-peek runs in monitor mode (`on`), said by pai-peek every 5 s while it runs (on once its words socket listens; off at start in any other mode and when it stops), read by the voice and pa…"""
     policy_decisions = Topic("policy/decisions")
     """What the policy decided (policy.md): what it was about, the choice, its probability, the decision model's answer to each question by the question's name, who decided, how long the asking took, whet…"""
     privacy_observation = Topic("privacy/observation")
@@ -437,6 +435,8 @@ class topics:
     """No longer sent: read name/heard, which tells each hearing of the name with how sure it is."""
     onboarding_pending = Topic("onboarding/pending")
     """No longer sent: no topic says whether the setup walk is under way."""
+    peek_monitor = Topic("peek/monitor")
+    """No longer sent: nothing on the robot says it any more, and nothing replaces it."""
     voice_arrival = Topic("voice/arrival")
     """No longer sent: read world/events and take the events of kind arrived."""
     voice_remarked = Topic("voice/remarked")

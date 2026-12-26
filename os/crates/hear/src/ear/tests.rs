@@ -1,8 +1,14 @@
 //! The loop on a real bus, with services of its own on loopback.
 use super::*;
 use futures_util::{SinkExt, StreamExt};
-use pai_bus::{Declaration, caller::Caller, service::Server};
-use pai_msgs::{AgainHad, CallPause, Finished, MicrophoneSound, ReadAgain, Somebody, TurnState};
+use pai_bus::{
+    Declaration,
+    caller::Caller,
+    service::{Client, Server},
+};
+use pai_msgs::{
+    AgainHad, CallPause, Finished, HearingOpen, MicrophoneSound, ReadAgain, Somebody, TurnState,
+};
 use pai_turn_end_wire::{Availability, Classifier, Outcome, Submit, Token};
 use std::{
     path::PathBuf,
@@ -189,10 +195,21 @@ impl Room {
         let service = |address: String| Service {
             address,
             key: "the-key".into(),
+            signs: "Bearer",
             language: "en".into(),
             terms: Vec::new(),
         };
+        let caller = Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some("pai-control.service".into()),
+        };
+        // As root here: a Mac has no user of the lamp's.
+        let allowed = &[Writer::new("pai-control.service", "root")];
+        let (door, of) = (HearingOpen::SERVICE, HearingOpen::TYPE);
+        let door = Server::bind_private_for_test(&bus, door, of, "hear", allowed, caller);
         let services = Services {
+            door: Door::new(door.unwrap()),
             live: service(format!("ws://{at}/listen")),
             by: HeardBy::Parakeet,
             whole: service(format!("http://{read_at}/listen")),
@@ -828,4 +845,83 @@ fn how_sure_the_ears_are_of_a_person_goes_with_the_line() {
     room.hears(1_000, false);
     let over = room.over();
     assert_eq!((over.words.is_some(), over.person_sure), (true, None));
+}
+
+/// A paired computer asked for a turn: whoever speaks next speaks to the lamp, and the computer hears that they do. The
+/// line after it is anybody's again.
+#[test]
+fn a_computer_opens_the_next_line() {
+    let mut room = Room::new("opened");
+    let bus = Bus::new(&room.root).unwrap();
+    let asks = |for_ms: u32| {
+        let bus = bus.clone();
+        let asks = thread::spawn(move || {
+            let (service, of) = (HearingOpen::SERVICE, HearingOpen::TYPE);
+            let mut control = Client::new_private(&bus, service, of, "control").unwrap();
+            let id = format!("turn-{for_ms}");
+            let body = serde_json::json!(HearingOpen { for_ms });
+            let answer = control.call(&id, &body, Duration::from_secs(20));
+            answer.map_err(|error| error.to_string())
+        });
+        thread::sleep(Duration::from_millis(200));
+        asks
+    };
+    let over = |room: &mut Room| {
+        room.hears(1_000, true);
+        room.hears(700, false);
+        room.over()
+    };
+    let refused = |why: &str| Err(why.to_owned());
+
+    assert_eq!(asks(9_000).join().unwrap(), refused("muted"));
+    room.senses(true);
+    assert_eq!(over(&mut room).opened, Some(OpenedBy::Person));
+    room.opens();
+
+    let (first, second) = (asks(9_001), asks(9_002));
+    assert_eq!(first.join().unwrap(), refused("newer"));
+    let line = over(&mut room);
+    assert_eq!(line.opened, Some(OpenedBy::Computer));
+    assert_eq!(
+        second.join().unwrap(),
+        Ok(serde_json::json!({"line": line.line}))
+    );
+    room.opens();
+    assert_eq!(over(&mut room).opened, Some(OpenedBy::Person));
+
+    assert_eq!(asks(1).join().unwrap(), refused("nobody_spoke"));
+    // Taken back: whoever speaks then doesn't speak for the computer.
+    let waits = asks(9_003);
+    assert_eq!(asks(0).join().unwrap(), Ok(serde_json::json!({})));
+    assert_eq!(waits.join().unwrap(), refused("withdrawn"));
+    assert_eq!(over(&mut room).opened, Some(OpenedBy::Person));
+}
+
+/// The program that asked is gone before anybody speaks, started again perhaps: the lamp hears on, and whoever speaks
+/// then doesn't speak for that computer.
+#[test]
+fn a_computer_that_is_gone_opens_nothing() {
+    let mut room = Room::new("asker-gone");
+    let bus = Bus::new(&room.root).unwrap();
+    room.senses(true);
+    let ask = |id: &str, for_ms: u32| {
+        let (service, of) = (HearingOpen::SERVICE, HearingOpen::TYPE);
+        let mut control = Client::new_private(&bus, service, of, "control").unwrap();
+        let body = serde_json::json!(HearingOpen { for_ms });
+        // Its time is over, or it is just told that nobody spoke.
+        control
+            .call(id, &body, Duration::from_millis(300))
+            .unwrap_err();
+    };
+    ask("long", 9_000);
+    room.hears(1_000, true);
+    room.hears(700, false);
+    assert_eq!(room.over().opened, Some(OpenedBy::Person));
+    room.opens();
+    // And with the time it asked for over.
+    ask("short", 400);
+    thread::sleep(Duration::from_millis(300));
+    room.hears(1_000, true);
+    room.hears(700, false);
+    assert_eq!(room.over().opened, Some(OpenedBy::Person));
 }
