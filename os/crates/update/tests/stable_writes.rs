@@ -342,7 +342,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("7ebd0282bde2b821acee3e0b3783fd1f30864ee07fff4bd2e9c9b4cb804c31df")
         }
         "product/pai-act-run.socket" => {
-            Some("2d0a2736d7973beb9e2eaa978c3a234f689e323d6954e116bc3f2f7a8819359d")
+            Some("25cf4134d35b5a5ffa9ad74b14a8765afa887f21f41fa2cc5f18f43549d1cbcb")
         }
         // Ruling 1 of 23 Dec 2026: the mind moves from its crate's folder into the
         // product, as the B arm ran it. It judges each line too.
