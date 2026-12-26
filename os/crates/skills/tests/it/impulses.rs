@@ -1047,7 +1047,8 @@ fn a_persons_ask_starts_a_skills_work_and_the_lamps_own_never_does() {
 }
 
 /// The lamp may read its owner the day's calendar at a moment it picks itself (contract 0.326); the
-/// check that they are there, alone, is the read's own. A person's ask for one isn't answered here.
+/// check that they are there, alone, is the read's own. A person's ask for one isn't answered here. One
+/// with its own time (contract 0.354) runs at it, and one without can't be run as if it had.
 #[test]
 fn a_skill_that_reads_a_linked_service_runs_when_the_lamp_picks_it() {
     let dir = tempfile::Builder::new()
@@ -1058,6 +1059,19 @@ fn a_skill_that_reads_a_linked_service_runs_when_the_lamp_picks_it() {
     let skill = root.join("skills/morning-agenda");
     let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/morning-agenda");
     copy(&shipped, &skill);
+    let timed = root.join("skills/agenda-at-eight");
+    copy(&shipped, &timed);
+    let page = fs::read_to_string(shipped.join("SKILL.md")).unwrap();
+    let page = page.replace("name: morning-agenda", "name: agenda-at-eight");
+    fs::write(timed.join("SKILL.md"), page).unwrap();
+    fs::write(
+        timed.join("skill.toml"),
+        "kind = \"installable\"\nversion = \"1.0.0\"\n[permissions]\nspeak = true\n\
+         services = { google_calendar = \"read\" }\n\
+         [schedule]\nkind = \"daily\"\ntime = \"08:00\"\n\
+         [[do]]\nread = { service = \"google_calendar\", what = \"events\", day = \"today\" }\n",
+    )
+    .unwrap();
     let bus = Bus::new(root.join("bus")).unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
     command
@@ -1080,12 +1094,12 @@ fn a_skill_that_reads_a_linked_service_runs_when_the_lamp_picks_it() {
     let _running = Running(command.spawn().unwrap());
     wait_until_started(&bus);
     let deadline = Instant::now() + Duration::from_secs(60);
-    let ask = |id: &str, priority: &str| loop {
-        let body = json!({"id": id, "cause": "step-1-fits", "skill": "morning-agenda", "impulse": null,
+    let ask = |id: &str, priority: &str, skill: &str, args: Value| loop {
+        let body = json!({"id": id, "cause": "step-1-fits", "skill": skill, "impulse": null,
             "claim": {"source": "policy", "priority": priority,
                       "clock_id": pai_bus::kernel_boot_id().unwrap_or("host"),
                       "until_us": pai_bus::monotonic_us() + 10_000_000},
-            "args": {}});
+            "args": args});
         let answer: Result<Value, _> =
             pai_bus::service::Client::new_private(&bus, "skills/run", "pai_msgs/SkillsRun", "test")
                 .and_then(|mut client| client.call(id, &body, Duration::from_secs(3)));
@@ -1095,8 +1109,17 @@ fn a_skill_that_reads_a_linked_service_runs_when_the_lamp_picks_it() {
         }
         thread::sleep(Duration::from_millis(100));
     };
-    let persons = ask("r-1", "person");
-    assert_eq!(persons["why"], "needs_owner", "{persons}");
-    let own = ask("r-2", "skill");
+    let its_time = || json!({"at_its_time": true});
+    for (id, skill, args) in [
+        ("r-1", "morning-agenda", json!({})),
+        ("r-2", "morning-agenda", its_time()),
+        ("r-3", "agenda-at-eight", json!({})),
+    ] {
+        let persons = ask(id, "person", skill, args);
+        assert_eq!(persons["why"], "needs_owner", "{id}: {persons}");
+    }
+    let own = ask("r-4", "skill", "morning-agenda", json!({}));
     assert_eq!(own["accepted"], true, "{own}");
+    let at_eight = ask("r-5", "person", "agenda-at-eight", its_time());
+    assert_eq!(at_eight["accepted"], true, "{at_eight}");
 }

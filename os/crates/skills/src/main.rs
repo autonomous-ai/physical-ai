@@ -2635,8 +2635,8 @@ impl ImpulseSide {
             asked_for(body, ActFor::Own)
         };
         // A linked service written waits for the person's own yes at its tool (rule R12), never
-        // started on another part's word. One read is started for the lamp's own pick alone (the
-        // PM's ruling, 26 Dec), and says nothing until its own check has seen the owner there, alone
+        // started on another part's word. One read is started for the lamp's own pick (the PM's
+        // ruling, 26 Dec) and at the skill's own time, and says nothing until its own check has seen the owner there, alone
         // ([`pai_skills::service_read`]). Work handed to an agent goes on a
         // person's ask the mind gave the skill's function (the PM's ruling, 23 Dec: the model
         // decides, by no words of the person's), and on nobody else's. Its hand-over still
@@ -2644,7 +2644,7 @@ impl ImpulseSide {
         let persons = (by_function || at_its_time) && act == ActFor::Person;
         if run.calls.iter().any(|call| match call {
             Call::ServiceWrite(_) => true,
-            Call::ServiceRead(_) => act == ActFor::Person,
+            Call::ServiceRead(_) => act == ActFor::Person && !at_its_time,
             Call::Task(_) => !persons,
             _ => false,
         }) {
