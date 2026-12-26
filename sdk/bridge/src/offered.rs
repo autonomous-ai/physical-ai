@@ -5,7 +5,7 @@
 use crate::channels::{CLIENT_TYPE, UNDECLARED, never_offered};
 
 /// The lamp's topics that programs are offered, in order.
-pub const OFFERED: [&str; 171] = [
+pub const OFFERED: [&str; 170] = [
     "account/state",
     "act/now",
     "act/progress",
@@ -174,7 +174,6 @@ pub const OFFERED: [&str; 171] = [
     "voice/tone",
     "voice/turn",
     "voice/turn_record",
-    "voice/turn_time",
     "world/events",
     "world/state",
 ];
@@ -282,7 +281,7 @@ pub const NOT_OFFERED: [&str; 10] = [
 /// what to read instead. While the bus has none, the bridge lists it still, so that a program that
 /// asks for it goes on without it and is told in one sentence. sdk/reference/gen.py reads this list
 /// to keep the names in the libraries.
-pub const GONE: [(&str, &str, &str); 25] = [
+pub const GONE: [(&str, &str, &str); 26] = [
     (
         "addon/ask",
         "pai_msgs/AddonAsk",
@@ -399,6 +398,11 @@ pub const GONE: [(&str, &str, &str); 25] = [
         "voice/turn_accounting",
         "pai_msgs/TurnAccounting",
         "the voice's own counts are not told to programs",
+    ),
+    (
+        "voice/turn_time",
+        "pai_msgs/VoiceTurnTime",
+        "take the time from voice/heard to the first speaker/played after it",
     ),
 ];
 

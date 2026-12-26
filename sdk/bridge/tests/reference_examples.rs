@@ -61,7 +61,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::HandsWanted>(&mut failed, "topics.md humans/hands/wanted", r#"{"wanted": true}"#);
     check::<pai_msgs::HumanPosture>(&mut failed, "topics.md humans/posture", r#"{"window_s": 1, "bad_share": 0.5, "region": "neck"}"#);
     check::<pai_msgs::RoomActivity>(&mut failed, "topics.md room/activity", r#"{"state": "away", "for_s": 1, "sitting_s": 1, "baseline": true, "yawns": 1, "left_by": "left"}"#);
-    check::<pai_msgs::RoomPresence>(&mut failed, "topics.md room/presence", r#"{"someone": true, "someone_now": true, "nobody_s": 1, "by": "face"}"#);
+    check::<pai_msgs::RoomPresence>(&mut failed, "topics.md room/presence", r#"{"someone": true, "someone_now": true, "nobody_s": 1, "seen_empty": true, "by": "face"}"#);
     check::<pai_msgs::RoomState>(&mut failed, "topics.md room/state", r#"{"state": "unknown", "another_voice": true}"#);
     check::<pai_msgs::StoodUp>(&mut failed, "topics.md room/stood_up", r#"{"sitting_s": 1, "side": "left"}"#);
     check::<pai_msgs::SpeakerCheck>(&mut failed, "topics.md selftest/speaker", r#"{"id": "example", "verdict": "example", "reason": "example", "rise_db": 0.5, "delay_ms": 1, "cancelled_db": 0.5, "cancelled_median_db": 0.5, "cancelled_lower_bound": true, "turn_age_s": 1}"#);
@@ -96,7 +96,6 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::VoiceTone>(&mut failed, "topics.md voice/tone", r#"{"request": 1, "arousal": 0.5, "sure": 0.5, "valence": 0.5}"#);
     check::<pai_msgs::VoiceTurn>(&mut failed, "topics.md voice/turn", r#"{"request": 1, "verdict": "answered"}"#);
     check::<pai_msgs::doctor::TurnRecord>(&mut failed, "topics.md voice/turn_record", r#"{"turn": 1, "at_min": 1, "heard_to_first_sound_ms": 1, "cut_ins": 1, "tool_calls": 1, "tool_timeouts": 1, "tool_errors": 1, "outcome": "answered", "words_heard": 1, "words_said": 1, "heard_wrongly": true, "name_missed": true, "held_then_repeated": true, "failed": [{"kind": "stt", "outcome": "error", "http": 1, "fault": "local", "waited_ms": 1, "request": 1}], "proofs": [{"kind": "stt", "proved": true}], "route": "first", "build": 1, "epoch": 1, "seq": 1, "admission": "admitted", "origin": "person", "terminal": "completed", "provider_wrote": "yes", "local_wrote": "yes", "provider_audio": "yes", "settled": "yes", "provider_complete": "yes", "playback_gaps": 1, "build_id": "example", "clock_set": "yes", "cases_truncated": 1, "proofs_truncated": 1, "signals_measured": true}"#);
-    check::<pai_msgs::VoiceTurnTime>(&mut failed, "topics.md voice/turn_time", r#"{"after_ms": 1}"#);
     check::<pai_msgs::Light>(&mut failed, "topics.md light/command (as a lamp sent it)", r#"{"colour": "orange", "level": 2, "on": true}"#);
     check::<pai_msgs::Light>(&mut failed, "topics.md light/drawn (as a lamp sent it)", r#"{"colour": "orange", "level": 2, "on": true}"#);
     check::<pai_msgs::RingMark>(&mut failed, "topics.md light/mark", r#"{"claim": {"source": "example", "priority": "idle", "clock_id": "example", "until_us": 1}, "kind": "camera", "blink": true}"#);
@@ -178,6 +177,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::GateAskStopReply>(&mut failed, "topics.md gate/ask_stop/reply", r#"{"said": true}"#);
     check::<pai_msgs::GateAskStopRequest>(&mut failed, "topics.md gate/ask_stop/request", r#"{"line": "example", "said_us": 1}"#);
     check::<pai_msgs::GateHold>(&mut failed, "topics.md gate/hold", r#"{"scopes": ["example"], "why": "example", "word_us": 1, "told_to_wait": {"line": "example", "since_us": 1}}"#);
+    check::<pai_msgs::GateMaySay>(&mut failed, "topics.md gate/may_say", r#"{"may": "nothing", "ends_before_us": 1}"#);
     check::<pai_msgs::GateMuteReply>(&mut failed, "topics.md gate/mute/reply", r#"{"muted": true, "kept": true}"#);
     check::<pai_msgs::GateMuteRequest>(&mut failed, "topics.md gate/mute/request", r#"{"muted": true, "reason": "sleep", "muted_by": "sleep", "by": "button"}"#);
     check::<pai_msgs::VoiceMute>(&mut failed, "topics.md gate/muted", r#"{"muted": true, "reason": "sleep", "muted_by": "sleep", "control": true, "hears_name": true}"#);

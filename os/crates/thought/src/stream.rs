@@ -290,11 +290,11 @@ impl Owed {
                     Unsure => "whether your agent began with it isn't known",
                     Stopped => "it was stopped",
                 };
-                format!("{stands}, and your voice tells them itself as soon as they are there")
+                format!("{stands}, and your voice tells them itself as soon as they are there, and says hello to them with it")
             }
             OwedFrom::Question => {
                 "your agent asks them something back, and your voice asks them that itself as soon as \
-                 they are there"
+                 they are there, and says hello to them with it"
                     .to_owned()
             }
             OwedFrom::TheirAnswer => {
@@ -335,8 +335,7 @@ pub fn timers_told(world: &Value, private: bool, wall_ms: u64) -> String {
 }
 
 /// What the thinking is told while a timer or a reminder is due and not heard yet.
-const DUE_NOW: &str =
-    "A timer or a reminder is due now. Your voice tells them by itself, as soon as it can.\n";
+const DUE_NOW: &str = "A timer or a reminder is due now. Your voice tells them by itself, as soon as it can. If they are back, it says hello with it.\n";
 
 /// The lamp as the newest `world/state`, the sleep rule and `robot/online` have it.
 #[derive(Clone, Debug, Default)]
@@ -804,7 +803,7 @@ fn as_they_sit(view: &View, now_us: u64) -> String {
 /// That somebody has just left the desk and after how long (`signals.stood_up`, there for the few seconds
 /// in which it happens), and how the air feels: a skill may be for them. The talk has the air among its
 /// own facts already, so these two stand in the skill question alone (contract 0.326).
-fn of_the_desk(view: &View, now_us: u64) -> String {
+fn of_the_desk(view: &View, now_us: u64, readings: bool) -> String {
     let mut text = String::new();
     if let Some(sat_s) = view.world["signals"]["stood_up"]["sitting_s"].as_u64() {
         let long = pai_mind::now::for_how_long(sat_s.saturating_mul(1_000_000));
@@ -814,27 +813,49 @@ fn of_the_desk(view: &View, now_us: u64) -> String {
     }
     if let Ok(air) = serde_json::from_value(view.world["air"].clone()) {
         text.push_str(&how_the_air_is(&air, now_us));
+        // A fresh number is useful when asking, but is not itself a reason to ask again.
+        if readings {
+            if let Some(ppm) = air.co2_ppm {
+                text.push_str(&format!("CO₂: {ppm} ppm.\n"));
+            }
+            if let Some(pm) = air.pm2_5_ug_m3 {
+                text.push_str(&format!("PM2.5: {pm} µg/m³"));
+                if let Some(times) = air.pm2_5_times_dust_mark {
+                    let comparison = pai_mind::now::dust_comparison(f64::from(times));
+                    text.push_str(&format!(" ({comparison})"));
+                }
+                text.push_str(".\n");
+            }
+        }
     }
     text
 }
 
-/// How the air feels, and for how long, once it was heard to turn. Nothing while the sensor can't say.
+/// These are independent judgments by the sensor. Only the CO₂ band has a duration.
 fn how_the_air_is(air: &pai_msgs::WorldAir, now_us: u64) -> String {
-    use pai_msgs::AirFeel;
+    use pai_msgs::{AirDust, AirFeel};
     let feel = match air.feel {
-        AirFeel::Fresh => "fresh",
-        AirFeel::Fine => "fine",
-        AirFeel::Stuffy => "stuffy",
-        AirFeel::VeryStuffy => "very stuffy",
-        AirFeel::Unknown => return String::new(),
+        AirFeel::Fresh => Some("not stuffy"),
+        AirFeel::Fine => Some("fine"),
+        AirFeel::Stuffy => Some("stuffy"),
+        AirFeel::VeryStuffy => Some("very stuffy"),
+        AirFeel::Unknown => None,
     };
-    match air.since_us {
-        Some(since) => format!(
-            "The air has been {feel} for {}.\n",
-            pai_mind::now::for_how_long(now_us.saturating_sub(since))
-        ),
-        None => format!("The air is {feel}.\n"),
+    let mut text = String::new();
+    if let Some(feel) = feel {
+        text.push_str(&format!("Stuffiness from CO₂: {feel}"));
+        if let Some(since) = air.since_us {
+            let long = pai_mind::now::for_how_long(now_us.saturating_sub(since));
+            text.push_str(&format!(" for {long}"));
+        }
+        text.push_str(".\n");
     }
+    match air.dust {
+        Some(AirDust::Dusty) => text.push_str("The air is dusty.\n"),
+        Some(AirDust::NotElevated) => text.push_str("Fine dust is not elevated.\n"),
+        None => {}
+    }
+    text
 }
 
 /// The minute a time is in: how long a thing has been so is told, and compared, in whole minutes.
@@ -2532,7 +2553,7 @@ impl Stream {
             text.push('\n');
         }
         text.push_str(&view.now.words(now_us));
-        text.push_str(&of_the_desk(view, now_us));
+        text.push_str(&of_the_desk(view, now_us, true));
         text.push_str(&as_they_sit(view, now_us));
         text.push_str(&self.under_way(view, now_us));
         text.push_str(&in_need(view, now_us));
@@ -2602,7 +2623,7 @@ impl Stream {
             view.due,
             view.asked,
             now.words(now_us),
-            of_the_desk(view, now_us),
+            of_the_desk(view, now_us, false),
             unwell,
             self.under_way(view, minute)
         )
@@ -3659,7 +3680,10 @@ fn about(
 /// owner, 24 Dec, #12831 c8029674363), which hears the same line, answers it and does what they
 /// asked. Asked here too, a person had two answers, and the stream asked its own again at each new
 /// line. A line is said to the lamp when the step says so (`for me`), or `pai-call` does
-/// (`called`). Whatever a step does beside any other line is its own idea, and answers nobody.
+/// (`called`). Whatever a step does beside any other line is its own idea, and answers nobody. But it
+/// may be judged the lamp's after the step: what it would say goes on with that line
+/// ([`pai_msgs::MindTalk::HEARD`]), or it came behind the talk's answer as an idea of its own (8 of 19
+/// remarks beside an answer on the main test lamp, 26 Dec, #12992).
 fn its_own(
     mut record: record::Record,
     said: Option<&Listened>,
@@ -3670,10 +3694,17 @@ fn its_own(
     let mut lines = std::mem::take(&mut record.lines).into_iter();
     record.actions.retain_mut(|action| {
         let written = lines.next();
-        let line = action.answers.take();
-        let Some(line) = line.filter(|line| for_me || called(line)) else {
+        let Some(line) = action.answers.take() else {
             return true;
         };
+        if !for_me && !called(&line) {
+            // It may yet be judged the lamp's: whoever says this will know.
+            if action.kind == record::Kind::Talk {
+                let heard = pai_msgs::MindTalk::HEARD.to_owned();
+                action.args.insert(heard, Value::from(line));
+            }
+            return true;
+        }
         theirs.extend(written);
         talks.extend((action.kind == record::Kind::Talk).then(|| What::Left {
             what: action.what.clone(),

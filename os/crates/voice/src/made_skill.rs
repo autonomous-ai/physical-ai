@@ -16258,6 +16258,7 @@ light = { colour = "green", level = 3, for = "20s" }
                     someone: true,
                     someone_now: Some(true),
                     nobody_s: 0,
+                    seen_empty: false,
                     by: Some(pai_msgs::SeenBy::Face),
                 })),
             ),

@@ -51,7 +51,7 @@ It keeps timers, reminders and scheduled skills. On `schedule/due` it names the 
 - **On a lamp:** `os/deploy/product/pai-schedule.service`
 - **Tests:** beside the code and in `os/crates/schedule/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-schedule`
-- **Scenes that check a topic it writes:** `act-two-marks`, `power-gone`, `reminder`, `reminder-asked`
+- **Scenes that check a topic it writes:** `act-two-marks`, `power-gone`, `reminder`, `reminder-asked`, `sleeps-and-rings`, `story-due`
 
 <!-- /facts -->
 

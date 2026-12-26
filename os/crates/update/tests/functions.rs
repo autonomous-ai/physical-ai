@@ -1,407 +1,38 @@
-//! The functions a product lamp's voice tells each session of, with every
-//! product skill installed. A session takes at most `pai_gemini::MAX_TOOLS`
-//! (32). Past it the bound cuts by a declared order, never a core skill's
-//! function (the owner's rule, on #2614): on the chat route the time
-//! elsewhere, then the skills' not a core skill's; with the lamp's own and core skills' alone over, the voice says
-//! so on an error line (the coordinator, 19 Oct: lamp-4ace sat at exactly
-//! 32, and switching onboarding on there pushed one of the actions part's
-//! out). So the
-//! product's count is pinned here, worked out by each part's own code: the
-//! voice's own from the product voice unit's environment, the volume's and
-//! Schedule's catalogs, and the tools
-//! of `install::PRODUCT_SKILLS` as install writes them and `pai-skills`
-//! writes their tools.
+//! The product skills' own functions, as install writes the skills and `pai-skills` lists them, reach the
+//! talk (`pai-mind`): the model starts a skill by its function alone, so one that is left out can't be
+//! asked for by anybody.
+use pai_mind::acts;
 use pai_update::install;
-use std::process::Command;
 
-const VOICE: &str = include_str!("../../../crates/voice/pai-voice.service");
-/// Set only for the run in a process of its own: the folder of the
-/// catalogs it reads, there as the product's `PAI_ACTIONS_DIR`.
-const CATALOGS: &str = "PAI_TEST_PRODUCT_CATALOGS";
-/// The test run in a process of its own.
-const VOICE_SIDE: &str = "the_product_voice_s_functions_in_a_process_of_their_own";
-/// How that process says each function a Live session is given, and each
-/// the product's second route would refuse: found anywhere in a line, as
-/// the test runner may begin the first with the test's name.
-const DECLARED: &str = "declared: ";
-const LEFT_OUT: &str = "left out: ";
-/// Each function Live's link refuses of a Live session's (a per-lamp
-/// drop-in, not the product's route), by name and why.
-const LIVE_REFUSED: &str = "live refused: ";
-/// Each function the app's texts' chat is given (`messages`), the one chat
-/// the voice has.
-const CHAT: &str = "chat: ";
-/// Each skill a chat request reaches through `use_skill`
-/// (`PAI_USE_SKILL=on` in the product since #2826), by its own name.
-const REACHED: &str = "reached: ";
-/// Each skill whose line `use_skill`'s section does not tell whole
-/// (shortened, named alone or left out) past its bound
-/// (`pai_voice::use_skill::SECTION_MOST_BYTES`), as a turn tells it: with
-/// each skill's `when` line (`section_told`, #10552).
-const CUT: &str = "cut: ";
-/// `use_skill`'s section in bytes: as a turn tells it, with each skill's
-/// `when` line (`section_told`), and every line without them (`section`),
-/// beside its bound (#10552).
-const SECTION_BYTES: &str = "section bytes: ";
-/// What a chat request with those functions is told to say to "I'm
-/// unplugging you" (#4595): `app`, `plug`, or `none` with
-/// `prepare_to_unplug` offered.
-const UNPLUG: &str = "unplug: ";
-/// `pai-services`' tools folder in the catalogs' folder: on a lamp it is
-/// `pai_voice::services::FOLDER`, and the product's `PAI_SERVICES=on`
-/// tells its three functions (#7433: without it this run counted three
-/// fewer than a lamp's voice tells).
-const SERVICES: &str = "services";
+/// Those the talk has a function of its own for: a move by its name, and how high it stands.
+const ITS_OWN: [&str; 2] = ["set_pose", "move_lamp"];
 
-/// The product chat route offers 32 voice functions, the volume's four and the
-/// timers' and reminders' eight among them, and one `use_skill` for all
-/// installed skills. Contract 0.298 moved skill creation to the agent and
-/// retired the old voice's make and change tools; the light's own seven went
-/// with `pai-actions`, as a light is the mind's one `light`.
-/// Keep the total pinned as well as checking the provider's bound.
-const PRODUCT_FUNCTIONS: usize = 33;
-
-/// Every `Environment=` of a voice unit's `[Service]`.
-fn voice_environment(unit: &str) -> Vec<(String, String)> {
-    let mut inside = false;
-    let mut set = Vec::new();
-    for line in unit.lines().map(str::trim) {
-        if line.starts_with('[') {
-            inside = line == "[Service]";
-        } else if inside && let Some(pair) = line.strip_prefix("Environment=") {
-            let (name, value) = pair.split_once('=').unwrap();
-            set.push((name.to_owned(), value.to_owned()));
-        }
-    }
-    set
-}
-
-/// The voice's side, run in a process of its own by
-/// [`a_product_lamp_declares_every_function_it_has_within_the_bound`] with
-/// the product voice unit's environment and no inherited `PAI_` or legacy `LAMP_` setting, as
-/// the voice's provider worker works it out: its flags from that
-/// environment, its memory started (the rules' functions are told only
-/// then), a Live session's functions, the product's second route's, and
-/// what that route would refuse of them, by its own description bound
-/// (`pai_voice::second_provider::MOST_DESCRIPTION_BYTES`, #8756). Does
-/// nothing in any other run.
-#[test]
-fn the_product_voice_s_functions_in_a_process_of_their_own() {
-    if std::env::var_os(CATALOGS).is_none() {
-        return;
-    }
-    let mut flags = pai_voice::tools::arguments_from_environment();
-    // pai-services' folder as a lamp has it, here beside the catalogs.
-    if let Some(at) = flags
-        .iter()
-        .position(|flag| flag == pai_voice::services::FLAG)
-    {
-        flags[at + 1] = std::path::Path::new(&std::env::var_os(CATALOGS).unwrap())
-            .join(SERVICES)
-            .to_string_lossy()
-            .into_owned();
-    }
-    let (settings, rest) = pai_voice::tools::take(&flags).unwrap();
-    assert!(rest.is_empty(), "{rest:?}");
-    if let Some(socket) = &settings.memory {
-        pai_voice::remember::start(socket.clone(), None);
-    }
-    let declared = pai_voice::tools::declared(&settings);
-    // A Live session's (a per-lamp drop-in): what Live's link takes.
-    let (kept, refused) = pai_voice::tools::admitted(declared);
-    for tool in kept {
-        println!("{DECLARED}{}", tool.name);
-    }
-    for why in refused {
-        println!("{LIVE_REFUSED}{why}");
-    }
-    // What the app's texts are told (`messages`), the one chat the voice has.
-    let chat = pai_voice::second_provider::worker::chat_tools(&settings);
-    for (at, tool) in chat.iter().enumerate() {
-        // Held to the product route's own description bound, not Live's
-        // 1,024 (#8756): with the memory profile's switches (#9933)
-        // `recall` is past Live's and well within this one.
-        if tool
-            .validate_within(pai_voice::second_provider::MOST_DESCRIPTION_BYTES)
-            .is_err()
-            || chat[..at].iter().any(|earlier| earlier.name == tool.name)
-        {
-            println!(
-                "{LEFT_OUT}{} ({} bytes described)",
-                tool.name,
-                tool.description.len()
-            );
-        }
-        println!("{CHAT}{}", tool.name);
-        let named = format!("{}:", pai_voice::use_skill::NAME);
-        for reached in pai_voice::use_skill::reached(tool) {
-            if let Some(skill) = reached.strip_prefix(&named) {
-                println!("{REACHED}{skill}");
-            }
-        }
-    }
-    let skills = pai_voice::tools::skill_tools(&settings);
-    let core = pai_voice::tools::core_skills(&settings);
-    let offered = pai_voice::use_skill::offered(&skills);
-    let whens = pai_voice::tools::skill_whens(&settings);
-    let cut = pai_voice::use_skill::cut_told(offered, &core, &whens);
-    for skill in cut
-        .shortened
-        .iter()
-        .chain(&cut.named_alone)
-        .chain(&cut.left_out)
-    {
-        println!("{CUT}{skill}");
-    }
-    println!(
-        "{SECTION_BYTES}{} told with when lines, {} without, of {}",
-        pai_voice::use_skill::section_told(offered, &core, &whens).len(),
-        pai_voice::use_skill::section(offered, &core).len(),
-        pai_voice::use_skill::SECTION_MOST_BYTES
-    );
-    let told =
-        pai_voice::without_a_tool::for_declared(&chat, settings.shutdown_from_app, settings.head);
-    let unplug = if told.contains(pai_voice::without_a_tool::NO_UNPLUG_APP) {
-        "app"
-    } else if told.contains(pai_voice::without_a_tool::NO_UNPLUG) {
-        "plug"
-    } else {
-        "none"
-    };
-    println!("{UNPLUG}{unplug}");
-}
-
-/// What the product voice declares, run in a process of its own with the
-/// product voice unit's environment and `extra` on top: the product skills' tools, and the names given and left
-/// out by the link.
-struct Product {
-    skill_tools: Vec<String>,
-    declared: Vec<String>,
-    left_out: Vec<String>,
-    live_refused: Vec<String>,
-    chat: Vec<String>,
-    reached: Vec<String>,
-    cut: Vec<String>,
-    section_bytes: Vec<String>,
-    unplug: Vec<String>,
-}
-
-/// The volume's functions and Schedule's, which the voice declares from their own catalogs.
-fn settings() -> Vec<&'static str> {
-    let volume = pai_volume::catalog().into_iter().map(|one| one.name);
-    let schedule = pai_schedule::tools::catalog()
-        .into_iter()
-        .map(|one| one.name);
-    volume.chain(schedule).collect()
-}
-
-fn product_with(extra: &[(&str, &str)]) -> Product {
+/// The product's skills as install writes them, so those it installs off are off.
+fn installed() -> Vec<pai_skills::Skill> {
     let folder = tempfile::tempdir().unwrap();
-    // The skills' tools beside it, as `pai-skills --tools-dir` writes them.
-    // The skills as install writes them, so those it installs off are off.
-    let installed = tempfile::tempdir().unwrap();
     for (path, text) in install::SETTINGS {
         if let Some(file) = path.strip_prefix("/var/lib/pai/skills/") {
-            let at = installed.path().join(file);
+            let at = folder.path().join(file);
             std::fs::create_dir_all(at.parent().unwrap()).unwrap();
             std::fs::write(at, text).unwrap();
         }
     }
-    let skills: Vec<pai_skills::Skill> = install::PRODUCT_SKILLS
-        .iter()
-        // The product's skills set PAI_UNPLUG=on (#5747), so the runtime
-        // catalog keeps prepare-unplug, as this fixture does.
-        .map(|name| pai_skills::load(&installed.path().join(name)).unwrap())
+    (install::PRODUCT_SKILLS.iter())
+        .map(|name| pai_skills::load(&folder.path().join(name)).unwrap())
+        .collect()
+}
+
+/// None is left out by the talk's own bounds, on how many it takes and on the list's size. "I'm unplugging
+/// you" is among them: the lamp folds first (#4595).
+#[test]
+fn every_product_skills_function_reaches_the_talk() {
+    let skills = installed();
+    let asked_for: Vec<_> = (skills.iter())
+        .filter(|skill| skill.enabled)
+        .filter_map(|skill| skill.tool.as_deref())
         .collect();
-    // pai-services' catalog, as its folder lists it on a lamp: the voice
-    // takes only its three names from it.
-    let services = folder.path().join(SERVICES);
-    std::fs::create_dir(&services).unwrap();
-    std::fs::write(
-        services.join(pai_voice::tools::CATALOG_FILE),
-        serde_json::json!({
-            "tools": pai_voice::services::NAMES
-                .iter()
-                .map(|name| serde_json::json!({"name": name, "description": "A linked service."}))
-                .collect::<Vec<_>>()
-        })
-        .to_string(),
-    )
-    .unwrap();
-    let beside = folder.path().join(pai_voice::tools::SKILLS_DIR);
-    std::fs::create_dir(&beside).unwrap();
-    std::fs::write(
-        beside.join(pai_voice::tools::CATALOG_FILE),
-        pai_skills::tools_file(&skills).to_string(),
-    )
-    .unwrap();
-
-    let mut command = Command::new(std::env::current_exe().unwrap());
-    command.args([VOICE_SIDE, "--exact", "--nocapture", "--test-threads=1"]);
-    for (name, _) in std::env::vars_os() {
-        let key = name.to_string_lossy();
-        if key.starts_with("PAI_") || key.starts_with("LAMP_") {
-            command.env_remove(name);
-        }
-    }
-    for (name, value) in voice_environment(VOICE) {
-        if name == "PAI_ACTIONS_DIR" {
-            command.env(name, folder.path());
-        } else {
-            command.env(name, value);
-        }
-    }
-    for (name, value) in extra {
-        command.env(name, value);
-    }
-    let output = command.env(CATALOGS, folder.path()).output().unwrap();
-    let said = String::from_utf8_lossy(&output.stdout);
-    assert!(
-        output.status.success(),
-        "{said}{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let found = |mark: &str| -> Vec<String> {
-        said.lines()
-            .filter_map(|line| line.split_once(mark).map(|(_, rest)| rest.to_owned()))
-            .collect()
-    };
-    Product {
-        // A disabled skill's tool is never written (pai_skills::tools_file).
-        skill_tools: skills
-            .iter()
-            .filter(|skill| skill.enabled)
-            .filter_map(|skill| skill.tool.clone())
-            .collect(),
-        declared: found(DECLARED),
-        left_out: found(LEFT_OUT),
-        live_refused: found(LIVE_REFUSED),
-        chat: found(CHAT),
-        reached: found(REACHED),
-        cut: found(CUT),
-        section_bytes: found(SECTION_BYTES),
-        unplug: found(UNPLUG),
-    }
-}
-
-/// Every function of the volume, of the timers and of the product skills reaches a
-/// product lamp's chat requests, on the product's second route, none left
-/// out by order or by that route's own description bound (16,384 bytes,
-/// #8756; not Live's 1,024), and the lamp's own are [`PRODUCT_FUNCTIONS`],
-/// within that route's bound. Live's 32 (a per-lamp drop-in, not the
-/// product's route) no longer bounds them since #3430: there the cut takes
-/// the last past 32 and says so on the setup line. The skills' are reached
-/// through `use_skill` alone (#2826), never by their own names.
-#[test]
-fn a_product_lamp_declares_every_function_it_has_within_the_bound() {
-    let Product {
-        skill_tools,
-        chat,
-        reached,
-        left_out,
-        ..
-    } = product_with(&[]);
-    assert!(left_out.is_empty(), "left out by the link: {left_out:?}");
-    // Recall is offered, though past Live's 1,024 with the memory profile (#9933).
-    assert!(
-        chat.iter().any(|told| told == pai_voice::remember::RECALL),
-        "{chat:?}"
-    );
-    for name in &settings() {
-        assert!(
-            chat.iter().any(|told| told == name),
-            "{name} is left out of a product lamp's chat requests, past {}: {chat:?}",
-            pai_voice::second_provider::MAX_TOOLS
-        );
-    }
-    assert!(
-        chat.iter().any(|told| told == pai_voice::use_skill::NAME),
-        "{chat:?}"
-    );
-    for name in &skill_tools {
-        assert!(reached.contains(name), "{name}: {reached:?}");
-    }
-    for name in &reached {
-        assert!(!chat.contains(name), "{name} by its own name: {chat:?}");
-    }
-    println!(
-        "A product lamp's chat request offers {} of the lamp's own functions (of at most {} in all): the voice's own {}, the volume's and the timers' {}, the skills' 1 ({} reaching {})",
-        chat.len(),
-        pai_voice::second_provider::MAX_TOOLS,
-        chat.len() - settings().len() - 1,
-        settings().len(),
-        pai_voice::use_skill::NAME,
-        reached.join(", ")
-    );
-    assert!(chat.len() <= pai_voice::second_provider::MAX_TOOLS);
-    assert_eq!(chat.len(), PRODUCT_FUNCTIONS, "{chat:?}");
-}
-
-/// Every product skill's whole line is in `use_skill`'s section (#5790):
-/// the model calls a skill from its line, so one cut to its name alone, or
-/// left out, past the section's bound is one it no longer knows when to
-/// call. The FAQ (`lamp_help`) among them, reached through `use_skill`.
-/// Measured as a turn tells it, with each skill's `when` line, and whole:
-/// none shortened either (#10552, Move's line among them).
-#[test]
-fn every_product_skill_s_line_is_whole_in_use_skill_s_section() {
-    let Product {
-        reached,
-        cut,
-        section_bytes,
-        ..
-    } = product_with(&[]);
-    // The sizes, for the record (#10552): run with --nocapture to see them.
-    println!("{SECTION_BYTES}{section_bytes:?}");
-    assert_eq!(section_bytes.len(), 1, "{section_bytes:?}");
-    assert!(cut.is_empty(), "cut from use_skill's lines: {cut:?}");
-    assert!(
-        reached.iter().any(|name| name == "lamp_help"),
-        "{reached:?}"
-    );
-}
-
-/// Migrate's #4595, option (b) (the first builder, 22:1x on 30 Oct): a lamp
-/// with no `prepare_to_unplug` (`PAI_UNPLUG` unset), told "I'm unplugging
-/// you", says to turn it off from the app first (`PAI_SHUTDOWN` on, as in
-/// the product since #3697), or with that switch off, that pulling the plug
-/// is the only way for now, naming no app. Since #5747 the product's skills
-/// set `PAI_UNPLUG=on`, so a product lamp offers the tool and is told
-/// neither: it folds first.
-#[test]
-fn a_product_lamp_told_it_is_being_unplugged_folds_first() {
-    let Product { chat, unplug, .. } = product_with(&[]);
-    assert!(
-        chat.iter().any(|name| name == pai_voice::use_skill::NAME),
-        "{chat:?}"
-    );
-    assert_eq!(unplug, ["none"]);
     assert_eq!(
-        product_with(&[(pai_msgs::SHUTDOWN_SWITCH, "off")]).unplug,
-        ["none"]
-    );
-}
-
-/// A product lamp's chat request holds every core skill's function.
-/// Within the second route's own bound
-/// (`pai_voice::second_provider::MAX_TOOLS`), not Live's, nothing is left
-/// out. Since #2826 they are reached
-/// through `use_skill`.
-#[test]
-fn a_product_chat_request_offers_the_core_skills_at_the_bound() {
-    let Product {
-        declared,
-        chat,
-        reached,
-        skill_tools,
-        ..
-    } = product_with(&[]);
-    assert!(
-        chat.len() <= pai_voice::second_provider::MAX_TOOLS,
-        "{chat:?}"
-    );
-    assert_eq!(
-        skill_tools,
+        asked_for,
         [
             "prepare_to_unplug",
             "lamp_help",
@@ -411,90 +42,23 @@ fn a_product_chat_request_offers_the_core_skills_at_the_bound() {
             "point_light"
         ]
     );
-    assert!(
-        chat.iter().any(|name| name == pai_voice::use_skill::NAME),
-        "{chat:?}"
-    );
-    assert!(reached.iter().any(|name| name == "set_pose"), "{reached:?}");
-    // A lamp's drop-in with the switch off: `set_pose` by its own name again.
-    let off = product_with(&[(pai_voice::use_skill::ENVIRONMENT, "off")]);
-    assert!(
-        off.chat.iter().any(|name| name == "set_pose"),
-        "{:?}",
-        off.chat
-    );
-    assert!(off.reached.is_empty(), "{:?}", off.reached);
-    // A Live session's functions are all in the chat request too; the chat
-    // request has the room Live's 32 doesn't (#3430).
-    for name in &declared {
-        assert!(chat.contains(name), "{name}: {chat:?}");
+    let listed = pai_skills::tools_file(&skills);
+    let bytes = listed.to_string().len() as u64;
+    assert!(bytes <= acts::MOST_SKILLS_BYTES, "{bytes} bytes");
+    let functions = acts::skill_functions(&listed, &acts::settings());
+    let reached: Vec<_> = (functions.iter())
+        .map(|function| &function.declared["function"])
+        .collect();
+    let names: Vec<_> = (reached.iter())
+        .map(|function| function["name"].as_str().unwrap())
+        .collect();
+    let mut expected: Vec<_> = (asked_for.into_iter())
+        .filter(|name| !ITS_OWN.contains(name))
+        .collect();
+    // `pai-skills` lists them by name.
+    expected.sort_unstable();
+    assert_eq!(names, expected);
+    for function in reached {
+        assert_ne!(function["description"], "", "{function}");
     }
-}
-
-/// By the owner's rule (on #2614) a core skill's function is never the one
-/// cut at a route's bound, and by the first builder's on #2644 neither are
-/// the volume's and the timers': the chat request leaves none of them out, and a Live
-/// session's link refuses only `recall` and `remember`. Since #2826 the
-/// skills are reached through `use_skill`, a core name on both routes.
-#[test]
-fn a_core_skill_stays_at_the_bound() {
-    let Product {
-        skill_tools,
-        declared,
-        left_out,
-        live_refused,
-        chat,
-        reached,
-        ..
-    } = product_with(&[]);
-    assert_eq!(
-        skill_tools,
-        [
-            "prepare_to_unplug",
-            "lamp_help",
-            "set_pose",
-            "move_lamp",
-            "light_scene",
-            "point_light"
-        ]
-    );
-    assert!(
-        chat.len() <= pai_voice::second_provider::MAX_TOOLS,
-        "{chat:?}"
-    );
-    assert!(
-        chat.iter().any(|told| told == pai_voice::use_skill::NAME),
-        "{chat:?}"
-    );
-    assert!(reached.iter().any(|told| told == "set_pose"), "{reached:?}");
-    for name in settings() {
-        assert!(chat.iter().any(|told| told == name), "{name}: {chat:?}");
-    }
-
-    assert!(left_out.is_empty(), "left out by the link: {left_out:?}");
-    // Only the two memory descriptions exceed Live's 1,024-byte limit.
-    // Both fit the product chat route's larger allowance.
-    assert_eq!(
-        live_refused,
-        [
-            format!("{} (1097 bytes described)", pai_voice::remember::REMEMBER),
-            format!("{} (1056 bytes described)", pai_voice::remember::RECALL),
-        ],
-    );
-    assert_eq!(declared.len(), pai_gemini::MAX_TOOLS - 2, "{declared:?}");
-    for retired in [
-        pai_voice::made_skill::MAKE,
-        pai_voice::made_change::FUNCTION,
-    ] {
-        assert!(
-            !chat.iter().chain(&declared).any(|name| name == retired),
-            "{retired} returned to the old voice"
-        );
-    }
-    assert!(
-        declared
-            .iter()
-            .any(|told| told == pai_voice::use_skill::NAME),
-        "{declared:?}"
-    );
 }

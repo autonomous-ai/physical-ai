@@ -88,6 +88,7 @@ impl Clock for Injected {
 }
 #[derive(Default)]
 struct Counts {
+    gateway: Mutex<Option<pai_tasks::gateway::Gateway>>,
     /// Each machine a task was shown on, in order (#5978).
     shown_on: Mutex<Vec<String>>,
     launches: AtomicUsize,
@@ -373,6 +374,9 @@ impl Script {
     }
 }
 impl Adapter for Script {
+    fn openclaw_gateway(&self) -> Option<pai_tasks::gateway::Gateway> {
+        self.counts.gateway.lock().unwrap().take()
+    }
     fn wait_lane(&self) -> Option<Arc<dyn WaitLane>> {
         Some(Arc::new(ScriptLane(self.counts.clone())))
     }
@@ -1854,6 +1858,49 @@ fn with_progress_a_value_from_the_start_each_task_read_at_once_then_on_schedule_
         }
     };
     assert!(left.tasks.is_empty(), "{left:?}");
+}
+
+/// Hold the worker inside the readiness probe while the owner still
+/// answers the bus and the person's stop. No launch can follow that stop.
+#[test]
+fn waiting_for_the_agent_is_visible_on_the_bus_and_stoppable() {
+    use std::sync::mpsc;
+    struct Held(mpsc::Sender<()>, mpsc::Receiver<()>);
+    impl pai_tasks::gateway::Probe for Held {
+        fn ready(&mut self) -> bool {
+            self.0.send(()).unwrap();
+            self.1.recv_timeout(Duration::from_secs(5)).unwrap();
+            true
+        }
+    }
+
+    let mut s = Running::unstarted(false, true, false, false);
+    s.config.targets.get_mut("coding").unwrap().engine = EngineKind::Openclaw;
+    let (checking, entered) = mpsc::channel();
+    let (release, held) = mpsc::channel();
+    *s.counts.gateway.lock().unwrap() = Some(pai_tasks::gateway::Gateway::new(Box::new(Held(
+        checking, held,
+    ))));
+    s.start();
+    let prepared = s.prepare();
+    assert_eq!(s.trusted(s.confirmation(&prepared))["ok"], true);
+    entered.recv_timeout(Duration::from_secs(5)).unwrap();
+    let bus = Bus::new(&s.config.bus_root).unwrap();
+    let work: TasksProgress = bus
+        .latest(TasksProgress::TOPIC)
+        .unwrap()
+        .unwrap()
+        .parse()
+        .unwrap();
+    work.check().unwrap();
+    let task = &work.tasks[0];
+    assert_eq!(task.id, prepared["id"].as_u64().unwrap());
+    assert_eq!(task.waits_for, Some(pai_msgs::WaitsFor::Turn));
+    let reply = s.trusted(json!({"op":"stop","guard":s.guard(),"id":task.id}));
+    assert_eq!(reply["stop"], "not_started", "{reply}");
+    release.send(()).unwrap();
+    s.stop();
+    assert_eq!(s.counts.launches.load(Ordering::SeqCst), 0);
 }
 
 /// Work is on `tasks/progress`, with when it was asked for and whose line

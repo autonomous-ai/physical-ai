@@ -602,7 +602,8 @@ fn every_skill_folder_says_its_kind_and_version() {
     for skill in &skills {
         let version = match skill.name.as_str() {
             "meal-check" => "1.2.0",
-            "quiet-focus" => "1.1.0",
+            // Dusty air replaces its timer with a choice by the lamp.
+            "dusty-air" | "quiet-focus" => "1.1.0",
             // An agent does it by its page now (#12831).
             "look-for-things" => "2.0.0",
             _ => "1.0.0",
@@ -11013,6 +11014,7 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
                     someone,
                     someone_now: None,
                     nobody_s: if someone { 0 } else { 20 },
+                    seen_empty: false,
                     by: someone.then_some(pai_msgs::SeenBy::Voice),
                 },
             )
@@ -11341,6 +11343,7 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
                     someone,
                     someone_now: None,
                     nobody_s: if someone { 0 } else { 20 },
+                    seen_empty: false,
                     by: someone.then_some(pai_msgs::SeenBy::Voice),
                 },
             )
@@ -11540,6 +11543,7 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
                     someone,
                     someone_now: None,
                     nobody_s: if someone { 0 } else { 20 },
+                    seen_empty: false,
                     by: someone.then_some(pai_msgs::SeenBy::Voice),
                 },
             )
@@ -11767,6 +11771,7 @@ fn guard_mode_counts_nothing_once_the_ring_has_not_confirmed_its_mark_for_30_s()
                     someone,
                     someone_now: None,
                     nobody_s: if someone { 0 } else { 20 },
+                    seen_empty: false,
                     by: someone.then_some(pai_msgs::SeenBy::Voice),
                 },
             )
@@ -12355,19 +12360,10 @@ fn every_wellbeing_line_shares_one_hour_gap_and_six_a_day() {
     );
 }
 
-/// #9608: V1 spaces all its air lines by one 30-minute cooldown
-/// (`environment_settings.go`, `cooldown_s` 1800), so every air skill that
-/// speaks of the air's comfort joins one `[apart] group = "air"` of 30
-/// minutes, with no day's most. Smoky air, an alarm at any hour, is not in
-/// it.
+/// The skills still using an air trigger share the existing spacing.
 #[test]
-fn every_air_line_shares_one_thirty_minute_gap() {
-    for name in [
-        "stuffy-air",
-        "dusty-air",
-        "room-temperature",
-        "room-humidity",
-    ] {
+fn the_remaining_timed_air_lines_share_their_gap() {
+    for name in ["stuffy-air", "room-temperature", "room-humidity"] {
         let skill = load(&skills_root().join(name)).unwrap();
         assert_eq!(
             (skill.apart, skill.apart_per_day),
@@ -16352,4 +16348,27 @@ fn an_unsaid_posture_line_comes_again_at_the_next_reading_while_still_bad() {
             assert_eq!(runs, [30], "heard, it waits the hour");
         }
     }
+}
+
+#[test]
+fn dusty_air_waits_for_a_pick_and_speaks_once_when_picked() {
+    let skill = load(&skills_root().join("dusty-air")).unwrap();
+    assert!(skill.triggers.is_empty() && skill.apart.is_none());
+    assert!(!skill.unpicked());
+    assert!(matches!(
+        pai_skills::moment::told(&skill),
+        Some(pai_skills::moment::Told::Authors(_))
+    ));
+    let mut engine = Engine::new(vec![skill]);
+    assert!(
+        engine
+            .observe("air/state", 1, br#"{"dust":"dusty"}"#, None)
+            .is_empty()
+    );
+    let picked = engine.run_now("dusty-air", 2).unwrap();
+    assert!(
+        matches!(picked.calls.as_slice(), [Call::Words(_)]),
+        "{:?}",
+        picked.calls
+    );
 }

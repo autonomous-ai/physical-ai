@@ -1,0 +1,23 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {
+      "when": "smells like it is burning",
+      "first_ms": 1400,
+      "every_ms": 10,
+      "say": "Careful, something is burning by the desk."
+    },
+    {
+      "when": "smells like it is burning",
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "Careful, something is burning by the desk."
+    },
+    {
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "It's ten past ten."
+    }
+  ]
+}
