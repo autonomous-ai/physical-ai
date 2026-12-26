@@ -10,7 +10,7 @@ use super::{
 };
 use crate::bus_door::as_seen;
 use crate::clock::now_us as clock_now;
-use crate::for_me::{self, Heard, NoAnswer, Room, Sounds};
+use crate::for_me::{self, AtPause, Heard, NoAnswer, Room, Sounds};
 use crate::model::Model;
 use crate::{Line, Mind, aloud};
 use pai_bus::{Bus, Message, Publisher, Subscriber};
@@ -250,8 +250,12 @@ enum Told {
         until_us: u64,
         quiet: Duration,
         finished: Finished,
+        /// The line as it was asked about, where the model said that they are done with it.
+        done: Option<Box<HearingLine>>,
         /// Whether the model answered at all.
         in_reach: bool,
+        /// It was the talk's ([`Asking::the_talk_says`]).
+        talks: bool,
     },
     /// The model's service has the question whether they have finished.
     Taken { line: String, until_us: u64 },
@@ -553,6 +557,11 @@ impl Asking {
         true
     }
 
+    /// The talk's model, where it is asked whether to go on waiting: after the first "middle", with `--judge talk`.
+    fn the_talk_says(&self, waited: &[Duration]) -> Option<&Arc<dyn Model>> {
+        self.talks.as_ref().filter(|_| !waited.is_empty())
+    }
+
     /// Asks whether whoever stands at `pause` has finished; the answer goes to `told`. False when
     /// there is nothing to ask with. It isn't told what the lamp was saying: whose voice it was says nothing of that, and
     /// told so, it let go of 11 of 12 that were cut in the middle (hear-m2's count on #12964, 26 Dec).
@@ -568,8 +577,10 @@ impl Asking {
         };
         // The model that took whole words for the middle of a sentence went on saying so, up to 17 times in a row, and the
         // line stayed open for 13 s (the PM on #12992, 26 Dec).
-        let again = (self.talks.as_ref()).filter(|_| !pause.waited.is_empty());
+        let again = self.the_talk_says(&pause.waited);
+        let talks = again.is_some();
         let (model, told) = (Arc::clone(again.unwrap_or(&self.model)), told.clone());
+        let asked = pause.line.clone();
         let (line, until_us) = (pause.line.line.clone(), pause.until_us);
         let quiet = Duration::from_micros(now_us.saturating_sub(until_us));
         let waited = pause.waited.clone();
@@ -583,9 +594,10 @@ impl Asking {
             let said = for_me::finished(&*model, &heard, &waited, quiet, taken).await;
             let took = began.elapsed().as_millis();
             let in_reach = said.as_ref().err().is_none_or(for_me::NoAnswer::in_reach);
+            let done = matches!(said, Ok(AtPause::Finished)).then(|| Box::new(asked));
             let finished = match said {
-                Ok(true) => Finished::Yes,
-                Ok(false) => Finished::No,
+                Ok(AtPause::Finished | AtPause::SaySomething) => Finished::Yes,
+                Ok(AtPause::Middle) => Finished::No,
                 Err(why) => {
                     eprintln!("pai-call: line {line} at a pause: no answer ({})", why.0);
                     Finished::NotKnown
@@ -600,7 +612,9 @@ impl Asking {
                 until_us,
                 quiet,
                 finished,
+                done,
                 in_reach,
+                talks,
             });
         });
         true
@@ -687,7 +701,7 @@ pub fn serve(
     }
     let mut call = Call::looking_for_answers(asking.and_then(|asking| asking.answered_within));
     // When the newest question of a pause that is answered was asked, and whether the model answered it.
-    let mut reach = (0, true);
+    let mut reach = [(0, true); 2];
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
     let mut voice_seq = 0;
@@ -982,14 +996,20 @@ pub fn serve(
                     until_us,
                     quiet,
                     finished,
+                    done,
                     in_reach,
+                    talks,
                 } => {
                     // What a later question has shown isn't undone by an earlier one's.
                     let asked_us = until_us + quiet.as_micros() as u64;
+                    let reach = &mut reach[usize::from(talks)];
                     if asked_us >= reach.0 {
-                        reach = (asked_us, in_reach);
+                        *reach = (asked_us, in_reach);
                     }
                     let now_us = clock_now();
+                    if let Some(asked) = done {
+                        call.done_with(&asked, until_us);
+                    }
                     let said = call.finished(&line, until_us, quiet, finished, now_us);
                     if let Some(said) = said {
                         let _ = pauses.publish_json(now_us, &said);
@@ -1123,13 +1143,14 @@ pub fn serve(
                 }
                 continue;
             }
+            let talks = asks(&|asking| asking.the_talk_says(&pause.waited).is_some());
             let asked = asks(&|asking| asking.ask_if_finished(bus, &pause, now_us, &told));
             // The voice waits for what is said of a pause. A model that gave no answer the last time
             // is asked all the same, and what it says still counts.
             let said = if !asked {
                 let (quiet, nobody) = (Duration::ZERO, Finished::NotKnown);
                 call.finished(&line.line, until_us, quiet, nobody, now_us)
-            } else if !reach.1 {
+            } else if !reach[usize::from(talks)].1 {
                 call.no_answer_yet(&line.line, until_us, now_us)
             } else {
                 None

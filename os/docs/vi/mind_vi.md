@@ -128,7 +128,7 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
   câu đó bắt đầu. Nếu không đọc được âm thanh, hoặc chỉ có bộ
   nhận dạng hay bỏ sót tiếng "stop" nhỏ đọc được (`words_unknown`), thì đó là một lời bảo dừng, và câu trả lời kết thúc.
 - **Câu trả lời** đi ra qua **`act/ask`** từng đoạn, mỗi câu trả lời là một lời nói (`talk`, hợp đồng
-  0.153, 0.160), và `pai-act` chuyển từng đoạn cho giọng nói: bộ óc tự bắt đầu khi `pai-mind` chốt câu đó là nói với đèn, với lời mà `hearing/line` có. Mỗi
+  0.153, 0.160), và `pai-act` chuyển từng đoạn cho giọng nói: bộ óc tự bắt đầu khi `pai-mind` chốt câu đó là nói với đèn, với lời mà `hearing/line` có; phán quyết đến trước thì chờ lời của nó. Mỗi
   đoạn là những gì viết thêm từ đoạn trước, nhiều nhất 900 byte, đoạn cuối có `ended`. Giọng nói nói
   chúng trong lượt nó giữ mở cho câu đó, và `robot/outcome` của lời nói cho biết bao nhiêu đã được nghe.
   Câu mới, một "dừng" hay "chờ", hoặc nút dừng thì kết thúc nó. Khi giọng nói còn báo đang trả lời câu

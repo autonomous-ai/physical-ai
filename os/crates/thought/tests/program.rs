@@ -5,8 +5,7 @@
 use pai_bus::{Bus, monotonic_us};
 use pai_msgs::{
     Called, CalledWhy, HearingLine, LineBy, LineSource, MemoryForgot, MemoryForgotOne, MemoryPages,
-    PageCounts, SaidLine, StepCause as Cause, ThoughtListening, ThoughtStep, WorldEvent,
-    WorldEventKind, WorldState,
+    PageCounts, SaidLine, StepCause as Cause, ThoughtStep, WorldEvent, WorldEventKind, WorldState,
 };
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
@@ -118,9 +117,6 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     private(&models, "pai-thought qwen/qwen4-35b-a3b\n");
     let mut steps = bus
         .subscribe_typed(ThoughtStep::TOPIC, "test", ThoughtStep::TYPE)
-        .unwrap();
-    let mut listening = bus
-        .subscribe_typed(ThoughtListening::TOPIC, "test", ThoughtListening::TYPE)
         .unwrap();
     let mut world = bus
         .publisher_declared(
@@ -247,18 +243,6 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     };
     // The change names what caused it: the event's ref, the line's id.
     assert_eq!(second.cause_id.as_deref(), Some("line-7"));
-    // Whether the line was for the lamp, on its own topic, out before the step's record. It is
-    // the answer of the step that told the line: nonstop, the call's or one just before it, never
-    // the first.
-    let said: ThoughtListening = listening
-        .recv(Duration::ZERO)
-        .unwrap()
-        .expect("its answer for the line")
-        .parse()
-        .unwrap();
-    assert_eq!((said.line.as_str(), said.for_me), ("line-7", true));
-    let by = said.step.expect("a step said it");
-    assert!(since.contains(&by), "{by} of {since:?}");
     assert!(
         heard_at.elapsed() < Duration::from_secs(2),
         "{:?}",

@@ -71,6 +71,16 @@ pub fn own_or_after(evidence: &EchoEvidence) -> Option<bool> {
     own_by(&hearing, evidence)
 }
 
+/// Something of the lamp's may still be arriving at the microphone.
+pub(crate) fn sounding(evidence: &EchoEvidence) -> bool {
+    evidence.render_quiet_blocks < Hearing::EVALUATED.clear_after_blocks
+}
+
+/// A sound the render explains this much of, in percent, is the lamp's own.
+pub(crate) fn explained(percent: u8) -> bool {
+    percent > Hearing::EVALUATED.explained_percent
+}
+
 fn own_by(hearing: &Hearing, evidence: &EchoEvidence) -> Option<bool> {
     match hearing.heard(1.0, evidence) {
         Heard::Own => Some(true),

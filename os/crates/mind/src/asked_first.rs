@@ -41,6 +41,8 @@ pub enum For {
     /// The mind's own call, as the model made it: made with their yes, and `on_no` with their no, if
     /// anything is done with one.
     Call { call: Call, on_no: Option<Call> },
+    /// The skill has already begun. It needs an answer to finish this run.
+    Begun(Call),
     /// Their agent at work `id`, with its question `word` ([`pai_msgs::TaskWork::asks`]): any answer goes
     /// to it.
     Work { id: u64, word: u64 },
@@ -150,7 +152,7 @@ impl Asked {
     /// The call that waits for their yes, if one does.
     pub fn call(&self) -> Option<&Call> {
         match &self.of {
-            For::Call { call, .. } => Some(call),
+            For::Call { call, .. } | For::Begun(call) => Some(call),
             For::Work { .. } => None,
         }
     }
@@ -159,7 +161,7 @@ impl Asked {
     fn asked_in(&self, own: &crate::Own) -> bool {
         match self.of {
             // A talk of the lamp's own has its lines named by it and their number.
-            For::Call { .. } => (own.of.iter()).any(|of| {
+            For::Call { .. } | For::Begun(_) => (own.of.iter()).any(|of| {
                 of.strip_prefix(self.line.as_str())
                     .is_some_and(|rest| rest.is_empty() || rest.starts_with("-s"))
             }),
@@ -233,11 +235,15 @@ pub enum Reply {
     /// A yes from before they were told all it is to: nothing is done with it, and they are asked again.
     TooSoon,
     No,
+    /// They put the question off.
+    Later,
+    /// They would agree only on their own terms.
+    Conditional,
     /// They want it otherwise.
     Change,
     /// It wasn't one for a yes or a no, and they answered it.
     Answer,
-    /// None of these, a yes for later, or nobody could say: nothing is done, and it stays open.
+    /// None of these or nobody could say: nothing is done, and it stays open.
     Other,
 }
 
@@ -299,6 +305,8 @@ pub async fn reply(pieces: mpsc::Receiver<Piece>) -> Reply {
         Ok(word) => match word.to_ascii_lowercase().as_str() {
             "yes" => Reply::Yes,
             "no" => Reply::No,
+            "later" => Reply::Later,
+            "conditional" => Reply::Conditional,
             "change" => Reply::Change,
             "answer" => Reply::Answer,
             _ => Reply::Other,
@@ -1008,7 +1016,8 @@ mod tests {
             (vec!["No", "."], Reply::No),
             (vec!["Change"], Reply::Change),
             (vec!["answer"], Reply::Answer),
-            (vec!["later"], Reply::Other),
+            (vec!["later"], Reply::Later),
+            (vec!["Conditional", "."], Reply::Conditional),
             (vec!["other"], Reply::Other),
             (vec![], Reply::Other),
         ] {

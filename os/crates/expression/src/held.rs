@@ -10,12 +10,9 @@ use std::time::Duration;
 
 /// A feeling goes this long after the mind last named it.
 pub const FELT_HOLD_US: u64 = 90_000_000;
-/// The least a feeling stays before another takes its place: time for its own move, whose longest
+/// The least a feeling stays before another takes its place or `calm` ends it: time for its own move, whose longest
 /// is a wiggle of about four seconds. No longer, or joy waits behind a curious look.
 pub const FELT_STAYS_US: u64 = 5_000_000;
-/// A feeling stays at least this long before `calm` ends it: long enough for the people in the
-/// room to see it, since most steps say `calm`.
-pub const CALM_WAITS_US: u64 = 20_000_000;
 /// `energy` and `warmth` at rest, and as each feeling holds: happy's are what a smile moved them
 /// by, and excited's gives the quickest breath. They leave the lamp and `felt` doesn't, so sad,
 /// scared, shy, sleepy and confused have calm's: no number may tell a program that someone
@@ -36,6 +33,9 @@ const TOO_SOON: &str = "too_soon";
 #[derive(Clone, Debug, PartialEq)]
 pub struct Held {
     felt: Option<Felt>,
+    /// The newest ask that came before the feeling had stayed [`FELT_STAYS_US`]: taken once it has. A step names a
+    /// change once and says `still` after it, so one let go here never came (Reviewer 4, 26 Dec).
+    waits: Option<FeelAsk>,
     breath: MoodBreath,
 }
 
@@ -43,6 +43,7 @@ impl Held {
     pub fn new(now_us: u64) -> Self {
         Self {
             felt: None,
+            waits: None,
             breath: MoodBreath {
                 phase: below_one(plain_breath_phase(now_us)),
                 pace: 1.0,
@@ -52,21 +53,39 @@ impl Held {
     }
 
     /// The lamp is to feel something. The step it is felt by, or none for calm; `Err`, a short code
-    /// for why it isn't taken, and nothing has changed.
+    /// for why it isn't taken, and what is felt hasn't changed. One [`TOO_SOON`] waits its turn
+    /// ([`Self::tick`]), the newest alone.
     pub fn asked(&mut self, ask: &FeelAsk, now_us: u64) -> Result<Option<String>, &'static str> {
         let kind = FeelAsk::named(&ask.kind).ok_or(NO_SUCH)?;
+        if let Some(dials) = &ask.dials {
+            dials.check().map_err(|_| BAD_DIALS)?;
+        }
+        self.waits = None;
+        let taken = self.taken(kind, ask, now_us);
+        if taken == Err(TOO_SOON) {
+            self.waits = Some(ask.clone());
+        }
+        taken
+    }
+
+    fn taken(
+        &mut self,
+        kind: Option<FeltKind>,
+        ask: &FeelAsk,
+        now_us: u64,
+    ) -> Result<Option<String>, &'static str> {
         let talk = ask.from == Some(pai_msgs::ActFrom::Talk) && ask.id.is_some();
         let taken = match kind {
             None => {
-                // A line names its change once. A step that cannot see it (0.116)
-                // cannot end it with its ordinary calm. A test may always clear it.
+                // A line names its change once, and a step doesn't end what a line named. A test may
+                // always clear it.
                 if ask.id.is_some()
                     && let Some(felt) = &self.felt
                 {
                     if felt.by_talk != talk {
                         return Err("held_by_other");
                     }
-                    if !talk && now_us.saturating_sub(felt.since_us.unwrap_or(0)) < CALM_WAITS_US {
+                    if !talk && now_us.saturating_sub(felt.since_us.unwrap_or(0)) < FELT_STAYS_US {
                         return Err(TOO_SOON);
                     }
                 }
@@ -89,7 +108,6 @@ impl Held {
         now_us: u64,
     ) -> Result<String, &'static str> {
         let dials = ask.dials.unwrap_or_else(|| kind.dials());
-        dials.check().map_err(|_| BAD_DIALS)?;
         let step = ask
             .id
             .clone()
@@ -120,8 +138,12 @@ impl Held {
         Ok(step)
     }
 
-    /// Time passes: one that nobody named for [`FELT_HOLD_US`] goes.
+    /// Time passes: one that nobody named for [`FELT_HOLD_US`] goes, and what waited for its
+    /// [`FELT_STAYS_US`] is taken.
     pub fn tick(&mut self, now_us: u64) {
+        if let Some(ask) = self.waits.take() {
+            let _ = self.asked(&ask, now_us);
+        }
         if self
             .felt
             .as_ref()
@@ -295,7 +317,7 @@ mod tests {
         let echo = ask(json!({"id":"line", "from":"talk", "kind":"sad"}));
         assert_eq!(held.asked(&echo, 9 * S), Ok(Some("t-1".into())));
         assert_eq!(held.felt(), Some(&original));
-        assert!(mind(&mut held, "calm", "small", "t-2", S + CALM_WAITS_US));
+        assert!(mind(&mut held, "calm", "small", "t-2", S + FELT_STAYS_US));
         assert_eq!(kind(&held), None);
     }
 
@@ -333,7 +355,8 @@ mod tests {
         assert_eq!(kind(&held), None);
     }
 
-    /// Most steps say calm: a feeling is seen for twenty seconds first, then calm ends it.
+    /// A step says calm when it is over, and `still` when nothing is new: so calm ends it as soon as another feeling
+    /// could.
     #[test]
     fn calm_ends_a_feeling_once_it_has_been_seen() {
         let mut held = Held::new(S);
@@ -344,7 +367,7 @@ mod tests {
             "calm",
             "small",
             "t-3",
-            10 * S + CALM_WAITS_US - 1
+            10 * S + FELT_STAYS_US - 1
         ));
         assert_eq!(kind(&held), Some(FeltKind::Happy));
         assert!(mind(
@@ -352,7 +375,7 @@ mod tests {
             "calm",
             "small",
             "t-4",
-            10 * S + CALM_WAITS_US
+            10 * S + FELT_STAYS_US
         ));
         assert_eq!(kind(&held), None);
     }
@@ -458,7 +481,34 @@ mod tests {
             (json!({"id": "t-2", "kind": "calm"}), TOO_SOON),
         ] {
             assert_eq!(held.asked(&ask(body.clone()), 11 * S), Err(why), "{body}");
-            assert_eq!(held, before);
+            assert_eq!(held.mood(), before.mood());
+        }
+    }
+
+    /// Sad, and three seconds later it is over: the step says so once, then `still`, which asks for nothing. It isn't
+    /// sad for 90 s. The newest ask alone waits, and one that came to nothing puts away what waited.
+    #[test]
+    fn what_came_too_soon_is_taken_once_the_feeling_has_been_seen() {
+        for (asks, then) in [
+            (&["calm"][..], None),
+            (&["amused"][..], Some(FeltKind::Amused)),
+            (&["amused", "calm"][..], None),
+            (&["calm", "happy"][..], Some(FeltKind::Happy)),
+            (&["calm", "sad"][..], Some(FeltKind::Sad)),
+        ] {
+            let mut held = Held::new(S);
+            assert!(mind(&mut held, "sad", "small", "t-1", 10 * S));
+            for (n, kind) in (2..).zip(asks) {
+                let taken = mind(&mut held, kind, "small", &format!("t-{n}"), (10 + n) * S);
+                assert_eq!(taken, *kind == "sad", "{asks:?}");
+            }
+            held.tick(10 * S + FELT_STAYS_US - 1);
+            assert_eq!(kind(&held), Some(FeltKind::Sad), "{asks:?}");
+            held.tick(10 * S + FELT_STAYS_US);
+            assert_eq!(kind(&held), then, "{asks:?}");
+            let since = held.felt().and_then(|felt| felt.since_us);
+            held.tick(17 * S);
+            assert_eq!(held.felt().and_then(|felt| felt.since_us), since);
         }
     }
 

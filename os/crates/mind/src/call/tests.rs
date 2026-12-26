@@ -2150,46 +2150,114 @@ fn one_who_stops_to_think_is_asked_about_until_they_go_on() {
     assert!(settled_of(&mut call, 107 * S).called.open);
 }
 
-/// They had finished, and a radio goes on in their line: at its next pause that holds, whichever way the same words are
-/// read, and isn't asked again. A new word is.
+/// They had finished, and a radio goes on in their line: at its next pause that holds and isn't asked again. It was said of
+/// those words: with any other there, though the ears only read the same sound better, by another voice, or where the lamp
+/// was only to say something to somebody in the middle of it, they are asked about anew.
 #[test]
-fn that_they_have_finished_holds_until_a_new_word_is_read() {
-    let mut call = Call::new();
-    begun(&mut call, "l-1", 100 * S);
-    let known = |call: &mut Call, words: &str, until_us: u64| {
-        at_a_pause(call, "l-1", words, until_us);
+fn that_they_have_finished_holds_for_the_words_it_was_said_of() {
+    let paused = |words: &str, until_us: u64, voice: Option<u64>, again: Option<ReadAgain>| {
+        let sound = voice.map(|voice| HeardSound {
+            for_ms: 1_000,
+            over_room_db: None,
+            heard_by: Some(HeardBy::Nova),
+            early: false,
+            voice: Some(voice),
+        });
+        HearingLine {
+            r#final: false,
+            until_us: Some(until_us),
+            person_sure: None,
+            opened: None,
+            sound,
+            again,
+            ..final_line("l-1", words, 100 * S)
+        }
+    };
+    let short = "Set a timer for ten";
+    let first = paused(short, 102 * S, Some(3), None);
+    let better = |words: &str| Some(paused(words, 102 * S, Some(3), Some(ReadAgain::Better)));
+    let next = |words: &str, voice: Option<u64>| paused(words, 104 * S, voice, None);
+    let longer = "Set a timer for ten or";
+    for (what, done, before, after, then, holds) in [
+        (
+            "the same",
+            true,
+            None,
+            None,
+            next("set a timer for ten.", Some(3)),
+            true,
+        ),
+        (
+            "nobody knows whose voice",
+            true,
+            None,
+            None,
+            next(short, None),
+            true,
+        ),
+        ("a new word", true, None, None, next(longer, Some(3)), false),
+        (
+            "another voice",
+            true,
+            None,
+            None,
+            next(short, Some(4)),
+            false,
+        ),
+        (
+            "only to say something",
+            false,
+            None,
+            None,
+            next(short, Some(3)),
+            false,
+        ),
+        (
+            "read the same again",
+            true,
+            None,
+            better(short),
+            next(short, Some(3)),
+            true,
+        ),
+        (
+            "read longer since",
+            true,
+            None,
+            better(longer),
+            next(longer, Some(3)),
+            false,
+        ),
+        (
+            "read longer meanwhile",
+            true,
+            better(longer),
+            None,
+            next(longer, Some(3)),
+            false,
+        ),
+    ] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        call.words(&first, 102 * S + 200 * MS);
         let asked = call.pauses_to_ask();
-        assert_eq!((asked.len(), asked[0].until_us), (1, until_us));
-        asked[0].finished
-    };
-    let says = |call: &mut Call, until_us: u64, finished: Finished| {
-        let told = call.finished("l-1", until_us, QUIET, finished, until_us + S);
-        assert_eq!(told.unwrap().finished, finished);
-    };
-    let misread = "Hey, ma'am. What time is it?";
-    assert!(!known(&mut call, misread, 102 * S));
-    says(&mut call, 102 * S, Finished::No);
-    assert!(!call.pauses_to_ask()[0].finished);
-    assert!(!known(&mut call, misread, 104 * S), "it was no yes");
-    says(&mut call, 104 * S, Finished::Yes);
-    // The same sound, read better.
-    let better = "Hey Lamp, what time is it?";
-    let read = HearingLine {
-        r#final: false,
-        until_us: Some(104 * S),
-        again: Some(ReadAgain::Better),
-        ..final_line("l-1", better, 100 * S)
-    };
-    call.words(&read, 105 * S);
-    for (words, until_us) in [(misread, 106 * S), (better, 108 * S)] {
-        assert!(known(&mut call, words, until_us), "{words}");
-        says(&mut call, until_us, Finished::Yes);
+        assert_eq!((asked.len(), asked[0].finished), (1, false), "{what}");
+        if let Some(heard) = &before {
+            call.words(heard, 102 * S + 400 * MS);
+        }
+        if done {
+            call.done_with(&asked[0].line, 102 * S);
+        }
+        let told = call.finished("l-1", 102 * S, QUIET, Finished::Yes, 103 * S);
+        assert_eq!(told.unwrap().finished, Finished::Yes, "{what}");
+        if let Some(heard) = &after {
+            call.words(heard, 103 * S);
+        }
+        call.words(&then, 104 * S + 200 * MS);
+        let asked = call.pauses_to_ask();
+        assert_eq!((asked.len(), asked[0].until_us), (1, 104 * S), "{what}");
+        assert_eq!(asked[0].finished, holds, "{what}");
     }
-    assert!(!known(
-        &mut call,
-        "Hey Lamp, what time is it in Oslo?",
-        110 * S
-    ));
 }
 
 /// A radio goes on in their line. While nobody knows whose voice it is, nobody asks again; the voice
