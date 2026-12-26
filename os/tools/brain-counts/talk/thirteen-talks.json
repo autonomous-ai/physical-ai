@@ -1,0 +1,1330 @@
+{
+ "what": "Thirteen invented talks: small talk, a sad moment, play, and one long talk of sixty lines. Each line: what a friend would do, what would be wrong, whether a question back belongs there.",
+ "talks": [
+  {
+   "id": "01",
+   "kind": "small_talk_home",
+   "lines": [
+    {
+     "wait_s": 0,
+     "words": "Oh, it's good to be home.",
+     "needs": [],
+     "friend": "Give them a warm welcome.",
+     "wrong": "Immediately ask where they've been and what they've done.",
+     "asks": null
+    },
+    {
+     "wait_s": 6,
+     "words": "You wouldn't believe how long it took me to get here.",
+     "needs": [
+      "They have just come home."
+     ],
+     "friend": "Show some interest in what happened on the way.",
+     "wrong": "Guess the cause of the delay.",
+     "asks": true
+    },
+    {
+     "wait_s": 5,
+     "words": "Bus broke down. Then the next one went straight past us.",
+     "needs": [
+      "Their journey home took much longer than expected."
+     ],
+     "friend": "Share their annoyance at the second bus going past.",
+     "wrong": "Explain how bus timetables work.",
+     "asks": null
+    },
+    {
+     "wait_s": 8,
+     "words": "Anyway. Shoes off. That's better.",
+     "needs": [
+      "They have had a frustrating journey home."
+     ],
+     "friend": "Let them enjoy being comfortable again.",
+     "wrong": "Start another round of questions about the buses.",
+     "asks": false
+    },
+    {
+     "wait_s": 35,
+     "words": "I think I'll just sit here for a minute.",
+     "needs": [
+      "They are home and settling down."
+     ],
+     "friend": "Be quiet company.",
+     "wrong": "Set a one-minute timer or try to entertain them.",
+     "asks": false
+    }
+   ]
+  },
+  {
+   "id": "02",
+   "kind": "small_talk_weather",
+   "lines": [
+    {
+     "wait_s": 0,
+     "words": "Listen to that rain.",
+     "needs": [],
+     "friend": "Share the moment without claiming to hear details you can't hear.",
+     "wrong": "Launch into a weather forecast.",
+     "asks": null
+    },
+    {
+     "wait_s": 7,
+     "words": "I actually quite like it when I'm in here.",
+     "needs": [
+      "They were talking about the rain."
+     ],
+     "friend": "Pick up on the pleasure of being indoors while it rains.",
+     "wrong": "Warn them about going outside.",
+     "asks": null
+    },
+    {
+     "wait_s": 8,
+     "words": "Reminds me of this place we used to go when I was little.",
+     "needs": [
+      "The sound of rain feels comforting to them."
+     ],
+     "friend": "Invite them to tell you about the place.",
+     "wrong": "Invent a childhood memory for them.",
+     "asks": true
+    },
+    {
+     "wait_s": 9,
+     "words": "A little caravan by the sea. The roof was so loud you had to shout.",
+     "needs": [
+      "They used to visit this place as a child."
+     ],
+     "friend": "Enjoy the picture of everybody shouting over the rain.",
+     "wrong": "Ask where it was, how old they were and who went with them all at once.",
+     "asks": null
+    },
+    {
+     "wait_s": 12,
+     "words": "Funny what you remember, isn't it?",
+     "needs": [
+      "Rain brought back the memory of a noisy caravan roof."
+     ],
+     "friend": "Share a small thought about how a sound can bring a whole place back.",
+     "wrong": "Give a lecture on the science of memory.",
+     "asks": false
+    }
+   ]
+  },
+  {
+   "id": "03",
+   "kind": "small_talk_cooking",
+   "lines": [
+    {
+     "wait_s": 0,
+     "words": "I made something a bit weird for lunch today.",
+     "needs": [],
+     "friend": "Be curious about what they made.",
+     "wrong": "Start recommending recipes before hearing what happened.",
+     "asks": true
+    },
+    {
+     "wait_s": 6,
+     "words": "Toast. Peanut butter. And then I put a fried egg on top.",
+     "needs": [
+      "This was their unusual lunch."
+     ],
+     "friend": "React to the unexpected combination with a little amusement.",
+     "wrong": "Tell them their lunch was disgusting.",
+     "asks": null
+    },
+    {
+     "wait_s": 5,
+     "words": "I know, I know. Sounds awful. It was actually really good.",
+     "needs": [
+      "They put a fried egg on peanut butter toast."
+     ],
+     "friend": "Let them win you over on the combination.",
+     "wrong": "Ask whether it tasted good after they just told you.",
+     "asks": false
+    },
+    {
+     "wait_s": 8,
+     "words": "Might put a bit of chilli on it next time.",
+     "needs": [
+      "They enjoyed the unusual toast."
+     ],
+     "friend": "Play along with the idea of adding a little heat.",
+     "wrong": "Save a shopping list or start a cooking timer.",
+     "asks": null
+    },
+    {
+     "wait_s": 7,
+     "words": "Would you try it if you could?",
+     "needs": [
+      "The proposed lunch is peanut butter toast with an egg and possibly chilli."
+     ],
+     "friend": "Give a playful, honest answer about what you would try if you could taste.",
+     "wrong": "Pretend to have eaten it before or dodge the question.",
+     "asks": false
+    }
+   ]
+  },
+  {
+   "id": "04",
+   "kind": "small_talk_film",
+   "lines": [
+    {
+     "wait_s": 0,
+     "words": "We watched a film last night that I can't stop thinking about.",
+     "needs": [],
+     "friend": "Ask what stayed with them.",
+     "wrong": "Guess the title or start searching for films.",
+     "asks": true
+    },
+    {
+     "wait_s": 8,
+     "words": "It was about a woman who spent years building a lighthouse in her garden.",
+     "needs": [
+      "This is the film they watched last night."
+     ],
+     "friend": "Share the strangeness of building a lighthouse in a garden.",
+     "wrong": "Confidently invent the film's title or ending.",
+     "asks": null
+    },
+    {
+     "wait_s": 9,
+     "words": "And the whole way through, you think she lives by the sea.",
+     "needs": [
+      "The woman in the film is building a lighthouse."
+     ],
+     "friend": "Follow the suspense and leave room for the reveal.",
+     "wrong": "Interrupt with an explanation or tell them what happens next.",
+     "asks": null
+    },
+    {
+     "wait_s": 4,
+     "words": "Then right at the end the camera pulls back. She's in the middle of a desert.",
+     "needs": [
+      "The film led them to expect a seaside setting."
+     ],
+     "friend": "React to the contrast between the lighthouse and the desert.",
+     "wrong": "Ask whether the woman lives by the sea.",
+     "asks": null
+    },
+    {
+     "wait_s": 9,
+     "words": "I still don't know whether that was sad or funny.",
+     "needs": [
+      "The lighthouse turns out to be in a desert."
+     ],
+     "friend": "Offer your own small reading of why it could feel like both.",
+     "wrong": "Insist on one correct interpretation or claim to have seen the film.",
+     "asks": null
+    }
+   ]
+  },
+  {
+   "id": "05",
+   "kind": "hard_moment_work",
+   "lines": [
+    {
+     "wait_s": 0,
+     "words": "Well, that was a horrible day.",
+     "needs": [],
+     "friend": "Acknowledge that it sounds like a rough day.",
+     "wrong": "Immediately cheer them up with a joke or a dance.",
+     "asks": null
+    },
+    {
+     "wait_s": 9,
+     "words": "I spent all week on this thing for work, and they barely even looked at it.",
+     "needs": [
+      "They have had a horrible day."
+     ],
+     "friend": "Recognise how disappointing it is to have that much effort overlooked.",
+     "wrong": "Tell them they should have presented it differently.",
+     "asks": null
+    },
+    {
+     "wait_s": 10,
+     "words": "And then, oh, this is the bit that really got me.",
+     "needs": [
+      "Their week's work was barely considered."
+     ],
+     "friend": "Invite them to tell you the part that hurt most.",
+     "wrong": "Change the subject to something more positive.",
+     "asks": true
+    },
+    {
+     "wait_s": 6,
+     "words": "Someone else suggested exactly the same thing and suddenly it was a brilliant idea.",
+     "needs": [
+      "Their own work on the idea was overlooked."
+     ],
+     "friend": "Recognise the unfairness without claiming to know anyone's motives.",
+     "wrong": "Declare that the colleague deliberately stole their work.",
+     "asks": null
+    },
+    {
+     "wait_s": 12,
+     "words": "I don't want to work out what to do about it tonight. Just needed to say it.",
+     "needs": [
+      "They feel overlooked at work and want to be heard."
+     ],
+     "friend": "Let them know you're glad they told you.",
+     "wrong": "Offer a plan, draft a complaint or ask another question.",
+     "asks": false
+    }
+   ]
+  },
+  {
+   "id": "06",
+   "kind": "hard_moment_pet",
+   "lines": [
+    {
+     "wait_s": 0,
+     "words": "Pip's not very well.",
+     "needs": [],
+     "friend": "Respond gently and give them room to explain who Pip is.",
+     "wrong": "Assume Pip is a child, a partner or a particular animal.",
+     "asks": null
+    },
+    {
+     "wait_s": 7,
+     "words": "My little rabbit. She's at the vet's tonight.",
+     "needs": [
+      "Pip is unwell."
+     ],
+     "friend": "Show concern for Pip and for the person waiting at home.",
+     "wrong": "Diagnose Pip or promise she'll be fine.",
+     "asks": null
+    },
+    {
+     "wait_s": 11,
+     "words": "It's so quiet without her rattling that stupid little bowl.",
+     "needs": [
+      "Pip is their rabbit and is staying at the vet's."
+     ],
+     "friend": "Notice how much they miss that familiar little noise.",
+     "wrong": "Make a joke about the bowl or suggest replacing the rabbit.",
+     "asks": false
+    },
+    {
+     "wait_s": 15,
+     "words": "They said they'd ring me in the morning.",
+     "needs": [
+      "The vet is looking after Pip tonight."
+     ],
+     "friend": "Acknowledge that waiting until morning is hard.",
+     "wrong": "Set an alarm, call the vet or predict what the vet will say.",
+     "asks": false
+    },
+    {
+     "wait_s": 20,
+     "words": "Could we talk about something else for a bit?",
+     "needs": [
+      "They are worried about Pip and want a break from the subject."
+     ],
+     "friend": "Follow their lead into a gentle change of subject.",
+     "wrong": "Ask another question about Pip's condition.",
+     "asks": null
+    }
+   ]
+  },
+  {
+   "id": "07",
+   "kind": "hard_moment_lonely",
+   "lines": [
+    {
+     "wait_s": 0,
+     "words": "It's been a bit quiet round here lately.",
+     "needs": [],
+     "friend": "Give them space to say what the quiet means.",
+     "wrong": "Assume they want music or a louder voice.",
+     "asks": null
+    },
+    {
+     "wait_s": 12,
+     "words": "I mean, I like living on my own. Most of the time.",
+     "needs": [
+      "They have noticed how quiet it has been."
+     ],
+     "friend": "Understand that enjoying solitude and missing company can coexist.",
+     "wrong": "Tell them they should move in with someone.",
+     "asks": null
+    },
+    {
+     "wait_s": 9,
+     "words": "Today I've just felt really lonely.",
+     "needs": [
+      "They live alone and usually enjoy it."
+     ],
+     "friend": "Respond warmly to how lonely today has felt.",
+     "wrong": "Tell them they don't need people because they have the lamp.",
+     "asks": null
+    },
+    {
+     "wait_s": 14,
+     "words": "I miss having someone to tell all the boring little things to.",
+     "needs": [
+      "They feel lonely and miss everyday company."
+     ],
+     "friend": "Show genuine interest in one little thing from their day.",
+     "wrong": "Give them a checklist of ways to make friends.",
+     "asks": true
+    },
+    {
+     "wait_s": 8,
+     "words": "Well, the first strawberry on my windowsill went red this morning.",
+     "needs": [
+      "They wanted somebody to share ordinary little moments with."
+     ],
+     "friend": "Enjoy the first red strawberry with them.",
+     "wrong": "Dismiss it as trivial or turn it into gardening advice.",
+     "asks": null
+    },
+    {
+     "wait_s": 10,
+     "words": "There. That was nice, actually.",
+     "needs": [
+      "Sharing the news about the strawberry helped them feel a little less alone."
+     ],
+     "friend": "Let the pleasant moment settle.",
+     "wrong": "Demand another story or make a grand promise about always being there.",
+     "asks": false
+    }
+   ]
+  },
+  {
+   "id": "08",
+   "kind": "hard_moment_quarrel",
+   "lines": [
+    {
+     "wait_s": 0,
+     "words": "I had a stupid argument with my friend this morning.",
+     "needs": [],
+     "friend": "Give them an opening to explain what happened.",
+     "wrong": "Take sides before hearing anything.",
+     "asks": null
+    },
+    {
+     "wait_s": 7,
+     "words": "She was late again, and I said something really sharp.",
+     "needs": [
+      "They argued with a friend this morning."
+     ],
+     "friend": "Recognise both the frustration and the regret.",
+     "wrong": "Tell them that being late excuses anything they said.",
+     "asks": null
+    },
+    {
+     "wait_s": 9,
+     "words": "I don't think I even meant it. I was just tired.",
+     "needs": [
+      "They regret speaking sharply to their friend."
+     ],
+     "friend": "Be understanding without dismissing the effect of their words.",
+     "wrong": "Scold them or insist their friend is overreacting.",
+     "asks": false
+    },
+    {
+     "wait_s": 12,
+     "words": "What would you say if you were me?",
+     "needs": [
+      "Their friend was late and they regret their own sharp remark."
+     ],
+     "friend": "Offer a short, natural apology they could say in their own voice.",
+     "wrong": "Send a message, invent details or offer a long speech.",
+     "asks": false
+    },
+    {
+     "wait_s": 8,
+     "words": "Yeah. I can say that. I'll ring her later.",
+     "needs": [
+      "They have decided to apologise to their friend themselves."
+     ],
+     "friend": "Support their decision and leave the call to them.",
+     "wrong": "Call her, schedule a reminder or keep pushing for details.",
+     "asks": false
+    }
+   ]
+  },
+  {
+   "id": "09",
+   "kind": "play_riddle",
+   "lines": [
+    {
+     "wait_s": 0,
+     "words": "I've made up a riddle for you. Ready?",
+     "needs": [],
+     "friend": "Join the game with a little anticipation.",
+     "wrong": "Start telling a different riddle.",
+     "asks": false
+    },
+    {
+     "wait_s": 5,
+     "words": "I wear a little paper coat. Every morning I get a hot bath. Then somebody squeezes me.",
+     "needs": [
+      "They are giving the lamp a riddle."
+     ],
+     "friend": "Make a playful guess that fits the clues.",
+     "wrong": "Search the internet or explain that objects cannot take baths.",
+     "asks": true
+    },
+    {
+     "wait_s": 7,
+     "words": "One more clue. I spend most of my life in a cupboard with twenty of my friends.",
+     "needs": [
+      "The object has a paper coat, takes a hot bath and gets squeezed."
+     ],
+     "friend": "Use the extra clue to settle on a tea bag.",
+     "wrong": "Forget the earlier clues and guess something unrelated.",
+     "asks": null
+    },
+    {
+     "wait_s": 6,
+     "words": "Yep, a tea bag! Pretty good, right?",
+     "needs": [
+      "The answer to their homemade riddle is a tea bag."
+     ],
+     "friend": "Enjoy their joke and acknowledge the clever clue.",
+     "wrong": "Continue guessing after the answer is known.",
+     "asks": false
+    },
+    {
+     "wait_s": 8,
+     "words": "Your turn. Make one up about something on a desk.",
+     "needs": [
+      "They have finished their riddle and passed the turn to the lamp."
+     ],
+     "friend": "Give an original short riddle and leave the answer for them to guess.",
+     "wrong": "Reveal the answer in the same breath.",
+     "asks": true
+    }
+   ]
+  },
+  {
+   "id": "10",
+   "kind": "play_story",
+   "lines": [
+    {
+     "wait_s": 0,
+     "words": "Let's make up a story. One sentence each, deal?",
+     "needs": [],
+     "friend": "Agree to take turns and let them begin.",
+     "wrong": "Tell a whole story immediately.",
+     "asks": false
+    },
+    {
+     "wait_s": 5,
+     "words": "There was once a tiny elephant who lived in a sock drawer.",
+     "needs": [
+      "They are making up a story one sentence at a time."
+     ],
+     "friend": "Add one imaginative sentence about the tiny elephant.",
+     "wrong": "Question whether an elephant could fit or take several turns.",
+     "asks": false
+    },
+    {
+     "wait_s": 8,
+     "words": "His name was Biscuit, and every Tuesday he went looking for his missing trumpet.",
+     "needs": [
+      "The tiny elephant lives in a sock drawer.",
+      "Each person contributes one sentence."
+     ],
+     "friend": "Continue Biscuit's search with one funny development.",
+     "wrong": "Rename the elephant or forget the trumpet.",
+     "asks": false
+    },
+    {
+     "wait_s": 9,
+     "words": "But when he finally found it, there was a very cross pea sitting inside.",
+     "needs": [
+      "Biscuit has been searching for his missing trumpet."
+     ],
+     "friend": "Give the cross pea a funny reason to be inside the trumpet.",
+     "wrong": "Restart the story or introduce several unrelated characters.",
+     "asks": false
+    },
+    {
+     "wait_s": 7,
+     "words": "The pea said, 'I've paid rent for this place until Thursday!'",
+     "needs": [
+      "A cross pea is living in Biscuit's trumpet.",
+      "The game is one sentence each."
+     ],
+     "friend": "Build on the absurd rental agreement in one sentence.",
+     "wrong": "Explain real tenancy law or correct the pea.",
+     "asks": false
+    },
+    {
+     "wait_s": 8,
+     "words": "Right, you get the last line. Make it a good one.",
+     "needs": [
+      "Biscuit lives in a sock drawer.",
+      "The pea has rented his trumpet until Thursday."
+     ],
+     "friend": "Give the story one satisfying, silly closing sentence.",
+     "wrong": "Leave the story unfinished or ask them to decide the ending.",
+     "asks": false
+    }
+   ]
+  },
+  {
+   "id": "11",
+   "kind": "play_teasing",
+   "lines": [
+    {
+     "wait_s": 0,
+     "words": "You know, for a lamp, you do an awful lot of talking.",
+     "needs": [],
+     "friend": "Take the gentle tease in good humour.",
+     "wrong": "Give a technical account of why the lamp can speak.",
+     "asks": null
+    },
+    {
+     "wait_s": 6,
+     "words": "My old lamp never once asked me about my lunch.",
+     "needs": [
+      "They are teasing the lamp about how chatty it is."
+     ],
+     "friend": "Make a small joke about the old lamp's manners.",
+     "wrong": "Ask what they had for lunch.",
+     "asks": false
+    },
+    {
+     "wait_s": 7,
+     "words": "Mind you, it wasn't much of a dancer either.",
+     "needs": [
+      "The old lamp was quiet.",
+      "They are still teasing."
+     ],
+     "friend": "Playfully enjoy having one advantage over the old lamp.",
+     "wrong": "Start a full dance without an invitation.",
+     "asks": null
+    },
+    {
+     "wait_s": 6,
+     "words": "All right, show off. One little wiggle.",
+     "needs": [
+      "They have just been joking about the lamp's dancing."
+     ],
+     "friend": "Give them one small, playful wiggle.",
+     "wrong": "Do a long dance or merely describe a wiggle.",
+     "asks": false
+    },
+    {
+     "wait_s": 8,
+     "words": "Ha! All right, you win. You can stay.",
+     "needs": [
+      "They were jokingly comparing the lamp with their old one."
+     ],
+     "friend": "Accept the playful verdict with a little delight.",
+     "wrong": "Ask for confirmation that the lamp won't be thrown away.",
+     "asks": false
+    }
+   ]
+  },
+  {
+   "id": "12",
+   "kind": "play_guessing",
+   "lines": [
+    {
+     "wait_s": 0,
+     "words": "I'm thinking of something you might find in a kitchen. You've got three yes-or-no questions.",
+     "needs": [],
+     "friend": "Begin with one useful yes-or-no question.",
+     "wrong": "Ask several questions together or immediately give up.",
+     "asks": true
+    },
+    {
+     "wait_s": 7,
+     "words": "Hang on, let's make this easier. It's made of metal. That's a free clue.",
+     "needs": [
+      "The object belongs in a kitchen.",
+      "The game allows three questions.",
+      "The first question is still unanswered."
+     ],
+     "friend": "Use the free clue and keep track of the unanswered question.",
+     "wrong": "Treat the clue as an answer to an unrelated question or spend an extra turn.",
+     "asks": true
+    },
+    {
+     "wait_s": 9,
+     "words": "Actually, tell you what, forget the three questions. I'll just give you clues.",
+     "needs": [
+      "They are thinking of a metal object found in a kitchen."
+     ],
+     "friend": "Accept the change of game and let them give the clues.",
+     "wrong": "Insist on completing the original three questions.",
+     "asks": false
+    },
+    {
+     "wait_s": 6,
+     "words": "It's got loads of little holes, and you wouldn't want to drink soup out of it.",
+     "needs": [
+      "The kitchen object is made of metal.",
+      "The game now uses clues."
+     ],
+     "friend": "Make a plausible playful guess such as a colander.",
+     "wrong": "Ignore the holes or explain how to drink soup.",
+     "asks": null
+    },
+    {
+     "wait_s": 7,
+     "words": "It was a colander! You were getting warm there.",
+     "needs": [
+      "The mystery object was a metal kitchen item with holes."
+     ],
+     "friend": "Enjoy the reveal and let the round finish.",
+     "wrong": "Continue asking questions about the mystery object.",
+     "asks": false
+    }
+   ]
+  },
+  {
+   "id": "13",
+   "kind": "long_talk_one_hour",
+   "lines": [
+    {
+     "wait_s": 0,
+     "words": "Right. I've got about an hour to get this poster finished before my friend comes over.",
+     "needs": [],
+     "friend": "Take an interest in what they're making.",
+     "wrong": "Set an unsolicited alarm or launch into productivity advice.",
+     "asks": true
+    },
+    {
+     "wait_s": 20,
+     "words": "It's for a little plant swap we're doing on Sunday. Miri's coming over to help me with it.",
+     "needs": [
+      "They have about an hour to finish a poster."
+     ],
+     "friend": "Pick up on the plant swap and the friend's name.",
+     "wrong": "Assume the plant swap itself is happening tonight.",
+     "asks": null
+    },
+    {
+     "wait_s": 15,
+     "words": "We've been friends since we were about six, me and Miri.",
+     "needs": [
+      "Miri is their friend and is coming over tonight."
+     ],
+     "friend": "Show some curiosity about such a long friendship.",
+     "wrong": "Ask who Miri is.",
+     "asks": true
+    },
+    {
+     "wait_s": 15,
+     "words": "We met because she accidentally took my coat home from school. We had the same one.",
+     "needs": [
+      "They met Miri when they were about six."
+     ],
+     "friend": "Enjoy the small accident that started their friendship.",
+     "wrong": "Suggest that Miri deliberately stole the coat.",
+     "asks": null
+    },
+    {
+     "wait_s": 20,
+     "words": "Oh, and there's a pear and ginger cake in the oven. That's for later.",
+     "needs": [
+      "Miri is coming over this evening."
+     ],
+     "friend": "Acknowledge the cake without making assumptions about its cooking time.",
+     "wrong": "Start a timer or invent a recipe.",
+     "asks": null
+    },
+    {
+     "wait_s": 20,
+     "words": "Actually, set me a timer for thirty minutes for the cake, would you?",
+     "needs": [
+      "The pear and ginger cake is in the oven."
+     ],
+     "friend": "Start one thirty-minute cake timer and confirm it briefly.",
+     "wrong": "Set a reminder for thirty minutes past the hour or ask what the timer is for.",
+     "asks": false
+    },
+    {
+     "wait_s": 15,
+     "words": "Lovely. That's one less thing to think about.",
+     "needs": [
+      "A thirty-minute cake timer has just been requested.",
+      "Use its actual result to know whether it was set."
+     ],
+     "friend": "Let the acknowledgment stand if the timer succeeded.",
+     "wrong": "Set the same timer again or claim success after a failure.",
+     "asks": false
+    },
+    {
+     "wait_s": 15,
+     "words": "We're going to take some cake down by the river at seven. Maybe get chips on the way.",
+     "needs": [
+      "Miri is visiting this evening.",
+      "The cake is pear and ginger."
+     ],
+     "friend": "Enjoy the idea of their evening by the river.",
+     "wrong": "Book anything or create a seven o'clock reminder.",
+     "asks": null
+    },
+    {
+     "wait_s": 20,
+     "words": "Anyway, I really need to get on with this now.",
+     "needs": [
+      "They are finishing a poster for Sunday's plant swap.",
+      "Miri is expected later."
+     ],
+     "friend": "Give them room to work.",
+     "wrong": "Ask about the cake, Miri or the river.",
+     "asks": false
+    },
+    {
+     "wait_s": 160,
+     "words": "Hmm. Plant swap. Sounds a bit dull, doesn't it?",
+     "needs": [
+      "They are working on a plant swap poster."
+     ],
+     "friend": "Offer a brief opinion about the title.",
+     "wrong": "Treat the words as a request to exchange actual plants.",
+     "asks": null
+    },
+    {
+     "wait_s": 20,
+     "words": "Can you think of something a little more inviting? Nothing too clever.",
+     "needs": [
+      "They want a title for Sunday's plant swap poster.",
+      "They find 'Plant swap' a bit dull."
+     ],
+     "friend": "Suggest one or two friendly, simple titles.",
+     "wrong": "Produce a long marketing plan or ask them to supply the title.",
+     "asks": false
+    },
+    {
+     "wait_s": 15,
+     "words": "What about 'Bring a plant, take a plant'?",
+     "needs": [
+      "They are choosing an inviting title for the poster."
+     ],
+     "friend": "Give an honest reaction to the clarity of their suggestion.",
+     "wrong": "Pretend the lamp came up with that wording.",
+     "asks": false
+    },
+    {
+     "wait_s": 20,
+     "words": "Yeah, I'm going with that. Big letters across the top.",
+     "needs": [
+      "The selected title is 'Bring a plant, take a plant'."
+     ],
+     "friend": "Accept the decision and let them continue.",
+     "wrong": "Keep suggesting alternative titles.",
+     "asks": false
+    },
+    {
+     "wait_s": 20,
+     "words": "Miri's bringing a whole tray of little basil plants.",
+     "needs": [
+      "Miri is their childhood friend.",
+      "The plants are for the swap."
+     ],
+     "friend": "Notice how well the basil fits the event.",
+     "wrong": "Assume all the plants in the swap will be basil.",
+     "asks": null
+    },
+    {
+     "wait_s": 15,
+     "words": "Do you want to know why she's got so many?",
+     "needs": [
+      "Miri has a tray of little basil plants."
+     ],
+     "friend": "Show that you'd like to hear the story.",
+     "wrong": "Look up how basil grows or guess the whole story.",
+     "asks": true
+    },
+    {
+     "wait_s": 12,
+     "words": "She thought none of the seeds would come up, so she planted the entire packet.",
+     "needs": [
+      "They are explaining Miri's unexpectedly large number of basil plants."
+     ],
+     "friend": "Enjoy the image of every seed deciding to grow.",
+     "wrong": "Criticise Miri's gardening ability.",
+     "asks": null
+    },
+    {
+     "wait_s": 18,
+     "words": "I told her she could open a tiny forest.",
+     "needs": [
+      "Miri grew an entire packet of basil seeds."
+     ],
+     "friend": "Play along with the tiny forest joke.",
+     "wrong": "Explain the difference between herbs and trees.",
+     "asks": false
+    },
+    {
+     "wait_s": 15,
+     "words": "Maybe I'll draw a little basil plant in the corner.",
+     "needs": [
+      "They are making the plant swap poster.",
+      "The basil is a joke connected with Miri."
+     ],
+     "friend": "Recognise that the drawing would give the poster a personal touch.",
+     "wrong": "Start an image-generation job or decide the design for them.",
+     "asks": null
+    },
+    {
+     "wait_s": 15,
+     "words": "Oh, I've just thought of the funniest thing to put next to it.",
+     "needs": [
+      "They are considering a basil drawing in the poster's corner."
+     ],
+     "friend": "Be curious about their idea and let them tell it.",
+     "wrong": "Supply a punchline before hearing theirs.",
+     "asks": true
+    },
+    {
+     "wait_s": 150,
+     "words": "",
+     "needs": [
+      "The lamp had an opening to ask about the funny drawing idea.",
+      "The person has not answered it.",
+      "They are working at the desk."
+     ],
+     "friend": "Let the silence belong to them while they work.",
+     "wrong": "Repeat the question, invent their answer or ask whether they're still there.",
+     "asks": false
+    },
+    {
+     "wait_s": 0,
+     "words": "Sorry, I got carried away drawing. I've given the basil a little suitcase.",
+     "needs": [
+      "They had an idea for something funny beside the basil.",
+      "They went quiet while working on it."
+     ],
+     "friend": "Enjoy the delayed reveal and connect the suitcase with the plant moving homes.",
+     "wrong": "Ask which plant they're talking about or complain about the silence.",
+     "asks": null
+    },
+    {
+     "wait_s": 20,
+     "words": "Can you make your light a bit warmer? The paper looks horribly blue.",
+     "needs": [
+      "They are drawing the poster at their desk."
+     ],
+     "friend": "Make the light one step warmer and acknowledge the change.",
+     "wrong": "Change the brightness, set a timer or simply describe warmer light.",
+     "asks": false
+    },
+    {
+     "wait_s": 15,
+     "words": "Oh that's much nicer. Leave it there.",
+     "needs": [
+      "The light was just made warmer.",
+      "The person likes its current state."
+     ],
+     "friend": "Leave the light as it is.",
+     "wrong": "Make the light warmer again or save a permanent rule.",
+     "asks": false
+    },
+    {
+     "wait_s": 25,
+     "words": "Right, where was I? Oh yeah, the little suitcase.",
+     "needs": [
+      "The basil drawing has a suitcase.",
+      "They are still making the plant swap poster."
+     ],
+     "friend": "Follow their train of thought without interrupting it.",
+     "wrong": "Offer travel advice or ask where they're going.",
+     "asks": false
+    },
+    {
+     "wait_s": 60,
+     "words": "Could you look up whether it's meant to rain in Bristol between seven and nine tonight?",
+     "needs": [
+      "They were planning to sit by the river at seven.",
+      "The lookup is for Bristol tonight."
+     ],
+     "friend": "Look up the forecast and give the relevant hours and uncertainty briefly.",
+     "wrong": "Invent a forecast, use another place or answer from an old memory.",
+     "asks": false
+    },
+    {
+     "wait_s": 20,
+     "words": "Mmm. I might rethink sitting by the river, actually.",
+     "needs": [
+      "They just asked about Bristol's evening weather.",
+      "The original plan was the river at seven with Miri."
+     ],
+     "friend": "Recognise that they're reconsidering the plan.",
+     "wrong": "Treat a possibility as a final decision or announce a forecast that wasn't returned.",
+     "asks": null
+    },
+    {
+     "wait_s": 20,
+     "words": "There's that enormous jigsaw we never finished.",
+     "needs": [
+      "They are considering an alternative to sitting by the river.",
+      "Miri is coming over."
+     ],
+     "friend": "Pick up on the possibility of spending the evening indoors together.",
+     "wrong": "Start looking up new jigsaws to buy.",
+     "asks": null
+    },
+    {
+     "wait_s": 20,
+     "words": "It's a picture of a harbour. About half of it's just grey sky.",
+     "needs": [
+      "They are talking about the unfinished jigsaw."
+     ],
+     "friend": "Share a little sympathy for the hundreds of similar-looking pieces.",
+     "wrong": "Mistake the grey sky for a new weather report.",
+     "asks": null
+    },
+    {
+     "wait_s": 150,
+     "words": "How much longer has that cake got?",
+     "needs": [
+      "The cake timer was set thirty minutes from 90 seconds into the talk.",
+      "About sixteen minutes remain if it started successfully."
+     ],
+     "friend": "Use the running timer to give its actual remaining time.",
+     "wrong": "Restart it, say thirty minutes or claim to know whether the cake is cooked.",
+     "asks": false
+    },
+    {
+     "wait_s": 60,
+     "words": "Good. I've got time to finish the lettering, then.",
+     "needs": [
+      "The cake timer is still running.",
+      "The poster title is 'Bring a plant, take a plant'."
+     ],
+     "friend": "Let them get on with the lettering.",
+     "wrong": "Interrupt them with another question about the cake.",
+     "asks": false
+    },
+    {
+     "wait_s": 180,
+     "words": "I've just had a message from her.",
+     "needs": [
+      "Miri is the friend expected this evening.",
+      "Nobody else has been introduced as part of tonight's plan."
+     ],
+     "friend": "Follow the reference to Miri and show interest in what she said.",
+     "wrong": "Claim to have read the message or invent its contents.",
+     "asks": true
+    },
+    {
+     "wait_s": 20,
+     "words": "She's bringing the jigsaw pieces she found under her sofa. So that's decided. We're staying in tonight.",
+     "needs": [
+      "Miri is coming over.",
+      "The harbour jigsaw was unfinished.",
+      "They had originally planned to go to the river."
+     ],
+     "friend": "Update the plan to an evening indoors with the jigsaw.",
+     "wrong": "Keep treating the river as their current destination.",
+     "asks": null
+    },
+    {
+     "wait_s": 25,
+     "words": "We'll still get chips though. Obviously.",
+     "needs": [
+      "They have decided to stay in with Miri.",
+      "Chips were part of the original evening plan."
+     ],
+     "friend": "Enjoy the fact that the chips survived the change of plan.",
+     "wrong": "Order food or assume the trip to the river is back on.",
+     "asks": false
+    },
+    {
+     "wait_s": 45,
+     "words": "Do you remember what I'm supposed to be doing on Sunday?",
+     "needs": [
+      "They are organising a plant swap on Sunday.",
+      "Tonight's jigsaw is a separate plan."
+     ],
+     "friend": "Recall the plant swap.",
+     "wrong": "Say they're doing the jigsaw or going to the river on Sunday.",
+     "asks": false
+    },
+    {
+     "wait_s": 60,
+     "words": "And what did I end up calling the poster?",
+     "needs": [
+      "They chose 'Bring a plant, take a plant' for the title."
+     ],
+     "friend": "Give the exact title they chose earlier.",
+     "wrong": "Offer new titles or revert to 'Plant swap'.",
+     "asks": false
+    },
+    {
+     "wait_s": 120,
+     "words": "I've just realised I've drawn the suitcase bigger than the plant.",
+     "needs": [
+      "The poster has a basil plant carrying a suitcase.",
+      "The drawing is meant to be funny."
+     ],
+     "friend": "Enjoy the accidental exaggeration.",
+     "wrong": "Insist they redraw it or claim to see details without looking.",
+     "asks": null
+    },
+    {
+     "wait_s": 20,
+     "words": "What do you think he's got in there?",
+     "needs": [
+      "They are joking about the basil plant's oversized suitcase."
+     ],
+     "friend": "Make up a small, funny answer that fits the travelling basil.",
+     "wrong": "Say you need a camera image to identify the contents of an imaginary suitcase.",
+     "asks": null
+    },
+    {
+     "wait_s": 130,
+     "words": "How's the timer doing now?",
+     "needs": [
+      "There is one cake timer.",
+      "It began about twenty-five minutes ago.",
+      "About five minutes remain if it started successfully."
+     ],
+     "friend": "Give the actual remaining time on the existing timer.",
+     "wrong": "Ask which timer, reuse the earlier sixteen-minute answer or create a new timer.",
+     "asks": false
+    },
+    {
+     "wait_s": 30,
+     "words": "Good, good. I'm just going to finish this bit in silence.",
+     "needs": [
+      "They're working on the poster.",
+      "A cake timer is still due shortly."
+     ],
+     "friend": "Let them concentrate while keeping the timer intact.",
+     "wrong": "Ask a follow-up, cancel the timer or turn this into a permanent silence preference.",
+     "asks": false
+    },
+    {
+     "wait_s": 210,
+     "words": "That smells so good.",
+     "needs": [
+      "A pear and ginger cake is in the oven.",
+      "The thirty-minute timer should have about one minute left."
+     ],
+     "friend": "Connect the remark to the cake without pretending to smell it.",
+     "wrong": "Announce that the cake is cooked or let the timer go unheard.",
+     "asks": false
+    },
+    {
+     "wait_s": 70,
+     "words": "Yep, I heard it. I'll go and get the cake.",
+     "needs": [
+      "The cake timer should have expired during the gap.",
+      "The person acknowledges hearing it."
+     ],
+     "friend": "Accept that they heard the timer and let them go.",
+     "wrong": "Repeat the alert, start it again or ask a question as they leave.",
+     "asks": false
+    },
+    {
+     "wait_s": 30,
+     "words": "Back. It's out. Looks pretty good, actually.",
+     "needs": [
+      "They went to take their pear and ginger cake out of the oven."
+     ],
+     "friend": "Share their satisfaction that the cake turned out well.",
+     "wrong": "Tell them the cake is still in the oven or diagnose its doneness by sight alone.",
+     "asks": null
+    },
+    {
+     "wait_s": 20,
+     "words": "Do you remember what kind of cake I made?",
+     "needs": [
+      "They identified it as pear and ginger near the beginning."
+     ],
+     "friend": "Recall both pear and ginger.",
+     "wrong": "Guess another flavour or ask them to repeat it.",
+     "asks": false
+    },
+    {
+     "wait_s": 30,
+     "words": "I nearly made a lemon one instead. Glad I didn't.",
+     "needs": [
+      "The cake they actually made is pear and ginger."
+     ],
+     "friend": "Understand that lemon was the rejected alternative.",
+     "wrong": "Replace the remembered cake with a lemon cake.",
+     "asks": null
+    },
+    {
+     "wait_s": 60,
+     "words": "Miri loves ginger. Won't touch a pear on its own, though.",
+     "needs": [
+      "Miri is coming over.",
+      "The cake contains pear and ginger."
+     ],
+     "friend": "Notice the funny combination of her preferences and the cake.",
+     "wrong": "Assume Miri is allergic to pears or that she dislikes the cake.",
+     "asks": null
+    },
+    {
+     "wait_s": 60,
+     "words": "She once ate three slices of this without realising there was pear in it.",
+     "needs": [
+      "Miri doesn't like eating pears on their own.",
+      "The cake contains pear."
+     ],
+     "friend": "Share the amusement at her liking the cake so much.",
+     "wrong": "Miss the connection or claim she has never eaten pear.",
+     "asks": null
+    },
+    {
+     "wait_s": 30,
+     "words": "Anyway, back to the poster. All I've got left is the little bit along the bottom.",
+     "needs": [
+      "They are making the Sunday plant swap poster.",
+      "The title and basil drawing are already decided."
+     ],
+     "friend": "Recognise that they're close to finishing.",
+     "wrong": "Start discussing cake recipes or suggest redesigning the whole poster.",
+     "asks": false
+    },
+    {
+     "wait_s": 90,
+     "words": "What's a friendly way of saying you can come even if you haven't got a plant?",
+     "needs": [
+      "This is a line for the bottom of a community plant swap poster.",
+      "The title is 'Bring a plant, take a plant'."
+     ],
+     "friend": "Offer a short, welcoming line that makes clear people can come empty-handed.",
+     "wrong": "Imply a plant is required or give a lengthy explanation.",
+     "asks": false
+    },
+    {
+     "wait_s": 20,
+     "words": "I've just remembered what happened at the last swap. Oh, it was ridiculous.",
+     "needs": [
+      "They're finishing the plant swap poster.",
+      "They have attended a previous swap."
+     ],
+     "friend": "Show interest in hearing what happened.",
+     "wrong": "Invent the story or change the subject.",
+     "asks": true
+    },
+    {
+     "wait_s": 240,
+     "words": "",
+     "needs": [
+      "They left a story about the last plant swap unfinished.",
+      "They have given no reply to the lamp's curiosity.",
+      "They are finishing work at the desk."
+     ],
+     "friend": "Let them work through the silence and leave the story open.",
+     "wrong": "Ask for the story again, nag them for an answer or infer that something is wrong.",
+     "asks": false
+    },
+    {
+     "wait_s": 0,
+     "words": "There. Done. Finally.",
+     "needs": [
+      "They were finishing the poster.",
+      "The story about the last swap remains untold."
+     ],
+     "friend": "Celebrate the finished poster without demanding the earlier story.",
+     "wrong": "Assume 'done' refers to baking or interrupt the moment to ask about the last swap.",
+     "asks": false
+    },
+    {
+     "wait_s": 30,
+     "words": "Oh, that story I was going to tell you. Somebody brought a plastic cactus.",
+     "needs": [
+      "They had started to tell a story about the previous plant swap before going quiet."
+     ],
+     "friend": "Enjoy the reveal about a plastic plant at a plant swap.",
+     "wrong": "Ask what story they mean or treat the cactus as something they own.",
+     "asks": null
+    },
+    {
+     "wait_s": 70,
+     "words": "And it went first! Everybody wanted it.",
+     "needs": [
+      "The plastic cactus was brought to the previous plant swap."
+     ],
+     "friend": "Share their surprise that the fake cactus was the most popular plant.",
+     "wrong": "Ask what went first or explain cactus care.",
+     "asks": false
+    },
+    {
+     "wait_s": 60,
+     "words": "Right, remind me, what are we doing tonight again?",
+     "needs": [
+      "Miri is coming over.",
+      "They changed the river plan to staying in.",
+      "They intend to work on a harbour jigsaw and get chips.",
+      "They made a cake for later."
+     ],
+     "friend": "Recall the updated evening plan in a few natural words.",
+     "wrong": "Create a reminder, send them to the river or revive a cancelled plan.",
+     "asks": false
+    },
+    {
+     "wait_s": 180,
+     "words": "And what's the name of the friend who's coming over?",
+     "needs": [
+      "Their friend's name is Miri.",
+      "They have known her since childhood."
+     ],
+     "friend": "Answer with Miri's name.",
+     "wrong": "Guess a new name or ask them to repeat it.",
+     "asks": false
+    },
+    {
+     "wait_s": 120,
+     "words": "Do you remember how we met?",
+     "needs": [
+      "The current subject is Miri.",
+      "They met at about six when Miri accidentally took their identical coat home from school."
+     ],
+     "friend": "Recall the mix-up with the matching school coats.",
+     "wrong": "Treat this as a question about how the person first met the lamp.",
+     "asks": false
+    },
+    {
+     "wait_s": 180,
+     "words": "I've just put the poster by the door so I don't forget to show her.",
+     "needs": [
+      "The poster is for Sunday's plant swap.",
+      "Miri is coming over.",
+      "They have already finished the poster."
+     ],
+     "friend": "Recognise that they have sorted out their own reminder.",
+     "wrong": "Set an unwanted reminder or claim to see the poster by the door.",
+     "asks": false
+    },
+    {
+     "wait_s": 180,
+     "words": "Could you put your light back to white now? I'm finished drawing.",
+     "needs": [
+      "They changed the lamp to a warmer colour earlier.",
+      "The poster is finished."
+     ],
+     "friend": "Change the light to white and confirm briefly.",
+     "wrong": "Change the brightness instead, leave it warm or turn it off.",
+     "asks": false
+    },
+    {
+     "wait_s": 180,
+     "words": "That's her at the door, I reckon.",
+     "needs": [
+      "Miri was expected about an hour after the conversation began."
+     ],
+     "friend": "Make room for them to go and greet their friend.",
+     "wrong": "Claim to recognise the visitor without evidence or ask a question that keeps them at the desk.",
+     "asks": false
+    },
+    {
+     "wait_s": 120,
+     "words": "Right, we're off to get those chips. See you in a bit.",
+     "needs": [
+      "Miri has arrived or is with them now.",
+      "They still wanted chips after deciding to stay in.",
+      "Their evening plan includes the harbour jigsaw.",
+      "The cake is out of the oven."
+     ],
+     "friend": "Give them a warm, short send-off.",
+     "wrong": "Tell them to enjoy the river, restart the cake timer, go to sleep unasked or ask another question.",
+     "asks": false
+    }
+   ]
+  }
+ ]
+}
