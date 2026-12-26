@@ -396,6 +396,10 @@ fn added_digest(name: &str) -> Option<&'static str> {
         "product/pai-stop.service" => {
             Some("bb5ea0e75df2058aa69d558fc504cc7482f270fb4e86b71396a7ec1ddab6a437")
         }
+        // Whose voice said a line, a child of the old voice's until now.
+        "product/pai-same-voice.service" => {
+            Some("c8b56afd4bd8006cd03753adce6e7f59af8913ca9f8f0f337ad61ddbeb77953f")
+        }
         _ => None,
     }
 }
@@ -1896,7 +1900,7 @@ fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // What a new lamp has met (contract 0.212).
     // The settings program of setup.
     // `pai-peek` retired (#12964).
-    assert_eq!(install::PRODUCT.len(), 78);
+    assert_eq!(install::PRODUCT.len(), 79);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1938,7 +1942,7 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     // `pai-call` retired: it runs inside `pai-mind`. The unit of one act and its socket (contract 0.197).
     // What a new lamp has met (contract 0.212).
     // The settings program of setup. `pai-peek` retired (#12964).
-    assert_eq!(build.units.len(), 66);
+    assert_eq!(build.units.len(), 67);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),

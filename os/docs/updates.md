@@ -2919,7 +2919,7 @@ this build on does its part.
 Since 4 November the product's `deploy/product/lamp-update.service` sets
 `LAMP_UPDATE_MODELS=on` (same-voice step 2, [same-voice.md](same-voice.md)),
 so a round fetches the models `deploy/product/models.json` pins that the lamp
-lacks: the same-voice check's CAM++ beside the voice. No round switches the
+lacks: at first the same-voice check's CAM++. No round switches the
 updater's own unit (`round::OWN_UNIT`, above), so that line reaches a lamp
 only from an image or a `lamp-update install` made from then on. A lamp
 already in a home gets the switch from a file a round carries instead, the

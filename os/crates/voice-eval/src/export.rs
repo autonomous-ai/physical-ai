@@ -183,6 +183,7 @@ const PARTS: &[&str] = &[
     "pai-skills",
     "pai-sound",
     "pai-speak",
+    "pai-same-voice",
     "pai-stop",
     "pai-tasks",
     "pai-thought",

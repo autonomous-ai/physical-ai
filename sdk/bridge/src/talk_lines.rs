@@ -33,7 +33,7 @@
 use crate::feeds::GateFrom;
 use pai_bus::{Bus, Kind, Message, Subscriber};
 use pai_msgs::{
-    ActNow, ActRequest, ActTurn, HearingLine, HearingTurn, LineBy, LineSource, MindCause,
+    ActNow, ActRequest, ActTurn, GateHold, HearingLine, HearingTurn, LineBy, LineSource, MindCause,
     MindDecision, MindTurn, OwnLine, ReadAgain, SaidLine, Speech, SpokeKind, TalkingTo, VoiceNow,
     VoiceState, WorldEvent, WorldState, memory_record::Withheld,
 };
@@ -68,12 +68,14 @@ const SAID_BY: &[pai_bus::Writer] = &[
 /// The fields that say of a line whether it had words, or of what the lamp says whether it answers
 /// one: no program is told them. `hear2/turn` is the hearing part's while it runs beside the old voice.
 /// An object left with nothing in it goes too: that it is there would say the same.
-const NOT_TOLD: [(&str, &str); 5] = [
+const NOT_TOLD: [(&str, &str); 6] = [
     (HearingTurn::TOPIC, "words"),
     ("hear2/turn", "words"),
     ("voice/stt", "used"),
     (VoiceState::TOPIC, "remark"),
     (WorldState::TOPIC, "heard.spoke_ms_ago"),
+    // The line had a word in it: "wait".
+    (GateHold::TOPIC, "told_to_wait"),
 ];
 /// `world/state`'s field for what the lamp's last words were, told as any other words.
 const SPOKE_KIND: &str = "lamp_last_spoke_kind";
@@ -1179,6 +1181,11 @@ mod tests {
                 let act = json!({field: other});
                 assert_eq!(told("act/progress", act.clone()), Some(act), "{other}");
             }
+        }
+        // "Wait" was a word, in whichever line it was said: nothing is held, and that is all.
+        for line in ["l1", "l2"] {
+            let waits = json!({"scopes": [], "told_to_wait": {"line": line, "since_us": 1}});
+            assert_eq!(told(GateHold::TOPIC, waits), Some(json!({"scopes": []})));
         }
         // A marked line's own id in a list.
         let lines = json!({"of": ["l1", "l2"], "n": 1});
