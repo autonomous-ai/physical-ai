@@ -38,6 +38,7 @@ from __future__ import annotations
 import argparse
 import atexit
 import base64
+import difflib
 import hashlib
 import json
 import os
@@ -2654,6 +2655,11 @@ def main() -> int:
         if "topics.md" in pages and lesson_topics.lesson(lesson_topics.LESSON.read_text(), pages["topics.md"]) != lesson_topics.LESSON.read_text():
             stale.append(rel(lesson_topics.LESSON))
         if stale:
+            for name in stale:
+                if name in pages:
+                    was = (HERE / name).read_text() if (HERE / name).exists() else ""
+                    sys.stderr.writelines(difflib.unified_diff(was.splitlines(True), pages[name].splitlines(True),
+                                                               name, f"{name}, by the sources", n=0))
             print(f"gen.py: not current: {', '.join(stale)}; run python3.12 sdk/reference/gen.py", file=sys.stderr)
             return 1
         print("gen.py: every page is current")
