@@ -23,7 +23,10 @@ def moment(row, n, *a):
     text = _moment(row, n, *a); q, _ = QA[row["qa"]]
     if os.environ.get("WONDER"): return text
     if EARLY and n == 0:
-        assert text.count(NOT_CALLED) == 1; return text.replace(NOT_CALLED, FACTS[os.environ.get("FACT", "as")])
+        assert text.count(NOT_CALLED) == 1; text = text.replace(NOT_CALLED, FACTS[os.environ.get("FACT", "as")])
+        if os.environ.get("FIRST"): return text.replace('"said_to":', '"for_whom":')  # named so that it stands before the line
+        # as 8ae92ccf8d tells it: the fields in the order of their names (second round, 00:05)
+        return re.sub(r'("said_to":"[^"]*"),("line":"[^"]*"),', r"\2,\1,", text)
     told = {0: f'They are talking with you, and your voice is answering them: "{q}". It has said so far: "Let me look."\n',
             1: f'Your voice is answering "{q}": it has been looking it up for 2 s, and tells them itself what it finds.\nAnything else you see or think of is yours to say, now as ever.\n'}.get(n)
     if not told: return text

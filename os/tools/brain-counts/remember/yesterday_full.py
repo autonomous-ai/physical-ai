@@ -76,6 +76,24 @@ def under(day, lines):
     return day + "".join(f"\n  - {line}" for line in lines)
 
 
+def in_part(text):
+    """PART=1: Builder #2's 27c574218e. Under a day of which kept things are told, how many of that day aren't."""
+    if not os.environ.get("PART"):
+        return text
+    out = []
+    for block in re.split(r"(?=^(?:- )?on \w+day \d)", text, flags=re.M):
+        day = re.match(r"(?:- )?on \w+ (\d+) December", block)
+        if day:
+            that = f"2026-12-{int(day[1]):02d}"
+            kept = sum(e["kind"] == "kept" and e["at"][:10] == that for e in full_day.DAY["entries"]) + (len(KEPT) if that == YESTERDAY else that == "2026-12-20")
+            told = len(re.findall(r"^  - kept \(", block, re.M))
+            if told and kept > told:
+                body = block.rstrip("\n")
+                block = body + f"\n  - {kept - told} more that you kept that day, not told here" + block[len(body):]
+        out.append(block)
+    return "".join(out)
+
+
 def how_much(args):
     """HOW_MUCH=1: Builder #2's 15069dbe80, whether memory has more than this. 2: the days' sentence also when the days come with words."""
     if not os.environ.get("HOW_MUCH"):
@@ -98,7 +116,7 @@ def remembered(args):
         has = lambda lines: [line for line in lines if any(word in line.lower() for word in words)]
         days = [(BEFORE, has([OTHER_DAY])), (THAT_DAY, has([*KEPT, *TALK, *(full_day.line(e) for e in full_day.DAY["entries"] if e["at"][:10] == YESTERDAY)]))]
         found = [under(day, lines) for day, lines in days if lines]
-        return {"ok": True, "found": found, **how_much(args)} if found else {"ok": False, "why": "nothing_found"}
+        return {"ok": True, "found": [in_part(one) for one in found], **how_much(args)} if found else {"ok": False, "why": "nothing_found"}
     return {"ok": True, "found": by_itself(), **how_much(args)} if args.get("words") else {"ok": False, "why": "nothing_named"}
 
 
@@ -118,7 +136,7 @@ def request():
     above = said("os/crates/mind/src/lib.rs", r'if !recalled\.is_empty\(\) \{.*?push_str\(\s*')
     lines = "".join(f"\n- {line}" for line in by_itself())
     before = full_day.CLOCK.sub(full_day.NOW, before); assert before.count(full_day.MOMENT) == 1
-    body["messages"][0]["content"] = before.replace(full_day.MOMENT, full_day.pages() + full_day.MOMENT) + full_day.recalled() + lines + aware + after
+    body["messages"][0]["content"] = before.replace(full_day.MOMENT, full_day.pages() + full_day.MOMENT) + in_part(full_day.recalled() + lines) + aware + after
     if os.environ.get("MOMENT"):  # Builder #2's d104bf3dbe
         text, before_this = body["messages"][0]["content"], "- They ask for a happy wiggle."
         assert text.count(before_this) == 1, "the opening has no such moment"
