@@ -933,64 +933,118 @@ fn the_helpers_units_are_its_own_one_change_at_a_time() {
     assert!(socket.contains("Accept=yes\nMaxConnections=1\n"));
 }
 
-/// A say socket that reads one ask and answers `answers`, line by line;
-/// the ask comes back from the thread.
-fn say_socket(tag: &str, answers: &'static str) -> (SayService, std::thread::JoinHandle<String>) {
-    use std::io::{BufRead, BufReader, Write};
-    let dir = std::path::PathBuf::from(format!("/tmp/lsw-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let socket = dir.join("say.sock");
-    let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-    let served = std::thread::spawn(move || {
-        let (mut stream, _) = listener.accept().unwrap();
-        let mut asked = String::new();
-        BufReader::new(&stream).read_line(&mut asked).unwrap();
-        stream.write_all(answers.as_bytes()).unwrap();
-        let _ = std::fs::remove_dir_all(&dir);
-        asked
-    });
-    (SayService { socket }, served)
+/// `pai-act` on a bus of its own, that ends each ask as `end` says, and set-up's voice on that bus; its folder goes
+/// with the test.
+fn voice(
+    tag: &str,
+    end: &'static str,
+) -> (
+    SayService,
+    std::sync::mpsc::Receiver<pai_msgs::ActRequest>,
+    Folder,
+) {
+    let root = Folder(format!("/tmp/lsw-{tag}-{}", std::process::id()).into());
+    std::fs::create_dir_all(&root.0).unwrap();
+    let bus = pai_bus::Bus::new(&root.0).unwrap();
+    let asked = pai_ipc::speak::fake_act(&bus, "pai-setup-wifi@.service", move |_| end);
+    let voice = SayService {
+        bus: Some(bus),
+        recordings: "/opt/pai/speak/notices".into(),
+        language: "en\n".into(),
+    };
+    (voice, asked, root)
 }
 
-/// #1959: with no Wi-Fi the lost line is the voice's recording, asked by
-/// name, never words for the model; one not there is said in the journal,
-/// with the voice's reason, and nothing is heard.
+struct Folder(std::path::PathBuf);
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// The recordings are in English. A lamp that speaks another language says the same in its own, and its last words too;
+/// in English only if the voice has no sound of them.
+#[test]
+fn set_ups_lines_are_in_the_lamps_language() {
+    use pai_msgs::setup_lines::in_language;
+    let (mut say, asked, _root) = voice("vi", "spoken");
+    say.language = "vi\n".into();
+    let words = |ask: pai_msgs::ActRequest| ask.piece.unwrap().text;
+    for (recording, line) in [
+        (RECORDING_LOST, SAY_LOST),
+        (
+            pai_setup::recover::RECORDING_OPENED,
+            pai_setup::recover::SAY_OPENED,
+        ),
+    ] {
+        assert_eq!(say.play_recording(recording), None);
+        let said = words(asked.recv().unwrap());
+        assert_eq!(said, in_language(line, "vi"));
+        assert_ne!(said, line);
+    }
+    let within = Duration::from_secs(3);
+    let last = pai_msgs::GOING_TO_SLEEP;
+    assert_eq!(say.say_through(last, within), Ok(()));
+    assert_eq!(words(asked.recv().unwrap()), in_language(last, "vi"));
+    assert!(asked.try_recv().is_err(), "nothing is said twice");
+
+    let (mut say, asked, _root) = voice("vi-no", "refused:unreachable");
+    say.language = "vi".into();
+    assert!(say.play_recording(RECORDING_LOST).is_some());
+    assert!(asked.recv().unwrap().piece.is_some());
+    let file = "/opt/pai/speak/notices/wifi-lost.en-US.wav";
+    assert_eq!(asked.recv().unwrap().file(), Some(file));
+}
+
+/// #1959: with no Wi-Fi the lost line is a recording, asked by its file, which needs no network; one not there is said
+/// in the journal, with the voice's reason, and nothing is heard.
 #[test]
 fn the_lost_line_is_the_recording_and_one_missing_is_journalled_not_said() {
     assert_eq!(RECORDING_LOST, "wifi_lost");
-    let (mut say, served) = say_socket(
-        "missing",
-        "{\"outcome\":\"refused\",\"why\":\"the recording is not there: not_provisioned\"}\n",
-    );
+    let (say, asked, _root) = voice("missing", "refused:not_played");
+    let not_played = say.play_recording(RECORDING_LOST).unwrap();
     assert_eq!(
-        say.play_recording(RECORDING_LOST),
-        Some(
-            "the recording wifi_lost was not played: refused, the recording is not there: \
-             not_provisioned"
-                .into()
-        )
+        not_played,
+        "the recording wifi_lost was not played: refused (not_played)"
     );
-    let asked: serde_json::Value = serde_json::from_str(&served.join().unwrap()).unwrap();
+    let file = "/opt/pai/speak/notices/wifi-lost.en-US.wav";
+    let played = asked.recv().unwrap();
     assert_eq!(
-        asked,
-        json!({"skill":"wifi","recording":"wifi_lost","priority":7,"expires_in_ms":60_000})
+        (played.source(), played.file()),
+        (Some("part:wifi"), Some(file))
     );
-    assert!(asked.get("text").is_none() && asked.get("note").is_none());
-    // Begun: nothing to journal.
-    let (say_begun, served) = say_socket(
-        "begun",
-        "{\"event\":\"begun\",\"at_us\":5}\n{\"outcome\":\"spoken\"}\n",
-    );
-    assert_eq!(say_begun.play_recording(RECORDING_LOST), None);
-    served.join().unwrap();
-    // No say service at all: journalled, nothing said.
-    say.socket = "/tmp/lsw-nobody-here/say.sock".into();
+    let models: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../deploy/product/models.json")).unwrap();
+    assert!(models.to_string().contains(file), "the image has it there");
+    // Begun: nothing to journal. And a line is said as it is written, to its end or for as long as there is.
+    let (say, asked, _root) = voice("begun", "spoken");
+    assert_eq!(say.play_recording(RECORDING_LOST), None);
+    asked.recv().unwrap();
+    say.say_as("wifi", "I'm back on your old Wi-Fi.");
+    let line = asked.recv().unwrap();
     assert_eq!(
-        say.play_recording(RECORDING_LOST),
-        Some("the voice's say service is not there; the recording wifi_lost was not played".into())
+        line.piece.as_ref().unwrap().text,
+        "I'm back on your old Wi-Fi."
     );
-    // The other two lines stay words for the model, said while online.
+    assert!(!line.goes_first());
+    assert_eq!(
+        say.say_through("Going to sleep.", Duration::from_secs(3)),
+        Ok(())
+    );
+    let (say, _asked, _root) = voice("late", "late");
+    assert_eq!(
+        say.say_through("Going to sleep.", Duration::from_secs(3)),
+        Err("expired".into())
+    );
+    // Nobody there: journalled, nothing said.
+    let nobody = SayService {
+        bus: None,
+        recordings: "/opt/pai/speak/notices".into(),
+        language: "en\n".into(),
+    };
+    let not_played = nobody.play_recording(RECORDING_LOST).unwrap();
+    assert!(not_played.ends_with("was not played: the voice is not there (no bus)"));
+    // The other two lines are words, said while online.
     for changed in [Changed::Joined, Changed::Back { why: String::new() }] {
         let mut fake = Fake::new(&[("Old Home", OLD)]);
         let mut heard = Heard::default();
@@ -1004,18 +1058,15 @@ fn the_lost_line_is_the_recording_and_one_missing_is_journalled_not_said() {
 /// folder, in one language, so the no-Wi-Fi line can be played there.
 #[test]
 fn the_product_voice_loads_its_recorded_lines_from_the_fixed_folder() {
-    let unit = include_str!("../../../../deploy/product/pai-voice.service");
+    let unit = include_str!("../../../../deploy/product/pai-speak.service");
     let start = unit
         .lines()
         .find(|line| line.starts_with("ExecStart="))
         .unwrap();
     assert!(
-        start.ends_with(
-            " --failure-notice-dir /opt/pai/voice/notices --failure-notice-language en-US"
-        ),
+        start.contains(" --recordings /opt/pai/speak/notices "),
         "{start}"
     );
-    assert!(unit.contains("\nEnvironment=PAI_SAY=on\n"));
 }
 
 /// #1959's P1 (lamp-0c89, build 4814): a wrong password left the lamp off

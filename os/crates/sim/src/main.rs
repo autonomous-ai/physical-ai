@@ -2225,6 +2225,8 @@ fn body_command(
     command
         .env("PAI_BUS", "on")
         .env("PAI_BUS_ROOT", bus_root)
+        // As the product's unit: put to sleep, it folds (`gate/muted`).
+        .env("PAI_HEAD_TOUCH", "on")
         .env("PAI_BODY_REACH_MAP_FILE", &map);
     command
         // As the product while someone is there (#7301): it stays up, from the `room/presence` this sim says (people.rs),

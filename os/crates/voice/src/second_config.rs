@@ -474,7 +474,7 @@ pub struct Gemini {
 
 /// `None` when the variable is unset or empty: the second route is off.
 /// Where the product's voice unit names the second route's configuration
-/// (`deploy/product/pai-voice.service`).
+/// (`crates/voice/pai-voice.service`).
 pub const PRODUCT_PATH: &str = "/etc/pai/voice/second.json";
 /// The product's configuration, as `lamp-update install` places it
 /// (`deploy/product/settings/second.json`, its `install::SECOND`).
@@ -2481,7 +2481,7 @@ mod tests {
         }
         // #8367: on in the product, the product's own unit carries the same
         // lines, never the test lamps' own voice address.
-        let product = include_str!("../../../deploy/product/pai-voice.service");
+        let product = include_str!("../../../crates/voice/pai-voice.service");
         for line in [
             format!("Environment={OWN_KEYS_ENV}=on\n"),
             "LoadCredential=own:/etc/pai/voice/own\n".to_owned(),

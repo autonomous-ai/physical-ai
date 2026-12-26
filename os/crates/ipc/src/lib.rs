@@ -41,6 +41,7 @@ pub mod robot_outcome;
 pub mod service_call;
 pub mod settled;
 pub mod skills_call;
+pub mod speak;
 pub mod stalls;
 pub mod start_asks;
 pub mod volume_call;

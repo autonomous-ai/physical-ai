@@ -2436,7 +2436,16 @@ impl Run<'_, '_> {
 
     fn image_restart(&self, path: &str) -> Option<&'static str> {
         match image::restarts(path) {
-            Some("pai-voice.service") => Some(self.installed_name(VOICE_UNIT, "pai-voice.service")),
+            // Of the old voice, on a lamp that still has it.
+            Some("pai-sound.service")
+                if !self
+                    .config
+                    .on(&self.config.units)
+                    .join("pai-sound.service")
+                    .is_file() =>
+            {
+                Some(self.installed_name(VOICE_UNIT, "pai-voice.service"))
+            }
             other => other,
         }
     }
@@ -3174,13 +3183,15 @@ impl Run<'_, '_> {
     /// `install::SECOND` at `install::SECOND_PATH`, as `install` writes its
     /// private settings (`install::settings_with_mode`, 0600, the same
     /// records): written when missing or still install's own and not the
-    /// build's, and a lamp's own kept. Only when the build's voice unit
+    /// build's, and a lamp's own kept. Only when a unit of the build
     /// names that file.
     fn place_second(&mut self, state: &mut State, changes: &[Change]) -> Result<(), String> {
         let named = changes.iter().any(|change| {
-            matches!(change.unit.as_str(), VOICE_UNIT | "pai-voice.service")
-                && unit::environment(&change.after, crate::install::SECOND_CONFIG_ENV).as_deref()
-                    == Some(crate::install::SECOND_PATH)
+            unit::environment(&change.after, crate::install::SECOND_CONFIG_ENV).as_deref()
+                == Some(crate::install::SECOND_PATH)
+                || change.after.lines().any(|line| {
+                    line.strip_prefix("LoadCredential=second:") == Some(crate::install::SECOND_PATH)
+                })
         });
         if !named {
             return Ok(());
@@ -6510,16 +6521,8 @@ mod tests {
     #[test]
     fn a_round_puts_a_carried_tool_beside_its_part() {
         check_carried_tools(
-            "/opt/lampOS/voice/",
-            "lamp-voice",
-            "lamp-turn-end",
-            "lamp-same-voice",
-            "lamp-body-measure",
-            "pai-same-voice",
-        );
-        check_carried_tools(
-            "/opt/pai/voice/",
-            "pai-voice",
+            "/opt/pai/hear/",
+            "pai-hear",
             "pai-turn-end",
             "pai-same-voice",
             "pai-body-measure",
@@ -6563,7 +6566,9 @@ mod tests {
         };
         let wants = wants_of(&config(folder.path()), &files, &BTreeMap::new(), &program).unwrap();
         let names: Vec<&str> = wants.iter().map(|want| want.name.as_str()).collect();
-        assert_eq!(names, [same, turn, voice]);
+        let mut beside = [same, turn, voice];
+        beside.sort_unstable();
+        assert_eq!(names, beside);
         assert!(
             wants
                 .iter()
@@ -6578,6 +6583,8 @@ mod tests {
             .collect();
         let wants = wants_of(&config(folder.path()), &older, &BTreeMap::new(), &program).unwrap();
         let names: Vec<&str> = wants.iter().map(|want| want.name.as_str()).collect();
-        assert_eq!(names, [turn, voice]);
+        let mut beside = [turn, voice];
+        beside.sort_unstable();
+        assert_eq!(names, beside);
     }
 }

@@ -60,6 +60,7 @@ pub fn read(file: &Path, key_file: Option<&Path>) -> io::Result<Settings> {
         address,
         key: key.trim().to_owned(),
         language: language.clone().unwrap_or_else(|| "en".into()),
+        // Alone: with its acts' names beside them it wrote "Hey Lamp" right in 1 of 11, without in 7 (26 Dec).
         terms: vec!["Lamp".into(), "Hey Lamp".into()],
     };
     let socket =

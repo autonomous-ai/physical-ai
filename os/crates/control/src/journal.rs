@@ -260,11 +260,10 @@ pub fn went(op: &Op) -> &'static str {
         Op::Volume { .. } => "the speaker, by act/ask",
         Op::Gesture { .. } | Op::Move { .. } => "the body, by act/ask",
         Op::Express { .. } => "the body and the ring, by act/ask",
-        Op::Say { .. }
-        | Op::Sound { .. }
-        | Op::TurnStart { .. }
-        | Op::TurnEnd {}
-        | Op::ListenSet { .. } => "the voice, by say.sock",
+        Op::Say { .. } | Op::Sound { .. } | Op::TurnStart { .. } | Op::TurnEnd {} => {
+            "the voice, by say.sock"
+        }
+        Op::ListenSet { .. } => "the gate, by gate/mute",
         Op::SoundUpload { .. } | Op::SoundList {} | Op::SoundRemove { .. } => {
             "the lamp's clips folder"
         }

@@ -4,6 +4,9 @@
 talks with. It reads the talk from `pai-memory`, asks a model, and gives the lists back to
 `pai-memory` to keep. Off `world/state`'s `happened`, the one list `pai-world` keeps of what just
 happened, it takes one thing: that somebody was heard, so it can wait for a quiet.
+A message on either `world/state` or `gate/senses` wakes the reader. If a world update is
+lost, the next one still tells it of any new lines that remain in `happened`. The words
+for the lists come from `pai-memory`, independently of those updates.
 
 What a person did just after one of the lamp's acts is told to the thinking itself, in order
 (`pai-thought`); the notes this program made of it are gone (contract 0.181).

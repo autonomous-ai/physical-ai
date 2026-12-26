@@ -105,7 +105,7 @@ pub const HEYGEN_VOICE_FILE: &str = "heygen.voice";
 /// `POST` [`pai_msgs::own_voice::heygen_speech`] of it.
 pub const HEYGEN_VOICE_API: &str = pai_msgs::own_voice::HEYGEN_API;
 /// The unit the helper restarts at a quiet moment, so the voice takes it.
-pub const VOICE_UNIT: &str = "pai-voice.service";
+pub const VOICE_UNIT: &str = "pai-speak.service";
 /// The unit that answers a person's lines on their own model: restarted with
 /// the voice after a model key's change, which its `LoadCredential=` copies
 /// only at its start.

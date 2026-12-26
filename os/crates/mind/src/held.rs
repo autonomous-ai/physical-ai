@@ -215,6 +215,18 @@ impl Held {
         }
     }
 
+    /// What was told as not done yet ([`Held::not_done`]) is done now.
+    pub fn done(&self, line: &str, id: &str) {
+        if let Ok(mut asked) = self.asked.lock() {
+            let of_line = asked.iter_mut().filter(|asked| asked.line == line);
+            for act in of_line.flat_map(|asked| &mut asked.acts) {
+                if act.id == id {
+                    (act.not_done, act.answer) = (None, None);
+                }
+            }
+        }
+    }
+
     /// The calls whose actor answered in words that they weren't done, as the last lines have them,
     /// until the same function is called again: "They haven't told you their name. Ask for it" is
     /// still open when they say it, and told only what was said, the talker said "Got it!" and kept
@@ -576,6 +588,11 @@ pub fn sound(line: Option<&HearingLine>, was: Option<&LineWas>) -> String {
             known.push(format!("it was {over} dB louder than the room"));
         }
     }
+    if let Some(sure) = line.and_then(|line| line.person_sure) {
+        known.push(format!(
+            "by the sound alone you are {sure} of 100 sure that a person spoke"
+        ));
+    }
     if line.is_some_and(|line| line.faced) {
         known.push("somebody was turned to you as it came".to_owned());
     }
@@ -722,6 +739,11 @@ moving too, which makes a sound of its own. "
         assert_eq!(
             sound(Some(&knock), Some(&LineWas::default())),
             "Of that sound you know: nothing in it went on like speech. "
+        );
+        let motors = line(serde_json::json!({"person_sure": 5}));
+        assert_eq!(
+            sound(Some(&motors), None),
+            "Of that sound you know: by the sound alone you are 5 of 100 sure that a person spoke. "
         );
         assert_eq!(sound(Some(&line(serde_json::json!({}))), None), "");
         let failed = line(serde_json::json!({"words_unknown": true}));

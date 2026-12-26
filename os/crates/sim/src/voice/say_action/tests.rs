@@ -640,3 +640,30 @@ fn an_acts_sound_is_said_now_or_not_at_all() {
     assert_eq!((ask.as_str(), went), ("s1", Went::Cut));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A recording is played by its file and told as no line of the lamp's; one that isn't there is refused at once.
+#[test]
+fn a_recording_is_played_by_its_file() {
+    let (dir, bus, mut act) = door("file");
+    let mut lines = bus
+        .subscribe_typed(SaidLine::TOPIC, "t", SaidLine::TYPE)
+        .unwrap();
+    let mut ends = bus
+        .subscribe_typed(RobotOutcome::TOPIC, "t", RobotOutcome::TYPE)
+        .unwrap();
+    let recording = |file: &std::path::Path| {
+        let claim = minds_claim("skill", 10_000_000);
+        json!({"skill": "wifi", "file": file, "cause": "a1", "claim": claim, "expires_in_ms": 9_000})
+    };
+    let file = dir.join("lost.wav");
+    let missing = first_goal(&mut act, "r1", &recording(&file));
+    assert_eq!(missing, Err("not_played".into()));
+    // Nothing a player can play: over at once, or after the silent wait.
+    std::fs::write(&file, "no sound").unwrap();
+    assert!(first_goal(&mut act, "r2", &recording(&file)).is_ok());
+    let end = ends.recv(Duration::from_secs(25)).unwrap().unwrap();
+    let end: RobotOutcome = end.parse().unwrap();
+    assert_eq!((end.ask.as_str(), end.outcome), ("r2", Went::Did));
+    assert!(lines.recv(Duration::from_millis(200)).unwrap().is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}

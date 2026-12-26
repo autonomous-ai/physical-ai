@@ -1222,7 +1222,7 @@ fn the_talkers_own_say_is_one_the_voice_reads() {
     let bus = Bus::new(&path).unwrap();
     let mut server = pai_bus::action::Server::bind_private_for_test(
         &bus,
-        "voice/say",
+        pai_msgs::SAY_ACTION,
         "pai_msgs/Say",
         "voice",
         &[pai_bus::service::Writer::new("pai-mind.service", "root")],
@@ -1243,6 +1243,7 @@ fn the_talkers_own_say_is_one_the_voice_reads() {
                 id: "m1".into(),
                 at: 3,
                 voice: None,
+                holds: false,
             }],
             pai_mind::acts::SaidFor::Line("h-1.2-3"),
             Duration::from_secs(3),

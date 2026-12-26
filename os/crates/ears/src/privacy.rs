@@ -1,25 +1,23 @@
-//! The optional final microphone boundary. Only Voice's fresh lease permits a
-//! handle to exist; Controls observations and speaking metadata never do.
+//! The final microphone boundary. Only the gate's fresh word (`gate/senses`) permits a
+//! handle to exist; the slide's own readings and speaking metadata never do.
 use crate::{BLOCK, Heard, Listener, Settings};
 use pai_bus::Message;
-use pai_msgs::MicrophonePrivacy;
+use pai_msgs::GateSenses;
 use std::{
-    collections::BTreeMap,
     io,
     sync::atomic::{AtomicU64, Ordering},
 };
 
-pub const FRESH_US: u64 = pai_msgs::MICROPHONE_PRIVACY_FRESH_US;
-const MAX_RETIRED: usize = 32;
+/// How long the gate's word that the senses are open is good for.
+pub const FRESH_US: u64 = GateSenses::LASTS.as_micros() as u64;
 
 fn invalid(message: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
 }
 
 /// The feature is deliberately absent from CLI defaults and file analysis.
-/// Only an exact `on`, or `no-slide` (the route on a lamp with no slide,
-/// whose leases Voice grants from its mute alone), selects it, as in
-/// Controls and Voice; any other value, an empty one included, keeps the
+/// Only an exact `on`, or `no-slide` (the route on a lamp with no slide),
+/// selects it, as in Controls; any other value, an empty one included, keeps the
 /// existing loop rather than stopping Ears.
 pub fn enabled(value: Option<&str>) -> bool {
     matches!(value, Some("on" | "no-slide"))
@@ -32,15 +30,8 @@ pub fn slide(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Lineage {
-    session: String,
-    controller: String,
-    generation: u64,
-}
-
-/// Metadata can leave only in the same capture era and before its original
-/// lease expires. A later heartbeat must not extend queued metadata's life.
+/// Metadata can leave only in the same capture era and before the
+/// gate's word it was taken under runs out. A later word must not extend queued metadata's life.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Permit {
     pub epoch: u64,
@@ -82,8 +73,8 @@ impl PublicationGate {
         }
     }
 
-    /// Whether any lease is live at `now`: none while muted, lapsed or
-    /// before the first grant.
+    /// Whether any word is live at `now`: none while shut, run out or before
+    /// the first.
     pub fn live(&self, now: u64) -> bool {
         now < self.until_us.load(Ordering::Acquire)
     }
@@ -98,36 +89,30 @@ impl PublicationGate {
     }
 }
 
-pub struct LeaseGate {
+/// The gate's word as the microphone goes by it: open from when it was said until it runs out, and
+/// shut at once by a shut, by a word that can't be read and by anything that may have hidden a shut.
+pub struct SensesGate {
     clock: String,
-    lineage: Option<Lineage>,
-    retired: BTreeMap<String, u64>,
-    sequence: Option<u64>,
+    /// The publisher that said the last word, and that word's number.
+    said: Option<(String, u64)>,
+    /// When the last word was said. An earlier one never opens anything.
     at_us: u64,
-    observed_us: u64,
     last_now: u64,
     until_us: u64,
     epoch: u64,
     exhausted: bool,
-    /// The Voice worker session that has reported a muted switch. Voice ends
-    /// such a worker and never grants from it again; Ears holds it to that.
-    muted_session: Option<String>,
 }
 
-impl LeaseGate {
+impl SensesGate {
     pub fn new(clock_id: String) -> Self {
         Self {
             clock: clock_id,
-            lineage: None,
-            retired: BTreeMap::new(),
-            sequence: None,
+            said: None,
             at_us: 0,
-            observed_us: 0,
             last_now: 0,
             until_us: 0,
             epoch: 0,
             exhausted: false,
-            muted_session: None,
         }
     }
 
@@ -150,10 +135,6 @@ impl LeaseGate {
             return Err(invalid("privacy clock or counter exhausted"));
         }
         self.last_now = now;
-        // No previously published lease can outlive retirement + FRESH_US:
-        // publication cannot be in the future, and its lifetime is immutable.
-        // Keep the global publication high-water even after forgetting an ID.
-        self.retired.retain(|_, expires_at| now < *expires_at);
         Ok(())
     }
 
@@ -168,94 +149,57 @@ impl LeaseGate {
         }))
     }
 
-    pub fn observe(&mut self, message: &Message, now: u64, unix_ms: u64) -> io::Result<()> {
-        let result = self.observe_inner(message, now, unix_ms);
+    pub fn observe(&mut self, message: &Message, now: u64) -> io::Result<()> {
+        let result = self.observe_inner(message, now);
         if result.is_err() {
             self.close();
         }
         result
     }
 
-    fn observe_inner(&mut self, message: &Message, now: u64, unix_ms: u64) -> io::Result<()> {
-        self.clock(now)?;
-        // Expiry is a discontinuity even if a fresh replacement is already
-        // queued. Close the old handle before that replacement can reopen it.
+    fn observe_inner(&mut self, message: &Message, now: u64) -> io::Result<()> {
+        // A word that ran out is a discontinuity even if a fresh one is already
+        // queued. Close the old handle before that one can reopen it.
         let _ = self.permit(now)?;
-        let lease = MicrophonePrivacy::from_message(message, &self.clock, now, unix_ms)
-            .map_err(|_| invalid("invalid microphone privacy envelope or lease"))?;
-        let next = Lineage {
-            session: lease.session_id.clone(),
-            controller: lease.controller_boot.clone(),
-            generation: lease.microphone_generation,
+        let header = &message.header;
+        if header.topic != GateSenses::TOPIC
+            || header.type_name.as_deref() != Some(GateSenses::TYPE)
+            || message.expired
+        {
+            return Err(invalid("not a fresh word of the gate's senses"));
+        }
+        let senses: GateSenses = message
+            .parse()
+            .map_err(|_| invalid("the gate's word can't be read"))?;
+        senses
+            .check()
+            .map_err(|_| invalid("the gate's word is not one"))?;
+        // By this system's own clock when it was stamped with it, so that a word that waited in a queue
+        // has aged; else by when it came.
+        let at_us = match header.clock.as_deref() {
+            Some(clock) if clock == self.clock => header.at_us,
+            _ => now,
         };
-        let session_changed = self
-            .lineage
-            .as_ref()
-            .is_some_and(|old| old.session != next.session);
-        if self.lineage.is_some() && lease.stamp.at_us < self.at_us {
-            return Err(invalid("privacy publication time regressed"));
+        if at_us > now || at_us < self.at_us {
+            return Err(invalid("the gate's word is out of time"));
         }
-        if session_changed
-            && (self.retired.contains_key(&next.session) || self.retired.len() == MAX_RETIRED)
-        {
-            return Err(invalid("retired privacy session or full session fence"));
+        let next = (header.boot.clone(), header.seq);
+        let same = self.said.as_ref().filter(|(boot, _)| *boot == next.0);
+        if same.is_some_and(|(_, seq)| next.1 <= *seq) {
+            return Err(invalid("duplicate or reordered word of the gate"));
         }
-        if let Some(old) = &self.lineage
-            && old.session == next.session
-            && old.controller == next.controller
-            && (next.generation < old.generation
-                || lease.observed_us != 0 && lease.observed_us < self.observed_us)
-        {
-            return Err(invalid("privacy observation or generation regressed"));
-        }
-        let previous_sequence = if session_changed { None } else { self.sequence };
-        if previous_sequence.is_some_and(|old| lease.stamp.sequence <= old) {
-            return Err(invalid("duplicate or reordered privacy sequence"));
-        }
-        let gap = message.gap != 0
-            || previous_sequence
-                .is_some_and(|old| old.checked_add(1) != Some(lease.stamp.sequence));
-        if session_changed {
-            let Some(expires_at) = now.checked_add(FRESH_US) else {
-                self.exhausted = true;
-                return Err(invalid("privacy retirement clock exhausted"));
-            };
-            self.retired.insert(
-                self.lineage.as_ref().expect("checked").session.clone(),
-                expires_at,
-            );
-        }
-        if self.lineage.as_ref() != Some(&next) || message.publisher_restarted {
+        // Another gate, or one missed: a shut may have been said that never came.
+        let missed = message.gap != 0
+            || message.publisher_restarted
+            || same.is_some_and(|(_, seq)| seq.checked_add(1) != Some(next.1))
+            || self.said.is_some() && same.is_none();
+        self.said = Some(next);
+        self.at_us = at_us;
+        if missed || !senses.open {
             self.close();
         }
-        self.lineage = Some(next);
-        self.sequence = Some(lease.stamp.sequence);
-        self.at_us = lease.stamp.at_us;
-        // A switch reading, or with no slide the Controls publication that
-        // said so: either is fenced against regression the same way.
-        if lease.observed_us != 0 {
-            self.observed_us = lease.observed_us;
-        }
-        if lease.physical_muted == Some(true) {
-            self.muted_session = Some(lease.session_id.clone());
-        }
-        if gap {
-            // Keep this high-water so the following contiguous heartbeat can
-            // recover, after the caller has destroyed the old capture era.
-            return Err(invalid("privacy sequence gap"));
-        }
-        if lease.permitted && self.muted_session.as_deref() == Some(lease.session_id.as_str()) {
-            self.close();
-            return Err(invalid(
-                "a privacy worker that reported muted cannot permit capture again",
-            ));
-        }
-        if lease.permitted {
-            self.until_us = lease
-                .expires_at_us
-                .min(lease.observed_us.saturating_add(FRESH_US));
-        } else {
-            self.close();
+        if senses.open {
+            self.until_us = at_us.saturating_add(FRESH_US);
         }
         Ok(())
     }
@@ -276,7 +220,7 @@ pub struct Emission {
 /// Exactly one handle and one bounded partial block. This owner performs no
 /// Bus, filesystem, network or publication I/O.
 pub struct CaptureOwner<D: Capture> {
-    gate: LeaseGate,
+    gate: SensesGate,
     handle: Option<D>,
     handle_epoch: u64,
     settings: Settings,
@@ -291,7 +235,7 @@ pub struct CaptureOwner<D: Capture> {
 impl<D: Capture> CaptureOwner<D> {
     pub fn new(clock_id: String, settings: Settings) -> Self {
         Self {
-            gate: LeaseGate::new(clock_id),
+            gate: SensesGate::new(clock_id),
             handle: None,
             handle_epoch: 0,
             settings,
@@ -350,8 +294,8 @@ impl<D: Capture> CaptureOwner<D> {
         self.close_handle()
     }
 
-    pub fn observe(&mut self, message: &Message, now: u64, unix_ms: u64) -> io::Result<()> {
-        let result = self.gate.observe(message, now, unix_ms);
+    pub fn observe(&mut self, message: &Message, now: u64) -> io::Result<()> {
+        let result = self.gate.observe(message, now);
         if result.is_err() {
             let close = self.invalidate();
             return close.and(result);
@@ -382,7 +326,7 @@ impl<D: Capture> CaptureOwner<D> {
     }
 
     /// At most one open and one nonblocking read. Clock checks after each
-    /// potentially slow device call prevent a late result escaping its lease.
+    /// potentially slow device call prevent a late result outliving the word it was taken under.
     pub fn tick(
         &mut self,
         now: impl FnMut() -> u64,
@@ -393,7 +337,7 @@ impl<D: Capture> CaptureOwner<D> {
     }
 
     /// An independent receiver may revoke while a device call is in progress.
-    /// Check that fence at each boundary as well as the original lease clock.
+    /// Check that fence at each boundary as well as the word's own clock.
     pub fn tick_while(
         &mut self,
         now: impl FnMut() -> u64,
@@ -405,7 +349,7 @@ impl<D: Capture> CaptureOwner<D> {
     }
 
     /// Optional borrowed PCM handoff, only after the complete read passed its
-    /// original lease and independent fence. The callback must not block or do I/O.
+    /// original word and the independent fence. The callback must not block or do I/O.
     pub fn tick_export_while(
         &mut self,
         mut now: impl FnMut() -> u64,
@@ -475,7 +419,7 @@ impl<D: Capture> CaptureOwner<D> {
         if self.filled != BLOCK {
             return Ok(None);
         }
-        let held = self.partial_permit.take().expect("block has a lease");
+        let held = self.partial_permit.take().expect("a block has a permit");
         let permit = Permit {
             epoch: current.epoch,
             until_us: current.until_us.min(held.until_us),

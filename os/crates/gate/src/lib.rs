@@ -13,7 +13,9 @@
 //!
 //! - `act/request`: a person's stop, asked once for each (contract 0.57): a
 //!   line `pai-call` judged a stop (`call/verdict`'s `kind: "stop"`), or a
-//!   press the controls read as one (`controls/state`'s `latest_stop`).
+//!   press the controls read as one (`controls/state`'s `latest_stop`), or a
+//!   hand on the head while the lamp speaks (`controls/touch`'s
+//!   `when_speaking`, by `voice/state`; contract 0.293).
 //!   Every actor ends what it has under way, a person's own included, and
 //!   `pai-body` stops the motors on it without waiting for any other part.
 //!   After it, `gate/hold` holds `all` (why `stop`) for [`GateStop::HOLDS`], so
@@ -40,7 +42,8 @@
 //! voice asks it on `gate/mute`, the voice's own record is what it reads.
 use pai_msgs::{
     CallKind, CallVerdict, ControlIntent, ControlsState, GateAskStopRequest, GateHold, GateScope,
-    GateSenses, GateStop, StopBy, StopHeard,
+    GateSenses, GateStop, StopBy, StopHeard, TouchEvent, TouchIntent, TouchSource, Voice,
+    VoiceState,
 };
 
 pub mod mute;
@@ -49,6 +52,10 @@ pub use mute::Mute;
 /// `controls/state` comes ten times a second. Silent this long after a slide
 /// was seen, it is gone, and the slide with it.
 pub const CONTROLS_GONE_US: u64 = 1_000_000;
+
+/// A closed slide is open again once it has read open for this long: a contact that bounces, or a slide
+/// left halfway, opens nothing. It closes at once.
+pub const OPEN_STEADY_US: u64 = 60_000;
 
 /// What the controls last said of the privacy slide.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,10 +93,16 @@ pub struct Gate {
     /// A level was read from the slide since the gate started: from then on,
     /// a slide that can't be read shuts the senses.
     slide_seen: bool,
+    /// Whether the slide is closed, so that the lamp sleeps ([`mute::Record::says`]), as last known.
+    slide_closed: Option<bool>,
+    /// Since when a closed slide has read open.
+    opening_us: Option<u64>,
     /// A person's mute, as read at start and as asked since.
     mute: Option<Mute>,
     /// The newest stop said, kept for the hold after it.
     stop: Option<GateStop>,
+    /// What the lamp's voice last said it does, and when.
+    voice: Option<(Voice, u64)>,
     /// The newest press the controls read as a stop, by its session and
     /// sequence: `None` until the controls are first read. The press kept
     /// in the first reading is an old one, never acted on.
@@ -106,14 +119,18 @@ impl Gate {
         Self::default()
     }
 
-    /// A `controls/state` read at `now_us`.
     /// A `controls/state` read at `now_us`; a new press read as a stop is
     /// returned, to be asked on `act/request`.
     pub fn controls(&mut self, state: &ControlsState, now_us: u64) -> Option<GateStop> {
-        let slide = slide_of(state);
-        if matches!(slide, Slide::Read { .. }) {
-            self.slide_seen = true;
-        }
+        let slide = self.steady(slide_of(state), now_us);
+        self.slide_closed = match slide {
+            Slide::Read { closed } => Some(closed),
+            Slide::NotWired => Some(false),
+            // Its reading is elsewhere, or lost: as it was.
+            Slide::Unsaid => self.slide_closed.or(Some(false)),
+            Slide::Fault => self.slide_closed,
+        };
+        self.slide_seen |= matches!(slide, Slide::Read { .. });
         self.slide = Some((slide, now_us));
         let press = state
             .latest_stop
@@ -123,8 +140,7 @@ impl Gate {
         let first = self.touch_seen.is_none();
         let seen = self.touch_seen.replace(press.clone()).flatten();
         // A press on a lamp muted or put to sleep wakes it (the voice's): no stop.
-        let resting = self.mute != Some(Mute::Open);
-        if first || press.is_none() || press == seen || resting {
+        if first || press.is_none() || press == seen || self.resting() {
             return None;
         }
         Some(self.stopped(
@@ -162,6 +178,40 @@ impl Gate {
         // are read: a line said meanwhile is still answered.
         let said_us = verdict.ended_us.unwrap_or(verdict.at_us);
         Some(self.stopped(said_id(verdict), StopBy::Said, said_us, now_us))
+    }
+
+    /// A `controls/touch` read at `now_us`: a hand that means stop while the lamp speaks is a stop to
+    /// ask, once for each hand. A button's press comes in `controls/state`, spoken over or not.
+    pub fn touched(&mut self, touch: &TouchEvent, now_us: u64) -> Option<GateStop> {
+        let fresh = now_us.saturating_sub(touch.observed_us) < GateStop::FRESH.as_micros() as u64;
+        let speaks = self.voice.is_some_and(|(voice, at_us)| {
+            voice == Voice::Speaking
+                && now_us.saturating_sub(at_us) < VoiceState::LASTS.as_micros() as u64
+        });
+        let asks = fresh
+            && touch.enabled
+            && touch.source != TouchSource::Primary
+            && touch.intent(speaks, self.resting()) == Some(TouchIntent::Stop);
+        let stopped_by_it =
+            (self.stop.as_ref()).is_some_and(|stop| stop.said() >= touch.began_us.max(1));
+        (asks && !stopped_by_it).then(|| {
+            self.stopped(
+                format!("touch-{now_us}"),
+                StopBy::Touch,
+                touch.began_us,
+                now_us,
+            )
+        })
+    }
+
+    /// Whether the lamp is asleep or muted, by the slide or by a person: a hand wakes it then.
+    fn resting(&self) -> bool {
+        self.slide_closed == Some(true) || self.mute != Some(Mute::Open)
+    }
+
+    /// `voice/state` read at `now_us`.
+    pub fn voice(&mut self, state: VoiceState, now_us: u64) {
+        self.voice = Some((state.state, now_us));
     }
 
     /// A stop word heard (`stop/heard`) at `now_us`: over something to stop, the
@@ -218,6 +268,29 @@ impl Gate {
     /// the senses at once, before it is kept.
     pub fn muted(&mut self, mute: Mute) {
         self.mute = Some(mute);
+    }
+
+    /// `slide` as it counts: a closed one that reads open is closed until it has done so for
+    /// [`OPEN_STEADY_US`].
+    fn steady(&mut self, slide: Slide, now_us: u64) -> Slide {
+        let opens = slide == (Slide::Read { closed: false }) && self.slide_closed == Some(true);
+        self.opening_us = opens.then(|| self.opening_us.unwrap_or(now_us));
+        match self.opening_us {
+            Some(since) if now_us.saturating_sub(since) < OPEN_STEADY_US => {
+                Slide::Read { closed: true }
+            }
+            _ => slide,
+        }
+    }
+
+    /// Whether a person's slide is closed, as last known; `None` until it is.
+    pub fn slide_closed(&self) -> Option<bool> {
+        self.slide_closed
+    }
+
+    /// The gate that ran before this one said last that the slide was closed.
+    pub fn slide_was_closed(&mut self) {
+        self.slide_closed = Some(true);
     }
 
     /// `gate/senses` at `now_us`: the slide's reading first, then a

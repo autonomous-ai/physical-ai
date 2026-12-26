@@ -33,8 +33,10 @@ use pai_msgs::{
     VoiceDecision, VoiceLink, VoiceState, VoiceTurn,
 };
 use std::{
+    collections::BTreeMap,
     io,
     path::{Path, PathBuf},
+    sync::{Arc, Mutex, PoisonError},
 };
 
 /// Where the coordinator reads whether to publish. `on` only. The root is
@@ -411,6 +413,8 @@ impl MicOut {
 /// whether an answer is played (`crate::attention`).
 pub struct NameIn {
     heard: pai_bus::Subscriber,
+    /// Whether the name counts from its first sign, or once it has been said.
+    rising: bool,
     looked_at_us: Option<u64>,
 }
 
@@ -424,8 +428,7 @@ impl NameIn {
         Self::on_topic(root, pai_msgs::NameHeard::TOPIC)
     }
 
-    /// The same for `topic`: `name/heard`, each hearing when it is over, or
-    /// `name/rising`, its first sign as the name is said (#782).
+    /// The same for `topic`: `name/heard`, or a stop word's.
     pub fn on_topic(root: &Path, topic: &str) -> io::Result<Self> {
         Self::on_topic_as(root, topic, SOURCE)
     }
@@ -440,6 +443,7 @@ impl NameIn {
         };
         Ok(Self {
             heard: Bus::new(root)?.subscribe_typed(topic, name, kind)?,
+            rising: false,
             looked_at_us: None,
         })
     }
@@ -448,6 +452,12 @@ impl NameIn {
     /// that cannot is said once and the voice goes on without.
     pub fn from_environment() -> Option<Self> {
         Self::from_environment_on(pai_msgs::NameHeard::TOPIC)
+    }
+
+    /// The name from its first sign on, while it is still being said (#782).
+    pub fn rising(mut self) -> Self {
+        self.rising = true;
+        self
     }
 
     /// The same for `topic`.
@@ -497,13 +507,18 @@ impl NameIn {
             // age as the name's.
             let heard = message
                 .parse::<pai_msgs::NameHeard>()
-                .map(|heard| (heard.score, heard.ago_ms))
+                .map(|heard| {
+                    // Every hearing is told, with how sure it is (contract 0.342).
+                    let its_name =
+                        heard.rising == self.rising && heard.score >= crate::called::LEAST_SCORE;
+                    its_name.then_some((heard.score, heard.ago_ms))
+                })
                 .or_else(|_| {
                     message
                         .parse::<pai_msgs::StopHeard>()
-                        .map(|heard| (heard.score, heard.ago_ms))
+                        .map(|heard| Some((heard.score, heard.ago_ms)))
                 });
-            if let Ok((score, ago_ms)) = heard {
+            if let Ok(Some((score, ago_ms))) = heard {
                 let began = now_us.saturating_sub(u64::from(ago_ms) * 1_000);
                 if newest.is_none_or(|(before, _)| began >= before) {
                     newest = Some((began, score));
@@ -1325,7 +1340,7 @@ pub struct BusOut {
     /// `voice/sentence`: where each sentence lies in its answer's sound.
     sentence: Publisher,
     /// `voice/now`: the line of a person's the voice answers now.
-    now: Publisher,
+    now: Arc<Mutex<Publisher>>,
     last_now: Option<pai_msgs::VoiceNow>,
     /// The reply whose pieces are being gathered into its line, and the
     /// words so far.
@@ -1403,6 +1418,40 @@ impl Drop for BusOut {
     }
 }
 
+/// `voice/now`'s publisher on `bus`, one for as long as the program runs: by its header's `boot` a
+/// reader knows a voice that began again, and a conversation that begins anew isn't one.
+fn now_on(bus: &Bus) -> io::Result<Arc<Mutex<Publisher>>> {
+    static NOW: Mutex<BTreeMap<PathBuf, Arc<Mutex<Publisher>>>> = Mutex::new(BTreeMap::new());
+    let mut kept = NOW.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(now) = kept.get(bus.root()) {
+        return Ok(now.clone());
+    }
+    let now = Arc::new(Mutex::new(bus.publisher_declared(
+        pai_msgs::VoiceNow::TOPIC,
+        &pai_msgs::VoiceNow::declaration(),
+        SOURCE,
+    )?));
+    kept.insert(bus.root().to_owned(), now.clone());
+    Ok(now)
+}
+
+fn say_now(publisher: &Mutex<Publisher>, now: &pai_msgs::VoiceNow) {
+    let mut publisher = publisher.lock().unwrap_or_else(PoisonError::into_inner);
+    let said = publisher.publish_json(now.at_us, now);
+    crate::bus_out::loud(said, publisher.topic());
+}
+
+/// Says that this voice is there, before it takes its first ask: whoever waits for the end of what
+/// the last one had learns by it that nobody will tell.
+pub fn begins(bus: &Bus) -> io::Result<()> {
+    let nobody = pai_msgs::VoiceNow {
+        answers: None,
+        at_us: pai_ipc::monotonic_us(),
+    };
+    say_now(&*now_on(bus)?, &nobody);
+    Ok(())
+}
+
 impl BusOut {
     /// The publishers, if the environment says `on` and the bus can be
     /// used. A bus that cannot is said once and the voice goes on without.
@@ -1440,11 +1489,7 @@ impl BusOut {
                 &pai_msgs::VoicePhrase::declaration(),
                 SOURCE,
             )?,
-            now: bus.publisher_declared(
-                pai_msgs::VoiceNow::TOPIC,
-                &pai_msgs::VoiceNow::declaration(),
-                SOURCE,
-            )?,
+            now: now_on(bus)?,
             last_now: None,
             replying: None,
             told_cut: None,
@@ -1773,7 +1818,7 @@ impl BusOut {
             answers,
             at_us: now_us,
         };
-        crate::bus_out::loud(self.now.publish_json(now_us, &now), self.now.topic());
+        say_now(&self.now, &now);
         self.last_now = Some(now);
     }
 
@@ -2820,7 +2865,12 @@ mod tests {
         let mut says = bus
             .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
             .unwrap();
-        let heard = |score, ago_ms| NameHeard { score, ago_ms };
+        let heard = |score, ago_ms| NameHeard {
+            hearing: 0,
+            score,
+            ago_ms,
+            rising: false,
+        };
         says.publish_json(1, &heard(0.95, 400)).unwrap();
         let since = std::time::Instant::now();
         let mut now = 9_000_000;
@@ -3509,6 +3559,27 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
         out.state(Some(RingPhase::Speaking), false, 2);
         out.said(1, "still talking", true, 3);
+    }
+
+    /// Whoever waits for the end of what a voice had knows by `boot` that it is gone. A conversation
+    /// that begins anew is the same voice, and it says that it is there before any asks it.
+    #[test]
+    fn a_conversation_that_begins_anew_is_the_same_voice() {
+        let (bus, root) = bus("same-voice");
+        let mut told = bus
+            .subscribe_typed("voice/now", "a", pai_msgs::VoiceNow::TYPE)
+            .unwrap();
+        let mut boot = || {
+            let said = told.recv(std::time::Duration::from_secs(2)).unwrap();
+            said.expect("it is told").header.boot
+        };
+        begins(&bus).unwrap();
+        let voice = boot();
+        for at_us in [1, 2] {
+            BusOut::on(&bus).unwrap().answers(None, at_us);
+            assert_eq!(boot(), voice);
+        }
+        let _ = std::fs::remove_dir_all(root);
     }
 
     /// The line answered is told as it changes and once a second, so a

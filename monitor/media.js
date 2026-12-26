@@ -196,7 +196,7 @@
       }
       const sc = e.f && e.f.score;
       if (sc == null) continue;
-      g.fillStyle = e.topic === "stop/heard" ? COL.stop : e.topic === "name/rising" ? COL.rise : COL.name;
+      g.fillStyle = e.topic === "stop/heard" ? COL.stop : e.f && e.f.rising ? COL.rise : COL.name;
       g.fillRect(ex - 2 * k, h - sc * h, 4 * k, sc * h);
     }
     g.strokeStyle = "rgba(210,153,34,.7)"; g.lineWidth = k; g.setLineDash([4 * k, 4 * k]);
@@ -244,8 +244,8 @@
       return ["touch", "", [f.source || "?", f.gesture || "?", f.pads && f.pads.length ? "pads " + f.pads.join(", ") : "",
         f.position != null ? "at " + f.position.toFixed(2) : "", f.released ? "released" : "held",
         f.enabled === false ? "controls off" : ""].filter(Boolean).join(" · ")];
-    const what = { "name/heard": "name heard", "name/rising": "name rising", "stop/heard": "stop heard" }[e.topic] || e.topic;
-    return [what, f.score != null ? f.score.toFixed(2) : "?", f.ago_ms != null ? "began " + f.ago_ms + " ms before" : ""];
+    const what = { "name/heard": f.rising ? "name rising" : "name heard", "stop/heard": "stop heard" }[e.topic] || e.topic;
+    return [what, f.score != null ? f.score.toFixed(2) : "?", f.ago_ms != null ? f.ago_ms + " ms before" : ""];
   }
   function audioFacts() {
     if (!aud || !st) return;

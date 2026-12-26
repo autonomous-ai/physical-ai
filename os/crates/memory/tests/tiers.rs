@@ -1055,12 +1055,12 @@ fn the_switch_is_off_unless_shadow_or_on() {
 }
 
 /// The product sets the tiers to `shadow` (the owner's call of 27 Nov, C143
-/// and C144): pai-memory's unit and pai-voice's (for the night) each name
-/// the switch on exactly one line, `Environment=PAI_MEMORY_TIERS=shadow`,
+/// and C144): pai-memory's unit names the switch on exactly one line,
+/// `Environment=PAI_MEMORY_TIERS=shadow`,
 /// and no other product file or drop-in names it. `on` stays unset until
 /// its recall wait is measured on a lamp.
 #[test]
-fn the_product_sets_the_switch_to_shadow_in_memory_and_the_voice_only() {
+fn the_product_sets_the_switch_to_shadow_in_memory_only() {
     let product = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
     let line = format!("Environment={}=shadow", tiers::SWITCH);
     let mut read = 0;
@@ -1088,7 +1088,7 @@ fn the_product_sets_the_switch_to_shadow_in_memory_and_the_voice_only() {
         }
     }
     set.sort();
-    assert_eq!(set, ["pai-memory.service", "pai-voice.service"]);
+    assert_eq!(set, ["pai-memory.service"]);
     assert!(read > 10);
 }
 

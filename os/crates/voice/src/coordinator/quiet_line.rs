@@ -8,7 +8,7 @@
 //! `voice/state` as listening, then thinking: 12 empty turns in 25 minutes
 //! on lamp-75c9 with nobody talking, and the ring lit for each. So the
 //! turn's phase is held off the ring and `voice/state` until one of the rule's own signs comes: the lamp's name
-//! heard beginning (`name/rising`, pai-name's first sign of every hearing)
+//! heard beginning (`name/heard`, pai-name's first sign of every hearing)
 //! from [`CALL_CARRIES_US`] before the line to
 //! [`crate::attention::HEY_AT_THE_START_US`] into it, the lamp's words ended
 //! within [`crate::follows_on::WITHIN_US`] (20 s) of it, a head tap within
@@ -31,7 +31,7 @@ const CALL_CARRIES_US: u64 = 15_000_000;
 /// What the coordinator knows, this tick, of the rule's signs.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Signs {
-    /// When the lamp's name was last heard beginning (`name/rising`).
+    /// When the lamp's name was last heard beginning (`name/heard`).
     pub(super) name_began_us: Option<u64>,
     /// When the lamp last spoke words of an answer.
     pub(super) last_spoke_us: Option<u64>,

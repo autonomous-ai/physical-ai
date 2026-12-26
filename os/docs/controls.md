@@ -173,17 +173,10 @@ timeline through both. The product's pai-controls turns it on (29 Oct,
 Controls'. Tests:
 `crates/controls/tests/it/head_pet.rs`.
 
-**Asked aloud, nothing sleeps.** That is left out on purpose while the lamp
-is in development: the voice's `go_to_sleep` (#3748) is out, and nothing took
-its place. The voice's text for a model with no function for sleep says so:
-asked to sleep, or
-to rest until the person comes back, it does not agree or say good night as
-if it will (a launch lamp said "Rest well, … I'll keep the light warm till
-you're back" and stayed awake), and says that a hand rested on its head for
-three seconds puts it to sleep and a tap wakes it. With it the rule that it
-never agrees to something it has no function for (`pai-voice`'s
-`without_a_tool`, #4595). A lamp without head
-sleep is never told the hold: it says it cannot go to sleep (#8635).
+**Asked aloud, it sleeps too.** "Hey Lamp, go to sleep": the talk's model calls `go_to_sleep`, says good
+night and how to wake it, and once that has been said `pai-mind` asks `pai-gate` for the same sleep a
+hand asks (`gate/mute`, `by: said`; [mind.md](mind.md)). A tap on the head or a press of the button wakes
+it. The old voice alone, with no `pai-mind`, can't: it says so (`without_a_tool`).
 
 **What touching its head does (#8635).** Every session, on both routes, is
 told one line of fact after that section (`without_a_tool::Head`), true for
@@ -1837,6 +1830,9 @@ me from listening, even across a power cut.** Tests: `a_power_cut_ends_the_butto
 `a_power_cut_ends_a_sleep_and_says_it_once`,
 `a_power_cut_keeps_an_unreadable_record_muted`,
 `the_buttons_sleep_ends_at_a_power_cut_and_says_so_once_end_to_end`.
+
+**The app's `mic.set`** is asked of `pai-gate` now, as the button and the head are (cloud.md). What
+follows is the old voice's own way, until it goes.
 
 **The app's `mic.set` clears a sleep or the software mute** (#9036, the
 first builder's 09:20): `{"muted": false}` from the app, through pai-cloud,
