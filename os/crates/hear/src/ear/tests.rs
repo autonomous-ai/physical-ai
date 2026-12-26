@@ -4,7 +4,11 @@ use futures_util::{SinkExt, StreamExt};
 use pai_bus::Declaration;
 use pai_msgs::{AgainHad, CallPause, Finished, MicrophoneSound, ReadAgain, TurnState};
 use pai_turn_end_wire::{Availability, Classifier, Outcome, Submit, Token};
-use std::{path::PathBuf, sync::Arc, thread};
+use std::{
+    path::PathBuf,
+    sync::{Arc, Mutex},
+    thread,
+};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpListener,
@@ -110,7 +114,8 @@ struct Room {
     runtime: tokio::runtime::Runtime,
     stop: Arc<AtomicBool>,
     ear: Option<thread::JoinHandle<()>>,
-    senses: Publisher,
+    /// The gate's word, open or shut, and who says it; none: the gate is gone.
+    senses: Arc<Mutex<(Publisher, Option<bool>)>>,
     sound: Publisher,
     /// The plain microphone, while it is there, and its count.
     plain: Option<(Publisher, u64)>,
@@ -126,7 +131,16 @@ struct Room {
     /// How much each second reading was sent.
     asked: mpsc::UnboundedReceiver<usize>,
     sequence: u64,
-    open: bool,
+}
+
+/// The gate says its word, if it is there.
+fn gate(senses: &Mutex<(Publisher, Option<bool>)>) {
+    let (says, open) = &mut *senses.lock().unwrap();
+    if let Some(open) = *open {
+        let why = (!open).then(|| "muted".to_owned());
+        let word = GateSenses { open, why };
+        says.publish_json(monotonic_us(), &word).unwrap();
+    }
 }
 
 impl Room {
@@ -135,7 +149,10 @@ impl Room {
     }
 
     fn on(name: &str, topics: Topics) -> Self {
-        let root = PathBuf::from(format!("/tmp/hear-{}-{name}", std::process::id()));
+        // A socket's path is short, and a Mac's own folder for such files is not.
+        let short = Some(std::env::temp_dir()).filter(|at| at.as_os_str().len() < 32);
+        let root = short.unwrap_or("/tmp".into());
+        let root = root.join(format!("hear-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let bus = Bus::new(&root).unwrap();
         let runtime = tokio::runtime::Runtime::new().unwrap();
@@ -173,15 +190,27 @@ impl Room {
             assert!(Instant::now() < by, "it never listened");
             thread::sleep(Duration::from_millis(10));
         }
-        let says = |topic, declared| bus.publisher_declared(topic, declared, "test").unwrap();
+        let says = |topic, declared: Declaration| {
+            bus.publisher_declared(topic, &declared, "test").unwrap()
+        };
+        let senses = says(GateSenses::TOPIC, GateSenses::declaration());
+        let senses = Arc::new(Mutex::new((senses, None)));
+        // It says its word again and again, as the real one does: it lapses.
+        let (word, over) = (senses.clone(), stop.clone());
+        thread::spawn(move || {
+            while !over.load(Ordering::Relaxed) {
+                gate(&word);
+                thread::sleep(GateSenses::LASTS / 5);
+            }
+        });
         Self {
-            senses: says(GateSenses::TOPIC, &GateSenses::declaration()),
-            sound: says(SOUND, &Audio::declaration()),
+            senses,
+            sound: says(SOUND, Audio::declaration()),
             plain: None,
             softly: false,
             clock: None,
-            verdicts: says(CallVerdict::TOPIC, &CallVerdict::declaration()),
-            pauses: says(CallPause::TOPIC, &CallPause::declaration()),
+            verdicts: says(CallVerdict::TOPIC, CallVerdict::declaration()),
+            pauses: says(CallPause::TOPIC, CallPause::declaration()),
             root,
             runtime,
             stop,
@@ -191,20 +220,12 @@ impl Room {
             opened,
             asked,
             sequence: 0,
-            open: false,
         }
     }
 
-    /// The gate's word, which it says again and again: it lapses.
-    fn gate(&mut self) {
-        let (open, why) = (self.open, (!self.open).then(|| "muted".to_owned()));
-        let says = GateSenses { open, why };
-        self.senses.publish_json(monotonic_us(), &says).unwrap();
-    }
-
     fn senses(&mut self, open: bool) {
-        self.open = open;
-        self.gate();
+        self.senses.lock().unwrap().1 = Some(open);
+        gate(&self.senses);
         if open {
             // Its connection for the first line.
             self.opens();
@@ -225,7 +246,6 @@ impl Room {
 
     /// The same, with whether it was the lamp's own.
     fn hears_of(&mut self, ms: u64, loud: bool, own: Option<bool>) {
-        self.gate();
         for _ in 0..ms / 20 {
             let audio = Audio {
                 sample_rate: 16_000,
@@ -573,6 +593,7 @@ fn a_gate_that_says_nothing_any_more_is_shut() {
     room.senses(true);
     room.hears(1_000, true);
     assert!(!room.line().unwrap().r#final);
+    room.senses.lock().unwrap().1 = None;
     let since = Instant::now();
     let message = room.lines.recv(Duration::from_secs(5)).unwrap().unwrap();
     let over: HearingLine = message.parse().unwrap();
