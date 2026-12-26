@@ -184,7 +184,8 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
             cut: false,
             scope: None,
             ask: Some(call.to_owned()),
-            own: None,
+            // The mind rings for a scheduled call. A part may ring for a warning too.
+            own: (unit == "pai-mind.service" && rings).then_some(pai_msgs::OwnLine::Reminder),
             answers: text(body, "answers_line").filter(|line| is_id(line)),
         }
     });
@@ -288,6 +289,26 @@ mod tests {
     }
 
     /// What is due comes as the mind sends it: a talk of one piece, at a person's rank, that answers nobody.
+    #[test]
+    fn only_the_minds_scheduled_call_is_a_reminder() {
+        for mut goal in [
+            json!({"talk":"t1","n":1,"text":"Tea.","ended":"whole","start_before_us":9*S}),
+            json!({"skill":"lamp","exact":true,"text":"Tea.","expires_in_ms":5000}),
+        ] {
+            goal["cause"] = json!("due-1");
+            goal["claim"] = claim("person");
+            goal["answers"] = json!(false);
+            let own = |body: &Value, unit: &str| first(body, unit).unwrap().line.unwrap().own;
+            assert_eq!(own(&goal, "pai-mind.service"), None);
+            goal[ActRequest::RINGS] = json!(true);
+            assert_eq!(
+                own(&goal, "pai-mind.service"),
+                Some(pai_msgs::OwnLine::Reminder)
+            );
+            assert_eq!(own(&goal, ACT), None);
+        }
+    }
+
     #[test]
     fn what_is_due_answers_nobody() {
         let mut due = json!({"talk": "d-1-s1", "n": 1, "text": "Your tea is ready.", "ended": "whole",
