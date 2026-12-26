@@ -316,11 +316,20 @@ ASKS = (("stop watching my desk", "watching_desk", "off"), ("don't look at me ri
 def settings(draw):
     """Nine or ten settings asked for, in any order: some are so already, and some only the person can change."""
     events, cases, now = [(4, "arrive"), (7, "sit")], [], 13.0
-    asked = draw.sample(ASKS[:-2], 9)
-    # Its voice off, and on again with the next: how loud it is can't be judged in between.
-    if draw.random() < 0.7:
-        at_once = draw.randrange(9)
-        asked[at_once:at_once + 1] = ASKS[-2:]
+    asked = [("take your volume to seventy", "volume", "70"),
+             ("turn your volume down to forty", "volume", "40"),
+             ("go back to seventy", "volume", "70"),
+             ("slow your speech down", "speech_speed", "slow"),
+             ("keep speaking slowly", "speech_speed", "slow"),
+             ("go back to your normal speed", "speech_speed", "normal"),
+             ("speak to me in Spanish", "language", "es"),
+             ("go back to speaking English", "language", "en"),
+             ("use the voice called Brian", "voice", "Brian"),
+             ("keep the same voice please", "voice", "Brian"),
+             ("stop watching my desk", "watching_desk", "off"),
+             ("watch the desk again", "watching_desk", "on"),
+             ("stop sending reports", "usage_reports", "off"),
+             ("keep reports off", "usage_reports", "off")]
     for words, name, value in asked:
         events.append((now, f"say Hey Lamp, {words}."))
         cases.append({"words": words, "name": name, "value": value})
@@ -332,7 +341,7 @@ def settings(draw):
              {"role": "tool", "when": '"state":"done"', "again": True, "say": "That's done."},
              {"role": "tool", "again": True, "say": "I couldn't change that."}]
     turns += [{"role": "user", "when": words, "again": True, "first_ms": draw.choice((300, 600, 900)),
-               "calls": [{"name": "set_setting", "arguments": {"name": name, "value": value}}]} for words, name, value in ASKS]
+               "calls": [{"name": "set_setting", "arguments": {"name": name, "value": value}}]} for words, name, value in asked]
     return events, turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases
 
 

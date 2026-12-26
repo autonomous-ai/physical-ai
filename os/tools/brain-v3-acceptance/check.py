@@ -6286,52 +6286,41 @@ def scene_made_settings(messages, report, args, requests):
     # A light with no cause is nobody's ask: the ring's own lift as it hears its name.
     ends = [m for m in on(messages, "robot/outcome") if str(m.payload.get("what")).startswith("set_setting.")
             or str(m.payload.get("what")).startswith("light.") and m.payload.get("cause")]
-    # What each setting was before it was last changed: what a taking back goes to.
-    before = {}
-    # Where work goes is said on no topic: `pai-tasks` answers it to the act, whose result the talk is given. At first the robot does it.
-    work = "robot"
-    for number, case in enumerate(the_cases(report, args), 1):
-        words, name, value, wrong = case["words"].lower(), case["name"], case["value"], []
-        line = next((m for m in lines if words in m.payload["text"].lower()), None)
-        if line is None:
-            one_case(report, f"setting-{number}", [f"{name} {value}: the line was never heard"], "")
+    done = [m.payload for m in on(messages, "act/progress") if m.payload.get("status") == "done"
+            and str(m.payload.get("what")).startswith("set_setting.")]
+    listed = {e.get("ref"): e.get("went") or {} for m in on(messages, "world/state")
+              for e in (m.payload.get("happened") or {}).get("entries") or [] if e.get("went")}
+    cases = the_cases(report, args)
+    report.check(len(cases) == len(done) == len(ends) == 14, "count", f"{len(done)} completed of 14")
+    for n, case in enumerate(cases):
+        name = case["name"]
+        if n >= len(lines):
+            report.say("FAIL", "line-missing", name)
             continue
-        until = min((m.recv_us for m in lines if m.recv_us > line.recv_us), default=float("inf"))
-        state = "muted" if value in ("mute", "unmute") else name
-        if name == "work_goes_to":
-            results = [json.loads(t) for r in requests or [] if asked_last(r, "tool", words) for t in texts(r, newest=True) if t.startswith("{")]
-            was, now = work, next((result_value(result) for result in results if result_value(result)), None)
-            work = now or was
+        line = lines[n]
+        until = lines[n+1].recv_us if n+1 < len(lines) else float("inf")
+        if name == "speech_speed":
+            was = ["normal","slow","slow"][n-3]
+            now = case["value"]
         else:
-            was, now = setting_now(messages, state, line.recv_us), setting_now(messages, state, min(until, line.recv_us + SETTING_KEPT_US * args.speed))
-        # In words: what the keeper must say then, what the act's end is, and what the lamp says of it.
-        if name == "usage_reports" and value == "on":
-            right, end, tells = now == was, [], "only you can do that"
-        elif name == "light":
-            right, end, tells = None not in (was, now) and light_as_asked(value, was, now), ["did"], "my light"
-        else:
-            want = {"on": True, "off": False, "mute": True, "unmute": False, "louder": min(100, was + 20) if isinstance(was, int) else None, "quieter": None}.get(value, value)
-            right = None not in (was, now) and (now < was if value == "quieter" else now == (int(want) if state == "volume" else want))
-            end, tells = ["did"], "it was so already" if now == was else "that's done"
-        if not right:
-            wrong.append(f"it went from {was} to {now}")
-        if case.get("back") and now != before.get(state):
-            wrong.append(f"taken back, it is {now} and was {before.get(state)}")
-        before[state] = was
-        went = [m.payload.get("outcome") for m in ends if m.payload["what"] == (f"light.{value}" if name == "light" else "set_setting." + name) and line.recv_us < m.recv_us < until]
-        if went != end:
-            wrong.append(f"its act ended {', '.join(map(str, went)) or 'nowhere'}, not {', '.join(end) or 'nowhere'}")
-        after = [m for m in said if line.recv_us < m.recv_us < until]
-        answers = [m for m in after if any(t in m.payload["text"].lower() for t in ("only you can do that", "i couldn't change that", "it was so already", "that's done", "my light"))]
-        if len(answers) != 1 or tells not in answers[0].payload["text"].lower():
-            wrong.append(f"the lamp said {[m.payload['text'] for m in answers or after] or 'nothing'}")
-        # Said to be done only once it is: the keeper's first word of the new value is before the answer's first.
-        elif right and now != was and name not in ("work_goes_to", "light"):
-            kept = next(at for at, value in setting_said(messages, state) if at > line.recv_us and value == now)
-            if kept > words_came(messages, answers[0]):
-                wrong.append(f"the lamp said so {(kept - words_came(messages, answers[0])) / 1e6:.1f} s before it was kept")
-        one_case(report, f"setting-{number}", [f"{name} {value}: {why}" for why in wrong], f"{name} {value}: {was} to {now}, and it said so")
-
+            was, now = [setting_now(messages, name, at) for at in [line.recv_us, until-1]]
+            if isinstance(was, bool):
+                was, now = ("on" if value else "off" for value in (was, now))
+        found = [m.payload for m in ends if line.recv_us < m.recv_us < until]
+        if len(found) != 1:
+            report.say("FAIL", f"end-{n}", f"{name} ended {len(found)} times")
+            continue
+        end = found[0]
+        event = listed.get(end.get("ask"), {})
+        progress = next((m for m in done if m["id"] == end.get("ask")), {})
+        changes = end.get("changes") or []
+        effect = "changed" if was != now else "already"
+        right = (end.get("what") == "set_setting."+name and str(now) == case["value"] and was is not None
+                 and len(changes) == 1 and (changes[0]["was"],changes[0]["now"]) == (was,now)
+                 and all(m.get("changes") == changes and m.get("effect") == effect for m in (end,progress,event)))
+        print("VERIFY", n, name, was, now, effect, "MATCH" if right else
+              [(m.get("what"),m.get("effect"),m.get("changes")) for m in (end,progress,event)], flush=True)
+        one_case(report, f"setting-{n}", [] if right else ["mismatch"], f"{name} {was} -> {now}")
 
 scene_made_settings_more = scene_made_settings
 

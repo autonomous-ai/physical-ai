@@ -1,0 +1,25 @@
+name: Verify 14 setting changes through the virtual lamp
+on:
+  push:
+    branches: [customize/before-after-scene]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libasound2-dev libclang-dev
+      - name: Test changes by matching request, end and world
+        run: |
+          mkdir -m 700 -p "$HOME/.p"
+          python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-settings --seed 127 --root "$HOME/.p"
+      - name: Show each before and after
+        if: always()
+        run: |
+          find "$HOME/.p" -name check.log -exec grep -E '^(VERIFY|CASE|FAIL|Traceback|.*Error:)' {} \;
