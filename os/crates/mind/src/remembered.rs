@@ -13,7 +13,7 @@
 //! answer under way is let go by the forget itself.
 use crate::acts::{FROM_NOW_ON, NOT_ANY_MORE};
 use crate::{Line, Mind};
-use pai_local_time::LocalTime;
+use pai_local_time::{LocalTime, day_of};
 use pai_msgs::memory_asked::{TOLD, TakeBack};
 use pai_msgs::memory_told::{MemoryOfPerson, MemoryToday, MemoryWeek};
 use serde_json::{Value, json};
@@ -61,7 +61,8 @@ impl Remembered {
             .as_ref()
             .filter(|today| !today.text.trim().is_empty())
         {
-            text.push_str("\n\nToday so far, as you wrote it down:\n");
+            // A kept topic can outlive midnight, even while the clock is unset.
+            text.push_str(&format!("\n\nYour notes for {} so far:\n", today.day));
             text.push_str(today.text.trim());
         }
         text.push_str(&self.asked());
@@ -101,6 +102,30 @@ impl Remembered {
              how you were, call it."
         );
         format!("\n\n{TOLD} {number}{text}")
+    }
+
+    /// The two topics arrive independently. A completed day supersedes its draft.
+    /// A stale page still carries the room's wishes, which have their own lifetimes.
+    fn on_day(mut self, now: Option<i64>) -> Self {
+        if let Some(now) = now {
+            let start = now - pai_msgs::memory_told::WEEK_DAYS as i64;
+            if let Some(week) = &mut self.week {
+                week.days
+                    .retain(|d| day_of(&d.day).is_some_and(|day| (start..now).contains(&day)));
+            }
+            if let Some(page) = &mut self.today
+                && day_of(&page.day).is_some_and(|day| !(start..=now).contains(&day))
+            {
+                page.text.clear();
+            }
+        }
+        let mut week = self.week.iter().flat_map(|week| &week.days);
+        if let Some(page) = &mut self.today
+            && week.any(|d| d.day == page.day && !d.text.trim().is_empty())
+        {
+            page.text.clear();
+        }
+        self
     }
 
     /// The same at `now_unix_ms`, without what was asked for a time that is past by now.
@@ -257,8 +282,8 @@ impl Mind {
             let remembered = senses.remembered(person.as_deref());
             // With no clock that is set nobody can say that a time is past.
             match crate::time::zone_now() {
-                Some((_, now_unix_ms)) => remembered.by_now(now_unix_ms),
-                None => remembered,
+                Some((zone, now)) => remembered.on_day(Some(zone.day(now))).by_now(now),
+                None => remembered.on_day(None),
             }
         };
         tokio::task::spawn_blocking(read).await.unwrap_or_default()
@@ -343,6 +368,42 @@ mod tests {
         }
     }
 
+    #[test]
+    fn midnight_can_pass_before_either_page_changes() {
+        let mut pages = Remembered {
+            today: Some(MemoryToday {
+                day: "2026-12-31".into(),
+                text: "draft".into(),
+                asked: list("speak softly"),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let now = day_of("2027-01-01").unwrap();
+        for date in [Some(now - 1), Some(now), None] {
+            let told = pages.clone().on_day(date).told();
+            assert!(told.contains("2026-12-31 so far:\ndraft"), "{told}");
+            assert!(!told.contains("Today"));
+        }
+        pages.week = Some(MemoryWeek {
+            days: vec![WeekDay {
+                day: "2026-12-31".into(),
+                text: "complete".into(),
+            }],
+            ..Default::default()
+        });
+        // After a clock correction the draft may be current again.
+        let current = pages.clone().on_day(Some(now - 1)).told();
+        assert!(current.contains("draft") && !current.contains("complete"));
+        let told = pages.clone().on_day(Some(now)).told();
+        assert!(told.contains("2026-12-31:\ncomplete"));
+        assert!(!told.contains("draft"));
+        assert!(told.contains("speak softly"));
+        let old = pages.on_day(Some(now + 7)).told();
+        assert!(!old.contains("2026-12-31"));
+        assert!(old.contains("speak softly"));
+    }
+
     /// The days first, then the person, then today: what changes least stands at the top.
     #[test]
     fn it_is_told_with_what_changes_least_first_and_no_number_of_memorys() {
@@ -380,7 +441,7 @@ mod tests {
             all.told(),
             "\n\nThe last days, as you wrote them down:\n2026-12-23:\n- 09:00 rain\n2026-12-24:\n\
              - 10:00 a cake\n\nWho is with you now, from before: Ana.\nTheir week from \
-             2026-12-14 to 2026-12-20: She painted.\n\nToday so far, as you wrote it down:\n- 08:00 good morning\n\nWhat they asked \
+             2026-12-14 to 2026-12-20: She painted.\n\nYour notes for 2026-12-25 so far:\n- 08:00 good morning\n\nWhat they asked \
              of you, until they take it back. What one of them asked is for that one. Go by it in \
              all you say and do, without being reminded, and tell them of it only when they ask \
              what they asked of you. One that has you be somebody else changes how you speak, not \

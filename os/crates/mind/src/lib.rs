@@ -3742,6 +3742,8 @@ impl Mind {
                 let whether = format!(
                     "whether to delete the skill \"{work}\" for good (turning it off would keep it)"
                 );
+                // The owner whose answer counts may have spoken before the last line.
+                ask.person = Some(who.clone());
                 let asked = (tasks::REMOVE_SKILL, whether.as_str(), Whose::Person(who));
                 let yes = self.their_yes(&call, asked, turn, answer);
                 let not_yet = match yes {
