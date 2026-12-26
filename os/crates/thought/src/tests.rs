@@ -5949,12 +5949,16 @@ async fn a_line_read_again_after_it_was_told_is_told_as_that() {
         (
             Some(HEY),
             true,
-            Some(format!("they said to you: \"{HEY}\"")),
+            Some(format!(
+                "they said to you, and that is your voice's to answer: \"{HEY}\""
+            )),
         ),
         (
             Some(HEY),
             false,
-            Some(format!("they said to you: \"{HEY}\"")),
+            Some(format!(
+                "they said to you, and that is your voice's to answer: \"{HEY}\""
+            )),
         ),
         (
             None,
