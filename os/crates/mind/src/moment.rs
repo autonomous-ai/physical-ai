@@ -95,8 +95,10 @@ pub mod quiet {
     pub const ON_A_CALL: &str = "on_a_call";
     /// The work a talk offers could not be prepared, or other work waits for its yes already.
     pub const NOT_OFFERED: &str = "not_offered";
-    /// The talker thought better of it, and says nothing.
+    /// The talker thought better of it: it says nothing.
     pub const UNSAID: &str = "unsaid";
+    /// Its own words waited for no answer, and people there are talking to each other ([`crate::guest`]).
+    pub const OTHERS_TALK: &str = "others_are_talking";
     /// It answered with a move or a feeling, and no words.
     pub const NO_WORDS: &str = "only_marks";
 }
@@ -1034,6 +1036,12 @@ impl Mind {
             first.push_str(&rest.join(" "));
             rest.clear();
         }
+        // Its own words go into a talk of others as a good guest's would ([`crate::guest`]).
+        let own_words = marks::split(&first, &library).0;
+        // The voice's answer needs its way back too.
+        let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
+        let fits =
+            to != SaidFor::Own || own_words.is_empty() || self.may_say(&own_words, until).await;
         // A person's line, or a newer moment, came while the words were written: nothing said.
         if !current() {
             let decision = decide(false, Some(quiet::SUPERSEDED));
@@ -1060,11 +1068,13 @@ impl Mind {
         let mut acts = Vec::new();
         let written = first.clone();
         let (words, mut marked) = marks::split(&first, &library);
-        // It thought better of it: taken, so the stream isn't asked for it again, and what it
-        // marked without words goes at once.
+        // It thought better of it: taken, so the stream isn't asked for it again, and what it marked
+        // without words goes at once. Left out for a talk of others, its gestures go with the words.
         let unsaid = marked.iter().any(|(mark, _)| *mark == Marked::Quiet);
-        if words.is_empty() || unsaid {
-            self.ask_marked_say(id, 1, &marked, false, &mut acts);
+        if words.is_empty() || unsaid || !fits {
+            if fits {
+                self.ask_marked_say(id, 1, &marked, false, &mut acts);
+            }
             let kept = Taken {
                 taken: ids.iter().cloned().chain(before).collect(),
                 said: false,
@@ -1072,7 +1082,9 @@ impl Mind {
             };
             let mut decision = decide(
                 false,
-                Some(if unsaid {
+                Some(if !fits {
+                    quiet::OTHERS_TALK
+                } else if unsaid {
                     quiet::UNSAID
                 } else {
                     quiet::NO_WORDS

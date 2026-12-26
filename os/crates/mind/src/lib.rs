@@ -24,6 +24,7 @@ pub mod clauses;
 pub mod clock;
 pub mod door;
 pub mod for_me;
+mod guest;
 pub mod held;
 pub mod http;
 pub mod lately;
@@ -1098,6 +1099,8 @@ pub struct Mind {
     person_line_us: AtomicU64,
     /// How each of those lines came out ([`moment::LineEnd`]), and told of on each change.
     line_ends: std::sync::Mutex<std::collections::VecDeque<(String, moment::LineEnd)>>,
+    /// Whom the lines nothing called were said to, by the judge, newest last ([`guest`]).
+    said_to: std::sync::Mutex<std::collections::VecDeque<(String, for_me::To)>>,
     /// The last answer to a line as far as it is written, as the world is told it (`talk/state`,
     /// contract 0.162), and when it began.
     talk: std::sync::Mutex<pai_msgs::TalkState>,
@@ -1592,6 +1595,7 @@ impl Mind {
             unnamed: Arc::default(),
             lines: std::sync::Mutex::default(),
             line_ends: std::sync::Mutex::default(),
+            said_to: std::sync::Mutex::default(),
             talk: std::sync::Mutex::default(),
             just_said: std::sync::Mutex::default(),
             line_ended: tokio::sync::Notify::new(),

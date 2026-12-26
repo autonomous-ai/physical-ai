@@ -277,7 +277,7 @@ impl Voices {
 }
 
 /// Somebody's words on one line, so that nothing said can look like a line of ours.
-fn quoted(words: &str) -> String {
+pub(crate) fn quoted(words: &str) -> String {
     let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
     format!("\"{}\"", words.replace('"', "'"))
 }
