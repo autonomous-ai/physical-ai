@@ -6403,6 +6403,169 @@ fn a_line_told_before_its_last_second_was_read_is_named_after_it() {
     assert_eq!(run.counts.unreadable, 0);
 }
 
+/// Welcome, #12964: a television's words are told as nobody's in view, and what can't be told is told as
+/// neither. The same once a line's last second is read, and never of a line the eyes didn't look at.
+#[test]
+fn a_line_nobody_in_view_said_is_told_apart_from_one_not_known() {
+    // (what her lips did in the line's second, whether that is read before its words are told) -> what is told.
+    let told = |mouth: Option<&'static str>, read_first: bool| {
+        let mut run = Replay::new();
+        run.presence(T0 - S, true, 0);
+        let look = |run: &mut Replay, at: u64, read: Option<(&'static str, u64)>| {
+            if mouth.is_none() {
+                return;
+            }
+            let (mouth, end) = read.unwrap_or(("unknown", 0));
+            let faces = match mouth {
+                "" => json!([]),
+                mouth => json!([lips_json("f1", 0.3, true, mouth, end)]),
+            };
+            run.feed(Input::Faces, "eyes", at, json!({ "faces": faces }));
+        };
+        for fifth in 0..=6 {
+            let read = (mouth == Some("")).then_some(("", 0));
+            look(&mut run, T0 + fifth * 200 * MS, read);
+        }
+        let (words_at, read_at) = match read_first {
+            true => (T0 + 2_100 * MS, T0 + 2 * S),
+            false => (T0 + 1_200 * MS, T0 + 2 * S),
+        };
+        let line = json!({"line": "l-1", "final": true, "called": {"open": false}, "start_us": T0 + 100 * MS,
+            "opened": "person", "words": "Yes.", "sound": {"for_ms": 700}});
+        let read = mouth.map(|mouth| (mouth, T0 + S));
+        if read_first {
+            look(&mut run, read_at, read);
+        }
+        run.feed(Input::HearingLine, "hear", words_at, line);
+        let unseen = |run: &mut Replay, at: u64| {
+            let list = run.world.view(at, false).happened.clone().unwrap();
+            list.check().unwrap();
+            let heard = list.entries[0].heard.clone().unwrap();
+            (heard.unseen, heard.face.is_some())
+        };
+        let first = unseen(&mut run, words_at);
+        if !read_first {
+            look(&mut run, read_at, read);
+        }
+        assert_eq!(run.counts.unreadable, 0);
+        (first, unseen(&mut run, read_at.max(words_at)))
+    };
+    let (nobodys, hers, not_known) = ((true, false), (false, true), (false, false));
+    // Her lips fit nothing of it: the television's.
+    assert_eq!(told(Some("no"), true), (nobodys, nobodys));
+    assert_eq!(told(Some("no"), false), (not_known, nobodys));
+    assert_eq!(told(Some("yes"), false), (not_known, hers));
+    // It could be either; nobody was there; the eyes didn't look.
+    assert_eq!(told(Some("unknown"), false), (not_known, not_known));
+    assert_eq!(told(Some(""), true), (nobodys, nobodys));
+    assert_eq!(told(None, true), (not_known, not_known));
+}
+
+/// Rebrand, #12964: nobody is said to be the one only when that is known. Not while somebody came by unread or
+/// spoke, not when the camera stopped before the line, and not once more was read that leaves it open.
+#[test]
+fn nobody_in_view_is_said_only_when_it_is_known() {
+    type Look = (u64, Value);
+    // What is told of a line of `for_ms` as its words are there, and 4 s after it. The looks are by the ms.
+    let told = |looks: &[Look], for_ms: u64, words_ms: u64| {
+        let mut run = Replay::new();
+        run.presence(T0 - 3 * S, true, 0);
+        let end = 4_000 + for_ms;
+        let line = json!({"line": "l-1", "final": true, "called": {"open": false}, "start_us": T0 + 4 * S,
+            "opened": "person", "words": "Yes.", "sound": {"for_ms": for_ms}});
+        let mut all: Vec<(u64, Option<&Value>)> =
+            looks.iter().map(|(at, faces)| (*at, Some(faces))).collect();
+        all.push((end + words_ms, None));
+        all.sort_by_key(|(at, _)| *at);
+        let said = |run: &mut Replay, at: u64| {
+            let list = run.world.view(at, false).happened.clone().unwrap();
+            list.check().unwrap();
+            let heard = list.entries[0].heard.clone().unwrap();
+            (heard.unseen, heard.face)
+        };
+        let mut first = None;
+        for (at, faces) in all {
+            let at = T0 + at * MS;
+            match faces {
+                Some(faces) => {
+                    run.feed(Input::Faces, "eyes", at, json!({ "faces": faces }));
+                }
+                None => {
+                    run.feed(Input::HearingLine, "hear", at, line.clone());
+                    first = Some(said(&mut run, at));
+                }
+            }
+        }
+        assert_eq!(run.counts.unreadable, 0);
+        (first.unwrap(), said(&mut run, T0 + (end + 4_000) * MS))
+    };
+    let face = |id: &str, height: f32, read: Option<(f32, u64)>| {
+        let mut face = face_json(id, height, true, Some("unknown"));
+        if let Some((fit, end_ms)) = read {
+            face["speaking"]["lips"] = json!({ "fit": fit, "end_us": T0 + end_ms * MS });
+        }
+        face
+    };
+    // Every 200 ms, each second read a second after it ended.
+    let looks = |from: u64, to: u64, faces: &dyn Fn(u64) -> Vec<Value>| -> Vec<Look> {
+        let times = (from..=to).step_by(200);
+        times.map(|at| (at, json!(faces(at)))).collect()
+    };
+    let read = |at: u64| at.saturating_sub(1_000) / 1_000 * 1_000;
+    let (nobody, open) = ((true, None), (false, None));
+    let hers = |id: &str| (false, Some(id.to_owned()));
+
+    // A silent one, and somebody else who comes for the last 1.4 s of four: turned away, or speaking.
+    let comes = |fit: Option<f32>| {
+        looks(2_000, 12_000, &|at| {
+            let mut faces = vec![face("f1", 0.3, Some((-3.0, read(at))))];
+            if at >= 6_600 {
+                let own = fit.filter(|_| read(at) >= 8_000);
+                faces.push(face("f2", 0.25, own.map(|fit| (fit, read(at)))));
+            }
+            faces
+        })
+    };
+    for words_ms in [100, 1_300] {
+        assert_eq!(told(&comes(None), 4_000, words_ms).1, open);
+        assert_eq!(told(&comes(Some(1.0)), 4_000, words_ms).1, open);
+        assert_eq!(told(&comes(Some(-3.0)), 4_000, words_ms).1, nobody);
+    }
+    // An empty view all through it; one whose looks stop before it, or in the middle of it.
+    let empty = |to: u64| looks(2_000, to, &|_| Vec::new());
+    for for_ms in [400, 4_000] {
+        assert_eq!(
+            told(&empty(12_000), for_ms, 100),
+            (nobody.clone(), nobody.clone())
+        );
+        assert_eq!(
+            told(&empty(3_800), for_ms, 100),
+            (open.clone(), open.clone())
+        );
+    }
+    assert_eq!(
+        told(&empty(5_000), 4_000, 100),
+        (open.clone(), open.clone())
+    );
+    // One face, its last two seconds read: the same in the end, whenever the words came.
+    let last_two = |fits: [f32; 2]| {
+        looks(2_000, 12_000, &|at| {
+            let own = match read(at) {
+                0..=6_999 => None,
+                7_000..=7_999 => Some((fits[0], 7_000)),
+                _ => Some((fits[1], 8_000)),
+            };
+            vec![face("f1", 0.3, own)]
+        })
+    };
+    for words_ms in [100, 1_300] {
+        assert_eq!(told(&last_two([-2.0, -0.4]), 4_000, words_ms).1, open);
+        assert_eq!(told(&last_two([-2.0, -2.5]), 4_000, words_ms).1, nobody);
+        assert_eq!(told(&last_two([-2.0, 1.0]), 4_000, words_ms).1, hers("f1"));
+    }
+    assert_eq!(told(&last_two([-2.0, -0.4]), 4_000, 100).0, nobody);
+}
+
 /// The one lost is back beside whoever stood in their place: two people, each with a number of their own.
 #[test]
 fn two_faces_in_one_look_never_have_one_number() {

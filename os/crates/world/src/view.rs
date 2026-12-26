@@ -1518,7 +1518,9 @@ impl World {
         self.heard(line, at_us);
         if line.r#final {
             let (face_n, person) = self.whose_line(&line.line);
-            self.grown.happened.heard(line, face_n, person, at_us);
+            let unseen = self.mouths.said_by(&line.line) == Some(&SaidBy::Unseen);
+            let list = &mut self.grown.happened;
+            list.heard(line, unseen, face_n, person, at_us);
         }
     }
 
@@ -1531,14 +1533,15 @@ impl World {
         (number, self.person_at(face, *at_us))
     }
 
-    /// Who said a line that is over is known once its last second is read, after its words are told: its
-    /// entry in `happened` says it from then on. What was told of who said a line never changes.
-    pub(crate) fn named_late(&mut self) {
+    /// Who said a line that is over, or that nobody in view did, is known once its last second is read,
+    /// after its words are told: its entry in `happened` says it from then on. A name that was told never
+    /// changes.
+    pub(crate) fn told_late(&mut self) {
         let whose = |id: &str, at_us: u64| self.grown.whose(id, at_us);
-        for line in self.mouths.named_late(whose) {
+        for line in self.mouths.told_late(whose) {
             let (n, person) = self.whose_line(&line);
-            if let Some(SaidBy::Face { face, who, .. }) = self.mouths.said_by(&line) {
-                self.grown.happened.said_by(&line, (face, *who), n, person);
+            if let Some(by) = self.mouths.said_by(&line) {
+                self.grown.happened.said_by(&line, by, n, person);
             }
         }
     }
@@ -2068,18 +2071,17 @@ pub fn wire(mut view: WorldView) -> serde_json::Result<Vec<u8>> {
     }
 }
 
-/// The same entries: each has its own number, and none changes once told but to say who said it. A forget that took none
-/// of them is a change too: whoever waits for it learns that it is known here.
+/// The same entries: each has its own number, and none changes once told but to say who said it, or that nobody in view
+/// did. A forget that took none of them is a change too: whoever waits for it learns that it is known here.
 fn happened_same(a: Option<&WorldHappened>, b: Option<&WorldHappened>) -> bool {
     let numbers = |list: Option<&WorldHappened>| {
-        let named = |told: &pai_msgs::Happened| {
-            told.heard
-                .as_ref()
-                .is_some_and(|heard| heard.face.is_some())
+        let by = |told: &pai_msgs::Happened| {
+            let heard = told.heard.as_ref();
+            heard.map(|heard| (heard.face.is_some(), heard.unseen))
         };
         list.map(|list| {
             (list.entries.iter())
-                .map(|told| (told.n, named(told)))
+                .map(|told| (told.n, by(told)))
                 .collect::<Vec<_>>()
         })
     };
