@@ -2837,7 +2837,8 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         pai_body::expression_in::ExpressionIn::from_environment(|why| eprintln!("pai-body: {why}"));
     // The lamp's name, heard, if it is to turn to a call.
     let mut name = if arguments.look_at_name {
-        match pai_bus::Bus::from_environment().and_then(|bus| pai_body::name_in::NameIn::on(&bus)) {
+        // On a scene, by its clock: by the host's every call there is one long gone.
+        match gate_bus().and_then(|bus| pai_body::name_in::NameIn::on(&bus)) {
             Ok(name) => {
                 eprintln!("pai-body: it turns to a call, from name/heard");
                 Some(name)
