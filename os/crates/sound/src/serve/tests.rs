@@ -351,6 +351,27 @@ fn with_the_gate_shut_the_microphone_is_closed_and_the_speaker_plays() {
     });
 }
 
+/// While the gate is shut the microphone's topic has its writer, though nothing comes on it. A microphone that should hear
+/// and isn't there has none: who waits for the end of a line knows that no more comes.
+#[test]
+fn a_closed_microphone_has_its_writer_and_one_that_is_gone_has_none() {
+    let mut lamp = Lamp::new("unplugged");
+    lamp.name = "nobody-plugged-it-in".into();
+    lamp.start();
+    let mut writes_for = |open: bool, most: Duration| {
+        let (began, mut writes) = (Instant::now(), true);
+        while writes && began.elapsed() < most {
+            lamp.gate(open);
+            thread::sleep(Duration::from_millis(200));
+            writes = !lamp.bus.publishers(MICROPHONE).unwrap().is_empty();
+        }
+        writes
+    };
+    let twice = pai_bus::DEFAULT_LEASE * 2;
+    assert!(writes_for(false, twice), "closed, and there");
+    assert!(!writes_for(true, twice * 3), "it should hear and can't");
+}
+
 /// The word of a gate that is gone is good for its time and no longer.
 #[test]
 fn a_gate_that_says_nothing_more_shuts_the_microphone() {
