@@ -329,7 +329,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("9ae4862d228b34ddbcd4e2a9dfe4ce567ffee5f6d699703749376acba3c1b084")
         }
         "product/pai-light.service" => {
-            Some("f60ca64e5b6b8083250e4fc3c49f8ead0ef4976608bbe4a1fd187f45f5505a5a")
+            Some("bfd432a0605b26c288169922907c8999fdb574f104d939449a367f624898e8d1")
         }
         "product/pai-learn.service" => {
             Some("6db5bc32537c2eb81b5879bea0428e5bc002b86e1cc157941b8a9747d3e3dc4d")
@@ -1142,11 +1142,6 @@ const EDITED: &[(&str, &str, &str)] = &[
         "After=local-fs.target network-online.target pai-speak.service pai-body.service pai-skills-manage.socket pai-apps-manage.socket\n",
     ),
     (
-        "product/pai-ears.service",
-        "After=sound.target local-fs.target pai-voice.service\n",
-        "After=sound.target local-fs.target pai-speak.service\n",
-    ),
-    (
         "product/pai-expression.service",
         "After=pai-voice.service pai-body.service\n",
         "After=pai-speak.service pai-body.service\n",
@@ -1214,6 +1209,35 @@ const EDITED: &[(&str, &str, &str)] = &[
         "product/pai-health.service",
         "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
         "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): nobody says which part is down while it is gone.\nStartLimitIntervalSec=0\n",
+    ),
+    // `pai-light` draws the ring now, and is shown the face's folder as it starts.
+    (
+        "product/pai-waking.service",
+        "# The waking face (#1681, lampOS/docs/ring-choreography.md, \"The waking face\"): from power-on until the\n\
+         # voice asks for the ring, the asleep face's warm glow opening up the ring like an eye; pale and slow if no\n\
+         # voice has asked within 5 minutes. On in the product (#2848), after cold power-ons 3 of 3 on lamp-06c1 (#2847).\n",
+        "# The waking face (#1681, lampOS/docs/ring-choreography.md, \"The waking face\"): from power-on until\n\
+         # pai-light asks for the ring, the asleep face's warm glow opening up the ring like an eye; pale and slow if it\n\
+         # hasn't asked within 5 minutes. On in the product (#2848), after cold power-ons 3 of 3 on lamp-06c1 (#2847).\n",
+    ),
+    (
+        "product/pai-waking.service",
+        "Description=lampOS: the waking face, the ring's light until the voice takes it\n",
+        "Description=lampOS: the waking face, the ring's light until pai-light takes it\n",
+    ),
+    (
+        "product/pai-waking.service",
+        "Type=simple\n\
+         # Root: the ring's device, as the voice opens it.\n",
+        "# exec: it has started once its folder is there. pai-light starts right after it and is shown that folder only as it\n\
+         # starts: without it, it could not ask for the ring, and the ring would stay with this face.\n\
+         Type=exec\n\
+         # Root: the ring's device is root's.\n",
+    ),
+    (
+        "product/pai-waking.service",
+        "# The release socket the voice asks on, /run/pai-waking/release.sock; gone when it ends.\n",
+        "# The release socket pai-light asks on, /run/pai-waking/release.sock; gone when it ends.\n",
     ),
 ];
 

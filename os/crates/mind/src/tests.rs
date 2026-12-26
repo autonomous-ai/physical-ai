@@ -5958,7 +5958,7 @@ async fn a_skill_is_turned_off_for_the_person_who_says_so() {
         let [(service, _, body)] = sent.as_slice() else {
             panic!("{sent:?}")
         };
-        assert_eq!(*service, ACTIONS_CALL.name);
+        assert_eq!(*service, ACT_CALL.name);
         let ask: pai_msgs::ActRequest = serde_json::from_value(body.clone()).unwrap();
         assert_eq!(ask.action.what, acts::TURN_SKILLS);
         assert_eq!(json!(ask.action.args), args);

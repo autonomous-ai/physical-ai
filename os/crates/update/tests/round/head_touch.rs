@@ -598,6 +598,7 @@ fn head_reader_mode_overrides_are_not_guessed_from_base_units() {
         let path = lamp
             .root
             .join("etc/systemd/system/pai-voice.service.d/local.conf");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, override_text).unwrap();
         refused_without_writes(&mut lamp);
     }

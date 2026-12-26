@@ -9,7 +9,7 @@
 //! - `light`: `light/request`.
 //! - `talk`: `mind/moment`'s `talk`: the talker words it.
 //! - `skill`: `skills/run`.
-//! - `call`: the speaker's volume by `volume/call` (the voice's), the light by `light/call`, a
+//! - `call`: the speaker's volume by `volume/call` (`pai-sound`'s), the light by `light/call`, a
 //!   timer or reminder by `schedule/call`, as `timer` is ([`pai_msgs::Actor::of_ask`]), and any
 //!   other is refused here, since nobody does it; a setting that isn't the volume, its own program ([`settings`]).
 //! - `note`: `memory/note`.
@@ -2579,7 +2579,7 @@ fn memory_client(bus: &Bus) -> io::Result<Client> {
     )
 }
 
-/// `volume/call` is private: on a lamp only the voice's answer is taken.
+/// `volume/call` is private: on a lamp only `pai-sound`'s answer (the old voice's where it still runs) is taken.
 fn volume_client(bus: &Bus) -> io::Result<Client> {
     use pai_ipc::volume_call::{SERVER, TYPE, VOLUME_CALL};
     pai_ipc::private_call::client(bus, VOLUME_CALL, TYPE, BUS_NAME, SERVER)

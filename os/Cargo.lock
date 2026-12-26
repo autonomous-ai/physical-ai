@@ -3021,7 +3021,6 @@ dependencies = [
  "hound",
  "pai-ipc",
  "pai-turn-owner",
- "rustfft",
  "rustix",
  "serde",
  "serde_json",

@@ -9,7 +9,7 @@
 //!
 //! A skill turned off or on (`turn_skills`, contract 0.296) is `pai-skills`', on `skills/turn`.
 //!
-//! The volume goes to `pai-voice` on `volume/call`, as every other call for it does.
+//! The volume goes to `pai-sound` on `volume/call`, as every other call for it does.
 use crate::Replied;
 use crate::tasks::Work;
 use pai_bus::Bus;
