@@ -1,0 +1,17 @@
+{
+  "model": "lamp-talk",
+  "turns": [
+    {"when": "what is due:", "again": true, "first_ms": 200, "say": "no"},
+    {"when": "somebody gave you a photo of the person", "again": true, "first_ms": 400, "every_ms": 20, "say": "Somebody gave me a photo of you, as Lan. Shall I remember you?"},
+    {"when": "they said next: \"hey lamp, yes, please remember me", "again": true, "first_ms": 300, "say": "yes"},
+    {"when": "yes, please remember me", "first_ms": 400, "every_ms": 20, "say": "I'll remember you."},
+    {"role": "tool", "first_ms": 300, "say": "Nice to meet you, Lan."},
+    {"when": "what a nice morning", "first_ms": 400, "every_ms": 20, "say": "It is."},
+    {"when": "it was me who set you up", "first_ms": 400, "calls": [{"name": "ask_who_set_you_up", "arguments": {}}]},
+    {"role": "tool", "first_ms": 300, "every_ms": 20, "say": "So it was you, when I was new?"},
+    {"when": "they said next: \"hey lamp, yes, it was me", "again": true, "first_ms": 300, "say": "yes"},
+    {"when": "yes, it was me", "first_ms": 400, "every_ms": 20, "say": "Oh!"},
+    {"role": "tool", "first_ms": 300, "every_ms": 20, "say": "Now I know."},
+    {"again": true, "first_ms": 400, "every_ms": 20, "say": "Okay."}
+  ]
+}

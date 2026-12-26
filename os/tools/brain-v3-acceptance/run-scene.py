@@ -148,6 +148,9 @@ PHOTO_CUT = ("--full", "--brain", "--mind-script", os.path.join(SCENE_FILES, "ph
              "--thought-script", os.path.join(SCENE_FILES, "photo-question.thought.json"))
 PHOTO_OTHER_YES = ("--full", "--brain", "--mind-script", os.path.join(SCENE_FILES, "photo-other-yes.model.json"),
                    "--thought-script", os.path.join(SCENE_FILES, "photo-question.thought.json"))
+# Memory runs with the kit alone; the scene has the eyes, which tell it the name.
+WHO_SET_UP = LOOP + ("--eyes-by-scene", "--mind-script", os.path.join(SCENE_FILES, "who-set-up.model.json"),
+              "--thought-script", os.path.join(SCENE_FILES, "photo-question.thought.json"))
 MIND_ARRIVES = os.path.join(SCENE_FILES, "mind-arrives.model.json")
 MIND_ARRIVES_THOUGHT = os.path.join(SCENE_FILES, "mind-arrives.thought.json")
 MIND_BOTH = os.path.join(SCENE_FILES, "mind-both-know.model.json")
@@ -259,6 +262,7 @@ SCENES = {
                             run=LOOP + ("--thought-script", SEAM_LOOKS_THOUGHT)),
     "come-back": dict(file="come-back.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK),
     "photo-question": dict(file="photo-question.scene", at="10:00", speed=1, run=PHOTO_QUESTION),
+    "who-set-up": dict(file="who-set-up.scene", at="10:00", speed=1, run=WHO_SET_UP),
     "photo-cut": dict(file="photo-cut.scene", at="10:00", speed=1, run=PHOTO_CUT),
     "photo-other-yes": dict(file="photo-other-yes.scene", at="10:00", speed=1, run=PHOTO_OTHER_YES),
     "thought-hello-waits": dict(file="thought-hello-waits.scene", at="10:00", speed=1,
@@ -453,7 +457,7 @@ SCENES = {
                                run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY_OVER)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
-STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("made-returns", "asked-from-then-on", "photo-question", "photo-cut", "photo-other-yes", "forget-everything", "unplug-asks"))
+STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("made-returns", "asked-from-then-on", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "forget-everything", "unplug-asks"))
 # A Unix socket's name holds 103 bytes on a Mac, and the lamp adds up to 64 to the folder's: the reply socket of a
 # caller that cancels an action, `/bus/voice/say/cancel/reply/subs/rpc.PID.<16 hex>.sock`. Past that a part can't
 # ask, and may say little of it: `pai-thought` got no picture and said "0 given" (24 Dec).

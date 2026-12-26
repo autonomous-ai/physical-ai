@@ -1891,6 +1891,86 @@ fn an_owner_under_a_new_name_is_still_the_owner_when_all_of_theirs_is_forgotten(
     worker.join().unwrap();
 }
 
+/// Somebody's own word that they set the lamp up is taken from the mind alone, of a face the eyes know,
+/// while nobody is known to have: no yes takes the place of an owner (contract 0.366).
+#[test]
+fn a_word_of_who_set_it_up_is_taken_while_nobody_is_known_to_have() {
+    const FRIEND: &str = "p-fedcba9876543210";
+    let _turn = one_store_at_a_time();
+    for unit in [MIND.unit, VOICE.unit] {
+        let root = PathBuf::from(format!("/tmp/lms{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir(&root).unwrap();
+        let scratch = Scratch(root);
+        let (bus_root, store_dir) = (scratch.0.join("b"), scratch.0.join("store"));
+        let bus = Bus::new(&bus_root).unwrap();
+        let mut server = Server::bind(&scratch.0.join("m")).unwrap();
+        server
+            .bind_with(|op| {
+                let (name, ty, allowed) = op.descriptor();
+                let caller = Caller {
+                    pid: std::process::id(),
+                    uid: 0,
+                    unit: Some(unit.into()),
+                };
+                let allowed = rooted(allowed);
+                service::Server::bind_private_for_test(&bus, name, ty, "memory", &allowed, caller)
+            })
+            .unwrap();
+        let options = Options {
+            dir: store_dir.clone(),
+            keep_days: 30,
+            local: LocalTime::Offset(0),
+        };
+        let mut store = Days::open(options, NOW).unwrap();
+        let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+        server.keeping_pages(pages);
+        let told = crate::told::ToldOut::on_clock(&bus_root, crate::ahead::Clock::Host).unwrap();
+        server.telling(told);
+        let said = json!({"people": ["Binh", "Chi"], "ids": [PERSON, FRIEND]});
+        let _eyes = pai_ipc::eyes_who::fake_eyes(&bus_root, "pai-memory.service", vec![said; 80]);
+        let stop = server.stopper();
+        let worker = thread::spawn(move || {
+            server.run(&mut store, &mut || NOW, &mut |_| {}).unwrap();
+        });
+        let mut remember = client(&bus, Operation::Remember);
+        let mut n = 0;
+        let mut say = |body: &Value| {
+            n += 1;
+            remember
+                .call(&format!("s-{n}"), body, 4 * WAIT)
+                .map_err(|why| why.to_string())
+        };
+        let of = |person: &str, yes: bool| json!({"op": "set_up", "person": person, "yes": yes});
+        if unit != MIND.unit {
+            let why = say(&of(PERSON, true)).unwrap_err();
+            assert!(why.contains("not allowed"), "{why}");
+        } else {
+            for bad in [json!({"op": "set_up", "person": PERSON}), of("Binh", true)] {
+                assert!(say(&bad).is_err(), "{bad}");
+            }
+            assert!(
+                say(&of("p-00000000000000bb", true)).is_err(),
+                "nobody the eyes know"
+            );
+            // The eyes may miss an ask on a busy computer: one of the next has them.
+            assert!((0..20).any(|_| say(&of(FRIEND, false)).is_ok()));
+            assert!(say(&of(PERSON, true)).is_ok());
+            let why = say(&of(FRIEND, true)).unwrap_err();
+            assert!(why.contains("known_already"), "{why}");
+            let mut recall = client(&bus, Operation::Recall);
+            for (who, owner) in [(PERSON, true), (FRIEND, false)] {
+                let answer = recall
+                    .call(who, &json!({"is_owner": who}), 4 * WAIT)
+                    .unwrap();
+                assert_eq!(answer["owner"], owner, "{who}");
+            }
+        }
+        stop.stop();
+        worker.join().unwrap();
+    }
+}
+
 /// The stream hands memory a moment with its picture attached (contract 0.103): both are kept,
 /// and told as a line of the `moments` page. It writes nothing else.
 #[test]
