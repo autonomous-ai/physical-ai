@@ -154,11 +154,14 @@ fn occurrence(item: &Value) -> Option<Occurrence> {
 
 /// What the model is told of an item: the person's words, and when it was for.
 fn told_of(item: &Value) -> Value {
-    ["kind", "text", "local", "late", "late_by_ms"]
+    let mut told = ["kind", "text", "local", "late", "late_by_ms"]
         .into_iter()
         .map(|key| (key.to_owned(), item[key].clone()))
-        .collect::<serde_json::Map<_, _>>()
-        .into()
+        .collect::<serde_json::Map<_, _>>();
+    if let Some(fact) = item.get("at_the_lamp") {
+        told.insert("at_the_lamp".into(), fact.clone());
+    }
+    Value::Object(told)
 }
 
 /// How a talk is to be worded: what the model is asked, or the words themselves.
@@ -429,7 +432,7 @@ impl Owed {
 
 impl Owed {
     /// What a line's own call is told of it, and of what is due with it ([`Mind::owed_note`]).
-    fn note(&self) -> Option<String> {
+    fn note(&self, world: &Value) -> Option<String> {
         const AFTER: &str =
             "You tell them that yourself, in a line of its own, once this answer is over.";
         if self.item["kind"] == WORK {
@@ -444,7 +447,11 @@ impl Owed {
                 Some("timer") => "a timer that is over",
                 _ => "a reminder that is due",
             };
-            format!("\n- {}: {what}.", item["text"])
+            let by = item["person"]
+                .as_str()
+                .map(|id| format!(" ({})", crate::timers::setter(id, world)))
+                .unwrap_or_default();
+            format!("\n- {}: {what}{by}.", item["text"])
         });
         Some(format!(
             "Due now, and not told to its end yet:{} {AFTER}",
@@ -621,7 +628,12 @@ impl Mind {
                 beside.extend(other.all());
             }
         }
-        let visit = visit(&world, recipient);
+        // A reminder rings whoever is here. Its setter supplies context
+        // for a greeting, never permission to take or hold the turn.
+        let visit = visit(
+            &world,
+            recipient.or_else(|| primary.item["person"].as_str()),
+        );
         let owed = &mut all[index];
         owed.theirs = false;
         owed.begun_us = clock::now_us();
@@ -631,6 +643,13 @@ impl Mind {
         owed.companions = companions;
         let mut with = owed.all();
         with.extend(beside);
+        // Save what was true at this grant beside the words. An unheard
+        // line can be reused only in the same company.
+        for item in &mut with {
+            if let Some(person) = item["person"].as_str() {
+                item["at_the_lamp"] = json!(crate::timers::setter(person, &world));
+            }
+        }
         if !owed.companions.is_empty() {
             let items = with
                 .iter()
@@ -668,15 +687,20 @@ impl Mind {
         }
         // Words nobody heard are still good while they tell just what is due by now: one more, or one
         // called off or put off since ("never mind the cat"), and they are written anew.
-        let each = |of: &[Value]| of.iter().filter_map(occurrence).collect::<BTreeSet<_>>();
+        fn each(items: &[Value]) -> BTreeSet<(Occurrence, Option<&str>)> {
+            items
+                .iter()
+                .filter_map(|item| Some((occurrence(item)?, item["at_the_lamp"].as_str())))
+                .collect()
+        }
         let same = each(&with) == each(&owed.sent_with);
         owed.written.take_if(|_| !same);
         if let Some(written) = &owed.written {
             return Some(Wording::Again(written.clone()));
         }
-        let told = told_of(&owed.item);
+        let told = told_of(&with[0]);
         let mut also = String::new();
-        for item in &owed.also {
+        for item in &with[1..] {
             also.push_str(if also.is_empty() { ALSO } else { "" });
             also.push_str(&format!("\n{}", told_of(item)));
         }
@@ -802,21 +826,19 @@ impl Mind {
     /// then. Whoever asks is told its words, as they are said aloud to all who are there.
     /// Of ended work only whoever may have its words is told, `to`.
     pub(crate) fn owed_note(&self, line: &str, to: To<'_>) -> Option<String> {
-        let room = matches!(to, To::Room).then(|| self.senses.world().unwrap_or_default());
+        let room = self.senses.world().unwrap_or_default();
         let mut owed = self.owed.lock().ok()?;
         let mut notes = Vec::new();
         for one in owed.iter_mut().filter(|one| !one.said) {
             let theirs = match (&one.of, to) {
                 (Of::Schedule, _) => true,
-                (_, To::Room) => room
-                    .as_ref()
-                    .is_some_and(|world| one.of.present(world, true)),
+                (_, To::Room) => one.of.present(&room, true),
                 (Of::Work { person, .. }, To::One(asks)) => {
                     person.is_some() && person.as_deref() == asks
                 }
             };
             if theirs {
-                notes.extend(one.note());
+                notes.extend(one.note(&room));
                 one.told_in = Some(line.to_owned());
                 one.told_with = one.all();
             }
@@ -1153,6 +1175,7 @@ mod tests {
     struct Room {
         world: Mutex<Value>,
         private: AtomicBool,
+        named_reminders: AtomicBool,
         shut: AtomicBool,
         /// The voice's service can't be reached.
         away: AtomicBool,
@@ -1222,7 +1245,11 @@ mod tests {
                 json!({"id": id, "delivery": 1, "kind": "reminder", "text": text,
                     "local": "17:00", "late": false, "late_by_ms": 0})
             };
-            let (ana, cat) = (item(4, "call Ana"), item(5, "feed the cat"));
+            let (mut ana, mut cat) = (item(4, "call Ana"), item(5, "feed the cat"));
+            if self.0.named_reminders.load(Ordering::SeqCst) {
+                ana["person"] = json!(ANA);
+                cat["person"] = json!(BO);
+            }
             Ok(match body["op"].as_str() {
                 Some("list") => json!({"ok": true, "items": [ana, cat]}),
                 _ if body["id"] == 5 => json!({"ok": true, "item": cat}),
@@ -1379,6 +1406,84 @@ mod tests {
 
     /// Two are due: one telling is asked for both. The second is said again only when what they
     /// heard didn't tell it.
+    const BO: &str = "p-0000000000000013";
+
+    #[tokio::test]
+    async fn a_personal_reminder_is_always_due_and_describes_the_desk_at_the_grant() {
+        for (desk, fact) in [
+            (
+                json!({"people":[{"person":ANA}]}),
+                "the only person in view",
+            ),
+            (
+                json!({"people":[{"person":ANA}, {"person":BO}]}),
+                "in view with company",
+            ),
+            (
+                json!({"people":[{"person":BO,"away_s":7200,"here_s":2}]}),
+                "a different person is in view",
+            ),
+            (
+                json!({"people":[], "here":{"someone":false}}),
+                "nobody is here",
+            ),
+            (
+                json!({"people":[{"person":ANA}], "here":{"someone":true,"heard_us":42}}),
+                "Someone spoke out of view",
+            ),
+            (
+                json!({"people":[{}]}),
+                "cannot tell whether the setter is here",
+            ),
+        ] {
+            let (room, mind, model) = lamp(vec![Turn::says(&["Time to call Ana."])]);
+            room.private.store(true, Ordering::SeqCst);
+            room.named_reminders.store(true, Ordering::SeqCst);
+            mind.due(&one(1));
+            let request = room.asked.lock().unwrap()[0].clone();
+            *room.world.lock().unwrap() = desk;
+            assert!(worded(&mind, &request).await.said);
+            let ask = model.asked()[0].messages.last().unwrap().to_string();
+            assert!(ask.contains(fact), "{ask}");
+            assert!(!ask.contains(ANA) && !ask.contains(BO) && !ask.contains("away for 2 h"));
+            *room.end.lock().unwrap() = Some((Went::Did, None));
+            mind.due(&one(1));
+            assert_eq!(acks(&room), 1);
+        }
+    }
+
+    #[tokio::test]
+    async fn an_unheard_reminder_is_worded_again_when_company_changes() {
+        let words = || Turn::says(&["Time to call Ana."]);
+        let (room, mind, model) = lamp(vec![words(), words()]);
+        room.named_reminders.store(true, Ordering::SeqCst);
+        ana_there(&room);
+        mind.due(&several(4, 2));
+        let first = room.asked.lock().unwrap()[0].clone();
+        assert!(worded(&mind, &first).await.said);
+        let ask = model.asked()[0].messages.last().unwrap().to_string();
+        assert!(
+            ask.contains("the only person in view")
+                && ask.contains("a different person is in view"),
+            "{ask}"
+        );
+        assert!(!ask.contains(ANA) && !ask.contains(BO));
+        *room.end.lock().unwrap() = Some((Went::Dropped, Some("expired")));
+        mind.due(&several(4, 2));
+        let again = room.asked.lock().unwrap().last().unwrap().clone();
+        *room.world.lock().unwrap() = json!({"people":[{"person":ANA},{"person":BO}]});
+        assert!(worded(&mind, &again).await.said);
+        assert_eq!(model.asked().len(), 2);
+        assert!(
+            model.asked()[1]
+                .messages
+                .last()
+                .unwrap()
+                .to_string()
+                .contains("in view with company")
+        );
+    }
+
     #[tokio::test]
     async fn what_is_due_together_is_told_together() {
         for (says, judged, had) in [

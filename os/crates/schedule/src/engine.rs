@@ -1267,6 +1267,17 @@ impl<P: Persistence> Engine<P> {
     }
 
     pub fn answer(&mut self, request: Request, now: &ClockSample) -> Result<Value, Error> {
+        self.read_for(request, now, false)
+    }
+
+    /// Only the talker's pending reads and the in-process list adapter need
+    /// the setter. Keep the socket, the app and the stored receipts unchanged.
+    pub(crate) fn read_for(
+        &mut self,
+        request: Request,
+        now: &ClockSample,
+        with_setter: bool,
+    ) -> Result<Value, Error> {
         // `ListSet` is `List` whose items also say when each was set.
         // With an asker, only the items that line may see (#4527's P2).
         let (request, with_set, asker) = match request {
@@ -1318,11 +1329,15 @@ impl<P: Persistence> Engine<P> {
                     .collect();
                 let mut views = Vec::new();
                 for item in available.iter().take(usize::from(*limit)) {
-                    views.push(if with_set {
+                    let mut view = if with_set {
                         self.item_view_set(item, now)
                     } else {
                         self.item_view(item, now)
-                    });
+                    };
+                    if with_setter && (with_set || *pending_only) {
+                        view["person"] = json!(item.person);
+                    }
+                    views.push(view);
                     // Reserve the largest cursor representation. Text is never
                     // truncated just to fit a page, including escaped Unicode.
                     let probe = self.reply(json!({"items":views,"next_after_id":u64::MAX}));
@@ -1392,7 +1407,11 @@ impl<P: Persistence> Engine<P> {
                     .ok_or_else(|| {
                         err("not_found", "That reminder or timer is no longer active.")
                     })?;
-                let reply = self.reply(json!({"item":self.item_view(item,now)}));
+                let mut view = self.item_view(item, now);
+                if with_setter && item.pending.is_some() {
+                    view["person"] = json!(item.person);
+                }
+                let reply = self.reply(json!({"item":view}));
                 // The voice reads each occurrence it offers.
                 self.read_for_offer(&[*id], now);
                 return Ok(reply);
@@ -1747,6 +1766,61 @@ fn find_pending(state: &State, id: u64, delivery: u64) -> Result<usize, Error> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn the_setter_follows_the_occurrence_only_on_the_talkers_private_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("store")).unwrap();
+        let mut at = ClockSample {
+            unix_ms: 1_791_964_800_000,
+            boot_ms: 1_000,
+            boot_id: "test-boot".into(),
+            wall_trusted: true,
+        };
+        let mut engine = Engine::open(store, "Etc/UTC", &at, &"ab".repeat(16)).unwrap();
+        let person = "p-0123456789abcdef";
+        let guard = Guard {
+            store_id: engine.store_id().into(),
+            revision: engine.revision(),
+            request_id: "tea".into(),
+        };
+        engine
+            .answer(
+                Request::Set {
+                    guard,
+                    text: "Tea".into(),
+                    when: When::After { seconds: 60 },
+                    person: Some(person.into()),
+                },
+                &at,
+            )
+            .unwrap();
+        assert_eq!(engine.next().items[0].person.as_deref(), Some(person));
+        at.boot_ms += 60_000;
+        at.unix_ms += 60_000;
+        let get = Request::Get { id: 1 };
+        let pending = Request::List {
+            after_id: 0,
+            limit: 8,
+            pending_only: true,
+        };
+        for (ask, path) in [(get, "/item/person"), (pending, "/items/0/person")] {
+            let raw = engine.answer(ask.clone(), &at).unwrap();
+            assert!(!raw.to_string().contains(person));
+            let talk = engine.read_for(ask, &at, true).unwrap();
+            assert_eq!(talk.pointer(path).and_then(Value::as_str), Some(person));
+        }
+        let stamp = ClockStamp {
+            clock_id: "test-boot".into(),
+            sequence: 1,
+            at_us: 61_000_000,
+        };
+        let due = engine.due(&at, stamp, true);
+        assert_eq!(due.pending, 1);
+        assert!(!json!(due).to_string().contains(person));
+    }
+
     #[test]
     fn a_dropped_one_is_logged_by_kind_id_and_lateness_never_its_words() {
         assert_eq!(

@@ -61,14 +61,47 @@ pub fn voices(ahead: &ScheduleNext, to: To<'_>, now_ms: u64) -> String {
     told
 }
 
+/// Describe the setter relative to the desk. An unseen voice may be
+/// somebody beside a face in view. Only World knows whether it is still here.
+pub(crate) fn setter(person: &str, world: &Value) -> String {
+    let people = world["people"].as_array().map_or(&[][..], Vec::as_slice);
+    let seen = people.iter().any(|one| one["person"] == person);
+    let here = &world["here"];
+    let fact = match people {
+        [_] if seen => "the setter is the only person in view",
+        _ if seen => "the setter is in view with company",
+        [] if here["someone"] == false => "nobody is here",
+        [_] if people[0]["person"].is_string() => "a different person is in view",
+        [_, _, ..] => "several people are in view and the setter is not identified among them",
+        _ => "cannot tell whether the setter is here",
+    };
+    if here["someone"] == true && here["heard_us"].is_u64() {
+        format!("{fact}. Someone spoke out of view")
+    } else {
+        fact.to_owned()
+    }
+}
+
 /// What is still to come, in words, at `now_ms` by the wall clock.
 pub fn told(ahead: &ScheduleNext, to: To<'_>, now_ms: u64) -> String {
+    told_here(ahead, to, now_ms, None)
+}
+
+pub(crate) fn told_here(
+    ahead: &ScheduleNext,
+    to: To<'_>,
+    now_ms: u64,
+    world: Option<&Value>,
+) -> String {
     if ahead.items.is_empty() && ahead.more == 0 {
         return "No timer and no reminder is still to come.".to_owned();
     }
     let mut told = String::from("The timers and reminders still to come, the soonest first:");
     for item in ahead.items.iter().filter(|item| to.hears(item)) {
         told.push_str(&one(item, now_ms));
+        if let Some((person, desk)) = item.person.as_deref().zip(world) {
+            told.push_str(&format!(" ({})", setter(person, desk)));
+        }
     }
     let others = ahead.items.iter().filter(|item| !to.hears(item)).count();
     if others > 0 {
@@ -127,6 +160,18 @@ mod tests {
             {"id": 13, "kind": "reminder", "text": "say \"done\"", "set_unix_ms": 0,
              "due_unix_ms": 18_000_000, "due_local": "2026-12-25T15:00", "again": true},
         ], "more": 0}}})
+    }
+
+    #[test]
+    fn the_talkers_list_says_where_the_setter_is_without_their_id() {
+        let mut desk = world();
+        desk["people"] = json!([{"person":ANA},{}]);
+        let ahead = of(&desk).unwrap();
+        let words = told_here(&ahead, To::Room, 900, Some(&desk));
+        assert!(words.contains("in view with company") && words.contains("tea"));
+        assert!(!words.contains(ANA));
+        let other = told_here(&ahead, To::One(None), 900, Some(&desk));
+        assert!(!other.contains("tea") && !other.contains("company"));
     }
 
     #[test]

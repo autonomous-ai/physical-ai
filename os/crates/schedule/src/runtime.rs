@@ -175,7 +175,7 @@ struct Report {
 /// What one line asks of the store's thread.
 enum Job {
     /// The store's own request.
-    Store(Request),
+    Store { request: Request, for_talk: bool },
     /// A person's ask of a tool ([`crate::tools`]): all its reads and its change in one go.
     Tool(Ask),
 }
@@ -385,7 +385,11 @@ fn work<C: Clock>(
                         ask.answer(&|request| {
                             store
                                 .borrow_mut()
-                                .answer(request.clone(), &now)
+                                .read_for(
+                                    request.clone(),
+                                    &now,
+                                    matches!(request, Request::ListSet { .. }),
+                                )
                                 .unwrap_or_else(|error| refusal(error.code, error.message))
                         })
                     };
@@ -404,9 +408,9 @@ fn work<C: Clock>(
                         code: "timeout",
                         message: "The queued request expired before it started.",
                     }));
-                } else if let Job::Store(request) = work.job {
+                } else if let Job::Store { request, for_talk } = work.job {
                     let now = clock.sample()?;
-                    let result = engine.answer(request, &now);
+                    let result = engine.read_for(request, &now, for_talk);
                     requests = requests.saturating_add(1);
                     let failed = engine.failed();
                     let _ = work.response.try_send(result);
@@ -509,7 +513,7 @@ fn serve_client(
         return;
     }
     let answer = match read_line(&mut stream, accepted + READ_DEADLINE) {
-        Ok(line) => answer(&line, accepted + request_deadline, owner),
+        Ok(line) => answer(&line, accepted + request_deadline, owner, false),
         Err(e) if e.kind() == io::ErrorKind::InvalidInput => too_long_request(),
         Err(_) => refusal(
             "incomplete",
@@ -527,7 +531,7 @@ fn too_long_request() -> Value {
     refusal("too_long", "Request exceeds 8192 bytes.")
 }
 
-fn answer(line: &[u8], deadline: Instant, owner: &SyncSender<Work>) -> Value {
+fn answer(line: &[u8], deadline: Instant, owner: &SyncSender<Work>, for_talk: bool) -> Value {
     if line.len() > MAX_LINE_BYTES {
         return too_long_request();
     }
@@ -537,7 +541,7 @@ fn answer(line: &[u8], deadline: Instant, owner: &SyncSender<Work>) -> Value {
     let job = match asked {
         Some(ask) => Job::Tool(ask),
         None => match Request::parse(line) {
-            Ok(request) => Job::Store(request),
+            Ok(request) => Job::Store { request, for_talk },
             Err(code) => {
                 return refusal(
                     code,
@@ -548,7 +552,7 @@ fn answer(line: &[u8], deadline: Instant, owner: &SyncSender<Work>) -> Value {
     };
     let ask = match &job {
         Job::Tool(ask) => Some(ask.clone()),
-        Job::Store(_) => None,
+        Job::Store { .. } => None,
     };
     let began_us = pai_ipc::robot_outcome::now_us();
     let (tx, rx) = mpsc::sync_channel(1);
@@ -651,7 +655,13 @@ fn serve_calls(
             }
         };
         let deadline = Instant::now() + budget(&call.header, bus.now(), limit);
-        let mut reply = answer(&serde_json::to_vec(&call.body)?, deadline, &owner);
+        // The host names the unit. On the Mac the simulator runs the
+        // programs as one user, without service units.
+        let for_talk = call.caller.unit.as_deref() == Some("pai-mind.service")
+            || (cfg!(not(target_os = "linux"))
+                && call.caller.unit.is_none()
+                && call.header.source == "mind");
+        let mut reply = answer(&serde_json::to_vec(&call.body)?, deadline, &owner, for_talk);
         if serde_json::to_vec(&reply)?.len() > MAX_REPLY_BYTES {
             reply = too_long_reply();
         }

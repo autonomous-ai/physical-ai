@@ -45,6 +45,11 @@ Until 25 December 2026 `pai-actions` did.
 - **`caller`** (`pai_msgs::ScheduleCaller`, `{"asker":{"person","owner"},"setter","everyone"}`) is whose
   reminders the line hears and changes, and who one it sets is kept as. Without one it is the room's.
   The app, and the voice in the private room, say `everyone`.
+- **Who set it.** When the setter is known, `list_reminders` gives `set_by` in words relative
+  to the person asking. The private room still shares everything. The talker's private `schedule/call`
+  reads (`get` on a pending item and `list` with `pending_only`) carry the setter's `person` as
+  `schedule/next` already does. The talker uses it locally to describe the people at the lamp.
+  The id stays out of model prompts, tool results, `schedule/due` and ordinary socket replies.
 - **How it ended:** `did`; `dropped` when nothing was changed, with the tool's code (`not_found`,
   `conflict`, `bad_arguments`, …), or `no_one_match` and `not_moved`; `failed` with `unavailable`, `uncertain`, or
   `old_kept` when a move set the new one and couldn't take the old one away.

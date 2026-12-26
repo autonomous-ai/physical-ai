@@ -249,6 +249,13 @@ expires with the choice's deadline, so the voice never starts words asked too la
 a skill plain only on this answer, never on its own clock, so words the voice took by the deadline
 are taken, and any it took past it are stopped (`cancel`). The lamp never says a hello twice.
 
+**Who set a reminder.** The talker compares the setter of each item with the people in view.
+It tells the model in words whether it sees that person, sees company or cannot tell. World can also
+say that somebody spoke out of view. This goes with the list, with a reminder due while somebody asks,
+and with each item the lamp announces together. The talker checks again when given the turn. Words
+prepared earlier that nobody heard are rewritten if the company changed. The model chooses how to
+put it. The reminder still rings on time, even in an empty room.
+
 **A due reminder or timer** (`owed.rs`; contract 0.177, 0.209) is a talk the mind itself asks
 `pai-act` for, at a person's rank. Its words go to the voice as a talk of one piece, so its end says
 how much of it was heard (`heard`). A newer line doesn't drop it. While a line is open, not judged yet, or answered knowing what is due, it isn't asked: "is my tea
