@@ -2,7 +2,7 @@
 //! same shape: results that may still change, and final ones that won't.
 use serde::Deserialize;
 
-/// A result may end this much before the sound it was asked about and still cover it, in seconds: a frame of 20 ms and
+/// A result may end this much before the speech it was asked about and still cover it, in seconds: a frame of 20 ms and
 /// a little rounding.
 const COVERED: f64 = 0.05;
 
@@ -106,9 +106,9 @@ impl Words {
         self.open.is_empty()
     }
 
-    /// Whether every word of the first `sent` seconds is settled.
-    pub fn covers(&self, sent: f64) -> bool {
-        self.open.is_empty() && self.through + COVERED >= sent
+    /// Whether every word of the first `spoke` seconds is settled.
+    pub fn covers(&self, spoke: f64) -> bool {
+        self.open.is_empty() && self.through + COVERED >= spoke
     }
 }
 
