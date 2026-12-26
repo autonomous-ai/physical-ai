@@ -379,6 +379,19 @@ impl Sayer {
     }
 }
 
+impl Sayer {
+    /// The one person in view: whom the lamp's own words are for. Nobody can say with another there.
+    fn alone(world: Option<&Value>) -> Self {
+        let people = world.and_then(|world| world["people"].as_array());
+        let one = people.and_then(|people| <&[Value; 1]>::try_from(people.as_slice()).ok());
+        Self {
+            face: None,
+            face_n: one.and_then(|[one]| one["face"]["n"].as_u64()),
+            person: remembered::alone_in_view(world),
+        }
+    }
+}
+
 /// The words `line` brought, each speaker's apart, oldest first: an answer to two people is still
 /// two people's lines. Lines one after another are one entry when one face said them, or when no
 /// face was seen saying either: nobody can tell those apart.
@@ -1021,6 +1034,8 @@ pub struct Mind {
     last_say: Arc<std::sync::Mutex<Option<aloud::Asked>>>,
     /// The mind's own line with a place to turn, and whether one is owed ([`care`]).
     place: pai_care::Care,
+    /// Who said words that may mean they might harm themselves, and when, for their lines after.
+    hard: std::sync::Mutex<Vec<care::Hard>>,
     /// The answer said last, if the person cut it or heard none of it.
     last_cut: std::sync::Mutex<Option<CutHeard>>,
     /// A newer line came: what the older one's answer waits for ends.
@@ -1505,6 +1520,7 @@ impl Mind {
             answering: AtomicU64::new(0),
             last_say: Arc::default(),
             last_cut: std::sync::Mutex::default(),
+            hard: std::sync::Mutex::default(),
             turned: tokio::sync::Notify::new(),
             moments: AtomicU64::new(0),
             said_no: AtomicU64::new(0),
@@ -1942,6 +1958,7 @@ impl Mind {
         let (first, mut begun) = self.first_of(line, answer).await;
         answer.reads = Some(first.took);
         self.told_from(&mut answer.telling, first.world.as_ref(), &first.missing);
+        answer.telling.leave_out(first.unwritten);
         let (settings, skills, apps) = (first.settings, first.skills, first.apps);
         answer.person = first.person.map(|person| (person, first.forgot_us));
         answer.kept = first.kept;
@@ -2612,6 +2629,7 @@ impl Mind {
                         awaited.push((results.len(), answer.ask_id(at), most));
                     }
                     if calls[at].name == acts::FORGET {
+                        self.let_go_of_hard();
                         answer.forgot |= result["ok"] == true;
                         answer.nothing_of_it |= result["why"] == acts::NOTHING_FOUND;
                     }
