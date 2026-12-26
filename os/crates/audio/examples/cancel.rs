@@ -9,7 +9,7 @@
 //! OUT.linear the canceller's linear output, before its suppressor, and OUT.over
 //! the sound cleaned to keep a voice over the lamp's.
 //! No audio device is opened.
-use pai_audio::{CAPTURE_SAMPLES, EchoProcessor, RENDER_SAMPLES, Reference};
+use pai_audio::{CAPTURE_SAMPLES, EchoProcessor, RENDER_SAMPLES};
 
 fn samples(path: &str) -> Vec<i16> {
     let bytes = std::fs::read(path).expect("the sound");
@@ -23,7 +23,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     for files in args.chunks_exact(3) {
         let (microphone, render) = (samples(&files[0]), samples(&files[1]));
-        let mut canceller = EchoProcessor::with_reference(false, Reference::Steady)
+        let mut canceller = EchoProcessor::new(false)
             .with_linear_output()
             .with_over_voice();
         let mut linear = Vec::with_capacity(microphone.len() * 2);

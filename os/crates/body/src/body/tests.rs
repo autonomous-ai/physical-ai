@@ -32211,6 +32211,113 @@ fn a_stop_in_a_fast_drawn_move_keeps_the_arm_in_its_window() {
     }
 }
 
+/// Reviewer 6 on #12964. The same quick elbow move on the test lamp's
+/// stand went through without a stop, but three of seven stops near
+/// the top ended the run. A stop in full flight also repeated the last
+/// offset for one step before carrying on.
+#[test]
+fn a_quick_elbow_coasts_to_a_stop_without_hitching_or_leaving_its_reach() {
+    static QUICK: Clip = Clip {
+        name: "quick-elbow",
+        step_ms: 100,
+        frames: &[
+            [0, 0, 0, 0, 0],
+            [0, 0, 0, 0, 30],
+            [0, 0, 0, 0, 100],
+            [0, 0, 0, 0, 175],
+            [0, 0, 0, 0, 250],
+            [0, 0, 0, 0, 325],
+            [0, 0, 0, 0, 355],
+            [0, 0, 0, 0, 358],
+            [0, 0, 0, 0, 358],
+            [0, 0, 0, 0, 300],
+            [0, 0, 0, 0, 225],
+            [0, 0, 0, 0, 150],
+            [0, 0, 0, 0, 75],
+            [0, 0, 0, 0, 15],
+            [0, 0, 0, 0, 0],
+        ],
+    };
+    crate::moves::kept_for_test(&QUICK);
+    let ms = Duration::from_millis;
+    let up = [1_772, 2_047, 2_044, 2_641, 2_579];
+    for stop in [
+        None,
+        Some(12_300),
+        Some(12_350),
+        Some(12_400),
+        Some(12_450),
+        Some(12_500),
+        Some(12_550),
+        Some(12_600),
+    ] {
+        let (mut lamp, mut clock) = folded(ms(20_000));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let limits = Limits {
+            arbitration: true,
+            ..gesture_limits()
+        };
+        let (time, seen_at) = (clock.time.clone(), clock.time.clone());
+        let (mut asked, mut told) = (false, false);
+        let mut goals = Vec::new();
+        let mut fates = Vec::new();
+        let at = stop.map(ms);
+        let report = run_arbitrated(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(Standing::new([2_050, 2_047], up, 100, 6, 60, [950, 950]).unwrap()),
+            None,
+            || Some((Mood::Speaking, 60)),
+            move || {
+                let now = time.get();
+                let first = !asked && now >= ms(12_000);
+                asked |= first;
+                let on = at.is_some_and(|at| now >= at);
+                let stopped = !told && on;
+                told |= stopped;
+                (
+                    Asked {
+                        gesture: first.then_some(&QUICK),
+                        held_still: on,
+                        stopped: stopped.then_some(u64::MAX),
+                        just_stopped: at.is_some_and(|at| (at..at + ms(3_000)).contains(&now)),
+                        ..Asked::default()
+                    },
+                    Priority::Conversation,
+                )
+            },
+            |glimpse| {
+                fates.extend(glimpse.gesture_fates);
+                if seen_at.get() >= ms(12_000) {
+                    goals.push((seen_at.get(), glimpse.arm_goals[1]));
+                }
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "stop at {stop:?}");
+        assert_eq!(fates.contains(&(QUICK.name, STOPPED)), stop.is_some());
+        let peak = goals.iter().map(|s| s.1).max().unwrap();
+        assert!(
+            peak > up[4] && peak <= up[4] + GESTURE_REACH[4] as u16,
+            "{stop:?}: {peak}"
+        );
+        if stop == Some(12_400) {
+            // The lead eases off when the stop comes. Repeating the last
+            // pose then sent the elbow backward before it went on up.
+            let around: Vec<_> = goals
+                .iter()
+                .filter(|s| (ms(12_350)..ms(12_460)).contains(&s.0))
+                .collect();
+            assert!(
+                around.len() >= 3 && around.windows(2).all(|pair| pair[1].1 > pair[0].1),
+                "{around:?}"
+            );
+        }
+    }
+}
+
 /// Told to stop, a move comes to rest where it is and stands there for the stop's own hold: with the pause of a
 /// stop it wasn't sure of before it, or without. Then it goes home, though the gate holds on until somebody
 /// speaks to the lamp or touches it. It eased home at once, 5 to 23 degrees between one and three seconds after

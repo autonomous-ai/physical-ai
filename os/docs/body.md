@@ -318,6 +318,9 @@ On 26 December a fast move coasted to a stop and the elbow was asked
 for 3,001 when its window ended at 2,999. A stop now stays within the
 move’s reach just as a pause does, so the arm starts home from the pose
 it held (`a_stop_in_a_fast_drawn_move_keeps_the_arm_in_its_window`).
+The stop starts from the last step's pose and speed. The first step
+slows the joint without repeating that pose for a tick
+(`a_quick_elbow_coasts_to_a_stop_without_hitching_or_leaving_its_reach`).
 After rise or fold, gesture, hold, lead, breath and lean, the body also
 bounds the combined goal to each joint’s active window before easing.
 It reports each cut once, as for the head
@@ -5181,7 +5184,9 @@ the microphones.
 ## A hand on the bus
 
 With `PAI_BUS=on`, pai-body says on `body/hand` (`pai_msgs::Hand`,
-latest, kept 1 s) whether a hand is pushing it now, with every step it
+latest, kept 1 s) whether a hand is pushing it now, and whether it waits for
+one to set it straight (`wanted`; `body/posture` then has `waits_for_hand`,
+`folded` and 0, wherever the arm lies), with every step it
 passes on (every 80 ms): `pushed` is true while a head or base joint met
 resistance and is held where it gave way, and a hand is on it. A push
 starts on a step where the joint is more than 15 counts (`HAND_MOVED`)
