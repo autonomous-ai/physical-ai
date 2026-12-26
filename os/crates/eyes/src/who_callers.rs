@@ -205,8 +205,9 @@ pub fn may(asker: Asker, ask: &Ask) -> bool {
     let askers: &[Asker] = match ask {
         // The kit's documented remember.
         Ask::Remember(_) => &[Kit],
-        // `remember_face`, asked of pai-act.
-        Ask::RememberOne { .. } => &[Kit, Act],
+        // `remember_face`, asked of pai-act: for the face of whoever said the line, and no other's.
+        Ask::RememberOne { of: Some(_), .. } => &[Act],
+        Ask::RememberOne { of: None, .. } => &[Kit],
         // Theirs by the line they said, which pai-act alone vouches for.
         Ask::Theirs(_) => &[Act],
         // The old file ask from pai-cloud: answered photos_off (#10152); a
@@ -411,8 +412,12 @@ mod tests {
         vec![
             (r#"{"remember":"Generated Person"}"#, &[Kit]),
             (
+                r#"{"remember":"Generated Person","one_face":true,"of":"f3"}"#,
+                &[Act],
+            ),
+            (
                 r#"{"remember":"Generated Person","one_face":true,"replace":false}"#,
-                &[Kit, Act],
+                &[Kit],
             ),
             (r#"{"theirs":"p-be9688998f085098","do":"forget"}"#, &[Act]),
             (r#"{"theirs":"p-be9688998f085098","do":"tell"}"#, &[Act]),
@@ -592,8 +597,9 @@ mod tests {
     #[test]
     fn each_request_kind_is_taken_only_from_its_askers() {
         let lines = requests();
-        // A person's ask of their own face is one kind, with a line for each of its three wishes.
-        assert_eq!(lines.len(), 20, "every request kind");
+        // A person's ask of their own face is one kind, with a line for each of its three wishes, and so
+        // is a remembering, of a face named or of whoever is there.
+        assert_eq!(lines.len(), 21, "every request kind");
         let mut kinds: Vec<&str> = lines
             .iter()
             .map(|(line, _)| kind(Some(&ask_of(line.as_bytes()).expect(line))))

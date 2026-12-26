@@ -2401,6 +2401,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         replace,
                         apart,
                         known_only,
+                        of,
                     }) => match plain_name(&name) {
                         Some(name) => {
                             eprintln!(
@@ -2411,6 +2412,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             taking.one_face = Some(replace);
                             taking.apart = apart;
                             taking.known_only = known_only;
+                            taking.of = of;
                             who.taking = Some((taking, to));
                             continue;
                         }
@@ -3653,7 +3655,12 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             }
                             if let Some((taking, _)) = who.taking.as_mut() {
                                 pai_eyes::record::took(&mut look_record, "taking");
-                                taking.look(&heights, print);
+                                taking.look(
+                                    &heights,
+                                    near_id.as_deref(),
+                                    followed.as_deref(),
+                                    print,
+                                );
                             } else {
                                 // Who is held after this check: one library
                                 // function a replay runs too (`identity::check`);
