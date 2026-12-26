@@ -33,7 +33,7 @@ It says what it is given, at once, stops when told, and tells what was heard.
 | `hearing/turn` | Somebody begins a line: from then on it is silent, until it is known what the line was. A line without words was nothing, and it goes on |
 | `call/verdict` | Whom that line was for. For the lamp: its words are over, and the mind answers; until that is heard it thinks. For somebody else: it goes on where it stopped |
 | `mind/decision` | A line that gets no words: it thinks no longer |
-| `speaker/played` | How much was really heard, and when |
+| `speaker/played` | How much was really heard, and when, and how loud the next moments are (0.291) |
 | `/run/pai-say/say.sock`, with its protocol as it is | People's own programs through `pai-bridge`, `pai-control`, `pai-cloud`, `pai-skills`, `pai-seen` and the body's first stand: none of them needs a change |
 | The kept voice and language (setup) | Whose voice it is. A change is taken at the next talk |
 
@@ -169,6 +169,7 @@ line end, the samples), always 24 kHz, one channel, 16 bits, 20 ms a block. The 
 | `from`, `to` | Which of its samples these were |
 | `start_us`, `end_us` | When they sounded, on the lamp's clock, from how much the card still had to play. When the sound leaves the loudspeaker has never been measured |
 | `level` | How loud, 0 to 1, for the ring and the body |
+| `coming` | How loud it goes on right after `end_us`, one level for each 20 ms, up to ten, as far as `pai-sound` has the sound in hand: a head needs a moment to get to a word. A `dropped` takes them back |
 | `ended` | Once an ask is over: `whole` when every sample sounded, `dropped`, or `failed`, a gap included |
 
 - **A lost message can't keep the lamp talking.** Each piece goes once, as the bus says whether it arrived. What

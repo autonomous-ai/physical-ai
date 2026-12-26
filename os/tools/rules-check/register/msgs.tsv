@@ -69,6 +69,8 @@ msgs/skills_turn.rs SkillTurn::WORDS	plumbing	the three states a skill can be as
 msgs/skills_turn.rs SkillsTurnRequest::MOST	plumbing	a bound on the message's size: as many names as one ask may carry
 msgs/sound_classes.rs SOUND_KINDS_MOST	plumbing	the message's size: the top few by name (PM, 25 Dec); every score is beside its name and no bar keeps one back
 msgs/speaker_play.rs SpeakerPlay::SAMPLES_MOST	plumbing	a bound on the message's size: 100 ms, as a computer's sound to the speaker has
+msgs/speaker_play.rs SpeakerPlayed::COMING_MOST	plumbing	How much one message may carry; nothing is decided by it
+msgs/speaker_play.rs SpeakerPlayed::STRETCH	plumbing	The length of sound one level tells of, as the message is said
 msgs/status.rs OF	plumbing	the names of the parts the function reads; the model picks one
 msgs/tasks.rs TASK_WORK_MOST_CHARS	plumbing	How long the words of one piece of work may be on tasks/progress and in the world, sixteen of them at most; a longer one says that it is cut, and the whole answer is in tasks/read
 msgs/tasks.rs TaskWork::BEFORE_THIS_START	plumbing	the `line_us` of work from before the lamp's start, whose clock is gone

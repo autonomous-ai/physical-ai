@@ -604,9 +604,10 @@ impl Serve {
     /// Whether it speaks, or thinks of what to say: as that changes, and once a second.
     fn says_state(&mut self) -> io::Result<()> {
         let now_us = monotonic_us();
+        let state = self.desk.state();
         let state = VoiceState {
-            state: self.desk.state(),
-            remark: self.desk.remarks(),
+            state,
+            remark: state == Voice::Speaking && self.desk.remarks(),
         };
         let again = |(told, at): (VoiceState, u64)| {
             told != state || now_us >= at + VoiceState::LASTS.as_micros() as u64 / 3

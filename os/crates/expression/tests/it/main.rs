@@ -9,6 +9,7 @@ mod catalogue_rest;
 mod engine;
 mod forward;
 mod local_time;
+mod new_voice;
 mod night_sleep;
 mod program;
 mod recent_playout;

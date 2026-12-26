@@ -42,8 +42,8 @@ use std::collections::VecDeque;
 use pai_msgs::{
     AgentState, CallVerdict, Faces, FacesAged, GateSenses, HearingLine, HumanFamiliar, LineBy,
     LineSource, OverWhat, OwnVoiceEvidence, ReadAgain, RoomPresence, SaidLine, ScheduleDue,
-    SlideState, SoundClasses, Speech, SpokeKind, TalkingTo, TaskStatus, Voice, VoiceMute,
-    VoicePlayout, VoiceState, WorldState,
+    SlideState, SoundClasses, SpeakerPlayed, Speech, SpokeKind, TalkingTo, TaskStatus, Voice,
+    VoiceMute, VoicePlayout, VoiceState, WorldState,
 };
 
 /// The voice's follow-on window after the lamp's words
@@ -306,6 +306,13 @@ impl World {
     /// The lamp's sound playing: its words last at least this long.
     pub fn playout(&mut self, _playout: &VoicePlayout, at_us: u64) {
         self.words_end(at_us, None);
+    }
+
+    /// The same without the old voice: what was heard of the lamp's sound. An end tells of none.
+    pub fn played(&mut self, played: &SpeakerPlayed, at_us: u64) {
+        if played.to > played.from {
+            self.words_end(at_us, None);
+        }
     }
 
     pub fn mute(&mut self, mute: &VoiceMute, at_us: u64) {
