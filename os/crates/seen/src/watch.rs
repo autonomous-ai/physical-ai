@@ -6,7 +6,7 @@
 //!
 //! | Gate rule | Topic | Field |
 //! |---|---|---|
-//! | privacy open | `voice/privacy` (`MicrophonePrivacy`) | a valid lease, `permitted` |
+//! | privacy open | `gate/senses` (`GateSenses`) | `open` |
 //! | someone at the desk | `room/presence` (`RoomPresence`) | `someone` |
 //! | a face in view | `humans/faces/tracked` (`Faces`) | `faces.len()` |
 //! | awake | `expression/state` (`ExpressionState`) | `says_asleep()` |
@@ -20,11 +20,10 @@
 //!
 //! Nothing here asks the eyes who is known: the public bus topics only.
 use crate::gate::Inputs;
-use pai_msgs::{ExpressionState, Faces, MicrophonePrivacy, RoomPresence};
+use pai_msgs::{ExpressionState, Faces, GateSenses, RoomPresence};
 
-/// How long a `voice/privacy` lease is held after it came: its declared
-/// lifespan.
-pub const PRIVACY_LAST_US: u64 = 50_000;
+/// How long the gate's word is good after it came: its declared lifespan.
+pub const PRIVACY_LAST_US: u64 = GateSenses::LASTS.as_micros() as u64;
 /// `room/presence`'s declared lifespan.
 pub const PRESENCE_LAST_US: u64 = 3_000_000;
 /// `humans/faces/tracked` declares no lifespan; the eyes say it with each
@@ -70,10 +69,9 @@ fn fresh<T: Copy>(kept: Option<(T, u64)>, last_us: u64, now_us: u64) -> Option<T
 }
 
 impl Readings {
-    /// A privacy lease: open only when valid and permitting; an invalid one
-    /// is not known.
-    pub fn privacy(&mut self, lease: &MicrophonePrivacy, now_us: u64) {
-        let open = lease.check().is_ok().then_some(lease.permitted);
+    /// The gate's word for every sense; an invalid one is not known.
+    pub fn privacy(&mut self, senses: &GateSenses, now_us: u64) {
+        let open = senses.check().is_ok().then_some(senses.open);
         self.privacy = Some((open, now_us));
     }
 
@@ -144,21 +142,10 @@ mod tests {
 
     const S: u64 = 1_000_000;
 
-    fn lease(permitted: bool) -> MicrophonePrivacy {
-        MicrophonePrivacy {
-            stamp: ClockStamp {
-                clock_id: "test-boot".into(),
-                at_us: 1_000,
-                sequence: 1,
-            },
-            session_id: "0123456789abcdef".into(),
-            controller_boot: "0123456789abcdef0123456789abcdef".into(),
-            microphone_generation: 1,
-            observed_us: 990,
-            expires_at_us: 1_040,
-            permitted,
-            physical_muted: Some(!permitted),
-            no_slide: false,
+    fn senses(open: bool) -> GateSenses {
+        GateSenses {
+            open,
+            why: (!open).then(|| "slide".into()),
         }
     }
 
@@ -206,7 +193,7 @@ mod tests {
     /// Everything the gate wants, said at `at`.
     fn all_clear(at: u64) -> Readings {
         let mut readings = Readings::default();
-        readings.privacy(&lease(true), at);
+        readings.privacy(&senses(true), at);
         readings.presence(
             &RoomPresence {
                 someone: true,
@@ -276,7 +263,7 @@ mod tests {
     #[test]
     fn each_reading_lapses_after_its_lifespan() {
         let readings = all_clear(S);
-        // The privacy lease first, at 50 ms: then not known.
+        // The gate's word first: then not known.
         assert_eq!(
             may_request(&readings.inputs(true, true, S + PRIVACY_LAST_US + 1)),
             Err(Closed::PrivacyUnknown)
@@ -290,16 +277,18 @@ mod tests {
     }
 
     #[test]
-    fn the_slide_closed_is_read_from_the_lease() {
+    fn the_slide_closed_is_read_from_the_gate() {
         let mut readings = all_clear(S);
-        readings.privacy(&lease(false), S);
+        readings.privacy(&senses(false), S);
         assert_eq!(
             may_request(&readings.inputs(true, true, S)),
             Err(Closed::PrivacyClosed)
         );
-        // An invalid lease is not known, never open.
-        let mut bad = lease(true);
-        bad.controller_boot = "0".repeat(32);
+        // An invalid word is not known, never open.
+        let bad = GateSenses {
+            open: false,
+            why: None,
+        };
         readings.privacy(&bad, S);
         assert_eq!(
             may_request(&readings.inputs(true, true, S)),
