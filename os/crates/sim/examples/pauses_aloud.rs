@@ -596,12 +596,11 @@ fn main() -> io::Result<()> {
         .chain(again())
         .filter(|words| words.ends_with(['.', '?', '!']))
         .collect();
-    // Beside a voice that goes on: whose the words are, once all of an ask's are there and it was heard that another voice
-    // speaks by now. The real one finds it by the words alone at times, so this counts what the sound tells.
+    // Beside a voice that goes on: whose the words are, once all of an ask's are there.
     let theirs = wholes()
         .map(|words| {
             let say = json!({"theirs": &words, "finished": true}).to_string();
-            json!({"holds": [words, "another voice goes on"], "again": true, "first_ms": 500, "say": say})
+            json!({"holds": [words], "again": true, "first_ms": 500, "say": say})
         })
         .chain([json!({"again": true, "first_ms": 500, "say": "{\"theirs\": \"\", \"finished\": false}"})])
         .collect();
