@@ -39,3 +39,9 @@ jobs:
       - name: Only the verdict is told
         if: success() || failure()
         run: cargo test --locked -p pai-thought nothing_is_told_of_a_second_reading
+      - name: Repeat the second call after the radio pauses
+        if: success() || failure()
+        run: |
+          for pass in 1 2 3 4 5; do
+            cargo test --locked -p pai-hear --lib who_called_the_lamp_has_finished_though_a_radio_talks_on
+          done

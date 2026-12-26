@@ -586,6 +586,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn only_the_final_result_dates_the_first_word() {
+        let whole = whole("500 Not asked", "").await;
+        let url = live_results(&["Hey Lee, did you call Hey Mom?"], Then::Stays, true).await;
+        let live = Stream::open(&service(url)).await.unwrap();
+        assert!(whole.address.heard(1_600_000));
+        let (says, sounds) = mpsc::unbounded_channel();
+        for _ in 0..10 {
+            says.send(Sound::Heard(vec![9; 3_200])).unwrap();
+        }
+        says.send(Sound::Heard(vec![0; 3_200])).unwrap();
+        says.send(Sound::Over { spoke: 2.0 }).unwrap();
+        let mut told = Vec::new();
+        let _ = read(Some(live).into(), &whole, sounds, |one| told.push(one)).await;
+        assert_eq!(told.last(), Some(&words("Hey Lee, did you call Hey Mom?")));
+        assert!(whole.address.words_before_name());
+    }
+
+    #[tokio::test]
     async fn the_same_name_at_first_words_pause_and_end() {
         let whole = whole("500 Not asked", "").await;
         let url = live_results(&["Hey Lynn, call", "Lynn at home."], Then::Stays, true).await;
