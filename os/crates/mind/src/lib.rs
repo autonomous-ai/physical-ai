@@ -1478,13 +1478,32 @@ pub fn prompt_remembering(
     time: Option<&str>,
     recalled: &[String],
 ) -> String {
+    let mut text = opening(acts, character);
+    text.push_str(&remembered.told());
+    text.push_str(&room_told(world, time));
+    text.push_str(&recalled_told(recalled));
+    text
+}
+
+/// What is the same for every line: who the lamp is, how a person would like it to be (`character`), what it is made of
+/// and how it speaks. Nothing that carries a time, a count or a name goes in here: a model has what it read before only
+/// up to the first word that is new, and the functions, more than half of a question, come right behind this.
+pub fn opening(acts: &pai_msgs::ActLibrary, character: Option<&str>) -> String {
     let mut text = String::from(PERSONA);
     if let Some(character) = character {
         text.push_str("\n\n");
         text.push_str(character);
     }
     text.push_str(&marks::note(acts));
-    text.push_str(&remembered.told());
+    text
+}
+
+/// How the message with all that is so now begins, right before the person's line and apart from it.
+pub const NOW: &str = "From your own senses, memory and programs, now:";
+
+/// The room and the lamp in it as `world` has them, and the `time`.
+fn room_told(world: Option<&Value>, time: Option<&str>) -> String {
+    let mut text = String::new();
     match world {
         Some(world) => {
             let mut json = told_world(world).to_string();
@@ -1508,6 +1527,12 @@ pub fn prompt_remembering(
     if let Some(time) = time {
         text.push_str(time);
     }
+    text
+}
+
+/// What memory found that may bear on the line.
+fn recalled_told(recalled: &[String]) -> String {
+    let mut text = String::new();
     if !recalled.is_empty() {
         // Without this said, a name from anyone's chat was taken for the one here ("Good night,
         // Lynn": the main test lamp, 23 Dec).

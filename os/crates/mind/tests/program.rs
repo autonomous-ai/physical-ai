@@ -206,8 +206,10 @@ fn on_the_desks_clock_the_mind_reads_the_desks_moment_and_decides_on_it() {
 
     // The desk's moment reached the model: the mind took the scene's world view as this boot's.
     let asked = standin.asked();
-    let system = asked[0].body["messages"][0]["content"].as_str().unwrap();
-    assert!(system.contains(r#""conversation_open":true"#), "{system}");
+    let messages = asked[0].body["messages"].as_array().unwrap();
+    let mut told = messages.iter().filter_map(|one| one["content"].as_str());
+    let open = told.any(|text| text.contains(r#""conversation_open":true"#));
+    assert!(open, "{messages:?}");
     assert!(
         asked[0].scene_us.is_some(),
         "the scripted model follows the same clock"
