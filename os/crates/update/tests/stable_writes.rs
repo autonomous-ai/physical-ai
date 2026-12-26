@@ -1211,8 +1211,8 @@ const EDITED: &[(&str, &str, &str)] = &[
     ),
     (
         "product/pai-waking.service",
-        concat!("Description=lampOS: the waking face, the ring's light until the voice takes it\n",),
-        concat!("Description=lampOS: the waking face, the ring's light until pai-light takes it\n",),
+        "Description=lampOS: the waking face, the ring's light until the voice takes it\n",
+        "Description=lampOS: the waking face, the ring's light until pai-light takes it\n",
     ),
     (
         "product/pai-waking.service",
@@ -1229,12 +1229,8 @@ const EDITED: &[(&str, &str, &str)] = &[
     ),
     (
         "product/pai-waking.service",
-        concat!(
-            "# The release socket the voice asks on, /run/pai-waking/release.sock; gone when it ends.\n",
-        ),
-        concat!(
-            "# The release socket pai-light asks on, /run/pai-waking/release.sock; gone when it ends.\n",
-        ),
+        "# The release socket the voice asks on, /run/pai-waking/release.sock; gone when it ends.\n",
+        "# The release socket pai-light asks on, /run/pai-waking/release.sock; gone when it ends.\n",
     ),
     // Nobody makes a print of a voice in the product (#12964).
     (
