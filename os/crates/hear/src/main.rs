@@ -3,6 +3,7 @@
 use pai_bus::Bus;
 use pai_hear::{
     ear::{self, Services, Topics},
+    opened::Door,
     settings,
     turn::Turn,
 };
@@ -75,10 +76,12 @@ fn args() -> Option<Args> {
 
 fn run(args: &Args) -> io::Result<()> {
     let set = settings::read(&args.settings, args.key.as_deref())?;
+    let bus = Bus::new(args.root.clone())?;
     let services = Services {
         live: set.live,
         by: set.by,
         whole: set.whole,
+        door: Door::bind(&bus)?,
     };
     let stop = Arc::new(AtomicBool::new(false));
     signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
@@ -97,7 +100,6 @@ fn run(args: &Args) -> io::Result<()> {
         .thread_name("speech-to-text")
         .enable_all()
         .build()?;
-    let bus = Bus::new(args.root.clone())?;
     let turn = Turn::new(Box::new(judge));
     ear::serve(
         &bus,

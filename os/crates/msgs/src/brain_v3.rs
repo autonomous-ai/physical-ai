@@ -955,6 +955,28 @@ pub enum AgainHad {
     Had,
 }
 
+/// A paired computer opens the next line (`hearing/open`, contract 0.304), asked by `pai-control` of `pai-hear`:
+/// whoever begins to speak within `for_ms` speaks to the lamp. Answered `{line}` as they begin, with that line's
+/// `opened` then `computer`; or refused with `nobody_spoke`, `muted`, or `newer`, when another ask took its place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HearingOpen {
+    /// How long the asker waits for somebody to speak.
+    pub for_ms: u32,
+}
+
+impl HearingOpen {
+    pub const SERVICE: &str = "hearing/open";
+    pub const TYPE: &str = "pai_msgs/HearingOpen";
+    pub const CALLERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-control.service", "root")];
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.for_ms == 0 {
+            return invalid("for_ms is 0".into());
+        }
+        Ok(())
+    }
+}
+
 /// Who opened a line (`hearing/line`'s `opened`, contract 0.114).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
