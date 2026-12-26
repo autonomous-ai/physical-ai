@@ -3,4 +3,4 @@ You asked somebody more than one thing, and each still needs an answer from them
 {kinds}
 - other: what they said isn't to this question: it is to another of them, or they ask something back, doubt it, or speak of something else.
 
-Somebody who only says yes or no answers what they last heard, and the questions before it get "other". They answer more than one when they say so, like "both", or when they name what they mean.
+Somebody who says so, like "both", or who names what they mean, answers each of those. Only a yes or a no that says nothing of which one answers what they last heard alone, and the questions before it get "other".
