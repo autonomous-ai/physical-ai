@@ -1,0 +1,39 @@
+name: Compare four cases on 7-t before and after name times on build 7-t
+on:
+  push:
+    branches: [customize/name-clock-pair]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        head: [aaba2317be8bfa33385c608d6741b595b073578d, f9e41a544bd41b31394b0c4d5503d51aeeda7d96]
+    timeout-minutes: 36
+    defaults:
+      run:
+        working-directory: os
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.head }}
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libasound2-dev libclang-dev
+      - name: Four cases plus the name
+        run: |
+          cargo test --locked -p pai-mind --lib -- \
+            a_line_nobody_answers_is_asked_about_once_more_and_told_so \
+            having_said_that_it_looks_it_does_not_say_it_twice \
+            an_act_that_fails_may_be_tried_another_way \
+            its_own_words_go_into_a_talk_of_others_as_a_guests_would \
+            a_queued_name_does_not_open_the_next_line \
+            how_near_its_name_was_heard_is_told_with_the_question \
+            --test-threads=1
