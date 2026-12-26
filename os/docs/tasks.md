@@ -66,7 +66,10 @@ ends `failed` with nothing handed over, its reason in the task's `code`
 Each `tasks/run` goal ends with exactly one `robot/outcome` (Brain v3,
 #11875): `who` `tasks`, `what` `run`, `ask` the goal's `call_id`, and
 `cause` the confirm's, when it carries one. The work it began carries the same
-`ask` on `tasks/progress` for as long as it is told there (0.217). `prepare` and `confirm` take an
+`ask` on `tasks/progress` for as long as it is told there (0.217). A
+pai-tasks that begins again takes up the asks whose work goes on, and those
+whose work its own start cut, and ends them the same way (`Engine::asks_open`,
+0.336); none from before the lamp's own start. `prepare` and `confirm` take an
 optional `cause` and `claim` (contract 0.6); neither changes the work, and a
 malformed `claim` is refused `bad_request`.
 

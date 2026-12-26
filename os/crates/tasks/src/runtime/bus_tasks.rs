@@ -406,6 +406,28 @@ impl Bridge {
         })
     }
 
+    /// The asks `open` as the tasks part starts: each ends here as its work does, as if it had begun now.
+    /// Whoever held the goal lost it with the last run, so no goal is told, as of a skill's.
+    pub(super) fn take_up(&mut self, open: Vec<crate::engine::OpenAsk>) {
+        for one in open {
+            let key = format!("{}/{}", TasksRequest::TOPIC, one.ask);
+            let task = Active::Task {
+                id: one.task,
+                begun: 0,
+                last: Value::Null,
+                stop: None,
+            };
+            self.active.insert(key.clone(), task);
+            let ask = RunAsk {
+                id: one.ask,
+                cause: one.cause,
+                began_us: one.line_us,
+                task: Some(one.task),
+            };
+            self.asks.insert(key, ask);
+        }
+    }
+
     fn services(&mut self, owner: &SyncSender<Work>) {
         for i in (0..self.calls.len()).rev() {
             if let Some(result) = self.calls[i].2.take() {

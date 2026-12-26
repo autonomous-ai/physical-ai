@@ -489,6 +489,16 @@ struct Asked {
     ask: Option<String>,
 }
 
+/// An ask whose work was begun before this start and has no end yet ([`Engine::asks_open`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct OpenAsk {
+    pub ask: String,
+    pub cause: Option<String>,
+    pub task: u64,
+    /// When the line that asked for it ended.
+    pub line_us: u64,
+}
+
 /// When the line that asked for work ended (now, when no line is named), who
 /// said it, and the ask that started it.
 fn asked_by(
@@ -2336,6 +2346,28 @@ impl<P: Persistence> Engine<P> {
                 (task.id, (state, latest.map(|o| o.id)))
             })
             .collect()
+    }
+
+    /// The asks nobody told an end of yet: their work was going when the tasks part last ended, and goes on or was cut
+    /// by this very start. Asked as it starts. Of this boot's work alone: an ask is
+    /// known no longer than the bus it went over, and what came of older work is told on `tasks/progress`.
+    pub(crate) fn asks_open(&self) -> Vec<OpenAsk> {
+        let states = self.action_states();
+        let open = self.state.tasks.iter().filter_map(|task| {
+            let begun = task.dispatch.confirmed.as_ref()?;
+            let asked = task.asked.as_ref()?;
+            let over = matches!(states[&task.id].0, "answered" | "failed" | "cancelled");
+            let cut = (task.dispatch.finished.as_ref())
+                .is_some_and(|at| at.session_id == self.state.session_id);
+            (begun.boot_id == self.state.saved_at.boot_id && (cut || !over)).then_some(())?;
+            Some(OpenAsk {
+                ask: asked.ask.clone()?,
+                cause: asked.cause.clone(),
+                task: task.id,
+                line_us: asked.line_us,
+            })
+        });
+        open.collect()
     }
 
     pub fn summary(&self) -> Value {
@@ -5676,6 +5708,53 @@ mod tests {
         assert_eq!(job.launch.prompt, "Where are my keys?");
         assert!(engine.state.check().is_ok(), "a store with it opens again");
         assert!(engine.begin_launch(&clock(5)).unwrap().is_none(), "one run");
+    }
+
+    /// As the tasks part begins again, the asks still owed an end are those of work that goes on and of
+    /// work this very start cut; not of what was over before, and none in another boot.
+    #[test]
+    fn a_restart_takes_up_the_asks_nobody_told_an_end_of() {
+        let (mut engine, memory) = opened();
+        let asks = |engine: &mut Engine<Memory>, id: u64, ask: &str| {
+            let tasks = &mut engine.state.tasks;
+            let task = tasks.iter_mut().find(|task| task.id == id).unwrap();
+            task.asked.as_mut().unwrap().ask = Some(ask.into());
+        };
+        let over = accepted(&mut engine, 10);
+        asks(&mut engine, over, "over");
+        observe(&mut engine, over, "The party is at eight.", 30);
+        let going = queued(&mut engine, 40);
+        engine.begin_launch(&clock(40)).unwrap().unwrap();
+        let created = LaunchOutcome::Created {
+            agent_id: AGENT.replacen("1111", "6666", 1),
+        };
+        engine.finish_launch(going, created, &clock(40)).unwrap();
+        asks(&mut engine, going, "going");
+        let cut = queued(&mut engine, 60);
+        asks(&mut engine, cut, "cut");
+        let kept = engine.state.clone();
+        engine.save(kept).unwrap();
+        let open = |engine: &Engine<Memory>| -> Vec<(u64, String)> {
+            let open = engine.asks_open().into_iter();
+            open.map(|one| (one.task, one.ask)).collect()
+        };
+        drop(engine);
+        let again = |session: &str, now: &Clock| {
+            Engine::open(memory.clone(), targets(), STORE, session, now).unwrap()
+        };
+        let (went_on, was_cut) = ((going, "going".to_owned()), (cut, "cut".to_owned()));
+        assert_eq!(
+            open(&again(RESTART, &clock(70))),
+            [went_on.clone(), was_cut]
+        );
+        // Begun once more, only what still goes on: the end of the other was told.
+        let third = "4".repeat(32);
+        assert_eq!(open(&again(&third, &clock(80))), [went_on]);
+        let other_boot = Clock {
+            boot_id: "another-boot".into(),
+            ..clock(5)
+        };
+        assert_eq!(open(&again(&"5".repeat(32), &other_boot)), []);
     }
 
     /// The lamp's own ask for work it has under way, word for word, is that work and not a second.

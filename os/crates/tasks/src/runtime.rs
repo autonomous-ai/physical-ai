@@ -6691,6 +6691,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
         None
     };
     let session_lane = adapter.session_lane();
+    let open = engine.asks_open();
     let current = Arc::new(Mutex::new(Report {
         updated: Instant::now(),
         summary: engine.summary(),
@@ -7021,6 +7022,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
             .name("tasks-bus".into())
             .spawn(move || -> io::Result<()> {
                 let mut bridge = bus_tasks::Bridge::bind(&bus, app_enabled, watch, port)?;
+                bridge.take_up(open);
                 while !stopped.load(Ordering::Acquire) {
                     bridge.tick(&sender, &report);
                     thread::sleep(TICK);
