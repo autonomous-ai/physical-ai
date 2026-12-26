@@ -6425,6 +6425,84 @@ async fn come_due_the_lamp_does_it_and_tells_what_came_of_it() {
     }
 }
 
+/// A due job is a person's request. Even behind a brief gesture and a claim, it can still call the
+/// lasting setting. A question on that same job waits for an answer.
+#[tokio::test]
+async fn a_missed_job_gets_the_same_look_behind_its_words() {
+    for (words, dim) in [
+        ("[dim] I missed it. I've dimmed it now.", true),
+        ("I've dimmed it now.", true),
+        ("Shall I dim it now?", false),
+    ] {
+        let look = Turn::says(&["nothing"]).undone();
+        let look = if dim {
+            look.calling("light", json!({"to": "dimmer"}))
+        } else {
+            look
+        };
+        let model = Scripted::new(vec![Turn::says(&[words]), look]);
+        let mut job = schedule_has("dim your light");
+        job["missed"] = json!(true);
+        job["asked_ago_ms"] = json!(3_600_000);
+        job["due_ago_ms"] = json!(240_000);
+        let stage = Stage {
+            settings: acts::settings(),
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        }
+        .answering(acts::SCHEDULE_CALL, Ok(job))
+        .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"ok": true}})));
+        let stage = Arc::new(stage);
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(Room {
+                world: Mutex::new(Some(json!({"people": [{
+                    "track": "f1", "ids": ["f1"], "person": "p-00000000000000aa",
+                    "face": {"n": 1, "ids": ["f1"]}
+                }]}))),
+                ..Room::default()
+            }),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let on = tokio::runtime::Handle::current();
+        let due = yours_due(1);
+        for _ in 0..200 {
+            mind.due_yours(&due, &on);
+            if stage.asked().iter().any(|(_, _, body)| body["op"] == "ack") {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let asks = model.asked();
+        assert_eq!(asks.len(), 2, "{words}");
+        let shown = &asks[1].messages;
+        let claim = shown[shown.len() - 2]["content"].as_str().unwrap();
+        assert!(
+            claim.contains(if dim { "dimmed it now" } else { "Shall I dim" }),
+            "{claim}"
+        );
+        assert_eq!(shown.last().unwrap()["content"], undone::NOTHING);
+        assert!(asks[1].tools.iter().any(|tool| tool == "light"));
+        let calls = stage.asked();
+        let ack = calls
+            .iter()
+            .position(|(_, _, body)| body["op"] == "ack")
+            .unwrap();
+        let lights: Vec<_> = calls
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, _, body))| body["action"]["what"] == "light")
+            .map(|(i, (_, _, body))| (i, &body["action"]["args"]))
+            .collect();
+        assert_eq!(lights.len(), usize::from(dim), "{words}: {calls:?}");
+        if dim {
+            assert!(lights[0].0 < ack);
+            assert_eq!(lights[0].1, &json!({"to": "dimmer"}));
+        }
+    }
+}
+
 /// The line it is done by says what is so: when they asked and for when, the time now, and whether whoever
 /// asked is there. The lamp was shut or off at that time, as `pai-schedule` says, it saw itself, or it
 /// can't know, having begun only since: then it is told to do nothing of it, to say so, and to ask. Being
