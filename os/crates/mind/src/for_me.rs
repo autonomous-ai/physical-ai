@@ -56,6 +56,8 @@ pub enum Who {
 /// Something said before the line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Before {
+    /// The world's event number. A line's age changes between pause and final.
+    pub event: u64,
     pub ago_s: u64,
     pub who: Who,
     pub words: String,
@@ -109,7 +111,99 @@ pub struct Heard {
     pub saying: Option<String>,
 }
 
+/// Room evidence for a provisional verdict. Keep neither the words of earlier
+/// lines nor their changing ages. The world numbers each event once.
+#[derive(Debug, PartialEq)]
+pub(crate) struct Room {
+    who: Who,
+    turned: Option<Turned>,
+    view: View,
+    sounds: Sounds,
+    before: Vec<(u64, Who)>,
+    words: String,
+    saying: Option<String>,
+    person_sure: Option<u8>,
+    oldest: Option<u64>,
+    forgot_us: Option<u64>,
+}
+
+impl Sounds {
+    /// The value in the addressee question, in hundredths.
+    fn near_percent(self) -> Option<f32> {
+        self.nearly.map(|score| (score * 100.0).round())
+    }
+}
+
+impl Room {
+    /// Only the shared window and new speech count. A head turn can evict
+    /// an old utterance from a full list without changing the conversation.
+    pub(crate) fn still_applies(&self, now: &Self, same_source: bool) -> bool {
+        let gone = self
+            .before
+            .partition_point(|(event, _)| now.oldest.is_some_and(|oldest| *event < oldest));
+        self.forgot_us == now.forgot_us
+            && crate::aloud::same_words(&self.words, &now.words)
+            && self.person_sure == now.person_sure
+            && self.saying == now.saying
+            && self.turned == now.turned
+            && self.view == now.view
+            && self.sounds.stop == now.sounds.stop
+            && self.sounds.near_percent() == now.sounds.near_percent()
+            && self.same_speakers(gone, now, same_source)
+    }
+
+    /// The judge knows voice A and B, never the tracking IDs.
+    fn same_speakers(&self, gone: usize, now: &Self, same_source: bool) -> bool {
+        let shared = &self.before[gone..];
+        if shared.len() != now.before.len() {
+            return false;
+        }
+        if self.who == now.who && shared == now.before {
+            return true;
+        }
+        let (mut old, mut new) = (Voices::default(), Voices::default());
+        // An expired line may have been the only link from a voice to
+        // its face. Compare the remaining conversation alone then. If
+        // the source itself changed, also check whether it switched
+        // away from (or back to) the speaker of an expired line.
+        if !same_source {
+            for (_, who) in &self.before[..gone] {
+                old.told(who);
+                new.told(who);
+            }
+        }
+        for ((event, who), (other, speaker)) in shared.iter().zip(&now.before) {
+            if event != other || old.told(who) != new.told(speaker) {
+                return false;
+            }
+        }
+        old.told(&self.who) == new.told(&now.who)
+    }
+}
+
 impl Heard {
+    pub(crate) fn room(&self, world: &WorldView) -> Room {
+        let list = world.happened.as_ref();
+        Room {
+            oldest: list
+                .and_then(|list| list.entries.first())
+                .map(|entry| entry.n),
+            forgot_us: list.and_then(|list| list.forgot_us),
+            who: self.who.clone(),
+            words: self.words.clone(),
+            saying: self.saying.clone(),
+            person_sure: self.person_sure,
+            turned: self.turned,
+            view: self.view,
+            sounds: self.sounds,
+            before: self
+                .before
+                .iter()
+                .map(|line| (line.event, line.who.clone()))
+                .collect(),
+        }
+    }
+
     /// The line, over at `over_us`, with what `world/state` has of the room: all it still tells of
     /// what was said before, a line of self-harm (`care`) and the answer to it too: without them
     /// the next line of such a talk looks like one for somebody else. None without words, as nobody
@@ -133,7 +227,12 @@ impl Heard {
                 _ => return None,
             };
             let ago_s = (over_us - entry.at_us) / 1_000_000;
-            Some(Before { ago_s, who, words })
+            Some(Before {
+                event: entry.n,
+                ago_s,
+                who,
+                words,
+            })
         });
         let voice = line.sound.and_then(|sound| sound.voice);
         let who = who_said(line.face.as_deref(), voice, world);
@@ -334,8 +433,7 @@ pub fn told(heard: &Heard) -> String {
     if before.is_empty() {
         text.push_str("- nothing\n");
     }
-    if let Some(score) = heard.sounds.nearly {
-        let near = (score * 100.0).round();
+    if let Some(near) = heard.sounds.near_percent() {
         let sure = crate::call::LEAST_SCORE * 100.0;
         let _ = writeln!(
             text,
@@ -534,6 +632,7 @@ mod tests {
 
     fn before(ago_s: u64, who: Who, words: &str) -> Before {
         Before {
+            event: 0,
             ago_s,
             who,
             words: words.into(),
@@ -588,6 +687,59 @@ mod tests {
             "face": face, "start_us": 100 * S, "words": "Can you call me back?",
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn a_voice_label_may_stay_the_same_or_change_whose_question_this_answers() {
+        let room = |voice, previous, near| {
+            let mut line = line(None);
+            line.sound =
+                serde_json::from_value(serde_json::json!({"for_ms":900,"voice":voice})).unwrap();
+            let world = world(
+                look(1),
+                serde_json::json!([
+                    {"kind":"heard", "at_us":80*S, "ref":"l-1",
+                     "heard":{"faced":false,"words":"When?", "sound":{"for_ms":900,"voice":previous}}}
+                ]),
+            );
+            let mut heard = Heard::of(&line, 102 * S, &world).unwrap();
+            heard.sounds.nearly = Some(near);
+            (heard.room(&world), told(&heard))
+        };
+        let (first, question) = room(3, 1, 0.581);
+        for (voice, previous, score, same) in [
+            (4, 1, 0.584, true),
+            (1, 1, 0.581, false),
+            (3, 3, 0.581, false),
+            (3, 1, 0.59, false),
+        ] {
+            let (now, prompt) = room(voice, previous, score);
+            assert_eq!(question == prompt, same);
+            assert_eq!(first.still_applies(&now, voice == 3), same);
+        }
+    }
+
+    #[test]
+    fn only_the_link_between_voice_and_face_fell_out_of_view() {
+        let previous = world(
+            look(1),
+            serde_json::json!([
+                {"kind":"heard", "at_us":80*S, "ref":"l-1",
+                 "heard":{"faced":true, "face":"f1", "words":"When?", "sound":{"for_ms":900,"voice":3}}},
+                {"kind":"sudden_sound", "at_us":82*S}
+            ]),
+        );
+        let room = |voice, view: &WorldView| {
+            let mut line = line(None);
+            line.sound =
+                serde_json::from_value(serde_json::json!({"for_ms":900,"voice":voice})).unwrap();
+            Heard::of(&line, 102 * S, view).unwrap().room(view)
+        };
+        let first = room(3, &previous);
+        let mut now = previous;
+        now.happened.as_mut().unwrap().entries.remove(0);
+        assert!(first.still_applies(&room(3, &now), true));
+        assert!(!first.still_applies(&room(4, &now), false));
     }
 
     fn look(faces: usize) -> serde_json::Value {

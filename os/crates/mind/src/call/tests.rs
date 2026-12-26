@@ -1806,6 +1806,88 @@ fn asked_at_pauses(call: &mut Call, now_us: u64) -> Vec<(u64, bool)> {
         .collect()
 }
 
+/// The pause answer is deliberately the opposite of the final one. It can
+/// arrive before the line ends, while the new judge thinks, or after it answers.
+fn try_pause(first: &HearingLine, last: &HearingLine, changed: bool, open: bool) {
+    let (yes, no) = (Answer::ForTheLamp, Answer::NotForIt);
+    let (right, wrong) = if open { (yes, no) } else { (no, yes) };
+    let early = if changed { wrong } else { right };
+    let (id, until) = (&first.line, 102 * S);
+    for order in 0..3 {
+        let mut call = Call::new();
+        let partial = HearingLine {
+            r#final: false,
+            until_us: Some(until),
+            ..first.clone()
+        };
+        assert_eq!(partial.check(), Ok(()));
+        assert_eq!(last.check(), Ok(()));
+        call.words(&partial, until);
+        assert_eq!(asked_at_pauses(&mut call, until), [(until, true)]);
+        if order == 0 {
+            assert!(call.answered_at_a_pause(id, until, early));
+        }
+        call.words(last, 103 * S);
+        let mut verdicts = call.take(103 * S);
+        let asked = call.to_ask();
+        assert_eq!(asked.len(), usize::from(changed));
+        if order == 1 {
+            assert_eq!(call.answered_at_a_pause(id, until, early), !changed);
+        }
+        if changed {
+            assert_eq!(asked.as_slice(), std::slice::from_ref(id));
+            call.answered(id, right);
+        }
+        if order == 2 {
+            assert_eq!(call.answered_at_a_pause(id, until, early), !changed);
+        }
+        verdicts.extend(call.take(104 * S));
+        assert!(call.take(105 * S).is_empty());
+        assert!(call.to_ask().is_empty());
+        let settled: Vec<_> = verdicts.iter().filter(|v| v.settled).collect();
+        assert_eq!(settled.len(), 1);
+        assert_eq!(settled[0].called.open, open);
+        assert!(!call.answered_at_a_pause(id, until, wrong));
+    }
+}
+
+#[test]
+fn speaker_evidence_is_part_of_a_pause_verdict() {
+    let plain = final_line("l-1", "Ten past eight, I think.", 100 * S);
+    let with = |voice, sure, face: Option<&str>| HearingLine {
+        sound: Some(pai_msgs::HeardSound {
+            for_ms: 900,
+            over_room_db: None,
+            heard_by: None,
+            early: false,
+            voice,
+        }),
+        person_sure: sure,
+        face: face.map(str::to_owned),
+        who: face.map(|_| 1),
+        ..plain.clone()
+    };
+    let voice = with(Some(1), None, None);
+    let sure = with(None, Some(60), None);
+    let face = with(None, None, Some("f1"));
+    for open in [true, false] {
+        for extra in [&voice, &sure, &face] {
+            try_pause(&plain, extra, true, open);
+            try_pause(extra, &plain, true, open);
+            try_pause(extra, extra, false, open);
+        }
+        try_pause(&voice, &with(Some(2), None, None), true, open);
+        try_pause(&sure, &with(None, Some(61), None), true, open);
+        try_pause(&face, &with(None, None, Some("f2")), true, open);
+        // An empty sound report, duration and loudness say nothing about who spoke.
+        try_pause(&plain, &with(None, None, None), false, open);
+        let mut longer = voice.clone();
+        longer.sound.as_mut().unwrap().for_ms += 300;
+        longer.sound.as_mut().unwrap().over_room_db = Some(18);
+        try_pause(&voice, &longer, false, open);
+    }
+}
+
 /// At a pause both are asked at once; the voice is told that they have finished, and the line over
 /// with the same words is settled by the answer there is. Nobody is asked twice.
 #[test]
