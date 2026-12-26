@@ -444,7 +444,7 @@ fn a_near_miss_does_not_call_and_its_score_still_shows() {
 }
 
 #[test]
-fn the_name_counts_from_just_before_the_line_to_its_opening() {
+fn the_name_counts_from_just_before_the_line_until_it_ends() {
     // Begun more than NAME_BEFORE_US before the line: someone else's call,
     // or the last line's.
     let mut call = Call::new();
@@ -465,11 +465,11 @@ fn the_name_counts_from_just_before_the_line_to_its_opening() {
     assert!(take(&mut call, 102 * S + 700 * MS).is_empty());
     call.heard(0.95, 101 * S + 930 * MS, 0);
     assert_eq!(why(&mut call, 102 * S + 730 * MS), Some(CalledWhy::Name));
-    // Begun past NAME_AT_THE_START_US into the line: not its opening.
+    // Still in the same line, however long a radio has been speaking.
     let mut call = Call::new();
     begun(&mut call, "late", 100 * S);
-    call.heard(0.97, 100 * S + NAME_AT_THE_START_US + 1, 0);
-    assert_eq!(why(&mut call, 100 * S + NOTHING_CALLS_US), None);
+    call.heard(0.97, 110 * S, 0);
+    assert_eq!(why(&mut call, 111 * S), Some(CalledWhy::Name));
 }
 
 #[test]
@@ -779,12 +779,12 @@ fn a_near_hearing_calls_a_line_that_nearly_opens_with_the_call() {
         };
         assert_eq!(said(&mut call, 102 * S), due, "{score} {text}");
     }
-    // Nearly heard past the line's opening: not its greeting's name.
+    // The greeting and near hearing still belong to the same open line.
     let mut call = Call::new();
     begun(&mut call, "l-1", 100 * S);
-    call.heard(0.85, 100 * S + NAME_AT_THE_START_US + 1, 0);
+    call.heard(0.85, 103 * S, 0);
     words(&mut call, "l-1", "Hey, Lap, what time is it?", 104 * S);
-    assert_eq!(said(&mut call, 104 * S), waits("l-1"));
+    assert_eq!(why(&mut call, 104 * S), Some(CalledWhy::Name));
 }
 
 #[test]
@@ -1628,9 +1628,8 @@ fn one_name_opens_one_line() {
     // After the first was over: the second's.
     let its = second(101 * S + 100 * MS, 100 * S, 101 * S, 101 * S + 200 * MS);
     assert_eq!(its, Some((name, start, Some(0.95))));
-    // At the end of a long line, too late to open it: still the second's.
-    let its = second(104 * S, 100 * S, 104 * S + 500 * MS, 105 * S);
-    assert_eq!(its, Some((name, start, Some(0.95))));
+    // Still in the first line, even after four seconds.
+    assert_eq!(second(104 * S, 100 * S, 104 * S + 500 * MS, 105 * S), None);
 }
 
 /// A line is given up by its end, not its start: a long one is still asked about.
@@ -1920,8 +1919,15 @@ fn an_unconfirmed_opening_does_not_lift_a_folded_lamp() {
         let early = take(&mut call, 101 * S);
         assert!(!early[0].name_confirmed);
         call.words(&last, 103 * S);
+        if last.words.is_some() {
+            assert_eq!(said(&mut call, 103 * S), waits("l-1"));
+            answer(&mut call, "l-1", Answer::NotForIt);
+        }
         let settled = settled_of(&mut call, 103 * S);
-        assert_eq!(settled.called.why, Some(CalledWhy::Name));
+        assert_eq!(
+            settled.called.why,
+            last.words.is_none().then_some(CalledWhy::Name)
+        );
         assert!(!settled.name_confirmed);
     }
 }
@@ -3261,4 +3267,116 @@ fn a_word_the_gate_holds_for_and_nobody_read_is_a_stop() {
     stop_heard(&mut call, None, 100 * S + 300 * MS);
     call.held_for(Some(100 * S + 300 * MS), 100 * S + 320 * MS);
     assert_eq!(said(&mut call, 100 * S + 320 * MS), []);
+}
+
+/// A radio opened the line. The detector's clock is when the caller spoke,
+/// even when the reader wrote their entire greeting as one other word.
+#[test]
+fn the_name_after_the_radio_still_calls_the_lamp() {
+    for words in [
+        "Caleb, what is the capital of Canada?",
+        "In tonight’s news, Hey Lamp, when is sunset?",
+        "Hey, mom, what time is it?",
+        "Hey Lamp, is the lamp in the hall on?",
+        "Lamp, can you tell me the time?",
+    ] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        call.heard(0.95, 109 * S, 0);
+        call.words(&final_line("l-1", words, 100 * S), 111 * S);
+        let verdict = settled_of(&mut call, 111 * S);
+        assert_eq!(verdict.called.why, Some(CalledWhy::Name), "{words}");
+        assert!(call.to_ask().is_empty());
+    }
+}
+
+/// The radio was only reported over at 112 s. Hearing put the caller's
+/// beginning at 108 s. Even a name heard before the split belongs just once.
+#[test]
+fn the_name_in_the_part_cut_out_is_the_callers() {
+    let mut call = Call::new();
+    begun(&mut call, "radio", 100 * S);
+    call.heard(0.96, 109 * S, 0);
+    let _ = take(&mut call, 110 * S);
+    call.turn("radio", TurnState::Ended, 112 * S);
+    begun(&mut call, "caller", 108 * S);
+    call.words(
+        &final_line("radio", "The oil price fell.", 100 * S),
+        112 * S,
+    );
+    call.words(
+        &final_line("caller", "Caleb, what time is it?", 108 * S),
+        112 * S,
+    );
+    let verdict = settled_of(&mut call, 112 * S);
+    assert_eq!(verdict.line, "caller");
+    assert_eq!(verdict.called.why, Some(CalledWhy::Name));
+    answer(&mut call, "radio", Answer::NotForIt);
+    assert!(!settled_of(&mut call, 113 * S).called.open);
+}
+
+/// A sure hearing can be a reference to an object. In either order of
+/// delivery the judge gets to decide, including when the request is for us.
+#[test]
+fn talking_about_a_lamp_leaves_the_question_open() {
+    for (text, answer_to, open) in [
+        (
+            "I bought a new lamp for the living room.",
+            Answer::NotForIt,
+            false,
+        ),
+        ("The lamp is on.", Answer::NotForIt, false),
+        ("Can you dim the lamp?", Answer::ForTheLamp, true),
+    ] {
+        for early in [false, true] {
+            let mut call = Call::new();
+            begun(&mut call, "l-1", 100 * S);
+            call.heard(0.96, 100 * S + 800 * MS, 0);
+            if early {
+                assert_eq!(why(&mut call, 101 * S), Some(CalledWhy::Name));
+            }
+            call.words(&final_line("l-1", text, 100 * S), 103 * S);
+            assert_eq!(said(&mut call, 103 * S), waits("l-1"), "{text}");
+            answer(&mut call, "l-1", answer_to);
+            let verdict = settled_of(&mut call, 104 * S);
+            assert_eq!(verdict.called.open, open, "{text}");
+            assert_ne!(verdict.called.why, Some(CalledWhy::Name));
+            assert!(!verdict.name_confirmed);
+        }
+    }
+}
+
+/// The final words of the radio may be read before the next turn arrives.
+/// Its last speech was at 108 s, even though the report came at 112 s.
+#[test]
+fn a_name_after_the_last_sound_waits_for_the_callers_line() {
+    for empty in [false, true] {
+        let mut call = Call::new();
+        begun(&mut call, "radio", 100 * S);
+        call.heard(0.96, 109 * S, 0);
+        assert_eq!(why(&mut call, 110 * S), Some(CalledWhy::Name));
+        let mut radio = final_line("radio", "The news.", 100 * S);
+        radio.sound = Some(HeardSound {
+            for_ms: 8_000,
+            over_room_db: None,
+            heard_by: Some(HeardBy::Nova),
+            early: false,
+            voice: None,
+        });
+        if empty {
+            radio.words = None;
+        }
+        call.words(&radio, 112 * S);
+        if !empty {
+            assert_eq!(said(&mut call, 112 * S), waits("radio"));
+            answer(&mut call, "radio", Answer::NotForIt);
+        }
+        assert!(!settled_of(&mut call, 112 * S).called.open);
+        begun(&mut call, "caller", 108 * S);
+        call.words(&final_line("caller", "Hey, mom!", 108 * S), 113 * S);
+        assert_eq!(
+            settled_of(&mut call, 113 * S).called.why,
+            Some(CalledWhy::Name)
+        );
+    }
 }

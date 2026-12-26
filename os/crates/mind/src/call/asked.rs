@@ -100,6 +100,8 @@ pub struct Opening {
     pub nearly: bool,
     /// With "Hey Lamp", "Hi Lamp" or "Hello Lamp".
     pub names: bool,
+    /// Hearing "lamp" may mean an ordinary word in the sentence.
+    pub mention: bool,
 }
 
 pub fn opening(text: &str) -> Opening {
@@ -113,6 +115,7 @@ pub fn opening(text: &str) -> Opening {
     Opening {
         nearly: greets && next.is_none_or(|word| word.starts_with("la")),
         names: greets && next.is_some_and(|word| NAMES.contains(&word)),
+        mention: pai_msgs::address::needs_judge(text),
     }
 }
 
@@ -283,6 +286,7 @@ mod tests {
             let both = Opening {
                 nearly: true,
                 names: true,
+                mention: false,
             };
             assert_eq!(opening(text), both, "{text}");
         }
@@ -295,8 +299,8 @@ mod tests {
             ("Um, hey, Lap.", true),
             ("Hey", true),
         ] {
-            let names = false;
-            assert_eq!(opening(text), Opening { nearly, names }, "{text}");
+            let first = opening(text);
+            assert_eq!((first.nearly, first.names), (nearly, false), "{text}");
         }
     }
 }

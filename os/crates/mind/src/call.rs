@@ -9,8 +9,8 @@
 //!   one read more than [`TAP_FRESH_US`] after it was let go is not taken. A
 //!   line typed on the lamp or by a paired computer is the same;
 //! - its **name**: `pai-name` heard it at [`LEAST_SCORE`] or more, begun
-//!   no earlier than [`NAME_BEFORE_US`] before the line and no later than
-//!   [`NAME_AT_THE_START_US`] into it, or its words open with "Hey Lamp", or
+//!   during the line or up to [`NAME_BEFORE_US`] before it. When the words mention a lamp
+//!   the judge gets the line as usual. Its words can also open with "Hey Lamp", or
 //!   with nearly that where the name was nearly heard ([`NEAR_SCORE`]).
 //!
 //! Any other line is **asked about** once, when its words are in ([`Call::to_ask`]): was it said
@@ -86,8 +86,6 @@ pub const NEAR_SCORE: f32 = 0.8;
 const BEFORE_THE_NAME_US: u64 = NameHeard::SAID_BEFORE_US;
 /// [`NameHeard::BEFORE_US`]: `pai-act` goes by the same, while no mind is there.
 pub const NAME_BEFORE_US: u64 = NameHeard::BEFORE_US;
-/// [`NameHeard::AT_THE_START_US`].
-pub const NAME_AT_THE_START_US: u64 = NameHeard::AT_THE_START_US;
 /// A bare "stop" begun within this of where the lamp's words ended is still for them, and is not
 /// answered (the owner's third, 23 Dec). It calls no line.
 pub const WINDOW_US: u64 = 20_000_000;
@@ -238,6 +236,8 @@ struct Line {
     over_a_move: bool,
     /// When it ended, once said.
     ended_us: Option<u64>,
+    /// Last speech, which can precede the report of a split beside a radio.
+    spoke_until_us: Option<u64>,
     /// What the model said of it, once asked.
     answer: Option<Answer>,
     /// Its words so far were said to somebody else, as was told last ([`Call::to_others`]).
@@ -412,6 +412,7 @@ impl Call {
             over_words: self.spoke_at(since_us) || asked.is_some_and(|heard| heard.of_words),
             over_a_move: self.acts(since_us) || asked.is_some_and(|heard| !heard.of_words),
             ended_us: None,
+            spoke_until_us: None,
             answer: None,
             to_others: false,
             others: Answered::NotLookedFor,
@@ -1254,6 +1255,8 @@ impl Call {
         // Its words are whole, so it is over, also when its turn's end hasn't been read yet: what the
         // lamp does from here on was not done as it was said.
         line.ended_us.get_or_insert(now_us);
+        let until_us = run::said_from(heard, now_us).1;
+        line.spoke_until_us = heard.sound.map(|_| until_us);
         // A voice before 0.114 says a typed line so.
         let typed = heard.called.why == Some(CalledWhy::Typed);
         line.opened = heard.opened.or(typed.then_some(OpenedBy::Typed));
@@ -1267,10 +1270,11 @@ impl Call {
             if line.unsure && !heard.words_unknown {
                 self.was_no_stop(index);
             }
+            self.was_another_name(index);
             self.nobody_can_say(index, now_us);
             return;
         };
-        line.over = Some((heard.clone(), run::said_from(heard, now_us).1));
+        line.over = Some((heard.clone(), until_us));
         // Removing the pause also keeps an answer still in flight from settling
         // the final line. A stop already acted on closed its own sound. Compare
         // with that sound present, and keep it as evidence on a retry.
@@ -1761,30 +1765,42 @@ impl Call {
         verdicts
     }
 
-    /// The best hearing of the name that opens `line`. One name opens one
-    /// line: said in the line before, it is that one's, however soon `line`
-    /// began ("Hey Lamp, what time is it?", then "The kettle is on").
+    /// The caller may begin while a radio is speaking. When the ears cut the
+    /// caller's words out, the older line ended at the split, even though it
+    /// was reported over later. A name before any speech belongs to the first
+    /// line that begins in time for it.
     fn best_hearing(&self, line: &Line) -> Option<f32> {
         self.hearings
             .iter()
-            .filter(|&&(began_us, _)| {
-                line.may_open_at(began_us)
-                    && !self
-                        .lines
-                        .iter()
-                        .take_while(|before| before.id != line.id)
-                        .any(|before| before.may_open_at(began_us))
+            .filter(|&&(at, _)| {
+                self.lines
+                    .iter()
+                    .filter(|known| {
+                        known.has(at) && known.spoke_until_us.is_none_or(|end| at <= end)
+                    })
+                    .max_by_key(|known| known.start_us)
+                    .or_else(|| {
+                        self.lines
+                            .iter()
+                            .filter(|known| {
+                                at < known.start_us && NameHeard::opens(at, known.start_us)
+                            })
+                            .min_by_key(|known| known.start_us)
+                    })
+                    .is_some_and(|owner| owner.id == line.id)
             })
             .map(|&(_, score)| score)
             .reduce(f32::max)
     }
 
-    /// Whether the lamp's name was heard in `line`, or is in its words.
+    /// The sound alone can mean an address that the reader missed. A lamp
+    /// mentioned in the sentence explains that sound too: ask whom they meant.
     fn is_named(&self, line: &Line) -> bool {
         line.opening.names
-            || self.best_hearing(line).is_some_and(|score| {
-                score >= LEAST_SCORE || line.opening.nearly && score >= NEAR_SCORE
-            })
+            || (!line.opening.mention
+                && self.best_hearing(line).is_some_and(|score| {
+                    score >= LEAST_SCORE || line.opening.nearly && score >= NEAR_SCORE
+                }))
     }
 
     /// The verdict on `line` at `now_us`, and the best hearing of the name
@@ -1883,13 +1899,6 @@ impl Line {
     /// Whether what sounded at `at_us` was in it.
     fn has(&self, at_us: u64) -> bool {
         self.start_us <= at_us && self.ended_us.is_none_or(|ended_us| at_us <= ended_us)
-    }
-
-    /// Whether a name begun at `began_us` can be this line's opening: not one
-    /// begun once the line was over.
-    fn may_open_at(&self, began_us: u64) -> bool {
-        NameHeard::opens(began_us, self.start_us)
-            && self.ended_us.is_none_or(|ended_us| began_us <= ended_us)
     }
 }
 

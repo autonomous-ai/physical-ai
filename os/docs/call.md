@@ -82,11 +82,13 @@ A line is called, in this order:
    no more than 3.3 s after it began. A tap whose hand came while the
    lamp spoke, or within 40 ms after it was last seen speaking, stopped it
    and is no call. One read more than 2 s after it was let go is not taken.
-2. **`name`**: `pai-name` heard the name at 0.9 or more, begun no earlier
-   than 1.5 s before the line and no later than 2.5 s into it ("Hey, …
-   Lamp." was heard 1.93 s in on 26 Nov). One name opens one line: one said
-   in the line before is that line's, and one begun after a line is over is
-   not in it. Or the line's words open with
+2. **`name`**: `pai-name` heard the name at 0.9 or more during the line
+   or up to 1.5 s before it. A caller can enter a radio's line at any time.
+   When hearing separates the two, the sound belongs to the line that
+   contains it, even if the earlier line was reported over much later.
+   An address or a name missed by the reader can call the lamp. A mention
+   such as "I bought a new lamp" goes to the ordinary judge, even if the
+   detector fired. Or the line's words open with
    "Hey Lamp", "Hi Lamp" or "Hello Lamp" ("lamb" and "lam" count), when
    the detector missed it. **Or both nearly have it:** a hearing of 0.8 or
    more in the same place, and words that open with "hey", "hi" or "hello" and

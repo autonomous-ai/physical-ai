@@ -447,6 +447,35 @@ async fn a_name_heard_but_left_out_takes_no_other_word_with_it() {
     );
 }
 
+/// The same strong sound can belong to a mention in somebody else's
+/// conversation or a request. Both reach the judge as spoken.
+#[tokio::test]
+async fn a_mention_under_a_sure_sound_goes_to_the_judge() {
+    let model = Scripted::new(vec![Turn::says(&["person"]), Turn::says(&["lamp"])]);
+    let mut lamp = Lamp::new("mention", Some(model.clone()));
+    let mut names = lamp
+        .bus
+        .publisher_declared(
+            pai_msgs::NameHeard::TOPIC,
+            &pai_msgs::NameHeard::declaration(),
+            "name",
+        )
+        .unwrap();
+    for (id, text, why) in [
+        ("l-1", "I bought a new lamp for the living room.", None),
+        ("l-2", "Can you dim the lamp?", Some(CalledWhy::ForMe)),
+    ] {
+        heard_the_name(&mut names).await;
+        lamp.room();
+        lamp.says(id, text);
+        let settled = lamp.settled(id).await;
+        assert_eq!(settled.called.why, why, "{settled:?}");
+        assert!(!settled.name_confirmed);
+        assert!(model.asked().last().unwrap().words.contains(text));
+    }
+    assert_eq!(model.asked().len(), 2);
+}
+
 /// A name heard before the previous report waited on the bus belongs to that
 /// earlier sound. It must not call the lamp for the words that follow.
 #[tokio::test]
