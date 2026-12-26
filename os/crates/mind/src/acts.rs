@@ -114,9 +114,9 @@ pub const NOT_ANY_MORE: &str = "not_any_more";
 /// Beside its number, the ask of memory that number stands for
 /// ([`crate::remembered::Remembered::takes_back`]): the mind writes it, null for no such number.
 pub(crate) const TAKES: &str = "takes";
-/// Whether a [`FROM_NOW_ON`] is that the light stays on while nobody is there: the model's to say, as
-/// the skill that lets it go out reads no words.
-const LIGHT_STAYS_ON: &str = "light_stays_on";
+/// Whether a [`FROM_NOW_ON`] holds whoever is there, and so is the room's: the model's to say. The
+/// thinking is told the room's and its owner's, so one of a guest's own reaches the guest alone.
+const FOR_EVERYBODY: &str = "for_everybody";
 /// Why nothing was kept: memory would hold it without its end.
 const TOO_LONG: &str = "too_long";
 /// Why a [`FORGET`] did nothing: memory had nothing of it.
@@ -607,9 +607,9 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
                 "number": {"type": "integer",
                     "description": "the number, under \"What they asked of you\", of the one this \
                                     takes the place of; left out when it takes nobody's place"},
-                LIGHT_STAYS_ON: {"type": "boolean",
-                    "description": "true when what they ask is that your light stays on while nobody \
-                                    is there; left out for anything else"},
+                FOR_EVERYBODY: {"type": "boolean",
+                    "description": "true when it is about you or the room, whoever is there or nobody; \
+                                    left out when it is about how you are with them"},
             }, "required": ["text"]}),
         ),
         function(
@@ -1000,10 +1000,11 @@ pub fn act(
             };
             // "For an hour" tells nobody when that is: whoever reads the wish reads its end with it.
             let ends = until.and(call.args[UNTIL].as_str()).map(str::trim);
+            let person = call.args[SPEAKER].as_str();
+            let person = person.filter(|_| call.args[FOR_EVERYBODY] != true);
             let line = |words: &str| {
                 let text = ends.map_or(words.to_owned(), |ends| format!("{words} (until {ends})"));
-                let keep = Keep::of(call.args[SPEAKER].as_str(), at_unix_ms, &text)?;
-                Ok(keep.until(until).light(call.args[LIGHT_STAYS_ON] == true))
+                Ok(Keep::of(person, at_unix_ms, &text)?.until(until))
             };
             let keep = match line(words) {
                 Ok(keep) if keep.fits() => keep,
