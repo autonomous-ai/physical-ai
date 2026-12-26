@@ -1543,6 +1543,8 @@ class Page:
 # values their own code checks (a light's level, a colour's name). Each is
 # read back as its type with the rest, so one gone wrong stops the run.
 EXAMPLES_OF_TYPES: dict[str, object] = {
+    # An unchanged switch needs no write. A failed save belongs to a different reply.
+    "SkillsTurnReply": {"skills": {"sip-of-water": "off"}, "already": True},
     # What an act's asker drew, told apart by its frames alone (brain_thought.rs): here a light's.
     "Drawn": {"step_ms": 100, "frames": [[[0, 0, 255]], [[255, 0, 0]]]},
     "ActWhen": {"of": "line-7", "mark": "m1"},

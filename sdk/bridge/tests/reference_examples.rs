@@ -148,7 +148,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::SkillsRunRequest>(&mut failed, "topics.md skills/run/request", r#"{"id": "example", "cause": "example", "claim": {"source": "example", "priority": "idle", "clock_id": "example", "until_us": 1}, "renews": "example", "skill": "example", "impulse": "example", "args": {"example": "Flag"}, "said_us": 1}"#);
     check::<pai_msgs::SkillTask>(&mut failed, "topics.md skills/tasks", r#"{"skill": "example", "stage": "started", "run": "example", "engine": "example", "gate": "example"}"#);
     check::<pai_msgs::SkillTools>(&mut failed, "topics.md skills/tools", r#"{"file": "example"}"#);
-    check::<pai_msgs::SkillsTurnReply>(&mut failed, "topics.md skills/turn/reply", r#"{"skills": {"example": "on"}, "until_restart": true}"#);
+    check::<pai_msgs::SkillsTurnReply>(&mut failed, "topics.md skills/turn/reply", r#"{"skills": {"sip-of-water": "off"}, "already": true}"#);
     check::<pai_msgs::SkillsTurnRequest>(&mut failed, "topics.md skills/turn/request", r#"{"skills": ["example"], "to": "on"}"#);
     check::<pai_msgs::TaskEngines>(&mut failed, "topics.md tasks/engines", r#"{"default": "example", "engines": [{"engine": "example", "ready": true, "why": "not_ready", "since_unix_ms": 1}]}"#);
     check::<pai_msgs::TaskStatus>(&mut failed, "topics.md tasks/status", r#"{"store_id": "example", "run": 1, "tasks": [{"task": 1, "engine": "example", "state": "working", "working_s": 1, "last_active_unix_ms": 1, "read_unix_ms": 1, "changes": 1, "changed": true, "new_share": 0.5, "signs": ["tests_pass"], "signs_seen": ["tests_pass"]}], "unread": [1], "settled": [{"task": 1, "engine": "example", "state": "working", "settled": true, "at_unix_ms": 1}]}"#);

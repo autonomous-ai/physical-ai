@@ -8886,11 +8886,13 @@ impl Engine {
             }
         }
         let mut kept = true;
+        let mut already = ask.to.is_some();
         if let Some(to) = ask.to {
             // What the app turned since is kept: read again before writing.
             self.reread_off();
             let was = self.off.clone();
             for skill in &ask.skills {
+                let before = self.turned(skill, now_us);
                 self.snoozed.remove(skill);
                 self.done_until.remove(skill);
                 match to {
@@ -8902,6 +8904,8 @@ impl Engine {
                         self.snoozed.insert(skill.clone(), until);
                     }
                 }
+                // A permanent off wins over a snooze. Compare what actually stands.
+                already &= self.turned(skill, now_us) == before;
             }
             if self.off != was {
                 kept = self.keep_off();
@@ -8910,6 +8914,7 @@ impl Engine {
         let stands = |name: &String| (name.clone(), self.turned(name, now_us));
         Ok(SkillsTurnReply {
             skills: ask.skills.iter().map(stands).collect(),
+            already,
             until_restart: !kept,
         })
     }

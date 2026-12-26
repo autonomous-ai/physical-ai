@@ -7284,6 +7284,35 @@ async fn a_skill_is_turned_off_for_the_person_who_says_so() {
         assert_eq!(ask.asked_by.as_deref(), Some("line-1"));
         assert_eq!(ask.check(), Ok(()));
     }
+    // When the switch was off already, or could not be saved, the talk gets
+    // both the reason from the end and how the switch stands from the reply.
+    for (end, why, flag, state) in [
+        (Went::Did, RobotOutcome::ALREADY, "already", "done"),
+        (Went::Failed, "not_saved", "until_restart", "failed"),
+    ] {
+        let result = json!({"skills": {"sit-back": "off"}, (flag): true});
+        let stage = Stage::default()
+            .answering(ACT_CALL, Ok(json!({"ok": true, "result": result})))
+            .ending(ACT_CALL, Duration::from_millis(5), end, Some(why));
+        let args = json!({"skills": ["sit-back"], "to": "off"});
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(acts::TURN_SKILLS, args),
+            Turn::says(&["It is off right now."]),
+        ]);
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(Skilled),
+            Arc::new(Kept::default()),
+            Arc::new(stage),
+        );
+        hear(&mind, line("line-2", "Stop the sitting reminders.")).await;
+        let told = &told_of(&model)[0];
+        assert_eq!(told["why"], why);
+        assert_eq!(told["state"], state);
+        assert_eq!(told["result"], result);
+        assert_eq!(told["ok"], end == Went::Did);
+        assert!(!undone::is_done(told));
+    }
     let model = Scripted::new(vec![Turn::says(&["Your tea is ready!"])]);
     let mind = Mind::new(
         model.clone(),

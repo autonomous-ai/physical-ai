@@ -125,6 +125,14 @@ pub(crate) fn turn_skills(
     args: &Value,
 ) -> Replied {
     match turned(bus, skills, id, args) {
+        // The in-memory change was taken, but the setting was not saved. Keep
+        // the current state for the talk and tell the failure on the same end.
+        Ok(reply) if reply.until_restart => Replied {
+            result: Some(json!(reply)),
+            ends: Some(Went::Failed),
+            why: "not_saved".into(),
+            ..Replied::taken()
+        },
         Ok(reply) => Replied {
             result: Some(json!(reply)),
             ends: Some(Went::Did),
@@ -299,10 +307,18 @@ mod tests {
             json!({"skills": ["sip-of-water"]}),
             json!({"skills": ["startle"], "to": "off"}),
         ];
-        let (told, came) = (off.clone(), asks.clone());
+        let same = json!({"skills": {"sip-of-water": "off"}, "already": true});
+        let lost = json!({"skills": {"sip-of-water": "off"}, "until_restart": true});
+        let no = SkillsTurnReply::PART_OF_THE_ROBOT.to_owned();
+        let exchanges = [
+            (asks[0].clone(), Ok(off.clone())),
+            (asks[1].clone(), Ok(off.clone())),
+            (asks[2].clone(), Err(no)),
+            (asks[0].clone(), Ok(same.clone())),
+            (asks[0].clone(), Ok(lost.clone())),
+        ];
         let skills = thread::spawn(move || {
-            let no = SkillsTurnReply::PART_OF_THE_ROBOT.to_owned();
-            for (ask, reply) in came.into_iter().zip([Ok(told.clone()), Ok(told), Err(no)]) {
+            for (ask, reply) in exchanges {
                 let call = keeper.recv(Duration::from_secs(5)).unwrap().expect("asked");
                 assert_eq!(call.body, ask);
                 keeper.reply(call, reply).unwrap();
@@ -321,6 +337,16 @@ mod tests {
         assert_eq!(
             (not.accepted, not.why.as_str(), not.ends),
             (false, "part_of_the_robot", Some(Went::Failed))
+        );
+        let again = turn("s-4", &asks[0]);
+        assert_eq!(again.why_it_ended(), pai_msgs::RobotOutcome::ALREADY);
+        assert_eq!((again.result, again.ends), (Some(same), Some(Went::Did)));
+        let failed = turn("s-5", &asks[0]);
+        assert!(failed.accepted);
+        assert_eq!(failed.why_it_ended(), "not_saved");
+        assert_eq!(
+            (failed.result, failed.ends),
+            (Some(lost), Some(Went::Failed))
         );
         skills.join().unwrap();
         let _ = std::fs::remove_dir_all(&root);

@@ -4206,7 +4206,7 @@ Deciding, remembering and working: the policy, the world, tasks, skills, apps, t
 | [`skills/run/request`](#topic-skills-run-request) | `pai_msgs/SkillsRunRequest` | event | as it happens | not seen on the lamp read | The ask `skills/run` (stem `pai_msgs/SkillsRun`), from `pai-choice` and `pai-mind`: `id`, `cause`, `claim` (today's `Claim`), `renews` (the ask a renewal extends, contract 0.5: a fresh id, no outco… |
 | [`skills/tasks`](#topic-skills-tasks) | `pai_msgs/SkillTask` | event | as it happens | none in 4 s | A skill's `do.task` run and its answer at its gate (#7873): the skill's name and a `SkillTaskStage`. |
 | [`skills/tools`](#topic-skills-tools) | `pai_msgs/SkillTools` | latest | as it happens | not seen on the lamp read | Where `pai-skills` keeps the skills' tool catalog (#10709): `file`, the absolute path of its `tools.json`, never the file. |
-| [`skills/turn/reply`](#topic-skills-turn-reply) | `pai_msgs/SkillsTurnReply` | event | as it happens | not seen on the lamp read | `skills`: each one named and how it stands now; `until_restart` when that could not be kept on the disk. |
+| [`skills/turn/reply`](#topic-skills-turn-reply) | `pai_msgs/SkillsTurnReply` | event | as it happens | not seen on the lamp read | `skills` gives each named skill’s current state. |
 | [`skills/turn/request`](#topic-skills-turn-request) | `pai_msgs/SkillsTurnRequest` | event | as it happens | not seen on the lamp read | The private ask `skills/turn` (stem `pai_msgs/SkillsTurn`, contract 0.296), from `pai-act` alone to `pai-skills`, for what a person said: `skills`, 1 to 64 names, and `to` (`on`, `off`, `off_until_`… |
 | [`tasks/engines`](#topic-tasks-engines) | `pai_msgs/TaskEngines` | latest | as it happens | not seen on the lamp read | The lamp's own engines' health and readiness and the engine choice (#10724 step 1, tasks.md): `default`, the lamp's default agent as last read (absent until one is read), and for each engine with a… |
 | [`tasks/progress`](#topic-tasks-progress) | `pai_msgs/TasksProgress` | latest | as it happens | not seen on the lamp read | The work started since the lamp's start, open or ended (contract 0.184): the store, `since_us` (when this `pai-tasks` began, 0.217), and for each its number (`id`), `status` (`started`, `done`, `fa`… |
@@ -5686,23 +5686,24 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/SkillsTurnReply` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-`skills`: each one named and how it stands now; `until_restart` when that could not be kept on the disk. Refused `no_skill` or `part_of_the_robot`, and then none is turned
+`skills` gives each named skill’s current state. `already` means the request left every state unchanged. `until_restart` means saving failed and a reload may undo the change. Refused `no_skill` or `part_of_the_robot`, and then none is turned
 
 Fields of `SkillsTurnReply` (`crates/msgs/src/skills_turn.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `skills` | object of one of `on`, `off`, `off_until_tomorrow` | — | — |
-| `until_restart` | boolean (may be absent) | — | It couldn't be written down: it holds until the robot starts again. |
+| `already` | boolean (may be absent) | — | A requested change left every named skill as it stood. |
+| `until_restart` | boolean (may be absent) | — | Saving failed. |
 
 Example values (made up from the type, not from a lamp):
 
 ```json
 {
   "skills": {
-    "example": "on"
+    "sip-of-water": "off"
   },
-  "until_restart": true
+  "already": true
 }
 ```
 

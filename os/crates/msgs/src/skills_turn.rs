@@ -72,7 +72,10 @@ impl SkillsTurnRequest {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SkillsTurnReply {
     pub skills: BTreeMap<String, SkillTurn>,
-    /// It couldn't be written down: it holds until the robot starts again.
+    /// A requested change left every named skill as it stood. Absent for reads.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub already: bool,
+    /// Saving failed. The state reported here may be lost on the next reload.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub until_restart: bool,
 }

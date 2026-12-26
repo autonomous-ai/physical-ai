@@ -10066,6 +10066,60 @@ fn a_person_turns_any_skill_off_and_on_and_hears_how_it_stands() {
     }
 }
 
+#[test]
+fn turning_skills_distinguishes_a_repeat_a_read_and_a_save_failure() {
+    use pai_msgs::{
+        SkillTurn::{Off, OffUntilTomorrow, On},
+        SkillsTurnRequest,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let state = dir.path();
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+    let one = &["sip-of-water"];
+    let both = &["sip-of-water", "rest-your-eyes"];
+    let mut engine = Engine::new(
+        both.iter()
+            .map(|name| load(&shipped.join(name)).unwrap())
+            .collect(),
+    );
+    engine.keep_off_in(state).unwrap();
+    let ask = |names: &[&str], to| SkillsTurnRequest {
+        skills: names.iter().map(|name| (*name).to_owned()).collect(),
+        to,
+    };
+    // The app changed the file after the engine loaded.
+    fs::write(state.join(pai_skills::OFF_FILE), "sip-of-water\n").unwrap();
+    assert!(engine.turn(&ask(one, Some(Off)), 1).unwrap().already);
+    assert!(!engine.turn(&ask(one, None), 2).unwrap().already);
+    assert!(!engine.turn(&ask(both, Some(Off)), 3).unwrap().already);
+    assert!(engine.turn(&ask(both, Some(Off)), 4).unwrap().already);
+    let snooze = engine.turn(&ask(one, Some(OffUntilTomorrow)), 5).unwrap();
+    assert!(snooze.already);
+    assert_eq!(snooze.skills[one[0]], Off);
+    assert!(!engine.turn(&ask(both, Some(On)), 6).unwrap().already);
+    assert!(engine.turn(&ask(one, Some(On)), 7).unwrap().already);
+    assert!(
+        !engine
+            .turn(&ask(one, Some(OffUntilTomorrow)), 8)
+            .unwrap()
+            .already
+    );
+    assert!(
+        engine
+            .turn(&ask(one, Some(OffUntilTomorrow)), 9)
+            .unwrap()
+            .already
+    );
+    // Block the temporary file even for a privileged test runner.
+    fs::create_dir(state.join(pai_skills::OFF_FILE).with_extension("new")).unwrap();
+    let failed = engine.turn(&ask(one, Some(Off)), 10).unwrap();
+    assert!(failed.until_restart);
+    assert!(!failed.already);
+    assert_eq!(failed.skills[one[0]], Off);
+    assert!(engine.reread_off());
+    assert_eq!(engine.turned(one[0], 11), On);
+}
+
 /// The skills turned off as earlier builds kept them (`docs/updates.md`,
 /// "Every part's saved data, one version ahead",
 /// `tests/fixtures/stores/README.md`): a new engine reading each has the
