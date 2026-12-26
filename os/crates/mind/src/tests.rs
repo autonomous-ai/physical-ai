@@ -11660,7 +11660,7 @@ fn a_search_answer_is_told_in_five_or_says_why() {
     let long = "x".repeat(1_900);
     let told = search::told(&json!({"results": [
         {"title": "One", "url": "https://a.invalid", "text": long},
-        {"title": "Two", "url": "https://b.invalid", "content": "two"},
+        {"title": "Two", "url": "https://b.invalid", "content": "two", "date": "2026-11-20"},
         {"url": "https://c.invalid", "text": "three"},
         {"title": "Four", "url": "https://d.invalid", "text": "four"},
         {"title": "Five", "url": "https://e.invalid", "text": "five"},
@@ -11675,6 +11675,11 @@ fn a_search_answer_is_told_in_five_or_says_why() {
         search::TEXT_CHARS
     );
     assert_eq!(results[1]["text"], "two");
+    // Whether a page has a date is told, as that date is.
+    assert_eq!(
+        (&results[1]["date"], &results[3]["date"]),
+        (&json!("2026-11-20"), &json!(search::NO_DATE))
+    );
     assert_eq!(results[2]["title"], "https://c.invalid");
     assert_eq!(
         search::told(&json!({"results": []})),

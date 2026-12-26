@@ -128,7 +128,7 @@ pub fn pages(reply: &Value) -> Came {
             let url = part(result, "url");
             let site = url.split('/').nth(2).unwrap_or(&url).to_owned();
             let of = match part(result, "date") {
-                date if date.is_empty() => site,
+                date if date == search::NO_DATE => format!("{site}, its date isn't known"),
                 date => format!("{site}, {date}"),
             };
             format!(
@@ -308,7 +308,7 @@ mod tests {
         assert_eq!(
             found.told(),
             "you looked up \"small blue 'bird'\" on the web. A web page (birds.example, 2026-11-20) says: \
-             \"Kingfisher: Blue, said 'loud'.\". A web page (other.example) says: \"Two: Small.\""
+             \"Kingfisher: Blue, said 'loud'.\". A web page (other.example, its date isn't known) says: \"Two: Small.\""
         );
         // Neither the journal's line nor a print holds any of it.
         for shown in [found.journal(), format!("{found:?}")] {

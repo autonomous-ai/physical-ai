@@ -201,10 +201,11 @@ impl Looked {
                 .to_owned()
         } else if self.reached() {
             format!(
-                " They still wait for an answer if what they asked isn't in it, if it is too old \
-                 to hold now, or if the pages disagree. Then you look again with other words, and \
-                 tell them what comes in another turn: call {}. They asked already, so you don't \
-                 ask whether to. When other words brought no more, say what you have and how old \
+                " They still wait for an answer if what they asked isn't in it, or if the newest \
+                 dated page is too old to hold now. Then you look again with other words, and tell \
+                 them what comes in another turn: call {}. A page of another day, or whose date \
+                 isn't known, doesn't contradict the newest dated one. They asked already, so you \
+                 don't ask whether to. When other words brought no more, say what you have and how old \
                  it is.",
                 search::NAME
             )
