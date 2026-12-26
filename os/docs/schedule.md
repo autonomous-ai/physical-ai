@@ -743,7 +743,7 @@ ahead, so the ones missed in between are stepped over, not delivered. The
 stored deadline is not rewritten by a scan (its receipt names it); only an
 acknowledgement moves it. With an untrusted wall clock nothing is stepped.
 
-**However late one is, it stays due until it was said** (contract 0.349). Until
+**However late one is, it stays due until it was said** (contract 0.352). Until
 then a timer more than 10 min late, a reminder more than 2 h late and one from
 an earlier day were dropped with only a journal line: due at 23:58 with the
 power back at 00:01, nobody ever heard of it. The limits came from a one-minute

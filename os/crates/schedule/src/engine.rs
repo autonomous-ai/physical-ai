@@ -329,7 +329,7 @@ struct State {
         deserialize_with = "stored::readable_said"
     )]
     said: Vec<Said>,
-    /// Occurrences that builds before contract 0.349 dropped as too late, never said. None is added any more: read, so that a
+    /// Occurrences that builds before contract 0.352 dropped as too late, never said. None is added any more: read, so that a
     /// `forget` reaches them.
     #[serde(
         default,
