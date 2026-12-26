@@ -399,6 +399,9 @@ pub fn feed(
         Input::Bodies => message.parse::<Bodies>().map(|v| {
             if v.check().is_ok() {
                 world.signals.bodies(&v, at);
+                if v.bodies.iter().any(pai_msgs::Body::shows_somebody) {
+                    world.body_seen(at);
+                }
             }
         }),
         Input::Controls => message.parse::<ControlsState>().map(|v| {

@@ -7,6 +7,7 @@
 mod changes;
 pub mod contract;
 mod happened;
+mod here;
 pub mod known;
 pub mod outcome;
 pub mod read;
@@ -93,8 +94,13 @@ pub struct World {
     /// The recognised person's level, while recognised.
     familiar_level: Option<pai_msgs::FamiliarLevel>,
     known_faces: Vec<known::KnownFace>,
-    /// When presence was said, and since when nobody has been at the lamp.
+    /// When the eyes last said whom they see, and since when nobody has been at the lamp: neither seen
+    /// nor heard.
     presence: Option<(u64, Option<u64>)>,
+    /// The same by the eyes' word alone.
+    seen_here: Option<(u64, Option<u64>)>,
+    /// Somebody who said something to the lamp and wasn't seen saying it.
+    heard_here: Option<here::Heard>,
     /// `room/presence` held 20 s, as it read before the eyes could see the
     /// room empty: a call is carried through a turn away
     /// (`pai_msgs::HeldPresence`).
@@ -110,8 +116,8 @@ pub struct World {
     called_at: Option<u64>,
     heard_at: Option<u64>,
     line_heard_at: Option<u64>,
-    /// The lines said aloud that nobody has judged yet.
-    pending: VecDeque<String>,
+    /// The lines said aloud that nobody has judged yet, each with whether the eyes saw who said it.
+    pending: VecDeque<(String, bool)>,
     /// Whether the newest judged one was for the lamp, and when that was said.
     verdict: Option<(u64, bool)>,
     speech_score_at: Option<u64>,
@@ -178,17 +184,49 @@ impl World {
         self.known_faces = known;
     }
 
-    /// Nobody at the lamp for a while clears who was talking to whom.
+    /// Whom the eyes see (`room/presence`). Nobody at the lamp for a while clears who was talking to
+    /// whom.
     pub fn presence(&mut self, presence: &RoomPresence, at_us: u64) {
         let presence = self.presence_held.read(*presence, at_us);
         let nobody_since = (!presence.someone)
             .then(|| at_us.saturating_sub(u64::from(presence.nobody_s) * 1_000_000));
         // The eyes say nothing while they don't look: who came and went meanwhile isn't known.
-        if (self.presence).is_some_and(|(at, _)| at_us.saturating_sub(at) > PRESENCE_US) {
+        if (self.seen_here).is_some_and(|(at, _)| at_us.saturating_sub(at) > PRESENCE_US) {
             self.grown.not_looked();
         }
-        self.presence = Some((at_us, nobody_since));
-        self.grown.presence(presence.someone, nobody_since, at_us);
+        self.seen_here = Some((at_us, nobody_since));
+        self.who_is_here(at_us);
+    }
+
+    /// Somebody in the room whom the eyes didn't see said something to the lamp.
+    fn somebody_heard(&mut self, at_us: u64) {
+        self.heard_here = Some(here::Heard::said(at_us));
+        self.who_is_here(at_us);
+    }
+
+    /// A sure body is in view, whoever's it is.
+    pub fn body_seen(&mut self, at_us: u64) {
+        if let Some(heard) = self.heard_here.as_mut() {
+            heard.body(at_us);
+        }
+    }
+
+    /// Whether anybody is at the lamp, by sight and hearing together. While the eyes don't look
+    /// nobody can be said to be away, so nothing is said of it then.
+    fn who_is_here(&mut self, at_us: u64) {
+        let Some((seen_at, unseen_since)) = self.seen_here else {
+            return;
+        };
+        if at_us.saturating_sub(seen_at) > PRESENCE_US {
+            return;
+        }
+        let heard = self.heard_here;
+        let nobody_since = unseen_since
+            .filter(|_| !heard.is_some_and(|heard| heard.here(at_us)))
+            .map(|since| heard.map_or(since, |heard| since.max(heard.last_us())));
+        self.presence = Some((seen_at, nobody_since));
+        self.grown
+            .presence(nobody_since.is_none(), nobody_since, at_us);
     }
 
     /// pai-name heard its name: the call a line may be let out on, and
@@ -237,14 +275,15 @@ impl World {
                 // It waits for its judgment from here on, also with no words yet: the second reading
                 // may find what the first one missed, as after a call by name.
                 None | Some(ReadAgain::Coming) if words || line.again.is_some() => {
-                    self.pending.retain(|pending| *pending != line.line);
-                    self.pending.push_back(line.line.clone());
+                    self.pending.retain(|(pending, _)| *pending != line.line);
+                    self.pending
+                        .push_back((line.line.clone(), line.face.is_some()));
                     if self.pending.len() > PENDING_MOST {
                         self.pending.pop_front();
                     }
                 }
                 // Read a second time and nobody said a word: there is no line to judge.
-                Some(_) if !words => self.pending.retain(|pending| *pending != line.line),
+                Some(_) if !words => self.pending.retain(|(pending, _)| *pending != line.line),
                 // The same line, judged already or still waiting.
                 _ => {}
             }
@@ -259,11 +298,15 @@ impl World {
 
     /// Whom a line said aloud was for (`call/verdict`), once that is settled.
     fn judged(&mut self, verdict: &CallVerdict, at_us: u64) {
-        let line = self.pending.iter().position(|line| *line == verdict.line);
+        let line = (self.pending.iter()).position(|(line, _)| *line == verdict.line);
         let Some((line, to_it)) = line.zip(verdict.to_the_lamp()) else {
             return;
         };
-        self.pending.remove(line);
+        let seen = self.pending.remove(line).is_some_and(|(_, seen)| seen);
+        // Whoever was seen saying it is the eyes' to follow, also as they leave.
+        if to_it && !seen {
+            self.somebody_heard(at_us);
+        }
         self.verdict = Some((at_us, to_it));
         if to_it {
             self.talk.for_the_lamp(at_us);

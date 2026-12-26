@@ -426,6 +426,7 @@ impl Grown {
             someone,
             since_us: self.unseen_since.take().unwrap_or(at_us),
             nobody_since_us: self.left_us.take(),
+            heard_us: None,
         });
         match was {
             Some(false) => self.arrived(at_us),
@@ -1439,6 +1440,12 @@ impl World {
         let here = grown.here.filter(|_| {
             self.presence
                 .is_some_and(|(at, _)| fresh(at, crate::PRESENCE_US))
+        });
+        let here = here.map(|here| WorldHere {
+            heard_us: (self.heard_here.filter(|_| here.someone))
+                .map(|heard| heard.said_us())
+                .filter(|said| *said >= here.since_us),
+            ..here
         });
         let people = self.people(&state, now_us);
         let waiting = self.waiting(now_us);

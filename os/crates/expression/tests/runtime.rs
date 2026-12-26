@@ -74,6 +74,7 @@ fn world(holds: &[&str], here: Option<bool>) -> pai_msgs::WorldView {
         someone,
         since_us: 1,
         nobody_since_us: None,
+        heard_us: None,
     });
     view
 }

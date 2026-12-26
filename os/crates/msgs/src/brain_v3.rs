@@ -1196,15 +1196,6 @@ impl CallVerdict {
         self.settled.then_some(self.called.open || halts)
     }
 
-    /// Whether somebody in the room said it aloud to the lamp: not one typed, nor a computer's.
-    pub fn said_aloud_to_the_lamp(&self) -> bool {
-        let aloud = !matches!(
-            self.called.why,
-            Some(CalledWhy::Computer | CalledWhy::Typed)
-        );
-        aloud && self.to_the_lamp() == Some(true)
-    }
-
     /// Kept: the newest verdict stays, so a reader that is busy or starts
     /// late still finds the line's. One for each line, and none between.
     pub fn declaration() -> Declaration {

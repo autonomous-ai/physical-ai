@@ -1199,6 +1199,7 @@ fn here_and_turn_are_facts_and_the_picture_judges_no_moment() {
             someone,
             since_us,
             nobody_since_us: None,
+            heard_us: None,
         })
     };
     assert_eq!(run.world.view(T0, false).here, here(false, T0));
@@ -5167,6 +5168,101 @@ fn leaning_in_standing_up_and_a_pat_are_told_while_they_last() {
     assert_eq!(after.desk.unwrap().since_us, at + S);
     let later = run.world.view(at + 10 * S, false).signals.unwrap();
     assert_eq!((later.desk, later.stood_up), (None, None));
+}
+
+/// Somebody says something to the lamp from out of its picture: they are at the lamp by their voice,
+/// though the eyes see nobody, and a body of theirs in view holds them on. A line that wasn't for the
+/// lamp shows nobody, nor does one typed or from a computer; and whoever the eyes saw saying it is the
+/// eyes' to follow, so that they are gone as they leave.
+#[test]
+fn who_says_something_to_the_lamp_from_out_of_sight_is_at_the_lamp() {
+    let mut run = Replay::new();
+    let see = |run: &mut Replay, at: u64, nobody_s: u32| {
+        run.presence(at, false, nobody_s);
+        run.world.view(at, false).here.unwrap()
+    };
+    let says = |run: &mut Replay, at: u64, id: &str, line: Value, yes: Value| {
+        let mut said = json!({"line": id, "final": true, "called": {"open": false},
+            "start_us": at, "words": "is my tea ready"});
+        said.as_object_mut()
+            .unwrap()
+            .extend(line.as_object().unwrap().clone());
+        run.feed(Input::HearingLine, "voice", at, said);
+        let mut verdict = verdict(id, true, true, at);
+        verdict
+            .as_object_mut()
+            .unwrap()
+            .extend(yes.as_object().unwrap().clone());
+        run.feed(Input::Verdict, "mind", at, verdict);
+        assert_eq!(run.counts.unreadable, 0);
+    };
+    assert!(!see(&mut run, T0, 100).someone);
+    // To somebody else, typed, or from a computer: nobody.
+    let no = json!({"called": {"open": false}});
+    says(&mut run, T0 + S, "l-1", json!({}), no);
+    for opened in ["typed", "computer"] {
+        let line = json!({"opened": opened});
+        says(&mut run, T0 + S, &format!("l-{opened}"), line, json!({}));
+    }
+    assert!(!see(&mut run, T0 + S, 101).someone);
+    // To the lamp, by somebody it doesn't see.
+    says(&mut run, T0 + 2 * S, "l-2", json!({}), json!({}));
+    let here = see(&mut run, T0 + 2 * S, 102);
+    assert_eq!((here.someone, here.heard_us), (true, Some(T0 + 2 * S)));
+    assert!(run.kinds().contains(&WorldEventKind::Arrived));
+    // Their body holds them on, long past the voice's 20 s and the minute a stay is held.
+    let body = |sure: f64| {
+        let points =
+            (0..17).map(|n| json!({"x": if n == 5 { 0.7 } else { 0.4 }, "y": 0.5, "score": sure}));
+        json!({"stamp": 1.0, "model": "m", "bodies": [{"score": 0.5, "keypoints": points.collect::<Vec<_>>()}]})
+    };
+    for second in 3..200 {
+        let at = T0 + second * S;
+        run.feed(Input::Bodies, "eyes", at, body(0.6));
+        assert!(see(&mut run, at, 100 + second as u32).someone, "{second}");
+    }
+    // An unsure one holds nobody: 20 s after the last, and a minute more for a stay.
+    let mut gone = None;
+    for second in 200..320 {
+        let at = T0 + second * S;
+        run.feed(Input::Bodies, "eyes", at, body(0.1));
+        if !see(&mut run, at, 100 + second as u32).someone && gone.is_none() {
+            gone = Some(second);
+        }
+    }
+    assert_eq!(gone, Some(199 + 20 + 60));
+}
+
+/// Whoever the eyes saw saying it is the eyes' to follow: with nobody seen any more they are gone as
+/// one who never spoke, and the voice alone doesn't keep them.
+#[test]
+fn who_was_seen_saying_it_is_gone_as_they_leave() {
+    let gone_after = |spoke: bool| {
+        let mut run = Replay::new();
+        run.presence(T0, true, 0);
+        run.world.view(T0, false);
+        if spoke {
+            let said = json!({"line": "l-1", "final": true, "called": {"open": false},
+                "start_us": T0, "words": "bye", "who": 0, "face": "f1"});
+            run.feed(Input::HearingLine, "voice", T0 + 5 * S, said);
+            run.feed(
+                Input::Verdict,
+                "mind",
+                T0 + 5 * S,
+                verdict("l-1", true, true, T0 + 5 * S),
+            );
+            assert_eq!(run.counts.unreadable, 0);
+        }
+        (1..200).find(|second| {
+            let at = T0 + second * S;
+            run.presence(at, false, *second as u32);
+            let here = run.world.view(at, false).here.unwrap();
+            assert_eq!(here.heard_us, None);
+            !here.someone
+        })
+    };
+    assert!(gone_after(false).is_some());
+    assert_eq!(gone_after(true), gone_after(false));
 }
 
 /// Since when somebody sits is one time through a sitting, whatever their face shows and though the
