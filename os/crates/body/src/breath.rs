@@ -110,6 +110,16 @@ impl Come {
         self.by = (self.by - step / EASE_SECONDS).max(0.0);
     }
 
+    /// Turned back on the way to another height before it got there: by `more` of the way than a step
+    /// before, so that the arm comes back as it went. What went by its own time stays gone.
+    pub(crate) fn back(&mut self, more: f32) {
+        let there = (Self::eased(self.at()) * more).min(1.0);
+        *self = Self {
+            by: 0.0,
+            way: Some(there),
+        };
+    }
+
     pub(crate) fn is_out(&self) -> bool {
         self.by == 0.0 && self.way.is_none_or(|left| left <= 0.0)
     }
@@ -183,6 +193,11 @@ impl Breath {
     /// It goes to another height, or folds, `left` as [`Come::along`] has it.
     pub fn along(&mut self, left: f32, step: f32) {
         self.come.along(left, step);
+    }
+
+    /// It turned back on that way, `more` as [`Come::back`] has it.
+    pub fn back(&mut self, more: f32) {
+        self.come.back(more);
     }
 
     /// How far under its asked height the arm is now, as a share of its way

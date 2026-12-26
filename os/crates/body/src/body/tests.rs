@@ -5343,12 +5343,21 @@ fn asked_lower_from_its_posture_it_never_rises_first() {
     }
 }
 
-/// Asked down for a moment and up again, as by a privacy slide that is only brushed, the lamp comes back
-/// to the posture it sits in, however far down it was by then. It stood up to its full height and sat
-/// down again (Quiet 2's play, 26 Dec).
+/// Asked down for a moment and up again, as by a privacy slide that is only brushed or goes to and fro,
+/// the lamp comes back to the posture it sits in by the way it went, however far down it was by then.
+/// It stood up to its full height and sat down again (Quiet 2's play, 26 Dec). Down for six seconds it
+/// has folded whole, and stands up as from any fold.
 #[test]
 fn asked_down_for_a_moment_it_keeps_its_seat() {
-    for down_ms in [200, 700, 1_500] {
+    type Down = fn(u128) -> bool;
+    let downs: [(&str, Down); 5] = [
+        ("0.2 s", |ms| ms < 200),
+        ("0.7 s", |ms| ms < 700),
+        ("1.5 s", |ms| ms < 1_500),
+        ("3 s", |ms| ms < 3_000),
+        ("five times 0.4 s", |ms| ms < 4_000 && ms / 400 % 2 == 0),
+    ];
+    for (how, down) in downs {
         let quiet = |_| {
             let asked = breathes(None).map(|asked| crate::breath::Asked {
                 rest: Some(0.0),
@@ -5356,22 +5365,22 @@ fn asked_down_for_a_moment_it_keeps_its_seat() {
             });
             (Mood::Resting, asked, false)
         };
-        let moment = move |at: Duration| {
-            let down = (30_000..30_000 + down_ms).contains(&at.as_millis());
-            Some(if down { 0.0 } else { 1.0 })
+        let height = move |at: Duration| {
+            let since = at.as_millis().checked_sub(30_000);
+            Some(if since.is_some_and(down) { 0.0 } else { 1.0 })
         };
-        let (report, seen, sits) = shifting_run(quiet, 50, true, moment, None);
+        let (report, seen, sits) = shifting_run(quiet, 50, true, height, None);
         assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
         assert!(sits.iter().any(|(at, sits)| at.as_secs() == 29 && *sits));
         let (before, after) = (arm_between(&seen, 16, 30), arm_between(&seen, 30, 48));
         assert!(
             after.1 <= before.1 + 3,
-            "down for {down_ms} ms it stood up: {before:?}, {after:?}"
+            "down for {how} it stood up: {before:?}, {after:?}"
         );
         let settled = arm_between(&seen, 38, 48);
         assert!(
             settled.0 + 3 >= before.0,
-            "down for {down_ms} ms it sits another way: {before:?}, {settled:?}"
+            "down for {how} it sits another way: {before:?}, {settled:?}"
         );
     }
 }
