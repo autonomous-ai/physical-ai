@@ -1933,19 +1933,21 @@ def first_minute_test():
     expect("sleeps-and-rings: a lamp that hears in its sleep fails", rings(hears=True), 1, "FAIL hears-nothing")
     expect("sleeps-and-rings: a gate that stays shut fails", rings(last="nothing"), 1, "FAIL as-they-wanted")
     tale = "Once there was a lamp. It stood on a desk. One night it snowed. The end."
-    def story_due(told=(26.0,), rest="It stood on a desk. One night it snowed. The end.", cut=True, answers="l-1", heard=20):
+    def story_due(told=(26.0,), rest="It stood on a desk. One night it snowed. The end.", cut=True, answers="l-1", heard=20, first="d-1", last="d-1-p2"):
         r = Recording().world(4.0).add(17.0, "voice/state", {"state": "speaking"})
         r.add(24.0, "schedule/due", {"pending": 1})
-        r.add(25.5, "robot/outcome", {"ask": "d-1", "cause": "d", "who": "voice", "what": "reply", "outcome": "cut", "why": None,
+        r.add(25.5, "robot/outcome", {"ask": first, "cause": "d", "who": "voice", "what": "say", "outcome": "cut", "why": None,
                                       "by": None, "at_us": int(25.5 * S), "took_ms": 8_700, "heard": heard})
         r.add(25.6, "voice/state", {"state": "listening"}).add(25.7, "voice/line", {"by": "lamp", "text": tale, "cut": cut, "ask": "d-1", "answers": "l-1"})
         for at in told:
             r.add(at, "voice/state", {"state": "speaking"}).add(at + 1.0, "voice/line", {"by": "lamp", "text": "Your eggs are ready.", "ask": "due-1"})
-            r.outcome(at + 1.1, "due-1", "due-1", who="voice", what="talk", took_ms=1_000).add(at + 1.2, "voice/state", {"state": "listening"})
+            r.outcome(at + 1.1, "due-1", "due-1", who="voice", what="say", took_ms=1_000).add(at + 1.2, "voice/state", {"state": "listening"})
         if rest:
             r.add(57.9, "voice/line", {"by": "lamp", "text": rest, "ask": "d-1-p2", "answers": answers})
-            r.outcome(58.0, "d-1-p2", "d", who="voice", what="reply", took_ms=20_000)
+            r.outcome(58.0, last, "d", who="voice", what="say", took_ms=20_000)
         return r.run("story-due")
+    expect("story-due: another ask cannot end the story", story_due(first="other"), 1, "FAIL story")
+    expect("story-due: missing end of the rest", story_due(last="other"), 1, "FAIL goes-on")
     expect("story-due: passes", story_due(), 0, "PASS nothing-lost-or-twice")
     expect("story-due: the broken sentence said again from its beginning passes", story_due(rest=tale[23:], heard=30), 0, "PASS nothing-lost-or-twice")
     expect("story-due: told after the whole story fails", story_due(told=(50.0,)), 1, "FAIL told-soon")
@@ -1957,6 +1959,29 @@ def first_minute_test():
     expect("story-due: the story begun again from the start fails", story_due(rest=tale, heard=50), 1, "FAIL nothing-lost-or-twice")
     expect("story-due: a sentence left out fails", story_due(rest="One night it snowed. The end."), 1, "FAIL nothing-lost-or-twice")
     expect("story-due: a sentence told twice fails", story_due(heard=50), 1, "FAIL nothing-lost-or-twice")
+    def paused_story(resume=100, continued=28.0, complete=True, again=False, cut=False):
+        r = Recording().world(4.0)
+        def play(at, until, ask, first, last):
+            r.add(at, "speaker/played", {"of": ask, "start_us": int(at*S), "end_us": int(until*S), "from": first, "to": last})
+        play(17.0, 25.0, "d", 0, 100)
+        r.add(24.0, "schedule/due", {"pending": 1})
+        play(26.0, 27.0, "due", 0, 10)
+        r.add(27.0, "voice/line", {"by":"lamp", "text":"Your eggs are ready.", "ask":"due", "cut":cut})
+        r.outcome(27.1, "due", "due", who="voice", what="say", took_ms=1100)
+        if complete:
+            play(continued, 31.0, "d", resume, 200)
+        r.add(31.1, "voice/line", {"by":"lamp", "text":tale, "answers":"l-1", "ask":"d"})
+        r.outcome(31.2, "d", "d", who="voice", what="say", took_ms=14200)
+        if again:
+            r.add(32.0, "voice/line", {"by":"lamp", "text":tale, "answers":"l-1", "ask":"d2"})
+        return r.run("story-due")
+    expect("story-due: the same ask goes on", paused_story(), 0, "PASS nothing-lost-or-twice")
+    expect("story-due: a cut timer", paused_story(cut=True), 1, "FAIL timer-end")
+    expect("story-due: overlap", paused_story(continued=26.5), 1, "FAIL stops-the-story")
+    expect("story-due: stopped early", paused_story(complete=False), 1, "FAIL stops-the-story")
+    expect("story-due: skipped samples", paused_story(resume=101), 1, "FAIL nothing-lost-or-twice")
+    expect("story-due: repeated samples", paused_story(resume=99), 1, "FAIL nothing-lost-or-twice")
+    expect("story-due: a new answer too", paused_story(again=True), 1, "FAIL goes-on")
     def called_off(rang=(), pills=(83.0,), early=False):
         r = Recording().world(4.0).add(5.0, "gate/may_say", {"may": "all"})
         r.add(20.0, "hearing/line", {"line": "l-2", "words": "no alarm please, I'm off tomorrow"})
