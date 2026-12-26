@@ -6739,7 +6739,11 @@ fn how_long_a_head_was_down_is_known_once_it_is_up() {
     // A glance up, and back over the page.
     assert_eq!(down(930, "at_desk", 0, 930), Some((340, Some(900))));
     assert_eq!(down(960, "head_down", 0, 960), Some((340, None)));
-    assert_eq!(down(3_000, "head_down", 2_040, 3_000), Some((340, None)));
+    // The eyes say it once a second.
+    for s in 961..=3_000 {
+        let still = down(u64::from(s), "head_down", s - 960, s);
+        assert_eq!(still, Some((340, None)), "{s}");
+    }
     assert_eq!(down(3_060, "at_desk", 0, 3_060), Some((340, Some(3_000))));
     // Up for longer: the next is another.
     assert_eq!(down(3_300, "head_down", 0, 3_300), Some((3_300, None)));
@@ -7174,7 +7178,7 @@ fn air_passes_on_the_sensors_dust_and_the_bases_own_readings() {
     let air = run.world.view(T0 + 6 * S, false).air.unwrap();
     assert_eq!(
         serde_json::to_value(air).unwrap(),
-        json!({"feel":"unknown", "pm2_5_ug_m3":70.0})
+        json!({"feel":"unknown", "since_us": T0 + 5 * S, "pm2_5_ug_m3":70.0})
     );
     assert!(run.world.view(T0 + 21 * S, false).air.is_none());
 }
