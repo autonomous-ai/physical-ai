@@ -7,7 +7,7 @@
 //! - **A question of the lamp's own** is open once it was said and any of it was heard, until they answered
 //!   it or the talk it was asked in is over ([`crate::Mind::talk_over`]): an hour later a yes is to something
 //!   else. **An agent's** is open once they were asked it, for as long as its work waits, and is theirs
-//!   alone to answer who gave the work ([`crate::owed::may_answer`]).
+//!   alone to answer who gave the work ([`crate::owed::answerer`]).
 //! - **With more than one open** the model is asked of all of them at once, in the order they were asked
 //!   ([`to_judge_each`]): "yes" is to the one they were asked last, "both" to each. Asked of each by itself it
 //!   took a bare yes for the mail before it, 1 and 5 times in 15; at once 0 (Bench M2 on #12992, 27 Dec).
@@ -34,6 +34,7 @@
 use crate::model::{Ask, Call, Model, Piece};
 use crate::{Sayer, clock};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
@@ -165,17 +166,16 @@ impl Asked {
                 of.strip_prefix(self.line.as_str())
                     .is_some_and(|rest| rest.is_empty() || rest.starts_with("-s"))
             }),
-            For::Work { id, word } => {
-                let ask = format!("-{id}-{word}-");
-                (own.of.iter()).any(|of| of.starts_with("work-") && of.contains(&ask))
-            }
+            // The talk's decision asked it, as [`Readbacks`] has it.
+            For::Work { .. } => false,
         }
     }
 
     /// When they were last asked it, by `own`, the lamp's last lines: an agent asks some time before there is
-    /// a turn to say it in.
-    pub fn last_us(&self, own: &[crate::Own], now_us: u64) -> u64 {
-        let said = own.iter().filter(|own| own.lamps() && self.asked_in(own));
+    /// a turn to say it in, and `links` has which lines that was.
+    pub(super) fn last_us(&self, own: &[crate::Own], now_us: u64, links: &Readbacks) -> u64 {
+        let said = (own.iter())
+            .filter(|own| own.lamps() && (self.asked_in(own) || links.asked_in(self, own)));
         let ago = said.map(|own| own.ago.as_micros()).min();
         let ago = ago.and_then(|ago| u64::try_from(ago).ok());
         ago.map_or(self.at_us, |ago| now_us.saturating_sub(ago))
@@ -237,11 +237,110 @@ pub enum Reply {
     Other,
 }
 
+/// The voice names the decision's pieces and the line an answer was for.
+/// A second telling can answer a clarification or an early yes. Keep their IDs for
+/// the life of the question. The words and the cuts belong to the voice.
+#[derive(Clone, Default)]
+pub(super) struct Readbacks {
+    store: String,
+    /// Of each question, by its work and its number, and whether that line was made to ask it.
+    lines: BTreeMap<(u64, u64), BTreeMap<String, bool>>,
+}
+
+impl Readbacks {
+    /// The decision `line` asks the question.
+    pub fn asks(&mut self, task: u64, question: u64, line: &str) {
+        let lines = self.lines.entry((task, question)).or_default();
+        lines.insert(line.into(), true);
+    }
+
+    /// The answer to `line` may tell some of it.
+    pub fn record(&mut self, task: u64, question: u64, line: &str) {
+        let lines = self.lines.entry((task, question)).or_default();
+        lines.entry(line.into()).or_default();
+    }
+
+    pub fn keep_open(&mut self, now: &pai_msgs::TasksProgress) {
+        if self.store != now.store_id {
+            self.lines.clear();
+            self.store.clone_from(&now.store_id);
+        }
+        self.lines.retain(|&(id, word), _| {
+            now.tasks
+                .iter()
+                .any(|work| work.id == id && work.asks == Some(word))
+        });
+    }
+
+    /// Whether the lamp's line `own` is of a decision, or of an answer, that is linked to what was
+    /// `asked`; and when it is, whether it was made to ask it.
+    fn linked(&self, asked: &Asked, own: &crate::Own) -> Option<bool> {
+        let For::Work { id, word } = asked.of else {
+            return None;
+        };
+        let lines = self.lines.get(&(id, word))?;
+        let of = own.of.iter().filter_map(|of| {
+            // The voice names the pieces of a decision by it and their number.
+            let piece = || {
+                let (line, n) = of.rsplit_once("-s")?;
+                n.parse::<u32>().ok().and_then(|_| lines.get(line))
+            };
+            lines.get(of).or_else(piece).copied()
+        });
+        of.max()
+    }
+
+    /// Whether the lamp's line `own` was made to ask what was `asked`.
+    fn asked_in(&self, asked: &Asked, own: &crate::Own) -> bool {
+        self.linked(asked, own) == Some(true)
+    }
+
+    /// Only parts of this question. Include a known prefix for the model, but
+    /// the last fragment at a cut has no end to attest a whole address.
+    pub fn heard(
+        &self,
+        asked: &Asked,
+        own: &[crate::Own],
+        now_us: u64,
+        mut say: Vec<String>,
+    ) -> (Vec<String>, String) {
+        let first = Duration::from_micros(now_us.saturating_sub(asked.first_us));
+        let mut parts = Vec::new();
+        for part in said_since(own, first) {
+            if !known(part) || self.linked(asked, part).is_none() {
+                continue;
+            }
+            let words = part.text.trim();
+            let whole = if part.cut {
+                words
+                    .rsplit_once(char::is_whitespace)
+                    .map_or("", |(before, _)| before)
+            } else {
+                words
+            };
+            for recipient in recipients(whole) {
+                say.retain(|to| !to.eq_ignore_ascii_case(recipient));
+            }
+            parts.push(words);
+        }
+        (say, parts.join("\n"))
+    }
+}
+
+/// Mailboxes are whole fields (the separators of pai-services' mail::address_ok),
+/// independent of which recipients the agent gave. Keep signs in the local part.
+fn recipients(words: &str) -> impl Iterator<Item = &str> {
+    words
+        .split(|c: char| !c.is_ascii_graphic() || "<>()[],;:\\\"".contains(c))
+        .map(|field| field.trim_end_matches(['.', '?', '!']))
+        .filter(|field| field.contains('@'))
+}
+
 /// The model was asked what a line is to a question.
 pub struct Judging {
     pub word: Word,
     /// What of the question they have to have heard to the letter for a yes, and haven't
-    /// ([`crate::owed::not_heard`]).
+    /// ([`Readbacks::heard`]).
     pub missing: Vec<String>,
     /// What will be done with a yes, and what they were told of it.
     pub will: Option<(String, String)>,
@@ -1029,22 +1128,87 @@ mod tests {
         assert_eq!(reply(ben).as_deref(), Some("Yes, remember her."));
     }
 
+    #[test]
+    fn a_read_back_belongs_to_one_question_and_only_the_delivered_parts_count() {
+        let mut links = Readbacks::default();
+        links.record(7, 5, "d-1");
+        links.record(7, 6, "d-10");
+        links.record(8, 5, "d-2");
+        let asked = Asked::of_work(7, 5, Whose::Anybody);
+        let required = vec!["ana@example.test".to_owned(), "ben@example.test".to_owned()];
+        let mut cut = own(4, "To ana@example.test and ben@example.test", "d-1-s1");
+        cut.cut = true;
+        cut.unheard = ".vn. Send it?".into();
+        let mut lines = vec![
+            own(12, "To ben@example.test", "d-1-s1"),
+            own(8, "To ben@example.test", "d-2-s1"),
+            own(6, "To ben@example.test", "d-10-s1"),
+            cut,
+        ];
+        let read = |links: &Readbacks, lines: &[crate::Own]| {
+            links.heard(&asked, lines, 10_000_000, required.clone())
+        };
+        let (missing, said) = read(&links, &lines);
+        assert_eq!(missing, ["ben@example.test"]);
+        assert_eq!(said, lines[3].text);
+        lines[3].unheard.clear();
+        assert_eq!(read(&links, &lines).0, required);
+        lines[3].unheard = ".vn".into();
+        // A follow-up answer to an early yes, in the voice's own words.
+        lines.push(own(1, "Also to ben@example.test.", "l-1"));
+        assert_eq!(read(&links, &lines).0, ["ben@example.test"]);
+        links.record(7, 5, "l-1");
+        assert!(read(&links, &lines).0.is_empty());
+    }
+
+    /// An address is heard whole or not at all, whatever sign it begins with, and however it is quoted.
+    #[test]
+    fn an_address_is_heard_as_it_stands() {
+        let missing =
+            |one: &str, heard: &str| !recipients(heard).any(|who| who.eq_ignore_ascii_case(one));
+        for one in ["_ana@example.test", "+ana@example.test", "ana@example.test"] {
+            for heard in [
+                format!("It goes to {one}. Shall I send it?"),
+                format!("To {}? Shall I?", one.to_uppercase()),
+                format!("To \"{one}\" and '{one}', *{one}*, <{one}>"),
+            ] {
+                assert!(!missing(one, &heard), "{one} in {heard}");
+            }
+            for heard in [
+                "To big.X.",
+                "To X.vn.",
+                "To bigX.",
+                "To X-two.",
+                "To big_X.",
+                "To Ana.",
+            ] {
+                assert!(missing(one, &heard.replace('X', one)), "{one} in {heard}");
+            }
+        }
+        assert!(missing("_ana@example.test", "To ana@example.test."));
+        assert!(missing("ana@example.test", "To _ana@example.test."));
+    }
+
     /// The last they were asked, by when it was said: an agent's question may have waited for its turn.
     #[test]
     fn an_agents_question_is_as_new_as_the_line_that_said_it() {
         let now_us = 100_000_000;
         let asked = Asked::of_work(7, 40_000_000, Whose::Anybody);
-        assert_eq!(asked.last_us(&[], now_us), 40_000_000);
+        let mut links = Readbacks::default();
+        links.asks(7, 40_000_000, "d-1");
+        links.asks(17, 40_000_000, "d-11");
+        assert_eq!(asked.last_us(&[], now_us, &links), 40_000_000);
         let lines = [
-            own(30, "Shall I send it?", "work-01234567-7-40000000-41000000"),
-            own(
-                9,
-                "Shall I send that one?",
-                "work-01234567-17-40000000-91000000",
-            ),
+            own(30, "Shall I send it?", "d-1-s1"),
+            own(9, "Shall I send that one?", "d-11-s1"),
             own(5, "It's to Ben.", "l-2"),
         ];
-        assert_eq!(asked.last_us(&lines, now_us), 70_000_000);
+        assert_eq!(asked.last_us(&lines, now_us, &links), 70_000_000);
+        // What an answer told of it since counts as told, and didn't ask it again.
+        links.record(7, 40_000_000, "l-2");
+        assert_eq!(asked.last_us(&lines, now_us, &links), 70_000_000);
+        links.record(7, 40_000_000, "d-1");
+        assert_eq!(asked.last_us(&lines, now_us, &links), 70_000_000);
         // With nothing the voice has told of, nobody knows what they heard.
         assert!(to_judge(&asked, &[], "Yes.", now_us).is_none());
     }

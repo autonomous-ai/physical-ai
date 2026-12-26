@@ -5,6 +5,9 @@ For one release its old `LAMP_` name is a fallback only when the new key
 is absent. An explicitly empty new value still wins. The updater keeps
 its own settings in `/etc/lampOS/update.env`.
 
+The private `world/state` field `happened.task_faces` has no switch.
+It uses the same visibility as `happened` (see [world](world.md)).
+
 ARM64 CI also rejects a new boolean `PAI_*` switch in product code,
 even if another disappears or the new one starts off (#10584). It compares
 the proposed merge with its first parent. The check reads literal keys in

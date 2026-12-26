@@ -17,6 +17,7 @@ fn world(n: u64, entries: &[(u64, WorldEventKind)]) -> World {
     });
     World {
         happened: Some(WorldHappened {
+            task_faces: Default::default(),
             picture: None,
             n,
             entries: entries.collect(),
