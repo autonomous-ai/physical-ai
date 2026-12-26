@@ -8,6 +8,7 @@
 //!   list to be read, `run_skill` itself is offered.
 //! - `remember`: something the person asked the lamp to keep, `memory/remember` to `pai-memory`.
 //! - `forget`: one thing the person asked the lamp to forget, `memory/forget` to `pai-memory`.
+//! - `forget_everything`: all of it, once they said yes ([`crate::forget_me`]).
 //! - `from_now_on`, `not_any_more`: what a person asks of the lamp from then on, and one of it taken
 //!   back (`pai_msgs::memory_asked`, contract 0.263), to `pai-memory`.
 //! - `set_pose`: the person's stand (stand up tall, back to normal, lower, sit), the Pose skill's
@@ -133,12 +134,12 @@ pub fn all_did(results: &[Value]) -> bool {
         })
 }
 
-/// Whether a function's act is the body's own motion, a skill's run or a look that is told later, which goes
+/// Whether a function's act is the body's own motion, a skill's run or a look on the web, which goes
 /// on for seconds.
 pub fn goes_on(name: &str) -> bool {
     matches!(
         name,
-        ACT | LOOK | "run_skill" | SET_POSE | crate::search::NAME | crate::accounts::NAME
+        ACT | LOOK | "run_skill" | SET_POSE | crate::search::NAME
     )
 }
 
@@ -213,9 +214,10 @@ pub const GATE_ASK_STOP: Service = Service {
     stem: pai_msgs::GateAskStopRequest::STEM,
     private: true,
 };
+/// What a person asks about their own face (contract 0.202).
+pub use crate::forget_me::{FORGET_ME, FORGET_SESSIONS};
 /// One of the lamp's settings changed (contract 0.167).
 pub use pai_msgs::SET_SETTING;
-/// What a person asks about their own face (contract 0.202).
 pub use pai_msgs::{FORGET_FACE, KEEP_PHOTO_FACE, REMEMBER_FACE};
 
 /// Whether a function is only ever for what a person said, never for a program's note.
@@ -225,6 +227,7 @@ pub fn is_a_persons(name: &str) -> bool {
     }
     [
         FORGET,
+        FORGET_ME,
         FROM_NOW_ON,
         NOT_ANY_MORE,
         CORRECT,
@@ -306,6 +309,10 @@ pub trait Actors: Send + Sync + 'static {
     /// A move or a light the talker marked in its words, asked of `pai-act` (`act/request`), which
     /// says how it went on `robot/outcome`.
     fn request(&self, _request: &pai_msgs::ActRequest) {}
+    /// One thing the lamp was set up with, changed: `pai-setup change`'s one line. Nowhere by default.
+    fn set_up(&self, _change: &Value) -> Result<(), String> {
+        Err("not_there".to_owned())
+    }
     /// Words the voice took too late to count: stopped before they are said.
     fn unsay(&self, _call_id: &str, _goal: &str) {}
     /// A line and what was said to it, journalled in memory (`memory/remember`'s `append`), or
@@ -369,7 +376,6 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                 || matches!(
                     name,
                     crate::search::NAME
-                        | crate::accounts::NAME
                         | crate::see::NAME
                         | crate::status::NAME
                         | crate::remembered::RECALL
@@ -585,6 +591,7 @@ fn fixed(name: &str) -> bool {
             | NOT_ANY_MORE
             | CORRECT
             | FORGET
+            | FORGET_ME
             | SET_POSE
             | STOP
     )
@@ -983,7 +990,7 @@ fn servers(service: Service) -> &'static [Writer] {
         pai_schedule::client::SERVER
     } else if service == GATE_ASK_STOP {
         GATE
-    } else if service == WORK_TOLD {
+    } else if service == WORK_TOLD || service == FORGET_SESSIONS {
         pai_msgs::TasksProgress::WRITERS
     } else {
         MEMORY
@@ -1088,6 +1095,9 @@ impl BusActors {
             "schedule/call" => private(bus, "schedule/call", SCHEDULE_CALL.stem, service),
             "gate/ask_stop" => private(bus, "gate/ask_stop", GATE_ASK_STOP.stem, service),
             "tasks/work_told" => private(bus, "tasks/work_told", WORK_TOLD.stem, service),
+            "tasks/forget_sessions" => {
+                private(bus, "tasks/forget_sessions", FORGET_SESSIONS.stem, service)
+            }
             _ => Err(io::ErrorKind::InvalidInput.into()),
         }
     }
@@ -1103,6 +1113,30 @@ fn private(bus: &Bus, name: &str, stem: &str, service: Service) -> io::Result<Cl
 #[cfg(not(target_os = "linux"))]
 fn private(bus: &Bus, name: &str, stem: &str, _service: Service) -> io::Result<Client> {
     Client::new_private(bus, name, stem, crate::bus_door::SOURCE)
+}
+
+/// `pai-setup change`'s socket, for the group the mind is in
+/// (`deploy/product/pai-setup-change.socket`). The helper takes one line of the mind's and no other:
+/// the person's town, gone (`pai_setup::change::mind_asker_may`).
+const SET_UP: &str = "/run/pai-setup-change/change.sock";
+
+/// One line to the helper at `socket`, and its one answer.
+pub(crate) fn set_up_at(socket: &Path, change: &Value) -> Result<(), String> {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let asked = || -> io::Result<Value> {
+        let mut stream = std::os::unix::net::UnixStream::connect(socket)?;
+        stream.set_read_timeout(Some(ASK_LIMIT))?;
+        stream.set_write_timeout(Some(ASK_LIMIT))?;
+        writeln!(stream, "{change}")?;
+        let mut answer = String::new();
+        BufReader::new(stream.take(4_096)).read_line(&mut answer)?;
+        Ok(serde_json::from_str(&answer)?)
+    };
+    match asked() {
+        Ok(answer) if answer["done"].is_object() => Ok(()),
+        Ok(_) => Err("refused".to_owned()),
+        Err(error) => Err(code(&error)),
+    }
 }
 
 /// A bus error as a short code for the model.
@@ -1146,6 +1180,10 @@ impl Actors for BusActors {
         client
             .call(call_id, body, within)
             .map_err(|error| code(&error))
+    }
+
+    fn set_up(&self, change: &Value) -> Result<(), String> {
+        set_up_at(Path::new(SET_UP), change)
     }
 
     fn act(&self, request: &ActRequest) -> Result<ActAskReply, String> {

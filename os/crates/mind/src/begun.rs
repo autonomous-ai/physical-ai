@@ -71,6 +71,8 @@ struct Left {
     held: Option<Held>,
     /// The work going, when somebody was asked which to stop, and who says this line.
     which: Option<(tasks::AskedWhich, Option<String>)>,
+    /// Somebody was asked whether everything about them is to be forgotten ([`crate::forget_me`]).
+    forget: Option<crate::forget_me::Asked>,
 }
 
 /// What the line is told of the last answer.
@@ -338,14 +340,23 @@ impl Mind {
             self.may_say_a_sign_in(secret, answer);
         }
         let which = self.asked_which(line);
+        let forget = self.asked_to_forget(line);
+        answer.may_forget.clone_from(&forget);
         // Words that didn't come may be the answer to that: they can be said again.
-        if !line.is_note()
-            && line.worded()
-            && let Ok(mut asked) = self.which.lock()
-        {
-            *asked = None;
+        if !line.is_note() && line.worded() {
+            if let Ok(mut asked) = self.which.lock() {
+                *asked = None;
+            }
+            if let Ok(mut asked) = self.to_forget.lock() {
+                *asked = None;
+            }
         }
-        Left { which, cut, held }
+        Left {
+            which,
+            forget,
+            cut,
+            held,
+        }
     }
 
     /// The same, only looked at.
@@ -364,6 +375,7 @@ impl Mind {
         );
         Left {
             which: self.asked_which(line),
+            forget: self.asked_to_forget(line),
             cut: cut.is_some(),
             held: Held::of(held, unheard),
         }
@@ -378,6 +390,17 @@ impl Mind {
         let asked = self.which.lock().ok()?.clone()?;
         (asked.at_us > self.senses.forgot_us())
             .then(|| (asked, person_of(line, self.senses.world().as_ref())))
+    }
+
+    /// Who was asked before `line` whether everything about them is to be forgotten, as
+    /// [`Self::asked_which`]: none when nobody heard the question.
+    fn asked_to_forget(&self, line: &Line) -> Option<crate::forget_me::Asked> {
+        if line.is_note() {
+            return None;
+        }
+        let asked = self.to_forget.lock().ok()?.clone()?;
+        let stands = asked.at_us > self.senses.forgot_us() && !self.held.nobody_heard(&asked.line);
+        stands.then_some(asked)
     }
 
     /// How to answer words that may mean harm, and whether the line with a place to turn follows by
@@ -495,10 +518,9 @@ impl Mind {
         tools.push(status::tool());
         tools.push(crate::remembered::tool());
         tools.push(crate::time::tool());
-        // A program's note has no question that eyes could answer: the thinking saw for itself. Nor
-        // did anybody ask in it what is in their accounts.
+        // A program's note has no question that eyes could answer: the thinking saw for itself.
         if !line.is_note() {
-            tools.extend(self.senses.account_reads());
+            tools.push(crate::forget_me::tool());
             tools.extend(crate::see::tool());
             // A call with nothing in it that can be read is offered nothing, below.
             if !line.all_words().trim().is_empty() {
@@ -516,6 +538,10 @@ impl Mind {
             app_tools::offered(&read.running, &named, &line.all_words(), &taken)
         };
         tools.extend(app_tools::functions(&apps));
+        if let Some(asked) = &left.forget {
+            system.push_str("\n\n");
+            system.push_str(&crate::forget_me::note(asked, clock::now_us()));
+        }
         if self.tasks.is_some() {
             if let Some((asked, person)) = &left.which {
                 system.push_str("\n\n");
