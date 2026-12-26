@@ -1295,6 +1295,19 @@ fn learn_reads_whats_new_and_keeps_its_list_as_the_learned_page() {
     assert_eq!(room["text"], learned["text"]);
     assert!(room.get("who").is_none());
     assert_eq!(their_page.get("who"), Some(&Value::Null));
+    assert_eq!(their_page.get("through"), Some(&Value::Null));
+    assert!(room.get("through").is_none());
+    let mut progress = theirs.clone();
+    progress["through"] = json!(17);
+    remember.call("save17", &progress, WAIT).unwrap();
+    let saved = page.call("load17", &ask, WAIT).unwrap();
+    assert_eq!(saved["through"], 17);
+    assert_eq!(saved["text"], their_page["text"]);
+    let mut bad = list.clone();
+    bad["through"] = json!(17);
+    assert!(remember.call("room17", &bad, WAIT).is_err());
+    progress["through"] = json!("17");
+    assert!(remember.call("bad17", &progress, WAIT).is_err());
     let robin = pai_msgs::known::person_id("Robin");
     let first = page
         .call("t4", &json!({"page":"learned","who":robin}), WAIT)
@@ -1312,6 +1325,11 @@ fn learn_reads_whats_new_and_keeps_its_list_as_the_learned_page() {
         page.call(id, &json!({"page":"learned"}), WAIT).unwrap()["text"].clone()
     };
     assert_eq!(text(&mut page, "p2"), "");
+    progress["through"] = json!(19);
+    assert!(remember.call("stale19", &progress, WAIT).is_err());
+    let cleared = page.call("clear19", &ask, WAIT).unwrap();
+    assert_eq!(cleared["text"], "");
+    assert_eq!(cleared["through"], Value::Null);
     let late = remember.call("l2", &list, WAIT).unwrap_err();
     assert!(late.to_string().contains("forgotten"), "{late}");
     assert_eq!(text(&mut page, "p3"), "");

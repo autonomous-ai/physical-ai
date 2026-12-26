@@ -18,9 +18,6 @@ pub const MOST_PAGES: usize = 64;
 /// at a time ([`Talk::batches`]), each asked with the list the one before made (Reviewer 4 on
 /// #12783: a busy day must not lose its oldest lines).
 pub const MOST_LINES: usize = MOST_PAGES * PAGE_LIMIT as usize;
-/// How far back to begin on a restart when the person's list still holds earlier work.
-/// An empty page has no such history. Rebuild it from the first surviving exchange.
-pub const FIRST_LINES: usize = crate::list::MOST_NEW;
 /// Two lines further apart than this are two conversations.
 pub const TALK_GAP_MS: u64 = 300_000;
 /// The most lines of one batch: a longer conversation goes in several. Small ones are learned
@@ -168,6 +165,7 @@ pub struct Learner {
 /// One person's list between rounds.
 #[derive(Debug, Default)]
 struct Place {
+    /// Cache for an idle speaker. The durable position is on their learned page.
     after: u64,
     /// Rounds in a row that failed before any new conversation was learned.
     stuck: u32,
@@ -187,8 +185,9 @@ impl Learner {
             self.mark = Some(mark);
             self.each.clear();
         }
-        let said = world.recall(json!({"op": "said_by", "back": FIRST_LINES}))?;
-        let start: BTreeMap<&str, u64> = said["said"]
+        // With zero lines back, memory returns the newest exchange id for each speaker.
+        let said = world.recall(json!({"op": "said_by", "back": 0}))?;
+        let latest: BTreeMap<&str, u64> = said["said"]
             .as_object()
             .into_iter()
             .flatten()
@@ -196,9 +195,12 @@ impl Learner {
             .filter_map(|(scope, after)| Some((scope.as_str(), after.as_u64()?)))
             .collect();
         let (mut all, mut why) = (None::<Made>, None);
-        for (scope, start) in start {
+        for (scope, newest) in latest {
             let place = self.each.entry(scope.to_owned()).or_default();
-            match place.round(world, mark, scope, start) {
+            if place.after == newest {
+                continue;
+            }
+            match place.round(world, mark, scope) {
                 Ok(None) => {}
                 Ok(Some(made)) => {
                     let all = all.get_or_insert_default();
@@ -218,7 +220,6 @@ impl Learner {
 impl Place {
     /// What's new since the last, a conversation at a time, each list written before the next
     /// conversation is read, so one that fails loses none before it. None when nothing is new.
-    /// The newest lines of `scope`, all that a first list reads, come after `start`.
     ///
     /// A conversation with no list is asked again the next round. After [`STUCK_ROUNDS`] it's
     /// passed over, but only once a later one is answered: while the model is out of reach
@@ -228,10 +229,9 @@ impl Place {
         world: &mut impl World,
         mark: u64,
         scope: &str,
-        start: u64,
     ) -> Result<Option<Made>, String> {
         let before = self.after;
-        let made = self.learn(world, mark, scope, start);
+        let made = self.learn(world, mark, scope);
         self.stuck = if made.is_err() && self.after == before {
             self.stuck.saturating_add(1)
         } else {
@@ -245,22 +245,13 @@ impl Place {
         world: &mut impl World,
         mark: u64,
         scope: &str,
-        start: u64,
     ) -> Result<Option<Made>, String> {
-        // The recent window assumes an earlier list. At migration or after a forget,
-        // start at the beginning if that person's page is empty. Keep the same page
-        // for the first batch. On later rounds an idle speaker needs no page read.
-        let page = memory_page::Page::LearnedOf(scope.to_owned());
-        let read_page = |world: &mut dyn World| -> Result<_, String> {
-            let reply = world.page(page.ask())?;
-            let list = listed(reply["text"].as_str().unwrap_or_default());
-            Ok((list, reply["who"].as_str().map(str::to_owned)))
-        };
-        let saved = (self.after == 0).then(|| read_page(world)).transpose()?;
-        let after = match &saved {
-            Some((list, _)) if !list.is_empty() => start,
-            _ => self.after,
-        };
+        // The list and position must come from one snapshot. A legacy page has no
+        // position, so every surviving line must have a chance to enter the list.
+        let page = world.page(memory_page::Page::LearnedOf(scope.to_owned()).ask())?;
+        let after = page["through"].as_u64().unwrap_or_default();
+        let mut list = listed(page["text"].as_str().ok_or("memory gave no learned page")?);
+        let who = page["who"].as_str();
         let mut talk = Talk::after(after, MOST_LINES);
         for _ in 0..MOST_PAGES {
             let ask = json!({"op": "said_after", "after": talk.newest,
@@ -273,10 +264,6 @@ impl Place {
         if talk.lines.is_empty() {
             return Ok(None);
         }
-        let (mut list, who) = match saved {
-            Some(saved) => saved,
-            None => read_page(world)?,
-        };
         let mut made = Made {
             entries: list.len(),
             lines: talk.lines.len(),
@@ -301,12 +288,15 @@ impl Place {
                 }
             };
             why = None;
-            world.remember(json!({"op": "learned", "from": mark, "list": new, "person": scope}))?;
+            let through = batch
+                .last()
+                .and_then(|line| line["id"].as_u64())
+                .ok_or("a batch has no last exchange")?;
+            world.remember(json!({"op": "learned", "from": mark, "list": new,
+                                  "person": scope, "through": through}))?;
+            self.after = through;
             list = new;
             made.entries = list.len();
-            if let Some(id) = batch.last().and_then(|line| line["id"].as_u64()) {
-                self.after = id;
-            }
         }
         // The last one had no list: it is asked again.
         if let Some(why) = why {
@@ -329,6 +319,7 @@ mod tests {
         ana: Vec<(u64, &'static str)>,
         anas: Vec<String>,
         mark: u64,
+        through: BTreeMap<String, u64>,
         asked: usize,
         read: Vec<u64>,
         fails_on: Option<&'static str>,
@@ -343,6 +334,7 @@ mod tests {
         fn forget(&mut self, words: &str) {
             self.talk.retain(|(_, line)| *line != words);
             self.list.clear();
+            self.through.remove(BEN);
             self.mark += 1;
         }
     }
@@ -391,6 +383,10 @@ mod tests {
             if body["from"] != self.mark {
                 return Err("forgotten".into());
             }
+            self.through.insert(
+                body["person"].as_str().unwrap().to_owned(),
+                body["through"].as_u64().unwrap(),
+            );
             let list = serde_json::from_value(body["list"].clone()).unwrap();
             if body["person"] == ANA {
                 self.anas = list;
@@ -408,8 +404,10 @@ mod tests {
                 &self.list
             };
             Ok(match body["page"].as_str() {
-                Some("learned") => json!({"text": list.iter()
-                    .map(|entry| format!("- {entry}\n")).collect::<String>()}),
+                Some("learned") => {
+                    json!({"through": self.through.get(body["who"].as_str().unwrap()), "text": list.iter()
+                    .map(|entry| format!("- {entry}\n")).collect::<String>()})
+                }
                 _ => panic!("only a person's own learned page"),
             })
         }
@@ -547,7 +545,7 @@ mod tests {
     fn a_missing_list_recovers_older_facts_on_upgrade_and_after_a_forget() {
         let (mut desk, mut learner) = (desk(), Learner::default());
         desk.talk
-            .extend((4..=FIRST_LINES as u64 + 4).map(|id| (id, "later")));
+            .extend((4..=crate::list::MOST_NEW as u64 + 4).map(|id| (id, "later")));
         learner.round(&mut desk).unwrap().unwrap();
         assert_eq!(desk.read, [0, PAGE_LIMIT, 2 * PAGE_LIMIT]);
         assert_eq!(&desk.list[..3], ["dog", "job", "party"]);
@@ -559,15 +557,28 @@ mod tests {
     }
 
     #[test]
-    fn a_restart_with_a_saved_list_begins_near_the_newest_line() {
-        let (mut desk, mut learner) = (desk(), Learner::default());
-        desk.talk = (1..=FIRST_LINES as u64).map(|id| (id, "new")).collect();
-        desk.list.push("already learned".into());
-        desk.talk.splice(0..0, [(0, "long ago")]);
-        desk.talk.iter_mut().for_each(|(id, _)| *id += 6_000);
-        learner.round(&mut desk).unwrap().unwrap();
-        assert_eq!(desk.read, [6_000, 6_000 + PAGE_LIMIT]);
-        assert!(!desk.list.iter().any(|line| line == "long ago"));
+    fn a_restart_and_a_changed_mark_resume_a_partial_list_at_the_first_unread_line() {
+        for restart in [true, false] {
+            let (mut desk, mut learner) = (desk(), Learner::default());
+            desk.talk.extend((4..=204).map(|i| (i, "later")));
+            desk.fails_on = Some("job");
+            assert!(learner.round(&mut desk).is_err());
+            assert_eq!(desk.through[BEN], 1);
+            desk.fails_on = None;
+            if restart {
+                learner = Learner::default();
+            } else {
+                // A memory restart or somebody else's forget leaves Ben's page intact.
+                desk.mark += 1;
+            }
+            desk.read.clear();
+            let made = learner.round(&mut desk).unwrap().unwrap();
+            assert_eq!(made.lines, 203);
+            assert_eq!(desk.read[0], 1);
+            assert_eq!(&desk.list[..3], ["dog", "job", "party"]);
+            assert_eq!(desk.through[BEN], 204);
+            assert_eq!(Learner::default().round(&mut desk), Ok(None));
+        }
     }
 
     #[test]
@@ -637,7 +648,7 @@ mod tests {
 
     #[test]
     fn the_talk_keeps_its_newest_lines_and_the_newest_id() {
-        let mut talk = Talk::after(0, FIRST_LINES);
+        let mut talk = Talk::after(0, crate::list::MOST_NEW);
         let page = |from: u64, n: u64, more: bool| {
             json!({"ok": true, "more": more, "exchanges": (from..from + n)
                 .map(|id| json!({"id": id, "at_unix_ms": id, "heard": format!("h{id}"), "said": ""}))

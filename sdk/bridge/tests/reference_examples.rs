@@ -140,7 +140,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::ReportsState>(&mut failed, "topics.md reports/state", r#"{"share": true, "queued": 1, "by": "voice", "held": true, "at_s": 1}"#);
     check::<pai_msgs::ScheduleDue>(&mut failed, "topics.md schedule/due", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "store_id": "example", "revision": 1, "enabled": true, "ready": true, "pending": 1, "waiting_for_clock": 1, "oldest": {"id": 1, "delivery": 1, "due_unix_ms": 1, "late_by_ms": 1, "late": true}}"#);
     check::<pai_msgs::SkillAsk>(&mut failed, "topics.md skills/ask", r#"{"ask": 1, "skill": "example", "act": "example", "person": "example", "away_min": 1, "there_s": 1}"#);
-    check::<pai_msgs::SkillsBriefReply>(&mut failed, "topics.md skills/brief/reply", r#"{"brief": "example", "skills": [{"skill": "example", "does": "example", "asked": true, "page": true, "camera_waits": true, "on": ["example"], "takes": [{"name": "pose", "about": "How tall to stand.", "one_of": ["normal", "sit"]}]}]}"#);
+    check::<pai_msgs::SkillsBriefReply>(&mut failed, "topics.md skills/brief/reply", r#"{"brief": "example", "skills": [{"skill": "example", "does": "example", "asked": true, "page": true, "camera_waits": true, "turned": "on", "on": ["example"], "takes": [{"name": "pose", "about": "How tall to stand.", "one_of": ["normal", "sit"]}]}]}"#);
     check::<pai_msgs::SkillsBriefRequest>(&mut failed, "topics.md skills/brief/request", r#"{"skill": "example", "all": true}"#);
     check::<pai_msgs::SkillsChanged>(&mut failed, "topics.md skills/changed", r#"{"run": "example", "n": 1, "at_us": 1}"#);
     check::<pai_msgs::SkillEvent>(&mut failed, "topics.md skills/events", r#"{"skill": "example", "stage": "triggered", "why": "example", "allowed": true}"#);
@@ -153,6 +153,8 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::SkillsRunRequest>(&mut failed, "topics.md skills/run/request", r#"{"id": "example", "cause": "example", "claim": {"source": "example", "priority": "idle", "clock_id": "example", "until_us": 1}, "renews": "example", "skill": "example", "impulse": "example", "args": {"example": "Flag"}, "said_us": 1}"#);
     check::<pai_msgs::SkillTask>(&mut failed, "topics.md skills/tasks", r#"{"skill": "example", "stage": "started", "run": "example", "engine": "example", "gate": "example"}"#);
     check::<pai_msgs::SkillTools>(&mut failed, "topics.md skills/tools", r#"{"file": "example"}"#);
+    check::<pai_msgs::SkillsTurnReply>(&mut failed, "topics.md skills/turn/reply", r#"{"skills": {"example": "on"}, "until_restart": true}"#);
+    check::<pai_msgs::SkillsTurnRequest>(&mut failed, "topics.md skills/turn/request", r#"{"skills": ["example"], "to": "on"}"#);
     check::<pai_msgs::TaskApproval>(&mut failed, "topics.md tasks/approvals", r#"{"engine": "example", "decision": "example", "at_unix_ms": 1}"#);
     check::<pai_msgs::TaskEngines>(&mut failed, "topics.md tasks/engines", r#"{"default": "example", "engines": [{"engine": "example", "ready": true, "why": "not_ready", "since_unix_ms": 1}]}"#);
     check::<pai_msgs::TaskStatus>(&mut failed, "topics.md tasks/status", r#"{"store_id": "example", "run": 1, "tasks": [{"task": 1, "engine": "example", "state": "working", "working_s": 1, "last_active_unix_ms": 1, "read_unix_ms": 1, "changes": 1, "changed": true, "new_share": 0.5, "signs": ["tests_pass"], "signs_seen": ["tests_pass"]}], "unread": [1], "settled": [{"task": 1, "engine": "example", "state": "working", "settled": true, "at_unix_ms": 1}]}"#);
@@ -197,14 +199,11 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::MindHearReply>(&mut failed, "topics.md mind/hear/reply", r#"{"accepted": true, "why": "example"}"#);
     check::<pai_msgs::MindHearRequest>(&mut failed, "topics.md mind/hear/request", r#"{"line": "example", "words": "example", "care": true, "again": true, "none_heard": true}"#);
     check::<pai_msgs::MindMomentReply>(&mut failed, "topics.md mind/moment/reply", r#"{"taken": ["example"], "said": true, "why": "example", "say": "example"}"#);
-    check::<pai_msgs::MindMomentRequest>(&mut failed, "topics.md mind/moment/request", r#"{"impulses": ["example"], "opening": "away", "deadline_ms": 1, "talk": {"id": "example", "what": "example", "answers": "example", "args": {"example": {}}, "task": "example", "forgot_us": 1}}"#);
-    check::<pai_msgs::MindState>(&mut failed, "topics.md mind/state", r#"{"at_us": 1, "thinking": true, "why": "example", "since_us": 1, "attends": {"step": "example", "to": "person", "since_us": 1, "said_at_us": 1, "seen_at_us": 1, "at": {"x": 0.5, "y": 0.5}}}"#);
+    check::<pai_msgs::MindMomentRequest>(&mut failed, "topics.md mind/moment/request", r#"{"impulses": ["example"], "opening": "away", "deadline_ms": 1, "talk": {"id": "example", "what": "example", "answers": "example", "args": {"example": {}}, "task": "example", "withheld": "care", "forgot_us": 1}}"#);
     check::<pai_msgs::PeekMonitor>(&mut failed, "topics.md peek/monitor", r#"{"on": true}"#);
     check::<pai_msgs::SeenOptIn>(&mut failed, "topics.md seen/opt_in", r#"{"on": true}"#);
     check::<pai_msgs::ServicesLinkedReply>(&mut failed, "topics.md services/linked/reply", r#"{"linked": [{"name": "example", "ended": true}]}"#);
     check::<pai_msgs::ServicesLinkedRequest>(&mut failed, "topics.md services/linked/request", r#"{"line": "example"}"#);
-    check::<pai_msgs::ServicesReadReply>(&mut failed, "topics.md services/read/reply", r#"{"result": {}, "why": "example"}"#);
-    check::<pai_msgs::ServicesReadRequest>(&mut failed, "topics.md services/read/request", r#"{"line": "example", "args": {}}"#);
     check::<pai_msgs::SetupLanguage>(&mut failed, "topics.md setup/language", r#"{"language": "example"}"#);
     check::<pai_msgs::SetupMeeting>(&mut failed, "topics.md setup/meeting", r#"{"began_ms": 1, "ended_ms": 1, "seen_ms": 1, "face_ms": 1, "petted_ms": 1, "called_ms": 1, "updating": true}"#);
     check::<pai_msgs::SetupVoice>(&mut failed, "topics.md setup/voice", r#"{"voice": "example", "own": "example"}"#);

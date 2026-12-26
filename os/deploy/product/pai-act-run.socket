@@ -1,5 +1,5 @@
 # lampOS acts' socket (contract 0.197; docs/act.md, "The library of acts"): pai-act opens one connection for
-# each act it plays, and systemd starts pai-act-run@.service for it. Nothing runs between two acts.
+# each act it plays, and systemd starts pai-act-run@.service for it. One waits ahead for the next act.
 # In lamp-update's install list (install::PRODUCT): the socket enabled, the template never.
 [Unit]
 Description=lampOS acts' socket

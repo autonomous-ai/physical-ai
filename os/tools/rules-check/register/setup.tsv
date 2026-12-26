@@ -1,2 +1,4 @@
 setup/keys.rs HEYGEN_CHECK_WITHIN	plumbing	the longest a check of a person's own key may take
+setup/settings.rs OLD_SETUP_MOST	plumbing	the most bytes read of the old setup's file, read once for its nos; the voice's own bound, moved with it
+setup/settings.rs WAIT	plumbing	how long one wait for an ask takes before the program looks whether the yeses are still said; an ask ends the wait at once
 setup/voice_topic.rs MOST_BYTES	plumbing	the most bytes read of a file that holds one name
