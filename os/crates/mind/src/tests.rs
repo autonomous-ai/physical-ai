@@ -9640,10 +9640,52 @@ async fn the_lamp_says_that_it_is_back_to_who_was_told_it_was_away() {
         assert_eq!(said, told, "{there} {asks_since} {fails}");
         if told.last() == Some(&BACK) {
             let asked = model.asked()[1].messages.last().unwrap().to_string();
-            for part in ["The internet is there again", "what time is it", "s ago"] {
+            for part in [
+                "The internet is there again",
+                "what time is it",
+                "s ago",
+                "it isn't done",
+            ] {
                 assert!(asked.contains(part), "{part}: {asked}");
             }
         }
+    }
+}
+
+/// What Ana had asked is told while she is there, or nobody else is known to be: not to Bo in her place.
+#[tokio::test]
+async fn once_it_is_back_nobody_is_told_what_somebody_else_had_asked() {
+    let (ana, bo) = ("p-0123456789abcdef", "p-fedcba9876543210");
+    let world = |online: bool, who: &[&str]| {
+        let people: Vec<Value> = (who.iter())
+            .map(|who| {
+                json!({"slot": 1, "person": who, "ids": [format!("t-{who}")],
+                "face": {"n": 1, "ids": [format!("t-{who}")]}})
+            })
+            .collect();
+        let mut world = reached(Some(online), 1);
+        world["people"] = json!(people);
+        world
+    };
+    for (there, told) in [(vec![ana], true), (vec![bo], false), (vec![bo, ana], true)] {
+        let room = Room::default();
+        *room.world.lock().unwrap() = Some(world(false, &[ana]));
+        let turns = vec![
+            Turn::says(&[]).ending(End::Failed),
+            Turn::says(&["I'm back!"]),
+        ];
+        let (mind, model, room, _, _) = in_a_room(room, Some(Went::Did), turns);
+        let asked = Line {
+            why: Some(pai_msgs::CalledWhy::Name),
+            face: Some(format!("t-{ana}")),
+            ..said_ago("h-1.2-3", "how is my test?", 0)
+        };
+        mind.hear_aloud(asked).await.expect("tried");
+        *room.world.lock().unwrap() = Some(world(true, &there));
+        tokio::time::sleep(Duration::from_millis(1_500)).await;
+        let note = model.asked()[1].messages.last().unwrap().to_string();
+        assert!(note.contains("The internet is there again"), "{note}");
+        assert_eq!(note.contains("how is my test?"), told, "{there:?}: {note}");
     }
 }
 
