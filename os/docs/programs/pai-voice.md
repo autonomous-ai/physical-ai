@@ -93,7 +93,7 @@ From the hardware: microphone 2.
 | `apps/said` | – | no program |
 | `chat/out` | – | `pai-cloud` |
 | `devices/ask` | – | `pai-cloud` |
-| `hearing/line` | event | `pai-act`, `pai-body`, `pai-eyes`, `pai-memory`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `hearing/line` | event | `pai-act`, `pai-body`, `pai-control`, `pai-eyes`, `pai-memory`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 | `hearing/turn` | kept | `pai-light`, `pai-mind`, `pai-speak`, `pai-world` |
 | `light/reached` | – | `pai-light`, `pai-skills` |
 | `memory/rules` (the design's; not seen in the code) | – | no program |

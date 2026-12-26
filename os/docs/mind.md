@@ -152,7 +152,8 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
 - **`mind/decision`** (event): `{id, cause, cause_id, acts, said, quiet}`, the contract's
   `MindDecision`, checked before it goes out. Names and closed settings, never words. Every line that is
   the lamp's has one, also a stop, a "wait" and a line let go of (`Mind::decides_nothing`,
-  [0.349](contract/0.349.md)). The mind
+  [0.349](contract/0.349.md)). An answer that was said is told again, the same id, with `over` (`whole`
+  or `cut`), once the last of its parts is over ([0.359](contract/0.359.md)). The mind
   is listed as its publisher from its start, between decisions too: it shows it is alive every
   third of the bus's lease, so `pai-bus info` names it and its readers aren't told it left. The voice
   looks at that while it waits for an answer: when the mind it asked is gone, or has started again, the

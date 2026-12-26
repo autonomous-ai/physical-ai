@@ -228,7 +228,15 @@ def topic_times(messages, topic):
 
 
 def on(messages, topic):
-    return list(topic_times(messages, topic).found)
+    found = list(topic_times(messages, topic).found)
+    if topic != "mind/decision":
+        return found
+    # A decision told again only to say that its words are over (`over`, 0.359) is no second one.
+    acts = {}
+    for m in found:
+        if not m.payload.get("over"):
+            acts[m.payload.get("id")] = m.payload.get("acts") or []
+    return [m for m in found if not (m.payload.get("over") and acts.get(m.payload.get("id")) == (m.payload.get("acts") or []))]
 
 
 def its_name(messages):
