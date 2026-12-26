@@ -1551,8 +1551,8 @@ pub fn prompt_remembering(
 
 /// What is on and off now of what the lamp does by itself, by the names `set_setting` takes. Told
 /// nothing, the talker took "stop watching my desk" for talk and said that it had stopped, and "send
-/// the reports again" for a stop (the main test lamp, 25 Dec). Told only that it doesn't watch, it refused
-/// ten of twelve who asked it to look (26 Dec): so it is told what is still so then.
+/// the reports again" for a stop (the main test lamp, 25 Dec). While it doesn't watch it is also told what is
+/// still so of a look they ask for: what else it is told then says that its eyes are shut.
 pub fn set_note(set: &[(&str, bool)]) -> String {
     if set.is_empty() {
         return String::new();
