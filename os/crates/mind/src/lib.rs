@@ -3328,13 +3328,15 @@ impl Mind {
                 yours::without(call.clone()),
             );
             let call = self.kept_for(call, answer).await;
+            // A correction of what they asked of the lamp is a wish from here on.
+            let name = call.name.clone();
             let done = tokio::task::spawn_blocking(move || {
                 acts::act(actors.as_ref(), &settings, &call, &ask, &cause)
             })
             .await;
             match done {
                 Ok((act, mut result)) => {
-                    if calls[at].name == remembered::CORRECT && result["ok"] == true {
+                    if name == remembered::CORRECT && result["ok"] == true {
                         result[acts::PUT_ASIDE] = put_aside(&result, &answer.kept);
                     }
                     // An act its actor took ends with an outcome under the ask's id; one refused
@@ -3366,7 +3368,7 @@ impl Mind {
                             }
                         }
                     }
-                    answer.heeded |= acts::is_a_wish(&calls[at].name) && result["ok"] == true;
+                    answer.heeded |= acts::is_a_wish(&name) && result["ok"] == true;
                     answer.acts.extend(act);
                     results.push(result);
                 }
@@ -3426,7 +3428,8 @@ impl Mind {
 
     /// A call that keeps or forgets something, with who said it when the lamp knows and, for a
     /// correction, the numbers this answer was told: never the model's word for either.
-    async fn kept_for(&self, mut call: Call, answer: &Answer) -> Call {
+    async fn kept_for(&self, call: Call, answer: &Answer) -> Call {
+        let mut call = acts::as_a_wish(call);
         let forgets = call.name == acts::FORGET;
         if !(forgets || acts::keeps(&call.name)) {
             return call;

@@ -18693,6 +18693,35 @@ async fn a_secret_is_kept_as_one() {
     }
 }
 
+/// What changes of a wish is that wish, in the old one's place, and a secret still: the talk says so of a
+/// correction by the number on their own list. Kept as any fact it was told to everybody (Bench M2 (b)).
+#[tokio::test]
+async fn a_secret_that_is_corrected_stays_one() {
+    let words = "The party is on Saturday, tell nobody.";
+    for (asked_number, op, secret) in [(json!(2), "asked", true), (json!(null), "remember", false)]
+    {
+        let args = json!({"text": words, "asked_number": asked_number});
+        let (mind, _, _, stage) = remembering(
+            vec![
+                Turn::says(&[]).calling(crate::remembered::CORRECT, args),
+                Turn::says(&["Okay."]),
+            ],
+            Stage::default()
+                .answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 9})))
+                .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true}))),
+        );
+        hear(&mind, from("7", "it's on Saturday, not Friday")).await;
+        let asked = stage.asked();
+        assert_eq!(
+            (&asked[0].2["op"], &asked[0].2["text"]),
+            (&json!(op), &json!(words))
+        );
+        assert_eq!(asked[0].2["secret"] == true, secret);
+        // The old one goes once the new one is there.
+        assert_eq!(asked.len(), if secret { 2 } else { 1 });
+    }
+}
+
 /// "For an hour" is kept with when that is, by the lamp's clock. A time that is past or is none is
 /// not kept as one for good, and the model is told why.
 #[tokio::test]
