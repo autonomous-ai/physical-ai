@@ -1916,6 +1916,7 @@ impl Mind {
             acts: Vec::new(),
             spaced: true,
             after_acts: false,
+            told: 0,
             id: id.clone(),
             cause_id: line.line.clone(),
             asked_us: line.said_us(),
@@ -2152,6 +2153,7 @@ impl Mind {
         // cancel one; what failed, then another way. One that calls nothing is the end.
         for _ in 0..MOST_ROUNDS {
             let told = answer.text.len();
+            answer.told = told;
             let calls = match self.round(turn, ask.clone(), begun.take(), answer).await {
                 Ok(calls) => calls,
                 Err(code) => return code,
@@ -2788,7 +2790,8 @@ impl Mind {
                 continue;
             }
             if call.name == search::NAME {
-                results.push(self.web_search(line, call).await);
+                let heard = answer.text[answer.told..].to_owned();
+                results.push(self.web_search(line, call, &heard).await);
                 continue;
             }
             if call.name == see::NAME {
@@ -3527,9 +3530,10 @@ impl Mind {
 
     /// A `web_search` the model called: begun, and told when it is there ([`looked`]). A read, not an
     /// act: nothing joins the decision's acts.
-    async fn web_search(&self, line: &Line, call: &Call) -> Value {
+    /// `heard`: what they have heard with the call.
+    async fn web_search(&self, line: &Line, call: &Call, heard: &str) -> Value {
         match search::query_of(&call.args) {
-            Some(query) => self.look_up(line, query).await,
+            Some(query) => self.look_up(line, query, heard).await,
             None => serde_json::json!({"ok": false, "why": search::why::NO_QUERY}),
         }
     }
@@ -3649,6 +3653,8 @@ struct Answer {
     spaced: bool,
     /// The acts have run, and the next words are the first after them.
     after_acts: bool,
+    /// How much of `text` was sent before this round.
+    told: usize,
     id: String,
     cause_id: String,
     /// When its line was asked ([`Line::said_us`]).
