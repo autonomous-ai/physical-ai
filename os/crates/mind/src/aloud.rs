@@ -1070,8 +1070,9 @@ impl Mind {
     /// their place where it failed.
     ///
     /// Something a person asked for that waits for the voice meanwhile ("your tea is ready", in a
-    /// long story) is told as the sentence under way ends: the talk ends there, `pai-act` gives the
-    /// turn to what waits, and the rest is said after it as a talk of its own (contract 0.275).
+    /// long story), or what a part of the lamp has to say, is told as the sentence under way ends: the
+    /// talk ends there, `pai-act` gives the turn to what waits, and the rest is said after it as a talk
+    /// of its own (contract 0.275).
     async fn say_talk(
         &self,
         talk: &Talk<'_>,
@@ -1344,9 +1345,9 @@ impl Mind {
             .unwrap_or(false)
     }
 
-    /// Returns as a sentence of `talk` ends while something else that a person asked for waits for the
-    /// voice: how many characters of the words said now there are up to there. Never for an answer to
-    /// words that may mean harm, nor while the line with a place to turn is to come at the end of this
+    /// Returns as a sentence of `talk` ends while something else that is to be told waits for the voice
+    /// ([`crate::Senses::asked_beside`]): how many characters of the words said now there are up to
+    /// there. Never for an answer to words that may mean harm, nor while the line with a place to turn is to come at the end of this
     /// one, whoever says it ([`Mind::place_told`]): what waits comes after that.
     async fn gives_way(&self, talk: &Talk<'_>) -> u32 {
         loop {

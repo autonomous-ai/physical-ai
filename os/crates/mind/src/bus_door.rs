@@ -1175,7 +1175,9 @@ impl Senses for BusSenses {
         let answers = self.answering_now();
         let mine = |by: &String| by == line || answers.as_ref() == Some(by);
         let mut asks = self.at_voice().into_iter();
-        asks.any(|ask| ask.asked_by.is_some_and(|by| !mine(&by)))
+        asks.any(|ask| {
+            ask.from == pai_msgs::ActFrom::Part || ask.asked_by.is_some_and(|by| !mine(&by))
+        })
     }
     fn sentence_ends(&self) -> Option<(u32, Duration)> {
         let sounds = self.sounds.lock().ok()?;
@@ -1627,7 +1629,9 @@ pub fn contract(decision: &Decision) -> Result<pai_msgs::MindDecision, String> {
             Ok(MindAct {
                 actor,
                 verb: act.verb.clone(),
-                setting: act.setting.clone(),
+                // In the model's own words, for a move the lamp may not have. No code, it is left out
+                // here, and the decision isn't lost with it: nobody would hear that it answered.
+                setting: act.setting.clone().filter(|set| pai_msgs::is_code(set)),
             })
         })
         .collect::<Result<Vec<_>, String>>()?;

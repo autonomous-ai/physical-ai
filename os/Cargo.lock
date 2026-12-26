@@ -4100,6 +4100,7 @@ dependencies = [
  "pai-checked-replace",
  "pai-controls",
  "pai-gemini",
+ "pai-ipc",
  "pai-local-time",
  "pai-msgs",
  "pai-robot-file",

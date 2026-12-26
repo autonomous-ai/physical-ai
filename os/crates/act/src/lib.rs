@@ -3926,14 +3926,16 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// A talk said as it is written, against a voice of the test's own: its first piece is the whole
-    /// talk's ask, with the line, the cause and a claim; each later one goes on as it came, and one
-    /// asked again is the voice's to say once. Its asker stops it by that ask's id, and after its end
-    /// nobody hears more of it.
-    #[test]
-    fn a_talk_goes_to_the_voice_as_it_is_written() {
+    /// What `pai-mind`'s `asks` come to, one after the other, against a voice of the test's own: each
+    /// answer, and what the voice heard, a talk's stop too. `ran_out`: a talk's turn has run out before
+    /// it is taken back (`w1`), as in the middle of a long story.
+    fn at_a_voice(
+        name: &str,
+        asks: Vec<Value>,
+        ran_out: bool,
+    ) -> (Act, Vec<ActAskReply>, Vec<(String, Value)>) {
         use pai_bus::action;
-        let root = std::path::PathBuf::from(format!("/tmp/act-piece-{}", std::process::id()));
+        let root = std::path::PathBuf::from(format!("/tmp/act-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
         let caller = |unit: &str| pai_bus::caller::Caller {
@@ -3987,35 +3989,24 @@ mod tests {
             }
             heard
         });
-        let piece = |id: &str, piece: Value| {
-            json!({"id": id, "at_us": now, "from": "talk", "piece": piece,
-                "action": {"kind": "talk", "what": "answer", "answers": "l1",
-                    "args": {"start_before_us": now + 9_000_000}}})
-        };
-        let asks = [
-            piece("p0", json!({"talk": "t0", "n": 2, "text": "Too late."})),
-            piece("p1", json!({"talk": "t1", "n": 1, "text": "Hello, "})),
-            piece("p2", json!({"talk": "t1", "n": 2, "text": "it is ten."})),
-            json!({"id": "w1", "at_us": now, "from": "talk",
-                "action": {"kind": "withdraw", "what": "p1"}}),
-        ];
         let ask_bus = bus.clone();
-        // It is taken back after its turn has run out, as in the middle of a long story.
         let later_us = std::sync::Arc::new(AtomicU64::new(0));
         let later = std::sync::Arc::clone(&later_us);
         let asker = thread::spawn(move || {
             let mut client =
                 Client::new_private(&ask_bus, ActAskReply::SERVICE, ActAskReply::STEM, "mind")
                     .unwrap();
-            asks.map(|body| {
+            let answer = |body: Value| {
                 let id = body["id"].as_str().unwrap().to_owned();
                 if id == "w1" {
-                    later.store(2 * turns::HOLDS_US, Ordering::SeqCst);
+                    let by_us = if ran_out { 2 * turns::HOLDS_US } else { 0 };
+                    later.store(by_us, Ordering::SeqCst);
                     thread::sleep(Duration::from_millis(50));
                 }
                 let reply = client.call(&id, &body, Duration::from_secs(5)).unwrap();
                 serde_json::from_value::<ActAskReply>(reply).unwrap()
-            })
+            };
+            asks.into_iter().map(answer).collect::<Vec<_>>()
         });
         while !asker.is_finished() {
             let now = pai_ipc::monotonic_us() + later_us.load(Ordering::SeqCst);
@@ -4024,11 +4015,33 @@ mod tests {
             act.poll(now);
             thread::sleep(Duration::from_millis(1));
         }
-        assert!(!act.turns.has("p1"), "its turn has run out");
         let replies = asker.join().unwrap();
         let _ = done.send(());
         let heard = speaks.join().unwrap();
         let _ = std::fs::remove_dir_all(&root);
+        (act, replies, heard)
+    }
+
+    /// A talk said as it is written: its first piece is the whole talk's ask, with the line, the cause
+    /// and a claim; each later one goes on as it came, and one asked again is the voice's to say once.
+    /// Its asker stops it by that ask's id, and after its end nobody hears more of it.
+    #[test]
+    fn a_talk_goes_to_the_voice_as_it_is_written() {
+        let now = pai_ipc::monotonic_us();
+        let piece = |id: &str, piece: Value| {
+            json!({"id": id, "at_us": now, "from": "talk", "piece": piece,
+                "action": {"kind": "talk", "what": "answer", "answers": "l1",
+                    "args": {"start_before_us": now + 9_000_000}}})
+        };
+        let asks = vec![
+            piece("p0", json!({"talk": "t0", "n": 2, "text": "Too late."})),
+            piece("p1", json!({"talk": "t1", "n": 1, "text": "Hello, "})),
+            piece("p2", json!({"talk": "t1", "n": 2, "text": "it is ten."})),
+            json!({"id": "w1", "at_us": now, "from": "talk",
+                "action": {"kind": "withdraw", "what": "p1"}}),
+        ];
+        let (act, replies, heard) = at_a_voice("piece", asks, true);
+        assert!(!act.turns.has("p1"), "its turn has run out");
         let said: Vec<_> = (replies.iter())
             .map(|reply| (reply.turn.as_str(), reply.why.as_deref()))
             .collect();
@@ -4050,6 +4063,33 @@ mod tests {
             heard[1].1,
             json!({"talk": "t1", "n": 2, "text": "it is ten."})
         );
+    }
+
+    /// A story is written in a few seconds and said for twenty. All its words are with the voice when a
+    /// reminder comes to wait behind it, and it is still taken back, to make room for that one.
+    #[test]
+    fn a_story_with_all_its_words_is_taken_back_for_what_waits_behind_it() {
+        let now = pai_ipc::monotonic_us();
+        let asks = vec![
+            json!({"id": "p1", "at_us": now, "from": "talk", "asked_by": "l1",
+                "piece": {"talk": "t1", "n": 1, "text": "Once it rained. ", "ended": "whole"},
+                "action": {"kind": "talk", "what": "answer", "answers": "l1",
+                    "args": {"start_before_us": now + 9_000_000}}}),
+            json!({"id": "p2", "at_us": now, "from": "talk", "asked_by": "p2",
+                "piece": {"talk": "t2", "n": 1, "text": "Your tea is ready.", "ended": "whole"},
+                "action": {"kind": "talk", "what": "answer",
+                    "args": {"start_before_us": now + 9_000_000}}}),
+            json!({"id": "w1", "at_us": now, "from": "talk",
+                "action": {"kind": "withdraw", "what": "p1"}}),
+        ];
+        let (_, replies, heard) = at_a_voice("story", asks, false);
+        let said: Vec<_> = (replies.iter())
+            .map(|reply| (reply.turn.as_str(), reply.why.as_deref()))
+            .collect();
+        let yes = ("given", None);
+        assert_eq!(said, [yes, ("waits", None), yes], "{heard:?}");
+        let ids: Vec<_> = heard.iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(ids[..2], ["p1", "stopped"]);
     }
 
     /// What the voice is asked when `unit` has something to say, as `from` and under the name `source`: words, or the
