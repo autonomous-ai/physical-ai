@@ -717,7 +717,9 @@ def signals_as_said(messages, report, speed=1):
                     break
             if told is not None:
                 took.append((told.at_us - m.at_us) / 1e3)
-            elif i + 1 < len(said) and said[i + 1].at_us - m.at_us <= again_us:
+            elif i + 1 < len(said) and (said[i + 1].at_us - m.at_us <= again_us or said[i + 1].at_us - m.at_us < within_us
+                                        and not any(m.at_us <= v.at_us < said[i + 1].at_us for v in views[k:])):
+                # A newer one came at once, or before the world said anything: on a machine that stood still it has only the newer one to tell.
                 soon += 1
             elif any(m.at_us <= at < m.at_us + within_us for at in jumps):
                 jumped += 1
