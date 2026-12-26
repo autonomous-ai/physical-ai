@@ -3071,7 +3071,9 @@ impl Mind {
                 results.push(acts::not_taken(why));
                 continue;
             }
-            if let Err(which) = answer.several.asked(call) {
+            if answer.whose_yes(call).is_none()
+                && let Err(which) = answer.several.asked(call)
+            {
                 results.push(which);
                 continue;
             }
@@ -3358,10 +3360,13 @@ impl Mind {
         (*forgot_us == self.senses.forgot_us()).then(|| person.clone())
     }
 
-    /// Memory's id of who asked for `call`: whoever said the line it names, where the lines `answer` is to
-    /// may be of more than one ([`whose::Several`]), and else who said its line. As found when it came, or,
-    /// when nobody was, as the world has them now.
+    /// Memory's id of who asked for `call`: whose yes brought it, or whoever said the line it names, where the
+    /// lines `answer` is to may be of more than one ([`whose::Several`]), and else who said its line. As found
+    /// when it came, or, when nobody was, as the world has them now.
     async fn who_said(&self, answer: &Answer, call: &Call) -> Option<String> {
+        if let Some(Whose::Person(theirs)) = answer.whose_yes(call) {
+            return Some(theirs.clone());
+        }
         match answer.several.asked(call) {
             Ok(Some((by, forgot_us))) => {
                 let known = forgot_us == self.senses.forgot_us();
@@ -3427,7 +3432,11 @@ impl Mind {
         answer: &mut Answer,
     ) -> Yes {
         // As the model made it: a skill's own function stands in the run it became.
-        let args = call.args.get("args").unwrap_or(&call.args).clone();
+        let mut args = call.args.get("args").unwrap_or(&call.args).clone();
+        // The line it was asked in said whose it is, and is another one by the time of their yes.
+        if let Some(args) = args.as_object_mut() {
+            args.remove(whose::ASKED_IN);
+        }
         let mut too_soon = false;
         if let Some((asked, reply, done)) = &mut answer.their_yes
             && (asked.call()).is_some_and(|asked| asked.name == function && asked.args == args)
@@ -4557,6 +4566,13 @@ impl Answer {
     /// The id its round's call `at` is asked by: no two of one answer have the same.
     fn ask_id(&self, at: usize) -> String {
         format!("{}-a{}", self.id, self.called + at + 1)
+    }
+
+    /// Whose answer to the lamp's own question brought `call`, if one did: it is for them, whoever else
+    /// speaks in the lines this answer is to.
+    fn whose_yes(&self, call: &Call) -> Option<&Whose> {
+        let (asked, ..) = self.their_yes.as_ref()?;
+        (asked.call() == Some(call)).then_some(&asked.whose)
     }
 
     /// What the talk is told to ask them, `ask`, once it is known what `will` be done with their yes, all of

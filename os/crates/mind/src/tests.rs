@@ -4878,6 +4878,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         asks_first: None,
         was_asked: None,
         their_yes: None,
+        several: crate::whose::Several::default(),
         work_stopped: Vec::new(),
         person: None,
         face_n: None,
@@ -18230,6 +18231,77 @@ async fn a_yes_after_something_else_the_lamp_said_forgets_nothing() {
         );
         let told = json!(model.asked()[2].messages).to_string();
         assert_eq!(told.contains(IT_WAS_ASKED), gone, "{words}: {told}");
+    }
+}
+
+/// With somebody else's line in the same answer only Ana's own yes counts, and it is hers whoever spoke last:
+/// "Yes, do it!" over her "Hm, wait a second." forgets nothing, whatever line the model says it is for
+/// (Reviewer 6 on #12992, 26 Dec).
+#[tokio::test]
+async fn her_yes_is_hers_alone_with_anothers_line_beside_it() {
+    let call = |args| Turn::says(&[]).calling(acts::FORGET_ME, args);
+    let (wait, yes) = ("Hm, wait a second.", "Yes, do it.");
+    for (hers, theirs, turns, gone) in [
+        (
+            wait,
+            "Yes, do it!",
+            vec![
+                call(json!({"asked_in": wait})),
+                Turn::says(&["other"]),
+                Turn::says(&["Ana, shall I? "]),
+            ],
+            false,
+        ),
+        (
+            yes,
+            "What time is it?",
+            vec![
+                Turn::says(&["It's ten."]),
+                Turn::says(&["Yes"]),
+                // Nothing was left out.
+                Turn::says(&["No"]),
+                Turn::says(&["It's gone. And it's ten."]),
+            ],
+            true,
+        ),
+    ] {
+        let stage = Stage::default()
+            .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true})))
+            .answering(acts::SCHEDULE_CALL, Ok(json!({"ok": true})));
+        let all = [
+            vec![call(json!({})), Turn::says(&["Everything, for good? "])],
+            turns,
+        ];
+        let (mind, model, _, stage) = remembering(all.concat(), stage);
+        hear(&mind, from("7", "Forget everything about me")).await;
+        let both = Line {
+            line: "l-3".into(),
+            earlier: vec![EarlierLine {
+                line: "l-2".into(),
+                words: hers.into(),
+                who: None,
+                face: Some("7".into()),
+                called: pai_msgs::Called {
+                    open: true,
+                    why: Some(pai_msgs::CalledWhy::Name),
+                },
+                start_us: clock::now_us(),
+                early: false,
+                voice: None,
+            }],
+            ..from("8", theirs)
+        };
+        hear(&mind, both).await;
+        let asked = stage.asked();
+        assert_eq!(!asked.is_empty(), gone, "{hers}: {asked:?}");
+        if gone {
+            assert_eq!(asked[0].2["person"], ANA, "{asked:?}");
+        }
+        let judged = json!(model.asked()[3].messages).to_string();
+        assert!(
+            judged.contains(hers) && !judged.contains(theirs),
+            "{judged}"
+        );
     }
 }
 
