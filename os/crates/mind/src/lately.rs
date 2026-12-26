@@ -197,8 +197,7 @@ fn own_line(line: &Own, told: &Told<'_>, mind: Option<&Mind>) -> String {
     let words = quoted(&line.text);
     if !line.theirs {
         let pictured = mind.is_some_and(|mind| mind.held.from_a_picture(&line.of));
-        let said =
-            crate::held::you_said_from(pictured, &words, &quoted(&line.unheard), line.cut);
+        let said = crate::held::you_said_from(pictured, &words, &quoted(&line.unheard), line.cut);
         return match is_question(line) {
             true => said.replacen("you said: ", "you asked: ", 1),
             false => said,
