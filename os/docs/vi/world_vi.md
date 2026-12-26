@@ -122,6 +122,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 | `slide` | `open`, `closed`, `fault` (có nối dây nhưng không đọc được) hoặc `not_wired`; vắng mặt khi phần điều khiển không nói gì | `controls/state` |
 | `touch`, `press` | lần chạm và lần nhấn mới nhất, đúng như đã nói | `controls/touch`, `controls/gesture` |
 | `held` | `[{source, name, contact_id, began_us}]`: tay đang đặt ở đâu trên đèn | `controls/touch_state` |
+| `head` | `{hand, since_us}` ([contract 0.360](../contract/0.360.md)): có tay trên đầu đèn hay không, và từ lúc nào. Cả hai vắng mặt khi không ai biết được: không đọc được miếng cảm ứng, cảm ứng đang tắt, hoặc thân đèn tự tì đầu vào vật gì. Một cú chạm quá ngắn để hiện trong trạng thái vẫn tính lại thời gian không có tay | `controls/touch_state`, `controls/touch` |
 | `sudden`, `due` | âm thanh đột ngột mới nhất; lời nhắc đã đến hạn | `ears/sudden`, `schedule/due` |
 | `mute` | ai đã tắt tiếng giọng nói, và vì sao | `voice/mute` |
 | `camera` | camera có được mở lúc này không: false trừ khi giọng nói cho phép | `voice/camera_permit`, chỉ từ `pai-voice` |
