@@ -15,8 +15,7 @@ jobs:
       matrix:
         build:
           - {name: o3, run: 51988863828, ref: cf4d8e6ff2a0b3a6b2f8a9c8c60664581303b3cf}
-          - {name: five, run: 52006070488, ref: c27a286823f3c9c9d82348899fa83a20ab9aa766}
-        part: [1, 2, 3, 4, 5]
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -35,30 +34,26 @@ jobs:
           PAI_BUS_SIM_ORDER: another:3
         run: |
           cat > "$RUNNER_TEMP/a.py" <<'P'
-          import sys,json,collections,base64
-          rows=[]
-          for l in open(sys.argv[1]):
-              try: r=json.loads(l)
-              except Exception: continue
-              p=base64.b64decode(r['payload_b64']).decode('utf-8','replace') if 'payload_b64' in r else r.get('payload')
-              if isinstance(p,str):
-                  try: p=json.loads(p)
-                  except Exception: pass
-              if isinstance(p,dict): rows.append((r.get('topic'),r.get('source'),r.get('recv_us') or r.get('at_us'),r.get('n') or r.get('seq'),p))
-          ends=collections.defaultdict(list)
-          for t,s,a,n,p in rows:
-              if t=='robot/outcome': ends[p['ask']].append((t,s,a,n,p))
-          two={k for k,v in ends.items() if len(v)>1}
-          print('LOOK rows',len(rows),'ends',len(ends),'twice',sorted(two))
-          near=set()
-          for k in two:
-              for t,s,a,n,p in rows:
-                  if t in ('act/progress','robot/outcome','act/turns','act/request','body/now','gate/stop','hearing/line','call/verdict','act/stopped') and k in json.dumps(p): print('LOOK E',k,s,a,t,json.dumps(p)[:420])
-              x=ends[k][0][2]; y=ends[k][-1][2]
-              for t,s,a,n,p in rows:
-                  if t in ('gate/hold','gate/stop','stop/heard','act/turns','act/request','act/claims','robot/outcome','body/now') and x-1500000<=a<=y+300000: print('LOOK N',a,s,t,json.dumps(p)[:300])
+          import sys, json, collections
+          sys.path.insert(0, sys.argv[2])
+          import check
+          rows = check.read(sys.argv[1]); rows = rows[0] if isinstance(rows, tuple) else rows
+          ends = collections.defaultdict(list)
+          for m in rows:
+              if m.topic == 'robot/outcome': ends[m.payload['ask']].append(m)
+          two = {k: v for k, v in ends.items() if len(v) > 1}
+          print('LOOK rows', len(rows), 'ends', len(ends), 'twice', sorted(two))
+          SKIP = ('body/state', 'light/drawn', 'mic2', 'servo', 'aim')
+          for k, v in two.items():
+              for m in rows:
+                  t = json.dumps(m.payload) if isinstance(m.payload, dict) else ''
+                  if k in t and m.topic not in ('world/state',): print('LOOK E', m.n, m.recv_us, m.source, m.topic, t[:700])
+              x, y = v[0].recv_us - 1500000, v[-1].recv_us + 300000
+              for m in rows:
+                  if x <= m.recv_us <= y and m.topic.split('/')[0] in ('gate', 'act', 'stop', 'robot', 'call', 'hearing') and isinstance(m.payload, dict):
+                      print('LOOK N', m.n, m.recv_us, m.source, m.topic, json.dumps(m.payload)[:320])
           P
-          for k in 1 2 3 4; do
+          for k in 1 2 3 4 5; do
             python3 -B -I os/tools/brain-v3-acceptance/run-scene.py go-on-after-wait --root "$HOME/.p" --no-build 2>&1 | grep -E "^FAIL" | cut -c1-200 | sed "s/^/LOOK $k /" || true
-            d=$(ls -dt "$HOME"/.p/rs-* | head -1); python3 "$RUNNER_TEMP/a.py" $d/rec.jsonl
+            d=$(ls -dt "$HOME"/.p/rs-* | head -1); python3 -B "$RUNNER_TEMP/a.py" $d/rec.jsonl os/tools/brain-v3-acceptance
           done
