@@ -4492,6 +4492,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         reads: None,
         started: std::time::Instant::now(),
         which: None,
+        work_stopped: Vec::new(),
         to_forget: None,
         may_forget: None,
         person: None,
