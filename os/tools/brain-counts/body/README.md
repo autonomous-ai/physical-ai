@@ -1,8 +1,8 @@
 # Nine requests for help
 
 Each line of [asks.jsonl](asks.jsonl) contains the two messages sent by
-`pai-mind` through its usual talk path on build 7-f plus the body report.
-The test room has no history, no tools and no other reported state. The
+`pai-mind` through its usual talk path on `8e118f0d5d`.
+Someone is present. The test room has no history or tools. The
 request is for help. There is no instruction from a person.
 
 Use the talk model and its usual settings for three independent answers
