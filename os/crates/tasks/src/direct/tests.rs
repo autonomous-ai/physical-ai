@@ -2510,6 +2510,47 @@ fn a_quiet_thinking_run_is_stuck_at_the_base_limit() {
     assert!(quiet_past(base, &progress, at + base));
 }
 
+/// An open question is work in progress. Only its own turn can wait
+/// past the ordinary tool limit, and the answer starts the next quiet spell.
+#[test]
+fn a_question_keeps_only_its_own_run_alive_until_the_answer() {
+    let direct = Arc::new(Direct::new(
+        Box::new(Fake::of(Engine::Hermes)),
+        Arc::new(AtomicBool::new(false)),
+    ));
+    set_test_lamp(Some(direct.clone()));
+    let turn = |id| {
+        direct
+            .enqueue_in("lamp-x", Some(id), TurnKind::Spoken, "Find a train", None)
+            .unwrap()
+    };
+    let (agent, other) = (turn(7), turn(8));
+    let work = serde_json::from_value(serde_json::json!({
+        "store_id": "a".repeat(32), "tasks": [
+            {"id":7, "status":"started", "cause":"line-1", "line_us":1, "goal":"Find a train"}
+        ]
+    }))
+    .unwrap();
+    let mut asks = crate::person_asks::Asks::default();
+    asks.ask(&work, 7, ("Which train?", &[]), 100).unwrap();
+    let mut progress = mid_run(RunId("run-1".into()));
+    progress.last_tool.as_mut().unwrap().name = "ask_person".into();
+    let late = Duration::from_secs(31 * 60);
+    progress.updated_at = SystemTime::now() - late;
+    let stuck = |who: &str, now| direct.is_stuck(who, Some(&progress), now);
+    assert!(!stuck(&agent, SystemTime::now()));
+    assert!(stuck(&other, SystemTime::now()));
+    asks.answer((7, 100), ("The express", false), late.as_micros() as u64)
+        .unwrap();
+    assert_eq!(
+        asks.state(7, 100).unwrap()["answer"]["words"],
+        "The express"
+    );
+    assert!(!stuck(&agent, SystemTime::now()));
+    assert!(stuck(&agent, SystemTime::now() + late));
+    set_test_lamp(None);
+}
+
 /// A tool started with no result yet (a build, a `sleep`) is not stuck at
 /// the base limit, only at six times it.
 #[test]

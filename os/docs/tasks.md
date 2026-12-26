@@ -8177,9 +8177,9 @@ used only to say it.
   `tasks/progress` the work then waits for the person, with the question as its
   `note` and its number in `asks`, so it is told as above. The question waits
   until the person answers or the work ends, stops or is forgotten.
-  Only the person who gave the work can answer. In a private room, if the
-  lamp has no name for them, it can use the same tracked face from the
-  original request while it still has that line.
+  The direct session counts the answer as progress. It checks for stalls on
+  all other runs while this one waits. The robot's Hermes entry leaves that
+  decision to the session owner, who knows which job asked the person.
   What of it they have to hear as it stands comes in `say` ([0.328](contract/0.328.md)).
 - **Work typed in the app** is answered there. A thread of the voice
   (`crates/voice/src/task_news.rs`) reads `list`, `get_task` and

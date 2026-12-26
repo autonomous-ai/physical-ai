@@ -61,6 +61,7 @@ impl Asks {
             answer: None,
         };
         self.0.insert(id, asked);
+        crate::direct::waiting_for_person(id, true);
         Ok(json!({"id": id, "word": word}))
     }
 
@@ -85,6 +86,7 @@ impl Asks {
             return Err("asked_since");
         }
         asked.answer = Some(json!({"words": said.0, "yes": said.1}));
+        crate::direct::waiting_for_person(id, false);
         Ok(json!({"id": id, "word": word, "answered": true}))
     }
 
@@ -117,7 +119,13 @@ impl Asks {
                 work.id == *id && work.status == WorkStatus::Started && work.goal.is_some()
             })
         };
-        self.0.retain(|id, _| going(id));
+        self.0.retain(|id, question| {
+            let keep = going(id);
+            if !keep && question.answer.is_none() {
+                crate::direct::waiting_for_person(*id, false);
+            }
+            keep
+        });
     }
 
     /// Tell the questions still waiting, each under its original number.
