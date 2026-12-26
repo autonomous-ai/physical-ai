@@ -1,4 +1,4 @@
-//! How the lamp's own acts go (`act/progress`, `docs/brain-v3-contract.md`): the part that does an act
+//! What becomes of each ask (`act/progress`, `docs/brain-v3-contract.md`): the part that does it
 //! tells that it started, where it lasts, and its end, once. `pai-act` tells what no part can: that one
 //! waits, and the end of one it never gave on. It takes the place of `robot/outcome`, whose readers
 //! move to it one by one; until then each end is told on both, made here from the one, so the two can't
@@ -34,6 +34,13 @@ pub enum ActSort {
     /// Of a timer, a reminder or an alarm: set, moved or ended.
     Timer,
     Setting,
+    /// A skill's run on the robot.
+    Skill,
+    /// Work asked of an agent: that it was handed over, stopped or signed in to. How the work itself
+    /// stands is `tasks/progress`.
+    Work,
+    /// A tool of an app's.
+    Tool,
 }
 
 fn yes() -> bool {
@@ -100,6 +107,8 @@ impl ActProgress {
         pai_bus::Writer::new("pai-voice.service", "root"),
         pai_bus::Writer::new("pai-actions.service", "pai"),
         pai_bus::Writer::new("pai-schedule.service", "pai"),
+        pai_bus::Writer::new("pai-skills.service", "pai"),
+        pai_bus::Writer::new("pai-tasks.service", "pai"),
         pai_bus::Writer::new("pai-act.service", "pai"),
         pai_bus::Writer::new("pai-world.service", "pai"),
     ];
@@ -108,24 +117,23 @@ impl ActProgress {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
     }
 
-    /// The act `id` of the part `who` waits: taken at `at_us`, and can't go yet. None as [`Self::started`].
-    pub fn waits(ask: (&str, Option<&str>), who: Actor, what: String, at_us: u64) -> Option<Self> {
-        Some(Self {
+    /// The act `id` of the part `who` waits: taken at `at_us`, and can't go yet.
+    pub fn waits(ask: (&str, Option<&str>), who: Actor, what: String, at_us: u64) -> Self {
+        Self {
             status: ActStatus::Waits,
             began: false,
-            ..Self::started(ask, who, what, at_us, 0)?
-        })
+            ..Self::started(ask, who, what, at_us, 0)
+        }
     }
 
-    /// The act `id` of the part `who` started at `at_us`, asked for `took_ms` before. None for a part
-    /// whose own is no act.
+    /// The act `id` of the part `who` started at `at_us`, asked for `took_ms` before.
     pub fn started(
         (id, cause): (&str, Option<&str>),
         who: Actor,
         what: String,
         at_us: u64,
         took_ms: u64,
-    ) -> Option<Self> {
+    ) -> Self {
         let end = RobotOutcome {
             ask: id.to_owned(),
             cause: cause.map(str::to_owned),
@@ -141,10 +149,10 @@ impl ActProgress {
             undone: Vec::new(),
             heard: None,
         };
-        Some(Self {
+        Self {
             status: ActStatus::Started,
-            ..Self::of(&end)?
-        })
+            ..Self::of(&end)
+        }
     }
 
     /// The act's end as `robot/outcome` tells it; none while it waits or goes on.
@@ -165,6 +173,9 @@ impl ActProgress {
                 ActSort::Light => Actor::Light,
                 ActSort::Timer => Actor::Schedule,
                 ActSort::Setting => Actor::Actions,
+                ActSort::Skill => Actor::Skills,
+                ActSort::Work => Actor::Tasks,
+                ActSort::Tool => Actor::Apps,
             },
             what: self.what.clone(),
             outcome,
@@ -179,23 +190,24 @@ impl ActProgress {
         })
     }
 
-    /// The same end, as this topic tells it. None for a skill's run and for work, which are no act
-    /// (`tasks/progress` tells them), and for an app's tool, which answers its caller.
-    pub fn of(end: &RobotOutcome) -> Option<Self> {
+    /// The same end, as this topic tells it.
+    pub fn of(end: &RobotOutcome) -> Self {
         let kind = match end.who {
             Actor::Voice => ActSort::Speech,
             Actor::Body => ActSort::Move,
             Actor::Light => ActSort::Light,
             Actor::Schedule => ActSort::Timer,
             Actor::Actions => ActSort::Setting,
-            Actor::Skills | Actor::Tasks | Actor::Apps => return None,
+            Actor::Skills => ActSort::Skill,
+            Actor::Tasks => ActSort::Work,
+            Actor::Apps => ActSort::Tool,
         };
         let status = match end.outcome {
             Went::Did => ActStatus::Done,
             Went::Failed => ActStatus::Failed,
             Went::Cut | Went::Dropped => ActStatus::Stopped,
         };
-        Some(Self {
+        Self {
             id: end.ask.clone(),
             status,
             kind,
@@ -212,7 +224,7 @@ impl ActProgress {
             undone: end.undone.clone(),
             at_us: end.at_us,
             took_ms: end.took_ms,
-        })
+        }
     }
 
     /// What was done began, was stopped by nobody, and a part that couldn't says why; the names and

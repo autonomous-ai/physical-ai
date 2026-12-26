@@ -50,11 +50,11 @@ impl ActEnds {
         task: Option<u64>,
     ) -> io::Result<()> {
         let old = self.outcome.publish_json(at_us, end).map(drop);
-        let new = ActProgress::of(end).map_or(Ok(()), |progress| {
-            let progress = ActProgress { task, ..progress };
-            self.progress.publish_json(at_us, &progress).map(drop)
-        });
-        old.and(new)
+        let progress = ActProgress {
+            task,
+            ..ActProgress::of(end)
+        };
+        old.and(self.progress.publish_json(at_us, &progress).map(drop))
     }
 }
 

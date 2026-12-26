@@ -1211,10 +1211,7 @@ impl Act {
     }
 
     /// An act that waits or started, on `act/progress`, with the work and the person it is for.
-    fn going(&mut self, told: Option<ActProgress>, asked_by: Option<String>) {
-        let Some(told) = told else {
-            return;
-        };
+    fn going(&mut self, told: ActProgress, asked_by: Option<String>) {
         let task = self.turns.task_of(&told.id);
         let told = ActProgress {
             task,

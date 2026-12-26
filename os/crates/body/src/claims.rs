@@ -858,7 +858,7 @@ impl Outcomes {
         let took_ms = since.saturating_sub(active.start) / 1000;
         let what = named(active.name);
         let act = ActProgress::started(ask, Actor::Body, what, at, took_ms);
-        if !act.is_some_and(|act| act.check().is_ok() && self.ends.goes_on(&act).is_ok()) {
+        if act.check().is_err() || self.ends.goes_on(&act).is_err() {
             eprintln!("pai-body: a move's start can't be said");
         }
     }
