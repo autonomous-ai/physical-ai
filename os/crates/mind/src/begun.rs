@@ -337,7 +337,7 @@ impl Mind {
         let own = read.own.clone();
         let whose = whose(&line, read.world.as_ref());
         let room = Room::of(read.world.as_ref(), self.senses.set_now());
-        let left = self.look_at_left(&line);
+        let left = self.look_at_left(&line, read.world.as_ref());
         // Begun before anybody knows who says the answer: taken to be the mind's own to say.
         let care = self.care_for(&line);
         let first = self.first(&line, read, &left, &care);
@@ -414,7 +414,7 @@ impl Mind {
         };
         let Some(begun) = begun else {
             let read = self.read_for(line).await;
-            let left = self.take_left(line, answer);
+            let left = self.take_left(line, read.world.as_ref(), answer);
             let care = self.care_for(line);
             return (self.first(line, read, &left, &care), None);
         };
@@ -422,7 +422,7 @@ impl Mind {
         // The eyes may have known who it is only since: a pause can last.
         let answering = of(line);
         let (own, world) = tokio::join!(self.last_lines(&answering), self.world());
-        let left = self.take_left(line, answer);
+        let left = self.take_left(line, world.as_ref(), answer);
         let care = self.care_for(line);
         // Its words were heard once more since, and better.
         let as_heard_now = Line {
@@ -540,8 +540,9 @@ impl Mind {
         }
     }
 
-    /// What the line before leaves for `line`, taken: the next line is told nothing of it.
-    fn take_left(&self, line: &Line, answer: &mut Answer) -> Left {
+    /// What the line before leaves for `line`, taken: the next line is told nothing of it. What a "wait" cut stays
+    /// until it was gone on with.
+    fn take_left(&self, line: &Line, world: Option<&Value>, answer: &mut Answer) -> Left {
         let cut = self.take_cut(line);
         let judged = self.senses.judged();
         let unheard = line
@@ -559,6 +560,9 @@ impl Mind {
         {
             self.may_say_a_sign_in(secret, answer);
         }
+        let act = held::act_ended(world, judged.as_ref(), &self.senses.acts());
+        let act = self.held.act_for_the_next(judged.as_ref(), act);
+        let held = held.or_else(|| Held::of(act.filter(|cut| for_this(cut, line)), None));
         let which = self.asked_which(line);
         let forget = self.asked_to_forget(line);
         answer.may_forget.clone_from(&forget);
@@ -580,7 +584,7 @@ impl Mind {
     }
 
     /// The same, only looked at.
-    fn look_at_left(&self, line: &Line) -> Left {
+    fn look_at_left(&self, line: &Line, world: Option<&Value>) -> Left {
         let cut = self.actors.cut(&self.spoken.recent());
         let judged = self.senses.judged();
         let unheard = line
@@ -593,11 +597,14 @@ impl Mind {
             judged.as_ref(),
             self.senses.stopped_us(),
         );
+        let held = Held::of(held.filter(|cut| for_this(cut, line)), unheard);
+        let act = held::act_ended(world, judged.as_ref(), &self.senses.acts());
+        let act = self.held.act_to_tell(judged.as_ref(), act);
         Left {
             which: self.asked_which(line),
             forget: self.asked_to_forget(line),
             cut: cut.is_some(),
-            held: Held::of(held.filter(|cut| for_this(cut, line)), unheard),
+            held: held.or_else(|| Held::of(act.filter(|cut| for_this(cut, line)), None)),
         }
     }
 

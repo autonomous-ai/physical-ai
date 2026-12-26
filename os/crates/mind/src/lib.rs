@@ -2503,11 +2503,15 @@ impl Mind {
         while let Some(bit) = bits.pop_front() {
             match bit {
                 marks::Bit::Mark(marks::Marked::GoOn) => {
-                    if let Some(rest) = self.held.go_on() {
-                        answer.goes_on = true;
-                        // "Okay!" and the rest are two words, however the model wrote its mark.
-                        answer.after_acts |= answer.said;
-                        bits = rest.into();
+                    match self.held.go_on() {
+                        Some(held::GoOn::Words(rest)) => {
+                            answer.goes_on = true;
+                            // "Okay!" and the rest are two words, however the model wrote its mark.
+                            answer.after_acts |= answer.said;
+                            bits = rest.into();
+                        }
+                        Some(held::GoOn::Act(act)) => answer.waiting.push(act),
+                        None => {}
                     }
                 }
                 marks::Bit::Text(text) => {

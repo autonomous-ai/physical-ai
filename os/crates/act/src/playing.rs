@@ -1066,7 +1066,8 @@ mod tests {
             lamp.turn();
         }
         assert_eq!(lamp.end_of("a1"), [(Went::Cut, Some("stopped".into()))]);
-        assert_eq!(lamp.cut_by("a1"), (Some("person".into()), None));
+        let by = (Some("person".into()), Some("stop-1".into()));
+        assert_eq!(lamp.cut_by("a1"), by);
         assert_eq!((lamp.moves(), lamp.lit.len()), (1, 2));
     }
 
