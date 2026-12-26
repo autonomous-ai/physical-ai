@@ -1821,6 +1821,7 @@ fn the_talker_is_not_told_the_signals_the_list_or_its_motors() {
 
 #[test]
 fn recalled_entries_become_lines_for_the_model() {
+    use bus_door::Recalling::ThinkingBack;
     let reply = json!({"entries": [
         {"kind": "exchange", "id": 1, "at_unix_ms": 1, "heard": "how do I take my coffee", "said": "Black."},
         {"kind": "kept", "id": 2, "at_unix_ms": 2, "text": "takes coffee black"},
@@ -1828,24 +1829,25 @@ fn recalled_entries_become_lines_for_the_model() {
         {"kind": "other"}
     ]});
     assert_eq!(
-        bus_door::recalled_lines(&reply, None),
+        bus_door::recalled_lines(&reply, None, ThinkingBack),
         [
             "earlier, they said: how do I take my coffee (you answered then: Black.)",
             "kept (number 2): takes coffee black"
         ]
     );
-    assert!(bus_door::recalled_lines(&json!({"ok": false}), None).is_empty());
+    assert!(bus_door::recalled_lines(&json!({"ok": false}), None, ThinkingBack).is_empty());
 }
 
 /// An exchange with one side only tells that side, with no empty place for the other.
 #[test]
 fn a_recalled_exchange_with_one_side_tells_that_side() {
+    use bus_door::Recalling::ThinkingBack;
     let reply = json!({"entries": [
         {"kind": "exchange", "id": 1, "at_unix_ms": 1, "heard": "I have a cat", "said": ""},
         {"kind": "exchange", "id": 2, "at_unix_ms": 2, "said": "Good morning."}
     ]});
     assert_eq!(
-        bus_door::recalled_lines(&reply, None),
+        bus_door::recalled_lines(&reply, None, ThinkingBack),
         [
             "earlier, they said: I have a cat",
             "earlier, you said: Good morning."
@@ -1857,13 +1859,14 @@ fn a_recalled_exchange_with_one_side_tells_that_side() {
 /// lines; an unknown or missing speaker, or a word that is neither, says nothing.
 #[test]
 fn a_recalled_line_says_whose_it_is_when_memory_knows() {
+    use bus_door::Recalling::ThinkingBack;
     let entry = |speaker: Value| {
         let reply = json!({"entries": [
             {"kind": "exchange", "id": 1, "at_unix_ms": 1, "heard": "I'm Sam", "said": "Hi.",
                 "speaker": speaker},
             {"kind": "kept", "id": 2, "at_unix_ms": 2, "text": "has a cat", "speaker": speaker},
         ]});
-        bus_door::recalled_lines(&reply, None)
+        bus_door::recalled_lines(&reply, None, ThinkingBack)
     };
     assert_eq!(
         entry(json!("this")),
@@ -1887,7 +1890,7 @@ fn a_recalled_line_says_whose_it_is_when_memory_knows() {
             "name": "Lynn"},
     ]});
     assert_eq!(
-        bus_door::recalled_lines(&named, None),
+        bus_door::recalled_lines(&named, None, ThinkingBack),
         [
             "earlier, Lynn said: I sing on Tuesdays",
             "kept (number 2), from Lynn: has a cat"
@@ -1898,7 +1901,7 @@ fn a_recalled_line_says_whose_it_is_when_memory_knows() {
         {"kind": "kept", "id": 3, "at_unix_ms": 3, "text": "the dentist is on Monday", "changed": true},
     ]});
     assert_eq!(
-        bus_door::recalled_lines(&changed, None),
+        bus_door::recalled_lines(&changed, None, ThinkingBack),
         ["kept (number 3), changed since, now: the dentist is on Monday"]
     );
     for unknown in [json!("unknown"), json!(null), json!("Lynn")] {
@@ -1916,6 +1919,7 @@ fn a_recalled_line_says_whose_it_is_when_memory_knows() {
 /// with the day before and the day after it, so "yesterday" or "tomorrow" in it reads from that day.
 #[test]
 fn what_is_recalled_stands_under_its_day_told_once_with_the_days_around_it() {
+    use bus_door::Recalling::ThinkingBack;
     let zone = pai_local_time::LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
     // Now: Sunday 20 December 2026 there; the line Thursday 17 December, the kept thing 1 December.
     const NOW: u64 = 1_797_769_920_000;
@@ -1927,13 +1931,40 @@ fn what_is_recalled_stands_under_its_day_told_once_with_the_days_around_it() {
         {"kind": "exchange", "id": 5, "at_unix_ms": NOW - 3 * 86_400_000 + 1, "heard": "good night"}
     ]});
     assert_eq!(
-        bus_door::recalled_lines(&reply, Some((&zone, NOW))),
+        bus_door::recalled_lines(&reply, Some((&zone, NOW)), ThinkingBack),
         [
             "on Tuesday 1 December 2026 (the day before was Monday 30 November 2026; the day after was \
              Wednesday 2 December 2026):\n  - kept (number 2): sister visits often",
             "on Thursday 17 December 2026 (the day before was Wednesday 16 December 2026; the day after was \
              Friday 18 December 2026):\n  - the person here now said: my sister came over yesterday (you \
              answered then: Nice.)\n  - they said: good night"
+        ]
+    );
+}
+
+/// What the lamp answered then stands in no question by itself: there it was said again, word for word.
+/// It has it once it thinks back. What people told it, and what was kept, is there each time.
+#[test]
+fn an_old_answer_is_told_only_where_the_lamp_thinks_back() {
+    use bus_door::Recalling::{ForTheLine, ThinkingBack};
+    let reply = json!({"entries": [
+        {"kind": "exchange", "id": 1, "heard": "can you feel my hand", "said": "Yes, on my head."},
+        {"kind": "exchange", "id": 2, "said": "Looking that up."},
+        {"kind": "kept", "id": 3, "text": "has a cat"}
+    ]});
+    assert_eq!(
+        bus_door::recalled_lines(&reply, None, ForTheLine),
+        [
+            "earlier, they said: can you feel my hand",
+            "kept (number 3): has a cat"
+        ]
+    );
+    assert_eq!(
+        bus_door::recalled_lines(&reply, None, ThinkingBack),
+        [
+            "earlier, they said: can you feel my hand (you answered then: Yes, on my head.)",
+            "earlier, you said: Looking that up.",
+            "kept (number 3): has a cat"
         ]
     );
 }
