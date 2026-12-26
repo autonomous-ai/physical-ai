@@ -4,15 +4,18 @@
 //! how often it had asked, it still did 9 times of 30; and a line of its own for what it had made up its mind
 //! about it never wrote.
 //!
-//! - **Asked here,** once the words are there and before they are said, beside [`crate::guest`]'s question: the
+//! - **Asked here,** before they are said, the last of it beside [`crate::guest`]'s question: the
 //!   model that words a remark and judges at once whether to say it says it.
 //! - **In small questions,** each with one thing to judge: what is it about, and which of its lines was about that
-//!   too; then, side by side, was that line about the thing it named, did anybody take it up since, does the new
-//!   one tell that something has changed, and may somebody there be hurt. All of it in one question found 82 of
-//!   100 and silenced a new face's greeting 4 times in 5 (Bench M2). Asked for the same sentence, a bag with
-//!   twenty questions in it was new each time; asked for the same thing unless it has changed, "Your bag is
-//!   gone!" stayed unsaid. It names the thing first: picking the number alone it missed every second one. And the
-//!   line is held to that name: that two lines are about the same thing it denied of two about one bag (#12992).
+//!   too; then, side by side, was that line about the thing it named, did anybody take it up since, and may
+//!   somebody there be hurt. All of it in one question found 82 of 100 and silenced a new face's greeting 4 times
+//!   in 5 (Bench M2). Asked for the same sentence, a bag with twenty questions in it was new each time. It names
+//!   the thing first: picking the number alone it missed every second one. And the line is held to that name: that
+//!   two lines are about the same thing it denied of two about one bag (#12992).
+//! - **Of the wish, while it is being worded.** A talk has 3 s, its words take 1.3 of them, and after those two
+//!   rounds came too late two times of three. Only what the words alone can tell waits for them, in one round: do
+//!   they tell of a change, and are they about one of its lines too? Asked of the wish, "You watered the plant!"
+//!   told of no change; and without the second look at the words it took an orange for a bag.
 //! - **What it is held against:** its last lines, and every remark of its own while whoever is there now was there.
 //!   In the last lines alone, answers among them, the bag was gone after five minutes: of 77 remarks 52 would have
 //!   been said, even by a judge that is never wrong, 14 of them on the bag. With the remarks of the visit 26, and 4.
@@ -49,6 +52,12 @@ pub(crate) struct Before {
     own: Vec<Own>,
     now: Sayer,
     world: Option<Value>,
+}
+
+/// What somebody has left open, and the lamp's lines as the questions have them.
+pub(crate) struct Open {
+    line: Own,
+    its: String,
 }
 
 /// By the lamp's last lines, `own`, what it brought up by itself, `remarks`, and who `world` has there `now`.
@@ -115,6 +124,11 @@ fn numbered(its: &[Own]) -> String {
     lines.join("\n")
 }
 
+/// What it is about to say, beside its own lines, `its`.
+fn same_of(its: &str, words: &str) -> String {
+    format!("It has said:\n{its}\nIt is about to say: {}", quoted(words))
+}
+
 /// The first word or number of an answer.
 fn first(text: &str) -> Option<String> {
     let mut words = text.split(|c: char| !c.is_alphanumeric());
@@ -147,18 +161,19 @@ impl Mind {
         remarks
     }
 
-    /// Whether the lamp's own `words` bring up once more what they have left open, known by `until`, and nobody
-    /// there may be hurt. With a question nobody answers they are said: nothing is lost to it.
-    pub(crate) async fn again(&self, before: &Before, words: &str, until: Instant) -> bool {
-        let words = quoted(words);
+    /// The line of the lamp's own that they left open and that the thinking's `wish` brings up once more, known by
+    /// `until`: none for anything new, nor where somebody there may be hurt. With a question nobody answers there
+    /// is none either: nothing is lost to it.
+    pub(crate) async fn left_open(
+        &self,
+        before: Before,
+        wish: &str,
+        until: Instant,
+    ) -> Option<Open> {
         let its = numbered(&before.its);
-        let same = format!("It has said:\n{its}\nIt is about to say: {words}");
-        let same = self.small_answer(SAME, same, until).await;
-        let found = same.as_deref().and_then(which);
-        let line = |(thing, n): (_, usize)| Some((thing, before.its.get(n.checked_sub(1)?)?));
-        let Some((thing, line)) = found.and_then(line) else {
-            return false;
-        };
+        let same = self.small_answer(SAME, same_of(&its, wish), until).await?;
+        let (thing, n) = which(&same)?;
+        let line = before.its.get(n.checked_sub(1)?)?;
         let world = before.world.as_ref();
         let since = self.lately_since(&before.own, &before.now, world, line.ago);
         let taken = async {
@@ -171,25 +186,44 @@ impl Mind {
             self.small_word(TAKEN, taken, until).await
         };
         let hurt = format!(
-            "Said:\n{}\nThe lamp is about to say: {words}",
-            before.lately
+            "Said:\n{}\nThe lamp is about to say: {}",
+            before.lately,
+            quoted(wish)
         );
         let about = format!("The thing: {thing}\nThe lamp said: {}", quoted(&line.text));
-        let changed = format!(
-            "The lamp said, {}: {}\nIt is about to say: {words}",
-            ago(line.ago),
-            quoted(&line.text)
-        );
-        let (taken, about, changed, hurt) = tokio::join!(
+        let (taken, about, hurt) = tokio::join!(
             taken,
             self.small_word(THING, about, until),
-            self.small_word(CHANGED, changed, until),
             self.small_word(HURT, hurt, until)
         );
         let no = |word: &Option<String>| word.as_deref() == Some("no");
-        let again = about.as_deref() == Some("yes") && no(&taken) && no(&changed) && no(&hurt);
+        let open = about.as_deref() == Some("yes") && no(&taken) && no(&hurt);
         eprintln!(
-            "pai-mind: it has brought this up before, {}: about the same thing: {about:?}, taken up since: {taken:?}, it tells of a change: {changed:?}, somebody may be hurt: {hurt:?}: it is {}",
+            "pai-mind: it wishes to bring up what it said {}: about the same thing: {about:?}, taken up since: {taken:?}, somebody may be hurt: {hurt:?}",
+            ago(line.ago),
+        );
+        let line = line.clone();
+        open.then_some(Open { line, its })
+    }
+
+    /// Whether its own `words`, worded by now, bring up nothing but what was left `open`: they are about one of
+    /// its lines, and tell of no change since. Known by `until`, else they are said.
+    pub(crate) async fn nothing_new(&self, open: &Open, words: &str, until: Instant) -> bool {
+        let Open { line, its } = open;
+        let changed = format!(
+            "The lamp said, {}: {}\nIt is about to say: {}",
+            ago(line.ago),
+            quoted(&line.text),
+            quoted(words)
+        );
+        let (same, changed) = tokio::join!(
+            self.small_answer(SAME, same_of(its, words), until),
+            self.small_word(CHANGED, changed, until)
+        );
+        let same = same.as_deref().and_then(which).is_some();
+        let again = same && changed.as_deref() == Some("no");
+        eprintln!(
+            "pai-mind: it has brought this up before, {}: its words are about that too: {same}, they tell of a change: {changed:?}: it is {}",
             ago(line.ago),
             if again { "left unsaid" } else { "said" }
         );

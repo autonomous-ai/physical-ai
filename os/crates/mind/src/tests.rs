@@ -16376,13 +16376,13 @@ async fn the_talker_may_leave_the_streams_remark_unsaid() {
     assert_eq!(asked_of_act(&stage), [("nod".to_owned(), None)]);
 }
 
-/// The thinking brings up once more what somebody left open: it isn't told of its own words. Once it is
+/// The thinking brings up once more what somebody left open: it isn't told of its own words. While its wish is
 /// worded the model is asked what it is about and which of the lamp's lines was about that too, and only then
-/// whether that line was about the thing it named, whether they took that one up, whether it tells of a change and
-/// whether somebody may be hurt. The same thing, left open, with nothing changed and nobody hurt: it stays
-/// unsaid and is taken, its nod with it. Any other word says it, and so does no answer. Where the lamp has said
-/// nothing to them nobody is asked, nor for an answer to a line; and with no word from anybody since, not
-/// whether they took it up.
+/// whether that line was about the thing it named, whether they took that one up and whether somebody may be hurt.
+/// Of the words themselves it is asked whether they are about one of those lines too, and tell of no change. The
+/// same thing, left open, with nothing changed and nobody hurt: it stays unsaid and is taken, its nod with it. Any
+/// other word says it, and so does no answer. Where the lamp has said nothing to them nobody is asked, nor for an
+/// answer to a line; and with no word from anybody since, not whether they took it up.
 #[tokio::test]
 async fn it_brings_up_nothing_twice_that_they_left_open() {
     use crate::model::End;
@@ -16395,60 +16395,77 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         (
             "left open",
             time,
-            words(&["their name: 1.", "no", "Yes.", "No.", "no"]),
+            words(&["their name: 1.", "no", "Yes.", "no", "name: 1", "No."]),
             false,
-            5,
+            6,
             false,
         ),
         // Whose line it is stands with it, however it reads.
         (
             "somebody quotes the lamp",
             Some("Two days ago, you said it was Mum's bag."),
-            words(&["name: 1", "yes", "yes", "no", "no"]),
+            words(&["name: 1", "yes", "yes", "no"]),
             false,
-            5,
+            4,
             true,
         ),
         (
             "nobody said a word",
             None,
-            words(&["name: 1", "yes", "no", "no"]),
+            words(&["name: 1", "yes", "no", "name: 1", "no"]),
             false,
-            4,
+            5,
             false,
         ),
         ("something new", time, words(&["name: no"]), false, 1, true),
         ("no such line", time, words(&["name: 7"]), false, 1, true),
+        // A number in the thing's own name is no line's.
+        (
+            "a number in its name",
+            time,
+            words(&["the 1 book: no"]),
+            false,
+            1,
+            true,
+        ),
         (
             "they took it up",
             time,
-            words(&["name: 1", "yes", "yes", "no", "no"]),
+            words(&["name: 1", "yes", "yes", "no"]),
             false,
-            5,
+            4,
             true,
         ),
         (
             "a wrong line",
             time,
-            words(&["name: 1", "no", "no", "no", "no"]),
+            words(&["name: 1", "no", "no", "no"]),
             false,
-            5,
+            4,
             true,
         ),
         (
             "something has changed",
             time,
-            words(&["name: 1", "no", "yes", "yes", "no"]),
+            words(&["name: 1", "no", "yes", "no", "name: 1", "yes"]),
             false,
-            5,
+            6,
             true,
         ),
         (
             "somebody may be hurt",
             time,
-            words(&["name: 1", "no", "yes", "no", "yes"]),
+            words(&["name: 1", "no", "yes", "yes"]),
             false,
-            5,
+            4,
+            true,
+        ),
+        (
+            "its words are about something else",
+            time,
+            words(&["name: 1", "no", "yes", "no", "a dance: no", "no"]),
+            false,
+            6,
             true,
         ),
         ("it failed", time, failed(End::Failed), false, 1, true),
@@ -16496,10 +16513,10 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         let asks = model.asked();
         assert_eq!(asks.len(), 1 + asked, "{what}");
         if asked > 0 {
-            let told = "It has said:\n1. 4 min ago: \"What's your name?\"\nIt is about to say: \"So, who am I";
+            let told = "It has said:\n1. 4 min ago: \"What's your name?\"\nIt is about to say: \"ask their name\"";
             assert!(asks[1].words.contains(told), "{}", asks[1].words);
         }
-        if asked == 5 {
+        if asked == 6 {
             let told = &asks[2].words;
             for words in [
                 "The lamp said, 4 min ago: \"What's your name?\"",
@@ -16509,9 +16526,11 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
                 assert!(told.contains(words), "{told}");
             }
             let told = "The lamp said, 4 min ago: \"What's your name?\"\nIt is about to say: \"So, who am I";
-            assert!(asks[4].words.contains(told), "{}", asks[4].words);
+            assert!(asks[6].words.contains(told), "{}", asks[6].words);
             let told = "name\nThe lamp said: \"What's your name?\"";
             assert!(asks[3].words.contains(told), "{}", asks[3].words);
+            let told = "It is about to say: \"So, who am I";
+            assert!(asks[5].words.contains(told), "{}", asks[5].words);
         }
     }
 }
