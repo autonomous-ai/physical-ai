@@ -456,7 +456,13 @@ fn who_set_the_lamp_up_is_known_by_the_typed_name_or_by_their_own_word() {
     lamp.pages.said_of_set_up(PERSON, true).unwrap();
     assert_eq!(owner(&two), Some((PERSON.into(), "Binh".into())));
     assert!(!may(PERSON, &two) && !may(FRIEND, &two));
-    let kept = fs::read_to_string(lamp.dir.join("memory/pages/set_up.json")).unwrap();
+    let kept = fs::read_to_string(
+        lamp.dir
+            .join("memory")
+            .join(crate::pages::DIR)
+            .join("set_up.json"),
+    )
+    .unwrap();
     assert!(!kept.contains("Binh") && !kept.contains("Chi"), "{kept}");
     // The one whose name was typed comes later, and stays the owner under a new name.
     for name in ["mai", "Maya"] {
@@ -465,6 +471,19 @@ fn who_set_the_lamp_up_is_known_by_the_typed_name_or_by_their_own_word() {
         assert_eq!(owner(&three), Some((mai.clone(), told.into())));
         assert!(!may(PERSON, &three));
     }
+}
+
+/// Another owner has other wishes: the thinking is told to ask for its page of them again, once.
+#[test]
+fn a_new_owner_changes_what_the_thinking_was_told_was_asked() {
+    let mut lamp = Lamp::new("new-owner");
+    lamp.tell(NOW);
+    let before = lamp.pages.counts().asked;
+    lamp.pages.said_of_set_up(PERSON, true).unwrap();
+    lamp.tell(NOW);
+    assert_eq!(lamp.pages.counts().asked, before + 1);
+    lamp.tell(NOW);
+    assert_eq!(lamp.pages.counts().asked, before + 1);
 }
 
 /// What somebody said of who set the lamp up goes with everything of theirs, with everybody's, and once

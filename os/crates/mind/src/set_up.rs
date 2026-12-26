@@ -66,7 +66,7 @@ impl Mind {
         turn: u64,
         answer: &mut Answer,
     ) -> Value {
-        let Some(person) = self.who_said(answer).await else {
+        let Some(person) = self.who_said(answer, call).await else {
             return acts::not_taken("cant_tell_who_this_is");
         };
         let asked = (NAME, WHETHER, Whose::Person(person.clone()));

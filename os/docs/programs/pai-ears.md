@@ -50,7 +50,7 @@ From the hardware: microphone 1.
 | `ears/classes` | – | `pai-world` |
 | `ears/level` | – | `pai-hear`, `pai-voice` |
 | `ears/sudden` | – | `pai-world` |
-| `mic1/audio` | – | `pai-control`, `pai-hear`, `pai-name`, `pai-sound`, `pai-voice` |
+| `mic1/audio` | – | `pai-control`, `pai-name`, `pai-sound`, `pai-voice` |
 
 ## Asks
 

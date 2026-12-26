@@ -1,6 +1,6 @@
 ---
 name: sit-back
-description: When someone has leaned in toward the desk for about a minute, the lamp says in one short, kind line that it's a good moment to sit back.
+description: Give a gentle posture reminder when someone has leaned in toward the desk for about a minute. Suggest sitting back in one short line.
 when: Says in one short, kind line to sit back, for somebody who has been leaned in close to the desk for a while.
 ---
 

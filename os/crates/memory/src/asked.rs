@@ -8,6 +8,7 @@ use pai_msgs::known;
 use pai_msgs::memory_asked::{Asked, Keep, TakeBack};
 use pai_msgs::memory_page::{Answer, Page, Timed, newest};
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
 
 /// The scope `person`'s list is in; the room's when nobody is named.
 fn scope(person: Option<&str>) -> Option<Person> {
@@ -96,24 +97,36 @@ fn kept_in(
     Some(all)
 }
 
-/// The page of it for the stream's opening (contract 0.263): what the lamp's owner asked, whose name
-/// is `owner`, and what the room did, each line with whose it is. Their name is left out, as on
-/// every page ([`crate::pages::without`]). None when the store couldn't read one of them: without
-/// it, somebody's wish would seem taken back.
+/// The page of it for the stream's opening (contract 0.263): what the lamp's `owner` asked, known by
+/// the typed name or by their own word ([`crate::told::owner_of`]), and what the room did, each line
+/// with whose it is. Their name is left out, as on every page ([`crate::pages::without`]). None when
+/// the store couldn't read one of them: without it, somebody's wish would seem taken back.
 pub fn page(
     store: &mut (impl Memory + ?Sized),
-    owner: Option<&str>,
+    owner: Option<&crate::told::Owner>,
     now_unix_ms: u64,
 ) -> Option<Answer> {
-    let theirs = match owner {
-        Some(name) => kept(store, Some(&known::person_id(name)), now_unix_ms)?,
-        None => Vec::new(),
-    };
+    let mut theirs = Vec::new();
+    for id in owner.map(owners_ids).unwrap_or_default() {
+        theirs.extend(kept(store, Some(&id), now_unix_ms)?);
+    }
+    theirs.sort_by_key(|(at_unix_ms, _)| *at_unix_ms);
     let theirs = theirs.into_iter().map(|one| (OWNER.to_owned(), one));
     let rooms = kept(store, None, now_unix_ms)?;
     let rooms = (rooms.into_iter()).map(|one| ("somebody here".to_owned(), one));
     let lines = theirs.chain(rooms).collect();
-    Some(written(&Page::Asked, lines, owner))
+    Some(written(&Page::Asked, lines, name_of(owner)))
+}
+
+/// The ids an owner's wishes stand under: theirs, and the one their name gives, for what they asked
+/// before the eyes knew their face.
+fn owners_ids((id, name): &crate::told::Owner) -> BTreeSet<String> {
+    let by_name = name.as_deref().map(known::person_id);
+    by_name.into_iter().chain([id.clone()]).collect()
+}
+
+fn name_of(owner: Option<&crate::told::Owner>) -> Option<&str> {
+    owner.and_then(|(_, name)| name.as_deref())
 }
 
 /// Whose the owner's lines are, on every page.
@@ -124,7 +137,7 @@ const OWNER: &str = "the person you live with";
 /// None when the store couldn't read one of them.
 pub fn page_of_all(
     store: &mut (impl Memory + ?Sized),
-    owner: Option<&(String, Option<String>)>,
+    owner: Option<&crate::told::Owner>,
     names: &crate::told::Names,
     now_unix_ms: u64,
 ) -> Option<Answer> {
@@ -132,15 +145,12 @@ pub fn page_of_all(
     let status: Value = serde_json::from_str(&status.line).ok()?;
     let people = status["people"].as_array()?.iter();
     let scopes = people.filter_map(|one| one["person"].as_str());
+    let own = owner.map(owners_ids).unwrap_or_default();
     let mut lines = Vec::new();
     for rules in scopes.filter(|scope| Person::is_rules(scope)) {
         let id = rules.replacen("r-", "p-", 1);
-        // Asked before the eyes knew their face, the owner's stand under the id their name gives.
-        let own = owner.is_some_and(|(kept, name)| {
-            *kept == id || (name.as_deref()).is_some_and(|name| known::person_id(name) == id)
-        });
         let whose: &str = match names.get(&id) {
-            _ if own => OWNER,
+            _ if own.contains(&id) => OWNER,
             Some(name) => name,
             None if rules == "r-everyone" => "somebody you couldn't tell",
             None => "somebody you have no name for",
@@ -148,8 +158,7 @@ pub fn page_of_all(
         let theirs = kept_in(store, rules, now_unix_ms)?;
         lines.extend(theirs.into_iter().map(|one| (whose.to_owned(), one)));
     }
-    let name = owner.and_then(|(_, name)| name.as_deref());
-    Some(written(&Page::AskedByAll, lines, name))
+    Some(written(&Page::AskedByAll, lines, name_of(owner)))
 }
 
 /// `page` of `lines`, each with whose it is, without the name of `owner`.

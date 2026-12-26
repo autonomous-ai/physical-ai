@@ -164,7 +164,7 @@ robot/selftest: occasion started took verdict parts build lamp
 robot/shutdown_request: stamp source reason
 room/presence: someone someone_now nobody_s seen_empty by
 room/stood_up: sitting_s side
-schedule/due: stamp store_id revision enabled ready pending waiting_for_clock oldest skill missed_skill
+schedule/due: stamp store_id revision enabled ready pending waiting_for_clock oldest skill missed_skill yours
 seen/opt_in: on
 selftest/speaker: id verdict reason rise_db delay_ms cancelled_db cancelled_median_db cancelled_lower_bound turn_age_s
 selftest/speaker/request: id occasion

@@ -44,6 +44,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `body/posture` | kept | `pai-posture` |
 | `call/verdict` | kept | `pai-hear` |
 | `consent/state` | – | `pai-setup` |
+| `control/skills_waiting` | kept | `pai-control` |
 | `controls/touch` | – | `pai-controls` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/may_say` | kept | `pai-gate` |
@@ -55,6 +56,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `memory/ahead` | kept | `pai-memory` |
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
+| `memory/pages` | kept | `pai-memory` |
 | `memory/today` | kept | `pai-memory` |
 | `memory/week` | kept | `pai-memory` |
 | `mind/moment` | – | by the design, not seen in the code: `pai-skills` |
@@ -88,10 +90,10 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-voice`, `pai-world` |
 | `apps/call` | – | `pai-control` |
 | `apps/trigger` | – | `pai-control` |
-| `call/pause` | event | `pai-hear`, `pai-voice` |
+| `call/pause` | event | `pai-hear`, `pai-speak`, `pai-voice` |
 | `call/verdict` | kept | `pai-act`, `pai-body`, `pai-cloud`, `pai-gate`, `pai-hear`, `pai-speak`, `pai-tasks`, `pai-thought`, `pai-voice`, `pai-world` |
-| `hearing/line` | event | `pai-act`, `pai-control`, `pai-hear`, `pai-memory`, `pai-skills`, `pai-thought`, `pai-world` |
-| `mind/decision` | event | `pai-act`, `pai-control`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-world` |
+| `hearing/line` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-hear`, `pai-memory`, `pai-skills`, `pai-thought`, `pai-world` |
+| `mind/decision` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-world` |
 | `mind/thread` (not yet) | kept | not yet: `pai-learn`, `pai-memory` |
 | `mind/turn` (the design's; not seen in the code) | event | by the design, not seen in the code: `pai-world` |
 | `stop/settled` | kept | `pai-gate` |
@@ -109,6 +111,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 |---|---|
 | `act/ask` | `pai-act` |
 | `camera/glimpse` | `pai-eyes` |
+| `control/skill_yes` | `pai-control` |
 | `eyes/who` | `pai-eyes` |
 | `gate/ask_stop` | `pai-gate` |
 | `gate/mute` | `pai-gate` |

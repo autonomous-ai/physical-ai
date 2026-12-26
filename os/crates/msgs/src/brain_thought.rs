@@ -228,6 +228,9 @@ impl StepAction {
         let bytes = serde_json::to_vec(&self.args).map_or(usize::MAX, |args| args.len());
         let most = if self.kind == ActionKind::Call && self.what == crate::Actor::SCHEDULE_CHANGE {
             crate::Actor::SCHEDULE_CHANGE_MOST
+        } else if self.kind == ActionKind::Task && self.args.contains_key(ActRequest::ANSWER) {
+            // All they said to it, as long as a line can be: a mail told anew is one.
+            ThoughtStep::ARGS_BYTES_MOST + crate::HearingLine::WORDS_MOST
         } else {
             ThoughtStep::ARGS_BYTES_MOST
         };
@@ -707,6 +710,28 @@ pub struct TalkState {
     /// The body makes no move of its own then, and the thinking knows it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_need_us: Option<u64>,
+    /// What can't go on until somebody does their part: their guess, their answer to a riddle, what it
+    /// has to know for what they asked (contract 0.388). Absent while the talk waits for nobody.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waits_for: Option<TalkWait>,
+}
+
+/// What the talk waits for from somebody.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TalkWait {
+    /// In a few words, as they go on from "You are waiting for".
+    pub what: String,
+    /// Since when, on the host's monotonic clock.
+    pub since_us: u64,
+}
+
+impl TalkWait {
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.since_us == 0 {
+            return invalid("it waits since 0".into());
+        }
+        check_text("waits_for.what", &self.what, ThoughtStep::TEXT_MOST, false)
+    }
 }
 
 /// A look on the web that the talk owes somebody the end of.
@@ -776,6 +801,7 @@ impl TalkState {
             return invalid(format!("said is over {} bytes", Self::SAID_MOST));
         }
         self.looking.iter().try_for_each(TalkLook::check)?;
+        (self.waits_for.as_ref()).map_or(Ok(()), TalkWait::check)?;
         match &self.answers {
             Some(line) => check_id("answers", line),
             None if self.at_it || !self.said.is_empty() => invalid("it answers no line".into()),
@@ -1473,6 +1499,36 @@ pub fn brain_thought_topics() -> Vec<(&'static str, Declaration)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// To "Shall I send it?" somebody may dictate the whole mail anew: what they said goes as long as a line can
+    /// be, and any other act's settings stay as small as they were.
+    #[test]
+    fn what_they_answer_an_agent_may_be_as_long_as_a_line() {
+        let act = |what: &str, args: serde_json::Value| {
+            serde_json::from_value::<StepAction>(
+                serde_json::json!({"kind": "task", "what": what, "args": args}),
+            )
+            .unwrap()
+        };
+        let answer = |long: usize| {
+            let words = "n".repeat(long);
+            act(
+                "answer",
+                serde_json::json!({"answer": {"task": 7, "word": 5, "yes": false, "words": words}}),
+            )
+        };
+        assert_eq!(answer(crate::HearingLine::WORDS_MOST).check(), Ok(()));
+        let more = crate::HearingLine::WORDS_MOST + ThoughtStep::ARGS_BYTES_MOST;
+        assert!(answer(more).check().is_err());
+        assert!(
+            act(
+                "stop",
+                serde_json::json!({"stop": 7, "note": "n".repeat(1_100)})
+            )
+            .check()
+            .is_err()
+        );
+    }
 
     /// A part of the lamp says something, a recording too, and does nothing else.
     #[test]

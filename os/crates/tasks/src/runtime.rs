@@ -6874,8 +6874,11 @@ fn serve_with_port<C: Clock, A: Adapter>(
             // Only while lamp-update asks, that is with its switch on
             // (Twelve's P1 on #8223): with it off, no `ps` is ever run.
             let mut panes_last: Option<Instant> = None;
-            while !cli_stop.load(Ordering::Acquire) {
-                if crate::gateway::panes_due(panes_last) {
+            // The store owner is the sole sender. Stop can come between
+            // its durable write and the handoff. Keep receiving until the
+            // owner drops the sender, including that last committed job.
+            loop {
+                if !cli_stop.load(Ordering::Acquire) && crate::gateway::panes_due(panes_last) {
                     panes_last = Some(Instant::now());
                     if let Some(lamp) = lamp_panes() {
                         // pai-tasks' own kept pane is not a person's: idle,

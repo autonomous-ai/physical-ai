@@ -10,6 +10,7 @@ pai-env = { path = "../pai-env" }
 pai-bus = { path = "../bus" }
 pai-ipc = { path = "../ipc" }
 pai-msgs = { path = "../msgs" }
+pai-care = { path = "../care" }
 pai-local-time = { path = "../local-time" }
 signal-hook = "0.4"
 serde.workspace = true

@@ -10,7 +10,7 @@ does, step by step). A run:
     (without them the stand-ins' doors name no caller: the mind's asks of the tasks stand-in time out, scene 11), and puts the
     built-in skills beside them. `--no-build` takes the programs already built, and still refuses a build
     that isn't a sim-paths one;
- 2. makes one folder for this run under `--root` (default `~/.lampsim`, private) and makes the scene's
+ 2. makes one folder for this run under `--root` (default `~/.p`, private) and makes the scene's
     clock in it, at the scene's own hour of the day;
  3. starts the lamp (`pai-sim run`) on two ports it found free, never fixed ones (other runs and other
     builders' lamps hold 7731 and 8765 on a shared computer), then the recorder on the lamp's own bus;
@@ -65,6 +65,7 @@ MOST_SPEED = 10
 LOOP = ("--kit", "--full", "--brain")
 STALLED = os.path.join(SCENE_FILES, "reminder-stalled.model.json")
 REMINDER_ASKED = os.path.join(SCENE_FILES, "reminder-asked.model.json")
+YOURS_LATER = os.path.join(SCENE_FILES, "yours-later.model.json")
 ASKED_WHILE_WRITING = os.path.join(SCENE_FILES, "asked-while-writing.model.json")
 TOLD_TO_SLEEP = os.path.join(SCENE_FILES, "told-to-sleep.model.json")
 SLIDE_LOOK = os.path.join(SCENE_FILES, "slide-look.model.json")
@@ -158,6 +159,8 @@ PHOTO_OTHER_YES = ("--full", "--brain", "--mind-script", os.path.join(SCENE_FILE
 # Memory runs with the kit alone; the scene has the eyes, which tell it the name.
 WHO_SET_UP = LOOP + ("--eyes-by-scene", "--mind-script", os.path.join(SCENE_FILES, "who-set-up.model.json"),
               "--thought-script", os.path.join(SCENE_FILES, "photo-question.thought.json"))
+SKILL_YES = LOOP + ("--eyes-by-scene", "--mind-script", os.path.join(SCENE_FILES, "skill-yes.model.json"),
+                    "--thought-script", os.path.join(SCENE_FILES, "photo-question.thought.json"))
 MIND_ARRIVES = os.path.join(SCENE_FILES, "mind-arrives.model.json")
 MIND_ARRIVES_THOUGHT = os.path.join(SCENE_FILES, "mind-arrives.thought.json")
 MIND_BOTH = os.path.join(SCENE_FILES, "mind-both-know.model.json")
@@ -270,6 +273,7 @@ SCENES = {
     "come-back": dict(file="come-back.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK),
     "photo-question": dict(file="photo-question.scene", at="10:00", speed=1, run=PHOTO_QUESTION),
     "who-set-up": dict(file="who-set-up.scene", at="10:00", speed=1, run=WHO_SET_UP),
+    "skill-yes": dict(file="skill-yes.scene", at="10:00", speed=1, owner="Lan", skill="photo-booth", run=SKILL_YES),
     "photo-cut": dict(file="photo-cut.scene", at="10:00", speed=1, run=PHOTO_CUT),
     "photo-other-yes": dict(file="photo-other-yes.scene", at="10:00", speed=1, run=PHOTO_OTHER_YES),
     "thought-hello-waits": dict(file="thought-hello-waits.scene", at="10:00", speed=1,
@@ -312,6 +316,7 @@ SCENES = {
     # A line for the lamp that the talk answers, and the thinking wanted to answer too: its wish is left out, and it is told why.
     # Made from a number (made-scene.py), for a count: `--seed` says which.
     "made-timers": dict(made="timers", at="10:00", speed=1, run=LOOP),
+    "made-stories": dict(made="stories", at="10:00", speed=1, run=LOOP),
     "made-arrivals": dict(made="arrivals", at="10:00", speed=1, run=LOOP),
     "made-returns": dict(made="returns", at="10:00", speed=1, owner="Ana", run=LOOP),
     "made-timers-steps": dict(made="timers-steps", at="10:00", speed=1, run=LOOP),
@@ -319,6 +324,7 @@ SCENES = {
     "made-mutes": dict(made="mutes", at="10:00", speed=1, run=LOOP),
     "made-asleep": dict(made="asleep", at="10:00", speed=1, run=LOOP),
     "made-updates": dict(made="updates", at="10:00", speed=1, run=LOOP),
+    "made-timers-whole": dict(made="timers-whole", at="10:00", speed=1, run=LOOP),
     "made-timers-restarted": dict(made="timers-restarted", at="10:00", speed=1, run=LOOP),
     "made-forgets-restarted": dict(made="forgets-restarted", at="10:00", speed=1, record=True, pages=True,
                                    run=LOOP + ("--thought-script", SEAM_NOBODY_THOUGHT)),
@@ -334,6 +340,7 @@ SCENES = {
     "made-slide": dict(made="slides", at="10:00", speed=1, run=LOOP),
     "made-company": dict(made="company", at="10:00", speed=1, owner="Ana", run=LOOP),
     "made-stops": dict(made="stops", at="10:00", speed=1, run=LOOP),
+    "made-beside": dict(made="beside", at="10:00", speed=1, run=LOOP),
     "made-forgets": dict(made="forgets", at="10:00", speed=1, record=True, run=LOOP + ("--thought-script", SEAM_NOBODY_THOUGHT)),
     "made-forgets-more": dict(made="forgets-more", at="10:00", speed=1, record=True, pages=True, run=LOOP + ("--thought-script", SEAM_NOBODY_THOUGHT)),
     "power-gone": dict(file="power-gone.scene", before="power-gone-before.scene", at="10:00", speed=1,
@@ -417,6 +424,7 @@ SCENES = {
     "new-lamp": dict(file="new-lamp.scene", at="10:00", speed=1, run=("--brain", "--new")),
     "new-lamp-restarted": dict(file="new-lamp-restarted.scene", at="10:00", speed=1,
                                run=("--brain", "--new", "--met", os.path.join(SCENE_FILES, "new-lamp-restarted.met.json"))),
+    "yours-later": dict(file="yours-later.scene", at="10:00", speed=1, run=LOOP + ("--settings", "--mind-script", YOURS_LATER)),
     "settings": dict(file="settings.scene", at="10:00", speed=1, run=("--brain", "--settings", "--mind-script", SETTINGS)),
     "first-look": dict(file="first-look.scene", at="10:00", speed=1, run=("--brain",)),
     "first-hey": dict(file="first-hey.scene", at="10:00", speed=1, run=("--brain",)),
@@ -477,11 +485,12 @@ SCENES = {
                                run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY_OVER)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
-STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("made-returns", "made-skills", "asked-from-then-on", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "forget-everything", "unplug-asks"))
-# A Unix socket's name holds 103 bytes on a Mac, and the lamp adds up to 64 to the folder's: the reply socket of a
-# caller that cancels an action, `/bus/voice/say/cancel/reply/subs/rpc.PID.<16 hex>.sock`. Past that a part can't
-# ask, and may say little of it: `pai-thought` got no picture and said "0 given" (24 Dec).
-LONGEST_FOLDER = 39
+STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("made-returns", "made-skills", "asked-from-then-on", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes", "forget-everything", "unplug-asks"))
+# A Unix socket's name holds 103 bytes on a Mac, its folder's with it. The longest a lamp makes is where `pai-act` takes
+# the answer of its longest-named service. Past that a part can't ask, and may say little of it: "do the work yourself"
+# ended `unavailable` (26 Dec), and `pai-thought` got no picture and said "0 given" (24 Dec).
+LONGEST_SOCKET = "/bus/tasks/remote_default_clear/reply/subs/rpc.4194304.0123456789abcdef.sock"
+LONGEST_FOLDER = 103 - len(LONGEST_SOCKET)
 
 
 class Failed(Exception):
@@ -631,8 +640,8 @@ def make_folder(root, scene):
             folder = f"{base}-{number}"
     if len(folder) > LONGEST_FOLDER:
         os.rmdir(folder)
-        raise Failed(f"{folder} is too long for the mind's socket (keep it under {LONGEST_FOLDER} bytes): "
-                     "give a shorter --root")
+        raise Failed(f"{folder} is too long for the lamp's sockets (at most {LONGEST_FOLDER} bytes): "
+                     "give a shorter --root, as ~/.p or /tmp/p")
     with open(os.path.join(folder, "scene"), "w") as out:
         out.write(scene + "\n")
     return folder
@@ -712,6 +721,9 @@ def run(arguments):
     if spec.get("owner"):
         with open(os.path.join(folder, "owner"), "w") as out:
             out.write(spec["owner"] + "\n")
+    if spec.get("skill"):
+        # Put on as from the store, before the lamp's own are.
+        shutil.copytree(os.path.join(SCENE_FILES, "skills", spec["skill"]), os.path.join(folder, "skills", spec["skill"]))
     environment = child_environment(release_dir) | spec.get("env", {})
     recording = os.path.join(folder, "rec.jsonl")
     pids = Pids(folder)
@@ -880,7 +892,7 @@ def play_gone(argv):
     parser = argparse.ArgumentParser()
     parser.add_argument("scene", choices=sorted(GONE))
     parser.add_argument("--seed", default="1")
-    parser.add_argument("--root", default="~/.lampsim")
+    parser.add_argument("--root", default="~/.p")
     parser.add_argument("--bin", default=os.path.join(os.environ.get("CARGO_TARGET_DIR") or os.path.join(OS, "target"), "release"))
     parser.add_argument("--no-build", action="store_true")
     arguments = parser.parse_args(argv)
@@ -901,7 +913,7 @@ def main(argv):
         return play_gone(argv)
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("scene", choices=sorted(SCENES))
-    parser.add_argument("--root", default="~/.lampsim", help="where this run's folder is made (private, short)")
+    parser.add_argument("--root", default="~/.p", help="where this run's folder is made (private, short)")
     parser.add_argument("--bin", help="the built programs (default: the workspace's target/release)")
     parser.add_argument("--no-build", action="store_true", help="take the programs already built there")
     parser.add_argument("--seed", default="1", help="which one of a made scene (made-scene.py)")

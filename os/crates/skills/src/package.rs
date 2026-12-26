@@ -17,6 +17,7 @@
 //! installed only when it is signed with the Store's key ([`store_keys`]:
 //! the build's [`BUILD_STORE_KEY`], else the factory's [`STORE_KEY`]),
 //! checked before anything is written.
+mod page_counts;
 mod pages;
 pub(crate) mod speech;
 use super::{Skill, SkillKind, load, load_each, plain_name, version_ok};
@@ -1908,7 +1909,7 @@ pub struct Pushes<'a> {
 /// Which part asked the manage helper, by its unit ([`asker_of`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asker {
-    /// The agent can add and remove personal pages only.
+    /// The agent can add and remove personal pages and tally its final receipts.
     Tasks,
     /// `pai-cloud` (the owner's app): the Store's requests and the app's
     /// off and on.
@@ -3771,12 +3772,14 @@ pub fn peer_asker() -> Option<Asker> {
     None
 }
 
-/// [`asked`]'s `forget_counts`: both files deleted, or why not; both locks
+/// [`asked`]'s `forget_counts`: run and page totals deleted, or why not. All locks
 /// waited for within one `lock_wait` in all, so the answer comes while
 /// `pai-cloud` still waits for it.
 fn forget_counts(state: &Path, made: &Path, lock_wait: Duration) -> Result<String, String> {
     let until = Instant::now() + lock_wait;
     crate::usage::forget(state, lock_wait).map_err(|error| format!("the runs counted: {error}"))?;
+    page_counts::forget(state, until.saturating_duration_since(Instant::now()))
+        .map_err(|error| format!("the page receipts counted: {error}"))?;
     crate::installed::forget(made, until.saturating_duration_since(Instant::now()))
         .map_err(|error| format!("the made skills counted: {error}"))?;
     Ok("the skills' counts are deleted".to_owned())
@@ -3909,6 +3912,8 @@ pub fn task_asks(
 /// - `{"seen_more": NAME}` or `{"seen_more_off": NAME}`, the owner's yes to
 ///   the skill hearing `humans/doing_more` given or taken back in the app
 ///   (#6543), kept in `state` by [`seen_more`];
+/// - `count_page` from pai-tasks, one terminal outcome and its origin.
+///   Only the app can read the totals with `page_counts` for its health report.
 /// - `{"forget_counts": {}}`, the person's no to reports (`pai-cloud`'s
 ///   health report, "Skills, counted"): the skills' run totals in `state`
 ///   ([`crate::usage::forget`]) and the voice's made-skill counts in `made`
@@ -3977,6 +3982,16 @@ pub fn asked(
         .find_map(|key| only(key).map(|value| (*key, value)));
     let bridge = pushes.is_some_and(|pushes| pushes.asker == Asker::Bridge);
     let done: Result<serde_json::Value, String> = match pushed_asked {
+        _ if pushes.is_some_and(|p| p.asker == Asker::Tasks)
+            && let Some(receipt) = only("count_page") =>
+        {
+            page_counts::record(state, lock_wait, receipt)
+        }
+        _ if pushes.is_some_and(|p| p.asker == Asker::App)
+            && only("page_counts").is_some_and(|q| q.as_object().is_some_and(|o| o.is_empty())) =>
+        {
+            page_counts::report(state)
+        }
         _ if page_peer && (only("keep_page").is_some() || only("remove_page").is_some()) => {
             let dev = pushes.as_ref().unwrap().dev;
             pages::change(
@@ -4109,7 +4124,10 @@ pub fn asked(
         }
         Err(why) => serde_json::json!({ "refused": why }),
     };
-    if only("keep_page").is_none() && only("remove_page").is_none() {
+    if ["keep_page", "remove_page", "count_page", "page_counts"]
+        .iter()
+        .all(|key| only(key).is_none())
+    {
         eprintln!("pai-skills: asked: {answer}");
     }
     writeln!(output, "{answer}")?;

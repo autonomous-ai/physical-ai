@@ -3677,7 +3677,7 @@ fn posture_reads_the_posture_alone_and_names_a_region_never_a_condition() {
     assert_eq!(steps.len(), 5);
     for step in steps {
         let say = step["say"].as_str().unwrap();
-        assert!(say.contains("never a number"), "{say}");
+        assert!(say.contains("Say no number"), "{say}");
         assert!(say.contains("name no condition or illness"), "{say}");
         assert!(say.contains("never mention a camera"), "{say}");
         assert!(step.get("look").is_none(), "{step:?}");
@@ -9923,7 +9923,7 @@ fn a_skills_stop_is_one_function_held_to_its_rules() {
         (
             "tool = \"stuffy\"\n",
             stop("stuffy_nudges", "When."),
-            "in a skill with a trigger",
+            "in a skill with SKILL.md's when or a trigger",
         ),
         (each, stop("news_off", "When."), "not an each trigger"),
         (trigger, stop("Stuffy", "When."), "a lowercase letter"),
@@ -14101,6 +14101,7 @@ say = "Something is waiting."
             pending,
             waiting_for_clock: 0,
             skill: None,
+            yours: Vec::new(),
             missed_skill: false,
             oldest: (pending > 0 && ready && enabled).then_some(ScheduleNotice {
                 id: 188,

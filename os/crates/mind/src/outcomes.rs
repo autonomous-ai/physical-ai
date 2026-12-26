@@ -64,9 +64,12 @@ pub struct Kept {
 }
 
 impl Kept {
-    /// One outcome kept, the oldest let go past [`KEPT`]; anyone waiting is woken.
+    /// One outcome kept, the oldest let go past [`KEPT`]; anyone waiting is woken. An end may come twice, and
+    /// the first one counts (contract 0.336).
     pub fn keep(&self, outcome: RobotOutcome) {
-        if let Ok(mut said) = self.said.lock() {
+        if let Ok(mut said) = self.said.lock()
+            && said.of(&outcome.ask).is_none()
+        {
             said.outcomes.push_back(outcome);
             while said.outcomes.len() > KEPT {
                 said.outcomes.pop_front();
@@ -158,8 +161,7 @@ impl Kept {
 
 impl Said {
     fn of(&self, ask: &str) -> Option<&RobotOutcome> {
-        let mut newest = self.outcomes.iter().rev();
-        newest.find(|outcome| outcome.ask == ask)
+        self.outcomes.iter().find(|outcome| outcome.ask == ask)
     }
 }
 
@@ -427,6 +429,24 @@ mod tests {
         let until = Instant::now() + Duration::from_secs(2);
         assert_eq!(kept.wait("l-9-a1", until).unwrap().outcome, Went::Did);
         assert!(kept.wait("bad ask", Instant::now()).is_none());
+    }
+
+    /// Two ends of one ask, whichever comes first: that one stands, as `pai-world` has it (contract 0.336).
+    #[test]
+    fn the_first_end_of_an_ask_counts() {
+        let ends = [
+            outcome("a-1", Went::Dropped, Some("no_answer")),
+            outcome("a-1", Went::Dropped, Some("too_late")),
+        ];
+        for (first, second) in [(0, 1), (1, 0)] {
+            let kept = Kept::default();
+            kept.keep(ends[first].clone());
+            kept.keep(ends[second].clone());
+            assert_eq!(
+                kept.wait("a-1", Instant::now()).unwrap().why,
+                ends[first].why
+            );
+        }
     }
 
     #[test]
