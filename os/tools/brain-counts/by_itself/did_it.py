@@ -53,12 +53,15 @@ OWN = [
 def main():
     with open(os.path.join(HERE, "did_it.md"), encoding="utf-8") as kept:
         system = kept.read().rstrip()
+    with open(os.path.join(HERE, "did_it_2.md"), encoding="utf-8") as kept:
+        second = kept.read().rstrip()
     for kind, right, cases in (("again", "yes", AGAIN), ("own", "no", OWN)):
         for asked, said, wish in cases:
             thought = f'The thought: "{wish}"'
-            for form, user in (("as built", f'It said: "{said}"\n{thought}'),
-                               ("with what they asked", f'It was asked: "{asked}"\nIt said: "{said}"\n{thought}')):
-                print(json.dumps({"kind": kind, "right": right, "form": form, "wish": wish, "system": system, "user": user}, ensure_ascii=False))
+            beside = f'It was asked: "{asked}"\nIt said: "{said}"\n{thought}'
+            for form, system_, user in (("as built", system, f'It said: "{said}"\n{thought}'), ("with what they asked", system, beside),
+                                        ("and that a second answer is one", second, beside)):
+                print(json.dumps({"kind": kind, "right": right, "form": form, "wish": wish, "system": system_, "user": user}, ensure_ascii=False))
 
 
 if __name__ == "__main__":
