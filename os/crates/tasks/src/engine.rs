@@ -2576,6 +2576,8 @@ impl<P: Persistence> Engine<P> {
                 task.dispatch.state,
                 DispatchState::Queued | DispatchState::Attempting
             ) {
+                // One that waited over a restart of this part is the schedule's to offer again, as before it.
+                self.handing_over.insert(id);
                 return self.reply(json!({"id":id, "starting":true, "already_started":true}));
             }
             if let Some(why) = unsent_start(task) {
@@ -6087,15 +6089,21 @@ mod tests {
                 assert!(recovered.works(&clock(4), None).is_empty());
             }
             let result = recovered.scheduled(&ask, &clock(4));
-            if matches!(phase, DispatchState::Queued | DispatchState::NotSent) {
-                assert_eq!(
-                    result.unwrap_err().code,
-                    if phase == DispatchState::Queued {
-                        "not_sent"
-                    } else {
-                        crate::gateway::NOT_READY
-                    }
-                );
+            if phase == DispatchState::Queued {
+                // It kept its place, and is still the schedule's: not begun, nobody is told that it failed.
+                assert_eq!(result.unwrap()["starting"], true);
+                recovered
+                    .begin_launch(&clock(6))
+                    .unwrap()
+                    .expect("its turn");
+                let code = crate::gateway::NOT_READY.into();
+                (recovered.finish_launch(id, LaunchOutcome::NotSent { code }, &clock(6))).unwrap();
+                let told = recovered.progress(&clock(6), &BTreeSet::new(), None);
+                assert!(told.tasks.is_empty());
+                let offered = recovered.scheduled(&ask, &clock(7)).unwrap_err();
+                assert_eq!(offered.code, crate::gateway::NOT_READY);
+            } else if phase == DispatchState::NotSent {
+                assert_eq!(result.unwrap_err().code, crate::gateway::NOT_READY);
                 assert_eq!(
                     recovered.scheduled(&ask, &clock(5)).unwrap()["starting"],
                     true
