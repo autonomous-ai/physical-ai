@@ -897,7 +897,7 @@
           }
         },
         "services": {
-          "description": "The owner's linked services a read step may read, each as \"read\"; one done by its page may have \"write\" too, and nothing goes before the person said yes: every service with a fixed read: not the send-only gmail-app, the MCP services or Ahrefs. Read only with PAI_SKILL_READS=on.",
+          "description": "The owner's linked services a read step may read, each as \"read\"; one done by its page may have \"write\" too, and nothing goes before the person said yes: every service with a fixed read, by its one name: not the MCP services or Ahrefs. Read only with PAI_SKILL_READS=on.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
@@ -917,12 +917,6 @@
               "const": "read"
             },
             "figma": {
-              "enum": [
-                "read",
-                "write"
-              ]
-            },
-            "figma-api": {
               "enum": [
                 "read",
                 "write"
@@ -1637,7 +1631,6 @@
                     "google_calendar",
                     "google_drive",
                     "figma",
-                    "figma-api",
                     "github",
                     "linear",
                     "asana",

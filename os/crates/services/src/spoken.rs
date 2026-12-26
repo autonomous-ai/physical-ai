@@ -138,10 +138,11 @@ pub fn skill_read_refused(code: &str, what: &str) -> Option<String> {
         .then(|| format!("{code} reads {}, not {what:?}", fixed.join(", ")))
 }
 
-/// Every service a made skill may read, in the catalogue's order.
+/// Every service a made skill may read, by its one name, in the catalogue's order.
 pub fn readable() -> Vec<&'static str> {
     catalog::SERVICES
         .iter()
+        .filter(|service| service.way_into.is_none())
         .map(|service| service.code)
         .filter(|code| not_readable(code).is_none())
         .collect()
@@ -350,7 +351,6 @@ mod tests {
                 "google_calendar",
                 "google_drive",
                 "figma",
-                "figma-api",
                 "github",
                 "linear",
                 "asana",
