@@ -1522,7 +1522,8 @@ async fn better_at_pause(name: &str, first: &str, better: &str, coming: bool, ju
 async fn the_talk_is_begun_at_the_pause_the_line_ends_at() {
     for (name, whole, sure, judgments, asks) in [
         ("pause-talk", "What time is it?", None, 1, 1),
-        ("pause-sure", "What time is it?", Some(99), 2, 1),
+        ("pause-sure", "What time is it?", Some(99), 1, 1),
+        ("pause-noise", "What time is it?", Some(5), 2, 1),
         ("pause-more", "What time is it in London?", None, 2, 2),
     ] {
         let model = Arc::new(AtAPause {

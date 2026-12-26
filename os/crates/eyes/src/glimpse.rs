@@ -18,14 +18,14 @@
 //! - **Asked not to look, it gives none** (contract 0.168): each answer needs the yes to seen
 //!   activity as `consent/state` holds it now, so taking that yes back ends the
 //!   thinking's pictures too. No yes heard is no, as for every reader of it. One picture needs none:
-//!   the one the talk asks because a person just asked what only a picture tells (contract 0.397).
+//!   the one the talk asks because a person just asked what only a picture tells (contract 0.400).
 //! - **Only `pai-thought`, `pai-control` for an agent that asks to see, and `pai-mind` for the
 //!   talk, may ask** ([`camera_glimpse::CALLERS`], the kernel naming each caller), and
 //!   the picture goes to who asked alone, attached to the reply: never on a
 //!   topic, never in the journal, which says counts only.
 use crate::{camera_image, look_decode, permit::Permit};
 use pai_bus::{Bus, service::Server};
-use pai_msgs::camera_glimpse::{self, Asked, Glimpse, STREAM, TALK};
+use pai_msgs::camera_glimpse::{self, Glimpse, GlimpseAsk, STREAM, TALK};
 use std::{
     io,
     sync::{Arc, Mutex, PoisonError},
@@ -69,7 +69,7 @@ fn is_the_stream(unit: Option<&str>) -> bool {
 
 /// Whether the wish about being watched lets `ask` have a picture: `watches`, or the asking itself, when
 /// the talk says that a person just did. From another part that says nothing.
-fn wished(ask: Asked, unit: Option<&str>, watches: bool) -> bool {
+fn wished(ask: GlimpseAsk, unit: Option<&str>, watches: bool) -> bool {
     watches || ask.they_asked && unit.is_none_or(|unit| unit == TALK.unit)
 }
 
@@ -379,7 +379,7 @@ mod tests {
     fn asked_not_to_watch_only_a_persons_own_question_has_a_picture() {
         for caller in camera_glimpse::CALLERS {
             for they_asked in [true, false] {
-                let ask = Asked {
+                let ask = GlimpseAsk {
                     longest: camera_glimpse::LONGEST,
                     they_asked,
                 };
