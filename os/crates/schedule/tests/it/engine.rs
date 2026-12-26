@@ -2697,3 +2697,175 @@ fn an_agents_work_changes_only_what_it_set_itself() {
         true
     );
 }
+
+fn schedule_skill(engine: &mut Engine<Disk>, at: &ClockSample, when: When) -> u64 {
+    engine
+        .answer(
+            Request::SetSkill {
+                guard: guard(engine),
+                text: "Read my agenda".into(),
+                skill: "agenda".into(),
+                cause: "line-42".into(),
+                person: Some("p-0123456789abcdef".into()),
+                when,
+            },
+            at,
+        )
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap()
+}
+
+#[test]
+fn scheduled_skill_and_timer_due_together_are_collected_independently() {
+    let disk = Disk::default();
+    let mut engine = open(disk.clone(), &now(0));
+    let id = schedule_skill(&mut engine, &now(0), When::After { seconds: 1 });
+    let timer = set(&mut engine, &now(0), 1)["id"].as_u64().unwrap();
+    let at = now(1_000);
+    let mut engine = open(disk, &at);
+    engine.tick(&at).unwrap();
+    let both = due(&engine, &at);
+    both.check().unwrap();
+    assert_eq!(both.pending, 1);
+    assert_eq!(both.oldest.as_ref().unwrap().id, timer);
+    assert_eq!(both.skill.as_ref().unwrap().id, id);
+    let wire = serde_json::to_string(&both).unwrap();
+    for private in ["agenda", "Read my", "line-42", "p-0123"] {
+        assert!(!wire.contains(private));
+    }
+    let list = engine
+        .answer(
+            Request::List {
+                after_id: 0,
+                limit: 8,
+                pending_only: true,
+            },
+            &at,
+        )
+        .unwrap();
+    assert_eq!(list["items"].as_array().unwrap().len(), 1);
+    assert_eq!(list["items"][0]["id"], timer);
+    assert!(engine.answer(Request::Get { id }, &at).is_err());
+    assert!(
+        engine
+            .answer(
+                Request::Ack {
+                    guard: guard(&engine),
+                    id,
+                    delivery: 1
+                },
+                &at
+            )
+            .is_err()
+    );
+    assert!(
+        engine
+            .answer(
+                Request::AckSkill {
+                    guard: guard(&engine),
+                    id: timer,
+                    delivery: 1
+                },
+                &at
+            )
+            .is_err()
+    );
+    let get = |store: &str, id, delivery| Request::GetSkill {
+        store_id: store.into(),
+        id,
+        delivery,
+    };
+    for wrong in [
+        get("another", id, 1),
+        get(STORE, timer, 1),
+        get(STORE, id, 2),
+    ] {
+        assert!(engine.answer(wrong, &at).is_err());
+    }
+    ack(&mut engine, &at, timer, 1);
+    assert_eq!(due(&engine, &at).pending, 0);
+    assert!(due(&engine, &at).skill.is_some());
+    let work = engine.answer(get(STORE, id, 1), &at).unwrap();
+    assert_eq!(
+        work["work"],
+        json!({"skill":"agenda","cause":"line-42","words":"Read my agenda"})
+    );
+    assert_eq!(work["person"], "p-0123456789abcdef");
+    engine
+        .answer(
+            Request::AckSkill {
+                guard: guard(&engine),
+                id,
+                delivery: 1,
+            },
+            &at,
+        )
+        .unwrap();
+    assert!(due(&engine, &at).skill.is_none());
+    assert!(engine.answer(get(STORE, id, 1), &at).is_err());
+}
+
+#[test]
+fn scheduled_skill_weekdays_skips_the_weekend_and_keeps_the_ask_until_forgotten() {
+    let disk = Disk::default();
+    // WALL is Wednesday at 08:00 UTC. Start on Friday.
+    let day = 86_400_000;
+    let friday = now(2 * day);
+    let mut engine = open(disk.clone(), &friday);
+    let id = schedule_skill(
+        &mut engine,
+        &friday,
+        When::Weekdays {
+            time: "08:30".into(),
+            zone: None,
+        },
+    );
+    assert!(engine.next().items.is_empty());
+    let at = now(2 * day + 1_800_000);
+    engine.tick(&at).unwrap();
+    assert_eq!(due(&engine, &at).skill.unwrap().delivery, 1);
+    engine
+        .answer(
+            Request::AckSkill {
+                guard: guard(&engine),
+                id,
+                delivery: 1,
+            },
+            &at,
+        )
+        .unwrap();
+    let mut engine = open(disk, &at);
+    for d in [3, 4, 5] {
+        let at = now(d * day + 1_800_000);
+        engine.tick(&at).unwrap();
+        assert_eq!(
+            due(&engine, &at).skill.map(|w| w.delivery),
+            (d == 5).then_some(2)
+        );
+    }
+    let at = now(5 * day + 1_800_000);
+    assert!(
+        engine
+            .answer(
+                Request::AckSkill {
+                    guard: guard(&engine),
+                    id,
+                    delivery: 1
+                },
+                &at
+            )
+            .is_err()
+    );
+    engine
+        .answer(
+            Request::Forget {
+                guard: guard(&engine),
+                person: "p-0123456789abcdef".into(),
+            },
+            &at,
+        )
+        .unwrap();
+    assert!(due(&engine, &at).skill.is_none());
+    assert_eq!(engine.counts(&at).0, 0);
+}

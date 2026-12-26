@@ -509,7 +509,7 @@ fn serve_client(
         return;
     }
     let answer = match read_line(&mut stream, accepted + READ_DEADLINE) {
-        Ok(line) => answer(&line, accepted + request_deadline, owner),
+        Ok(line) => answer(&line, accepted + request_deadline, owner, None),
         Err(e) if e.kind() == io::ErrorKind::InvalidInput => too_long_request(),
         Err(_) => refusal(
             "incomplete",
@@ -527,7 +527,16 @@ fn too_long_request() -> Value {
     refusal("too_long", "Request exceeds 8192 bytes.")
 }
 
-fn answer(line: &[u8], deadline: Instant, owner: &SyncSender<Work>) -> Value {
+// The raw socket has no service identity. A skill is never made out of a reminder.
+fn permits(unit: Option<&str>, request: &Request) -> bool {
+    match request {
+        Request::SetSkill { .. } => unit == Some("pai-mind.service"),
+        Request::GetSkill { .. } | Request::AckSkill { .. } => unit == Some("pai-tasks.service"),
+        _ => unit != Some("pai-tasks.service"),
+    }
+}
+
+fn answer(line: &[u8], deadline: Instant, owner: &SyncSender<Work>, unit: Option<&str>) -> Value {
     if line.len() > MAX_LINE_BYTES {
         return too_long_request();
     }
@@ -535,9 +544,13 @@ fn answer(line: &[u8], deadline: Instant, owner: &SyncSender<Work>) -> Value {
         .ok()
         .and_then(|line| Ask::of(&line));
     let job = match asked {
+        Some(_) if unit == Some("pai-tasks.service") => {
+            return refusal("not_allowed", "Only scheduled work.");
+        }
         Some(ask) => Job::Tool(ask),
         None => match Request::parse(line) {
-            Ok(request) => Job::Store(request),
+            Ok(request) if permits(unit, &request) => Job::Store(request),
+            Ok(_) => return refusal("not_allowed", "Wrong caller for that work."),
             Err(code) => {
                 return refusal(
                     code,
@@ -601,6 +614,7 @@ use crate::client::{SERVICE, TYPE};
 const CALLERS: &[Writer] = &[
     Writer::new("pai-act.service", "pai"),
     Writer::new("pai-mind.service", "pai"),
+    Writer::new("pai-tasks.service", "pai"),
     Writer::new("pai-skills.service", "pai"),
     Writer::new("pai-voice.service", "root"),
     Writer::new("pai-cloud.service", "pai"),
@@ -610,6 +624,7 @@ const CALLERS: &[Writer] = &[
 const CALLERS: &[Writer] = &[
     Writer::new("pai-act.service", "pai"),
     Writer::new("pai-mind.service", "pai"),
+    Writer::new("pai-tasks.service", "pai"),
     Writer::new("pai-skills.service", "pai"),
     Writer::new("pai-voice.service", "root"),
     Writer::new("pai-cloud.service", "pai"),
@@ -651,7 +666,16 @@ fn serve_calls(
             }
         };
         let deadline = Instant::now() + budget(&call.header, bus.now(), limit);
-        let mut reply = answer(&serde_json::to_vec(&call.body)?, deadline, &owner);
+        let unit = call.caller.unit.as_deref();
+        // A developer's simulator has no systemd. The private server has
+        // checked the same-user caller. Never trust a source name on a lamp.
+        #[cfg(not(target_os = "linux"))]
+        let unit = unit.or(match call.header.source.as_str() {
+            "mind" => Some("pai-mind.service"),
+            "tasks" => Some("pai-tasks.service"),
+            _ => None,
+        });
+        let mut reply = answer(&serde_json::to_vec(&call.body)?, deadline, &owner, unit);
         if serde_json::to_vec(&reply)?.len() > MAX_REPLY_BYTES {
             reply = too_long_reply();
         }
@@ -836,6 +860,7 @@ fn serve_bound<C: Clock>(
                 state.ready = ready;
                 if !ready {
                     state.oldest = None;
+                    state.skill = None;
                 }
                 // The value's own stamp stays the schedule's clock; the
                 // message is stamped on the scene's when it runs on one.
@@ -1006,6 +1031,50 @@ mod tests {
                 boot_id: "test-boot".into(),
                 wall_trusted: true,
             })
+        }
+    }
+
+    #[test]
+    fn scheduled_skills_require_the_right_private_caller_for_each_half() {
+        let guard = crate::protocol::Guard {
+            store_id: "0123456789abcdef0123456789abcdef".into(),
+            revision: 1,
+            request_id: "line-1".into(),
+        };
+        let set = Request::SetSkill {
+            guard: guard.clone(),
+            skill: "agenda".into(),
+            text: "Read my calendar".into(),
+            when: crate::time::When::After { seconds: 30 },
+            cause: "line-1".into(),
+            person: None,
+        };
+        let get = Request::GetSkill {
+            store_id: guard.store_id.clone(),
+            id: 1,
+            delivery: 1,
+        };
+        let ack = Request::AckSkill {
+            guard,
+            id: 1,
+            delivery: 1,
+        };
+        for unit in [
+            None,
+            Some("pai-act.service"),
+            Some("pai-skills.service"),
+            Some("pai-control.service"),
+            Some("pai-voice.service"),
+            Some("pai-mind.service"),
+            Some("pai-tasks.service"),
+        ] {
+            assert_eq!(permits(unit, &set), unit == Some("pai-mind.service"));
+            assert_eq!(permits(unit, &get), unit == Some("pai-tasks.service"));
+            assert_eq!(permits(unit, &ack), unit == Some("pai-tasks.service"));
+            assert_eq!(
+                permits(unit, &Request::Get { id: 1 }),
+                unit != Some("pai-tasks.service")
+            );
         }
     }
 

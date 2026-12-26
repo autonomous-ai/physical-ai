@@ -120,6 +120,10 @@ pub struct ScheduleDue {
     /// or unavailable owners may still report counts but offer no notice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub oldest: Option<ScheduleNotice>,
+    /// First agent skill awaiting a start, independent of the spoken queue.
+    /// The skill and the person's words stay on the private service.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill: Option<ScheduleNotice>,
 }
 
 impl ScheduleDue {
@@ -160,6 +164,18 @@ impl ScheduleDue {
                 "schedule oldest requires enabled, ready and positive pending, and is required then"
                     .into(),
             ));
+        }
+        if let Some(work) = &self.skill {
+            if !self.enabled
+                || !self.ready
+                || self.oldest.as_ref().is_some_and(|n| n.id == work.id)
+                || self.pending + self.waiting_for_clock >= SCHEDULE_MAX_ITEMS
+            {
+                return Err(Invalid(
+                    "schedule skill needs its own ready delivery".into(),
+                ));
+            }
+            work.check()?;
         }
         if let Some(notice) = &self.oldest {
             notice.check()?;

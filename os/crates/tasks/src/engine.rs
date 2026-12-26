@@ -2299,6 +2299,36 @@ impl<P: Persistence> Engine<P> {
             "last_handover":self.last_handover.map(|handed| if handed { "handed" } else { "failed" }),
             "set_aside":self.kept_aside,"targets_newer":self.targets_newer,"targets":self.targets.len(),"no_harness":self.no_harness})
     }
+    /// Only the schedule owner's private route can replay an occurrence
+    /// after its receipt has been replaced by unrelated work.
+    pub(crate) fn scheduled(&mut self, request: &Request, now: &Clock) -> Result<Value, Error> {
+        // An acknowledgement of a due skill may have been lost, even across a
+        // restart. The preparation id lives with the task, beyond the most
+        // recent receipt. Match its full instruction before reporting success.
+        if let Request::Skill {
+            skill,
+            words,
+            cause,
+            person,
+            guard,
+            ..
+        } = request
+            && guard.store_id == self.store_id()
+            && let Some(task) = self
+                .state
+                .tasks
+                .iter()
+                .find(|t| t.prepare_request_id == guard.request_id)
+            && task.skill.as_ref() == Some(skill)
+            && task.launch.prompt == *words
+            && task.person == *person
+            && task.asked.as_ref().is_some_and(|a| a.cause == *cause)
+        {
+            return self.reply(json!({"id":task.id, "already_started":true}));
+        }
+
+        self.handle(request, now, matches!(request, Request::Skill { .. }))
+    }
 
     pub fn handle(
         &mut self,
@@ -5104,6 +5134,32 @@ mod tests {
 
     /// A skill begins at once, whatever the store's revision was when it was
     /// asked for, and the same ask again is the same run.
+    #[test]
+    fn scheduled_skill_replayed_after_another_commit_starts_once() {
+        let mut engine = lamp_engine_rig(vec![EngineKind::Hermes], None);
+        let mut ask = Request::Skill {
+            guard: guard(&engine, "due-1"),
+            skill: "agenda".into(),
+            words: "Read my morning calendar".into(),
+            cause: Some("line-1".into()),
+            claim: None,
+            line_us: None,
+            person: Some("p-0123456789abcdef".into()),
+        };
+        let began = engine.scheduled(&ask, &clock(1)).unwrap();
+        let id = began["id"].as_u64().unwrap();
+        prepare(&mut engine, 2);
+        let again = engine.scheduled(&ask, &clock(3)).unwrap();
+        assert_eq!(again["id"], id);
+        assert_eq!(again["already_started"], true);
+        assert_eq!(engine.begin_launch(&clock(4)).unwrap().unwrap().task_id, id);
+        assert!(engine.begin_launch(&clock(5)).unwrap().is_none());
+        if let Request::Skill { words, .. } = &mut ask {
+            *words = "Something else".into();
+        }
+        assert!(engine.scheduled(&ask, &clock(6)).is_err());
+    }
+
     #[test]
     fn a_skill_is_begun_once_with_no_offer() {
         let mut engine = lamp_engine_rig(vec![EngineKind::Hermes], None);
