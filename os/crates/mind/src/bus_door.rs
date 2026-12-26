@@ -454,10 +454,20 @@ impl SaidLately {
                         None => at_us,
                     };
                     if line.again.is_some() && known_us.is_some() {
-                        if line.again == Some(pai_msgs::ReadAgain::Better) {
+                        use pai_msgs::ReadAgain;
+                        if line.again == Some(ReadAgain::Better) {
                             heard_kept.retain(|(_, known)| known.line != line.line);
                             wordless.retain(|(_, known)| known.line != line.line);
                             heard_kept.push_back((at_us, line));
+                        } else if line.again == Some(ReadAgain::None) {
+                            // The first words stay for who judges whether it is a line all the same
+                            // (`aloud::read_better`): to everybody else nobody said them.
+                            let first = heard_kept.iter_mut().map(|(_, known)| known);
+                            for known in first.filter(|known| {
+                                known.line == line.line && known.again == Some(ReadAgain::Coming)
+                            }) {
+                                known.again = line.again;
+                            }
                         }
                     } else if line.r#final && line.words.is_some() {
                         heard_kept.push_back((at_us, line));
@@ -1345,7 +1355,10 @@ impl Senses for BusSenses {
     }
 
     fn heard_words(&self, line: &str) -> Option<String> {
-        self.as_heard(line).and_then(|heard| heard.words)
+        let heard = self.as_heard(line)?;
+        // Read whole, there was no word in it: the first reader made them of a sound.
+        let said = heard.again != Some(pai_msgs::ReadAgain::None);
+        heard.words.filter(|_| said)
     }
 
     fn heard_line(&self, line: &str) -> Option<pai_msgs::HearingLine> {
