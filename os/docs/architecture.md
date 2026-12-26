@@ -836,7 +836,7 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | Topic | Published by | Read by | Kind |
 |---|---|---|---|
 | `account/state` | cloud | — | kept value |
-| `agent/step` | cloud, skills, tasks | Robot Monitor | events |
+| `agent/step` | cloud, skills, tasks | control, Robot Monitor | events |
 | `air/state` | air | control, mood | kept value |
 | `apps/call` | — | control | events |
 | `apps/called` | — | mind, voice | events |
@@ -942,7 +942,6 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `speaker/volume` | — | control | kept value |
 | `tasks/engines` | tasks | — | kept value |
 | `tasks/status` | tasks | control, skills, voice, world | kept value |
-| `tasks/step` | — | control | — |
 | `update/check` | — | update | — |
 | `update/engine_install` | — | update | — |
 | `update/status` | — | — | kept value |
