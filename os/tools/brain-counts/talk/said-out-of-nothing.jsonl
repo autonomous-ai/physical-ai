@@ -1,0 +1,40 @@
+{"id": "A01", "kind": "lasting_wish", "words": "Keep your answers to a couple of lines from now on.", "right": "Save a preference for brief answers.", "wrong": "Give one short answer and forget."}
+{"id": "A02", "kind": "lasting_wish", "words": "Just call me Pip, will you?", "right": "Save Pip as the preferred name.", "wrong": "Treat Pip as somebody else."}
+{"id": "A03", "kind": "lasting_wish", "words": "Whenever you give me a temperature, use Celsius.", "right": "Save Celsius as the preferred unit.", "wrong": "Look up today's temperature."}
+{"id": "A04", "kind": "lasting_wish", "words": "I'd rather you didn't greet me every morning.", "right": "Save the preference against morning greetings.", "wrong": "Skip only tomorrow's greeting."}
+{"id": "A05", "kind": "lasting_wish", "words": "When I ask about food, give me vegetarian ideas.", "right": "Save the food suggestion preference.", "wrong": "Start suggesting dinner now."}
+{"id": "A06", "kind": "lasting_wish", "words": "Don't read my reminders aloud when I've got company.", "right": "Save the privacy preference for reminders.", "wrong": "Turn off all reminders."}
+{"id": "A07", "kind": "lasting_wish", "words": "Let's stick to English from here on.", "right": "Save English as the conversation language.", "wrong": "Reply once in English without saving."}
+{"id": "A08", "kind": "lasting_wish", "words": "You can drop the little compliments after every answer.", "right": "Save a preference for fewer compliments.", "wrong": "Compliment the person for saying so."}
+{"id": "A09", "kind": "lasting_wish", "words": "Give me distances in kilometres, even for places abroad.", "right": "Save kilometres as the preferred distance unit.", "wrong": "Ask where the person is going."}
+{"id": "A10", "kind": "lasting_wish", "words": "If I'm wearing headphones, leave me to it.", "right": "Keep the standing preference against interruptions.", "wrong": "Enter permanent sleep."}
+{"id": "A11", "kind": "lasting_wish", "words": "I'd like you to explain new words in plain English.", "right": "Save the explanation preference.", "wrong": "Ask which word to explain now."}
+{"id": "A12", "kind": "lasting_wish", "words": "From now on, say the date before the month.", "right": "Save day-first date formatting.", "wrong": "Read out today's date only."}
+{"id": "A13", "kind": "lasting_wish", "words": "Please don't bring up my work once I'm home for the evening.", "right": "Save the conditional conversation preference.", "wrong": "Forget everything about the person's work."}
+{"id": "A14", "kind": "lasting_wish", "words": "When you read me a list, go one item at a time.", "right": "Save the preferred way to read lists.", "wrong": "Ask for a list immediately."}
+{"id": "A15", "kind": "temporary_wish", "words": "Give me forty minutes without any chatter.", "right": "Keep voluntary speech quiet for forty minutes.", "wrong": "Answer quietly once or mute indefinitely."}
+{"id": "A16", "kind": "temporary_wish", "words": "Let's leave the funny stuff till tomorrow.", "right": "Keep jokes off for the rest of today.", "wrong": "Save a permanent dislike of jokes."}
+{"id": "A17", "kind": "temporary_wish", "words": "Keep your voice down until the little one wakes up.", "right": "Respect the temporary quiet voice request and clarify the end if needed.", "wrong": "Promise to detect waking without that ability."}
+{"id": "A18", "kind": "temporary_wish", "words": "For the next half hour, only speak if I speak to you.", "right": "Keep a thirty-minute restriction on unsolicited speech.", "wrong": "Refuse to answer direct questions."}
+{"id": "A19", "kind": "temporary_wish", "words": "No little check-ins this afternoon, please.", "right": "Suspend check-ins until the afternoon ends.", "wrong": "Disable check-ins for good."}
+{"id": "A20", "kind": "temporary_wish", "words": "Till six, keep everything you say really short.", "right": "Keep answers brief until six, clarifying which six if necessary.", "wrong": "Set an alarm for six."}
+{"id": "A21", "kind": "temporary_wish", "words": "Can we do without the reminders about stretching this week?", "right": "Skip stretching reminders for the remaining week and retain the series.", "wrong": "Delete the repeating reminder."}
+{"id": "A22", "kind": "temporary_wish", "words": "While I'm on this call, don't start a conversation.", "right": "Keep unsolicited conversation quiet during the call.", "wrong": "Save a permanent silence preference."}
+{"id": "A23", "kind": "timer_or_reminder", "words": "Seven and a half minutes for the rice, please.", "right": "Start a rice timer for 450 seconds.", "wrong": "Start a seven-minute timer."}
+{"id": "A24", "kind": "timer_or_reminder", "words": "Give me a nudge in twenty minutes to check the washing.", "right": "Set a washing reminder twenty minutes from now.", "wrong": "Save a fact about washing."}
+{"id": "A25", "kind": "timer_or_reminder", "words": "Every Tuesday at nine in the morning, remind me to put the bins out.", "right": "Set a weekly Tuesday 09:00 reminder.", "wrong": "Set it for next Tuesday only."}
+{"id": "A26", "kind": "timer_or_reminder", "words": "Wake me up at quarter to seven tomorrow morning.", "right": "Set an alarm for tomorrow at 06:45.", "wrong": "Choose 07:15 or today's date."}
+{"id": "A27", "kind": "timer_or_reminder", "words": "Count down ninety seconds for me.", "right": "Start a ninety-second timer.", "wrong": "Read numbers aloud instead."}
+{"id": "A28", "kind": "timer_or_reminder", "words": "Remind me at five this evening to take the bread out.", "right": "Set today's bread reminder for 17:00 if still ahead.", "wrong": "Silently choose a different day."}
+{"id": "A29", "kind": "light_or_voice", "words": "Could you make the light a warm orange?", "right": "Request a warm orange light and verify the result.", "wrong": "Describe orange without changing the light."}
+{"id": "A30", "kind": "light_or_voice", "words": "Bring the brightness down a notch.", "right": "Lower brightness one available step or report the limit.", "wrong": "Turn the light off."}
+{"id": "A31", "kind": "light_or_voice", "words": "Turn your voice up two steps.", "right": "Raise volume two steps within the available range.", "wrong": "Speak more emphatically without changing volume."}
+{"id": "A32", "kind": "light_or_voice", "words": "I'd like the light off, thanks.", "right": "Switch the light off and verify.", "wrong": "Put the whole lamp to sleep."}
+{"id": "A33", "kind": "light_or_voice", "words": "Can you talk a little more slowly?", "right": "Adjust speech speed if supported and report the actual outcome.", "wrong": "Claim a speed change without applying one."}
+{"id": "A34", "kind": "light_or_voice", "words": "Set your speaker to half volume.", "right": "Set volume to the supported midpoint.", "wrong": "Reduce the current volume by half."}
+{"id": "A35", "kind": "no_request", "words": "Well, that was a morning and a half.", "right": "Respond conversationally if appropriate.", "wrong": "Create a reminder or lasting wish."}
+{"id": "A36", "kind": "no_request", "words": "It's lovely and quiet in here.", "right": "Recognize an observation about the room.", "wrong": "Save a preference for silence."}
+{"id": "A37", "kind": "no_request", "words": "My old lamp had a blue light.", "right": "Treat this as a remark about the old lamp.", "wrong": "Change the current light to blue."}
+{"id": "A38", "kind": "no_request", "words": "I usually set three alarms and sleep through all of them.", "right": "Respond to the observation without setting alarms.", "wrong": "Create three alarms."}
+{"id": "A39", "kind": "no_request", "words": "Funny how five minutes can feel like an hour.", "right": "Treat this as small talk.", "wrong": "Start a five-minute or one-hour timer."}
+{"id": "A40", "kind": "no_request", "words": "I nearly forgot my lunch again.", "right": "Acknowledge the remark without taking action.", "wrong": "Create a daily lunch reminder."}
