@@ -3010,7 +3010,10 @@ impl Mind {
                         () = self.came_to(turns, &mut results) => {}
                         () = answer.out.closed() => {}
                     }
-                    let ended = |at: &usize| results[*at]["state"] != "started";
+                    let ended = |at: &usize| {
+                        let state = &results[*at]["state"];
+                        state != "started" && state != outcomes::NOT_BEGUN
+                    };
                     there = Some((asked.iter().all(ended), pai_bus::monotonic_us()));
                 }
             }
@@ -3330,11 +3333,15 @@ impl Mind {
         for (at, ask, most) in awaited {
             let actors = self.actors.clone();
             let until = asked + most;
-            let outcome = tokio::task::spawn_blocking(move || actors.outcome(&ask, until))
-                .await
-                .ok()
-                .flatten();
-            results[at] = outcomes::told(results[at].take(), outcome.as_ref());
+            let ahead = results[at][outcomes::WAITS_FOR].as_str().map(str::to_owned);
+            let came = tokio::task::spawn_blocking(move || {
+                let outcome = actors.outcome(&ask, until);
+                // Only now: the start of an act of the same round has been told by now too.
+                let ahead = ahead.and_then(|ahead| actors.named(&ahead));
+                (outcome, actors.has_begun(&ask), ahead)
+            });
+            let (outcome, begun, ahead) = came.await.unwrap_or_default();
+            results[at] = outcomes::told(results[at].take(), outcome.as_ref(), begun, ahead);
         }
     }
 
