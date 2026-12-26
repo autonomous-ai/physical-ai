@@ -133,8 +133,8 @@ impl MicrophonePrivacy {
 
 /// Whether the camera may be open, as the voice says it
 /// (`voice/camera_permit`, #10152). The eyes went by it until 26 Dec 2026 and
-/// go by the gate's `gate/senses` now ([`crate::GateSenses`]); `pai-thought`,
-/// `pai-world` and `pai-bridge` still read it. The voice says `allowed` every 0.5 s while the microphone
+/// go by the gate's `gate/senses` now ([`crate::GateSenses`]), as `pai-thought`
+/// and `pai-world` do; `pai-bridge` still reads it. The voice says `allowed` every 0.5 s while the microphone
 /// is permitted, and `allowed: false` once, at once, when it is not; a
 /// reader takes it for shut on a no, or when no yes has come for 1.5 s.
 /// Carries nothing of a person.

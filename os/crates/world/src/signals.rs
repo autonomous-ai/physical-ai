@@ -1,11 +1,12 @@
 //! `world/state`'s `signals` (contract 0.149): the newest of each message, as it was said. What
 //! its writer would no longer say is left out, by the time the writer itself gives it.
 use pai_msgs::{
-    Activity, AtDesk, Bodies, BodyNow, CallKind, CallVerdict, CameraPermit, ControlGesture,
-    ControlIntent, ControlsState, FacesAged, HandHeld, HeadPet, HearingLine, HearingTurn, Light,
-    MindState, NameHeard, NameSaid, NearlyNamed, PatNow, RoomActivity, SaidAt, ScheduleDue,
-    SlideSaid, StoodUp, StopAsked, StopBy, StopHeard, SuddenSound, TouchEvent, TouchState,
-    TurnState, VoiceMute, WorldSignals,
+    Activity, AtDesk, Bodies, BodyNow, CallKind, CallVerdict, ControlGesture, ControlIntent,
+    ControlsState, DeskWork, FacesAged, GateSenses, HandHeld, HeadPet, HearingLine, HearingTurn,
+    HumanDoing, HumanDoingMore, HumanPosture, LastSeen, Light, MindState, NameHeard, NameSaid,
+    NearlyNamed, PatNow, RoomActivity, SaidAt, ScheduleDue, SeenAtWork, SeenMore, SlideSaid,
+    StoodUp, StopAsked, StopBy, StopHeard, SuddenSound, TalkState, TouchEvent, TouchState,
+    TurnState, VoiceMute, VoiceNow, WorldSignals, WorldTalk,
 };
 
 /// The newest of each, and when those that run out were said.
@@ -19,6 +20,15 @@ pub struct Signals {
     held_at: u64,
     camera_at: u64,
     mind_at: u64,
+    /// The talk's newest word, when it came, and since when it is about that line.
+    talk: TalkState,
+    talk_at: u64,
+    talk_since: u64,
+    /// The line the voice answers, since when, and when it last said so.
+    voice: Option<(String, u64)>,
+    voice_at: u64,
+    /// Memory last forgot then: no words from before it are told.
+    forgot_us: u64,
     mute_at: u64,
     /// The line a stop was last told of: its verdict read again is no second stop.
     stopped_line: Option<String>,
@@ -26,10 +36,22 @@ pub struct Signals {
     desk_at: u64,
     /// The sitting's last count, in seconds.
     sat_s: u32,
+    /// The newest sitting at the desk: when it began, and when they were last seen in it.
+    sat: Option<(u64, u64)>,
+    /// When whoever sat there before that was last seen.
+    sat_before_us: Option<u64>,
+    /// What the one at the desk was last seen doing, and when that was said.
+    last_seen: Option<(u64, LastSeen)>,
+    seen_more: Option<(u64, SeenMore)>,
+    /// How often they were seen celebrating in this sitting, as last said.
+    celebrated: Option<u32>,
+    posture: Option<(u64, HumanPosture)>,
+    /// When today began.
+    today_us: Option<u64>,
     pat_at: u64,
 }
 
-fn us(time: std::time::Duration) -> u64 {
+pub(crate) fn us(time: std::time::Duration) -> u64 {
     u64::try_from(time.as_micros()).unwrap_or(u64::MAX)
 }
 
@@ -38,6 +60,14 @@ fn lasts(declaration: &pai_bus::Declaration) -> u64 {
     declaration
         .lifespan_ms
         .map_or(u64::MAX, |lasts| lasts.saturating_mul(1_000))
+}
+
+/// When something was seen that is told as `ago_s` at `at_us`. A count that goes on is of the same time
+/// as it `was`, though it is told in whole seconds.
+fn seen_at(ago_s: u32, was: Option<u64>, at_us: u64) -> u64 {
+    let at = at_us.saturating_sub(u64::from(ago_s) * 1_000_000);
+    was.filter(|was| at.abs_diff(*was) <= 1_000_000)
+        .unwrap_or(at)
 }
 
 impl Signals {
@@ -207,8 +237,9 @@ impl Signals {
         self.now.mute = Some(*mute);
     }
 
-    pub fn camera(&mut self, permit: &CameraPermit, at_us: u64) {
-        self.now.camera = permit.allowed;
+    /// The gate's word: whether the lamp's senses, so its camera too, may be open.
+    pub fn camera(&mut self, senses: &GateSenses, at_us: u64) {
+        self.now.camera = senses.check().is_ok() && senses.open;
         self.camera_at = at_us;
     }
 
@@ -233,17 +264,105 @@ impl Signals {
         let began = |count_s: u32| at_us.saturating_sub(u64::from(count_s) * 1_000_000);
         // A count that went back is another sitting's.
         let same_sitting = std::mem::replace(&mut self.sat_s, seen.sitting_s) <= seen.sitting_s;
+        let sits = seen.state != Activity::Away;
+        let sitting_since_us = sits.then(|| {
+            was.filter(|_| same_sitting)
+                .and_then(|was| was.sitting_since_us)
+                .unwrap_or(began(seen.sitting_s))
+        });
+        if let Some(since) = sitting_since_us {
+            // One that began after the last was seen to its end is another. An empty chair ends none
+            // yet: the eyes forgive a short look away.
+            if self.sat.is_none_or(|(_, until)| since > until) {
+                self.sat_before_us = self.sat.map(|(_, until)| until);
+                self.doing_gone();
+            }
+            self.sat = Some((since, at_us));
+        }
         self.now.desk = Some(AtDesk {
             state: seen.state,
             since_us: was
                 .filter(|was| was.state == seen.state)
                 .map_or(began(seen.for_s), |was| was.since_us),
-            sitting_since_us: (seen.state != Activity::Away).then(|| {
-                was.filter(|_| same_sitting)
-                    .and_then(|was| was.sitting_since_us)
-                    .unwrap_or(began(seen.sitting_s))
-            }),
+            sitting_since_us,
+            sat_until_us: match sits {
+                true => self.sat_before_us,
+                false => self.sat.map(|(_, until)| until),
+            },
+            first_today: None,
+            last_seen: None,
+            seen_more: None,
+            posture: None,
         });
+    }
+
+    /// `humans/doing`: when the one at the desk was last seen drinking, eating and on a break.
+    pub fn doing(&mut self, doing: &HumanDoing, at_us: u64) {
+        // Until a picture was read in this count nobody knows of any: what was seen before it is over.
+        let Some(seen) = doing.seen else {
+            self.last_seen = None;
+            return;
+        };
+        let was = self.last_seen.map(|(_, was)| was);
+        let when = |seen: bool, ago_s, was| seen.then(|| seen_at(ago_s, was, at_us));
+        let now = LastSeen {
+            since_us: seen_at(seen.looked_s, was.map(|was| was.since_us), at_us),
+            drank_us: when(
+                seen.drank,
+                doing.drank_s_ago,
+                was.and_then(|was| was.drank_us),
+            ),
+            ate_us: when(seen.ate, doing.ate_s_ago, was.and_then(|was| was.ate_us)),
+            break_us: when(
+                seen.broke,
+                doing.break_s_ago,
+                was.and_then(|was| was.break_us),
+            ),
+        };
+        self.last_seen = Some((at_us, now));
+    }
+
+    /// `humans/doing_more`: the same for a yawn, a stretch, celebrating and work at the desk.
+    pub fn doing_more(&mut self, doing: &HumanDoingMore, at_us: u64) {
+        let was = self.seen_more.map(|(_, was)| was).unwrap_or_default();
+        let when = |times: u32, ago_s: u32, was| (times > 0).then(|| seen_at(ago_s, was, at_us));
+        // Only how often is said of that one: it was just now when the count goes up.
+        let before = self.celebrated.replace(doing.celebrate_seen);
+        let again = before.is_some_and(|before| doing.celebrate_seen > before);
+        let worked = (doing.desk_work != DeskWork::Nothing).then(|| SeenAtWork {
+            what: doing.desk_work,
+            last_us: seen_at(
+                doing.desk_work_s_ago,
+                was.work.map(|was| was.last_us),
+                at_us,
+            ),
+            for_s: doing.desk_s,
+        });
+        let now = SeenMore {
+            yawned_us: when(doing.yawn_seen, doing.yawn_s_ago, was.yawned_us),
+            stretched_us: when(doing.stretch_seen, doing.stretch_s_ago, was.stretched_us),
+            celebrated_us: again.then_some(at_us).or(was.celebrated_us),
+            work: worked,
+        };
+        self.seen_more = Some((at_us, now));
+    }
+
+    /// `humans/posture`: how they have sat over the window it names.
+    pub fn posture(&mut self, posture: &HumanPosture, at_us: u64) {
+        self.posture = Some((at_us, *posture));
+    }
+
+    /// The owner's yes to seen activity is gone, or memory forgot: nothing of it is kept.
+    pub fn doing_gone(&mut self) {
+        self.last_seen = None;
+        self.seen_more = None;
+        self.celebrated = None;
+        self.posture = None;
+    }
+
+    /// When today began, by the lamp's own zone.
+    pub fn today(&mut self, began_us: u64) {
+        self.today_us = Some(began_us);
     }
 
     pub fn stood_up(&mut self, stood: &StoodUp, at_us: u64) {
@@ -267,6 +386,64 @@ impl Signals {
         }
     }
 
+    pub fn talk(&mut self, said: TalkState, at_us: u64) {
+        if said.check().is_ok() {
+            if said.answers != self.talk.answers {
+                self.talk_since = at_us;
+            }
+            (self.talk, self.talk_at) = (said, at_us);
+        }
+    }
+
+    /// The line the voice answers now, or nobody's.
+    pub fn answers(&mut self, now: &VoiceNow, at_us: u64) {
+        if now.check().is_err() {
+            return;
+        }
+        let lapsed = at_us.saturating_sub(self.voice_at) > us(VoiceNow::GOOD_FOR);
+        let was = self.voice.take().filter(|_| !lapsed);
+        self.voice_at = at_us;
+        self.voice = (now.answers.as_ref()).map(|line| {
+            was.filter(|was| was.0 == *line)
+                .unwrap_or((line.clone(), at_us))
+        });
+    }
+
+    /// The line being answered at `now_us`: the talk's while it is at it, else the voice's.
+    fn talk_at(&self, now_us: u64) -> Option<WorldTalk> {
+        let holds = |at: u64, within: u64| now_us.saturating_sub(at) <= within;
+        let talk = holds(self.talk_at, us(TalkState::LASTS)).then_some(&self.talk);
+        let voice = (self.voice.as_ref()).filter(|_| holds(self.voice_at, us(VoiceNow::GOOD_FOR)));
+        let at_it = talk.filter(|talk| talk.at_it);
+        let line = (at_it.and_then(|talk| talk.answers.clone()))
+            .or_else(|| voice.map(|(line, _)| line.clone()))?;
+        let words = talk.filter(|talk| talk.answers.as_ref() == Some(&line));
+        let since = (voice.filter(|voice| voice.0 == line).map(|voice| voice.1))
+            .into_iter()
+            .chain(words.map(|_| self.talk_since));
+        let since_us = since.min()?;
+        // What was told from before a forget may say what was forgotten, and so may the rest of it.
+        let words = words.filter(|talk| self.knows(talk.forgot_us));
+        Some(WorldTalk {
+            line,
+            since_us,
+            said: words.map(|talk| talk.said.clone()).unwrap_or_default(),
+            withheld: words.and_then(|talk| talk.withheld),
+            forgot_us: words.and_then(|talk| talk.forgot_us),
+        })
+    }
+
+    /// What was written from facts that know of the forget at `forgot_us` knows of the last one.
+    fn knows(&self, forgot_us: Option<u64>) -> bool {
+        forgot_us.unwrap_or(0) >= self.forgot_us
+    }
+
+    /// Memory told of a forget at `at_us`: what the thinking noticed and the talk said goes, unless it
+    /// says that it knows of it.
+    pub fn forget(&mut self, at_us: u64) {
+        self.forgot_us = self.forgot_us.max(at_us);
+    }
+
     /// The signals that hold at `now_us`, by a pai-world that began at `begun_us`.
     pub fn at(&self, now_us: u64, begun_us: u64) -> WorldSignals {
         let holds = |at: u64, within: u64| now_us.saturating_sub(at) <= within;
@@ -288,11 +465,30 @@ impl Signals {
         }
         let mute = holds(self.mute_at, lasts(&VoiceMute::declaration()));
         now.mute = now.mute.filter(|_| mute);
-        now.camera &= holds(self.camera_at, us(CameraPermit::LIFESPAN));
+        now.camera &= holds(self.camera_at, us(GateSenses::LASTS));
         let body = holds(self.body_at, us(BodyNow::LASTS));
         now.sits_since_us = now.sits_since_us.filter(|_| body);
         let desk = holds(self.desk_at, us(RoomActivity::LASTS));
         now.desk = now.desk.filter(|_| desk);
+        if let Some(desk) = now.desk.as_mut()
+            && let Some(since) = desk.sitting_since_us
+        {
+            // Who sat there before the lamp looked, nobody knows.
+            let before = desk.sat_until_us.unwrap_or(begun_us);
+            desk.first_today = self.today_us.and_then(|today| match desk.sat_until_us {
+                None if begun_us >= today => None,
+                _ => Some(before < today && since >= today),
+            });
+            desk.last_seen = (self.last_seen)
+                .filter(|(at, _)| holds(*at, us(HumanDoing::LASTS)))
+                .map(|(_, seen)| seen);
+            desk.seen_more = (self.seen_more)
+                .filter(|(at, _)| holds(*at, us(HumanDoingMore::LASTS)))
+                .map(|(_, seen)| seen);
+            desk.posture = (self.posture)
+                .filter(|(at, _)| holds(*at, us(HumanPosture::LASTS)))
+                .map(|(_, posture)| posture);
+        }
         now.stood_up = now
             .stood_up
             .filter(|stood| holds(stood.at_us, us(StoodUp::LASTS)));
@@ -304,6 +500,16 @@ impl Signals {
         let gone_us = since_us.saturating_add(us(MindState::LASTS));
         if now_us > gone_us {
             now.mind = Some(MindState::gone(gone_us));
+        }
+        if let Some(mind) = &mut now.mind {
+            let after = |at_us: u64| at_us > self.forgot_us;
+            mind.aware.take_if(|aware| !self.knows(aware.forgot_us));
+            mind.saw.take_if(|saw| !self.knows(saw.forgot_us));
+            mind.withheld.take_if(|told| !after(told.at_us));
+        }
+        now.talk = self.talk_at(now_us);
+        if holds(self.talk_at, us(TalkState::LASTS)) {
+            now.looking.clone_from(&self.talk.looking);
         }
         now
     }

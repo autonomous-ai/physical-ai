@@ -4,9 +4,7 @@
 #![cfg(not(target_os = "linux"))]
 use pai_bus::{Bus, Subscriber, monotonic_us};
 use pai_mind::call::SUBSCRIBER;
-use pai_msgs::{
-    BodyNow, BodyPosture, CallKind, CallVerdict, HearingLine, HearingTurn, StopHeard, VoiceState,
-};
+use pai_msgs::{CallKind, CallVerdict, HearingLine, HearingTurn, StopHeard, VoiceState};
 use serde_json::json;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -79,17 +77,15 @@ fn the_program_says_a_stop_and_a_pause_as_soon_as_they_are_heard() {
             .unwrap();
         sleep(Duration::from_millis(100));
     };
-    // A hearing that doesn't say its word is a pause until the words tell.
     for (heard, kind) in [
         (
-            json!({"score": 0.97, "ago_ms": 0, "word": "pause"}),
+            json!({"score": 0.97, "ago_ms": 0, "word": "pause", "over": {"words": true}}),
             CallKind::Pause,
         ),
         (
-            json!({"score": 0.97, "ago_ms": 0, "word": "stop"}),
+            json!({"score": 0.97, "ago_ms": 0, "word": "stop", "over": {"words": true}}),
             CallKind::Stop,
         ),
-        (json!({"score": 0.97, "ago_ms": 0}), CallKind::Pause),
     ] {
         state("listening");
         state("speaking");
@@ -106,38 +102,23 @@ fn the_program_says_a_stop_and_a_pause_as_soon_as_they_are_heard() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
-/// A stop heard beside a silent lamp whose joints turn: with a move that plays it is a stop, and
-/// with nothing but its breath it is somebody's talk (contract 0.128).
+/// A stop word over something to stop is a stop, and over nothing somebody's talk, as `pai-stop` says.
 #[test]
-fn the_program_takes_a_stop_over_a_move_and_none_over_a_breath() {
-    let root = std::path::PathBuf::from(format!("/tmp/pjudge-{}-breath", std::process::id()));
+fn the_program_takes_a_stop_over_a_move_and_none_over_nothing() {
+    let root = std::path::PathBuf::from(format!("/tmp/pjudge-{}-over", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let bus = Bus::new(&root).unwrap();
     let mut verdicts = bus.subscribe(CallVerdict::TOPIC, "test").unwrap();
-    let mut postures = bus
-        .publisher_declared(BodyPosture::TOPIC, &BodyPosture::declaration(), "posture")
-        .unwrap();
-    let mut body = bus
-        .publisher_declared(BodyNow::TOPIC, &BodyNow::declaration(), "body")
-        .unwrap();
     let mut stops = bus
         .publisher_declared(StopHeard::TOPIC, &StopHeard::declaration(), "stop")
         .unwrap();
     let _running = judge(&bus, &root, &[]);
-    let posture = json!({
-        "stand": "standing", "share": 100, "aim": {"yaw_rad": 0.0, "pitch_rad": 0.0},
-        "moving": true, "at_us": 1, "since_us": 1, "asked": null, "by_hand": false,
-    });
-    for (ask, taken) in [(None, false), (Some("m-1"), true)] {
-        postures.publish_json(monotonic_us(), &posture).unwrap();
-        let now = json!({"ask": ask, "reflex": null, "other": false, "since_us": 1});
-        body.publish_json(monotonic_us(), &now).unwrap();
-        sleep(Duration::from_millis(100));
-        let heard = json!({"score": 0.97, "ago_ms": 0, "word": "stop"});
+    for taken in [false, true] {
+        let heard = json!({"score": 0.97, "ago_ms": 0, "word": "stop", "over": {"move": taken}});
         stops.publish_json(monotonic_us(), &heard).unwrap();
         let within = Duration::from_millis(if taken { 5_000 } else { 500 });
         let kind = verdict(&mut verdicts, within).and_then(|verdict| verdict.kind);
-        assert_eq!(kind, taken.then_some(CallKind::Stop), "{ask:?}");
+        assert_eq!(kind, taken.then_some(CallKind::Stop));
     }
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -224,7 +205,7 @@ fn with_its_port_taken_it_still_judges_a_stop() {
         .publish_json(monotonic_us(), &json!({"state": "speaking"}))
         .unwrap();
     sleep(Duration::from_millis(100));
-    let heard = json!({"score": 0.97, "ago_ms": 0, "word": "stop"});
+    let heard = json!({"score": 0.97, "ago_ms": 0, "word": "stop", "over": {"words": true}});
     stops.publish_json(monotonic_us(), &heard).unwrap();
     let said = verdict(&mut verdicts, Duration::from_secs(5)).expect("a verdict");
     assert_eq!(said.kind, Some(CallKind::Stop), "{said:?}");
@@ -260,7 +241,7 @@ fn with_no_key_it_still_judges_a_stop_and_ends_when_asked() {
         .publish_json(monotonic_us(), &json!({"state": "speaking"}))
         .unwrap();
     sleep(Duration::from_millis(100));
-    let heard = json!({"score": 0.97, "ago_ms": 0, "word": "stop"});
+    let heard = json!({"score": 0.97, "ago_ms": 0, "word": "stop", "over": {"words": true}});
     stops.publish_json(monotonic_us(), &heard).unwrap();
     let said = verdict(&mut verdicts, Duration::from_secs(5)).expect("a verdict");
     assert_eq!(said.kind, Some(CallKind::Stop), "{said:?}");

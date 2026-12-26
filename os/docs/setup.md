@@ -200,8 +200,8 @@ stays: the voice keeps the owner in it, and on a lamp set up with the walk
 `pai-setup meeting` reads it once. Its root-owned 0700 directory holds nothing
 else of use.
 The room sounds yes (#1722 item 1) is `/var/lib/pai/consent/room-sounds.json`,
-0640 root:pai (pai-cloud reads it for the app; pai-ears takes it on `consent/state`
-from the voice, [onboarding.md](onboarding.md)), and the app or an earlier walk can have saved
+0640 root:pai (pai-cloud reads it for the app; pai-ears takes it on `consent/state`,
+[onboarding.md](onboarding.md)), and the app or an earlier walk can have saved
 face expression consent at `/var/lib/pai/consent/face-expressions.json`
 beside it, and pai-seen's opt-in (#6543, seen.md) is `seen-activity.json` there
 too, with the app's desk noticing mark beside it, `seen-activity-mark.json`
@@ -993,7 +993,7 @@ request itself, whoever connects: exactly one of `{"person_name": s}`,
 `{"display_name": s}`, `{"timezone": s}`, `{"language": s}`,
 `{"owner_place": …}` or `{"control": bool}` (the table below).
 Without `--enable` every request is refused, "changes after setup are off",
-and nothing is written. **`pai-cloud`, and two other peers by cgroup, may
+and nothing is written. **`pai-cloud`, and three other peers by cgroup, may
 ask:** the socket's group lets
 a `pai` process connect, and the helper then takes its peer's credentials
 (`SO_PEERCRED`) and refuses any peer outside `pai-cloud.service`'s cgroup,
@@ -1004,16 +1004,14 @@ helper does). The second peer is `pai-skills.service`, by its cgroup
 unplug.md step 7): its line is read, and only exactly `{"shutdown":"lamp"}`
 is taken (`change::turn_off_asker_may`); any other line from it, a restart
 or a setting included, gets the same refusal with nothing changed. The
-third is `pai-voice.service`, by its cgroup (`keys::VOICE_CGROUP`), for the
-language or the voice asked out loud at the lamp alone ("Lamp, speak Spanish
-from now on", "use Brian's voice": `voice/set` for `pai-act` (contract
-0.167), in `crates/voice/src/language_asked.rs`): its line is read, and
-only exactly one key, `{"language": string}` or `{"voice": string}`, is taken
-(`change::voice_asker_may`), the value then checked again by `parse` as the
-app's is (the 8 codes; a name in `ELEVENLABS_VOICES`); any other line from
-it, two keys or the character included, gets the same refusal with nothing
-changed. `PAI_SETTINGS_CHANGE` does not gate
-the voice's asks. Neither restarts anything, so a person may change
+third is `pai-mind.service`, by its cgroup (`keys::MIND_CGROUP`), for the
+person's "forget everything about me" (contract
+[0.297](contract/0.297.md)): only exactly `{"owner_place": null}` is taken
+(`change::mind_asker_may`), so it can have the town cleared and set none;
+`PAI_SETTINGS_CHANGE` does not gate it. A
+language or a voice asked out loud at the lamp ("Lamp, speak Spanish from now
+on", "use Brian's voice") does not come here: `pai-act` asks the settings
+program for it (below). Neither restarts anything, so a person may change
 either as often as they like, here or in the app. (The restart for new
 character words doesn't count towards `pai-voice.service`'s 10 starts in
 600 s, which are for a voice that fails: `change::restart_voice_asked` clears
@@ -1046,6 +1044,34 @@ The time zone a person gave goes the same way, as `setup/zone`
 zone. It is `null` for the zone install wrote from the image's, which `zone.env`
 tells apart by its second line. `pai-world` reads it for `world/state`'s `zone`.
 
+The area a person set in the app goes with them, as `setup/place`
+(`pai_msgs::SetupPlace`, contract 0.302): its name alone, never the position, and
+`null` while none is set. The change helper publishes it at once after a set or a
+clear. `pai-mind` reads it for a search about here ([owner-place.md](owner-place.md)).
+Neither the journal nor what `language` prints has it.
+
+### The settings program (`pai-setup settings`)
+
+`pai-setup-settings.service`, in `pai.target` once setup is done, is the part of
+setup that stays running (`crates/setup/src/settings.rs`), as root:
+
+- **It says the lamp's yeses** on `consent/state`, each second and at each
+  change of the consent folder, whoever made it
+  ([onboarding.md](onboarding.md), "The yeses on the bus").
+- **It keeps a setting a person asked for**, on the private service `voice/set`,
+  from `pai-act` alone ([contract 0.167](contract/0.167.md)). `watching_desk`: a
+  yes or a no by voice for seen activity and face expressions both, a stop with
+  the app's mark raised under its lock, so no yes the app sent before it lands
+  after it. `language` and `voice`: by the change helper's own steps, checked by
+  the same `parse`, then published as below. It answers once the setting is
+  kept; a voice asked for while the person uses one of their own is refused.
+- **At its start** it makes the consent folder ready: the nos an earlier setup
+  kept, once, and the folder's revisions.
+
+It writes `/var/lib/pai/consent`, `/etc/pai/setup` and its topics, has no
+network, and is always started again after 3 s; while it is down every yes reads
+as no. The voice did all of this until 26 Dec 2026.
+
 What a new lamp has met goes as `setup/meeting` (`pai_msgs::SetupMeeting`,
 contract 0.212). Setup writes `/var/lib/pai-setup/meeting.json`, with nothing
 met, just before its marker. `pai-setup meeting --config FILE --bus-root
@@ -1066,8 +1092,8 @@ after each new language and each new voice, and the keys helper after each chang
 a person's own keys. `pai-mind` reads it for `status`, and the voice before it
 takes another, which would never be heard over a person's own.
 
-The value has no lifespan and nothing renews it, since setup has no resident
-program. It stays until the next publish. `pai-skills` reads it for the
+The value has no lifespan and nothing renews it. It stays until the next
+publish. `pai-skills` reads it for the
 turn-off's spoken yes, which is heard in English words only, `pai-control`
 for the welcome's and the hello's `lamp.language`, and `pai-cloud` for
 `system.info`'s `host.language`. With no value each takes English, as it did

@@ -913,17 +913,6 @@ pub fn answer_awaited(words: &str) -> bool {
         })
 }
 
-/// Whether a write waits now for the reply its uncut read-back asked for
-/// ([`answers_the_read_back`]), wherever the line began: a wordless call
-/// then gets a neutral acknowledgment in place (`second_provider`, #10573).
-pub fn awaits_an_answer() -> bool {
-    kept::pending(|pending| {
-        pending
-            .as_ref()
-            .is_some_and(|kept| answers_the_read_back(kept, Instant::now()))
-    })
-}
-
 /// Whether a line now is the reply the waiting write `kept` asked for
 /// (Thirteen's P2 on #5967): the very next line after its read-back, uncut,
 /// nothing the lamp answered between, within [`PENDING_FOR`].

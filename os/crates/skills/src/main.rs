@@ -42,7 +42,11 @@ use std::{
     },
     path::{Path, PathBuf},
     process::ExitCode,
-    sync::{Arc, Mutex, mpsc},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     time::{Duration, Instant, SystemTime},
 };
 
@@ -633,9 +637,7 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
                 package::peer_asker()
             };
             let Some(asker) = asker else {
-                eprintln!(
-                    "pai-skills: asked: refused a peer that is not pai-cloud, the voice, pai-control or the developer kit"
-                );
+                eprintln!("pai-skills: asked: refused an unknown peer");
                 println!(
                     "{}",
                     serde_json::json!({ "refused": package::NOT_AN_ASKER })
@@ -1795,6 +1797,10 @@ fn serve(
                     handle(run, &mut runs, &mut out, &runner);
                 }
             }
+            // Turned off or on since, by voice or in the app, or its morning came.
+            if let Some(changed) = changed.as_mut().filter(|changed| changed.briefed.is_some()) {
+                changed.looked(briefed(&engine));
+            }
             // Potential file I/O stays outside the authority lock. A stalled
             // scan cannot keep old leases alive: authorization checks its age.
             let mut scan = audio.lock().unwrap().scan();
@@ -2116,11 +2122,68 @@ const RUN_ANSWER_WITHIN: Duration = Duration::from_secs(1);
 const GIVES_WAY_WITHIN: Duration = Duration::from_millis(800);
 
 /// One `skills/brief` ask (contract 0.7: the mind alone asks, and the reply
-/// is words, so the service is private), passed to the main loop, which
-/// answers from the skills as loaded now.
-struct BriefAsk {
+/// is words, so the service is private) or `skills/turn` ask, passed to the
+/// main loop, which answers from the skills as loaded now.
+struct AnsweredAsk {
     body: serde_json::Value,
     answer: mpsc::Sender<Result<serde_json::Value, String>>,
+    settled: Settled,
+}
+
+/// Set by the first of the two to reach an ask: the main loop, which then answers it, or its
+/// server, which gives it up and says `busy`. So one told as `busy` is never carried out.
+type Settled = Arc<AtomicBool>;
+
+/// The server's end of an [`AnsweredAsk`].
+struct WaitsForAnswer {
+    answered: mpsc::Receiver<Result<serde_json::Value, String>>,
+    settled: Settled,
+}
+
+impl WaitsForAnswer {
+    fn answer(self, within: Duration) -> Result<serde_json::Value, String> {
+        if let Ok(answer) = self.answered.recv_timeout(within) {
+            return answer;
+        }
+        let in_hand = self.settled.swap(true, Ordering::AcqRel);
+        // The main loop has it in hand: its answer is what became of it.
+        let late = in_hand.then(|| self.answered.recv().ok()).flatten();
+        late.unwrap_or_else(|| Err("busy".into()))
+    }
+}
+
+impl AnsweredAsk {
+    fn of(body: serde_json::Value) -> (Self, WaitsForAnswer) {
+        let (answer, answered) = mpsc::channel();
+        let settled = Settled::default();
+        let waits = WaitsForAnswer {
+            answered,
+            settled: settled.clone(),
+        };
+        let ask = Self {
+            body,
+            answer,
+            settled,
+        };
+        (ask, waits)
+    }
+
+    /// Answers it by `carry_out`, unless its asker was told that it is not done.
+    fn settle(
+        self,
+        service: &str,
+        carry_out: impl FnOnce(&serde_json::Value) -> Result<serde_json::Value, String>,
+    ) {
+        if self.settled.swap(true, Ordering::AcqRel) {
+            eprintln!("pai-skills: {service}: given up before its turn: not carried out");
+            return;
+        }
+        let answer = carry_out(&self.body);
+        if let Err(why) = &answer {
+            eprintln!("pai-skills: {service} refused: {why}");
+        }
+        let _ = self.answer.send(answer);
+    }
 }
 
 /// One `skills/run` ask, passed from its server's thread to the main loop,
@@ -2143,7 +2206,9 @@ struct ImpulseSide {
     /// A person's asks waiting for the lamp's own run of that skill to end ([`Self::waits`]).
     waiting: Vec<RunAsk>,
     /// `skills/brief` asks, answered from the skills as loaded now.
-    briefs: mpsc::Receiver<BriefAsk>,
+    briefs: mpsc::Receiver<AnsweredAsk>,
+    /// `skills/turn` asks (contract 0.296).
+    turns: mpsc::Receiver<AnsweredAsk>,
     /// This process's start, and the direct acts begun, for their ids.
     tag: String,
     directs: u64,
@@ -2220,7 +2285,20 @@ impl ImpulseSide {
                     }
                 }
             })?;
-        let briefs = serve_briefs(asks_bus, waker)?;
+        let briefs = serve_asks(
+            asks_bus,
+            waker,
+            pai_msgs::SkillsBriefRequest::SERVICE,
+            pai_msgs::SkillsBriefRequest::STEM,
+            &skills_brief_callers(),
+        )?;
+        let turns = serve_asks(
+            asks_bus,
+            waker,
+            pai_msgs::SkillsTurnRequest::SERVICE,
+            pai_msgs::SkillsTurnRequest::STEM,
+            &pai_skills::with_own_user(pai_msgs::SkillsTurnRequest::CALLERS.to_vec()),
+        )?;
         let mut topic = bus.publisher_declared(
             pai_skills::impulses::TOPIC,
             &pai_msgs::Impulses::declaration(),
@@ -2244,6 +2322,7 @@ impl ImpulseSide {
             asks,
             waiting: Vec::new(),
             briefs,
+            turns,
             tag: start_tag(),
             directs: 0,
             pending_direct: HashMap::new(),
@@ -2874,50 +2953,58 @@ fn impulse_run_ended(skill: &str, went: &RunWent) -> bool {
     })
 }
 
-/// `skills/brief` on its own thread (contract 0.7): private, asked by the
-/// mind alone, each ask passed to the main loop, which wakes for it.
-fn serve_briefs(
+/// A private service answered from the engine (`skills/brief`, `skills/turn`), on its own thread:
+/// each ask is passed to the main loop, which wakes for it.
+fn serve_asks(
     bus: &Bus,
     waker: &Arc<std::os::fd::OwnedFd>,
-) -> io::Result<mpsc::Receiver<BriefAsk>> {
-    let mut server = pai_bus::service::Server::bind_private(
-        bus,
-        pai_msgs::SkillsBriefRequest::SERVICE,
-        pai_msgs::SkillsBriefRequest::STEM,
-        "skills",
-        &skills_brief_callers(),
-    )?;
-    let (asks_in, asks) = waking::<BriefAsk>(waker);
+    service: &'static str,
+    stem: &str,
+    callers: &[pai_bus::Writer],
+) -> io::Result<mpsc::Receiver<AnsweredAsk>> {
+    let mut server = pai_bus::service::Server::bind_private(bus, service, stem, "skills", callers)?;
+    let (asks_in, asks) = waking::<AnsweredAsk>(waker);
     std::thread::Builder::new()
-        .name("skills-brief".into())
+        .name(service.replace('/', "-"))
         .spawn(move || {
             loop {
                 match server.recv(Duration::from_millis(200)) {
                     Ok(Some(request)) => {
-                        let (answer, answered) = mpsc::channel();
-                        let ask = BriefAsk {
-                            body: request.body.clone(),
-                            answer,
-                        };
+                        let (ask, waits) = AnsweredAsk::of(request.body.clone());
                         if asks_in.send(ask).is_err() {
                             return;
                         }
-                        let answer = answered
-                            .recv_timeout(RUN_ANSWER_WITHIN)
-                            .unwrap_or_else(|_| Err("busy".into()));
+                        let answer = waits.answer(RUN_ANSWER_WITHIN);
                         if let Err(error) = server.reply(request, answer) {
-                            eprintln!("pai-skills: skills/brief not answered: {error}");
+                            eprintln!("pai-skills: {service} not answered: {error}");
                         }
                     }
                     Ok(None) => {}
                     Err(error) => {
-                        eprintln!("pai-skills: skills/brief: {error}");
+                        eprintln!("pai-skills: {service}: {error}");
                         std::thread::sleep(Duration::from_secs(1));
                     }
                 }
             }
         })?;
     Ok(asks)
+}
+
+/// The answer to one `skills/turn` ask, once it is kept.
+fn turn_answer(
+    engine: &mut Engine,
+    body: &serde_json::Value,
+    now_us: u64,
+) -> Result<serde_json::Value, String> {
+    let ask = pai_msgs::SkillsTurnRequest::of(body).ok_or("bad_request")?;
+    let reply = engine.turn(&ask, now_us)?;
+    if let Some(to) = ask.to {
+        eprintln!(
+            "pai-skills: a person turned {} {to:?}",
+            ask.skills.join(", ")
+        );
+    }
+    serde_json::to_value(reply).map_err(|_| "bad_request".to_owned())
 }
 
 /// The answer to one `skills/brief` ask: `{brief}` from the skill's
@@ -3002,7 +3089,7 @@ impl SkillsTold {
         })
     }
 
-    /// The skills as they are now, looked at after each reload.
+    /// The skills as they are now and how each stands, looked at after each reload and every [`RELOAD_EVERY`].
     fn looked(&mut self, briefed: Briefed) {
         if self.briefed.as_ref() == Some(&briefed) {
             return;
@@ -3026,13 +3113,14 @@ impl SkillsTold {
     }
 }
 
-/// The stream's list (contract 0.36, `all`): every skill its owner hasn't
-/// turned off, what it does (its `SKILL.md` description, else its brief) in
+/// The minds' list (contract 0.36, `all`): every skill loaded and how it stands
+/// (contract 0.296), what it does (its `SKILL.md` description, else its brief) in
 /// one line, its steps by name when it has several, for `args.on`, what else
 /// it takes in `args` (contract 0.118), and whether an agent does it by its
 /// page (contract 0.200).
 fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
     let mut list = Vec::new();
+    let now_us = clock::now_us();
     for skill in engine.skills().iter().filter(|skill| skill.enabled) {
         let does =
             one_line(&skill.description).or_else(|| engine.brief(&skill.name).and_then(one_line));
@@ -3055,6 +3143,9 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
             asked: skill.tool.is_some(),
             page: skill.page,
             camera_waits: skill.looks() && engine.picture_refused(&skill.name).is_some(),
+            turned: pai_skills::package::cannot_turn_off(&skill.name, &skill.permissions)
+                .is_none()
+                .then(|| engine.turned(&skill.name, now_us)),
             on,
             // Its words are a manifest's, whose line breaks the contract refuses: on one line, so a
             // skill isn't left out for them.
@@ -3300,11 +3391,20 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
             let _ = ask.answer.send(answer);
         }
         while let Ok(ask) = side.briefs.try_recv() {
-            let answer = brief_answer(engine, &ask.body);
-            if let Err(why) = &answer {
-                eprintln!("pai-skills: skills/brief refused: {why}");
-            }
-            let _ = ask.answer.send(answer);
+            ask.settle(pai_msgs::SkillsBriefRequest::SERVICE, |body| {
+                brief_answer(engine, body)
+            });
+        }
+        while let Ok(ask) = side.turns.try_recv() {
+            ask.settle(pai_msgs::SkillsTurnRequest::SERVICE, |body| {
+                turn_answer(engine, body, clock::now_us())
+            });
+        }
+        // Turned off, by voice or in the app: what it had offered goes with it.
+        if !side.offered.is_empty() {
+            let now_us = clock::now_us();
+            side.offered
+                .retain(|skill, _| !engine.stopped(skill, now_us));
         }
         if let Some(message) = side.impulses.due_message(now)
             && let Err(error) = side.topic.publish_json(now, &message)
@@ -5225,29 +5325,29 @@ fn peer_unit(stream: &UnixStream) -> (bool, Option<String>) {
     }
 }
 
-/// `brain/calls`' receipts of the brain's skill calls (#10724 step 4), or
+/// The agents' skill calls said as steps of their jobs (`agent/step`), or
 /// none when the topic can't be declared (the calls are served as ever).
-fn brain_calls(bus: &Bus) -> Option<pai_ipc::receipts::Receipts<pai_msgs::BrainCall>> {
-    let brain_calls = bus.publisher_declared(
-        pai_msgs::BrainCall::TOPIC,
-        &pai_msgs::BrainCall::declaration(),
+fn agent_steps(bus: &Bus) -> Option<pai_ipc::receipts::Receipts<pai_msgs::AgentStep>> {
+    let steps = bus.publisher_declared(
+        pai_msgs::AgentStep::TOPIC,
+        &pai_msgs::AgentStep::declaration(),
         "skills",
     );
-    brain_calls
+    steps
         .and_then(|publisher| {
-            pai_ipc::receipts::Receipts::start("brain-calls", publisher, |call| {
-                pai_msgs::BrainCall::check(call).is_ok()
+            pai_ipc::receipts::Receipts::start("agent-steps", publisher, |call| {
+                pai_msgs::AgentStep::check(call).is_ok()
             })
         })
-        .map_err(|error| eprintln!("pai-skills: brain call receipts off: {error}"))
+        .map_err(|error| eprintln!("pai-skills: the agents' skill calls aren't said: {error}"))
         .ok()
 }
 
-/// One brain's skill call, said on `brain/calls` when its connection
+/// One brain's skill call, said on `agent/step` when its connection
 /// ends: who called (by the unit [`peer_unit`] already read), how it went,
 /// the bytes, the time. Never the tool's name, its arguments or its result.
 struct CallReceipt<'a> {
-    receipts: &'a pai_ipc::receipts::Receipts<pai_msgs::BrainCall>,
+    receipts: &'a pai_ipc::receipts::Receipts<pai_msgs::AgentStep>,
     caller: &'static str,
     began: Instant,
     bytes_in: usize,
@@ -5257,13 +5357,13 @@ struct CallReceipt<'a> {
 
 impl<'a> CallReceipt<'a> {
     fn new(
-        receipts: &'a pai_ipc::receipts::Receipts<pai_msgs::BrainCall>,
+        receipts: &'a pai_ipc::receipts::Receipts<pai_msgs::AgentStep>,
         unit: Option<&str>,
         bytes_in: usize,
     ) -> Self {
         Self {
             receipts,
-            caller: pai_msgs::brain_caller(unit),
+            caller: pai_msgs::agent_of_unit(unit),
             began: Instant::now(),
             bytes_in,
             bytes_out: 0,
@@ -5281,9 +5381,11 @@ impl<'a> CallReceipt<'a> {
 
 impl Drop for CallReceipt<'_> {
     fn drop(&mut self) {
-        self.receipts.tell(pai_msgs::BrainCall {
-            kind: pai_msgs::BrainCallKind::SkillCall,
-            caller: self.caller.into(),
+        self.receipts.tell(pai_msgs::AgentStep {
+            what: pai_msgs::AgentStepKind::SkillCall,
+            engine: Some(self.caller.into()),
+            agent: None,
+            name: String::new(),
             outcome: self.outcome.into(),
             bytes_in: self.bytes_in as u64,
             bytes_out: self.bytes_out as u64,
@@ -5539,7 +5641,7 @@ fn listen(
     let socket = dir.join("call.sock");
     let _ = std::fs::remove_file(&socket);
     let listener = UnixListener::bind(&socket)?;
-    let receipts = brain_calls(&bus);
+    let receipts = agent_steps(&bus);
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
             // On the host's clock, as the socket timeouts to the other
@@ -5553,7 +5655,7 @@ fn listen(
                 let call: serde_json::Value = serde_json::from_str(&line).unwrap_or_default();
                 let (voice, unit) = peer_unit(&stream);
                 // A brain's call (another program's `call`) said on
-                // `brain/calls` once answered (#10724 step 4).
+                // `agent/step` once answered.
                 let mut receipt = (!voice && call["op"].as_str() == Some("call"))
                     .then_some(())
                     .and(receipts.as_ref())
@@ -9509,6 +9611,39 @@ mod tests {
         assert!(!stopped_on_its_way(&json!({"skill": "dance"}), "dance"));
         let warning = pai_skills::gate::WARNINGS[0];
         assert!(!stopped_on_its_way(&ask(json!(999)), warning));
+    }
+
+    /// Reviewer 5 on #12964: an ask told as `busy` stayed in the queue and was carried out all the
+    /// same, so a skill was off that the person had heard was not.
+    #[test]
+    fn an_ask_told_as_busy_is_never_carried_out() {
+        let turn = || AnsweredAsk::of(json!({"skills": ["sip-of-water"], "to": "off"}));
+        let off = || Ok(json!({"skills": {"sip-of-water": "off"}}));
+        let (ask, waits) = turn();
+        assert_eq!(waits.answer(Duration::from_millis(5)), Err("busy".into()));
+        ask.settle("skills/turn", |_| {
+            panic!("carried out after it was given up")
+        });
+
+        // One in hand as its time runs out is told as it went.
+        let (ask, waits) = turn();
+        let (begun_in, begun) = mpsc::channel();
+        let main_loop = std::thread::spawn(move || {
+            ask.settle("skills/turn", |body| {
+                begun_in.send(()).unwrap();
+                std::thread::sleep(Duration::from_millis(50));
+                assert_eq!(body["to"], "off");
+                off()
+            });
+        });
+        begun.recv().unwrap();
+        assert_eq!(waits.answer(Duration::from_millis(5)), off());
+        main_loop.join().unwrap();
+
+        // The main loop is gone: nobody waits for ever.
+        let (ask, waits) = turn();
+        drop(ask);
+        assert_eq!(waits.answer(Duration::from_millis(5)), Err("busy".into()));
     }
 
     /// Contract 0.115: the count moves when what `skills/brief` answers does, and is said again

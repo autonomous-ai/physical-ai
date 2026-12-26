@@ -1342,8 +1342,7 @@ pub fn rich_note_bytes(value: Option<&str>) -> u64 {
 /// Only the exact value `on`, with the Days client and a rich note
 /// ([`NOTE_RICH_ENVIRONMENT`]) (#9395, off unless set, on in the product): a known
 /// person's session open also asks for their nightly summary
-/// (`"nightly_summary":true`, written at night with
-/// `PAI_MEMORY_NIGHTLY_SUMMARY`), which their note then holds first as
+/// (`"nightly_summary":true`, written by nobody since contract 0.295), which their note then holds first as
 /// `"about"`, told as background ([`ABOUT_RULE`]). The room's open never
 /// asks. Off, the request is as before. An older Days refuses the field
 /// (`bad_request`), and the session then has no note.

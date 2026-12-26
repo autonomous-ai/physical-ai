@@ -37,7 +37,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
 | `call/verdict` | kept | `pai-mind` |
-| `consent/state` | – | `pai-voice` |
+| `consent/state` | – | `pai-setup` |
 | `controls/gesture` | – | `pai-controls` |
 | `controls/pet` | – | `pai-controls` |
 | `controls/state` | – | `pai-controls` |
@@ -46,15 +46,20 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `ears/classes` | – | `pai-ears` |
 | `ears/sudden` | – | `pai-ears` |
 | `expression/state` | kept | `pai-expression` |
+| `eyes/light` | – | `pai-eyes` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/muted` | kept | `pai-gate` |
+| `gate/senses` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-mind`, `pai-voice` |
 | `hearing/turn` | kept | `pai-voice` |
 | `humans/bodies/tracked` | – | `pai-eyes` |
+| `humans/doing` | – | `pai-seen` |
+| `humans/doing_more` | – | `pai-seen` |
 | `humans/doing_now` | – | `pai-eyes` |
 | `humans/faces/tracked` | – | `pai-eyes` |
 | `humans/familiar` | – | `pai-eyes` |
 | `humans/gestures` | – | `pai-eyes` |
+| `humans/posture` | – | `pai-seen` |
 | `light/command` | kept | `pai-actions`, `pai-light` |
 | `light/drawn` | – | – |
 | `light/show` | kept | `pai-light` |
@@ -79,11 +84,12 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `setup/zone` | – | `pai-setup` |
 | `skills/impulses` | kept | `pai-skills` |
 | `stop/heard` | event | `pai-stop` |
+| `talk/state` | kept | `pai-mind` |
 | `tasks/progress` | kept | `pai-tasks` |
 | `tasks/sign_in` | kept | `pai-tasks` |
 | `tasks/status` | – | `pai-tasks` |
-| `voice/camera_permit` | – | `pai-voice` |
 | `voice/line` | – | `pai-voice` |
+| `voice/now` | – | `pai-voice` |
 | `voice/playout` | – | `pai-voice` |
 | `voice/privacy` | – | `pai-voice` |
 | `voice/said` | – | `pai-voice` |

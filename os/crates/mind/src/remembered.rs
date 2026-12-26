@@ -50,10 +50,7 @@ impl Remembered {
                 text.push_str(&format!(": {name}"));
             }
             text.push('.');
-            if !person.about.trim().is_empty() {
-                text.push('\n');
-                text.push_str(person.about.trim());
-            }
+            // The legacy profile may mix speakers. The separate learned page is keyed by speaker.
             if let Some(week) = &person.week {
                 let (from, to) = (&week.from, &week.to);
                 text.push_str(&format!("\nTheir week from {from} to {to}: {}", week.text));
@@ -382,7 +379,7 @@ mod tests {
         assert_eq!(
             all.told(),
             "\n\nThe last days, as you wrote them down:\n2026-12-23:\n- 09:00 rain\n2026-12-24:\n\
-             - 10:00 a cake\n\nWho is with you now, from before: Ana.\n- likes tea\nTheir week from \
+             - 10:00 a cake\n\nWho is with you now, from before: Ana.\nTheir week from \
              2026-12-14 to 2026-12-20: She painted.\n\nToday so far, as you wrote it down:\n- 08:00 good morning\n\nWhat they asked \
              of you, until they take it back. What one of them asked is for that one. Go by it in \
              all you say and do, without being reminded, and tell them of it only when they ask \

@@ -237,7 +237,11 @@ impl Work {
             }
         };
         let guard = guard(&status, "x").map_err(|why| not(&why, None))?;
-        let stop = json!({"guard": guard, "id": one["task"]});
+        // Told how long the talk can wait: work that stops after that is told as news.
+        let left = until.saturating_duration_since(Instant::now());
+        let wait_ms = left.saturating_sub(AGAIN_AFTER).as_millis();
+        let stop = json!({"guard": guard, "id": one["task"],
+            "wait_ms": u64::try_from(wait_ms).unwrap_or(u64::MAX)});
         let answer = self.ask(until, id, "stop", &stop);
         let said = match &answer {
             Ok(answer) => answer["stop"].as_str().unwrap_or("unconfirmed"),

@@ -175,6 +175,10 @@ impl Asking {
         let heard = Heard { sounds, ..heard };
         let until_us = line.until_us;
         let (model, line, told) = (Arc::clone(&self.model), line.line.clone(), told.clone());
+        let by_sound = talk
+            .as_ref()
+            .is_some_and(|line| line.why == Some(pai_msgs::CalledWhy::Name));
+        let for_talk = self.talk.is_some();
         let talk = self.talk.clone().zip(talk);
         self.runtime.spawn(async move {
             let began = Instant::now();
@@ -188,7 +192,15 @@ impl Asking {
                 }
             };
             let answer = tokio::select! {
-                answer = for_me::ask(&*model, &heard) => answer,
+                answer = async {
+                    let to = if by_sound {
+                        for_me::To::Lamp
+                    } else {
+                        for_me::ask(&*model, &heard).await?
+                    };
+                    let named = for_talk && to.for_lamp() && for_me::confirm_name(&*model, &heard).await;
+                    Ok::<_, for_me::NoAnswer>((to, named))
+                } => answer,
                 () = over => {
                     eprintln!("pai-call: line {line}: a stop or a mute ended the question");
                     let _ = told.send(Told::ToWhom {
@@ -201,10 +213,11 @@ impl Asking {
             };
             let after = began.elapsed().as_millis();
             let answer = match answer {
-                Ok(to) => {
+                Ok((to, named)) => {
                     eprintln!("pai-call: line {line} was said to: {to:?} (asked, {after} ms)");
                     match to.asks() {
                         Some(kind) => Answer::Asks(kind),
+                        None if named => Answer::ByName,
                         None if to.for_lamp() => Answer::ForTheLamp,
                         None => Answer::NotForIt,
                     }
@@ -438,14 +451,14 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
         any |= take(&mut stops, &mut counts, |message| {
             match message.parse::<StopHeard>() {
                 Ok(heard) if heard.check().is_ok() => {
-                    // With no word it is a pause, unsure until the line's words tell.
+                    // With no word it may be either, until the line's words tell.
                     let word = heard.word.map(|word| match word {
                         StopWord::Stop => CallKind::Stop,
                         StopWord::Pause => CallKind::Pause,
                     });
                     // Said, or a stop word that led to nothing can't be told from one
                     // never read (3 of 18 on a lamp, hear-m2, #12464, 24 Dec).
-                    if !call.stop_heard(word, clock_now()) {
+                    if !call.stop_heard(word, heard.over, clock_now()) {
                         eprintln!(
                             "pai-call: a stop word heard ({:.3}) asks nothing: the lamp neither speaks, moves nor runs a skill, or is paused already",
                             heard.score
@@ -544,8 +557,17 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
                 }
             }
         }
+        // Between two lines too: with no judge there, a stop word heard is a stop (`pai-gate`).
+        let _ = out.alive();
         let now_us = clock_now();
-        let verdicts = call.take(now_us);
+        let verdicts = call.take_for_talk(now_us, |id| {
+            asking.is_some_and(|ask| ask.talk.is_some())
+                && over.iter().any(|line| {
+                    line.r#final
+                        && line.line == id
+                        && line.words.as_deref().and_then(super::address).is_some()
+                })
+        });
         for pause in call.pauses_to_ask() {
             let (line, until_us) = (&pause.line, pause.until_us);
             let sounds = call.sounds(&line.line);
@@ -630,6 +652,22 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
                 if verdict.settled { "settled: " } else { "" },
                 verdict.waited_ms
             );
+            // The reason stays as it was on the wire. Only the talker needs to
+            // know which address the judge confirmed. A superseded pause has
+            // no say, nor does a no or a stop.
+            if verdict.settled
+                && matches!(
+                    verdict.called.why,
+                    Some(pai_msgs::CalledWhy::ForMe | pai_msgs::CalledWhy::Name)
+                )
+                && let Some(mind) = asking.and_then(|asking| asking.talk.as_ref())
+                && call
+                    .lines
+                    .iter()
+                    .any(|line| line.id == verdict.line && line.answer == Some(Answer::ByName))
+            {
+                mind.called_by_name(&verdict.line);
+            }
             let _ = out.publish_json(now_us, &verdict);
         }
         if said_at.is_none_or(|at| now_us.saturating_sub(at) >= DIAGNOSTIC_US) {

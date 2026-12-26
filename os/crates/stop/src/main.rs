@@ -4,8 +4,8 @@
 //! SIGTERM or SIGINT, and then says that it stops on purpose.
 use pai_bus::{Bus, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
-    ActNow, Acting, Audio, BodyPosture, Diagnostic, Level, MicrophoneSound, SkillEvent, StopHeard,
-    Voice as VoiceIs, VoiceState,
+    ActNow, Acting, Audio, BodyLease, BodyNow, BodyPosture, Diagnostic, Level, MicrophoneSound,
+    SkillEvent, StopHeard, Voice as VoiceIs, VoiceState,
 };
 use pai_name::{
     follows::{Follows, Source},
@@ -49,6 +49,13 @@ struct Voice {
     skills: Subscriber,
     acts: Subscriber,
     acting: Acting,
+    /// What the body itself is at: a move that plays, and who holds it. For
+    /// [`StopHeard::over`] alone; the bar counts skills and acts.
+    now: Subscriber,
+    lease: Subscriber,
+    body: Acting,
+    /// When it last did what somebody or something set going.
+    acted_us: Option<u64>,
     /// Until when the models run ([`LISTENS_ON_US`]).
     listens_until_us: u64,
     speaking: bool,
@@ -65,6 +72,10 @@ impl Voice {
             skills: bus.subscribe_typed(SkillEvent::TOPIC, NAME, SkillEvent::TYPE)?,
             acts: bus.subscribe_from(ActNow::TOPIC, NAME, ActNow::TYPE, ActNow::WRITERS)?,
             acting: Acting::new(),
+            now: bus.subscribe_typed(BodyNow::TOPIC, NAME, BodyNow::TYPE)?,
+            lease: bus.subscribe_typed(BodyLease::TOPIC, NAME, BodyLease::TYPE)?,
+            body: Acting::new(),
+            acted_us: None,
             listens_until_us: 0,
             speaking: false,
             spoke_us: None,
@@ -107,10 +118,21 @@ impl Voice {
                 *speaking = state.state == VoiceIs::Speaking;
             }
         });
-        let acting = &mut self.acting;
+        let (acting, body) = (&mut self.acting, &mut self.body);
         take(&mut self.posture, |message| {
             if let Ok(posture) = message.parse::<BodyPosture>() {
                 acting.posture(&posture, monotonic_us());
+                body.posture(&posture, monotonic_us());
+            }
+        });
+        take(&mut self.now, |message| {
+            if let Ok(now) = message.parse::<BodyNow>() {
+                body.body(&now, monotonic_us());
+            }
+        });
+        take(&mut self.lease, |message| {
+            if let Ok(lease) = message.parse::<BodyLease>() {
+                body.lease(&lease, monotonic_us());
             }
         });
         take(&mut self.skills, |message| {
@@ -129,6 +151,9 @@ impl Voice {
         let now_us = monotonic_us();
         if self.speaks(now_us) {
             self.spoke_us = Some(now_us);
+        }
+        if self.acting.set_going(now_us) || self.body.set_going(now_us) {
+            self.acted_us = Some(now_us);
         }
         let moves = self.acting.moves(now_us) == Some(true);
         if self.speaking || moves || self.acting.runs(now_us) || self.acting.acts(now_us) {
@@ -329,6 +354,11 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                                         score,
                                         ago_ms,
                                         word: None,
+                                        over: pai_stop::over(
+                                            voice.spoke_us,
+                                            voice.acted_us,
+                                            monotonic_us(),
+                                        ),
                                     },
                                 );
                                 log(&format!(

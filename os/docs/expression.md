@@ -322,15 +322,17 @@ begins (`crates/expression/src/moves.rs`, the living lamp, #12872). A `small` on
   have one drawn for each (`droop`, `startle`, `delight` and `cower`, contract 0.164: `gesture::OURS`): v1's
   for joy was read as a machine's, the others' as something else.
 - **Which, at `medium`:** the nearest of a few smaller moves (`gesture::AT_MEDIUM`), and no two of the
-  design's feelings make the same one: `lean` for curious (a `peek` was read as a flinch), and `recoil`, `shrink` and `hide` (contract 0.164) for surprised, scared and shy, told apart
-  by how they go: a jolt and then still, away at once with a quick look back, and slowly aside. Five
+  design's feelings make the same one: `lean` for curious (a `peek` was read as a flinch), and
+  `recoil`, `shrink` and `hide` (contract 0.164) for surprised, scared and shy, told apart by how they go: a jolt and then still, away at once with a quick look back, and slowly aside. Five
   more are the ones readers who weren't told took for that feeling (pictures of the 3D lamp, 26 Dec):
-  `happy_wiggle` at half its size for happy, `delight` smaller and quicker for excited, `bob` for amused,
-  `droop` at half its size for sad and v1's `sad` made smaller for sleepy. Playful has `playful` and
-  confused `confused`, the animation designer's, whole as drawn (the PM, 26 Dec, #12964). By the movement
-  alone the readers mostly took them for happy and curious: the ring and the words tell them apart.
-  (`look_up`, which happy and excited shared, was read as surprised.) Each is asked as its file in `os/acts/acts` draws it, or smaller or
-  quicker (`size`, `speed`), never further: the files go as far as every lamp does.
+  `delight` at half its size and a little slower for happy, smaller and quicker for excited, `bob` for
+  amused, `droop` at half its size for sad, and `doze` for sleepy: the head sinks as its light goes low,
+  catches itself, and sinks again. Playful has `playful` and confused
+  `confused`, the animation designer's, whose moves are made whole, as drawn, at every strength (the PM,
+  26 Dec, #12964). By the movement alone the readers mostly took those two for happy and curious: the
+  ring and the words tell them apart.
+  (`look_up`, which happy and excited shared, was read as surprised.) Each is asked as its file in `os/acts/acts` draws it, or smaller,
+  slower or quicker (`size`, `speed`), never further: the files go as far as every lamp does.
 - **When:** once for each feeling (`since_us`), as the head may first begin to show it at
   rest. Begun under the lamp's words, it waits for their end, and while another's move has
   the head or waits for it (`act/now`), for that one's, if the feeling is still held then.
@@ -623,7 +625,7 @@ legacy observation age; it does not convert transcripts into audio timing.
 | `voice/privacy` / `MicrophonePrivacy` | With `serve --head-touch` or rest requests, read at intake and final planning, never subscribed: the last lease said is the switch open only when it is valid and says `physical_muted: false`, or `no_slide` (a lamp with no slide has no switch to close); anything else, however late, is the privacy switch closed, and a tap gets no look up. A successful read with nothing ever said is open; an envelope or I/O read error is closed, including at the final planning boundary. Said only on the Controls privacy route (`PAI_PRIVACY_CONTROLS=on` or `no-slide`) ([alive.md](alive.md); #711; [privacy-switch.md](privacy-switch.md)) |
 | `expression/feel` / `FeelAsk` (a private service it answers) | `pai-act`, for the mind, and a person's own root shell for a test: what the lamp is to feel ([mood.md](mood.md)) |
 | `robot/pause` / `Pause` | The keeper, read as the body reads it ([keeper.md](keeper.md)): paused, nothing new is sent (below) |
-| `world/state` / `WorldView` | `pai-world`, taken from it alone: `room`, whose fresh quiet permits optional nods, sway and rest, and whose unknown, busy or expired state suppresses them; `hold`, what the gate holds, asked of `GateHold::holds` for the lamp's own acts by output (`own` and `all` hold its own moves and light, `move` its moves, `light` its light; what a person does is never held, and the requests go on, below); and `here.someone`, whose turn from no to yes is an arrival, for the light's first answer ([alive.md](alive.md)); and its `signals`, where every sense comes from (below) |
+| `world/state` / `WorldView` | `pai-world`, taken from it alone: `room`, whose fresh quiet permits optional nods, sway and rest, and whose unknown, busy or expired state suppresses them; `hold`, what the gate holds, asked of `GateHold::holds` for the lamp's own acts by output (`own` and `all` hold its own moves and light, `move` its moves, `light` its light; what a person does is never held, and the requests go on, below); and `here.someone` rising or a new `happened` entry for a face joining someone in `people`, for the light's first answer ([alive.md](alive.md)); and its `signals`, where every sense comes from (below) |
 | `expression/rest_request` | A skill's rest asked for |
 | `body/unplug_request`, `body/unplug_state` | Only with `PAI_UNPLUG=on`: the unplug's ask and the body's state ([unplug.md](unplug.md)) |
 

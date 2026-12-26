@@ -72,13 +72,12 @@ Two fixes were agreed on #8386 the same evening:
   bytes. A call's arguments and its answer are 4,096 bytes at most
   (`MAX_TOOL_JSON_BYTES`), a session has at most 32 functions (`MAX_TOOLS`),
   and the model's arguments are not checked against the schema by the link.
-- **An app running now is already offered to the model** on the second
-  route: `start_app(app, trigger)`, declared at each request from the running
-  apps, with only checked names and trigger words in quotes
-  ([second-voice.md](second-voice.md); always on). It is refused in a care turn, for a line let
-  in only as the conversation going on, and while the lamp waits on an
-  answer. App tools follow the same pattern.
-- **The voice and pai-control already talk about apps on the bus:**
+- **An app running now is already offered to the model:** `start_app(words)`,
+  offered by `pai-mind` for each person's line from the running apps, with only
+  checked names and trigger words in quotes ([apps.md](apps.md#the-app-socket)).
+  It is refused in a care turn, which the lamp answers itself. App tools follow
+  the same pattern.
+- **`pai-mind` and pai-control already talk about apps on the bus:**
   `apps/triggers`, `apps/trigger` and `apps/took`; `apps/context` ([apps.md](apps.md#the-app-socket)).
 - **A slow tool already runs off the turn:** the desk and bottle reads go
   through pai-cloud on the bus and wait up to 5 s
@@ -130,7 +129,7 @@ runs the same ones, and the voice runs the link's own again at each read):
   voice's own names, the Schedule names, `use_skill` or `start_app`.
 - **Description:** 1 to 150 characters on one line, plain words: no quote,
   backtick, markup, brace, link, control or bidi character (the rule
-  `start_app` already holds trigger words to, `app_triggers::describable`).
+  `start_app` already holds trigger words to, `pai_mind::app_phrases`).
   It says what the tool does and when to call it, never how Lamp should
   speak or behave. The Store's reviewer reads each one.
 - **Parameters:** a JSON Schema object of at most 1,024 bytes, in a small

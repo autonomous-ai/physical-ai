@@ -68,7 +68,7 @@ face-expressions yes, by the same rule as `pitch` and `looking`: the yes as
 `consent/state` holds it, none heard, run out or a no being no;
 a smile or someone low starts it, so without the yes `pai-skills` takes
 `felt` out and the skill gets the rest, `Mood::for_skills`, #1671).
-A skill never reads `humans/seems`, `humans/doing_now`, `world/doing`, `voice/level`, `hearing/line`, `thought/listening`, `call/verdict`, `mind/turn`, `tasks/progress`, `memory/today`, `memory/week`, `voice/care`, `schedule/next` or `robot/outcome` (`NEVER_READ`), nor anything below `memory/people`, each person's own topic (`never_read`). Of `world/state` it is never given `signals`, `happened` or `memory` (`WorldView::for_skills`): what the senses said, the room's words, and what the lamp remembers.
+A skill never reads `humans/seems`, `humans/doing_now`, `world/doing`, `voice/level`, `hearing/line`, `thought/listening`, `call/verdict`, `mind/turn`, `tasks/progress`, `memory/today`, `memory/week`, `voice/care`, `schedule/next`, `setup/place` or `robot/outcome` (`NEVER_READ`), nor anything below `memory/people`, each person's own topic (`never_read`). Of `world/state` it is never given `signals`, `happened` or `memory` (`WorldView::for_skills`): what the senses said, the room's words, and what the lamp remembers.
 
 Declared for #6543 (cloud perception), with no publisher yet:
 `humans/doing` (seconds since a drink, eating or a stretch was seen this
@@ -103,11 +103,11 @@ too", as the first builder ruled on 18 Nov): `seen-drink`, `seen-eat`,
 loaded as core and not pushed, hear the topic as if their names were in
 `seen_more` while the owner's desk-noticing yes stands, taken from
 `consent/state` as pai-seen takes it (`pai_msgs::ConsentState`'s
-`seen_activity`, from `pai-voice.service` run as root alone, subscriber
+`seen_activity`, from `pai-setup-settings.service` run as root alone, subscriber
 `skills_consent`; none heard, run out or a no is off), asked at every turn
-of the main loop (`Engine::set_desk_noticing`). So a voice that says
-nothing for over 3 s (a restart) ends their hearing until its next message,
-which takes it back within a second of the voice's start. The consent folder is never
+of the main loop (`Engine::set_desk_noticing`). So a writer that says
+nothing for over 3 s ends their hearing until its next message,
+within a second of its start. The consent folder is never
 read here; pai-cloud's skills list takes the same yes on the topic for the
 app (subscriber `cloud_consent`, #10709, [cloud.md](cloud.md)). pai-seen says
 the topic only once the on line that names tiredness, desk work and
@@ -1793,13 +1793,13 @@ pai-voice's unit (`/pai.slice/pai-voice.slice/pai-voice.service`,
   turns to privacy itself.
 
 Each `call` from a peer that is not the voice (a brain's `pai-tasks skill
-call`) is said on `brain/calls` once answered (#10724 step 4,
-`skill_call`): who called by its unit (`openclaw`, `hermes`, `tasks`,
+call`) is a step of its job, said on `agent/step` once answered
+(`skill_call`): who called by its unit (`openclaw`, `hermes`, `tasks`,
 `other`), `ok`, `refused` (the call refused, or the tool ran and answered
 an error), `timeout` or `failed`, the bytes in and out and the milliseconds; never the tool's name, its arguments or its answer. A
 64-receipt queue and one worker (`pai_ipc::receipts`) keep it off the
 call's path: a full queue drops the receipt, never the call
-(`tests/it/brain_calls.rs`).
+(`tests/it/agent_step.rs`).
 
 Peer credentials are read on Linux only; elsewhere no peer is the voice.
 `PAI_SKILLS_ANY_ASKER=on` in pai-skills' own environment (no unit sets
@@ -3524,17 +3524,14 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   what it lacks: `pai-skills: not loaded: /var/lib/pai/skills/x: not
   permitted: a [[while]] reads voice/state, and voice/state is not in
   [permissions] topics`. A topic in `NEVER_READ` is no skill's to read,
-  whatever it lists (#7267). There are eighteen: `tasks/step`, an agent's
+  whatever it lists (#7267). Among them: `tasks/step`, an agent's
   steps ([tasks.md](tasks.md), "An agent's steps"); `voice/decision`, the
   tools a turn called for what was said; `robot/did`, what the lamp did and
   why (#7757); `voice/exchange`, a turn's exchange with the model, its
   tools in order and its stages' times (#9211); `tasks/engines`, the engines'
-  readiness, the owner's brain state (#10724); the brain's mirrors `brain/turn`, `brain/reply` and
-  `brain/run` (#10724), which a skill's own `do.task` makes, so a skill
-  triggered by them would be triggered by its own runs; the receipts of what
-  a skill's runs make, `brain/calls` (its start and its tool calls),
-  `cloud/model_calls`, `brain/cut` and `tasks/approvals`; `brain/config`,
-  the brain's setup by its files; `humans/seems`, how the near face seemed,
+  readiness, the owner's brain state (#10724); `agent/step`, what an agent's
+  job does, which a skill's own `do.task` makes, so a skill triggered by it
+  would be triggered by its own runs; `humans/seems`, how the near face seemed,
   said by nothing since 24 Dec 2026 (#1671); `humans/doing_now`, what the person at
   the desk is doing as the lamp's eyes read it, which stays on the lamp
   (#10529); `world/doing`, the same kind as Brain v3's world passes it to
@@ -11043,7 +11040,8 @@ Reminders and Welcome back no longer run when their triggers hold: their run is 
 - **Music sway** (`music-sway`) raises the lamp's **own** idea: no words and no plain words, so the choice lets it through to the skill itself (`skills/run`), never to the mind, and only to someone arrived or settled at the desk, never into talk. It lives a minute (`SWAY_FOR_US`, the skill's own `wait = "1m"`) and no facts go with it. Let through once, it's over; a sway the engine says no longer holds (the music stopped, a hand on the lamp, a turn begun) is refused `no_longer_holds`.
 - **Seen drink** (`seen-drink`) raises the lamp's **own** idea **with words**: the choice asks the mind to word it at an opening (`mind/moment`), and the skill only turns to the face (`args.say = false`). Its one fact is what was seen (`seen: drink`), with no count, and it has no plain words (nothing is owed: the mind late is silence). It lives three minutes (`SEEN_FOR_US`, the skill's own `wait = "3m"`). Its cooldown and the wellbeing group's hour and day are spent when the trigger holds, as before, and given back only when a say is never begun; a remark the choice never lets through keeps its spend. Its feed is off on product lamps today (`install::NOT_PRODUCT_SKILLS`).
 - **Seen eat** (`seen-eat`) is raised as Seen drink is, its fact `seen: eat` (`impulses::seen_of`, one table for the seen reactions). **Seen tired** (`seen-tired`) too, its fact the trigger that fired: `seen: yawn` or `seen: stretch` (`tired` only when neither is known), so the mind names what was seen. And **Seen celebrate** (`seen-celebrate`), its fact `seen: celebrate`.
-- **`skills/brief`** (private, asked by `pai-mind` alone: `pai-mind.service` as pai, and off Linux or in the virtual lamp's container pai-skills' own user; contract 0.7): `{skill}` gives `{brief}`, the skill's manifest `brief` as loaded now, or `{"brief": null}` for a skill with none or not loaded; an ask not in the contract's shape is refused `bad_request`. Its thread passes each ask to the main loop, which answers within a second or the ask is answered `busy` (a reply is kept by its call's id, so a caller asks again with a fresh one). Only the skill's name is journalled, never the brief.
+- **`skills/brief`** (private, asked by `pai-mind` alone: `pai-mind.service` as pai, and off Linux or in the virtual lamp's container pai-skills' own user; contract 0.7): `{skill}` gives `{brief}`, the skill's manifest `brief` as loaded now, or `{"brief": null}` for a skill with none or not loaded; an ask not in the contract's shape is refused `bad_request`. Its thread passes each ask to the main loop, which answers within a second or the ask is answered `busy` and never carried out later (`AnsweredAsk`; a reply is kept by its call's id, so a caller asks again with a fresh one). Only the skill's name is journalled, never the brief.
+- **`skills/turn`** (private, asked by `pai-act` alone, and pai-skills' own user as for `skills/brief`; contract 0.296; `Engine::turn`): `{skills, to?}` turns every skill named `on`, `off` or `off_until_tomorrow`, and answers how each stands; without `to` nothing changes. `off` is the app's switch, in the same file; `off_until_tomorrow` ends in the morning or at a restart; `on` ends both. `busy` is as for `skills/brief`: nothing was turned, and nothing will be. All of them or none: a name that isn't loaded is `no_skill`, and one with a core grant (`package::cannot_turn_off`) is `part_of_the_robot`. A run it had offered goes when it is turned off, by voice or in the app.
 - **A skill that is a page** (`page = true` in `skill.toml`, contract 0.200): the lamp's agent does it by its `SKILL.md`, with the robot's own tools. It has no trigger, function or step; `skill.toml` says only `format`, `enabled`, `needs`, `kind`, `version` and `permissions` beside it, and there is something to read below `SKILL.md`'s front matter, or it doesn't load. `skills/brief` marks it (`page: true`), `skills/open` opens it, `skills/run` answers `not_runnable`. With `[permissions] camera = true` it waits for the owner's yes to its camera ([skill-format.md](skill-format.md)).
 - **`skills/open`** (private, asked by `pai-tasks` alone: `pai-tasks.service` as pai, and pai-skills' own user as for `skills/brief`; contract 0.188; `opened.rs`): `{skill}` gives `{page, folder}`, the whole of its `SKILL.md` as it is now and the absolute path of its folder, as its run starts. Refused with a code: `no_skill` (not loaded now), `skill_off` (turned off or snoozed), `camera_not_allowed` (it looks, and its owner hasn't said yes to its camera), `unreadable`, `bad_request`, or `busy` as above.
 - **`skills/changed`** (contract 0.115; `pai_msgs::SkillsChanged`) says when what `skills/brief` answers changed: a skill added, changed, removed, or turned on or off. A count and this start's `run`, never a skill's name, at each look at the folder that finds a change and each second.

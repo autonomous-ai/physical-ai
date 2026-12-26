@@ -62,7 +62,7 @@ pub const WITHIN_DAYS: u32 = 60;
 pub const MAX_ITEMS: u64 = 512;
 /// Pending nightly jobs of one person.
 pub const MAX_PENDING: u64 = 8;
-/// Settle (#9682, the voice's `PAI_MEMORY_NIGHTLY_SETTLE`): the similar
+/// Settle (#9682, `settle:true`, which nobody sends): the similar
 /// older items one record finds at most, and all a prepare gives at most.
 pub const SETTLE_EACH: usize = 8;
 pub const SETTLE_MOST: usize = 32;
@@ -70,8 +70,7 @@ pub const SETTLE_MOST: usize = 32;
 /// [`MAX_INPUT_BYTES`], so the day's records always keep the rest: an item
 /// that would pass it is left out.
 pub const SETTLE_BYTES: usize = MAX_INPUT_BYTES / 4;
-/// Knowledge (#9425, sent `knowledge:true` by the voice with
-/// `PAI_MEMORY_NIGHTLY_PATTERNS` on, for the owner): a prepare's
+/// Knowledge (#9425, `knowledge:true`, for the owner): a prepare's
 /// `existing` also lists this many of the person's live patterns at most,
 /// most recently used first, so a later night can cite one; and a pattern
 /// seen again grows ([`Apply::grow`]).
@@ -1222,16 +1221,31 @@ impl Days {
     /// no applied job has read (`nightly_read`), as (person, day,
     /// the last id read of it, 0 for none), oldest day first, at most
     /// [`PENDING_MOST`]. Ids and days only, never words.
+    pub fn nightly_pending(&self) -> Result<Vec<(String, String, u64)>> {
+        Ok(self.nights_owed()?.0)
+    }
+
+    /// [`Self::nightly_pending`], and [`Self::weeks_owed`] by the same look at the days: one read of the store.
+    #[allow(clippy::type_complexity)]
+    pub fn nights_owed(&self) -> Result<(Vec<(String, String, u64)>, Vec<(String, String)>)> {
+        let mut unread = self.unread_days()?;
+        let weeks = self.weeks_owed(&unread)?;
+        unread.truncate(PENDING_MOST as usize);
+        Ok((unread, weeks))
+    }
+
+    /// All of [`Self::nightly_pending`], however many. The days that were read are passed over first,
+    /// before anything else of a line is looked up: they are nearly all of a full store.
     ///
     /// A day read by a build before `nightly_read` has no row there: its
     /// allowance or an item of its night says it was read.
-    pub fn nightly_pending(&self) -> Result<Vec<(String, String, u64)>> {
+    pub(crate) fn unread_days(&self) -> Result<Vec<(String, String, u64)>> {
         let Some(today) = Day::at(self.now, &self.local) else {
             return Ok(vec![]);
         };
         let rows = self
             .db
-            .prepare(&format!("SELECT who,day,coalesce((SELECT r.upto FROM nightly_read r WHERE r.person=who AND r.day=entries.day),0) FROM {THEIR_LINES} JOIN entries ON rid=line WHERE kind='exchange' AND active=1 AND {NIGHT_READS} AND who LIKE 'p-%' AND day<?1 AND at_unix_ms>coalesce({FORGOT_AT}+?2,-1) AND (number IS NULL OR number>coalesce((SELECT r.upto FROM nightly_read r WHERE r.person=who AND r.day=entries.day),(SELECT ?3 WHERE EXISTS (SELECT 1 FROM nightly_nights n WHERE n.person=who AND n.day=entries.day) OR EXISTS (SELECT 1 FROM nightly_items i WHERE i.person=who AND i.night=entries.day)),0)) GROUP BY who,day ORDER BY day,who"))?
+            .prepare(&format!("SELECT who,day,coalesce((SELECT r.upto FROM nightly_read r WHERE r.person=who AND r.day=entries.day),0) FROM {THEIR_LINES} JOIN entries ON rid=line WHERE kind='exchange' AND active=1 AND who LIKE 'p-%' AND day<?1 AND (number IS NULL OR number>coalesce((SELECT r.upto FROM nightly_read r WHERE r.person=who AND r.day=entries.day),(SELECT ?3 WHERE EXISTS (SELECT 1 FROM nightly_nights n WHERE n.person=who AND n.day=entries.day) OR EXISTS (SELECT 1 FROM nightly_items i WHERE i.person=who AND i.night=entries.day)),0)) AND {NIGHT_READS} AND at_unix_ms>coalesce({FORGOT_AT}+?2,-1) GROUP BY who,day ORDER BY day,who"))?
             .query_map(
                 params![today.to_string(), FORGET_TURN_MS, i64::MAX],
                 |r| {
@@ -1246,7 +1260,6 @@ impl Days {
         Ok(rows
             .into_iter()
             .filter(|(person, ..)| pai_msgs::known::is_person_id(person))
-            .take(PENDING_MOST as usize)
             .collect())
     }
 
@@ -2814,10 +2827,10 @@ mod tests {
         assert_eq!(heard(&rest), ["I was born in Hue."]);
     }
 
-    /// From two lines the room keeps to the two pages the brain is told of a
-    /// person (`crate::told`): who they are, and their newest week.
+    /// From two lines the room keeps to a person's newest week, as the brain is
+    /// told it (`crate::told`), and to the store's own summary of them.
     #[test]
-    fn the_rooms_lines_reach_who_somebody_is_and_their_week() {
+    fn the_rooms_lines_reach_a_persons_week_and_summary() {
         let mut s = Scratch::new("said-pages");
         let then = NOW - 7 * DAY_MS;
         room_line(&mut s, then, "I work at the city library.", Some(MAI));
@@ -2855,13 +2868,13 @@ mod tests {
                 "proposal":{"chapter":{"text":who,"cites":got["ids"]}}}),
             NOW,
         );
-        let written = s.1.written_of(MAI).unwrap();
-        assert_eq!(written.summary, who);
-        assert_eq!(written.week.unwrap().text, who);
+        let mai = Person::new(MAI).unwrap();
+        assert_eq!(s.1.summary(&mai).unwrap().unwrap()["text"], who);
+        assert_eq!(s.1.written_of(MAI).unwrap().week.unwrap().text, who);
         // The line that said so forgotten, neither page tells it.
         s.ask(json!({"op":"forget_about","about":[["library"]]}), NOW);
-        let written = s.1.written_of(MAI).unwrap();
-        assert_eq!((written.summary.as_str(), written.week), ("", None));
+        assert_eq!(s.1.summary(&mai).unwrap(), None);
+        assert_eq!(s.1.written_of(MAI).unwrap().week, None);
     }
 
     /// What the night wrote on a person's pages from the room's lines goes
@@ -4754,7 +4767,10 @@ mod tests {
         let old = json!({"person":MAI,"day":name(NOW - 20 * DAY_MS),"after_id":0});
         let yesterday = json!({"person":MAI,"day":name(NOW - DAY_MS),"after_id":0});
         let pending = s.ask(json!({"op":"nightly_pending"}), NOW + 10);
-        assert_eq!(pending, json!({"ok":true,"pending":[old, yesterday]}));
+        assert_eq!(
+            pending,
+            json!({"ok":true,"pending":[old, yesterday],"weeks":[]})
+        );
         // Prepared and not applied, it still waits; applied, it is read, and
         // stays read for as long as its exchanges are kept.
         let input = s.prepare(NOW - 20 * DAY_MS, NOW + 20);

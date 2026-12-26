@@ -1436,7 +1436,7 @@ between the look and the open fails the same way). The app shows FILES for every
   the owner's desk-noticing yes stands (the owner's call, 23 Nov on
   #7668), as `pai-skills` then gives them the topic. That yes is taken
   from `consent/state` as `pai-skills` takes it (`pai_msgs::ConsentFollow`,
-  the voice's service alone, subscriber `cloud_consent`, followed from
+  `pai-setup-settings.service` alone, subscriber `cloud_consent`, followed from
   pai-cloud's start with the switch on; #10709), never from
   `seen-activity.json`: none heard, run out or a no is false.
   Left out of every other row, and of every row with the switch off, so
@@ -3412,7 +3412,7 @@ since the first builder's yes on 9 Nov, its lamp check still owed. Both yeses st
   reset never matches after it; the state file stays. The
   reset also unlinks the app, and the connection's clean start means
   nothing queued for the lamp while it was away is delivered later.
-- **Effect.** The voice says each change on `consent/state` at once
+- **Effect.** Setup's settings program says each change on `consent/state` at once
   (its watch on the folder sees the helper's write), and every reader
   follows it there with no restart: a no within a second, a yes within
   two (pai-ears' first room sounds yes loads its model then;
@@ -3849,14 +3849,14 @@ adds the key itself (`pai_cloud::hermes_llm`).
   Hermes's are. Shown only in tests
   (`hermes_llm::tests::either_engines_switch_serves_the_forwarder`,
   `hermes_llm::tests::the_product_unit_turns_on_both_switches`).
-- **Receipts** (#10724 step 5): each request answered is said on
-  `cloud/model_calls` after the answer's end: its route (`chat`,
+- **A step of its job:** each request answered is a `model_call` on
+  `agent/step`, said after the answer's end: its route (`chat`,
   `responses`, `messages`, `count_tokens`, `gemini`, `models`, `search`, `other`), the
-  HTTP status written, the body's bytes and the milliseconds; never a body,
+  HTTP status written (`ok`, or `http_429` and the like), the body's bytes and the milliseconds; never a body,
   a query, a token or a key. A 64-receipt queue and one worker
   (`pai_ipc::receipts`, started at pai-cloud's start with its bus) keep
   it off the request's path; without a bus, nothing is said
-  (`hermes_llm::tests::each_answered_request_is_said_on_model_calls_without_its_words`).
+  (`hermes_llm::tests::each_answered_request_is_a_step_without_its_words`).
 - **Where:** `127.0.0.1:7741`, loopback only, and a peer that isn't loopback
   is never answered. 7741 is used by no other lampOS part and by neither of
   Hermes' own ports (8642, 8645).

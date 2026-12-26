@@ -60,7 +60,15 @@ pub struct Script {
 }
 
 impl Runner {
+    /// A script told what is wanted of it at once.
     fn start(&self, folders: &[PathBuf], first: &Value) -> io::Result<Script> {
+        let mut script = self.open(folders)?;
+        script.tell(first)?;
+        Ok(script)
+    }
+
+    /// One that waits for its first line, which says what is wanted.
+    fn open(&self, folders: &[PathBuf]) -> io::Result<Script> {
         let (stream, child) = match self {
             Self::Socket(path) => (UnixStream::connect(path)?, None),
             Self::Command(words) => {
@@ -82,7 +90,7 @@ impl Runner {
         let output = stream.try_clone()?;
         // It holds no line: a script that asks faster than its asks are taken waits itself.
         let (said, lines) = mpsc::sync_channel(0);
-        let mut script = Script {
+        let script = Script {
             stream,
             lines,
             child,
@@ -105,18 +113,7 @@ impl Runner {
                     }
                 }
             })?;
-        script.tell(first)?;
         Ok(script)
-    }
-
-    /// The act `name`, begun.
-    pub fn act(
-        &self,
-        folders: &[PathBuf],
-        name: &str,
-        args: Map<String, Value>,
-    ) -> io::Result<Script> {
-        self.start(folders, &json!({"act": name, "args": args}))
     }
 }
 
@@ -186,6 +183,9 @@ pub struct Library {
     asking: Option<(Script, Vec<File>)>,
     /// Why the last one wasn't read, said once.
     unread: Option<String>,
+    /// A script that waits for its first line, so that the next act begins without a program's start,
+    /// a third of a second on a lamp (#12964).
+    ready: Option<Script>,
     pub list: ActLibrary,
     /// The acts of that list whose name or line won't do, each with why: the others are there.
     pub left_out: Vec<String>,
@@ -205,10 +205,17 @@ impl Library {
     }
 
     /// The act `name`, begun.
-    pub fn begin(&self, name: &str, args: Map<String, Value>) -> io::Result<Script> {
+    pub fn begin(&mut self, name: &str, args: Map<String, Value>) -> io::Result<Script> {
         let runner = self.runner.as_ref();
         let runner = runner.ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
-        runner.act(&self.folders, name, args)
+        let first = json!({"act": name, "args": args});
+        // One that is gone takes no line: another is started, as if none had waited.
+        if let Some(mut ready) = self.ready.take()
+            && ready.tell(&first).is_ok()
+        {
+            return Ok(ready);
+        }
+        runner.start(&self.folders, &first)
     }
 
     pub(crate) fn files(&self) -> Vec<File> {
@@ -235,6 +242,9 @@ impl Library {
         let Some(runner) = &self.runner else {
             return Ok(());
         };
+        if self.ready.is_none() {
+            self.ready = Some(runner.open(&self.folders)?);
+        }
         let files = self.files();
         if self.asking.is_some() || self.files.as_ref() == Some(&files) {
             return Ok(());
@@ -277,5 +287,48 @@ impl Library {
         let new = list != self.list || left_out != self.left_out;
         (self.list, self.left_out) = (list, left_out);
         Ok(new)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Says who it is once it is told what to play.
+    fn library(script: &str) -> Library {
+        let words = ["sh", "-c", script, "sh"].map(str::to_owned);
+        Library::new(Runner::Command(words.to_vec()), Vec::new())
+    }
+
+    fn says(script: &Script) -> String {
+        loop {
+            match script.next() {
+                Ok(Some(line)) => return line.id.unwrap(),
+                Ok(None) => thread::sleep(Duration::from_millis(1)),
+                Err(why) => return why,
+            }
+        }
+    }
+
+    /// An act goes to the script that waits for it, and the next look has another one waiting. One that
+    /// went meanwhile costs its start alone.
+    #[test]
+    fn an_act_begins_in_the_script_that_waits_for_it() {
+        let mut library = library(r#"read told; echo "{\"id\": \"$$\"}"; read more"#);
+        for _ in 0..2 {
+            library.look().unwrap();
+            let waits = library.ready.as_ref().unwrap().child.as_ref().unwrap().id();
+            let act = library.begin("nod", Map::new()).unwrap();
+            assert_eq!(says(&act), waits.to_string());
+            assert!(library.ready.is_none());
+        }
+        library.look().unwrap();
+        let ready = library.ready.as_mut().unwrap().child.as_mut().unwrap();
+        let gone = ready.id();
+        ready.kill().unwrap();
+        ready.wait().unwrap();
+        let act = library.begin("nod", Map::new()).unwrap();
+        let another = says(&act).parse::<u32>().unwrap();
+        assert_ne!(another, gone);
     }
 }

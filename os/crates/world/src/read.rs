@@ -8,12 +8,13 @@ use crate::contract::{
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
     ActProgress, ActTurn, ActionDone, AirState, Bodies, BodyGesture, BodyMotors, BodyNow,
-    CallVerdict, CameraPermit, ConsentState, ControlGesture, ControlsState, ExpressionState, Faces,
-    FacesAged, Hand, HeadPet, Health, HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture,
-    Light, LightShow, MemoryForgot, MemoryForgotOne, MicrophonePrivacy, MindState, NameHeard,
-    RoomActivity, RoomPresence, SaidLine, ScheduleDue, ScheduleNext, SetupMeeting, SetupZone,
-    SoundClasses, Speech, StoodUp, StopHeard, SuddenSound, TaskSignIn, TaskStatus, TasksProgress,
-    TouchEvent, TouchState, VoiceMute, VoicePlayout, VoiceState,
+    CallVerdict, ConsentState, ControlGesture, ControlsState, ExpressionState, EyesLight, Faces,
+    FacesAged, GateSenses, Hand, HeadPet, Health, HearingLine, HumanDoing, HumanDoingMore,
+    HumanDoingNow, HumanFamiliar, HumanGesture, HumanPosture, Light, LightShow, MemoryForgot,
+    MemoryForgotOne, MicrophonePrivacy, MindState, NameHeard, RoomActivity, RoomPresence, SaidLine,
+    ScheduleDue, ScheduleNext, SetupMeeting, SetupZone, SoundClasses, Speech, StoodUp, StopHeard,
+    SuddenSound, TalkState, TaskSignIn, TaskStatus, TasksProgress, TouchEvent, TouchState,
+    VoiceMute, VoiceNow, VoicePlayout, VoiceState,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -111,6 +112,12 @@ pub enum Input {
     /// Brain v3: `humans/doing_now`, for `open` and `world/doing` only
     /// (contract 0.5, #10529).
     DoingNow,
+    /// `humans/doing`: when the one at the desk was last seen drinking, eating or on a break, for
+    /// `signals.desk` alone (contract 0.314).
+    Doing,
+    /// `humans/doing_more` and `humans/posture`, for the same.
+    DoingMore,
+    HowTheySit,
     /// `setup/zone`: the time zone a person gave the lamp.
     Zone,
     /// `setup/meeting`: what a new lamp has met.
@@ -131,10 +138,16 @@ pub enum Input {
     Motors,
     /// Brain v3: `mind/state`, what the mind says of itself (contract 0.152).
     Mind,
+    /// Brain v3: `talk/state`, the talk's answer so far (contract 0.162).
+    Talk,
+    /// `voice/now`, the line the voice answers now.
+    Answers,
     /// Brain v3: `humans/gestures`, a hand raised to the lamp.
     HandRaised,
     /// Brain v3: `ears/sudden`, a sound that rose out of the room's quiet.
     Sudden,
+    /// Brain v3: `eyes/light`, whether what the eyes see is dark (contract 0.301).
+    EyesLight,
     /// Brain v3: `light/show`, the light at rest and who asked for it, from
     /// `pai-light` alone (contract 0.115).
     LightShow,
@@ -145,7 +158,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 60] = [
+    pub const ALL: [Input; 66] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -193,6 +206,9 @@ impl Input {
         Input::GateHold,
         Input::Focus,
         Input::DoingNow,
+        Input::Doing,
+        Input::DoingMore,
+        Input::HowTheySit,
         Input::Zone,
         Input::Meeting,
         Input::Next,
@@ -202,8 +218,11 @@ impl Input {
         Input::Hand,
         Input::Motors,
         Input::Mind,
+        Input::Talk,
+        Input::Answers,
         Input::HandRaised,
         Input::Sudden,
+        Input::EyesLight,
         Input::LightShow,
         Input::LightDrawn,
         Input::LightState,
@@ -224,8 +243,9 @@ impl Input {
             Input::Turns if cfg!(target_os = "linux") => Some(ActTurn::WRITERS),
             Input::Progress if cfg!(target_os = "linux") => Some(ActProgress::WRITERS),
             Input::StopHeard if cfg!(target_os = "linux") => Some(StopHeard::WRITERS),
-            Input::Camera if cfg!(target_os = "linux") => Some(CameraPermit::WRITERS),
+            Input::Camera if cfg!(target_os = "linux") => Some(GateSenses::WRITERS),
             Input::Mind if cfg!(target_os = "linux") => Some(MindState::WRITERS),
+            Input::Talk if cfg!(target_os = "linux") => Some(TalkState::WRITERS),
             _ => None,
         }
     }
@@ -239,6 +259,8 @@ impl Input {
             Input::Posture => return (BodyPosture::TOPIC, None),
             Input::Motors => return (BodyMotors::TOPIC, None),
             Input::Mind => return (MindState::TOPIC, None),
+            Input::Talk => return (TalkState::TOPIC, None),
+            Input::Answers => (VoiceNow::TOPIC, VoiceNow::TYPE),
             Input::HearingTurn => return (HearingTurn::TOPIC, None),
             Input::HearingLine => return (HearingLine::TOPIC, None),
             Input::Outcome => return (RobotOutcome::TOPIC, None),
@@ -253,6 +275,9 @@ impl Input {
             Input::ForgotOne => (MemoryForgotOne::TOPIC, MemoryForgotOne::TYPE),
             Input::Mood => (ExpressionState::TOPIC, ExpressionState::TYPE),
             Input::DoingNow => (HumanDoingNow::TOPIC, HumanDoingNow::TYPE),
+            Input::Doing => (HumanDoing::TOPIC, HumanDoing::TYPE),
+            Input::DoingMore => (HumanDoingMore::TOPIC, HumanDoingMore::TYPE),
+            Input::HowTheySit => (HumanPosture::TOPIC, HumanPosture::TYPE),
             Input::Zone => (SetupZone::TOPIC, SetupZone::TYPE),
             Input::Meeting => (SetupMeeting::TOPIC, SetupMeeting::TYPE),
             Input::Next => (ScheduleNext::TOPIC, ScheduleNext::TYPE),
@@ -267,6 +292,7 @@ impl Input {
             Input::Hand => (Hand::TOPIC, Hand::TYPE),
             Input::HandRaised => (HumanGesture::TOPIC, HumanGesture::TYPE),
             Input::Sudden => (SuddenSound::TOPIC, SuddenSound::TYPE),
+            Input::EyesLight => (EyesLight::TOPIC, EyesLight::TYPE),
             Input::LightShow => (LightShow::TOPIC, LightShow::TYPE),
             Input::LightDrawn => (LIGHT_DRAWN, Light::TYPE),
             Input::LightState => (Light::TOPICS[1], Light::TYPE),
@@ -276,7 +302,7 @@ impl Input {
             Input::Press => (ControlGesture::TOPIC, ControlGesture::TYPE),
             Input::Hands => (TouchState::TOPIC, TouchState::TYPE),
             Input::StopHeard => (StopHeard::TOPIC, StopHeard::TYPE),
-            Input::Camera => (CameraPermit::TOPIC, CameraPermit::TYPE),
+            Input::Camera => (GateSenses::TOPIC, GateSenses::TYPE),
             Input::OwnLight => (Light::TOPICS[0], Light::TYPE),
             Input::BodyNow => (BodyNow::TOPIC, BodyNow::TYPE),
             Input::Desk => (RoomActivity::TOPIC, RoomActivity::TYPE),
@@ -377,6 +403,10 @@ pub fn feed(
     if message.publisher_restarted && input == Input::VoiceState {
         world.voice_gone(at);
     }
+    // A mind begun again too fast to have been gone: it says how its talk stands each second.
+    if message.publisher_restarted && matches!(input, Input::Talk | Input::Verdict) {
+        world.mind_gone();
+    }
     let read = match input {
         Input::Privacy => return slide(world, message, clock, counts),
         Input::Faces => message.parse::<FacesAged>().map(|v| {
@@ -465,8 +495,9 @@ pub fn feed(
             }
         }),
         Input::Camera => message
-            .parse::<CameraPermit>()
-            .map(|v| world.signals.camera(&v, at)),
+            .parse::<GateSenses>()
+            .map(|v| world.signals.camera(&v, at))
+            .inspect_err(|_| world.signals.camera_gone()),
         Input::BodyNow => message.parse::<BodyNow>().map(|v| {
             if v.check().is_ok() {
                 world.signals.body_now(&v, at);
@@ -502,16 +533,25 @@ pub fn feed(
         Input::Mind => message
             .parse::<MindState>()
             .map(|v| world.signals.mind(v, at)),
+        Input::Talk => message
+            .parse::<TalkState>()
+            .map(|v| world.signals.talk(v, at)),
+        Input::Answers => message
+            .parse::<VoiceNow>()
+            .map(|v| world.signals.answers(&v, at)),
         Input::HandRaised => message
             .parse::<HumanGesture>()
             .map(|v| world.gesture_seen(&v, at)),
+        Input::EyesLight => message
+            .parse::<EyesLight>()
+            .map(|v| world.eyes_light(&v, at)),
         Input::Sudden => message.parse::<SuddenSound>().map(|v| {
             world.signals.sudden(&v, at);
             eprintln!("pai-world: a sudden sound: {}", world.sudden(&v, at));
         }),
         // Said by the voice (`pai-voice`'s `hearing.rs`).
         Input::HearingTurn => message.parse::<HearingTurn>().map(|v| {
-            world.signals.turn(&v, at);
+            world.hearing_boot(&message.header.boot);
             world.hearing_turn(&v, at);
         }),
         Input::HearingLine => message
@@ -554,6 +594,19 @@ pub fn feed(
         Input::DoingNow => message
             .parse::<HumanDoingNow>()
             .map(|v| world.doing_now(&v, at)),
+        Input::Doing => message.parse::<HumanDoing>().map(|v| {
+            if v.check().is_ok() {
+                world.last_seen_doing(&v, at);
+            }
+        }),
+        Input::DoingMore => message
+            .parse::<HumanDoingMore>()
+            .map(|v| world.seen_doing_more(&v, at)),
+        Input::HowTheySit => message.parse::<HumanPosture>().map(|v| {
+            if v.check().is_ok() {
+                world.how_they_sit(&v, at);
+            }
+        }),
         Input::Zone => message.parse::<SetupZone>().map(|v| {
             if v.check().is_ok() {
                 world.zone(v);
@@ -677,6 +730,8 @@ pub fn gone(world: &mut World, input: Input, now_us: u64) {
     match input {
         Input::VoiceState => world.voice_gone(now_us),
         Input::Camera => world.signals.camera_gone(),
+        Input::HearingTurn => world.hearing_gone(),
+        Input::Verdict | Input::Talk => world.mind_gone(),
         _ => {}
     }
 }
@@ -751,7 +806,13 @@ pub fn look_on(
             .rev()
             .find(|notice| matches!(notice, Notice::SourceGone | Notice::SourceBack))
             == Some(Notice::SourceGone);
-        if gone_now {
+        // A hearing begun again too fast to have been gone, in the middle of a line.
+        let another = input == Input::HearingTurn
+            && ready.is_none()
+            && world.owed_by_hearing().is_some_and(|owes| {
+                (subscriber.sources()).is_ok_and(|all| all.iter().all(|one| one.boot != owes))
+            });
+        if gone_now || another {
             gone(world, input, now().0);
         }
     }

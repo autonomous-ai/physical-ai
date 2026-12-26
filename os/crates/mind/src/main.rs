@@ -212,6 +212,18 @@ fn run(args: Args) -> Result<(), String> {
         Arc::new(BusActors::with_outcomes(asks.clone(), outcomes).with_skills(args.skills.clone())),
         Arc::new(tasks),
     );
+    {
+        let mind = mind.clone();
+        std::thread::Builder::new()
+            .name("mind-talk".into())
+            .spawn(move || {
+                loop {
+                    mind.talk_again();
+                    std::thread::sleep(pai_msgs::TalkState::EVERY);
+                }
+            })
+            .map_err(|error| format!("{} thread: {error}", pai_msgs::TalkState::TOPIC))?;
+    }
     // What it asks, is answered and does, for the day's record (contract 0.124): without it the
     // mind answers as well.
     let log = |line: &str| eprintln!("pai-mind: {line}");

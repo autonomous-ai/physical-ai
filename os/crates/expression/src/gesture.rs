@@ -58,8 +58,8 @@ const OURS: [(&str, [f32; 3]); 4] = [
     ("cower", [0.9, -1.0, -1.0]),
 ];
 
-/// A move and how it is made: how far it goes and how quickly, 1 as its file draws it. The same act
-/// small and large is read as two feelings: `happy_wiggle` whole as excited, at half its size as happy.
+/// A move and how it is made: how far it goes and how quickly, 1 as its file draws it. One act small
+/// and slow, or small and quick, is read as two feelings: `delight` as happy and as excited.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Move {
     pub name: &'static str,
@@ -80,21 +80,20 @@ impl Move {
 
 /// What a feeling of medium strength does, with what each looks like: energy, warmth, direction. Those
 /// of a joy, an excitement, an amusement, a sadness and a sleepiness are the ones that readers who
-/// weren't told took for it (pictures of the 3D lamp, 26 Dec); the others are authored from the design's
-/// table. `confused` and `playful` are the animation designer's and are made whole, as drawn (the PM,
-/// 26 Dec, #12964). By the movement alone those readers mostly took them for curious and happy: the
-/// ring and the words tell them apart. None goes further than its file draws it.
+/// weren't told took for it (pictures of the 3D lamp, 26 Dec); the others are authored from the
+/// design's table. The animation designer's own (`confused`, `playful`, and all of [`DRAWN`]) are made
+/// whole, as drawn, at every strength (the PM, 26 Dec, #12964): only moves drawn for a feeling here
+/// are made smaller. None goes further than its file draws it.
 const AT_MEDIUM: [(Move, [f32; 3]); 12] = [
     (Move::new("delight", 0.6, 1.6), [1.0, 1.0, 1.0]),
-    (Move::new("happy_wiggle", 0.5, 1.0), [0.9, 1.0, 1.0]),
+    (Move::new("delight", 0.5, 0.8), [0.9, 1.0, 1.0]),
     (Move::whole("peek"), [0.75, 1.0, 1.0]),
     (Move::whole("lean"), [0.5, 1.0, 1.0]),
     (Move::whole("playful"), [0.7, 1.0, 0.4]),
     (Move::whole("bob"), [0.7, 1.0, 0.0]),
     (Move::whole("confused"), [0.5, 0.0, 0.0]),
     (Move::new("droop", 0.5, 1.0), [0.15, -1.0, 0.0]),
-    // v1's `sad` is read as nodding off, small as well as whole.
-    (Move::new("sad", 0.6, 1.0), [0.0, 1.0, 0.0]),
+    (Move::whole("doze"), [0.0, 1.0, 0.0]),
     (Move::whole("recoil"), [1.0, 0.0, -1.0]),
     (Move::whole("shrink"), [1.0, -1.0, -1.0]),
     (Move::whole("hide"), [0.0, 1.0, -1.0]),
@@ -254,7 +253,7 @@ mod tests {
         use pai_msgs::FeltKind as Kind;
         let designed = [
             (Kind::Curious, "lean"),
-            (Kind::Happy, "happy_wiggle"),
+            (Kind::Happy, "delight"),
             (Kind::Excited, "delight"),
             (Kind::Amused, "bob"),
             (Kind::Playful, "playful"),
@@ -262,18 +261,22 @@ mod tests {
             (Kind::Scared, "shrink"),
             (Kind::Shy, "hide"),
             (Kind::Sad, "droop"),
-            (Kind::Sleepy, "sad"),
+            (Kind::Sleepy, "doze"),
             (Kind::Confused, "confused"),
         ];
         assert_eq!(designed.len(), Kind::NAMED.len());
+        let mut made = Vec::new();
         for (kind, name) in designed {
             let near = nearest_at_medium(kind.dials());
             assert_eq!(near.len(), 1, "{kind:?}: {near:?}");
             assert_eq!(near[0].name, name, "{kind:?}");
+            assert!(!made.contains(&near[0]), "{kind:?}: {near:?}");
+            made.push(near[0]);
         }
         for (made, _) in AT_MEDIUM {
-            assert!(pai_msgs::BodyMoveRequest::NAMED.contains(&made.name));
             assert!(made.size <= 1.0, "{made:?}");
+            let designers = DRAWN.iter().any(|drawn| drawn.0 == made.name);
+            assert!(!designers || made == Move::whole(made.name), "{made:?}");
         }
     }
 

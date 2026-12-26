@@ -590,31 +590,31 @@ without the route, muted by software or not. The unknown lease, with the
 Controls word stale, still counts as closed.
 
 **The yeses come on `consent/state`.** No part that acts on a yes reads the
-consent folder (`/var/lib/pai/consent`): it is the store of its two
-writers, pai-voice (a spoken yes or no, setup's walk, a forget) and root's
-one-shot helper (`pai-setup change`, the app's `consent.set`). The voice,
-the one of them that always runs, says every yes there on the bus's
+consent folder (`/var/lib/pai/consent`): it is the store of its
+writers: setup's settings program (`pai-setup settings`), root's one-shot
+helper (`pai-setup change`, the app's `consent.set`) and, while it is there,
+pai-voice (a spoken yes or no, a forget). The settings program, which always
+runs, says every yes there on the bus's
 `consent/state` (`pai_msgs::ConsentState`, [msgs.md](msgs.md)), each as
 `pai_msgs::consent::allowed` reads its file: at once on a change, again
 twice 10 ms later, and every second, each message good for 3 s. It sees
-the helper's changes by an inotify watch on the folder (`consent_out`, read
-again before each second's message too), so the helper asks nothing of the
-voice. The readers (the eyes' activity read, pai-ears'
-classes, pai-seen and pai-skills) take the topic only from `pai-voice.service` run as root, as
+the others' changes by an inotify watch on the folder (`consent_out`, read
+again before each second's message too), so they ask nothing of it. The readers (the eyes' activity read, pai-ears'
+classes, pai-seen and pai-skills) take the topic only from `pai-setup-settings.service` run as root, as
 the kernel names each datagram's sender, never from its kept file, and
 hold it on a thread of their own (`pai_msgs::ConsentFollow`: a look or the
 classes worker reads one atomic word, never the bus). They fail closed: no
 message yet, one that has run out, or one that can't be read is no to
 every yes. A no reaches them within a second (the change said at once, a
-reader's loop asking within 100 ms), a yes within two, and a stopped voice
+reader's loop asking within 100 ms), a yes within two, and a stopped writer
 is no to every yes within 3 s of its last message. pai-cloud still reads
 the folder to answer the app's `consent.get` with its revisions (the
 compare-and-set) and `desk_noticing.get`, which is why it stays `root:pai`
 0750; its skills list takes the desk-noticing yes on the topic
 (`cloud_consent`, #10709); no reader of a yes does, and the four readers' units hide it
-(`InaccessiblePaths=-/var/lib/pai/consent`). A voice restart (4 s) outlasts a
-message (3 s), so every gate closes for that moment and opens again with
-the new voice's first message ([onboarding.md](onboarding.md), "The yeses on
+(`InaccessiblePaths=-/var/lib/pai/consent`). A restart of the voice closes
+none of them; the settings program down for over 3 s closes every gate until
+its next message ([onboarding.md](onboarding.md), "The yeses on
 the bus").
 
 **Classes stay off without a yes.** pai-ears' room sound classes (#1923)

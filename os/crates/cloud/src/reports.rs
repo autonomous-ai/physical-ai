@@ -99,6 +99,7 @@ pub const PARTS: &[&str] = &[
     "learn",
     "posture",
     "light",
+    "setup",
 ];
 
 /// The parts the self-test names (`pai_msgs::PartResult::part`).
@@ -169,6 +170,7 @@ pub const UNITS: &[&str] = &[
     "pai-setup-meeting.service",
     "pai-setup-recover.service",
     "pai-setup-reset.service",
+    "pai-setup-settings.service",
     "pai-setup-wifi-restore.service",
     "pai-setup-wifi@.service",
     "pai-setup.service",

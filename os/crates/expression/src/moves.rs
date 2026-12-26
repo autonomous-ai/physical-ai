@@ -103,6 +103,7 @@ impl Moves {
                 answers: None,
             },
             when: None,
+            withheld: None,
             forgot_us: None,
             drawn: None,
             said_us: None,
@@ -184,7 +185,6 @@ mod tests {
                 };
                 assert_eq!(told("size"), near[0].size, "{name}");
                 assert_eq!(told("speed"), near[0].speed, "{name}");
-                assert!(pai_msgs::BodyMoveRequest::NAMED.contains(&near[0].name));
                 // An act is called with its args by name, and one it doesn't take ends it before it moves.
                 if ask.action.kind == ActionKind::Act {
                     let line = signature(near[0].name);

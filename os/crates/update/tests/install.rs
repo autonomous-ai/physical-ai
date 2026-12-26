@@ -1674,8 +1674,9 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
     // was retired (23 Dec 2026); 42 with pai-mind, pai-thought and pai-call in the
     // product by ruling 1 of 23 Dec 2026, and pai-act in pai-choice's place; 43 with
     // pai-search, the mind's web look-ups; 42 since pai-call runs inside pai-mind; 43 with
-    // what a new lamp has met (pai-setup-meeting, contract 0.212).
-    assert_eq!(gated.len(), 43, "{gated:?}");
+    // what a new lamp has met (pai-setup-meeting, contract 0.212); 44 with setup's settings
+    // program (pai-setup-settings).
+    assert_eq!(gated.len(), 44, "{gated:?}");
     for outside in ["lamp-update.service", "pai-records.timer"] {
         assert!(!gated.contains(&outside), "{outside}");
     }
@@ -1715,7 +1716,7 @@ fn every_start_of_the_voice_starts_the_waking_face() {
 #[test]
 fn root_units_write_only_what_their_work_needs() {
     // (unit, what it writes, its own /tmp)
-    let rows: [(&str, &[&str], bool); 4] = [
+    let rows: [(&str, &[&str], bool); 5] = [
         // The release socket, in its runtime directory, and the ring's
         // device: nothing else (crates/setup/src/wake.rs). No PrivateTmp:
         // it would order this early unit after the /tmp mounts and
@@ -1732,6 +1733,12 @@ fn root_units_write_only_what_their_work_needs() {
         (
             "pai-setup-meeting.service",
             &["/run/pai-bus", "/var/lib/pai-setup"],
+            true,
+        ),
+        // Its topics, setup's folder (the language and the voice) and the yeses.
+        (
+            "pai-setup-settings.service",
+            &["/run/pai-bus", "/etc/pai/setup", "-/var/lib/pai/consent"],
             true,
         ),
     ];
@@ -1938,8 +1945,6 @@ fn the_product_sorts_a_day_into_memory_overnight() {
     let service = section(unit("pai-voice.service"), "Service");
     for line in [
         "Environment=PAI_MEMORY_NIGHTLY=on",
-        "Environment=PAI_MEMORY_NIGHTLY_PATTERNS=on",
-        "Environment=PAI_MEMORY_NIGHTLY_FEELINGS=on",
         "Environment=PAI_MEMORY_DAYS=on",
         "Environment=PAI_VOICE_ROUTE=second",
         "Environment=PAI_MEMORY_SOCKET=/run/pai-memory/memory.sock",
@@ -2000,8 +2005,6 @@ fn the_product_runs_the_measured_memory_profile() {
     for (want, line) in [
         ("pai-voice.service", "PAI_MEMORY_HITS_TOLD=on"),
         ("pai-voice.service", "PAI_MEMORY_NOTE_NIGHTLY_SUMMARY=on"),
-        ("pai-voice.service", "PAI_MEMORY_NIGHTLY_SUMMARY=on"),
-        ("pai-voice.service", "PAI_NIGHTLY_ANY_QUIET=on"),
     ] {
         let set = format!("Environment={line}");
         let switch = format!("{}=", line.split_once('=').unwrap().0);
@@ -2736,75 +2739,44 @@ fn the_product_runs_a_skills_task_on_the_lamps_default_agent() {
     );
 }
 
-/// A skill added from a file in the app, on at once (#5080, #5977): the
-/// switch is on in both parts that read it, `pai-cloud` (the kind, with
-/// the skills page and its app-make switch) and `pai-voice` (the app-make
-/// socket, always on there, with the maker and the say service), once each.
+/// A person adds a page once (0.298). A finished page goes directly
+/// to the skills helper and a request goes to the lamp's agent.
 #[test]
-fn the_product_adds_a_skill_from_a_file_on_a_spoken_yes() {
-    let unit = |name: &str| {
-        install::PRODUCT
-            .iter()
-            .find(|(unit, _)| *unit == name)
-            .unwrap()
-            .1
-    };
-    let cloud = section(unit("pai-cloud.service"), "Service");
-    {
-        let line = "Environment=PAI_SKILL_UPLOAD=on";
-        assert_eq!(
-            cloud.iter().filter(|set| **set == line).count(),
-            1,
-            "pai-cloud lacks {line}"
-        );
-    }
-    let voice = section(unit("pai-voice.service"), "Service");
-    for line in [
-        "Environment=PAI_SKILL_UPLOAD=on",
-        "Environment=PAI_MAKE_SKILL=on",
-        "Environment=PAI_SAY=on",
-    ] {
-        assert_eq!(
-            voice.iter().filter(|set| **set == line).count(),
-            1,
-            "the voice lacks {line}"
-        );
-    }
-}
-
-/// A voice make the lamp's own model can't keep goes to the lamp's own agent
-/// (#6059's proposal, `make_skill_agent`): on in pai-voice alone, once,
-/// whose second route's worker reads it, beside the maker and the tasks part
-/// it hands the make over; the one run path is always on there (#7245), so
-/// an OpenClaw lamp's agent takes it as a Hermes lamp's does.
-#[test]
-fn the_product_hands_a_make_deepseek_cant_keep_to_the_lamps_agent() {
-    for (unit, text) in install::PRODUCT {
-        let service = section(text, "Service");
-        let wanted = usize::from(*unit == "pai-voice.service");
-        assert_eq!(
-            service
+fn the_product_has_one_skill_writer_and_the_app_can_upload_a_page() {
+    let service = |name: &str| {
+        section(
+            install::PRODUCT
                 .iter()
-                .filter(|line| line.contains("PAI_MAKE_SKILL_AGENT"))
-                .count(),
-            wanted,
-            "{unit}"
+                .find(|(unit, _)| *unit == name)
+                .unwrap()
+                .1,
+            "Service",
+        )
+    };
+    let cloud = service("pai-cloud.service");
+    assert_eq!(
+        cloud
+            .iter()
+            .filter(|v| **v == "Environment=PAI_SKILL_UPLOAD=on")
+            .count(),
+        1
+    );
+    assert!(service("pai-tasks.service").contains(&"RuntimeDirectory=pai-tasks"));
+    let voice = service("pai-voice.service");
+    assert!(voice.contains(&"Environment=PAI_SAY=on"));
+    for key in [
+        "PAI_MAKE_SKILL",
+        "PAI_MAKE_SKILL_AGENT",
+        "PAI_MAKE_AGENT_GUIDE",
+        "PAI_SKILL_UPLOAD",
+        "PAI_UPLOAD_TO_AGENT",
+    ] {
+        assert!(
+            !voice
+                .iter()
+                .any(|v| v.starts_with(&format!("Environment={key}="))),
+            "{key}"
         );
-        if wanted == 0 {
-            continue;
-        }
-        for line in [
-            "Environment=PAI_MAKE_SKILL_AGENT=on",
-            "Environment=PAI_MAKE_AGENT_GUIDE=on",
-            "Environment=PAI_MAKE_SKILL=on",
-            "Environment=PAI_TASKS_DIR=/run/pai-tasks",
-        ] {
-            assert_eq!(
-                service.iter().filter(|set| **set == line).count(),
-                1,
-                "the voice lacks {line}"
-            );
-        }
     }
 }
 
@@ -2940,13 +2912,8 @@ fn the_product_turns_the_make_flows_five_switches_on_where_they_are_read() {
         }
     }
     // The companions each row names, on in the unit that reads it.
-    let companions: [(&str, &[&str]); 1] = [(
-        "pai-voice.service",
-        &[
-            "Environment=PAI_MAKE_SKILL=on",
-            "Environment=PAI_MADE_SCRIPTS=on",
-        ],
-    )];
+    let companions: [(&str, &[&str]); 1] =
+        [("pai-voice.service", &["Environment=PAI_MADE_SCRIPTS=on"])];
     for (owner, lines) in companions {
         let text = install::PRODUCT
             .iter()
@@ -2966,20 +2933,12 @@ fn the_product_turns_the_make_flows_five_switches_on_where_they_are_read() {
 
 /// An uploaded `SKILL.md` runs through the lamp's agent (the owner's ruling,
 /// 13 Nov: the upload flow goes via the agent): `PAI_UPLOAD_TO_AGENT` on,
-/// once, in the four units whose part reads it (pai-cloud's upload,
-/// pai-voice's keep, pai-skills' load and its manage helper's install),
+/// once, where read (the paired app, the skills loader and its installer),
 /// each beside what it needs, and in no other.
 #[test]
 fn the_product_runs_an_uploaded_skill_through_the_lamps_agent() {
-    let readers: [(&str, &[&str]); 4] = [
+    let readers: [(&str, &[&str]); 3] = [
         ("pai-cloud.service", &["Environment=PAI_SKILL_UPLOAD=on"]),
-        (
-            "pai-voice.service",
-            &[
-                "Environment=PAI_SKILL_UPLOAD=on",
-                "Environment=PAI_AGENT_SERVICES=on",
-            ],
-        ),
         ("pai-skills.service", &["Environment=PAI_AGENT_SERVICES=on"]),
         (
             "pai-skills-manage@.service",
@@ -3240,7 +3199,7 @@ fn the_product_takes_a_skills_keys_in_the_app() {
                 "Environment=PAI_SKILL_UPLOAD=on",
             ],
         ),
-        ("pai-voice.service", &["Environment=PAI_SKILL_UPLOAD=on"]),
+        ("pai-voice.service", &[]),
         ("pai-tasks.service", &[]),
     ];
     for (unit, text) in install::PRODUCT {
@@ -10345,7 +10304,6 @@ fn the_product_voice_unit_turns_the_memory_stack_on() {
     for switch in [
         "PAI_DESK_OWNER_HOLD",
         "PAI_LAMP_LINES_OWNER",
-        "PAI_NIGHTLY_RETRY_ONCE",
         "PAI_REFUSED_KEEP_KEEPS_EXCHANGE",
         "PAI_MEMORY_OBSERVE_FOLDS",
         "PAI_MEMORY_DONE_YES_AGAIN",

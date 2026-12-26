@@ -1001,34 +1001,6 @@ fn run_in(
     }
 }
 
-/// A person's ask to stop looking at them, or to look again (`looking`), as
-/// `pai-act` asks it ([`crate::settings_asked`]): kept by the same steps as the
-/// spoken stop and start. `None` when it could not be kept.
-pub fn asked(looking: bool) -> Option<pai_msgs::VoiceSetReply> {
-    asked_at(&path(), pai_msgs::consent::noticing_by_default(), looking)
-}
-
-/// [`asked`] with the yes's `path` and `PAI_NOTICING_BY_DEFAULT` given.
-fn asked_at(path: &Path, by_default: bool, looking: bool) -> Option<pai_msgs::VoiceSetReply> {
-    let call = ToolCall {
-        id: String::new(),
-        name: if looking { LOOK } else { STOP }.into(),
-        args: json!({}),
-    };
-    let came = run_in(path, by_default, &call, (0, true), false);
-    if came["ok"] != true {
-        return None;
-    }
-    let note = came["note"].as_str().unwrap_or_default();
-    Some(pai_msgs::VoiceSetReply {
-        value: if looking { "on" } else { "off" }.to_owned(),
-        changed: !matches!(note, LOOKING_ALREADY | NOT_LOOKING),
-        // pai-seen says what it will look for, and only then: a stop's one
-        // answer is the lamp's own (`said_back.rs`).
-        note: (note == LOOKING).then(|| "what you look for is being said in your voice".to_owned()),
-    })
-}
-
 fn now_unix_s() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -1336,28 +1308,6 @@ mod tests {
             name: name.into(),
             args: json!({}),
         }
-    }
-
-    /// Asked through `pai-act` (contract 0.167): a stop is a kept no for seen activity and
-    /// faces both, and the lamp's own answer is the only word on it; looking again is said by
-    /// pai-seen itself. Asked twice, nothing changes and it says so.
-    #[test]
-    fn looking_is_stopped_and_begun_again_by_asking() {
-        use pai_msgs::consent::{SEEN_ACTIVITY, allowed};
-        let folder = folder("asked");
-        let path = file_in(&folder);
-        let told = |looking| {
-            let kept = asked_at(&path, true, looking).unwrap();
-            assert_eq!(kept.value, if looking { "on" } else { "off" });
-            assert_eq!(allowed(&path, SEEN_ACTIVITY, true), looking);
-            (kept.changed, kept.note.is_some())
-        };
-        // On by default: nothing to begin.
-        assert_eq!(told(true), (false, false));
-        assert_eq!(told(false), (true, false));
-        assert_eq!(told(false), (false, false));
-        assert_eq!(told(true), (true, true));
-        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     /// #8404, lamp-06c1 23 Nov 17:30: "stop noticing what I'm doing" and

@@ -15,6 +15,7 @@
 //! and the loop goes on.
 use crate::{
     board::{self, Reading},
+    falls::{self, Falls},
     heat::{self, Heat},
     parts::{self, Parts, Taken},
 };
@@ -23,6 +24,7 @@ use pai_msgs::{BoardHeat, BoardState, Diagnostic, Health, Level, Online, SelfTes
 use serde::Serialize;
 use std::{
     fmt, io,
+    path::Path,
     sync::atomic::{AtomicBool, Ordering},
     thread,
     time::{Duration, Instant},
@@ -314,6 +316,9 @@ struct Serve<'a> {
     say: &'a mut dyn FnMut(Note),
     started: Instant,
     parts: Parts,
+    /// The parts that keep falling, and the bus their processes are looked up on.
+    falls: Falls,
+    bus: &'a Bus,
     /// The board's own report, from the newest reading.
     board_report: Option<Diagnostic>,
     /// The numbers that could not be read at the last reading, as said.
@@ -502,7 +507,19 @@ impl Serve<'_> {
             match self.parts.take(&report, Instant::now()) {
                 // A part forgotten changes the lamp's health as a kept
                 // report does: it is worked out again and published.
-                Taken::Kept | Taken::Forgotten => {
+                taken @ (Taken::Kept | Taken::Forgotten) => {
+                    if taken == Taken::Kept {
+                        let boot = &message.header.boot;
+                        let process = || {
+                            let sources = self.bus.publishers(Diagnostic::TOPIC).ok()?;
+                            Some(sources.iter().find(|source| source.boot == *boot)?.pid)
+                        };
+                        let fell = |pid| falls::after_a_fall(Path::new("/proc"), pid);
+                        self.falls
+                            .heard(&report.name, boot, Instant::now(), process, fell);
+                    } else {
+                        self.falls.stopped(&report.name);
+                    }
                     self.totals.reports += 1;
                     kept = true;
                 }
@@ -565,6 +582,7 @@ impl Serve<'_> {
             &expected,
             options.stale_after,
         );
+        self.falls.mark(&mut health);
         parts::mark_off(&mut health, &off);
         if let Some(item) = self.selftest.item(unix_now()) {
             parts::mark_selftest(&mut health, item);
@@ -645,6 +663,8 @@ pub fn run(
         say,
         started: Instant::now(),
         parts: Parts::new(),
+        falls: Falls::default(),
+        bus,
         board_report: None,
         unread: String::new(),
         level: None,

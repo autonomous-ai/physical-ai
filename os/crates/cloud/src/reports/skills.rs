@@ -180,7 +180,7 @@ impl Places {
         let page = crate::skills::Places::product(bus);
         Self {
             state: page.state,
-            voice: crate::make_skill::SOCKET.into(),
+            voice: "/run/pai-app-make/make.sock".into(),
             manage: page.manage,
             addons: page.addons,
             localtime: pai_local_time::SYSTEM_LOCALTIME.into(),

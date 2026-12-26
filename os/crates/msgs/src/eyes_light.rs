@@ -16,12 +16,19 @@ use std::time::Duration;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct EyesLight {
     pub luma: f32,
+    /// Whether that is dark, by the eyes' own word (contract 0.301): under what they lift a picture
+    /// from. It turns only with a real change past it, so a light near it doesn't go to and fro.
+    /// Absent from a writer that doesn't say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dark: Option<bool>,
 }
 
 impl EyesLight {
     pub const TYPE: &str = "pai_msgs/EyesLight";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "eyes/light";
+    /// How long one is good for.
+    pub const LASTS: Duration = Duration::from_secs(3);
 
     /// The newest replaces the last: once each second of the clock while the
     /// eyes look, and at once when the light changes much; nothing while the camera is
@@ -29,7 +36,7 @@ impl EyesLight {
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
             .every(Duration::from_secs(1))
-            .lasting(Duration::from_secs(3))
+            .lasting(Self::LASTS)
     }
 
     /// The luma `message`, `eyes/light`'s latest, says: an unexpired message
@@ -56,7 +63,10 @@ mod tests {
     fn the_luma_reads_and_is_declared_and_found() {
         assert_eq!(
             serde_json::from_str::<EyesLight>(r#"{"luma":23.5}"#).unwrap(),
-            EyesLight { luma: 23.5 }
+            EyesLight {
+                luma: 23.5,
+                dark: None
+            }
         );
         assert!(crate::declaration_of(EyesLight::TOPIC).is_some());
         assert_eq!(EyesLight::luma_in(None), None);

@@ -4,7 +4,7 @@
 use super::*;
 use crate::read::{Clock, Counts, Input, feed, look};
 use pai_bus::{Bus, Header, Kind, Message, Subscriber, monotonic_us};
-use pai_msgs::{ClockStamp, Face, FamiliarLevel, Room};
+use pai_msgs::{ClockStamp, Face, FamiliarLevel, HearingTurn, Room, TalkState};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -198,6 +198,7 @@ fn bus() -> (tempfile::TempDir, Bus) {
 /// Looks, with `meanwhile` done before each look, until the moment now is
 /// `done`: at most 2 s, less than [`VOICE_STATE_US`], so it is the bus's
 /// word that does it and not a state's age.
+#[track_caller]
 fn until(
     world: &mut World,
     ears: &mut [(Input, Subscriber)],
@@ -739,6 +740,93 @@ fn a_snapshot_goes_on_change_and_once_a_second() {
     // Nothing changed for a second: the heartbeat.
     let beat = cadence.take(world.snapshot(T0 + 2 * S, false), T0 + 2 * S);
     assert_eq!(beat.map(|state| state.seq), Some(3));
+}
+
+/// A line of a talk that has ended keeps it open until it is judged. The hearing or the mind that owes
+/// it that may begin again first, faster than the bus says anybody is gone: the new one never says it,
+/// and the talk is over all the same, though nobody speaks again.
+#[test]
+fn a_talk_is_over_when_the_program_that_owes_its_last_line_begins_again() {
+    let (_root, bus) = bus();
+    let talk = serde_json::json!({"at_us": 1, "answers": null, "at_it": false});
+    for hears_again in [true, false] {
+        let mut ears = [Input::HearingTurn, Input::HearingLine, Input::Talk].map(|input| {
+            (
+                input,
+                bus.subscribe(input.topic_and_type().0, "test").unwrap(),
+            )
+        });
+        let hearing = || {
+            bus.publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "hear")
+                .unwrap()
+        };
+        let mind = || {
+            let mut mind = bus
+                .publisher_declared(TalkState::TOPIC, &TalkState::declaration(), "mind")
+                .unwrap();
+            mind.publish_json(monotonic_us(), &talk).unwrap();
+            mind
+        };
+        let (mut hears, mut thinks) = (hearing(), mind());
+        let mut lines = bus
+            .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "hear")
+            .unwrap();
+        // Called 16 s ago, and the line begun then ends only now: past the call's own 15 s.
+        let mut world = World::new();
+        // The mind that is there first: the test before left another's word on the topic.
+        let mut counts = Counts::default();
+        let started = Instant::now();
+        while counts.received == 0 || started.elapsed() < Duration::from_millis(50) {
+            assert!(started.elapsed() < Duration::from_secs(2), "no mind heard");
+            thinks.alive().unwrap();
+            look(&mut world, &mut ears, None, &mut counts);
+        }
+        let (now, line) = (monotonic_us(), format!("l-{hears_again}"));
+        world.name_heard(now - 16 * S);
+        let turn = |state: &str, at: u64| -> HearingTurn {
+            serde_json::from_value(
+                serde_json::json!({"line": line, "state": state, "since_us": at}),
+            )
+            .unwrap()
+        };
+        world.hearing_turn(&turn("speaking", now - 10 * S), now - 10 * S);
+        hears.publish_json(now, &turn("ended", now)).unwrap();
+        let mut both = || {
+            hears.alive().unwrap();
+            thinks.alive().unwrap();
+        };
+        until(&mut world, &mut ears, &mut both, |now| {
+            now.conversation_open
+        });
+        if hears_again {
+            drop(hears);
+            let mut again = hearing();
+            let alive = || again.alive().unwrap();
+            until(&mut world, &mut ears, alive, |now| !now.conversation_open);
+            continue;
+        }
+        // Its words are there, and wait for the mind: another hearing is nothing to them.
+        let words = serde_json::json!({"line": line, "final": true, "called": {"open": false},
+            "start_us": 1, "words": "and then"});
+        lines.publish_json(now, &words).unwrap();
+        until(&mut world, &mut ears, &mut both, |now| {
+            now.voices_recent == 1
+        });
+        drop(hears);
+        let mut again = hearing();
+        for _ in 0..100 {
+            let alive = || {
+                again.alive().unwrap();
+                thinks.alive().unwrap();
+            };
+            until(&mut world, &mut ears, alive, |now| now.conversation_open);
+            thread::sleep(Duration::from_millis(5));
+        }
+        drop(thinks);
+        let mut thinks_again = mind();
+        let alive = || thinks_again.alive().unwrap();
+        until(&mut world, &mut ears, alive, |now| !now.conversation_open);
+    }
 }
 
 /// No input's words reach the snapshot: every heard, said and spoken line

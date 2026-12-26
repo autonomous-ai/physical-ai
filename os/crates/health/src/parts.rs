@@ -215,7 +215,7 @@ pub fn is_name(name: &str) -> bool {
 }
 
 /// A message as it is kept: on one line, and cut where it is too long.
-fn one_line(message: &str) -> String {
+pub(crate) fn one_line(message: &str) -> String {
     let line: String = message
         .trim()
         .chars()
@@ -546,7 +546,7 @@ pub fn mark_stopped(
 
 /// The items sorted worst first, and the lamp's level and message from
 /// them and `missing`, as [`health`] works them out.
-fn relevel(health: &mut Health) {
+pub(crate) fn relevel(health: &mut Health) {
     health.items.sort_by(|a, b| {
         b.level
             .rank()

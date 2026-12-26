@@ -3,9 +3,11 @@
 //!
 //! - `usage_reports`: `pai-cloud`, on `reports/request`. It can only be asked to stop, and it has stopped
 //!   once its own `reports/state` says so.
-//! - `watching_desk`, `language`, `voice`: `pai-voice`, on `voice/set`.
+//! - `watching_desk`, `language`, `voice`: `pai-setup settings`, on `voice/set`.
 //! - `work_goes_to`: `pai-tasks` ([`Work::goes_to`]).
 //! - `tell_others_i_was_here`: `pai-eyes`, for who said the line ([`crate::own_face`]).
+//!
+//! A skill turned off or on (`turn_skills`, contract 0.296) is `pai-skills`', on `skills/turn`.
 //!
 //! The volume goes to `pai-voice` on `volume/call`, as every other call for it does.
 use crate::Replied;
@@ -14,7 +16,7 @@ use pai_bus::Bus;
 use pai_bus::service::Client;
 use pai_msgs::{
     ConsentState, ReportsRequest, ReportsState, Setting, SettingOwner, SetupLanguage, SetupVoice,
-    VoiceSetReply, VoiceSetRequest, Went,
+    SkillsTurnReply, SkillsTurnRequest, VoiceSetReply, VoiceSetRequest, Went,
 };
 use serde_json::{Value, json};
 use std::io;
@@ -24,17 +26,21 @@ use std::time::{Duration, Instant};
 /// How long `pai-cloud` has to say the reports stopped: it looks for an ask at each turn of its
 /// loop.
 const STOPPED_WITHIN: Duration = Duration::from_secs(2);
-/// How long `pai-voice` has to keep one: it asks root's helper for a language, up to 2 s.
+/// How long `pai-setup settings` has to keep one: a few files written and synced.
 const KEPT_WITHIN: Duration = Duration::from_millis(2_500);
+/// How long `pai-skills` has: it answers within a second or says that it is busy.
+const TURNED_WITHIN: Duration = Duration::from_millis(1_500);
 /// How often `reports/state` is looked at meanwhile.
 const LOOK_EVERY: Duration = Duration::from_millis(20);
 
 /// Whether the call `name` with `args` is asked of its program here, not on `volume/call`: such a
-/// setting, or what a person asks about their own face.
+/// setting, a skill turned off or on, or what a person asks about their own face.
 pub(crate) fn is_asked_here(name: &str, args: &Value) -> bool {
     let setting =
         || Setting::asked(args).is_some_and(|(setting, _)| setting.owner != SettingOwner::Volume);
-    pai_msgs::is_their_face(name) || (name == pai_msgs::SET_SETTING && setting())
+    pai_msgs::is_their_face(name)
+        || name == pai_msgs::TURN_SKILLS
+        || (name == pai_msgs::SET_SETTING && setting())
 }
 
 /// The clients kept between asks.
@@ -42,6 +48,7 @@ pub(crate) fn is_asked_here(name: &str, args: &Value) -> bool {
 pub(crate) struct Kept {
     pub voice: Option<Client>,
     pub eyes: Option<Client>,
+    pub skills: Option<Client>,
 }
 
 /// The line an ask is for, and memory's id of who said it when somebody can tell.
@@ -110,6 +117,53 @@ pub(crate) fn set(
     }
 }
 
+/// The skills a person meant, turned as they want them, and how each stands then: as `pai-skills` says it.
+pub(crate) fn turn_skills(
+    bus: &Bus,
+    skills: &mut Option<Client>,
+    id: &str,
+    args: &Value,
+) -> Replied {
+    match turned(bus, skills, id, args) {
+        Ok(reply) => Replied {
+            result: Some(json!(reply)),
+            ends: Some(Went::Did),
+            ..Replied::taken()
+        },
+        Err(error) => {
+            *skills = None;
+            Replied {
+                ends: Some(Went::Failed),
+                ..Replied::failed(&error)
+            }
+        }
+    }
+}
+
+fn turned(
+    bus: &Bus,
+    skills: &mut Option<Client>,
+    id: &str,
+    args: &Value,
+) -> io::Result<SkillsTurnReply> {
+    let ask =
+        SkillsTurnRequest::of(args).ok_or_else(|| io::Error::other(SkillsTurnReply::NO_SKILL))?;
+    let client = crate::held(skills, || {
+        pai_ipc::private_call::client(
+            bus,
+            SkillsTurnRequest::SERVICE,
+            SkillsTurnRequest::STEM,
+            crate::BUS_NAME,
+            SkillsTurnReply::WRITERS,
+        )
+    })?;
+    Ok(serde_json::from_value(client.call(
+        id,
+        &json!(ask),
+        TURNED_WITHIN,
+    )?)?)
+}
+
 /// What a language or a voice is now, as setup keeps it, when its keeper didn't say that it was
 /// changed, so that the lamp can say it, and whether that is what was asked. None when nobody
 /// says it.
@@ -170,7 +224,7 @@ fn stopped(bus: &Bus) -> Option<bool> {
     Some(!state.share)
 }
 
-/// A setting `pai-voice` keeps, and what it is then.
+/// A setting `pai-setup settings` keeps, and what it is then.
 fn of_the_voice(
     bus: &Bus,
     voice: &mut Option<Client>,
@@ -221,10 +275,62 @@ mod tests {
         json!({"name": name, "value": "off"})
     }
 
+    /// "Stop reminding me to drink water", then "is it on?": the answer is what `pai-skills` says it kept, and one it
+    /// refuses is told so, with its own word for why.
+    #[test]
+    fn a_skill_is_turned_by_the_program_that_runs_it() {
+        let (bus, root) = a_bus("turn-skills");
+        let mut keeper = Server::bind_private_for_test(
+            &bus,
+            SkillsTurnRequest::SERVICE,
+            SkillsTurnRequest::STEM,
+            "skills",
+            &[pai_bus::Writer::new("pai-act.service", "root")],
+            pai_bus::caller::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-act.service".into()),
+            },
+        )
+        .unwrap();
+        let off = json!({"skills": {"sip-of-water": "off"}});
+        let asks = [
+            json!({"skills": ["sip-of-water"], "to": "off"}),
+            json!({"skills": ["sip-of-water"]}),
+            json!({"skills": ["startle"], "to": "off"}),
+        ];
+        let (told, came) = (off.clone(), asks.clone());
+        let skills = thread::spawn(move || {
+            let no = SkillsTurnReply::PART_OF_THE_ROBOT.to_owned();
+            for (ask, reply) in came.into_iter().zip([Ok(told.clone()), Ok(told), Err(no)]) {
+                let call = keeper.recv(Duration::from_secs(5)).unwrap().expect("asked");
+                assert_eq!(call.body, ask);
+                keeper.reply(call, reply).unwrap();
+            }
+        });
+        let mut kept = None;
+        let mut turn = |id: &str, args: &Value| turn_skills(&bus, &mut kept, id, args);
+        for (id, args) in [("s-1", &asks[0]), ("s-2", &asks[1])] {
+            let went = turn(id, args);
+            assert_eq!(
+                (went.result, went.ends),
+                (Some(off.clone()), Some(Went::Did))
+            );
+        }
+        let not = turn("s-3", &asks[2]);
+        assert_eq!(
+            (not.accepted, not.why.as_str(), not.ends),
+            (false, "part_of_the_robot", Some(Went::Failed))
+        );
+        skills.join().unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn the_volume_alone_is_asked_of_pai_actions() {
         let here = |name: &str, args: Value| is_asked_here(name, &args);
         assert!(here("set_setting", off("usage_reports")));
+        assert!(here("turn_skills", json!({"skills": ["sip-of-water"]})));
         assert!(here("set_setting", off("watching_desk")));
         assert!(here(
             "set_setting",
@@ -295,7 +401,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// `pai-voice`, played: the setting is what it kept, and one it could not keep is told so.
+    /// `pai-setup settings`, played: the setting is what it kept, and one it could not keep is told so.
     #[test]
     fn the_watching_is_what_the_voice_kept() {
         let (bus, root) = a_bus("watching");

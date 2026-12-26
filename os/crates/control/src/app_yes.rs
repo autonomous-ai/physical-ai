@@ -60,8 +60,8 @@ pub const SETTINGS_FILE: &str = "app-settings.json";
 pub const READ_EVERY: Duration = Duration::from_millis(100);
 /// The one panel an app may set in a minute.
 pub const PANEL_EVERY: Duration = Duration::from_secs(60);
-/// How long an app has to take a trigger offered it: the voice's own hold
-/// (`pai_voice::app_triggers::HOLD`), after which it goes the model's way.
+/// How long an app has to take a trigger offered it: as long as `pai-mind`
+/// waits (`pai_mind::app_phrases::TAKEN_WITHIN`), after which it says so.
 pub const TRIGGER_FOR: Duration = Duration::from_secs(3);
 /// The triggers offered and not yet taken, at most.
 pub const MOST_OFFERED: usize = 16;

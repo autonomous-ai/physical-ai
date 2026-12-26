@@ -483,7 +483,7 @@ impl Pages {
             Page::Place => (None, Some(self.root.join("place.md"))),
             Page::Myself => (None, Some(self.root.join("self.md"))),
             Page::Learned => (None, Some(self.learned_file(None)?)),
-            Page::LearnedOf(who) => (None, Some(self.learned_file(Some(who))?)),
+            Page::LearnedOf(who) => return self.learned_page(who).map(|(answer, _)| answer),
             Page::Moments => {
                 return Ok(Answer {
                     page: page.name().to_owned(),
@@ -728,6 +728,31 @@ impl Pages {
         self.changed(|n| n.learned += 1);
     }
 
+    /// Read the sentences and their last exchange from the same file snapshot. Only
+    /// the learner receives the position. Older pages have just the Markdown body.
+    pub fn learned_page(&self, who: &str) -> io::Result<(Answer, Option<u64>)> {
+        let page = read_page(&self.learned_file(Some(who))?)?;
+        let (through, text) = match page.split_once('\n') {
+            Some((header, text)) if header.starts_with("<!-- learned-through: ") => {
+                let through = header
+                    .strip_prefix("<!-- learned-through: ")
+                    .and_then(|s| s.strip_suffix(" -->"))
+                    .and_then(|s| s.parse::<u64>().ok());
+                (through, text)
+            }
+            _ => (None, page.as_str()),
+        };
+        Ok((
+            Answer {
+                page: Page::Learned.name().to_owned(),
+                day: None,
+                text: memory_page::newest(text),
+                timed: Vec::new(),
+            },
+            through,
+        ))
+    }
+
     /// `pai-learn`'s list (contract 0.100), `who`'s own or the room's, as its whole page, in
     /// place of the one before: a heading, then `- entry` a line, each one
     /// line, at most
@@ -738,6 +763,17 @@ impl Pages {
     /// (the PM's 02:14 on #12464, 24 Dec): it is where a wrong name is
     /// corrected. The number of entries kept.
     pub fn learned(&self, who: Option<&str>, list: &[String]) -> io::Result<usize> {
+        self.learned_through(who, list, None)
+    }
+
+    /// One atomic replacement for the whole list and its position. Even a conversation
+    /// with no lasting facts can be complete, so an empty list can have a position.
+    pub fn learned_through(
+        &self,
+        who: Option<&str>,
+        list: &[String],
+        through: Option<u64>,
+    ) -> io::Result<usize> {
         let entries: Vec<String> = list
             .iter()
             .filter_map(|entry| one_line(entry))
@@ -745,7 +781,7 @@ impl Pages {
             .take(MOST_LEARNED_ENTRIES)
             .collect();
         let file = self.learned_file(who)?;
-        if entries.is_empty() {
+        if entries.is_empty() && through.is_none() {
             return match fs::remove_file(&file) {
                 Ok(()) => {
                     self.changed(|n| n.learned += 1);
@@ -755,7 +791,19 @@ impl Pages {
                 Err(error) => Err(error),
             };
         }
-        let mut page = "# What the lamp has learned\n\n".to_owned();
+        let mut page = match through {
+            Some(id) if who.is_some() && id > 0 => format!("<!-- learned-through: {id} -->\n"),
+            Some(_) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "invalid learned position",
+                ));
+            }
+            None => String::new(),
+        };
+        if !entries.is_empty() {
+            page.push_str("# What the lamp has learned\n\n");
+        }
         for entry in &entries {
             page.push_str(&format!("- {entry}\n"));
         }

@@ -184,6 +184,8 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
         eyes.tell(&mut world);
         let (now, wall) = now();
         let quiet = quiet_hours(zone.minute_of_day(wall));
+        let into_today_s = u64::from(zone.minute_of_day(wall)) * 60 + wall / 1_000 % 60;
+        world.today(now.saturating_sub(into_today_s * 1_000_000));
         // How each act went, then the moment, then the news in it: a
         // reader the news wakes (the stream steps at once) finds it in the
         // state already kept.

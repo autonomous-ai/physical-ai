@@ -558,6 +558,31 @@ pub fn reply_of(text: &str) -> Option<Value> {
 /// From the voice's environment: with the switch, the memory's socket and
 /// the second route's relay, the night's thread is started; otherwise
 /// nothing, and why is said once when the switch is set.
+/// The relay's model as the second route's file names it: the relay's own
+/// credential, never a person's own key.
+fn relay_from_environment() -> Result<crate::second_provider::net::Chat, String> {
+    let config = match crate::second_config::load_from_env().and_then(|config| {
+        config
+            .map(|c| c.with_environment(|n| pai_env::var_os(n)))
+            .transpose()
+    }) {
+        Ok(Some(config)) => config,
+        Ok(None) => return Err("no second route (PAI_VOICE_SECOND_CONFIG)".into()),
+        Err(error) => return Err(format!("the second route's file: {error}")),
+    };
+    let Some(base) = config.hosted.deepseek_base_url.clone() else {
+        return Err("the second route has no relay (deepseek_base_url)".into());
+    };
+    crate::second_provider::net::Chat::deepseek_at(
+        &base,
+        &config.hosted.deepseek_model,
+        config.llm_key.expose(),
+        Arc::new(Vec::new),
+        false,
+    )
+    .map_err(|error| error.to_string())
+}
+
 /// Whether [`start_from_environment`] has started it in this process.
 static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -579,10 +604,9 @@ pub fn start_from_environment() {
     else {
         return said("no memory socket (PAI_MEMORY_SOCKET)");
     };
-    // The relay's own credential, never a person's own key: the `nightly`
-    // pass's own reading of the second route's file.
-    let chat = match crate::nightly::relay_from_environment() {
-        Ok(relay) => relay.0,
+    // The relay's own credential, never a person's own key.
+    let chat = match relay_from_environment() {
+        Ok(chat) => chat,
         Err(error) => return said(&error),
     };
     let local = match LocalTime::zone("system") {

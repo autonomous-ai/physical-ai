@@ -173,7 +173,7 @@ lamp also says once when the opt-in is turned off.
 
   | Rule | Read from | Closed when |
   |---|---|---|
-  | The opt-in | `consent/state`'s `seen_activity`, from the voice's service alone (below) | no good message (none yet, the last run out, or one that can't be read), no kept yes, or a forget came after it |
+  | The opt-in | `consent/state`'s `seen_activity`, from `pai-setup-settings.service` alone (below) | no good message (none yet, the last run out, or one that can't be read), no kept yes, or a forget came after it |
   | The opt-in said back | the said-back record (below) | the on line for the kept yes has not begun (`not_said_yet`), so no frame goes before the lamp said it would look; the default's yes under `PAI_NOTICING_BY_DEFAULT` needs no line (#7767) |
   | The privacy is open | `voice/privacy` (`MicrophonePrivacy`) | the lease is invalid, is not permitted, or is older than 50 ms. The camera looks exactly while the microphone may listen ([eyes.md](eyes.md#when-the-camera-is-open)) |
   | Someone is at the desk | `room/presence` (`someone`) and `humans/faces/tracked` | nobody, no face in view, or either value stale |
@@ -238,12 +238,11 @@ lamp also says once when the opt-in is turned off.
   `/var/lib/pai/consent/seen-activity.json`, present only while the yes
   stands:
   `{"version":1,"seen_activity":"yes","at_unix_s":N,"by":"voice"|"app"}`,
-  as `pai_msgs::consent::bytes` writes it. That folder is the voice's and
-  root's helper's own store: `pai-seen` neither reads nor writes it.
+  as `pai_msgs::consent::bytes` writes it. That folder is its writers' own store: `pai-seen` neither reads nor writes it.
   - **Taken on `consent/state`** (`opt_in::Topic`, subscriber
     `seen_consent`): `pai_msgs::ConsentState`'s `seen_activity`, from
-    `pai-voice.service` run as root alone, said at each change and every
-    second, each message good for 3 s, as the voice reads the file by the
+    `pai-setup-settings.service` run as root alone, said at each change and every
+    second, each message good for 3 s, as it reads the file by the
     one rule (`pai_msgs::consent::read_or`: exactly `"yes"` is a yes;
     missing, unreadable, over 4096 bytes, not JSON or anything else is no,
     the default aside). It carries who kept it (`by`), when
@@ -286,15 +285,15 @@ lamp also says once when the opt-in is turned off.
   > stretch, what you're working on at the desk, and if you're
   > celebrating. I keep none of the pictures.
   >
-  > On, with both: the same, then "…and now and then how you're sitting,
-  > so I can remind you to sit back. I keep none of the pictures."
+  > On, with both: "I'll glance over now and then, to see if you eat, drink, take a break, yawn,
+  > stretch or celebrate, how you sit, and what you're working on. I don't keep the pictures."
 
   The posture line is **awaiting the PM's wording**: the proposed clause
   is "…and now and then how you're sitting, so I can remind you to sit
   back." It is one constant, `said_back::POSTURE_ON_LINE`. The more
-  doings' lines (`said_back::MORE_ON_LINE`, `POSTURE_MORE_ON_LINE`) name
+  doings' line (`said_back::MORE_ON_LINE`) names
   everything the lamp then reads, the first builder's condition on #6543,
-  and await the PM's wording too.
+  and awaits the PM's wording too. The one with both (`POSTURE_MORE_ON_LINE`) is the PM's (26 Dec 2026).
 
   - Once the voice has begun a line (`{"event":"begun"}`) it counts as
     said, and what it said is kept in `pai-seen`'s own state folder
@@ -531,7 +530,11 @@ that one too, aborts a burst under way.
     30 s beat goes on from that saying.
     It goes out whether or not frames do (the opt-in off, the server busy,
     the slide shut, no account given), so a skill's `[[while]] above` on a
-    timer runs on the clock as it would without this part;
+    timer runs on the clock as it would without this part. `seen` `{looked_s, drank, ate, break}` says which of the
+    three count from something seen, and for how long it has looked (contract 0.314): from the first
+    burst answered since the count began, which is again after a stand-up, a forget or a start. It is
+    absent until then: so nobody reads a timer that runs from the arrival as a drink. `pai-world` tells the
+    thinking and the talk by it when they last drank or ate ([world.md](world.md), `signals.desk`);
   - `humans/doing_seen` (`DoingSeen`): once for each kind newly seen, not
     seen in the burst before that answered;
   - with `PAI_SEEN_MORE_DOINGS=on` only, `humans/doing_more`

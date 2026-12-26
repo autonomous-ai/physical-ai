@@ -14,6 +14,7 @@ use tokio::sync::mpsc;
 pub(crate) struct Telling {
     about: Option<About>,
     withheld: Option<Withheld>,
+    forgot_us: Option<u64>,
     cause: Value,
     /// The model's asks so far, and how many of their messages are written.
     rounds: u32,
@@ -51,9 +52,15 @@ impl Telling {
 
     /// It is told from what knows of no forget after `forgot_us` ([`About::knows`]).
     pub fn knows(&mut self, forgot_us: u64) {
+        self.forgot_us = Some(self.forgot_us.map_or(forgot_us, |had| had.min(forgot_us)));
         if let Some(about) = &mut self.about {
             about.knows(forgot_us);
         }
+    }
+
+    /// The newest forget that all it is told from knows of.
+    pub fn known(&self) -> Option<u64> {
+        self.forgot_us
     }
 
     /// Why its words are kept out, when they are.

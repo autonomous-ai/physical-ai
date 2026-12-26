@@ -1,9 +1,9 @@
-//! The keepers of a lamp's settings, played (`--settings`): the voice's `voice/set` with the yes it says on `consent/state`, and
-//! `pai-cloud`'s end of `reports/request` with its `reports/state`. `pai-act` asks them as it does on a lamp (`docs/act.md`, contract
+//! The keepers of a lamp's settings, played (`--settings`): setup's `voice/set` with the yes it says on `consent/state`
+//! (`pai-setup settings`), and `pai-cloud`'s end of `reports/request` with its `reports/state`. `pai-act` asks them as it does on a lamp (`docs/act.md`, contract
 //! 0.167) and the mind reads from them which settings are on. What is asked for is kept here and said, for the run alone.
 //!
-//! A language or a voice is refused as `not_kept`, as the voice does when root's helper isn't there, so a scene also shows a setting
-//! that could not be changed. With `--setup-helper` the helper is there: both are kept, and said as setup says them.
+//! A language or a voice is refused as `not_kept`, as when setup can't write its folder, so a scene also shows a setting
+//! that could not be changed. With `--setup-helper` both are kept, and said as setup says them.
 //!
 //! They stand on the host's clock, where `pai-act` asks. A scene's mind reads on the scene's, so what is kept is said with no
 //! lifespan: a reader on either clock has it.
@@ -17,12 +17,12 @@ use std::{io, time::Duration};
 
 /// The flag that starts them.
 pub const FLAG: &str = "--settings";
-/// The flag that has root's helper there too, which keeps the language and the voice.
+/// The flag that has the language and the voice kept too.
 pub const HELPER_FLAG: &str = "--setup-helper";
-/// How often what is kept is said again, as the voice does.
+/// How often what is kept is said again, as setup does.
 const SAY_EVERY: Duration = ConsentState::EVERY;
 
-/// What setup keeps, by its helper.
+/// What setup keeps of how it speaks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Speech {
     language: &'static str,
@@ -34,7 +34,7 @@ struct Speech {
 struct Kept {
     watching: bool,
     reports: bool,
-    /// None where the helper isn't there.
+    /// None where they can't be kept.
     speech: Option<Speech>,
 }
 
@@ -45,7 +45,7 @@ impl Kept {
         speech: None,
     };
 
-    /// With root's helper there, or not.
+    /// With the language and the voice kept too, or not.
     fn first(helper: bool) -> Self {
         Self {
             speech: helper.then_some(Speech {
@@ -77,7 +77,7 @@ impl Kept {
                 .find(|(name, _)| *name == ask.value)
                 .ok_or("not_kept")?;
             let changed = std::mem::replace(kept, now) != now;
-            // As the voice says it.
+            // As setup says it.
             let note = "you begin with it in a few seconds, once you have finished speaking";
             (changed, changed.then(|| note.to_owned()))
         };
@@ -119,14 +119,14 @@ impl Kept {
     }
 }
 
-/// Keeps the settings on `bus` until the bus ends, the language and the voice too with setup's `helper` there.
+/// Keeps the settings on `bus` until the bus ends, the language and the voice too with `helper`.
 pub fn serve(bus: &Bus, helper: bool) -> io::Result<()> {
-    crate::units::standing_in("pai-voice.service", "root");
+    crate::units::standing_in("pai-setup-settings.service", "root");
     let mut asks = Server::bind_private(
         bus,
         VoiceSetRequest::SERVICE,
         VoiceSetRequest::STEM,
-        "voice",
+        "setup",
         &callers(),
     )?;
     let mut stops = bus.subscribe_typed(ReportsRequest::TOPIC, "cloud", ReportsRequest::TYPE)?;
@@ -141,7 +141,7 @@ pub fn serve(bus: &Bus, helper: bool) -> io::Result<()> {
         ConsentState::TOPIC,
         ConsentState::TYPE,
         ConsentState::VERSION,
-        "voice",
+        "setup",
     )?;
     let mut reports: Publisher = latest(
         ReportsState::TOPIC,
@@ -199,7 +199,7 @@ pub fn serve(bus: &Bus, helper: bool) -> io::Result<()> {
     }
 }
 
-/// `pai-act` alone, and this process's own user where no unit names a caller, as the voice has it.
+/// `pai-act` alone, and this process's own user where no unit names a caller, as setup has it.
 fn callers() -> Vec<pai_bus::Writer> {
     let mut callers = VoiceSetRequest::CALLERS.to_vec();
     callers.push(pai_bus::Writer::same_user());
@@ -251,7 +251,7 @@ mod tests {
         assert_eq!(kept, Kept::FIRST);
     }
 
-    /// With setup's helper there both are kept, the one asked for and no other, and one that is so already is told as that.
+    /// With the helper's flag both are kept, the one asked for and no other, and one that is so already is told as that.
     #[test]
     fn with_the_helper_there_a_language_and_a_voice_are_kept() {
         let mut kept = Kept::first(true);

@@ -10,6 +10,7 @@ What [`docs/body-study.md`](../../docs/body-study.md) is computed with. None of 
 | `fk.py` | Forward kinematics of `robots/lamp/urdf/lamp.urdf`. |
 | `presets.py` | The head's axes at v1's aim presets: the camera looks along the head's +x. |
 | `safety.py` | On the CAD masses (`lamp_mass_properties.json`): the centre of mass against the feet, the zero-moment point under one joint's acceleration, and each joint's gravity and inertia torque. Writes `results/safety.json`. |
+| `let_go.py TODAY [NEW]` | Which way a raised arm falls when a run ends in the middle of a quick move, in MuJoCo (`pip install mujoco`), on what the body's own test wrote (#12964). |
 | `envelope.py` | Over v1's clamp: what the feet check refuses, and where the base pitch holds more than its rated torque. |
 | `recordings.py DIR` | Every frame of v1's recordings (`hal/recordings/*.csv` from the v1 tree), standing and at its recorded speed. |
 | `cover.py`, `level.py`, `answers.py` | What the camera can see over a joint range, and the poses that answer "straight down, straight up, left, right, behind". |

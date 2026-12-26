@@ -259,7 +259,7 @@ Design section 5 names skills made by voice as a family that goes, and the mind 
 | `start_app_answer` | `app_triggers.rs:361` | The model may start an app by its trigger words; when the app takes the line, the model is told "say nothing" | Mind; the "say nothing" hand-over dropped (101) | 101 | always |
 | `made_run::asked`, `made_turn::asked` | `made_run.rs:614`, `made_turn.rs:220` | A made skill is run or turned on or off by voice only when the owner asked aloud | Mind (`skills/run`) | 89, 90 | `PAI_MADE_SKILL_SAID=on`, `PAI_MADE_SKILL_OFF_SAID=on` |
 | `answer_typed` | `tools.rs:1985` | A typed line from the app moves nothing, uses the room's memory, and refuses face calls | Mind for the moves; the faces kept: R12 (`pai-memory`, `pai-eyes`) | 130 | — |
-| `language_asked::answer` | `language_asked.rs:196` | The language or voice changes only for a heard line. The cap of 3 in 10 min is gone (contract 0.226) | Mind | — | — |
+| `settings::speak` | `crates/setup/src/settings.rs` | The language or voice changes only for a heard line. The cap of 3 in 10 min is gone (contract 0.226) | Mind, kept by `pai-setup settings` | — | — |
 | `action_claim::claim`, `worded_limit`, `skill_claim` | `action_claim.rs:582`, `:1654`, `:1000` | A "done" line, a promised duration, or a made skill's on or off, with no act behind it, is held, then "Sorry, I didn't do that" | Mind (an act is done only on `robot/outcome`) | 35, 37, 39, 40, 42, 43 | always; `PAI_SKILL_CLAIM_CHECKED=on` |
 | `worded_claim` | `action_claim.rs:3198` | Paraphrased "done" claims matched against phrase tables | Dropped | 36, 38 | always |
 | `made_not_on::Guard` | `made_not_on.rs:133` | A second model judges words saying a code skill is on, and replaces them | Dropped | 41 | always |

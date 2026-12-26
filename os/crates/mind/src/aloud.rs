@@ -285,7 +285,7 @@ pub(crate) fn take_notes(
 /// Whether `heard` was a sound with no words that ended an answer, as the voice says, and by
 /// `verdict` no stop or pause.
 fn cut_an_answer(heard: &HearingLine, verdict: &CallVerdict) -> bool {
-    heard.cut_answer && verdict.settled && !asks_for_quiet(verdict) && !verdict.unsure
+    heard.cut_answer && verdict.settled && !asks_for_quiet(verdict)
 }
 
 /// Whether the voice reads `heard` a second time before it is answered (the speech split): any line
@@ -668,14 +668,11 @@ impl Mind {
     /// The voice ends by it only what it is saying.
     /// So does a mute, of every line that began before it: the line it cut may be told as over
     /// a little after it.
-    /// And so does an app that took the line by its own trigger: it answers that one itself.
     fn ended_since(&self, line: &Line) -> bool {
-        self.senses.stopped_us() > line.said_us()
-            || self.senses.shut_us() > line.start_us
-            || self.senses.taken(&line.line)
+        self.senses.stopped_us() > line.said_us() || self.senses.shut_us() > line.start_us
     }
 
-    /// Returns once what `line` asked is over, by a stop, a "wait", a mute, or an app that took it.
+    /// Returns once what `line` asked is over, by a stop, a "wait" or a mute.
     pub(crate) async fn until_ended(&self, line: &Line) {
         self.ended(&|| !self.ended_since(line)).await;
     }
@@ -686,8 +683,9 @@ impl Mind {
             return true;
         }
         let senses = self.senses.clone();
-        let own = tokio::task::spawn_blocking(move || senses.own_lines()).await;
-        self.still_saying(&own.unwrap_or_default()).is_some()
+        let world = tokio::task::spawn_blocking(move || senses.world()).await;
+        let world = world.ok().flatten();
+        world.as_ref().and_then(crate::talk_in).is_some()
     }
 
     /// One answer to `lines`, the oldest first, made and said: and whether neither a newer line nor
@@ -716,8 +714,7 @@ impl Mind {
         let (written_tx, written) = oneshot::channel();
         let marks = Some(WordMarks::default());
         let newest = || self.newest.load(Ordering::SeqCst) == turn;
-        // One line of several that an app took ends the answer to them all: the others get their own.
-        let ended = || self.ended_since(oldest) || lines.iter().any(|line| self.senses.taken(line));
+        let ended = || self.ended_since(oldest);
         let told = Told {
             written: written_tx,
             heard,

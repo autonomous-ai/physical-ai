@@ -76,8 +76,9 @@ pub const POSTURE_ON_LINE: &str = "I'll look now and then to see if you're eatin
 /// reading the lamp then makes named. Awaiting the PM's wording, as
 /// [`POSTURE_ON_LINE`]'s; this constant is the one place to change it.
 pub const MORE_ON_LINE: &str = "I'll look now and then to see if you're eating, drinking, taking a break or slouching, if you yawn or stretch, what you're working on at the desk, and if you're celebrating. I keep none of the pictures.";
-/// [`MORE_ON_LINE`] with posture named too, with both switched on.
-pub const POSTURE_MORE_ON_LINE: &str = "I'll look now and then to see if you're eating, drinking, taking a break or slouching, if you yawn or stretch, what you're working on at the desk, and if you're celebrating, and now and then how you're sitting, so I can remind you to sit back. I keep none of the pictures.";
+/// Said with both switched on, in the PM's words (26 Dec, 8082546925 on #12964), with the stretch
+/// beside them: it names every reading the lamp then makes.
+pub const POSTURE_MORE_ON_LINE: &str = "I'll glance over now and then, to see if you eat, drink, take a break, yawn, stretch or celebrate, how you sit, and what you're working on. I don't keep the pictures.";
 /// Said word for word when the opt-in turns off, a forget's included.
 pub const OFF_LINE: &str = "Okay, I've stopped looking at the desk.";
 /// The say service's `skill`: logged and traced only.
@@ -848,15 +849,14 @@ mod tests {
             assert!(back.said_more(true, &yes(7), &store));
             assert_eq!(*store.said.borrow(), Some(on_more(7, posture)), "kept");
             for word in [
-                "eating",
-                "drinking",
+                "eat",
+                "drink",
                 "break",
                 "yawn",
                 "stretch",
                 "working",
-                "desk",
-                "celebrating",
-                "none of the pictures",
+                "celebrat",
+                "the pictures",
             ] {
                 assert!(line_said.contains(word), "{word}: {line_said}");
             }

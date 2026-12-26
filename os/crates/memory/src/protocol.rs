@@ -177,10 +177,14 @@ pub enum Request {
         person: Who,
     },
     /// Everything of one person the eyes know and their rules scope: the
-    /// app's removal of the person. Only a `p-` id is taken.
+    /// app's removal of the person. Only a `p-` id is taken. With `said`, first
+    /// the room's lines they were seen saying: their own "forget everything about
+    /// me" (contract 0.297), as the talk keeps what it hears in the room's.
     ForgetPerson {
         #[serde(default)]
         person: Who,
+        #[serde(default)]
+        said: bool,
     },
     Status {
         #[serde(default)]
@@ -340,7 +344,7 @@ impl Request {
             | Self::Recall { person, .. }
             | Self::ForgetLast { person, .. }
             | Self::ForgetAll { person }
-            | Self::ForgetPerson { person } => (person, Person::EVERYONE),
+            | Self::ForgetPerson { person, .. } => (person, Person::EVERYONE),
             Self::Status { person } => (person, "*"),
         };
         match who {
@@ -503,7 +507,8 @@ fn done(store: &mut Store, request: Request, now_unix_ms: u64) -> Result<Respons
                 removed: store.forget_all(person.as_ref()).map_err(disk)?,
             }
         }
-        Request::ForgetPerson { person } => {
+        // This store keeps nobody's name beside a line of the room's (`said`).
+        Request::ForgetPerson { person, .. } => {
             let (removed, rules) = store.forget_person(&known_person(person)?).map_err(disk)?;
             Response::ForgotPerson { removed, rules }
         }
@@ -559,6 +564,7 @@ pub fn answer(store: &mut Store, line: &[u8], now_unix_ms: u64) -> Answer {
                 // same request and is not told apart.
                 Request::ForgetPerson {
                     person: Who::Id(id),
+                    ..
                 } => Some(Forgot::One(id.clone())),
                 _ => None,
             };

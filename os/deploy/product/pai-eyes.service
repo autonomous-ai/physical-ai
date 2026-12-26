@@ -9,8 +9,8 @@ PartOf=pai.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/pai-setup/done
 After=pai-voice.service pai-body.service
-StartLimitIntervalSec=600
-StartLimitBurst=5
+# Started again for as long as it takes (docs/keeper.md, "Restart limits"): nobody is seen while they are gone.
+StartLimitIntervalSec=0
 
 [Service]
 # Product defaults from the 14 December switch review (#10573).

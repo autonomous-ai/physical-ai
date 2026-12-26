@@ -208,6 +208,7 @@ fn act(asked: &Asked) -> ActRequest {
         cause: None,
         asked_by: None,
         from: ActFrom::Computer,
+        withheld: None,
         forgot_us: None,
         action: StepAction {
             kind: ActionKind::Body,

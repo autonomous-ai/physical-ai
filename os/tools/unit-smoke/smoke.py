@@ -41,6 +41,7 @@ EXCLUDED = {
     "setup-meeting": "a new lamp's own file (meeting.json), beside setup's settings",
     "setup-recover": "provisioned Wi-Fi hotspot",
     "setup-reset": "device-specific reset plan",
+    "setup-settings": "set-up lamps only, with setup's own settings (serve.json)",
     "setup-wifi-restore": "saved WLAN configuration",
     "records": "requires a real voice service invocation ID even when inactive",
     "search": "the search token pai-cloud makes",

@@ -712,18 +712,13 @@ async fn once_settled(
         }
         reading.tell(read);
     };
-    let app = async {
-        if !words.trim().is_empty() {
-            app_took_the_line(shared, request, &words).await;
-        }
-    };
     let answer = async {
         if !awaited {
             // A "wait" and its like get no answer, and nothing says so.
             answer_awaited(shared, request, verdict.kind.is_none()).await;
         }
     };
-    tokio::join!(again, app, answer);
+    tokio::join!(again, answer);
 }
 
 /// A task that ends when this is dropped.
@@ -920,9 +915,6 @@ struct Shared {
     /// lamp's own ([`shared_words`]), never its words.
     lamp_said: Mutex<(u64, String)>,
 
-    /// The running apps, for a spoken line that says one's trigger: started
-    /// in code, before any model ([`Engine::starting_apps_by_words`]).
-    apps_by_words: Option<crate::app_triggers::AppStart>,
     /// Whether the lamp's name was heard since a time.
     name_sounded: Option<NameSounded>,
     /// What the lamp did, told to the rule ([`Engine::telling_what_it_did`]).
@@ -1810,7 +1802,6 @@ impl Engine {
                 care_pause: Arc::default(),
                 heard_last: Mutex::new(None),
                 lamp_said: Mutex::new((0, String::new())),
-                apps_by_words: None,
                 name_sounded: None,
                 did: None,
                 unfinished_words: false,
@@ -2266,16 +2257,6 @@ impl Engine {
     pub fn knowing_the_name_heard(mut self, heard: NameSounded) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.name_sounded = Some(heard);
-        }
-        self
-    }
-
-    /// A spoken line that is a running app's trigger, word for word, also
-    /// after the lamp's name, is told to that app in code and asked of no
-    /// model, on either route ([`app_took_the_line`]). Before any turn only.
-    pub fn starting_apps_by_words(mut self, apps: crate::app_triggers::AppStart) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.apps_by_words = Some(apps);
         }
         self
     }
@@ -4270,65 +4251,6 @@ fn drop_sent_write(shared: &Shared, request: Option<u64>) {
     }
 }
 
-/// Whether the lamp waits now on a person's answer that this line may be:
-/// a task read back for its yes, a write's read-back, or a skill's say-back. Such a line is the lamp's to read as the
-/// answer it is, never an app's trigger (#7736).
-fn lamp_awaits_an_answer(request: u64) -> bool {
-    let now = Instant::now();
-    crate::agent_tasks::awaits_yes(now)
-        || crate::services::awaits_an_answer()
-        || crate::skill_write_yes::answer_awaited(request, now)
-}
-
-/// Whether no app may be started by `request`'s line: one said while the lamp waits on an answer,
-/// or a care turn (#7689 part 2). Whether it was for the lamp is `pai-call`'s to say.
-fn no_app_may_take(shared: &Shared, request: u64) -> bool {
-    lamp_awaits_an_answer(request)
-        || shared
-            .care
-            .as_ref()
-            .is_some_and(|care| care.is_turn(request))
-}
-
-/// Whether `request`'s spoken line, `said`, is a running app's trigger
-/// ([`crate::app_triggers::said`]) and that app took it: it speaks for
-/// itself, so nothing else answers. An app that doesn't take it within
-/// [`crate::app_triggers::HOLD`] leaves the line to be answered as any other.
-async fn app_took_the_line(shared: &Shared, request: u64, said: &str) -> bool {
-    let Some(apps) = shared.apps_by_words.clone() else {
-        return false;
-    };
-    let named = shared
-        .settled
-        .as_ref()
-        .and_then(|settled| settled.now(request))
-        .is_some_and(|verdict| verdict.called.why == Some(pai_msgs::CalledWhy::Name));
-    let line = past_the_name_heard_as(said, named).unwrap_or(said);
-    let Some((app, trigger)) = crate::app_triggers::said(line, &apps.0.running()) else {
-        return false;
-    };
-    if no_app_may_take(shared, request) {
-        eprintln!(
-            "pai-voice second: request {request}: says {app}'s trigger, not told to it: the line is not plainly for the lamp, an answer is awaited, or it is a care turn"
-        );
-        return false;
-    }
-    let told = app.clone();
-    // Blocking up to the hold, so off the runtime's thread.
-    let took = tokio::task::spawn_blocking(move || apps.0.take(request, &told, &trigger))
-        .await
-        .unwrap_or(false);
-    eprintln!(
-        "pai-voice second: request {request}: says {app}'s trigger: {}",
-        if took {
-            "the app took the line and speaks for itself"
-        } else {
-            "the app did not take it, so the line is answered"
-        }
-    );
-    took
-}
-
 fn sent_given_over(shared: &Shared, request: u64) {
     let given = shared
         .write_sent_in
@@ -4872,22 +4794,6 @@ async fn answer(
     asked: Asker,
     times: Arc<Mutex<Times>>,
 ) {
-    // An app's own trigger, said word for word, is the app's: the mind isn't
-    // asked. Never on a line whose lease was taken back since: the mind's
-    // answer drops such a line, so it starts nothing either.
-    let may_act = context.1.as_ref().is_none_or(|lease| lease.is_current());
-    if asked == Asker::Spoken && may_act && app_took_the_line(shared, context.0, &said).await {
-        let (request, _) = context;
-        if shared.stages(request, &times).await {
-            shared
-                .emit(ProviderOutput::TurnComplete {
-                    request,
-                    idle: true,
-                })
-                .await;
-        }
-        return;
-    }
     agent_reply::answer(shared, context, said, asked, times).await;
 }
 

@@ -256,7 +256,6 @@ mod late {
             waited_ms,
             at_us: 1,
             kind: None,
-            unsure: false,
             settled: false,
             over: Vec::new(),
             stop_sound: false,

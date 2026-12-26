@@ -24,6 +24,7 @@
 #![deny(clippy::print_stderr, clippy::print_stdout, clippy::dbg_macro)]
 
 pub mod board;
+pub mod falls;
 pub mod heat;
 pub mod parts;
 pub mod reach;

@@ -68,3 +68,4 @@ lamp-thought.service pai-thought.service
 lamp-search.service pai-search.service
 lamp-setup-language.service pai-setup-language.service
 lamp-setup-meeting.service pai-setup-meeting.service
+lamp-setup-settings.service pai-setup-settings.service

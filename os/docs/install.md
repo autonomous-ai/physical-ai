@@ -530,7 +530,7 @@ What steps 2 and 3 build, unless an answer on #811 changes it.
   eyes require) in place of lamp-4ace's lock folders under the board user's
   home; `/var/lib/pai/voice/sessions` (root, 0700), which the voice's
   unit names and nothing else makes; and `/var/lib/pai/consent`
-  (root:pai, 0750), where the voice and root's helper keep the yeses
+  (root:pai, 0750), where the voice, setup's settings program and root's helper keep the yeses
   (#1722 item 1, #5500), said to their readers on `consent/state`
   ([onboarding.md](onboarding.md), "The yeses on the bus"); pai-cloud reads
   it for the app. The local agent's socket folder `/run/pai-agent`
@@ -946,6 +946,7 @@ product does it with systemd alone (#811):
 | `pai-setup-reset.service` | in the target, after setup | the reset button held 5 s: stops the lamp, wipes, removes the marker, and starts setup again in place with no reboot (#4500; it reboots if that fails, setup.md). Sandboxed (#3710): it writes only its subscriber's socket under `/run/pai-bus` (`ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `NoNewPrivileges`), and hands the reset to `pai-setup-wipe` through `systemd-run` (the plan's `detach`), which runs outside it. So it needs a plan with `detach`, as every plan a build ships has (the install test checks it): a plan kept by hand without one, which only a keeper-installed lamp can have (`crates/keeper/src/profile.rs`, a hand-changed plan is kept), would reset inside this read-only unit, fail on its journal and restart without wiping; give such a plan the shipped `detach` |
 | `pai-setup-language.service` | in the target, after setup | a one-shot at each start of the lamp: `pai-setup language` publishes the owner's language from the language file as the kept `setup/language`, since the bus starts empty at boot; the change helper publishes each new language itself. Writes only under `/run/pai-bus` (#10709's A41) |
 | `pai-setup-meeting.service` | in the target, after setup | what a new lamp has met (contract 0.212): `pai-setup meeting` reads `pai-world`, keeps each fact in that file and says it as the kept `setup/meeting`, and ends once all of it has come true, or at once on a lamp whose setup walk was over before there was a file. Writes only under `/run/pai-bus` and `/var/lib/pai-setup` |
+| `pai-setup-settings.service` | in the target, after setup | setup's settings program ([setup.md](setup.md)): `pai-setup settings` says the lamp's yeses on `consent/state` and keeps what a person asks for on `voice/set`. Writes only under `/run/pai-bus`, `/etc/pai/setup` and `/var/lib/pai/consent`; no network |
 | `pai-waking.service` | early at boot, `WantedBy=sysinit.target`, only once the marker exists, and with every start of the voice (`pai-voice.service` wants it and starts after it, #2848) | the waking face until the voice asks for the ring (#1681, [ring-choreography.md](ring-choreography.md), "The waking face"). Sandboxed (#3710): `ProtectSystem=strict` with nothing written but its runtime directory and the ring's `/dev/spidev3.0`, `ProtectHome`, `NoNewPrivileges`; no `PrivateTmp`, which would order it after the /tmp mounts and delay first light |
 
 Setup, its reset and the waking face start the same binary, `/opt/pai/setup/current/pai-setup`.

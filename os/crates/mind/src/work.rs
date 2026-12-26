@@ -10,6 +10,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::time::Duration;
 
+/// How work stands that ended as somebody stopped it.
+pub(crate) const STOPPED: &str = "stopped, as somebody asked";
+
 /// How work stands that was handed over while nobody can tell whether it began.
 pub(crate) const UNSURE: &str =
     "handed over, but nobody can tell whether it began: it may be going on there or not";
@@ -62,7 +65,7 @@ fn line(work: &TaskWork, theirs: bool, now_us: u64) -> String {
         (WorkStatus::Done, _) => "done",
         (WorkStatus::Failed, _) => "failed",
         (WorkStatus::Unsure, _) => UNSURE,
-        (WorkStatus::Stopped, _) => "stopped, as somebody asked",
+        (WorkStatus::Stopped, _) => STOPPED,
     };
     let note = note.or_else(|| quoted(&work.why));
     let note = note.map_or_else(String::new, |note| format!(": {note}"));

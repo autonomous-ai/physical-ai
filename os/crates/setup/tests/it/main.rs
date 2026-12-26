@@ -15,5 +15,6 @@ mod light;
 mod recover;
 mod reset;
 mod serve;
+mod settings;
 mod wifi;
 mod wifi_change;

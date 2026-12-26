@@ -1,0 +1,32 @@
+# The settings a person changes by asking the lamp, and its yeses (lampOS/docs/setup.md, "The settings program"): the
+# one part of setup that stays running. It says the kept yeses on consent/state each second and at each change, and
+# keeps what pai-act asks for on voice/set: whether the lamp looks at people, its language, its voice.
+[Unit]
+Description=lampOS setup: the lamp's yeses, and the settings asked for out loud
+PartOf=pai.target
+ConditionPathExists=/var/lib/pai-setup/done
+After=local-fs.target
+
+[Service]
+Type=simple
+# Root, as setup's other units: the yeses, the language and the voice are root's files.
+User=root
+# PAI_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in pai-seen,
+# pai-eyes, pai-ears, pai-skills, pai-cloud, pai-setup, pai-setup-change@ and pai-voice.
+Environment=PAI_NOTICING_BY_DEFAULT=on
+ExecStart=/opt/pai/setup/current/pai-setup settings --config /etc/pai/setup/serve.json --bus-root /run/pai-bus --enable
+# It writes only the yeses, setup's folder with the language and the voice, and its topics: the rest of the file
+# system is read-only to it, no home, its own /tmp, no network, and nothing it starts gains privileges.
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus /etc/pai/setup -/var/lib/pai/consent
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
+# Without it every yes reads as no within 3 s, so it is always started again: 3 s apart, never systemd's 5 starts in 10 s.
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=pai.target

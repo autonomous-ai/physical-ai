@@ -43,7 +43,7 @@ SetCredential=account:\n
 SetCredential=key:\n
 LoadCredential=account:/etc/pai/setup/backend.json
 LoadCredential=key:/etc/pai/voice/credential
-# The owner's yes comes on consent/state, from the voice's service alone (pai_msgs::ConsentState, seen.md):
+# The owner's yes comes on consent/state, from setup's settings program alone (pai_msgs::ConsentState, seen.md):
 # pai-seen neither reads nor writes /var/lib/pai/consent, the voice's and root's helper's own store
 # (under ProtectSystem=strict it can't write it). Its "said once" record goes in its own state folder below.
 # The said-once record, said-back.json, goes in --state-folder, passed as this unit's StateDirectory=.

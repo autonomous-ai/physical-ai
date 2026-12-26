@@ -108,11 +108,6 @@ fn made(kept: &mut Kept, name: &str) -> bool {
     true
 }
 
-/// All that is kept in `file`: null without it.
-pub(crate) fn kept_whole(file: &Path) -> io::Result<Value> {
-    Ok(read(file)?.map_or(Value::Null, Value::Object))
-}
-
 fn read(file: &Path) -> io::Result<Option<Kept>> {
     let Some(bytes) = bounded(file)? else {
         return Ok(None);

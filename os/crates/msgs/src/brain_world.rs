@@ -540,6 +540,23 @@ pub struct WorldSeen {
     /// tell which way they went (contract 0.115). Absent while one is in view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face_at: Option<WorldPlace>,
+    /// Whether what its eyes see is dark (contract 0.301). Absent while they don't look.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub light: Option<SeenLight>,
+}
+
+/// Whether what the eyes see is dark, by their own word (`eyes/light`'s `dark`), and since when, as
+/// far as they saw it turn. It is the picture that is dark, not always the room.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SeenLight {
+    pub dark: bool,
+    /// When it turned so. Absent when the eyes didn't see it turn: it was so when they began to
+    /// look, and nobody knows since when.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_us: Option<u64>,
+    /// When it had turned the other way before that. Absent when they didn't see that one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before_us: Option<u64>,
 }
 
 impl WorldSeen {
@@ -974,6 +991,18 @@ impl GateSenses {
             None => invalid("shut senses say why".into()),
         }
     }
+
+    /// The privacy slide, as `why` tells it: the slide's reason comes before a mute's, so a lamp shut by
+    /// a mute has its slide open. A lamp with no slide counts as open. Whether anything may be taken in is
+    /// `open`, not this.
+    pub fn slide(&self) -> crate::SlideState {
+        match self.why.as_deref() {
+            Some("slide") => crate::SlideState::Closed,
+            Some("muted" | "put_to_sleep") => crate::SlideState::Open,
+            _ if self.open => crate::SlideState::Open,
+            _ => crate::SlideState::Unknown,
+        }
+    }
 }
 
 /// How a person asked a stop ([`GateStop`]).
@@ -1044,6 +1073,7 @@ impl GateStop {
                 args: Default::default(),
             },
             when: None,
+            withheld: None,
             forgot_us: None,
             drawn: None,
             work: None,
