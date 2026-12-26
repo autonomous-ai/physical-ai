@@ -2486,6 +2486,8 @@ pub struct Whose {
     pub file: Option<String>,
     /// The voice its words are said in, in place of the lamp's own.
     pub voice: Option<String>,
+    /// A warning, heard on a sleeping lamp too.
+    pub rings: bool,
 }
 
 impl Whose {
@@ -2505,6 +2507,7 @@ impl Whose {
             by: by.map(str::to_owned),
             file: request.file().map(str::to_owned),
             voice: request.voice().map(str::to_owned),
+            rings: request.rings(),
         })
     }
 }
@@ -5455,8 +5458,8 @@ mod tests {
         );
     }
 
-    /// On a lamp put to sleep a talk goes that a person set to sound at its time, and no other. Muted, that
-    /// doesn't either. Only the talker can say that it is one.
+    /// On a lamp put to sleep a talk goes that a person set to sound at its time, and a warning, and no other.
+    /// Muted, those don't either. The thinking can't say that a talk is one.
     #[test]
     fn a_sleeping_lamp_rings_and_says_nothing_else() {
         let due = |rings: bool, from: &str| {
@@ -5478,6 +5481,9 @@ mod tests {
             (due(true, "talk"), true),
             (due(false, "talk"), false),
             (due(true, "thought"), false),
+            // A warning of `pai-skills`', that the air reads like smoke.
+            (due(true, "skill"), true),
+            (due(false, "skill"), false),
         ] {
             assert_eq!(goes(&request, MaySay::Set), asleep, "{request:?}");
             assert!(!goes(&request, MaySay::Nothing), "{request:?}");

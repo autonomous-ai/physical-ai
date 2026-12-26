@@ -109,6 +109,9 @@ pub fn line(
     if first.is_some_and(|first| first >= crate::MOST_SAY_PRIORITY.into()) {
         args[ActRequest::PRIORITY] = serde_json::json!(pai_msgs::Priority::Safety);
     }
+    if crate::gate::warning(skill) {
+        args[ActRequest::RINGS] = serde_json::json!(true);
+    }
     if let Some(file) = words("sound") {
         args[ActRequest::FILE] = serde_json::json!(file);
         return Some(Ok(act(ActionKind::Talk, id, run, "sound", args, at_us)));
@@ -199,6 +202,13 @@ mod tests {
         assert_eq!(said.piece.as_ref().unwrap().text, "Time for tea.");
         assert_eq!(said.source(), Some("skill:tea"));
         assert_eq!(said.action.args[ActRequest::BEGINS_BY], json!(90));
+        // A warning is heard on a sleeping lamp too. What a skill asks can't make it one.
+        assert!(!said.rings());
+        let asks = of(json!({"text": "Tea!", "rings": true})).unwrap().unwrap();
+        assert!(!asks.rings());
+        let smoke = json!({"text": "The air reads like smoke."});
+        let smoke = line("l-2".into(), Some("r-2"), "smoky-air", &smoke, (5, 90));
+        assert!(smoke.unwrap().unwrap().rings());
         let note = "Tell them. ".repeat(80);
         let worded = of(json!({"note": note.trim(), "priority": 5}))
             .unwrap()

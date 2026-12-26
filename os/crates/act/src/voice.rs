@@ -116,6 +116,7 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
                     by,
                     file,
                     voice,
+                    rings,
                 }) => {
                     let left_us = begins_by_us.map_or(holds_us, |by_us| {
                         by_us.saturating_sub(pai_ipc::monotonic_us())
@@ -131,6 +132,9 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
                     }
                     if let Some(voice) = voice {
                         line["voice"] = json!(voice);
+                    }
+                    if rings {
+                        line[pai_msgs::ActRequest::RINGS] = json!(true);
                     }
                     line
                 }

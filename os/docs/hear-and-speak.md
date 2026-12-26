@@ -29,7 +29,7 @@ It says what it is given, at once, stops when told, and tells what was heard.
 |---|---|
 | `speak/say` (it serves it; `pai-act` asks, and `pai-mind` with the words of a talk `pai-act` gave its turn; nobody else may) | The words: a line, a talk in pieces as they are written, with marks, or a recording by its file. What a skill, a paired computer, set-up, the eyes or the app has to say comes through `pai-act` |
 | `gate/hold`, scope `speak` or `all` | The gate says no: it ends its words and takes none |
-| `gate/may_say` | What it may say (0.367). `nothing`: a mute or a closed slide. `set`: put to sleep, only what a person set to sound at its time, an alarm, a timer, a reminder. What was asked before `ends_before_us` ends (`shut`), whoever's words they are; in a fault there is none, and what sounds goes to its end. It stands until the gate says otherwise |
+| `gate/may_say` | What it may say (0.367). `nothing`: a mute or a closed slide. `set`: put to sleep, only what a person set to sound at its time, an alarm, a timer, a reminder, and a warning. What was asked before `ends_before_us` ends (`shut`), whoever's words they are; in a fault there is none, and what sounds goes to its end. It stands until the gate says otherwise |
 | `act/request`, a stop, from `pai-gate` | Somebody said or pressed stop, or laid a hand on its head while it speaks: it ends its words |
 | `hearing/turn` | Somebody begins a line: the connection to its voice is opened, and from then on it is silent, until it is known what the line was. A line without words was nothing, and it goes on |
 | `call/verdict` | Whom that line was for. For the lamp: its words are over, and the mind answers; until that is heard it thinks. For somebody else: it goes on where it stopped |

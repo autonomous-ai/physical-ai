@@ -31,7 +31,7 @@ pub struct Ask {
     pub voice: Option<String>,
     /// Its asker says that it is a sound beside something else, an act's own: any words end it.
     pub gives_way: bool,
-    /// A person set it to sound at its time, an alarm, a timer, a reminder: heard on a sleeping lamp too.
+    /// Heard on a sleeping lamp too: what a person set to sound at its time, or a warning.
     pub rings: bool,
 }
 

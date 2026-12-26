@@ -1009,8 +1009,8 @@ impl GateSenses {
 pub enum MaySay {
     /// Not a sound: muted, or the slide closed, or neither is known yet.
     Nothing,
-    /// Only what a person set to sound at its time, an alarm, a timer, a reminder: put to sleep, or
-    /// awake with senses that a fault shuts.
+    /// Only what a person set to sound at its time, an alarm, a timer, a reminder, and a warning: put
+    /// to sleep, or awake with senses that a fault shuts.
     Set,
     All,
 }

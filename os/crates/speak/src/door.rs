@@ -20,7 +20,6 @@ pub enum Read {
 }
 
 const ACT: &str = "pai-act.service";
-const MIND: &str = "pai-mind.service";
 /// The `skill` of a paired computer's line, whose name is in `by`.
 const COMPUTER: &str = "control";
 
@@ -128,11 +127,8 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
     if gives_way && unit != ACT {
         return Err("not_allowed");
     }
-    // What is due is worded by the mind, so it alone says that a person set it.
+    // Its two askers say it: the mind of what is due, `pai-act` of a warning.
     let rings = body.get(ActRequest::RINGS).and_then(Value::as_bool) == Some(true);
-    if rings && unit != MIND {
-        return Err("not_allowed");
-    }
     // Nothing is made ahead here yet.
     if body.get("made_only").and_then(Value::as_bool) == Some(true) {
         return Err("not_made");
@@ -197,13 +193,14 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    /// That a person set it to sound at its time is the mind's to say.
+    /// It is heard on a sleeping lamp only where its asker says so.
     #[test]
-    fn what_rings_is_said_by_the_mind_alone() {
-        let body = json!({"skill": "mind", "text": "Your eggs.", "exact": true,
-            "expires_in_ms": 9_000, "rings": true});
-        assert!(first(&body, MIND).unwrap().rings);
-        assert_eq!(first(&body, ACT), Err("not_allowed"));
+    fn what_rings_is_said_by_its_asker() {
+        let mut body = json!({"skill": "smoky-air", "text": "Smoke.", "exact": true,
+            "expires_in_ms": 9_000});
+        assert!(!first(&body, ACT).unwrap().rings);
+        body["rings"] = json!(true);
+        assert!(first(&body, ACT).unwrap().rings);
     }
 
     const S: u64 = 1_000_000;

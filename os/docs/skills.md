@@ -1172,8 +1172,10 @@ said. Since a say never begun moves nothing, its light and body steps are
 not made either. A say waiting as the lamp is put to sleep is answered
 `dropped`. Nothing is kept for the wake, at any priority: the chance is
 spent, as for a say refused (with a `rearm`, until the field has passed its
-line again). #1684's additions leave this as it is: its design (§3) has the
-first tier not wake a sleeping lamp.
+line again). A warning (`gate::WARNINGS`, Smoky air) is said on a lamp put to
+sleep all the same, and on none that is muted or has its slide closed
+(`gate/may_say`, contract 0.367; the PM's word of 26 Dec, in place of #1684's
+design §3).
 
 Routine-owned rest is separate from manual sleep and privacy. Its wake can
 release only the rest that the routine owns; it cannot reopen either mute.

@@ -971,8 +971,9 @@ impl ActRequest {
     /// A talk's arg, with its first piece: its words begin by then, on this boot's clock, or not at
     /// all. Without it the talk waits as long as others go before it.
     pub const BEGINS_BY: &str = "start_before_us";
-    /// A talk's arg, the mind's alone: a person set it to sound at its time, an alarm, a timer or a
-    /// reminder, so it sounds on a lamp put to sleep too ([`crate::GateMaySay`], contract 0.367).
+    /// A talk's arg: it sounds on a lamp put to sleep too ([`crate::GateMaySay`], contract 0.367). The
+    /// mind says it of what a person set to sound at its time, an alarm, a timer or a reminder;
+    /// `pai-skills` of a warning, that the air reads like smoke. No model and no skill says it itself.
     pub const RINGS: &str = "rings";
     /// An act's arg: whose it is among the ring's and the body's askers, `skill:<name>`,
     /// `control:<client>`, or for a program on the developer's bridge any name that isn't the lamp's
@@ -1026,11 +1027,14 @@ impl ActRequest {
             && self.cause.as_deref() == Some(Self::CALLED)
     }
 
-    /// Whether a person set it to sound at its time ([`Self::RINGS`]).
+    /// Whether it sounds on a sleeping lamp too ([`Self::RINGS`]).
     pub fn rings(&self) -> bool {
-        self.from == ActFrom::Talk
+        let its_to_say = match self.from {
+            ActFrom::Talk => self.asked_by.is_some(),
+            from => from == ActFrom::Skill,
+        };
+        its_to_say
             && self.action.kind == ActionKind::Talk
-            && self.asked_by.is_some()
             && self.action.args.get(Self::RINGS) == Some(&serde_json::Value::Bool(true))
     }
 
