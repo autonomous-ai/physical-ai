@@ -15247,6 +15247,29 @@ fn it_asks_of_no_more_than_would_go() {
     assert!(told(None).contains("if they set you up: the town they set"));
 }
 
+/// Whatever is gone with their yes was in what they had to be told before it, in the same words.
+#[test]
+fn nothing_goes_that_the_question_did_not_name() {
+    for owner in [true, false] {
+        let done = || Ok(json!({"ok": true}));
+        let stage = Stage::default()
+            .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "owner": owner})))
+            .answering(acts::SCHEDULE_CALL, done())
+            .answering(acts::FORGET_SESSIONS, Ok(json!({"forgotten": true})));
+        stage.replies.lock().unwrap().insert("set_up", done());
+        let told = crate::forget_me::forget(&stage, ANA, "ask");
+        let gone = told["gone"].as_array().unwrap();
+        assert_eq!(gone.len(), if owner { 5 } else { 3 }, "{told}");
+        // Also while memory hasn't said who set the lamp up.
+        for known in [Some(owner), None] {
+            let will = crate::forget_me::will(known);
+            for part in gone.iter().map(|part| part.as_str().unwrap()) {
+                assert!(will.contains(part), "{part}: {will}");
+            }
+        }
+    }
+}
+
 /// Nothing goes without a yes of the very person to the question the lamp said.
 #[tokio::test]
 async fn nothing_is_forgotten_without_their_own_yes_to_the_question() {
@@ -15479,11 +15502,11 @@ async fn a_yes_to_half_of_it_forgets_nothing_and_they_are_asked_again() {
     assert!(stage.asked().is_empty(), "{:?}", stage.asked());
     let asked = model.asked();
     assert_eq!(asked.len(), 6);
-    for words in ["the days and the pictures you kept", HALF] {
+    for words in ["what you learned of the home", HALF] {
         assert!(asked[4].words.contains(words), "{}", asked[4].words);
     }
     let told = json!(asked[5].messages).to_string();
-    for words in ["They have just said yes", "for everybody here"] {
+    for words in ["They have just said yes", "for everybody who lives here"] {
         assert!(told.contains(words), "{told}");
     }
     tokio::time::sleep(Duration::from_millis(50)).await;
