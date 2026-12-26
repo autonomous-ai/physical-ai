@@ -220,7 +220,7 @@ pub enum Reply {
     Change,
     /// It wasn't one for a yes or a no, and they answered it.
     Answer,
-    /// None of these, or nobody could say: nothing is done, and it stays open.
+    /// None of these, a yes for later, or nobody could say: nothing is done, and it stays open.
     Other,
 }
 
@@ -662,6 +662,7 @@ mod tests {
             (vec!["No", "."], Reply::No),
             (vec!["Change"], Reply::Change),
             (vec!["answer"], Reply::Answer),
+            (vec!["later"], Reply::Other),
             (vec!["other"], Reply::Other),
             (vec![], Reply::Other),
         ] {

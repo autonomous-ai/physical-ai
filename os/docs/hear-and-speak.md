@@ -256,7 +256,7 @@ the first build that has it. The state of 26 December, 14:30; what isn't here an
 | The same for the camera's promise, the app's page and its trial of a voice; the body asks for no line, its own words are told to the mind (0.321) | `hearing-dec-22/their-lines-through-act` | no | Hearing, Bus |
 | "Speak Spanish", "use another voice": hearing in that language | `radio/hears-the-set-language` `670455030e` | no | Radio |
 | "Hm?" to a tap, the sounds of falling asleep and waking | `touch/sounds-of-touch` `d5746e551f` | no | Touch; as acts, a new head comes |
-| "Shall I remember you?" | `welcome/photo-question-3` `6428ce3070` | no | Welcome |
+| "Shall I remember you?" | `welcome/joined-7` | no | Welcome |
 | "I'm updating" | `tests-9674/updates-by-act-6a` `6187c0c8cf` | no | tests-9674 |
 | An update waits for the end of a talk | `world/update-waits-for-the-talk` `3984ec33a4` | no | World, and Hearing in the swap |
 | A paired computer's turn (`turn.start`) | `hear-2/own-key-over-6` `408401f7ae`; `pai-control`'s half with Mirror PM | no | Hear 2, Mirror PM |
