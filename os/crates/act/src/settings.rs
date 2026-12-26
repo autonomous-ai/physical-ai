@@ -210,8 +210,13 @@ fn still(bus: &Bus, args: &Value) -> Option<(Value, bool)> {
 
 /// The reports stopped, once `pai-cloud` says so.
 fn reports_off(bus: &Bus) -> io::Result<Value> {
-    let off = |already: bool| {
+    let before = stopped(bus);
+    let off = || {
         let mut result = json!({"name": pai_msgs::REPORTS, "value": "off"});
+        // A missing or expired reading doesn't mean the person had reports on.
+        let Some(already) = before else {
+            return result;
+        };
         if already {
             result["already"] = json!(true);
         }
@@ -221,8 +226,8 @@ fn reports_off(bus: &Bus) -> io::Result<Value> {
         }
         result
     };
-    if stopped(bus) == Some(true) {
-        return Ok(off(true));
+    if before == Some(true) {
+        return Ok(off());
     }
     let mut out = bus.publisher_declared(
         ReportsRequest::TOPIC,
@@ -236,7 +241,7 @@ fn reports_off(bus: &Bus) -> io::Result<Value> {
     let until = Instant::now() + STOPPED_WITHIN;
     while Instant::now() < until {
         if stopped(bus) == Some(true) {
-            return Ok(off(false));
+            return Ok(off());
         }
         thread::sleep(LOOK_EVERY);
     }
@@ -416,6 +421,35 @@ mod tests {
             "remember_face",
             json!({"name": "Anna", "said": "I'm Anna."})
         ));
+    }
+
+    #[test]
+    fn reports_stopped_without_a_previous_reading_have_no_made_up_change() {
+        let (bus, root) = a_bus("reports-unknown");
+        let mut state = bus
+            .publisher_declared(ReportsState::TOPIC, &ReportsState::declaration(), "cloud")
+            .unwrap();
+        let mut asks = bus
+            .subscribe_typed(ReportsRequest::TOPIC, "cloud", ReportsRequest::TYPE)
+            .unwrap();
+        let cloud = thread::spawn(move || {
+            let ask = asks.recv(Duration::from_secs(5)).unwrap().expect("asked");
+            assert!(!ask.parse::<ReportsRequest>().unwrap().share);
+            state
+                .publish_json(
+                    pai_ipc::monotonic_us(),
+                    &ReportsState {
+                        share: false,
+                        ..ReportsState::default()
+                    },
+                )
+                .unwrap();
+        });
+        let result = reports_off(&bus).unwrap();
+        cloud.join().unwrap();
+        assert_eq!(result, json!({"name": "usage_reports", "value": "off"}));
+        assert_eq!(pai_msgs::Effect::of_reply(&result), None);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// `pai-cloud`, played: the reports have stopped only once its own state says so.
