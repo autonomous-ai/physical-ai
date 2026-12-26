@@ -418,10 +418,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // The five switches of the rules that joined and held a line are out
         // (contract 0.255), and the session person is the eyes' alone. So are the four
         // of who a line was said to: `pai-call` says that.
+        // The question about a face from a photo is the brain's (0.300): `PAI_PHOTO_FACES` is out.
         // The night is `pai-learn`'s (0.295): the five switches of the voice's are out.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "438b51dd11f674b5522df99abbf7b4083021990b4a3f112b75f0bdb215299fc9",
+            "cfbbad7a2a98e830a8659355fec4ea267cd1996a33f48aa8549df181e6c69fd5",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
@@ -467,11 +468,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // onboarding is no product skill now: the lamp leads its first talk itself, and faq's knowledge says so.
         // Contract 0.261: task-news is no product skill now, the mind tells what came of a person's work.
         // Contract 0.328: `mail` is new, and `calendar` puts things in.
-        // Contract 0.320: prepare-unplug says what is asked before it folds (`asks_first`), and its own
+        // Contract 0.320: prepare-unplug says what is asked as it folds (`asks_then`), and its own
         // question after the fold (`ask_off`) is gone: `pai-mind` asks, and brings the yes.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "dc0f908ed0d9937ba954c15e82fb5b7a10a53bd84e83b7fe06b188cf0b9a6518",
+            "dabf850e558d07c7c84af1226f23923e92ef7aabc6e7b098bc374d3c23b7cf39",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.

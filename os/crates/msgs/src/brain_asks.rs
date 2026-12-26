@@ -440,8 +440,9 @@ impl SkillsRunRequest {
     pub const TYPE: &str = "pai_msgs/SkillsRunRequest";
     pub const VERSION: u32 = 1;
     pub const SERVICE: &str = "skills/run";
-    /// In `args`: the person said yes to what the skill asks first (contract 0.320). `pai-act` passes
-    /// it on from the talk alone, for a person's line.
+    /// In `args`: whether the person said yes to what the skill asks once it began (contract 0.320):
+    /// true, false for a no, and left out when nobody asked them. `pai-act` passes it on from the talk
+    /// alone, for a person's line.
     pub const SAID_YES: &str = "said_yes";
     pub const STEM: &str = "pai_msgs/SkillsRun";
     pub const TOPIC: &str = "skills/run/request";

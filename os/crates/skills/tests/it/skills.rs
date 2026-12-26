@@ -14790,11 +14790,12 @@ const INSTALLING: &str = "an update is being installed: try again once it is don
 /// setup change helper, #5763's P1), driven to a confirmed fold: a running
 /// lamp, its storage still written, must never say "You can unplug me now".
 /// The helper answers each line with the next of `answers` (the last again
-/// after them). Asked for by the voice's own door and by `skills/run` with no
-/// yes, nothing folds; then with their yes, as `pai-act` brings it. Runs
-/// `for_s` seconds; returns what the helper was asked, every say asked, and
-/// whether the fold was cancelled (the lamp stood up).
+/// after them). Told "I'm unplugging you" it folds at once and turns nothing
+/// off; then `they_said` yes or no to that, as `pai-act` brings it, while it
+/// still folds. Runs `for_s` seconds; returns what the helper was asked, every
+/// say asked, and whether the fold was cancelled (the lamp stood up).
 fn unplug_with_turn_off(
+    they_said: bool,
     answers: &[serde_json::Value],
     for_s: u64,
 ) -> (Vec<String>, Vec<serde_json::Value>, bool) {
@@ -14844,25 +14845,11 @@ fn unplug_with_turn_off(
         assert!(Instant::now() < deadline, "skill never became available");
         std::thread::sleep(Duration::from_millis(10));
     }
-    let mut caller = UnixStream::connect(tools.join("call.sock")).unwrap();
-    caller
-        .set_read_timeout(Some(Duration::from_secs(2)))
-        .unwrap();
-    writeln!(
-        caller,
-        "{}",
-        json!({"op":"call","name":"prepare_to_unplug","args":{}})
-    )
-    .unwrap();
-    let mut line = String::new();
-    BufReader::new(caller).read_line(&mut line).unwrap();
-    let response: Value = serde_json::from_str(&line).unwrap();
-    assert!(response["error"].is_string(), "{response}");
     let catalog = std::fs::read(tools.join("tools.json")).unwrap();
     let catalog: Value = serde_json::from_slice(&catalog).unwrap();
     assert_eq!(
-        catalog["asks_first"],
-        json!({"prepare_to_unplug": "whether to fold up and turn yourself off now"})
+        catalog["asks_then"],
+        json!({"prepare_to_unplug": "whether to turn yourself off now"})
     );
     let run = |id: &str, args: Value| {
         use pai_msgs::SkillsRunRequest as Ask;
@@ -14876,17 +14863,7 @@ fn unplug_with_turn_off(
             .call(id, &body, Duration::from_secs(5))
             .unwrap()
     };
-    for args in [
-        json!({}),
-        json!({"said_yes": false}),
-        json!({"said_yes": "yes"}),
-    ] {
-        let refused = run("a0", args);
-        assert_eq!(refused["accepted"], false, "{refused}");
-        assert_eq!(refused["why"], "no_yes", "{refused}");
-    }
-    assert!(bus.latest(Request::TOPIC).unwrap().is_none(), "it folds");
-    let taken = run("a1", json!({"said_yes": true}));
+    let taken = run("a1", json!({}));
     assert_eq!(taken["accepted"], true, "{taken}");
     let request = loop {
         if let Some(message) = bus.latest(Request::TOPIC).unwrap() {
@@ -14916,6 +14893,23 @@ fn unplug_with_turn_off(
         why: String::new(),
     };
     let asleep = json!({"request":request.request,"asleep":true});
+    // Folding still, and that run is over: what they said begins one of its own.
+    let folding = State {
+        request: request.request.clone(),
+        phase: Phase::Folding,
+        why: String::new(),
+    };
+    loop {
+        body.publish_json(pai_ipc::monotonic_us(), &folding)
+            .unwrap();
+        let taken = run("a2", json!({"said_yes": they_said}));
+        if taken["accepted"] == true {
+            break;
+        }
+        assert_eq!(taken["why"], "under_way", "{taken}");
+        assert!(Instant::now() < deadline, "{taken}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
     let (mut asked, mut said) = (Vec::new(), Vec::new());
     let mut answers = answers.iter();
     let mut answer = answers.next().unwrap().clone();
@@ -14987,15 +14981,31 @@ fn notes(said: &[serde_json::Value]) -> Vec<String> {
         .collect()
 }
 
-/// #5774's P2: a lamp that turns itself off folds only once they said yes to it (contract 0.320), and
-/// says nothing of its own then: the runner has the last words.
+/// #5774's P2: a lamp turns itself off only once they said yes to it (contract 0.320), and says nothing
+/// of its own then: the runner has the last words.
 #[test]
 fn a_lamp_with_a_turn_off_socket_folds_and_turns_off_only_after_a_yes() {
-    let (asked, said, stood) =
-        unplug_with_turn_off(&[serde_json::json!({"done":{"shutting_down":true}})], 5);
+    let (asked, said, stood) = unplug_with_turn_off(
+        true,
+        &[serde_json::json!({"done":{"shutting_down":true}})],
+        5,
+    );
     assert_eq!(notes(&said), [""; 0]);
     assert_eq!(asked, [r#"{"shutdown":"lamp"}"#]);
     assert!(!stood);
+}
+
+/// With their no it stands up again and stays on. The talk says so, and this says nothing of its own.
+#[test]
+fn a_lamp_told_no_stands_up_again_and_stays_on() {
+    let (asked, said, stood) = unplug_with_turn_off(
+        false,
+        &[serde_json::json!({"done":{"shutting_down":true}})],
+        3,
+    );
+    assert_eq!(notes(&said), [""; 0]);
+    assert_eq!(asked, [""; 0]);
+    assert!(stood);
 }
 
 /// Refused, the lamp says not to unplug it yet and stands up as after
@@ -15003,6 +15013,7 @@ fn a_lamp_with_a_turn_off_socket_folds_and_turns_off_only_after_a_yes() {
 #[test]
 fn a_refused_turn_off_says_not_to_unplug_yet_and_never_says_unplug_me_now() {
     let (asked, said, stood) = unplug_with_turn_off(
+        true,
         &[serde_json::json!({"refused":"the change helper is busy"})],
         5,
     );
@@ -15027,6 +15038,7 @@ fn a_refused_turn_off_says_not_to_unplug_yet_and_never_says_unplug_me_now() {
 #[test]
 fn a_turn_off_held_by_an_update_stands_up_at_once_and_asks_to_be_told_again() {
     let (asked, said, stood) = unplug_with_turn_off(
+        true,
         &[
             serde_json::json!({"refused": INSTALLING}),
             serde_json::json!({"done":{"shutting_down":true}}),

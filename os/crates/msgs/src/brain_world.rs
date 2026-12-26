@@ -18,6 +18,15 @@ use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
+/// Of a face somebody added from a photo: whether its person was asked if it may be kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PhotoAsk {
+    ToAsk,
+    /// Asked, and they haven't said yes or no.
+    Asked,
+}
+
 /// One person the world view holds: states, and memory's id for one the eyes know, never a name. What they are
 /// doing (`humans/doing_now`) is not here (contract 0.3): it stays on the
 /// lamp, away from skills and the bridge, until the vision owner says how it
@@ -60,6 +69,11 @@ pub struct WorldPerson {
     /// only of one the eyes know, who was here before since `pai-world` began. None is not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub away_s: Option<u32>,
+    /// Somebody added their face from a photo, and they have not said yet whether it may be kept:
+    /// whether the lamp has asked them. Never the name it was added under. It stays on the lamp, and
+    /// no skill is given it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photo: Option<PhotoAsk>,
 }
 
 /// One face, for as long as the eyes hold it: by their word alone, never by a guess.
@@ -582,6 +596,9 @@ impl WorldView {
     pub const PERSON: &str = "people.person";
     /// Whose very face each one's is (contract 0.270).
     pub const FACE: &str = "people.face";
+    /// Whose face somebody added from a photo, and hasn't said whether it may be kept
+    /// ([`WorldPerson::photo`]).
+    pub const PHOTO: &str = "people.photo";
     /// Which line the one attended to says ([`WorldFocus::line`]).
     pub const FOCUS_LINE: &str = "focus.line";
     pub const MEMORY: &str = "memory";
@@ -603,6 +620,7 @@ impl WorldView {
             Self::SIGNALS,
             Self::PERSON,
             Self::FACE,
+            Self::PHOTO,
             Self::FOCUS_LINE,
             Self::TIMERS,
             Self::TASKS,

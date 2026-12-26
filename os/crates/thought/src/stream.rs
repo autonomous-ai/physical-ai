@@ -3091,7 +3091,7 @@ pub fn picture(world: &Value) -> String {
     // a line to its person; how long they had been away is told in words ([`crate::who`]).
     if let Some(Value::Array(people)) = picture.get_mut("people") {
         for person in people.iter_mut().filter_map(Value::as_object_mut) {
-            for field in ["ids", "face", "person", "away_s"] {
+            for field in ["ids", "face", "person", "away_s", "photo"] {
                 person.remove(field);
             }
         }

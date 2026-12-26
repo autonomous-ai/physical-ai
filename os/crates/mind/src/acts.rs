@@ -214,6 +214,12 @@ pub const MEMORY_FORGET: Service = Service {
     stem: "pai_msgs/Forget",
     private: true,
 };
+/// The eyes: the name a face from a photo was added under, and that its person was asked about it.
+pub const EYES_WHO: Service = Service {
+    name: pai_msgs::known::WHO_SERVICE,
+    stem: pai_msgs::known::WHO_TYPE,
+    private: true,
+};
 pub const GATE_ASK_STOP: Service = Service {
     name: pai_msgs::GateAskStopRequest::SERVICE,
     stem: pai_msgs::GateAskStopRequest::STEM,
@@ -376,7 +382,7 @@ pub struct SkillFunction {
     pub skill: String,
     /// What the person says yes to before it runs, as it goes on from "You asked somebody"
     /// ([`crate::asked_first`]).
-    pub asks_first: Option<String>,
+    pub asks_then: Option<String>,
 }
 
 /// The installed skills' own functions, from `pai-skills`' `tools.json` (`tools`, and `skills`,
@@ -420,16 +426,16 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                 Value::Object(given) => Value::Object(given.clone()),
                 _ => json!({"type": "object", "properties": {}}),
             };
-            let asks_first = catalog[ASKS_FIRST][name].as_str().map(str::to_owned);
+            let asks_then = catalog[ASKS_THEN][name].as_str().map(str::to_owned);
             let mut declared =
                 function(name, tool["description"].as_str().unwrap_or(""), parameters);
-            if asks_first.is_some() {
+            if asks_then.is_some() {
                 declared = crate::asked_first::declared(declared);
             }
             (!covered).then(|| SkillFunction {
                 declared,
                 skill: skill.to_owned(),
-                asks_first,
+                asks_then,
             })
         })
         .take(MOST_SKILLS)
@@ -502,8 +508,8 @@ pub fn as_run(mut call: Call, skills: &[SkillFunction]) -> Call {
     {
         Some(found) => {
             let mut args = json!({"skill": found.skill, "args": call.args});
-            if let Some(whether) = &found.asks_first {
-                args[ASKS_FIRST] = json!({"function": call.name, "whether": whether});
+            if let Some(whether) = &found.asks_then {
+                args[ASKS_THEN] = json!({"function": call.name, "whether": whether});
             }
             Call {
                 args,
@@ -515,15 +521,16 @@ pub fn as_run(mut call: Call, skills: &[SkillFunction]) -> Call {
     }
 }
 
-/// What a skill's function asks first, in `tools.json` by the function's name and in the act it is made
+/// What a skill's function asks them once it began, in `tools.json` by the function's name and in the act it is made
 /// ([`as_run`]).
-pub const ASKS_FIRST: &str = "asks_first";
+pub const ASKS_THEN: &str = "asks_then";
 
-/// The run of a skill that asks first, once they said yes: the yes goes with it to `pai-skills`.
-pub fn with_their_yes(call: &Call) -> Call {
+/// The run of a skill that asks them ([`ASKS_THEN`]) as `pai-skills` takes it: with their yes or no to
+/// that, once they said it.
+pub fn with_their_yes(call: &Call, yes: Option<bool>) -> Call {
     let mut args = call.args["args"].clone();
-    if let Some(args) = args.as_object_mut() {
-        args.insert(pai_msgs::SkillsRunRequest::SAID_YES.to_owned(), true.into());
+    if let (Some(args), Some(yes)) = (args.as_object_mut(), yes) {
+        args.insert(pai_msgs::SkillsRunRequest::SAID_YES.to_owned(), yes.into());
     }
     Call {
         args: json!({"skill": call.args["skill"], "args": args}),
@@ -1112,6 +1119,9 @@ fn talk_request(id: &str, kind: ActionKind, what: &str) -> ActRequest {
     }
 }
 
+/// Who answers on `eyes/who` on a lamp.
+const EYES: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-eyes.service", "pai")];
+
 /// Who answers the private asks, as the kernel names each reply's sender (Linux).
 #[cfg(target_os = "linux")]
 fn servers(service: Service) -> &'static [Writer] {
@@ -1228,6 +1238,14 @@ impl BusActors {
             "memory/recall" => private(bus, "memory/recall", CHECK_OWNER.stem, service),
             "memory/forget" => private(bus, "memory/forget", MEMORY_FORGET.stem, service),
             "schedule/call" => private(bus, "schedule/call", SCHEDULE_CALL.stem, service),
+            // Where the lamp's users are not, a virtual lamp's scene answers for the eyes.
+            pai_msgs::known::WHO_SERVICE => pai_ipc::private_call::client(
+                bus,
+                pai_msgs::known::WHO_SERVICE,
+                EYES_WHO.stem,
+                crate::bus_door::SOURCE,
+                EYES,
+            ),
             "gate/ask_stop" => private(bus, "gate/ask_stop", GATE_ASK_STOP.stem, service),
             "tasks/work_told" => private(bus, "tasks/work_told", WORK_TOLD.stem, service),
             "tasks/get_observation" => {

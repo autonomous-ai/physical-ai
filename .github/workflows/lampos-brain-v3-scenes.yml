@@ -500,6 +500,18 @@ jobs:
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py forget-everything --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "shall I remember you: asked by the thinking, kept with their yes"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py photo-question --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "shall I remember you, talked over: nobody was asked, and it asks again"
+        if: matrix.part == 3 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py photo-cut --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "a yes to something else keeps no face from a photo"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py photo-other-yes --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "I'm unplugging you: it asks first, and folds with the yes alone"
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py unplug-asks --root "$HOME/.lampsim" --no-build

@@ -7,7 +7,7 @@
 //! A yes to a room that has changed meanwhile drops it too, and the line is asked anew.
 
 use crate::acts::{self, SkillFunction};
-use crate::asked_first::{Asked, For, Judging};
+use crate::asked_first::{self, Asked, For, Judging};
 use crate::held::{self, Cut};
 use crate::model::{Ask, Piece};
 use crate::remembered::{Found, Remembered};
@@ -220,10 +220,14 @@ impl Mind {
         let care = self.care_for(&line);
         let first = self.first(&line, read, &left, &care);
         let pieces = self.model.ask(first.ask.clone());
-        let theirs = left.open.first();
-        let theirs = theirs.filter(|asked| asked.is_for(first.person.as_deref()));
-        let judging = match theirs {
-            Some(asked) => self.judging(asked, &line).await,
+        let judging = match left.open.first() {
+            Some(asked) => {
+                let person = first.person.as_deref();
+                match asked.whose.words(&line, person, first.world.as_ref()) {
+                    Some(words) => self.judging(asked, words).await,
+                    None => None,
+                }
+            }
             None => None,
         };
         Begun {
@@ -406,6 +410,12 @@ impl Mind {
         let which = self.asked_which(line);
         let open = self.open_questions(line);
         answer.was_asked = open.first().cloned();
+        // Words that may mean harm: what the lamp asked before them is over.
+        if line.care
+            && let Ok(mut open) = self.asked_first.lock()
+        {
+            open.clear();
+        }
         // Words that didn't come may be the answer to that: they can be said again.
         if !line.is_note()
             && line.worded()
@@ -457,10 +467,11 @@ impl Mind {
     }
 
     /// What somebody was asked before `line` and hasn't answered, as [`Self::asked_which`]: the one it can
-    /// answer first, which is the last of those that are theirs to answer. None of a question nobody heard.
+    /// answer first, which is the last of those that are theirs to answer. None of a question nobody heard
+    /// or that is over, and none to words that may mean harm, which wait for nothing.
     fn open_questions(&self, line: &Line) -> Vec<Asked> {
         // Words that didn't come may be the answer: they can be said again.
-        if line.is_note() || !line.worded() {
+        if line.is_note() || !line.worded() || line.care {
             return Vec::new();
         }
         let (own, now_us) = (self.senses.own_lines(), clock::now_us());
@@ -478,8 +489,9 @@ impl Mind {
             open.extend(self.agents_ask(line, person.as_deref(), world.as_ref()));
         }
         open.sort_by_key(|asked| {
+            let theirs = asked.whose.words(line, person.as_deref(), world.as_ref());
             let last_us = asked.last_us(&own, now_us);
-            (!asked.is_for(person.as_deref()), std::cmp::Reverse(last_us))
+            (theirs.is_none(), std::cmp::Reverse(last_us))
         });
         open
     }
@@ -494,15 +506,24 @@ impl Mind {
                 // A line from before the question reached them answers something else.
                 let theirs = crate::owed::may_answer(&work, person, world, private)
                     && self.asked_them(&work, line_us);
-                Some(Asked::of_work(work.id, work.asks.filter(|_| theirs)?))
+                // Known, it is their own words alone that go to it. Else whoever is there may answer.
+                let known = person.filter(|person| work.person.as_deref() == Some(*person));
+                let whose = known.map_or(asked_first::Whose::Anybody, |id| {
+                    asked_first::Whose::Person(id.to_owned())
+                });
+                Some(Asked::of_work(
+                    work.id,
+                    work.asks.filter(|_| theirs)?,
+                    whose,
+                ))
             })
         });
         asks.collect()
     }
 
-    /// Asks the model what `line` is to what somebody was `asked`, if anybody can say.
-    pub(crate) async fn judging(&self, asked: &Asked, line: &Line) -> Option<Judging> {
-        let (mut asked, words) = (asked.clone(), line.all_words());
+    /// Asks the model what `words` are to what somebody was `asked`, if anybody can say.
+    pub(crate) async fn judging(&self, asked: &Asked, words: String) -> Option<Judging> {
+        let mut asked = asked.clone();
         let (actors, senses) = (self.actors.clone(), self.senses.clone());
         let judge = tokio::task::spawn_blocking(move || {
             let (own, now_us) = (senses.own_lines(), clock::now_us());
@@ -590,6 +611,10 @@ impl Mind {
             system.push_str(&told);
         }
         system.push_str(&read.learned);
+        // A program's note answers nobody.
+        if !line.is_note() {
+            system.push_str(&crate::photo::note(world));
+        }
         let answering: Vec<&str> = (line.earlier.iter())
             .map(|earlier| earlier.line.as_str())
             .chain([line.line.as_str()])

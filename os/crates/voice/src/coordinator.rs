@@ -4898,13 +4898,6 @@ fn conversation_with_gate_inner(
     // Each answer's wait, for the opt-in report counters (#6256 F8).
     let mut turn_time_out = crate::turn_time_out::TurnTimeOut::from_environment();
     leases.keep(rig, owner, &mut stalls)?;
-    // A face added from a photo, asked about once at the lamp
-    // (`PAI_PHOTO_FACES=on`, #1968): the eyes on the bus, and when they
-    // were last asked whether one is here.
-    let photo_faces = (lifetime.continuous() && crate::photo_faces::on())
-        .then(crate::eyes_bus::from_environment)
-        .flatten()
-        .map(crate::photo_faces::Watch::start);
     // Whether someone is at the lamp, when the eyes keep a presence file
     // for it: for a reminder or news that waits for a person, and who a
     // skill's note is told is there. The hello on an arrival is Welcome
@@ -10107,40 +10100,6 @@ fn conversation_with_gate_inner(
         }
         if let Some(presence) = presence.as_mut() {
             presence.watch(clock);
-        }
-        // A face added from a photo at the lamp, unconfirmed: asked once,
-        // gently, as the lamp's own written turn, while it is quiet (#1968);
-        // in English its fixed words, never the model's (#5907).
-        // The person's spoken yes or no is theirs to give; no answer in the
-        // meeting is the eyes' to let go.
-        if let Some(watch) = photo_faces.as_ref()
-            && !care_holds
-            && reply.is_none()
-            && provider_queue.is_empty()
-            && !admission.owns_stream()
-            && !submission_draining
-            && snapshot.listening_ready(now())
-            && clock.saturating_sub(last_turn_us) >= 3_000_000
-            && let Some(provider_session) = unasked_session(&cloud, unasked_paused)
-        {
-            // The eyes took it as asked: say it now. Else ask them to.
-            if let Some(name) = watch.asked() {
-                eprintln!("pai-voice: a face added from a photo is at the lamp; asking them once");
-                snapshot = commit_written_turn(
-                    owner,
-                    reply,
-                    &mut provider_queue,
-                    &crate::photo_faces::turn(&name, crate::language::now()),
-                    "photo_face_ask",
-                    provider_session,
-                    rig.playout_start,
-                    trace,
-                    |state| rig.publish(state),
-                )?;
-                last_publish = monotonic_us();
-            } else if let Some(name) = watch.to_ask() {
-                watch.ask(name);
-            }
         }
         // News from an agent, told the way a chief of staff would: when
         // someone is at the lamp (its eyes say so, or a person said

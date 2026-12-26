@@ -163,6 +163,10 @@ pub struct KnownAnswer {
     /// above, and never held: a face that doesn't match isn't here.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub faces: Vec<KnownFace>,
+    /// The face at the lamp that somebody added from a photo, while its person has not said whether
+    /// it may be kept: by its passing id, and never the name it was added under.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photo: Option<PhotoFace>,
     /// How long ago the name was written or renewed, with the name only.
     #[serde(default)]
     pub age_ms: Option<u64>,
@@ -189,6 +193,15 @@ pub struct KnownAnswer {
 pub struct KnownFace {
     pub id: String,
     pub face: String,
+    pub age_ms: u64,
+}
+
+/// [`KnownAnswer::photo`]: the face, whether its person was asked, and how long ago the eyes matched
+/// it.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct PhotoFace {
+    pub face: String,
+    pub asked: bool,
     pub age_ms: u64,
 }
 
@@ -227,13 +240,16 @@ impl KnownAnswer {
     }
 
     /// The answer as `pai-world` is given it: memory's id, the face it goes with and its age, for
-    /// everybody known, and no name, so the world view can't say one (contract 0.159).
+    /// everybody known, and no name, so the world view can't say one (contract 0.159). And the face
+    /// from a photo whose person hasn't said yet whether it may be kept.
     pub fn for_world(self) -> Self {
         let (face, faces) = (self.face.clone(), self.faces.clone());
+        let photo = self.photo.clone();
         Self {
             name: None,
             face,
             faces,
+            photo,
             ..self.for_skills()
         }
     }

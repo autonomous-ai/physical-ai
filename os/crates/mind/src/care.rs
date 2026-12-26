@@ -79,6 +79,27 @@ impl Mind {
         }
     }
 
+    /// Whether somebody in view said such words: nothing of the lamp's own is asked of them.
+    pub(crate) fn somebody_said_hard(&self, world: &Value) -> bool {
+        let forgot_us = self.senses.forgot_us();
+        let people = world["people"].as_array();
+        let faces = people
+            .into_iter()
+            .flatten()
+            .filter_map(|one| one["track"].as_str());
+        let Ok(hard) = self.hard.lock() else {
+            return false;
+        };
+        let theirs = |now: &Sayer| {
+            (hard.iter())
+                .any(|hard| hard.heard_us > forgot_us && hard.by.is(now, Some(world)) == Some(true))
+        };
+        (!hard.is_empty())
+            && faces
+                .into_iter()
+                .any(|face| theirs(&Sayer::seen(Some(face), Some(world))))
+    }
+
     /// [`told_later`] for `now`, when they said such words. Nobody else is told, not even that
     /// somebody did: a guest who hears of it can't unhear it. Nothing from before a forget.
     pub(crate) fn hard_note(&self, now: &Sayer, world: Option<&Value>) -> String {

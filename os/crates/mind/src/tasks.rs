@@ -124,14 +124,6 @@ fn function(name: &str, description: &str, parameters: Value) -> Value {
 pub const MAKE_SKILL: &str = "make_skill";
 pub const REMOVE_SKILL: &str = "remove_skill";
 
-/// What they are asked before the personal skill `skill` goes, as it goes on from "You asked somebody"
-/// ([`crate::asked_first::Asked::whether`]).
-pub fn whether_to_remove(skill: &str) -> String {
-    format!(
-        "whether to delete the skill {skill} for good, which can't be undone (turning it off would keep it)"
-    )
-}
-
 pub fn changes_skill(name: &str) -> bool {
     matches!(name, MAKE_SKILL | REMOVE_SKILL)
 }
@@ -146,7 +138,7 @@ pub fn tools() -> Vec<Value> {
         ),
         function(
             REMOVE_SKILL,
-            "Remove a personal skill only when explicitly asked to delete it. Call it at once: nothing goes yet, you are told to ask them. If unsure which, ask. To turn a skill off use turn_skills instead.",
+            "Remove a personal skill only when explicitly asked to delete it. If unsure which, ask. To turn a skill off use turn_skills instead. Nothing is removed when you call it: you are told what to ask them. Once they say yes to that, it is done for you.",
             json!({"type":"object","properties":{"skill":{"type":"string","description":"Exact personal skill ID"}},"required":["skill"],"additionalProperties":false}),
         ),
         function(

@@ -1203,6 +1203,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 } else {
                     eprintln!("pai-eyes: a face from a photo was confirmed by its person");
                     who.photo_here = None;
+                    who.known_now.keep_photo(None, Instant::now());
                     who.photo_seen.retain(|(seen, _)| seen != name);
                 }
                 kept_reply(kept, who.counting.counted(), who.people.names().len())
@@ -2335,6 +2336,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             Some(unconfirmed) => {
                                 let asked = unconfirmed.asked(&name).unwrap_or(false);
                                 if asked {
+                                    who.known_now.photo_asked();
                                     // The meeting counts from the asking.
                                     who.photo_seen.retain(|(seen, _)| seen != &name);
                                     who.photo_seen.push((name, pai_ipc::monotonic_us()));
@@ -2343,7 +2345,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             }
                         }
                     }
-                    // Only a face here that has been asked can confirm.
+                    // Only a face here can confirm.
                     Some(Ask::PhotoYes(name)) => {
                         let here = pai_eyes::photo::is_here(
                             who.photo_here
@@ -2355,9 +2357,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         match who.unconfirmed.as_mut() {
                             None => serde_json::json!({"error": "photos_off"}),
                             Some(_) if !here => serde_json::json!({"error": "not_here"}),
-                            Some(unconfirmed) if !unconfirmed.was_asked(&name) => {
-                                serde_json::json!({"error": "not_asked"})
-                            }
                             Some(_) => keep_photo_yes(who, &name),
                         }
                     }
@@ -2372,6 +2371,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                         "pai-eyes: a face from a photo was let go: its person said no"
                                     );
                                     who.photo_here = None;
+                                    who.known_now.keep_photo(None, Instant::now());
                                     who.photo_seen.retain(|(seen, _)| seen != &name);
                                 }
                                 serde_json::json!({"let_go": gone})
@@ -2523,6 +2523,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             // Nobody else is known while it cannot see either.
             if let Some(who) = who.as_mut() {
                 who.known_now.keep_others(Vec::new(), Instant::now());
+                who.known_now.keep_photo(None, Instant::now());
             }
             // With the hold on (`PAI_FACE_KNOWN_HOLD`),
             // the camera closed lets the one known go at once: nothing is
@@ -3703,6 +3704,13 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                         if let Some(gap) = &printed.gap {
                                             eprintln!("{gap}");
                                         }
+                                        // Said to pai-world by its passing id alone,
+                                        // with whether its person was asked.
+                                        let asked = (printed.matched.as_deref())
+                                            .zip(who.unconfirmed.as_ref())
+                                            .map(|(name, unconfirmed)| unconfirmed.was_asked(name));
+                                        who.known_now
+                                            .keep_photo(near_id.as_deref().zip(asked), checked);
                                         if let Some(name) = printed.matched
                                             && let Some(unconfirmed) = who.unconfirmed.as_mut()
                                             && let Some(print) = print.as_ref()
@@ -3752,6 +3760,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                     }
                                     pai_eyes::identity::Decision::Cleared => {
                                         who.known_now.keep(None, None, None);
+                                        who.known_now.keep_photo(None, checked);
                                         if who.counting.counted()
                                             && let Some(bus) = bus_out.as_mut()
                                         {

@@ -29,6 +29,9 @@
 //!   further back. It looks at the lamp and says nothing; the words above and below are the first one's.
 //! - `known ID`, `known nobody`: the eyes know their face as the person's with that id in memory from now on, or as nobody's
 //!   (`eyes/known`). `another known ID`, `another known nobody`: the second face's.
+//! - `photo NAME`: somebody has added the first face's from a photo, as `NAME`. The eyes answer for it as on a lamp
+//!   (`eyes/known`, and `photo_*` on `eyes/who`): to be asked about, then known on a yes, gone on a no.
+//!   Not with `--kit`, whose own stand-in answers on `eyes/who`.
 //! - `pass UNTIL`: the time from now until then goes by at once, with nothing played in it: an hour or a night with nobody
 //!   there, in a scene at real time. The scene's clock jumps, so what was said before it is that old after it.
 //! - `sit`: they sit down; the sitting is counted from here (`sitting_s`).
@@ -405,6 +408,8 @@ pub enum Act {
     Known(Option<String>),
     /// The same of the second face.
     AnotherKnown(Option<String>),
+    /// Their face was added from a photo, under this name.
+    Photo(String),
     /// The time until this scene time goes by at once.
     Pass(Duration),
     /// The lamp's body: standing (true) or folded.
@@ -541,6 +546,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             {
                 Act::AnotherKnown(known.strip_prefix("known ").map(str::to_owned))
             }
+            ("photo", name) if !name.is_empty() => Act::Photo(name.to_owned()),
             ("pass", until) => match time_of(until) {
                 Some(until) if until > at => Act::Pass(until),
                 _ => return Err(bad("pass takes the time it goes on until, after its own")),
@@ -660,11 +666,16 @@ struct Person {
     known: Option<String>,
     /// Whose the second one is.
     another_known: Option<String>,
+    /// The name the first face was added under from a photo, not agreed to yet, and whether its person
+    /// was asked.
+    photo: Option<(String, bool)>,
 }
 
 /// Whose face it is, asked and answered on `eyes/known` as the eyes do it, by their own code: only for a scene with a `known` word.
 struct Known {
     waits: Server,
+    /// `eyes/who`, for a scene with a `photo` word alone: the kit's own stand-in has it otherwise.
+    asks: Option<Server>,
     now: KnownNow,
     waiters: Waiters<Request>,
     /// Who was in view and known at the last look, and when that was last matched.
@@ -672,10 +683,14 @@ struct Known {
 }
 
 impl Known {
-    fn on(bus: &Bus) -> io::Result<Self> {
+    fn on(bus: &Bus, photo: bool) -> io::Result<Self> {
         let (service, kind) = (pai_msgs::known::KNOWN_SERVICE, pai_msgs::known::KNOWN_TYPE);
+        let who = (pai_msgs::known::WHO_SERVICE, pai_msgs::known::WHO_TYPE);
         Ok(Self {
             waits: Server::bind_private(bus, service, kind, "eyes", &[Writer::same_user()])?,
+            asks: photo
+                .then(|| Server::bind_private(bus, who.0, who.1, "eyes", &[Writer::same_user()]))
+                .transpose()?,
             now: KnownNow::default(),
             waiters: Waiters::default(),
             said: None,
@@ -734,6 +749,44 @@ impl Known {
         }
         // No answer is given again: who is known may have changed since.
         self.waits.forget_kept();
+    }
+
+    /// The asks about a face from a photo, for the first face, `face` while it is in view: answered as
+    /// the eyes answer them (`pai-eyes`' `photo_*`). A yes makes it known.
+    fn photo(&mut self, person: &mut Person) {
+        let Some(asks) = self.asks.as_mut() else {
+            return;
+        };
+        let here = person.in_view;
+        while let Ok(Some(call)) = asks.recv(Duration::ZERO) {
+            let name = |ask: &str| call.body[ask].as_str().map(str::to_owned);
+            let kept = person.photo.clone().filter(|_| here);
+            let is = |said: Option<String>| {
+                said.is_some() && said == kept.as_ref().map(|one| one.0.clone())
+            };
+            let answer = if call.body["photo_here"] == true {
+                let (name, asked) = kept.unzip();
+                json!({"photo_here": name, "asked": asked})
+            } else if is(name("photo_asked")) {
+                person.photo = kept.map(|(name, _)| (name, true));
+                json!({"asked": true})
+            } else if is(name("photo_yes")) {
+                person.photo = None;
+                person.known = name("photo_yes").map(|name| pai_msgs::known::person_id(&name));
+                json!({"remembered": name("photo_yes")})
+            } else if is(name("photo_no")) {
+                person.photo = None;
+                json!({"let_go": true})
+            } else {
+                json!({"error": "not_in_the_scene"})
+            };
+            let _ = asks.reply(call, Ok(answer));
+        }
+        asks.forget_kept();
+        let face = format!("scene{}", person.face);
+        let photo = person.photo.as_ref().filter(|_| here);
+        let photo = photo.map(|(_, asked)| (face.as_str(), *asked));
+        self.now.keep_photo(photo, Instant::now());
     }
 }
 
@@ -1200,14 +1253,17 @@ pub fn play_with(
         }
         _ => None,
     };
-    let mut known = if events
-        .iter()
-        .any(|event| matches!(event.act, Act::Known(_) | Act::AnotherKnown(_)))
-    {
+    let mut known = if events.iter().any(|event| {
+        matches!(
+            event.act,
+            Act::Known(_) | Act::AnotherKnown(_) | Act::Photo(_)
+        )
+    }) {
         let host = options.camera.as_ref().ok_or_else(|| {
             io::Error::other("known needs the lamp's bus: run the scene with `pai-sim scene`")
         })?;
-        Some(Known::on(host)?)
+        let photo = events.iter().any(|one| matches!(one.act, Act::Photo(_)));
+        Some(Known::on(host, photo)?)
     } else {
         None
     };
@@ -1388,6 +1444,7 @@ pub fn play_with(
                 }
                 Act::Known(id) => person.known.clone_from(id),
                 Act::AnotherKnown(id) => person.another_known.clone_from(id),
+                Act::Photo(name) => person.photo = Some((name.clone(), false)),
                 Act::Pass(until) => passes_until = Some(*until),
                 Act::Slide(slide) => clock.leave_slide(*slide)?,
                 Act::Press => clock.leave_press(Some(now_us))?,
@@ -1494,6 +1551,7 @@ pub fn play_with(
             Vec::new()
         };
         if let Some(known) = known.as_mut() {
+            known.photo(&mut person);
             let here = person.in_view.then(|| person.known.clone()).flatten();
             let beside = person
                 .another

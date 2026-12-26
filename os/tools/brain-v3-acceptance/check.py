@@ -52,7 +52,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
 SCENES += ("reminder-asked", "asked-while-writing")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
-SCENES += ("come-back", "made-returns")
+SCENES += ("come-back", "made-returns", "photo-question", "photo-cut", "photo-other-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
 SCENES += ("thought-hello-waits",)
@@ -4722,6 +4722,91 @@ def scene_come_back(messages, report, args, requests):
     report.check(len(hello) == 1, "one-hello", f"{len(hello)} line(s) said after they came back")
 
 
+def photo_told(messages):
+    """What `world/state` says of the face from a photo, each time it changed: when, and `to_ask`, `asked` or None."""
+    said = []
+    for m in on(messages, "world/state"):
+        now = next((one["photo"] for one in m.payload.get("people") or [] if one.get("photo")), None)
+        if not said or said[-1][1] != now:
+            said.append((m.at_us, now))
+    return said
+
+
+def photo_kept(messages, report, after_us):
+    """On their yes, and only then, the lamp knows them."""
+    kept = [m for m in on(messages, "robot/outcome") if m.payload.get("what") == "keep_photo_face"]
+    did = [m for m in kept if m.payload.get("outcome") == "did"]
+    report.check(len(kept) == len(did) == 1, "kept-on-their-yes", f"keep_photo_face ended {[m.payload.get('outcome') for m in kept]}")
+    knew = events(messages, "known")
+    report.check(len(knew) == 1 and bool(did) and knew[0].at_us > after_us, "known-after-their-yes",
+                 f"`world/events` known told {len(knew)} time(s)")
+
+
+def ends_of(messages, line):
+    """The end the voice told of the words `line`."""
+    return [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "voice" and m.payload.get("ask") == line.payload.get("ask")]
+
+
+def scene_photo_question(messages, report, args, requests):
+    """Somebody whose face came from a photo is at the lamp (contract 0.300). The thinking is told it, without the name; the
+    question is due, and the talk asks it with the name. Once they heard it, they are told as asked, and on their yes the lamp knows them."""
+    told = lambda r: any("is about to ask them whether" in t for t in texts(r, newest=True))
+    asks = [r for r in args.thought_requests or [] if told(r)]
+    if not report.check(bool(asks), "told", f"{len(asks)} request(s) of the thinking have the face from a photo"):
+        return
+    # An answer to them is no question of its own.
+    said = [m for m in lines_of_its_own(messages) if not m.payload.get("answers")]
+    if not report.check(len(said) == 1, "asked-once", f"{len(said)} line(s) said by itself"):
+        return
+    # Once the lamp says the name aloud, its own words are told with it.
+    before = [r for r in asks if request_us(r) < said[0].at_us]
+    named = [r for r in before if any(re.search(r"\blan\b", t) for t in texts(r))]
+    report.check(bool(before) and not named, "told-without-the-name",
+                 f"{len(named)} of {len(before)} request(s) before the question have the name")
+    knows = [r for r in requests if any("a photo of the person in front of you" in t and '"lan"' in t for t in texts(r, newest=True))]
+    report.check(bool(knows), "the-talk-has-the-name", f"{len(knows)} request(s) of the talk have it")
+    ends = ends_of(messages, said[0])
+    photo = photo_told(messages)
+    asked = [at for at, now in photo if now == "asked"]
+    report.check(len(ends) == 1 and len(asked) == 1 and asked[0] >= ends[0].at_us, "asked-once-heard",
+                 f"told {[now for _, now in photo]}, asked {[round((at - e.at_us) / 1e6, 1) for at in asked for e in ends]} s after its words")
+    late = [r for r in asks if asked and request_us(r) > asked[0] + 1_500_000]
+    report.check(not late, "not-told-again", f"{len(late)} request(s) still say 1.5 s later that nobody asked them")
+    photo_kept(messages, report, said[0].at_us)
+
+
+def scene_photo_cut(messages, report, args, requests):
+    """They talk over the question before it is asked, and leave: nobody was asked, so the eyes keep the face. They are back and say good
+    morning into it: it is still due. Heard whole they were asked, once, and on their yes it knows them."""
+    lines = [m for m in lines_of_its_own(messages) if "photo of you" in m.payload["text"].lower()]
+    if not report.check(len(lines) == 3, "asked-until-heard", f"{len(lines)} line(s) of the lamp tell of the photo"):
+        return
+    ends = [(ends_of(messages, m) or [None])[-1] for m in lines]
+    went = [m and m.payload.get("outcome") for m in ends]
+    report.check(went == ["cut", "cut", "did"], "talked-over-twice", f"they ended {went}")
+    photo = photo_told(messages)
+    asked = [at for at, now in photo if now == "asked"]
+    report.check(len(asked) == 1 and ends[-1] is not None and asked[0] > ends[-1].at_us - 1_000_000, "unasked-until-heard",
+                 f"told {[now for _, now in photo]}")
+    photo_kept(messages, report, lines[-1].at_us)
+
+
+def scene_photo_other_yes(messages, report, args, requests):
+    """Asked about the photo, then about the light, they say yes: to the light, and nothing is kept. It is kept with the yes to the photo
+    alone, and each line was judged by the last thing they heard."""
+    lines = {}
+    for name, words in (("other-yes", "yes, do that"), ("yes", "please remember me")):
+        lines[name] = next((m for m in heard_lines(messages) if words in m.payload["text"].lower()), None)
+        if not report.check(lines[name] is not None, f"heard-{name}", "they said it" if lines[name] else "that line never came"):
+            return
+    judged = [t for r in requests for t in texts(r, newest=True) if t.startswith("the question:")]
+    light = [t for t in judged if "yes, do that" in t]
+    right = bool(light) and all("dim the light" in t and "shall i remember you" not in t for t in light)
+    report.check(right and "please remember me" in judged[-1], "judged-by-the-last-they-heard",
+                 f"{len(judged)} line(s) judged, {len(light)} by the light")
+    photo_kept(messages, report, lines["yes"].at_us)
+
+
 def scene_mind_bang(messages, report, args, requests):
     """A bang while the lamp answers: the answer is said whole, the thinking half is told at once and still knows of it when the
     answer is over, and what it says of it comes after."""
@@ -6127,7 +6212,8 @@ def scene_forget_everything(messages, report, args, requests):
 
 
 def scene_unplug_asks(messages, report, args, requests):
-    """Contract 0.320: told it is being unplugged, the lamp asks first. A no, and nothing moves; their yes, and it folds."""
+    """Contract 0.320: told it is being unplugged, the lamp folds at once and asks whether it turns itself off. The no
+    and the yes each reach the skill, which goes by the body's proof: a virtual lamp has none, so it never turns itself off."""
     lines = {}
     for name, words in (("told", "unplugging you"), ("no", "the kettle"), ("told-again", "pulling your plug"), ("yes", "yes, please")):
         lines[name] = next((m for m in heard_lines(messages) if words in m.payload["text"].lower()), None)
@@ -6136,11 +6222,16 @@ def scene_unplug_asks(messages, report, args, requests):
     said = [m for m in lines_of_its_own(messages) if "turn myself off?" in m.payload["text"].lower()]
     report.check(len(said) == 2 and lines["told"].at_us < said[0].at_us < lines["no"].at_us and
                  lines["told-again"].at_us < said[1].at_us < lines["yes"].at_us, "asks-each-time", f"it asked {len(said)} time(s)")
-    folds = on(messages, "body/unplug_request")
-    asked = sorted({m.payload.get("request") for m in folds}, key=str)
-    early = [m for m in folds if m.at_us < lines["yes"].at_us]
-    report.check(not early, "nothing-moves-before-the-yes", f"{len(early)} ask(s) to fold before it")
-    report.check(len(asked) == 1, "folds-with-the-yes", f"asked to fold {len(asked)} time(s)")
+    asked = {m.payload.get("request"): m.at_us for m in reversed(on(messages, "body/unplug_request"))}
+    folding = [m for m in on(messages, "body/unplug_state") if m.payload.get("phase") == "folding" and m.payload.get("request") in asked]
+    report.check(bool(folding) and len(said) == 2 and lines["told"].at_us < min(asked.values()) < said[0].at_us, "folds-before-it-asks",
+                 f"the body was asked to fold {len(asked)} time(s) and said {len(folding)} time(s) that it folds")
+    runs = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "skills" and m.payload.get("what") == "run"]
+    times = [lines[name].at_us for name in ("told", "no", "told-again", "yes")]
+    came = [[(m.payload.get("outcome"), m.payload.get("why")) for m in runs if since < m.at_us < until] for since, until in zip(times, times[1:] + [float("inf")])]
+    for name, got, want in zip(("told-begins", "no-reaches-the-skill", "told-again-begins", "no-turning-off-without-proof"), came,
+                               (("did", None), ("dropped", "not_folded"), ("did", None), ("failed", "not_confirmed"))):
+        report.check(got == [want], name, f"the skill's run came to {got}")
     judged = [t for r in requests for t in texts(r, newest=True) if t.startswith("the question:")]
     right = len(judged) >= 2 and "the kettle" in judged[0] and "yes, please" in judged[-1]
     report.check(right, "judged-by-itself", f"{len(judged)} line(s) judged, only while a question was open")

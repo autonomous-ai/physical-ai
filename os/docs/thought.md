@@ -375,7 +375,8 @@ the list immediately and invalidates an outstanding answer. The old personal pro
 Memory is asked for them once, as they first come into view, and then
 followed on `memory/people/<person>` from `pai-memory` alone (`src/people.rs`); a forget lets go of all of
 it, so it holds from the next step. Beside somebody else only the name, and how long they
-were away, is told. These are facts; whether it says hello is the model's.
+were away, is told. Of somebody whose face was added from a photo (`people[].photo`, contract 0.300), that is told, and
+whether they were asked if the lamp may remember them; the voice asks that by itself. These are facts; whether it says hello is the model's.
 
 A line is told with `called` only once `pai-mind` has said something of it, or when the voice
 itself heard the name or felt a touch. A line the stream is to judge itself carries no `called`:

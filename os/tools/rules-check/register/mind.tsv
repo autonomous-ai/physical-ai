@@ -34,6 +34,8 @@ mind/owed.rs Words that tell only of another one, however like it, don't tell th
 mind/owed.rs serve::READ_EVERY	plumbing	the reader thread's longest wait for one message
 mind/owed.rs serve_work::READ_EVERY	plumbing	the reader thread's longest wait for one message
 mind/pages.rs READ_EVERY	plumbing	how often what memory said is taken off the bus's queue while nobody talks, so that a full queue drops nothing; each line reads it anew all the same
+mind/photo.rs READ_EVERY	plumbing	the reader thread's longest wait for one message
+mind/photo.rs Whether they are {name}, only the photo says so far, so you don't know them yet.	signal	a fact for the model: the name comes from whoever added the photo, and the person hasn't confirmed it
 mind/remembered.rs days are YYYY-MM-DD, oldest first, at most 14 of them	plumbing	what pai-memory's own refusal of a span means, told to the model so it can ask again rightly; the limit is memory's
 mind/see.rs ARRIVED	plumbing	the most a picture waits for the end of a turn asked before it; the turn's own outcome ends the wait
 mind/see.rs FRAME	plumbing	the pause before the eyes are asked again for a picture newer than the turn's end

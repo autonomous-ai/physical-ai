@@ -12,6 +12,8 @@
 //!   turn: it stays open, and the talk is told so ([`waits`]).
 //! - **What a line is to it** the model is asked by itself ([`to_judge`]), beside the answer to that line,
 //!   which so waits for nothing but this one word.
+//! - **Words that may mean harm** are no answer to anything, and wait for nothing: they aren't judged, and
+//!   what the lamp asked before them is over (Reviewer 1 on #12964, 26 Dec).
 //! - **With their yes** to its own question the mind makes the call that asked; the agent's question takes
 //!   any answer, word for word. The talk goes on from what came of it.
 //!   It is never asked for the yes itself: with an answer to give and a function to choose besides, it said
@@ -25,8 +27,9 @@ use tokio::sync::mpsc;
 /// What waits for their answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum For {
-    /// The mind's own call, as the model made it: made with their yes.
-    Call(Call),
+    /// The mind's own call, as the model made it: made with their yes, and `on_no` with their no, if
+    /// anything is done with one.
+    Call { call: Call, on_no: Option<Call> },
     /// Their agent at work `id`, with its question `word` ([`pai_msgs::TaskWork::asks`]): any answer goes
     /// to it.
     Work { id: u64, word: u64 },
@@ -38,9 +41,12 @@ pub struct Asked {
     pub of: For,
     /// What they were asked, as it goes on from "You asked somebody".
     pub whether: String,
-    /// Memory's id of who was asked, when only their own yes counts.
-    pub person: Option<String>,
-    /// The line the question answered. None of an agent's.
+    /// Whose answer it waits for.
+    pub whose: Whose,
+    /// It is over once the lamp has said anything else: for what can't be undone, so that a yes a while
+    /// later, to somebody else, is none (Stage on #12964).
+    pub while_last: bool,
+    /// The line the question answered, or the talk it was said in. None of an agent's.
     pub line: String,
     pub at_us: u64,
     /// The lamp said something after it was told to ask: until then nobody was.
@@ -49,14 +55,63 @@ pub struct Asked {
     pub question: String,
 }
 
+/// Whose answer counts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Whose {
+    Anybody,
+    /// Memory's id of them.
+    Person(String),
+    /// The number of their face ([`crate::Sayer::face_n`]): somebody the lamp doesn't know yet.
+    Face(u64),
+}
+
+impl Whose {
+    /// What they said of what `line` brought, `person` being who said it by memory's id as it came. None
+    /// when none of it is theirs.
+    pub fn words(
+        &self,
+        line: &crate::Line,
+        person: Option<&str>,
+        world: Option<&Value>,
+    ) -> Option<String> {
+        // Nobody saw who said it: with one person there it was them.
+        let alone = || {
+            let people = world.and_then(|world| world["people"].as_array());
+            people.is_some_and(|people| people.len() == 1)
+        };
+        let theirs = |by: &crate::Sayer| match self {
+            Self::Anybody => true,
+            Self::Person(id) => by.person.as_ref() == Some(id),
+            Self::Face(n) if by.face.is_none() => alone() && world_has(world, *n),
+            Self::Face(n) => by.face_n == Some(*n),
+        };
+        let said: Vec<String> = crate::by_speaker(line, world)
+            .into_iter()
+            .filter(|(by, _)| theirs(by))
+            .map(|(_, words)| words)
+            .collect();
+        match self {
+            // Out of view by now, they were known as the line came.
+            Self::Person(id) if said.is_empty() && person == Some(id) => Some(line.words.clone()),
+            _ => (!said.is_empty()).then(|| said.join("\n")),
+        }
+    }
+}
+
+fn world_has(world: Option<&Value>, n: u64) -> bool {
+    let people = world.and_then(|world| world["people"].as_array());
+    people.is_some_and(|people| people.iter().any(|one| one["face"]["n"] == n))
+}
+
 impl Asked {
     /// The question `word` of the agent at work `id`, which they were asked. Its number is the time the agent
     /// asked it.
-    pub fn of_work(id: u64, word: u64) -> Self {
+    pub fn of_work(id: u64, word: u64, whose: Whose) -> Self {
         Self {
             of: For::Work { id, word },
             whether: String::new(),
-            person: None,
+            whose,
+            while_last: false,
             line: String::new(),
             at_us: word,
             said: true,
@@ -67,7 +122,7 @@ impl Asked {
     /// The call that waits for their yes, if one does.
     pub fn call(&self) -> Option<&Call> {
         match &self.of {
-            For::Call(call) => Some(call),
+            For::Call { call, .. } => Some(call),
             For::Work { .. } => None,
         }
     }
@@ -75,7 +130,11 @@ impl Asked {
     /// Whether the lamp's line `own` asks it.
     fn asked_in(&self, own: &crate::Own) -> bool {
         match self.of {
-            For::Call(_) => own.of.contains(&self.line),
+            // A talk of the lamp's own has its lines named by it and their number.
+            For::Call { .. } => (own.of.iter()).any(|of| {
+                of.strip_prefix(self.line.as_str())
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with("-s"))
+            }),
             For::Work { id, word } => {
                 let ask = format!("-{id}-{word}-");
                 (own.of.iter()).any(|of| of.starts_with("work-") && of.contains(&ask))
@@ -95,8 +154,14 @@ impl Asked {
     /// Whether they heard any of it, by `own`, the lamp's last lines. None since then, and the voice hasn't
     /// told of them yet.
     pub fn stands(&self, own: &[crate::Own], now_us: u64) -> bool {
+        if self.while_last
+            && let Some(last) = self.since(own, now_us).min_by_key(|own| own.ago)
+        {
+            return self.asked_in(last);
+        }
         let mut since = self.since(own, now_us).peekable();
-        since.peek().is_none() || since.any(|own| self.asked_in(own))
+        // The words of a talk of the lamp's own are only the voice's to tell of.
+        (since.peek().is_none() && !self.question.is_empty()) || since.any(|own| self.asked_in(own))
     }
 
     /// What they heard the lamp say last, which their next words answer. None when nobody knows.
@@ -115,11 +180,6 @@ impl Asked {
         let ago = self.ago(now_us);
         own.iter()
             .filter(move |own| own.lamps() && own.ago < ago && !own.text.trim().is_empty())
-    }
-
-    /// Whether an answer is `person`'s to give.
-    pub fn is_for(&self, person: Option<&str>) -> bool {
-        self.person.is_none() || self.person.as_deref() == person
     }
 
     pub fn ago(&self, now_us: u64) -> Duration {
@@ -228,10 +288,17 @@ pub fn note(asked: &Asked, now_us: u64) -> String {
         true => crate::forget_me::MORE,
         false => "",
     };
+    // A yes of somebody it can't tell is none to it, and may well be meant as one (Reviewer 6 on #12964).
+    let or_whose = match asked.whose {
+        Whose::Anybody => "",
+        Whose::Person(_) | Whose::Face(_) => {
+            ", or you can't tell that it came from the one you asked, whose yes alone counts"
+        }
+    };
     format!(
         "(For you to know, not to answer: {ago} you asked them {whether}. A clear yes to that has it done \
          for you, and what came of it stands after their words. With nothing there, what they say now was \
-         no yes, and nothing is done yet: they may ask you about it, want it otherwise, or let it go.{more})"
+         no yes{or_whose}, and that isn't done yet: they may ask you about it, want it otherwise, or let it go.{more})"
     )
 }
 
@@ -252,19 +319,29 @@ pub fn ask_first(whether: &str) -> Value {
                          them shortly {whether}. Then wait.")})
 }
 
+/// What came of a skill's run (`began`), with what the person is asked now that it has begun.
+pub fn ask_them(mut began: Value, whether: &str) -> Value {
+    began["state"] = "started".into();
+    began["next"] = format!(
+        "It has begun, and only that. Tell them so, and ask them shortly {whether}. Then wait."
+    )
+    .into();
+    began
+}
+
 /// What the model is told when it calls once more what was just done with their yes.
 pub fn done_already() -> Value {
     json!({"ok": true, "now": "Done already, with their yes: once is enough."})
 }
 
-/// The same function, as the model is given it: told that it asks first.
+/// The same function, as the model is given it: told that it asks them.
 pub fn declared(mut function: Value) -> Value {
     let about = function["function"]["description"]
         .as_str()
         .unwrap_or_default();
     let about = format!(
-        "{about} Nothing is done when you call it: you are told what to ask them. Once they say yes to \
-         that, it is done for you."
+        "{about} It begins at once, and you are told what to ask them. What they say to that is then done \
+         for you."
     );
     function["function"]["description"] = about.into();
     function
@@ -331,6 +408,11 @@ mod tests {
         (lines[2].cut, lines[2].text) = (true, "Shall I".to_owned());
         lines[2].unheard = "send it?".to_owned();
         assert_eq!(last(&lines).unwrap(), "It's to Ben. Shall I");
+        // Cut, and said again whole: they heard the question.
+        let mut again = vec![own(5, "Shall I dim the light?", "l-2")];
+        again[0].cut = true;
+        again.push(own(2, "Shall I dim it?", "l-2"));
+        assert!(last(&again).unwrap().ends_with("Shall I dim it?"));
     }
 
     /// A yes is judged by the last they heard, and by nothing when nobody knows what that was.
@@ -338,13 +420,17 @@ mod tests {
     fn a_yes_is_judged_by_the_last_they_heard() {
         let now_us = 100_000_000;
         let asked = Asked {
-            of: For::Call(Call {
-                id: "c-1".into(),
-                name: "prepare_to_unplug".into(),
-                args: json!({}),
-            }),
+            of: For::Call {
+                call: Call {
+                    id: "c-1".into(),
+                    name: "prepare_to_unplug".into(),
+                    args: json!({}),
+                },
+                on_no: None,
+            },
             whether: "whether to turn yourself off".into(),
-            person: Some("ana".into()),
+            whose: Whose::Anybody,
+            while_last: false,
             line: "l-1".into(),
             at_us: now_us - 60_000_000,
             said: true,
@@ -364,16 +450,80 @@ mod tests {
         assert!(judged.contains("dim the light") && !judged.contains("Shall I turn off?"));
         assert!(judged.contains("whether to turn yourself off"));
         assert!(!asked.stands(&both[1..], now_us), "nobody heard it");
+        // For good: over once the lamp said something else.
+        let for_good = Asked {
+            while_last: true,
+            ..asked.clone()
+        };
+        assert!(for_good.stands(&both[..1], now_us) && !for_good.stands(&both, now_us));
+        assert!(for_good.stands(&[], now_us), "not told of yet");
         both[1].cut = true;
         assert!(to_judge(&asked, &both, "Yes.", now_us).is_none());
-        assert!(asked.is_for(Some("ana")) && !asked.is_for(Some("ben")) && !asked.is_for(None));
+        // Where one person's yes alone counts, it is told that it may not know whose this was.
+        let theirs = Asked {
+            whose: Whose::Person("ana".into()),
+            ..asked.clone()
+        };
+        let whose = "whose yes alone counts";
+        assert!(note(&theirs, now_us).contains(whose) && !note(&asked, now_us).contains(whose));
+        // Said in a talk of its own, only the voice says that it was heard, and names it by the talk.
+        let asked = Asked {
+            question: String::new(),
+            line: "d-7".into(),
+            ..asked
+        };
+        assert!(!asked.stands(&[], now_us));
+        assert!(asked.stands(&[own(5, "Shall I remember you?", "d-7-s2")], now_us));
+        assert!(!asked.stands(&[own(5, "Shall I dim the light?", "d-71-s1")], now_us));
+    }
+
+    /// Only the words of whoever was asked are looked at.
+    #[test]
+    fn only_theirs_are_an_answer() {
+        const LAN: u64 = 4;
+        let line = |face: Option<&str>, words: &str, earlier| crate::Line {
+            face: face.map(str::to_owned),
+            earlier,
+            ..crate::tests::line("l-1", words)
+        };
+        let one = |id: &str, n: u64| json!({"track": id, "face": {"n": n, "ids": [id]}});
+        let alone = json!({"people": [one("f4", LAN)]});
+        let both = json!({"people": [one("f4", LAN), one("f5", 5)]});
+        let other = json!({"people": [one("f5", 5)]});
+        let of = |line: &crate::Line, world| Whose::Face(LAN).words(line, None, Some(world));
+        let before = crate::EarlierLine {
+            line: "l-0".into(),
+            words: "Yes, remember her.".into(),
+            who: None,
+            face: Some("f5".into()),
+            called: pai_msgs::Called {
+                open: true,
+                why: None,
+            },
+            start_us: 1,
+            early: false,
+        };
+        let mine = line(Some("f4"), "No.", vec![before]);
+        assert_eq!(of(&mine, &both).as_deref(), Some("No."));
+        assert_eq!(of(&line(Some("f5"), "Yes!", vec![]), &both), None);
+        assert_eq!(of(&line(None, "Yes!", vec![]), &both), None);
+        assert_eq!(of(&line(None, "Yes!", vec![]), &other), None);
+        assert_eq!(
+            of(&line(None, "Yes!", vec![]), &alone).as_deref(),
+            Some("Yes!")
+        );
+        let anybody = Whose::Anybody.words(&mine, None, Some(&both));
+        assert_eq!(anybody.as_deref(), Some("Yes, remember her.\nNo."));
+        let ana = Whose::Person("ana".into());
+        assert_eq!(ana.words(&mine, Some("ana"), None).as_deref(), Some("No."));
+        assert_eq!(ana.words(&mine, Some("ben"), None), None);
     }
 
     /// The last they were asked, by when it was said: an agent's question may have waited for its turn.
     #[test]
     fn an_agents_question_is_as_new_as_the_line_that_said_it() {
         let now_us = 100_000_000;
-        let asked = Asked::of_work(7, 40_000_000);
+        let asked = Asked::of_work(7, 40_000_000, Whose::Anybody);
         assert_eq!(asked.last_us(&[], now_us), 40_000_000);
         let lines = [
             own(30, "Shall I send it?", "work-01234567-7-40000000-41000000"),
