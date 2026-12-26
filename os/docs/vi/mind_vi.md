@@ -391,6 +391,8 @@ không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc v
   thì kể cho người đang có mặt.
 - **Có người nói trong lúc đó:** câu ấy được trả lời trước, và được cho biết lamp đang tra gì. Lời của câu
   hỏi chỉ dành cho người đã hỏi, trừ khi là phòng riêng.
+- **Thế giới được cho biết** (0.314): `looking` của `talk/state` có câu đó và từ khi nào, từ lúc gọi cho đến khi điều tìm được đã được
+  kể hoặc đã bỏ. "Để mình xem" là một câu trả lời đã xong, nên nếu không có điều này, dòng suy nghĩ tưởng câu hỏi là việc của nó.
 - **Sau những câu trả lời đi trước nó:** câu "để mình xem", và mọi câu trả lời đã biết về lượt tra, phải nói
   xong rồi mới kể kết quả, kể cả khi web nhanh hơn.
 - **Bỏ:** khi có người bảo dừng, tắt tiếng hoặc bảo quên kể từ câu đó, hoặc khi không còn ai ở đó.

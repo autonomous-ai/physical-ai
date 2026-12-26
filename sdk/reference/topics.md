@@ -8301,7 +8301,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/TalkState` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
 
-What the talk says back to the world (contract 0.162), from the program that talks alone (`TalkState::WRITERS`): `at_us`, `answers` (the last line it answered; absent before one and after a forget), `at_it` (words of it are still to come, or it waits to hear that they were said), `said` (its answer as far as it is written) and `withheld` (`care`: its words may say again what the record may not have). `pai-world` shows it as `signals.talk` (`WorldTalk`: `line`, `since_us`, `said`, `withheld`) while the talk is at it or `voice/now` names that line. It stays on the lamp
+What the talk says back to the world (contract 0.162), from the program that talks alone (`TalkState::WRITERS`): `at_us`, `answers` (the last line it answered; absent before one and after a forget), `at_it` (words of it are still to come, or it waits to hear that they were said), `said` (its answer as far as it is written), `looking` (contract 0.314: each line it looks something up on the web for, and since when, until what came is told or let go of) and `withheld` (`care`: its words may say again what the record may not have). `pai-world` shows it as `signals.talk` (`WorldTalk`: `line`, `since_us`, `said`, `withheld`) while the talk is at it or `voice/now` names that line. It stays on the lamp
 
 Fields of `TalkState` (`crates/msgs/src/brain_thought.rs`):
 
@@ -8313,6 +8313,7 @@ Fields of `TalkState` (`crates/msgs/src/brain_thought.rs`):
 | `said` | string (may be absent) | — | The answer so far; empty before its first words. |
 | `withheld` | one of `care`, `forgot`, `sign_in` (may be absent) | — | It was told of words the record may not have, so its own may say them again (0.124). |
 | `forgot_us` | integer (may be absent) | µs | The newest forget that all the answer was told from knows of (contract 0.238). |
+| `looking` | list of object, see [`TalkLook`](#type-talklook) (may be absent) | — | What it looks up on the web for somebody, by the line that asked it, the oldest first (contract 0.314): from the look's start until what came is told, or let go of. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -8323,7 +8324,13 @@ Example values (made up from the type, not from a lamp):
   "at_it": true,
   "said": "example",
   "withheld": "care",
-  "forgot_us": 1
+  "forgot_us": 1,
+  "looking": [
+    {
+      "line": "example",
+      "since_us": 1
+    }
+  ]
 }
 ```
 
@@ -9558,6 +9565,17 @@ What the stream last saw, in its own words, and when that picture was taken (0.1
 |---|---|---|---|
 | `at_us` | integer | µs | On the host's monotonic clock. |
 | `what` | string | — | The `seeing` of the last step that was shown a picture. |
+
+<a id="type-talklook"></a>
+
+### `TalkLook`
+
+A look on the web that the talk owes somebody the end of.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `line` | string | — | — |
+| `since_us` | integer | µs | Since when, on the host's monotonic clock. |
 
 <a id="type-talkpiece"></a>
 

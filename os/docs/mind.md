@@ -488,6 +488,8 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
   private room it is told to whoever is there.
 - **Said meanwhile:** another line is answered first, and is told what is being looked up. Its words only
   to whoever asked, unless the room is private.
+- **The world is told of it** (0.314): `talk/state`'s `looking` has the line and since when, from the call until what came is told or let
+  go of. "Let me look" is an answer that is over, so without this the thinking took the question for its own.
 - **After the answers it belongs behind:** "let me look", and any answer made knowing of the look-up, are over
   before what came is told, also when the web is faster.
 - **Let go:** by a person's stop, a mute or a forget since the line, or when nobody is there any more.
