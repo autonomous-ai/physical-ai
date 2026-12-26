@@ -38,6 +38,7 @@ msgs/brain_v3.rs WhoseVoice::LEAST_SAMPLES	signal	under 1.5 s the model takes on
 msgs/brain_world.rs GateHold::EVERY	plumbing	How often a hold is said again, so that a reader that starts late has it; as before, now with its name.
 msgs/brain_world.rs GateHold::LASTS	safety	How long a hold counts after it was last said, so that a gate that dies holds nothing for ever; as before, now with its name.
 msgs/brain_world.rs GateSenses::EVERY	plumbing	How often the gate's word is said again: three times within the 1.5 s it is good for, the pace the voice's own permission had.
+msgs/brain_world.rs WorldSelf::SAYS_MOST	plumbing	a bound on the message's size: pai-health cuts a part's sentence to these bytes already
 msgs/changed.rs EVERY	plumbing	how often the topics here are said, beside on a change
 msgs/changed.rs MemoryPages::EVERY	plumbing	how often the topic is said
 msgs/changed.rs SkillsChanged::EVERY	plumbing	how often the topic is said

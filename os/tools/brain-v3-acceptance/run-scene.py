@@ -75,6 +75,8 @@ TASK_STOP_LATE = os.path.join(SCENE_FILES, "task-stop-late.model.json")
 TASK_TWO = os.path.join(SCENE_FILES, "task-two.model.json")
 TASK_WRITE = os.path.join(SCENE_FILES, "task-write.model.json")
 TASK_PLAN = os.path.join(SCENE_FILES, "task-plan.model.json")
+TASK_LONG = os.path.join(SCENE_FILES, "task-long.model.json")
+TASK_LONG_ANSWER = os.path.join(SCENE_FILES, "task-long.answer.txt")
 TASK_FAILS = os.path.join(SCENE_FILES, "task-fails.model.json")
 THOUGHT_STEP = os.path.join(SCENE_FILES, "thought-step.thought.json")
 THOUGHT_CANCEL = os.path.join(SCENE_FILES, "thought-cancel.thought.json")
@@ -211,6 +213,9 @@ SCENES = {
                      run=("--brain", "--tasks", "--tasks-for", "60", "--mind-script", TASK_TWO)),
     "task-fails": dict(file="task-fails.scene", at="10:00", speed=1,
                        run=("--brain", "--tasks", "--tasks-for", "10", "--tasks-fail", "--mind-script", TASK_FAILS)),
+    "task-long": dict(file="task-long.scene", at="10:00", speed=1,
+                      run=("--brain", "--tasks", "--tasks-for", "10", "--tasks-answer", TASK_LONG_ANSWER,
+                           "--mind-script", TASK_LONG)),
     # The stream's flows (the Dec 22 design, piece 5): pai-thought beside the mind, its model scripted.
     "thought-step": dict(file="thought-step.scene", at="10:00", speed=1,
                          run=("--brain", "--thought-script", THOUGHT_STEP)),

@@ -47,7 +47,8 @@ fn every_part_of_a_sound_is_heard_its_very_end_too() {
 fn it_is_heard_a_second_at_a_time_each_half_second_and_the_surest_is_told() {
     let frontend = Frontend::new();
     for (samples, looks) in [
-        (1, 1),
+        (1, 3),
+        (9_600, 3),
         (15_712, 1),
         (15_713, 2),
         (23_712, 2),
@@ -61,6 +62,23 @@ fn it_is_heard_a_second_at_a_time_each_half_second_and_the_surest_is_told() {
         });
         assert_eq!((at, sure), (looks, Ok(0.7)), "{samples}");
     }
+}
+
+#[test]
+fn a_short_sound_is_heard_at_the_end_in_the_middle_and_at_the_begin_of_a_second() {
+    let mut loud = Vec::new();
+    surest(&Frontend::new(), &beep_at(640, 0), |features| {
+        let frames = features.chunks_exact(crate::classes::MELS);
+        let level: Vec<f32> = frames.map(|frame| frame.iter().sum()).collect();
+        let most = level.iter().copied().fold(f32::MIN, f32::max);
+        loud.push(level.iter().position(|&at| at == most).unwrap());
+        Ok(0.0)
+    })
+    .unwrap();
+    assert!(
+        matches!(loud[..], [end, middle, begin] if end > 88 && (44..=52).contains(&middle) && begin < 8),
+        "{loud:?}"
+    );
 }
 
 #[test]

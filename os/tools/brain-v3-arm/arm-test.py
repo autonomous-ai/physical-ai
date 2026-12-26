@@ -39,7 +39,7 @@ class Fixture:
         sums = []
         for name in ("pai-world", "pai-voice", "pai-mind", "pai-thought", "pai-bus", "pai-other",
                      "pai-same-voice", "pai-turn-end", "pai-body", "pai-body-measure", "pai-body-mood", "pai-act",
-                     *arm.NEW_VOICE):
+                     "pai-setup", *arm.NEW_VOICE):
             data = ("binary " + name).encode()
             with open(os.path.join(self.artifact, name), "wb") as f:
                 f.write(data)
@@ -52,6 +52,7 @@ class Fixture:
             self.unit(os.path.join("os", "deploy", "product"), name)
         product = os.path.join("os", "deploy", "product")
         self.unit(product, "pai-act")
+        self.unit(product, "pai-setup-settings", UNIT % ("the yeses", "setup", "pai-setup settings"))
         self.unit(product, "pai-act-run@", UNIT % ("one act", "act", "pai-act"))
         with open(os.path.join(self.root, product, "pai-act-run.socket"), "w") as f:
             f.write("# A comment\n[Socket]\nListenStream=/run/pai-act-run/run.sock\nAccept=yes\n")
@@ -748,12 +749,13 @@ class OnTheLamp(unittest.TestCase):
 
     def test_the_new_voice_takes_the_old_ones_place_and_gives_it_back(self):
         before = self.running()
-        sets = {"swap": ("pai-world",), "new": (*arm.NEW_VOICE, "pai-mind"), "stop": ("pai-policy", "pai-voice")}
+        sets = {"swap": ("pai-world",), "new": (*arm.NEW_VOICE, *arm.VOICE_NEW, "pai-mind"), "stop": ("pai-policy", "pai-voice")}
         for _ in range(2):  # a second `on` too
             done = self.run_script("on", **sets)
             self.assertEqual(done.returncode, 0, done.stderr)
             b = os.path.join(self.lamp, "bin")
-            self.assertEqual(self.running(), {n: os.path.join(b, n) for n in (*arm.NEW_VOICE, "pai-mind", "pai-world")})
+            self.assertEqual(self.running(), {n: os.path.join(b, arm.PROGRAMS.get(n, n))
+                                              for n in (*arm.NEW_VOICE, *arm.VOICE_NEW, "pai-mind", "pai-world")})
             checked = self.run_script("check", **sets)
             self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
         # From the old voice's build to this one and back to it, with no A between.
@@ -777,6 +779,7 @@ class OnTheLamp(unittest.TestCase):
                 self.assertEqual(arm.main([self.f.artifact, *more, "--out", os.path.join(self.f.dir, "made")]), 0)
                 self.assertEqual("pai-ears" in made["swap"], bool(more))
                 self.assertEqual("pai-voice" in made["stop"], bool(more))
+                self.assertEqual("pai-setup-settings" in made["new"], bool(more))
         finally:
             arm.make = make
 
@@ -1006,8 +1009,8 @@ class TheRepo(unittest.TestCase):
         for name in arm.STOP:
             # A program Brain v3 removed (#11999) has no unit here any more.
             self.assertRaises(arm.Refused, arm.unit_file, arm.ROOT, name)
-        for name in arm.NEW + arm.NEW_VOICE:
-            self.assertIn("ExecStart=%s/%s" % (arm.BIN, name), arm.unit_text(arm.ROOT, name))
+        for name in arm.NEW + arm.NEW_VOICE + arm.VOICE_NEW:
+            self.assertIn("ExecStart=%s/%s" % (arm.BIN, arm.PROGRAMS.get(name, name)), arm.unit_text(arm.ROOT, name))
             for socket in arm.SOCKETS.get(name, []):
                 (_, listens), (_, runs) = arm.socket_texts(arm.ROOT, socket, name)
                 self.assertIn("ListenStream=/run/%s/" % socket, listens)

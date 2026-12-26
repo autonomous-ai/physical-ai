@@ -5343,6 +5343,39 @@ fn asked_lower_from_its_posture_it_never_rises_first() {
     }
 }
 
+/// Asked down for a moment and up again, as by a privacy slide that is only brushed, the lamp comes back
+/// to the posture it sits in, however far down it was by then. It stood up to its full height and sat
+/// down again (Quiet 2's play, 26 Dec).
+#[test]
+fn asked_down_for_a_moment_it_keeps_its_seat() {
+    for down_ms in [200, 700, 1_500] {
+        let quiet = |_| {
+            let asked = breathes(None).map(|asked| crate::breath::Asked {
+                rest: Some(0.0),
+                ..asked
+            });
+            (Mood::Resting, asked, false)
+        };
+        let moment = move |at: Duration| {
+            let down = (30_000..30_000 + down_ms).contains(&at.as_millis());
+            Some(if down { 0.0 } else { 1.0 })
+        };
+        let (report, seen, sits) = shifting_run(quiet, 50, true, moment, None);
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        assert!(sits.iter().any(|(at, sits)| at.as_secs() == 29 && *sits));
+        let (before, after) = (arm_between(&seen, 16, 30), arm_between(&seen, 30, 48));
+        assert!(
+            after.1 <= before.1 + 3,
+            "down for {down_ms} ms it stood up: {before:?}, {after:?}"
+        );
+        let settled = arm_between(&seen, 38, 48);
+        assert!(
+            settled.0 + 3 >= before.0,
+            "down for {down_ms} ms it sits another way: {before:?}, {settled:?}"
+        );
+    }
+}
+
 /// #12872: the lamp's own thinking can have it sit another way (`shift`,
 /// contract 0.148). It leaves its posture, settles into another and keeps
 /// that one. Asked as it listens to someone, it waits until that is over, so

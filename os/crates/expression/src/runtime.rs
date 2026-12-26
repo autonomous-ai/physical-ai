@@ -313,7 +313,7 @@ pub fn owner_lock(root: &Path) -> io::Result<File> {
     Ok(file)
 }
 
-/// How the planner is, for the lamp's health: a warning only for what is
+/// How the planner is, by what failed since its last report, for the lamp's health: a warning only for what is
 /// wrong with the planner or what it needs and lacks. What it notes about
 /// one turn (an answer that came at short notice, so the look back was
 /// shortened) is said in the message and is not a warning: such a note is
@@ -426,6 +426,8 @@ pub struct Service {
     diagnostic: Publisher,
     sequence: u64,
     last_report: Option<u64>,
+    /// The bus operations that had failed by the last report: how it is now is what failed since.
+    reported: (u64, u64),
     last_state: Option<u64>,
     local: Option<crate::local_time::LocalTime>,
     last_daytime: Option<u64>,
@@ -535,6 +537,7 @@ impl Service {
             state,
             sequence: 0,
             last_report: None,
+            reported: (0, 0),
             last_state: None,
             local: None,
             last_daytime: None,
@@ -1074,6 +1077,7 @@ impl Service {
             .is_none_or(|last| at_us.saturating_sub(last) >= 1_000_000)
         {
             let report = self.report(&output);
+            self.reported = (self.counts.input_errors, self.counts.output_errors);
             account(
                 &mut self.counts,
                 self.diagnostic.publish_json(at_us, &report),
@@ -1089,7 +1093,13 @@ impl Service {
     }
 
     fn report(&self, output: &Output) -> Diagnostic {
-        let (level, message) = standing(&self.counts, self.engine.fault(), &output.state);
+        let since = Counts {
+            input_errors: self.counts.input_errors - self.reported.0,
+            output_errors: self.counts.output_errors - self.reported.1,
+            records_lost: self.counts.records_lost,
+            ..Counts::default()
+        };
+        let (level, message) = standing(&since, self.engine.fault(), &output.state);
         let mut report = Diagnostic::new(level, "expression", &message);
         for (key, value) in [
             ("accepted", self.counts.accepted),

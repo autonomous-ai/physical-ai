@@ -797,7 +797,8 @@ Example values (made up from the type, not from a lamp):
       "dials": {
         "energy": 0.5,
         "warmth": 0.5,
-        "direction": 0.5
+        "direction": 0.5,
+        "comes": "steady"
       },
       "strength": "small",
       "since_us": 1,
@@ -8237,6 +8238,7 @@ Who asks for an act on `ActRequest`: the lamp's own minds, which `pai-act` ranks
 | `gate` | A person's stop, from the reflexes (`pai-gate`). |
 | `agent` | An agent, or a script it runs, doing the work `ActRequest::task` (0.188). |
 | `part` | A part of the lamp that has something of its own to say: set-up, of a new Wi-Fi (0.307); the eyes' promise and the app's page (0.325). |
+| `program` | A developer's program, by the bridge: its own words and no more (`voice/say`). |
 
 <a id="type-actheld"></a>
 
@@ -9930,3 +9932,4 @@ What a feeling is made of (the living lamp, #12872): the movement and the light 
 | `energy` | number | 0 to 1 | Low to high, 0 to 1. |
 | `warmth` | number | -1 to 1 | Cold to warm, -1 to 1. |
 | `direction` | number | -1 to 1 | Away, neutral or toward, -1 to 1. |
+| `comes` | one of `steady`, `around`, `in_bursts` (may be absent) | — | How it comes. |

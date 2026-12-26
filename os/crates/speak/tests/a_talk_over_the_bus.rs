@@ -9,7 +9,7 @@ use pai_bus::{
 use pai_msgs::{
     ActRequest, CallVerdict, Diagnostic, GateHold, GateSenses, GateStop, HearingTurn, LineSource,
     MindDecision, RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, StopBy, TurnState, Voice,
-    VoiceNow, VoicePhrase, VoiceSaying, VoiceState,
+    VoiceMute, VoiceNow, VoicePhrase, VoiceSaying, VoiceState,
 };
 use pai_speak::{
     keep::Keep,
@@ -307,6 +307,7 @@ fn serve(root: &Path, services: Vec<String>) -> Serve {
         stops: typed(ActRequest::TOPIC, ActRequest::TYPE),
         hold: typed(GateHold::TOPIC, GateHold::TYPE),
         senses: typed(GateSenses::TOPIC, GateSenses::TYPE),
+        mute: typed(VoiceMute::GATE_TOPIC, VoiceMute::TYPE),
         turns: typed(HearingTurn::TOPIC, HearingTurn::TYPE),
         verdicts: typed(CallVerdict::TOPIC, CallVerdict::TYPE),
         decisions: typed(MindDecision::TOPIC, MindDecision::TYPE),
@@ -538,6 +539,15 @@ fn a_mute_ends_what_the_lamp_says_and_stands_until_a_gate_lifts_it() {
         };
         gate.publish_json(monotonic_us(), &senses).unwrap();
     };
+    let declared = VoiceMute::declaration();
+    let mut mute = (lamp
+        .bus
+        .publisher_declared(VoiceMute::GATE_TOPIC, &declared, "gate"))
+    .unwrap();
+    let mut mutes = |muted: bool| {
+        let said = json!({"muted": muted});
+        mute.publish_json(monotonic_us(), &said).unwrap();
+    };
     let line =
         |text: &str| json!({"skill": "app", "text": text, "exact": true, "expires_in_ms": 9_000});
     let long = "One two three. Four five six.";
@@ -551,12 +561,15 @@ fn a_mute_ends_what_the_lamp_says_and_stands_until_a_gate_lifts_it() {
         (pai_msgs::Went::Dropped, Some("shut".to_owned())),
         (pai_msgs::Went::Cut, Some("shut".to_owned())),
     );
+    mutes(true);
     says(Some("muted"));
     lamp.goal("c-1", line("Hello.")).unwrap();
     assert_eq!(shut(&lamp.outcome()), dropped);
     assert!(lamp.heard.lock().unwrap().is_empty());
+    mutes(false);
     says(None);
     sounds(&mut lamp, "c-2");
+    mutes(true);
     says(Some("muted"));
     assert_eq!(shut(&lamp.outcome()), cut);
     // The gate begins anew, and until it says otherwise the mute stands, however long that takes.
@@ -564,6 +577,7 @@ fn a_mute_ends_what_the_lamp_says_and_stands_until_a_gate_lifts_it() {
     thread::sleep(GateSenses::LASTS + Duration::from_millis(200));
     lamp.goal("c-3", line("Hello.")).unwrap();
     assert_eq!(shut(&lamp.outcome()), dropped);
+    mutes(false);
     says(None);
     for (id, why) in [("c-4", GateSenses::STOPPING), ("c-5", "controls_gone")] {
         sounds(&mut lamp, id);
@@ -573,6 +587,12 @@ fn a_mute_ends_what_the_lamp_says_and_stands_until_a_gate_lifts_it() {
     says(Some("controls_gone"));
     lamp.goal("c-6", line("Hello.")).unwrap();
     assert_eq!(shut(&lamp.outcome()), dropped);
+    // Muted while a fault shuts the senses, for which their one reason stays the fault.
+    says(None);
+    sounds(&mut lamp, "c-7");
+    says(Some("controls_gone"));
+    mutes(true);
+    assert_eq!(shut(&lamp.outcome()), cut);
 }
 
 /// A recording sounds as it is in its file; one that isn't there fails.
@@ -768,6 +788,25 @@ fn the_lamps_own_lines_are_heard_with_no_voice_to_make_them() {
     asked["talk"] = json!("t-3");
     lamp.goal("c-back", asked).unwrap();
     assert_eq!(lamp.outcome().outcome, Went::Did);
+}
+
+/// A voice that died tells no end of what it had. The next one says that it is there before anything
+/// is asked of it, so whoever waits for that end knows (`pai-act`).
+#[test]
+fn one_that_starts_again_says_so_before_its_first_ask() {
+    let mut lamp = Lamp::new();
+    let mut now = lamp.bus.subscribe(VoiceNow::TOPIC, "test").unwrap();
+    let mut boot = || {
+        let said = now.recv(Duration::from_secs(3)).unwrap();
+        said.expect("it says that it is there").header.boot
+    };
+    let first = boot();
+    assert_eq!(boot(), first, "the same voice");
+    lamp.dies();
+    while now.recv(Duration::ZERO).unwrap().is_some() {}
+    lamp.starts();
+    let said = now.recv(Duration::ZERO).unwrap();
+    assert_ne!(said.expect("before its first step").header.boot, first);
 }
 
 /// While an answer isn't over it says whose line that answers, again and again: without it the mind

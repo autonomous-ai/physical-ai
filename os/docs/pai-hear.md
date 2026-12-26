@@ -232,8 +232,6 @@ what the system had already taken of that one request may still go out.
 3. **The motors in the head** sound like speech in `mic2/audio` at times: 48 moves in 16 minutes with nobody there opened 15
    lines. They are the lamp's own sound, as its voice is, so whoever cleans `mic2/audio` would have to say `own` of them too. Until then
    `person_sure` (above) tells the mind that hardly a person spoke; the line is there all the same.
-4. **Whose voice said a line** (`sound.voice`, contract 0.215). `pai-hear` never sets it. Without it two people nobody sees are
-   one "somebody" to the judge: it took 54 of 160 lines of their talk as said to the lamp, with it 9 of 80 (core-loop-m2, 25 Dec).
 
 ## The comparison
 

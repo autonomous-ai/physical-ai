@@ -19,6 +19,13 @@ U=/run/systemd/system
 SWAP="@SWAP@"   # A's, run from B's binaries while B is on
 among() { case " $2 " in *" $1 "*) return 0;; esac; return 1; }   # is $1 a word of $2
 swapped() { among "$1" "$SWAP"; }
+# The program a part runs: its own name, but for a unit that starts another part's.
+runs() {
+  case "$1" in
+@RUNS@
+  *) echo "$1";;
+  esac
+}
 # Whether the old voice runs while B is on: else pai-sound, pai-hear and pai-speak are in its place.
 old_voice() { ! among pai-voice "$STOP"; }
 NEW="@NEW@"   # B's own, added
@@ -256,7 +263,7 @@ SUMS
       else rm -rf "$t"; echo "$b: $n from $dir not copied" >&2; fi
     done
   done
-  for b in $SWAP $NEW $TOOLS; do install -m 0755 "$SRC/$b" "$BIN/.$b.b-arm-new"; mv -f "$BIN/.$b.b-arm-new" "$BIN/$b"; done
+  for p in $SWAP $NEW $TOOLS; do b=$(runs "$p"); install -m 0755 "$SRC/$b" "$BIN/.$b.b-arm-new"; mv -f "$BIN/.$b.b-arm-new" "$BIN/$b"; done
   # 2. A's programs in SWAP take B's binary, with the same arguments as today's unit, but for those
   # own_line names: these take the start line of the build's own unit. The drop-in's
   # name sorts after the lamp's own (systemd applies them by name across /etc and /run), so a lamp
@@ -379,7 +386,7 @@ check)
     [ "$st" = active ] || why "$b is ${st:-unknown}, not active"
     # Every program runs from $BIN, but an unswapped voice runs today's binary.
     if [ "$b" = pai-voice ] && ! swapped pai-voice; then :
-    elif [ "$st" = active ] && [ "$exe" != "$BIN/$b" ]; then why "$b runs ${exe:-a binary not read}, not $BIN/$b"; fi
+    elif [ "$st" = active ] && [ "$exe" != "$BIN/$(runs "$b")" ]; then why "$b runs ${exe:-a binary not read}, not $BIN/$(runs "$b")"; fi
   done
   for b in $SOCKETS; do
     st=$(systemctl is-active "$b.socket" || true); printf '%-14s %s\n' "$b.socket" "$st"

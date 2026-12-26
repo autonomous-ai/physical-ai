@@ -319,7 +319,16 @@ pub struct Notice {
     hearing: Option<Hearing>,
 }
 
-/// `ask`, a light for a call, says the line it is for once there is one: a show asked for in that line is its answer.
+/// `ask`, a light for the name, says when that sign of it was told: its line may not have an id yet, or never get one.
+fn for_name(ask: &mut ActRequest, sign_us: Option<u64>) {
+    if let Some(sign_us) = sign_us {
+        ask.action
+            .args
+            .insert("named_us".to_owned(), sign_us.into());
+    }
+}
+
+/// `ask`, a light for a line, says which once there is one: a show asked for in the line of a call is its answer.
 fn for_line(ask: &mut ActRequest, line: Option<&str>) {
     if let Some(line) = line {
         ask.action.args.insert("line".to_owned(), line.into());
@@ -408,6 +417,7 @@ impl Notice {
             // may be gone, as a show that the call has ended.
             up.at_us = now_us;
             for_line(up, its);
+            for_name(up, sign);
             self.lifted_at = Some(now_us);
             return Some(up.clone());
         }
@@ -418,6 +428,7 @@ impl Notice {
             let light = at_its_name(shows.unwrap_or(&first))?;
             let mut ask = lift(CALLED, &light, clock_id, now_us, LOOK_US);
             for_line(&mut ask, its);
+            for_name(&mut ask, sign);
             self.named = Some(ask);
             self.lifted_at = Some(now_us);
             return self.named.clone();
@@ -453,7 +464,11 @@ impl Notice {
             let light = over.and_then(lifted);
             self.hearing = Some(Hearing {
                 line: line.to_owned(),
-                ask: light.map(|light| lift(CAUSE, &light, clock_id, now_us, LOOK_US)),
+                ask: light.map(|light| {
+                    let mut ask = lift(CAUSE, &light, clock_id, now_us, LOOK_US);
+                    for_line(&mut ask, Some(line));
+                    ask
+                }),
             });
             // It takes the place of any other lift, and is this stay's answer to a look.
             self.lit_until = None;
@@ -737,6 +752,9 @@ mod tests {
             &person,
         ));
         assert_eq!(asks.len(), 2, "asked on at its name");
+        // Each says which sign of the name it answers.
+        let signs = [&asks[0], &asks[1]].map(|(.., ask)| ask.action.args["named_us"].as_u64());
+        assert_eq!(signs, [Some(S), Some(S + 120 * MS)]);
         let of = |n: usize| {
             let action = &asks[n].2.action;
             (&asks[n].2.id, &action.what, &action.args["level"])
@@ -1095,6 +1113,9 @@ mod tests {
         let (first, second): (Vec<_>, Vec<_>) = asks.iter().partition(|(at, ..)| *at < 7 * S);
         for (said, from, to) in [(first, 2 * S, 6 * S), (second, 8 * S, 9 * S)] {
             assert_eq!(said[0].0, from);
+            // It says which line it answers.
+            let line = if from == 2 * S { "l-1" } else { "l-2" };
+            assert!(said.iter().all(|(.., ask)| ask.action.args["line"] == line));
             assert!(said.iter().all(|(_, _, ask)| ask.id == said[0].2.id));
             // Each at its own time: `pai-act` passes over one asked before a stop.
             assert!(said.iter().all(|(at, _, ask)| ask.at_us == *at));

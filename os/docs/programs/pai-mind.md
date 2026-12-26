@@ -121,6 +121,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `skills/brief` | `pai-skills` |
 | `tasks/forget_sessions` | `pai-tasks` |
 | `tasks/prepare` (not yet) | `pai-tasks` |
+| `tasks/read` | `pai-tasks` |
 | `tasks/run` (not yet) | `pai-tasks` |
 | `tasks/status` (not yet) | `pai-tasks` |
 | `tasks/targets` | `pai-tasks` |
