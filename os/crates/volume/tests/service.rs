@@ -1297,6 +1297,19 @@ fn bedside_speaker() {
         running
             .clock
             .store(start + 24 * 60_000_000, Ordering::Release);
+        let active = || {
+            running.private(json!({"op":"caps_get"}))["snapshot"]["active"]
+                .as_array()
+                .unwrap()
+                .len()
+        };
+        // Finish the turn on the serving thread before advancing both clocks by hours.
+        assert_eq!(active(), 1);
+        assert_eq!(active(), 1);
+        println!(
+            "initial {initial}, 21:00 {capped}, still {} before asking",
+            raw()
+        );
         assert_eq!(raw(), capped);
         if ask {
             let reply = running.ask("set_setting", json!({"name":"volume","value":"quieter"}));
@@ -1306,7 +1319,8 @@ fn bedside_speaker() {
         }
         let after = raw();
         running.clock.store(end, Ordering::Release);
-        until("morning", || raw() == if ask { 15 } else { initial });
+        until("morning", || active() == 0);
+        assert_eq!(raw(), if ask { 15 } else { initial });
         println!(
             "initial {initial}, 21:00 {capped}, quieter {ask}, 21:24 {after}, 06:00 {}",
             raw()
