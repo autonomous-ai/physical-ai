@@ -580,6 +580,14 @@ pub trait Ears: Send {
     fn answer(&mut self) -> Option<Answer> {
         None
     }
+    /// Where the words of the yield in force began: the capture time of
+    /// the block, among those its stream heard, its first word began in,
+    /// as speech to text timed it in the first result with words. Only
+    /// from ears that tell it ([`RelayEars::for_lite_lines`], #12837), and
+    /// only when the service timed its words. By default never.
+    fn began(&mut self) -> Option<u64> {
+        None
+    }
 }
 
 /// What a yield's [`Ears::answer`] says.
@@ -1547,6 +1555,9 @@ pub struct RelayEars {
     /// The yield in force asked for its words and the ask did not fit in
     /// the queue: no answer will come but [`Answer::Lost`].
     ask_dropped: bool,
+    /// Where each yield's words began ([`Ears::began`]), with its number:
+    /// only from [`Self::for_lite_lines`].
+    began: mpsc::Receiver<(u64, u64)>,
 }
 
 #[derive(Debug)]
@@ -1748,6 +1759,8 @@ impl RelayEars {
         let (end, ended) = mpsc::channel();
         let (answer, answers) = mpsc::channel();
         let answer = answering.then_some(answer);
+        let (begins, began) = mpsc::channel();
+        let begins = answering.then_some(begins);
         let live = Arc::new(Live::new());
         let shared = Arc::clone(&live);
         std::thread::Builder::new()
@@ -1759,7 +1772,8 @@ impl RelayEars {
                 {
                     // Its streams and their tasks go with the runtime.
                     Ok(runtime) => runtime.block_on(serve(
-                        name, connect, always, most_ready, counts, queued, said, answer, &shared,
+                        name, connect, always, most_ready, counts, queued, said, answer, begins,
+                        &shared,
                     )),
                     Err(error) => {
                         eprintln!("pai-voice: {name} cannot be heard: {error}");
@@ -1777,6 +1791,7 @@ impl RelayEars {
             marks: 0,
             answers,
             ask_dropped: false,
+            began,
         })
     }
 
@@ -1786,6 +1801,7 @@ impl RelayEars {
 
     fn drain(&self) {
         while self.heard.try_recv().is_ok() {}
+        while self.began.try_recv().is_ok() {}
     }
 }
 
@@ -1853,6 +1869,12 @@ impl Ears for RelayEars {
                 (!matches!(self.ended.try_recv(), Err(mpsc::TryRecvError::Empty)))
                     .then_some(Answer::Lost)
             })
+    }
+    fn began(&mut self) -> Option<u64> {
+        let live = self.live.now();
+        std::iter::from_fn(|| self.began.try_recv().ok())
+            .find(|(of, _)| *of == live)
+            .map(|(_, at)| at)
     }
 }
 
@@ -2013,6 +2035,7 @@ async fn serve<C, F>(
     mut queued: queue::Receiver<Command>,
     said: mpsc::Sender<(u64, Said, u64)>,
     answers: Option<mpsc::Sender<(u64, Answer)>>,
+    began: Option<mpsc::Sender<(u64, u64)>>,
     live: &Live,
 ) where
     C: Fn() -> F,
@@ -2027,8 +2050,14 @@ async fn serve<C, F>(
     let mut current_connected = tokio::time::Instant::now();
     // With `always`, the current stream's words as they come, and its yield.
     let mut listening: Option<(u64, tokio::sync::mpsc::UnboundedReceiver<String>)> = None;
-    // Beside it, whether each result is final and where it ends (#2939).
+    // Beside it, whether each result is final and where it ends (#2939),
+    // and where its first word begins (#12837).
     let mut finals: Option<tokio::sync::mpsc::UnboundedReceiver<(bool, f64)>> = None;
+    let mut begins: Option<tokio::sync::mpsc::UnboundedReceiver<Option<f64>>> = None;
+    // Telling where a line's words began (#12837): each block the current
+    // stream took, where it begins in that stream's audio, in samples, and
+    // when it was captured, until the first result with words is timed.
+    let mut heard_at: Option<Vec<(u64, u64)>> = None;
     // On one clock, in samples, across the streams a reply opens and its
     // pending connections: the samples handed to them so far, where the
     // current stream's own audio began, where the yield in force began,
@@ -2084,6 +2113,7 @@ async fn serve<C, F>(
         {
             listening = stream.take_words().map(|words| (*of, words));
             finals = stream.take_finals();
+            begins = stream.take_begins();
         }
         waiting.retain(|(of, _, _)| *of == number);
         finalize_waiting.retain(|of| *of == number);
@@ -2135,6 +2165,7 @@ async fn serve<C, F>(
                             if answers.is_some() && current.is_some() {
                                 listening = None;
                                 finals = None;
+                                heard_at = began.is_some().then(Vec::new);
                             }
                         }
                         match &current {
@@ -2142,6 +2173,9 @@ async fn serve<C, F>(
                                 for (of, at, block) in waiting.drain(..) {
                                     let taken = live.hand(of, at, &block, stream);
                                     handed.count(taken);
+                                    if taken && let Some(heard_at) = heard_at.as_mut() {
+                                        heard_at.push((total - base, at));
+                                    }
                                     total += if taken { block.len() as u64 } else { 0 };
                                     if !taken {
                                         lose(answers.as_ref(), of);
@@ -2149,6 +2183,9 @@ async fn serve<C, F>(
                                 }
                                 let taken = live.hand(of, captured_at_us, &samples, stream);
                                 handed.count(taken);
+                                if taken && let Some(heard_at) = heard_at.as_mut() {
+                                    heard_at.push((total - base, captured_at_us));
+                                }
                                 total += if taken { samples.len() as u64 } else { 0 };
                                 if !taken {
                                     lose(answers.as_ref(), of);
@@ -2287,9 +2324,13 @@ async fn serve<C, F>(
                         let number = live.now();
                         if current.is_none() && (!waiting.is_empty() || !finalize_waiting.is_empty()) {
                             base = total;
+                            let mut taken_at = Vec::new();
                             for (of, at, block) in waiting.drain(..) {
                                 let taken = live.hand(of, at, &block, &stream);
                                 handed.count(taken);
+                                if taken {
+                                    taken_at.push((total - base, at));
+                                }
                                 total += if taken { block.len() as u64 } else { 0 };
                                 if !taken {
                                     lose(answers.as_ref(), of);
@@ -2312,6 +2353,7 @@ async fn serve<C, F>(
                                     if answers.is_some() {
                                         listening = None;
                                         finals = None;
+                                        heard_at = began.is_some().then_some(taken_at);
                                     }
                                 }
                             }
@@ -2351,6 +2393,20 @@ async fn serve<C, F>(
                             .is_some_and(|(is_final, end)| {
                                 is_final && base + (end * 16_000.0) as u64 > mark
                             });
+                        let first = begins.as_mut().and_then(|begins| begins.try_recv().ok());
+                        // A Lite line's first result with its words timed:
+                        // the block its stream heard where the first word
+                        // begins, told by when that block was captured,
+                        // before its words are (#12837).
+                        if let Some(first) = first.flatten()
+                            && let (Some(began), Some(heard_at)) = (began.as_ref(), heard_at.take())
+                        {
+                            let at = (first * 16_000.0) as u64;
+                            let block = heard_at.partition_point(|(from, _)| *from <= at);
+                            if let Some((_, captured_at_us)) = heard_at.get(block.saturating_sub(1)) {
+                                let _ = began.send((*of, *captured_at_us));
+                            }
+                        }
                         let _ = said.send((*of, Said { words, decides }, marked));
                     }
                     // The stream ended during the reply (#1047, the first
@@ -4308,6 +4364,34 @@ mod tests {
             answers.len() >= 2
         });
         assert_eq!(answers, vec![Answer::Words(String::new()); 2]);
+    }
+
+    /// The ReSpeaker Lite's ears (#12837), through the real thread: where
+    /// a line's words began is told by the capture time of the block its
+    /// stream heard where the first result's first word begins, 0.5 s into
+    /// its audio. Once the line is let go, that is no line's.
+    #[test]
+    fn the_lite_ears_tell_where_a_lines_words_began_by_the_block_heard_there() {
+        let pushed = Pushed::new(true);
+        let mut ears =
+            RelayEars::named("Lite lines", true, 1, None, true, pushed.connect()).unwrap();
+        ears.ready();
+        until("a stream is ready", || {
+            pushed.push.lock().unwrap().len() == 1
+        });
+        let from = pai_ipc::monotonic_us();
+        for block in 0..100 {
+            ears.hear(from + block * 10_000, &[1; 160]);
+        }
+        until("the line's audio is sent", || pushed.seconds() >= 1.0);
+        pushed.push.lock().unwrap()[0].send(
+            r#"{"type":"Results","is_final":false,"start":0.0,"duration":0.8,"channel":{"alternatives":[{"transcript":"what time","words":[{"word":"what","start":0.5,"end":0.62},{"word":"time","start":0.62,"end":0.8}]}]}}"#.to_owned(),
+        ).unwrap();
+        until("the words", || ears.result().is_some());
+        assert_eq!(ears.began(), Some(from + 50 * 10_000));
+        ears.forget();
+        ears.ready();
+        assert_eq!(ears.began(), None);
     }
 
     /// The ReSpeaker Lite's ears (#12837), through the real thread: a

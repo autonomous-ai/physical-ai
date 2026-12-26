@@ -9005,6 +9005,31 @@ fn on_the_lite_a_quiet_line_is_admitted_whole_at_its_first_word() {
     );
 }
 
+/// #12837 on the Lite, d8b2 on 26 December: a line opened on the room's
+/// sound, the person's ask begun inside it, and speech to text timed the
+/// first word in the 50th block its stream heard. The request starts 30
+/// blocks before that block, an ordinary admission's pre-roll: the 19
+/// before them are the room's and not sent. Sent whole, its speech to
+/// text worked through the room's sound first, and its last word came 1.5
+/// to 6.2 s after the line's end, against about 1 s.
+#[test]
+fn on_the_lite_a_line_whose_first_word_is_timed_is_sent_from_its_pre_roll() {
+    let _one = super::pilot_faults::one_session();
+    let before = quiet_line_after_a_question_12837(None);
+    let (veto, begun) = lite_veto_12837(crate::coordinator::lite_veto::Heard::WordFrom(80, 50));
+    let run = quiet_line_after_a_question_12837(Some(veto));
+    run.assert_clean();
+    assert_eq!(begun.load(Ordering::SeqCst), 2, "{}", run.summary());
+    assert_eq!(started_12837(&run), [1, 2], "{}", run.summary());
+    assert!(interrupted_12837(&run), "{}", run.summary());
+    assert_eq!(
+        whole_line(&run.seen.second, 2),
+        whole_line(&before.seen.second, 2) - 19,
+        "{}",
+        run.summary()
+    );
+}
+
 /// #12837 on the Lite: a line whose words speech to text cannot give is
 /// admitted, whole, at its end. Held to its end, it carries its quiet tail
 /// before the End too: never less than an admission at once sends.
