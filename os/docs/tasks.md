@@ -8594,7 +8594,6 @@ unless `PAI_SERVICE_RECORDS_TASKS=on`. Beside `PAI_SERVICE_RECORDS`, on
 the second route only, work handed over
 on the lamp owner's heard yes is kept in their Days memory as one linked
 record, through the voice's linked outbox
-([memory-days.md](memory-days.md#the-voices-linked-outbox-slice-2-under-pai_service_records))
 (`pai-voice` `service_records::task_rows`):
 
 - **Whose.** The person whose yes started it, as the services find the
@@ -10666,12 +10665,6 @@ it is done, and one worker writes (`pai_ipc::receipts`). A full queue, a slow
 bus or none drops the step and never waits, and the worker says in the journal
 how many (`a_stalled_bus_never_holds_a_turn`,
 `a_stalled_or_gone_worker_never_blocks_a_call`).
-
-### An agent's steps (`tasks/step`)
-
-`pai-tasks` read them from OpenClaw's transcript for `pai-peek`'s monitor mode
-alone. Both went on 26 December 2026 (#12964), so nobody on the lamp says
-`tasks/step`. How a task stands is on `tasks/progress` and `tasks/status`.
 
 ## Who asked for the work (`tasks/progress`)
 

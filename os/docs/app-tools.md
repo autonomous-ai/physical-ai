@@ -256,9 +256,9 @@ route declares its functions at each request.
 
 Eighth's part, beside app views piece 2.
 
-- **The hop:** the voice publishes `AppCall` on `apps/call` (`{"call", "app",
-  "name", "args"}`: a call id of the voice's, the app's checked name, the
-  tool's own name and the checked arguments). pai-control checks again that
+- **The hop:** the voice publishes `AppCall` on `apps/call` (`{"call", "line",
+  "app", "name", "args"}`: a call id of the voice's, the line it was asked in,
+  the app's checked name, the tool's own name and the checked arguments). pai-control checks again that
   the app runs now and its tools file has that tool, then sends the app's
   connection one event, `{"ev": "app.call", "call", "name", "args"}`.
 - **The app answers** with one op on its socket, `{"id", "op":

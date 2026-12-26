@@ -31,6 +31,8 @@
 //! - `holds`: and holds each of these too (any case).
 //! - `ends`: and whose last message's text ends with these (any case, any
 //!   space at its end left out).
+//! - `first`: and whose first message, what the model is told before anything, holds these words (any
+//!   case), so a program that asks its model two kinds of question gets each its own answer.
 //! - `role`: and whose last message is from this role (`user`, `tool`, ...).
 //! - `again`: the turn fits every time. Otherwise it is used once, so a
 //!   script reads as the conversation in order.
@@ -247,7 +249,7 @@ pub struct Asked {
     pub body: Value,
 }
 
-/// The last message of a request: who said it, and its text.
+/// The last message of a request: who said it, and its text; and the text of its first.
 struct Last {
     role: String,
     text: String,
@@ -262,14 +264,22 @@ impl Last {
     }
 
     fn of(body: &Value) -> Self {
-        let last = body["messages"].as_array().and_then(|all| all.last());
+        let messages = body["messages"].as_array();
+        let last = messages.and_then(|all| all.last());
         let role = last
             .and_then(|message| message["role"].as_str())
             .unwrap_or("")
             .to_owned();
-        let content = last.map_or(&Value::Null, |message| &message["content"]);
-        // A string, or parts of which the text ones count.
-        let text = match content {
+        Self {
+            role,
+            text: Self::text(last),
+            first: Self::text(messages.and_then(|all| all.first())),
+        }
+    }
+
+    /// A message's text: a string, or parts of which the text ones count.
+    fn text(message: Option<&Value>) -> String {
+        match message.map_or(&Value::Null, |message| &message["content"]) {
             Value::String(text) => text.clone(),
             Value::Array(parts) => parts
                 .iter()
@@ -277,12 +287,6 @@ impl Last {
                 .collect::<Vec<_>>()
                 .join(" "),
             _ => String::new(),
-        };
-        let first = body["messages"][0]["content"].as_str().unwrap_or("");
-        Self {
-            role,
-            text,
-            first: first.to_owned(),
         }
     }
 }

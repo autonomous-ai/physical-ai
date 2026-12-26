@@ -142,14 +142,12 @@ makes them. An answer already begun keeps its voice to its end. The fixed
 lines are rendered in the new voice as soon as setup says it on the bus
 (`setup/voice`).
 
-**The character's words are read at start,** so after a change that altered
-their file the helper restarts `pai-voice` once it rests between turns (5 s,
-at most 45 s), under lamp-update's lock: the next answer has the words. The
-same words again restart nothing. New words sent while the ones before them
-still hold the lock (until their voice has restarted) wait up to 8 s for it
-and then apply, so the app hears `success`; past that it is
-refused, "the lamp is still applying a change; try again in a moment", and
-nothing is written.
+**The character's words reach the new minds at once.** `pai-setup` says them on the bus,
+kept (`setup/character`, contract [0.375](contract/0.375.md)). `pai-mind` has them with the next line,
+and `pai-thought` with its next step, both in one sentence right after who the lamp is
+(`pai_msgs::SetupCharacter::told`).
+
+Nothing restarts, and nothing waits for an update at work, so the app hears `success` at once.
 
 The chosen voice wins over the language's voice (`second_config.rs`): a
 Vietnamese lamp told "Rachel" speaks Vietnamese in Rachel's voice, with the
@@ -217,7 +215,6 @@ A preset list (`character.list`) is not in this piece (the lead's scope,
 
 Not run yet. With the switch on in both units: `voice.set {"voice": "Adam"}`
 from the app, then a spoken question is answered in Adam's voice (the
-journal's `the chosen voice is now Adam`, then `pai-voice.service
-restarted`, then `pai-voice: the voice speaks as Adam`); `character.set
+journal's `the chosen voice is now Adam`); `character.set
 {"text": "very short and dry, like a tired butler"}`, then the next answer reads that way; a 5 s reset, then the
 default voice and no words.

@@ -36,9 +36,7 @@
 //!   beside the language, #5394, `docs/chosen-voice.md`): one line each,
 //!   root's, 0644, checked by [`pai_msgs::chosen_voice`]'s rules; an empty
 //!   one removes the file. The voice takes a voice at its next line, as a
-//!   language; it reads the words at start, so for them it is restarted when it rests
-//!   between turns (5 s, at most [`REST_MOST`]), as the app's restart waits
-//!   ([`when_rested`]). The reset's plan wipes both. `pai-cloud` sends
+//!   language, and the lamp's minds the words from the bus. The reset's plan wipes both. `pai-cloud` sends
 //!   them only with `PAI_CHOSEN_VOICE=on`;
 //! - the owner's two yeses from the app (`consent`, #5500,
 //!   `docs/onboarding.md`): face expressions for pai-skills and room sounds
@@ -474,9 +472,6 @@ pub struct Done {
     pub data: Value,
     /// `pai-schedule` must take the new zone: `zone.env` changed.
     pub restart_schedule: bool,
-    /// The voice must take the new character's words, which its conversations
-    /// are begun with. A language or a voice it takes while it runs.
-    pub restart_voice: bool,
     /// pai-control must follow its drop-in: it was written or removed.
     pub restart_control: bool,
     /// The speaker's pin must be run again: the Loudness boost's drop-in
@@ -484,7 +479,8 @@ pub struct Done {
     pub restart_speaker: bool,
     /// What setup keeps on the bus must be published again: a language
     /// (`setup/language`, #10709's A41), a voice (`setup/voice`) or a time zone
-    /// (`setup/zone`) was set, or the area it stands in (`setup/place`) set or cleared.
+    /// (`setup/zone`) was set, or the area it stands in (`setup/place`) or the character
+    /// (`setup/character`) set or cleared.
     pub publish: bool,
     /// The journal's line: what changed, never a name.
     pub said: String,
@@ -521,7 +517,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             Ok(Done {
                 data: json!({"name": name}),
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: false,
                 restart_speaker: false,
                 publish: false,
@@ -536,7 +531,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             Ok(Done {
                 data: json!({"name": ""}),
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: false,
                 restart_speaker: false,
                 publish: false,
@@ -548,7 +542,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             Ok(Done {
                 data: json!({"name": name}),
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: false,
                 restart_speaker: false,
                 publish: false,
@@ -565,7 +558,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             Ok(Done {
                 data: json!({"timezone": zone}),
                 restart_schedule: before != after,
-                restart_voice: false,
                 restart_control: false,
                 restart_speaker: false,
                 publish: true,
@@ -582,7 +574,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             Ok(Done {
                 data: json!(place),
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: false,
                 restart_speaker: false,
                 publish: true,
@@ -594,7 +585,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             Ok(Done {
                 data: json!({"language": code}),
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: false,
                 restart_speaker: false,
                 publish: true,
@@ -611,7 +601,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             Ok(Done {
                 data: json!({"on": on}),
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: changed,
                 restart_speaker: false,
                 publish: false,
@@ -644,7 +633,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             Ok(Done {
                 data: json!({"on": on}),
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: changed,
                 restart_speaker: false,
                 publish: false,
@@ -660,7 +648,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             Ok(Done {
                 data: json!({"on": on}),
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: false,
                 restart_speaker: false,
                 publish: false,
@@ -683,7 +670,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             Ok(Done {
                 data: json!({"on": on}),
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: false,
                 restart_speaker: changed,
                 publish: false,
@@ -700,7 +686,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             Ok(Done {
                 data: quiet_hours_data(*window),
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: false,
                 restart_speaker: false,
                 publish: false,
@@ -717,7 +702,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             Ok(Done {
                 data: json!({"provider": "elevenlabs", "voice": voice.as_deref().unwrap_or(""), "speed": 1.0}),
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: false,
                 restart_speaker: false,
                 publish: true,
@@ -748,27 +732,25 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             // choice must never expose new words under the previous derived level.
             // Clear in reverse order so old chosen words stay protected.
             let energy = beside_language(config, "energy");
-            let changed = if let Some((level, chosen)) = level {
+            if let Some((level, chosen)) = level {
                 keep_line(
                     &energy,
                     Some(&pai_msgs::chosen_voice::energy_line(level, chosen)),
                 )?;
-                keep_line(&path, text.as_deref())?
+                keep_line(&path, text.as_deref())?;
             } else {
-                let changed = keep_line(&path, None)?;
+                keep_line(&path, None)?;
                 keep_line(&energy, None)?;
-                changed
-            };
+            }
             Ok(Done {
                 data: json!({
                     "text": text.as_deref().unwrap_or(""),
                     "energy": level.map_or(pai_msgs::Energy::DEFAULT_LEVEL, |(level, _)| level),
                 }),
                 restart_schedule: false,
-                restart_voice: changed,
                 restart_control: false,
                 restart_speaker: false,
-                publish: false,
+                publish: true,
                 said: match text {
                     Some(text) => format!(
                         "the character's words were set ({} characters)",
@@ -796,7 +778,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                     "energy": level,
                 }),
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: false,
                 restart_speaker: false,
                 publish: false,
@@ -824,7 +805,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             let unchanged = |data: Value, said: String| Done {
                 data,
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: false,
                 restart_speaker: false,
                 publish: false,
@@ -871,7 +851,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             Ok(Done {
                 data: json!({"done": { key.to_string(): *yes }, "rev": { key.to_string(): rev }}),
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: false,
                 restart_speaker: false,
                 publish: false,
@@ -926,7 +905,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             Ok(Done {
                 data: json!({ key: *yes }),
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: false,
                 restart_speaker: false,
                 publish: false,
@@ -957,7 +935,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             Ok(Done {
                 data: json!({"look": kept.name()}),
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: false,
                 restart_speaker: false,
                 publish: false,
@@ -967,7 +944,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
         Change::PrivacyLightGet => Ok(Done {
             data: json!({"look": pai_msgs::privacy_light::read(&config.privacy_light).name()}),
             restart_schedule: false,
-            restart_voice: false,
             restart_control: false,
             restart_speaker: false,
             publish: false,
@@ -978,7 +954,6 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             Ok(Done {
                 data: json!({"cleared": true}),
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: false,
                 restart_speaker: false,
                 publish: true,
@@ -1082,53 +1057,22 @@ pub fn answer(line: &str, config: &Config, enabled: bool) -> (Value, Option<Done
     }
 }
 
-/// [`answer`], with lamp-update's lock in `records` for new character words
-/// (#5394, Fourth's P2 on #4485): the voice restarts after them, and a round
-/// puts its build back when a unit it watches restarts within its watch.
-/// So the lock is taken before anything is written, waited for as turning
-/// developer access off waits for it ([`CLOSE_LOCK_MOST`], under
-/// pai-cloud's wait for the reply): the change before it holds it until
-/// the voice has restarted (#5394), so one made meanwhile waits and then
-/// applies. Still held then, the change is refused with [`STILL_APPLYING`]
-/// and nothing is written. Otherwise the lock is given back with the
-/// reply, to hold through the voice's restart, or let go at once when
-/// there is none (the same words). A language or a voice restarts nothing
-/// and holds nothing.
+/// [`answer`], with lamp-update's lock in `records` held while the local agent is turned on. Every
+/// other change restarts nothing that an update watches, and waits for no lock.
 pub fn answer_holding(
     line: &str,
     config: &Config,
     enabled: bool,
     records: &pai_update::records::Records,
     ears: &mut impl Ears,
-) -> (Value, Option<Done>, Option<pai_update::records::Lock>) {
+) -> (Value, Option<Done>) {
     // This branch releases the lock before the separately scheduled
     // Control restart. Account creation and publication share one wait.
     if let Some((reply, done)) = answer_agent_on(line, config, enabled, records, ears, &mut System)
     {
-        return (reply, done, None);
+        return (reply, done);
     }
-    let restarts = enabled
-        && matches!(
-            parse(line.trim_end_matches(['\n', '\r']), config),
-            Ok(Change::Character(..))
-        );
-    if !restarts {
-        let (reply, done) = answer(line, config, enabled);
-        return (reply, done, None);
-    }
-    let lock = match unlocked(ears, records, CLOSE_LOCK_EVERY, CLOSE_LOCK_MOST) {
-        Ok(lock) => lock,
-        Err(why) if why == STILL_HELD => {
-            return (json!({ "refused": STILL_APPLYING }), None, None);
-        }
-        Err(why) => return (json!({ "refused": why }), None, None),
-    };
-    let (reply, done) = answer(line, config, enabled);
-    let held = done
-        .as_ref()
-        .filter(|done| done.restart_voice)
-        .map(|_| lock);
-    (reply, done, held)
+    answer(line, config, enabled)
 }
 
 /// The app's restart and shutdown (`system.reboot`, `system.shutdown`;
@@ -1195,16 +1139,6 @@ pub fn restart_when_rested(
     ears: &mut impl Ears,
     restart: impl FnOnce() -> Result<(), String>,
 ) -> String {
-    when_rested(ears, "pai.target", restart)
-}
-
-/// [`restart_when_rested`] for any `unit`, named in what it says: the
-/// voice after new character words too (#5394).
-pub fn when_rested(
-    ears: &mut impl Ears,
-    unit: &str,
-    restart: impl FnOnce() -> Result<(), String>,
-) -> String {
     let waited = match wait_for_rest(ears, pai_update::quiet::BETWEEN_TURNS, REST_MOST) {
         Ok(()) => "the voice rested".to_owned(),
         Err(why) => format!(
@@ -1213,22 +1147,9 @@ pub fn when_rested(
         ),
     };
     match restart() {
-        Ok(()) => format!("{waited}; {unit} restarted"),
-        Err(why) => format!("{waited}; {unit} could not be restarted: {why}"),
+        Ok(()) => format!("{waited}; pai.target restarted"),
+        Err(why) => format!("{waited}; pai.target could not be restarted: {why}"),
     }
-}
-
-/// Restart the voice for the character words a person asked for. It doesn't count towards the
-/// unit's start limit (`StartLimitBurst`), which is there for a voice that fails: a person may
-/// change it as often as they like, and the lamp is never left without its voice for it. One that
-/// systemd gave up on stays so, since a new key starts it by that ([`crate::keys::restart`]).
-pub fn restart_voice_asked(systemd: &mut impl Systemd) -> Result<(), String> {
-    let voice = crate::keys::VOICE_UNIT;
-    if !systemd.gave_up(voice) {
-        // Should it fail, the restart is only counted, as any other.
-        let _ = systemd.systemctl(&["reset-failed", voice]);
-    }
-    systemd.systemctl(&["try-restart", voice])
 }
 
 /// What the voice says on the bus, for [`wait_for_quiet`]. Injected for tests.
@@ -1325,11 +1246,6 @@ pub const STILL_HELD: &str = "an update was installing all along";
 pub const CLOSE_LOCK_MOST: Duration = Duration::from_secs(8);
 /// How often it looks for the lock meanwhile.
 pub const CLOSE_LOCK_EVERY: Duration = Duration::from_secs(1);
-/// The refusal of a change that restarts the voice while the lock is held
-/// past [`CLOSE_LOCK_MOST`]: by the change before it, still waiting for the
-/// voice to rest (at most [`REST_MOST`]), or by an update; which one is not
-/// told, so the words fit both.
-pub const STILL_APPLYING: &str = "the lamp is still applying a change; try again in a moment";
 /// The refusal while an update holds the lock past [`CLOSE_LOCK_MOST`].
 pub const CLOSE_INSTALLING: &str = "an update is installing: try again in a few minutes";
 /// Said when the drop-in is gone but pai-control did not stop (or, for the
@@ -1771,7 +1687,6 @@ pub fn close_before_answer(
     let done = Done {
         data: data.clone(),
         restart_schedule: false,
-        restart_voice: false,
         restart_control: false,
         restart_speaker: false,
         publish: false,

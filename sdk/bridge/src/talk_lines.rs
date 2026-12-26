@@ -1188,6 +1188,11 @@ mod tests {
                 assert_eq!(told("act/progress", act.clone()), Some(act), "{other}");
             }
         }
+        // "Wait" was a word, in whichever line it was said: nothing is held, and that is all.
+        for line in ["l1", "l2"] {
+            let waits = json!({"scopes": [], "told_to_wait": {"line": line, "since_us": 1}});
+            assert_eq!(told(GateHold::TOPIC, waits), Some(json!({"scopes": []})));
+        }
         // A marked line's own id in a list.
         let lines = json!({"of": ["l1", "l2"], "n": 1});
         assert_eq!(told("a/b", lines), Some(json!({"of": ["l2"], "n": 1})));

@@ -99,6 +99,9 @@ pub mod quiet {
     pub const UNSAID: &str = "unsaid";
     /// Its own words waited for no answer, and people there are talking to each other ([`crate::guest`]).
     pub const OTHERS_TALK: &str = "others_are_talking";
+    /// Its own words, and none of a danger, while somebody is in need. As `pai-act` says of any hold: why stays
+    /// on the lamp.
+    pub const HELD: &str = "held";
     /// It answered with a move or a feeling, and no words.
     pub const NO_WORDS: &str = "only_marks";
 }
@@ -639,6 +642,7 @@ impl Mind {
         self.told_from(&mut telling, world.as_ref(), &none);
         let mut system = prompt_remembering(
             &self.senses.acts(),
+            self.senses.character().as_deref(),
             &remembered,
             world.as_ref(),
             time.as_deref(),
@@ -726,6 +730,7 @@ impl Mind {
             Some((found, care, again)) => (Some(found), care, again),
             None => (None, false, None),
         };
+        self.owed_as_it_is(&talk.id).await;
         let owed = self.owed_wording(&talk.id).or(found);
         let due = owed.is_some();
         // What a person asked to be told is as true after somebody's next line: only the lamp's own
@@ -909,6 +914,7 @@ impl Mind {
         self.told_from(&mut telling, world.as_ref(), &none);
         let mut system = prompt_remembering(
             &self.senses.acts(),
+            self.senses.character().as_deref(),
             &remembered,
             world.as_ref(),
             time.as_deref(),
@@ -1097,9 +1103,11 @@ impl Mind {
         // alone, and the rest follows them.
         let left = deadline.saturating_duration_since(Instant::now());
         // Words no record may have go in one ask, so that the decision that says so is out before
-        // they are heard.
+        // they are heard. So do its own beside somebody in need: they are weighed whole.
+        let in_need = to == SaidFor::Own && self.somebody_in_need();
         let soon = match decide(true, None).withheld {
             Some(_) => left,
+            None if in_need => left,
             None => WHOLE_WITHIN.min(left),
         };
         // One sentence is only complete as the model finishes: nothing more comes to be read.
@@ -1124,8 +1132,17 @@ impl Mind {
         let own_words = marks::split(&first, &library).0;
         // The voice's answer needs its way back too.
         let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
-        let fits =
-            to != SaidFor::Own || own_words.is_empty() || self.may_say(&own_words, until).await;
+        let unfit = if to != SaidFor::Own {
+            None
+        } else if in_need {
+            let fits = ended
+                && !own_words.is_empty()
+                && self.fits_beside_somebody_in_need(&own_words, until).await;
+            (!fits).then_some(quiet::HELD)
+        } else {
+            let fits = own_words.is_empty() || self.may_say(&own_words, until).await;
+            (!fits).then_some(quiet::OTHERS_TALK)
+        };
         // A person's line, or a newer moment, came while the words were written: nothing said.
         if !current() {
             let decision = decide(false, Some(quiet::SUPERSEDED));
@@ -1155,8 +1172,8 @@ impl Mind {
         // It thought better of it: taken, so the stream isn't asked for it again, and what it marked
         // without words goes at once. Left out for a talk of others, its gestures go with the words.
         let unsaid = marked.iter().any(|(mark, _)| *mark == Marked::Quiet);
-        if words.is_empty() || unsaid || !fits {
-            if fits {
+        if words.is_empty() || unsaid || unfit.is_some() {
+            if unfit.is_none() {
                 self.ask_marked_say(id, 1, &marked, false, &mut acts);
             }
             let kept = Taken {
@@ -1166,12 +1183,10 @@ impl Mind {
             };
             let mut decision = decide(
                 false,
-                Some(if !fits {
-                    quiet::OTHERS_TALK
-                } else if unsaid {
-                    quiet::UNSAID
-                } else {
-                    quiet::NO_WORDS
+                Some(match unfit {
+                    Some(why) => why,
+                    None if unsaid => quiet::UNSAID,
+                    None => quiet::NO_WORDS,
                 }),
             );
             decision.acts.extend(acts);

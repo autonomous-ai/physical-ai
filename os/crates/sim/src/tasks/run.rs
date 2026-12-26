@@ -4,7 +4,7 @@
 //! Each goal is an ask, and ends with one `robot/outcome` of the tasks
 //! (`what: run`): its `ask` the goal's call id, its `cause` the confirm's.
 //! A confirm the stand-in refuses is `dropped` with its code; a confirmed one
-//! is told as a task (`tasks/step`, `tasks/status`) and, once that has ended,
+//! is told as a task (`agent/step`, `tasks/status`) and, once that has ended,
 //! finished `succeeded` and told `did`, or `cancelled` and `cut` when it was
 //! stopped, or `failed` with `--tasks-fail`. A skill is asked for on `tasks/request` (contract 0.217), weighed as
 //! pai-tasks weighs it, and starts at once with its `words`, with nothing
