@@ -2220,6 +2220,7 @@ impl Mind {
             handed_on: false,
             names_it: false,
             pictures: Default::default(),
+            view_us: 0,
             telling: self.telling(
                 &id,
                 serde_json::json!({"cause": "line", "cause_id": line.line, "also": line.also()}),
@@ -3187,27 +3188,35 @@ impl Mind {
                 continue;
             }
             // "What's on your left?" asks a turn and a picture at once: the picture is of where the
-            // head went, so the turn's end comes first. An answer let go meanwhile waits for nothing.
+            // head went, so the turn's end comes first, and the light's in "light it up and read it to me". An answer
+            // let go meanwhile waits for nothing.
             let mut there = None;
             if call.name == see::NAME && answer.stopped.is_none() {
-                let (mut turns, rest): (Vec<_>, _) = std::mem::take(&mut awaited)
+                let (mut before, rest): (Vec<_>, _) = std::mem::take(&mut awaited)
                     .into_iter()
-                    .partition(|turn: &(usize, String, Duration)| {
-                        acts::turns_the_head(&calls[turn.0].name)
+                    .partition(|act: &(usize, String, Duration)| {
+                        acts::changes_the_view(&calls[act.0].name)
                     });
                 awaited = rest;
-                if !turns.is_empty() {
-                    turns.iter_mut().for_each(|turn| turn.2 = see::ARRIVED);
-                    let asked: Vec<usize> = turns.iter().map(|turn| turn.0).collect();
+                if !before.is_empty() {
+                    let turns = |act: &&mut (usize, String, Duration)| {
+                        acts::turns_the_head(&calls[act.0].name)
+                    };
+                    let turned = before.iter_mut().filter(turns).map(|turn| {
+                        turn.2 = see::ARRIVED;
+                        turn.0
+                    });
+                    let turned: Vec<usize> = turned.collect();
                     tokio::select! {
-                        () = self.came_to(turns, &mut results) => {}
+                        () = self.came_to(before, &mut results) => {}
                         () = answer.out.closed() => {}
                     }
                     let ended = |at: &usize| {
                         let state = &results[*at]["state"];
                         state != "started" && state != outcomes::NOT_BEGUN
                     };
-                    there = Some((asked.iter().all(ended), pai_bus::monotonic_us()));
+                    there = (!turned.is_empty()).then(|| turned.iter().all(ended));
+                    answer.view_us = pai_bus::monotonic_us();
                 }
             }
             // A superseded answer's acts were promised by its words heard: asked, unless a newer
@@ -3507,7 +3516,11 @@ impl Mind {
         if answer.stopped.is_some() {
             return results;
         }
+        let changed = (awaited.iter()).any(|act| acts::changes_the_view(&calls[act.0].name));
         self.came_to(awaited, &mut results).await;
+        if changed {
+            answer.view_us = pai_bus::monotonic_us();
+        }
         for (at, whether) in ask_them {
             // What didn't begin leaves nothing to ask.
             if results[at]["ok"] == true {
@@ -4577,24 +4590,23 @@ impl Mind {
 
     /// A `see` the model called: what it is told beside the picture, or why there is none. A read, as
     /// a search is. The picture is kept in `answer` for the model's next message alone, so no record
-    /// of the results has it. It is one taken since they had asked, or since the turn asked before it (`there`: whether
-    /// that has ended, and when).
+    /// of the results has it. It is one taken since they had asked, and since this answer's own acts changed what it shows.
+    /// `there`: whether the turn asked before it has ended.
     async fn see(
         &self,
         line: &Line,
         call: &Call,
-        there: Option<(bool, u64)>,
+        there: Option<bool>,
         answer: &mut Answer,
     ) -> Value {
         let senses = self.senses.clone();
         // The eyes give their newest, which may be from before the question: what they held up then wasn't there yet.
-        let since_us = there.map_or(line.said_us(), |(_, since_us)| since_us);
+        let since_us = line.said_us().max(answer.view_us);
         let they_asked = !line.is_note() && !self.at_its_time(&line.line);
         let seen = tokio::task::spawn_blocking(move || senses.see(since_us, they_asked)).await;
         let (told, bytes) = match seen {
             Ok(Ok(seen)) => {
                 let world = self.world().await;
-                let there = there.map(|(there, _)| there);
                 let told = see::told(&seen.glimpse, line.said_us(), there, world.as_ref());
                 let bytes = seen.jpeg.len();
                 answer.pictures.insert(call.id.clone(), seen.jpeg);
@@ -4811,6 +4823,8 @@ struct Answer {
     marked: u32,
     /// The pictures it saw ([`see`]), by the call that asked for each, until the model is given them.
     pictures: std::collections::HashMap<String, Vec<u8>>,
+    /// When its own acts last changed what a picture shows ([`acts::changes_the_view`]): 0, not yet.
+    view_us: u64,
     /// The acts it called, begun or waiting their turn, that no mark has named yet: the first mark
     /// of one is that act (the PM, 25 Dec), as the model writes "[bob] Like this!" of the bob it
     /// has just called.
