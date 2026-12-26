@@ -2808,6 +2808,12 @@ def ends_scene(leave=(), dance="cut", by="voice-stop-1", why=None, told="nothing
 
 
 def ends_test():
+    # An end on act/progress alone keeps the same before and after in a recording.
+    fields = {"effect": "changed", "changes": [{"thing": "how fast you speak", "was": "normal", "now": "slow"}]}
+    step = {"id": "pace", "kind": "setting", "status": "done", "what": "set_setting.speech_speed", **fields}
+    converted = check.act_ends.ends_beside([("act/progress", step)])
+    kept = len(converted) == 1 and all(converted[0][1].get(k) == v for k, v in fields.items())
+    expect("act/progress: the recording keeps the effect and both settings", (0 if kept else 1, converted), 0)
     run = lambda r: r.run("seam-asks-end", "--thought-asked", "{dir}/thought.jsonl")
     expect("seam-asks-end: told of the dance after the stop fails",
            run(ends_scene(told="What you are doing now: act.music_jazz (body, for 13 s).")), 1, "FAIL cut-is-over: 1 of the stream's 1 asks")
