@@ -23,7 +23,10 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq libasound2-dev libclang-dev
       - run: |
+          cargo test --locked -p pai-msgs --test it -- an_outcome_is_the_contracts_one_event_for_every_actor
           cargo test --locked -p pai-act -p pai-mind --lib --no-fail-fast -- a_visit_permission_is_worded settings:: work_goes_where_pai_tasks_keeps_it own_face:: a_setting_is_changed_by_its_owner a_skills_note_is_worded
+          cargo test --locked -p pai-setup --test it -- settings::
+          cargo test --locked -p pai-volume --lib -- --test-threads=2
       - if: success() || failure()
         run: |
           cargo fmt --check -p pai-act -p pai-mind
