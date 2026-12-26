@@ -456,7 +456,7 @@ fn who_set_the_lamp_up_is_known_by_the_typed_name_or_by_their_own_word() {
     lamp.pages.said_of_set_up(PERSON, true).unwrap();
     assert_eq!(owner(&two), Some((PERSON.into(), "Binh".into())));
     assert!(!may(PERSON, &two) && !may(FRIEND, &two));
-    let kept = fs::read_to_string(lamp.dir.join("memory/pages/set_up.json")).unwrap();
+    let kept = fs::read_to_string(lamp.pages.root().join("set_up.json")).unwrap();
     assert!(!kept.contains("Binh") && !kept.contains("Chi"), "{kept}");
     // The one whose name was typed comes later, and stays the owner under a new name.
     for name in ["mai", "Maya"] {
