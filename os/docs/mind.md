@@ -408,7 +408,9 @@ the model has written by then.
 
 A begun talk that isn't used is one more call of the model, thrown away. The journal says so, with why:
 `not_called` (the answer was no, or there was none), `ended` (a stop, a mute, a forget, or it was answered along with a newer
-line), `said_on` (begun at a pause, and then the person went on: a new one is begun with all their words), `a_forget`,
+line), `answered` (the line had its answer already), `no_words` (its second reading found none), `said_on` (begun at a pause,
+and then the person went on: a new one is begun with all their words), `asked_again` (nobody could say at the pause whether it
+was for the lamp, and that is asked once more with the same words: a new one is begun too), `a_forget`,
 `another_line` (an older line waits with it now), `who_said_it` (the eyes know by now who it is), `something_said` (the lamp or
 a person said more meanwhile; the oldest of the last lines falling out, by number or by age, is no news) or `the_care_line` (who
 says the line with a place to turn has changed). After the last five the line is asked anew:
