@@ -101,7 +101,7 @@ mic2/audio mic2/over_voice mic2/sleep_audio policy/decisions room/activity room/
 skills/ask skills/tasks speaker/audio speaker/play speaker/played speaker1/play tasks/engines tasks/status tasks/step think/slow/events
 voice/decision voice/exchange voice/heard voice/line voice/said voice/tone world/state
 body/move/reply body/move/request body/posture body/request
-gate/ask_stop/reply gate/ask_stop/request gate/hold gate/mute/reply
+gate/ask_stop/reply gate/ask_stop/request gate/hold gate/may_say gate/mute/reply
 gate/mute/request gate/senses hearing/turn memory/ahead
 mind/decision mind/moment/reply mind/moment/request
 robot/outcome setup/meeting setup/voice setup/zone skills/changed skills/impulses skills/run/reply skills/run/request

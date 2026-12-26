@@ -802,6 +802,7 @@ const BUS_TOPICS: &[&str] = &[
     "gate/ask_stop/reply",
     "gate/ask_stop/request",
     "gate/hold",
+    "gate/may_say",
     "gate/mute/reply",
     "gate/mute/request",
     "gate/muted",

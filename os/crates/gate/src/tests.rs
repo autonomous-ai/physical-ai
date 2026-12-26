@@ -892,7 +892,7 @@ fn a_hand_on_the_head_stops_the_lamp_while_it_speaks() {
         gate.touched(&hand(70 * S, 70 * S + 60_000, true), 70 * S + 70_000)
             .is_some()
     );
-    // In the quiet, with a voice that says nothing any more, with touch off, read late or asleep: no stop.
+    // In the quiet, with a voice that says nothing any more, with touch off, read late or asleep and silent: no stop.
     let of = |gate: &mut Gate, enabled, late| {
         gate.touched(
             &hand(20 * S, 20 * S + 60_000, enabled),
@@ -906,9 +906,13 @@ fn a_hand_on_the_head_stops_the_lamp_while_it_speaks() {
         of(&mut speaking(Voice::Speaking, 20 * S), true, FRESH_US),
         None
     );
-    let mut muted = speaking(Voice::Speaking, 20 * S);
-    muted.muted(Mute::PutToSleep);
-    assert_eq!(of(&mut muted, true, 0), None);
+    let mut asleep = speaking(Voice::Resting, 20 * S);
+    asleep.muted(Mute::PutToSleep);
+    assert_eq!(of(&mut asleep, true, 0), None);
+    // What sounds on a lamp put to sleep is an alarm (contract 0.367): the hand ends it.
+    let mut rings = speaking(Voice::Speaking, 20 * S);
+    rings.muted(Mute::PutToSleep);
+    assert!(of(&mut rings, true, 0).is_some());
 }
 
 /// Contract 0.367: what the lamp may say goes by what a person wants, not by what may come in. Asleep it
@@ -935,6 +939,7 @@ fn what_the_lamp_may_say_goes_by_what_a_person_wants() {
     gate.muted(Mute::Muted);
     assert_eq!(says(&mut gate, 5 * S), (MaySay::Nothing, Some(5 * S)));
     gate.muted(Mute::Open);
+    gate.controls(&open, 5 * S);
     assert_eq!(says(&mut gate, 5 * S), (MaySay::All, None));
     gate.controls(&closed, 6 * S);
     assert_eq!(says(&mut gate, 6 * S), (MaySay::Nothing, Some(6 * S)));
