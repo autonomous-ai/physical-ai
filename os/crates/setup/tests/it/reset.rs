@@ -1562,7 +1562,7 @@ fn every_product_data_folder_is_wiped_by_the_reset_or_kept_for_a_reason() {
     assert!(
         named_in_code
             .iter()
-            .any(|path| path == "/var/lib/pai/voice/marked"),
+            .any(|path| path == "/var/lib/pai-body/peaks"),
         "the crates' constants were read: {named_in_code:?}"
     );
     for (kept, why) in KEPT_IN_CODE.iter().chain(FORGOTTEN_IN_CODE.iter()) {
@@ -1593,6 +1593,40 @@ fn every_product_data_folder_is_wiped_by_the_reset_or_kept_for_a_reason() {
         unnamed.is_empty(),
         "named in a crate's code, neither wiped by the product's reset plan nor forgotten by a code step nor kept for a reason: {unnamed:?}"
     );
+}
+
+/// What `pai-voice` kept of people, and no program names any more since it went (December 2026): a lamp that once ran it
+/// has it still, so the plan goes on wiping it. Its `day-tally`, `language-said`, `tts-cache` and `history-forget.json`
+/// hold numbers and the lamp's own lines, nobody's words, and stay.
+const OF_THE_OLD_VOICE: [&str; 15] = [
+    "/var/lib/pai/voice/sessions",
+    "/var/lib/pai/voice/onboarding",
+    "/var/lib/pai/voice/schedule-delivery",
+    "/var/lib/pai/voice/first-output",
+    "/var/lib/pai/voice/tasks-told",
+    "/var/lib/pai/voice/near-call.json",
+    "/var/lib/pai/voice/made-skills",
+    "/var/lib/pai/voice/marked",
+    // The sound of reminders, from before #8671: its own start used to remove them.
+    "/var/lib/pai/voice/ring-clips",
+    "/var/lib/pai/voice/history-marks.json",
+    "/var/lib/pai/voice/mute",
+    "/run/pai-voice/thread.json",
+    "/etc/pai/voice/credential",
+    "/etc/pai/voice/own",
+    "/etc/pai/voice/agents",
+];
+
+#[test]
+fn the_reset_still_wipes_what_the_old_voice_kept_of_people() {
+    let plan: Plan =
+        serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
+    for kept in OF_THE_OLD_VOICE {
+        assert!(
+            plan.wipe.iter().any(|path| path == Path::new(kept)),
+            "{kept}"
+        );
+    }
 }
 
 /// Paths named as data, not paths a systemd unit hides from its process.
@@ -1648,29 +1682,7 @@ ExecStart=/bin/tool InaccessiblePaths=/var/lib/argument-store
 
 /// What a crate's code keeps under `/var/lib` and the reset leaves, each
 /// for a reason (#7771).
-const KEPT_IN_CODE: [(&str, &str); 14] = [
-    // PARKED (#8906, #8671): the ring clips' folder before #8671, no plan
-    // path. The voice's start removes it
-    // (`ring_clips::OLD_DIR`), so a reset run before that start leaves it
-    // only until the next.
-    (
-        "/var/lib/pai/voice/ring-clips",
-        "removed at the voice's start",
-    ),
-    // The voice's own counts and system lines, no one's words.
-    ("/var/lib/pai/voice/day-tally", "numbers only"),
-    (
-        "/var/lib/pai/voice/language-said",
-        "which language line was said",
-    ),
-    ("/var/lib/pai/voice/tts-cache", "the system's own lines"),
-    // #8125's fallback (Friday, 19:00 on #7771): its epoch is how the voice
-    // notices a reset and sends the account's delete a failed reset left
-    // owed; it holds hashes and turn ids, never words, and empties itself.
-    (
-        "/var/lib/pai/voice/history-forget.json",
-        "#8125's account delete fallback",
-    ),
+const KEPT_IN_CODE: [(&str, &str); 9] = [
     // The failure lines a moved lamp's voice says (#2943), software.
     (
         "/var/lib/pai/voice/notices",
@@ -2945,8 +2957,6 @@ const SHUTDOWN_READERS: &[(&str, &[&str])] = &[
     ("controls", &["pai-controls.service"]),
     ("ring-loop", &["pai-light.service"]),
     ("setup", &["pai-setup-reset.service"]),
-    // The old voice's, which no unit of the product runs.
-    ("voice", &[]),
 ];
 
 /// The switch census for `PAI_SHUTDOWN` (the first builder, 22:1x on 30

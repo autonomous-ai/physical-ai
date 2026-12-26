@@ -54,6 +54,7 @@
     "/var/lib/pai/voice/near-call.json",
     "/var/lib/pai/voice/made-skills",
     "/var/lib/pai/voice/marked",
+    "/var/lib/pai/voice/ring-clips",
     "/var/lib/pai/voice/history-marks.json",
     "/var/lib/pai/light",
     "/var/lib/pai-journal",

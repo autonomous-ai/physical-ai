@@ -148,7 +148,9 @@ near rule's bar measured at setup `/var/lib/pai/voice/near-call.json`
 (#753), the
 skills made by voice and kept unconfirmed `/var/lib/pai/voice/made-skills`
 (`PAI_MAKE_SKILL`, #2011), the "that was weird" session copies
-`/var/lib/pai/voice/marked` (`PAI_MARK_WEIRD`, #7771), the ids of the
+`/var/lib/pai/voice/marked` (`PAI_MARK_WEIRD`, #7771), the sound of
+reminders in `/var/lib/pai/voice/ring-clips` (from before #8671; the old
+voice removed it as it started), the ids of the
 turns sent to the account `/var/lib/pai/voice/history-marks.json` (#7771;
 not `history-forget.json` beside it, #8125's record of the account's delete
 still owed, which holds no words and is how the voice notices a reset), the
