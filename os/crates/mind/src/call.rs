@@ -344,6 +344,8 @@ impl Call {
 
     /// `heard`, a line still open, came with what they had said when they paused. The same pause again
     /// says that they are quiet still and it was another voice that spoke: a radio's.
+    /// The one told last is the line's newest, though it be an earlier moment: beside a radio, what the
+    /// asker said is told alone once their voice is gone, which can be before the line's last quiet.
     fn paused(&mut self, heard: &HearingLine) {
         let Some(until_us) = heard.until_us else {
             return;
@@ -353,8 +355,8 @@ impl Call {
         let Some(line) = line.filter(|line| !line.heard) else {
             return;
         };
-        if let Some(pause) = (line.pause.as_mut()).filter(|pause| pause.until_us >= until_us) {
-            if pause.until_us == until_us && std::mem::take(&mut pause.over) && !pause.asked {
+        if let Some(pause) = (line.pause.as_mut()).filter(|pause| pause.until_us == until_us) {
+            if std::mem::take(&mut pause.over) && !pause.asked {
                 self.pauses.push(heard.line.clone());
             }
             return;
