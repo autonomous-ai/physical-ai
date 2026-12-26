@@ -94,9 +94,9 @@ pub enum View {
 /// What was heard in a line's sound beside its words, by the lamp's two other models of sound.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Sounds {
-    /// How near the sound at the line's start came to the lamp's name, when it wasn't near enough
-    /// to call it ([`super::call::Call::nearly_named`]). None when nothing near it was heard.
-    pub nearly: Option<f32>,
+    /// The strongest hearing of the name: milliseconds from the first speech
+    /// (negative when heard just before it) and the detector's score.
+    pub name: Option<(i64, f32)>,
     /// It sounded like "stop" or "wait", and the lamp went still for it.
     pub stop: bool,
 }
@@ -138,9 +138,9 @@ pub(crate) struct Room {
 }
 
 impl Sounds {
-    /// The value in the addressee question, in hundredths.
-    fn near_percent(self) -> Option<f32> {
-        self.nearly.map(|score| (score * 100.0).round())
+    /// Both facts as told in the question: milliseconds and hundredths.
+    fn name_heard(self) -> Option<(i64, f32)> {
+        self.name.map(|(at, score)| (at, (score * 100.0).round()))
     }
 }
 
@@ -162,7 +162,7 @@ impl Room {
             && self.turned == now.turned
             && self.view == now.view
             && self.sounds.stop == now.sounds.stop
-            && self.sounds.near_percent() == now.sounds.near_percent()
+            && self.sounds.name_heard() == now.sounds.name_heard()
             && self.same_speakers(gone, now, same_source)
     }
 
@@ -457,11 +457,12 @@ pub fn told(heard: &Heard) -> String {
     if before.is_empty() {
         text.push_str("- nothing\n");
     }
-    if let Some(near) = heard.sounds.near_percent() {
-        let sure = crate::call::LEAST_SCORE * 100.0;
+    if let Some((at, score)) = heard.sounds.name_heard() {
+        let when = if at < 0 { "before" } else { "after" };
         let _ = writeln!(
             text,
-            "The start of what was just said sounded much like your name: {near} of 100, and from {sure} you are sure. So a name at the start of its words may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours."
+            "{} ms {when} the start of this line, the sound detector scored your name {score} of 100. Someone may have called you there even if the words were written wrong. Your name can also sound like part of what people say to each other.",
+            at.unsigned_abs()
         );
     }
     if heard.sounds.stop {
@@ -896,7 +897,7 @@ mod tests {
                 ]),
             );
             let mut heard = Heard::of(&line, 102 * S, &world).unwrap();
-            heard.sounds.nearly = Some(near);
+            heard.sounds.name = Some((300, near));
             (heard.room(&world), told(&heard))
         };
         let (first, question) = room(3, 1, 0.581);
@@ -1124,26 +1125,34 @@ mod tests {
     /// heard at 0.59, and the model, told nothing of it, said the line was somebody else's.
     #[test]
     fn a_sound_near_its_name_is_told_and_no_other_line_changes() {
-        let line = |nearly| Heard {
-            sounds: Sounds {
-                nearly,
-                stop: false,
-            },
+        let line = |name| Heard {
+            sounds: Sounds { name, stop: false },
             ..logo()
         };
-        let (without, with) = (told(&line(None)), told(&line(Some(0.59))));
-        let near = "The start of what was just said sounded much like your name: 59 of 100, and from \
-                    90 you are sure. So a name at the start of its words may be yours, written down \
-                    wrong: that happens often. Or it was somebody's name that sounds like yours.\n";
-        assert!(with.contains(near), "{with}");
-        assert_eq!(with.replace(near, ""), without);
+        let without = told(&line(None));
+        for (ms, score, expected) in [
+            (
+                -120,
+                0.59,
+                "120 ms before the start of this line, the sound detector scored your name 59 of 100.",
+            ),
+            (
+                9130,
+                0.95,
+                "9130 ms after the start of this line, the sound detector scored your name 95 of 100.",
+            ),
+        ] {
+            let with = told(&line(Some((ms, score))));
+            let added = with.lines().find(|l| l.starts_with(expected)).unwrap();
+            assert_eq!(with.replace(&format!("{added}\n"), ""), without);
+        }
     }
 
     /// "Stop!" heard at 0.96 over a light show and written "So" (the test lamp, 26 Dec).
     #[test]
     fn a_sound_like_a_stop_is_told_and_no_other_line_changes() {
         let line = |stop| Heard {
-            sounds: Sounds { nearly: None, stop },
+            sounds: Sounds { name: None, stop },
             ..logo()
         };
         let (without, with) = (told(&line(false)), told(&line(true)));
@@ -1279,7 +1288,7 @@ mod tests {
     #[tokio::test]
     async fn a_stop_is_an_answer_only_where_the_sound_was_like_one() {
         let heard = |stop| Heard {
-            sounds: Sounds { nearly: None, stop },
+            sounds: Sounds { name: None, stop },
             ..logo()
         };
         for (word, to, kind) in [
@@ -1305,7 +1314,7 @@ mod tests {
             (false, Some("the fox crept closer".to_owned()), false),
         ] {
             let heard = Heard {
-                sounds: Sounds { nearly: None, stop },
+                sounds: Sounds { name: None, stop },
                 saying,
                 ..logo()
             };
