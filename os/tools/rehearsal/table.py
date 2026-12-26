@@ -40,7 +40,8 @@ def main(out):
     for name, was in switch.items():
         if "known" in was:
             items = was["known"].get("items")
-            knows = ", ".join(str(i.get("text", "?")) + (" (rings)" if i.get("state") == "pending" else "") for i in items) or "none" if isinstance(items, list) else str(was["known"])
+            knows = ", ".join(str(i.get("text", "?")) + (" (rings)" if i.get("state") == "pending" else "")
+                              + ("" if was["looks"].get(str(i["id"])) == 6 else f" ({was['looks'].get(str(i['id']))} of 6 looks)") for i in items) or "none" if isinstance(items, list) else str(was["known"])
             print(f"- {name.removeprefix('alarms, ')}: {knows}" + (f"; refused: {was['refused']}" if was["refused"] else ""),
                   "; in its folder:", ", ".join(was["files"]))
     print("\n## The old voice\n")

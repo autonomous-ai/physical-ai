@@ -189,6 +189,9 @@ def a_page_of_a_persons():
     time.sleep(60)
 
 
+LOOKS = 6
+
+
 def alarms(out, name, add=()):
     """Sets ADD, then writes down what the lamp knows of, and what lies in its schedule's folder."""
     said = []
@@ -199,10 +202,17 @@ def alarms(out, name, add=()):
             answer = schedule(op="set", guard=guard, text=text, when=when)
             if not answer.get("ok"):
                 said.append(answer)
-        known = schedule(op="list_set")   # a page's own times too, which `list` leaves out
+        # A page's own times too, which `list` leaves out. They rest for a moment when the skills' heartbeat comes late, so one look can miss them.
+        known, looks = {}, {}
+        for look in range(LOOKS):
+            time.sleep(3 if look else 0)
+            now = schedule(op="list_set")
+            for item in now.get("items", []):
+                looks[str(item["id"])] = looks.get(str(item["id"]), 0) + 1
+            known = max(known, now, key=lambda list_: len(list_.get("items", [])))
     except (OSError, ValueError, KeyError) as error:
-        known = {"error": repr(error)}
-    out[name] = {"known": known, "refused": said, "files": sorted(os.listdir("/var/lib/pai-schedule/store"))}
+        known, looks = {"error": repr(error)}, {}
+    out[name] = {"known": known, "looks": looks, "refused": said, "files": sorted(os.listdir("/var/lib/pai-schedule/store"))}
     print("ALARMS", name, json.dumps(out[name]), flush=True)
 
 
