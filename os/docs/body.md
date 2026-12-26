@@ -311,12 +311,23 @@ moves it a few counts a step, a gesture 21, and an arm let go by a hand
 goes back down to its resting goal at 50 a step), or lie between that goal
 and where the joint was last read, if that reading was within 50 of the one
 before it: a hold where it is, as when it gives way to a hand, is taken hold
-of or stops pushing, never asks it past either. A goal that is neither is
-not written. The guard only stops: what makes the arm's goals never asks
-it. Each step, after the rise or fold, a gesture, a hold or its release,
-the rest and a shift have made them, `Bus::eased` moves each arm goal at
-most 50 counts from the one last written unless the guard takes it as it
-is. A goal outside the joint's window, or more than 400 counts away
+of or stops pushing, never asks it past either. The wire refuses a goal
+that meets neither condition.
+
+On 26 December a fast move coasted to a stop and the elbow was asked
+for 3,001 when its window ended at 2,999. A stop now stays within the
+move’s reach just as a pause does, so the arm starts home from the pose
+it held (`a_stop_in_a_fast_drawn_move_keeps_the_arm_in_its_window`).
+After rise or fold, gesture, hold, lead, breath and lean, the body also
+bounds the combined goal to each joint’s active window before easing.
+It reports each cut once, as for the head
+(`the_combined_arm_goal_is_bounded_by_the_active_window`).
+Startup recovery still uses its wider window while folding a joint found
+outside its usual range (`an_arm_found_past_its_window_is_folded_from_there`).
+
+`Bus::eased` moves each arm goal at most 50 counts from the one last
+written unless the guard takes it as it is. A goal that reaches the guard
+outside the joint's window, or more than 400 counts away
 (`ARM_EASE_REACH`: what a hold let go needs, a gesture's 360 at most; the
 largest over 378 simulated runs of every clip after a held arm on both
 lamps' flags was 318), is not eased toward: the guard refuses it at once
