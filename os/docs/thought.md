@@ -216,7 +216,7 @@ c8066931281). While `act/now` isn't heard nothing is told of it. Its own words t
 **What it keeps to say until they turn to it** ([0.288](contract/0.288.md), `Stream::kept_until_turned`):
 `- when they turn to me: say hello` is a `talk` with `when: "turned"`. It isn't asked with the step. Each moment tells it
 (`You keep this to say when they turn to you: "say hello".`) until the world tells that somebody turned to the lamp, or a line was for it: then
-its voice is asked, with the time it was chosen. Once the world says that nobody is here (a turned back, with no face to see, is no leaving) it is let go, and the stream is told so. Sleep and a
+its voice is asked, with the time it was chosen. Once the world says that nobody is here (a turned back, with no face to see, is no leaving) it is let go, and so it is when a person stops or mutes the lamp after the step that chose it began (`Fresh::quieted`). The stream is told why. Sleep and a
 forget let it go too. The step's moves don't wait with it. One is kept, the newest.
 The picture itself keeps `here` without its `since_us` and leaves `turn` and `doing` out: a
 monotonic time means nothing to the model. So it doesn't greet someone who has been there all

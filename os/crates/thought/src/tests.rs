@@ -5718,6 +5718,50 @@ async fn what_it_keeps_is_gone_when_they_leave_or_it_forgets() {
     }
 }
 
+/// A person's stop or mute ends what it chose to say before it, also when it comes as a line for the
+/// lamp. What it chose after a stop stays.
+#[tokio::test]
+async fn a_stop_or_a_mute_ends_what_it_keeps() {
+    let after = |at_us, how| {
+        let mut fresh = Fresh::default();
+        fresh.quieted(at_us, how);
+        fresh
+    };
+    let mut line = Fresh::default();
+    line.judged(
+        serde_json::from_value(json!({
+            "line": "line-3", "called": {"open": true, "why": "name"}, "waited_ms": 900,
+            "at_us": 2_500_000, "kind": "stop", "ended_us": 1_900_000, "settled": true,
+        }))
+        .unwrap(),
+    );
+    for (fresh, how) in [
+        (after(1_900_000, "stopped you"), Some("stopped")),
+        (after(2_400_000, "muted you"), Some("muted")),
+        (line, Some("stopped")),
+        (after(900_000, "stopped you"), None),
+    ] {
+        let (model, mut stream, _) = keeping(&awake()).await;
+        let out = stream.poll(2_500_000, &awake(), fresh.clone());
+        assert!(said(&out).is_empty(), "{fresh:?}: {out:?}");
+        assert_eq!(stream.keeps_to_say(), how.is_none(), "{fresh:?}");
+        let turned = Fresh {
+            turned: true,
+            ..Fresh::default()
+        };
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let mut out = stream.poll(3_000_000, &awake(), turned);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        out.extend(stream.poll(3_100_000, &awake(), Fresh::default()));
+        assert_eq!(said(&out).len(), usize::from(how.is_none()), "{fresh:?}");
+        if let Some(how) = how {
+            let let_go = format!("talk say hello (let go, they {how} you)");
+            let told = all_told(&stream, &model);
+            assert!(told.contains(&let_go), "{let_go}: {told}");
+        }
+    }
+}
+
 /// Whether somebody is turned to the lamp is the world's own count.
 #[test]
 fn the_view_says_whether_somebody_is_turned_to_the_lamp() {

@@ -344,6 +344,19 @@ fn is_secret(line: &SaidLine, secrets: &std::collections::VecDeque<String>) -> b
     (line.answers.iter().chain(&line.ask)).any(|of| secrets.contains(of))
 }
 
+/// A person's stop on `act/request`: on Linux from `pai-gate` alone, and off it no sender is named.
+fn stops(bus: &pai_bus::Bus) -> std::io::Result<pai_bus::Subscriber> {
+    #[cfg(target_os = "linux")]
+    return bus.subscribe_from(
+        ActRequest::TOPIC,
+        SOURCE,
+        ActRequest::TYPE,
+        pai_msgs::GateStop::WRITERS,
+    );
+    #[cfg(not(target_os = "linux"))]
+    bus.subscribe_typed(ActRequest::TOPIC, SOURCE, ActRequest::TYPE)
+}
+
 /// How an act ended, whichever part's, and one that never began too: told in every moment, once,
 /// with what came of it.
 /// `run` marks this start's own steps, so an ask that was the model's own is told as that. Of any
@@ -688,6 +701,8 @@ fn run(args: Args) -> Result<(), String> {
             .map_err(|error| format!("{topic}: {error}"))
     };
     let mut events = subscribe(WorldEvent::TOPIC, WorldEvent::TYPE)?;
+    // A person's stop, from `pai-gate` alone.
+    let mut stops = stops(&bus).map_err(|error| format!("{}: {error}", ActRequest::TOPIC))?;
     let mut lines = subscribe(HearingLine::TOPIC, HearingLine::TYPE)?;
     let mut lines_known = std::collections::VecDeque::new();
     // The lines heard before the last forget: a reply to one may name what was forgotten, so it goes
@@ -825,6 +840,9 @@ fn run(args: Args) -> Result<(), String> {
                         continue;
                     }
                     fresh.turned |= event.kind == WorldEventKind::Facing;
+                    if event.kind == WorldEventKind::Muted {
+                        fresh.quieted(event.at_us, "muted you");
+                    }
                     if event.kind.is_of_a_line() {
                         fresh.once.push(event_told(&event));
                     }
@@ -836,6 +854,11 @@ fn run(args: Args) -> Result<(), String> {
                         }
                         fresh.events.push(event_told(&event));
                     }
+                }
+            }
+            for message in take(&mut stops) {
+                if let Some(stop) = pai_msgs::GateStop::read(&message) {
+                    fresh.quieted(stop.said(), "stopped you");
                 }
             }
             // A line heard is told in the next step and starts none itself (#12464
