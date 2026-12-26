@@ -44,7 +44,7 @@
 mod asked;
 pub mod run;
 mod saying;
-pub(crate) use asked::address;
+pub(crate) use asked::{address, opening};
 pub use asked::{addressed, opens_with};
 
 use crate::{
@@ -1747,11 +1747,6 @@ impl Call {
             score,
         ))
     }
-}
-
-/// Whether the lamp's name, as speech to text writes it, is anywhere among `words`.
-pub(crate) fn names_the_lamp(words: &str) -> bool {
-    asked::has_the_name(words)
 }
 
 impl Line {

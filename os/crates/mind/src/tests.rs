@@ -3417,7 +3417,6 @@ impl Senses for Aware {
             cut: false,
             as_is: false,
             of: Vec::new(),
-            misnamed: false,
             unheard: String::new(),
         }]
     }
@@ -7434,7 +7433,6 @@ async fn a_computer_is_signed_in_and_no_record_has_its_code_or_account() {
                 cut: false,
                 as_is: false,
                 of: vec!["l-4".to_owned(), "l-3".to_owned()],
-                misnamed: false,
                 unheard: String::new(),
             })
             .into_iter()
@@ -7750,7 +7748,6 @@ async fn a_face_from_a_photo_is_kept_with_their_own_yes_to_the_question_alone() 
         cut: false,
         as_is: false,
         of: vec![of.into()],
-        misnamed: false,
         unheard: String::new(),
     };
     let asked = vec![said("d-7-s1", ask)];
@@ -7849,7 +7846,6 @@ async fn words_of_harm_are_answered_at_once_whatever_was_asked() {
         cut: false,
         as_is: false,
         of: vec!["d-7-s1".into()],
-        misnamed: false,
         unheard: String::new(),
     };
     let senses = Arc::new(AtThePhoto {
@@ -12674,7 +12670,6 @@ impl Senses for Room {
             cut: false,
             as_is: false,
             of: Vec::new(),
-            misnamed: false,
             unheard: String::new(),
         };
         self.quiet_now.then_some(said).into_iter().collect()
@@ -16648,7 +16643,6 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             cut: false,
             as_is: false,
             of: vec![format!("t-{s}")],
-            misnamed: false,
             unheard: String::new(),
         };
         let mut lines = vec![own(240, "What's your name?", false)];
@@ -16998,35 +16992,33 @@ async fn a_short_answer_starts_without_waiting_for_a_name() {
     }
 }
 
-/// Without confirmation, the words stay intact and the talk still gets the original note.
+/// Talk gets the hearing's words without a second guess about the name, now or in history.
 #[tokio::test]
 async fn a_missing_name_leaves_the_request_intact() {
     use pai_msgs::CalledWhy::{ForMe, Name, Touch, Typed};
-    let sure = Some("you know the sound of it. It was written down wrong");
-    let maybe = Some("most likely they said \"Lamp\" and it was written down wrong");
-    for (words, why, told) in [
-        ("Hey Lamp, what time is it?", Name, None),
-        ("What time is it?", Name, sure),
-        ("Louder.", Name, sure),
-        ("Yes.", Name, sure),
-        ("Hey, no, the other one.", Name, sure),
-        ("Hey Helen.", Name, sure),
-        ("Hey Halen, what time is it?", Name, sure),
-        ("Lamp, what time is it?", Name, None),
-        ("So, hey Lamp, what time is it?", Name, None),
-        ("Hey, hey Lamp, what time is it?", Name, None),
-        ("What time is it, Lamp?", Name, None),
-        ("Helen.", ForMe, maybe),
-        ("Hey, ma'am.", ForMe, maybe),
-        ("Hi, Anna.", ForMe, maybe),
-        ("Hey, no, the other one.", ForMe, maybe),
-        ("Hey, louder!", ForMe, maybe),
-        ("Hello there!", ForMe, maybe),
-        ("Hey, play.", ForMe, maybe),
-        ("What's the weather tomorrow?", ForMe, maybe),
-        ("Hey Lamp, what time is it?", ForMe, None),
-        ("Helen.", Touch, None),
-        ("Helen.", Typed, None),
+    for (words, why) in [
+        ("Hey Lamp, what time is it?", Name),
+        ("What time is it?", Name),
+        ("Louder.", Name),
+        ("Yes.", Name),
+        ("Hey, no, the other one.", Name),
+        ("Hey Helen.", Name),
+        ("Hey Halen, what time is it?", Name),
+        ("Lamp, what time is it?", Name),
+        ("So, hey Lamp, what time is it?", Name),
+        ("Hey, hey Lamp, what time is it?", Name),
+        ("What time is it, Lamp?", Name),
+        ("Helen.", ForMe),
+        ("Hey, ma'am.", ForMe),
+        ("Hi, Anna.", ForMe),
+        ("Hey, no, the other one.", ForMe),
+        ("Hey, louder!", ForMe),
+        ("Hello there!", ForMe),
+        ("Hey, play.", ForMe),
+        ("What's the weather tomorrow?", ForMe),
+        ("Hey Lamp, what time is it?", ForMe),
+        ("Helen.", Touch),
+        ("Helen.", Typed),
     ] {
         let turns = vec![Turn::says(&["Ten past four."]), Turn::says(&["A Friday."])];
         let (mind, model, _) = lamp(turns);
@@ -17038,12 +17030,9 @@ async fn a_missing_name_leaves_the_request_intact() {
         hear(&mind, line("l-2", "Hey Lamp, what day is it?")).await;
         let asked = model.asked();
         assert_eq!(asked[0].words, words, "the words stay as they were heard");
-        for note in [sure, maybe] {
-            let so = asked[0].system.contains(note.unwrap());
-            assert_eq!(so, told == note, "{words}: {}", asked[0].system);
+        for call in &asked {
+            assert!(!call.system.contains("written down wrong"), "{words}");
         }
-        let before = format!("{words}\" (they called you by your name");
-        assert_eq!(asked[1].system.contains(&before), told == sure, "{words}");
     }
 }
 
@@ -17071,11 +17060,9 @@ async fn a_line_with_an_earlier_one_answers_both() {
     let (decision, _) = hear(&mind, line).await;
     let asked = model.asked();
     assert_eq!(asked.len(), 1);
-    let told = format!(
-        " s ago, someone, not answered yet:) what's the weather? (as first heard: some words \
-                may be wrong or missing){MISNAMED}\n(now, someone:) when does Lan come?"
-    );
-    assert!(asked[0].words.ends_with(&told), "{}", asked[0].words);
+    let told = " s ago, someone, not answered yet:) what's the weather? (as first heard: some words \
+                may be wrong or missing)\n(now, someone:) when does Lan come?";
+    assert!(asked[0].words.ends_with(told), "{}", asked[0].words);
     assert!(!asked[0].system.contains("what's the weather?"));
     assert!(!asked[0].system.contains("The words of this line"));
     assert_eq!(decision.cause_id, "l-2");
@@ -17720,15 +17707,14 @@ async fn a_talk_begun_before_the_line_was_over_is_its_answer() {
 
 /// Begun as said to it by the words, and its name is known to have been heard only as the line is over
 /// (12 of 101 answers of a morning on the test lamp, 26 Dec, each asked twice). With the name in its
-/// words the model is told nothing of either, and what was begun is the answer. Without it, it is told
-/// that they said its name for sure, and is asked anew. So it is when a called line has no words.
+/// words or without, the model sees the same prompt. A call without words still needs its reason.
 #[tokio::test]
 async fn a_talk_begun_before_the_name_was_heard_is_the_answer_when_it_is_told_the_same() {
     use pai_msgs::CalledWhy::{ForMe, Name, Touch};
     for (words, at_the_pause, over, asks) in [
         ("Hey Lamp, where are my keys?", ForMe, Name, 1),
         ("Hey Lamp, where are my keys?", Name, ForMe, 1),
-        ("Where are my keys?", ForMe, Name, 2),
+        ("Where are my keys?", ForMe, Name, 1),
         ("Where are my keys?", Name, Name, 1),
         ("", Touch, Name, 2),
     ] {
@@ -17777,7 +17763,7 @@ fn what_a_line_is_told_otherwise_has_its_own_name() {
     assert_eq!(of(&|line| line.words = "Where are my keys.".into()), None);
     assert_eq!(of(&|line| line.was = was(&[], false, Some(7))), None);
     type Change<'a> = &'a dyn Fn(&mut Line);
-    let changes: [(&str, Change); 10] = [
+    let changes: [(&str, Change); 9] = [
         ("other_words", &|line| {
             line.words = "where are my cups".into();
         }),
@@ -17788,12 +17774,10 @@ fn what_a_line_is_told_otherwise_has_its_own_name() {
         ("words_as_first_heard", &|line| line.early = true),
         ("care", &|line| line.care = true),
         ("another_line", &|line| line.line = "h-1.2-4".into()),
-        ("called_otherwise", &|line| {
-            line.why = Some(pai_msgs::CalledWhy::Name);
-        }),
         // A program's note is nobody's ask, though it is told nothing of how it was called either.
         ("called_otherwise", &|line| {
             line.why = Some(pai_msgs::CalledWhy::Computer);
+            line.note = true;
         }),
     ];
     for (what, change) in changes {
@@ -17971,7 +17955,6 @@ async fn a_begun_talk_stays_when_only_the_oldest_line_fell_out() {
                 words: "in the kitchen".to_owned(),
                 by: Sayer::default(),
                 care: false,
-                misnamed: false,
                 at_us: crate::clock::now_us(),
             });
         }
@@ -19214,7 +19197,6 @@ async fn a_yes_after_something_else_the_lamp_said_forgets_nothing() {
             cut: words.is_empty(),
             as_is: false,
             of: vec![of.into()],
-            misnamed: false,
             unheard: String::new(),
         });
         hear(&mind, line("l-1", "Yes.")).await;
@@ -19394,7 +19376,6 @@ async fn a_yes_to_half_of_it_forgets_nothing_and_they_are_asked_again() {
         cut: false,
         as_is: false,
         of: vec![of.into()],
-        misnamed: false,
         unheard: String::new(),
     };
     let line = |n: &str, words: &str| Line {
@@ -20225,7 +20206,6 @@ async fn removing_a_page_takes_the_owners_second_answer_for_that_page_only() {
                 cut: false,
                 as_is: false,
                 of: vec!["t-9".into()],
-                misnamed: false,
                 unheard: String::new(),
             });
         }
@@ -20305,7 +20285,6 @@ impl Senses for Two {
             cut: false,
             as_is: false,
             of: vec![of],
-            misnamed: false,
             unheard: String::new(),
         };
         let (mail, off) = if self.1 { (20, 5) } else { (5, 20) };

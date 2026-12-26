@@ -591,7 +591,6 @@ impl Held {
                 cut: false,
                 as_is: true,
                 of: Vec::new(),
-                misnamed: false,
                 unheard: String::new(),
             })
         })

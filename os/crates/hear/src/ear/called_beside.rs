@@ -68,6 +68,15 @@ impl Ear {
         }
         if beside || !NameHeard::opens(began_us, line_us) {
             self.hears_since(began_us.saturating_sub(NameHeard::SAID_BEFORE_US));
+        } else if let Some((id, address)) = self.addresses.last()
+            && self.lines.open() == Some(id.as_str())
+            && address.heard(began_us.saturating_sub(self.began_us))
+            && self.lines.open_by() == Some(pai_msgs::HeardBy::Parakeet)
+            && let Some(service) = self.services.talk.clone()
+        {
+            // The room reader gives no word times. Listen from the call on for the first following words.
+            let from = (began_us.saturating_sub(self.began_us) * 16 / 1_000) as usize;
+            self.give(Sound::Following { from, service });
         }
     }
 

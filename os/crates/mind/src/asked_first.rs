@@ -726,7 +726,6 @@ mod tests {
             cut: false,
             as_is: false,
             of: vec![of.to_owned()],
-            misnamed: false,
             unheard: String::new(),
         }
     }
@@ -743,7 +742,6 @@ mod tests {
             cut: false,
             as_is: false,
             of: vec![of.to_owned()],
-            misnamed: false,
             unheard: String::new(),
         };
         let since = Duration::from_secs(60);

@@ -80,7 +80,6 @@ impl Senses for Eyes {
                 cut: !unheard.is_empty(),
                 as_is: false,
                 of: vec!["by-itself".to_owned()],
-                misnamed: false,
                 unheard: unheard.clone(),
             })
             .collect()
