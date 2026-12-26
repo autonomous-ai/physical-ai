@@ -1668,7 +1668,7 @@ struct Marks {
     /// own ([`Engine::hear_out`]).
     in_the_next: AtomicBool,
     /// It goes on from [`Shared::others_line`]: that voice's, not its asker's.
-    others_go_on: AtomicBool,
+    others_go_on: bool,
     /// How long its sound began before its usual start by a soft start's
     /// lead (`Start`'s `soft_lead_us`, #4226): only while its window begins
     /// with its own first sound, and 0 once it is dated from sound carried
@@ -2505,8 +2505,13 @@ impl Engine {
                         .map(|(_, words)| words.trim())
                 };
                 // The asker of the line before had finished, and the other voice
-                // talks on: this one is that voice's.
-                let others_go_on = self.kept.as_ref().is_some_and(|kept| {
+                // talks on: this one is that voice's. So is one after an answer it
+                // talked on beside.
+                let others_go_on = (self.beside.as_ref()).is_some_and(|beside| {
+                    let since = beside.ended.map(|over| now.saturating_duration_since(over));
+                    beside.privacy == privacy_generation
+                        && since.is_none_or(|since| since <= CARRY_AFTER_END)
+                }) || self.kept.as_ref().is_some_and(|kept| {
                     let since = kept.ended.map(|end| now.saturating_duration_since(end));
                     kept.session == session
                         && kept.request == self.shared.others_line.load(Ordering::Acquire)
@@ -2578,7 +2583,7 @@ impl Engine {
                     ended: AtomicBool::new(false),
                     words_back: Mutex::default(),
                     in_the_next: AtomicBool::new(false),
-                    others_go_on: AtomicBool::new(others_go_on),
+                    others_go_on,
                     soft_lead_us: AtomicU64::new(soft_lead_us),
                 });
                 let said = Arc::new(Mutex::new((0, 0)));
@@ -2702,12 +2707,6 @@ impl Engine {
                 if let Some(beside) = &mut self.beside {
                     match beside.sound_before(privacy_generation, read_completed_at_us) {
                         Some(blocks) => {
-                            // So the voice that talked on through the answer talks on in it.
-                            if let Some(turn) = self.turn.as_ref().filter(|t| t.request == request)
-                                && !turn.marks.others_go_on.swap(true, Ordering::AcqRel)
-                            {
-                                self.shared.others_line.store(request, Ordering::Release);
-                            }
                             for (samples, read_us) in blocks {
                                 self.line_sound(request, samples, read_us);
                             }
@@ -2927,7 +2926,7 @@ impl Engine {
         self.retired_through = self.retired_through.max(through);
         self.cut_short(self.retired_through);
         if let Some(beside) = &mut self.beside {
-            beside.over(self.retired_through);
+            beside.over(self.retired_through, (self.shared.clock)());
         }
         if self
             .turn
@@ -3798,7 +3797,7 @@ async fn spoken(
         // Its words are another voice's, who talked on as the asker had
         // finished: the answer waits for none of them.
         if answer_waits
-            && marks.others_go_on.load(Ordering::Acquire)
+            && marks.others_go_on
             && !said_over_it
             && !asker.as_ref().is_some_and(|asker| asker.voice.is_called())
         {
@@ -3973,7 +3972,7 @@ async fn spoken(
                         }
                         // Somebody calls the lamp in it: it is theirs from here, until
                         // they have finished and the other voice's again.
-                        if marks.others_go_on.load(Ordering::Acquire)
+                        if marks.others_go_on
                             && asker.voice.is_called()
                             && asker.finished.is_none()
                         {

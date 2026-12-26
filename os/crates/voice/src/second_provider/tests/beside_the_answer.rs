@@ -78,24 +78,54 @@ async fn what_is_said_over_an_answer_is_a_line_and_no_sound_is_lost_or_told_twic
         engine.submit(audio_at(next, sequence, sequence * 10_000));
         tokio::task::yield_now().await;
     }
-    // It is still that voice's: the answer to the person who spoke over the last
-    // one doesn't wait for it.
-    script.answer_ready.notify_one();
-    let ready = tokio::time::timeout(Duration::from_secs(5), async {
-        loop {
-            let event = engine.next().await;
-            if let ProviderOutput::AnswerReady { others, .. } = event {
-                break others;
-            }
-        }
-    });
-    assert!(ready.await.expect("the answer needn't wait"));
     engine.submit(end(next));
     turn(&mut engine).await;
     let heard = script.samples_each.lock().unwrap()[1].load(Ordering::SeqCst);
     assert_eq!(heard, 20 * pai_audio::CAPTURE_SAMPLES);
     let told = lines.lock().unwrap().clone();
     assert_eq!(told[3..], [(next, "and trains will not run".to_owned())]);
+}
+
+/// "I want to kill myself" ends the answer, and the radio talks on: the line that
+/// begins a moment later, with sound of its own alone, is that voice's, and the
+/// answer to the person doesn't wait for it. A line well after it is anybody's.
+#[tokio::test]
+async fn an_answer_to_what_was_said_over_one_does_not_wait_for_the_radio() {
+    for (at, later) in [false, true].into_iter().enumerate() {
+        let _thread = thread_held();
+        let (answer, next) = (9_981 + 2 * at as u64, 9_982 + 2 * at as u64);
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok(String::new()), Ok("moved out".to_owned())].into()),
+            ..Script::default()
+        });
+        let (mut engine, _) = judged_as(&script, |_| (None, None));
+        let now = Arc::new(Mutex::new(Instant::now()));
+        let clock = now.clone();
+        Arc::get_mut(&mut engine.shared).unwrap().clock = Arc::new(move || *clock.lock().unwrap());
+        for sequence in 1..=20 {
+            engine.submit(beside(answer, sequence));
+            tokio::task::yield_now().await;
+        }
+        engine.retire_through(answer);
+        if later {
+            *now.lock().unwrap() += CARRY_AFTER_END + Duration::from_millis(100);
+        }
+        engine.submit(start(next));
+        for sequence in 50..=60 {
+            engine.submit(audio_at(next, sequence, sequence * 10_000));
+            tokio::task::yield_now().await;
+        }
+        script.answer_ready.notify_one();
+        let ready = tokio::time::timeout(Duration::from_secs(1), async {
+            loop {
+                let event = engine.next().await;
+                if let ProviderOutput::AnswerReady { others: true, .. } = event {
+                    break;
+                }
+            }
+        });
+        assert_eq!(ready.await.is_ok(), !later);
+    }
 }
 
 /// The microphone is shut while the lamp answers: no line begins with sound from

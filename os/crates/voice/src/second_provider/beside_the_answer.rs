@@ -8,9 +8,12 @@
 //! What isn't settled when the answer is over is no line yet: the next line
 //! begins with that sound ([`Beside::sound_before`]), so no word is told twice.
 use super::{AUDIO_QUEUE, Ends, Marks, OwnWords, Shared, care_marked, harm_said, persons_words};
-use std::sync::{
-    Arc, Mutex, PoisonError,
-    atomic::{AtomicU64, Ordering},
+use std::{
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::Instant,
 };
 use tokio::sync::mpsc;
 
@@ -37,6 +40,8 @@ pub(super) struct Beside {
     unsettled: Arc<Mutex<Unsettled>>,
     /// Until that answer is over.
     reading: Option<(mpsc::Sender<Block>, Ends)>,
+    /// When it was over.
+    pub(super) ended: Option<Instant>,
 }
 
 fn held(unsettled: &Mutex<Unsettled>) -> std::sync::MutexGuard<'_, Unsettled> {
@@ -53,6 +58,7 @@ impl Beside {
             privacy,
             unsettled,
             reading: Some((sound, Ends(tokio::spawn(task)))),
+            ended: None,
         }
     }
 
@@ -76,9 +82,10 @@ impl Beside {
     }
 
     /// The answers up to `through` are over: nothing more is read or told.
-    pub(super) fn over(&mut self, through: u64) {
+    pub(super) fn over(&mut self, through: u64, now: Instant) {
         if self.answer <= through {
             self.reading = None;
+            self.ended.get_or_insert(now);
         }
     }
 
