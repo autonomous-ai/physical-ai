@@ -35,7 +35,11 @@ pub struct Way {
     /// What has come and isn't handed over, from sample `sent`.
     hand: std::collections::VecDeque<i16>,
     /// How many of its samples `pai-sound` took.
-    sent: u64,
+    pub(crate) sent: u64,
+    /// A scheduled call can take the turn once the speaker has heard this sentence.
+    pub(crate) through: Option<u64>,
+    /// The answer that is yielding to this call.
+    pub(crate) before: Option<String>,
     /// How many were heard, as told.
     heard: u64,
     /// Up to here it goes on at once, a full block or not: a part of the words ends there, and the next
@@ -59,6 +63,8 @@ impl Way {
             of: of.to_owned(),
             hand: std::collections::VecDeque::new(),
             sent: 0,
+            through: None,
+            before: None,
             heard: 0,
             at_once: 0,
             whole: false,
@@ -156,7 +162,10 @@ impl Way {
         if begins && !self.whole && self.hand.len() < LEAD {
             return None;
         }
-        let of_it = self.hand.len().min(BLOCK);
+        let mut of_it = self.hand.len().min(BLOCK);
+        if let Some(end) = self.through {
+            of_it = of_it.min(end.saturating_sub(self.sent) as usize);
+        }
         let last = self.whole && of_it == self.hand.len();
         // Less than a block waits for the rest of it, unless none comes, or not soon.
         let fits = self.sent - self.heard + (of_it as u64) <= AHEAD;
@@ -170,6 +179,7 @@ impl Way {
         Block {
             header: SpeakerPlay {
                 of: Some(self.of.clone()),
+                before: self.before.clone().filter(|_| self.sent == 0 && !drop),
                 from: self.sent,
                 last,
                 drop,

@@ -4,6 +4,7 @@ const BLOCK: usize = 240;
 
 fn say(of: &str, from: u64) -> SpeakerPlay {
     SpeakerPlay {
+        before: None,
         of: Some(of.into()),
         from,
         last: false,
@@ -254,6 +255,7 @@ fn an_ask_whose_beginning_it_never_had_has_failed_and_is_not_heard() {
 #[test]
 fn a_drop_of_everything_ends_each_ask_and_is_answered_when_there_is_none() {
     let everything = || SpeakerPlay {
+        before: None,
         of: None,
         ..drop_of("a")
     };

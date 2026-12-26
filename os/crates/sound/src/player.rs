@@ -127,15 +127,25 @@ impl Player {
         let at = match known {
             Some(at) => at,
             None if play.from == 0 => {
-                self.asks.push_back(Ask {
-                    of: of.into(),
-                    next: 0,
-                    total: None,
-                    gap: false,
-                    blocks: VecDeque::new(),
-                    in_hand: 0,
-                });
-                self.asks.len() - 1
+                // The speaker has heard the end of the sentence. Keep the
+                // answer's sample cursor and outcome open while the call plays.
+                let at = play
+                    .before
+                    .as_deref()
+                    .and_then(|id| self.asks.iter().position(|ask| ask.of.as_ref() == id))
+                    .unwrap_or(self.asks.len());
+                self.asks.insert(
+                    at,
+                    Ask {
+                        of: of.into(),
+                        next: 0,
+                        total: None,
+                        gap: false,
+                        blocks: VecDeque::new(),
+                        in_hand: 0,
+                    },
+                );
+                at
             }
             // Its beginning never came here.
             None => return self.ends(of.into(), PlayedEnd::Failed),

@@ -145,6 +145,9 @@ pub enum AnswerEnd {
 /// `robot/outcome` is the talk's one, and to cancel it stops the talk.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TalkPiece {
+    /// Keep this answer together, even when another line is ready between sentences.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unbroken: bool,
     /// The talk's id, the same on each of its pieces.
     pub talk: String,
     /// 1 for the first, then one more for each. One sent again is said once.

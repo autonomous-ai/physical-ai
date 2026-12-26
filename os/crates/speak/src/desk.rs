@@ -37,6 +37,8 @@ pub struct Ask {
     pub gives_way: bool,
     /// Heard on a sleeping lamp too: what a person set to sound at its time, or a warning.
     pub rings: bool,
+    /// Granted a turn between sentences by the actor or owed to somebody by the mind.
+    pub between: bool,
     /// Not for a sound of the lamp's own with no words: a hand that comes while it sounds stops nothing.
     pub speech: bool,
 }
@@ -456,8 +458,44 @@ impl Desk {
             .is_some_and(|hold| hold.holds(whose, Output::Speak))
     }
 
+    /// A due call can be made while the story sounds. Don't hand over
+    /// the following sentence until that call ends. The story keeps its
+    /// place, its marks, its answer and its one eventual outcome.
+    fn between_sentences(&mut self) {
+        let Some((story, rest)) = self.asks.split_first_mut() else {
+            return;
+        };
+        story.words.way.through = None;
+        if story.begun.is_none()
+            || story.ended_by.is_some()
+            || !story.ask.answers()
+            || story.ask.answers_nobody
+            || story.words.unbroken
+            || story.words.way.ended().is_some()
+        {
+            return;
+        }
+        let Some(at) = rest.iter().position(|call| {
+            call.ask.between
+                && call.ended_by.is_none()
+                && call.words.way.due().is_some_and(|b| !b.header.drop)
+        }) else {
+            return;
+        };
+        let Some(end) = story.words.next_sentence() else {
+            return;
+        };
+        if story.words.way.heard() < end {
+            story.words.way.through = Some(end);
+            return;
+        }
+        rest[at].words.way.before = Some(story.ask.id.clone());
+        self.asks[..=at + 1].rotate_right(1);
+    }
+
     /// The talk that sounds, for the service and the speaker.
     pub fn sounding(&mut self) -> Option<&mut Talk> {
+        self.between_sentences();
         let quiet = self.quiet(self.asks.first()?);
         let first = self.asks.first_mut()?;
         (!quiet).then_some(&mut first.words)

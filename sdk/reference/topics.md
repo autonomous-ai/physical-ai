@@ -2621,6 +2621,7 @@ Fields of `SpeakerPlay` (`crates/msgs/src/speaker_play.rs`):
 |---|---|---|---|
 | `of` | string (may be absent) | — | The ask whose sound it is. |
 | `from` | integer | — | How many samples of that ask came before this block. |
+| `before` | string (may be absent) | — | On a first block, the answer paused between sentences for this scheduled call. |
 | `last` | boolean (may be absent) | — | Nothing more comes of it: with `from` and this block's samples, its whole length is known. |
 | `drop` | boolean (may be absent) | — | What is still in hand of it is not played, nor any block of it that arrives later. |
 
@@ -2630,6 +2631,7 @@ Example values (made up from the type, not from a lamp):
 {
   "of": "example",
   "from": 1,
+  "before": "example",
   "last": true,
   "drop": true
 }
@@ -6997,6 +6999,7 @@ Example values (made up from the type, not from a lamp):
     ]
   },
   "piece": {
+    "unbroken": true,
     "talk": "example",
     "n": 1,
     "text": "example",
@@ -9597,6 +9600,7 @@ One piece of a talk, as the words are written: what a `voice/say` carries beside
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
+| `unbroken` | boolean (may be absent) | — | Keep this answer together, even when another line is ready between sentences. |
 | `talk` | string | — | The talk's id, the same on each of its pieces. |
 | `n` | integer | — | 1 for the first, then one more for each. |
 | `text` | string (may be absent) | — | The words written since the piece before, spaces and all: seldom a whole sentence, and none at all in a piece that only ends the talk. |

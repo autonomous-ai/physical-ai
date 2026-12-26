@@ -86,6 +86,7 @@ pub struct Talk {
     feelings: Vec<(usize, Option<String>)>,
     /// Its last words have come, and whether its writer ended it whole.
     written: Option<bool>,
+    pub(crate) unbroken: bool,
     stopped: bool,
     /// The way of its sound to the speaker.
     pub way: Way,
@@ -104,6 +105,7 @@ impl Talk {
             voices: Vec::new(),
             feelings: Vec::new(),
             written: None,
+            unbroken: false,
             stopped: false,
             way: Way::new(id),
         }
@@ -129,6 +131,7 @@ impl Talk {
         if piece.n > self.next {
             return Err(Refused::Missing);
         }
+        self.unbroken |= piece.unbroken;
         self.next += 1;
         // Before the words they stand in, so that none of these goes out without its mark.
         for mark in piece.marks {
@@ -233,6 +236,23 @@ impl Talk {
             self.stopped = true;
             self.way.stop();
         }
+    }
+
+    /// The next complete sentence we can still yield at. The service also
+    /// cuts off a few opening words for a quick start. That isn't a sentence.
+    pub(crate) fn next_sentence(&self) -> Option<u64> {
+        let mut to = 0;
+        for (n, part) in self.parts.iter().take(self.sounds).enumerate() {
+            to += part.samples;
+            if to > 0
+                && to >= self.way.sent
+                && (self.written.is_none() || n + 1 < self.parts.len())
+                && part.words.trim_end().ends_with(Cut::sentence_end)
+            {
+                return Some(to);
+            }
+        }
+        None
     }
 
     /// What is whole up to here goes on to the speaker, one part after another.

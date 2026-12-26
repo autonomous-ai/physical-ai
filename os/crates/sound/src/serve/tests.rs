@@ -113,6 +113,7 @@ impl Lamp {
 
     fn play(&mut self, of: Option<&str>, from: u64, samples: &[i16], last: bool, drop: bool) {
         let header = SpeakerPlay {
+            before: None,
             of: of.map(str::to_owned),
             from,
             last,

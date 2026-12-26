@@ -13,6 +13,7 @@ fn ask(id: &str) -> Ask {
         whose: ActFor::Own,
         asked_us: S,
         rings: false,
+        between: false,
         by_us: 5 * S,
         waits: false,
         own: false,
@@ -47,6 +48,7 @@ fn line(talk: &str) -> TalkPiece {
 
 fn piece(talk: &str, n: u32, text: &str, ended: Option<AnswerEnd>) -> TalkPiece {
     TalkPiece {
+        unbroken: false,
         talk: talk.to_owned(),
         n,
         text: text.to_owned(),
@@ -56,6 +58,139 @@ fn piece(talk: &str, n: u32, text: &str, ended: Option<AnswerEnd>) -> TalkPiece 
         back_at: None,
         withheld: None,
     }
+}
+
+/// Play ten timers through the real sentence cutter, voice queue, speaker
+/// protocol and sound player. Only the voice service and the card are replaced.
+/// Different sample values identify each part, including the opening fragment.
+#[test]
+fn a_story_break_is_between_sentences_and_loses_no_samples() {
+    for due in [8, 23, 55, 76, 94, 117, 149, 171, 207, 247] {
+        play_story(due, false, false);
+    }
+    play_story(23, true, false);
+    play_story(23, false, true);
+}
+
+fn play_story(due: u64, stop: bool, unbroken: bool) {
+    use pai_msgs::SpeakerPlay;
+    use pai_sound::player::Player;
+    let mut desk = Desk::default();
+    let mut player = Player::default();
+    let text = "Once upon a winter morning the owl woke. It snowed. Then it rained. Then came spring. The end.";
+    let mut story = answer("story");
+    story.line.as_mut().unwrap().answers = Some("l-1".into());
+    let mut words = piece("story", 1, text, Some(AnswerEnd::Whole));
+    words.unbroken = unbroken;
+    desk.ask(story, words).unwrap();
+    let mut expected = Vec::new();
+    let mut breaks = Vec::new();
+    let words = desk.words("story").unwrap();
+    while let Some((n, _)) = words.to_ask() {
+        let samples = vec![(n + 1) as i16; 20_071 + n * 61];
+        words.sound(n, &samples);
+        words.sounded(n);
+        expected.extend(samples);
+        if n > 0 {
+            breaks.push(expected.len());
+        }
+    }
+    let mut heard = Vec::new();
+    let mut ends = Vec::new();
+    let mut order = Vec::new();
+    let mut first = None;
+    for tick in 0..900 {
+        let now = S + tick * 10_000;
+        if tick == due {
+            let mut timer = answer("timer");
+            timer.asked_us = now;
+            timer.by_us = now + 8 * S;
+            timer.answers_nobody = true;
+            timer.rings = true;
+            timer.between = true;
+            timer.whose = ActFor::Person;
+            desk.ask(timer, line("timer")).unwrap();
+            let call = desk.words("timer").unwrap();
+            let (n, _) = call.to_ask().unwrap();
+            call.sound(n, &[99; 2401]);
+            call.sounded(n);
+        }
+        if stop && first.is_some_and(|started| tick == started + 2) {
+            desk.stop(&GateStop {
+                id: "stop".into(),
+                by: StopBy::Said,
+                at_us: now,
+                said_us: Some(now),
+            });
+        }
+        if let Some(talk) = desk.sounding() {
+            while let Some(block) = talk.way.due() {
+                let payload = block.header.block(&block.samples).unwrap();
+                let (play, samples) = SpeakerPlay::split(&payload).unwrap();
+                let samples = samples
+                    .chunks_exact(2)
+                    .map(|s| i16::from_le_bytes([s[0], s[1]]))
+                    .collect();
+                player.take(play, samples);
+                talk.way.taken(block);
+            }
+        }
+        let mut block = [0; 240];
+        player.fill(&mut block);
+        player.given(block.len(), now);
+        if block.contains(&99) {
+            first.get_or_insert(tick);
+        }
+        heard.extend(block.into_iter().filter(|v| *v != 0));
+        for played in player.sounded(0, now + 10_000) {
+            desk.played(&played);
+        }
+        for event in desk.tell(now) {
+            match event {
+                Tell::Begun { ask, .. } => order.push(ask.id),
+                Tell::Over(end) => {
+                    assert_eq!(
+                        end.outcome,
+                        if stop { Went::Cut } else { Went::Did },
+                        "{end:?}"
+                    );
+                    ends.push(end.ask.id);
+                }
+                _ => {}
+            }
+        }
+        if ends.len() == 2 {
+            break;
+        }
+    }
+    assert_eq!(order, ["story", "timer"]);
+    if unbroken {
+        assert_eq!(ends, ["story", "timer"]);
+        expected.extend([99; 2401]);
+        assert!(
+            heard == expected,
+            "the timer split an answer that must stay whole"
+        );
+        return;
+    }
+    assert_eq!(ends, ["timer", "story"]);
+    let at = heard.iter().position(|v| *v == 99).unwrap();
+    assert!(
+        breaks.contains(&at) && at < expected.len(),
+        "{at} {breaks:?}"
+    );
+    if stop {
+        assert!(heard[at..].iter().all(|sample| *sample == 99));
+        return;
+    }
+    expected.splice(at..at, std::iter::repeat_n(99, 2401));
+    assert!(heard == expected, "a sample was lost or repeated at {due}");
+    let ms = (first.unwrap() - due) * 10;
+    assert!(ms <= 5000);
+    println!(
+        "story due {} ms, first sound +{ms} ms, story resumed at sample {at}",
+        due * 10
+    );
 }
 
 /// The desk with a service that answers at once and a speaker that plays a step of 20 ms at a time.
