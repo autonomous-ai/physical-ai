@@ -7174,7 +7174,11 @@ fn the_talker_is_told_how_long_someone_is_here_and_how_it_stands() {
         told.contains("You can't get up or move by yourself"),
         "{told}"
     );
-    assert!(!told.contains("folded"), "{told}");
+    // Since when it lies there isn't known: `since_us` is when it folded.
+    assert!(
+        !told.contains("folded") && !told.contains(", for "),
+        "{told}"
+    );
     assert!(now_note(&at(0, 100)).contains("with you for 0 s."));
     // Back from a short walk, or here for the first time today: told apart by how long nobody was.
     let mut back = at(0, 100);
