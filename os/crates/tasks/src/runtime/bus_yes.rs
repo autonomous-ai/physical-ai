@@ -132,7 +132,9 @@ impl Yeses {
         while let Ok(Some(message)) = verdicts.recv(Duration::ZERO) {
             // Only a start is a yes: a person's "stop" or "wait" is a call too (contract 0.56),
             // and one with no line names nothing an answer could (Reviewer 4's HOLD).
+            // One said again for the line's second reading is no news of when it was said.
             if let Ok(verdict) = message.parse::<CallVerdict>()
+                && verdict.again.is_none()
                 && is_a_yes(&verdict)
             {
                 let now = Instant::now();
@@ -273,6 +275,10 @@ mod late {
             stop.kind = Some(kind);
             verdicts.publish_json(n, &stop).unwrap();
         }
+        // Line 7 was read again, and its verdict says so 2 s later: it began no later for that.
+        let mut had = verdict("line-7", 0);
+        (had.settled, had.again) = (true, Some(pai_msgs::AgainHad::Had));
+        verdicts.publish_json(6, &had).unwrap();
         // The yes, line 8, begun just now and called at once.
         verdicts.publish_json(2, &verdict("line-8", 0)).unwrap();
         let end = Instant::now() + Duration::from_secs(3);

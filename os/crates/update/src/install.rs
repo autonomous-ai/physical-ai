@@ -61,6 +61,9 @@ macro_rules! embedded {
 /// `pai-expression`'s. It kept nothing on disk.
 /// `pai-call`, the judge of whether a line was for the lamp, runs inside
 /// `pai-mind` (24 Dec 2026); it kept nothing on disk either.
+/// `pai-voice` is three programs now, `pai-sound`, `pai-hear` and `pai-speak`
+/// (docs/hear-and-speak.md). Its settings in `/etc/pai/voice` are theirs, and
+/// what it kept in `/var/lib/pai/voice` stays.
 pub const RETIRED: &[(&str, &[&str])] = &[
     ("pai-addons.service", &["/opt/pai/addons"]),
     (
@@ -70,6 +73,7 @@ pub const RETIRED: &[(&str, &[&str])] = &[
     ("pai-choice.service", &["/opt/pai/choice"]),
     ("pai-mood.service", &["/opt/pai/mood"]),
     ("pai-call.service", &["/opt/pai/call"]),
+    ("pai-voice.service", &["/opt/pai/voice"]),
 ];
 
 /// Every unit of the product, by name, as `deploy/product/` has it at the
@@ -80,7 +84,12 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai.slice"),
     embedded!("pai-voice.slice"),
     embedded!("pai-parts.slice"),
-    embedded!("pai-voice.service"),
+    // The microphone and the speaker, words out of sound, words into sound, and the stop word
+    // (docs/hear-and-speak.md, docs/stop-word.md).
+    embedded!("pai-sound.service"),
+    embedded!("pai-hear.service"),
+    embedded!("pai-speak.service"),
+    embedded!("pai-stop.service"),
     embedded!("pai-body.service"),
     embedded!("pai-body-port.service"),
     embedded!("pai-eyes.service"),
@@ -246,6 +255,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-eyes.service",
     "pai-gate.service",
     "pai-health.service",
+    "pai-hear.service",
     "pai-keeper-restart@.service",
     "pai-learn.service",
     "pai-light.service",
@@ -276,12 +286,14 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-setup.service",
     "pai-skills-manage@.service",
     "pai-skills.service",
+    "pai-sound.service",
+    "pai-speak.service",
+    "pai-stop.service",
     "pai-tasks.service",
     "pai-thought.service",
     "lamp-update-apply.service",
     "lamp-update-back.service",
     "lamp-update.service",
-    "pai-voice.service",
     "pai-waking.service",
     "pai-world.service",
 ];
@@ -615,6 +627,7 @@ pub const RESET_PLAN: &str = include_str!("../../setup/fixtures/reset-plan-produ
 /// build's is written over it. Add the new one first whenever the fixture
 /// changes; never remove one.
 pub const RESET_PLAN_SHIPPED: &[&str] = &[
+    "23cda5df48d7db3128446b86919031977b6aa0570db7c08fada333b5ef4157a2", // the lamp's own few lines as sound, /var/lib/pai-speak
     "c562c7d18c8d3ac5732fa08300eb33802a7a5a74029d9fff87e0758b7d939c18", // what a new lamp has met, /var/lib/pai-setup/meeting.json
     "cb95e6617bc64500dba654315f43bb94f657a216b36e2cf7c48dfae1dda03cac", // the acts somebody added on the lamp
     "7fae6c3c99fd97f3fd365b7a42cd0c16aab1066a03c14f1f16289f4452dcca5b", // the stream's descriptions of what it saw today, /var/lib/pai-thought
@@ -1351,22 +1364,21 @@ const TASKS_UNIT: &str = "pai-tasks.service";
 /// when a later step fails (the reviewer on #934), so they prove nothing.
 const HARNESS_DONE: &str = "harness-at-boot";
 
-/// Binaries a build carries that live in another part's folder: the voice
+/// Binaries a build carries that live in another part's folder: `pai-hear`
 /// starts its turn-end worker from its own (docs/endpoint-detection.md). A
 /// build without one is refused whole.
-pub const BESIDE: &[(&str, &[&str])] = &[("pai-voice", &["pai-turn-end"])];
+pub const BESIDE: &[(&str, &[&str])] = &[("pai-hear", &["pai-turn-end"])];
 
 /// Tools put beside a part when the build carries them, and left out, said
 /// once, when it does not: the factory's steps run the body's from the
 /// body's folder (`deploy/factory/steps.sh`, #2189), and a build from before
 /// they were made (19 Oct) must still install, as a lamp put back on one
-/// does (the reviewer on #2249). The voice starts its same-voice check
-/// from its own folder, and only when `LAMP_SAME_VOICE_MODEL` is set
-/// (docs/same-voice.md); a build from before it shipped must still install.
+/// does (the reviewer on #2249). Whose voice it was is told from what the
+/// hearing took down, so that check stands beside it.
 /// A round puts them beside too when the build carries them (crate::round).
 pub const BESIDE_IF_CARRIED: &[(&str, &[&str])] = &[
     ("pai-body", &["pai-body-measure", "pai-body-mood"]),
-    ("pai-voice", &["pai-same-voice"]),
+    ("pai-hear", &["pai-same-voice"]),
 ];
 
 /// Whether a list of units holds the Wi-Fi helper only with its boot half
@@ -3604,7 +3616,7 @@ fn place_models(
 /// Where [`MODELS`] places the voice's recorded failure lines on a product
 /// lamp: the folder the product voice unit's `--failure-notice-dir` names
 /// (docs/failure-notices.md, #1844).
-pub const NOTICES_PRODUCT: &str = "/opt/pai/voice/notices";
+pub const NOTICES_PRODUCT: &str = "/opt/pai/speak/notices";
 /// Where `lamp-keeper prepare` places the same lines on a lamp moved from V1,
 /// the folder the generic voice unit names (#2943): a moved lamp gets no
 /// install, its package carries no notices, and the package's packager
@@ -4106,7 +4118,7 @@ mod tests {
         );
         assert!(product["pai-tasks.service"].contains(&format!("Environment=HOME={HARNESS_HOME}")));
         assert!(
-            product["pai-voice.service"].contains("ExecStart=/opt/pai/voice/current/pai-voice ")
+            product["pai-speak.service"].contains("ExecStart=/opt/pai/speak/current/pai-speak ")
         );
         for name in enabled() {
             assert!(product.contains_key(name.as_str()), "{name}");
@@ -4396,8 +4408,8 @@ mod tests {
         assert!(control.contains("\nReadWritePaths=-/var/lib/pai-apps-staging\n"));
     }
 
-    /// #8367: `PAI_OWN_KEYS` is on in the product on its three units, the
-    /// voice with the keys' folder as its credential; and the test lamps'
+    /// #8367: `PAI_OWN_KEYS` is on in the product on its two units that have it, and
+    /// `pai-speak` has the keys' folder as its credential; and the test lamps'
     /// `PAI_OWN_ELEVENLABS_URL`, which sends a person's key to another
     /// address, is in no product unit.
     #[test]
@@ -4409,11 +4421,7 @@ mod tests {
                 .map(|(_, text)| *text)
                 .unwrap()
         };
-        for name in [
-            "pai-setup.service",
-            "pai-cloud.service",
-            "pai-voice.service",
-        ] {
+        for name in ["pai-setup.service", "pai-cloud.service"] {
             assert!(
                 unit(name)
                     .lines()
@@ -4421,7 +4429,7 @@ mod tests {
                 "{name}"
             );
         }
-        let voice = unit("pai-voice.service");
+        let voice = unit("pai-speak.service");
         for line in [
             "ConfigurationDirectory=pai/voice/own",
             "ConfigurationDirectoryMode=0700",
@@ -4628,7 +4636,7 @@ mod tests {
     /// (#10152) and pai-npu's `npu/app` (#11189).
     #[test]
     fn the_private_calls_writers_are_the_product_units_as_their_users() {
-        let calls: [(&str, &[pai_bus::Writer]); 4] = [
+        let calls: [(&str, &[pai_bus::Writer]); 6] = [
             (
                 "camera/reauthorize callers",
                 pai_msgs::CameraReauthorize::CALLERS,
@@ -4639,6 +4647,8 @@ mod tests {
             ),
             ("npu/app callers", pai_msgs::NpuApp::CALLERS),
             ("npu/app server", pai_msgs::NPU_SERVER),
+            ("ears/somebody server", pai_msgs::Somebody::SERVER),
+            ("hearing/open callers", pai_msgs::HearingOpen::CALLERS),
         ];
         for (what, writers) in calls {
             assert!(!writers.is_empty(), "{what}");

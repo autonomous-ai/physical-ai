@@ -904,6 +904,11 @@ pub struct HearingLine {
     /// the final line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sound: Option<HeardSound>,
+    /// How sure the ears are that a person speaks in it, in hundredths, by its sound alone (contract 0.306): the lamp's
+    /// motors sound like speech to who hears a line begin, and not to them. A fact for who judges the line, never a bar.
+    /// On a final line, and at a pause. Absent when they didn't say in time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person_sure: Option<u8>,
     /// Who opened the line: a fact, not a judgment (contract 0.114). Absent
     /// from a writer before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -952,6 +957,23 @@ pub enum ReadAgain {
 pub enum AgainHad {
     /// It has how that went, so it needn't be said any more.
     Had,
+}
+
+/// A paired computer opens the next line (`hearing/open`, contract 0.316), asked by `pai-control` of `pai-hear`:
+/// whoever begins to speak within `for_ms` speaks to the lamp. Answered `{line}` as they begin, with that line's
+/// `opened` then `computer`; or refused with `nobody_spoke`, `muted`, or `newer`, when another ask took its place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HearingOpen {
+    /// How long the asker waits for somebody to speak. 0 takes back the ask that waits, which then ends with `withdrawn`.
+    pub for_ms: u32,
+}
+
+impl HearingOpen {
+    pub const SERVICE: &str = "hearing/open";
+    pub const TYPE: &str = "pai_msgs/HearingOpen";
+    pub const CALLERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-control.service", "pai")];
+    /// `pai-hear`: the only server whose answers are taken.
+    pub const SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-hear.service", "pai")];
 }
 
 /// Who opened a line (`hearing/line`'s `opened`, contract 0.114).
@@ -1008,6 +1030,11 @@ impl HearingLine {
             && (self.r#final || self.words.is_none() || until_us == 0)
         {
             return invalid("until_us is a moment, of an open line's words".into());
+        }
+        if (self.person_sure)
+            .is_some_and(|sure| sure > 100 || !(self.r#final || self.until_us.is_some()))
+        {
+            return invalid("person_sure is 0 to 100, of a final line or a pause".into());
         }
         if self.harm && !self.care {
             return invalid("words of harm belong to a care turn".into());
@@ -1716,6 +1743,21 @@ pub struct MindDecision {
     /// (contract 0.235). Told before those words are heard, for who keeps what the lamp says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub withheld: Option<crate::memory_record::Withheld>,
+    /// Its answer to a line is over, and how: told again with this once the last of its words were
+    /// said (contract 0.359). An answer may be said in parts, so no one end the voice tells is that.
+    /// Never of one that said nothing: that is over as it is told.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub over: Option<AnswerOver>,
+}
+
+/// How an answer that was said ended ([`MindDecision::over`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnswerOver {
+    /// All of its words were said.
+    Whole,
+    /// It was ended before its end, or its end isn't known.
+    Cut,
 }
 
 impl MindDecision {
@@ -1751,6 +1793,9 @@ impl MindDecision {
                 return invalid("a decision that said something did not stay quiet".into());
             }
             check_code("quiet", quiet)?;
+        }
+        if self.over.is_some() && !(self.said && self.cause == MindCause::Line) {
+            return invalid("only an answer that was said is told as over".into());
         }
         Ok(())
     }
@@ -1825,6 +1870,7 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
             crate::VoiceSentence::TOPIC,
             crate::VoiceSentence::declaration(),
         ),
+        (crate::VoiceSaying::TOPIC, crate::VoiceSaying::declaration()),
         (crate::VoiceNow::TOPIC, crate::VoiceNow::declaration()),
         (crate::VoiceCare::TOPIC, crate::VoiceCare::declaration()),
         (Impulses::TOPIC, Impulses::declaration()),

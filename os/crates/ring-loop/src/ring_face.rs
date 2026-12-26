@@ -196,6 +196,26 @@ impl Lit {
         self.level
     }
 
+    /// Whether `more`, a share of the ceiling, would pass it at the top of this light's breath.
+    fn no_room_for(&self, more: f32) -> bool {
+        let (glow, breathes) = LEVEL_GLOW[usize::from(self.level.clamp(1, LEVELS)) - 1];
+        self.on && glow + breathes + more > 1.0
+    }
+
+    /// What one of the brightest lights turns to when it answers: amber or white, the one farther from its own colour.
+    fn answers_in(&self) -> [f32; 3] {
+        let far = |other: &[f32; 3]| -> f32 {
+            let apart = self.tint.iter().zip(other);
+            apart.map(|(own, other)| (own - other).powi(2)).sum()
+        };
+        let white = [1.0; 3];
+        if far(&white) > far(&OFFLINE_TINT) {
+            white
+        } else {
+            OFFLINE_TINT
+        }
+    }
+
     /// One level brighter, as a share of this light's glow: the next level
     /// up's over this one's, or at the top only the breath's own rise
     /// (#7516's swell).
@@ -296,6 +316,8 @@ const COUNTDOWN_LOW: f32 = 0.15;
 const HAND_GLOW: f32 = 0.35;
 const HAND_GLOW_RISE_US: f32 = 50_000.0;
 const HAND_GLOW_FALL_US: f32 = 350_000.0;
+/// So much of the glow is all of it to an eye: a touch shorter than it takes to come is shown up to here.
+const GLOW_THERE: f32 = 0.9;
 /// After a tap's listening face at rest (#711), the face settles back to its
 /// own light this slowly: most of the way in about half a second, so that it
 /// eases and does not snap (First, #711).
@@ -349,8 +371,12 @@ pub struct Face {
     blinks: u64,
     /// How long a hand has been kept on the head ([`Face::hand`]).
     held_us: Option<u64>,
-    /// The hand's warm glow as shown, from 0 to 1 ([`HAND_GLOW`]).
+    /// A finger is on the button ([`Face::finger`]).
+    finger: bool,
+    /// The hand's warm glow as shown, from 0 to 1 ([`HAND_GLOW`]), and
+    /// whether it still comes for a touch that began: a short one is shown whole.
     hand_glow: f32,
+    glow_comes: bool,
     /// Until when a tap on the head is listened for at rest, and the turn
     /// of the hum that answered it ([`Face::hum_frame`]).
     tapped_until_us: Option<u64>,
@@ -430,7 +456,9 @@ impl Face {
             next_blink_us: None,
             blinks: 0,
             held_us: None,
+            finger: false,
             hand_glow: 0.0,
+            glow_comes: false,
             tapped_until_us: None,
             hum_turn: None,
             accent: 0,
@@ -460,7 +488,16 @@ impl Face {
     /// it dims, a countdown to sleep; a hand let go before then lets it
     /// brighten again, eased like any other change, and its glow fades.
     pub fn hand(&mut self, held_us: Option<u64>) {
+        self.glow_comes |= held_us.is_some() && self.held_us.is_none();
         self.held_us = held_us;
+    }
+
+    /// A finger on the button (`began`: a press since the last frame, over already or not): the lamp feels it as a
+    /// hand on its head, with the same glow, and without that hand's countdown. The button's own holds have their cues
+    /// ([`crate::ring_worker::sleep_cue`]).
+    pub fn finger(&mut self, down: bool, began: bool) {
+        self.glow_comes |= began;
+        self.finger = down;
     }
 
     /// A frame of the head tap's "hm?" (#711), of the turn `turn`, shown at
@@ -818,13 +855,19 @@ impl Face {
         });
         let open = open * blink * (1.0 - (1.0 - COUNTDOWN_LOW) * countdown);
         // A hand on the head warms the face (#8635): fast in, slow out.
-        let (wanted_glow, glow_pace) = if self.held_us.is_some() {
+        let there = self.held_us.is_some() || self.finger;
+        let (wanted_glow, glow_pace) = if there || self.glow_comes {
             (1.0, HAND_GLOW_RISE_US)
         } else {
             (0.0, HAND_GLOW_FALL_US)
         };
         self.hand_glow += (wanted_glow - self.hand_glow) * follow(step_us, glow_pace);
+        self.glow_comes &= self.hand_glow < GLOW_THERE;
+        // One of the brightest lights has no room for more: it changes its colour, as it does for a call.
+        let full = mood == Mood::Resting && self.lit.no_room_for(HAND_GLOW);
+        let turns = full.then(|| self.lit.answers_in());
         let glow = OFFLINE_TINT.map(|tint| tint * HAND_GLOW * self.hand_glow);
+        let glow = if full { [0.0; 3] } else { glow };
         let seconds = (now_us % 3_600_000_000) as f32 / 1_000_000.0;
         // The resting breath, from 0 to 1: the lamp's one breath where its
         // inner state keeps it, else the plain one on the boot clock.
@@ -926,6 +969,14 @@ impl Face {
                     mood, self.level, seconds, breath, depth, angle, lit, spoken, ceiling, look_to,
                 ),
             };
+            let wanted = turns.map_or(wanted, |tint| {
+                let most = wanted.into_iter().fold(0.0, f32::max);
+                let mut channels = wanted.into_iter().zip(tint);
+                std::array::from_fn(|_| {
+                    let (wanted, tint) = channels.next().unwrap_or_default();
+                    wanted + (tint * most - wanted) * self.hand_glow
+                })
+            });
             let scale = accent_t.map_or([1.0; 3], |t| accent_scale(self.accent, t, angle));
             for (((channel, target), scale), glow) in
                 shown.iter_mut().zip(wanted).zip(scale).zip(glow)
@@ -1440,6 +1491,66 @@ mod tests {
                 .zip(&calm)
                 .all(|(kept, calm)| brightness(kept) as f32 > 1.5 * brightness(calm) as f32)
         );
+    }
+
+    /// How far apart two pictures are to somebody in the room, 1 and more is seen: an eighth more or less light, or a
+    /// colour moved by twice what an eye can tell (0.01 in CIE 1976 u'v'), over the whole ring.
+    fn seen(one: &[Rgb; PIXEL_COUNT], other: &[Rgb; PIXEL_COUNT]) -> f32 {
+        let of = |frame: &[Rgb; PIXEL_COUNT]| {
+            let sum = |of: fn(&Rgb) -> u8| frame.iter().map(|one| f32::from(of(one))).sum::<f32>();
+            let [r, g, b] = [
+                sum(|one| one.red),
+                sum(|one| one.green),
+                sum(|one| one.blue),
+            ];
+            let x = 0.4124 * r + 0.3576 * g + 0.1805 * b;
+            let y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            let z = 0.0193 * r + 0.1192 * g + 0.9505 * b;
+            let all = (x + 15.0 * y + 3.0 * z).max(1e-3);
+            (y.max(1e-3), 4.0 * x / all, 9.0 * y / all)
+        };
+        let ((y, u, v), (other_y, other_u, other_v)) = (of(one), of(other));
+        let light = (y.max(other_y) / y.min(other_y) - 1.0) / 0.125;
+        light.max((u - other_u).hypot(v - other_v) / 0.01)
+    }
+
+    /// The button pressed for 40 ms, over each light there is and over one put out: within 200 ms anybody sees that the
+    /// lamp felt it, and two seconds later its light is as it was.
+    #[test]
+    fn a_short_press_on_the_button_is_seen_within_200_ms_over_every_light() {
+        let at = |ms: u64| 4_000_000_000 + ms * 1_000;
+        let mut lights = vec![Lit::of(false, "warm", 1).unwrap()];
+        for colour in Lit::colours() {
+            lights.extend((1..=LEVELS).map(|level| Lit::of(true, colour, level).unwrap()));
+        }
+        let mut unseen = Vec::new();
+        for light in lights {
+            let mut calm = Face::new();
+            calm.light(light);
+            play(&mut calm, Mood::Resting, 0, at(0), 100);
+            let mut pressed = calm.clone();
+            pressed.finger(true, true);
+            let mut most = 0.0_f32;
+            for frame in 0..100 {
+                if frame == 2 {
+                    pressed.finger(false, false);
+                }
+                let now = at(2_000 + frame * 20);
+                let (one, other) = (
+                    pressed.render(Mood::Resting, 0, now, 30),
+                    calm.render(Mood::Resting, 0, now, 30),
+                );
+                if frame < 9 {
+                    most = most.max(seen(&one, &other));
+                } else if frame == 99 {
+                    assert!(seen(&one, &other) < 1.0, "{light:?}: it stays");
+                }
+            }
+            if most < 2.0 {
+                unseen.push((light, most));
+            }
+        }
+        assert!(unseen.is_empty(), "{} unseen: {unseen:?}", unseen.len());
     }
 
     /// #8635, the First builder's addition: the hand's glow stays within the

@@ -7,19 +7,60 @@ use pai_agent_gateway::{Phase, Progress, TurnKind};
 use pai_bus::Bus;
 use pai_ipc::receipts::Receipts;
 use pai_msgs::{AgentStep, AgentStepKind, agent_step_agent, agent_step_name};
+use std::cell::Cell;
 use std::ffi::OsString;
 use std::io;
 use std::sync::OnceLock;
 use std::time::Duration;
 
 static STEPS: OnceLock<Receipts<AgentStep>> = OnceLock::new();
+/// The store the tasks' numbers belong to ([`start`]).
+static STORE: OnceLock<String> = OnceLock::new();
+thread_local! {
+    /// The task this thread works on, over Harness ([`of_task`]).
+    static TASK: Cell<Option<u64>> = const { Cell::new(None) };
+}
+
+/// `work` done for the store's task `task`: what it hands to a computer, sees there and ends there is said
+/// as that task's. One agent may do several tasks, one after the other, so its id alone wouldn't tell.
+pub fn of_task<T>(task: u64, work: impl FnOnce() -> T) -> T {
+    /// Put back also when `work` panics.
+    struct Before(Option<u64>);
+    impl Drop for Before {
+        fn drop(&mut self) {
+            TASK.set(self.0);
+        }
+    }
+    let _before = Before(TASK.replace(Some(task)));
+    work()
+}
+
+/// A direct turn as its steps name it.
+#[derive(Clone, Copy)]
+pub struct Turn<'a> {
+    pub engine: EngineKind,
+    pub agent: &'a str,
+    /// Its number in the store, if it has one.
+    pub task: Option<u64>,
+}
+
+impl Turn<'_> {
+    fn step(self, what: AgentStepKind, name: &str, took: Duration) -> AgentStep {
+        AgentStep {
+            task: self.task,
+            ..step(what, &self.engine.bus_name(), Some(self.agent), name, took)
+        }
+    }
+}
+
 /// Each step told, for this binary's tests, which run beside each other on one queue.
 #[cfg(test)]
 pub(crate) static TOLD: std::sync::Mutex<Vec<AgentStep>> = std::sync::Mutex::new(Vec::new());
 
-/// The topic declared and its worker started (`serve`'s start). An error leaves the steps unsaid; the jobs
+/// The topic declared and its worker started (`serve`'s start), the tasks being `store`'s. An error leaves the steps unsaid; the jobs
 /// go on as ever.
-pub fn start(bus: &Bus) -> io::Result<()> {
+pub fn start(bus: &Bus, store: &str) -> io::Result<()> {
+    let _ = STORE.set(store.to_owned());
     let publisher = bus.publisher_declared(AgentStep::TOPIC, &AgentStep::declaration(), "tasks")?;
     let steps = Receipts::start("agent-steps", publisher, |step: &AgentStep| {
         step.check().is_ok()
@@ -33,11 +74,14 @@ pub fn start(bus: &Bus) -> io::Result<()> {
 pub(crate) fn queue_of(
     steps: impl FnOnce() -> Receipts<AgentStep>,
 ) -> &'static Receipts<AgentStep> {
+    let _ = STORE.set("0123456789abcdef0123456789abcdef".into());
     STEPS.get_or_init(steps)
 }
 
 /// Says `step`: a queue tried, never waited on.
-pub fn tell(step: AgentStep) {
+pub fn tell(mut step: AgentStep) {
+    // A number says nothing without its store.
+    step.store_id = step.task.and_then(|_| STORE.get().cloned());
     #[cfg(test)]
     TOLD.lock().unwrap().push(step.clone());
     if let Some(steps) = STEPS.get() {
@@ -57,6 +101,8 @@ fn step(
         engine: Some(engine.to_owned()),
         // What isn't a plain id or name is left out, never cut.
         agent: agent.filter(|id| agent_step_agent(id)).map(str::to_owned),
+        task: TASK.get(),
+        store_id: None,
         name: Some(name)
             .filter(|name| agent_step_name(name))
             .unwrap_or_default()
@@ -78,18 +124,17 @@ fn what_for(kind: TurnKind) -> &'static str {
 }
 
 /// A direct turn the engine took ([`crate::direct`]'s hand-over).
-pub fn handed(engine: EngineKind, agent: &str, kind: TurnKind, bytes: usize, took: Duration) {
+pub fn handed(turn: Turn<'_>, kind: TurnKind, bytes: usize, took: Duration) {
     let what = AgentStepKind::Handed;
     tell(AgentStep {
         bytes_in: bytes as u64,
-        ..step(what, &engine.bus_name(), Some(agent), what_for(kind), took)
+        ..turn.step(what, what_for(kind), took)
     });
 }
 
 /// A direct turn's end as its engine told it, `took` since it was handed over.
 pub fn ended(
-    engine: EngineKind,
-    agent: &str,
+    turn: Turn<'_>,
     kind: TurnKind,
     outcome: &'static str,
     bytes: usize,
@@ -99,7 +144,7 @@ pub fn ended(
     AgentStep {
         outcome: outcome.into(),
         bytes_out: bytes as u64,
-        ..step(what, &engine.bus_name(), Some(agent), what_for(kind), took)
+        ..turn.step(what, what_for(kind), took)
     }
 }
 
@@ -130,12 +175,7 @@ fn at_now(progress: &Progress) -> (&str, &'static str) {
 
 /// The step of a direct run that went on from `old` to `new`. A new text alone is no step, one a sentence would flood; a
 /// tool taken up again is one, told by the tools done.
-pub fn went_on(
-    engine: EngineKind,
-    agent: &str,
-    old: Option<&Progress>,
-    new: &Progress,
-) -> Option<AgentStep> {
+pub fn went_on(turn: Turn<'_>, old: Option<&Progress>, new: &Progress) -> Option<AgentStep> {
     let same = |old: &Progress| at_now(old) == at_now(new) && old.tools_done == new.tools_done;
     if old.is_some_and(same) {
         return None;
@@ -144,7 +184,7 @@ pub fn went_on(
     let what = AgentStepKind::Doing;
     Some(AgentStep {
         outcome: outcome.into(),
-        ..step(what, &engine.bus_name(), Some(agent), name, Duration::ZERO)
+        ..turn.step(what, name, Duration::ZERO)
     })
 }
 
@@ -197,18 +237,12 @@ pub fn skill_started(of: &str, outcome: &str, took: Duration) {
     });
 }
 
-/// An abort sent to `engine`'s run, once it answered. `why`: `stop`, `cancel`, `stuck` or `switch`.
-pub fn stopped<T, E>(
-    engine: EngineKind,
-    agent: &str,
-    why: &'static str,
-    aborted: &Result<T, E>,
-    took: Duration,
-) {
+/// An abort sent to `turn`'s run, once it answered. `why`: `stop`, `cancel`, `stuck` or `switch`.
+pub fn stopped<T, E>(turn: Turn<'_>, why: &'static str, aborted: &Result<T, E>, took: Duration) {
     let what = AgentStepKind::Stopped;
     tell(AgentStep {
         outcome: if aborted.is_ok() { "ok" } else { "failed" }.into(),
-        ..step(what, &engine.bus_name(), Some(agent), why, took)
+        ..turn.step(what, why, took)
     });
 }
 
@@ -254,8 +288,13 @@ mod tests {
             last_text: None,
             plan: Vec::new(),
         };
+        let turn = Turn {
+            engine: EngineKind::Hermes,
+            agent: "a",
+            task: None,
+        };
         let on = |old: Option<&Progress>, new: &Progress| {
-            let step = went_on(EngineKind::Hermes, "a", old, new)?;
+            let step = went_on(turn, old, new)?;
             step.check().unwrap();
             Some((step.name, step.outcome))
         };
@@ -286,6 +325,16 @@ mod tests {
             on(Some(&tool(true, 1)), &tool(true, 2)),
             is("exec", "started")
         );
+    }
+
+    /// What a computer's agent does is said as the task's this thread works on, and nothing after it.
+    #[test]
+    fn a_harness_call_belongs_to_the_task_being_worked_on() {
+        let args = ["new", "--machine", "m1"].map(OsString::from);
+        let its = || harness_step(&args, "ok", 0, Duration::ZERO).unwrap().task;
+        let inner = of_task(7, || (its(), of_task(8, its), its()));
+        assert_eq!(inner, (Some(7), Some(8), Some(7)));
+        assert_eq!(its(), None);
     }
 
     #[test]

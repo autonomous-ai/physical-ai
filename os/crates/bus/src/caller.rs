@@ -92,10 +92,21 @@ pub fn unit_of(cgroup: &str) -> Option<String> {
 /// Whether the kernel named `caller` as the system service `unit` run as
 /// `uid`: both, never one alone (another unit as the same user, or a login
 /// user's own unit of that name, is not it). No caller (off Linux, or its
-/// pid gone) or no uid known is never it.
+/// pid gone) or no uid known is never it. A template's name
+/// (`pai-setup-wifi@.service`) stands for each of its instances, which
+/// systemd alone names, and for no other unit.
 pub fn is_unit_as(caller: Option<&Caller>, uid: Option<u32>, unit: &str) -> bool {
     caller.is_some_and(|caller| {
-        uid.is_some_and(|uid| caller.uid == uid) && caller.unit.as_deref() == Some(unit)
+        uid.is_some_and(|uid| caller.uid == uid)
+            && caller.unit.as_deref().is_some_and(|named| {
+                named == unit
+                    || unit.strip_suffix("@.service").is_some_and(|template| {
+                        named
+                            .strip_suffix(".service")
+                            .and_then(|named| named.split_once('@'))
+                            .is_some_and(|(of, instance)| of == template && !instance.is_empty())
+                    })
+            })
     })
 }
 
@@ -394,6 +405,31 @@ mod tests {
             "pai-seen.service"
         ));
         assert!(!is_unit_as(None, Some(990), "pai-seen.service"));
+    }
+
+    #[test]
+    fn a_templates_name_is_each_of_its_instances_and_no_other_unit() {
+        let caller = |uid, unit: &str| Caller {
+            pid: 7,
+            uid,
+            unit: Some(unit.to_owned()),
+        };
+        let wifi = |caller: Caller| is_unit_as(Some(&caller), Some(0), "pai-setup-wifi@.service");
+        assert!(wifi(caller(0, "pai-setup-wifi@3-812-0.service")));
+        assert!(!wifi(caller(990, "pai-setup-wifi@3-812-0.service")));
+        for other in [
+            "pai-setup-wifi.service",
+            "pai-setup-wifi-restore.service",
+            "pai-setup-change@1.service",
+            "x-pai-setup-wifi@1.service",
+        ] {
+            assert!(!wifi(caller(0, other)), "{other}");
+        }
+        assert!(!is_unit_as(
+            Some(&caller(0, "pai-setup-wifi@1.service")),
+            Some(0),
+            "pai-setup-wifi@2.service"
+        ));
     }
 
     /// The unit from either hierarchy's line, a service's own sub-cgroup

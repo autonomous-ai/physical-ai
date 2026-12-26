@@ -257,18 +257,11 @@ lamp also says once when the opt-in is turned off.
     said once.
 - **The opt-in said back, once each way** (`said_back.rs`, phase 0's
   seventh line with the lead's addition, 1b). When the opt-in turns on, and
-  again when it turns off, the lamp says one line, word for word, through
-  the voice's say service
-  ([speaking-first.md](speaking-first.md#asked-by-another-part-the-say-service-939)),
-  the way other parts have the lamp say something: `{"skill":"seen",
-  "text":…, "priority":6, "expires_in_ms":120000}` as a goal on the
-  voice's `voice/say` bus action (`said_back::BusSay`; its private goal
-  service takes `pai-seen.service` as `pai`), on a thread of its own so the
-  gate and the frames never wait. "Begun" is the action's feedback
-  (`{"event":"begun"}`), and any other end is its result's `outcome`.
-  `--say-socket`, which units from before pass, is taken and ignored, said
-  once, and `PAI_SAY_SOCKET` is no longer read: the private `say.sock` is no longer
-  dialled from here (the bus program data goal). The lines:
+  again when it turns off, the lamp says one line, word for word. It is asked of `pai-act`, as every line of a part's is
+  (`from: part`, `part:seen`, [act.md](act.md), contract 0.325; `said_back::ActSays`), may wait two minutes, and is
+  asked on a thread of its own so the gate and the frames never wait. That it has begun comes on `act/progress`, and how
+  it ended otherwise on `robot/outcome`. `--say-socket`, which units from before pass, is taken and ignored, said once.
+  The lines:
 
   > On: I'll look now and then to see if you're eating, drinking or
   > slouching. I keep none of the pictures.
@@ -335,9 +328,9 @@ lamp also says once when the opt-in is turned off.
     reached it counts as said, and the off line follows.
   - **No frame before the on line.** The gate stays closed
     (`not_said_yet`) until the on line for the kept yes has begun. A lamp
-    with no say action never opens the gate: this fails closed by
-    design. The product unit runs as `pai`, the user the voice's
-    `voice/say` action takes `pai-seen.service` as.
+    with nobody to say it never opens the gate: this fails closed by
+    design. The product unit runs as `pai`, the user `pai-act` takes
+    `pai-seen.service` as.
   - **No posture frame before the posture line.** With posture sending,
     the on line owed is the posture line. A yes whose plain line was said
     before posture was switched on is owed the posture line once, and
@@ -1202,7 +1195,7 @@ eat/yawn readings while talking), so `humans/doing_more` is not said; `PAI_SEEN_
   that round: they hear no `seen/opt_in` yet and count no visits until it
   starts. So `humans/doing` does not run out for long when it stops.
 - **As `pai`**, in `pai-parts.slice`, `Nice=10`. That one user covers
-  what it reaches: the bus (group `pai`, the voice's `voice/say` action
+  what it reaches: the bus (group `pai`, `pai-act`'s `act/ask`
   included, which takes `pai-seen.service` as `pai`) and `camera/image`'s folder
   (`/run/pai-eyes-image`), the eyes' own user's with no group access,
   which every other part's unit has inaccessible but the voice's, whose

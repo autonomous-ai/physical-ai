@@ -359,10 +359,11 @@ impl Lines {
     /// What `hearing/line` changes, if anything: a line id not seen before
     /// opens it, with the slot it is placed on if any; a later message of
     /// the same line that places it, takes its placement back or moves it to
-    /// another slot gives the slot it has now (or none).
+    /// another slot gives the slot it has now (or none). What a second reading makes of a line
+    /// (contract 0.265) may come once a newer line is open: that one stays the newest.
     pub fn heard(&mut self, heard: &HearingLine) -> Option<(String, Option<PersonSlot>)> {
         let same = self.last.as_deref() == Some(heard.line.as_str());
-        if same && self.who == heard.who {
+        if (same && self.who == heard.who) || (!same && heard.again.is_some()) {
             return None;
         }
         self.last = Some(heard.line.clone());

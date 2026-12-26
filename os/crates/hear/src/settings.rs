@@ -15,6 +15,12 @@ struct File {
     stt_model: Option<String>,
 }
 
+/// Deepgram's own address, live and for a whole line. A person's own key goes nowhere else.
+const LIVE: &str = "wss://api.deepgram.com/v1/listen";
+const WHOLE: &str = "https://api.deepgram.com/v1/listen";
+/// The person's own key for it, in the folder their keys are handed over in (`docs/own-keys.md`).
+const THEIR_KEY: &str = "own_deepgram.key";
+
 /// Speech to text as it is set.
 pub struct Settings {
     /// Live, by the model the room's lines go to.
@@ -24,8 +30,9 @@ pub struct Settings {
     pub whole: Service,
 }
 
-/// Reads `file`; the key is in `key_file` (the unit's credential on a lamp), or where the settings say.
-pub fn read(file: &Path, key_file: Option<&Path>) -> io::Result<Settings> {
+/// Reads `file`; the key is in `key_file` (the unit's credential on a lamp), or where the settings say. With a key of
+/// the person's own in `own`, all their speech goes to Deepgram with it, and none to the relay.
+pub fn read(file: &Path, key_file: Option<&Path>, own: Option<&Path>) -> io::Result<Settings> {
     let named = |path: &Path, error: io::Error| {
         io::Error::new(error.kind(), format!("{}: {error}", path.display()))
     };
@@ -59,16 +66,56 @@ pub fn read(file: &Path, key_file: Option<&Path>) -> io::Result<Settings> {
     let service = |address: String| Service {
         address,
         key: key.trim().to_owned(),
+        signs: "Bearer",
         language: language.clone().unwrap_or_else(|| "en".into()),
+        // Alone: with its acts' names beside them it wrote "Hey Lamp" right in 1 of 11, without in 7 (26 Dec).
         terms: vec!["Lamp".into(), "Hey Lamp".into()],
     };
     let socket =
         (base.replacen("https://", "wss://", 1)).replacen("http://127.0.0.1", "ws://127.0.0.1", 1);
-    Ok(Settings {
+    let lamps = Settings {
         live: service(format!("{socket}/{live}")),
         by,
         whole: service(format!("{base}/audio/transcriptions")),
+    };
+    Ok(match own.and_then(theirs) {
+        Some(key) => lamps.with(&key),
+        None => lamps,
     })
+}
+
+/// The person's own key, if they gave one. One that can't be read is said, by its kind alone.
+fn theirs(folder: &Path) -> Option<String> {
+    let key = match fs::read_to_string(folder.join(THEIR_KEY)) {
+        Ok(key) => key.trim().to_owned(),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(error) => {
+            eprintln!(
+                "pai-hear: the person's own key can't be read: {}",
+                error.kind()
+            );
+            String::new()
+        }
+    };
+    (!key.is_empty()).then_some(key)
+}
+
+impl Settings {
+    /// The same with the person's own `key`. Deepgram has no Parakeet, so its Nova hears the room's lines too.
+    fn with(self, key: &str) -> Self {
+        let at = |address: &str, service: Service| Service {
+            address: address.to_owned(),
+            key: key.to_owned(),
+            signs: "Token",
+            ..service
+        };
+        eprintln!("pai-hear: speech to text by Deepgram, with the person's own key");
+        Self {
+            live: at(LIVE, self.live),
+            by: HeardBy::Nova,
+            whole: at(WHOLE, self.whole),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -84,7 +131,7 @@ mod tests {
             r#"{{"llm_base_url":"https://example.com/ai/","llm_model":"m","llm_credential_file":{key:?}{more}}}"#
         );
         fs::write(&file, text).unwrap();
-        let settings = read(&file, None);
+        let settings = read(&file, None, None);
         fs::remove_dir_all(&folder).unwrap();
         settings
     }
@@ -116,6 +163,40 @@ mod tests {
             assert_eq!(set.live.key, "the-key");
             assert!(set.whole.address.ends_with("/audio/transcriptions"));
             assert_eq!(set.live.language, if name == "split" { "vi" } else { "en" });
+        }
+    }
+
+    #[test]
+    fn with_a_key_of_their_own_all_goes_to_deepgram() {
+        let folder = std::env::temp_dir().join(format!("hear-own-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let (file, key) = (folder.join("second.json"), folder.join("key"));
+        fs::write(&key, "the-key").unwrap();
+        let text = r#"{"llm_base_url":"https://example.com/ai/","llm_credential_file":"","stt_model":"split","stt_language":"vi"}"#;
+        fs::write(&file, text).unwrap();
+        let read = || read(&file, Some(&key), Some(&folder)).unwrap();
+        // None given, or an empty one.
+        assert_eq!(read().live.key, "the-key");
+        let own = folder.join("own_deepgram.key");
+        fs::write(&own, "\n").unwrap();
+        assert_eq!(
+            (read().whole.key, read().whole.signs),
+            ("the-key".into(), "Bearer")
+        );
+        fs::write(&own, "their-key\n").unwrap();
+        let theirs = read();
+        fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(
+            (theirs.live.address.as_str(), theirs.by),
+            (LIVE, HeardBy::Nova)
+        );
+        assert_eq!(theirs.whole.address, WHOLE);
+        for service in [theirs.live, theirs.whole] {
+            assert_eq!(
+                (service.key.as_str(), service.signs),
+                ("their-key", "Token")
+            );
+            assert_eq!((service.language.as_str(), service.terms.len()), ("vi", 2));
         }
     }
 

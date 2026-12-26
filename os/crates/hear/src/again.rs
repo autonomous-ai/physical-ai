@@ -63,6 +63,11 @@ impl Again {
         Coming { line, sound }
     }
 
+    /// Whether `line`, not over yet, is to be read again once it is: it was called already.
+    pub fn comes(&self, line: &str) -> bool {
+        self.called.iter().any(|called| called == line)
+    }
+
     fn begins(&mut self, at: usize) -> Coming {
         let over = &mut self.over[at];
         over.line.again = Some(ReadAgain::Coming);
@@ -153,7 +158,7 @@ mod tests {
     fn line(n: usize, by: HeardBy, words: &str) -> HearingLine {
         let mut lines = Lines::new("run".into());
         for _ in 0..n {
-            lines.began(1_000_000, by);
+            lines.began(1_000_000, by, pai_msgs::OpenedBy::Person);
         }
         lines.ended(2_000_000, 2_400_000);
         let id = format!("run-line-{n}");

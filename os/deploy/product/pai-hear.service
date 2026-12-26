@@ -1,0 +1,46 @@
+# lampOS hearing (docs/pai-hear.md): the microphone's sound (mic2/audio) into lines of words.
+[Unit]
+Description=lampOS hearing (pai-hear)
+# A robot with parts of its own says whether it hears and speaks; one without that list does.
+ConditionPathExists=|!/etc/pai/robot.toml
+ConditionPathExists=|/etc/pai/parts/voice
+PartOf=pai.target
+# Not before setup has finished (#806). The target's own condition holds back none of its parts.
+ConditionPathExists=/var/lib/pai-setup/done
+# The old voice, on a lamp that still has its unit: both say hearing/turn and hearing/line.
+Conflicts=pai-voice.service
+After=pai-sound.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=pai
+Group=pai
+Slice=pai-voice.slice
+# The voice's own settings and key, as pai-mind reads them.
+LoadCredential=second:/etc/pai/voice/second.json
+LoadCredential=key:/etc/pai/voice/credential
+# The person's own keys, as own_<file>. Made if it isn't there: systemd 252 starts no unit whose credential is missing.
+ConfigurationDirectory=pai/voice/own
+ConfigurationDirectoryMode=0700
+LoadCredential=own:/etc/pai/voice/own
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/pai-eyes-image
+ExecStart=/opt/pai/hear/current/pai-hear --bus-root /run/pai-bus --second-config %d/second --key-file %d/key --own-keys %d --turn-end /opt/pai/hear/current
+# Its last lines are kept past a power cut when it ends by a fault (docs/install.md, "A fault's last lines").
+ExecStopPost=-+/bin/bash /usr/local/libexec/pai-journal-keep fault %n
+Restart=on-failure
+RestartSec=5s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pai-hear
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=pai.target

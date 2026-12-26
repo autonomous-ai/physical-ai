@@ -40,7 +40,7 @@
 
 use std::path::{Path, PathBuf};
 
-use pai_control::{cert, pairing::Clients, parts, server, session};
+use pai_control::{cert, computers_mute::ComputersMute, pairing::Clients, parts, server, session};
 use std::sync::{Arc, Mutex};
 
 const STATE_DIR: &str = "/var/lib/pai-control";
@@ -501,10 +501,22 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     let volume = bus.as_ref().map(|bus| bus.root().to_owned());
     // agent.task's `status` and `targets` asked on the bus, with one (#10152).
     let tasks_bus = bus.clone();
+    // `listen.set`, asked of the gate, only with a bus.
+    let mute_bus = bus.clone();
     let shared = server::Shared::new_with(door, identity.pin.clone(), move |events| {
-        let lamp = parts::Lamp::new(say, events)
+        let mute = mute_bus.and_then(|bus| {
+            server::gates_mute(&bus, simulator)
+                .and_then(|said| ComputersMute::start(&bus, said, events.clone()))
+                .map_err(|error| eprintln!("pai-control: no computer's mute here: {error}"))
+                .ok()
+        });
+        let lamp = parts::Lamp::new(events)
             .watching(watching)
             .with_clips(clips);
+        let lamp = match mute {
+            Some(mute) => lamp.muting(mute),
+            None => lamp,
+        };
         let mut lamp = match hearing {
             Some((listen, marking)) => lamp.hearing(listen, marking, sink_for_ears, microphone),
             None => lamp,

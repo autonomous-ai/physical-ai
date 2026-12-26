@@ -22,6 +22,14 @@ Slice=pai-parts.slice
 InaccessiblePaths=-/run/pai-eyes-image
 # The private room (the owner's call, 6 Nov), as in pai-voice.service: each line hears and changes every reminder.
 Environment=PAI_PRIVATE_ROOM=on
+# The line with a place to turn, for words of self-harm while no mind is there: pai-cloud's placement (`CN` or empty) and the installed
+# copy of the lines, as in pai-mind.service, neither of them readable to pai.
+SetCredential=region:\n
+LoadCredential=region:/var/lib/pai-cloud/region
+SetCredential=care-lines:\n
+LoadCredential=care-lines:/etc/pai/voice/care-lines.json
+Environment=PAI_REGION_FILE=%d/region
+Environment=PAI_CARE_LINES_FILE=%d/care-lines
 # What held its loop, and how long (`stalls-act.log`).
 Environment=PAI_STALLS_DIR=/run/pai-acts
 ExecStart=/opt/pai/act/current/pai-act --bus-root /run/pai-bus --acts-in /run/pai-acts --acts /var/lib/pai-acts --acts-socket /run/pai-act-run/run.sock

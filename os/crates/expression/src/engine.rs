@@ -900,7 +900,7 @@ impl Engine {
         self.energy = level;
     }
 
-    /// Whether the privacy switch is closed, as `voice/privacy` says at a
+    /// Whether the privacy switch is closed, as `gate/senses` says at a
     /// request from the head (#711): a tap then gets no look up.
     pub fn set_privacy_muted(&mut self, muted: bool) {
         self.privacy_muted = muted;

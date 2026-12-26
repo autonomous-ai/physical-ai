@@ -4,8 +4,8 @@
 //!
 //! 1. the owner's opt-in is on ([`crate::opt_in`]), and the lamp has begun
 //!    saying so for this yes ([`crate::said_back`]), so the ring's first
-//!    camera mark is never one the person was not told of. A lamp with no
-//!    say service never opens the gate;
+//!    camera mark is never one the person was not told of. A lamp with
+//!    nobody to say it never opens the gate;
 //! 2. the camera's privacy is open: a fresh `voice/privacy` lease that
 //!    permits capture (the camera looks exactly while the microphone may
 //!    listen, docs/eyes.md); a frame's own lineage is checked again when it

@@ -1,0 +1,10 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"when": "what am I holding", "first_ms": 1500, "calls": [{"name": "see", "arguments": {}}]},
+    {"when": "what is this paper", "first_ms": 200, "calls": [{"name": "see", "arguments": {}}]},
+    {"when": "what do you see here", "first_ms": 200, "calls": [{"name": "see", "arguments": {}}]},
+    {"role": "tool", "again": true, "first_ms": 3000, "say": "I see a page."},
+    {"role": "user", "again": true, "first_ms": 3000, "say": "I see a page."}
+  ]
+}

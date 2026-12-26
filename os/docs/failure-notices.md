@@ -8,6 +8,9 @@ itself. Live playback requires explicit configuration and a still-valid owned
 failed turn. No recording is in this source: the product's five are in the
 `notices-2026-11-03` release, placed by `lamp-update install` (below).
 
+> With `pai-speak` in `pai-voice`'s place none of this runs: what the lamp says then, and who says it, is in
+> [hear-and-speak.md](hear-and-speak.md#when-there-is-no-answer).
+
 ## The rule
 
 When the voice service cannot be reached there is nobody to ask for a voice.

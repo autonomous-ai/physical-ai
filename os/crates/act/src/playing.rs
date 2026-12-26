@@ -54,6 +54,12 @@ impl Playing {
         format!("act-{}-{n}", self.begun_us)
     }
 
+    /// Whether it was asked for its moves alone ([`ActRequest::MOVES_ALONE`]).
+    fn moves_alone(&self) -> bool {
+        let said = self.request.action.args.get(ActRequest::MOVES_ALONE);
+        said.is_some_and(|said| said.as_bool() == Some(true))
+    }
+
     /// An ask of its script's, as its asker's own: who asks, for whom and in which line is the act's.
     fn ask(&mut self, id: &str, action: StepAction, drawn: Option<Drawn>) -> ActRequest {
         ActRequest {
@@ -201,7 +207,12 @@ impl Act {
         }
         let mut args = request.action.args.clone();
         // Who asks, and how much it matters, are said to `pai-act`: the act's own function has no such words.
-        args.retain(|name, _| ![ActRequest::SOURCE, ActRequest::PRIORITY].contains(&name.as_str()));
+        let said = [
+            ActRequest::SOURCE,
+            ActRequest::PRIORITY,
+            ActRequest::MOVES_ALONE,
+        ];
+        args.retain(|name, _| !said.contains(&name.as_str()));
         let args = args.into_iter().collect();
         match self.library.begin(request.action.what.trim(), args) {
             Ok(script) => {
@@ -393,6 +404,13 @@ impl Act {
         gate: &turns::Gate,
         now_us: u64,
     ) {
+        if playing.moves_alone() && request.action.kind != ActionKind::Body {
+            // Its script waits for the end of a sound, and of no light.
+            if request.action.kind == ActionKind::Talk {
+                self.left_out(playing, &request, "not_asked", now_us);
+            }
+            return;
+        }
         let mut taken = self.turns.step(&playing.request, &request, gate, now_us);
         if taken == turns::Taken::Waits {
             playing.waits.push(request.clone());
@@ -733,6 +751,47 @@ mod tests {
         read end; case "$end" in *one*did*) ;; *) echo '{"failed": "no end"}'; exit;; esac
         echo '{"id": "two", "action": {"kind": "body", "what": "tilt"}}'
         read end; echo '{"done": true}'"#;
+
+    /// Asked for its moves alone, as a program's gesture is, an act leaves the ring to whoever has it,
+    /// and says no sound. Its script goes on to its end all the same.
+    #[test]
+    fn an_act_asked_for_its_moves_alone_lights_nothing_and_says_nothing() {
+        const SCRIPT: &str = r#"
+            echo '{"id": "light", "action": {"kind": "light", "what": "warm", "args": {"level": 2}}}'
+            echo '{"id": "hum", "action": {"kind": "talk", "what": "Mmm."}}'
+            read end; case "$end" in *hum*dropped*) ;; *) echo '{"failed": "no end"}'; exit;; esac
+            echo '{"id": "one", "action": {"kind": "body", "what": "nod"}}'
+            read end; echo '{"id": "two", "action": {"kind": "body", "what": "nod"}}'
+            read end; echo '{"done": true}'"#;
+        // Whoever follows it by `act/now`, as the bridge does, finds it there until its end.
+        let there = |lamp: &Lamp| {
+            let now = lamp.act.turns.now().head.now;
+            assert_eq!(now.map(|act| act.id).as_deref(), Some("g1"));
+        };
+        for alone in [true, false] {
+            let mut lamp = Lamp::new(if alone { "ma1" } else { "ma2" }, SCRIPT);
+            lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+            let now = pai_ipc::monotonic_us();
+            let asked = json!({"id": "g1", "at_us": now, "from": "computer", "action": {"kind": "act",
+                "what": "sway", "args": {"source": "my-program", "moves_alone": alone}}});
+            lamp.requests.publish_json(now, &asked).unwrap();
+            if alone {
+                lamp.until("its move", |lamp| lamp.moves() == 1);
+                there(&lamp);
+                lamp.moved(0);
+                lamp.until("its second", |lamp| {
+                    there(lamp);
+                    lamp.moves() == 2
+                });
+                lamp.moved(1);
+                lamp.until("its end", |lamp| !lamp.end_of("g1").is_empty());
+                assert_eq!(lamp.end_of("g1"), [(Went::Did, None)]);
+                assert!(lamp.lit.is_empty(), "{:?}", lamp.lit);
+            } else {
+                lamp.until("its light", |lamp| !lamp.lit.is_empty());
+            }
+        }
+    }
 
     /// An act is one act: its moves go in its own turn, one after the other, and a lower rank's comes in
     /// between none of them: it waits for the act's end. Its light goes with it, and it has one end.
@@ -1602,8 +1661,8 @@ mod tests {
         let bus = Bus::new(lamp.root.join("bus")).unwrap();
         let mut door = pai_bus::action::Server::bind_private_for_test(
             &bus,
-            "voice/say",
-            "pai_msgs/Say",
+            pai_msgs::SAY_ACTION,
+            pai_msgs::SAY_TYPE,
             "voice",
             &[pai_bus::Writer::new("pai-act.service", "root")],
             pai_bus::service::Caller {

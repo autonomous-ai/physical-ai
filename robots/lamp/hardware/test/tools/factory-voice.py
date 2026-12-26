@@ -69,6 +69,7 @@ import tty
 # Environment overrides, for a host test with stand-ins (factory-voice-test.py).
 APLAY = os.environ.get("APLAY", "aplay")
 SYSTEMCTL = os.environ.get("SYSTEMCTL", "systemctl")
+UNITS = os.environ.get("UNITS", "/etc/systemd/system")
 TIME_SCALE = float(os.environ.get("FACTORY_VOICE_TIME_SCALE", "1"))
 # The questions --auto answers itself, and how long it gives the person after
 # saying "Starting in five seconds". Never the reset.
@@ -235,8 +236,12 @@ def runs_step_4(command):
 
 
 def voice_unit():
-    """The voice's unit on this build: renamed, or today's stable."""
-    return "pai-voice" if (os.path.isfile("/etc/systemd/system/pai.target") and not os.path.islink("/etc/systemd/system/pai.target")) else "lamp-voice"
+    """The unit that holds the speaker on this build: pai-sound since the old voice went, the renamed build's pai-voice
+    before, or today's stable build's."""
+    target = os.path.join(UNITS, "pai.target")
+    if not os.path.isfile(target) or os.path.islink(target):
+        return "lamp-voice"
+    return "pai-voice" if os.path.isfile(os.path.join(UNITS, "pai-voice.service")) else "pai-sound"
 
 
 def voice_active():

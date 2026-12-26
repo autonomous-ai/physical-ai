@@ -18,6 +18,8 @@ use std::time::{Duration, Instant};
 pub const SOURCE: &str = "mind";
 /// The voice, the one caller of `mind/hear` on a lamp.
 pub const VOICE: Writer = Writer::new("pai-voice.service", "root");
+/// The app's way to the lamp, whose welcome page has lines to be worded.
+pub const CLOUD: Writer = Writer::new("pai-cloud.service", "pai");
 /// Memory, the one server whose recall is taken.
 pub const MEMORY: Writer = Writer::new("pai-memory.service", "pai-memory");
 /// Memory's word that what it knows of the line's speaker is kept, recalled
@@ -430,7 +432,22 @@ impl SaidLately {
                     if !heard_at.iter().any(|(id, _)| *id == line.line) {
                         heard_at.push_back((line.line.clone(), at_us));
                     }
-                    if line.r#final && line.words.is_some() {
+                    let known = heard_kept.iter().chain(&*wordless);
+                    let known = known.rev().find(|(_, known)| known.line == line.line);
+                    let known_us = known.map(|(at_us, _)| *at_us);
+                    // Its second reading (contract 0.265) is the same line, as old as it was: only better
+                    // words are news of it, and a forget since then has let go of them too.
+                    let at_us = match line.again {
+                        Some(_) => known_us.unwrap_or(line.start_us),
+                        None => at_us,
+                    };
+                    if line.again.is_some() && known_us.is_some() {
+                        if line.again == Some(pai_msgs::ReadAgain::Better) {
+                            heard_kept.retain(|(_, known)| known.line != line.line);
+                            wordless.retain(|(_, known)| known.line != line.line);
+                            heard_kept.push_back((at_us, line));
+                        }
+                    } else if line.r#final && line.words.is_some() {
                         heard_kept.push_back((at_us, line));
                     } else if line.r#final {
                         wordless.push_back((at_us, line));
@@ -1200,6 +1217,11 @@ impl Senses for BusSenses {
         care.newest.clone()
     }
 
+    fn online(&self) -> Option<bool> {
+        self.kept::<pai_msgs::Online>(pai_msgs::Online::TOPIC)?
+            .online
+    }
+
     fn care_said(&self) -> Option<(String, Instant)> {
         self.care.lock().ok()?.said.clone()
     }
@@ -1207,15 +1229,7 @@ impl Senses for BusSenses {
     fn place(&self) -> (Option<String>, String) {
         let set: Option<pai_msgs::SetupLanguage> = self.kept(pai_msgs::SetupLanguage::TOPIC);
         let language = (set.and_then(|set| set.language)).unwrap_or_else(|| "en".to_owned());
-        let zone = LocalTime::zone("system").ok().and_then(|zone| zone.name());
-        let placement = (pai_env::var_os(pai_care::REGION_FILE_ENVIRONMENT))
-            .and_then(|file| std::fs::read_to_string(file).ok());
-        let region = pai_care::region_from(
-            pai_env::var(pai_care::REGION_ENVIRONMENT).ok().as_deref(),
-            placement.as_deref(),
-            zone.as_deref(),
-            &language,
-        );
+        let region = pai_care::region_here(&language);
         (region, language)
     }
 
@@ -1631,6 +1645,7 @@ pub fn contract(decision: &Decision) -> Result<pai_msgs::MindDecision, String> {
         says: decision.says.clone(),
         quiet: decision.quiet.clone(),
         withheld: decision.withheld,
+        over: decision.over,
     })
 }
 

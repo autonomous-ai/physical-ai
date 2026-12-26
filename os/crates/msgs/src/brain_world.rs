@@ -424,7 +424,7 @@ pub struct WorldTurn {
 /// `world/state` with Brain v3's additions: today's [`WorldState`], and
 /// beside it the people, whether someone is here, their line, the lamp itself, the touch, the air
 /// and the holds, each absent until `pai-world` fills it. The same topic,
-/// type and declaration as [`WorldState`]. The words are in `happened` and `memory` alone, which
+/// type and declaration as [`WorldState`]. The words are in `happened` and `signals.line` alone, which
 /// stay on the lamp, as `signals` does.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldView {
@@ -576,7 +576,7 @@ impl WorldView {
     pub const NEWS_MOST: usize = 200;
     /// The field of `self` that stays on the lamp, as a dotted path.
     pub const FELT: &str = "self.mood.felt";
-    /// The parts that stay on the lamp whole: the words, the memory, and what the senses said.
+    /// The parts that stay on the lamp whole: the words, and what the senses said.
     pub const HAPPENED: &str = "happened";
     /// Memory's id for each of the people ([`WorldPerson::person`]).
     pub const PERSON: &str = "people.person";
@@ -584,7 +584,6 @@ impl WorldView {
     pub const FACE: &str = "people.face";
     /// Which line the one attended to says ([`WorldFocus::line`]).
     pub const FOCUS_LINE: &str = "focus.line";
-    pub const MEMORY: &str = "memory";
     pub const SIGNALS: &str = "signals";
     /// The timers and reminders still to come (contract 0.189): what people asked for, in their words.
     pub const TIMERS: &str = "self.timers";
@@ -599,7 +598,6 @@ impl WorldView {
         use std::borrow::Cow;
         let private = [
             Self::HAPPENED,
-            Self::MEMORY,
             Self::SIGNALS,
             Self::PERSON,
             Self::FACE,
@@ -984,6 +982,15 @@ impl GateSenses {
             .lasting(Self::LASTS)
     }
 
+    /// Whether somebody shut them: the slide, a mute, or a lamp put to sleep. Any other reason is a fault, or a gate that
+    /// doesn't know yet, and nobody asked for silence.
+    pub fn shut_by_a_person(&self) -> bool {
+        matches!(
+            self.why.as_deref(),
+            Some("slide" | "muted" | "put_to_sleep")
+        )
+    }
+
     pub fn check(&self) -> Result<(), Invalid> {
         match &self.why {
             Some(why) => check_code("why", why),
@@ -1220,8 +1227,12 @@ pub enum GateMuteBy {
     Button,
     /// The head (`pai-controls`).
     Head,
-    /// The app or a paired computer (`pai-control`).
+    /// A paired computer (`pai-control`): its lift lifts its own mute alone.
     Computer,
+    /// The app's `mic.set` (`pai-cloud`), which only lifts.
+    App,
+    /// A person's "go to sleep" (`pai-mind`), which only mutes: a muted lamp hears nobody.
+    Said,
 }
 
 impl GateMuteRequest {
@@ -1234,6 +1245,8 @@ impl GateMuteRequest {
     pub const CALLERS: &[pai_bus::Writer] = &[
         pai_bus::Writer::new("pai-controls.service", "pai"),
         pai_bus::Writer::new("pai-control.service", "pai"),
+        pai_bus::Writer::new("pai-cloud.service", "pai"),
+        pai_bus::Writer::new("pai-mind.service", "pai"),
     ];
 
     pub fn declaration() -> Declaration {
@@ -1248,8 +1261,9 @@ impl GateMuteRequest {
     }
 }
 
-/// `gate/mute`'s answer: the mute as it now is, kept on disk. An ask that
-/// could not be kept is refused instead.
+/// `gate/mute`'s answer: the mute as `gate/muted` now has it, so a lift with the slide closed is still
+/// `muted`. `kept: false` is a mute that shuts the senses and
+/// isn't on the disk yet, which the gate goes on trying. A lift that couldn't be kept is refused.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GateMuteReply {
     pub muted: bool,

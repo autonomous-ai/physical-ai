@@ -4,7 +4,7 @@
 use crate::{Audio, Invalid, VoicePlayout, expression::identifier};
 use pai_bus::{Declaration, Writer};
 use serde::{Deserialize, Serialize};
-use std::io;
+use std::{io, time::Duration};
 
 fn invalid<T>(why: &str) -> Result<T, Invalid> {
     Err(Invalid(why.to_owned()))
@@ -119,6 +119,10 @@ pub struct SpeakerPlayed {
     pub end_us: u64,
     /// How loud, 0 to 1, for the ring and the body.
     pub level: f32,
+    /// How loud the ask goes on right after `end_us`, one for each [`SpeakerPlayed::STRETCH`], as far as `pai-sound`
+    /// has it in hand (contract 0.291): the head needs a moment to get to a word. A drop takes it back.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub coming: Vec<f32>,
     /// Once the ask is over. Said again for each `last` or `drop` of it that comes after.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended: Option<PlayedEnd>,
@@ -129,6 +133,9 @@ impl SpeakerPlayed {
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "speaker/played";
     pub const WRITERS: &[Writer] = &[Writer::new("pai-sound.service", "pai")];
+    pub const STRETCH: Duration = Duration::from_millis(20);
+    /// The most of what is coming in one message: the longest time ahead the old voice told it.
+    pub const COMING_MOST: usize = 10;
 
     /// As often as `voice/playout`, whose place it takes.
     pub fn declaration() -> Declaration {
@@ -156,6 +163,11 @@ impl SpeakerPlayed {
         }
         if !(0.0..=1.0).contains(&self.level) {
             return invalid("the level is within 0 and 1");
+        }
+        if self.coming.len() > Self::COMING_MOST
+            || self.coming.iter().any(|level| !(0.0..=1.0).contains(level))
+        {
+            return invalid("what is coming is a few levels, each within 0 and 1");
         }
         Ok(())
     }
@@ -223,6 +235,7 @@ mod tests {
             start_us: 1_000,
             end_us: 21_000,
             level: 0.4,
+            coming: Vec::new(),
             ended: None,
         };
         let good = |change: fn(&mut SpeakerPlayed)| {
@@ -233,6 +246,9 @@ mod tests {
         let none = |heard: &mut SpeakerPlayed| (heard.to, heard.end_us) = (480, 1_000);
         assert!(good(|_| {}));
         assert!(good(|heard| heard.ended = Some(PlayedEnd::Whole)));
+        assert!(good(|heard| heard.coming = vec![0.5; 10]));
+        assert!(!good(|heard| heard.coming = vec![0.5; 11]));
+        assert!(!good(|heard| heard.coming = vec![1.5]));
         for ended in [PlayedEnd::Whole, PlayedEnd::Dropped, PlayedEnd::Failed] {
             let mut over = heard.clone();
             none(&mut over);

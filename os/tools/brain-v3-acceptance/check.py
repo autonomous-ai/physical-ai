@@ -35,7 +35,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "company-unanswered
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "thought-laugh", "thought-note", "thought-welcome",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-two-talking", "first-faced", "first-rest",
-          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "act-rank", "first-pause", "thought-mood", "first-stop-word")
+          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "told-to-sleep", "slide-sleeps", "slide-waits", "slide-job", "slide-look", "act-rank", "first-pause", "thought-mood", "first-stop-word")
 # The hello's skill (pai-skills' `welcome-back`): matched by its name exactly.
 HELLO_SKILL = "welcome-back"
 HELLO_ANSWERED = "good to be back"
@@ -228,7 +228,27 @@ def topic_times(messages, topic):
 
 
 def on(messages, topic):
-    return list(topic_times(messages, topic).found)
+    found = list(topic_times(messages, topic).found)
+    if topic != "mind/decision":
+        return found
+    # A decision told again only to say that its words are over (`over`, 0.359) is no second one.
+    acts = {}
+    for m in found:
+        if not m.payload.get("over"):
+            acts[m.payload.get("id")] = m.payload.get("acts") or []
+    return [m for m in found if not (m.payload.get("over") and acts.get(m.payload.get("id")) == (m.payload.get("acts") or []))]
+
+
+def its_name(messages):
+    """The hearings that call the lamp by themselves, as `pai-mind` takes them (`LEAST_SCORE`, 0.9), each from the
+    moment it is that sure: `name/heard` tells every hearing, from its first sign (contract 0.342)."""
+    calls, sure = [], False
+    for m in on(messages, "name/heard"):
+        now = (m.payload.get("score") or 0) >= 0.9
+        if now and not sure:
+            calls.append(m)
+        sure = bool(m.payload.get("rising")) and (now or sure)
+    return calls
 
 
 def ns(found):
@@ -615,7 +635,7 @@ def happened_once(messages, report):
 
 
 # What `world/state`'s `signals` holds just as a sense said it, and the topic it was said on (World, #12831 c8033350420).
-SIGNALS = {"turn": "hearing/turn", "verdict": "call/verdict", "mute": "voice/mute", "touch": "controls/touch", "press": "controls/gesture",
+SIGNALS = {"turn": "hearing/turn", "verdict": "call/verdict", "mute": "gate/muted", "touch": "controls/touch", "press": "controls/gesture",
            "mind": "mind/state", "stop_heard": "stop/heard", "sudden": "ears/sudden", "faces": "humans/faces/tracked"}
 SAID_AT = ("stop_heard", "sudden", "faces")   # has no time of its own, so `pai-world` puts one beside it (`SaidAt`)
 CLOCK_JUMPS_US = 600_000_000   # no recording is silent for ten minutes, so there a scene let the hours pass (`pass`)
@@ -2694,6 +2714,131 @@ def scene_sleep_muted(messages, report, args, requests):
                  f"{len(thought)} step(s) in {(end - start) / 1e6:.0f} s muted (at least {max(least, 1)})")
 
 
+def scene_told_to_sleep(messages, report, args, requests):
+    """Told to sleep: good night is said to its end, then the gate shuts the senses, muted for sleep, until a hand lifts it;
+    the next line is answered."""
+    lines = {words: next((m for m in heard_lines(messages) if words in m.payload["text"].lower()), None) for words in ("go to sleep", "the time")}
+    if not report.check(all(lines.values()), "both-lines", f"heard: {[words for words, m in lines.items() if m]}"):
+        return
+    asked, later = lines.values()
+    said = lambda after, before=None: [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "voice" and m.payload.get("outcome") == "did"
+                                       and m.n > after.n and (before is None or m.n < before.n)]
+    good_night = said(asked, later)
+    if not report.check(bool(good_night), "good-night", f"said whole at n={good_night[0].n}" if good_night else "no answer was said to its end"):
+        return
+    slept = next((m for m in on(messages, "gate/muted") if m.n > asked.n and m.payload.get("muted")), None)
+    ok = slept is not None and slept.payload.get("reason") == "sleep" and slept.n > good_night[0].n
+    report.check(ok, "sleeps-after", f"muted for sleep {(slept.at_us - good_night[0].at_us) / 1e6:.1f} s after its words" if ok
+                 else f"`gate/muted`: {slept.payload if slept else None}, at n={slept.n if slept else None}, its words ended at n={good_night[0].n}")
+    shut = [m for m in on(messages, "gate/senses") if slept and m.n > slept.n and m.payload.get("open") is False]
+    report.check(bool(shut), "senses-shut", f"shut from n={shut[0].n}" if shut else "`gate/senses` stayed open")
+    woken = shut and any(m.payload.get("open") for m in on(messages, "gate/senses") if shut[0].n < m.n < later.n)
+    report.check(bool(woken), "a-hand-wakes-it", "open again after the hand, before the next line" if woken else "still shut at the next line")
+    answered = said(later)
+    report.check(bool(answered), "answers-again", f"answered at n={answered[0].n}" if answered else "the line after it was never answered")
+
+
+def scene_slide_sleeps(messages, report, args, requests):
+    """The slide closed: asleep and shut, its feeling settled for sleep. Opened: awake, and the next line is answered."""
+    lines = {words: next((m for m in heard_lines(messages) if words in m.payload["text"].lower()), None) for words in ("the time", "what day")}
+    if not report.check(all(lines.values()), "both-lines", f"heard: {[words for words, m in lines.items() if m]}"):
+        return
+    before, after = lines.values()
+    mutes = on(messages, "gate/muted")
+    awake = [m for m in mutes if m.n < before.n]
+    report.check(bool(awake) and not awake[-1].payload.get("muted"), "awake-first", "not muted at the first line")
+    slept = next((m for m in mutes if m.n > before.n and m.payload.get("muted")), None)
+    ok = slept is not None and slept.payload.get("reason") == "sleep"
+    if not report.check(ok, "asleep", f"asleep from n={slept.n}" if ok else f"`gate/muted`: {slept.payload if slept else 'never muted'}"):
+        return
+    woke = next((m for m in mutes if m.n > slept.n and not m.payload.get("muted")), None)
+    if not report.check(woke is not None and woke.n < after.n, "awake-again", f"awake from n={woke.n}, before the next line" if woke
+                        else "still asleep at the end"):
+        return
+    senses = [m for m in on(messages, "gate/senses") if slept.n < m.n < woke.n]
+    report.check(bool(senses) and not any(m.payload.get("open") for m in senses), "senses-shut",
+                 f"shut {len(senses)} times over, never open, while it slept")
+    settled = next((m for m in on(messages, "expression/state") if slept.n < m.n < woke.n and m.payload.get("asleep")), None)
+    report.check(settled is not None, "settles", f"its feeling is asleep {(settled.at_us - slept.at_us) / 1e6:.1f} s after" if settled
+                 else "`expression/state` was never asleep")
+    stood = latest_before(messages, "body/posture", slept.at_us)
+    lay = [m for m in on(messages, "body/posture") if slept.n < m.n < woke.n and m.payload.get("stand") == "folded"]
+    report.check(bool(stood) and stood.payload.get("stand") != "folded" and bool(lay), "lies-down",
+                 f"folded {(lay[0].at_us - slept.at_us) / 1e6:.1f} s after" if lay else "the body never folded")
+    up = next((m for m in on(messages, "body/posture") if m.n > woke.n and m.payload.get("stand") == "standing"), None)
+    report.check(up is not None, "gets-up", f"standing {(up.at_us - woke.at_us) / 1e6:.1f} s after the slide opened" if up else "it never stood again")
+    answered = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "voice" and m.payload.get("outcome") == "did" and m.n > after.n]
+    report.check(bool(answered), "answers-again", f"answered at n={answered[0].n}" if answered else "the line after it was never answered")
+
+
+def behind_the_slide(messages, report, times):
+    """The spans asleep by a slide closed `times` times, and what the lamp said; nothing may be said behind it."""
+    turns = [(m.n, m.at_us, m.payload.get("reason") == "sleep") for m in on(messages, "gate/muted")]
+    changes = [t for i, t in enumerate(turns) if i == 0 or t[2] != turns[i - 1][2]]
+    spans = [(a, b) for a, b in zip(changes, changes[1:]) if a[2]]
+    if not report.check(len(spans) == times, "closed-and-opened", f"asleep {len(spans)} time(s), and awake again (wanted {times})"):
+        return None, None
+    said = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and m.payload.get("text")]
+    asleep = [m for m in said if any(a[0] < m.n < b[0] for a, b in spans)]
+    report.check(not asleep, "says-nothing-closed", "no words while it was closed" if not asleep else f"words behind a closed slide ({ns(asleep)})")
+    return spans, said
+
+
+def scene_slide_waits(messages, report, args, requests):
+    """The slide closed three times: nothing is said meanwhile, the question it cut is never answered, the two reminders due
+    behind it are each told once after it opens, and a line said as it opens is answered."""
+    spans, said = behind_the_slide(messages, report, 3)
+    if spans is None:
+        return
+    holds = lambda words: [m for m in said if words in m.payload["text"].lower()]
+    late = holds("just after ten")
+    report.check(not late, "cut-stays-cut", "the question it cut was never answered" if not late else f"answered all the same ({ns(late)})")
+    opened = spans[1][1]
+    told = [holds("time for the call"), holds("water the plant")]
+    once = all(len(m) == 1 and m[0].n > opened[0] for m in told)
+    report.check(once, "due-told-once", f"both told after it opened, {', '.join(f'{(m[0].at_us - opened[1]) / 1e6:.1f} s' for m in told)}" if once
+                 else f"the call told {len(told[0])} time(s), the plant {len(told[1])} ({ns(told[0] + told[1])})")
+    if once:
+        report.check(told[0][0].n <= told[1][0].n, "in-order", "the older one first")
+    last = [m for m in holds("thursday") if m.n > spans[2][1][0]]
+    report.check(len(last) == 1, "hears-as-it-opens", f"the line said as it opened was answered {len(last)} time(s)")
+
+
+def scene_slide_look(messages, report, args, requests):
+    """The slide closes twice while the lamp looks for them: no picture goes to the model behind it, and neither question is
+    answered. Opened, it looks and answers."""
+    spans, said = behind_the_slide(messages, report, 2)
+    if spans is None:
+        return
+    asks = [r for r in requests or [] if r.get("scene_us") is not None]
+    pictured = [r["scene_us"] for r in asks if has_picture(r)]
+    where = f"{len(pictured)} ask(s) of {len(asks)} with a picture, at " + (", ".join(f"{(at - messages[0].at_us) / 1e6:.1f}" for at in pictured) or "no time")
+    behind = [at for at in pictured if any(a[1] + CAMERA_SHUTS_US < at < b[1] for a, b in spans)]
+    report.check(not behind, "no-picture-closed", where if not behind else f"{len(behind)} behind the slide: {where}")
+    (_, first), (second, last) = spans
+    report.check(any(first[1] < at <= second[1] + CAMERA_SHUTS_US for at in pictured), "case-at-the-model",
+                 f"the second time the picture was at the model as it closed: {where}")
+    before = [m for m in said if m.n < last[0]]
+    report.check(not before, "cut-stays-cut", "neither question it cut was answered" if not before else f"answered all the same ({ns(before)})")
+    after = [m for m in said if m.n > last[0]]
+    report.check(len(after) == 1, "looks-again", f"after it opened for good one answer: {len(after)}; {where}")
+
+
+def scene_slide_job(messages, report, args, requests):
+    """Their agent finishes behind a closed slide: told once, after it opens. A question the slide cuts is never answered."""
+    spans, said = behind_the_slide(messages, report, 2)
+    if spans is None:
+        return
+    ended = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "tasks" and str(m.payload.get("what")).startswith("run")]
+    behind = [m for m in ended if spans[0][0][0] < m.n < spans[0][1][0]]
+    report.check(len(ended) == 1 and len(behind) == 1, "ends-behind-it", f"the job ended {len(ended)} time(s), {len(behind)} behind the slide")
+    told = [m for m in said if "notes are" in m.payload["text"].lower()]
+    ok = len(told) == 1 and told[0].n > spans[0][1][0]
+    report.check(ok, "told-once", f"told {(told[0].at_us - spans[0][1][1]) / 1e6:.1f} s after it opened" if ok else f"told {len(told)} time(s) ({ns(told)})")
+    late = [m for m in said if "just after ten" in m.payload["text"].lower()]
+    report.check(not late, "cut-stays-cut", "the question it cut was never answered" if not late else f"answered all the same ({ns(late)})")
+
+
 # The shared action layer's fixed rank (PM 09:39, 10:05 and 10:23): lower number wins a device. `act/request`'s
 # `from` and `kind` give it: 1 stop and safety, 2 the SDK (a developer's program; the phone app's few controls sit
 # here too), 3 turning to you, 4 speaking, 5 the brain's moves and a running skill, 6 breathing.
@@ -2814,7 +2959,7 @@ def scene_act_turns(messages, report, args, requests):
     if need(report, laughs, "laughed", "`world/events` laughed"):
         lean = stream_ask("lean", laughs[0].at_us)
         if need(report, [lean] if lean else [], "lean-asked", "the stream's lean on `act/request` after the laugh"):
-            call = next((m for m in on(messages, "name/heard") if m.at_us >= lean.at_us), None)
+            call = next((m for m in its_name(messages) if m.at_us >= lean.at_us), None)
             if need(report, [call] if call else [], "the-call", "a `name/heard` after the lean was asked"):
                 out = went.get(lean.payload.get("id"))
                 cut = out is not None and out.payload.get("outcome") == "cut" and 0 <= out.at_us - call.at_us <= CUT_WITHIN_US * args.speed
@@ -4780,7 +4925,7 @@ def scene_mind_both_know(messages, report, args, requests):
     said = remark[-1].payload["text"].strip().lower()
     for name, what, known in (("talk-knows-noticed", "the bang", "sudden sound" in told or "sudden_sound" in told),
                               ("talk-knows-said", "what the lamp had said of it", said in told),
-                              ("talk-knows-did", "that the lamp had peeked", re.search(r'"act":"(move\.)?peek"|you peeked', told) is not None)):
+                              ("talk-knows-did", "that the lamp had peeked", re.search(r'"act":"(move\.)?peek"|you (peeked|did (move\.)?peek)\b', told) is not None)):
         report.check(known, name, f"the talking half {'is' if known else 'is not'} told {what}")
     answers = [m for m in spoken if m.at_us > line.at_us]
     if not need(report, answers, "answered", "the lamp's answer"):
@@ -5202,16 +5347,15 @@ def scene_made_gate(messages, report, args, requests):
 
 
 def mutes_judged(messages, report, cases, restarts=False):
-    """Each of `cases` against its mute on `voice/mute`; with `restarts`, the gate starts again within each."""
+    """Each of `cases` against its mute on `gate/muted`; with `restarts`, the gate starts again within each."""
     spans = []
-    for m in on(messages, "voice/mute"):
+    for m in on(messages, "gate/muted"):
         muted = bool(m.payload.get("muted"))
         if muted and (not spans or spans[-1][1] is not None):
             spans.append([m.at_us, None])
         elif not muted and spans and spans[-1][1] is None:
             spans[-1][1] = m.at_us
-    # A build before the scene's mute was the voice's: the gate refused it, and the stand-in voice said "not muted" over it.
-    if not report.check(len(spans) == len(cases) and all(end for _, end in spans), "every-mute-played", f"{len(spans)} of {len(cases)} mutes on `voice/mute`"):
+    if not report.check(len(spans) == len(cases) and all(end for _, end in spans), "every-mute-played", f"{len(spans)} of {len(cases)} mutes on `gate/muted`"):
         return
     senses, lines, shut_after = on(messages, "gate/senses"), lines_of_its_own(messages), []
     for number, (case, (start, end)) in enumerate(zip(cases, spans), 1):

@@ -10,6 +10,7 @@ pub mod classes;
 pub mod named;
 pub mod pcm;
 pub mod privacy;
+pub mod somebody;
 
 /// Samples a second.
 pub const RATE: u32 = 16_000;

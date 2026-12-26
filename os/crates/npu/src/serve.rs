@@ -50,8 +50,8 @@ pub fn answer(
 }
 
 /// The lamp's privacy and the board's heat, from the bus under `root`:
-/// private when the microphone's privacy lease says so (as pai-control's
-/// watch reads `voice/privacy`), or when the bus can't be read; the heat
+/// private while the gate keeps the senses shut (as pai-control's watch
+/// reads `gate/senses`), or when the bus can't be read; the heat
 /// ok when none is said or it has run out (`BoardHeat`'s own rule).
 pub fn conditions(root: &Path) -> Conditions {
     let Ok(bus) = pai_bus::Bus::new(root) else {
@@ -60,12 +60,14 @@ pub fn conditions(root: &Path) -> Conditions {
             heat: HeatLevel::Ok,
         };
     };
-    let private = match bus.latest(pai_msgs::MicrophonePrivacy::TOPIC) {
+    let private = match bus.latest(pai_msgs::GateSenses::TOPIC) {
         Ok(None) => false,
-        Ok(Some(message)) => serde_json::from_slice::<Value>(&message.payload)
-            .map_or(true, |payload| {
-                payload["permitted"] == false || payload["physical_muted"] == true
-            }),
+        // A gate gone silent opens nothing: its last word counts only while it lasts.
+        Ok(Some(message)) => {
+            message.expired
+                || serde_json::from_slice::<Value>(&message.payload)
+                    .map_or(true, |payload| payload["open"] != true)
+        }
         Err(_) => true,
     };
     let heat = match bus.latest(BoardHeat::TOPIC) {
@@ -89,4 +91,48 @@ pub fn apps_tick(service: &Arc<Service>, apps: &Path, now: Instant) -> bool {
         let _ = service.prepare(now);
     }
     uses
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pai_msgs::GateSenses;
+
+    /// Private while the gate keeps the senses shut, and once its last word has run out: a gate that is gone
+    /// with the slide open leaves nothing open.
+    #[test]
+    fn a_shut_gate_and_one_gone_silent_are_private() {
+        let root = tempfile::Builder::new()
+            .prefix("npu-")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = pai_bus::Bus::new(root.path()).unwrap();
+        assert!(
+            !conditions(root.path()).private,
+            "a machine with no gate has no slide"
+        );
+        let gate = |lasts: std::time::Duration| {
+            bus.publisher_declared(
+                GateSenses::TOPIC,
+                &GateSenses::declaration().lasting(lasts),
+                "gate",
+            )
+            .unwrap()
+        };
+        let said = |gate: &mut pai_bus::Publisher, open: bool, why: Option<&str>| {
+            let why = why.map(str::to_owned);
+            gate.publish_json(1, &GateSenses { open, why }).unwrap();
+        };
+        let mut lasting = gate(GateSenses::LASTS);
+        said(&mut lasting, false, Some("slide"));
+        assert!(conditions(root.path()).private);
+        said(&mut lasting, true, None);
+        assert!(!conditions(root.path()).private);
+        // The same word, its life and the bus's grace over.
+        let short = std::time::Duration::from_millis(1);
+        said(&mut gate(short), true, None);
+        let grace = std::time::Duration::from_millis(pai_bus::EXPIRY_GRACE_MS);
+        std::thread::sleep(short + 2 * grace);
+        assert!(conditions(root.path()).private, "its last word has run out");
+    }
 }
