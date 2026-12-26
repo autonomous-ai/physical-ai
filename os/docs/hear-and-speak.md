@@ -70,6 +70,31 @@ or that its own time ran out.
 **A piece that comes late** leaves a pause, as the sentence before it has ended. If the talk's writer is gone, its end
 is told as failed.
 
+### When there is no answer
+
+A person never sits before a silent lamp. The words are the lamp's own few lines (`pai_msgs::trouble`, in its owner's
+language), said once, as an answer to the line:
+
+| What fails | Who says it | What |
+|---|---|---|
+| The model refuses, gives no answer in time, or fails before a word | `pai-mind` | "My thoughts are slow just now", or that it can't reach the internet, by `robot/online` |
+| The same, and the lamp's account is signed out (`self.signed_out_since_us`, 0.343) | `pai-mind` | that it is, and that it has to be set up again in the app |
+| The service's limit | `pai-mind` | that it is reached, and when it ends if the service says so |
+| The model breaks off in its answer | `pai-mind` | the half sentence ends, then that it couldn't answer |
+| The words can't be made into sound | `pai-mind`, once `robot/outcome` says `failed` | one of those same lines, whose sound `pai-speak` keeps |
+| The internet is back, after the lamp said it was away | `pai-mind` | that it is back, if somebody is in view and nobody said anything since |
+| No mind is there | `pai-act` ([act.md](act.md#with-no-mind)) | one of those lines, to who called it |
+| Words of self-harm, with any of these | the same two | the line with a place to turn, in place of all others |
+
+**`pai-speak` keeps the sound of these lines** (`keep.rs`, `--kept DIR`), of the line with a place to turn, and of what set-up says
+with no Wi-Fi or as the lamp goes off (`pai_msgs::setup_lines`). It makes them itself, in the lamp's voice and language, while nothing is said: as it starts, and whenever a voice has just said
+something whole, if one is missing. An ask that comes ends the making. A part whose sound is kept in the voice that
+speaks now sounds at once, with nobody asked. One kept in an older voice is used only when no voice can make it. A lamp
+that has never reached its voice's service has none of them, and stays silent. A factory reset removes
+them, as the voice may be a person's own.
+
+While `pai-voice` runs it says all this itself, as before, and neither of the two does.
+
 ### It must sound as it does now
 
 These are taken over as they are, with their code:

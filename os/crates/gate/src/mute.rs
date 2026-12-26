@@ -145,8 +145,9 @@ impl Record {
         }
     }
 
-    /// This one once the slide is opened, if that changes it: a sleep is over, whoever asked for it.
-    pub fn opened(&self, at_ms: u64) -> Option<Record> {
+    /// This one once the slide is closed, if that changes it: a sleep is the slide's from then on,
+    /// whoever asked for it, and ends with it.
+    pub fn slide_closes(&self, at_ms: u64) -> Option<Record> {
         (self.muted && self.sleep).then(|| Record {
             by: "slide".into(),
             at_ms,
@@ -382,7 +383,13 @@ impl Standing {
         Ok(self.kept)
     }
 
-    /// A mute that couldn't be written, written now if it can be: whether it was.
+    /// `next`, which shuts no less than this one did: it stands at once, and [`Self::keep_in`] writes it.
+    pub fn becomes(&mut self, next: Record) {
+        self.mute = next;
+        self.kept = false;
+    }
+
+    /// A mute that isn't written yet, written now if it can be: whether it was.
     pub fn keep_in(&mut self, dir: &Path) -> bool {
         if self.kept || keep(dir, &self.mute).is_err() {
             return false;

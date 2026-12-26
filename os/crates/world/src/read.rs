@@ -763,7 +763,10 @@ pub fn look_on(
         let another = input == Input::HearingTurn
             && ready.is_none()
             && world.owed_by_hearing().is_some_and(|owes| {
-                (subscriber.sources()).is_ok_and(|all| all.iter().all(|one| one.boot != owes))
+                (subscriber.sources()).is_ok_and(|all| {
+                    // With nobody there at all the bus says itself that it is gone.
+                    !all.is_empty() && all.iter().all(|one| one.boot != owes)
+                })
             });
         if gone_now || another {
             gone(world, input, now().0);

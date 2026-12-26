@@ -126,7 +126,8 @@ class Ends:
                             self.links.setdefault((name, kind), set()).add((link[key], link["flag"]))
         self.uses = {}
         for program, home in homes.items():
-            text = (home / "Cargo.toml").read_text()
+            # what only its tests link is no part of the program
+            text = re.sub(r"^\[dev-dependencies\]\n(?:(?!\[).*\n?)*", "", (home / "Cargo.toml").read_text(), flags=re.M)
             folders = [(home / path).resolve() for path in re.findall(r'path\s*=\s*"(\.\./[\w-]+)"', text)]
             self.uses[program] = {name for name, other in homes.items() if other.resolve() in folders}
         self.shared, self.code = shared_names(repo), {}

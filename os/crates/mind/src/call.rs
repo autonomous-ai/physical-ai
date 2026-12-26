@@ -44,8 +44,8 @@ pub(crate) use asked::{address, addressed};
 
 use crate::{aloud::same_words, for_me::Sounds};
 use pai_msgs::{
-    CallKind, CallPause, CallVerdict, Called, CalledWhy, Finished, HearingLine, OpenedBy, OverWhat,
-    StopOver, TurnState, Voice,
+    CallKind, CallPause, CallVerdict, Called, CalledWhy, Finished, HearingLine, NameHeard,
+    OpenedBy, OverWhat, StopOver, TurnState, Voice,
 };
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -76,14 +76,10 @@ pub const NEAR_SCORE: f32 = 0.8;
 /// into them. After the name's start it is a stop: in a quick "Hey Lamp,
 /// stop" by a computer's voice it was heard 0.04 to 0.23 s after it.
 const BEFORE_THE_NAME_US: u64 = 500_000;
-/// The name counts for a line if it began to be heard no more than this
-/// before the line began: the name is the first thing said, and the voice
-/// takes a moment to be sure someone is speaking. The voice's own.
-pub const NAME_BEFORE_US: u64 = 1_500_000;
-/// How far into a line a hearing of the name may begin and still be its
-/// opening: the voice's widest, for "Hey, … Lamp." with a pause in it (a
-/// played one was heard 1.93 s in, 26 Nov).
-pub const NAME_AT_THE_START_US: u64 = 2_500_000;
+/// [`NameHeard::BEFORE_US`]: `pai-act` goes by the same, while no mind is there.
+pub const NAME_BEFORE_US: u64 = NameHeard::BEFORE_US;
+/// [`NameHeard::AT_THE_START_US`].
+pub const NAME_AT_THE_START_US: u64 = NameHeard::AT_THE_START_US;
 /// A bare "stop" begun within this of where the lamp's words ended is still for them, and is not
 /// answered (the owner's third, 23 Dec). It calls no line.
 pub const WINDOW_US: u64 = 20_000_000;
@@ -353,6 +349,7 @@ impl Call {
     /// The one told last is the line's newest, though it be an earlier moment: beside a radio, what the
     /// asker said is told alone once their voice is gone, which can be before the line's last quiet.
     fn paused(&mut self, heard: &HearingLine) {
+        self.opens_so_far(heard);
         let Some(until_us) = heard.until_us else {
             return;
         };
@@ -376,6 +373,28 @@ impl Call {
             asked: false,
         });
         self.pauses.push(heard.line.clone());
+    }
+
+    /// The words of `heard`, a line still open, call the lamp as soon as they open with its name, as the
+    /// name's sound does (contract 0.350): `pai-hear` reads the line better meanwhile, and the lamp looks
+    /// up while they still speak. An open line has only words that are settled (contract 0.158), and the
+    /// whole ones have the last say ([`Call::words`]).
+    fn opens_so_far(&mut self, heard: &HearingLine) {
+        let by_a_person = !matches!(
+            heard.opened,
+            Some(OpenedBy::Computer | OpenedBy::Typed | OpenedBy::Touch)
+        );
+        let Some(words) = heard.words.as_deref().filter(|_| by_a_person) else {
+            return;
+        };
+        let opening = asked::opening(words);
+        if opening.names {
+            self.turn(&heard.line, TurnState::Speaking, heard.start_us);
+        }
+        let line = self.lines.iter_mut().find(|line| line.id == heard.line);
+        if let Some(line) = line.filter(|line| !line.heard) {
+            line.opening = opening;
+        }
     }
 
     /// What the model said at `now_us` of the pause at `until_us` in `line`: whether they had
@@ -637,7 +656,19 @@ impl Call {
             }
             (None, None) => line.opening = asked::opening(words),
         }
+        self.was_another_name(index);
         self.was_a_pause(index, now_us);
+    }
+
+    /// The line at `index` was called by its first words, and has another name now that they are whole:
+    /// it is judged as any line that nothing called.
+    fn was_another_name(&mut self, index: usize) {
+        let line = &self.lines[index];
+        let by_name = (line.called).is_some_and(|(called, _)| called.why == Some(CalledWhy::Name));
+        if by_name && !self.is_named(line) {
+            let line = &mut self.lines[index];
+            (line.called, line.judged, line.named) = (None, false, false);
+        }
     }
 
     /// The line at `index` is over, and what the model heard in it is taken for a pause: said, now
@@ -1078,8 +1109,7 @@ impl Line {
     /// Whether a name begun at `began_us` can be this line's opening: not one
     /// begun once the line was over.
     fn may_open_at(&self, began_us: u64) -> bool {
-        began_us.saturating_add(NAME_BEFORE_US) >= self.start_us
-            && began_us <= self.start_us.saturating_add(NAME_AT_THE_START_US)
+        NameHeard::opens(began_us, self.start_us)
             && self.ended_us.is_none_or(|ended_us| began_us <= ended_us)
     }
 }

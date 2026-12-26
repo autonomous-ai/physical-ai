@@ -53,6 +53,10 @@ pub use mute::Mute;
 /// was seen, it is gone, and the slide with it.
 pub const CONTROLS_GONE_US: u64 = 1_000_000;
 
+/// A closed slide is open again once it has read open for this long: a contact that bounces, or a slide
+/// left halfway, opens nothing. It closes at once.
+pub const OPEN_STEADY_US: u64 = 60_000;
+
 /// What the controls last said of the privacy slide.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Slide {
@@ -89,10 +93,10 @@ pub struct Gate {
     /// A level was read from the slide since the gate started: from then on,
     /// a slide that can't be read shuts the senses.
     slide_seen: bool,
-    /// The last level read from the slide was closed: the lamp sleeps ([`mute::Record::says`]).
-    slide_closed: bool,
-    /// The slide has been opened since [`Self::opened`] was last asked.
-    opened: bool,
+    /// Whether the slide is closed, so that the lamp sleeps ([`mute::Record::says`]), as last known.
+    slide_closed: Option<bool>,
+    /// Since when a closed slide has read open.
+    opening_us: Option<u64>,
     /// A person's mute, as read at start and as asked since.
     mute: Option<Mute>,
     /// The newest stop said, kept for the hold after it.
@@ -118,12 +122,15 @@ impl Gate {
     /// A `controls/state` read at `now_us`; a new press read as a stop is
     /// returned, to be asked on `act/request`.
     pub fn controls(&mut self, state: &ControlsState, now_us: u64) -> Option<GateStop> {
-        let slide = slide_of(state);
-        if let Slide::Read { closed } = slide {
-            self.slide_seen = true;
-            self.opened |= self.slide_closed && !closed;
-            self.slide_closed = closed;
-        }
+        let slide = self.steady(slide_of(state), now_us);
+        self.slide_closed = match slide {
+            Slide::Read { closed } => Some(closed),
+            Slide::NotWired => Some(false),
+            // Its reading is elsewhere, or lost: as it was.
+            Slide::Unsaid => self.slide_closed.or(Some(false)),
+            Slide::Fault => self.slide_closed,
+        };
+        self.slide_seen |= matches!(slide, Slide::Read { .. });
         self.slide = Some((slide, now_us));
         let press = state
             .latest_stop
@@ -199,7 +206,7 @@ impl Gate {
 
     /// Whether the lamp is asleep or muted, by the slide or by a person: a hand wakes it then.
     fn resting(&self) -> bool {
-        self.slide_closed || self.mute != Some(Mute::Open)
+        self.slide_closed == Some(true) || self.mute != Some(Mute::Open)
     }
 
     /// `voice/state` read at `now_us`.
@@ -263,15 +270,27 @@ impl Gate {
         self.mute = Some(mute);
     }
 
-    /// Whether a person's slide is closed, by the last level read from it; `None` until the controls
-    /// have said anything.
-    pub fn slide_closed(&self) -> Option<bool> {
-        self.slide.map(|_| self.slide_closed)
+    /// `slide` as it counts: a closed one that reads open is closed until it has done so for
+    /// [`OPEN_STEADY_US`].
+    fn steady(&mut self, slide: Slide, now_us: u64) -> Slide {
+        let opens = slide == (Slide::Read { closed: false }) && self.slide_closed == Some(true);
+        self.opening_us = opens.then(|| self.opening_us.unwrap_or(now_us));
+        match self.opening_us {
+            Some(since) if now_us.saturating_sub(since) < OPEN_STEADY_US => {
+                Slide::Read { closed: true }
+            }
+            _ => slide,
+        }
     }
 
-    /// Whether a person has opened the slide since this was last asked.
-    pub fn opened(&mut self) -> bool {
-        std::mem::take(&mut self.opened)
+    /// Whether a person's slide is closed, as last known; `None` until it is.
+    pub fn slide_closed(&self) -> Option<bool> {
+        self.slide_closed
+    }
+
+    /// The gate that ran before this one said last that the slide was closed.
+    pub fn slide_was_closed(&mut self) {
+        self.slide_closed = Some(true);
     }
 
     /// `gate/senses` at `now_us`: the slide's reading first, then a
