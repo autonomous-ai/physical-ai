@@ -88,7 +88,10 @@ def scenario(seed, handoff):
             # The replacement inherits the same place and tracker number
             # while the model is preparing the tool call.
             events.extend([(21.1,'leave'), (21.2,'face new'), (21.4,'arrive'), (21.5,'sit')])
-        turns.append(dict(role='user', when='Yes.', first_ms=1500 if case>=57 else 400,
+        # A change of scene can prompt another model request for the
+        # same user turn. Never fall through to the default "Okay.".
+        # The checker still requires exactly one returned tool result.
+        turns.append(dict(role='user', when='Yes.', again=True, first_ms=1500 if case>=57 else 400,
                           calls=[dict(name='remember_face',arguments=dict(name=name,said=intro))]))
         end=55
     elif n in (14,15) or (n == 18 and part == 'restart'):
