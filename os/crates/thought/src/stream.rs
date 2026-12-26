@@ -2442,6 +2442,16 @@ impl Stream {
         self.past.retain(|past| past.came_us > until_us);
     }
 
+    /// The newest line it had been told by `at_us`, by its `hearing/line` id: the one a step means that
+    /// answers somebody in a moment with no new line.
+    fn heard_last(&self, at_us: u64) -> Option<&str> {
+        let before = |past: &&Happening| past.came_us <= at_us;
+        (self.past.iter().rev().filter(before)).find_map(|past| match &past.what {
+            What::Heard(heard) => Some(heard.line.as_str()),
+            _ => None,
+        })
+    }
+
     /// The stream must have the words. After a restart a time alone doesn't
     /// say what they were for. The room can change while the model is answering.
     fn unanswered(&self, view: &View, now_us: u64) -> Option<u64> {
@@ -3361,7 +3371,14 @@ impl Stream {
                             let mut lines = self.called.iter();
                             lines.any(|(id, called)| id == line && called.open)
                         };
-                        let (record, left_out, talks) = its_own(record, said.as_ref(), called);
+                        let (mut record, left_out, talks) = its_own(record, said.as_ref(), called);
+                        // Still about a line that an earlier moment told: the talk knows what became of it.
+                        if matches!(said, Some(Listened::ForMe(_)))
+                            && running.line_ids.is_empty()
+                            && let Some(line) = self.heard_last(running.at_us)
+                        {
+                            name_the_line(&mut record, line);
+                        }
                         // Taken out with nothing said of it, it was wished again in 27 of 30 steps;
                         // told why, in none, nor a step later once its history has it too
                         // (core-loop-m2, 25 Dec, on #12964).
@@ -3963,6 +3980,16 @@ fn its_own(
     // Its places are the old ones, and what they marked has been settled here.
     record.asked.clear();
     (record, theirs, talks)
+}
+
+/// `line` in each thing `record` would say that names none yet ([`pai_msgs::MindTalk::HEARD`]).
+fn name_the_line(record: &mut record::Record, line: &str) {
+    for action in &mut record.actions {
+        if action.kind == record::Kind::Talk {
+            let heard = action.args.entry(pai_msgs::MindTalk::HEARD.to_owned());
+            heard.or_insert_with(|| Value::from(line));
+        }
+    }
 }
 
 /// What a line's field says of whoever said it, turned to the lamp as they did.

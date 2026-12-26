@@ -493,13 +493,17 @@ impl Mind {
     /// The stream's talk answered `line`. One the talker was left silent on has its answer now, so
     /// another talk naming it isn't a second one.
     fn line_answered(&self, line: &str) {
-        let silent = self.line_ends.lock().is_ok_and(|ends| {
-            let mut ends = ends.iter();
-            ends.any(|(id, end)| id == line && *end == LineEnd::Silent)
-        });
-        if silent {
+        if self.left_unanswered(line) {
             self.line_is(line, LineEnd::Answered);
         }
+    }
+
+    /// Whether the talker had `line` and it came to nothing: whoever said it has no answer yet.
+    fn left_unanswered(&self, line: &str) -> bool {
+        self.line_ends.lock().is_ok_and(|ends| {
+            let mut ends = ends.iter();
+            ends.any(|(id, end)| id == line && *end == LineEnd::Silent)
+        })
     }
 
     /// Whether the talker is at `line`, or answered it.
@@ -905,11 +909,13 @@ impl Mind {
                 .quiet(&mut reply, again, decide(false, Some(quiet::ALREADY_SAID)))
                 .await;
         }
-        // Its step was about a line before that was judged the lamp's. It was said to the lamp: the
-        // talk answers it, and what the stream has to say to it is no second answer.
+        // Its step was about a line that wasn't judged yet, or that an earlier moment had told. Said to
+        // the lamp, the talk answers it, and what the stream has to say to it is no second answer. One
+        // the talk came to nothing with is still to be answered.
         if !due
             && let Some(line) = &talk.heard
             && self.is_the_talks(line, by).await
+            && !self.left_unanswered(line)
         {
             let kept = Taken {
                 taken: vec![talk.id.clone()],
