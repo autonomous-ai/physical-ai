@@ -541,7 +541,10 @@ when they fit; if not it takes no action, which is what the prompt says in place
 model decides, with no timer and no rule in code. `the mood` is one of twelve feelings: curious,
 excited, happy, amused, playful, calm, surprised, scared, shy, sad, sleepy, confused (the PM's 22:57).
 Looking is most of what it does, and the big moves are for big moments (his 23:07). `the people`
-also says whether they seem busy or open. `record.md` names the body's moves, small and big, by
+also says whether they seem busy or open. **Nobody is a he or a she before they said so:** the examples
+say "they", and `the people` has the fact beside it that it can't be seen, only told. With "he" in 88
+places of the examples the model wrote "he" of somebody it knew nothing of in 42 of 42 answers, now in
+none, and "she" of Mai, who had said it, in 6 of 6 both times (Qwen, 27 Dec). `record.md` names the body's moves, small and big, by
 the names `record::parse` takes.
 
 **What it feels is said with since when** (`felt` on `thought/step`, contract 0.116): from the first of
