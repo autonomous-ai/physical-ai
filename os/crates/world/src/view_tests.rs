@@ -1234,6 +1234,8 @@ fn posture_touch_and_air_show_while_fresh_and_go_when_old() {
     assert!(posture.by_hand && !posture.waits_for_hand);
     let touch = view.touch.unwrap();
     assert_eq!((touch.kind, touch.ms_ago), (TouchGesture::Stroke, 2_000));
+    assert_eq!(touch.source, Some(pai_msgs::TouchSource::Head));
+    assert!(!touch.patted);
     let air = view.air.unwrap();
     assert_eq!((air.feel, air.co2_ppm), (AirFeel::Stuffy, Some(1_300)));
     assert_eq!(run.world.take_events()[0].kind, WorldEventKind::Touch);
@@ -5637,10 +5639,29 @@ fn no_hand_on_its_head_is_told_and_so_is_not_knowing() {
         run.feed(Input::Pat, "controls", now, pat(now, false));
         assert_eq!(head(&mut run, now), (Some(true), Some(pets)));
     }
+    let newest = |run: &mut Replay, at: u64| run.world.view(at, false).touch.unwrap();
+    let touch = newest(&mut run, pets + 200 * MS);
+    assert_eq!((touch.patted, touch.ms_ago), (true, 0));
     let gone = pets + 300 * MS;
     run.feed(Input::Hands, "controls", gone, free(gone));
     run.feed(Input::Pat, "controls", gone, pat(gone, true));
     assert_eq!(head(&mut run, gone), (Some(false), Some(gone)));
+    // The pat stays the newest touch, and it was over with its last stroke.
+    let touch = newest(&mut run, gone + S);
+    assert_eq!((touch.patted, touch.ms_ago), (true, 1_100));
+    // The same hand's tap as it goes is still the pat's, and one of the same number after the controls
+    // began again is another's.
+    for (session, patted) in [("s", true), ("s2", false)] {
+        let now = gone + 2 * S;
+        let tap = json!({"stamp": {"clock_id": "c", "at_us": now, "sequence": 9},
+            "session_id": session, "reader_session_id": "r", "enabled": true, "source": "head",
+            "name": "head", "contact_id": 4, "gesture": "tap", "when_speaking": "stop",
+            "when_quiet": "attend", "when_asleep": "wake", "began_us": pets, "observed_us": now,
+            "released_us": now, "active_mask": 0, "active_names": [], "position": null,
+            "toward_pad": null, "distance": 0.0, "speed": 0.0});
+        run.feed(Input::Touch, "controls", now, tap);
+        assert_eq!(newest(&mut run, now).patted, patted, "{session}");
+    }
     assert_eq!(run.counts.unreadable, 0);
 }
 

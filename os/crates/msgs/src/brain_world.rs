@@ -395,6 +395,12 @@ pub struct WorldTouch {
     /// What kind, as `controls/touch` names it.
     pub kind: TouchGesture,
     pub ms_ago: u64,
+    /// Where (contract 0.371). None from an older `pai-world` alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<crate::TouchSource>,
+    /// The hand went to and fro over the head: a pat (`controls/pet`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub patted: bool,
 }
 
 /// Why the world has no current air reading. Silence alone says nothing about the hardware.

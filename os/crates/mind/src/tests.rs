@@ -7570,6 +7570,71 @@ fn the_talk_is_told_when_no_hand_is_on_its_head() {
     assert_eq!(now::Now::of(&off).words(725_000_000), "");
 }
 
+/// The talk is told where it was touched last and how, once, and that somebody is patting its head.
+#[test]
+fn the_talk_is_told_where_it_was_touched() {
+    let at = |touch: Value| json!({"at_ms": 725_000, "touch": touch});
+    for (touch, how) in [
+        (
+            json!({"kind": "tap", "source": "head"}),
+            "a tap on your head",
+        ),
+        (
+            json!({"kind": "stroke", "source": "head"}),
+            "a hand that stayed on your head",
+        ),
+        (
+            json!({"kind": "tap", "source": "head", "patted": true}),
+            "they patted your head",
+        ),
+        (
+            json!({"kind": "tap", "source": "primary"}),
+            "a press of the button on your base",
+        ),
+        (
+            json!({"kind": "slide", "source": "strip"}),
+            "a finger along the strip on your base",
+        ),
+    ] {
+        let mut touch = touch;
+        touch["ms_ago"] = json!(180_000);
+        assert_eq!(
+            now_note(&at(touch)),
+            format!("\nSomebody last touched you 3 min ago: {how}.")
+        );
+    }
+    let tap = json!({"kind": "tap", "source": "head", "ms_ago": 9_000});
+    // No number beside the words.
+    let told = prompt(&library::todays(), Some(&at(tap.clone())), None, &[]);
+    assert!(!told.contains("ms_ago"), "{told}");
+    // With nobody seen it is told once too, and the thinking is told as before.
+    let mut alone = at(tap);
+    alone["here"] = json!({"someone": false, "since_us": 1});
+    alone["seen"] = json!({"face_ms_ago": 185_000});
+    let seen = "You see no face now. The last one you saw was 3 min ago.";
+    assert_eq!(
+        now_note(&alone),
+        format!("\n{seen}\nSomebody last touched you 9 s ago: a tap on your head.")
+    );
+    assert_eq!(
+        now::Now::of(&alone).words(725_000_000),
+        format!("{seen} Someone last touched you 9 s ago.\n")
+    );
+    // While a hand is there, that is told alone.
+    alone["signals"] = json!({"head": {"hand": true, "since_us": 721_000_000},
+        "pat": {"contact_id": 4, "began_us": 721_000_000, "resting": false}});
+    assert_eq!(
+        now_note(&alone),
+        format!("\n{seen}\nSomebody is patting your head now, for 4 s.")
+    );
+    // Stroked once and left there, it is a hand that is there.
+    alone["signals"]["pat"]["resting"] = json!(true);
+    assert_eq!(
+        now_note(&alone),
+        format!("\n{seen}\nA hand is on your head now, for 4 s.")
+    );
+}
+
 /// A height the Pose skill doesn't have is refused before any ask.
 #[tokio::test]
 async fn a_height_pose_does_not_have_asks_nothing() {

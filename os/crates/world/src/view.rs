@@ -232,7 +232,8 @@ pub(crate) struct Grown {
     /// The body's newest `body/hand`: when it was heard, whether pushed, and
     /// since when it has been so.
     hand: Option<(u64, bool, u64)>,
-    touch: Option<(u64, pai_msgs::TouchGesture)>,
+    /// The newest touch, when, and which contact's it is, of which run of the controls.
+    touch: Option<(u64, (String, u64), WorldTouch)>,
     air: Option<(u64, AirState)>,
     /// Only an explicit report from the air sensor can say it is absent.
     air_not_fitted_at: Option<u64>,
@@ -952,9 +953,36 @@ impl World {
         if !touch.enabled {
             return;
         }
-        self.grown.touch = Some((at_us, touch.gesture));
+        let contact = (touch.session_id.clone(), touch.contact_id);
+        let same = |(_, its, was): &(u64, (String, u64), WorldTouch)| {
+            *its == contact && was.source == Some(touch.source) && was.patted
+        };
+        let new = WorldTouch {
+            kind: touch.gesture,
+            ms_ago: 0,
+            source: Some(touch.source),
+            patted: self.grown.touch.as_ref().is_some_and(same),
+        };
+        self.grown.touch = Some((at_us, contact, new));
         self.grown.shown(at_us);
         self.grown.event(WorldEventKind::Touch, at_us, None);
+    }
+
+    /// A hand that pats the head (`controls/pet`): the newest touch is a pat from now on, and as new as
+    /// its last stroke.
+    pub fn patted(&mut self, pet: &pai_msgs::HeadPet, at_us: u64) {
+        if !pet.enabled || pet.resting || pet.ended {
+            return;
+        }
+        let pat = WorldTouch {
+            kind: pai_msgs::TouchGesture::Stroke,
+            ms_ago: 0,
+            source: Some(pai_msgs::TouchSource::Head),
+            patted: true,
+        };
+        let contact = (pet.session_id.clone(), pet.contact_id);
+        self.grown.touch = Some((at_us, contact, pat));
+        self.grown.shown(at_us);
     }
 
     /// A window's laughter score (`ears/classes`). A window with the lamp's
@@ -1755,9 +1783,9 @@ impl World {
                     .is_some_and(|(at, drawn)| fresh(*at, LIGHT_US) && *drawn == light.light),
                 ..light
             });
-        let touch = grown.touch.map(|(at, kind)| WorldTouch {
-            kind,
-            ms_ago: now_us.saturating_sub(at) / 1_000,
+        let touch = grown.touch.as_ref().map(|(at, _, touch)| WorldTouch {
+            ms_ago: now_us.saturating_sub(*at) / 1_000,
+            ..*touch
         });
         let air = grown
             .air
@@ -2070,6 +2098,7 @@ impl World {
 /// when the mind said the same again.
 /// `news` is told with the event it is made of.
 pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
+    let is = |touch: WorldTouch| (touch.kind, touch.source, touch.patted);
     same(&a.state, &b.state)
         && a.here == b.here
         && a.turn == b.turn
@@ -2079,7 +2108,7 @@ pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
         && a.air == b.air
         && a.air_unavailable == b.air_unavailable
         && a.focus == b.focus
-        && a.touch.map(|touch| touch.kind) == b.touch.map(|touch| touch.kind)
+        && a.touch.map(is) == b.touch.map(is)
         && heard_same(a.heard.as_ref(), b.heard.as_ref())
         && seen_same(a.seen.as_ref(), b.seen.as_ref())
         && signals_same(a.signals.as_ref(), b.signals.as_ref())
