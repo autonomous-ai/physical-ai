@@ -676,6 +676,8 @@ def forgets_everything(draw):
         cases[-1]["asked_s"] = now + 2
         now += draw.choice((9, 10, 11))
     events.append((now, "end"))
+    # Was that a yes to its question? The mind asks the model that by itself, with their words in it: before any turn on the same words.
+    turns.insert(0, {"when": "you asked: \"", "again": True, "first_ms": 300, "say": "Yes"})
     turns += [{"when": "forget everything about me", "again": True, "first_ms": 400, "calls": [{"name": "forget_everything", "arguments": {}}]},
               {"when": "yes, do it", "again": True, "first_ms": 400, "calls": [{"name": "forget_everything", "arguments": {"yes": True}}]},
               {"when": "no, leave it all", "again": True, "first_ms": 400, "say": "Then it all stays."},
