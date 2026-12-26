@@ -1263,17 +1263,22 @@ impl Senses for BusSenses {
         (region, language)
     }
 
-    fn set_now(&self) -> Vec<(&'static str, bool)> {
+    fn set_now(&self) -> Vec<(&'static str, crate::Stands)> {
         let looks =
             (self.consents()).map(|yes| yes.seen_activity.allowed || yes.face_expressions.allowed);
         let reports = (self.kept::<pai_msgs::ReportsState>(pai_msgs::ReportsState::TOPIC))
             .map(|state| state.share);
+        let volume = self.kept::<pai_msgs::SpeakerVolume>(pai_msgs::SpeakerVolume::TOPIC);
         [
-            (pai_msgs::WATCHING_DESK, looks),
-            (pai_msgs::REPORTS, reports),
+            (
+                pai_msgs::VOLUME,
+                volume.map(|now| crate::Stands::At(now.volume)),
+            ),
+            (pai_msgs::WATCHING_DESK, looks.map(crate::Stands::On)),
+            (pai_msgs::REPORTS, reports.map(crate::Stands::On)),
         ]
         .into_iter()
-        .filter_map(|(name, on)| Some((name, on?)))
+        .filter_map(|(name, stands)| Some((name, stands?)))
         .collect()
     }
 

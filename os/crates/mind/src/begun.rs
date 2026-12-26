@@ -141,7 +141,7 @@ struct Room {
     timers: Option<pai_msgs::ScheduleNext>,
     work: Option<Vec<pai_msgs::TaskWork>>,
     sign_in: Option<pai_msgs::TaskSignIn>,
-    set: Vec<(&'static str, bool)>,
+    set: Vec<(&'static str, crate::Stands)>,
     /// How many are in view, and which faces these are, with memory's id of those it knows.
     people: (Option<u64>, Vec<InView>),
     /// Up, or on its way there; folded, or on its way there.
@@ -155,7 +155,7 @@ struct Room {
 }
 
 impl Room {
-    fn of(world: Option<&Value>, set: Vec<(&'static str, bool)>) -> Self {
+    fn of(world: Option<&Value>, set: Vec<(&'static str, crate::Stands)>) -> Self {
         let light = world.and_then(crate::light_of);
         let faces = world.and_then(|world| world["people"].as_array());
         let mut faces: Vec<_> = (faces.into_iter().flatten())

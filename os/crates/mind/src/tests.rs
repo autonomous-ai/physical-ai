@@ -2985,12 +2985,16 @@ async fn a_persons_line_is_told_which_settings_are_on() {
         fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
             Vec::new()
         }
-        fn set_now(&self) -> Vec<(&'static str, bool)> {
+        fn set_now(&self) -> Vec<(&'static str, Stands)> {
             self.0.clone()
         }
     }
-    let told = "Your settings now: watching_desk is on, usage_reports is off. Only set_setting changes one.";
-    let set = vec![(pai_msgs::WATCHING_DESK, true), (pai_msgs::REPORTS, false)];
+    let told = "Your settings now: volume is 60 of 100, watching_desk is on, usage_reports is off. Only set_setting changes one.";
+    let set = vec![
+        (pai_msgs::VOLUME, Stands::At(60)),
+        (pai_msgs::WATCHING_DESK, Stands::On(true)),
+        (pai_msgs::REPORTS, Stands::On(false)),
+    ];
     for (senses, heard, there) in [
         (Set(set.clone()), line("l-1", "stop watching my desk"), true),
         (Set(set), note("l-2", "Say: the wash is done."), false),
@@ -3014,7 +3018,7 @@ async fn a_persons_line_is_told_which_settings_are_on() {
 /// Each setting is told as its own program says it, and none that no program says.
 #[test]
 fn on_the_bus_the_mind_reads_which_settings_are_on() {
-    use pai_msgs::{ConsentState, REPORTS, ReportsState, WATCHING_DESK};
+    use pai_msgs::{ConsentState, REPORTS, ReportsState, SpeakerVolume, VOLUME, WATCHING_DESK};
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
     let senses = bus_door::BusSenses::new(bus.clone());
@@ -3028,7 +3032,7 @@ fn on_the_bus_the_mind_reads_which_settings_are_on() {
             ..ReportsState::default()
         };
         cloud.publish_json(pai_bus::monotonic_us(), &state).unwrap();
-        assert_eq!(senses.set_now(), [(REPORTS, share)]);
+        assert_eq!(senses.set_now(), [(REPORTS, Stands::On(share))]);
     }
     let mut voice = bus
         .publisher_declared(ConsentState::TOPIC, &ConsentState::declaration(), "voice")
@@ -3037,13 +3041,27 @@ fn on_the_bus_the_mind_reads_which_settings_are_on() {
         let mut yes = ConsentState::default();
         yes.seen_activity.allowed = looks;
         voice.publish_json(pai_bus::monotonic_us(), &yes).unwrap();
-        let both = [(WATCHING_DESK, looks), (REPORTS, false)];
+        let both = [
+            (WATCHING_DESK, Stands::On(looks)),
+            (REPORTS, Stands::On(false)),
+        ];
         let until = std::time::Instant::now() + Duration::from_secs(5);
         while senses.set_now() != both && std::time::Instant::now() < until {
             std::thread::sleep(Duration::from_millis(5));
         }
         assert_eq!(senses.set_now(), both);
     }
+    let mut sound = bus
+        .publisher_declared(SpeakerVolume::TOPIC, &SpeakerVolume::declaration(), "sound")
+        .unwrap();
+    let volume = SpeakerVolume {
+        volume: 60,
+        muted: false,
+    };
+    sound
+        .publish_json(pai_bus::monotonic_us(), &volume)
+        .unwrap();
+    assert_eq!(senses.set_now()[0], (VOLUME, Stands::At(60)));
 }
 
 /// Words before its acts, and every act did what was asked: those words were the answer, and
