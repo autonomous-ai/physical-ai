@@ -618,7 +618,8 @@ mod tests {
         /// Its library's one act is `act`.
         fn of(act_name: &str, name: &str, script: &str) -> Self {
             // A socket's path is short, and a Mac's own folder for such files is not.
-            let short = Some(std::env::temp_dir()).filter(|at| at.as_os_str().len() < 32);
+            // The longest here is the voice's reply, 83 bytes under this folder, of the 103 there are.
+            let short = Some(std::env::temp_dir()).filter(|at| at.as_os_str().len() < 20);
             let of = short.unwrap_or("/tmp".into());
             let root = of.join(format!("pact-play-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&root);
