@@ -135,6 +135,9 @@ pub struct Line {
     pub words: String,
     /// Why the line was taken as said to the lamp; none at the chat door.
     pub why: Option<pai_msgs::CalledWhy>,
+    /// Nobody said it: a note the lamp or one of its programs wrote (`mind/hear`). A line a computer opened for a person
+    /// (`hearing/open`) is that person's.
+    pub note: bool,
     /// The person's slot in the world view, when the voice knows it.
     pub who: Option<pai_msgs::PersonSlot>,
     /// The eyes' own id of their face: whether two lines are one person's is told by it, as a slot
@@ -157,7 +160,7 @@ impl Line {
     /// Whether nobody said it: a note the lamp or one of its programs wrote (an app's `voice/say`
     /// to be worded, a hello, a task's news), which the voice hands over as any line.
     pub fn is_note(&self) -> bool {
-        self.why == Some(pai_msgs::CalledWhy::Computer)
+        self.note
     }
 
     /// Whether an answer to `other` is told the same: all of the line but when it ended, and its words

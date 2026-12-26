@@ -46,6 +46,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `consent/state` | – | `pai-setup` |
 | `controls/touch` | – | `pai-controls` |
 | `gate/senses` | kept | `pai-gate` |
+| `hearing/heard` (the design's; not seen in the code) | kept | `pai-hear` |
 | `hearing/line` | event | `pai-voice` |
 | `hearing/turn` | kept | `pai-voice` |
 | `memory/ahead` | kept | `pai-memory` |
