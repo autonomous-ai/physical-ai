@@ -671,6 +671,10 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
         let Ok(line) = message.parse::<Speech>() else {
             continue;
         };
+        // For the hosted consent cases, use the scene's speech edges
+        // instead of the wall time when this reader happened to run.
+        let scene_hearing = std::env::var_os("SETUP_TEST_TRACKS").is_some();
+        let now_us = if scene_hearing { message.header.at_us } else { now_us };
         if shut {
             begun = None;
             continue;
@@ -759,11 +763,26 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
         // What the eyes saw covers the whole line, from its beginning.
         let faced = faced.during(start_us, now_us);
         let (who, face) = mouths.one_during(start_us, now_us).unzip();
-        let line = HearingLine {
+        let mut line = HearingLine {
             who,
             face,
             ..heard_line(id, &line.text, unjudged, faced, start_us)
         };
+        if scene_hearing {
+            // pai-hear's Told::over supplies duration and leaves who
+            // spoke to World. Never inject an answer from Mouths here.
+            line.who = None;
+            line.face = None;
+            line.faced = false;
+            line.sound = Some(HeardSound {
+                for_ms: u32::try_from(now_us.saturating_sub(start_us) / 1_000)
+                    .unwrap_or(u32::MAX),
+                over_room_db: None,
+                heard_by: None,
+                early: false,
+                voice: None,
+            });
+        }
         if let Err(why) = line.check() {
             // Longer than `hearing/line` takes, say: that line alone is let go, never the ones after it.
             let bytes = line.words.as_deref().unwrap_or_default().len();
