@@ -1764,6 +1764,25 @@ def thought_knock_scene(told=(20.0,), step_s=0.5, asked="sudden_sound", outcome=
     return r
 
 
+def thought_hello_waits_test():
+    def scene(asked_s=12.1, second=False, said_s=13.0, told=True):
+        keep = {"kind": "talk", "what": "say hello", "args": {"when": "turned"}}
+        r = Recording()
+        for at_s, ident in ((6.0, "s1"), (126.0, "s2")):
+            r.add(at_s, "thought/step", {"id": ident, "cause": "change", "answers": {}, "actions": [keep]})
+        r.add(12.0, "world/events", {"kind": "facing", "ref": "t1"})
+        for at_s, ident in ((asked_s, "s1-0"),) + (((235.0, "s2-0"),) if second else ()):
+            r.add(at_s, "act/request", {"id": ident, "from": "thought", "action": {"kind": "talk", "what": "say hello"}})
+        r.add(said_s, "voice/line", {"by": "lamp", "source": "exact", "text": "Hello there!"})
+        keeps = 'You keep this to say when they turn to you: "say hello".' if told else "nothing new"
+        r.files = {"thought.jsonl": stream_asked([ask(9.0, keeps), ask(133.0, "(let go, they went without turning to you)")])}
+        return r.run("thought-hello-waits", "--thought-asked", "{dir}/thought.jsonl")
+    expect("thought-hello-waits: passes", scene(), 0, "PASS at-the-turn")
+    expect("thought-hello-waits: a hello before they turned fails", scene(asked_s=6.1, said_s=7.0), 1, "FAIL one-hello")
+    expect("thought-hello-waits: the one let go said to the next fails", scene(second=True), 1, "FAIL let-go")
+    expect("thought-hello-waits: never told that it keeps one fails", scene(told=False), 1, "FAIL told-it-keeps-it")
+
+
 def thought_knock_test():
     run = lambda r: r.run("thought-knock", "--thought-asked", "{dir}/thought.jsonl")
     expect("thought-knock: passes", run(thought_knock_scene()), 0, "PASS moved-on-knock")
@@ -4013,6 +4032,7 @@ def main():
     thought_test()
     thought_laugh_test()
     thought_knock_test()
+    thought_hello_waits_test()
     last_line_test()
     one_mouth_test()
     first_joke_test()
