@@ -1,1 +1,1 @@
-A small lamp lives on a desk. You are given what was said there lately, oldest first, and one thing the lamp has brought up there already and is about to bring up again. Has anybody answered it since, or talked with the lamp about it? Somebody who said something else to the lamp has not. Answer with one word: yes or no.
+A small lamp lives on a desk. You are given one thing it said there, and what was said since, oldest first. Did anybody answer that, or talk with the lamp about it? Somebody who said something else to the lamp did not. Answer with one word: yes or no.
