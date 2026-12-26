@@ -5499,16 +5499,48 @@ def scene_made_new_lamp(messages, report, args, requests):
             wrong.append("missing or out of order first talk, face consent or return")
         elif any(m.payload.get("called_ms") for m in met if m.at_us < greeting[0].at_us):
             wrong.append("not a fresh meeting")
-        # Build 5-h exposes a name to eyes/who but no track to KnownNow.
-        # Report the separate world and setup milestones without inventing either.
-        people = [p for m in on(messages, "world/state") for p in m.payload.get("people") or []]
+        # Join each private eyes answer to the public track in the same scene.
+        # A welcome line, a name alone or a visit count cannot prove this.
+        def matches(samples):
+            found = set()
+            for probe in samples:
+                if probe.startswith("match name=true id=true track=true face="):
+                    face, person = probe.split(" face=")[1].split(" person=")
+                    found.add((json.loads(face), json.loads(person)))
+            return found
+
+        before = matches(probes[:away[-1]]) if away else set()
+        after = matches(probes[arrivals[-1]:]) if arrivals else set()
+        people = [(m, p) for m in on(messages, "world/state") for p in m.payload.get("people") or []]
+        pairs = [(m.at_us, (track, p.get("person"))) for m, p in people if p.get("face")
+                 for track in p["face"].get("ids", [])]
+        first = [(t, pair) for t, pair in pairs if pair in before and ask and back
+                 and ask[0].at_us <= t < back[0].at_us]
+        returning = {pair for t, pair in pairs if pair in after and back and t >= back[0].at_us}
+        same = any(face != old and person == saved for _, (old, saved) in first
+                   for face, person in returning)
+        if ask and any(p.get("person") for m, p in people if m.at_us < ask[0].at_us):
+            wrong.append("world named a person before consent")
+        if not first:
+            wrong.append("no matching World identity on first visit")
+        if not same:
+            wrong.append("no shared person ID and new face track on return")
+        stamped = [m for m in met if m.payload.get("face_ms")]
+        stable = bool(stamped and timestamp and all(m.payload.get("face_ms") == timestamp
+                      for m in met if m.at_us >= stamped[0].at_us))
+        if not stable:
+            wrong.append("missing or changed setup face timestamp")
+        if stamped and first and not first[0][0] <= stamped[0].at_us < back[0].at_us:
+            wrong.append("face timestamp outside first recognized visit")
+        if any(p.get("known") for _, p in people) or on(messages, "humans/familiar"):
+            wrong.append("visit tracking active in default setup")
         print("Identity:", json.dumps(dict(
             called=bool(met and met[-1].payload.get("called_ms")),
             greeted=bool(greeting and any("I can hear you." in r for r in replies)),
             matched=matched, absent=unknown, returned=returned,
-            world_person=any(p.get("person") for p in people),
+            world_person=bool(first), same_id_new_track=same, stable=stable,
             familiar=len(on(messages, "humans/familiar")),
-            known=any(p.get("known") for p in people), face_ms=bool(timestamp))))
+            known=any(p.get("known") for _, p in people), face_ms=bool(timestamp))))
         print("Tools:", tool)
         print("Replies:", replies)
         print("Visible:", visible, "face_ms:", bool(met and met[-1].payload.get("face_ms")))
