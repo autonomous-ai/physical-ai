@@ -25,6 +25,8 @@ use tokio::task::JoinHandle;
 
 /// What the talker reads before its first ask of the model.
 struct Read {
+    /// What the speaker said as this answer was begun, also kept for the final check.
+    volume: Option<u8>,
     world: Option<Value>,
     /// Memory's id of who said the line, as the world had them when it came.
     person: Option<String>,
@@ -142,6 +144,7 @@ struct Room {
     work: Option<Vec<pai_msgs::TaskWork>>,
     sign_in: Option<pai_msgs::TaskSignIn>,
     set: Vec<(&'static str, bool)>,
+    volume: Option<u8>,
     /// How many are in view, and which faces these are, with memory's id of those it knows.
     people: (Option<u64>, Vec<InView>),
     /// Up, or on its way there; folded, or on its way there.
@@ -155,7 +158,7 @@ struct Room {
 }
 
 impl Room {
-    fn of(world: Option<&Value>, set: Vec<(&'static str, bool)>) -> Self {
+    fn of(world: Option<&Value>, set: Vec<(&'static str, bool)>, volume: Option<u8>) -> Self {
         let light = world.and_then(crate::light_of);
         let faces = world.and_then(|world| world["people"].as_array());
         let mut faces: Vec<_> = (faces.into_iter().flatten())
@@ -181,6 +184,7 @@ impl Room {
             work: world.and_then(work::of),
             sign_in: world.and_then(sign_in::of),
             set,
+            volume,
             people: (
                 world.and_then(|world| world["people_in_view"].as_u64()),
                 faces,
@@ -203,6 +207,7 @@ impl Room {
             work,
             sign_in,
             set,
+            volume,
             people,
             up,
             asked,
@@ -214,7 +219,7 @@ impl Room {
             ("a_timer", *timers != now.timers),
             ("the_work", *work != now.work),
             ("a_sign_in", *sign_in != now.sign_in),
-            ("a_setting", *set != now.set),
+            ("a_setting", *set != now.set || *volume != now.volume),
             ("who_is_in_view", *people != now.people),
             ("how_it_stands", *up != now.up),
             ("what_was_asked_of_it", *asked != now.asked),
@@ -334,7 +339,7 @@ impl Mind {
         let read = self.read_for(&line).await;
         let own = read.own.clone();
         let whose = whose(&line, read.world.as_ref());
-        let room = Room::of(read.world.as_ref(), self.senses.set_now());
+        let room = Room::of(read.world.as_ref(), self.senses.set_now(), read.volume);
         let left = self.look_at_left(&line, read.world.as_ref());
         // Begun before anybody knows who says the answer: taken to be the mind's own to say.
         let care = self.care_for(&line);
@@ -457,7 +462,11 @@ impl Mind {
         } else if begun.care != care {
             Some("the_care_line")
         } else {
-            let now = Room::of(world.as_ref(), self.senses.set_now());
+            let now = Room::of(
+                world.as_ref(),
+                self.senses.set_now(),
+                self.senses.speaker_volume(),
+            );
             begun.room.told_otherwise(&now)
         };
         if let Some(why) = changed {
@@ -559,6 +568,7 @@ impl Mind {
         let (offered, catalog, running, (phrases, helps), listed, search, places) = offered.0;
         let settings = rules::settings(&offered);
         Read {
+            volume: self.senses.speaker_volume(),
             aware: self.aware(world.0.as_ref()),
             world: world.0,
             person,
@@ -829,6 +839,13 @@ impl Mind {
         // A program's note can't change one.
         if !line.is_note() {
             system.push_str(&set_note(&self.senses.set_now()));
+            if let Some(volume) = read.volume {
+                system.push_str(&format!(
+                    "\n\nYour speaker volume is {volume} out of 100. To change how loud you stay, call \
+                     {} with name {} and value quieter, louder, mute, unmute or a level. A whisper \
+                     changes only how this answer sounds.", acts::SET_SETTING, pai_msgs::VOLUME
+                ));
+            }
         }
         let open = world.and_then(sign_in::of);
         if let Some(told) = open.and_then(|open| sign_in::told(&open, clock::now_us())) {
