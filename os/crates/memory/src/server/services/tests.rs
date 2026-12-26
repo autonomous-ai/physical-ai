@@ -1907,7 +1907,7 @@ fn an_owner_under_a_new_name_is_still_the_owner_when_all_of_theirs_is_forgotten(
 fn a_word_of_who_set_it_up_is_taken_while_nobody_is_known_to_have() {
     const FRIEND: &str = "p-fedcba9876543210";
     let _turn = one_store_at_a_time();
-    for unit in [MIND.unit, VOICE.unit] {
+    for unit in [MIND.unit, THOUGHT.unit] {
         let root = PathBuf::from(format!("/tmp/lms{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir(&root).unwrap();
