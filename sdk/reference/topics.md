@@ -7177,7 +7177,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/CallVerdict` v1 · **Kind** latest · **Rate** as it happens · **Seen** not seen on the lamp read
 
-Whether a line was meant for the lamp, said by `pai-mind` once for each line, before its words are known but for one the brain decides: `line`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `typed`, `for_me`, and `computer` on a settled one alone), `score` (the best hearing of the name in the line's window, 0 to 1, or none), `waited_ms`, `at_us`, `kind` (`start`, `stop`, `pause`; 0.56), `settled` (0.114): what the line was, for good, said once for every line after its words are read; only a settled one may say `computer`, and it always names its line; and on a settled one alone (0.122), `over` (what the lamp was at as the line was said: `words`, `move`, both or, absent, neither) and `ended_us` (when the line ended, if that was said). `stop_sound` on any (0.308): the stop model heard what may be a stop in it, or just before it began, and this verdict says what it was
+Whether a line was meant for the lamp, said by `pai-mind` once for each line, before its words are known but for one the brain decides: `line`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `typed`, `for_me`, and `computer` on a settled one alone), `score` (the best hearing of the name in the line's window, 0 to 1, or none), `waited_ms`, `at_us`, `kind` (`start`, `stop`, `pause`; 0.56), `settled` (0.114): what the line was, for good, said once for every line after its words are read; only a settled one may say `computer`, and it always names its line; and on a settled one alone (0.122), `over` (what the lamp was at as the line was said: `words`, `move`, both or, absent, neither) and `ended_us` (when the line ended, if that was said). `named` on a settled call (0.384): it opens with the lamp's own name, whatever word stands there. `stop_sound` on any (0.308): the stop model heard what may be a stop in it, or just before it began, and this verdict says what it was
 
 Fields of `CallVerdict` (`crates/msgs/src/brain_v3.rs`):
 
@@ -7194,6 +7194,7 @@ Fields of `CallVerdict` (`crates/msgs/src/brain_v3.rs`):
 | `stop_sound` | boolean (may be absent) | — | `pai-stop` heard what may be a stop in the line, or just before it began (contract 0.122), and this verdict says what it was. |
 | `ended_us` | integer (may be absent) | µs | With `settled`, or on a stop (contract 0.122): when the line ended, the time of a stop asked in it. |
 | `again` | one of `had` (may be absent) | — | The mind has how the line's second reading went (contract 0.265): until this is said, `hearing/line` says it again and again, as an event may be lost. |
+| `named` | boolean (may be absent) | — | The line opens with the lamp's own name, whatever word stands there: the mind's model said so of "Hey Helen, what time is it?". |
 
 Example values (made up from the type, not from a lamp):
 
@@ -7214,7 +7215,8 @@ Example values (made up from the type, not from a lamp):
   ],
   "stop_sound": true,
   "ended_us": 1,
-  "again": "had"
+  "again": "had",
+  "named": true
 }
 ```
 
