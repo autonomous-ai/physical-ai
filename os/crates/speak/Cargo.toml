@@ -31,8 +31,6 @@ webpki-roots = "1"
 tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync", "io-util"] }
 
 [dev-dependencies]
-# Who asks for its words, for a lamp with no mind.
-pai-act = { path = "../act" }
 pai-bus = { path = "../bus", features = ["test-seam"] }
 # What it must sound like, until the old voice is gone.
 pai-sound = { path = "../sound" }

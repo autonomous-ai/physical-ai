@@ -1243,13 +1243,15 @@ impl Mind {
     /// it is told that there is no answer, and for one only the stream took as for the lamp nothing is
     /// said.
     async fn has_no_answer(&self, line: &str, why: Option<CalledWhy>) {
+        let mut said = false;
         if why == Some(CalledWhy::ForMe) {
             self.nothing_to_say(line).await;
         } else if self.senses.care().is_some() {
             self.ends_with(line, AnswerEnd::Failed).await;
         } else {
             let words = trouble::in_language(pai_msgs::TURN_LOST, &self.senses.place().1);
-            self.say_line(line, &[line.to_owned()], words.to_owned())
+            said = self
+                .say_line(line, &[line.to_owned()], words.to_owned())
                 .await;
         }
         // That talk may be refused before the voice has it. This says of the line what is said of every other.
@@ -1259,9 +1261,9 @@ impl Mind {
             cause_id: line.to_owned(),
             also: Vec::new(),
             acts: Vec::new(),
-            said: false,
+            said,
             says: Vec::new(),
-            quiet: Some(quiet::NO_WORDS.to_owned()),
+            quiet: (!said).then(|| quiet::NO_WORDS.to_owned()),
             withheld: None,
         })
         .await;

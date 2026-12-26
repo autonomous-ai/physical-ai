@@ -34,6 +34,9 @@ signal-hook = "0.4"
 pai-bus = { path = "../bus", features = ["test-seam"] }
 # The day's record handed to a test in memory's place (`DayRecord::for_test`).
 pai-ipc = { path = "../ipc", features = ["test-seam"] }
+# The voice, for a lamp with no mind.
+pai-speak = { path = "../speak" }
+tempfile = "3"
 
 [lints]
 workspace = true

@@ -27,6 +27,8 @@
 
 pub mod acts;
 mod alone;
+#[cfg(test)]
+mod alone_tests;
 pub mod carried;
 mod fold;
 mod moves;

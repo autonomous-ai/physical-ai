@@ -11316,7 +11316,9 @@ async fn whoever_called_is_told_when_the_words_are_not_here() {
         }
         let decided = lamp.decided.all();
         assert_eq!(decided[n].cause_id, format!("h-1.2-{}", n + 3));
-        assert!(!decided[n].said && decided.len() == n + 1, "{why}");
+        // It was said, and heard: the record has it so.
+        assert_eq!(decided[n].said, !words.is_empty(), "{why}");
+        assert_eq!(decided.len(), n + 1, "{why}");
     }
     assert_eq!(lamp.asks_after_a_while().await, 0);
 }
