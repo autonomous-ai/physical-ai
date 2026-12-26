@@ -47,9 +47,11 @@ const ANSWER: &str = "That is a short answer.";
 pub fn judged(clips: &[Clip]) -> Vec<Value> {
     let others = clips.iter().filter(|clip| clip.kind == "others");
     others
-        .map(|clip| {
-            let ends = format!("said: \"{}\"", clip.words);
-            json!({"ends": ends, "again": true, "first_ms": 200, "say": "person"})
+        .filter_map(|clip| {
+            // By its last words: over the lamp's own voice the stand-in that writes them loses a short first one.
+            let last: Vec<&str> = clip.words.rsplitn(3, ' ').take(2).collect();
+            let ends = format!("{} {}\"", last.get(1)?, last[0]);
+            Some(json!({"ends": ends, "again": true, "first_ms": 200, "say": "person"}))
         })
         .collect()
 }

@@ -37,7 +37,8 @@ PAUSED = (("Hey Lamp, what should I cook with", "eggs and some cheese?"), ("Hey 
 
 
 # Said over a story the lamp tells (`--over-a-story`). The hum has no words, so its line is empty.
-OVER_IT = (("story", "Hey Lamp, tell me a story.", None), ("stop", "Stop.", None), ("stop", "Stop it, please.", None), ("stop", "That's enough, stop.", None),
+# A bare "stop" is not here: pai-stop hears it in the sound, and doesn't run beside these.
+OVER_IT = (("story", "Hey Lamp, tell me a story.", None), ("stop", "Stop it, please.", None), ("stop", "That's enough, stop.", None),
            ("question", "What day is it today?", None), ("question", "How old is the sun?", None),
            ("hum", "", "Hmm, hmm hmm."), ("hum", "", "Mm-hmm."),
            ("others", "Mom, have you seen my keys?", None), ("others", "Anna, dinner is ready.", None))
