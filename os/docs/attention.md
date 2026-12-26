@@ -920,8 +920,8 @@ room judges any request (`Attention::call_shown`):
 - or its text a call by name (`called_by_name`: "Lamp?", "Hey Lamp.");
 - and not a call to someone else (`addresses_someone_else`).
 
-A bare call is made by the name's first sign (`name/rising`), which comes
-at the name part's own 0.9 and is for timing only ([name.md](name.md)). In
+A bare call is made by the name's first sign (`name/heard`, `rising`), which counts
+from 0.9 and is for timing only ([name.md](name.md)). In
 one morning that part heard the name 17 times in people's talk, at 0.903
 to 0.997 (above). So on that alone, a similar name heard at 0.92 in a
 pause let out whatever began in the next 3 s in a busy room (the reviewer

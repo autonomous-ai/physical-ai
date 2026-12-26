@@ -2611,17 +2611,20 @@ fn a_line_among_people_starts_no_step_and_its_name_does_each_time() {
     }
     for n in 0..2 {
         let at = T0 + 40 * S + n * 5 * S;
-        run.feed(
-            Input::NameHeard,
-            "name",
-            at,
-            json!({"score": 0.9, "ago_ms": 400}),
-        );
+        let call = called_by_name(&format!("call-{n}"), at);
+        run.feed(Input::Verdict, "call", at, call.clone());
+        run.feed(Input::Verdict, "call", at, call);
         run.world.view(at, false);
         let kinds = run.kinds();
         let steps: Vec<_> = kinds.iter().filter(|kind| kind.starts_a_step()).collect();
         assert_eq!(steps, [&WorldEventKind::Called], "call {n}: {kinds:?}");
     }
+}
+
+/// What `pai-mind` says at once of a line that calls the lamp by its name.
+fn called_by_name(line: &str, at_us: u64) -> Value {
+    json!({"line": line, "called": {"open": true, "why": "name"}, "waited_ms": 0, "at_us": at_us,
+        "settled": false, "kind": "start"})
 }
 
 /// A line said by someone turned to the lamp, as the line itself says it, is one event, its id the
@@ -4894,12 +4897,7 @@ fn the_room_is_in_the_list_and_the_list_is_bounded() {
     let mut run = Replay::new();
     run.world.happened_after(800);
     run.world.view(T0, false);
-    run.feed(
-        Input::NameHeard,
-        "name",
-        T0,
-        json!({"score": 0.9, "ago_ms": 400}),
-    );
+    run.feed(Input::Verdict, "call", T0, called_by_name("l-0", T0));
     run.feed(
         Input::HearingTurn,
         "voice",
@@ -4978,15 +4976,14 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
         "confidence": 0.5, "follows": "f1"});
     let points = vec![json!({"x": 0.5, "y": 0.25, "score": 0.5}); 17];
     let body = |score: f32| json!({"score": score, "keypoints": points});
-    let name = |ago: u64| json!({"score": 0.5, "ago_ms": ago});
+    let name = |score: f32, ago: u64, rising: bool| json!({"score": score, "ago_ms": ago, "rising": rising});
     let faces = json!({"faces": [face], "age_ms": 100});
     let bodies = json!({"stamp": 1.0, "model": "m", "bodies": [body(0.25), body(0.5)]});
     let stop = json!({"line": "l-1", "called": {"open": true, "why": "window"}, "waited_ms": 20,
         "at_us": T0, "settled": false, "kind": "stop"});
     run.feed(Input::Faces, "eyes", T0, faces)
         .feed(Input::Bodies, "eyes", T0, bodies)
-        .feed(Input::NameNearing, "name", T0, name(60))
-        .feed(Input::NameRising, "name", T0, name(40))
+        .feed(Input::NameHeard, "name", T0, name(0.625, 40, true))
         .feed(Input::Verdict, "call", T0, stop)
         .feed(
             Input::StopHeard,
@@ -5024,9 +5021,8 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
     assert_eq!(look.it.faces.faces[0].follows.as_deref(), Some("f1"));
     assert_eq!(signals.body.unwrap().it.score, 0.5, "the surest");
     let rising = signals.name.unwrap();
-    assert!(!rising.sure && rising.began_us == T0 - 40 * MS);
-    let near = signals.nearly_name.unwrap();
-    assert_eq!((near.began_us, near.at_us), (T0 - 60 * MS, T0));
+    assert_eq!((rising.sure_percent, rising.rising), (62, true));
+    assert_eq!((rising.began_us, rising.at_us), (T0 - 40 * MS, T0));
     let stop = signals.stop.unwrap();
     assert_eq!((stop.id.as_str(), stop.by), ("l-1", StopBy::Said));
     assert_eq!((stop.said_us, stop.at_us), (T0, T0), "not its line's time");
@@ -5055,9 +5051,23 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
     }
     run.feed(Input::Camera, "gate", T0 + 3 * MS, json!({"open": true}));
 
-    run.feed(Input::NameHeard, "name", T0 + 90 * MS, name(130));
+    run.feed(
+        Input::NameHeard,
+        "name",
+        T0 + 90 * MS,
+        name(0.9, 130, false),
+    );
+    assert_eq!(run.world.called_at, None, "that is the mind's to say");
+    run.feed(
+        Input::Verdict,
+        "call",
+        T0 + 91 * MS,
+        called_by_name("l-2", T0),
+    );
+    assert_eq!(run.world.called_at, Some(T0 + 91 * MS));
     let later = run.world.view(T0 + 4 * S, false).signals.unwrap();
-    assert!(later.name.unwrap().sure);
+    let name = later.name.unwrap();
+    assert_eq!((name.sure_percent, name.rising), (90, false));
     assert!(!later.camera, "a yes runs out");
     assert_eq!(later.sits_since_us, None, "so does the body's word");
     assert!(later.body.is_none(), "so do a body's points");
