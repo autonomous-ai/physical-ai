@@ -768,12 +768,12 @@ SUBJECTS = (
 def jobs(draw, seed):
     kind, sample = divmod(seed - 1, 5)
     start = draw.choice((12, 13, 14))
-    lasts = (32, 40, 20, 3600)[kind]
+    lasts = (32, 40, 20, 3600, 45, 45, 45)[kind]
     events = [(4, "arrive"), (7, "sit")]
     fault = "no worker" if kind == 2 else ""
     jobs, turns = [], []
     for index, i in enumerate(draw.sample(range(3), 2) if kind == 0 else [sample % 3]):
-        name = SUBJECTS[i][sample + (5 if kind == 3 else 0)]
+        name = SUBJECTS[i][sample + (5 if kind in (3, 6) else 0)]
         phrase = ("look into the history of " + name, "write a first draft of my " + name,
                   "plan the details of my " + name)[i]
         ack = ("I'm researching " + name, "I'm writing the " + name, "I'm planning the " + name)[i] + "."
@@ -781,7 +781,10 @@ def jobs(draw, seed):
         args = {"task": phrase}
         if index:
             args["beside"] = True
-        events.append((at_s, f"say Hey Lamp, please {phrase}."))
+        if kind >= 4:
+            events.append((at_s - 3, f"speak {at(at_s)} Hey Lamp, please {phrase}."))
+        else:
+            events.append((at_s, f"say Hey Lamp, please {phrase}."))
         turns.append({"when": "please " + phrase, "first_ms": draw.choice((300, 400, 550)),
                       "calls": [{"name": "start_agent_task", "arguments": args}]})
         jobs.append({"name": name, "goal": phrase, "at": at_s, "ack": ack, "end": f"The {name} job is done."})
@@ -808,10 +811,26 @@ def jobs(draw, seed):
     if kind in (0, 3) and sample % 2:
         due = start + lasts
         events.append((due - 2, f"talk {at(due + 6)}"))
-    events.append((jobs[-1]["at"] + (30 if fault else lasts + 27), "end"))
-    kinds = ("two at once", "stopped halfway", "agent away", "one hour")
+    end = jobs[-1]["at"] + (30 if fault else lasts + 27)
+    if kind >= 4:
+        # The work itself runs at normal speed. Only an empty room after the result jumps.
+        events += [(3, f"known {SETTER}"), (start + 10, "leave")]
+        due = start + lasts
+        back = due + draw.choice((17, 19, 21))
+        if kind == 5:
+            events += [(start + 35, "face new"), (start + 35, f"known {OTHER}"),
+                       (start + 36, "arrive"), (back - 5, "leave")]
+        if kind in (4, 6):
+            gap = 3600 if kind == 4 else 8 * 3600
+            events += [(due + 7, f"pass {at(due + 7 + gap)}")]
+            back += gap
+        events += [(back - 1, "face new"), (back - 1, f"known {SETTER}"), (back, "arrive"), (back + 3, "sit")]
+        end = back + 24
+    events.append((end, "end"))
+    kinds = ("two at once", "stopped halfway", "agent away", "one hour",
+             "returns an hour later", "another person in between", "returns eight hours later")
     return events, turns, [{"kind": kinds[kind], "number": seed, "orders": jobs, "fault": fault,
-                            "stop": kind == 1, "lasts": lasts}], None, thought
+                            "stop": kind == 1, "lasts": lasts, "person": SETTER if kind >= 4 else None}], None, thought
 
 
 KINDS = {"jobs": jobs, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,

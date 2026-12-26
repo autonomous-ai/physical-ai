@@ -5344,6 +5344,26 @@ def scene_made_jobs(messages, report, args, requests):
             wrong.append(f"{label} talked over them")
         # As for timers, allow ten seconds from the first quiet moment.
         free = next((b for a, b in spans if a <= end.at_us < b), end.at_us)
+        if case.get("person"):
+            who = case["person"]
+            if work.get("person") != who:
+                wrong.append("job lost its requester")
+            def present(m):
+                return {one.get("person") for one in m.payload.get("people", [])}
+            room = on(messages, "world/state")
+            during = [m for m in room if end.n < m.n < start.n]
+            returned = next((m for m in during if who in present(m)), None)
+            if returned is None or returned.at_us - end.at_us < 5_000_000:
+                wrong.append("no absence followed by a return before speech")
+            else:
+                free = returned.at_us
+                if "another person" in case["kind"] and not any(
+                        present(m) - {who, None} for m in during if m.n < returned.n):
+                    wrong.append("no other person seen while waiting")
+                if "hour" in case["kind"]:
+                    hours = 8 if "eight" in case["kind"] else 1
+                    if free - end.at_us < hours * 3600_000_000:
+                        wrong.append("did not wait for the whole absence")
         if line.at_us > free + TIMER_TOLD_WITHIN_US:
             wrong.append(f"{label} late")
     if not fault and len(said) != 2 * run_count:
