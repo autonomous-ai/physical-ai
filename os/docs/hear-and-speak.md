@@ -265,7 +265,7 @@ which isn't on the lamp yet; what isn't here and turns out to be missing gets a 
 | The night's work on its memory | `b2/night-in-learn-6` `f073be44f8` | 7 | Builder #2 |
 | "Forget everything about me" | `stage/forget-me` `080ec3e4be` | 6 | Stage |
 | The town set in the app | `13d56335e1` | 6-a | Look-up |
-| Who the owner of a new lamp is | none known here | no | Welcome |
+| Who the owner of a new lamp is | `welcome/set-up-by` (0.366) | no | Welcome |
 | The yeses to camera and memory, and the settings | `bus/joined-5` `e5530bbb83` | 6-b | Bus |
 | A hand on its head stops its talk | `hearing-dec-22/three-on-4m` `69c7133eb5` | 7 | Hearing |
 | Its own words are no name and no "stop" | `hearing-dec-22/speak-starts` `525b5125bc` | 7 | Hearing |

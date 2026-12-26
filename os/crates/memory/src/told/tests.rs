@@ -429,6 +429,79 @@ fn everybody_the_eyes_have_a_name_for_is_told_by_it() {
     assert_eq!(named(&json!({"people": ["Binh"]})), None);
 }
 
+/// Who set the lamp up (contract 0.366): whoever the eyes know by the typed name, also once they go by
+/// another; else who said that it was them. Until then everybody it knows may have been, but who said no.
+#[test]
+fn who_set_the_lamp_up_is_known_by_the_typed_name_or_by_their_own_word() {
+    const FRIEND: &str = "p-fedcba9876543210";
+    let lamp = Lamp::new("setup");
+    let mai = known::person_id("Mai");
+    let names = |of: &[(&str, &str)]| -> Names {
+        of.iter()
+            .map(|(id, name)| (id.to_string(), name.to_string()))
+            .collect()
+    };
+    let owner = |names: &Names| {
+        let owner = owner_of(&lamp.pages, names).filter(|(id, _)| names.contains_key(id));
+        owner.map(|(id, name)| (id, name.unwrap()))
+    };
+    let may = |id: &str, names: &Names| may_have_set_up(id, &lamp.pages, names);
+    let two = names(&[(PERSON, "Binh"), (FRIEND, "Chi")]);
+    assert_eq!(owner(&two), None, "typed as nobody they know");
+    assert!(may(PERSON, &two) && may(FRIEND, &two));
+    assert!(!may(&mai, &two), "a face the eyes don't know");
+    assert!(!may(PERSON, &Names::new()), "the eyes haven't said");
+    lamp.pages.said_of_set_up(FRIEND, false).unwrap();
+    assert!(may(PERSON, &two) && !may(FRIEND, &two));
+    lamp.pages.said_of_set_up(PERSON, true).unwrap();
+    assert_eq!(owner(&two), Some((PERSON.into(), "Binh".into())));
+    assert!(!may(PERSON, &two) && !may(FRIEND, &two));
+    let kept = fs::read_to_string(lamp.dir.join("memory/pages/set_up.json")).unwrap();
+    assert!(!kept.contains("Binh") && !kept.contains("Chi"), "{kept}");
+    // The one whose name was typed comes later, and stays the owner under a new name.
+    for name in ["mai", "Maya"] {
+        let three = names(&[(PERSON, "Binh"), (&mai, name)]);
+        let told = if name == "mai" { "Mai" } else { name };
+        assert_eq!(owner(&three), Some((mai.clone(), told.into())));
+        assert!(!may(PERSON, &three));
+    }
+}
+
+/// What somebody said of who set the lamp up goes with everything of theirs, with everybody's, and once
+/// the eyes don't know their face any more; the question may come again then.
+#[test]
+fn who_set_the_lamp_up_goes_with_whoever_said_so() {
+    const FRIEND: &str = "p-fedcba9876543210";
+    let said = json!({"people": ["Binh", "Chi"], "ids": [PERSON, FRIEND]});
+    let names = named(&said).unwrap();
+    type Forget<'a> = (&'a str, &'a dyn Fn(&mut Lamp));
+    let ways: [Forget; 3] = [
+        ("theirs", &|lamp| lamp.pages.forget_person(PERSON).unwrap()),
+        ("all", &|lamp| lamp.pages.forget_all().unwrap()),
+        ("face", &|lamp| {
+            lamp.pages.set_up_among(|id| id == FRIEND).unwrap()
+        }),
+    ];
+    for (way, forget) in ways {
+        let mut lamp = Lamp::new(way);
+        lamp.pages.said_of_set_up(FRIEND, false).unwrap();
+        lamp.pages.said_of_set_up(PERSON, true).unwrap();
+        lamp.pages.forget_person("p-00000000000000bb").unwrap();
+        assert_eq!(
+            lamp.pages.set_up().by.as_deref(),
+            Some(PERSON),
+            "somebody else's"
+        );
+        forget(&mut lamp);
+        assert_eq!(lamp.pages.set_up().by, None, "{way}");
+        assert_eq!(lamp.pages.set_up().not_by.is_empty(), way == "all", "{way}");
+        assert!(may_have_set_up(PERSON, &lamp.pages, &names), "{way}");
+        let told = now(&lamp.pages, &mut lamp.store, Some(PERSON), &names, NOW).unwrap();
+        let person = told.person.unwrap();
+        assert!(person.may_have_set_up && !person.owner && person.nothing_known());
+    }
+}
+
 /// The thinking has the one person it asked for, and neither the day nor the week.
 #[test]
 fn of_an_answer_the_thinking_has_the_one_person_alone() {

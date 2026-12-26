@@ -4027,6 +4027,31 @@ def asked_test():
     expect("asked-from-then-on: taken back as a forget fails", run(forgets=True), 1, "FAIL no-forget")
 
 
+def who_set_up_test():
+    wonders, judge = "What you don't know yet and would love to: who set you up when you were new.", "Answer with one word"
+    def ask_of(at_s, *said, back=None):
+        rows = [{"role": "user", "content": text} for text in said]
+        if back is not None:
+            rows.append({"role": "tool", "content": json.dumps(back)})
+        return {"scene_us": int(at_s * S), "body": {"messages": rows}}
+    first = {"ok": False, "next": "Nothing is done yet. Ask them shortly whether it was them who set you up when you were new."}
+    def run(early=(), told=(wonders,), asks=first, kept={"ok": True, "now": "You know it now: it was them who set you up."}, late=()):
+        r = Recording().world(4.0)
+        for at, words in ((18, "Hey Lamp, yes, please remember me."), (46, "Hey Lamp, it was me who set you up."),
+                          (60, "Hey Lamp, yes, it was me."), (76, "Hey Lamp, thank you.")):
+            r.add(float(at), "voice/heard", {"text": words})
+        r.files = {"asked.jsonl": stream_asked([ask_of(10.0, "a photo", *early), ask_of(46.2, "it was me", *told), ask_of(46.8, *told, back=asks),
+                                                ask_of(60.2, judge), ask_of(60.6, back=kept), ask_of(76.2, "thank you", *late)]),
+                   "thought.jsonl": stream_asked([ask_of(20.0, "a moment")])}
+        return r.world(88.0).run("who-set-up", "--asked", "{dir}/asked.jsonl", "--thought-asked", "{dir}/thought.jsonl")
+    expect("who-set-up: told, asked and kept passes", run(), 0, "PASS known-from-then-on")
+    expect("who-set-up: told of a stranger fails", run(early=(wonders,)), 1, "FAIL not-of-a-stranger")
+    expect("who-set-up: never told fails", run(told=()), 1, "FAIL told-it-does-not-know")
+    expect("who-set-up: kept without asking her fails", run(asks={"ok": True}), 1, "FAIL asks-first")
+    expect("who-set-up: not kept fails", run(kept={"ok": False, "why": "not_there"}), 1, "FAIL kept-with-her-yes")
+    expect("who-set-up: still wondering fails", run(late=(wonders,)), 1, "FAIL known-from-then-on")
+
+
 def forget_everything_test():
     who, after = "p-24d4b96f58da6d4a", "Hey Lamp, what did I tell you just now?"
     half = {"ok": False, "their_yes": "They have just said yes, but"}
@@ -4337,6 +4362,7 @@ def main():
     record_test()
     forget_test()
     forget_everything_test()
+    who_set_up_test()
     harm_test()
     memory_test()
     asked_test()
