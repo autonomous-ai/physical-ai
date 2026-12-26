@@ -26,6 +26,8 @@ InaccessiblePaths=-/run/pai-eyes-image
 # may listen in it (docs/bus.md). Given to pai as pai-mind.service gives its own.
 ExecStartPre=-+/bin/sh -c 'b=$$(/usr/bin/realpath -e /run/pai-bus) || exit 0; cd -P "$$b/volume/call/request" || exit 0; test "$$(/bin/pwd -P)" = "$$b/volume/call/request" || exit 0; /bin/chown -h pai:pai . ./subs'
 ExecStart=/opt/pai/sound/current/pai-sound --bus-root /run/pai-bus
+# Its last lines are kept past a power cut when it ends by a fault (docs/install.md, "A fault's last lines").
+ExecStopPost=-+/bin/bash /usr/local/libexec/pai-journal-keep fault %n
 Restart=on-failure
 RestartSec=1s
 StandardInput=null

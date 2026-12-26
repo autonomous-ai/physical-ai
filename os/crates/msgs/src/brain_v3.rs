@@ -959,6 +959,23 @@ pub enum AgainHad {
     Had,
 }
 
+/// A paired computer opens the next line (`hearing/open`, contract 0.316), asked by `pai-control` of `pai-hear`:
+/// whoever begins to speak within `for_ms` speaks to the lamp. Answered `{line}` as they begin, with that line's
+/// `opened` then `computer`; or refused with `nobody_spoke`, `muted`, or `newer`, when another ask took its place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HearingOpen {
+    /// How long the asker waits for somebody to speak. 0 takes back the ask that waits, which then ends with `withdrawn`.
+    pub for_ms: u32,
+}
+
+impl HearingOpen {
+    pub const SERVICE: &str = "hearing/open";
+    pub const TYPE: &str = "pai_msgs/HearingOpen";
+    pub const CALLERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-control.service", "pai")];
+    /// `pai-hear`: the only server whose answers are taken.
+    pub const SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-hear.service", "pai")];
+}
+
 /// Who opened a line (`hearing/line`'s `opened`, contract 0.114).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1726,6 +1743,21 @@ pub struct MindDecision {
     /// (contract 0.235). Told before those words are heard, for who keeps what the lamp says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub withheld: Option<crate::memory_record::Withheld>,
+    /// Its answer to a line is over, and how: told again with this once the last of its words were
+    /// said (contract 0.359). An answer may be said in parts, so no one end the voice tells is that.
+    /// Never of one that said nothing: that is over as it is told.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub over: Option<AnswerOver>,
+}
+
+/// How an answer that was said ended ([`MindDecision::over`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnswerOver {
+    /// All of its words were said.
+    Whole,
+    /// It was ended before its end, or its end isn't known.
+    Cut,
 }
 
 impl MindDecision {
@@ -1761,6 +1793,9 @@ impl MindDecision {
                 return invalid("a decision that said something did not stay quiet".into());
             }
             check_code("quiet", quiet)?;
+        }
+        if self.over.is_some() && !(self.said && self.cause == MindCause::Line) {
+            return invalid("only an answer that was said is told as over".into());
         }
         Ok(())
     }

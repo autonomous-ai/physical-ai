@@ -555,7 +555,7 @@ pub const SAY_BACK: &str = "I couldn't join that one, so I've gone back to the o
 pub const SAY_LOST: &str = setup_lines::WIFI_LOST;
 /// The voice's recording of [`SAY_LOST`], by the name the say service takes
 /// (`recording`), the failure notice `wifi_lost` in
-/// `/opt/pai/voice/notices`, placed by install (`docs/failure-notices.md`,
+/// `/opt/pai/speak/notices`, placed by install (`docs/failure-notices.md`,
 /// #1844).
 pub const RECORDING_LOST: &str = "wifi_lost";
 /// [`SAY_LOST`] at most this often.
@@ -694,7 +694,7 @@ impl SayService {
             bus: bus
                 .inspect_err(|error| eprintln!("pai-setup: nothing can be said, no bus: {error}"))
                 .ok(),
-            recordings: "/opt/pai/voice/notices".into(),
+            recordings: "/opt/pai/speak/notices".into(),
             language: std::fs::read_to_string(crate::keys::LANGUAGE_FILE).unwrap_or_default(),
         }
     }

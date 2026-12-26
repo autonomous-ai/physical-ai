@@ -146,6 +146,19 @@ impl Setting {
         }))
     }
 
+    /// The address and the key's header of what costs nothing to ask: the list of models. None where the voice is on the
+    /// lamp itself.
+    fn models(&self) -> Option<(String, [String; 2])> {
+        let header = match self.provider {
+            Provider::Phonon => return None,
+            Provider::OpenAi => ["authorization".to_owned(), format!("Bearer {}", self.key)],
+            Provider::Gemini => ["x-goog-api-key".to_owned(), self.key.clone()],
+            Provider::ElevenLabs => ["xi-api-key".to_owned(), self.key.clone()],
+            Provider::Gradium | Provider::HeyGen => ["x-api-key".to_owned(), self.key.clone()],
+        };
+        Some((format!("{}/models", self.base().ok()?), header))
+    }
+
     /// ElevenLabs is asked at its own address, or through the relay under a path of its own.
     fn base(&self) -> Result<String, Fault> {
         let base = self.base_url.trim_end_matches('/');
@@ -268,6 +281,18 @@ impl Service {
         match self.setting.provider {
             Provider::Phonon => Some(self.one.clone().lock_owned().await),
             _ => None,
+        }
+    }
+
+    /// Opens the connection that the next sentence is asked on, as a new one is a part of the wait for its first sound.
+    /// Whatever is answered is let go; without it the sentence opens its own, as ever.
+    pub async fn ready(&self) {
+        let Some((url, [header, key])) = self.setting.models() else {
+            return;
+        };
+        if let Ok(answer) = self.client.get(url).header(header, key).send().await {
+            // Read to its end: only then is the connection kept.
+            let _ = answer.bytes().await;
         }
     }
 
