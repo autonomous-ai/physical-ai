@@ -73,7 +73,7 @@ def generate(seed, folder):
     ]
     thoughts = [
         reply("The talker has news", "thought: they will hear the welcome with the news\nactions: nothing"),
-        {"when":"you had not seen them for", "holds":['"people_in_view":1',": arrived"], "first_ms":600,
+        {"when":"you had not seen them for", "holds":['"people_in_view":1',": known"], "first_ms":600,
          "every_ms":5,"say":"thought: the visitor is back\nactions:\n- talk: welcome them back"},
         {"again":True,"first_ms":800,"every_ms":5,"say":"thought: a quiet desk\nactions: nothing"},
     ]
@@ -114,6 +114,7 @@ def audit(folder):
     work = kind != "none"
     spoken, lines, waiting, pending, returns = [], [], [], [], []
     failures = []
+    asks, finished, turns = [], [], []
     def require(ok, reason):
         if not ok:
             failures.append(reason)
@@ -121,8 +122,18 @@ def audit(folder):
     for n, t, topic, p in rows(folder):
         if topic == "voice/said" and t >= case["leave"]:
             spoken.append((t, n, p["text"]))
-        if topic == "voice/line" and t >= case["leave"] and p.get("by") == "lamp":
+        if topic == "voice/line" and t >= case["leave"]:
+            # A voluntary greeting uses an exact line. Its start is recorded
+            # here, and its end in robot/outcome, with the same ask.
+            if p.get("source")=="exact":
+                spoken.append((t,n,p["text"]))
             lines.append((t,n,p["text"]))
+            asks.append(p.get("ask"))
+        if topic == "robot/outcome" and p.get("who")=="voice" and t >= case["leave"] and p["outcome"]=="did":
+            if p.get("what")=="say":
+                finished.append(p["ask"])
+            if p.get("what")=="talk":
+                turns.append(p["ask"])
         if topic == "tasks/progress":
             for job in p["tasks"]:
                 if job["status"]=="done":
@@ -149,6 +160,7 @@ def audit(folder):
     want.append(WELCOME + (" "+(BOTH if two else RESULT) if work else ""))
     require([text for _,_,text in spoken] == want, "wrong utterances or order")
     require([text for _,_,text in lines] == want, "wrong completed lines")
+    require(asks == finished and len(turns)==len(want), "voice outcomes do not confirm each turn")
     require(not any(t < back for t,_,_ in spoken), "spoke before return")
     if guest:
         require([text for t,_,text in spoken if t<owner] == [WELCOME],"visitor did not hear just hello")
@@ -156,6 +168,8 @@ def audit(folder):
     think = list(prompts(folder,"thought"))
     visits = [(t,msg) for t,_,msg in model if "has been back in view" in msg]
     cue = [(t,msg) for t,_,msg in think if "The talker has news" in msg and "you had not seen them for" in msg]
+    require(any(": known" in msg and "you had not seen them for" in msg for _,_,msg in think),
+            "no recognition in thinker prompt")
     require(bool(cue) == work, "wrong thinker handoff")
     require(all(t >= owner for t,_ in cue), "notice for another person")
     require(len(visits)==int(work), "wrong number of return prompts")
