@@ -278,13 +278,13 @@ are taken, and any it took past it are stopped (`cancel`). The lamp never says a
 how much of it was heard (`heard`). A newer line doesn't drop it. While a line is open, not judged yet, or answered knowing what is due, it isn't asked: "is my tea
 ready?", said just then, is answered first. In a room that is never quiet it waits 15 s at most, and the voice then says it in its
 first pause. Cut, it is asked again, and the model is first asked, by the words that were heard, whether they have had it: a yes ends it, anything else tells it. So it is after an answer made knowing it ("Yes, it's ready!"), once that answer is over. Words nobody heard any
-of are said at the next ask as they were written, but not past a forget or a mute. While the voice's own service is away
-(`voice/link`), the plain words are said, which it has rendered already. Until it was heard to its end, a line's own call
+of are said at the next ask as they were written, but not past a forget or a mute. While the internet is away
+(`robot/online`), and when no voice could make the sound of the last ones, the plain words are said. Until it was heard to its end, a line's own call
 is told that it is due, so "is my tea ready?" has an answer.
 
 **A long talk makes room for it** (`aloud.rs`, `sounding.rs`; contract 0.275). While something a person asked for waits for the
-voice (`act/now`), the mind ends its own talk as the sentence under way ends (`voice/sentence`, `voice/playout`, each taken as it comes; sound whose
-telling was lost on the way has played too, and a pause of the voice has not). What waits has its
+voice (`act/now`), the mind ends its own talk as the sentence under way ends (`voice/saying`, which says where it
+lies in the sound, and `speaker/played`, which of that sound plays when). What waits has its
 turn, and the rest of the talk is said after it as it was written, with the moves that go with it. An answer to words that may mean harm
 makes no room, nor does one that the line with a place to turn is to follow.
 
@@ -562,7 +562,7 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
 - **Its turn dropped, or nobody heard it:** asked for again. Begun and cut, or left unsaid: over.
 - **Worded once:** words that came after the turn's time, or that nobody heard, are said at the next turn as
   they are, unless the lamp has said something else since they were written: then the model words it anew. If the model fails, the lamp says `pai_msgs::TURN_LOST` in its owner's language, and that ends it.
-- **While the voice's service is away** (`voice/link`) it waits.
+- **While the internet is away** (`robot/online`) it waits.
 - **Nobody's words on an open topic:** the ask of a turn names neither the question nor the answer.
 
 Several run at once, and a slow one holds up no other. `pai-search` has no limit of its own: how many at

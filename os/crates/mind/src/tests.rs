@@ -10952,51 +10952,50 @@ fn an_answer_that_is_owed_isnt_with_the_voice() {
 /// where the sentence ends until something waits: by then the mind has had them all.
 #[test]
 fn the_end_of_a_sentence_is_known_though_nobody_asked_while_it_sounded() {
-    use pai_msgs::{VoicePlayout, VoiceSentence};
+    use pai_msgs::{SpeakerPlayed, VoiceSaying};
     const PIECE_US: u64 = 20_000;
-    // Each piece is told this long before it plays, as the voice does.
+    // Samples in a piece, and in a millisecond.
+    const PIECE: u64 = 480;
+    const MS: u64 = 24;
+    // Each piece is told this long before it plays, as the speaker's program does.
     const AHEAD_US: u64 = 200_000;
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
     let senses = bus_door::BusSenses::new(bus.clone());
     let mut plays = bus
-        .publisher_declared(VoicePlayout::TOPIC, &VoicePlayout::declaration(), "voice")
+        .publisher_declared(SpeakerPlayed::TOPIC, &SpeakerPlayed::declaration(), "sound")
         .unwrap();
     let mut sentences = bus
-        .publisher_declared(VoiceSentence::TOPIC, &VoiceSentence::declaration(), "voice")
+        .publisher_declared(VoiceSaying::TOPIC, &VoiceSaying::declaration(), "speak")
         .unwrap();
     let from_us = bus.now().monotonic_us + AHEAD_US;
     for (at, from_ms, to_ms) in [(0, 0, 900), (20, 900, 5_000)] {
-        let one = VoiceSentence {
-            request: 7,
+        let one = VoiceSaying {
+            of: "a-7".into(),
             at,
-            characters: 20,
-            from_ms,
-            to_ms: Some(to_ms),
+            words: "Then the fox slept. ".into(),
+            from: from_ms * MS,
+            to: Some(to_ms * MS),
         };
         sentences
             .publish_json(bus.now().monotonic_us, &one)
             .unwrap();
     }
-    for sequence in 0..75 {
-        let start_us = from_us + sequence * PIECE_US;
+    for piece in 0..75 {
+        let start_us = from_us + piece * PIECE_US;
         let wait_us = (start_us - AHEAD_US).saturating_sub(bus.now().monotonic_us);
         std::thread::sleep(Duration::from_micros(wait_us));
-        let at_us = bus.now().monotonic_us;
-        let piece = VoicePlayout {
-            stamp: pai_msgs::ClockStamp {
-                clock_id: "boot".into(),
-                at_us,
-                sequence,
-            },
-            session_id: "s".into(),
-            turn: 7,
-            request: 7,
+        let played = SpeakerPlayed {
+            of: Some("a-7".into()),
+            from: piece * PIECE,
+            to: (piece + 1) * PIECE,
             start_us,
             end_us: start_us + PIECE_US,
             level: 0.5,
+            coming: Vec::new(),
+            ended: None,
         };
-        plays.publish_json(at_us, &piece).unwrap();
+        plays.publish_json(bus.now().monotonic_us, &played).unwrap();
     }
     std::thread::sleep(Duration::from_millis(50));
     // How long the second sentence, five seconds into the sound, still has.

@@ -175,7 +175,7 @@ lamp also says once when the opt-in is turned off.
   |---|---|---|
   | The opt-in | `consent/state`'s `seen_activity`, from `pai-setup-settings.service` alone (below) | no good message (none yet, the last run out, or one that can't be read), no kept yes, or a forget came after it |
   | The opt-in said back | the said-back record (below) | the on line for the kept yes has not begun (`not_said_yet`), so no frame goes before the lamp said it would look; the default's yes under `PAI_NOTICING_BY_DEFAULT` needs no line (#7767) |
-  | The privacy is open | `voice/privacy` (`MicrophonePrivacy`) | the lease is invalid, is not permitted, or is older than 50 ms. The camera looks exactly while the microphone may listen ([eyes.md](eyes.md#when-the-camera-is-open)) |
+  | The privacy is open | `gate/senses` (`GateSenses`), from `pai-gate.service` alone | it says shut, is invalid, or is older than 1.5 s (`GateSenses::LASTS`). The camera looks exactly while the microphone may listen ([eyes.md](eyes.md#when-the-camera-is-open)) |
   | Someone is at the desk | `room/presence` (`someone`) and `humans/faces/tracked` | nobody, no face in view, or either value stale |
   | Awake | `expression/state` (`says_asleep()`, valid and enabled) | asleep, falling asleep, disabled or stale |
 
@@ -230,7 +230,7 @@ lamp also says once when the opt-in is turned off.
   (`mark.rs`) asked the ring for its red dot on `light/mark` before every
   frame and passed none until `light/mark_drawn` said it was drawn. The
   gate above was already the privacy rule: the slide open and capture not
-  muted (`voice/privacy`), so removing the mark lets through no frame the
+  muted (`gate/senses`), so removing the mark lets through no frame the
   gate would stop.
 
 - **The opt-in** (`opt_in.rs`). It is kept as room sounds and face

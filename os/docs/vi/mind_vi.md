@@ -240,7 +240,7 @@ kết thúc biết được người ta đã nghe bao nhiêu (`heard`). Một c�
 được trả lời trước. Trong căn phòng không bao giờ yên, nó chờ nhiều nhất 15 giây, rồi giọng nói nói nó ở quãng ngừng đầu tiên. Bị cắt ngang thì nó được nhờ lại, và trước hết mô hình được
 hỏi, theo những từ đã nghe được, liệu người ta đã nhận được tin chưa: "có" thì thôi, còn lại thì vẫn nói. Cũng hỏi như vậy sau một câu trả lời đã biết việc ấy đến hạn ("Xong rồi!"), khi câu ấy đã nói xong. Lời chưa ai nghe từ nào thì lần nhờ sau được nói đúng như đã viết,
 trừ khi sau đó có lần quên hoặc đèn bị tắt tiếng.
-Khi dịch vụ giọng nói không liên lạc được (`voice/link`), câu nói đơn giản đã dựng sẵn được nói thay.
+Khi không có internet (`robot/online`), hoặc khi không giọng nào tạo được âm thanh cho câu trước, câu nói đơn giản được nói thay.
 Cho đến khi được nghe trọn, lần gọi trả lời một câu của người được cho biết nó đã đến hạn, nên "trà của
 tôi xong chưa?" có câu trả lời.
 
@@ -442,7 +442,7 @@ không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc v
 - **Lượt bị bỏ, hoặc không ai nghe thấy:** xin lại. Đã nói rồi bị ngắt, hoặc mô hình chọn không nói: xong.
 - **Chỉ đặt lời một lần:** lời đến sau khi lượt đã hết giờ, hoặc chưa ai nghe thấy, được nói nguyên văn ở lượt
   sau, trừ khi từ lúc viết ra chúng đèn đã nói thêm điều khác: khi đó mô hình đặt lời lại. Nếu mô hình lỗi, lamp nói `pai_msgs::TURN_LOST` bằng ngôn ngữ của chủ, và thế là xong.
-- **Khi dịch vụ giọng nói không liên lạc được** (`voice/link`): chờ.
+- **Khi không có internet** (`robot/online`): chờ.
 - **Không lời nào của ai trên topic mở:** lời xin lượt không nêu câu hỏi hay câu trả lời.
 
 Nhiều lượt tra chạy cùng lúc, lượt chậm không giữ lượt khác. `pai-search` không có giới hạn riêng: bao nhiêu
