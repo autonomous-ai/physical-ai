@@ -200,7 +200,7 @@ mod tests {
             OLD,
             NEW,
             "lamp-voice.service.d/local.conf",
-            "pai-voice.service.d/local.conf",
+            "pai-speak.service.d/local.conf",
             "pai-skills-manage@one.service.d/local.conf",
             "lamp-.service.d/local.conf",
             "service.d/local.conf",

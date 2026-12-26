@@ -1369,10 +1369,13 @@ pub const BESIDE: &[(&str, &[&str])] = &[("pai-hear", &["pai-turn-end"])];
 /// once, when it does not: the factory's steps run the body's from the
 /// body's folder (`deploy/factory/steps.sh`, #2189), and a build from before
 /// they were made (19 Oct) must still install, as a lamp put back on one
-/// does (the reviewer on #2249).
+/// does (the reviewer on #2249). Whose voice it was is told from what the
+/// hearing took down, so that check stands beside it.
 /// A round puts them beside too when the build carries them (crate::round).
-pub const BESIDE_IF_CARRIED: &[(&str, &[&str])] =
-    &[("pai-body", &["pai-body-measure", "pai-body-mood"])];
+pub const BESIDE_IF_CARRIED: &[(&str, &[&str])] = &[
+    ("pai-body", &["pai-body-measure", "pai-body-mood"]),
+    ("pai-hear", &["pai-same-voice"]),
+];
 
 /// Whether a list of units holds the Wi-Fi helper only with its boot half
 /// listed and enabled (the first builder's P3 4 on #2617).
@@ -4111,7 +4114,7 @@ mod tests {
         );
         assert!(product["pai-tasks.service"].contains(&format!("Environment=HOME={HARNESS_HOME}")));
         assert!(
-            product["pai-voice.service"].contains("ExecStart=/opt/pai/voice/current/pai-voice ")
+            product["pai-speak.service"].contains("ExecStart=/opt/pai/speak/current/pai-speak ")
         );
         for name in enabled() {
             assert!(product.contains_key(name.as_str()), "{name}");
@@ -4400,8 +4403,8 @@ mod tests {
         assert!(control.contains("\nReadWritePaths=-/var/lib/pai-apps-staging\n"));
     }
 
-    /// #8367: `PAI_OWN_KEYS` is on in the product on its three units, the
-    /// voice with the keys' folder as its credential; and the test lamps'
+    /// #8367: `PAI_OWN_KEYS` is on in the product on its two units that have it, and
+    /// `pai-speak` has the keys' folder as its credential; and the test lamps'
     /// `PAI_OWN_ELEVENLABS_URL`, which sends a person's key to another
     /// address, is in no product unit.
     #[test]
@@ -4413,11 +4416,7 @@ mod tests {
                 .map(|(_, text)| *text)
                 .unwrap()
         };
-        for name in [
-            "pai-setup.service",
-            "pai-cloud.service",
-            "pai-voice.service",
-        ] {
+        for name in ["pai-setup.service", "pai-cloud.service"] {
             assert!(
                 unit(name)
                     .lines()
@@ -4425,7 +4424,7 @@ mod tests {
                 "{name}"
             );
         }
-        let voice = unit("pai-voice.service");
+        let voice = unit("pai-speak.service");
         for line in [
             "ConfigurationDirectory=pai/voice/own",
             "ConfigurationDirectoryMode=0700",
