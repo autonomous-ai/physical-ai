@@ -861,7 +861,8 @@ fn a_wait_said_in_a_pause_keeps_it_and_is_not_answered() {
         let verdicts = take(&mut call, 102 * S);
         assert_eq!(verdicts.len(), 1, "{word:?}");
         assert_eq!(verdicts[0].line, "l-1");
-        assert!(!verdicts[0].called.open && verdicts[0].stop_sound);
+        // Known by its words: the sound before it was no part of the line.
+        assert!(!verdicts[0].called.open && !verdicts[0].stop_sound);
         assert_eq!(verdicts[0].kind, pause);
         // What they say next is asked about as ever.
         begun(&mut call, "l-2", 110 * S);
@@ -1311,9 +1312,11 @@ fn a_moving_lamp_whose_words_were_paused_still_takes_a_stop() {
     words(&mut call, "l-1", "Wait.", 101 * S);
     said(&mut call, 101 * S);
     call.acting(300 * S);
-    stop_heard(&mut call, None, 300 * S);
-    let pause = Some(CallKind::Pause);
-    assert_eq!(said(&mut call, 300 * S), [(String::new(), false, pause)]);
+    begun(&mut call, "l-2", 299 * S + 700 * MS);
+    assert!(stop_heard(&mut call, None, 300 * S));
+    words(&mut call, "l-2", "Stop.", 301 * S);
+    let stop = Some(CallKind::Stop);
+    assert_eq!(said(&mut call, 301 * S), [("l-2".into(), false, stop)]);
 }
 
 /// Someone speaks, the lamp turns to them, and they say stop: the move began
@@ -1506,7 +1509,9 @@ fn a_settled_verdict_says_what_the_line_was_over() {
         assert_eq!((settled.over, settled.stop_sound), (over, heard));
         assert_eq!(settled.ended_us, Some(101 * S));
         for early in verdicts {
-            assert!(early.over.is_empty() && !early.stop_sound, "{early:?}");
+            // What a word heard in the sound was is said as soon as it is known, and not before.
+            assert_eq!(early.stop_sound, heard && early.called.open, "{early:?}");
+            assert!(early.over.is_empty(), "{early:?}");
             let stop = early.kind == Some(CallKind::Stop);
             assert!(
                 !early.settled && (stop || early.ended_us.is_none()),
