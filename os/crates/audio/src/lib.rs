@@ -280,6 +280,11 @@ impl EchoProcessor {
         self.observer.latest()
     }
 
+    /// Whether what the speaker plays can't be heard here ([`evidence::EchoObserver::unheard`]).
+    pub fn unheard(&self) -> bool {
+        self.observer.unheard()
+    }
+
     /// Cached AEC render-buffer alignment, in milliseconds. Reading it does not
     /// run DSP or enable the optional residual-echo detector. `Some` is not
     /// convergence or echo-free evidence: initial and retained alignment also

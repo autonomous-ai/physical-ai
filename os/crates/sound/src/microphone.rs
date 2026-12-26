@@ -73,15 +73,22 @@ pub struct Counts {
 
 /// Whose the sound left in a block is, if somebody hears speech in it: by the same reading of the canceller's evidence
 /// that tells the old voice. That the speaker has long been quiet, nobody can say who began to listen just now: the room
-/// may still ring with what was played before.
-pub fn own(evidence: &EchoEvidence) -> Option<bool> {
+/// may still ring with what was played before. `unheard`: the lamp's sound doesn't reach the microphone, so nothing in it
+/// is the lamp's.
+pub fn own(evidence: &EchoEvidence, unheard: bool) -> Option<bool> {
     let hearing = Hearing::EVALUATED;
     match hearing.heard(1.0, evidence) {
         Heard::Own => Some(true),
         Heard::Clear if evidence.blocks < u32::from(hearing.clear_after_blocks) => None,
         Heard::Clear | Heard::Over => Some(false),
+        Heard::Unknown if unheard => Some(false),
         Heard::Still | Heard::Under | Heard::Unknown => None,
     }
+}
+
+/// [`own`] of the block the canceller had last.
+pub fn whose(echo: &EchoProcessor) -> Option<bool> {
+    own(&echo.evidence()?, echo.unheard())
 }
 
 struct Microphone<D> {
@@ -228,7 +235,7 @@ pub fn run<D: CaptureDevice>(
                     at_us,
                     sound,
                     over_voice: echo.over_voice().copied().unwrap_or(sound),
-                    own: echo.evidence().as_ref().and_then(own),
+                    own: whose(&echo),
                     begins: false,
                 }
             }
