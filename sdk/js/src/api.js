@@ -156,7 +156,7 @@ export const topics = Object.freeze({
   gate_muted: new Topic("gate/muted"),
   /** Whether the senses may take anything in: `open`, `why` (always when shut) */
   gate_senses: new Topic("gate/senses"),
-  /** Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known. */
+  /** Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`, and `goes_on`: a voice that was speaking before somebody asked and speaks on, a radio say), `since_us`, and `re`… */
   hearing_turn: new Topic("hearing/turn"),
   /** The body in view (`crates/msgs/src/bodies.rs`): `stamp`, the frame's capture time as its `camera/image` says it (wall-clock seconds), so a reader pairs a body with that frame; `bodies`, none or one… */
   humans_bodies_tracked: new Topic("humans/bodies/tracked"),

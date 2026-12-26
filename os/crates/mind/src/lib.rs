@@ -1051,7 +1051,7 @@ const NEWER_LINE_LOOK_EVERY: Duration = Duration::from_millis(50);
 
 /// Whether there is a line newer than `own`, handed over at `heard_us`, that may yet turn
 /// out to have words for the lamp, at `now_us`; `to`: whom it was said to, once that is settled.
-/// Ended with no words in it (contract 0.78), or said to somebody else: no. Said to the lamp: yes, until
+/// Ended with no words in it (contract 0.78), said to somebody else, or by a voice that was there before and goes on (0.331): no. Said to the lamp: yes, until
 /// it reaches the mind or ends this answer. Else one open now
 /// (renewed, not ended), or one that ended after `heard_us` less than [`NEWER_LINE_WORDS_WITHIN`]
 /// ago. The line handed over is never it: by its id when the voice
@@ -1069,6 +1069,9 @@ pub fn newer_line_pending(
     };
     let ended = turn.state == pai_msgs::TurnState::Ended;
     if ended && (turn.words == Some(false) || turn.since_us <= heard_us) {
+        return false;
+    }
+    if turn.state == pai_msgs::TurnState::GoesOn {
         return false;
     }
     match to {

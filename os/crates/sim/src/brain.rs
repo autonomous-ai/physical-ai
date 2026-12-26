@@ -910,6 +910,8 @@ pub fn heard_line(
     at_us: u64,
 ) -> HearingLine {
     HearingLine {
+        since_name: false,
+        another_voice: false,
         line,
         r#final: true,
         called,

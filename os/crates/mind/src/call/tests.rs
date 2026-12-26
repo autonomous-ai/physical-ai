@@ -508,6 +508,8 @@ fn waits(line: &str) -> Vec<(String, bool, Option<CallKind>)> {
 /// A line over, begun at `start_us`, with its words.
 fn final_line(line: &str, words: &str, start_us: u64) -> HearingLine {
     HearingLine {
+        since_name: false,
+        another_voice: false,
         line: line.into(),
         r#final: true,
         called: Called {
@@ -568,6 +570,8 @@ fn a_stop_belongs_to_the_line_first_said_with_its_words() {
         assert_eq!(said(&mut call, 100 * S), [], "nothing is known of it yet");
         call.voice(Voice::Listening, 100 * S + 500 * MS);
         let line = HearingLine {
+            since_name: false,
+            another_voice: false,
             line: "l-1".into(),
             r#final: true,
             called: Called {
@@ -1404,6 +1408,8 @@ fn a_typed_line_is_called_at_once() {
     for words in ["do a happy wiggle", "stop", "wait"] {
         let mut call = Call::new();
         let line = HearingLine {
+            since_name: false,
+            another_voice: false,
             line: "l-typed-1".into(),
             r#final: true,
             called: Called {
@@ -1698,6 +1704,40 @@ fn so_far(call: &mut Call, line: &str, words: &str, now_us: u64) {
     };
     assert_eq!(heard.check(), Ok(()));
     call.words(&heard, now_us);
+}
+
+/// What was heard since the lamp's name, while somebody was speaking already, opens with the name. The line is still whoever's
+/// was speaking before: its words call nothing, and it is asked only whose they are.
+#[test]
+fn words_since_the_name_call_no_line_that_was_open_before_it() {
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    let heard = HearingLine {
+        r#final: false,
+        until_us: Some(107 * S),
+        since_name: true,
+        another_voice: false,
+        person_sure: None,
+        sound: None,
+        opened: Some(OpenedBy::Person),
+        ..final_line(
+            "l-1",
+            "Hey Lamp, who wrote Hamlet? for a third day",
+            100 * S,
+        )
+    };
+    assert_eq!(heard.check(), Ok(()));
+    call.words(&heard, 107 * S);
+    assert!(take(&mut call, 107 * S).is_empty());
+    assert!(call.pauses_to_ask().is_empty());
+    assert_eq!(call.whose_words_to_ask(), [heard]);
+    // Over, with a radio's words, it is a radio's.
+    words(&mut call, "l-1", "the oil price fell", 108 * S);
+    assert!(
+        !take(&mut call, 108 * S)
+            .iter()
+            .any(|verdict| verdict.called.open)
+    );
 }
 
 /// The name in the first settled words calls the lamp while they still speak, once, though its sound was

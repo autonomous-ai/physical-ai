@@ -2343,6 +2343,26 @@ fn a_line_begun_in_a_talk_keeps_it_open_until_it_is_judged_and_a_televisions_ope
         assert!(!open(&mut run, from + 4 * S), "{n}");
     }
 
+    // They called it beside a radio. What the radio says on is of no talk, however long it is, nor once it is over; and it
+    // is again once somebody calls in the middle of it.
+    let mut run = talked();
+    says(&mut run, "tv-1", T0 + 15 * S, T0 + 16 * S);
+    let goes_on = |run: &mut Replay, from: u64, to: u64| {
+        for at in (from..to).step_by(100_000) {
+            at_the_line(run, "tv-1", "goes_on", T0 + 15 * S, at);
+            run.voice(at, "resting");
+        }
+    };
+    goes_on(&mut run, T0 + 16 * S, T0 + 24 * S);
+    assert!(!open(&mut run, T0 + 24 * S));
+    let turn = run.world.view(T0 + 24 * S, false).turn.unwrap();
+    assert!(turn.state == TurnState::GoesOn && !turn.of_a_talk);
+    says(&mut run, "tv-1", T0 + 24 * S, T0 + 25 * S);
+    assert!(open(&mut run, T0 + 25 * S));
+    goes_on(&mut run, T0 + 25 * S, T0 + 26 * S);
+    at_the_line(&mut run, "tv-1", "ended", T0 + 26 * S, T0 + 26 * S);
+    assert!(!open(&mut run, T0 + 26 * S));
+
     // The end of the line before is said again once its words are read, in the middle of the next one,
     // past the window: the next one is still of the talk, and still the room's turn.
     let mut run = talked();

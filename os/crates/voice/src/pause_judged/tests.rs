@@ -2,6 +2,7 @@ use super::*;
 
 pub(crate) fn judged(line: &str, until_us: u64, finished: Finished) -> CallPause {
     CallPause {
+        theirs: None,
         line: line.into(),
         until_us,
         finished,
