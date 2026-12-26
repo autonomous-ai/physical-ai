@@ -822,8 +822,12 @@ fn with_the_room(
     let (found, mut more) = store.recall_with_room(person, asked, wider, words_first)?;
     // Each scope's days, tasks and guests are read once for all its lines.
     let mut dressed = std::collections::HashMap::new();
-    for scope in [person, &Person::everyone()] {
+    let room = Person::everyone();
+    for scope in std::iter::once(person).chain((person != &room).then_some(&room)) {
         let its: Vec<_> = found.iter().filter(|line| line.scope == *scope).collect();
+        if its.is_empty() {
+            continue;
+        }
         let entries: Vec<Entry> = its.iter().map(|line| line.entry.clone()).collect();
         let mut answer = recalled_with_days(store, scope, &entries, strength, usize::MAX)?;
         let answers = answer["entries"].as_array_mut().into_iter().flatten();
@@ -831,6 +835,7 @@ fn with_the_room(
             dressed.insert(line.number, entry.take());
         }
     }
+    let mut speakers = store.speakers_of_lines(&found)?;
     let (mut words, mut bytes) = (0, 0);
     let mut told = Vec::new();
     for line in found {
@@ -839,7 +844,7 @@ fn with_the_room(
         let whose = if line.scope.as_str() != Person::EVERYONE {
             Some("this")
         } else {
-            (store.speaker_of_line(line.number)?).map(|speaker| {
+            speakers.remove(&line.number).map(|speaker| {
                 if speaker == person.as_str() {
                     "this"
                 } else {
@@ -2243,6 +2248,61 @@ mod tests {
     }
 
     const NOW_MS: u64 = NOW;
+
+    /// Synthetic history, no embedding model or voice. Time the two requests from
+    /// pai-mind through the protocol, including JSON, on a fresh and a warm store.
+    #[test]
+    #[ignore = "local timing for room recall"]
+    fn time_room_recall() {
+        const SAM: &str = "p-0123456789abcdef";
+        for n in [200, 4000] {
+            let (_dir, mut store) = Scratch::new("room-recall-count");
+            store.db.execute_batch(&format!(
+                "BEGIN;
+                 INSERT OR IGNORE INTO people(person) VALUES ('everyone'),('{SAM}');
+                 WITH RECURSIVE seq(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM seq WHERE i<{n})
+                 INSERT INTO entries(person,id,kind,at_unix_ms,day,heard,said,text,used_unix_ms,active)
+                 SELECT 'everyone',i,'exchange',{NOW}-i,'2026-10-13',
+                   'the violin is in the attic by the blue box '||i,'All right.','','{NOW}',1 FROM seq;
+                 INSERT INTO search(rowid,body) SELECT rid,heard FROM entries;
+                 INSERT INTO speakers(rid,speaker) SELECT rid,'{SAM}' FROM entries WHERE id%3=0;
+                 COMMIT;"
+            )).unwrap();
+            for (query, expected) in [("violin", 200), ("basket", 0)] {
+                let calls = [true, false].map(|first| {
+                    json!({"op":"recall","person":SAM,"query":query,"with_room":true,"fused":true,
+                            "words_first":first,"limit":200,"max_bytes":32768,"recall_v2":true,
+                            "stem":true,"told_first":true})
+                    .to_string()
+                });
+                let mut times = Vec::new();
+                let mut reference = None;
+                for _ in 0..11 {
+                    let start = std::time::Instant::now();
+                    let replies = calls
+                        .each_ref()
+                        .map(|call| answer(&mut store, call.as_bytes(), NOW).line);
+                    times.push(start.elapsed().as_micros());
+                    assert_eq!(replies[0], replies[1]);
+                    assert_eq!(
+                        reference.get_or_insert_with(|| replies[0].clone()),
+                        &replies[0]
+                    );
+                }
+                let reply: Value = serde_json::from_str(&reference.unwrap()).unwrap();
+                assert_eq!(reply["ok"], true, "{reply}");
+                let entries = reply["entries"].as_array().unwrap();
+                assert_eq!(entries.len(), expected);
+                let first = times.remove(0);
+                times.sort_unstable();
+                eprintln!(
+                    "paired recall rows={n} found={expected} us: first {first} median {} p90 {}",
+                    u128::midpoint(times[4], times[5]),
+                    times[8]
+                );
+            }
+        }
+    }
 
     /// A word in most of what the room has takes nothing; one in a few takes those (0.105).
     #[test]

@@ -299,22 +299,17 @@ fn new_schemas_use_the_small_provider_vocabulary() {
     );
 }
 
-/// lamp-9adf, 2 Nov 19:13: "stop reminding me to drink water" was taken for
-/// the wellbeing nudges. cancel_reminder names that phrase, and its text, and
-/// says it is never the nudges.
+/// The same request can refer to a reminder the person set or a hint the lamp gives by itself.
 #[test]
-fn cancel_reminder_names_stop_reminding_me_and_is_never_the_nudges() {
+fn cancellation_is_for_the_persons_own_reminders() {
     let tools = serde_json::to_value(catalog()).unwrap();
     let cancel = &tools[4];
     assert_eq!(cancel["name"], "cancel_reminder");
     let said = cancel["description"].as_str().unwrap();
-    for phrase in [
-        "stop reminding me to drink water",
-        "cancel my water reminder",
-        "never answer this with wellbeing_nudges",
-    ] {
-        assert!(said.contains(phrase), "{phrase}: {said}");
-    }
+    assert!(said.contains("the person set"));
+    assert!(said.contains("cancel my water reminder"));
+    assert!(!said.contains("stop reminding me to drink water"));
+    assert!(!said.contains("wellbeing_nudges"));
     assert!(cancel["parameters"]["properties"]["text"].is_object());
     assert_eq!(cancel["parameters"]["required"], json!([]));
 }

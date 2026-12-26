@@ -67,6 +67,19 @@ pub fn computers(answer: &Value) -> Vec<Computer<'_>> {
         .collect()
 }
 
+/// Where work may be said to go in a `tasks/targets` answer, each as [`crate::GoesTo::said`] takes it: the
+/// computers first, then, where a computer has several agents, each of them on it.
+pub fn places(computers: &[Computer<'_>]) -> Vec<String> {
+    let names = computers.iter().map(|computer| computer.name.clone());
+    let with = (computers.iter())
+        .filter(|computer| computer.agents.len() > 1)
+        .flat_map(|computer| {
+            let on = |agent: &&str| format!("{agent} on {}", computer.name);
+            computer.agents.iter().map(on)
+        });
+    names.chain(with).collect()
+}
+
 /// The computer `to` names, by `pai-tasks`' own name for it, and the agent on it that does the work:
 /// the one named, else its own; or why there is none.
 pub fn computer_for(answer: &Value, to: &crate::GoesTo) -> Result<(String, String), &'static str> {
@@ -124,6 +137,19 @@ mod tests {
         assert_eq!(listed[0].name, OFFICE);
         assert_eq!(listed[1].name, "computer 2");
         assert_eq!(listed[1].alias, "ana-s-mac");
+        let places = places(&listed);
+        let there = [
+            "office",
+            "computer 2",
+            "codex on computer 2",
+            "claude on computer 2",
+        ];
+        assert_eq!(places, there);
+        // Each is one that work can be sent to.
+        for place in &places {
+            let to = crate::GoesTo::said(place).unwrap();
+            assert!(computer_for(&answer, &to).is_ok(), "{place}");
+        }
         assert_eq!(work_goes_to(&answer).as_deref(), Some(ROBOT));
         answer["remote_default"] = json!({"computer": "ana-s-mac", "agent": "claude"});
         assert_eq!(
