@@ -1,0 +1,493 @@
+{
+  "time": "\n\nThe time\nIt is 2:30 in the afternoon, Saturday 26 December 2026. Said aloud: half past two in the afternoon. Your clock read this as you were asked: when someone asks the time or the date, or how long until something, answer from it. For their own timers or reminders, call list_reminders first and count from when it says each is due.",
+  "tools": [
+    {
+      "function": {
+        "description": "Set a timer or a relative reminder only when asked. For a duration from now, such as 'in two minutes', 'in ten minutes', or 'in an hour', use this tool with the requested label and whole seconds (120, 600, or 3600 respectively); never round to a clock time. If the person's words give no length, never choose one: set nothing and ask only, in a few words, 'For how long?', then set it from their answer. If you ask what it is for, ask only 'What's the timer for?'. Confirm the returned time only after durable success. If the outcome is unknown, list current reminders before asking again. If they change the time of one already set, cancel that one before setting the new one; never leave both.",
+        "name": "set_timer",
+        "parameters": {
+          "properties": {
+            "seconds": {
+              "description": "The length they said, in whole seconds. Leave it out when they said none: then nothing is set, and you ask them for how long.",
+              "maximum": 31536000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "text": {
+              "description": "A short label: 1 to 300 UTF-8 bytes, without control characters.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "description": "Set one reminder at a requested local clock time, such as 'at nine tomorrow morning'. For relative times from now, use set_timer with the requested label and whole seconds instead; do not round to HH:MM. If the person's words give no time, never choose one: set nothing and ask only, in a few words, 'What time?', then set it from their answer. Ask for missing or ambiguous intent; to ask what it is for, ask only 'What should I remind you about?'. Never calculate a Unix timestamp.",
+        "name": "set_reminder",
+        "parameters": {
+          "properties": {
+            "day": {
+              "description": "today, tomorrow, next, or exact YYYY-MM-DD; omitted means the next strictly future occurrence.",
+              "type": "string"
+            },
+            "fold": {
+              "enum": [
+                "earlier",
+                "later",
+                "reject"
+              ],
+              "type": "string"
+            },
+            "text": {
+              "description": "A short label: 1 to 300 UTF-8 bytes, without control characters.",
+              "type": "string"
+            },
+            "time": {
+              "description": "The time they said, as local HH:MM, 00:00 through 23:59. Leave it out when they said none: then nothing is set, and you ask them what time.",
+              "type": "string"
+            },
+            "zone": {
+              "description": "An IANA time-zone name, only if specified; otherwise use the lamp's configured zone.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "description": "Repeat a reminder daily or weekly at the requested local time, or every so many minutes or hours. Weekly needs a weekday; daily must omit it; both need time. For 'every hour', 'every 2 hours' or 'every 20 minutes', use every interval with whole minutes or whole hours, never both, from a minute to 24 hours, and no time; with a span such as 'from 8 to 6', add from and to as HH:MM (either order; one across midnight is fine): it comes at both ends too. 'Stop reminding me' cancels the whole series with cancel_reminder.",
+        "name": "repeat_reminder",
+        "parameters": {
+          "properties": {
+            "every": {
+              "enum": [
+                "daily",
+                "weekly",
+                "interval"
+              ],
+              "type": "string"
+            },
+            "from": {
+              "description": "Local time in exact HH:MM, 00:00 through 23:59.",
+              "type": "string"
+            },
+            "hours": {
+              "maximum": 24,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "minutes": {
+              "maximum": 1440,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "text": {
+              "description": "A short label: 1 to 300 UTF-8 bytes, without control characters.",
+              "type": "string"
+            },
+            "time": {
+              "description": "Local time in exact HH:MM, 00:00 through 23:59.",
+              "type": "string"
+            },
+            "to": {
+              "description": "Local time in exact HH:MM, 00:00 through 23:59.",
+              "type": "string"
+            },
+            "weekday": {
+              "enum": [
+                "monday",
+                "tuesday",
+                "wednesday",
+                "thursday",
+                "friday",
+                "saturday",
+                "sunday"
+              ],
+              "type": "string"
+            },
+            "zone": {
+              "description": "An IANA time-zone name, only if specified; otherwise use the lamp's configured zone.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "text",
+            "every"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "description": "Read one bounded page of active timers and reminders, oldest first. Each item's kind is timer (set with set_timer) or reminder. To say what is set, or to find one to cancel, leave pending_only out. If next_after_id is present, use it as after_id to read more; never describe an incomplete page as the whole list. If not_yet_due, how many are set and not yet due in all, is more than 0, timers or reminders are set: list again without pending_only before saying none are. Any question about their own reminders or timers at any point, in any wording or language, even one that sounds a word short, is answered only after calling this in that turn, not recall or lamp_help. set_day/set_clock say when each was set, as 'yesterday at 09:00'; if null, say you don't know when. Never list reminders unasked. said_recently: ones already said; said_day/said_clock: when you said it; waiting_for_answer: said late, unanswered. Asked what was set earlier, use both lists: 'I reminded you at 10:49 about the report', never none set.",
+        "name": "list_reminders",
+        "parameters": {
+          "properties": {
+            "after_id": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "pending_only": {
+              "description": "true lists only items that are due now and not yet said; leave it out to list everything that is set.",
+              "type": "boolean"
+            }
+          },
+          "required": [],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "description": "Cancel a timer or a whole reminder series the person set, only when asked: \"stop reminding me to drink water\", \"cancel my water reminder\", \"no more pasta timer\". Give its id from the current list (read without pending_only), or, with no id, its text: the words of what it reminds them of (\"drink water\"). By text, the one item whose text contains them is cancelled; if several do, or none, you are told which, and nothing is cancelled. For a timer, cancel only an item whose kind is timer; for a reminder, only one whose kind is reminder. A reminder the person set is never one of the lamp's own wellbeing nudges: never answer this with wellbeing_nudges.",
+        "name": "cancel_reminder",
+        "parameters": {
+          "properties": {
+            "id": {
+              "description": "An exact ID from list_reminders; never guess one.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "text": {
+              "description": "What the reminder or timer is for, in the person's words (\"drink water\"), when no id is known.",
+              "type": "string"
+            }
+          },
+          "required": [],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "description": "Postpone the selected currently due occurrence by whole seconds. This preserves a repeating reminder's original schedule. Use an ID from the current list. A one-time reminder just said (said_recently with an id) is set again that many seconds from now. 'Snooze it' with no length is 300 seconds. Never say it is snoozed unless this returns committed.",
+        "name": "snooze_reminder",
+        "parameters": {
+          "properties": {
+            "id": {
+              "description": "An exact ID from list_reminders; never guess one.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "seconds": {
+              "maximum": 31536000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "seconds"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "description": "Change the time of a reminder the person set, only when asked: \"move my 4 PM reminder to 4:30\", \"make the go-home reminder 5 o'clock\". It keeps the reminder's words and how it repeats (daily stays daily, weekly keeps its weekday) and changes only its time; never cancel and set it again yourself. Give its id from the current list, or, with no id, its text: the words of what it reminds them of. If several match, or none, you are told which and nothing moves: ask which, naming each in a few words. A timer, or a reminder every so many minutes or hours, is not moved by clock: you are told so. Say the change once, with its new time and how it repeats, only after moved is true.",
+        "name": "move_reminder",
+        "parameters": {
+          "properties": {
+            "day": {
+              "description": "The day it is to come on, from the time now: today, tomorrow or exact YYYY-MM-DD. For one that repeats it changes nothing.",
+              "type": "string"
+            },
+            "id": {
+              "description": "An exact ID from list_reminders; never guess one.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "text": {
+              "description": "What the reminder is for, in the person's words (\"go home\"), when no id is known.",
+              "type": "string"
+            },
+            "time": {
+              "description": "The new local time in exact HH:MM, 00:00 through 23:59.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "time",
+            "day"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "description": "Change how long a timer they set still runs, when they want more time, less, or another end: \"two more minutes\", \"make it ten\", \"let it ring at three\". It keeps the timer and its words. Give its id from what you are told of the timers, and either `more_seconds` or `left_seconds`. It answers when it rings now.",
+        "name": "change_timer",
+        "parameters": {
+          "properties": {
+            "id": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "left_seconds": {
+              "description": "So long from now, in whole seconds, whatever was left.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "more_seconds": {
+              "description": "So much longer than now, in whole seconds; less than 0 for shorter.",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    }
+  ],
+  "desks": {
+    "empty": {
+      "timers": "No timers, reminders or scheduled skills are coming up.",
+      "listed": {
+        "ok": true,
+        "result": {
+          "complete": true,
+          "items": [],
+          "next_after_id": null,
+          "pending_only": false,
+          "said_complete": true,
+          "said_recently": []
+        }
+      }
+    },
+    "kitchen": {
+      "timers": "Upcoming timers, reminders and scheduled skills, soonest first:\n- \"tea\": a timer, 3 min 30 s left, at 14:33 on 2026-12-26 (id 1)\n- \"bread\": a timer, 12 min 0 s left, at 14:42 on 2026-12-26 (id 2)",
+      "listed": {
+        "ok": true,
+        "result": {
+          "complete": true,
+          "items": [
+            {
+              "id": 1,
+              "kind": "timer",
+              "late": false,
+              "repeat": null,
+              "set_by_room": true,
+              "set_clock": "14:25",
+              "set_day": "today",
+              "snoozed": false,
+              "state": "scheduled",
+              "text": "tea",
+              "when": "today, Saturday 26 December, two thirty-three in the afternoon"
+            },
+            {
+              "id": 2,
+              "kind": "timer",
+              "late": false,
+              "repeat": null,
+              "set_by_room": true,
+              "set_clock": "14:25",
+              "set_day": "today",
+              "snoozed": false,
+              "state": "scheduled",
+              "text": "bread",
+              "when": "today, Saturday 26 December, two forty-two in the afternoon"
+            }
+          ],
+          "next_after_id": null,
+          "pending_only": false,
+          "said_complete": true,
+          "said_recently": []
+        }
+      }
+    },
+    "errands": {
+      "timers": "Upcoming timers, reminders and scheduled skills, soonest first:\n- \"leave for the train\": a reminder, 40 min 0 s left, at 15:10 on 2026-12-26 (id 1)\n- \"post the parcel\": a reminder, 1 h 20 min left, at 15:50 on 2026-12-26 (id 2)",
+      "listed": {
+        "ok": true,
+        "result": {
+          "complete": true,
+          "items": [
+            {
+              "id": 1,
+              "kind": "reminder",
+              "late": false,
+              "repeat": null,
+              "set_by_room": true,
+              "set_clock": "14:25",
+              "set_day": "today",
+              "snoozed": false,
+              "state": "scheduled",
+              "text": "leave for the train",
+              "when": "today, Saturday 26 December, ten past three in the afternoon"
+            },
+            {
+              "id": 2,
+              "kind": "reminder",
+              "late": false,
+              "repeat": null,
+              "set_by_room": true,
+              "set_clock": "14:25",
+              "set_day": "today",
+              "snoozed": false,
+              "state": "scheduled",
+              "text": "post the parcel",
+              "when": "today, Saturday 26 December, ten to four in the afternoon"
+            }
+          ],
+          "next_after_id": null,
+          "pending_only": false,
+          "said_complete": true,
+          "said_recently": []
+        }
+      }
+    },
+    "routine": {
+      "timers": "Upcoming timers, reminders and scheduled skills, soonest first:\n- \"water the basil\": a reminder, 3 h 30 min left, at 18:00 on 2026-12-26, and it comes again (id 1)\n- \"water the roses\": a reminder, 17 h 45 min left, at 08:15 on 2026-12-27 (id 2)",
+      "listed": {
+        "ok": true,
+        "result": {
+          "complete": true,
+          "items": [
+            {
+              "id": 1,
+              "kind": "reminder",
+              "late": false,
+              "repeat": {
+                "date": "2026-12-26",
+                "kind": "daily",
+                "time": "18:00",
+                "zone": "Asia/Ho_Chi_Minh"
+              },
+              "set_by_room": true,
+              "set_clock": "14:25",
+              "set_day": "today",
+              "snoozed": false,
+              "state": "scheduled",
+              "text": "water the basil",
+              "when": "today, Saturday 26 December, six o'clock in the evening"
+            },
+            {
+              "id": 2,
+              "kind": "reminder",
+              "late": false,
+              "repeat": null,
+              "set_by_room": true,
+              "set_clock": "14:25",
+              "set_day": "today",
+              "snoozed": false,
+              "state": "scheduled",
+              "text": "water the roses",
+              "when": "tomorrow, Sunday 27 December, fifteen past eight in the morning"
+            }
+          ],
+          "next_after_id": null,
+          "pending_only": false,
+          "said_complete": true,
+          "said_recently": []
+        }
+      }
+    },
+    "solo": {
+      "timers": "Upcoming timers, reminders and scheduled skills, soonest first:\n- \"rest the dough\": a timer, 15 min 0 s left, at 14:45 on 2026-12-26 (id 1)",
+      "listed": {
+        "ok": true,
+        "result": {
+          "complete": true,
+          "items": [
+            {
+              "id": 1,
+              "kind": "timer",
+              "late": false,
+              "repeat": null,
+              "set_by_room": true,
+              "set_clock": "14:25",
+              "set_day": "today",
+              "snoozed": false,
+              "state": "scheduled",
+              "text": "rest the dough",
+              "when": "today, Saturday 26 December, fifteen to three in the afternoon"
+            }
+          ],
+          "next_after_id": null,
+          "pending_only": false,
+          "said_complete": true,
+          "said_recently": []
+        }
+      }
+    },
+    "short": {
+      "timers": "Upcoming timers, reminders and scheduled skills, soonest first:\n- \"turn the pancakes\": a timer, 45 s left, at 14:30 on 2026-12-26 (id 1)",
+      "listed": {
+        "ok": true,
+        "result": {
+          "complete": true,
+          "items": [
+            {
+              "id": 1,
+              "kind": "timer",
+              "late": false,
+              "repeat": null,
+              "set_by_room": true,
+              "set_clock": "14:25",
+              "set_day": "today",
+              "snoozed": false,
+              "state": "scheduled",
+              "text": "turn the pancakes",
+              "when": "today, Saturday 26 December, half past two in the afternoon"
+            }
+          ],
+          "next_after_id": null,
+          "pending_only": false,
+          "said_complete": true,
+          "said_recently": []
+        }
+      }
+    },
+    "late": {
+      "timers": "Upcoming timers, reminders and scheduled skills, soonest first:\n- \"lock the gate\": a reminder, 9 h 35 min left, at 00:05 on 2026-12-27 (id 1)",
+      "listed": {
+        "ok": true,
+        "result": {
+          "complete": true,
+          "items": [
+            {
+              "id": 1,
+              "kind": "reminder",
+              "late": false,
+              "repeat": null,
+              "set_by_room": true,
+              "set_clock": "14:25",
+              "set_day": "today",
+              "snoozed": false,
+              "state": "scheduled",
+              "text": "lock the gate",
+              "when": "tonight, in the night from Saturday to Sunday 27 December, five past twelve"
+            }
+          ],
+          "next_after_id": null,
+          "pending_only": false,
+          "said_complete": true,
+          "said_recently": []
+        }
+      }
+    }
+  }
+}

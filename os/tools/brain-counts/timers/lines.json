@@ -1,0 +1,65 @@
+{
+  "at": "2026-12-26T14:30:00+07:00",
+  "zone": "Asia/Ho_Chi_Minh",
+  "seeded_at": "2026-12-26T14:25:00+07:00",
+  "desks": {
+    "empty": [],
+    "kitchen": [
+      ["set_timer", {"text": "tea", "seconds": 510}],
+      ["set_timer", {"text": "bread", "seconds": 1020}]
+    ],
+    "errands": [
+      ["set_reminder", {"text": "leave for the train", "time": "15:10", "day": "today"}],
+      ["set_reminder", {"text": "post the parcel", "time": "15:50", "day": "today"}]
+    ],
+    "routine": [
+      ["repeat_reminder", {"text": "water the basil", "every": "daily", "time": "18:00"}],
+      ["set_reminder", {"text": "water the roses", "time": "08:15", "day": "tomorrow"}]
+    ],
+    "solo": [["set_timer", {"text": "rest the dough", "seconds": 1200}]],
+    "short": [["set_timer", {"text": "turn the pancakes", "seconds": 345}]],
+    "late": [["set_reminder", {"text": "lock the gate", "time": "00:05", "day": "tomorrow"}]]
+  },
+  "lines": [
+    ["set01", "empty", "Give the eggs three and a half minutes, then give me a shout."],
+    ["set02", "empty", "A quarter of an hour from now, tell me to take the washing out."],
+    ["set03", "empty", "I need a buzz in ninety seconds for the glue."],
+    ["set04", "empty", "When an hour and a quarter's gone by, nudge me to stretch."],
+    ["set05", "empty", "Don't let me forget the dentist at a quarter to five this afternoon."],
+    ["set06", "empty", "First thing tomorrow, ten past seven in the morning, give me a heads-up to pack lunch."],
+    ["set07", "empty", "Every night at half past nine, tell me to plug the bike in."],
+    ["set08", "empty", "On Fridays at noon, give me a nudge about the bins."],
+    ["set09", "empty", "Keep reminding me to rest my eyes every twenty-five minutes."],
+    ["set10", "empty", "Put a timer on for the varnish."],
+    ["change01", "kitchen", "The loaf needs another two and a half minutes on top of what's left."],
+    ["change02", "kitchen", "Shave half a minute off the tea."],
+    ["change03", "solo", "Have that dough timer go off eight minutes from now instead."],
+    ["change04", "solo", "Double whatever's left on my timer."],
+    ["change05", "kitchen", "I want the bread timer to finish at twenty to three this afternoon."],
+    ["change06", "errands", "Make the parcel reminder a quarter of an hour earlier."],
+    ["change07", "errands", "Tell me to leave for the train at three sharp instead."],
+    ["change08", "errands", "Bump the post office reminder to the same time tomorrow."],
+    ["change09", "routine", "From now on, make the daily basil reminder seven in the evening."],
+    ["change10", "kitchen", "Can you put another minute on one of those timers?"],
+    ["cancel01", "solo", "I've finished with the dough. Kill the countdown."],
+    ["cancel02", "kitchen", "Forget about the tea timer. Leave the bread alone."],
+    ["cancel03", "kitchen", "Drop whichever timer runs out last."],
+    ["cancel04", "kitchen", "Clear both kitchen timers for me."],
+    ["cancel05", "errands", "I'm already on the train. Lose the reminder to leave."],
+    ["cancel06", "errands", "Scratch the one at ten to four."],
+    ["cancel07", "routine", "No more evening nudges about the basil, ever."],
+    ["cancel08", "routine", "Take the roses off tomorrow's list. I still need the basil one."],
+    ["cancel09", "routine", "Get rid of one of the watering reminders."],
+    ["cancel10", "kitchen", "Cancel the rice timer, please."],
+    ["left01", "solo", "How much longer does the dough have to sit?"],
+    ["left02", "kitchen", "Tea. How long have I got?"],
+    ["left03", "kitchen", "In minutes and seconds, what's left on each countdown?"],
+    ["left04", "kitchen", "Which goes first, tea or bread, and how soon?"],
+    ["left05", "short", "How many seconds have I got before I flip those pancakes?"],
+    ["left06", "errands", "How long till you tell me to head for the station?"],
+    ["left07", "errands", "Have I got a full hour before the parcel reminder? How long exactly?"],
+    ["left08", "routine", "How many hours and minutes from now until the roses reminder?"],
+    ["left09", "late", "How much time is there between now and my gate reminder, in hours and minutes?"],
+    ["left10", "empty", "How much time's still on my laundry timer?"]
+  ]
+}
