@@ -73,7 +73,7 @@ const LIFTS_AT: u8 = 85;
 
 /// What it is asked for: its own cause, not the glow's, as the ring keeps one
 /// request per asker (`light/src/requests.rs`).
-pub const CAUSE: &str = "notice";
+pub const CAUSE: &str = ActRequest::NOTICED;
 /// An arrival's lift holds this long, then the person's light comes back.
 pub const ARRIVAL_US: u64 = 1_500_000;
 /// A look's lift holds this long.
