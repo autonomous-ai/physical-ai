@@ -174,6 +174,9 @@ class Chain(unittest.TestCase):
         self.breaks(4, called(CALL + [ask, turn]), "the thinking leaves it to the talk")
         self.assertEqual(called(CALL + [ask, turn])[6][1], "it asks to speak too, and isn't heard")
         self.assertEqual(called(CALL + [ask, turn, end(15, "act", "t9-0")])[6][1], "it speaks too")
+        # Hours later, with no line in between: a hello, and no second answer.
+        later = lambda m, at: (at, *m[1:])
+        self.breaks(4, called(CALL + [later(ask, 9000), later(turn, 9000), end(9003, "act", "t9-0"), world(9010)]))
         # What the shared action passed over was never a second answer.
         self.breaks(4, called(CALL + [ask, (12, "act/turns", "act", {**turn[3], "turn": "passed"})]))
         self.breaks(4, called(CALL + [(14, "mind/decision", "mind", {"id": "d9", "cause": "line", "cause_id": "l1", "said": False})]), "the talk takes it, once")
@@ -209,6 +212,9 @@ class Chain(unittest.TestCase):
         self.breaks(1, stopped([(12, *m[1:]) if m[1] == "gate/hold" and m[3]["why"] == "stop" else m for m in STOP]), settled)
         self.breaks(1, stopped(STOP + [end(12, "body", "m1", "started", "move", cause="t1")]), "no move goes on or begins")
         self.breaks(1, stopped(STOP + [(13, "voice/state", "speak", {"state": "speaking"})]), "nothing is said again until somebody speaks")
+        due = (12.9, "act/turns", "act", {"id": "due-1-7-1-0", "cause": "due", "from": "schedule", "kind": "talk", "turn": "given"})
+        self.breaks(1, stopped(STOP + [due, (13, "voice/state", "speak", {"state": "speaking"})]))
+        self.breaks(1, stopped(STOP + [(13.5, *due[1:]), (13, "voice/state", "speak", {"state": "speaking"})]), "nothing is said again until somebody speaks")
 
     def test_a_stop_in_words_is_a_stop_and_no_question(self):
         rows = [(9, "voice/state", "speak", {"state": "speaking"}), (10, "hearing/line", "hear", {"line": "l1", "final": True, "words": "Hey Lamp, stop."}),
@@ -342,6 +348,9 @@ class Chain(unittest.TestCase):
             return chain.follow(17, messages, next(case for case in chain.cases_of(messages, None, 0)[17] if case["id_of"] == "d1-a1"))
         self.breaks(17, follow(rows))
         self.breaks(17, follow(rows + [(10.1, *ask[1:])]), "one request for one ask")
+        # Other work than a skill is asked for by a line, and names none. The thinking has only skills.
+        self.breaks(17, follow([m for m in rows if m is not ask] + [(*ask[:3], {k: v for k, v in ask[3].items() if k != "skill"})]))
+        self.breaks(17, follow([m for m in rows if m is not ask] + [(*ask[:3], {k: v for k, v in {**ask[3], "from": "thought"}.items() if k not in ("skill", "cause")})]), "with who asked and what for")
         self.breaks(17, follow([m for m in rows if m is not ask] + [(*ask[:3], {**ask[3], "id": "other"})]),
                     "one request for one ask", "with who asked and what for")
         self.breaks(17, follow([m for m in rows if m is not ask] + [(*ask[:3], {k: v for k, v in ask[3].items() if k != "cause"})]), "with who asked and what for")
@@ -738,7 +747,14 @@ class Chain(unittest.TestCase):
             return chain.follow(7, messages, chain.cases_of(messages, None, 0)[7][0])
         self.breaks(7, follow(rows))
         self.breaks(7, follow([m for m in rows if m[0] != 43.5]), "the tasks know it was told")
-        self.breaks(7, follow([m for m in rows if m[0] != 10.5 or m[1] != "act/progress"]), "the ask has one end: handed over")
+        self.breaks(7, follow([m for m in rows if m[0] != 10.5 or m[1] != "act/progress"]), "the ask has one end, once the work is over")
+        # Asked of the tasks themselves it needs no turn, and one that still goes on has no end yet.
+        asked = (10, "tasks/request", "mind", {"id": "d1-a1", "from": "talk", "words": "g", "cause": "l1"})
+        self.breaks(7, follow([m for m in rows if m[1] != "act/turns"] + [asked]))
+        self.breaks(7, follow(rows + [asked, (10.1, *asked[1:])]), "the talk or the thinking asks the tasks for it, once")
+        self.breaks(7, follow([m for m in rows if m[1] != "act/turns"] + [(*asked[:3], {**asked[3], "id": "other"})]), "the talk or the thinking asks the tasks for it, once")
+        self.assertEqual(follow([m for m in rows if m[1] != "act/turns"])[0][0], chain.UNSEEN)
+        self.assertEqual(follow([m for m in rows[:3] if m[1] != "act/progress"] + [asked, told(10.5, "started"), goes(11, 1), world(60)])[2], (chain.NOTHING, "it isn't over"))
         self.breaks(7, follow(without(rows, "world/state", lambda b: b.get("tasks_running") == 0) + [goes(40.5, 1)]), "the world tells that it goes on, and that it is over")
         self.breaks(7, follow(rows + [(50, "mind/decision", "mind", {"id": "d3", "cause": "moment", "cause_id": "work-0a1b2c3d-1-2-9", "said": True, "says": ["d3-s1"]}),
                                       end(52, "speak", "d3-s1")]), "the talk words what came of it, once")

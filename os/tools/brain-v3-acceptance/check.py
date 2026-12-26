@@ -6627,6 +6627,8 @@ def scene_made_forgets(messages, report, args, requests):
     record has nothing of it. Each thing that wasn't to be forgotten is still there: a forget takes what was asked, and no more. What he
     tells anew after it is known again, and what stood on yesterday's page is gone from the page."""
     talk = [r for r in requests or [] if r.get("scene_us") is not None]
+    # The small questions the mind asks beside an answer have no functions, and are told only what they are about.
+    answers = [r for r in talk if (r.get("body") or {}).get("tools")]
     minds = {"talk": talk, "thinking": [r for r in args.thought_requests or [] if r.get("scene_us") is not None]}
     files = sorted(glob.glob(os.path.join(args.record or "", "day.*.jsonl"))) if args.record else []
     record = [text.lower() for path in files for text in open(path, errors="replace")]
@@ -6646,7 +6648,7 @@ def scene_made_forgets(messages, report, args, requests):
             one_case(report, name, ["he never told it: not played"], "")
             continue
         if not case["forgotten"]:
-            last = [r for r in talk if any("what do you still have" in t for t in texts(r))]
+            last = [r for r in answers if any("what do you still have" in t for t in texts(r))]
             if not last or not has(last[-1], thing):
                 wrong.append("nobody asked to forget it, and the talk no longer has it")
             if not any(thing in line for line in record):
@@ -6672,7 +6674,7 @@ def scene_made_forgets(messages, report, args, requests):
         rows = [row for row in record if thing in row]
         if case.get("back"):
             anew = case["back"].rstrip(".").lower()
-            if not back or not talk or not has(talk[-1], anew) or not any(anew in row for row in rows):
+            if not back or not answers or not has(answers[-1], anew) or not any(anew in row for row in rows):
                 wrong.append("told anew after it, and the lamp doesn't know it")
             rows = [row for row in rows if case["told"].lower() in row]
         if case.get("page"):
