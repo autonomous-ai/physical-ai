@@ -9,7 +9,6 @@ gate/mute	caller	Quiet 2: the piece of the button (pai-controls), a computer (pa
 policy/decisions	reader	none on the lamp: the why tool and the rc12 SDK's apps read it until it goes on 10 January 2027 (contract 0.81)
 room/state	reader	World: since 0.290 only the old voice reads its own word; it goes out with the old voice (#12964)
 skills/tasks	reader	Bus: only pai-peek read it, which went on 26 December; a skill's own work is on tasks/progress too (#12964)
-tasks/step	publisher	the laptop team: said for pai-peek's monitor mode alone, which went; task.progress has steps by it, and their answer says whether it goes too (#12964)
 thought/listening	reader	Core Loop: nobody reads it since pai-mind asks the model itself (step 3 of the one mind, #12831); it goes out with the other old topics, in the last commit of that step
 voice/camera_permit	reader	nobody: the eyes, the thinking and the world view go by gate/senses; it goes with the old voice (#12964)
 voice/decision	reader	nobody: only pai-peek read it; it goes with the old voice (#12964)

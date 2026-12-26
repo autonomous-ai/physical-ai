@@ -163,9 +163,7 @@ pub const DESK_TIME_ENVIRONMENT: &str = "PAI_DESK_TIME";
 /// (`sitting_now`, `sitting_told`).
 pub const SITTING_SLOT: &str = "{sitting}";
 
-/// Topics no skill may read, whatever it lists (#7267): an agent's steps
-/// carry its tool's arguments and the start of its results (`tasks/step`),
-/// and a turn's decision names the tools the lamp called for what was said
+/// Topics no skill may read, whatever it lists (#7267): a turn's decision names the tools the lamp called for what was said
 /// (`voice/decision`). A skill
 /// that lists one is refused at load, and [`Permissions::refuses_reading`]
 /// refuses it too. `robot/did` is the third (#7757): what the lamp did, and why,
@@ -173,9 +171,8 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// by its own runs. `voice/exchange` is the fourth (#9211): a turn's
 /// exchange with the model, its tools' names and times (its words never go
 /// on the bus). `tasks/engines`
-/// is the fifth (#10724): the engines' readiness is the owner's brain state.
-/// `agent/step` is what an agent's job does (contract 0.340), the same kind of data as
-/// `tasks/step`, and a skill's own `do.task` makes such steps, so a skill
+/// is another (#10724): the engines' readiness is the owner's brain state.
+/// `agent/step` is what an agent's job does (contract 0.340): a skill's own `do.task` makes such steps, so a skill
 /// triggered by them would be triggered by its own runs. `humans/seems` (#1671):
 /// how the near face seems is read on the lamp for Mood, and a skill can send
 /// what it reads off the lamp. `humans/doing_now` is the sixteenth (#10529), for
@@ -202,9 +199,8 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// `tasks/request` (contract 0.217) is for `pai-tasks` alone.
 /// `setup/place` (contract 0.302) says where the lamp stands: for the mind alone.
 /// `hear2/line` is `hearing/line` as `pai-hear` says it beside the old voice (contract 0.265).
-pub const NEVER_READ: [&str; 30] = [
+pub const NEVER_READ: [&str; 29] = [
     pai_msgs::ActLibrary::TOPIC,
-    "tasks/step",
     pai_msgs::TasksProgress::TOPIC,
     pai_msgs::TasksRequest::TOPIC,
     pai_msgs::TaskSignIn::TOPIC,

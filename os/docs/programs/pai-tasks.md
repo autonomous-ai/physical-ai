@@ -34,7 +34,7 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `agent/step` | – | no program |
+| `agent/step` | – | `pai-control` |
 | `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 | `skills/tasks` | – | no program |
 | `tasks/engines` | – | no program |

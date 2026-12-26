@@ -689,12 +689,6 @@
    "seconds": 4.0,
    "type": "pai_msgs/TaskStatus"
   },
-  "tasks/step": {
-   "count": 0,
-   "lamp_kind": "unknown",
-   "seconds": 4.0,
-   "type": "json"
-  },
   "think/slow/events": {
    "count": 0,
    "lamp_kind": "event",
