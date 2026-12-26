@@ -4,6 +4,8 @@
 //!
 //! - `mind/moment`'s answer names the first of those asks, and `mind/decision` all of them. A talk
 //!   whose answer didn't come is found by the decision, which names it as its cause.
+//! - It has started once the voice says so of any of those asks: that is its first sound (0.228). Words the
+//!   voice has may wait there and end unheard.
 //! - A talk ends by its own asks alone. How another one went says nothing of it: a sentence dropped
 //!   behind a long answer ends while that answer is still being said.
 //! - Who has a talk, and who has the asks of its words, is on their lists (`act/holds/<part>`). An ask
@@ -11,7 +13,7 @@
 //!   the mind's, then its decisions; the voice's, then its ends. Nothing is judged by a time.
 use crate::Ended;
 use pai_ipc::act_ends::{NOT_KNOWN, Where};
-use pai_msgs::{Actor, MindDecision, RobotOutcome, Went};
+use pai_msgs::{ActProgress, ActSort, ActStatus, Actor, MindDecision, RobotOutcome, Went};
 use std::collections::BTreeSet;
 
 /// What the talker's answer said of a talk's words.
@@ -31,6 +33,8 @@ struct Open {
     say: Option<String>,
     /// The talker still has it, or nobody knows.
     worded: bool,
+    /// Its first sound was told.
+    heard: bool,
 }
 
 /// One decision: what it was about, the asks of the voice it names, or why it has none.
@@ -64,6 +68,8 @@ pub(crate) struct Talks {
     open: Vec<Open>,
     /// Each decision's asks of the voice, heard while a talk isn't over.
     says: Vec<Says>,
+    /// The voice's starts, each told as the first sound of an ask goes, while a talk isn't over.
+    starts: Vec<ActProgress>,
     /// The voice's ends, heard while a talk isn't over.
     ends: Vec<RobotOutcome>,
     /// The asks no voice has.
@@ -88,6 +94,7 @@ impl Talks {
             talk,
             say,
             worded: true,
+            heard: false,
         }));
         self.let_go();
     }
@@ -142,6 +149,42 @@ impl Talks {
         if !self.idle() && outcome.who == Actor::Voice {
             self.ends.push(outcome.clone());
         }
+    }
+
+    /// `act/progress`: one of the voice's asks started.
+    pub fn started(&mut self, act: &ActProgress) {
+        let its = act.status == ActStatus::Started && act.kind == ActSort::Speech;
+        if its && !self.idle() {
+            self.starts.push(act.clone());
+        }
+    }
+
+    /// The talks whose first sound went since this was asked last, each as the voice told it of the ask
+    /// that carried it.
+    pub fn heard(&mut self) -> Vec<ActProgress> {
+        let mut told = Vec::new();
+        for at in 0..self.open.len() {
+            let open = &self.open[at];
+            let its = match self.carried(open) {
+                _ if open.heard => continue,
+                Some(Carried::Asks(asks)) => asks,
+                Some(Carried::Nothing(..)) => continue,
+                None => open.say.as_deref().into_iter().collect(),
+            };
+            let start = (self.starts.iter()).find(|act| its.contains(&act.id.as_str()));
+            let Some(start) = start else {
+                continue;
+            };
+            told.push(ActProgress::started(
+                (&open.talk.ask, open.talk.cause.as_deref()),
+                ActSort::Speech,
+                open.talk.what.clone(),
+                start.at_us,
+                start.took_ms,
+            ));
+            self.open[at].heard = true;
+        }
+        told
     }
 
     /// The ends of the talks over by now.
@@ -218,6 +261,7 @@ impl Talks {
     fn let_go(&mut self) {
         if self.idle() {
             self.says.clear();
+            self.starts.clear();
             self.ends.clear();
         }
     }
@@ -275,6 +319,52 @@ mod tests {
         assert_eq!((over[0].took_ms, over[0].at_us), (2_400, 5));
         assert!(talks.over(9).is_empty(), "once");
         assert!(talks.says.is_empty() && talks.ends.is_empty());
+    }
+
+    fn first_sound(ask: &str) -> ActProgress {
+        ActProgress::started((ask, Some("d-4")), ActSort::Speech, "say".into(), 7, 900)
+    }
+
+    /// Words the voice has may wait there: a talk starts with its first sound, once, whichever of its asks
+    /// that is and whatever was read first, and one that ends unheard never started.
+    #[test]
+    fn a_talk_starts_as_its_first_sound_goes() {
+        let mut talks = Talks::default();
+        worded(&mut talks, "68-0", "d-4-s1");
+        worded(&mut talks, "69-0", "d-5-s1");
+        assert!(talks.heard().is_empty(), "the voice has the words, no more");
+        talks.started(&first_sound("d-9-s1"));
+        assert!(talks.heard().is_empty(), "another's");
+        talks.started(&first_sound("d-4-s1"));
+        let told = talks.heard();
+        assert_eq!(told.len(), 1);
+        assert_eq!(
+            (told[0].id.as_str(), told[0].what.as_str()),
+            ("68-0", "talk")
+        );
+        assert_eq!((told[0].at_us, told[0].took_ms), (7, 900));
+        assert_eq!(told[0].cause.as_deref(), Some("68"));
+        assert!(told[0].check().is_ok() && told[0].end().is_none());
+        assert!(talks.heard().is_empty(), "once");
+        // The other's words ran out of time in the voice's hands.
+        talks.decided(decision(&["d-5-s1"]));
+        talks.ended(&end("d-5-s1", "dropped", Some("expired"), None));
+        assert!(talks.heard().is_empty());
+        assert_eq!(talks.over(9)[0].outcome, Went::Dropped);
+
+        // Its first ask fell unheard and the next one sounded, told before the talker answered.
+        let mut talks = Talks::default();
+        talks.asked();
+        talks.started(&first_sound("d-4-s2"));
+        talks.answered(talk("70-0"), Words::Asked("d-4-s1".into()));
+        assert!(talks.heard().is_empty(), "nobody has named it yet");
+        talks.decided(decision(&["d-4-s1", "d-4-s2"]));
+        assert_eq!(talks.heard().len(), 1);
+        for ask in ["d-4-s1", "d-4-s2"] {
+            talks.ended(&end(ask, "did", None, None));
+        }
+        assert_eq!(talks.over(9).len(), 1);
+        assert!(talks.starts.is_empty());
     }
 
     /// The decision and the voice's end come over the bus, the talker's answer by its own way.
