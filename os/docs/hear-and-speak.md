@@ -78,6 +78,7 @@ language), said once, as an answer to the line:
 | What fails | Who says it | What |
 |---|---|---|
 | The model refuses, gives no answer in time, or fails before a word | `pai-mind` | "My thoughts are slow just now", or that it can't reach the internet, by `robot/online` |
+| The same, and the lamp's account is signed out (`self.signed_out_since_us`, 0.343) | `pai-mind` | that it is, and that it has to be set up again in the app |
 | The service's limit | `pai-mind` | that it is reached, and when it ends if the service says so |
 | The model breaks off in its answer | `pai-mind` | the half sentence ends, then that it couldn't answer |
 | The words can't be made into sound | `pai-mind`, once `robot/outcome` says `failed` | one of those same lines, whose sound `pai-speak` keeps |
