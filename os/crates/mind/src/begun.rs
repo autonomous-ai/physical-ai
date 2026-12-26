@@ -442,6 +442,11 @@ impl Mind {
         };
         let changed = if begun.forgot_us != self.senses.forgot_us() {
             Some("a_forget")
+        } else if crate::call::opening(&begun.line.words).names
+            != crate::call::opening(&line.words).names
+        {
+            // The request may be the same, but an answer begun for another addressee can greet them by the wrong name.
+            Some("called_otherwise")
         } else if let Some(what) = as_heard_now.told_otherwise(line) {
             Some(what)
         } else if begun.whose != whose(line, world.as_ref()) {

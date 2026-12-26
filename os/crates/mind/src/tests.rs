@@ -17571,6 +17571,7 @@ fn what_a_line_is_told_otherwise_has_its_own_name() {
         // A program's note is nobody's ask, though it is told nothing of how it was called either.
         ("called_otherwise", &|line| {
             line.why = Some(pai_msgs::CalledWhy::Computer);
+            line.note = true;
         }),
     ];
     for (what, change) in changes {
