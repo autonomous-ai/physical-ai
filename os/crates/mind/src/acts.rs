@@ -64,7 +64,7 @@ pub enum SaidFor<'a> {
     /// talk whose end tells how much of it was heard (0.209). `rings`: they set it to sound at its
     /// time, so it does on a lamp they sent to sleep too (0.367). Ended work doesn't.
     Due { rings: bool },
-    /// The same in plain words, which the voice has rendered already: one line, said with no link.
+    /// The same in plain words, whose beginning the voice has as sound: one line, said with no link.
     Ring,
     /// Nobody asked: the lamp's own words.
     Own,
