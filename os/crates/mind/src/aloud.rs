@@ -893,6 +893,8 @@ impl Mind {
                 }
                 self.owed_answered(&answers, self.heard_of(&answers, said));
                 self.looked_answered(&answers);
+                // What it was waiting for is over: not only at the next look for it.
+                self.find_soon();
                 self.let_go_of_the_waiting(talk.lines).await;
                 self.keep_cut(&answers, said);
                 self.keep_said(&answers, said_us, said);

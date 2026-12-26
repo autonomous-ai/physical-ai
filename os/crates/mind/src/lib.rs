@@ -2170,6 +2170,17 @@ impl Mind {
                 .iter()
                 .map(|call| acts::as_run(call.clone(), &skills))
                 .collect();
+            // A look says itself what they hear meanwhile, unless the model has just said it.
+            if answer.stopped.is_none()
+                && answer.text[told..].trim().is_empty()
+                && let Some(say) = search::say_of(&calls)
+            {
+                let mut bits = answer.marks.push(say);
+                bits.extend(answer.marks.finish());
+                if !self.send_bits(answer, bits).await {
+                    return quiet::CUT;
+                }
+            }
             let results = self
                 .act(turn, line, (&settings, &apps), &calls, answer)
                 .await;
@@ -3293,10 +3304,10 @@ impl Mind {
     }
 
     /// `web_search` as the model may call it now ([`search::tool`]).
-    async fn search_tool(&self) -> Value {
+    async fn search_tool(&self, says: bool) -> Value {
         let senses = self.senses.clone();
         let placed = tokio::task::spawn_blocking(move || senses.area().is_some()).await;
-        search::tool(placed.unwrap_or_default())
+        search::tool(placed.unwrap_or_default(), says)
     }
 
     /// The running apps' tools, as pai-control lists them.
