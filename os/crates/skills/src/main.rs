@@ -2606,7 +2606,7 @@ impl ImpulseSide {
             return refuse("no_skill");
         };
         let now_us = clock::now_us();
-        // At its own time (contract 0.354), by the one who takes what is due: switching it on was its
+        // At its own time (contract 0.358), by the one who takes what is due: switching it on was its
         // owner's ask, so it runs as asked for, its own steps, and its words are said.
         let at_its_time = body["args"]["at_its_time"] == true
             && (engine.skills().iter())
