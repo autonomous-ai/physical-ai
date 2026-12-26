@@ -969,9 +969,15 @@ pub fn not_taken(why: &str) -> Value {
 /// What `call` did to a wish that is between the two of them is told without its words: the last deeds are
 /// told with others in the room too.
 fn between_us(result: &mut Value, call: &Call) {
-    if call.args[BETWEEN_US] == true
-        && let Some(result) = result.as_object_mut()
-    {
+    if call.args[BETWEEN_US] == true {
+        unworded(result);
+    }
+}
+
+/// What came of a deed, for whoever isn't known to have asked for it: that it was done, and not what to, what
+/// it was or how it stands now.
+pub(crate) fn unworded(result: &mut Value) {
+    if let Some(result) = result.as_object_mut() {
         for told in ["thing", WAS, "now"] {
             result.remove(told);
         }

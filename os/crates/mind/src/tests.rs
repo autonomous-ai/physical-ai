@@ -19886,6 +19886,55 @@ async fn a_deed_on_what_it_keeps_says_what_was_and_what_is_now() {
     }
 }
 
+/// What a wish was goes along with the last exchange to the one it was with. Whoever else speaks next, known or
+/// not, is told with the call that it was done, and no old words.
+#[tokio::test]
+async fn an_old_wish_goes_along_to_the_one_who_asked_alone() {
+    for (face, told) in [(Some("7"), true), (None, false)] {
+        let (mind, model, senses, _) = remembering(
+            vec![
+                Turn::says(&["Singing, then."])
+                    .calling(acts::FROM_NOW_ON, json!({"text": "Sing.", "number": 1})),
+                Turn::says(&[]),
+                Turn::says(&["You're welcome."]),
+            ],
+            Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 9}))),
+        );
+        hear(&mind, from("7", "from now on, sing")).await;
+        let line_of = |theirs: bool, ago: u64, text: &str| Own {
+            ago: Duration::from_secs(ago),
+            theirs,
+            by: Sayer {
+                face: Some("7".into()),
+                person: Some(ANA.into()),
+                ..Sayer::default()
+            },
+            text: text.into(),
+            cut: false,
+            as_is: false,
+            of: vec!["l-1".into()],
+            unheard: String::new(),
+        };
+        *senses.own.lock().unwrap() = vec![
+            line_of(true, 2, "from now on, sing"),
+            line_of(false, 1, "Singing, then."),
+        ];
+        let next = Line {
+            face: face.map(str::to_owned),
+            ..line("l-2", "Thanks!")
+        };
+        hear(&mind, next).await;
+        let asked = model.asked().last().unwrap().messages.clone();
+        let came = asked.iter().find(|one| one["role"] == "tool");
+        let came = came.expect("the call and what came of it");
+        let came: Value = serde_json::from_str(came["content"].as_str().unwrap()).unwrap();
+        assert_eq!(came["ok"], true, "{came}");
+        for word in ["thing", "was", "now"] {
+            assert_eq!(came[word].is_string(), told, "{word}: {came}");
+        }
+    }
+}
+
 /// A correction kept in nobody's place says so.
 #[test]
 fn a_correction_in_nothings_place_put_nothing_aside() {
