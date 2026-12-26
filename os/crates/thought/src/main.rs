@@ -622,12 +622,14 @@ impl Lines {
     /// Everything said until now is forgotten.
     fn forget(&mut self) {
         // Both whole: put among the known ones, those that waited pushed the newest line out (Rooms A).
-        self.forgotten = self
-            .known
-            .iter()
-            .cloned()
+        let now: Vec<String> = (self.known.iter().cloned())
             .chain(self.unread.drain(..))
             .collect();
+        // And beside those of the forget before: one of them may still wait for its second reading.
+        self.forgotten.retain(|line| !now.contains(line));
+        self.forgotten.extend(now);
+        let over = (self.forgotten.len()).saturating_sub(2 * LINES_KNOWN);
+        self.forgotten.drain(..over);
     }
 }
 
@@ -1684,6 +1686,27 @@ mod tests {
         for forgotten in ["last", "waits"] {
             assert!(lines.forgotten.iter().any(|line| line == forgotten));
             assert_eq!(lines.takes(forgotten, Some(Better), true), Takes::Nothing);
+        }
+
+        // Forgotten twice, at once or after other lines, while its second reading is still to come.
+        for between in [0, 3] {
+            let mut lines = Lines::default();
+            assert_eq!(lines.takes("waits", Some(Coming), false), Takes::Nothing);
+            lines.forget();
+            for id in many("c").iter().take(between) {
+                assert_eq!(lines.takes(id, None, true), Takes::Line);
+            }
+            lines.forget();
+            assert_eq!(lines.takes("waits", Some(Better), true), Takes::Nothing);
+            assert!(lines.forgotten.iter().any(|line| line == "waits"));
+        }
+        // The list has an end.
+        for round in 0..9 {
+            for id in many(&format!("round-{round}")) {
+                assert_eq!(lines.takes(&id, None, true), Takes::Line);
+            }
+            lines.forget();
+            assert!(lines.forgotten.len() <= 2 * LINES_KNOWN);
         }
     }
 
