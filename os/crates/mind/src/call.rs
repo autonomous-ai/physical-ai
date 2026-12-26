@@ -583,8 +583,8 @@ impl Call {
         let Some(words) = heard.words.as_deref().filter(|_| is_spoken(heard)) else {
             return;
         };
-        let opening = asked::opening(words);
-        if opening.names {
+        let opening = asked::opening_at(words, heard.words_before_name);
+        if opening.names && !opening.mention {
             self.turn(&heard.line, TurnState::Speaking, heard.start_us);
         }
         let line = self.lines.iter_mut().find(|line| line.id == heard.line);
@@ -1326,7 +1326,7 @@ impl Call {
                 line.asked = None;
                 line.unsure = false;
                 line.judged = false;
-                line.opening = asked::opening(words);
+                line.opening = asked::opening_at(words, heard.words_before_name);
             }
             // It was "wait": said, now that it is known.
             (Some(CallKind::Pause), Some(CallKind::Pause)) if line.unsure => {
@@ -1358,7 +1358,7 @@ impl Call {
                     self.ask(index, kind, now_us);
                 }
             }
-            (None, None) => line.opening = asked::opening(words),
+            (None, None) => line.opening = asked::opening_at(words, heard.words_before_name),
         }
         self.was_another_name(index);
         self.nobody_can_say(index, now_us);
@@ -1804,9 +1804,9 @@ impl Call {
     /// The sound alone can mean an address that the reader missed. A lamp
     /// mentioned in the sentence explains that sound too: ask whom they meant.
     fn is_named(&self, line: &Line) -> bool {
-        line.opening.names
-            || (!line.opening.mention
-                && self.best_hearing(line).is_some_and(|(_, score)| {
+        !line.opening.mention
+            && (line.opening.names
+                || self.best_hearing(line).is_some_and(|(_, score)| {
                     score >= LEAST_SCORE || line.opening.nearly && score >= NEAR_SCORE
                 }))
     }

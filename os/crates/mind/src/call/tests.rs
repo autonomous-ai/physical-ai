@@ -3297,6 +3297,66 @@ fn the_name_after_the_radio_still_calls_the_lamp() {
     }
 }
 
+/// A detector can hear its name inside a sentence even when no word
+/// was written "lamp". The judge gets the sound and the whole sentence.
+#[test]
+fn a_sound_after_earlier_words_needs_an_address_or_a_verdict() {
+    for (words, reply) in [
+        ("We're having lamb tonight.", Answer::NotForIt),
+        ("Both lamps are broken.", Answer::NotForIt),
+        ("Look at the lamplight.", Answer::NotForIt),
+        ("Hey mom, turn the lamp on.", Answer::NotForIt),
+        ("Hey Lamb, pass the bread.", Answer::NotForIt),
+        (
+            "In the news today. Caleb, what time is it?",
+            Answer::ForTheLamp,
+        ),
+    ] {
+        for early in [false, true] {
+            let mut call = Call::new();
+            begun(&mut call, "l-1", 100 * S);
+            call.heard(0.95, 109 * S, 0);
+            if early {
+                assert_eq!(why(&mut call, 109 * S), Some(CalledWhy::Name));
+            }
+            let end = HearingLine {
+                words_before_name: true,
+                ..final_line("l-1", words, 100 * S)
+            };
+            call.words(&end, 111 * S);
+            assert_eq!(said(&mut call, 111 * S), waits("l-1"), "{words}");
+            assert_eq!(call.sounds("l-1").name, Some((9000, 0.95)));
+            assert_eq!(
+                call.if_for_me("l-1", 111 * S).unwrap().called.why,
+                Some(CalledWhy::ForMe)
+            );
+            answer(&mut call, "l-1", reply);
+            let verdict = settled_of(&mut call, 112 * S);
+            assert_eq!(verdict.called.open, reply == Answer::ForTheLamp, "{words}");
+            assert!(!verdict.name_confirmed);
+        }
+    }
+    for words in [
+        "What's the weather, hey Lamp?",
+        "In tonight’s news, Hey Lamp, when is sunset?",
+    ] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        call.heard(0.95, 109 * S, 0);
+        let end = HearingLine {
+            words_before_name: true,
+            ..final_line("l-1", words, 100 * S)
+        };
+        call.words(&end, 111 * S);
+        assert_eq!(
+            settled_of(&mut call, 111 * S).called.why,
+            Some(CalledWhy::Name),
+            "{words}"
+        );
+        assert!(call.to_ask().is_empty());
+    }
+}
+
 /// The radio was only reported over at 112 s. Hearing put the caller's
 /// beginning at 108 s. Even a name heard before the split belongs just once.
 #[test]

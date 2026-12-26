@@ -105,6 +105,11 @@ pub struct Opening {
 }
 
 pub fn opening(text: &str) -> Opening {
+    opening_at(text, false)
+}
+
+/// The reader may have timed words before the detector heard the name.
+pub(super) fn opening_at(text: &str, words_before_name: bool) -> Opening {
     let words = plain(text);
     let mut words = words
         .iter()
@@ -115,7 +120,7 @@ pub fn opening(text: &str) -> Opening {
     Opening {
         nearly: greets && next.is_none_or(|word| word.starts_with("la")),
         names: greets && next.is_some_and(|word| NAMES.contains(&word)),
-        mention: pai_msgs::address::needs_judge(text),
+        mention: pai_msgs::address::needs_judge_at(text, words_before_name),
     }
 }
 
