@@ -1582,14 +1582,17 @@ impl Mind {
     /// are there, or tells `pai-control` that they have heard it. Blocking, and called twice a second.
     pub(crate) fn skill_waits(&self, now: &pai_msgs::SkillsWaiting) {
         let world = self.senses.world().unwrap_or_default();
-        let people = world["people"].as_array().map_or(&[][..], Vec::as_slice);
-        let known = people.iter().filter_map(|one| one["person"].as_str());
-        let owner = known.into_iter().find(|id| {
-            let page = self.senses.remembered(Some(id)).person;
-            page.is_some_and(|page| page.owner)
+        // Asked while they are there, of the first alone; the others wait their turn. With none that waits
+        // nobody's page is looked up: the talk needs the pages for its answer.
+        let next = now.skills.first().and_then(|first| {
+            let people = world["people"].as_array()?;
+            let mut known = people.iter().filter_map(|one| one["person"].as_str());
+            let owner = known.find(|id| {
+                let page = self.senses.remembered(Some(id)).person;
+                page.is_some_and(|page| page.owner)
+            })?;
+            Some((first, owner))
         });
-        // Asked while they are there, of the first alone; the others wait their turn.
-        let next = now.skills.first().zip(owner);
         self.owe(
             |of| matches!(of, Of::Skill { waits, .. } if next.is_none_or(|(now, _)| now != waits)),
             None,

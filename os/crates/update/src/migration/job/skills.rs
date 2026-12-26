@@ -354,7 +354,7 @@ mod tests {
             .unwrap();
         assert_eq!(fs::read(old.join(edited)).unwrap(), b"after");
         assert_eq!(
-            fs::read(old.join(&bundle.files[38].path)).unwrap(),
+            fs::read(old.join(&bundle.files[current].path)).unwrap(),
             b"prior product"
         );
         assert_eq!(fs::read(old.join("personal")).unwrap(), b"untouched");

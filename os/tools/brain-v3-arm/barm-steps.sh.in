@@ -33,7 +33,9 @@ PROC=/proc
 START_WAIT=60
 among() { case " $2 " in *" $1 "*) return 0;; esac; return 1; }   # is $1 a word of $2
 prop() { systemctl show -p "$1" --value "$2" 2>/dev/null || true; }
-down_before() { grep -qxE "$1 (failed|activating)" "$MARK/found" 2>/dev/null; }   # it didn't run as A either
+# A start is still under way: a program that failed is `deactivating` while what is left of it ends, and `activating` till its next try.
+under_way() { case "$1" in activating|deactivating) return 0;; esac; return 1; }
+down_before() { grep -qxE "$1 (failed|activating|deactivating)" "$MARK/found" 2>/dev/null; }   # it didn't run as A either
 # start_all UNIT...: started again together. One whose first start fails is waited for, as its unit starts it
 # again by itself (the body does after 15 s: 25 Dec 2026, one late reply of a servo at its first read left
 # a lamp half on the old build). Which one was late is said; one that stays down is a failure, unless it was as A.
@@ -43,14 +45,14 @@ start_all() {
   k=0; left=""
   for u in "$@"; do
     began=$k
-    # `activating` is a start under way or waited for. `inactive` is one its own condition skipped: `check` judges it.
-    while st=$(systemctl is-active "$u" || true); [ "$st" = activating ] && [ "$k" -lt "$START_WAIT" ]; do k=$((k + 1)); sleep 1; done
+    # `inactive` is one its own condition skipped: `check` judges it.
+    while st=$(systemctl is-active "$u" || true); under_way "$st" && [ "$k" -lt "$START_WAIT" ]; do k=$((k + 1)); sleep 1; done
     case "$st" in
-    failed|activating)
+    failed|activating|deactivating)
       if down_before "$u"; then echo "$u is $st, as it was before B"
       elif [ "$st" = failed ]; then echo "$u failed to start" >&2; left="$left $u"
       else echo "$u did not come up in $START_WAIT s" >&2; left="$left $u"; fi;;
-    *) [ "$k" = "$began" ] || echo "$u came up at a later try, after $k s";;
+    active) [ "$k" = "$began" ] || echo "$u came up at a later try, after $k s";;
     esac
   done
   [ -z "$left" ]
