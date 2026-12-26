@@ -304,25 +304,38 @@ fn over_note(line: &Line, told: bool) -> String {
 /// with who said it, beside who said `line`, and how long ago. In the talk itself: told of them in the
 /// system message, under all else and with the newest alone in the talk, it answered that one and did
 /// what the others asked in 10 of 20 cases, twice saying that it had; so, in 19 (core-loop-m2, 26 Dec).
+/// A line whose answer nobody heard (`unheard`) waits like them, and comes first.
 fn all_said(
     line: &Line,
+    unheard: &[held::StillOpen],
     words: String,
     world: Option<&Value>,
     now_us: u64,
     moved_for: impl Fn(&str) -> Option<String>,
 ) -> String {
-    if line.earlier.is_empty() {
+    if line.earlier.is_empty() && unheard.is_empty() {
         return words;
     }
+    let who = |theirs: Option<bool>| match theirs {
+        Some(true) => "the same person",
+        Some(false) => "another person, not the one speaking to you now",
+        None => "someone",
+    };
+    let ago = |at_us: u64| Duration::from_micros(now_us.saturating_sub(at_us)).as_secs();
     let mut text = String::new();
+    for open in unheard {
+        text.push_str(&format!(
+            "({} s ago, {}, not answered yet:) {}{}\n",
+            ago(open.at_us),
+            who(open.theirs),
+            open.words.replace(['\n', '\r'], " "),
+            open.asked_for
+        ));
+    }
     let now = Sayer::seen(line.face.as_deref(), world);
     for earlier in &line.earlier {
-        let who = match Sayer::seen(earlier.face.as_deref(), world).is(&now, world) {
-            Some(true) => "the same person",
-            Some(false) => "another person, not the one speaking to you now",
-            None => "someone",
-        };
-        let ago = Duration::from_micros(now_us.saturating_sub(earlier.start_us)).as_secs();
+        let who = who(Sayer::seen(earlier.face.as_deref(), world).is(&now, world));
+        let ago = ago(earlier.start_us);
         if earlier.words.trim().is_empty() {
             text.push_str(&format!(
                 "({ago} s ago, {who} called you, and no words of it came to you)\n"
