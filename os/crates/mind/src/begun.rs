@@ -560,8 +560,6 @@ impl Mind {
             .cut
             .as_ref()
             .and_then(|cut| self.held.unheard(cut, judged.as_ref(), &speaks));
-        answer.for_another |= unheard.as_ref().is_some_and(|still| still.anothers);
-        let unheard = unheard.map(|still| still.note);
         let stopped_us = self.senses.stopped_us();
         // Taken with it.
         let cut_off = self.held.decision();
@@ -607,7 +605,6 @@ impl Mind {
             .cut
             .as_ref()
             .and_then(|cut| self.held.unheard(cut, judged.as_ref(), &speaks));
-        let unheard = unheard.map(|still| still.note);
         let held = self.held.to_tell_next(
             cut.as_deref(),
             line.cut.as_ref(),

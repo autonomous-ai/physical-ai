@@ -1970,9 +1970,6 @@ impl Mind {
         let world = self.senses.world();
         let by = Sayer::seen(line.face.as_deref(), world.as_ref());
         let face_n = by.face_n;
-        let for_another = (line.earlier.iter())
-            .map(|earlier| Sayer::seen(earlier.face.as_deref(), world.as_ref()))
-            .any(|earlier| earlier.is(&by, world.as_ref()) == Some(false));
         let said_by = by_speaker(&line, world.as_ref());
         if let Ok(mut lines) = self.lines.lock() {
             for earlier in &line.earlier {
@@ -2034,7 +2031,6 @@ impl Mind {
             which: None,
             to_forget: None,
             may_forget: None,
-            for_another,
             person: None,
             face_n,
             kept: Vec::new(),
@@ -3099,11 +3095,8 @@ impl Mind {
     }
 
     /// Memory's id of who said `line`: as found when it came, or, when nobody was, as the world has
-    /// them now. Nobody's where the answer is to two people: the model can't say whose a call is.
+    /// them now.
     async fn who_said(&self, answer: &Answer) -> Option<String> {
-        if answer.for_another {
-            return None;
-        }
         match self.still_known(answer) {
             Some(person) => Some(person),
             None => person_with(answer.face_n, self.world().await.as_ref()),
@@ -3832,9 +3825,6 @@ struct Answer {
     to_forget: Option<forget_me::Asked>,
     /// Who was asked it before this line, which may be their yes.
     may_forget: Option<forget_me::Asked>,
-    /// It also answers a line that somebody known to be another said: what it keeps, forgets or looks up may be
-    /// theirs, so it goes under nobody's name ([`Mind::who_said`]).
-    for_another: bool,
     /// Memory's id of who said its line, found as the line came: they may be out of view by the
     /// time it is kept. With the newest forget then: one since may have been of them.
     person: Option<(String, u64)>,

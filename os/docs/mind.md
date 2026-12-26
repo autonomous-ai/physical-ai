@@ -113,8 +113,7 @@ no stop: the person may want the rest.
   stays for the first one. Where nobody can tell, it is offered, but what was said to somebody in need only to the very next line.
   Whoever cuts such an answer by speaking over it, and is known to be another, isn't told its words either.
 - **A request whose answer nobody heard, as somebody else spoke,** is still wanted: their line is told of it, and that somebody else
-  said it. Words said in need are left out there. What such an answer keeps, forgets or looks up goes under nobody's name, as when lines of
-  two people wait together: the model can't say whose a call is.
+  said it. Words said in need are left out there.
 - Only an answer that was cut is held, and only by a pause judged after it began. It is let go once its rest is said, by a stop
   after it (said or pressed), a forget, a newer answer cut by a "wait", or after 10 minutes. An answer cut while still being
   written has only what was written: the note, given once, says there was more to say, and the model goes on in its own words. A
