@@ -25,7 +25,11 @@
 </head>
 <body>
 <main>
-  <section id="form">
+  <section id="checking" role="status">
+    <h1 id="checking-title">Checking your lamp…</h1>
+    <button id="check" type="button" hidden>Check again</button>
+  </section>
+  <section id="form" hidden>
     <h1>Set up your lamp</h1>
     <p>Choose your home Wi-Fi. The lamp leaves its own network while it joins yours.</p>
     <label for="ssid">Wi-Fi network</label>
@@ -46,10 +50,11 @@
     <div class="error" id="form-error" role="alert"></div>
     <button id="go" type="button">Set up</button>
   </section>
-  <section id="progress" hidden>
+  <section id="progress" aria-live="polite" hidden>
     <h1 id="progress-title">Your lamp is joining Wi-Fi…</h1>
     <p id="progress-text">This takes up to a minute. Keep this page open.</p>
     <div class="error" id="progress-error" role="alert"></div>
+    <p id="change" class="hint" hidden>To change Wi-Fi, open your lamp in the Autonomous app.</p>
     <button class="quiet" id="again" type="button" hidden>Try again</button>
   </section>
 </main>
@@ -105,12 +110,26 @@ async function scan() {
 
 let startedRun = 0, lanIp = "", host = "", startedAt = 0, lastHeard = 0, timer = 0;
 
-function show(form) { $("form").hidden = !form; $("progress").hidden = form; }
+// A retry starts a new join. The old verdict belongs to the previous run.
+const joiningTitle = $("progress-title").textContent, joiningText = $("progress-text").textContent;
+function show(form) {
+  $("checking").hidden = true;
+  $("change").hidden = true;
+  $("form").hidden = !form;
+  $("progress").hidden = form;
+  $("progress-title").textContent = joiningTitle;
+  $("progress-text").textContent = joiningText;
+  $("progress-error").textContent = "";
+  $("again").hidden = true;
+  // Keep the network the person chose. A reopened page may have no list yet.
+  if (form && !$("ssid").value) scan();
+}
 
 function done(title, text) {
   clearTimeout(timer);
   $("progress-title").textContent = title;
   $("progress-text").textContent = text;
+  $("change").hidden = false;
 }
 
 function failed(message) {
@@ -121,10 +140,17 @@ function failed(message) {
   $("again").hidden = false;
 }
 
-function seen(status) {
+function seen(status, opening = false) {
   lastHeard = Date.now();
   if (status.lan_ip) lanIp = status.lan_ip;
   if (status.mac) host = status.mac;
+  // Run numbers start over when setup restarts. Idle is a fresh form,
+  // even while the phone still has the interrupted run open.
+  if (status.phase === "idle" && !status.set_up_completed) {
+    show(true);
+    if (!opening) $("form-error").textContent = "Setup was interrupted. Check your Wi-Fi and tap Set up again.";
+    return true;
+  }
   if (status.run < startedRun) return false;
   if (status.phase === "connected" || status.set_up_completed) {
     done("Your lamp is set up", "It is starting now. In a minute, say “Hey Lamp”.");
@@ -150,8 +176,8 @@ async function poll() {
     }
     if (quiet > LOST_MS) {
       // The hotspot is gone: follow the lamp onto the home network.
-      if (lanIp && await reachable("http://" + lanIp)) { location.href = "http://" + lanIp + "/setup?after=" + startedRun; return; }
-      if (host && await reachable("http://" + host + ".local")) { location.href = "http://" + host + ".local/setup?after=" + startedRun; return; }
+      if (lanIp && await reachable("http://" + lanIp)) { location.href = "http://" + lanIp + "/setup"; return; }
+      if (host && await reachable("http://" + host + ".local")) { location.href = "http://" + host + ".local/setup"; return; }
       timer = setTimeout(poll, LOCAL_MS);
       return;
     }
@@ -193,7 +219,7 @@ $("go").addEventListener("click", async () => {
 });
 
 $("rescan").addEventListener("click", scan);
-$("again").addEventListener("click", () => { $("again").hidden = true; $("progress-error").textContent = ""; show(true); scan(); });
+$("again").addEventListener("click", () => show(true));
 
 // The reports box starts from what the lamp kept (#8642): a person's earlier
 // no shows unticked; with nothing kept it stays ticked, as reports are on by
@@ -201,19 +227,28 @@ $("again").addEventListener("click", () => { $("again").hidden = true; $("progre
 // lamp answered can never undo a kept answer.
 let reportsTouched = false;
 $("reports").addEventListener("change", () => { reportsTouched = true; });
-api("/api/device/setup/status")
-  .then((status) => { if (typeof status.share_reports === "boolean") $("reports").checked = status.share_reports; })
-  .catch(() => {});
 
-// Reopened on the home network after the move: carry on watching that run.
-if (params.get("after")) {
-  startedRun = Number(params.get("after")) || 0;
+// The original link and the new address both open on the current join.
+// A form is safe to show only once the lamp says it is idle or a join failed.
+async function openSetup() {
+  $("check").hidden = true;
+  $("checking-title").textContent = "Checking your lamp…";
+  let status;
+  try {
+    status = await api("/api/device/setup/status");
+  } catch (e) {
+    $("checking-title").textContent = "Could not reach your lamp";
+    $("check").hidden = false;
+    return;
+  }
+  if (typeof status.share_reports === "boolean") $("reports").checked = status.share_reports;
   startedAt = lastHeard = Date.now();
   show(false);
-  poll();
-} else {
-  scan();
+  if (!seen(status, true)) timer = setTimeout(poll, POLL_MS);
 }
+
+$("check").addEventListener("click", openSetup);
+openSetup();
 </script>
 </body>
 </html>
