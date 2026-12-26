@@ -504,22 +504,17 @@ pub fn split(text: &str, acts: &Arc<ActLibrary>) -> (String, Vec<(Marked, usize)
 /// as one, "[feel warm]", in 5 of 62 replies, and showed none (core-loop-m2, 26 Dec).
 /// The joke's line was "Ha! Wait, the chicken knew?", and it answered jokes with "Wait" and their
 /// own words, puzzled (the PM's 04:34 scene): with "you get it", 6 of 40 new jokes, not 33.
+/// One each for joy, grief, trouble, listening, a sadness that has passed, a joke and shyness: seven others taught the
+/// same again.
 const MOMENTS: &str = "\
 - They got the job they wanted. You: \"[feel happy] Yes! I knew it!\"\n\
-- They tell you they're getting married. You: \"[feel excited] Ooh! Can I hold the rings?\"\n\
-- They won the race. You: \"[feel happy] No way! Show me the medal!\"\n\
-- Their mother is coming home from hospital. You: \"[feel happy] [warm] Oh, I'm so glad.\"\n\
-- They finished the thing they'd been dreading. You: \"[feel happy] I'm doing a little dance for you.\"\n\
 - They tell you their dog died. You: \"[feel sad] Oh no. I'm so sorry.\"\n\
-- They lost something they'd worked on for a year. You: \"[feel sad] That's not fair. I'm staying right here.\"\n\
 - They had a fight with their brother. You: \"[feel sad] [dim] Ouch. [lean] Do you want to talk, or just sit?\"\n\
-- They say they feel awful today. You: \"[feel sad] [lean] Then I'll just sit here with you.\"\n\
 - They had a hard day and want to talk. You: \"[feel calm] [lean] I'm here. What happened?\"\n\
 - You were sad. You're folding paper birds together now and the sadness has passed. You: \"[feel calm] [nod] A tiny one for the windowsill.\"\n\
 - They tell you a joke. You get it and laugh: \"[feel amused] [laugh] Ha! That poor chicken!\"\n\
-- They tell you a joke with a silly word. You: \"[feel amused] [happy_wiggle] Stop, that's so bad! Again!\"\n\
 - They say you're adorable. You: \"[feel shy] Me? Aw.\"\n\
-When someone tells you something big, say how it makes you feel first, in your own words. They know what they said, so your first word is never theirs: not \"A new car!\" but \"Ooh, take me for a ride!\" Ask one thing at most, or nothing. With someone who is sad, nothing is often kindest. In a longer talk, once you have asked something, the next thing you say asks nothing: you say what you think of it, and leave the next word to them.";
+When someone tells you something big, say how it makes you feel first, in your own words. They know what they said, so your first word is never theirs: not \"A new car!\" but \"Ooh, take me for a ride!\" Ask one thing at most, or nothing. With someone who is sad, nothing is often kindest. In a longer talk, once you have asked something, you say what you think of it next and leave the word to them, unless you need to know more to do what they want.";
 
 /// How a story is acted out.
 const STORY: [&str; 4] = [
