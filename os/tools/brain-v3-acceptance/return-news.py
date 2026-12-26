@@ -17,6 +17,11 @@ def at(t):
     return f"{int(t)//60}:{t%60:04.1f}"
 
 
+def lasts(seed):
+    # Vary whether the person's last words still count as a recent voice.
+    return (20, 28, 40, 52, 67)[(seed-1)//4]
+
+
 def generate(seed, folder):
     n, k = divmod(seed-1, 4)
     kind = ("news", "two", "none", "visitor")[k]
@@ -48,7 +53,7 @@ def generate(seed, folder):
         events += [(back+13, "leave"), (back+14, "known nobody"), (owner, "face new"),
                    (owner, f"known {ANA}"), (owner, f"arrive {side} there")]
     events.append((owner+16, "end"))
-    case = dict(seed=seed, kind=kind, leave=leave, back=back, owner=owner, end=owner+16)
+    case = dict(seed=seed, kind=kind, job_seconds=lasts(seed) if kind!="none" else None, leave=leave, back=back, owner=owner, end=owner+16)
     (folder/"cases.json").write_text(json.dumps([case]))
     (folder/"made.scene").write_text("".join(f"{at(t)} {what}\n" for t, what in sorted(events, key=lambda e:e[0])))
 
@@ -197,6 +202,6 @@ if __name__ == "__main__":
     else:
         runner = runpy.run_path(str(Path(__file__).resolve().with_name("run-scene.py")))
         runner["SCENES"]["made-return"] = dict(made="return", at="10:00", speed=1, owner="Ana",
-                                                 run=runner["LOOP"] + ("--tasks","--tasks-for","67"))
+                                                 run=runner["LOOP"] + ("--tasks","--tasks-for",str(lasts(int(sys.argv[1])))))
         runner["run"].__globals__.update(MADE=str(Path(__file__).resolve()), check=check)
         sys.exit(runner["main"](["made-return","--root",str(Path.home()/".p"),"--no-build","--seed",sys.argv[1]]))

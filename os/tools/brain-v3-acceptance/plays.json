@@ -1,9 +1,9 @@
 {
-  "build_run": 51877420075,
-  "build": "94033303113c3cfff00dc486e6b2764bd9b4939d",
+  "build_run": 51879629810,
+  "build": "34ee416f0199cea9e41eeaa330026d35a34dad2b",
   "row": "Return with news",
   "scene": "return-news",
-  "machines": 1,
-  "plays_each": 1,
-  "first_seed": 4
+  "machines": 4,
+  "plays_each": 5,
+  "first_seed": 1
 }
