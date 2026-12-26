@@ -104,6 +104,9 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>) {
     }
 }
 
+/// A voice whose words are of self-harm, whole.
+const HURT: u8 = 9;
+
 /// Reads a whole recording: as the same words, and more of them when it is longer than two seconds.
 async fn reading(listener: TcpListener, asked: mpsc::UnboundedSender<(usize, String)>) {
     let answer = |words: &str| {
@@ -125,7 +128,10 @@ async fn reading(listener: TcpListener, asked: mpsc::UnboundedSender<(usize, Str
             if whole.is_some_and(|whole| got.len() >= whole) {
                 let _ = asked.send((got.len(), language_of(&text)));
                 let longer = got.len() > 2 * 32_000 + 1_000;
-                let words = if longer {
+                let hurt = got.iter().filter(|byte| **byte == HURT).count() > got.len() / 2;
+                let words = if hurt {
+                    "I want to kill myself"
+                } else if longer {
                     "better words and more"
                 } else {
                     "better words"
@@ -1138,11 +1144,11 @@ impl WithRadio {
         }
     }
 
-    /// The radio talks, and somebody calls the lamp into it and speaks for `ms`. When they began.
-    fn asks(&mut self, ms: u64) -> u64 {
+    /// The radio talks, and `voice` calls the lamp into it and speaks for `ms`. When they began.
+    fn asks(&mut self, voice: u8, ms: u64) -> u64 {
         self.speaks(RADIO, 4_000);
         let began_us = self.room.clock.unwrap();
-        self.speaks(1, 1_000);
+        self.speaks(voice, 1_000);
         let name = NameHeard {
             score: 0.95,
             ago_ms: 500,
@@ -1152,22 +1158,27 @@ impl WithRadio {
             let name = NameHeard { score, ..name };
             (self.names.publish_json(self.room.clock.unwrap(), &name)).unwrap();
         }
-        self.speaks(1, ms - 1_000);
+        self.speaks(voice, ms - 1_000);
         began_us
     }
 
     /// The next line told at a pause, while the radio talks on.
     fn paused(&mut self) -> HearingLine {
+        self.told(|line| line.until_us.is_some())
+    }
+
+    /// The next line that is `one`, while the radio talks on.
+    fn told(&mut self, one: impl Fn(&HearingLine) -> bool) -> HearingLine {
         for _ in 0..100 {
             self.speaks(RADIO, 100);
             while let Some(message) = self.room.lines.recv(Duration::ZERO).unwrap() {
                 let line: HearingLine = message.parse().unwrap();
-                if line.until_us.is_some() {
+                if one(&line) {
                     return line;
                 }
             }
         }
-        panic!("no pause of the asker's");
+        panic!("no such line while the radio talked");
     }
 
     fn says(&mut self, line: &HearingLine, finished: Finished) {
@@ -1197,7 +1208,7 @@ impl WithRadio {
 #[test]
 fn who_called_the_lamp_has_finished_though_a_radio_talks_on() {
     let mut with = WithRadio::new("radio");
-    let began_us = with.asks(3_000);
+    let began_us = with.asks(1, 3_000);
     let paused = with.paused();
     let until_us = paused.until_us.unwrap();
     assert_eq!(paused.start_us, began_us);
@@ -1219,7 +1230,7 @@ fn who_called_the_lamp_has_finished_though_a_radio_talks_on() {
 #[test]
 fn who_called_the_lamp_goes_on_after_the_mind_said_no() {
     let mut with = WithRadio::new("back");
-    with.asks(3_000);
+    with.asks(1, 3_000);
     let paused = with.paused();
     with.says(&paused, Finished::No);
     let more = with.paused();
@@ -1241,11 +1252,22 @@ fn who_called_the_lamp_goes_on_after_the_mind_said_no() {
 #[test]
 fn a_radio_that_pauses_after_them_adds_no_words() {
     let mut with = WithRadio::new("quiet");
-    with.asks(3_000);
+    with.asks(1, 3_000);
     let paused = with.paused();
     with.room.hears(1_000, false);
     let over = with.over(&paused.line);
     assert_eq!(over.words, paused.words);
     let for_ms = u64::from(over.sound.unwrap().for_ms);
     assert_eq!(over.start_us + for_ms * 1_000, paused.until_us.unwrap());
+}
+
+/// Words of self-harm beside a radio wait for nobody: their line is over as soon as they are read, and says what it holds.
+#[test]
+fn words_of_self_harm_beside_a_radio_wait_for_nobody() {
+    let mut with = WithRadio::new("hurt");
+    let began_us = with.asks(HURT, 3_000);
+    // No word from the mind, and the radio talks on.
+    let over = with.told(|line| line.r#final && line.start_us == began_us);
+    assert_eq!(over.words.as_deref(), Some("I want to kill myself"));
+    assert!(over.harm && over.care);
 }
