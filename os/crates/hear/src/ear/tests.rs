@@ -57,10 +57,17 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<()>) {
                             _ => "",
                         };
                         speech.clear();
+                        // Each word as long as the others.
+                        let count = words.split_whitespace().count();
+                        let long = (to - from) / count.max(1) as f64;
+                        let at = |n: usize| from + n as f64 * long;
+                        let times: Vec<_> = (0..count)
+                            .map(|n| serde_json::json!({"start": at(n), "end": at(n + 1)}))
+                            .collect();
                         let result = serde_json::json!({
                             "type": "Results", "is_final": true, "from_finalize": true,
                             "start": from, "duration": to - from,
-                            "channel": {"alternatives": [{"transcript": words}]},
+                            "channel": {"alternatives": [{"transcript": words, "words": times}]},
                         });
                         from = to;
                         let _ = socket.send(Frame::text(result.to_string())).await;
@@ -656,4 +663,34 @@ fn a_line_out_of_the_quiet_is_read_from_the_plain_microphone() {
     room.hears(700, false);
     let over = room.over();
     assert_eq!(over.words.as_deref(), Some("words"), "of both");
+}
+
+/// `pai-name` says that it heard the name in the middle of the line, some time after: the word said then is the name.
+#[test]
+fn where_the_name_was_heard_the_word_is_the_name() {
+    let mut room = Room::new("name");
+    let bus = Bus::new(&room.root).unwrap();
+    let names = bus.publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "test");
+    let mut names = names.unwrap();
+    room.clock = Some(monotonic_us());
+    room.senses(true);
+    let mut line = |ago_ms: Option<u32>| {
+        room.hears(500, false);
+        room.hears(1_000, true);
+        if let Some(ago_ms) = ago_ms {
+            let heard = NameHeard { score: 0.9, ago_ms };
+            let at_us = room.clock.unwrap();
+            names.publish_json(at_us, &heard).unwrap();
+            thread::sleep(Duration::from_millis(50));
+        }
+        room.hears(700, false);
+        room.over().words
+    };
+    assert_eq!(line(Some(400)).as_deref(), Some("Lamp"));
+    assert_eq!(line(None).as_deref(), Some("words"), "of the line before");
+    assert_eq!(
+        line(Some(3_000)).as_deref(),
+        Some("words"),
+        "before it began"
+    );
 }

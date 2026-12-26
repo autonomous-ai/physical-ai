@@ -4,7 +4,7 @@ use crate::{
     line::Read,
     stream::{Said, Stream},
     whole::Whole,
-    words::Words,
+    words::{Name, Word, Words, written},
 };
 use std::time::Duration;
 use tokio::{
@@ -29,6 +29,8 @@ pub enum Sound {
     },
     /// They went on.
     Speaks,
+    /// The lamp's name was heard in it.
+    Name(Name),
     Over,
 }
 
@@ -46,8 +48,20 @@ pub enum Told {
     Broke(String),
 }
 
+/// What a whole reading brought: the words, none when there are none in it, or why it failed. The lamp's name isn't
+/// written in yet: it may be heard while this is read.
+pub type WholeRead = Result<Vec<Word>, String>;
+
 /// A second reading begun at a pause; empty when there is none. Let go of, it ends.
-pub type Ahead = JoinSet<(Read, Option<String>)>;
+pub type Ahead = JoinSet<WholeRead>;
+
+/// A line's sound once its first words are told, for a second reading of it.
+#[derive(Debug, Default)]
+pub struct Kept {
+    pub sound: Vec<i16>,
+    pub names: Vec<Name>,
+    pub ahead: Ahead,
+}
 
 /// A pause whose words are asked for.
 #[derive(Clone, Copy)]
@@ -64,7 +78,7 @@ pub async fn read(
     whole: &Whole,
     mut sounds: mpsc::UnboundedReceiver<Sound>,
     mut told: impl FnMut(Told),
-) -> Option<(Vec<i16>, Ahead)> {
+) -> Option<Kept> {
     let (mut sound, mut words) = (Vec::new(), Words::default());
     let mut ahead = Ahead::new();
     if live.is_none() {
@@ -79,7 +93,7 @@ pub async fn read(
             let here = live.is_some() && words.covers(sent);
             if here || live.is_none() || by <= Instant::now() {
                 let words = words.settled().filter(|_| here);
-                told(Told::Paused(since_us, words.map(str::to_owned)));
+                told(Told::Paused(since_us, words));
                 (pause, said_all) = (None, here);
             }
         }
@@ -95,6 +109,12 @@ pub async fn read(
                     Some(Sound::Speaks) => {
                         (pause, said_all) = (None, false);
                         ahead = Ahead::new();
+                        true
+                    }
+                    Some(Sound::Name(name)) => {
+                        if words.name(name) && let Some(words) = words.settled() {
+                            told(Told::Grew(words));
+                        }
                         true
                     }
                     Some(Sound::Pause { since_us, called }) => {
@@ -121,7 +141,7 @@ pub async fn read(
             said = next(&mut live) => match said {
                 Ok(heard) => {
                     if words.add(heard) && let Some(words) = words.settled() {
-                        told(Told::Grew(words.to_owned()));
+                        told(Told::Grew(words));
                     }
                 }
                 Err(why) => {
@@ -150,28 +170,43 @@ pub async fn read(
         match why {
             None => {
                 stream.close();
-                let words = words.settled().map(str::to_owned);
-                told(Told::Read(words.map_or(Read::Nothing, Read::Words)));
-                return Some((sound, ahead));
+                told(Told::Read(
+                    words.settled().map_or(Read::Nothing, Read::Words),
+                ));
+                let names = words.names().to_vec();
+                return Some(Kept {
+                    sound,
+                    names,
+                    ahead,
+                });
             }
             Some(why) => told(Told::Broke(why)),
         }
     }
-    let (read, why) = whole_read(whole, &sound).await;
-    if let Some(why) = why {
-        told(Told::Broke(why));
+    let read = whole_read(whole, &sound).await;
+    if let Err(why) = &read {
+        told(Told::Broke(why.clone()));
     }
-    told(Told::Whole(read));
-    Some((sound, ahead))
+    let names = words.names().to_vec();
+    told(Told::Whole(named(read, &names)));
+    Some(Kept {
+        sound,
+        names,
+        ahead,
+    })
 }
 
-/// Reads a whole line in one request, and says why when it couldn't.
-pub async fn whole_read(whole: &Whole, sound: &[i16]) -> (Read, Option<String>) {
-    match whole.read(sound).await {
-        Ok(Some(words)) => (Read::Words(words), None),
-        Ok(None) => (Read::Nothing, None),
-        Err(error) => (Read::Failed, Some(error.to_string())),
+/// How a whole reading went, with the lamp's name where it was heard.
+pub fn named(read: WholeRead, names: &[Name]) -> Read {
+    match read {
+        Ok(words) => written(&words, names).map_or(Read::Nothing, Read::Words),
+        Err(_) => Read::Failed,
     }
+}
+
+/// Reads a whole line in one request.
+pub async fn whole_read(whole: &Whole, sound: &[i16]) -> WholeRead {
+    (whole.read(sound).await).map_err(|error| error.to_string())
 }
 
 /// The live reading's next result, or why there is none any more. With no live reading, never.

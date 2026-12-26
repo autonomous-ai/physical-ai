@@ -18,6 +18,7 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 | `mic2/audio` | `pai-voice` today, `pai-sound` later | the sound, with the lamp's own voice taken out, and with each block whether what is left was the lamp's own (`own`, contract 0.266: yes, no or not known). `pai-voice` never says it |
 | `mic1/audio` | `pai-ears` | the plain microphone in the base: the words of a line said while the lamp was silent (below) |
 | `speaker/played` | `pai-sound` | until when the lamp itself sounded |
+| `name/heard` | `pai-name` | the moment its name was heard as a sound (below) |
 | `gate/senses` | `pai-gate` | shut, or not said for 3 s: it takes nothing in, ends its open line without words, and forgets the sound it holds |
 | `call/verdict` | `pai-mind` | a line called, or a talk going on: which speech to text hears it (below); and that it has a second reading's words |
 | `call/pause` | `pai-mind` | whether the person has finished (contract 0.249) |
@@ -128,6 +129,13 @@ Today the voice brings the better words on `mind/hear`, with `again` or `none_he
 **The words speech to text is told to listen for** are "Lamp" and "Hey Lamp" alone. With the 44 names of its acts
 beside them it wrote "Hey Lamp" right in 1 of 11 calls as a lamp heard them, without them in 7, and the acts' own words
 came out nearly as well (the PM's count, 26 Dec).
+
+**Its name written down wrong.** Speech to text says when each word was said, and `pai-name` when it heard the name as a
+sound. The word at that moment is written "Lamp", with its marks as they were: in both readings, and on the open line
+too. If "Lamp" stands there or before it, nothing is changed: one call may be heard twice. If no word lies at that
+moment, nothing is either. In 20 calls heard by `pai-name` on a lamp, each read from both microphones, that mended 7 of the
+40 readings and broke none that was right (hear-m2's word times, 26 Dec). So a line still says what was said, and
+whether it was a call stays the mind's to judge.
 
 **The sound after a mute.** The live connection is cut, and what still waited to go out is thrown away, in the program and
 in the system's own buffer. A line that was over before the mute and is being read whole at that moment is given up too, but

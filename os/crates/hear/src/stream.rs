@@ -293,7 +293,10 @@ mod tests {
         let Some(Said::Heard(heard)) = stream.said().await else {
             panic!("no words")
         };
-        assert_eq!((heard.words.as_str(), heard.to), ("Hey Lamp.", 1.0));
+        assert_eq!(
+            (heard.words, heard.to),
+            (words::split("Hey Lamp.", &[]), 1.0)
+        );
         assert!(heard.r#final && heard.asked_for);
         // Then the service ended it: said once, and nothing more is taken.
         assert_eq!(

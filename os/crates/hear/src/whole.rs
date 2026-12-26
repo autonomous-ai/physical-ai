@@ -1,7 +1,11 @@
 //! A line that is over, read whole in one request: for a line whose live reading broke, and for the second reading of
 //! one that was called. The live way takes sound hardly faster than it was spoken; this one took 0.91 s for a line of
 //! 12 s (hear-m2 on #12831, 25 Dec).
-use crate::{net, stream::Service};
+use crate::{
+    net,
+    stream::Service,
+    words::{self, Word},
+};
 use std::{io, time::Duration};
 
 const CONNECT: Duration = Duration::from_secs(5);
@@ -42,8 +46,8 @@ impl Whole {
         })
     }
 
-    /// The words of `sound`, 16 kHz mono: none when it was read and there were none in it.
-    pub async fn read(&self, sound: &[i16]) -> io::Result<Option<String>> {
+    /// The words of `sound`, 16 kHz mono, and when each was said: none when it was read and there were none in it.
+    pub async fn read(&self, sound: &[i16]) -> io::Result<Vec<Word>> {
         let failed = |why: &str| io::Error::other(format!("speech to text, a whole line: {why}"));
         let asked = (self.client.post(&self.url))
             .bearer_auth(&self.key)
@@ -63,11 +67,12 @@ impl Whole {
             .map_err(|_| failed("the answer broke off"))?;
         let answer: serde_json::Value =
             serde_json::from_slice(&body).map_err(|_| failed("no answer it can read"))?;
-        let words = answer["results"]["channels"][0]["alternatives"][0]["transcript"]
-            .as_str()
-            .ok_or_else(|| failed("no answer it can read"))?
-            .trim();
-        Ok((!words.is_empty()).then(|| words.to_owned()))
+        let best = &answer["results"]["channels"][0]["alternatives"][0];
+        let transcript =
+            (best["transcript"].as_str()).ok_or_else(|| failed("no answer it can read"))?;
+        let times = best["words"].as_array().into_iter().flatten();
+        let times = times.map_while(|word| Some((word["start"].as_f64()?, word["end"].as_f64()?)));
+        Ok(words::split(transcript, &times.collect::<Vec<_>>()))
     }
 }
 
@@ -132,7 +137,7 @@ mod tests {
         format!("HTTP/1.1 {status}\r\ncontent-length: {length}\r\nconnection: close\r\n\r\n{body}")
     }
 
-    async fn read(status: &str, body: &str) -> io::Result<Option<String>> {
+    async fn read(status: &str, body: &str) -> io::Result<Vec<Word>> {
         let (service, _sent) = service(answer(status, body)).await;
         Whole::new(&service).unwrap().read(&[5; 10]).await
     }
@@ -143,7 +148,7 @@ mod tests {
         let (service, sent) = service(answer("200 OK", body)).await;
         let whole = Whole::new(&service).unwrap();
         let words = whole.read(&[5; 10]).await.unwrap();
-        assert_eq!(words.as_deref(), Some("Hey Lamp."));
+        assert_eq!(words::written(&words, &[]).as_deref(), Some("Hey Lamp."));
         let sent = sent.await.unwrap();
         let text = String::from_utf8_lossy(&sent);
         let first = "POST /listen?model=nova-3-general&language=en&smart_format=true&keyterm=Hey%20Lamp HTTP/1.1";
@@ -155,7 +160,7 @@ mod tests {
     #[tokio::test]
     async fn no_words_in_it_and_no_reading_of_it_are_two_answers() {
         let none = r#"{"results":{"channels":[{"alternatives":[{"transcript":""}]}]}}"#;
-        assert_eq!(read("200 OK", none).await.unwrap(), None);
+        assert_eq!(read("200 OK", none).await.unwrap(), []);
         for (status, body, why) in [
             ("503 Busy", none, "HTTP 503"),
             ("307 Elsewhere", none, "HTTP 307"),
