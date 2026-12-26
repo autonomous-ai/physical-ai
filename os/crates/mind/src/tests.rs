@@ -2893,6 +2893,7 @@ async fn a_setting_is_changed_by_its_owner_and_its_outcome_worded() {
             status::NAME,
             crate::remembered::RECALL,
             crate::time::THERE,
+            crate::time::CALENDAR,
             acts::FORGET_ME,
             see::NAME
         ]
@@ -5164,6 +5165,7 @@ async fn only_the_lamps_own_settings_reach_the_model() {
             status::NAME,
             crate::remembered::RECALL,
             crate::time::THERE,
+            crate::time::CALENDAR,
             acts::FORGET_ME,
             see::NAME
         ]
@@ -11874,6 +11876,33 @@ async fn the_time_in_another_place_is_asked_and_worded_in_the_same_answer() {
     let ok = told[0]["ok"] == true && told[0]["place"] == "Asia/Tokyo";
     assert!(ok || told[0]["why"] == "clock_not_set", "{told:?}");
     assert_eq!(out.concat(), "It's nine thirty in Tokyo.");
+    assert!(decision.acts.is_empty(), "{:?}", decision.acts);
+}
+
+/// "How many days until Easter?": asked of the lamp's own calendar, in the same answer, with no search
+/// and no act.
+#[tokio::test]
+async fn a_day_is_asked_of_the_calendar_and_worded_in_the_same_answer() {
+    let model = Scripted::new(vec![
+        Turn::says(&[]).calling(crate::time::CALENDAR, json!({"date": "2027-03-28"})),
+        Turn::says(&["Thirteen weeks from now."]),
+    ]);
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(Given {
+            world: Some(standing()),
+            recalled: Vec::new(),
+            recall_wait: Duration::ZERO,
+        }),
+        Arc::new(Kept::default()),
+        Stage::none(),
+    );
+    let (decision, out) = hear(&mind, line("l-ea", "how many days until Easter?")).await;
+    let told = told_of_acts(&model);
+    // A computer whose clock isn't set says so.
+    let ok = told[0]["ok"] == true && told[0]["date"] == "Sunday 28 March 2027";
+    assert!(ok || told[0]["why"] == "clock_not_set", "{told:?}");
+    assert_eq!(out.concat(), "Thirteen weeks from now.");
     assert!(decision.acts.is_empty(), "{:?}", decision.acts);
 }
 

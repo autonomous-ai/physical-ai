@@ -3290,9 +3290,14 @@ impl Mind {
                 results.push(self.see(line, call, there, answer).await);
                 continue;
             }
-            if call.name == time::THERE {
+            let clock: Option<fn(&Value, Option<&_>) -> Value> = match call.name.as_str() {
+                time::THERE => Some(time::there),
+                time::CALENDAR => Some(time::day),
+                _ => None,
+            };
+            if let Some(clock) = clock {
                 let args = call.args.clone();
-                let read = move || time::there(&args, time::zone_now().as_ref());
+                let read = move || clock(&args, time::zone_now().as_ref());
                 let read = tokio::task::spawn_blocking(read).await;
                 results.push(
                     read.unwrap_or_else(|_| serde_json::json!({"ok": false, "why": "failed"})),
