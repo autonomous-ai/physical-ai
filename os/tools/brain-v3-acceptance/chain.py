@@ -2,9 +2,15 @@
 chain.py OUTDIR... [--each]    Reads the runs' cases.jsonl (night-run.py). No word is printed unless --each.
 A step is right or it is where the chain breaks first. Nothing is guessed: a step without its message counts as missing."""
 import json,sys,os,re,difflib,collections
-norm=lambda s: re.sub(r"[^a-z0-9 ]","",s.lower().replace("’","'").replace("'","")).split()
-def like(a,b):
-    a,b=norm(a),norm(b); return difflib.SequenceMatcher(None,a,b,autojunk=False).ratio() if a and b else 0
+NUM={w:str(i) for i,w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split())}
+NUM.update({"twenty":"20","thirty":"30","forty":"40","fifty":"50","sixty":"60","seventy":"70","eighty":"80","ninety":"90","percent":""})
+def norm(s):
+    s=re.sub(r"\[\[.*?\]\]","",s).lower().replace("\u2019","").replace("'","").replace("%","")
+    return [w for w in (NUM.get(x,x) for x in re.sub(r"[^a-z0-9 ]"," ",s).split()) if w]
+def like(heard,said):
+    """How much of what was asked was heard, 0 to 1. Its name at the start is left out on both sides: a wrong name is `name/heard`'s matter, not the question's."""
+    a,b=norm(heard),norm(said); b=b[2:] if b[:2]==["hey","lamp"] else b[1:] if b[:1]==["lamp"] else b
+    return max(difflib.SequenceMatcher(None,a[k:],b,autojunk=False).ratio() for k in range(0,min(len(a),6))) if a and b else 0
 STEPS=["its name, by the sound","its light lifts","heard once and right","called, decided once","one mind takes the question","one voice answers","begins within 4 s","said to its end","nothing heard that nobody said","every ask has its end"]
 def case(c,told={}):
     """told: every end the whole run has on act/progress, {id: {status}}, so an end after the case still counts."""
