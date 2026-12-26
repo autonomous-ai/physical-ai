@@ -237,7 +237,7 @@ pub(crate) fn owner_of(pages: &Pages, names: &Names) -> Option<(String, String)>
 }
 
 /// The name of `id`, if there is one, and whether they are the owner.
-fn who_is<'a>(
+pub(crate) fn who_is<'a>(
     id: &str,
     owner: Option<&'a (String, String)>,
     names: &'a Names,

@@ -2073,7 +2073,7 @@ def skill_start_test():
 
 
 def act_dance_test():
-    def run(stop=False, listed=True, asked=True, ends=("did",), moves=((14, 19, "did"), (19, 25, "did"), (25, 26, "did")), lights=(14, 15, 16)):
+    def run(stop=False, listed=True, asked=True, ends=("did",), moves=((14, 19, "did"), (19, 25, "did"), (25, 26, "did")), lights=(14, 15, 16), looks=None):
         r = Recording().world(4.0)
         r.add(1.0, "act/library", {"acts": [{"name": "dance_529", "line": "The 529 shake."}] if listed else []})
         r.add(12.0, "voice/heard", {"text": "Hey Lamp, do the 529 dance.", "finished": True})
@@ -2087,7 +2087,13 @@ def act_dance_test():
             r.outcome(end, f"a1-{i}", "a1", who="body", what="drawn", outcome=how, took_ms=int((end - start) * 1000))
         for i, how in enumerate(ends):
             r.outcome((moves[-1][1] if moves else 14) + 0.1 * (i + 1), "a1", "l1", who="act", what="act.dance_529", outcome=how)
-        return r.world(45.0).run("act-dance-stop" if stop else "act-dance")
+        if looks:
+            for at in (12.1, 12.5):
+                r.add(at, "body/now", {"ask": None, "reflex": "called" if at in looks else None, "other": False})
+            r.add(13.0, "act/turns", {"id": "a1", "cause": "l1", "from": "talk", "kind": "act", "turn": "waits"})
+            r.add(13.1, "act/turns", {"id": "a1", "cause": "l1", "from": "talk", "kind": "act", "turn": "follows" if moves else "passed"})
+            r.add(14.0, "body/now", {"ask": "a1-0", "reflex": None, "other": False})
+        return r.world(45.0).run("act-dance-stop" if stop else "act-dance-called" if looks else "act-dance")
     def doing(first="dance_529 (body, for 6 s, a person asked for it)", second=None, asked=20.2, again=38.2, end=27.1, how="did"):
         r = Recording().world(4.0).add(1.0, "act/library", {"acts": [{"name": "dance_529", "line": "The 529 shake."}]})
         r.add(12.0, "voice/heard", {"text": "Hey Lamp, do the 529 dance.", "finished": True})
@@ -2134,6 +2140,12 @@ def act_dance_test():
     expect("act-dance: an act that failed fails", run(ends=("failed",)), 1, "FAIL danced-whole")
     expect("act-dance: two ends fail", run(ends=("did", "did")), 1, "FAIL one-end")
     expect("act-dance: no light fails", run(lights=()), 1, "FAIL lit")
+    expect("act-dance: each colour stands its time passes", run(), 0, "PASS colours-stand: the shortest of its 2 colours stood 1.00 s")
+    expect("act-dance: a colour on top of the one before fails", run(lights=(14, 14.1, 15)), 1, "FAIL colours-stand")
+    expect("act-dance-called: looked to who called, then danced, passes", run(looks=(12.5,)), 0, "PASS case-looked")
+    expect("act-dance-called: the look was over before the words began is no case", run(looks=(12.1,)), 1, "FAIL case-looked")
+    expect("act-dance-called: lost with the look fails", run(looks=(12.5,), moves=(), ends=("dropped",)), 1, "FAIL act-moves")
+    expect("act-dance-called: the first colours ran ahead of the dance fails", run(looks=(12.5,), lights=(13.6, 14.0, 15)), 1, "FAIL colours-stand")
     expect("act-dance-stop: act, move and light end within 1 s passes", run(**cut), 0, "PASS act-stopped-within-1s: the act ended cut, 500 ms")
     expect("act-dance-stop: ended on the stop's own step passes", run(stop=True, ends=("cut",), moves=((14, 18.9, "cut"),)), 0, "PASS act-stopped-within-1s: the act ended cut, 0 ms")
     expect("act-dance-stop: a move 3 s on fails", run(**{**cut, "moves": ((14, 19.4, "cut"), (19.4, 22, "did"))}), 1, "FAIL nothing-after")
@@ -2181,34 +2193,6 @@ def cut_then_go_on_test():
     expect("cut-then-go-on: the talk not told that he spoke over its words fails", run(told=False), 1, "FAIL told-as-over-its-words")
     expect("cut-then-go-on: a story of ten seconds is no case", run(began_s=42.0), 1, "FAIL case-long-story")
     expect("cut-then-go-on: a voice still speaking as he begins is no case", run(quiet_first=False), 1, "FAIL case-quiet-first")
-
-
-def exact_lines_test():
-    """An exact line is the lamp speaking, though `voice/state` rests through it, as the real voice has it."""
-    def run(shown=False, ask="d-1-w1", end_s=10.0, his_s=12.0):
-        r = Recording().world(4.0)
-        r.add(6.0, "voice/state", {"state": "resting"}, source="voice")
-        r.add(7.0, "voice/line", dict({"text": "Good morning.", "by": "skill", "source": "exact"}, **({"ask": ask} if ask else {})), source="voice")
-        r.add(8.0, "voice/state", {"state": "speaking" if shown else "resting"}, source="voice")
-        if ask:
-            r.add(end_s, "robot/outcome", {"ask": ask, "who": "voice", "what": "say", "outcome": "did", "at_us": round(end_s * S), "took_ms": 3000}, source="voice")
-        r.add(end_s + 0.1, "voice/state", {"state": "resting"}, source="voice")
-        r.add(his_s, "voice/heard", {"text": "Quite well, thanks.", "finished": True}, source="voice")
-        return r.world(20.0)
-    def says(r):
-        with tempfile.TemporaryDirectory() as folder:
-            path = os.path.join(folder, "rec.jsonl")
-            with open(path, "w", encoding="utf-8") as out:
-                out.write("\n".join(json.dumps(row) for row in r.rows))
-            messages = check.read(path)
-        return [(round(m.at_us / S, 1), m.payload["state"]) for m in check.voice_says(messages)]
-    for name, got, want in (
-            ("speaks from its beginning to its end", says(run()), [(6.0, "resting"), (7.0, "speaking"), (8.0, "speaking"), (10.0, "resting"), (10.1, "resting")]),
-            ("one that ended is over", says(run(end_s=9.0))[-2:], [(9.0, "resting"), (9.1, "resting")]),
-            ("one with no ask is known to have begun", says(run(ask=None)), [(6.0, "resting"), (7.0, "speaking"), (7.0, "resting"), (8.0, "resting"), (10.1, "resting")])):
-        print(("ok   " if got == want else "FAIL ") + f"exact lines: {name}" + ("" if got == want else f": {got}"))
-        if got != want:
-            FAILED.append(name)
 
 
 def learned_test():
@@ -3510,7 +3494,7 @@ def turns_test():
 
 
 def signals_test():
-    def run(lose=None, change=False, late=0.05, quick=False, stop=None, speed=1, small=None):
+    def run(lose=None, change=False, late=0.05, quick=False, stop=None, speed=1, small=None, hours=0):
         said = [(10.0, "turn", "hearing/turn", {"line": "l1", "state": "begun"}), (12.0, "turn", "hearing/turn", {"line": "l1", "state": "ended", "words": True}),
                 (12.4, "verdict", "call/verdict", {"line": "l1", "settled": True}), (14.0, "touch", "controls/touch", {"name": "head", "contact_id": 3}),
                 (15.0, "faces", "humans/faces/tracked", {"faces": [{"id": "scene0"}], "age_ms": 0})]
@@ -3533,12 +3517,17 @@ def signals_test():
                 held = {**payload, "score": stop[1]}
             now = {**now, name: {**held, "at_us": 1} if name in ("faces", "stop_heard") else held}
             r.add(at + late, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
-        r.add(20.0 * speed, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
+        if hours:   # said, and the clock jumps on before the world has it
+            r.add(16.0, "controls/touch", {"name": "head", "contact_id": 4})
+        r.add(20.0 * speed + 3600 * hours, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
         _, printed = r.run("thought-step", *(("--speed", str(speed)) if speed != 1 else ()))   # any scene: this check runs in all of them
         return int("FAIL signals-" in printed), printed
     expect("signals-as-said: each message of a sense is in the world, passes", run(), 0, "PASS signals-as-said: 4 message(s)")
     expect("signals-as-said: how long it took is told", run(), 0, "INFO signals-took: half of them within 50 ms")
     expect("signals-as-said: a newer one at once stands for both", run(quick=True), 0, "PASS signals-as-said")
+    expect("signals-as-said: said just before the clock jumps on for hours, passes", run(hours=9), 0,
+           "PASS signals-as-said: 4 message(s) of the senses are in the world as they were said; 1 said just before the clock jumped on")
+    expect("signals-as-said: one lost before that, with the time to come in, fails", run(hours=9, lose="verdict"), 1, "1 of `call/verdict` never came")
     expect("signals-as-said: a verdict never told fails", run(lose="verdict"), 1, "1 of `call/verdict` never came")
     expect("signals-as-said: a turn told otherwise fails", run(change=True), 1, "of `hearing/turn` never came")
     expect("signals-as-said: one 32-bit number written two ways is the same", run(stop=(0.949999988079071, 0.95)), 0, "PASS signals-as-said: 5 message(s)")
@@ -4088,7 +4077,6 @@ def main():
     act_nod_called_test()
     skill_look_test()
     act_dance_test()
-    exact_lines_test()
     learned_test()
     note_test()
     first_minute_test()

@@ -756,13 +756,6 @@ fn launch(setup: &Setup, provider: &Path, language: &Path, extra: Vec<(String, S
         // No PAI_RING_EYE: the voice's ring worker (the eye's breath and blink) writes only to the ring's SPI device
         // (ring/src/linux.rs), never to pai-sim's ring, and starts only with --ring-channel-ceiling, which pai-sim
         // never passes: on a machine with that device it would drive real hardware (the Reviewer's P2 on #9288).
-        // The voice's moods (listening, thinking, speaking) to the sim's pai-body, as the product unit routes them to
-        // /run/pai-body/mood.sock: without it the body never listens or speaks, so its gaze never turns (the
-        // Reviewer's P2 on #9288).
-        (
-            "PAI_BODY_MOOD_SOCKET".to_owned(),
-            setup.dir.join("mood.sock").display().to_string(),
-        ),
         // The restart guard leaves a marker beside the mute record, so a mute it restored can be told from one the person chose
         // (`fresh_voice_folder` clears the first and keeps the second).
         ("PAI_RESTORED_MUTE".to_owned(), "on".to_owned()),
@@ -2123,10 +2116,6 @@ mod tests {
                 (
                     "PAI_SIM_STATE_DIR".to_owned(),
                     dir.join("voice-state").display().to_string()
-                ),
-                (
-                    "PAI_BODY_MOOD_SOCKET".to_owned(),
-                    dir.join("mood.sock").display().to_string()
                 ),
                 ("PAI_RESTORED_MUTE".to_owned(), "on".to_owned()),
             ]

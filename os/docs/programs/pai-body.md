@@ -30,6 +30,7 @@
 | `body/unplug_cancel` | – | `pai-skills` |
 | `body/unplug_request` | – | `pai-skills` |
 | `body/unplug_state` | – | – |
+| `call/verdict` | kept | `pai-mind` |
 | `character/energy` | – | `pai-cloud` |
 | `controls/state` | – | `pai-controls` |
 | `controls/touch_state` | – | `pai-controls` |
@@ -37,13 +38,12 @@
 | `eyes/near` | – | `pai-eyes` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/muted` | kept | `pai-gate` |
-| `hearing/turn` | kept | `pai-voice` |
+| `hearing/line` | event | `pai-mind`, `pai-voice` |
 | `name/heard` | – | `pai-name` |
 | `robot/pause` | – | – |
 | `robot/selftest` | – | `pai-selftest` |
-| `room/state` | – | `pai-voice` |
-| `voice/heard` | – | `pai-voice` |
-| `voice/said` | – | `pai-voice` |
+| `voice/care` | – | `pai-voice` |
+| `voice/line` | – | `pai-voice` |
 | `voice/state` | – | `pai-voice` |
 | `world/state` | kept | `pai-world` |
 
@@ -82,7 +82,7 @@ To the hardware: the servos.
 - **On a lamp:** `os/deploy/product/pai-body.service`
 - **Tests:** beside the code and in `os/crates/body/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-body`
-- **Scenes that check a topic it writes:** `act-nod-called`, `act-sounds-stop`, `act-sounds-talk`, `act-turns`, `act-two-marks`, `answer-noise`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `idle-shift`, `living-heard`, `mind-both-know`, `model-gone`, `power-gone`, `reminder`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `setting-not-kept`, `settings`, `skill-look`, `skill-start-stop`, `task`, `task-stop`, `thought-feeling-acts`, `thought-finds-thing`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-skill-asked`, `thought-skill-twice`, `thought-tools`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-dance-called`, `act-nod-called`, `act-sounds-stop`, `act-sounds-talk`, `act-turns`, `act-two-marks`, `answer-noise`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `idle-shift`, `living-heard`, `mind-both-know`, `model-gone`, `power-gone`, `reminder`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `setting-not-kept`, `settings`, `skill-look`, `skill-start-stop`, `task`, `task-stop`, `thought-feeling-acts`, `thought-finds-thing`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-skill-asked`, `thought-skill-twice`, `thought-tools`, `thought-welcome`
 
 <!-- /facts -->
 
@@ -99,7 +99,6 @@ The ruling is in [design-rules.md](../design-rules.md). Marked by the program's 
 | A waiting move is dropped after 3 s (`GESTURE_WAIT`) | It waits until the lamp stands, or ends `failed` and says why |
 | The ranks (`wins`, `socket_rank`, `by_the_person_again`), `FILLS`, `held_while_answering`, and dropping a waiting move on a new energy level | `pai-act` alone gives turns |
 | `CALLED_EVERY` 10 s, `ASKED_MOVE_REST` 15 s, `GLANCE_AFTER_TALK` 2.5 s | `act/now`: what the lamp is doing |
-| Its own test of a call: `HEARD_WITHIN`, `OPENED_AFTER`, `OPENED_ALONE_EVERY` | `pai-mind`'s settled verdict |
 | The shifts and their waits, `LIVELY_FOR`, `SHIFT_QUIET`, the energy levels, `EXPRESSION_REACH`, `LET_GO_US`, `MOVE_HEADROOM` | The stream asks for each small move, with its size and pace |
 | Fold after 90 s (`--awake-seconds`), since 24 Dec only with `pai-act` gone; stand after 6 looks (`COMPANY_SIGHTS`) | The stream decides to stand or fold |
 

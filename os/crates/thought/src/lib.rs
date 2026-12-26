@@ -14,6 +14,7 @@ pub mod moment;
 pub mod people;
 pub mod record;
 pub mod seen;
+pub mod stops;
 pub mod stream;
 pub mod thinking;
 pub mod who;

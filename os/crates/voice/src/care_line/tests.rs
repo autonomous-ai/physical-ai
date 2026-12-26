@@ -109,14 +109,23 @@ fn the_bus_is_told_when_the_line_comes_and_when_it_was_said() {
         let kept = bus.latest(pai_msgs::VoiceCare::TOPIC).unwrap().unwrap();
         let told: pai_msgs::VoiceCare = kept.parse().unwrap();
         assert!(told.line.contains("988"), "{told:?}");
-        (told.follows, told.said)
+        (told.follows, told.said, told.still)
     };
-    assert_eq!(told(), (false, false));
+    assert_eq!(told(), (false, false, false));
     let now = std::time::Instant::now();
     care.mark(now, false);
-    assert_eq!(told(), (true, false));
+    assert_eq!(told(), (true, false, true));
     care.said(&care.line(), now);
-    assert_eq!(told(), (false, true));
+    assert_eq!(
+        told(),
+        (false, true, true),
+        "the lamp keeps still past its line"
+    );
+    assert!(
+        care.told(now + HOLD - std::time::Duration::from_secs(1))
+            .still
+    );
+    assert!(!care.told(now + HOLD).still, "and not for good");
     let _ = std::fs::remove_dir_all(root);
 }
 

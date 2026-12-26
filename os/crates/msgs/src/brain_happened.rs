@@ -50,6 +50,11 @@ pub struct Happened {
     /// on `world/events`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub r#ref: Option<String>,
+    /// Whose face it is about: of a line heard, and of what is told of one in view. It is written as
+    /// it is told and stays so, since `ref` may be the first id of somebody who has another by now
+    /// (contract 0.284).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face: Option<HappenedFace>,
     /// Given exactly with `heard`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heard: Option<HappenedLine>,
@@ -62,6 +67,17 @@ pub struct Happened {
     /// Given exactly with `outcome`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub went: Option<HappenedAct>,
+}
+
+/// The very face something is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HappenedFace {
+    /// Its number ([`crate::WorldFace::n`]), never given to another.
+    pub n: u64,
+    /// With `known`: how long they had been out of view before, in seconds, when they were here
+    /// before since `pai-world` began (`people[].away_s`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub away_s: Option<u32>,
 }
 
 /// A line heard, as `hearing/line` said it.

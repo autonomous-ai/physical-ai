@@ -15,7 +15,7 @@ use pai_msgs::{
     CallKind, CallVerdict, Called, ControlsState, FACED_BEFORE_US, FacedLooks, Faces, HeardSound,
     HearingLine, HearingTurn, LineBy, LineSource, MicrophonePrivacy, OpenedBy, PersonSlot,
     PhrasesEnd, SaidLine, SpeakingState, Speech, TurnState, TurnVerdict, Voice, VoicePhrase,
-    VoiceState, VoiceTurn, WordMark, WorldView,
+    VoicePlayout, VoiceSentence, VoiceState, VoiceTurn, WordMark, WorldView,
 };
 use serde_json::json;
 use std::{
@@ -907,6 +907,25 @@ pub(crate) struct Told<'a> {
     pub said: &'a mut pai_bus::Publisher,
     pub lines: &'a mut dyn FnMut(u64, &SaidLine),
     pub phrases: &'a mut pai_bus::Publisher,
+    pub sound: &'a mut Sound,
+}
+
+/// Where the voice tells of an answer's sound: where its sentences lie in it, and which of it plays when.
+pub(crate) struct Sound {
+    sentences: pai_bus::Publisher,
+    plays: pai_bus::Publisher,
+}
+
+impl Sound {
+    pub fn on(bus: &Bus) -> io::Result<Self> {
+        let sentence = VoiceSentence::declaration();
+        let mut sentences = bus.publisher_declared(VoiceSentence::TOPIC, &sentence, "voice")?;
+        let play = VoicePlayout::declaration();
+        let mut plays = bus.publisher_declared(VoicePlayout::TOPIC, &play, "voice")?;
+        sentences.stamp_monotonic_clock();
+        plays.stamp_monotonic_clock();
+        Ok(Self { sentences, plays })
+    }
 }
 
 /// Says `answer` by `speak`, which calls what it is given as the sound begins and gives whether it was spoken to its end: its
@@ -922,6 +941,7 @@ pub(crate) fn say_answer(
         said,
         lines,
         phrases,
+        sound,
     } = told;
     let &Said {
         of,
@@ -940,17 +960,21 @@ pub(crate) fn say_answer(
     // Told on `voice/said` as the words begin, as the real voice tells them.
     let mut begun_us = bus.now().monotonic_us;
     let (speech, begins) = std::sync::mpsc::channel::<PhraseCue>();
+    let (sounds, sounding) = std::sync::mpsc::channel::<PhraseCue>();
     let spoken = std::thread::scope(|scope| {
         if !marks.is_empty() {
             scope.spawn(|| tell_phrases(bus, of, marks, begins, phrases));
         }
+        scope.spawn(|| tell_sound(bus, words, request, sounding, sound));
         let mut on_begun = || {
             begun_us = bus.now().monotonic_us;
             let _ = said.publish_json(begun_us, &begun);
             let _ = speech.send(PhraseCue::Begun(begun_us));
+            let _ = sounds.send(PhraseCue::Begun(begun_us));
         };
         let spoken = speak(&mut on_begun);
         let _ = speech.send(PhraseCue::Over(spoken));
+        let _ = sounds.send(PhraseCue::Over(spoken));
         spoken
     });
     let now_us = bus.now().monotonic_us;
@@ -1045,6 +1069,85 @@ fn tell_phrases(
         PhrasesEnd::Cut
     };
     tell(None, bus.now().monotonic_us, Some(ended));
+}
+
+/// Before the first sound of a line said with no speech engine (`voice.rs`).
+const SOUND_AFTER_US: u64 = 1_000_000;
+/// How much of an answer's sound is told at a time.
+const PLAYS_US: u64 = 100_000;
+
+/// The sentences of `words`, each by its characters' places: up to its mark, the space after it the next one's.
+fn sentences(words: &str) -> Vec<(u32, u32)> {
+    let letters: Vec<char> = words.chars().collect();
+    let ends = |at: usize| {
+        matches!(letters[at], '.' | '!' | '?' | '…')
+            && letters.get(at + 1).is_none_or(|next| next.is_whitespace())
+    };
+    let mut from = 0;
+    let mut found = Vec::new();
+    for to in (0..letters.len()).filter(|&at| ends(at) || at + 1 == letters.len()) {
+        found.push((from as u32, (to + 1 - from) as u32));
+        from = to + 1;
+    }
+    found
+}
+
+/// Tells where each sentence of `words` lies in their sound (`voice/sentence`), and that sound as it plays
+/// (`voice/playout`), as the real voice does, at the pace a line with no speech engine is said.
+fn tell_sound(
+    bus: &Bus,
+    words: &str,
+    request: u64,
+    cues: std::sync::mpsc::Receiver<PhraseCue>,
+    sound: &mut Sound,
+) {
+    let Ok(PhraseCue::Begun(begun_us)) = cues.recv() else {
+        return;
+    };
+    let from_us = begun_us + SOUND_AFTER_US;
+    let lasts_us = phrase_after_us(words.chars().count() as u32);
+    let mut told_us = 0;
+    let mut sequence = 0;
+    while told_us < lasts_us {
+        let now_us = bus.now().monotonic_us;
+        // A little ahead, as sound handed to a speaker is.
+        while told_us < lasts_us && from_us + told_us <= now_us + PLAYS_US {
+            let end_us = (told_us + PLAYS_US).min(lasts_us);
+            let piece = VoicePlayout {
+                stamp: pai_msgs::ClockStamp {
+                    clock_id: "sim".into(),
+                    at_us: now_us,
+                    sequence,
+                },
+                session_id: "sim-voice".into(),
+                turn: request,
+                request,
+                start_us: from_us + told_us,
+                end_us: from_us + end_us,
+                level: 0.5,
+            };
+            let _ = sound.plays.publish_json(now_us, &piece);
+            if told_us == 0 {
+                // Its sound is made at once, so each is told with its end.
+                for (at, characters) in sentences(words) {
+                    let sentence = VoiceSentence {
+                        request,
+                        at,
+                        characters,
+                        from_ms: phrase_after_us(at) / 1_000,
+                        to_ms: Some(phrase_after_us(at + characters) / 1_000),
+                    };
+                    let _ = sound.sentences.publish_json(now_us, &sentence);
+                }
+            }
+            told_us = end_us;
+            sequence += 1;
+        }
+        match cues.recv_timeout(Duration::from_millis(10)) {
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            _ => return,
+        }
+    }
 }
 
 /// The reply as the real voice tells it on `voice/line` once it went out (`bus_out.rs`): the lamp's, `source: reply`, its
@@ -1208,6 +1311,54 @@ mod tests {
             ],
             "a phrase the cut came before is not told"
         );
+    }
+
+    #[test]
+    fn a_talks_sentences_are_told_with_its_sound_which_ends_as_it_is_cut() {
+        assert_eq!(sentences("Ha! 3.5 left. Go"), [(0, 3), (3, 10), (13, 3)]);
+        assert_eq!(sentences(""), []);
+        let bus = Bus::new(folder("sentences")).unwrap();
+        let on = |topic: &str, kind: &str| bus.subscribe_typed(topic, "test", kind).unwrap();
+        let mut told = on(VoiceSentence::TOPIC, VoiceSentence::TYPE);
+        let mut plays = on(VoicePlayout::TOPIC, VoicePlayout::TYPE);
+        let mut sound = Sound::on(&bus).unwrap();
+        let (cue, cues) = std::sync::mpsc::channel();
+        // Its sound begins as if it had been asked for a second ago.
+        let begun_us = bus.now().monotonic_us.saturating_sub(SOUND_AFTER_US);
+        cue.send(PhraseCue::Begun(begun_us)).unwrap();
+        let words = "One two three. Four five six seven eight nine ten.";
+        let pieces = std::thread::scope(|scope| {
+            // Each piece is taken as it comes: it is good for a fifth of a second.
+            let hears = scope.spawn(|| {
+                let mut pieces = Vec::<VoicePlayout>::new();
+                while let Some(message) = plays.recv(Duration::from_millis(500)).unwrap() {
+                    pieces.push(message.parse().unwrap());
+                }
+                pieces
+            });
+            scope.spawn(|| tell_sound(&bus, words, 7, cues, &mut sound));
+            std::thread::sleep(Duration::from_millis(300));
+            cue.send(PhraseCue::Over(false)).unwrap();
+            hears.join().unwrap()
+        });
+        let mut lie = Vec::new();
+        while let Some(message) = told.recv(Duration::from_millis(50)).unwrap() {
+            let one: VoiceSentence = message.parse().unwrap();
+            one.check().unwrap();
+            lie.push((one.request, one.at, one.characters, one.from_ms, one.to_ms));
+        }
+        assert_eq!(
+            lie,
+            [(7, 0, 14, 0, Some(980)), (7, 14, 36, 980, Some(3_500))]
+        );
+        let mut until_us = begun_us + SOUND_AFTER_US;
+        for piece in pieces {
+            piece.check().unwrap();
+            assert_eq!((piece.request, piece.start_us), (7, until_us));
+            until_us = piece.end_us;
+        }
+        let played_us = until_us - begun_us - SOUND_AFTER_US;
+        assert!((300_000..2_000_000).contains(&played_us), "{played_us}");
     }
 
     #[test]

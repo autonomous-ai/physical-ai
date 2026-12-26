@@ -451,6 +451,13 @@ impl Reply {
             && snapshot.microphone_permission() == Permission::Allowed
     }
 
+    /// Its words answer nobody (`voice/state`'s `remark`): a line said as
+    /// written whose ask names no heard line it answers.
+    fn remark(&self) -> bool {
+        self.notice.origin() == SpeechOrigin::ExactLine
+            && (self.say.as_ref()).is_none_or(crate::say::Ticket::answers_nobody)
+    }
+
     /// A say this turn was ([`crate::say`]) is answered as it ends:
     /// `spoken` on the proof a reminder's acknowledgement takes, otherwise
     /// `dropped` with what became of the turn.
@@ -4720,13 +4727,7 @@ fn conversation_with_gate_inner(
     let mut fixture_at_ms = rig.fixture_at_ms;
     let mut fixture_due_us = None;
     leases.keep(rig, owner, &mut stalls)?;
-    // A service that runs all day may also tell a body what it is doing.
-    let mut body_link = if lifetime.continuous() {
-        crate::body_link::BodyLink::from_environment()
-    } else {
-        None
-    };
-    // And its eyes that they may be open, while the microphone is.
+    // A service that runs all day tells the eyes that they may be open, while the microphone is.
     let mut eyes_link = if lifetime.continuous() {
         crate::body_link::EyesLink::from_environment()
     } else {
@@ -7153,6 +7154,7 @@ fn conversation_with_gate_inner(
                 mic.block(
                     &frame.samples,
                     frame.over_voice.as_deref().unwrap_or(&frame.samples),
+                    frame.echo.as_ref().and_then(pai_audio::duplex::own),
                     at,
                 );
             }
@@ -8872,7 +8874,7 @@ fn conversation_with_gate_inner(
                 bus.sounded(current.owner.turn());
             }
             bus.settle(reply.is_some(), monotonic_us());
-            bus.state(phase, clock);
+            bus.state(phase, reply.as_ref().is_some_and(Reply::remark), clock);
             bus.set_could_not_start(controls.as_ref().map_or(0, HandControls::could_not_start));
             bus.set_ring_off(rig.ring.off_for_good());
             bus.set_chat_key_refused(key_refusals.said(clock));
@@ -8989,11 +8991,6 @@ fn conversation_with_gate_inner(
                     .collect();
                 out.foretell(current.owner.turn(), &ahead, clock);
             }
-        }
-        if let Some(body) = body_link.as_mut() {
-            // After words of self-harm the body keeps still (#7689): no
-            // shift at rest, a plain nod only, an app's moves held.
-            body.quiet(care_holds, clock);
         }
         // A ridden gap tells the eyes no as it begins, and no yes follows
         // until it is over (#2602, the first builder's P1 on #2623).
@@ -11114,7 +11111,8 @@ fn tell_ring_of_turn(
 }
 
 /// The phase `voice/state` says of the turn that owns the lamp: the room
-/// sees the owned turn, except for the lamp's short unshown sounds and a
+/// sees the owned turn, except for the lamp's short unshown sounds (an exact
+/// line is its words: `speaking` while they sound, and nothing before them) and a
 /// person's line `held` by `PAI_SIMPLE_CALL` until a call
 /// ([`quiet_line::QuietLine::holds`], #8875); a call shown after its turn
 /// passed listening says listening first (`listen_first`, #8875). The talk
@@ -11126,7 +11124,14 @@ fn voice_phase(
     listen_first: bool,
 ) -> Option<crate::ring_wire::RingPhase> {
     crate::ring_wire::RingPhase::from_snapshot(snapshot)
-        .filter(|_| !held && !origin.is_some_and(SpeechOrigin::unshown))
+        .filter(|phase| {
+            let shown = match origin {
+                Some(SpeechOrigin::ExactLine) => *phase == crate::ring_wire::RingPhase::Speaking,
+                Some(origin) => !origin.unshown(),
+                None => true,
+            };
+            shown && !held
+        })
         .map(|phase| {
             if listen_first {
                 crate::ring_wire::RingPhase::Listening
