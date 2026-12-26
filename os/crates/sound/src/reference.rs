@@ -2,7 +2,7 @@
 //! that the canceller can take it out. The two devices have clocks of their own; `pai_audio::drift` follows the
 //! difference, as it does in the old voice, whose numbers these are (`tests/as_today.rs`).
 use pai_audio::{
-    CAPTURE_RATE, EchoProcessor, RENDER_RATE, RENDER_SAMPLES, Result,
+    CAPTURE_RATE, CAPTURE_SAMPLES, EchoProcessor, RENDER_RATE, RENDER_SAMPLES, Result,
     drift::{CAPACITY_FRAMES, Controller, Resampler, TARGET_FRAMES},
     duplex::Hearing,
 };
@@ -10,8 +10,6 @@ use std::collections::VecDeque;
 
 /// What the card took longer ago than this says nothing of what it plays now: it holds 40 ms.
 const CARD_HOLDS_US: u64 = 40_000;
-/// 10 ms, the canceller's block.
-const BLOCK_US: u64 = 10_000;
 /// The most the card can have taken since it last said so, two blocks, for the count of what is in hand.
 const SINCE_US: u64 = 20_000;
 
@@ -133,7 +131,8 @@ impl Reference {
     /// Whether nothing of the lamp's can still be in the room at `now_us`: there is no speaker, or what it took last has
     /// long been played, and rung out.
     pub fn silent(&self, now_us: u64) -> bool {
-        let rings = u64::from(Hearing::EVALUATED.clear_after_blocks) * BLOCK_US;
+        let blocks = usize::from(Hearing::EVALUATED.clear_after_blocks);
+        let rings = (blocks * CAPTURE_SAMPLES) as u64 * 1_000_000 / u64::from(CAPTURE_RATE);
         now_us.saturating_sub(self.at_us) >= CARD_HOLDS_US + rings
     }
 
@@ -147,7 +146,6 @@ impl Reference {
 mod tests {
     use super::*;
     use crate::microphone::own;
-    use pai_audio::CAPTURE_SAMPLES;
 
     /// The lamp talks for eight seconds, on a clock 157 ppm faster than the microphone's, and is heard 60 ms later.
     /// Half way the card runs dry and starts again, as after a stall.

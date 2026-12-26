@@ -69,7 +69,7 @@ The canceller leaves scraps of it in the sound, and the detector hears them as s
 the lamp's own counts as none: it begins no line and keeps none open, and nothing else changes. While the lamp speaks and
 the canceller hasn't lined up the speaker with the microphone yet, and for 0.3 s after its last word, nobody knows whose
 the sound is. Then nobody knows that a person spoke: such sound begins no line, and only keeps one open that a person
-began. In the lamp's trial of 26 December it counted as a person, and the lamp answered itself.
+began. The old voice counted it so too.
 
 Counted on the test lamp's own recordings (25 December, `mic2`, the lamp telling a story for 204 s):
 
