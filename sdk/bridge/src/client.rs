@@ -462,6 +462,11 @@ impl Client {
                 return;
             }
         }
+        if channel.source == Source::Gone {
+            let why = crate::offered::gone(&channel.topic);
+            self.status(wire::ERROR, &why).await;
+            return;
+        }
         let held = match channel.source {
             Source::Bus if channel.topic == pai_msgs::ImageRef::TOPIC => {
                 self.shared.feeds.image(self.shared.camera()).map(Some)
@@ -489,7 +494,7 @@ impl Client {
                 .mute(&self.shared.config.bus, self.shared.camera().gate)
                 .map(Some),
             Source::Room => self.shared.feeds.room(&self.shared.config.bus).map(Some),
-            Source::Made(_) | Source::AppLog => Ok(None),
+            Source::Made(_) | Source::AppLog | Source::Gone => Ok(None),
         };
         let feed = match held {
             Ok(feed) => feed,

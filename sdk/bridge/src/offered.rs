@@ -1,13 +1,12 @@
-//! Which of the lamp's topics a program is offered: those on [`OFFERED`]. A new topic of the lamp's is
-//! offered once it is on the list. A program that asks for another is told so in a sentence
-//! ([`why_not`]); a program's own topics need no list.
+//! Which of the lamp's topics a program is offered: those on [`OFFERED`], and the ends of [`SERVICES`]
+//! and [`ACTIONS`]. A new topic of the lamp's is offered once it is on the list. A program that asks for
+//! another is told so in a sentence ([`why_not`]), and so is one that asks for a topic nothing says any
+//! more ([`GONE`]). A program's own topics need no list.
 use crate::channels::{CLIENT_TYPE, UNDECLARED, never_offered};
 
 /// The lamp's topics that programs are offered, in order.
-pub const OFFERED: [&str; 228] = [
+pub const OFFERED: [&str; 197] = [
     "account/state",
-    "act/ask/reply",
-    "act/ask/request",
     "act/now",
     "act/progress",
     "act/turns",
@@ -31,9 +30,9 @@ pub const OFFERED: [&str; 228] = [
     "apps/triggers",
     "attachments/arrived",
     "attention/addressed",
+    "attention/focus",
     "board/heat",
     "board/state",
-    "body/early",
     "body/gaze_command",
     "body/gesture",
     "body/hand",
@@ -42,8 +41,6 @@ pub const OFFERED: [&str; 228] = [
     "body/limits",
     "body/mood_command",
     "body/motors",
-    "body/move/reply",
-    "body/move/request",
     "body/now",
     "body/posture",
     "body/request",
@@ -60,8 +57,6 @@ pub const OFFERED: [&str; 228] = [
     "camera/decoded",
     "camera/image",
     "camera/jpeg",
-    "camera/ring/reply",
-    "camera/ring/request",
     "character/energy",
     "chat/in",
     "chat/out",
@@ -89,11 +84,7 @@ pub const OFFERED: [&str; 228] = [
     "expression/unplug_state",
     "eyes/light",
     "eyes/near",
-    "gate/ask_stop/reply",
-    "gate/ask_stop/request",
     "gate/hold",
-    "gate/mute/reply",
-    "gate/mute/request",
     "gate/muted",
     "gate/senses",
     "goals/set",
@@ -133,21 +124,13 @@ pub const OFFERED: [&str; 228] = [
     "mic2/over_voice",
     "mic2/sleep_audio",
     "mind/decision",
-    "mind/hear/reply",
-    "mind/hear/request",
-    "mind/moment/reply",
-    "mind/moment/request",
     "mood/nudge",
     "name/heard",
     "name/near",
     "name/nearing",
     "name/rising",
     "output/caps",
-    "peek/monitor",
     "policy/decisions",
-    "privacy/observation",
-    "privacy/state",
-    "privacy/switch",
     "reports/request",
     "reports/state",
     "ring/unplug_state",
@@ -165,29 +148,19 @@ pub const OFFERED: [&str; 228] = [
     "seen/opt_in",
     "selftest/speaker",
     "selftest/speaker/request",
-    "services/linked/reply",
-    "services/linked/request",
     "setup/language",
     "setup/meeting",
     "setup/voice",
     "setup/zone",
     "skills/ask",
-    "skills/brief/reply",
-    "skills/brief/request",
     "skills/changed",
     "skills/events",
     "skills/folder",
     "skills/holds",
     "skills/impulses",
-    "skills/open/reply",
-    "skills/open/request",
     "skills/push_kept",
-    "skills/run/reply",
-    "skills/run/request",
     "skills/tasks",
     "skills/tools",
-    "skills/turn/reply",
-    "skills/turn/request",
     "speaker/audio",
     "speaker/played",
     "speaker/state",
@@ -212,7 +185,6 @@ pub const OFFERED: [&str; 228] = [
     "voice/link",
     "voice/mute",
     "voice/now",
-    "voice/permission",
     "voice/phrase",
     "voice/playout",
     "voice/privacy",
@@ -220,8 +192,6 @@ pub const OFFERED: [&str; 228] = [
     "voice/remarked",
     "voice/said",
     "voice/sentence",
-    "voice/set/reply",
-    "voice/set/request",
     "voice/sound",
     "voice/state",
     "voice/stt",
@@ -235,19 +205,123 @@ pub const OFFERED: [&str; 228] = [
     "world/state",
 ];
 
+/// The lamp's services, by name: a program is offered what the bus tells of each, its `/request`,
+/// `/reply` and `/done`. Of a private one that is a receipt alone, with no words and no ids.
+pub const SERVICES: [&str; 71] = [
+    "act/ask",
+    "actions/call",
+    "body/move",
+    "camera/glimpse",
+    "camera/reauthorize",
+    "camera/ring",
+    "cloud/day_used",
+    "expression/feel",
+    "eyes/eval_who",
+    "eyes/known",
+    "eyes/photo",
+    "eyes/who",
+    "gate/ask_stop",
+    "gate/mute",
+    "light/call",
+    "memory/forget",
+    "memory/note",
+    "memory/page",
+    "memory/person",
+    "memory/recall",
+    "memory/record",
+    "memory/remember",
+    "memory/routines",
+    "mind/hear",
+    "mind/moment",
+    "npu/activity",
+    "npu/app",
+    "npu/asd",
+    "npu/body",
+    "npu/look",
+    "schedule/call",
+    "search/ask",
+    "services/linked",
+    "skills/brief",
+    "skills/call",
+    "skills/catalog",
+    "skills/open",
+    "skills/run",
+    "skills/state",
+    "skills/turn",
+    "tasks/ack_speech",
+    "tasks/answer",
+    "tasks/app_engine_default",
+    "tasks/app_engine_default_state",
+    "tasks/cancel",
+    "tasks/claim_speech",
+    "tasks/confirm",
+    "tasks/forget_sessions",
+    "tasks/get_observation",
+    "tasks/get_progress",
+    "tasks/get_task",
+    "tasks/list",
+    "tasks/observe",
+    "tasks/prepare",
+    "tasks/remote_default",
+    "tasks/remote_default_clear",
+    "tasks/session",
+    "tasks/sign_in_confirm",
+    "tasks/sign_in_start",
+    "tasks/sign_in_state",
+    "tasks/status",
+    "tasks/stop",
+    "tasks/targets",
+    "tasks/tasks_now",
+    "tasks/told",
+    "tasks/work",
+    "tasks/work_list",
+    "tasks/work_told",
+    "voice/set",
+    "voice/talk",
+    "volume/call",
+];
+
+/// The lamp's actions, by name, offered as the services are: what the bus tells of each.
+pub const ACTIONS: [&str; 2] = ["tasks/run", "voice/say"];
+
 /// The lamp's topics that somebody has looked at and that programs aren't offered, beside those that
 /// stay on the lamp (`pai_msgs::STAYS_ON_THE_LAMP`).
-pub const NOT_OFFERED: [&str; 2] = [
+pub const NOT_OFFERED: [&str; 1] = [
     // An agent's step names no ask, so whose line it came of can't be told.
     "agent/step",
-    // Whom the lamp attends to, for its own parts.
-    "attention/focus",
 ];
+
+/// Topics released programs know, with their types, that a lamp may have nothing to say on. While the
+/// bus has none, the bridge lists it still, so that a program that asks for it goes on without it.
+pub const GONE: [(&str, &str); 1] = [("peek/monitor", "pai_msgs/PeekMonitor")];
+
+/// Why nothing comes on a topic of [`GONE`].
+pub fn gone(topic: &str) -> String {
+    format!("{topic}: nothing on this lamp says it any more, so nothing will come on it")
+}
+
+/// Whether `topic` is what the bus tells of a service or an action of the lamp's.
+fn of_a_service(topic: &str) -> bool {
+    let ask = |end: &str| matches!(end, "/request" | "/reply" | "/done");
+    let ends = |name: &&str| topic.strip_prefix(*name);
+    SERVICES.iter().filter_map(ends).any(ask)
+        || ACTIONS.iter().filter_map(ends).any(|end| {
+            matches!(end, "/feedback" | "/result" | "/status")
+                || (end.strip_prefix("/goal"))
+                    .or_else(|| end.strip_prefix("/cancel"))
+                    .is_some_and(ask)
+        })
+}
+
+/// Whether `topic` is on a list of those programs are offered.
+fn is_offered(topic: &str) -> bool {
+    OFFERED.contains(&topic) || GONE.iter().any(|(gone, _)| *gone == topic) || of_a_service(topic)
+}
 
 /// Why no program is offered `topic`, whose declared type is `type_name`, if so. `a_clients`: a program
 /// publishes on it, or made it.
 pub fn why_not(topic: &str, type_name: &str, a_clients: bool) -> Option<String> {
-    let offered = OFFERED.binary_search(&topic).is_ok() && !never_offered(topic);
+    let offered = is_offered(topic) && !never_offered(topic);
     let looked_at = NOT_OFFERED.contains(&topic) || never_offered(topic);
     // What says no type on the virtual lamp is a stand-in somebody runs there by hand.
     let by_hand = pai_bus::sim_units::SIM_PATHS && type_name == UNDECLARED;
@@ -280,88 +354,159 @@ mod tests {
         }
     }
 
-    /// The names the lamp's own sources give their topics: each `TOPIC` of a type or a part, and each
-    /// name a publisher is made with.
-    fn the_lamps_topics() -> BTreeMap<String, PathBuf> {
+    /// The code of the lamp's own parts, by file, without its tests.
+    fn the_lamps_code() -> Vec<(PathBuf, String)> {
         let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../os/crates");
         let mut files = Vec::new();
         for each in std::fs::read_dir(crates).unwrap() {
-            let source = each.unwrap().path().join("src");
-            // The stand-ins of the virtual lamp have no topic of their own.
-            if source.is_dir() && !source.parent().unwrap().ends_with("sim") {
-                sources(&source, &mut files);
+            let part = each.unwrap().path();
+            // The virtual lamp's stand-ins have no topic of their own, and the updater's names with a
+            // slash are files.
+            if part.join("src").is_dir() && !part.ends_with("sim") && !part.ends_with("update") {
+                sources(&part.join("src"), &mut files);
             }
         }
+        files
+            .into_iter()
+            .filter(|file| {
+                !file.ends_with("tests.rs") && !file.components().any(|c| c.as_os_str() == "tests")
+            })
+            .map(|file| {
+                let code = std::fs::read_to_string(&file).unwrap();
+                let code = code.split("\n#[cfg(test)]\nmod ").next().unwrap();
+                (file, code.to_owned())
+            })
+            .collect()
+    }
+
+    /// The names the lamp's own code gives its topics and services: each constant that is such a name,
+    /// each a publisher is made with, and each that stands with its type.
+    fn the_lamps_names() -> BTreeMap<String, PathBuf> {
         let is_name = |name: &str| {
             let part = |part: &str| {
-                !part.is_empty()
-                    && part
-                        .bytes()
-                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+                let of_a_name = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_';
+                !part.is_empty() && part.bytes().all(of_a_name)
             };
             name.contains('/') && name.split('/').all(part)
         };
-        let mut topics = BTreeMap::new();
-        for file in files {
-            let code = std::fs::read_to_string(&file).unwrap();
-            // What a file's tests publish is no topic of the lamp's.
-            let code = code.split("\n#[cfg(test)]\nmod ").next().unwrap();
-            let tests = file.components().any(|part| part.as_os_str() == "tests");
-            if tests || file.ends_with("tests.rs") {
-                continue;
-            }
+        let mut names = BTreeMap::new();
+        for (file, code) in the_lamps_code() {
             let constants = code.split("const ").skip(1).filter_map(|rest| {
-                let (name, value) = rest
-                    .split_once(": &str =")
-                    .or_else(|| rest.split_once(": &'static str ="))?;
-                name.ends_with("TOPIC").then_some(value)
+                let line = rest.split(';').next()?;
+                let (_, value) = (line.split_once(": &str ="))
+                    .or_else(|| line.split_once(": &'static str ="))?;
+                Some(value)
             });
             let made = ["publisher(", "publisher_declared("]
                 .into_iter()
                 .flat_map(|call| code.split(call).skip(1));
-            for value in constants.chain(made) {
+            let typed = code.match_indices("\"pai_msgs/").filter_map(|(at, _)| {
+                let before = code[..at].trim_end().strip_suffix(',')?.strip_suffix('"')?;
+                Some(&code[before.rfind('"')?..])
+            });
+            for value in constants.chain(made).chain(typed) {
                 let Some(name) = value.trim_start().strip_prefix('"') else {
                     continue;
                 };
                 let name = name.split('"').next().unwrap();
                 if is_name(name) {
-                    topics
-                        .entry(name.to_owned())
-                        .or_insert_with(|| file.clone());
+                    let file = || file.clone();
+                    names.entry(name.to_owned()).or_insert_with(file);
                 }
             }
         }
-        topics
+        names
+    }
+
+    fn is_a_service(name: &str) -> bool {
+        SERVICES.contains(&name) || ACTIONS.contains(&name)
     }
 
     #[test]
-    fn every_topic_of_the_lamps_is_on_one_of_the_two_lists() {
-        let topics = the_lamps_topics();
-        assert!(topics.len() > 150, "the sources were not read: {topics:?}");
-        let undecided: Vec<_> = topics
+    fn every_topic_of_the_lamps_is_on_a_list() {
+        let names = the_lamps_names();
+        assert!(names.len() > 150, "the sources were not read: {names:?}");
+        let undecided: Vec<_> = names
             .iter()
-            .filter(|(topic, _)| {
-                let topic = topic.as_str();
-                !OFFERED.contains(&topic) && !NOT_OFFERED.contains(&topic) && !never_offered(topic)
+            .filter(|(name, _)| {
+                let name = name.as_str();
+                !is_offered(name)
+                    && !is_a_service(name)
+                    && !NOT_OFFERED.contains(&name)
+                    && !never_offered(name)
             })
             .collect();
         assert!(
             undecided.is_empty(),
-            "a new topic: put it on OFFERED or on NOT_OFFERED in sdk/bridge/src/offered.rs, after \
-             asking: does it hold somebody's words, or show that a line marked `care` or `harm` was \
-             there? If either, or if you can't tell, it is NOT_OFFERED: {undecided:#?}"
+            "a new topic or service: put it on OFFERED (a service: SERVICES) or on NOT_OFFERED in \
+             sdk/bridge/src/offered.rs, after asking: does it hold somebody's words, or show that a \
+             line marked `care` or `harm` was there? If either, or if you can't tell, it is \
+             NOT_OFFERED: {undecided:#?}"
         );
     }
 
     #[test]
-    fn the_lists_are_in_order_and_no_topic_is_on_both() {
+    fn every_offered_topic_is_still_the_lamps() {
+        let mut code = the_lamps_code();
+        let mut own = Vec::new();
+        sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut own);
+        own.retain(|file| !file.ends_with("offered.rs"));
+        code.extend(own.into_iter().map(|file| {
+            let text = std::fs::read_to_string(&file).unwrap();
+            (file, text)
+        }));
+        let says = |word: &str, part: &str| {
+            let word = format!("\"{word}\"");
+            (code.iter()).any(|(file, code)| {
+                code.contains(&word)
+                    && (part.is_empty()
+                        || file.to_string_lossy().contains(&format!("/crates/{part}/")))
+            })
+        };
+        // `tasks/list` is named `list` in the part that serves it.
+        let in_its_part = |name: &str| {
+            let (part, last) = name.split_once('/').unwrap();
+            is_a_service(name) && says(last, part)
+        };
+        let gone: Vec<_> = (OFFERED.iter().chain(&SERVICES).chain(&ACTIONS))
+            .filter(|name| !says(name, "") && !in_its_part(name))
+            .collect();
+        assert!(
+            gone.is_empty(),
+            "no part of the lamp has these any more, and a released program that asks for one would \
+             end with UnknownTopic: move each, with its type, to GONE in sdk/bridge/src/offered.rs: \
+             {gone:#?}"
+        );
+    }
+
+    #[test]
+    fn the_lists_are_in_order_and_no_topic_is_on_two() {
         assert!(OFFERED.is_sorted() && NOT_OFFERED.is_sorted());
+        assert!(SERVICES.is_sorted() && ACTIONS.is_sorted());
         for topic in OFFERED {
             assert!(
-                !NOT_OFFERED.contains(&topic) && !never_offered(topic),
+                !NOT_OFFERED.contains(&topic) && !never_offered(topic) && !of_a_service(topic),
                 "{topic}"
             );
             assert_eq!(why_not(topic, "pai_msgs/Any", false), None, "{topic}");
+        }
+    }
+
+    #[test]
+    fn what_the_bus_tells_of_a_service_is_offered_by_its_name() {
+        for topic in [
+            "mind/hear/done",
+            "volume/call/request",
+            "tasks/list/reply",
+            "voice/say/status",
+            "voice/say/goal/done",
+            "tasks/run/cancel/reply",
+            "tasks/run/feedback",
+        ] {
+            assert_eq!(why_not(topic, "pai_msgs/Any", false), None, "{topic}");
+        }
+        for topic in ["new/service/done", "volume/call/status", "tasks/run/done"] {
+            assert!(why_not(topic, "pai_msgs/Any", false).is_some(), "{topic}");
         }
     }
 
@@ -370,7 +515,6 @@ mod tests {
         for (topic, type_name) in [
             ("agent/step", "pai_msgs/AgentStep"),
             ("agent/step", CLIENT_TYPE),
-            ("mind/hear/done", "pai_msgs/ServiceDone"),
             ("robot/did", "pai_msgs/LampDid"),
         ] {
             for a_clients in [true, false] {

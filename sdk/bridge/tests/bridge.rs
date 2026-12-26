@@ -2959,6 +2959,38 @@ async fn a_topic_that_is_not_offered_says_so() {
     assert_eq!(came, [(3, json!("robot/health")), (4, json!("my/state"))]);
 }
 
+/// A topic released programs know that nothing on the lamp says: it is listed still, and whoever asks
+/// for it is told so. Where the lamp says it, its word comes.
+#[tokio::test]
+async fn a_topic_that_is_gone_is_listed_and_says_so() {
+    let lamp = Lamp::start(|_, _| {}).await;
+    let mut client = Client::connect(&lamp).await;
+    let channel = client.channel("peek/monitor").await;
+    assert_eq!(channel["schemaName"], "pai_msgs/PeekMonitor");
+    assert_eq!(channel["lamp_kind"], "latest");
+    client.subscribe(1, "peek/monitor").await;
+    let told = loop {
+        match client.next().await {
+            Event::Json(json) if json["op"] == "status" => break json,
+            _ => {}
+        }
+    };
+    let why = "peek/monitor: nothing on this lamp says it any more, so nothing will come on it";
+    assert_eq!(told["message"], why);
+
+    let lamp = Lamp::start(|bus, _| {
+        let declared = Declaration::new("pai_msgs/PeekMonitor", 1, Kind::Latest);
+        let mut kept = bus
+            .publisher_declared("peek/monitor", &declared, "fixture")
+            .unwrap();
+        kept.publish_json(1, &json!({"on": true})).unwrap();
+    })
+    .await;
+    let mut client = Client::connect(&lamp).await;
+    client.subscribe(1, "peek/monitor").await;
+    assert_eq!(client.data(1).await, json!({"on": true}));
+}
+
 #[tokio::test]
 async fn a_client_holds_a_subscription_to_each_of_150_topics() {
     const TOPICS: usize = 150;

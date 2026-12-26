@@ -49,6 +49,8 @@ pub enum Source {
     Room,
     /// A deployed app's lines, `apps/<name>/log`.
     AppLog,
+    /// A topic nothing on the lamp says any more ([`crate::offered::GONE`]).
+    Gone,
 }
 
 /// The lamp's mood as released programs read it. The bridge tells it itself
@@ -228,6 +230,21 @@ impl Table {
                     .retain(|_, channel| channel.source != Source::Mood);
             }
             changed = true;
+        }
+        for (topic, type_name) in crate::offered::GONE {
+            let told = |channel: &Channel| channel.source == Source::Gone && channel.topic == topic;
+            let telling = self.by_id.values().any(|channel| told(channel));
+            if telling && listed(topic) {
+                self.by_id.retain(|_, channel| !told(channel));
+                changed = true;
+            } else if !telling && !listed(topic) {
+                self.add(
+                    &Found::new(topic, type_name, LATEST),
+                    PERMISSIVE,
+                    Source::Gone,
+                );
+                changed = true;
+            }
         }
         let present: BTreeSet<String> = self
             .by_id
@@ -554,8 +571,8 @@ mod tests {
         assert!(table.update(&[]));
         assert_eq!(
             table.all().len(),
-            MADE_TOPICS.len(),
-            "the bridge's own stay"
+            MADE_TOPICS.len() + crate::offered::GONE.len(),
+            "the bridge's own stay, and those that are gone"
         );
     }
 }

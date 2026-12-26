@@ -1825,7 +1825,7 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
         "",
         "**Offered by a list.** A new topic of the lamp's is offered to programs once it is on the list "
         "(`sdk/bridge/src/offered.rs`). A program that listens to one that isn't gets a status that says so, and "
-        "no messages.",
+        "no messages. So does one that listens to a topic nothing on the lamp says any more.",
         "",
         "## Index",
         "",
