@@ -9056,6 +9056,46 @@ async fn work_is_announced_once() {
     }
 }
 
+/// News due later cannot correct a claim that the agent has already started.
+#[tokio::test]
+async fn a_refusal_to_start_corrects_the_same_answer_even_when_news_is_due() {
+    use crate::outcomes::Report;
+    use pai_msgs::WorkStatus;
+    let said = "I've started sorting them.";
+    let correction = "Sorry, I couldn't start. The folder is missing.";
+    for (status, why, correct) in [
+        (WorkStatus::Failed, Some("folder_missing"), true),
+        (WorkStatus::Failed, None, false),
+        (WorkStatus::Done, None, false),
+    ] {
+        let report = Report {
+            status,
+            why: why.map(str::to_owned),
+            owed: true,
+        };
+        let handed = Handed::with_start(Ok(()), Start::Reported(report));
+        let script = vec![
+            Turn::says(&[said]).calling(START_TASK, json!({"task": "sort my files"})),
+            Turn::says(&[correction]),
+        ];
+        let (mind, model, _) = tasked(script, &handed);
+        let (_, out) = hear(&mind, said_by("l-20", "Sort my files", Some(1))).await;
+        assert_eq!(handed.asks().len(), 1);
+        if correct {
+            assert_eq!(out.concat().trim(), format!("{said} {correction}"));
+            let asks = model.asked();
+            let reply = &asks[1].messages.last().unwrap()["content"];
+            let result: Value = serde_json::from_str(reply.as_str().unwrap()).unwrap();
+            assert_eq!(result["begun"], false);
+            assert_eq!(result["why"], "folder_missing");
+            assert_eq!(result["reported_separately"], true);
+        } else {
+            assert_eq!(out.concat().trim(), said);
+            assert_eq!(model.asked().len(), 1);
+        }
+    }
+}
+
 /// Where a person said the work goes is asked with it; a place that is none is said back, and
 /// nothing is started anywhere else.
 #[tokio::test]
