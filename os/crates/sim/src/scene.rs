@@ -776,7 +776,7 @@ impl Done {
 
     /// The two messages of it, `now_us`, for somebody who sat down at `sat_us`.
     fn told(&self, sat_us: u64, now_us: u64) -> (HumanDoing, HumanDoingMore) {
-        let ago = |at: u64| (now_us.saturating_sub(at) / SECOND_US) as u32;
+        let ago = |at: u64| (now_us.saturating_sub(at) / 1_000_000) as u32;
         // What wasn't seen counts from the sitting's beginning.
         let since = |one: (u64, u32)| ago(if one.1 > 0 { one.0 } else { sat_us });
         let kinds = [
@@ -2012,7 +2012,7 @@ pub fn play_with(
                 },
                 own_voice: OwnVoiceEvidence::Clear,
                 styles: if music {
-                    vec![MusicStyle::Pop]
+                    vec![MusicStyle::Jazz]
                 } else {
                     Vec::new()
                 },
