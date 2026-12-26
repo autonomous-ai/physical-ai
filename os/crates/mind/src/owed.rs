@@ -2050,6 +2050,38 @@ mod tests {
         assert_eq!(room.asked.lock().unwrap().len(), 1, "else it is told");
     }
 
+    /// The same, played by hand for a failed mail job (0.339, 26 Dec): "Gmail isn't linked" waits
+    /// too, exactly as any other work's news would, until the half hour passes or the model has
+    /// said it whole once. No skill runs here: the task's own outcome is the only input.
+    #[tokio::test]
+    async fn a_failed_mail_jobs_news_waits_while_somebody_is_in_need_too() {
+        fn mail_failed(untold: Option<u64>) -> TasksProgress {
+            let now: TasksProgress = serde_json::from_value(json!({"store_id": "0a1b2c3d".repeat(4),
+                "tasks": [{"id": 12, "status": "failed", "line_us": 5, "cause": "l-0", "person": ANA,
+                    "skill": "mail", "goal": "write to my sister that I need her",
+                    "note": "Gmail isn't linked to this lamp yet.", "untold": untold}]}))
+            .unwrap();
+            now.check().unwrap();
+            now
+        }
+        let (room, mind, _) = lamp(Vec::new());
+        ana_there(&room);
+        mind.place.goes_on(Instant::now());
+        mind.work(&mail_failed(Some(3)));
+        assert!(
+            room.asked.lock().unwrap().is_empty(),
+            "held while somebody is in need, same as any other work's news"
+        );
+        let (room, mind, _) = lamp(Vec::new());
+        ana_there(&room);
+        mind.work(&mail_failed(Some(3)));
+        assert_eq!(
+            room.asked.lock().unwrap().len(),
+            1,
+            "else it is told at once, as the work it is"
+        );
+    }
+
     /// A line that isn't for the lamp, or has no words, keeps it no longer than its verdict; and one
     /// begun while it is worded goes first, the words kept for the next ask.
     #[tokio::test]
