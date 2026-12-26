@@ -94,8 +94,8 @@ fn built_url(
     fillers: bool,
 ) -> Result<reqwest::Url> {
     let base = proxy.map_or_else(|| DEEPGRAM.to_owned(), |proxy| proxied(proxy, model));
-    let mut url = reqwest::Url::parse_with_params(&base, query(language, fillers))
-        .map_err(|_| Error::Url)?;
+    let mut url =
+        reqwest::Url::parse_with_params(&base, query(language, fillers)).map_err(|_| Error::Url)?;
     let name = crate::call_name::name();
     url.query_pairs_mut()
         .append_pair("keyterm", name)
