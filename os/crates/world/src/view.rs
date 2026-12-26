@@ -177,8 +177,8 @@ pub(crate) struct Grown {
     /// The body's newest `body/hand`: when it was heard, whether pushed, and
     /// since when it has been so.
     hand: Option<(u64, bool, u64)>,
-    /// The newest touch, when, and which contact's it is.
-    touch: Option<(u64, u64, WorldTouch)>,
+    /// The newest touch, when, and which contact's it is, of which run of the controls.
+    touch: Option<(u64, (String, u64), WorldTouch)>,
     air: Option<(u64, AirState)>,
     /// The newest turn, and when it was said.
     turn: Option<(u64, WorldTurn)>,
@@ -848,8 +848,8 @@ impl World {
         if !touch.enabled {
             return;
         }
-        let contact = touch.contact_id;
-        let same = |(_, its, was): &(u64, u64, WorldTouch)| {
+        let contact = (touch.session_id.clone(), touch.contact_id);
+        let same = |(_, its, was): &(u64, (String, u64), WorldTouch)| {
             *its == contact && was.source == Some(touch.source) && was.patted
         };
         let new = WorldTouch {
@@ -875,7 +875,8 @@ impl World {
             source: Some(pai_msgs::TouchSource::Head),
             patted: true,
         };
-        self.grown.touch = Some((at_us, pet.contact_id, pat));
+        let contact = (pet.session_id.clone(), pet.contact_id);
+        self.grown.touch = Some((at_us, contact, pat));
         self.grown.shown(at_us);
     }
 
@@ -1552,9 +1553,9 @@ impl World {
                     .is_some_and(|(at, drawn)| fresh(*at, LIGHT_US) && *drawn == light.light),
                 ..light
             });
-        let touch = grown.touch.map(|(at, _, touch)| WorldTouch {
-            ms_ago: now_us.saturating_sub(at) / 1_000,
-            ..touch
+        let touch = grown.touch.as_ref().map(|(at, _, touch)| WorldTouch {
+            ms_ago: now_us.saturating_sub(*at) / 1_000,
+            ..*touch
         });
         let air = grown
             .air

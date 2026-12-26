@@ -7482,6 +7482,12 @@ fn the_talk_is_told_where_it_was_touched() {
         now_note(&alone),
         format!("\n{seen}\nSomebody is patting your head now, for 4 s.")
     );
+    // Stroked once and left there, it is a hand that is there.
+    alone["signals"]["pat"]["resting"] = json!(true);
+    assert_eq!(
+        now_note(&alone),
+        format!("\n{seen}\nA hand is on your head now, for 4 s.")
+    );
 }
 
 /// A height the Pose skill doesn't have is refused before any ask.

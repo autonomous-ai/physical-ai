@@ -5451,6 +5451,19 @@ fn no_hand_on_its_head_is_told_and_so_is_not_knowing() {
     // The pat stays the newest touch, and it was over with its last stroke.
     let touch = newest(&mut run, gone + S);
     assert_eq!((touch.patted, touch.ms_ago), (true, 1_100));
+    // The same hand's tap as it goes is still the pat's, and one of the same number after the controls
+    // began again is another's.
+    for (session, patted) in [("s", true), ("s2", false)] {
+        let now = gone + 2 * S;
+        let tap = json!({"stamp": {"clock_id": "c", "at_us": now, "sequence": 9},
+            "session_id": session, "reader_session_id": "r", "enabled": true, "source": "head",
+            "name": "head", "contact_id": 4, "gesture": "tap", "when_speaking": "stop",
+            "when_quiet": "attend", "when_asleep": "wake", "began_us": pets, "observed_us": now,
+            "released_us": now, "active_mask": 0, "active_names": [], "position": null,
+            "toward_pad": null, "distance": 0.0, "speed": 0.0});
+        run.feed(Input::Touch, "controls", now, tap);
+        assert_eq!(newest(&mut run, now).patted, patted, "{session}");
+    }
     assert_eq!(run.counts.unreadable, 0);
 }
 

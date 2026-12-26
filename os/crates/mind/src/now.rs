@@ -361,7 +361,8 @@ pub fn head(world: &Value, now_us: u64) -> Option<String> {
     let felt: pai_msgs::HeadFelt = serde_json::from_value(felt).ok()?;
     let long = |since_us: u64| for_how_long(now_us.saturating_sub(since_us));
     Some(match (felt.hand, felt.since_us.map(long)) {
-        (Some(true), Some(long)) if world["signals"]["pat"].is_object() => {
+        // Between two strokes, or left there after one, it is a hand that rests.
+        (Some(true), Some(long)) if world["signals"]["pat"]["resting"] == false => {
             format!("Somebody is patting your head now, for {long}.")
         }
         (Some(true), Some(long)) => format!("A hand is on your head now, for {long}."),
