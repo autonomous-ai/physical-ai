@@ -138,8 +138,7 @@ update, records and surround publishes or reads there.
 
 Binaries the build carries with no unit, which an install leaves alone:
 `pai-turn-end` (a worker the voice starts from its own folder), `pai-bus`
-(a tool), `pai-audio`, `pai-observer`, `pai-voice-eval`,
-`pai-sound-fixtures`.
+(a tool), `pai-audio`, `pai-observer`, `pai-sound-fixtures`.
 
 What else a part needs that no build carries: the voice's turn-end model
 and ONNX Runtime library (beside the voice in its folder,
