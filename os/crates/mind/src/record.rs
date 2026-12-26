@@ -18,6 +18,8 @@ pub(crate) struct Telling {
     /// The model's asks so far, and how many of their messages are written.
     rounds: u32,
     messages: usize,
+    /// What it is told that no record may have ([`Self::leave_out`]).
+    unwritten: String,
 }
 
 impl Telling {
@@ -39,6 +41,12 @@ impl Telling {
         if let Some(about) = &mut self.about {
             about.withhold(why);
         }
+    }
+
+    /// `words` it is told, which no record may have: that somebody spoke of harming themselves. The
+    /// rest of it is kept as always.
+    pub fn leave_out(&mut self, words: String) {
+        self.unwritten = words;
     }
 
     /// It is told from what knows of no forget after `forgot_us` ([`About::knows`]).
@@ -122,6 +130,11 @@ impl Telling {
             .map(|message| {
                 let mut message = message.clone();
                 crate::see::unpictured(&mut message);
+                if let Some(content) = message["content"].as_str()
+                    && !self.unwritten.is_empty()
+                {
+                    message["content"] = content.replace(&self.unwritten, "").into();
+                }
                 // Who the lamp is, the same in each: once.
                 if let Some(rest) = message["content"]
                     .as_str()
@@ -285,6 +298,7 @@ mod tests {
             as_is: false,
             of: Vec::new(),
             misnamed: false,
+            unheard: String::new(),
         };
         assert_eq!(
             carried_to(at, &[line(9)], at + 11 * minute),

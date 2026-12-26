@@ -74,15 +74,13 @@ fn own_line(line: &Own, told: &Told<'_>) -> String {
     if line.as_is {
         return line.text.clone();
     }
+    let words = quoted(&line.text);
+    if !line.theirs {
+        return crate::held::you_said(&words, &quoted(&line.unheard), line.cut);
+    }
     format!(
-        "{}: \"{}\"{}{}",
-        if line.theirs {
-            they_said(&line.by, told)
-        } else {
-            "you said"
-        },
-        quoted(&line.text),
-        if line.cut { " (cut short)" } else { "" },
+        "{}: \"{words}\"{}",
+        they_said(&line.by, told),
         if line.misnamed { MISNAMED } else { "" }
     )
 }
@@ -363,6 +361,7 @@ mod tests {
             as_is: false,
             of: Vec::new(),
             misnamed: false,
+            unheard: String::new(),
         }];
         let told = told(&own, &world, &["l-3"], 50);
         assert_eq!(

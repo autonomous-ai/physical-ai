@@ -295,6 +295,8 @@ pub struct MicOut {
 struct SoundOut {
     to: Publisher,
     held: Vec<u8>,
+    /// Whose what is held is, when all of it is the same one's.
+    own: Option<bool>,
     sequence: u64,
 }
 
@@ -303,23 +305,30 @@ impl SoundOut {
         Self {
             to,
             held: Vec::with_capacity(AUDIO_BLOCK_BYTES * 2),
+            own: None,
             sequence: 0,
         }
     }
 
     /// Nothing waits for a listener, and a bus that fails costs the sound
-    /// of that message and nothing else. Whether a message was made.
-    fn block(&mut self, samples: &[i16], now_us: u64) -> bool {
+    /// of that message and nothing else. Whether a message was made. `own`:
+    /// whether what is in it is the lamp's own sound, none when nobody knows.
+    fn block(&mut self, samples: &[i16], own: Option<bool>, now_us: u64) -> bool {
+        self.own = own.filter(|_| self.held.is_empty() || self.own == own);
         for sample in samples {
             self.held.extend_from_slice(&sample.to_le_bytes());
         }
         let mut made = false;
         while self.held.len() >= AUDIO_BLOCK_BYTES {
-            let header = pai_msgs::Audio {
+            let audio = pai_msgs::Audio {
                 sample_rate: 16_000,
                 channels: 1,
                 sample_format: pai_msgs::Audio::S16LE.into(),
                 sequence: self.sequence,
+            };
+            let header = pai_msgs::MicrophoneSound {
+                audio,
+                own: self.own,
             };
             self.sequence += 1;
             if let Ok(payload) = header.block(&self.held[..AUDIO_BLOCK_BYTES]) {
@@ -372,12 +381,14 @@ impl MicOut {
     }
 
     /// One block the voice was given, 10 ms of it, and the same block with a
-    /// person over the lamp's voice kept. Every second block makes a message.
-    pub fn block(&mut self, samples: &[i16], over_voice: &[i16], now_us: u64) {
+    /// person over the lamp's voice kept, of which `own` says whether it is the
+    /// lamp's. Every second block makes a message.
+    pub fn block(&mut self, samples: &[i16], over_voice: &[i16], own: Option<bool>, now_us: u64) {
         if let Some(out) = self.over_voice.as_mut() {
-            out.block(over_voice, now_us);
+            out.block(over_voice, own, now_us);
         }
-        if self.audio.block(samples, now_us) {
+        // Whose it is goes with the sound `pai-stop` hears alone: who reads this one hears it as before.
+        if self.audio.block(samples, None, now_us) {
             self.alive_at_us = now_us;
         }
     }
@@ -1132,12 +1143,8 @@ impl StartingState {
                 // run says it.
                 loop {
                     crate::bus_out::loud(
-                        state.publish_json(
-                            pai_ipc::monotonic_us(),
-                            &VoiceState {
-                                state: Voice::Resting,
-                            },
-                        ),
+                        state
+                            .publish_json(pai_ipc::monotonic_us(), &VoiceState::of(Voice::Resting)),
                         state.topic(),
                     );
                     for _ in 0..10 {
@@ -1225,12 +1232,7 @@ impl WaitHealth {
     fn say_resting(&mut self, now_us: u64) {
         if let Some(state) = &mut self.state {
             crate::bus_out::loud(
-                state.publish_json(
-                    now_us,
-                    &VoiceState {
-                        state: Voice::Resting,
-                    },
-                ),
+                state.publish_json(now_us, &VoiceState::of(Voice::Resting)),
                 state.topic(),
             );
         }
@@ -1355,7 +1357,7 @@ pub struct BusOut {
     /// `voice/link`: the signal a watcher of the lamp's reachability uses
     /// (#830, `robot/online`), published whenever the bus is on.
     link: Option<Publisher>,
-    last: Option<(Voice, u64)>,
+    last: Option<(VoiceState, u64)>,
     /// When the voice last said how it is, and since when its link to the
     /// speech service has been down.
     reported_at_us: Option<u64>,
@@ -1513,9 +1515,13 @@ impl BusOut {
     }
 
     /// The phase of the turn that owns the lamp, or none between turns.
+    /// `remark`: the words that sound answer nobody ([`VoiceState::remark`]).
     /// Call every tick: it publishes on a change and once a second.
-    pub fn state(&mut self, phase: Option<RingPhase>, now_us: u64) {
-        let state = voice_of(phase);
+    pub fn state(&mut self, phase: Option<RingPhase>, remark: bool, now_us: u64) {
+        let state = VoiceState {
+            state: voice_of(phase),
+            remark: remark && phase == Some(RingPhase::Speaking),
+        };
         if self
             .last
             .is_some_and(|(told, at)| told == state && now_us.saturating_sub(at) < REPEAT_US)
@@ -1523,10 +1529,7 @@ impl BusOut {
             return;
         }
         self.last = Some((state, now_us));
-        crate::bus_out::loud(
-            self.state.publish_json(now_us, &VoiceState { state }),
-            self.state.topic(),
-        );
+        crate::bus_out::loud(self.state.publish_json(now_us, &state), self.state.topic());
         RUN_SAYS_STATE.store(true, std::sync::atomic::Ordering::Release);
         // The two streams are silent between things said, for longer than
         // the bus's lease: without this their subscribers are told, each
@@ -2651,7 +2654,7 @@ mod tests {
             (Some(RingPhase::Speaking), 2_099_999),
             (Some(RingPhase::Speaking), 2_100_000),
         ] {
-            out.state(phase, at_us);
+            out.state(phase, false, at_us);
             while let Some(message) = watch.recv(Duration::from_millis(30)).unwrap() {
                 said.push((message.parse::<VoiceState>().unwrap().state, at_us));
             }
@@ -2938,12 +2941,7 @@ mod tests {
         assert_eq!(look_until(&mut taps, now + 400_000, now + 500_000), None);
         // Pressed while the lamp spoke: it stopped it, and is no call.
         voice
-            .publish_json(
-                1,
-                &VoiceState {
-                    state: Voice::Speaking,
-                },
-            )
+            .publish_json(1, &VoiceState::of(Voice::Speaking))
             .unwrap();
         assert_eq!(look_until(&mut taps, now + 500_000, now + 600_000), None);
         let stopping = test_button_press(now + 600_000, 150_000, 3);
@@ -2995,12 +2993,7 @@ mod tests {
         };
         // Speaking when the hand arrives: the tap is no call.
         voice
-            .publish_json(
-                1,
-                &VoiceState {
-                    state: Voice::Speaking,
-                },
-            )
+            .publish_json(1, &VoiceState::of(Voice::Speaking))
             .unwrap();
         assert_eq!(look_until(&mut taps, now - 600_000, now - 500_000), None);
         says.publish_json(1, &tap_from(now - 450_000, 1)).unwrap();
@@ -3008,12 +3001,7 @@ mod tests {
         assert_eq!(look_until(&mut taps, now, now + 200_000), None);
         // Quiet, a tap a second later is a call.
         voice
-            .publish_json(
-                2,
-                &VoiceState {
-                    state: Voice::Listening,
-                },
-            )
+            .publish_json(2, &VoiceState::of(Voice::Listening))
             .unwrap();
         let later = tap_from(now + 1_000_000, 2);
         says.publish_json(2, &later).unwrap();
@@ -3027,7 +3015,7 @@ mod tests {
 
     #[test]
     fn what_the_microphone_hears_goes_out_twenty_milliseconds_to_a_message() {
-        use pai_msgs::Audio;
+        use pai_msgs::{Audio, MicrophoneSound};
         let (bus, root) = bus("mic");
         let mut hears = bus
             .subscribe_typed("mic2/audio", "test", Audio::TYPE)
@@ -3045,7 +3033,9 @@ mod tests {
         for block in 0..5i16 {
             let samples: Vec<i16> = (0..160).map(|n| block * 1_000 + n - 80).collect();
             let louder: Vec<i16> = samples.iter().map(|sample| sample + 5_000).collect();
-            out.block(&samples, &louder, 10_000 * u64::from(block as u16));
+            // The first message is the lamp's own, the second nobody can say of.
+            let own = Some(block < 3);
+            out.block(&samples, &louder, own, 10_000 * u64::from(block as u16));
         }
         for expected in 0..2u64 {
             let message = hears.recv(WAIT).unwrap().expect("a message");
@@ -3065,8 +3055,11 @@ mod tests {
             // The other sound beside it: the same count, the same moment.
             let other = over_voice.recv(WAIT).unwrap().expect("the other sound");
             assert_eq!(other.header.at_us, message.header.at_us);
-            let (beside, louder) = Audio::split(&other.payload).unwrap();
-            assert_eq!(beside, header);
+            let (beside, louder) = MicrophoneSound::split(&other.payload).unwrap();
+            assert_eq!(beside.audio, header);
+            assert_eq!(beside.own, (expected == 0).then_some(true));
+            let (plain, _) = MicrophoneSound::split(&message.payload).unwrap();
+            assert_eq!(plain.own, None);
             for (one, two) in samples.chunks_exact(2).zip(louder.chunks_exact(2)) {
                 let [one, two] = [one, two].map(|two| i16::from_le_bytes([two[0], two[1]]));
                 assert_eq!(two, one + 5_000);
@@ -3081,14 +3074,14 @@ mod tests {
             );
         }
         assert!(hears.recv(Duration::from_millis(50)).unwrap().is_none());
-        out.block(&[7; 160], &[9; 160], 60_000);
+        out.block(&[7; 160], &[9; 160], None, 60_000);
         let third = hears.recv(WAIT).unwrap().expect("the third");
         assert_eq!(Audio::split(&third.payload).unwrap().0.sequence, 2);
         // A microphone the bus has no topic for is refused, and with the
         // bus gone nothing fails.
         assert!(MicOut::on(&bus, "mic3").is_err());
         std::fs::remove_dir_all(root).unwrap();
-        out.block(&[0; 320], &[0; 320], 80_000);
+        out.block(&[0; 320], &[0; 320], None, 80_000);
         out.tick(2_000_000);
     }
 
@@ -3440,7 +3433,7 @@ mod tests {
         // Nothing is said for four leases, and the state is told as it
         // would be once a second on a lamp, here every 100 ms.
         for tick in 0..12u64 {
-            out.state(None, tick * REPEAT_US);
+            out.state(None, false, tick * REPEAT_US);
             std::thread::sleep(Duration::from_millis(100));
             assert!(heard.recv(Duration::from_millis(1)).unwrap().is_none());
             assert!(!heard.source_gone(), "tick {tick}");
@@ -3511,10 +3504,10 @@ mod tests {
     fn with_nobody_listening_and_with_the_bus_gone_nothing_fails() {
         let (bus, root) = bus("gone");
         let mut out = BusOut::on(&bus).unwrap();
-        out.state(None, 0);
+        out.state(None, false, 0);
         out.heard("anyone?", true, 1);
         std::fs::remove_dir_all(&root).unwrap();
-        out.state(Some(RingPhase::Speaking), 2);
+        out.state(Some(RingPhase::Speaking), false, 2);
         out.said(1, "still talking", true, 3);
     }
 
@@ -3653,7 +3646,7 @@ mod tests {
             let mut old_voice = BusOut::on(&live).unwrap();
             let mut old_timing = ExpressionOut::on(&live, "boot", "voice-old").unwrap();
             let now = pai_ipc::monotonic_us();
-            old_voice.state(Some(RingPhase::Listening), now);
+            old_voice.state(Some(RingPhase::Listening), false, now);
             old_voice.report(true, None, now, None);
             for phase in [RingPhase::Listening, RingPhase::Waiting] {
                 old_timing.tick(crate::expression_out::tests::seen(
@@ -3730,6 +3723,7 @@ mod tests {
                 } else {
                     RingPhase::Speaking
                 }),
+                false,
                 now,
             );
             voice.report(true, None, now + step * 1_000_000, None);

@@ -31,6 +31,7 @@ async def dance_529(robot):
             colour, pixel = COLOURS[turn % len(COLOURS)]
             robot.light(colour, pixels=[pixel] * 32, beside=dancing if pair == 0 else None)
             turn += 1
+            await robot.begins(dancing)
             await asyncio.wait({dancing}, timeout=2 * BEAT * STEP_MS / 1000)
         await dancing
     robot.light("warm")

@@ -347,6 +347,8 @@ pub struct Act {
     /// `body/now`, when last read: whether something plays that asked no
     /// turn: a reflex of the body's, or a move that came another way.
     reflex_at: Option<(u64, bool)>,
+    /// Whether the move the body plays came another way than here (`body/now`): an app's, the voice's nod.
+    other_plays: bool,
     /// `body/now`, when last read: the ask whose move plays.
     plays_at: Option<(u64, Option<String>)>,
     /// The last person's stop read: each is acted on once. None until the
@@ -520,6 +522,7 @@ impl Act {
             opening_at: None,
             lease_at: None,
             reflex_at: None,
+            other_plays: false,
             plays_at: None,
             stopped: None,
             lit: Vec::new(),
@@ -1019,7 +1022,11 @@ impl Act {
                 });
                 Ok(true)
             }
-            turns::Withdrawn::Holds(turns::Device::Voice) if self.pieces.sent(id) => {
+            // A long talk's turn has run out while the voice still says it: the voice has it until its
+            // end is told.
+            turns::Withdrawn::Holds(turns::Device::Voice) | turns::Withdrawn::Over
+                if request.from == pai_msgs::ActFrom::Talk && self.pieces.sent(id) =>
+            {
                 self.parts.send(turns::Ask::Hush {
                     id: request.id.clone(),
                     of: id.to_owned(),
@@ -1370,6 +1377,7 @@ impl Act {
                     let said = &message.header;
                     self.moves.body(&said.boot, &plays, said.at_us, now_us);
                     self.reflex_at = Some((now_us, plays.reflex.is_some() || plays.other));
+                    self.other_plays = plays.other;
                     if let Some(ask) = &plays.ask {
                         self.turns.began(ask, now_us);
                     }
@@ -1412,7 +1420,7 @@ impl Act {
                     if let Some(of) = said["of"].as_str() {
                         match said["ended"].as_str() {
                             Some("cut") => self.turns.speech_cut(of),
-                            Some(_) => self.turns.speech_said(of),
+                            Some(_) => self.turns.speech_said(of, self.other_plays),
                             None => {}
                         }
                     }
@@ -2750,7 +2758,7 @@ mod tests {
     use super::*;
     use std::sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     };
 
     /// A part's answer comes back to the asker of `act/ask` as it came: taken with its note and its
@@ -3348,20 +3356,31 @@ mod tests {
                 "action": {"kind": "withdraw", "what": "p1"}}),
         ];
         let ask_bus = bus.clone();
+        // It is taken back after its turn has run out, as in the middle of a long story.
+        let later_us = std::sync::Arc::new(AtomicU64::new(0));
+        let later = std::sync::Arc::clone(&later_us);
         let asker = thread::spawn(move || {
             let mut client =
                 Client::new_private(&ask_bus, ActAskReply::SERVICE, ActAskReply::STEM, "mind")
                     .unwrap();
             asks.map(|body| {
                 let id = body["id"].as_str().unwrap().to_owned();
+                if id == "w1" {
+                    later.store(2 * turns::HOLDS_US, Ordering::SeqCst);
+                    thread::sleep(Duration::from_millis(50));
+                }
                 let reply = client.call(&id, &body, Duration::from_secs(5)).unwrap();
                 serde_json::from_value::<ActAskReply>(reply).unwrap()
             })
         });
         while !asker.is_finished() {
-            act.poll(pai_ipc::monotonic_us());
+            let now = pai_ipc::monotonic_us() + later_us.load(Ordering::SeqCst);
+            act.senses_at = Some((now, true));
+            act.hold_at = Some((now, Vec::new()));
+            act.poll(now);
             thread::sleep(Duration::from_millis(1));
         }
+        assert!(!act.turns.has("p1"), "its turn has run out");
         let replies = asker.join().unwrap();
         let _ = done.send(());
         let heard = speaks.join().unwrap();

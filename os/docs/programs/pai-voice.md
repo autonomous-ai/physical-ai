@@ -111,7 +111,7 @@ From the hardware: microphone 2.
 | `speaker1/play` | – | no program |
 | `voice/activity` | – | `pai-eyes` |
 | `voice/camera_permit` | – | `pai-eyes`, `pai-thought`, `pai-world` |
-| `voice/care` | – | `pai-mind` |
+| `voice/care` | – | `pai-body`, `pai-mind` |
 | `voice/decision` | – | `pai-peek` |
 | `voice/exchange` | – | `pai-peek` |
 | `voice/heard` | – | `pai-body`, `pai-control`, `pai-eyes`, `pai-peek`, `pai-setup`, `pai-skills`, `pai-world` |
@@ -121,11 +121,11 @@ From the hardware: microphone 2.
 | `voice/mute` | – | `pai-gate` |
 | `voice/now` | – | `pai-act`, `pai-mind` |
 | `voice/phrase` | event | `pai-act` |
-| `voice/playout` | – | `pai-expression`, `pai-name`, `pai-stop`, `pai-world` |
+| `voice/playout` | – | `pai-expression`, `pai-mind`, `pai-name`, `pai-stop`, `pai-world` |
 | `voice/privacy` | – | `pai-cloud`, `pai-control`, `pai-ears`, `pai-expression`, `pai-npu`, `pai-seen`, `pai-skills`, `pai-world` |
 | `voice/progress` | kept | `pai-expression`; not yet: `pai-light` |
 | `voice/said` | – | `pai-body`, `pai-name`, `pai-peek`, `pai-setup`, `pai-stop`, `pai-world` |
-| `voice/sentence` | event | `pai-name`, `pai-stop` |
+| `voice/sentence` | event | `pai-mind`, `pai-name`, `pai-stop` |
 | `voice/sound` | – | `pai-expression` |
 | `voice/state` | – | `pai-body`, `pai-control`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-mind`, `pai-peek`, `pai-selftest`, `pai-setup`, `pai-skills`, `pai-stop`, `pai-world` |
 | `voice/stt` | – | no program |

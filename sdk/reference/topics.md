@@ -2515,7 +2515,7 @@ The conversation: the voice's state and turns, what it heard and said, and the s
 | [`voice/set/reply`](#topic-voice-set-reply) | `pai_msgs/VoiceSetReply` | event | as it happens | not seen on the lamp read | What it is once kept: `{value, changed, note?}`, `changed` false when it was so already, `note` what else the person will notice. |
 | [`voice/set/request`](#topic-voice-set-request) | `pai_msgs/VoiceSetRequest` | event | as it happens | not seen on the lamp read | A person asked for one of the settings the voice keeps (contract 0.167): `pai-act` alone asks, `{line, name, value}`, the name `watching_desk`, `language` or `voice` |
 | [`voice/sound`](#topic-voice-sound) | `pai_msgs/VoiceSound` | event | at least every 20 ms; each good for 200 ms | none in 4 s | Optional committed playout interval belonging to one matching audio generation |
-| [`voice/state`](#topic-voice-state) | `pai_msgs/VoiceState` | latest | at least every 1 s | 1.2 a second | Resting, listening, thinking or speaking |
+| [`voice/state`](#topic-voice-state) | `pai_msgs/VoiceState` | latest | at least every 1 s | 1.2 a second | Resting, listening, thinking or speaking, and `remark` while the words that sound answer nobody |
 | [`voice/stt`](#topic-voice-stt) | `pai_msgs/SttUse` | event | as it happens | not seen on the lamp read | A speech-to-text model opened or closed under the speech split, by `pai-voice`, for one line: `model` (`nova`, `parakeet`), `open`, `why` (`line`, `reread`), `request` (the voice's number for the l… |
 | [`voice/timing`](#topic-voice-timing) | `pai_msgs/VoiceTiming` | latest | at least every 100 ms; each good for 500 ms | 13 a second | Explicit voice session/turn/readiness and scheduled/terminal edges |
 | [`voice/tone`](#topic-voice-tone) | `pai_msgs/VoiceTone` | event | as it happens | not seen on the lamp read | A line's request, its arousal (calm -1 to lively +1) and how sure, from its prosody against the person's baseline, and its words' valence (down -1 to glad +1) when a word says it. |
@@ -2845,10 +2845,10 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/VoiceCare` v1 · **Kind** latest · **Rate** at least every 1 s · **Seen** not seen on the lamp read
 
-The voice's own line with a place to turn, for words that may mean somebody might harm themselves: `line`, for the lamp's region and language; `follows`, the voice says it by itself right after the next answer; `said`, it said it a moment ago; and `at_us`, when it was so. No words of a person's (brain-v3-contract.md, 0.186)
+The voice's own line with a place to turn, for words that may mean somebody might harm themselves: `line`, for the lamp's region and language; `follows`, the voice says it by itself right after the next answer; `said`, it said it a moment ago; `still`, the lamp keeps still for somebody (0.277); and `at_us`, when it was so. No words of a person's (brain-v3-contract.md, 0.186)
 
-- **Published by:** the voice: its own line with a place to turn, for words that may mean self-harm, whether it says it after the next answer, and whether it just did; with nobody writing it, the mind's own answer ends with the line (brain-v3-contract.md)
-- **Listened to by:** pai-mind
+- **Published by:** the voice: its own line with a place to turn, for words that may mean self-harm, whether it says it after the next answer, whether it just did, and whether the lamp keeps still for somebody (brain-v3-contract.md)
+- **Listened to by:** pai-mind; pai-body, for `still`
 
 Fields of `VoiceCare` (`crates/msgs/src/phrase.rs`):
 
@@ -2857,6 +2857,7 @@ Fields of `VoiceCare` (`crates/msgs/src/phrase.rs`):
 | `line` | string | — | The line for the lamp's region and language, whole. |
 | `follows` | boolean (may be absent) | — | The voice says it by itself, right after the next answer. |
 | `said` | boolean (may be absent) | — | It said it a moment ago, and says it again by itself only when asked who to call. |
+| `still` | boolean (may be absent) | — | The lamp keeps still for somebody, its care hold (contract 0.277): the body makes no move of its own and plays a plain nod only. |
 | `at_us` | integer | µs | When it was so, on the host's monotonic clock. |
 
 Example values (made up from the type, not from a lamp):
@@ -2866,6 +2867,7 @@ Example values (made up from the type, not from a lamp):
   "line": "example",
   "follows": true,
   "said": true,
+  "still": true,
   "at_us": 1
 }
 ```
@@ -3358,7 +3360,7 @@ Example values (made up from the type, not from a lamp):
 Where a piece of the lamp's words, most often a sentence, lies in its answer's sound: `request`, `at` (the characters of the answer's words before it) and `characters` (its own), `from_ms`, and `to_ms` once all its sound has come. No words. The voice says it with `PAI_BUS=on`; read by `pai-stop` and `pai-name` (brain-v3-contract.md, 0.236)
 
 - **Published by:** the voice: where each sentence of its answer lies in that answer's sound, as it begins to come and once more with its end; no words (brain-v3-contract.md)
-- **Listened to by:** pai-stop, pai-name
+- **Listened to by:** pai-stop, pai-name, pai-mind
 
 Fields of `VoiceSentence` (`crates/msgs/src/phrase.rs`):
 
@@ -3474,7 +3476,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/VoiceState` v1 · **Kind** latest · **Rate** at least every 1 s · **Seen** 1.2 a second
 
-Resting, listening, thinking or speaking
+Resting, listening, thinking or speaking, and `remark` while the words that sound answer nobody
 
 - **Published by:** Voice
 - **Listened to by:** not said in docs/bus.md
@@ -3484,12 +3486,14 @@ Fields of `VoiceState` (`crates/msgs/src/lib.rs`):
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `state` | one of `resting`, `listening`, `thinking`, `speaking` | — | — |
+| `remark` | boolean (may be absent) | — | With `speaking` (contract 0.286): the words that sound answer nobody. |
 
 Example values (made up from the type, not from a lamp):
 
 ```json
 {
-  "state": "resting"
+  "state": "resting",
+  "remark": true
 }
 ```
 

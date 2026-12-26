@@ -244,6 +244,18 @@ CREATE TABLE IF NOT EXISTS nightly_read (
     upto INTEGER NOT NULL,
     PRIMARY KEY(person,day)
 );
+-- The number one of the room's lines has among the records of the known
+-- person who said it (`speakers`), given at the first nightly pass of its day
+-- (`nightly::number_lines`): the night's jobs, cites and `nightly_read` are
+-- by the person's own count, and the room's ids are another. Goes with the
+-- line, and with `forget_all` and `forget_person` of that person. Older builds
+-- pass this table over; `user_version` stays 1.
+CREATE TABLE IF NOT EXISTS nightly_lines (
+    rid INTEGER PRIMARY KEY REFERENCES entries(rid) ON DELETE CASCADE,
+    person TEXT NOT NULL,
+    id INTEGER NOT NULL,
+    UNIQUE(person,id)
+);
 -- A role a known person asked the lamp to play (the voice's PAI_MEMORY_ROLE,
 -- the memory owner's design of 6 Nov): the name it answers to with them,
 -- until they end it. One row a known person (`p-` ids only), set by

@@ -1182,6 +1182,7 @@ mod tests {
             as_is: false,
             of: Vec::new(),
             misnamed: false,
+            unheard: String::new(),
         };
         for kept in mind.lines.lock().unwrap().iter_mut() {
             kept.at_us = ago_us(20);

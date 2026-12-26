@@ -58,21 +58,46 @@ const OURS: [(&str, [f32; 3]); 4] = [
     ("cower", [0.9, -1.0, -1.0]),
 ];
 
-/// The body's own moves of the head, with what each looks like: energy, warmth, direction. All
-/// authored from the design's table, as no recording gives them. One that suits two feelings is here
-/// twice: a droop is as good for a cold sag as for a warm one. Going up is `look_up`, which has the arm
-/// for it: `perk_up` is the head's alone, and under a face it looks up at, the head has no room left.
-const OF_THE_HEAD: [(&str, [f32; 3]); 10] = [
-    ("look_up", [1.0, 1.0, 1.0]),
-    ("peek", [0.75, 1.0, 1.0]),
-    ("lean", [0.5, 1.0, 1.0]),
-    ("bob", [0.75, 1.0, 0.0]),
-    ("tilt", [0.5, 0.0, 0.0]),
-    ("look_down", [0.0, -1.0, 0.0]),
-    ("look_down", [0.0, 1.0, 0.0]),
-    ("recoil", [1.0, 0.0, -1.0]),
-    ("shrink", [1.0, -1.0, -1.0]),
-    ("hide", [0.0, 1.0, -1.0]),
+/// A move and how it is made: how far it goes and how quickly, 1 as its file draws it. The same act
+/// small and large is read as two feelings: `happy_wiggle` whole as excited, at half its size as happy.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Move {
+    pub name: &'static str,
+    pub size: f64,
+    pub speed: f64,
+}
+
+impl Move {
+    const fn new(name: &'static str, size: f64, speed: f64) -> Self {
+        Self { name, size, speed }
+    }
+
+    /// As its file draws it.
+    pub(crate) const fn whole(name: &'static str) -> Self {
+        Self::new(name, 1.0, 1.0)
+    }
+}
+
+/// What a feeling of medium strength does, with what each looks like: energy, warmth, direction. Those
+/// of a joy, an excitement, an amusement, a sadness and a sleepiness are the ones that readers who
+/// weren't told took for it (pictures of the 3D lamp, 26 Dec); the others are authored from the design's
+/// table. `confused` and `playful` are the animation designer's and are made whole, as drawn (the PM,
+/// 26 Dec, #12964). By the movement alone those readers mostly took them for curious and happy: the
+/// ring and the words tell them apart. None goes further than its file draws it.
+const AT_MEDIUM: [(Move, [f32; 3]); 12] = [
+    (Move::new("delight", 0.6, 1.6), [1.0, 1.0, 1.0]),
+    (Move::new("happy_wiggle", 0.5, 1.0), [0.9, 1.0, 1.0]),
+    (Move::whole("peek"), [0.75, 1.0, 1.0]),
+    (Move::whole("lean"), [0.5, 1.0, 1.0]),
+    (Move::whole("playful"), [0.7, 1.0, 0.4]),
+    (Move::whole("bob"), [0.7, 1.0, 0.0]),
+    (Move::whole("confused"), [0.5, 0.0, 0.0]),
+    (Move::new("droop", 0.5, 1.0), [0.15, -1.0, 0.0]),
+    // v1's `sad` is read as nodding off, small as well as whole.
+    (Move::new("sad", 0.6, 1.0), [0.0, 1.0, 0.0]),
+    (Move::whole("recoil"), [1.0, 0.0, -1.0]),
+    (Move::whole("shrink"), [1.0, -1.0, -1.0]),
+    (Move::whole("hide"), [0.0, 1.0, -1.0]),
 ];
 
 /// How fast a clip's joints go together, on the whole: counts a second.
@@ -131,23 +156,23 @@ pub fn nearest(felt: Dials) -> Vec<&'static str> {
     by_nearness(felt, ours.chain(all().iter().copied()))
 }
 
-/// The head's move for a feeling made of `felt`: the nearest, with any other that is as near. There
-/// are few, so the next nearest is another feeling's: a droop after a laugh.
-pub fn nearest_of_the_head(felt: Dials) -> Vec<&'static str> {
-    let moves = OF_THE_HEAD.map(|(name, [energy, warmth, direction])| {
+/// The move for a feeling of medium strength made of `felt`: the nearest, with any other that is as
+/// near. There are few, so the next nearest is another feeling's: a droop after a laugh.
+pub fn nearest_at_medium(felt: Dials) -> Vec<Move> {
+    let moves = AT_MEDIUM.map(|(made, [energy, warmth, direction])| {
         let dials = Dials {
             energy,
             warmth,
             direction,
         };
-        (name, dials)
+        (made, dials)
     });
     let least = moves.iter().map(|(_, dials)| apart(&felt, dials));
     let least = least.fold(f32::INFINITY, f32::min);
     let near = moves
         .into_iter()
         .filter(|(_, dials)| apart(&felt, dials) <= least);
-    near.map(|(name, _)| name).collect()
+    near.map(|(made, _)| made).collect()
 }
 
 fn by_nearness(
@@ -162,8 +187,9 @@ fn by_nearness(
 /// Every move a feeling can make, by name.
 #[cfg(test)]
 pub(crate) fn names() -> impl Iterator<Item = &'static str> {
-    let ours = OURS.iter().chain(&OF_THE_HEAD).map(|(name, _)| *name);
-    DRAWN.iter().map(|drawn| drawn.0).chain(ours)
+    let ours = OURS.iter().map(|(name, _)| *name);
+    let medium = AT_MEDIUM.iter().map(|(made, _)| made.name);
+    DRAWN.iter().map(|drawn| drawn.0).chain(ours).chain(medium)
 }
 
 #[cfg(test)]
@@ -222,27 +248,32 @@ mod tests {
         assert_eq!(nearest(Kind::Scared.dials())[1], "fear");
     }
 
-    /// The design's table at medium, and that every one is the body's own name.
+    /// The design's table at medium: no two of its feelings make the same move.
     #[test]
-    fn the_designs_feelings_find_a_move_of_the_head() {
+    fn each_of_the_designs_feelings_has_its_own_move_at_medium() {
         use pai_msgs::FeltKind as Kind;
-        for (kind, moves) in [
-            (Kind::Curious, &["lean"][..]),
-            (Kind::Happy, &["look_up"]),
-            (Kind::Excited, &["look_up"]),
-            (Kind::Amused, &["bob"]),
-            (Kind::Playful, &["bob"]),
-            (Kind::Surprised, &["recoil"]),
-            (Kind::Scared, &["shrink"]),
-            (Kind::Shy, &["hide"]),
-            (Kind::Sad, &["look_down"]),
-            (Kind::Sleepy, &["look_down"]),
-            (Kind::Confused, &["tilt"]),
-        ] {
-            assert_eq!(nearest_of_the_head(kind.dials()), moves, "{kind:?}");
+        let designed = [
+            (Kind::Curious, "lean"),
+            (Kind::Happy, "happy_wiggle"),
+            (Kind::Excited, "delight"),
+            (Kind::Amused, "bob"),
+            (Kind::Playful, "playful"),
+            (Kind::Surprised, "recoil"),
+            (Kind::Scared, "shrink"),
+            (Kind::Shy, "hide"),
+            (Kind::Sad, "droop"),
+            (Kind::Sleepy, "sad"),
+            (Kind::Confused, "confused"),
+        ];
+        assert_eq!(designed.len(), Kind::NAMED.len());
+        for (kind, name) in designed {
+            let near = nearest_at_medium(kind.dials());
+            assert_eq!(near.len(), 1, "{kind:?}: {near:?}");
+            assert_eq!(near[0].name, name, "{kind:?}");
         }
-        for (name, _) in OF_THE_HEAD {
-            assert!(pai_msgs::BodyMoveRequest::NAMED.contains(&name), "{name}");
+        for (made, _) in AT_MEDIUM {
+            assert!(pai_msgs::BodyMoveRequest::NAMED.contains(&made.name));
+            assert!(made.size <= 1.0, "{made:?}");
         }
     }
 

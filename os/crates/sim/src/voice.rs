@@ -118,9 +118,7 @@ impl State {
         self.now = now;
         let at_us = self.bus.now().monotonic_us;
         self.said_us = Some(at_us);
-        let _ = self
-            .publisher
-            .publish_json(at_us, &VoiceState { state: now });
+        let _ = self.publisher.publish_json(at_us, &VoiceState::of(now));
     }
 
     /// Whether a second has gone by on the bus's time since it was last said. Counted on that clock, not in turns of

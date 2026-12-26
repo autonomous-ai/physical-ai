@@ -711,6 +711,9 @@ fn run(args: Args) -> Result<(), String> {
     let mut sign_in = TaskSignIn::default();
     // What the body and the light did, for each moment's last minute (the PM's 12:25 on #12464).
     let mut outcomes = subscribe(RobotOutcome::TOPIC, RobotOutcome::TYPE)?;
+    // A person's stop: after the gate's three seconds only the stream's judgement keeps the lamp quiet.
+    let mut stops = pai_thought::stops::listen(&bus, SOURCE)
+        .map_err(|error| format!("{}: {error}", ActRequest::TOPIC))?;
     let mut out = bus
         .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ThoughtStep::TOPIC))?;
@@ -879,10 +882,17 @@ fn run(args: Args) -> Result<(), String> {
                 }
             }
             fresh.did.append(&mut not_sent);
+            if let Some(Out::Cut(id)) =
+                pai_thought::stops::take(&mut stops, &mut stream, &mut fresh)
+            {
+                eprintln!("pai-thought: step {id}: let go, a person stopped the lamp");
+            }
             for message in take(&mut outcomes) {
                 if let Ok(outcome) = message.parse::<RobotOutcome>()
                     && outcome.check().is_ok()
                 {
+                    let heard = outcome.heard_when_cut();
+                    fresh.cut.extend(heard.map(|heard| (outcome.ask.clone(), heard)));
                     outcome_told(&outcome, &run, now, &mut fresh);
                 }
             }
@@ -906,6 +916,8 @@ fn run(args: Args) -> Result<(), String> {
                     let mut line = line;
                     if is_secret(&line, &secrets) {
                         line.text = pai_mind::sign_in::UNTOLD.to_owned();
+                        // None of these words is what was heard.
+                        line.ask = None;
                     }
                     fresh.said.push(stream::Said::told(&line, now));
                 }
