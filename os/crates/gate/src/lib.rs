@@ -206,7 +206,7 @@ impl Gate {
 
     /// Whether the lamp is asleep or muted, by the slide or by a person: a hand wakes it then.
     fn resting(&self) -> bool {
-        self.slide_closed || self.mute != Some(Mute::Open)
+        self.slide_closed == Some(true) || self.mute != Some(Mute::Open)
     }
 
     /// `voice/state` read at `now_us`.
