@@ -23,11 +23,13 @@
 //! the work it names. `--tasks-for SECONDS` makes each task last so long, in
 //! place of [`LASTS`], so there is something to stop, and `--tasks-stop-after
 //! SECONDS` confirms a stop only so much later. With `--tasks-fail` each task that
-//! isn't stopped ends as one its agent couldn't do.
+//! isn't stopped ends as one its agent couldn't do. With `--tasks-in-turn` its agent does
+//! one at a time, as OpenClaw, Codex and Claude Code do on the lamp: the next `waits_for` its
+//! `turn` until all asked for before it are over.
 use pai_bus::Bus;
 use pai_msgs::{
     AgentStep, AgentStepKind, OFFICE, TaskProgress, TaskSettled, TaskStatus, TaskWork,
-    TasksProgress, WorkStatus,
+    TasksProgress, WaitsFor, WorkStatus,
 };
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
@@ -55,33 +57,49 @@ pub fn wanted(args: &[String]) -> bool {
     args.iter().any(|arg| arg == "--tasks")
 }
 
-/// How long each task lasts: `--tasks-for SECONDS`, else [`LASTS`].
-pub fn lasts(args: &[String]) -> Duration {
-    args.iter()
-        .position(|arg| arg == "--tasks-for")
-        .and_then(|at| args.get(at + 1)?.parse().ok())
-        .map_or(LASTS, Duration::from_secs)
+/// What the scripted agent is like.
+#[derive(Clone, Debug)]
+pub struct Agent {
+    /// How long each task lasts: `--tasks-for SECONDS`, else [`LASTS`].
+    pub lasts: Duration,
+    /// How long after a stop its work ends: `--tasks-stop-after SECONDS`, as an agent that is slow to
+    /// confirm it; the stop's own ask then has no answer. Else at once.
+    pub stop_after: Duration,
+    /// Each task ends as one it couldn't do: `--tasks-fail`.
+    pub fails: bool,
+    /// What it answers as a task ends: the words of `--tasks-answer FILE`.
+    pub answer: Option<String>,
+    /// It does one task at a time: `--tasks-in-turn`.
+    pub in_turn: bool,
 }
 
-/// How long after a stop its work ends: `--tasks-stop-after SECONDS`, as an agent that is slow to
-/// confirm it; the stop's own ask then has no answer. Else at once.
-pub fn stop_after(args: &[String]) -> Duration {
-    args.iter()
-        .position(|arg| arg == "--tasks-stop-after")
-        .and_then(|at| args.get(at + 1)?.parse().ok())
-        .map_or(Duration::ZERO, Duration::from_secs)
+impl Default for Agent {
+    fn default() -> Self {
+        Self {
+            lasts: LASTS,
+            stop_after: Duration::ZERO,
+            fails: false,
+            answer: None,
+            in_turn: false,
+        }
+    }
 }
 
-/// Whether each task ends as one its agent couldn't do: `--tasks-fail`.
-pub fn fail(args: &[String]) -> bool {
-    args.iter().any(|arg| arg == "--tasks-fail")
-}
-
-/// What each task's agent answers as it ends: the words of `--tasks-answer FILE`.
-pub fn answer_of(args: &[String]) -> io::Result<Option<String>> {
-    let at = args.iter().position(|arg| arg == "--tasks-answer");
-    let file = at.and_then(|at| args.get(at + 1));
-    file.map(std::fs::read_to_string).transpose()
+impl Agent {
+    pub fn of(args: &[String]) -> io::Result<Self> {
+        let is = |name: &str| args.iter().any(|arg| arg == name);
+        let after = |name: &str| args.get(args.iter().position(|arg| arg == name)? + 1);
+        let seconds = |name: &str| after(name)?.parse().ok().map(Duration::from_secs);
+        Ok(Self {
+            lasts: seconds("--tasks-for").unwrap_or(LASTS),
+            stop_after: seconds("--tasks-stop-after").unwrap_or_default(),
+            fails: is("--tasks-fail"),
+            answer: after("--tasks-answer")
+                .map(std::fs::read_to_string)
+                .transpose()?,
+            in_turn: is("--tasks-in-turn"),
+        })
+    }
 }
 
 /// Whether `pai-sim run` was told the REAL pai-tasks runs beside it (`--tasks-outside`, the container: tools/virtual-lamp/entrypoint.sh starts it on
@@ -103,12 +121,7 @@ struct Store {
     prepared: HashMap<u64, (String, String, Option<String>)>,
     /// The work started: its words and where it stands.
     started: BTreeMap<u64, Work>,
-    lasts: Duration,
-    stop_after: Duration,
-    /// Each task ends as one its agent couldn't do.
-    fails: bool,
-    /// What each task's agent answers as it ends.
-    answer: Option<String>,
+    agent: Agent,
     /// The agent on [`OFFICE`] that new work goes to, when a person chose it.
     office_agent: Option<String>,
     /// `tasks/progress`, and the bus whose clock its times are on.
@@ -163,10 +176,9 @@ struct Work {
     ask: Option<String>,
     /// They asked to be told as it ends.
     tell: bool,
-    lasts: Duration,
-    fails: bool,
-    /// What its agent answers as it ends, whole.
-    answer: Option<String>,
+    agent: Agent,
+    /// How the work stands that its agent has to end before it begins with this.
+    before: Vec<Arc<AtomicU8>>,
     /// [`GOING`], [`STOPPED`], [`ENDED`] or [`FAILED`], set once.
     stands: Arc<AtomicU8>,
     /// Whoever asked for it was told that it ended (contract 0.261).
@@ -185,6 +197,12 @@ impl Work {
         self.stands.load(Ordering::Acquire) == GOING
     }
 
+    /// Whether it hasn't begun, as its agent is still at work asked for before it.
+    fn waits(&self) -> bool {
+        let going = |stands: &Arc<AtomicU8>| stands.load(Ordering::Acquire) == GOING;
+        self.going() && self.before.iter().any(going)
+    }
+
     /// Whether it ended, somebody's line had asked for it, and they haven't been told.
     fn owed(&self) -> bool {
         [ENDED, FAILED].contains(&self.stands.load(Ordering::Acquire))
@@ -195,7 +213,8 @@ impl Work {
     /// Its agent's answer, whole, once it ended by itself.
     fn answered(&self) -> Option<&str> {
         let ended = [ENDED, FAILED].contains(&self.stands.load(Ordering::Acquire));
-        self.answer.as_deref().map(str::trim).filter(|_| ended)
+        let answer = self.agent.answer.as_deref();
+        answer.map(str::trim).filter(|_| ended)
     }
 
     /// Itself as `tasks/progress` tells it.
@@ -208,7 +227,7 @@ impl Work {
                 FAILED => WorkStatus::Failed,
                 _ => WorkStatus::Done,
             },
-            waits_for: None,
+            waits_for: self.waits().then_some(WaitsFor::Turn),
             ask: self.ask.clone(),
             line_us: self.line_us,
             cause: self.cause.clone(),
@@ -242,15 +261,7 @@ const MIND: pai_bus::Writer = pai_bus::Writer::new("pai-mind.service", "pai");
 /// Serves both sockets until pai-sim ends; the tasks' news on `bus`, and the
 /// mind's runs' `robot/outcome` on `outcomes` (the scene's clock's bus, when
 /// the lamp runs on one, else `bus` again).
-pub fn serve(
-    folder: &Path,
-    bus: &Bus,
-    outcomes: &Bus,
-    lasts: Duration,
-    stop_after: Duration,
-    fails: bool,
-    answers: Option<String>,
-) -> io::Result<()> {
+pub fn serve(folder: &Path, bus: &Bus, outcomes: &Bus, agent: Agent) -> io::Result<()> {
     std::fs::create_dir_all(folder)?;
     let listen = |name: &str| -> io::Result<UnixListener> {
         let path = folder.join(name);
@@ -277,10 +288,7 @@ pub fn serve(
     }
     let store = Arc::new(Mutex::new(Store {
         next: 1,
-        lasts,
-        stop_after,
-        fails,
-        answer: answers,
+        agent,
         progress: Some((progress, outcomes.clone())),
         ..Store::default()
     }));
@@ -528,6 +536,11 @@ fn reply(
                     let now_us = (store.progress.as_ref())
                         .map_or_else(pai_bus::monotonic_us, |(_, clock)| clock.now().monotonic_us);
                     let named = |field: &str| request[field].as_str().map(str::to_owned);
+                    // A skill is the robot's own doing, and no agent's.
+                    let agents = |work: &&Work| work.skill.is_none() && work.going();
+                    let waits = store.agent.in_turn && request["skill"].is_null();
+                    let before = store.started.values().filter(|_| waits).filter(agents);
+                    let before = before.map(|work| Arc::clone(&work.stands)).collect();
                     let work = Work {
                         text,
                         person,
@@ -537,9 +550,8 @@ fn reply(
                         on: named("on"),
                         ask: named("ask"),
                         tell: request["tell"] == true,
-                        lasts: store.lasts,
-                        fails: store.fails,
-                        answer: store.answer.clone(),
+                        agent: store.agent.clone(),
+                        before,
                         stands: Arc::default(),
                         heard: Arc::default(),
                     };
@@ -602,8 +614,8 @@ fn reply(
             None => refused("not_found", "There is no such task."),
         },
         Some("stop") => match store.started.get(&request["id"].as_u64().unwrap_or(0)) {
-            Some(work) if work.going() && !store.stop_after.is_zero() => {
-                let (work, after) = (work.clone(), store.stop_after);
+            Some(work) if work.going() && !store.agent.stop_after.is_zero() => {
+                let (work, after) = (work.clone(), store.agent.stop_after);
                 std::thread::spawn(move || {
                     std::thread::sleep(after);
                     work.end(STOPPED);
@@ -653,6 +665,9 @@ fn tell(
                 .map(|d| d.as_millis() as u64)
                 .unwrap_or(0)
         };
+        while work.waits() {
+            std::thread::sleep(Duration::from_millis(20));
+        }
         let began = Instant::now();
         // Until it has gone on for `so_long`, or is stopped: whether it still goes.
         let goes_on = |so_long: Duration| {
@@ -702,8 +717,8 @@ fn tell(
                 let _ = steps.publish_json(pai_ipc::monotonic_us(), &step);
             }
         }
-        goes_on(work.lasts);
-        work.end(if work.fails { FAILED } else { ENDED });
+        goes_on(work.agent.lasts);
+        work.end(if work.agent.fails { FAILED } else { ENDED });
         let how = work.stands.load(Ordering::Acquire);
         let _ = status.lock().expect("status").publish_json(
             pai_ipc::monotonic_us(),
@@ -796,6 +811,7 @@ mod tests {
             .started
             .get_mut(&ended)
             .unwrap()
+            .agent
             .answer = answers;
         store.lock().unwrap().tell_work();
         assert!(newest()[2].goes_on());
@@ -856,9 +872,8 @@ mod tests {
             on: None,
             ask: None,
             tell: false,
-            lasts: LASTS,
-            fails: false,
-            answer: None,
+            agent: Agent::default(),
+            before: Vec::new(),
             stands: Arc::default(),
             heard: Arc::default(),
         };
@@ -944,5 +959,35 @@ mod tests {
         );
         assert_eq!(confirmed["ok"], true);
         assert_eq!(started, Some((id, "tidy my notes".to_owned())));
+    }
+
+    /// Its agent does one at a time: the next waits for its turn, and one that waits is nobody's
+    /// turn before it once it was stopped. A skill is the robot's own, and waits for none of them.
+    #[test]
+    fn an_agent_that_does_one_at_a_time_begins_with_the_next_as_one_ends() {
+        let store = Mutex::new(Store {
+            next: 1,
+            agent: Agent::of(&["--tasks-in-turn".to_owned()]).unwrap(),
+            ..Store::default()
+        });
+        let begin = |skill: Option<&str>| {
+            let prepare = json!({"op": "prepare", "text": "tidy my notes"});
+            let offered = reply(&prepare, true, &store, |_, _| {});
+            let confirm = json!({"op": "confirm", "id": offered["id"],
+                "prepared_digest": offered["prepared_digest"], "skill": skill});
+            let mut work = None;
+            reply(&confirm, true, &store, |_, begun| work = Some(begun));
+            work.expect("begun")
+        };
+        let [first, second, third] = [begin(None), begin(None), begin(None)];
+        let skill = begin(Some("act-it-out"));
+        let waits = || [&first, &second, &third, &skill].map(Work::waits);
+        assert_eq!(waits(), [false, true, true, false]);
+        assert_eq!(second.told(2).waits_for, Some(WaitsFor::Turn));
+        second.end(STOPPED);
+        assert_eq!(waits(), [false, false, true, false]);
+        first.end(ENDED);
+        assert_eq!(waits(), [false, false, false, false]);
+        assert_eq!(third.told(3).waits_for, None);
     }
 }

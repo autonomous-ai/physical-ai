@@ -1,0 +1,10 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"when": "has a word for them", "say": "That's done now."},
+    {"when": "tidy my notes and", "calls": [{"name": "start_agent_task", "arguments": {"task": "tidy my notes"}}, {"name": "start_agent_task", "arguments": {"task": "write a packing list"}}]},
+    {"role": "tool", "say": "My agent's on your notes, and the packing list comes after that."},
+    {"when": "what are you working on", "say": "Your notes. The packing list is next."},
+    {"again": true, "say": "Okay."}
+  ]
+}

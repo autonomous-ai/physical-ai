@@ -890,21 +890,10 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             Some(clock) => pai_sim::scene::Clock::attach(clock)?.bus(&bus_root)?,
             None => bus.clone(),
         };
-        let lasts = pai_sim::tasks::lasts(args);
-        let stop_after = pai_sim::tasks::stop_after(args);
-        let fails = pai_sim::tasks::fail(args);
-        let answer = pai_sim::tasks::answer_of(args)?;
+        let agent = pai_sim::tasks::Agent::of(args)?;
         threads.push(spawn_named("tasks stand-in", move || {
             let bus = &tasks_bus;
-            if let Err(error) = pai_sim::tasks::serve(
-                &folder,
-                bus,
-                &outcomes_bus,
-                lasts,
-                stop_after,
-                fails,
-                answer,
-            ) {
+            if let Err(error) = pai_sim::tasks::serve(&folder, bus, &outcomes_bus, agent) {
                 eprintln!("pai-sim: the tasks stand-in ended: {error}");
             }
         }));

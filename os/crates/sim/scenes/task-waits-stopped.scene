@@ -1,0 +1,9 @@
+# Two jobs, asked for one after the other, of an agent that does one at a time (`--tasks-in-turn`), 45 s each.
+# The one that waits is stopped by name: it never began, and the first goes on to its own end.
+# `pai-sim run DIR --brain --tasks --tasks-in-turn --tasks-for 45 --mind-script task-waits-stopped.model.json`.
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, ask the agent to tidy my notes.
+0:30 say Hey Lamp, ask the agent to write a packing list.
+0:45 say Hey Lamp, stop the packing list.
+1:50 end
