@@ -30,7 +30,7 @@ impl From {
 pub(super) struct Book {
     recent: Mutex<std::collections::VecDeque<(From, Value)>>,
     helper: PathBuf,
-    finished: Option<std::sync::mpsc::SyncSender<Completion>>,
+    finished: Option<std::sync::mpsc::SyncSender<Update>>,
 }
 
 impl Default for Book {
@@ -110,15 +110,22 @@ impl MakeHandOvers {
     }
 }
 
-/// Only the installer result and who asked. Never the wish or page.
-pub(crate) struct Completion {
-    pub cause: String,
-    pub person: Option<String>,
-    pub line_us: u64,
-    pub result: Result<String, String>,
+/// Hand the work to the store owner before acknowledging it. The worker
+/// uses the returned work number even if the person has spoken again.
+pub(crate) enum Update {
+    Begin {
+        cause: String,
+        person: Option<String>,
+        line_us: u64,
+        saved: std::sync::mpsc::Sender<u64>,
+    },
+    Finished {
+        id: u64,
+        result: Result<String, String>,
+    },
 }
 impl Book {
-    pub(super) fn reporting(finished: Option<std::sync::mpsc::SyncSender<Completion>>) -> Self {
+    pub(super) fn reporting(finished: Option<std::sync::mpsc::SyncSender<Update>>) -> Self {
         Self {
             finished,
             ..Default::default()
@@ -177,7 +184,7 @@ impl Book {
             .iter()
             .find(|(f, v)| *f == from && v["request_id"] == id)
         {
-            let answer = if from == From::App {
+            let answer = if from == From::App || result["state"] == "making" {
                 making
             } else {
                 result.clone()
@@ -190,6 +197,28 @@ impl Book {
             return reply(json!({"refused":BUSY}));
         }
         let _place = Place(busy);
+        let work = if from == From::Talk {
+            let (saved, stored) = std::sync::mpsc::channel();
+            let begin = Update::Begin {
+                cause: ask["cause"].as_str().unwrap_or(id).to_owned(),
+                person: ask["person"]
+                    .as_str()
+                    .filter(|s| pai_msgs::known::is_person_id(s))
+                    .map(str::to_owned),
+                line_us: ask["line_us"].as_u64().unwrap_or_default(),
+                saved,
+            };
+            let Some((tx, work)) = self.finished.as_ref().and_then(|tx| {
+                tx.send(begin).ok()?;
+                Some((tx, stored.recv().ok()?))
+            }) else {
+                drop(book);
+                return reply(json!({"refused":"The skill request could not be saved."}));
+            };
+            Some((tx, work))
+        } else {
+            None
+        };
         book.push_front((from, json!({"request_id":id,"state":"making"})));
         book.truncate(HISTORY);
         drop(book);
@@ -220,9 +249,7 @@ impl Book {
         {
             *entry = answer.clone();
         }
-        if from == From::Talk
-            && let Some(tx) = &self.finished
-        {
+        if let Some((tx, id)) = work {
             let result = match (answer["state"].as_str(), answer["name"].as_str()) {
                 (Some("on"), Some(name)) => Ok(name.to_owned()),
                 _ => Err(answer["why"]
@@ -230,19 +257,7 @@ impl Book {
                     .unwrap_or("No confirmed installation.")
                     .to_owned()),
             };
-            let person = ask["person"]
-                .as_str()
-                .filter(|s| pai_msgs::known::is_person_id(s))
-                .map(str::to_owned);
-            if tx
-                .send(Completion {
-                    cause: id.into(),
-                    person,
-                    line_us: ask["line_us"].as_u64().unwrap_or_default(),
-                    result,
-                })
-                .is_err()
-            {
+            if tx.send(Update::Finished { id, result }).is_err() {
                 eprintln!("pai-tasks: stopped before the page result could be told");
             }
         }
@@ -300,6 +315,8 @@ mod tests {
             ..Default::default()
         };
         let helper = UnixListener::bind(&book.helper).unwrap();
+        let (at_install, writing) = std::sync::mpsc::channel();
+        let (resume, wait) = std::sync::mpsc::channel();
         let receipt = std::thread::spawn(move || {
             for result in [
                 json!({"done":{"state":"on","name":"movie"}}),
@@ -311,6 +328,11 @@ mod tests {
                     serde_json::from_slice::<Value>(&raw).unwrap(),
                     json!({"keep_page":"PAGE"})
                 );
+                if result["done"].is_object() {
+                    at_install.send(()).unwrap();
+                    wait.recv_timeout(std::time::Duration::from_secs(5))
+                        .unwrap();
+                }
                 writeln!(conn, "{result}").unwrap();
             }
         });
@@ -324,8 +346,27 @@ mod tests {
         };
         let make = json!({"make":{"request_id":"one","words":"Make a movie skill."}});
         let made = json!({"made":{"request_id":"one"}});
-        assert_eq!(call(From::Talk, &make)["making"], true);
-        assert_eq!(rx.try_recv().unwrap().result.unwrap(), "movie");
+        std::thread::scope(|scope| {
+            let doing = scope.spawn(|| call(From::Talk, &make));
+            let Update::Begin { saved, .. } = rx.recv().unwrap() else {
+                panic!()
+            };
+            saved.send(73).unwrap();
+            writing
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .unwrap();
+            assert_eq!(
+                call(From::Talk, &make),
+                json!({"making":true,"request_id":"one"})
+            );
+            assert!(rx.try_recv().is_err());
+            resume.send(()).unwrap();
+            assert_eq!(doing.join().unwrap()["making"], true);
+        });
+        let Update::Finished { id, result } = rx.try_recv().unwrap() else {
+            panic!()
+        };
+        assert_eq!((id, result.unwrap()), (73, "movie".to_owned()));
         assert_eq!(call(From::Talk, &make)["name"], "movie");
         assert!(rx.try_recv().is_err());
         assert_eq!(call(From::App, &made)["state"], "none");

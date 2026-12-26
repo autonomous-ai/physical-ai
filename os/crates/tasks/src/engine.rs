@@ -1982,6 +1982,15 @@ impl<P: Persistence> Engine<P> {
             }
             state.session_id = session_id.into();
             let at = next_audit(&mut state, now)?;
+            for page in &mut state.pages {
+                if page.status == WorkStatus::Started {
+                    page.status = WorkStatus::Failed;
+                    page.note = shown(
+                        "Work restarted before the skill installation could be confirmed. Check the skills list.",
+                    );
+                    page.untold = Some(1);
+                }
+            }
             for task in &mut state.tasks {
                 let mut changed = false;
                 match task.dispatch.state {
@@ -2816,43 +2825,76 @@ impl<P: Persistence> Engine<P> {
         Ok(response)
     }
 
-    /// Whoever asked for work `id` heard its word `word` ([`TaskWork::untold`]): kept as [`Request::Told`]
-    /// keeps it, once.
-    pub(crate) fn page_finished(
+    /// The agent writes outside the owner loop. Store the start before
+    /// returning its work number, so even a restart has an answer to give.
+    pub(crate) fn page_update(
         &mut self,
-        page: crate::skill_make::pages::Completion,
+        update: crate::skill_make::pages::Update,
         now: &Clock,
     ) -> Result<(), Error> {
+        use crate::skill_make::pages::Update;
         let mut next = self.state.clone();
         next_audit(&mut next, now)?;
-        let id = take(&mut next.next_task_id)?;
-        let (status, details) = match page.result {
-            Ok(name) => (
-                WorkStatus::Done,
-                format!("The personal skill {name} is now on."),
-            ),
-            Err(why) => (
-                WorkStatus::Failed,
-                format!("The skill was not installed. {why}"),
-            ),
-        };
-        next.pages.push(TaskWork {
-            id,
-            status,
-            waits_for: None,
-            ask: None,
-            line_us: page.line_us,
-            cause: Some(page.cause),
-            skill: None,
-            person: page.person,
-            goal: Some("Create a personal skill".into()),
-            note: shown(&details),
-            why: None,
-            untold: Some(1),
-        });
-        self.save(next)
+        match update {
+            Update::Begin {
+                cause,
+                person,
+                line_us,
+                saved,
+            } => {
+                let id = take(&mut next.next_task_id)?;
+                next.pages.push(TaskWork {
+                    id,
+                    status: WorkStatus::Started,
+                    waits_for: None,
+                    ask: None,
+                    line_us,
+                    cause: Some(cause),
+                    skill: None,
+                    person,
+                    goal: Some("Create a personal skill".into()),
+                    note: shown("The agent is writing the skill."),
+                    why: None,
+                    untold: None,
+                });
+                self.save(next)?;
+                if saved.send(id).is_err() {
+                    return self.page_update(
+                        Update::Finished {
+                            id,
+                            result: Err("The skill writer stopped.".into()),
+                        },
+                        now,
+                    );
+                }
+                Ok(())
+            }
+            Update::Finished { id, result } => {
+                let page = next
+                    .pages
+                    .iter_mut()
+                    .find(|p| p.id == id && p.status == WorkStatus::Started)
+                    .ok_or_else(|| err("unknown", "No such skill request in progress."))?;
+                let (status, details) = match result {
+                    Ok(name) => (
+                        WorkStatus::Done,
+                        format!("The personal skill {name} is now on."),
+                    ),
+                    Err(why) => (
+                        WorkStatus::Failed,
+                        format!("The skill was not installed. {why}"),
+                    ),
+                };
+                page.status = status;
+                page.note = shown(&details);
+                page.untold = Some(1);
+                self.save(next)
+            }
+        }
     }
 
+    /// Whoever asked for work `id` heard its word `word` ([`TaskWork::untold`]): kept as [`Request::Told`]
+    /// keeps it, once.
     fn work_told(
         &mut self,
         store_id: &str,
@@ -5012,19 +5054,60 @@ mod tests {
     /// end, each until it was told. A stopped one has none, nor one nobody asked for, a program's or
     /// a forgotten one.
     #[test]
+    fn a_page_in_progress_survives_a_restart_as_an_untold_failure() {
+        use crate::skill_make::pages::Update;
+        let (mut engine, memory) = opened();
+        let (saved, stored) = std::sync::mpsc::channel();
+        engine
+            .page_update(
+                Update::Begin {
+                    cause: "line-3".into(),
+                    person: None,
+                    line_us: 1,
+                    saved,
+                },
+                &clock(10),
+            )
+            .unwrap();
+        let id = stored.recv().unwrap();
+        let before = engine.progress(&clock(11), &BTreeSet::new(), None);
+        before.check().unwrap();
+        assert_eq!(before.tasks[0].status, WorkStatus::Started);
+        assert_eq!(before.tasks[0].untold, None);
+        drop(engine);
+        let engine = Engine::open(memory, targets(), STORE, &"3".repeat(32), &clock(14)).unwrap();
+        let after = engine.progress(&clock(15), &BTreeSet::new(), None);
+        after.check().unwrap();
+        assert_eq!(after.tasks[0].id, id);
+        assert_eq!(after.tasks[0].status, WorkStatus::Failed);
+        assert_eq!(after.tasks[0].untold, Some(1));
+    }
+
+    #[test]
     fn page_results_stay_until_the_person_hears_them() {
         let (mut engine, _) = opened();
         for (n, result) in [Ok("movie".to_owned()), Err("skill name in use".to_owned())]
             .into_iter()
             .enumerate()
         {
-            let page = crate::skill_make::pages::Completion {
-                cause: format!("line-{n}"),
-                person: None,
-                line_us: 1,
-                result,
-            };
-            engine.page_finished(page, &clock(10 + n as u64)).unwrap();
+            use crate::skill_make::pages::Update;
+            let (saved, stored) = std::sync::mpsc::channel();
+            let at = clock(10 + n as u64);
+            engine
+                .page_update(
+                    Update::Begin {
+                        cause: format!("line-{n}"),
+                        person: None,
+                        line_us: 1,
+                        saved,
+                    },
+                    &at,
+                )
+                .unwrap();
+            let id = stored.recv().unwrap();
+            engine
+                .page_update(Update::Finished { id, result }, &at)
+                .unwrap();
         }
         let progress = engine.progress(&clock(20), &BTreeSet::new(), None);
         progress.check().unwrap();
