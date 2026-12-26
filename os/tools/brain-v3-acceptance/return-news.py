@@ -26,7 +26,7 @@ def generate(seed, folder):
     ask = start + 6
     done = ask + 3
     leave = done + 8
-    back = leave + 24 + 2*n
+    back = leave + 96 + 2*n
     events = []
     if kind == "visitor":
         events += [(4, f"known {GUEST}"), (4, "arrive left there"), (9, "leave"),
@@ -81,9 +81,100 @@ def generate(seed, folder):
         (folder/f"made.{name}.json").write_text(json.dumps(dict(model=model, turns=script),indent=2))
 
 
+def rows(folder):
+    with (folder/"rec.jsonl").open() as f:
+        zero = json.loads(next(f))["recording"]["recv_us"]
+        for line in f:
+            entry = json.loads(line)
+            header = entry.get("header", {})
+            topic = header.get("topic")
+            if topic in ("tasks/progress", "schedule/due", "voice/said", "voice/line", "thought/step",
+                         "world/state", "robot/outcome", "act/request", "voice/state", "gate/senses"):
+                when = (entry["recv_us"]-zero)/1e6
+                yield entry["n"], when, topic, json.loads(base64.b64decode(entry["payload_b64"]))
+
+
+def prompts(folder, name):
+    with (folder/"rec.jsonl").open() as rec:
+        zero = json.loads(next(rec))["recording"]["recv_us"]
+    for line in (folder/"brain"/f"{name}.asked.jsonl").open():
+        entry = json.loads(line)
+        text = entry["body"]["messages"][-1]["content"]
+        if isinstance(text, list):
+            text = "\n".join(piece.get("text","") for piece in text)
+        yield (entry["scene_us"]-zero)/1e6, entry["turn"], text
+
+
+def audit(folder):
+    case, = json.loads((folder/"cases.json").read_text())
+    kind = case["kind"]
+    back, owner = case["back"], case["owner"]
+    two = kind == "two"
+    guest = kind == "visitor"
+    work = kind != "none"
+    spoken, lines, waiting, pending, returns = [], [], [], [], []
+    failures = []
+    def require(ok, reason):
+        if not ok:
+            failures.append(reason)
+
+    for n, t, topic, p in rows(folder):
+        if topic == "voice/said" and t >= case["leave"]:
+            spoken.append((t, n, p["text"]))
+        if topic == "voice/line" and t >= case["leave"] and p.get("by") == "lamp":
+            lines.append((t,n,p["text"]))
+        if topic == "tasks/progress":
+            for job in p["tasks"]:
+                if job["status"]=="done":
+                    waiting.append((t, n, job.get("person"), job.get("untold")))
+        if topic == "schedule/due":
+            pending.append((t,n,p["pending"]))
+        if topic == "world/state" and t >= back:
+            for person in p.get("people",[]):
+                if person.get("person") and person.get("away_s") is not None:
+                    returns.append((t,n,person["person"]))
+    require(returns and returns[0][2] == (GUEST if guest else ANA), "the expected person did not return")
+    require(any(t >= owner and who == ANA for t, _, who in returns), "requester did not return")
+    if work:
+        require(any(case["leave"] < t < back and who == ANA and word is not None for t,_,who,word in waiting),
+                "job for requester not waiting before return")
+        require(waiting and waiting[-1][3] is None and waiting[-1][0] >= owner, "job not cleared")
+        require(not any(t<owner and word is None for t,_,who,word in waiting), "early job receipt")
+    else:
+        require(not waiting,"unexpected work")
+    require(any(t < back and items for t,_,items in pending) == two, "waiting timer count")
+    if two:
+        require(pending and pending[-1][-1]==0 and pending[-1][0] >= owner,"timer not cleared")
+    want = [WELCOME] if guest else []
+    want.append(WELCOME + (" "+(BOTH if two else RESULT) if work else ""))
+    require([text for _,_,text in spoken] == want, "wrong utterances or order")
+    require([text for _,_,text in lines] == want, "wrong completed lines")
+    require(not any(t < back for t,_,_ in spoken), "spoke before return")
+    if guest:
+        require([text for t,_,text in spoken if t<owner] == [WELCOME],"visitor did not hear just hello")
+    model = list(prompts(folder,"model"))
+    think = list(prompts(folder,"thought"))
+    visits = [(t,msg) for t,_,msg in model if "has been back in view" in msg]
+    cue = [(t,msg) for t,_,msg in think if "The talker has news" in msg and "you had not seen them for" in msg]
+    require(bool(cue) == work, "wrong thinker handoff")
+    require(all(t >= owner for t,_ in cue), "notice for another person")
+    require(len(visits)==int(work), "wrong number of return prompts")
+    if work:
+        require(any(t>=owner and "tidy my notes" in msg and ('"text":"tea"' in msg)==two for t,msg in visits),
+                "wrong items or recipient in wording prompt")
+    return case, spoken, lines, failures
+
+
 def check(args, scene, folder, recording, speed, load):
-    print("Pilot only", folder)
-    return 0
+    folder = Path(folder)
+    case, spoken, lines, failures = audit(folder)
+    good = not failures
+    result = (f"CASE {'ok' if good else 'bad'} {case['kind']} | seed {case['seed']} {spoken} {failures}\n"
+              f"{'PASS' if good else 'FAIL'} {scene}\n")
+    (folder/"check.log").write_text(result)
+    print(result, flush=True)
+    return 0 if good else 1
+
 
 
 if __name__ == "__main__":
@@ -92,6 +183,6 @@ if __name__ == "__main__":
     else:
         runner = runpy.run_path(str(Path(__file__).resolve().with_name("run-scene.py")))
         runner["SCENES"]["made-return"] = dict(made="return", at="10:00", speed=1, owner="Ana",
-                                                 run=runner["LOOP"] + ("--tasks","--tasks-for","20"))
+                                                 run=runner["LOOP"] + ("--tasks","--tasks-for","67"))
         runner["run"].__globals__.update(MADE=str(Path(__file__).resolve()), check=check)
         sys.exit(runner["main"](["made-return","--root",str(Path.home()/".p"),"--no-build","--seed",sys.argv[1]]))
