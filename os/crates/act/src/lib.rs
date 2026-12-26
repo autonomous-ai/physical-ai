@@ -3132,7 +3132,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("act-light-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
-        let mut heard = act_ends::subscribe(&bus, "pai-mind").unwrap();
+        let mut heard = act_ends::subscribe(&bus, "mind").unwrap();
         let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
         let (holds, _) = act_ends::Holds::on(&bus, "light").unwrap();
         let soon = std::time::Instant::now() + Duration::from_secs(9);

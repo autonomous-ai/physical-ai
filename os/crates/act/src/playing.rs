@@ -932,8 +932,8 @@ mod tests {
                 let asked = asked.unwrap();
                 let its = a_move(&asked);
                 let move_id = its.id.clone();
-                let holds = body.as_ref().unwrap().holds();
-                assert!(holds.takes(its, asked.deadline));
+                let ends = body.as_ref().unwrap();
+                assert!(ends.holds().takes(its, asked.deadline));
                 if says_yes {
                     door.reply(asked, Ok(json!({"accepted": true}))).unwrap();
                 }

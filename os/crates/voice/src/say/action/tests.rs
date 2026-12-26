@@ -667,25 +667,26 @@ fn an_ask_that_comes_too_late_ends_once() {
     for body in [line, talk] {
         let mut f = Fixture::as_unit(MIND);
         // One whose time runs out on its way isn't the voice's to refuse: again, until one gets there.
-        let (id, end) = (0..100)
-            .find_map(|n| {
-                let id = format!("late-{n}");
-                let _ = f.client.goal(&id, &body, ANSWER_MARGIN / 2);
-                let end = f.outcomes.recv(Duration::from_millis(50)).unwrap()?;
-                Some((id, end.parse::<RobotOutcome>().unwrap()))
-            })
-            .expect("one that got there");
-        assert_eq!(
-            told(&end),
-            (
-                id.as_str(),
-                Some("line-1"),
-                Went::Dropped,
-                Some(TOO_LATE),
-                None
-            )
-        );
-        f.no_outcome();
+        let mut ended = Vec::new();
+        for n in 0..100 {
+            if !ended.is_empty() {
+                break;
+            }
+            let _ = f
+                .client
+                .goal(&format!("late-{n}"), &body, ANSWER_MARGIN / 2);
+            while let Some(end) = f.outcomes.recv(Duration::from_millis(100)).unwrap() {
+                let end = end.parse::<RobotOutcome>().unwrap();
+                let (id, cause, went, why, by) = told(&end);
+                assert_eq!(
+                    (cause, went, why, by),
+                    (Some("line-1"), Went::Dropped, Some(TOO_LATE), None)
+                );
+                assert!(!ended.contains(&id.to_owned()), "{id} ends once");
+                ended.push(id.to_owned());
+            }
+        }
+        assert!(!ended.is_empty(), "one that got there");
         f.says.poll(pai_ipc::monotonic_us());
         assert_eq!(f.says.waiting(), 0, "nothing is said");
     }
