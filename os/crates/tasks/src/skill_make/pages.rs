@@ -4,17 +4,17 @@ use super::*;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::sync::Mutex;
 
-const MANAGE: &str = "/run/pai-skills-manage/manage.sock";
+const MANAGE: &str = "pages-manage.sock";
 /// Retain only recent request outcomes for reconnects, never the person's words.
 const HISTORY: usize = 32;
 
 #[derive(Clone, Copy, PartialEq)]
-pub(super) enum From {
+pub enum From {
     Talk,
     App,
 }
 impl From {
-    pub(super) fn of(caller: Option<&pai_ipc::caller::Caller>) -> Option<Self> {
+    pub fn of(caller: Option<&pai_ipc::caller::Caller>) -> Option<Self> {
         let caller = caller?;
         if caller.uid != rustix::process::geteuid().as_raw() {
             return None;
@@ -27,7 +27,7 @@ impl From {
     }
 }
 
-pub(super) struct Book {
+pub struct Book {
     recent: Mutex<std::collections::VecDeque<(From, Value)>>,
     helper: PathBuf,
     finished: Option<std::sync::mpsc::SyncSender<Update>>,
@@ -113,7 +113,7 @@ impl MakeHandOvers {
 /// Stop and the installer each need the same one-use permission. Once a
 /// stop takes it, even an agent returning later cannot reach the helper.
 #[derive(Clone, Debug)]
-pub(crate) struct Ticket {
+pub struct Ticket {
     pub id: u64,
     open: Arc<AtomicBool>,
 }
@@ -131,7 +131,7 @@ impl Ticket {
 
 /// Hand the work to the store owner before acknowledging it. The worker
 /// uses the returned work number even if the person has spoken again.
-pub(crate) enum Update {
+pub enum Update {
     Begin {
         cause: String,
         person: Option<String>,
@@ -144,13 +144,13 @@ pub(crate) enum Update {
     },
 }
 impl Book {
-    pub(super) fn reporting(finished: Option<std::sync::mpsc::SyncSender<Update>>) -> Self {
+    pub fn reporting(finished: Option<std::sync::mpsc::SyncSender<Update>>) -> Self {
         Self {
             finished,
             ..Default::default()
         }
     }
-    pub(super) fn serve(
+    pub fn serve(
         &self,
         maker: &MakeHandOvers,
         from: From,

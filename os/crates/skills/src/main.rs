@@ -203,11 +203,13 @@ impl May {
     }
 }
 
+mod fixture;
 fn main() -> ExitCode {
     // A broken or full journal must not stop Skills; flush final CLI errors too.
     let _log = pai_ipc::log_relay::guard();
     let given: Vec<String> = std::env::args().skip(1).collect();
     match given.first().map(String::as_str) {
+        Some("fixture") => return fixture::fixture(&given[1]),
         Some("test") => return test(&given[1..]),
         Some("check") => return check(&given[1..]),
         Some("environment") => return environment(&given[1..]),
