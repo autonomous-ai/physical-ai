@@ -337,7 +337,7 @@ voice is told to say `read_back` word for word.
 
 **A service has one name** ([contract 0.383](contract/0.383.md)): what the person has, `gmail` or `figma`, whichever way
 they signed in. `gmail-app` and `figma-api` are links into those two (`catalog.rs`, `way_into`), known to the app, the
-backend and the store alone. A call goes over the service's own link when there is one, else over the other
+backend and the store alone. A call goes over a link that hasn't ended, the service's own first
 (`serve.rs`, `way`). See [the send-only sign-in](#gmail-an-app-password-over-imap-and-smtp-or-a-google-sign-in-over-its-api)
 below.
 
@@ -581,7 +581,7 @@ account's identity and `gmail.send` only, no `gmail.readonly`.
   `writes::NO_DRAFTS`, as a Google sign-in's `gmail` is. 401 or 403: "not sent: Google refused the Gmail sign-in".
 - **With both linked**, every read and write goes over `gmail`, and the sign-in's token is
   never sent for it (the owner's ask of 10 Nov: an app password first).
-- **With this one alone**, a write of `gmail` goes over it, and `services/linked` says
+- **With this one alone, or `gmail`'s ended**, a write of `gmail` goes over it, and `services/linked` says
   `cant_read` of Gmail, so the talk knows before anybody tries. With neither
   linked, `gmail` "isn't linked".
 - **Refresh:** through the backend under its own code
