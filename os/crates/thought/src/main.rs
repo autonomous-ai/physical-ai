@@ -1090,6 +1090,7 @@ fn run(args: Args) -> Result<(), String> {
                 ));
             }
             let mut view = view(&bus, &mut known);
+            view.private = private_room();
             view.knows_us = knows_us;
             view.awake &= stepping;
             for message in take(&mut permits) {
@@ -1158,7 +1159,7 @@ fn run(args: Args) -> Result<(), String> {
             let mut clock = None;
             if let (Some(zone), Some(wall)) = (&zone, wall) {
                 view.time = pai_thought::stream::time_told(wall, zone);
-                view.timers = pai_thought::stream::timers_told(&view.world, private_room(), wall);
+                view.timers = pai_thought::stream::timers_told(&view.world, view.private, wall);
                 clock = Some((wall, zone));
                 if let Some((minute, weekday)) = pai_thought::stream::clock(wall, zone) {
                     view.due = pai_thought::day::due(&routines, minute, weekday);

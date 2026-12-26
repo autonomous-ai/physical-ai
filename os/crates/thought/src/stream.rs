@@ -190,8 +190,10 @@ pub enum OwedFrom {
     Web,
     /// Its agent works on it (`tasks/progress`).
     Agent,
-    /// Its agent has said something, and they weren't told it yet: they may be out of the room.
+    /// Its agent has said something, and they weren't told it yet.
     AgentSaid,
+    /// The same, and whoever asked isn't here: whoever is has nothing to do with it.
+    Kept,
     /// Its agent asked them something, and they were told that.
     TheirAnswer,
 }
@@ -226,10 +228,18 @@ impl Owed {
                     return None;
                 }
                 let (words, care) = heard_as(&view.world, work.cause.as_deref()?);
+                // The voice goes by the same ([`pai_mind::owed::told_to`]), so neither tells Bo of Ana's.
+                let to = pai_mind::owed::told_to(work, &view.world, view.private);
+                let words = if to == Some(false) {
+                    String::new()
+                } else {
+                    words
+                };
                 Some(Self {
                     words,
                     since_us: work.line_us,
                     from: match (work.untold, work.waits_for) {
+                        (Some(_), _) if to.is_none() => OwedFrom::Kept,
                         (Some(_), _) => OwedFrom::AgentSaid,
                         (None, Some(pai_msgs::WaitsFor::Person)) => OwedFrom::TheirAnswer,
                         (None, None) => OwedFrom::Agent,
@@ -261,6 +271,7 @@ impl Owed {
                  are there, and says hello to them with it"
                     .to_owned()
             }
+            OwedFrom::Kept => return KEPT.to_owned(),
             OwedFrom::TheirAnswer => {
                 "your agent asked them something back, and waits for their answer".to_owned()
             }
@@ -279,6 +290,11 @@ fn heard_as(state: &Value, line: &str) -> (String, bool) {
     let care = heard.is_some_and(|heard| heard["care"] == true);
     (words.unwrap_or_default().trim().to_owned(), care)
 }
+
+/// Its agent has news, and whoever it is for isn't here: neither what they asked nor a hello is told, or
+/// whoever comes in their place gets both (3 of 4 plays told a visitor the news; core-loop-m2, 26 Dec).
+const KEPT: &str = "Your agent has news for somebody who isn't here now. Your voice keeps it, and tells \
+them itself when they are back.\n";
 
 /// A timer or a reminder is due, and nobody has heard it yet: whoever is back hears it with the voice's own
 /// hello (contract 0.310), so the thinking leaves both to it.
@@ -327,6 +343,8 @@ pub struct View {
     pub owes: Vec<Owed>,
     /// The timers and reminders its voice keeps, in words ([`timers_told`]).
     pub timers: String,
+    /// A private room, where everybody may hear everything (`PAI_PRIVATE_ROOM`).
+    pub private: bool,
     /// The lamp's local time ([`time_told`]), "09:32 on Tuesday"; empty when the clock isn't set.
     pub time: String,
     /// The routines on the person's page due now (`day::due`), told after the time.
@@ -391,6 +409,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         talk: Talk::of(state),
         owes: Owed::of(state),
         timers: String::new(),
+        private: false,
         time: String::new(),
         due: Vec::new(),
         asked: Vec::new(),

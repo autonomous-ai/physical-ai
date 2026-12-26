@@ -4313,7 +4313,12 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
                 json!({"store_id": "5".repeat(32), "since_us": 1, "tasks": [one]}),
             )
             .unwrap(),
-            world: world(json!({}), false),
+            world: {
+                let mut world = world(json!({}), false);
+                world["people"] = json!([{"slot": 1}]);
+                world
+            },
+            private: true,
             ..awake()
         };
         let model = Scripted::new(vec![Turn::says(&[RECORD])]);
@@ -4354,6 +4359,52 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
     );
     let (words, _) = told(world(json!({}), false), true).await;
     assert!(!words.contains("Your voice is answering"), "{words}");
+}
+
+/// News for Ana is told to be the voice's, with what she asked and its hello, only while she may hear it: to
+/// a visitor in her place neither is said, by the same check the voice goes by.
+#[tokio::test]
+async fn the_moment_keeps_what_ana_asked_from_who_is_there_in_her_place() {
+    let (ana, bo) = ("p-0123456789abcdef", "p-fedcba9876543210");
+    let told = async |people: serde_json::Value, private: bool| {
+        let view = View {
+            works: serde_json::from_value(json!({"store_id": "5".repeat(32), "since_us": 1,
+                "tasks": [{"id": 1, "status": "done", "line_us": 6, "cause": "l-1", "person": ana,
+                    "note": "It is at nine.", "untold": 3}]}))
+            .unwrap(),
+            world: json!({"people_in_view": 1, "people": people, "here": {"someone": true},
+                "happened": {"n": 1, "entries": [{"n": 1, "kind": "heard", "ref": "l-1",
+                    "heard": {"words": "when is my test?"}}]}}),
+            private,
+            ..awake()
+        };
+        let model = Scripted::new(vec![Turn::says(&[RECORD])]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        stream.poll(10_000_000, &view, Fresh::default());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let words = model.asked()[0].words.clone();
+        let line = |begins: &str| {
+            let mut lines = words.lines().filter(|line| line.starts_with(begins));
+            lines.next().map(str::to_owned)
+        };
+        (line("Your voice is answering"), line("Your agent has news"))
+    };
+    let (hers, kept) = told(json!([{"slot": 1, "person": ana}]), true).await;
+    let hers = hers.expect("told");
+    assert!(hers.contains("when is my test?") && hers.contains("says hello to them"));
+    assert_eq!(kept, None);
+    let (hers, kept) = told(json!([{"slot": 1, "person": bo}]), true).await;
+    assert_eq!(hers, None);
+    let kept = kept.expect("told that there is some");
+    assert!(
+        kept.contains("isn't here now") && !kept.contains("hello"),
+        "{kept}"
+    );
+    // Not known who is there: in a private room it is told, elsewhere it waits for her.
+    let (hers, _) = told(json!([{"slot": 1}]), true).await;
+    assert!(hers.is_some());
+    let (hers, kept) = told(json!([{"slot": 1}]), false).await;
+    assert!(hers.is_none() && kept.is_some());
 }
 
 /// While its voice answers somebody the moment says so, with their words and the answer so far
