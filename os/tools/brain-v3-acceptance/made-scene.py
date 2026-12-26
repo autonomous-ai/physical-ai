@@ -341,12 +341,11 @@ def turns(draw):
             events.append((now + turns_s, "look back"))
         stays = (turns_s or 0) + draw.choice((9, 11, 13))
         cases.append({"arrival": arrival, "what": what, "turns_s": turns_s, "stays_s": stays})
-        # Gone, and the room empty for long enough that the next one is a stay of their own.
+        # Gone, and the room empty until the world has told so, 80 s: the next one is a stay of their own. Waited for and not passed over, or
+        # nobody was seen to go.
         gone = now + stays
         events.append((gone, "leave"))
-        if arrival < len(rounds):
-            events.append((gone + 4, f"pass {gone + 97:.1f}"))
-        now = gone + 100
+        now = gone + 92
     events.append((gone + 9, "end"))
     script = [{"when": ": arrived", "first_ms": 300, "every_ms": 5, "say": keeps}] * len(rounds) + [{"again": True, "first_ms": 800, "every_ms": 5, "say": quiet}]
     return events, [{"when": "what day is it", "first_ms": 400, "every_ms": 20, "say": "It's Friday."},
