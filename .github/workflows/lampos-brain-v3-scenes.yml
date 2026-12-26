@@ -62,7 +62,14 @@ jobs:
               if 'feel' in b[:200] and h['topic']=='act/request': continue
               print('LOOK',sys.argv[2],r['n'],round((h['at_us']-t0)/1e6,2),h['topic'],h.get('source'),b[:460])
           P
+          cat > "$RUNNER_TEMP/asks.py" <<'P'
+          import sys,json
+          for k,l in enumerate(open(sys.argv[1])):
+              r=json.loads(l); b=r.get('body',r); m=b.get('messages') or []
+              txt=lambda c: c if isinstance(c,str) else ' '.join(str(x.get('text','')) for x in c if isinstance(x,dict)) if isinstance(c,list) else ''
+              print('ASK',sys.argv[2],k,round((r.get('scene_us') or 0)/1e6,2),'tools',len(b.get('tools') or []),'sys:',txt(m[0].get('content'))[:110].replace('\n',' ') if m else '','| last',m[-1].get('role') if m else '',':',txt(m[-1].get('content'))[-420:].replace('\n',' / ') if m else '')
+          P
           for s in $SCENES; do
-            python3 -B -I os/tools/brain-v3-acceptance/run-scene.py $s --root "$HOME/.p" --no-build 2>&1 | grep -E "^(FAIL|PASS|SHOW)" | cut -c1-250 | sed 's/^/LOOK /' || true
-            for d in $(ls -d "$HOME"/.p/rs-*); do python3 -B "$RUNNER_TEMP/look.py" $(ls $d/rec*.jsonl | head -1) $s; ls -R $d | head -60; for f in $(find $d -name "*request*" | head -4); do echo "LOOK FILE $s $f"; head -c 60000 $f | cut -c1-6000 | sed 's/^/LOOK /'; done; for f in $(find $d -name "*mind*log" -o -name "*speak*log" -o -name "pai-act*log" | head -5); do echo "LOOK FILE $f"; tail -60 $f | cut -c1-260 | sed 's/^/LOOK /'; done; done
+            python3 -B -I os/tools/brain-v3-acceptance/run-scene.py $s --root "$HOME/.p" --no-build 2>&1 | grep -E "^(FAIL|SHOW)" | cut -c1-250 | sed "s/^/ASK $s /" || true
+            for f in $(find "$HOME"/.p/rs-* -name model.asked.jsonl); do python3 -B "$RUNNER_TEMP/asks.py" $f $s; done
           done
