@@ -487,7 +487,8 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
   After any of the first three no other look goes out either, also when the model was still writing.
 - **Said once:** the thinking may know the answer by itself and say it while the web is asked. What was found
   waits until the voice has said that, or let go of it. Its turn is told what the lamp has said since the
-  question, and what of it was cut short, and may leave it at that (`[quiet]`).
+  question, as far as they heard it, and may leave it at that (`[quiet]`). Cut short before the answer, it is
+  still told. What they missed isn't written there: read beside the line, the answer was taken as told.
 - **Its turn dropped, or nobody heard it:** asked for again. Begun and cut, or left unsaid: over.
 - **Worded once:** words that came after the turn's time, or that nobody heard, are said at the next turn as
   they are, unless the lamp has said something else since they were written: then the model words it anew. If the model fails, the lamp says `pai_msgs::TURN_LOST` in its owner's language, and that ends it.
