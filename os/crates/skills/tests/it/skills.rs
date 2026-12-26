@@ -14785,21 +14785,6 @@ fn unplug_tool_returns_before_folding_and_says_ready_only_after_render_receipt()
     );
 }
 
-/// Their yes or no to the turn-off question, as `pai-act` brings it
-/// (`skills/turn_off`).
-fn their_answer(bus: &Bus, yes: bool) -> std::io::Result<serde_json::Value> {
-    use pai_msgs::SkillsTurnOffRequest;
-    let (service, stem) = (SkillsTurnOffRequest::SERVICE, SkillsTurnOffRequest::STEM);
-    pai_bus::service::Client::new_private(bus, service, stem, "act")?.call(
-        "a1",
-        &serde_json::json!(SkillsTurnOffRequest { yes }),
-        Duration::from_secs(2),
-    )
-}
-
-/// What the product's `prepare-unplug` asks before it turns the lamp off,
-/// as its `skill.toml` words it (#5774's P2).
-const ASK_OFF: &str = "Shall I turn myself off now";
 /// What it says when an update holds the turn-off (#5763's call (a), point
 /// 5; #5777's P2: it stands up and asks to be told again).
 const UPDATING: &str = "ask me again once it's done";
@@ -14810,13 +14795,12 @@ const INSTALLING: &str = "an update is being installed: try again once it is don
 /// setup change helper, #5763's P1), driven to a confirmed fold: a running
 /// lamp, its storage still written, must never say "You can unplug me now".
 /// The helper answers each line with the next of `answers` (the last again
-/// after them). `answered`, when given, is their yes or no, as `pai-act`
-/// brings it once the lamp asks whether to turn off. Runs `for_s` seconds;
-/// returns what the helper was asked, every say asked, and whether the fold
-/// was cancelled (the lamp stood up).
+/// after them). Asked for by the voice's own door and by `skills/run` with no
+/// yes, nothing folds; then with their yes, as `pai-act` brings it. Runs
+/// `for_s` seconds; returns what the helper was asked, every say asked, and
+/// whether the fold was cancelled (the lamp stood up).
 fn unplug_with_turn_off(
     answers: &[serde_json::Value],
-    answered: Option<bool>,
     for_s: u64,
 ) -> (Vec<String>, Vec<serde_json::Value>, bool) {
     use pai_body::unplug::{Phase, Request, State};
@@ -14876,7 +14860,33 @@ fn unplug_with_turn_off(
     let mut line = String::new();
     BufReader::new(caller).read_line(&mut line).unwrap();
     let response: Value = serde_json::from_str(&line).unwrap();
-    assert_eq!(response["ok"], true, "{response}");
+    assert!(response["error"].is_string(), "{response}");
+    let catalog = std::fs::read(tools.join("tools.json")).unwrap();
+    let catalog: Value = serde_json::from_slice(&catalog).unwrap();
+    assert_eq!(
+        catalog["asks_first"],
+        json!({"prepare_to_unplug": "whether to fold up and turn yourself off now"})
+    );
+    let run = |id: &str, args: Value| {
+        use pai_msgs::SkillsRunRequest as Ask;
+        let now_us = pai_ipc::monotonic_us();
+        let boot = pai_bus::kernel_boot_id().unwrap_or("host");
+        let body = json!({"id": id, "cause": "l-1", "skill": "prepare-unplug", "args": args,
+            "claim": {"source": "talk", "priority": "person", "cause": "l-1", "boot": boot,
+                "at_us": now_us, "until_us": now_us + 5_000_000}});
+        pai_bus::service::Client::new_private(&bus, Ask::SERVICE, Ask::STEM, "act")
+            .unwrap()
+            .call(id, &body, Duration::from_secs(5))
+            .unwrap()
+    };
+    for args in [json!({}), json!({"said_yes": false}), json!({"yes": true})] {
+        let refused = run("a0", args);
+        assert_eq!(refused["accepted"], false, "{refused}");
+        assert_eq!(refused["why"], "no_yes", "{refused}");
+    }
+    assert!(bus.latest(Request::TOPIC).unwrap().is_none(), "it folds");
+    let taken = run("a1", json!({"said_yes": true}));
+    assert_eq!(taken["accepted"], true, "{taken}");
     let request = loop {
         if let Some(message) = bus.latest(Request::TOPIC).unwrap() {
             break message.parse::<Request>().unwrap();
@@ -14949,13 +14959,6 @@ fn unplug_with_turn_off(
             // words, never a note the model may decline or reword.
             assert_eq!(ask["exact"], true, "{ask}");
             assert!(ask.get("note").is_none(), "{ask}");
-            if let Some(yes) = answered
-                && ask["text"]
-                    .as_str()
-                    .is_some_and(|text| text.contains(ASK_OFF))
-            {
-                assert_eq!(their_answer(&bus, yes).unwrap()["taken"], true);
-            }
             said.push(ask);
             // Begun, then spoken, as the voice answers: a stay cancels at its begun.
             writeln!(&stream, "{}", json!({"event":"begun"})).unwrap();
@@ -14983,46 +14986,15 @@ fn notes(said: &[serde_json::Value]) -> Vec<String> {
         .collect()
 }
 
-/// #5774's P2: a confirmed fold turns the lamp off only after it asked and
-/// was told yes. The ask is said before the runner, which says the last words
-/// itself.
+/// #5774's P2: a lamp that turns itself off folds only once they said yes to it (contract 0.320), and
+/// says nothing of its own then: the runner has the last words.
 #[test]
-fn a_lamp_with_a_turn_off_socket_turns_off_at_the_fold_only_after_a_yes() {
-    let (asked, said, stood) = unplug_with_turn_off(
-        &[serde_json::json!({"done":{"shutting_down":true}})],
-        Some(true),
-        5,
-    );
-    let notes = notes(&said);
-    assert_eq!(notes.len(), 1, "{notes:?}");
-    assert!(notes[0].contains(ASK_OFF), "{notes:?}");
-    assert!(notes.iter().all(|note| !note.contains("unplug me now")));
-    assert_eq!(asked, [r#"{"shutdown":"lamp"}"#], "said: {notes:?}");
+fn a_lamp_with_a_turn_off_socket_folds_and_turns_off_only_after_a_yes() {
+    let (asked, said, stood) =
+        unplug_with_turn_off(&[serde_json::json!({"done":{"shutting_down":true}})], 5);
+    assert_eq!(notes(&said), [""; 0]);
+    assert_eq!(asked, [r#"{"shutdown":"lamp"}"#]);
     assert!(!stood);
-}
-
-/// #5774's P2: a false fold (a TV's "I'm unplugging you", "I'm unplugging
-/// the kettle") that is told no never powers off: it says it will stay
-/// and stands up, as a "never mind" does.
-#[test]
-fn a_fold_that_is_told_no_stands_up_and_never_turns_off() {
-    let (asked, said, stood) = unplug_with_turn_off(
-        &[serde_json::json!({"done":{"shutting_down":true}})],
-        Some(false),
-        5,
-    );
-    let notes = notes(&said);
-    assert!(asked.is_empty(), "asked {asked:?}, said {notes:?}");
-    // Said as written in the skill's file, word for word (#5777).
-    assert_eq!(
-        notes,
-        [
-            "My arm is folded. Shall I turn myself off now? Say yes, and I will.",
-            "Okay, I'll stay."
-        ]
-    );
-    assert_eq!(said[1]["priority"], 8, "{said:?}");
-    assert!(stood, "{notes:?}");
 }
 
 /// Refused, the lamp says not to unplug it yet and stands up as after
@@ -15031,14 +15003,13 @@ fn a_fold_that_is_told_no_stands_up_and_never_turns_off() {
 fn a_refused_turn_off_says_not_to_unplug_yet_and_never_says_unplug_me_now() {
     let (asked, said, stood) = unplug_with_turn_off(
         &[serde_json::json!({"refused":"the change helper is busy"})],
-        Some(true),
         5,
     );
     assert_eq!(asked, [r#"{"shutdown":"lamp"}"#]);
     let notes = notes(&said);
     assert!(notes.iter().all(|note| !note.contains("unplug me now")));
-    assert_eq!(notes.len(), 2, "{notes:?}");
-    assert!(notes[1].contains("please don't unplug me yet"), "{notes:?}");
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].contains("please don't unplug me yet"), "{notes:?}");
     // lamp-52e6, build 11913: the kept request held it folded until a reboot.
     assert!(
         stood,
@@ -15059,29 +15030,13 @@ fn a_turn_off_held_by_an_update_stands_up_at_once_and_asks_to_be_told_again() {
             serde_json::json!({"refused": INSTALLING}),
             serde_json::json!({"done":{"shutting_down":true}}),
         ],
-        Some(true),
         6,
     );
     let notes = notes(&said);
     assert_eq!(asked, [r#"{"shutdown":"lamp"}"#], "said: {notes:?}");
-    assert_eq!(notes.len(), 2, "{notes:?}");
-    assert!(notes[1].contains(UPDATING), "{notes:?}");
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].contains(UPDATING), "{notes:?}");
     assert!(stood, "the fold was left latched: {notes:?}");
-}
-
-/// With no answer in the 30 s wait the lamp stays and stands up.
-#[test]
-fn an_ask_nobody_answers_ends_standing_up() {
-    let (asked, said, stood) = unplug_with_turn_off(
-        &[serde_json::json!({"done":{"shutting_down":true}})],
-        None,
-        34,
-    );
-    let notes = notes(&said);
-    assert!(asked.is_empty(), "asked {asked:?}, said {notes:?}");
-    assert_eq!(notes.len(), 2, "{notes:?}");
-    assert!(notes[1].contains("Okay, I'll stay"), "{notes:?}");
-    assert!(stood);
 }
 
 /// #2602: a nudge's due chance that a gate drops or holds back says one

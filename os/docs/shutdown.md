@@ -179,8 +179,8 @@ Still to come:
 
 4. Voice: "Lamp, turn off", only with a spoken yes, never on a guess. The
    runner itself says it is going to sleep first (the Say step). Its first
-   use is the product's unplug: a confirmed fold asks, and only a spoken
-   yes (`turn_off_yes::is_yes`) sends the helper's request (unplug.md, step 7).
+   use is the product's unplug: the talk asks, and only with their yes does
+   the lamp fold and send the helper's request (unplug.md, step 7).
 
 The button (and later the voice) asks through [the request](#the-request); every way is behind `PAI_SHUTDOWN`.
 

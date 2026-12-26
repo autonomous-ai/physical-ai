@@ -65,7 +65,6 @@ pub mod service_write;
 pub mod stops;
 pub mod task;
 pub mod task_sure;
-pub mod turn_off;
 pub mod unplug;
 pub mod usage;
 pub mod visits;
@@ -1473,11 +1472,15 @@ pub struct UnplugLines {
     /// before it says the built-in words.
     #[serde(default = "UnplugLines::built_in_not_off")]
     pub not_off: String,
-    /// Said as written (#5777) at a confirmed fold with a turn-off socket,
-    /// asking whether to turn off: only a spoken yes to it turns the lamp
-    /// off (#5774's P2). A file from before it says the built-in words.
-    #[serde(default = "UnplugLines::built_in_ask_off")]
-    pub ask_off: String,
+    /// With a turn-off socket, what the person is asked before anything folds
+    /// (contract 0.320), as it goes on from "You asked somebody": the talk
+    /// asks it in its own words. A file from before it has the built-in one.
+    #[serde(default = "UnplugLines::built_in_asks_first")]
+    pub asks_first: String,
+    /// What pai-skills asked by itself at the fold before 0.320. Read so that
+    /// a lamp's older file still loads, and never said.
+    #[serde(default)]
+    pub ask_off: Option<String>,
     /// Said as written (#5777) when an update holds the turn-off: the lamp
     /// can't turn off yet, stands up and asks to be told again (#5763's
     /// call (a), point 5; #5777's P2: an update restarts pai-skills, so
@@ -1503,7 +1506,8 @@ impl UnplugLines {
             timeout: pai_voice::language::UNPLUG_TIMEOUT.into(),
             check: pai_voice::language::UNPLUG_CHECK.into(),
             not_off: Self::built_in_not_off(),
-            ask_off: Self::built_in_ask_off(),
+            asks_first: Self::built_in_asks_first(),
+            ask_off: None,
             updating: Self::built_in_updating(),
         }
     }
@@ -1512,8 +1516,8 @@ impl UnplugLines {
         pai_voice::language::UNPLUG_NOT_OFF.into()
     }
 
-    fn built_in_ask_off() -> String {
-        pai_voice::language::UNPLUG_ASK_OFF.into()
+    fn built_in_asks_first() -> String {
+        "whether to fold up and turn yourself off now".into()
     }
 
     fn built_in_updating() -> String {
@@ -1530,7 +1534,7 @@ impl UnplugLines {
             ("timeout", &self.timeout),
             ("check", &self.check),
             ("not_off", &self.not_off),
-            ("ask_off", &self.ask_off),
+            ("asks_first", &self.asks_first),
             ("updating", &self.updating),
         ] {
             if line.trim().is_empty()
@@ -3164,6 +3168,7 @@ fn watch_reset(skill: &Skill, trigger: &Trigger, held_us: u64, why: String) -> R
         held: None,
         asked: None,
         said_us: None,
+        said_yes: false,
         generation: None,
         skill: skill.name.clone(),
         events: vec![event(
@@ -7712,6 +7717,9 @@ pub struct Run {
     /// When what that ask is for was asked, if it said (contract 0.122): a stop asked no later
     /// than it doesn't end the run.
     pub said_us: Option<u64>,
+    /// The person said yes to what the skill asks first ([`UnplugLines::asks_first`], contract
+    /// 0.320), as `skills/run` brought it.
+    pub said_yes: bool,
 }
 
 impl Run {
@@ -7723,6 +7731,7 @@ impl Run {
             held: None,
             asked: None,
             said_us: None,
+            said_yes: false,
             generation: None,
             skill: skill.to_owned(),
             events,
@@ -8110,6 +8119,7 @@ fn wait_dropped_run(skill: &Skill, trigger: &Trigger, held_by: Option<String>) -
         held: None,
         asked: None,
         said_us: None,
+        said_yes: false,
         generation: None,
         skill: skill.name.clone(),
         events: vec![event(&skill.name, SkillStage::Answered, why, Some(false))],
@@ -8878,6 +8888,7 @@ impl Engine {
                             held: None,
                             asked: None,
                             said_us: None,
+                            said_yes: false,
                             generation: None,
                             skill: skill.name.clone(),
                             events: Vec::new(),
@@ -9237,6 +9248,7 @@ impl Engine {
             return Ok(Run {
                 asked: None,
                 said_us: None,
+                said_yes: false,
                 skill: first.clone(),
                 events: vec![event(
                     first,
@@ -9335,6 +9347,7 @@ impl Engine {
         Ok(Run {
             asked: None,
             said_us: None,
+            said_yes: false,
             held: None,
             skill: targets[0].clone(),
             events: vec![event(
@@ -9843,6 +9856,7 @@ impl Engine {
                         held: None,
                         asked: None,
                         said_us: None,
+                        said_yes: false,
                         generation: None,
                         skill: skill.name.clone(),
                         events: Vec::new(),
@@ -9996,6 +10010,7 @@ impl Engine {
                 held: None,
                 asked: None,
                 said_us: None,
+                said_yes: false,
                 generation: None,
                 skill: name.clone(),
                 events: Vec::new(),
@@ -10640,6 +10655,7 @@ impl Engine {
                         held: None,
                         asked: None,
                         said_us: None,
+                        said_yes: false,
                         generation: None,
                         skill: name.clone(),
                         events: vec![event(
@@ -10685,6 +10701,7 @@ impl Engine {
                     held: None,
                     asked: None,
                     said_us: None,
+                    said_yes: false,
                     generation: None,
                     skill: skill.name.clone(),
                     events: Vec::new(),
@@ -11306,6 +11323,7 @@ impl Engine {
                             held: None,
                             asked: None,
                             said_us: None,
+                            said_yes: false,
                             generation: None,
                             skill: skill.name.clone(),
                             events: vec![event(
@@ -11345,6 +11363,7 @@ impl Engine {
                             held: None,
                             asked: None,
                             said_us: None,
+                            said_yes: false,
                             generation: None,
                             skill: skill.name.clone(),
                             events: vec![event(
@@ -11721,6 +11740,7 @@ impl Engine {
                                 held: None,
                                 asked: None,
                                 said_us: None,
+                                said_yes: false,
                                 generation: None,
                                 skill: skill.name.clone(),
                                 events: vec![event(
@@ -11761,6 +11781,7 @@ impl Engine {
                                 held: None,
                                 asked: None,
                                 said_us: None,
+                                said_yes: false,
                                 generation: Some(self.generation.clone()),
                                 skill: skill.name.clone(),
                                 events: vec![event(
@@ -11806,6 +11827,7 @@ impl Engine {
                             held: None,
                             asked: None,
                             said_us: None,
+                            said_yes: false,
                             generation: None,
                             skill: other.clone(),
                             events: vec![event(other, SkillStage::Answered, why, Some(false))],
@@ -12011,6 +12033,7 @@ impl Engine {
                         held: None,
                         asked: None,
                         said_us: None,
+                        said_yes: false,
                         generation: None,
                         skill: other.clone(),
                         events: vec![event(
@@ -12143,6 +12166,7 @@ impl Engine {
             held: None,
             asked: None,
             said_us: None,
+            said_yes: false,
             generation: skill.scheduled_run(None).then(|| self.generation.clone()),
             skill: skill.name.clone(),
             events: vec![event(
@@ -12262,6 +12286,7 @@ impl Engine {
             held: None,
             asked: None,
             said_us: None,
+            said_yes: false,
             generation: skill.scheduled_run(None).then(|| self.generation.clone()),
             skill: skill.name.clone(),
             events: vec![event(
@@ -12427,6 +12452,7 @@ fn decide(
             held: None,
             asked: None,
             said_us: None,
+            said_yes: false,
             generation: generation.cloned(),
             skill: skill.name.clone(),
             events,
@@ -12449,6 +12475,7 @@ fn decide(
         held: None,
         asked: None,
         said_us: None,
+        said_yes: false,
         generation: generation.cloned(),
         skill: skill.name.clone(),
         events,
@@ -12738,6 +12765,8 @@ pub fn tools_file(skills: &[Skill]) -> Value {
 /// `skills` gives, by tool, the skill it runs, for the talker (`pai-mind`),
 /// which asks for it by that name on `skills/run`; a `[stop]` function and
 /// `stay_plugged_in` run no skill and aren't in it.
+/// `asks_first` names, by tool, what the person says yes to before it runs:
+/// the unplug skill's on a lamp that turns itself off at the fold.
 /// Body and core metadata follow the same enabled/media filters and first
 /// emitted name as the tools; an omitted definition cannot add a body grant
 /// or core priority.
@@ -12756,6 +12785,7 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
     let mut core: Vec<&str> = Vec::new();
     let mut searches = serde_json::Map::new();
     let mut runs = BTreeMap::new();
+    let mut asks_first = BTreeMap::new();
     for skill in skills.iter().filter(|skill| skill.enabled) {
         if skill.requested_audio().is_some() && !enabled {
             continue;
@@ -12764,6 +12794,10 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
             && !tools.iter().any(|tool| tool["name"] == *name)
         {
             runs.insert(name.as_str(), skill.name.as_str());
+            if skill.prepares_unplug() && unplug::turns_off() {
+                let lines = skill.unplug.clone().unwrap_or_else(UnplugLines::built_in);
+                asks_first.insert(name.as_str(), lines.asks_first);
+            }
             if skill.permissions.body {
                 moving.push(name);
             }
@@ -13032,6 +13066,10 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
     // For the talker, which runs a skill by its name on `skills/run`.
     if !runs.is_empty() {
         file["skills"] = json!(runs);
+    }
+    // And what it asks the person before it may have one done (contract 0.320).
+    if !asks_first.is_empty() {
+        file["asks_first"] = json!(asks_first);
     }
     if !whens.is_empty() {
         // By name, as the tools are.

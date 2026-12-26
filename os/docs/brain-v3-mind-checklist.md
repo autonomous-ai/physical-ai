@@ -171,7 +171,7 @@ Today, in the product's defaults at this branch's base (main `87324dc266`): **on
 | 143 | A · unanswered audio | on | A clipped opening lost. | Code | Not one of the twelve: the voice's own hearing (§5). In `pai-voice`. Unchanged. |
 | 144 | A · CUT_KEEPS_NAME | on | A pause after the name meant saying it again. | Code | Not one of the twelve: the voice's own hearing (§5). In `pai-voice`. Unchanged. |
 | 145 | B · FORGET_ASKED | on | The model deleted facts nobody asked it to. | Code | **R12**. In `pai-memory`. Unchanged. |
-| 146 | B · MEMORY_FORGET_ALL, FORGET_ABOUT | on | "Forget everything" erased without a question. | Code | **R12**. In `pai-memory` (the mind words the question). Unchanged. |
+| 146 | B · MEMORY_FORGET_ALL, FORGET_ABOUT | on | "Forget everything" erased without a question. | Code | **R12**. In `pai-mind`: it asks memory only with the yes of the same person, on the line after its question (contract 0.297). |
 | 147 | B · MEMORY_FORGET_DROPS_TALK | on | Forgotten facts came back from the talk in progress. | Code | **R12**. In `pai-mind`, on `memory/forgot`. The mind drops forgotten things from its thread when memory says so. |
 | 148 | B · LOOK_OUTLASTS_WORDLESS | on | A cough cancelled a look. | Test | A stray sound during a look doesn't lose the look's answer. |
 | 149 | B · look_told | on | A picture answer went to the wrong question. | Test | A picture's answer keeps its question and is given to the person who asked. |

@@ -1414,6 +1414,32 @@ fn a_reply_to_a_caller_gone_is_not_taken_and_not_an_error() {
     assert_eq!(taken, b"{\"done\":{\"language\":\"es\"}}\n");
 }
 
+/// "Forget everything about me" (contract 0.297): the mind has the town cleared, and can neither set
+/// it nor change anything else.
+#[test]
+fn the_mind_may_only_clear_the_town() {
+    let clear = "{\"owner_place\": null}\n";
+    assert!(change::mind_asker_may(clear));
+    let root = Root::new();
+    let (reply, _) = run(&root.config(), true, clear);
+    assert_eq!(reply, json!({"done": {"cleared": true}}));
+    for line in [
+        r#"{"person_name":"Lan"}"#,
+        r#"{"person_name":""}"#,
+        r#"{"person_name":null}"#,
+        r#"{"person_name":" "}"#,
+        r#"{"owner_place":{"name":"Hue","lat":16.5,"lon":107.6,"set_at":1}}"#,
+        r#"{"person_name":"","owner_place":null}"#,
+        r#"{"display_name":""}"#,
+        r#"{"language":"fr"}"#,
+        r#"{"shutdown":"lamp"}"#,
+        r#"["person_name",""]"#,
+        "",
+    ] {
+        assert!(!change::mind_asker_may(line), "{line}");
+    }
+}
+
 #[test]
 fn the_helper_answers_one_line_and_never_journals_a_name() {
     let root = Root::new();

@@ -172,8 +172,6 @@ pub const UNPLUG_TIMEOUT: &str = "I'm still plugged in, so I'm getting back up."
 pub const UNPLUG_CHECK: &str = "I can't get up by myself; I need to be checked.";
 pub const UNPLUG_NOT_OFF: &str =
     "I couldn't turn myself off just now, so please don't unplug me yet.";
-pub const UNPLUG_ASK_OFF: &str =
-    "My arm is folded. Shall I turn myself off now? Say yes, and I will.";
 pub const UNPLUG_UPDATING: &str = "I'm in the middle of an update, so I can't turn myself off yet. I'll get back up; ask me again once it's done.";
 
 /// What the lamp says when the owner's Update now (#7517) finds someone
@@ -633,18 +631,6 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
             "Je n'ai pas pu m'éteindre tout à l'heure, alors ne me débranchez pas encore, s'il vous plaît.",
             "Jeg kunne ikke slukke mig selv lige nu, så tag ikke stikket ud endnu.",
             "No pude apagarme hace un momento, así que todavía no me desenchufes, por favor.",
-        ],
-    ),
-    (
-        UNPLUG_ASK_OFF,
-        [
-            "Mình gập tay xong rồi. Mình tự tắt luôn nhé? Bạn nói “có” là mình tắt.",
-            "アームをたたんだよ。このまま電源を切ろうか？「はい」って言ってくれたら切るね。",
-            "我的手臂已经收好了。要我现在关机吗？说“好”，我就关。",
-            "팔을 접었어요. 지금 전원을 끌까요? '네'라고 하시면 끌게요.",
-            "Mon bras est replié. Je m'éteins maintenant ? Dites oui, et je le fais.",
-            "Min arm er foldet sammen. Skal jeg slukke mig selv nu? Sig ja, så gør jeg det.",
-            "Ya doblé mi brazo. ¿Me apago ahora? Di que sí y lo hago.",
         ],
     ),
     (
@@ -1314,7 +1300,6 @@ mod tests {
     #[test]
     fn only_a_fixed_line_is_kept_as_said() {
         assert!(is_fixed(UNPLUG_STAY));
-        assert!(is_fixed(UNPLUG_ASK_OFF));
         // The skills' own words (#5999).
         assert!(is_fixed(
             "The air reads like smoke. If something's burning, please check it."
