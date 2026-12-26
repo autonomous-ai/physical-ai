@@ -61,7 +61,7 @@ over a settled one (`pai-gate`, `pai-mind`, the voice's cut); who asks whether a
 line was called takes it (`pai-voice`, `pai-act`, `pai-tasks`). A line the model
 is asked about gets an early verdict, not called and with no `kind`, once its
 words are read, so the voice doesn't hold its turn; a line that asked for a stop or a
-pause gets none. It is settled by the model's answer, or at once when it can't be asked. It also says two facts for the model that
+pause gets none. It is settled by the model's answer (one for somebody else as soon as anybody speaks, or is asked about once more: rule 3), or at once when it can't be asked. It also says two facts for the model that
 answers the line (contract 0.122): `over`, what the lamp was at as the line was
 said (`words`, `move`, both, or absent), and `stop_sound`, that `pai-stop` heard
 what may be a stop in it or just before it; and `ended_us`, when the line ended.
@@ -103,6 +103,14 @@ A line is called, in this order:
    said before, with the lamp's own words, so "And tomorrow?" after an answer is known for what it is, and what the lamp itself was saying as the line was heard (contract 0.356). How long ago the lamp
    spoke calls nothing by itself. No rule of this program's weighs the answer. **So a line it takes
    wrongly as the lamp's is answered.** `pai-mind` starts its answer on the settled verdict.
+
+**One for somebody else is asked about once more if nobody answers it.** Whoever isn't sure that they were meant waits a
+moment, and answers if nobody else does. So a line the model took for a person's, or for the phone, itself, a pet or a
+radio is not settled yet. As soon as anybody says a word, the lamp too, it is, as not called. When nobody has for 3.4 s, the time in
+which nine in ten questions of a real talk are answered (`among-themselves/people.py`), the same question is asked with one
+fact more: "Nobody has answered it, for 3 s." The model's word on that is the last. What waits for no such line: an answer to
+somebody else (it is told on the first word that this one is for others), and a line whose sound was like "stop", for which
+the lamp stands still until it is settled. The journal says "nobody had answered it: asked again".
 
 **No answer is not a no.** With no key, no network, an error or a word it wasn't offered, nobody knows
 whom the line was said to: it isn't called, and the journal says so ("no answer", or "nobody could be asked"). The
