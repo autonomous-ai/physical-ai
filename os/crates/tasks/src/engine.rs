@@ -1858,10 +1858,9 @@ impl<P: Persistence> Engine<P> {
             Some(pai_msgs::ROBOT) if self.targets.contains_key(own) => Ok((own.to_owned(), None)),
             Some(pai_msgs::ROBOT) => Err(none(pai_msgs::NO_AGENT)),
             Some(on) => {
-                let to = pai_msgs::GoesTo::said(on).ok_or_else(|| none(pai_msgs::NO_COMPUTER))?;
-                let there = pai_msgs::computer_for(&self.targets_told(), &to);
-                let (target, agent) = there.map_err(none)?;
-                Ok((target, Some(agent)))
+                let targets = self.targets_told();
+                let (computer, agent) = pai_msgs::computer_for(&targets, on).map_err(none)?;
+                Ok((computer.alias.to_owned(), Some(agent.to_owned())))
             }
         }
     }
