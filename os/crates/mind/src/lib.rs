@@ -848,7 +848,12 @@ pub trait Senses: Send + Sync + 'static {
         #[cfg(not(test))]
         Arc::default()
     }
-    /// Whether `gate/senses` is open now: shut, muted or unheard, the lamp says nothing. Open by
+    /// What the lamp may say now (`gate/may_say`, contract 0.367): nothing while the gate isn't heard.
+    /// All by default.
+    fn may_say(&self) -> pai_msgs::GateMaySay {
+        pai_msgs::GateMaySay::of(pai_msgs::MaySay::All)
+    }
+    /// Whether `gate/senses` is open now: shut, muted or unheard, nothing comes in. Open by
     /// default.
     fn open(&self) -> bool {
         true
@@ -2866,7 +2871,7 @@ impl Mind {
                 }
                 results.push(serde_json::json!({
                     "ok": true,
-                    "state": "you sleep once your answer is said, and then hear and see nothing",
+                    "state": "you sleep once your answer is said, and then hear and see nothing; a timer, a reminder or an alarm they set still rings",
                     "woken_by": "a tap on your head, or your button",
                 }));
                 continue;

@@ -959,7 +959,9 @@ impl Mind {
             to: if ring {
                 SaidFor::Ring
             } else if due {
-                SaidFor::Due
+                SaidFor::Due {
+                    rings: self.owed_rings(&talk.id),
+                }
             } else {
                 SaidFor::answering(talk.answers.as_ref().map(|answers| answers.line.as_str()))
             },
@@ -1180,7 +1182,7 @@ impl Mind {
         }
         let within = by.saturating_duration_since(Instant::now());
         let mut sent = words.clone();
-        if to == SaidFor::Due {
+        if matches!(to, SaidFor::Due { .. }) {
             self.owed_words(&ids, whole.then_some(written.as_str()), &sent);
             // With a call, what it wrote isn't all it did: it is asked again.
             if whole && calls.is_empty() {
@@ -1262,7 +1264,7 @@ impl Mind {
                     sent.push(' ');
                     sent.push_str(&more);
                 }
-                if to == SaidFor::Due {
+                if matches!(to, SaidFor::Due { .. }) {
                     let all = format!("{written} {}", rest.join(" "));
                     self.owed_words(&ids, whole.then_some(all.as_str()), &sent);
                 }
@@ -1325,7 +1327,7 @@ impl Mind {
         let (call_id, cause) = (say_id(id, n), id.to_owned());
         let line = to.line().map(str::to_owned);
         let owed = match to {
-            SaidFor::Due => Some(SaidFor::Due),
+            SaidFor::Due { rings } => Some(SaidFor::Due { rings }),
             SaidFor::Ring => Some(SaidFor::Ring),
             SaidFor::Line(_) | SaidFor::Own => None,
         };

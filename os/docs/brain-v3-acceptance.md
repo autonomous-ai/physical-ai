@@ -156,6 +156,8 @@ A question answered, then the slide closed. `gate/muted` is muted for sleep (`as
 
 **A job that ends behind it: `slide-job`.** Their agent finishes while the slide is closed (`ends-behind-it`): told once, after it opens (`told-once`). Then the slide closes between "Hey Lamp" and the end of the question, which is never answered (`cut-stays-cut`).
 
+**What they set sounds on a lamp they put to sleep: `sleeps-and-rings`.** One is due while it sleeps: told then (`rings-asleep`), with the senses shut (`hears-nothing`). One is due while it is muted and one behind the slide: silent there, told after (`silent-muted`, `silent-slide`). Each is told once (`told-once`).
+
 **It closes while the lamp looks for them: `slide-look`.** Once before the lamp has the picture and once with the picture at the model (`case-at-the-model`). No picture goes to the model behind the slide (`no-picture-closed`), neither question is answered (`cut-stays-cut`), and once it is open the lamp looks and answers again (`looks-again`).
 
 ## What the scenes need

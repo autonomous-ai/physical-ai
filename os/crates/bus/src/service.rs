@@ -872,22 +872,25 @@ impl Server {
         // it, if it names it, and that part is listed by unit and user.
         // Its request then says that unit, as a lamp's kernel would: a server
         // that judges an ask by its caller's unit (`body/move`) judges the
-        // same here.
+        // same here. One that stands in for several parts is each of them, as
+        // for a topic's reader ([`crate::writers`]).
         #[cfg(feature = "sim-paths")]
         let (allowed, kernel) = {
             let mut kernel = kernel;
-            let part = kernel
-                .as_ref()
-                .filter(|_| !allowed)
-                .and_then(|caller| crate::sim_units::named(self.bus.root(), caller.pid))
-                .filter(|(unit, user)| {
-                    self.named
-                        .iter()
-                        .any(|(listed, as_user)| listed == unit && as_user == user)
-                });
+            let part = kernel.as_ref().filter(|_| !allowed).and_then(|caller| {
+                let (root, pid) = (self.bus.root(), caller.pid);
+                let first = crate::sim_units::named(root, pid);
+                let is = |unit: &str, user: &str| {
+                    first
+                        .as_ref()
+                        .is_some_and(|(its, as_user)| its == unit && as_user == user)
+                        || crate::sim_units::stands_for(root, pid, unit, user)
+                };
+                self.named.iter().find(|(unit, user)| is(unit, user))
+            });
             let named = part.is_some();
             if let (Some(caller), Some((unit, _))) = (&mut kernel, part) {
-                caller.unit = Some(unit);
+                caller.unit = Some((*unit).to_owned());
             }
             (allowed || named, kernel)
         };
