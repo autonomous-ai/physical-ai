@@ -13,7 +13,7 @@
 //! - The voice's end of the mind's own words is kept too: a cut by the person is what the next
 //!   line is told of ([`Kept::cut_of`], `crate::repair`).
 use pai_bus::Bus;
-use pai_msgs::{ActProgress, RobotOutcome, TasksProgress, WaitsFor, Went};
+use pai_msgs::{ActProgress, RobotOutcome, TaskWork, TasksProgress, WaitsFor, Went, WorkStatus};
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::io;
@@ -39,11 +39,32 @@ const SUBSCRIBER: &str = "mind";
 struct Said {
     /// The newest outcomes, by ask.
     outcomes: VecDeque<RobotOutcome>,
-    /// The asks whose work `pai-tasks` has, each with whether it began, and where it is done, as
+    /// The asks whose work `pai-tasks` has, each with how it stands there and where it is done, as
     /// `tasks/progress` last had it.
-    works: Vec<(String, bool, Option<String>)>,
+    works: Vec<(String, Stands, Option<String>)>,
     /// When that `pai-tasks` began.
     since_us: Option<u64>,
+}
+
+/// How work stands that `pai-tasks` has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stands {
+    /// It waits for its turn.
+    Waits,
+    Began,
+    /// It failed before its agent had it, or nobody knows whether it did.
+    Never,
+}
+
+impl Stands {
+    fn of(work: &TaskWork) -> Self {
+        match work.status {
+            WorkStatus::Failed if work.why.is_some() => Self::Never,
+            WorkStatus::Unsure => Self::Never,
+            _ if work.waits_for == Some(WaitsFor::Turn) => Self::Waits,
+            _ => Self::Began,
+        }
+    }
 }
 
 /// What an ask for work came to.
@@ -52,6 +73,8 @@ pub enum Began {
     /// It began, there.
     Begun(Option<String>),
     Not(String),
+    /// `pai-tasks` has it, and it didn't begin: that is told from `tasks/progress`, once.
+    Never,
     /// The `pai-tasks` that had the ask is gone, and the one there now knows of no such work.
     Lost,
 }
@@ -82,7 +105,8 @@ impl Kept {
                 .tasks
                 .into_iter()
                 .filter_map(|work| {
-                    Some((work.ask?, work.waits_for != Some(WaitsFor::Turn), work.on))
+                    let stands = Stands::of(&work);
+                    Some((work.ask?, stands, work.on))
                 })
                 .collect();
             said.since_us = works.since_us;
@@ -99,8 +123,16 @@ impl Kept {
     /// hasn't by `until`.
     pub fn began(&self, ask: &str, at_us: u64, until: Instant) -> Option<Began> {
         self.wait_for(until, |said| {
-            if let Some((_, begun, on)) = said.works.iter().find(|(work, ..)| work == ask) {
-                return begun.then(|| Began::Begun(on.clone()));
+            if let Some((_, stands, on)) = said.works.iter().find(|(work, ..)| work == ask) {
+                // Its end may be here before the list that has it.
+                let ended = said.of(ask).map(|end| end.outcome);
+                return match (stands, ended) {
+                    (Stands::Never, _) | (Stands::Waits, Some(Went::Dropped | Went::Failed)) => {
+                        Some(Began::Never)
+                    }
+                    (Stands::Waits, None) => None,
+                    _ => Some(Began::Begun(on.clone())),
+                };
             }
             // A work that began and ended has its outcome; it was no refusal.
             match said.of(ask) {
@@ -263,6 +295,39 @@ pub fn told(mut taken: Value, outcome: Option<&RobotOutcome>) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Work that waited for its turn and then failed isn't told as begun, whichever comes first, its end or
+    /// the list that says so.
+    #[test]
+    fn work_that_waited_and_failed_never_began() {
+        let kept = Kept::default();
+        let list = |more: Value| {
+            let mut work = serde_json::json!({"id": 1, "status": "started", "ask": "d-1-a1",
+                "line_us": 5, "cause": "l-1", "on": "office"});
+            (work.as_object_mut().unwrap()).extend(more.as_object().unwrap().clone());
+            let now = serde_json::json!({"store_id": "0a1b2c3d".repeat(4), "tasks": [work]});
+            kept.works(serde_json::from_value(now).unwrap());
+        };
+        let began = || kept.began("d-1-a1", 1, Instant::now());
+        let waits = serde_json::json!({"waits_for": "turn"});
+        list(waits.clone());
+        assert_eq!(began(), None);
+        for never in [
+            serde_json::json!({"status": "failed", "why": "folder_missing"}),
+            serde_json::json!({"status": "unsure"}),
+        ] {
+            list(never);
+            assert_eq!(began(), Some(Began::Never));
+        }
+        // It began, and failed at its work.
+        list(serde_json::json!({"status": "failed", "note": "Could not find cedar.csv"}));
+        assert_eq!(began(), Some(Began::Begun(Some("office".into()))));
+        list(waits);
+        let end = serde_json::json!({"ask": "d-1-a1", "who": "tasks", "what": "run",
+            "outcome": "failed", "why": "folder_missing", "at_us": 9, "took_ms": 1});
+        kept.keep(serde_json::from_value(end).unwrap());
+        assert_eq!(began(), Some(Began::Never));
+    }
 
     /// Every part the mind asks tells its own ends, and the mind takes each, as its product unit runs it:
     /// pai-tasks' was refused until it was listed (the agent task's run).

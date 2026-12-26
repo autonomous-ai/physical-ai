@@ -1260,6 +1260,11 @@ impl World {
         self.grown.work = Some(said.tasks);
     }
 
+    /// `pai-tasks` is gone: how its work stands nobody knows until it says so again.
+    pub fn tasks_gone(&mut self) {
+        self.grown.work = None;
+    }
+
     /// `account/state`, from `pai-cloud`. It says how long, in whole seconds: since when is one time
     /// through a spell.
     pub fn account(&mut self, said: pai_msgs::AccountState, at_us: u64) {
