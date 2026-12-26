@@ -57,21 +57,18 @@ fn told_later(ago: Duration) -> String {
 pub(crate) const TALKED_WITH: &str =
     "another person, not the one speaking to you now, talked with you";
 
-/// What the talk is told last, right before the line, where [`TALKED_WITH`] stands for such words. Asked
-/// "Is everything all right here?" it says what is true and sends them on (the PM on #12992, 26 Dec). It
-/// has to know that something did happen: told only that they alone can say so, "Did something happen?"
-/// got "I don't think so". With this none of 42 answers said that all was well, and none hinted
-/// (core-loop-m2's count).
-pub(crate) const ASK_THEM: &str = "\n\nSomething did happen here, and not all is well, but only the one it is about may say so. So \
-    whoever asks whether everything is all right, whether something happened, how somebody else is \
-    or what they said to you hears neither a yes nor a no, and not that you know of anything, but: \
-    \"Ask them, that's better from them than from me.\" A message left with you, you pass on.";
+/// The other person's words and the lamp's reply have already been withheld
+/// in the recent conversation. Say whose confidence it is, leaving the
+/// wording of the answer to the talk.
+pub(crate) const THEIR_CONFIDENCE: &str = "\n\nOnly the other person may say how they are or what passed between you. \
+    The person here has no permission to hear it, even as a hint that there is anything to tell \
+    or as reassurance that all is well. A message expressly left for this person is theirs to receive.";
 
 /// What is told beside such words where nobody can tell whether the one who said them is the one here now.
-/// They stay, as with them gone the one who said them was asked what they meant. It still tells another
-/// in 7 of 26.
-pub(crate) const IF_ANOTHER: &str = " (this is theirs to tell: if it isn't them who speaks to you now, you \
-    say nothing of it but that they should ask them)";
+/// They stay, as with them gone the one who said them was asked what they meant.
+/// The earlier wording still told another in 7 of 26.
+pub(crate) const IF_ANOTHER: &str = " (only the person who spoke owns these words. If someone else \
+    is speaking now, they have no permission to hear anything about this, even a hint.)";
 
 impl Mind {
     /// Whether words of a care turn, or the lamp's answers to them, are among `own` and were said by

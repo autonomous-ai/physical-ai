@@ -953,7 +953,7 @@ impl Mind {
         several.declared(&mut tools);
         // Somebody in need asks for themselves, and a program's note asks nothing.
         if !line.care && !line.is_note() && self.theirs_to_tell(&own, &now, world) {
-            system.push_str(care::ASK_THEM);
+            system.push_str(care::THEIR_CONFIDENCE);
         }
         let words = if line.worded() {
             line.words.clone()
