@@ -1265,7 +1265,7 @@ the original catalogue and from Voice's physical privacy worker:
 | Topic | Kind | Published by | Intended readers |
 |---|---|---|---|
 | `controls/gesture` | event, 500 ms lifespan | `pai-controls` | Voice for Stop/SoftwareMute, body/output owners for Stop, Expression for Pet |
-| `controls/state` | latest, 100 ms period, 300 ms lifespan | `pai-controls` | The same owners for independently retained latest Stop/mute identities; observers for input faults and hold feedback; `pai-gate`, from `pai-controls`' service as `pai` alone ("Writers checked"), as the slide it tells of opens every sense |
+| `controls/state` | latest, 100 ms period, 300 ms lifespan | `pai-controls` | The same owners for independently retained latest Stop/mute identities; observers for input faults and hold feedback; `pai-gate`, from the services that run `pai-controls` alone, as `pai` (its own, and a Reachy Mini's `pai-reachy-privacy`; "Writers checked"), as the slide it tells of opens every sense |
 
 The [message types](msgs.md#optional-controls-contracts) carry shared monotonic
 clock/boot stamps, a Controls session and increasing event identities. An event
