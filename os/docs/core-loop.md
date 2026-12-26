@@ -109,8 +109,8 @@ for "do this"**. The product owner agreed this split on 30 Nov.
 ## The voice, in detail
 
 Subscribers and rates as measured live on lamp-dbda at 21:03 on 30 Nov. Some
-programs subscribe only while they run a step: setup also reads `voice/heard` and
-`voice/said` during setup.
+programs subscribe only while they run a step: setup also reads `hearing/line` and
+`voice/line` during setup.
 
 | Publisher | Topic | Subscribers | How often |
 |---|---|---|---|

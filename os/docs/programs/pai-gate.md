@@ -4,7 +4,7 @@
 
 The hard stops: what the lamp must not do now, whatever any model wants. It can only close things.
 
-- **`gate/senses`:** may the lamp listen and look? Shut until the controls say the privacy slide is open, or that this lamp has none. Shut while the slide is closed or can't be read, and while a person has muted the lamp.
+- **`gate/senses`:** may the lamp listen and look? Shut until the controls say the privacy slide is open, or that this lamp has none. Shut while the slide is closed or can't be read, and while a person has muted the lamp. Said twice a second, good for 1.5 s; a gate that is stopped says shut first.
 - **A person's stop,** asked once on `act/request`, from a line `pai-mind` judged a stop or from a press.
 - **`gate/hold`:** what the others must hold back. Everything for three seconds after a stop. Moves only, while a sound may have been a stop.
 - **The record of a person's mute,** on disk, so it is still there after a restart. A hand, a paired computer and the app ask for it, or for its lift, on `gate/mute`.
@@ -33,7 +33,7 @@ The design also gives it `voice/say` to ask, which is not in the code yet.
 | `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-voice` |
 | `gate/hold` | kept | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world`; by the design, not seen in the code: `pai-schedule` |
 | `gate/muted` | kept | `pai-body`, `pai-cloud`, `pai-control`, `pai-controls`, `pai-selftest`, `pai-skills`, `pai-update`, `pai-world`; by the design, not seen in the code: `pai-bridge` |
-| `gate/senses` | kept | `pai-act`, `pai-mind`, `pai-voice` |
+| `gate/senses` | kept | `pai-act`, `pai-eyes`, `pai-mind`, `pai-voice` |
 | `voice/say` (the design's; not seen in the code) | – | `pai-mind`, `pai-voice`; by the design, not seen in the code: `pai-actions`, `pai-expression`, `pai-skills`, `pai-world` |
 
 ## Asks

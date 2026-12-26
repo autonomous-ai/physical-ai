@@ -9,8 +9,8 @@ use crate::{
 use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_ipc::act_ends::ActEnds;
 use pai_msgs::{
-    ActProgress, ActRequest, Actor, Claim, DrawnLight, GateHold, GateSenses, GateStop, Light,
-    LightOutranked, LightReached, LightRequest, LightShow, RobotOutcome, is_code,
+    ActProgress, ActRequest, Actor, Claim, DrawnLight, GateHold, GateStop, Light, LightOutranked,
+    LightReached, LightRequest, LightShow, RobotOutcome, is_code,
 };
 use std::{
     io,
@@ -422,9 +422,9 @@ fn stops(bus: &Bus) -> io::Result<Subscriber> {
     )
 }
 
-/// Until when the gate's word of `at_us` is good, as the contract has it for all it says.
+/// Until when the gate's hold said at `at_us` is good.
 fn lets_go(at_us: u64) -> u64 {
-    at_us + GateSenses::LASTS.as_micros() as u64
+    at_us + GateHold::LASTS.as_micros() as u64
 }
 
 /// `gate/hold` from `pai-gate` alone.

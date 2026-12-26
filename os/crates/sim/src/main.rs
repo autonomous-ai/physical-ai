@@ -681,8 +681,8 @@ impl VoicePlan {
                     .extend(pai_sim::real_voice::tasks_environment(folder, harness));
             }
         }
-        // Only with the camera grant: the voice says on `voice/camera_permit` when the camera may be open, and
-        // `pai_sim::eyes` says `camera/image` from the lamp's picture while it may.
+        // The voice says `voice/camera_permit` for its readers left (the thinking and the world view); the eyes go by the
+        // real `pai-gate`: `pai_sim::eyes` says `camera/image` from the lamp's picture while `gate/senses` is open.
         if self.eyes {
             launch.set.extend(pai_sim::eyes::voice_environment());
         }
@@ -1431,8 +1431,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                     || (ring.camera_marked_us != 0
                         && pai_ipc::monotonic_us().saturating_sub(ring.camera_marked_us)
                             < 1_500_000);
-            // A client's look (`--camera`, pai-control's file) or the always switch opens any camera. The voice's permit (`voice/camera_permit`) opens only the SIMULATED head
-            // (the MuJoCo world's): the host's own webcam is never opened for the voice's listening, only for a mark, a kit program's `camera/jpeg` or `--camera=always`.
+            // A client's look (`--camera`, pai-control's file) or the always switch opens any camera. The gate's word (`gate/senses`) opens only the SIMULATED head
+            // (the MuJoCo world's): the host's own webcam is never opened for the lamp's own looking, only for a mark, a kit program's `camera/jpeg` or `--camera=always`.
             let (head_open, host_open) = pai_sim::eyes::camera_open(
                 camera_always,
                 camera_on_mark,

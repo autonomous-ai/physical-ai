@@ -11,8 +11,8 @@
 use crate::scene::{Clock, Slide};
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{
-    Audio, ClockStamp, LineBy, LineSource, MicrophonePrivacy, Room, RoomState, SaidLine, Voice,
-    VoiceEvent, VoiceMute, VoiceProgress, VoiceState, VoiceTiming,
+    Audio, ClockStamp, LineBy, LineSource, MicrophonePrivacy, SaidLine, Voice, VoiceEvent,
+    VoiceMute, VoiceProgress, VoiceState, VoiceTiming,
 };
 use pai_volume::sound::{Mixer, Volume};
 use serde_json::{Value, json};
@@ -50,7 +50,9 @@ const STATE_EVERY_US: u64 = 1_000_000;
 /// `voice/state`: what the stand-in last said, said again once a second.
 struct State {
     publisher: Publisher,
-    now: Voice,
+    now: VoiceState,
+    /// The same for `voice/progress`, which the real voice says nothing of an exact line on.
+    progress: Voice,
     /// Its time is the bus's: the host's, or a scene's when the stand-in runs on one (`--brain` on a scene's clock).
     bus: Bus,
     /// When it was last said, on the bus's time.
@@ -75,7 +77,8 @@ impl State {
         }
         Self {
             publisher,
-            now: Voice::Resting,
+            now: VoiceState::of(Voice::Resting),
+            progress: Voice::Resting,
             bus: bus.clone(),
             said_us: None,
             saying: None,
@@ -85,21 +88,27 @@ impl State {
         }
     }
 
-    /// `asked`'s line begins; `cancelled` is what cuts it. For an exact one the state stays as it is, as the real voice's
-    /// does (`SpeechOrigin::unshown`): the body is not held by a computer's own words.
+    /// `asked`'s line begins; `cancelled` is what cuts it. An exact one that names no line it answers is a remark
+    /// (contract 0.286), as the real voice's is: the lamp speaks, and the body isn't held by it.
     fn begin(&mut self, asked: &Value, cancelled: &Arc<AtomicBool>) {
         self.saying = Some(Arc::clone(cancelled));
         self.stopped = false;
         self.spoken_over = false;
-        if asked["exact"] != true {
-            self.say(Voice::Speaking);
+        let exact = asked["exact"] == true;
+        if !exact {
+            self.progress = Voice::Speaking;
         }
+        self.say(VoiceState {
+            state: Voice::Speaking,
+            remark: exact && answers(asked).is_none(),
+        });
     }
 
     /// The line ended; whether a person stopped it.
     fn end(&mut self) -> bool {
         self.saying = None;
-        self.say(Voice::Resting);
+        self.progress = Voice::Resting;
+        self.say(VoiceState::of(Voice::Resting));
         std::mem::take(&mut self.stopped)
     }
 
@@ -114,11 +123,11 @@ impl State {
         true
     }
 
-    fn say(&mut self, now: Voice) {
+    fn say(&mut self, now: VoiceState) {
         self.now = now;
         let at_us = self.bus.now().monotonic_us;
         self.said_us = Some(at_us);
-        let _ = self.publisher.publish_json(at_us, &VoiceState::of(now));
+        let _ = self.publisher.publish_json(at_us, &now);
     }
 
     /// Whether a second has gone by on the bus's time since it was last said. Counted on that clock, not in turns of
@@ -161,13 +170,14 @@ fn standing(
     let mut lease = Lease::new(bus, scene)?;
     // The voice's own mute, never on here: a person's is `pai-gate`'s.
     let mut mute = bus.publisher_declared(VoiceMute::TOPIC, &VoiceMute::declaration(), "voice")?;
-    // What pai-expression reads of the voice (`voice/progress`, every 100 ms, as the product's catalogue asks) and of the room (`room/state`, once a
-    // second): a voice at rest, ready to listen, in a quiet room. With them it grants a skill's rest, as on a lamp.
+    // What pai-expression reads of the voice (`voice/progress`, every 100 ms, as the product's catalogue asks): a voice at rest, ready to
+    // listen. With it, and a quiet room as pai-world has it, it grants a skill's rest, as on a lamp.
     let mut expression = if for_expression {
-        Some((
-            bus.publisher_declared(VoiceProgress::TOPIC, &VoiceProgress::declaration(), "voice")?,
-            bus.publisher_declared(RoomState::TOPIC, &RoomState::declaration(), "voice")?,
-        ))
+        Some(bus.publisher_declared(
+            VoiceProgress::TOPIC,
+            &VoiceProgress::declaration(),
+            "voice",
+        )?)
     } else {
         None
     };
@@ -176,8 +186,8 @@ fn standing(
     thread::spawn(move || {
         // When the mute was last said: by the clock, not by the loop, which a slow disk stretches.
         let mut muted_said_us = 0;
-        // When the voice's timing and the room were last said to pai-expression, by the bus's clock.
-        let (mut timing_said_us, mut room_said_us) = (None, None);
+        // When the voice's timing was last said to pai-expression, by the bus's clock.
+        let mut timing_said_us = None;
         for sequence in 1_u64.. {
             lease.say();
             let at_us = pai_ipc::monotonic_us();
@@ -186,13 +196,13 @@ fn standing(
                 // Paced by the host's clock, stamped on the bus's, as the lease is.
                 let _ = mute.publish_json(lease.now_us(), &json!({"muted": false}));
             }
-            if let Some((progress, room)) = expression.as_mut() {
+            if let Some(progress) = expression.as_mut() {
                 // On the bus's clock, which on a scene is the scene's: pai-expression steps on it, and refused a timing
                 // stamped by the host's as the future's, so it asked nothing of the head and no feeling showed there.
                 let at_us = lease.now_us();
                 if expression_due(timing_said_us, at_us, 100_000) {
                     timing_said_us = Some(at_us);
-                    let now = locked(&told).now;
+                    let now = locked(&told).progress;
                     let timing = VoiceTiming {
                         stamp: ClockStamp {
                             clock_id: clock_id.clone(),
@@ -214,14 +224,6 @@ fn standing(
                         ring: pai_msgs::RingTurn::default(),
                     };
                     let _ = progress.publish_json(at_us, &said);
-                }
-                if expression_due(room_said_us, at_us, 1_000_000) {
-                    room_said_us = Some(at_us);
-                    let quiet = RoomState {
-                        state: Room::Quiet,
-                        another_voice: None,
-                    };
-                    let _ = room.publish_json(at_us, &quiet);
                 }
             }
             {
@@ -434,13 +436,15 @@ fn tell(lines: &Mutex<Publisher>, asked: &Value, ask: Option<&str>, at_us: u64) 
         scope: None,
         ask: ask.map(str::to_owned),
         own: None,
-        answers: asked["answers_line"]
-            .as_str()
-            .filter(|line| pai_msgs::is_id(line))
-            .map(str::to_owned),
+        answers: answers(asked).map(str::to_owned),
     };
     let mut lines = locked(lines);
     let _ = lines.publish_json(at_us, &line);
+}
+
+/// The heard line `asked` answers, if it names one.
+fn answers(asked: &Value) -> Option<&str> {
+    (asked["answers_line"].as_str()).filter(|line| pai_msgs::is_id(line))
 }
 
 /// Tells a skill's line whose words the model writes (a hello, say), once it is over, as the real voice does
@@ -1158,7 +1162,7 @@ mod tests {
     }
 
     #[test]
-    fn the_state_rests_through_an_exact_line_which_a_stop_still_ends() {
+    fn a_line_is_said_speaking_and_a_remark_says_it_answers_nobody() {
         let dir = crate::test_root().join(format!("lsx-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let bus = Bus::new(dir.join("bus")).unwrap();
@@ -1169,12 +1173,29 @@ mod tests {
             .subscribe_typed(VoiceState::TOPIC, "test", VoiceState::TYPE)
             .unwrap();
         let mut state = State::new(publisher, &bus);
-        for (exact, begins) in [(true, None), (false, Some(Voice::Speaking))] {
+        for (asked, remark, progress) in [
+            (
+                json!({"text": "Hello.", "exact": true}),
+                true,
+                Voice::Resting,
+            ),
+            (
+                json!({"text": "Hello.", "exact": true, "answers_line": "l-1"}),
+                false,
+                Voice::Resting,
+            ),
+            (json!({"text": "Hello."}), false, Voice::Speaking),
+        ] {
             let cancelled = Arc::new(AtomicBool::new(false));
-            state.begin(&json!({"text": "Hello.", "exact": exact}), &cancelled);
-            let told = said.recv(Duration::from_millis(200)).unwrap();
-            let told = told.map(|message| message.parse::<VoiceState>().unwrap().state);
-            assert_eq!(told, begins, "exact: {exact}");
+            state.begin(&asked, &cancelled);
+            let message = said.recv(Duration::from_secs(2)).unwrap().unwrap();
+            let told = message.parse::<VoiceState>().unwrap();
+            assert_eq!(
+                (told.state, told.remark),
+                (Voice::Speaking, remark),
+                "{asked}"
+            );
+            assert_eq!(state.progress, progress, "{asked}");
             assert!(state.stop(false) && cancelled.load(Ordering::SeqCst));
             assert!(state.end());
             let message = said.recv(Duration::from_secs(2)).unwrap().unwrap();
@@ -1310,7 +1331,7 @@ mod tests {
             .subscribe_typed(VoiceState::TOPIC, "test", VoiceState::TYPE)
             .unwrap();
         assert!(state.due(), "never said: said at once");
-        state.say(Voice::Speaking);
+        state.say(VoiceState::of(Voice::Speaking));
         let told = states.recv(Duration::from_secs(3)).unwrap().unwrap();
         assert_eq!(
             (told.header.clock.as_deref(), told.header.at_us),
@@ -1382,15 +1403,13 @@ mod tests {
                 thread::sleep(Duration::from_millis(10));
             }
             thread::sleep(Duration::from_millis(1500));
-            for topic in [VoiceProgress::TOPIC, RoomState::TOPIC] {
-                let said = || bus.latest(topic).ok().flatten().is_some();
-                // A busy machine may need longer to say it.
-                let deadline = std::time::Instant::now() + Duration::from_secs(10);
-                while asked && !said() && std::time::Instant::now() < deadline {
-                    thread::sleep(Duration::from_millis(20));
-                }
-                assert_eq!(said(), asked, "{topic}, asked {asked}");
+            let said = || bus.latest(VoiceProgress::TOPIC).ok().flatten().is_some();
+            // A busy machine may need longer to say it.
+            let deadline = std::time::Instant::now() + Duration::from_secs(10);
+            while asked && !said() && std::time::Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(20));
             }
+            assert_eq!(said(), asked, "asked {asked}");
             let _ = std::fs::remove_dir_all(&dir);
         }
     }
