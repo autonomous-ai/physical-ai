@@ -241,12 +241,12 @@ pub(super) fn snooze<'de, D: Deserializer<'de>>(
 mod tests {
     use super::*;
 
-    /// Every value a stored reminder can hold, by `schema`. A new one can't
-    /// be read by the build before it, so it raises [`SCHEMA`] and this line
-    /// is written again: the `match`es below stop compiling on a new variant,
-    /// and the line pins the vocabulary to the schema (#1680).
+    /// Every value a stored reminder can hold. A new one can't be read by the
+    /// build before it, which then keeps that item and sounds the others
+    /// ([`SCHEMA`]): the `match`es below stop compiling on a new variant, and
+    /// whoever adds it writes this line again (#1680).
     #[test]
-    fn a_new_stored_value_comes_with_a_schema_bump() {
+    fn every_value_a_stored_reminder_can_hold_is_known_here() {
         use Weekday as W;
         let weekdays = [
             W::Monday,
@@ -366,7 +366,7 @@ mod tests {
                 5,
                 "repeat: weekdays days daily weekly every; weekday: monday tuesday wednesday thursday friday saturday sunday"
             ),
-            "a new stored value needs a `schema` bump (see SCHEMA): raise it, then write this line again"
+            "a new stored value must be one an older build can't read, never misreads (see SCHEMA): then write this line again"
         );
     }
 }
