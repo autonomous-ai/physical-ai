@@ -149,7 +149,7 @@ impl Door {
         let offered = reply(&start, true, store, |_, _| {});
         let mut confirm = json!({"op": "confirm", "ask": asked.id, "id": offered["id"],
             "prepared_digest": offered["prepared_digest"], "skill": asked.skill,
-            "on": on, "line_us": asked.line_us});
+            "on": on, "line_us": asked.line_us, "tell": asked.tell});
         if let Some(cause) = asked.cause {
             confirm["cause"] = json!(cause);
         }

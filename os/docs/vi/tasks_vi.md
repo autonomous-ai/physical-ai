@@ -59,7 +59,9 @@ không đổi việc; một `claim` sai dạng bị từ chối `bad_request`.
 
 Kỹ năng trên robot được yêu cầu qua topic `tasks/request`, chỉ từ pai-mind và
 pai-thought ([hợp đồng 0.217](../contract/0.217.md)): `{id, at_us, from, skill,
-words, cause?, line_us?, person?}`. Nó bắt đầu ngay. Yêu cầu của luồng suy nghĩ
+words, cause?, line_us?, person?, tell?}`. Nó bắt đầu ngay. `tell` là họ đã xin được báo khi
+việc kết thúc ([0.362](../contract/0.362.md)): nó được giữ cùng việc và có trên
+`tasks/progress`. Yêu cầu của luồng suy nghĩ
 chờ `call/verdict` về câu nói của nó; câu không nói với đèn, hoặc không có câu
 nào, thì đó là việc của chính đèn, và bị từ chối khi `gate/hold` hoặc world
 đang giữ chuyển động (`held`, `world_holds`). Việc đã bắt đầu có trên

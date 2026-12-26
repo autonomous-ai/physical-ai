@@ -439,6 +439,10 @@ pub struct TaskWork {
     /// nothing to tell, and for work nobody asked for aloud.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub untold: Option<u64>,
+    /// They asked to be told as it ends ([`TasksRequest::tell`]): its news is then an
+    /// answer to them, which waits for less than news nobody asked for.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tell: bool,
 }
 
 impl TaskWork {
@@ -537,6 +541,9 @@ pub struct TasksRequest {
     /// Memory's id of who said it ([`crate::known::is_person_id`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person: Option<String>,
+    /// They asked in that line to be told as it ends (contract 0.362).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tell: bool,
 }
 
 impl TasksRequest {
@@ -555,7 +562,8 @@ impl TasksRequest {
 
     pub fn check(&self) -> Result<(), Invalid> {
         let ids = [Some(&self.id), self.cause.as_ref()];
-        let no_line = self.cause.is_none() && (self.line_us.is_some() || self.person.is_some());
+        let no_line =
+            self.cause.is_none() && (self.line_us.is_some() || self.person.is_some() || self.tell);
         let person = self.person.as_deref();
         // The line that asks for work is its yes.
         let whose = match self.skill.as_deref() {
@@ -833,4 +841,28 @@ pub fn tasks_topics() -> Vec<(&'static str, Declaration)> {
         (TaskSignIn::TOPIC, TaskSignIn::declaration()),
         (TaskEngines::TOPIC, TaskEngines::declaration()),
     ]
+}
+
+#[cfg(test)]
+mod request_tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    /// Only a person's line can have asked to be told as the work ends; left out, nothing is said of it.
+    #[test]
+    fn only_a_line_asks_to_be_told() {
+        let ask = |cause: Value, tell: bool| {
+            let mut ask = json!({"id": "d-1-a1", "at_us": 1, "from": "talk", "skill": "look-for-things",
+                "words": "Where are my keys?", "cause": cause});
+            if tell {
+                ask["tell"] = json!(true);
+            }
+            serde_json::from_value::<TasksRequest>(ask).unwrap()
+        };
+        assert!(ask(json!("l-1"), true).check().is_ok());
+        assert!(ask(Value::Null, true).check().is_err());
+        let plain = ask(Value::Null, false);
+        assert!(plain.check().is_ok());
+        assert!(json!(plain).get("tell").is_none());
+    }
 }

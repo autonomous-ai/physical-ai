@@ -75,11 +75,13 @@ malformed `claim` is refused `bad_request`.
 
 A skill on the robot is asked for on the topic `tasks/request`, by pai-mind
 and pai-thought alone ([contract 0.217](contract/0.217.md)): `{id, at_us,
-from, skill?, on?, words, cause?, line_us?, person?}`. It starts at once.
+from, skill?, on?, words, cause?, line_us?, person?, tell?}`. It starts at once.
 Without a `skill` it is work for the lamp's agent, from pai-mind alone, for the
 line that asked: the asking is the yes ([0.269](contract/0.269.md)). It goes
 where the person set such work to go (`work_goes_to`), or to `on` when they said
-where. The ask's id is the work's number: the same ask again is the same work,
+where. `tell` is that they asked to be told as it ends ([0.362](contract/0.362.md)):
+it is kept with the work and told with it on `tasks/progress`. The ask's id is
+the work's number: the same ask again is the same work,
 after a restart too (`Request::Start`). One is handed over at a time; the next
 `waits_for` its `turn`, over a restart of pai-tasks too. The
 thinking's ask waits for `call/verdict` on its line; one not said to the lamp,

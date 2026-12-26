@@ -6675,6 +6675,28 @@ async fn work_goes_where_the_person_said_or_nowhere() {
     assert_eq!(told["content"], why.to_string());
 }
 
+/// That they asked to be told as it ends goes with the work, and is left out when they didn't.
+#[tokio::test]
+async fn that_they_asked_to_be_told_goes_with_the_work() {
+    for (args, tell) in [
+        (json!({"task": "tidy my notes", "tell": true}), true),
+        (json!({"task": "tidy my notes", "tell": false}), false),
+        (json!({"task": "tidy my notes"}), false),
+    ] {
+        let handed = Handed::answering(Ok(()));
+        let script = vec![
+            Turn::says(&[]).calling(START_TASK, args.clone()),
+            Turn::says(&["Okay."]),
+        ];
+        let (mind, _, _) = tasked(script, &handed);
+        let words = "Tidy my notes and tell me when it's done";
+        hear(&mind, said_by("l-20", words, Some(1))).await;
+        let asks = handed.asks();
+        assert_eq!(asks.len(), 1);
+        assert_eq!(asks[0].1.tell, tell, "{args}");
+    }
+}
+
 /// Work asked for starts on the asking, under its act's own id and the person's line, and the talk is
 /// told that it has begun and where. A second yes is nobody's business: nothing waits.
 #[tokio::test]
@@ -6773,6 +6795,7 @@ fn work_is_asked_for_once_and_known_to_have_begun_or_not() {
         line_us: Some(7),
         person: None,
         on: on.map(str::to_owned),
+        tell: on.is_some(),
         claim: pai_msgs::Claim {
             source: "pai-mind".to_owned(),
             priority: pai_msgs::Priority::Person,
@@ -6812,6 +6835,7 @@ fn work_is_asked_for_once_and_known_to_have_begun_or_not() {
             (asked.skill.as_deref(), asked.on),
             (Some("look-for-things"), None)
         );
+        assert!(!asked.tell, "nobody asked for that");
         works(1, begun("d-1-a1", "robot"));
         let there = |on: &str| Ok(Start::Begun(Some(on.to_owned())));
         assert_eq!(skill.join().unwrap(), there("robot"));

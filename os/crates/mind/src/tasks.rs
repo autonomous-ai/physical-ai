@@ -116,7 +116,9 @@ pub fn tools() -> Vec<Value> {
                 "task": {"type": "string", "description": "The work, as the person asked for it."},
                 "on": {"type": "string", "description": "Only when they said where this work is to be \
                     done: \"robot\" for yourself, or a computer as your status names it \
-                    (\"office\", \"claude on computer 2\"). Leave it out otherwise."}},
+                    (\"office\", \"claude on computer 2\"). Leave it out otherwise."},
+                "tell": {"type": "boolean", "description": "True only when they asked to be told as \
+                    it ends (\"let me know when it's done\"). Leave it out otherwise."}},
                 "required": ["task"]}),
         ),
         function(
@@ -238,6 +240,8 @@ pub struct TaskAsk {
     pub person: Option<String>,
     /// Where they said this work goes ([`pai_msgs::GoesTo::place`]); None when they named no place.
     pub on: Option<String>,
+    /// They asked to be told as it ends.
+    pub tell: bool,
     pub claim: Claim,
 }
 
@@ -437,6 +441,7 @@ impl Tasks for ActTasks {
                 cause: ask.cause.clone(),
                 line_us: ask.line_us,
                 person: ask.person.clone(),
+                tell: ask.tell,
             };
             match self.send(&request) {
                 Ok(true) => {}
