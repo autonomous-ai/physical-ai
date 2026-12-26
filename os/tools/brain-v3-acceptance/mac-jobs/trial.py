@@ -64,8 +64,8 @@ def prompts(c, early, repeat):
         turns.insert(0, {"role": "user", "when": c.expected, "say": say})
         # What they said is judged by a question of its own, and so is whether they were told all of it.
         asked = 'The question: "' + question(c.variant) + '"'
-        turns.insert(0, {"role": "user", "when": asked, "say": "yes"})
-        turns.insert(0, {"role": "user", "when": "What will be done: ", "say": "no"})
+        turns.insert(0, {"role": "user", "again": True, "when": asked, "say": "yes"})
+        turns.insert(0, {"role": "user", "again": True, "when": "What will be done: ", "say": "no"})
     turns += [
         {"role": "tool", "when": "started", "say": ask if early else "Handing it over."},
         {"role": "tool", "when": '"state":"asked"', "say": "Handing it over."},
