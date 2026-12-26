@@ -916,7 +916,6 @@ mod tests {
             cut: false,
             as_is: false,
             of: vec![of.into()],
-            misnamed: false,
             unheard: String::new(),
         }
     }

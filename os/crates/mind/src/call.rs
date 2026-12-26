@@ -1518,11 +1518,6 @@ impl Call {
     }
 }
 
-/// Whether the lamp's name, as speech to text writes it, is anywhere among `words`.
-pub(crate) fn names_the_lamp(words: &str) -> bool {
-    asked::has_the_name(words)
-}
-
 impl Line {
     /// Asked at a pause with the same words, its answer is already on its way.
     fn wait_for_answer(&mut self, to_ask: &mut Vec<String>) {

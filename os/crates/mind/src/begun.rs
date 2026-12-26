@@ -13,8 +13,8 @@ use crate::model::{Ask, Piece};
 use crate::remembered::{Found, Remembered};
 use crate::{
     Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, app_tools, aware_note, care, clock,
-    earlier_note, early_note, name_note, over_note, person_of, prompt_remembering, repair, rules,
-    set_note, sign_in, status, tasks, timed, timers, who_note, work,
+    earlier_note, early_note, over_note, person_of, prompt_remembering, repair, rules, set_note,
+    sign_in, status, tasks, timed, timers, who_note, work,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -461,9 +461,6 @@ impl Mind {
         };
         let changed = if begun.forgot_us != self.senses.forgot_us() {
             Some("a_forget")
-        } else if name_note(&begun.line) != name_note(line) {
-            // Told that its name wasn't there, it greeted the word that stood for it: "Halen! That's me."
-            Some("called_otherwise")
         } else if let Some(what) = as_heard_now.told_otherwise(line) {
             Some(what)
         } else if begun.whose != whose(line, world.as_ref()) {
@@ -873,7 +870,6 @@ impl Mind {
             .as_ref()
             .is_some_and(|held| held.tells_the_sound(line));
         system.push_str(&over_note(line, told));
-        system.push_str(name_note(line));
         system.push_str(early_note(line));
         system.push_str(care);
         // The person cut in on the last words: this line is answered knowing it, once. Paused by

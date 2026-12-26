@@ -4,6 +4,7 @@
 //! While `pai-voice` still hears for the lamp this says the same on topics of its own, which only the comparison
 //! reads.
 use crate::{
+    address::Address,
     again::{Again, Coming},
     care::Care,
     line::{Lines, Read},
@@ -143,6 +144,8 @@ struct Ear {
     again: Again,
     /// Second readings begun for lines that are over and that nobody has judged yet.
     ahead: Vec<(String, Ahead)>,
+    /// The name in each person's recording while it can still be read.
+    addresses: Vec<(String, Address)>,
     care: Care,
     /// The pause the mind is asked about, and which judges were there to read it.
     asked: Option<(u64, Vec<String>)>,
@@ -491,7 +494,13 @@ impl Ear {
         self.give(Sound::Heard(sound));
         let id = line.line;
         let next = self.next.take();
-        let (whole, tells) = (self.whole.clone(), self.tells.clone());
+        let (mut whole, tells) = (self.whole.clone(), self.tells.clone());
+        self.addresses
+            .retain(|(id, _)| self.again.keeps(id) || self.readings.iter().any(|r| r.line == *id));
+        if opened == OpenedBy::Person {
+            whole.address = Address::default();
+            self.addresses.push((id.clone(), whole.address.clone()));
+        }
         let line = id.clone();
         let task = self.runtime.spawn(async move {
             let kept = match next {
@@ -687,7 +696,10 @@ impl Ear {
     fn read_again(&mut self, Coming { line, sound }: Coming, mut ahead: Ahead) {
         self.counts.again += 1;
         self.say_line(&line);
-        let (id, whole, tells) = (line.line.clone(), self.whole.clone(), self.tells.clone());
+        let (id, mut whole, tells) = (line.line.clone(), self.whole.clone(), self.tells.clone());
+        if let Some((_, address)) = self.addresses.iter().find(|(of, _)| of == &id) {
+            whole.address = address.clone();
+        }
         let task = self.runtime.spawn(async move {
             let (read, why) = match ahead.join_next().await {
                 Some(Ok((read, why))) if read != Read::Failed => (read, why),
@@ -719,6 +731,7 @@ impl Ear {
         self.before.clear();
         self.words.clear();
         self.ahead.clear();
+        self.addresses.clear();
         self.held = None;
         // Told, and nothing more may be read of them.
         let over = std::mem::take(&mut self.over);
@@ -830,6 +843,7 @@ pub fn serve(
         over: Vec::new(),
         again: Again::default(),
         ahead: Vec::new(),
+        addresses: Vec::new(),
         care: Care::default(),
         asked: None,
         somebody,

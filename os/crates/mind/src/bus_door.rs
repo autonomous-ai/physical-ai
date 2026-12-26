@@ -1278,7 +1278,6 @@ impl Senses for BusSenses {
                         .is_none_or(|heard| !crate::held::split(&line.text, heard).1.is_empty()),
                 as_is: false,
                 of: line.of.clone(),
-                misnamed: false,
                 unheard: unheard.to_owned(),
             }
         });
