@@ -14,6 +14,25 @@ measurement. The product's
 without them publishes `invalid_model`. Without the privacy route Ears publishes levels and sudden changes,
 not music or laughter.
 
+## `ears/somebody`: is there a voice in this sound?
+
+The same model answers one private call ([contract 0.304](contract/0.304.md)),
+on a thread of its own, so that a long line never holds up the room's sounds.
+`pai-hear` attaches a line's sound from `mic2/audio`. It is heard a second at a
+time, a patch each half second and the last one at its end; a sound shorter than
+a patch (982 ms) has silence before it. The answer is the surest of Speech,
+Child speech, Conversation, Narration and Whispering in the surest patch.
+
+It is answered only while the microphones are open and the model may run: with
+the yes to room sounds where a lamp has no slide. The sound is overwritten with
+the answer, best effort as for a patch.
+
+**Counted** on 26 Dec through `examples/somebody_in.rs`, on lines the hearing had
+taken on one lamp, each from 300 ms before it begins: 52 of people, four of them
+too soft for microphone 1, have 0.95 to 1.00; 15 of the lamp's own motors 0.00 to
+0.37; 12 of the lamp's own voice 0.00 to 0.99. The recordings are of a room and
+stay on the builders' own computers.
+
 ## Purpose and boundaries
 
 Classify the existing room microphone (mic1, 16 kHz mono) locally. The

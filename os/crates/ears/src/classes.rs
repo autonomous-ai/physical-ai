@@ -110,6 +110,9 @@ const FOOTSTEPS: usize = 48;
 /// AudioSet's Knock, not Door. Tap (354) is left out: desk taps and typing
 /// raise it all day.
 const DOOR_GROUP: [usize; 4] = [348, 351, 352, 353];
+/// The classes that are somebody speaking: Speech, Child speech, Conversation, Narration and
+/// Whispering.
+const VOICES: [usize; 5] = [0, 1, 2, 3, 12];
 const CLASSES: usize = 521;
 /// The styles told, and AudioSet's classes for each: Classical music and
 /// Opera; Hip hop music; Jazz and Swing music; Rock music with its six kinds
@@ -454,7 +457,8 @@ impl Model {
         Ok(Self { plan })
     }
 
-    pub fn score(&self, features: &[f32]) -> Result<Heard, String> {
+    /// The 521 classes' logits for one patch's features.
+    fn logits(&self, features: &[f32]) -> Result<Vec<f32>, String> {
         let input = Tensor::from_shape(&[1, 1, FRAMES, MELS], features)
             .map_err(|error| error.to_string())?;
         let output = self
@@ -467,9 +471,22 @@ impl Model {
         if view.shape() != [1, CLASSES] || !view.iter().all(|x| x.is_finite()) {
             return Err("invalid classifier output".into());
         }
-        let logits = view
-            .as_slice()
-            .ok_or("classifier output is not contiguous")?;
+        view.as_slice()
+            .map(<[f32]>::to_vec)
+            .ok_or_else(|| "classifier output is not contiguous".into())
+    }
+
+    /// How sure it is that somebody speaks in one patch: the surest of [`VOICES`].
+    pub fn somebody(&self, features: &[f32]) -> Result<f32, String> {
+        let logits = self.logits(features)?;
+        Ok(VOICES
+            .iter()
+            .map(|&index| sigmoid(logits[index]))
+            .fold(0.0, f32::max))
+    }
+
+    pub fn score(&self, features: &[f32]) -> Result<Heard, String> {
+        let logits = &self.logits(features)?[..];
         let scores = SoundScores {
             speech: sigmoid(logits[SPEECH]),
             music: sigmoid(logits[MUSIC]),
