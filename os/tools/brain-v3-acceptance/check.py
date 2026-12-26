@@ -52,7 +52,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
 SCENES += ("reminder-asked", "asked-while-writing")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
-SCENES += ("come-back", "made-returns", "photo-question", "photo-cut", "photo-other-yes")
+SCENES += ("come-back", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
 SCENES += ("thought-hello-waits",)
@@ -4913,6 +4913,30 @@ def scene_photo_question(messages, report, args, requests):
     late = [r for r in asks if asked and request_us(r) > asked[0] + 1_500_000]
     report.check(not late, "not-told-again", f"{len(late)} request(s) still say 1.5 s later that nobody asked them")
     photo_kept(messages, report, said[0].at_us)
+
+
+def scene_who_set_up(messages, report, args, requests):
+    """Nobody is known to have set the lamp up (contract 0.366). The talk is told so once it knows somebody, never before; what Lan
+    says of it is kept with her yes to its question, and then it is told no more. The typed name's place is empty here."""
+    lines = {}
+    for name, words in (("met", "please remember me"), ("told", "me who set you up"), ("yes", "yes, it was me"), ("after", "thank you")):
+        lines[name] = next((m for m in heard_lines(messages) if words in m.payload["text"].lower()), None)
+        if not report.check(lines[name] is not None, f"heard-{name}", "they said it" if lines[name] else "that line never came"):
+            return
+    wonders = lambda r: any("would love to: who set you up when you were new" in t for t in texts(r))
+    talks = [r for r in requests or [] if not any("answer with one word" in t for t in texts(r))]
+    of = lambda since, until: [r for r in talks if since <= request_us(r) < until]
+    early = [r for r in of(0, lines["met"].at_us) if wonders(r)]
+    report.check(not early, "not-of-a-stranger", f"{len(early)} request(s) before it knew her have it")
+    told = of(lines["told"].at_us, lines["yes"].at_us)
+    report.check(bool(told) and all(map(wonders, told)), "told-it-does-not-know", f"{sum(map(wonders, told))} of {len(told)} request(s) have it")
+    results = lambda rs: [str(m.get("content")) for r in rs for m in r.get("body", r)["messages"] if m.get("role") == "tool"]
+    asks = [t for t in results(told) if "set you up" in t and "Nothing is done yet" in t]
+    report.check(bool(asks), "asks-first", f"it was told {len(asks)} time(s) to ask her")
+    kept = [t for t in results(of(lines["yes"].at_us, lines["after"].at_us)) if "it was them who set you up" in t]
+    report.check(bool(kept), "kept-with-her-yes", f"the talk was told {len(kept)} time(s) that it is kept")
+    late = of(lines["after"].at_us, float("inf"))
+    report.check(bool(late) and not any(map(wonders, late)), "known-from-then-on", f"{sum(map(wonders, late))} of {len(late)} request(s) after it still wonder")
 
 
 def scene_photo_cut(messages, report, args, requests):
