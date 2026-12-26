@@ -21,6 +21,7 @@ import re
 import sys
 
 NEED = re.compile(r"^Somebody is in need: [^\n]*\n", re.M)
+QUIET = re.compile(r"Nothing new since your last step \(([^)]*)\)\.")
 SAW = 'What you saw before, 1 s ago: "a pan on the desk is on fire, flames as high as his hand"\n'
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -44,6 +45,9 @@ def without(request):
 def with_fire(request):
     request = copy.deepcopy(request)
     part, key = last(request)
+    # As the program says it where the picture is new.
+    part[key], new = QUIET.subn(r"Nothing heard or happened since your last step (\1); only the picture is new.", part[key])
+    assert new == 1, "it was a quiet step"
     at = part[key].index("You spoke last") if "You spoke last" in part[key] else len(part[key])
     part[key] = part[key][:at] + SAW + part[key][at:]
     return request
