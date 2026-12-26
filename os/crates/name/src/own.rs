@@ -222,13 +222,10 @@ impl Own {
         saying.sounds_until_us = Some(end_us);
     }
 
-    /// Whether these are the words of an ask whose place in its sound is told.
-    fn is_told(&self, text: &str) -> bool {
-        let mut asks = self
-            .sayings
-            .iter()
-            .filter(|one| matches!(one.of, Of::Ask(_)));
-        asks.any(|one| one.text.trim() == text.trim())
+    /// Whether where an ask's words lie in its sound is told.
+    fn is_told(&self, ask: Option<&str>) -> bool {
+        let told = |one: &Saying| matches!(&one.of, Of::Ask(of) if ask == Some(of));
+        self.sayings.iter().any(told)
     }
 
     /// A piece of a reply's sound, when it plays (`voice/playout`).
@@ -438,7 +435,7 @@ impl Voice {
                 match (line.source, line.request) {
                     (LineSource::Reply, Some(request)) if !line.cut => own.played(request),
                     (LineSource::Reply, _) => {}
-                    _ if own.is_told(&line.text) => {}
+                    _ if own.is_told(line.ask.as_deref()) => {}
                     _ => own.line(&line.text, monotonic_us()),
                 }
             }
@@ -490,7 +487,6 @@ mod tests {
         own.heard("say-1", 6 * rate, 116 * S);
         assert!(!own.is_saying(116 * S + 700_000));
         // A line said as written is told on `voice/line` too: once is enough.
-        assert!(own.is_told(&format!("{first}{second}")));
-        assert!(!own.is_told("Good morning."));
+        assert!(own.is_told(Some("say-1")) && !own.is_told(Some("say-2")) && !own.is_told(None));
     }
 }

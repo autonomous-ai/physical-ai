@@ -133,7 +133,7 @@ line end, the samples), always 24 kHz, one channel, 16 bits, 20 ms a block. The 
 | `of` | The ask whose sound it is |
 | `from` | How many samples of that ask came before this block. For a block lost on the way silence of its length is played, so that all after it sounds at its time |
 | `last` | Nothing more comes of it. With `from` it says how long the ask was, so a lost end is known too |
-| `drop` | No sound with it: what is still in hand of `of` is not played, nor any block of it that arrives later. Without an `of`: everything |
+| `drop` | No sound with it: what is still in hand of `of` is not played, nor any block of it that arrives later. Without an `of`: everything. A `pai-speak` that starts says that first, until it is answered: one that died in a sentence left it without an end, and all that came after would wait behind it |
 
 **`speaker/played`**: event, about every 20 ms while it sounds; `pai-sound` writes, `pai-speak`, `pai-hear`, `pai-stop`,
 `pai-expression` and `pai-world` read.
