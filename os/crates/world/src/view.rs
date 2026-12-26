@@ -1390,6 +1390,7 @@ impl World {
             WorldTurn {
                 state: turn.state,
                 since_us: turn.since_us,
+                of_a_talk: false,
             },
         ));
         if turn.state == TurnState::Pausing && was != Some(TurnState::Pausing) {
@@ -1639,6 +1640,7 @@ impl World {
                 since_us: posture.since_us,
                 asked: posture.asked,
                 by_hand: posture.by_hand,
+                waits_for_hand: posture.waits_for_hand,
             });
         let hand = grown
             .hand
@@ -1705,7 +1707,10 @@ impl World {
             .filter(|(at, turn)| {
                 turn.state != TurnState::Ended && fresh(*at, crate::contract::TURN_US)
             })
-            .map(|(_, turn)| turn);
+            .map(|(_, turn)| WorldTurn {
+                of_a_talk: self.open_lines.said_in_a_talk(now_us),
+                ..turn
+            });
         let here = grown.here.filter(|_| {
             self.presence
                 .is_some_and(|(at, _)| fresh(at, crate::PRESENCE_US))
