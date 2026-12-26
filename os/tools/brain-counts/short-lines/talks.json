@@ -1,0 +1,72 @@
+{
+  "animal": [
+    ["Hey Lamp, think of an animal.", "I've got one. Ask away."],
+    ["Can it fly?", "Yes."],
+    ["At night?", "Usually."],
+    ["A bat?", "No. Think feathers."],
+    ["An owl?", "You got it."]
+  ],
+  "forecast": [
+    ["Hey Lamp, will it rain here today?", "Dry and sunny all day."],
+    ["And tomorrow?", "Showers in the afternoon."],
+    ["What time?", "Around three."],
+    ["How heavy?", "Just a drizzle."],
+    ["Sunday too?", "Sunday should be clear."]
+  ],
+  "visit": [
+    ["Hey Lamp, my cousin is visiting.", "When does she arrive?"],
+    ["Next Friday.", "How long is she staying?"],
+    ["Two nights.", "What does she like doing?"],
+    ["Riding bikes.", "Shall we find a bike trail?"],
+    ["Yes please.", "There's one along the river."]
+  ],
+  "story": [
+    ["Hey Lamp, tell me a story.", "Would you like a funny one or a scary one?"],
+    ["Funny.", "A bear walked into a bakery."],
+    ["Go on.", "He asked for a haircut."],
+    ["A haircut?", "He thought it was a bearber shop."],
+    ["Another one?", "A duck went to the library."]
+  ],
+  "room": [
+    ["Hey Lamp, what colour would suit my room?", "Do you want a cool or warm colour?"],
+    ["Warm.", "How about terracotta?"],
+    ["Too dark.", "A pale peach, then?"],
+    ["Less pink.", "A light honey colour?"],
+    ["And curtains?", "I'd pick cream linen."]
+  ],
+  "route": [
+    ["Hey Lamp, help me plan a day in Paris.", "Start with a walk along the Seine."],
+    ["Then where?", "Visit the Louvre."],
+    ["How long?", "Give it two hours."],
+    ["With kids?", "Try one hour and pick a few things."],
+    ["After that?", "Have a picnic in the gardens."]
+  ],
+  "recipe": [
+    ["Hey Lamp, help me make pancakes.", "How many people are eating?"],
+    ["Just two.", "Start with a cup of flour and one egg."],
+    ["No eggs.", "Try half a mashed banana instead."],
+    ["How ripe?", "A spotty yellow one works well."],
+    ["Then what?", "Stir in milk until the batter pours."]
+  ],
+  "language": [
+    ["Hey Lamp, teach me some Spanish.", "Hello is hola."],
+    ["Goodbye?", "Adiós."],
+    ["Again?", "Adiós."],
+    ["More slowly.", "A, di, ós."],
+    ["And thanks?", "Gracias."]
+  ],
+  "book": [
+    ["Hey Lamp, suggest a book for my niece.", "How old is she?"],
+    ["She's seven.", "Does she like animals?"],
+    ["Especially spiders.", "Try Charlotte's Web."],
+    ["Who's Charlotte?", "She's the spider."],
+    ["Sad ending?", "A little. You might read it together."]
+  ],
+  "weekend": [
+    ["Hey Lamp, help me choose a weekend activity.", "What would get you out of the house?"],
+    ["Maybe swimming.", "The pool or the sea?"],
+    ["The sea.", "Are you going with anyone?"],
+    ["My brother.", "You could make a day of it."],
+    ["What else?", "Take a picnic to the beach."]
+  ]
+}
