@@ -152,7 +152,7 @@ Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do;
   again within five minutes, unless they ask who to call. Its own words heard back are nobody's. When such an answer is
   cut and nothing is said for three seconds after it, the lamp says once that it is still here, with the line
   (`still_here`): never into words they are saying, as a line under way is heard out first and one for the lamp has
-  its own answer. A mute lets it go.
+  its own answer. Somebody else's line is none to them: it says so after that. A mute lets it go. **What somebody said in need is theirs to tell:** an answer to somebody else never ends with that line, and while another is known to be there, seen or heard, only the answer to such words does. Then the lamp says that it is still here, and no more (`place_for`, `STILL_HERE_BESIDE_ANOTHER`). Where nobody can say who is there the line goes: somebody may well be alone (the PM on #12992, 26 Dec).
   `PAI_REGION_FILE` and `PAI_CARE_LINES_FILE` are the unit's copies of the voice's two files, read as the mind starts.
 - **`mind/hear`** (private, the voice's unit): `pai_msgs::MindHearRequest`, checked. A note nobody said:
   it is answered at once, and worded as a line is, by a talk under the note's id. With `again` it is the end

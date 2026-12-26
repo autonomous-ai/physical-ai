@@ -261,6 +261,7 @@ Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prom
   thì vẫn được nhờ. **Một lượt chỉ có động tác, độ cao và lệnh dừng (`move`, `set_pose`, `stop`) không bao giờ chờ**:
   nhờ hai lần thì thân máy chỉ diễn lại, không có gì bị đặt hai lần.
 - **Bên cạnh một người đang gặp nguy** (hợp đồng 0.339) lời tự nghĩ ra của đèn được viết trọn trước, rồi mô hình được hỏi hai câu cùng lúc: đó có phải là mối nguy trong phòng lúc này không, và nó có kể ai đó đang ra sao hay đã nói gì không. Chỉ "có" rồi "không" mới được nói; còn lại đều giữ lại (`held`).
+- **Điều một người nói khi gặp nguy là của riêng họ.** Khi biết có người khác ở đó, đèn chỉ nói "mình vẫn ở đây"; dòng chỉ nơi có thể gọi được giữ lại tới khi họ ở một mình (`place_for`). Không ai biết có ai ở đó thì dòng ấy vẫn được nói.
 - **Lệnh giữ của cổng.** Mỗi hành động được hỏi cổng như hành động của một người (`GateHold::holds`
   với `person` và đầu ra của nó), đọc lại trước mỗi hành động. Mọi hành động trả lời một câu đều là
   của người đó, và không phạm vi nào giữ nó (hợp đồng 0.9, 0.10), nên lượt của một người không bao

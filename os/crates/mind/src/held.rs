@@ -386,11 +386,53 @@ pub struct Held {
     /// The act the last "wait" ended.
     ended: Mutex<Option<Ended>>,
     asked: Mutex<VecDeque<Asked>>,
+    need: Mutex<Option<Sayer>>,
 }
 
 impl Held {
+    /// Whether somebody else than the one in need is known to be there: beside them in view, or as whoever said one of
+    /// the last lines. Not when `world` has the one in need alone, nor where nobody can tell.
+    pub fn another_is_there(&self, world: Option<&Value>) -> bool {
+        let people = world.and_then(|world| world["people"].as_array());
+        if people.is_some_and(|people| people.len() > 1) {
+            return true;
+        }
+        let Some(need) = self.in_need() else {
+            return false;
+        };
+        let alone = need.is(&Sayer::alone(world), world) == Some(true);
+        let others = |one: &Asked| need.is(&one.whose.by, world) == Some(false);
+        !alone && (self.asked.lock()).is_ok_and(|asked| asked.iter().any(others))
+    }
+
+    /// Whether `line` is known to be somebody else's than who is in need.
+    pub fn is_anothers(&self, line: &str, world: Option<&Value>) -> bool {
+        let need = self.in_need();
+        need.is_some_and(|need| need.is(&self.whose(line).by, world) == Some(false))
+    }
+
+    /// Whether every line answered since `line` is known to be somebody else's than who said that one.
+    pub fn only_others_since(&self, line: &str, world: Option<&Value>) -> bool {
+        let by = self.whose(line).by;
+        self.asked.lock().is_ok_and(|asked| {
+            let mut since = asked.iter().rev().take_while(|one| one.line != line);
+            since.all(|one| by.is(&one.whose.by, world) == Some(false))
+        })
+    }
+
+    /// Who last said words of need, as they were seen then.
+    fn in_need(&self) -> Option<Sayer> {
+        self.need.lock().ok()?.clone()
+    }
+
     /// The person's `words`, the line `line`, are answered from now, `at_us`: `whose` they are.
     pub fn answering(&self, line: &str, whose: Whose, words: &str, at_us: u64) {
+        if whose.care
+            && whose.by.face.is_some()
+            && let Ok(mut need) = self.need.lock()
+        {
+            *need = Some(whose.by.clone());
+        }
         if let Ok(mut asked) = self.asked.lock() {
             while asked.len() >= ASKED_KEPT {
                 asked.pop_front();

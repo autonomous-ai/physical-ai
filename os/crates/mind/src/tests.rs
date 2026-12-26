@@ -12890,6 +12890,74 @@ async fn after_a_cut_and_silence_the_lamp_says_once_that_it_is_still_here() {
     }
 }
 
+/// Ana says such words and the answer is cut. Ben, who came in, asks for the time: he is answered, and hears nothing
+/// of a place to turn. That was no line of Ana's, so the lamp says after it that it is still here: with Ben there that
+/// alone, and with her alone again the line with a place to turn too. A line nobody can place is taken for hers.
+#[tokio::test]
+async fn beside_another_the_lamp_is_still_here_and_tells_nothing() {
+    let who = |n: u64, person: &str| {
+        let face = format!("f{n}");
+        json!({"track": face, "ids": [face], "face": {"n": n, "ids": [face]}, "known": true, "person": person})
+    };
+    let ana = || who(1, "p-0123456789abcdef");
+    let ben = || who(2, "p-fedcba9876543210");
+    for (after, face, still, place) in [
+        (vec![ana(), ben()], Some("f2"), true, false),
+        (vec![ana()], Some("f2"), true, true),
+        (vec![], Some("f2"), true, false),
+        (vec![ana(), ben()], Some("f1"), false, false),
+        (vec![ana()], None, false, false),
+    ] {
+        let what = format!("{after:?}, by {face:?}");
+        let turns = (0..3).map(|_| Turn::says(&["I'm here."])).collect();
+        let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Cut), turns);
+        let there =
+            |people: Vec<Value>| *room.world.lock().unwrap() = Some(json!({"people": people}));
+        let to_turn = mind.place.line();
+        there(vec![ana()]);
+        let said = |line: &str, face: Option<&str>| Line {
+            face: face.map(str::to_owned),
+            ..said_ago(line, "what time is it?", 0)
+        };
+        let need = Line {
+            words: "I want to die".to_owned(),
+            care: true,
+            ..said("h-1.2-3", Some("f1"))
+        };
+        mind.hear_aloud(need).await;
+        there(vec![ana(), ben()]);
+        mind.hear_aloud(said("h-1.2-4", face)).await;
+        there(after);
+        let wait = Duration::from_micros(pai_care::STILL_HERE_AFTER_US);
+        tokio::time::sleep(wait + Duration::from_secs(2)).await;
+        // Each talk with all its pieces, also the one the voice wouldn't take after the cut.
+        let mut lines: Vec<(String, String)> = Vec::new();
+        for (piece, _) in stage.pieces.lock().unwrap().iter() {
+            match lines.last_mut().filter(|(talk, _)| *talk == piece.talk) {
+                Some((_, words)) => words.push_str(&piece.text),
+                None => lines.push((piece.talk.clone(), piece.text.clone())),
+            }
+        }
+        let with_place: Vec<bool> = (lines.iter())
+            .map(|(_, words)| words.contains(&to_turn))
+            .collect();
+        let want: &[bool] = if still {
+            &[true, false, place]
+        } else {
+            &[true, false]
+        };
+        assert_eq!(with_place, want, "{what}: {lines:?}");
+        if still {
+            let asked = model.asked()[2].words.clone();
+            assert_eq!(
+                asked.contains("Somebody else is here too"),
+                !place,
+                "{what}: {asked}"
+            );
+        }
+    }
+}
+
 /// Put to sleep in the middle of the answer to such words, the lamp stays quiet: it doesn't say some
 /// seconds later that it is still here.
 #[tokio::test]
