@@ -1479,12 +1479,14 @@ pub fn play_with(
                             state: SpeakingState::Yes,
                             score: 0.03,
                             from: Some(SpeakingFrom::Mesh),
+                            lips: None,
                         }
                     } else {
                         Speaking {
                             state: SpeakingState::No,
                             score: 0.0,
                             from: Some(SpeakingFrom::Mesh),
+                            lips: None,
                         }
                     },
                 ),
@@ -1521,6 +1523,7 @@ pub fn play_with(
                     state: SpeakingState::No,
                     score: 0.0,
                     from: Some(SpeakingFrom::Mesh),
+                    lips: None,
                 }),
                 follows: None,
             });

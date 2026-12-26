@@ -4479,6 +4479,15 @@ the score is on that one's scale: the corners' in eye distances a look
 with the known face's id the eyes give with the name
 ([Who is known, asked](#who-is-known-asked-10152)).
 
+**Beside it, `lips`** (contract [0.354](contract/0.354.md)):
+`{"fit":-0.42,"end_us":7000000}`, how well this face's lips fit the sound in
+its newest second read by Light-ASD (`PAI_EYES_SPEAKING_ASD`, below), as it
+was read, whatever `state` says. A line's begin and end are not the eyes' to
+know: whoever has them puts the seconds of the line together, and of two faces
+the one whose lips fit better said it. It stays on the face until its next
+second is read, for a minute at most; `end_us` says which second it is. Absent
+with none read under this passing id, and once the camera closed.
+
 - **The shape:** the mouth's width over the distance between the eyes.
   Moving, coming closer, turning and tilting scale both alike. A nod
   shortens only what runs up and down, and both of these run across, so it

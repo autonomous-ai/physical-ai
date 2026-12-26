@@ -346,6 +346,7 @@ fn starts_in_a_pause(name: &str, talk: bool) {
                     },
                     score: 0.0,
                     from: None,
+                    lips: None,
                 }),
                 follows: None,
             }],
