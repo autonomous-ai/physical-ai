@@ -7326,8 +7326,9 @@ fn a_new_lamp_is_told_what_it_has_not_met_yet() {
         "\nYou have not yet learned anybody's face, had your head touched, or been called by your name."
     );
     assert_eq!(now_note(&json!({"at_ms": 100_000, "self": {}})), "");
-    let world = json!({"self": {"meeting": {"updating": false}, "health": "ok"}});
-    assert_eq!(told_world(&world), json!({"self": {"health": "ok"}}));
+    let world = json!({"self": {"meeting": {"updating": false}, "health": "ok",
+        "needs": {"rest": 1}}});
+    assert_eq!(told_world(&world), json!({"self": {"needs": {"rest": 1}}}));
     // What isn't well with it is told in the part's own words, once.
     let world = json!({"at_ms": 200_000, "self": {"unwell": [
         {"part": "eyes", "level": "warn", "says": "the camera does not open", "since_us": 20_000_000},
