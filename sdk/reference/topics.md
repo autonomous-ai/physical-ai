@@ -2820,7 +2820,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/CameraPermit` v1 · **Kind** latest · **Rate** at least every 500 ms; each good for 1.5 s · **Seen** not seen on the lamp read
 
-Whether the camera may be open: the voice's `allowed`, yes every 0.5 s while the microphone is permitted and no at once when it is not. The camera's gate (#10152; the eyes' `permit.sock` until then): the eyes take it only from `pai-voice.service` run as root, by each datagram's kernel-named sender, never from the kept file
+Whether the camera may be open: the voice's `allowed`, yes every 0.5 s while the microphone is permitted and no at once when it is not. Until 26 Dec 2026 the camera's gate; the eyes go by `gate/senses` now, and `pai-thought` and `pai-world` still read this one, only from `pai-voice.service` run as root, by each datagram's kernel-named sender, never from the kept file
 
 - **Published by:** Voice, while it is given eyes (`PAI_EYES_PERMIT_SOCKET`; `body_link.rs`, `EyesLink`)
 - **Listened to by:** not said in docs/bus.md
@@ -6681,7 +6681,7 @@ Topics no group above takes.
 | [`gate/mute/reply`](#topic-gate-mute-reply) | `pai_msgs/GateMuteReply` | event | as it happens | not seen on the lamp read | `muted`, the mute as it now is, and `kept: true`, on disk. |
 | [`gate/mute/request`](#topic-gate-mute-request) | `pai_msgs/GateMuteRequest` | event | as it happens | not seen on the lamp read | The ask `gate/mute` (stem `pai_msgs/GateMute`, contract 0.19), to `pai-gate`: a person's mute (`muted: true`, with `reason: "sleep"` for a lamp put to sleep, and `muted_by`) or its lift (`muted: fa`… |
 | [`gate/muted`](#topic-gate-muted) | `pai_msgs/VoiceMute` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | Whether the voice's software mute is on (`muted`), and why: `reason: "sleep"` when a hold (the head's, the button's or the base's, #9036) or a spoken "go to sleep" put the lamp to sleep, absent for… |
-| [`gate/senses`](#topic-gate-senses) | `pai_msgs/GateSenses` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | Whether the senses may take anything in: `open`, `why` (always when shut) |
+| [`gate/senses`](#topic-gate-senses) | `pai_msgs/GateSenses` | latest | at least every 500 ms; each good for 1.5 s | not seen on the lamp read | Whether the senses may take anything in: `open`, `why` (always when shut) |
 | [`hearing/line`](#topic-hearing-line) | `pai_msgs/HearingLine` | event | as it happens | not seen on the lamp read | A heard line, every one while the lamp is awake, said to it or not: `line`, `final`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `computer`), `who` (a slot), `face` (t… |
 | [`hearing/turn`](#topic-hearing-turn) | `pai_msgs/HearingTurn` | latest | each good for 500 ms | not seen on the lamp read | Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known. |
 | [`mind/decision`](#topic-mind-decision) | `pai_msgs/MindDecision` | event | as it happens | not seen on the lamp read | What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), all its `acts`, however many (`act`… |
@@ -7619,7 +7619,7 @@ Example values (made up from the type, not from a lamp):
 
 ### `gate/senses`
 
-**Type** `pai_msgs/GateSenses` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
+**Type** `pai_msgs/GateSenses` v1 · **Kind** latest · **Rate** at least every 500 ms; each good for 1.5 s · **Seen** not seen on the lamp read
 
 Whether the senses may take anything in: `open`, `why` (always when shut)
 
