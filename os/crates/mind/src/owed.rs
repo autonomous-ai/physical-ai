@@ -265,7 +265,7 @@ pub(crate) fn whole_word(actors: &dyn Actors, work: &TaskWork, word: u64) -> Opt
     if !work.note_is_cut() {
         return None;
     }
-    let said = said_last(actors, work, word)?;
+    let said = said_last(actors, work.id, word)?;
     // What it asks while it waits, as `pai-tasks` gives the note.
     let of = if work.waits_for.is_some() {
         "ask"
@@ -274,39 +274,6 @@ pub(crate) fn whole_word(actors: &dyn Actors, work: &TaskWork, word: u64) -> Opt
     };
     let whole = said[of].as_str().map(str::trim);
     whole.filter(|whole| !whole.is_empty()).map(str::to_owned)
-}
-
-/// The lamp's lines of its `own` that were `since` then and of which anything was heard, the newest last.
-fn said_since(own: &[crate::Own], since: Duration) -> Vec<&crate::Own> {
-    let mut said: Vec<_> = (own.iter())
-        .filter(|own| own.lamps() && own.ago < since && !own.text.trim().is_empty())
-        .collect();
-    said.sort_by_key(|own| std::cmp::Reverse(own.ago));
-    said
-}
-
-/// Whether how much of `own` was heard is known: cut short with nothing told of where, it isn't.
-fn known(own: &crate::Own) -> bool {
-    !own.cut || !own.unheard.is_empty()
-}
-
-/// The lamp's words they heard `since` then, by its lines `own`: none of a line nobody knows it of.
-pub(crate) fn surely_heard(own: &[crate::Own], since: Duration) -> String {
-    let said = said_since(own, since);
-    let said = said.iter().filter(|own| known(own));
-    let words: Vec<&str> = said.map(|own| own.text.trim()).collect();
-    words.join("\n")
-}
-
-/// The last thing they heard the lamp say, by its lines `own`, if that was `since` then: all its lines
-/// of the same answer or telling. With the last cut short and nothing told of where, nobody knows what
-/// they heard last: none, never the one before it.
-pub(crate) fn heard_last(own: &[crate::Own], since: Duration) -> Option<String> {
-    let mut heard = said_since(own, since);
-    let last = *heard.last().filter(|own| known(own))?;
-    heard.retain(|own| *own == last || own.of.iter().any(|of| last.of.contains(of)));
-    let words: Vec<&str> = heard.iter().map(|own| own.text.trim()).collect();
-    Some(words.join(" "))
 }
 
 /// Whether an answer to the question `work` waits with is theirs to give, who are `person` or somebody
@@ -323,30 +290,23 @@ pub(crate) fn may_answer(
         && theirs.unwrap_or_else(|| private && told_to(work, world, private).is_some())
 }
 
-/// The word `word` of `work` as `pai-tasks` keeps it.
-fn said_last(actors: &dyn Actors, work: &TaskWork, word: u64) -> Option<Value> {
+/// The word `word` of work `id` as `pai-tasks` keeps it.
+fn said_last(actors: &dyn Actors, id: u64, word: u64) -> Option<Value> {
     let call = format!("work-word-{}", clock::now_us());
-    let asked = json!({"id": work.id, "observation_id": word});
+    let asked = json!({"id": id, "observation_id": word});
     match actors.ask(WORK_WORD, &call, &asked) {
         Ok(mut said) => Some(said["data"].take()),
         Err(why) => {
-            eprintln!(
-                "pai-mind: work {}: its whole word isn't read: {why}",
-                work.id
-            );
+            eprintln!("pai-mind: work {id}: its whole word isn't read: {why}");
             None
         }
     }
 }
 
-/// The question `word` that `work` waits with, whole, and what of it they have to hear as it stands.
+/// The question `word` that work `id` waits with, whole, and what of it they have to hear as it stands.
 /// None when `pai-tasks` doesn't say: then nobody knows what they would say yes to.
-pub(crate) fn question(
-    actors: &dyn Actors,
-    work: &TaskWork,
-    word: u64,
-) -> Option<(String, Vec<String>)> {
-    let said = said_last(actors, work, word)?;
+pub(crate) fn question(actors: &dyn Actors, id: u64, word: u64) -> Option<(String, Vec<String>)> {
+    let said = said_last(actors, id, word)?;
     let question = said["ask"].as_str()?.trim();
     let say = serde_json::from_value(said["say"].clone()).unwrap_or_default();
     (!question.is_empty()).then(|| (question.to_owned(), say))
@@ -911,7 +871,7 @@ impl Mind {
             let theirs = there(work) == Some(true);
             let mut item = work_item(work, theirs);
             if theirs && work.asks.is_some() {
-                if let Some((whole, say)) = question(self.actors.as_ref(), work, *word) {
+                if let Some((whole, say)) = question(self.actors.as_ref(), work.id, *word) {
                     item["text"] = json!(whole);
                     item["say"] = json!(say);
                 }
@@ -1128,51 +1088,6 @@ mod tests {
     use crate::model::{End, Scripted, Turn};
     use crate::{Decision, Decisions, Senses, acts};
     use std::sync::Mutex;
-
-    /// Only the last they heard is what they answer: the parts of one telling are one, a line nobody
-    /// heard a word of is passed over, and one said since the question is another.
-    #[test]
-    fn what_they_heard_last_is_one_telling_of_the_lamps() {
-        let own = |ago: u64, text: &str, of: &str| crate::Own {
-            ago: Duration::from_secs(ago),
-            theirs: false,
-            by: crate::Sayer::default(),
-            text: text.to_owned(),
-            cut: false,
-            as_is: false,
-            of: vec![of.to_owned()],
-            misnamed: false,
-            unheard: String::new(),
-        };
-        let since = Duration::from_secs(60);
-        let mut lines = vec![
-            own(90, "Good morning.", "m-1"),
-            own(20, "It's to Ben.", "w-1"),
-            own(18, "Shall I send it?", "w-1"),
-        ];
-        let last = |lines: &[crate::Own]| heard_last(lines, since);
-        assert_eq!(last(&lines[..1]), None, "from before it was asked");
-        assert_eq!(last(&lines).unwrap(), "It's to Ben. Shall I send it?");
-        lines.push(own(5, "", "l-2"));
-        lines[3].unheard = "Shall I dim the light?".to_owned();
-        assert_eq!(last(&lines).unwrap(), "It's to Ben. Shall I send it?");
-        lines.push(own(4, "Shall I dim the light?", "l-2"));
-        assert_eq!(last(&lines).unwrap(), "Shall I dim the light?");
-        let sure = |lines: &[crate::Own]| surely_heard(lines, since);
-        assert!(sure(&lines).ends_with("Shall I dim the light?"));
-        // Cut short with nothing told of where: not known, and never the question before it.
-        lines[4].cut = true;
-        assert_eq!(last(&lines), None);
-        assert_eq!(sure(&lines), "It's to Ben.\nShall I send it?");
-        // What was cut before it and said after all is told with it.
-        lines.truncate(3);
-        lines[1].cut = true;
-        assert_eq!(last(&lines).unwrap(), "It's to Ben. Shall I send it?");
-        // Told where, it is what they heard of it.
-        (lines[2].cut, lines[2].text) = (true, "Shall I".to_owned());
-        lines[2].unheard = "send it?".to_owned();
-        assert_eq!(last(&lines).unwrap(), "It's to Ben. Shall I");
-    }
 
     /// An address is heard whole or not at all, whatever sign it begins with, and however it is quoted.
     #[test]

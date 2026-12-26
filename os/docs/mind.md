@@ -273,10 +273,13 @@ that work is done, failed or waits is said. `tasks/progress` has at most 300 cha
 (`tasks/get_observation`, contract [0.312](contract/0.312.md)) before it is told. Work that failed before its agent had it has no words: `why` says what stood in its way. Work nobody can tell of whether it began (`unsure`, contract [0.281](contract/0.281.md)) is told as that, never as failed.
 
 **What an agent asks them** (`ask_person`, contract [0.312](contract/0.312.md)) is told in the same way, and only to whoever gave the work: while
-another is there and they aren't, it waits. Once they have heard it, their next line is looked at for the answer before the talk says anything
+another is there and they aren't, it waits. An answer goes to the agent word for word, by `pai-act`, and the talk is told what it was.
+
+**What waits for their answer** (`asked_first.rs`) is one list: what an agent asked, and what the lamp asks before it does it (contract
+[0.320](contract/0.320.md)). Once they have heard a question, each line of theirs is looked at for the answer, beside the talk's own
 (`their_answer`), by a question of its own to the model (`they_said.md`): is it a yes, a no, a change, an answer or something else? It is given the last they
-heard the lamp say, so a yes to something it asked since, or to a question's first words, is none. An answer goes to the agent word for word, by `pai-act`, and
-the talk is told what it was.
+heard the lamp say, so a yes to something it asked since, or to a question's first words, is none. With two open, a line can answer the one they were asked
+last; the one before stays open, and the talk is told to ask it again once the other is settled.
 
 ## Its rules
 

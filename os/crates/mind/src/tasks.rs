@@ -4,6 +4,7 @@
 //!   the yes, as for a skill ([`START_SKILL`]). The model is told that it has begun, or why it hasn't.
 //! - [`STOP_TASK`] stops work under way, by `act/ask` too, on the person's word alone. With several
 //!   going, the model is given them and asks which.
+use crate::asked_first::Reply;
 use crate::bus_door::SOURCE;
 use pai_bus::Bus;
 use pai_bus::service::Writer;
@@ -30,34 +31,27 @@ pub const SKILL_HAS: &str = "busy with it until it is over: a move of yours now 
 /// Work under way stopped, when the person asks.
 pub const STOP_TASK: &str = "stop_agent_task";
 
-/// What somebody's next line is to the question their agent waits with. A question of its own, with
-/// nothing else to do: a talk that had to answer, choose a function and remember that the agent hears
-/// nothing said "Okay, sending it now!" and called nothing (4 of 10), and never brought a no; asked so,
-/// 110 of 110 were right (core-loop-m2 on #12964, 26 Dec). It goes by the last they
-/// heard of the lamp: a yes to something it asked since is none to this.
-pub(crate) const WHAT_THEY_SAID: &str = include_str!("they_said.md");
-
-/// What the talk is told of work whose question they have just answered with `word`
-/// ([`WHAT_THEY_SAID`]), once the agent has it. None for a word that answers nothing.
-pub(crate) fn answered(word: &str) -> Option<&'static str> {
-    Some(match word.to_ascii_lowercase().as_str() {
-        "yes" => {
+/// What the talk is told of work whose question they have just answered with `reply`
+/// ([`crate::asked_first`]), once the agent has it. None for one that answers nothing.
+pub(crate) fn answered(reply: Reply) -> Option<&'static str> {
+    Some(match reply {
+        Reply::Yes => {
             "they have just answered its question with a yes. Your agent has it and is doing it now: it \
              isn't done yet, and you are told when it is"
         }
-        "no" => {
+        Reply::No => {
             "they have just answered its question with a no. Your agent has it and doesn't do it, and \
              you are told when it is over"
         }
-        "change" => {
+        Reply::Change => {
             "they have just answered its question: they want it, but something about it different. Your \
              agent has it and sees to that first: it isn't done yet, and you are told how it goes on"
         }
-        "answer" => {
+        Reply::Answer => {
             "they have just answered its question. Your agent has it and goes on with it, and you are \
              told when it is over"
         }
-        _ => return None,
+        Reply::Other => return None,
     })
 }
 /// What the talk is told of a yes given before they had heard all it goes to: `missing`, addresses.

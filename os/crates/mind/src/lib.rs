@@ -56,6 +56,7 @@ pub mod typed;
 pub mod work;
 
 use acts::Actors;
+use asked_first::{Asked, For, Reply};
 use model::{Ask, Call, Model, Piece};
 use pai_msgs::memory_record::Withheld;
 use serde::{Deserialize, Serialize};
@@ -1073,8 +1074,8 @@ pub struct Mind {
     /// The work going, for the next line, once somebody was asked which to stop
     /// ([`tasks::which_note`]).
     which: std::sync::Mutex<Option<tasks::AskedWhich>>,
-    /// What somebody was asked for their yes to, for the next line ([`asked_first::note`]).
-    asked_first: std::sync::Mutex<Option<asked_first::Asked>>,
+    /// What somebody was asked for their yes to, for the lines after it ([`asked_first::note`]).
+    asked_first: std::sync::Mutex<Vec<Asked>>,
     /// The reminder or timer that is due, and the ended work they weren't told of ([`owed`]).
     owed: std::sync::Mutex<Vec<owed::Owed>>,
     /// What is looked up on the web and not told yet ([`looked`]).
@@ -1951,7 +1952,12 @@ impl Mind {
             && let Ok(mut open) = self.asked_first.lock()
         {
             asked.question.clone_from(&answer.text);
-            *open = Some(asked);
+            // Asked once more, it is the same question.
+            let same = |one: &Asked| {
+                one.call().map(|call| &call.name) == asked.call().map(|call| &call.name)
+            };
+            open.retain(|one| !(same(one) && one.person == asked.person));
+            open.push(asked);
         }
         // Said by the mind's own asks, it is said only once the voice has: words nobody heard are no
         // answer, and memory doesn't keep them as one.
@@ -2060,8 +2066,27 @@ impl Mind {
     }
 
     async fn answer(&self, turn: u64, line: &Line, answer: &mut Answer) -> &'static str {
-        let answered = self.their_answer(turn, line, answer).await;
-        let (first, mut begun, reply) = self.first_of(line, answered, answer).await;
+        let mut asking = self.first_of(line, answer).await;
+        // The answer is made while the model says what this is to a question that waits. With an answer to
+        // that it is dropped: what it is for is done first, and the talk goes on from what came of it.
+        let (mut begun, mut with_yes) = (asking.pieces.take(), None);
+        if answer.was_asked.is_some() {
+            let pieces = begun
+                .take()
+                .unwrap_or_else(|| self.model.ask(asking.first.ask.clone()));
+            let judging = asking.judging.take();
+            match self.their_answer(turn, line, judging, answer).await {
+                Some(Came::Yes(call)) => {
+                    with_yes = Some(vec![call]);
+                    answer.their_yes = answer.was_asked.clone().map(|asked| (asked, false));
+                }
+                Some(Came::Agent(answered)) => {
+                    self.first_answered(line, &mut asking, answered).await;
+                }
+                None => begun = Some(pieces),
+            }
+        }
+        let first = asking.first;
         answer.reads = Some(first.took);
         self.told_from(&mut answer.telling, first.world.as_ref(), &first.missing);
         answer.telling.leave_out(first.unwritten);
@@ -2071,19 +2096,6 @@ impl Mind {
         answer.kept = first.kept;
         answer.wishes = first.wishes;
         let mut ask = first.ask;
-        // The answer is made while the model says whether this is their yes. With one it is dropped:
-        // what they were asked is done first, and the talk goes on from what came of it.
-        let mut with_yes = None;
-        if answer.was_asked.is_some() {
-            let pieces = begun.take().unwrap_or_else(|| self.model.ask(ask.clone()));
-            match self.take_their_yes(line, reply, answer).await {
-                Some(asked) => {
-                    with_yes = Some(vec![asked.call.clone()]);
-                    answer.their_yes = Some((asked, false));
-                }
-                None => begun = Some(pieces),
-            }
-        }
         // Each round is told what the one before came to, and may call again: read the timers, then
         // cancel one; what failed, then another way. One that calls nothing is the end.
         for _ in 0..MOST_ROUNDS {
@@ -2906,7 +2918,7 @@ impl Mind {
         told
     }
 
-    /// Whether they have said yes to `call`, by what this answer began with ([`Self::take_their_yes`]).
+    /// Whether they have said yes to `call`, by what this answer began with ([`Self::their_answer`]).
     /// `whether`: what they are asked, and who, when only their own yes counts ([`asked_first`]). With
     /// none they are asked in this answer. It can't be undone: with anything said since the yes, it isn't
     /// done, and they are still asked.
@@ -2918,7 +2930,7 @@ impl Mind {
         answer: &mut Answer,
     ) -> Yes {
         if let Some((asked, done)) = &mut answer.their_yes
-            && asked.call.name == function
+            && asked.call().is_some_and(|call| call.name == function)
             && asked.person == person
         {
             if *done {
@@ -2933,12 +2945,12 @@ impl Mind {
         }
         // As the model made it: a skill's own function stands in the run it became.
         let args = call.args.get("args").unwrap_or(&call.args).clone();
-        answer.asks_first = Some(asked_first::Asked {
-            call: Call {
+        answer.asks_first = Some(Asked {
+            of: For::Call(Call {
                 id: call.id.clone(),
                 name: function.to_owned(),
                 args,
-            },
+            }),
             whether: whether.to_owned(),
             person,
             line: answer.cause_id.clone(),
@@ -2949,47 +2961,94 @@ impl Mind {
         Yes::AskFirst
     }
 
-    /// What was asked for a yes, when `line` is that yes: `reply` is what the model was asked of it
-    /// already ([`Self::whether_yes`]). With a no nothing waits for them any more.
-    async fn take_their_yes(
+    /// What came of `line` as an answer to the question it can answer ([`asked_first`]), if it is one:
+    /// `judging` is what the model was asked of it already. After a no the lamp's own question waits no more.
+    async fn their_answer(
         &self,
+        turn: u64,
         line: &Line,
-        reply: Option<mpsc::Receiver<Piece>>,
-        answer: &Answer,
-    ) -> Option<asked_first::Asked> {
+        judging: Option<asked_first::Judging>,
+        answer: &mut Answer,
+    ) -> Option<Came> {
         let asked = answer.was_asked.clone()?;
         if !asked.is_for(self.who_said(answer).await.as_deref()) {
             return None;
         }
-        let reply = match reply {
-            Some(reply) => reply,
-            None => self.whether_yes(&asked, line)?,
+        let judging = match judging {
+            Some(judging) => judging,
+            None => self.judging(&asked, line).await?,
         };
-        match asked_first::reply(reply).await {
-            asked_first::Reply::Yes => Some(asked),
-            asked_first::Reply::No => {
-                self.answered_first(&asked);
+        let reply = asked_first::reply(judging.pieces).await;
+        match (asked.of.clone(), reply) {
+            (For::Call(call), Reply::Yes) => Some(Came::Yes(call)),
+            (For::Call(_), reply) => {
+                if reply == Reply::No {
+                    self.answered_first(&asked);
+                }
                 None
             }
-            asked_first::Reply::Other => None,
+            (For::Work { id, word }, reply) => {
+                let brought = self.bring(turn, line, (id, word, reply), &judging.missing, answer);
+                brought.await.map(Came::Agent)
+            }
         }
+    }
+
+    /// Their answer to question `word` of the agent at work `id` brought to it, word for word as it was
+    /// heard, before the talk says anything of it. A yes to what they haven't heard whole is none: `missing`.
+    async fn bring(
+        &self,
+        turn: u64,
+        line: &Line,
+        (id, word, reply): (u64, u64, Reply),
+        missing: &[String],
+        answer: &mut Answer,
+    ) -> Option<work::Answered> {
+        let told = tasks::answered(reply)?;
+        // They said more: that line has these words too, and is asked about whole.
+        if self.newest.load(Ordering::SeqCst) != turn {
+            return None;
+        }
+        let yes = reply == Reply::Yes;
+        // Whoever says no needn't know where it would have gone.
+        if yes && !missing.is_empty() {
+            let told = tasks::not_all_heard(missing);
+            return Some(work::Answered { id, told });
+        }
+        let tasks = self.tasks.clone()?;
+        let person = person_of(line, self.senses.world().as_ref());
+        let ask = self.task_ask(answer.ask_id(0), line, person);
+        let to = serde_json::json!({"task": id, "word": word, "yes": yes});
+        let words = line.all_words();
+        let brought = blocking(move || tasks.answer(&ask, to, &words)).await;
+        let why = brought.err().map(|why| tasks::short_code(&why));
+        let setting = why.clone().unwrap_or_else(|| "accepted".to_owned());
+        answer.called += 1;
+        answer.acts.push(Act::new("tasks", "answer", Some(setting)));
+        let told = match why.as_deref() {
+            None => told,
+            Some("answered_already") => tasks::ANSWERED_BEFORE,
+            Some(_) => tasks::NOT_BROUGHT,
+        };
+        let told = told.to_owned();
+        Some(work::Answered { id, told })
     }
 
     /// What waits for a yes goes with the talk it was asked in, as the world tells it.
     pub(crate) fn talk_over(&self) {
         let over = |world: Value| world["conversation_open"] == false;
-        if self.asked_first.lock().is_ok_and(|open| open.is_some())
+        if self.asked_first.lock().is_ok_and(|open| !open.is_empty())
             && self.senses.world().is_some_and(over)
             && let Ok(mut open) = self.asked_first.lock()
         {
-            *open = None;
+            open.clear();
         }
     }
 
     /// What they were `asked` waits for nobody any more.
-    fn answered_first(&self, asked: &asked_first::Asked) {
+    fn answered_first(&self, asked: &Asked) {
         if let Ok(mut open) = self.asked_first.lock() {
-            open.take_if(|open| open == asked);
+            open.retain(|open| open != asked);
         }
     }
 
@@ -3201,91 +3260,6 @@ impl Mind {
             Some(why) => serde_json::json!({"ok": false, "why": why}),
         };
         (Some(Act::new("tasks", verb, Some(setting))), told)
-    }
-
-    /// What `line` is to the question an agent of theirs waits with, the last they were asked, by a
-    /// question of its own ([`tasks::WHAT_THEY_SAID`]); and an answer brought to that agent, word for
-    /// word as it was heard, before the talk says anything of it.
-    async fn their_answer(
-        &self,
-        turn: u64,
-        line: &Line,
-        answer: &mut Answer,
-    ) -> Option<work::Answered> {
-        let tasks = self.tasks.clone()?;
-        if line.is_note() || !line.worded() {
-            return None;
-        }
-        let world = self.senses.world()?;
-        let person = person_of(line, Some(&world));
-        let ask = self.task_ask(answer.ask_id(0), line, person.clone());
-        let private = self.senses.private_room();
-        let mut work = work::of(&world)?;
-        // A line from before the question reached them answers something else.
-        work.retain(|work| {
-            owed::may_answer(work, person.as_deref(), &world, private)
-                && self.asked_them(work, ask.line_us)
-        });
-        let work = work.into_iter().max_by_key(|work| work.asks)?;
-        let word = work.asks?;
-        let (actors, senses, of) = (self.actors.clone(), self.senses.clone(), work.clone());
-        let read = tokio::task::spawn_blocking(move || {
-            let since = Duration::from_micros(clock::now_us().saturating_sub(word));
-            let own = senses.own_lines();
-            let heard = owed::heard_last(&own, since)?;
-            let (question, say) = owed::question(actors.as_ref(), &of, word)?;
-            let missing = owed::not_heard(say, &owed::surely_heard(&own, since));
-            Some((question, heard, missing))
-        });
-        let (question, heard, missing) = read.await.ok().flatten()?;
-        let words = line.all_words();
-        let quoted = |words: &str| words.trim().replace('"', "'");
-        let judged = format!(
-            "The question: \"{}\"\nThey last heard you say: \"{}\"\nThey said next: \"{}\"",
-            quoted(&question),
-            quoted(&heard),
-            quoted(&words)
-        );
-        let judged = Ask::line(tasks::WHAT_THEY_SAID, &judged, Vec::new());
-        let what = match for_me::one_word(&*self.model, judged).await {
-            Ok(what) => what,
-            Err(why) => {
-                eprintln!(
-                    "pai-mind: whether work {} has its answer isn't known: {}",
-                    work.id, why.0
-                );
-                return None;
-            }
-        };
-        let told = tasks::answered(&what)?;
-        // They said more: that line has these words too, and is asked about whole.
-        if self.newest.load(Ordering::SeqCst) != turn {
-            return None;
-        }
-        let yes = what.eq_ignore_ascii_case("yes");
-        // Whoever says no needn't know where it would have gone.
-        if yes && !missing.is_empty() {
-            return Some(work::Answered {
-                id: work.id,
-                told: tasks::not_all_heard(&missing),
-            });
-        }
-        let to = serde_json::json!({"task": work.id, "word": word,
-            "yes": yes});
-        let brought = blocking(move || tasks.answer(&ask, to, &words)).await;
-        let why = brought.err().map(|why| tasks::short_code(&why));
-        let setting = why.clone().unwrap_or_else(|| "accepted".to_owned());
-        answer.called += 1;
-        answer.acts.push(Act::new("tasks", "answer", Some(setting)));
-        Some(work::Answered {
-            id: work.id,
-            told: match why.as_deref() {
-                None => told,
-                Some("answered_already") => tasks::ANSWERED_BEFORE,
-                Some(_) => tasks::NOT_BROUGHT,
-            }
-            .to_owned(),
-        })
     }
 
     async fn skills(&self) -> Value {
@@ -3642,6 +3616,14 @@ enum Publish {
     Talk(pai_msgs::TalkState),
 }
 
+/// What a line was the answer to.
+enum Came {
+    /// Their yes to this call of the lamp's own.
+    Yes(Call),
+    /// Their agent has it, or why it hasn't.
+    Agent(work::Answered),
+}
+
 /// What came of asking somebody first ([`asked_first`]).
 enum Yes {
     Said,
@@ -3686,11 +3668,11 @@ struct Answer {
     /// The work going, when a stop in this answer has to be told which.
     which: Option<tasks::AskedWhich>,
     /// What somebody is asked for their yes to in this answer.
-    asks_first: Option<asked_first::Asked>,
-    /// What they were asked before this line, which may be their yes.
-    was_asked: Option<asked_first::Asked>,
+    asks_first: Option<Asked>,
+    /// What they were asked before this line that it can answer.
+    was_asked: Option<Asked>,
     /// That, once this line is judged to be the yes, and whether it was done with it.
-    their_yes: Option<(asked_first::Asked, bool)>,
+    their_yes: Option<(Asked, bool)>,
     /// Memory's id of who said its line, found as the line came: they may be out of view by the
     /// time it is kept. With the newest forget then: one since may have been of them.
     person: Option<(String, u64)>,

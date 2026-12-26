@@ -3180,7 +3180,7 @@ fn a_question_broken_off_as_its_last_word_ends_was_heard_last() {
                 "heard": heard});
             ends.publish_json(crate::clock::now_us(), &end).unwrap();
         }
-        owed::heard_last(&senses.own_lines(), Duration::from_secs(60))
+        asked_first::heard_last(&senses.own_lines(), Duration::from_secs(60))
     };
     let (send, dim) = ((SEND.0, SEND.1, Some(SEND.2)), (DIM.0, DIM.1, Some(DIM.2)));
     assert_eq!(heard(&[send]).as_deref(), Some(SEND.1));
@@ -6343,9 +6343,12 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
         ),
     ] {
         let handed = Handed::answering(took.clone());
+        // The answer is made beside the judging, and made anew once there is something to tell of it.
+        let anew = judged.is_some() && told != "hasn't got yet";
         let turns = [
-            judged.map(|word| Turn::says(&[word])),
             Some(Turn::says(&["All right."])),
+            judged.map(|word| Turn::says(&[word])),
+            anew.then(|| Turn::says(&["It has that."])),
         ];
         let model = Scripted::new(turns.into_iter().flatten().collect());
         let mind = Mind::with_tasks(
@@ -6373,13 +6376,14 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
         let acts: Vec<_> = done.0.acts.iter().map(|act| act.verb.clone()).collect();
         assert_eq!(acts, Vec::from_iter(brought.map(|_| "answer".to_owned())));
         let asked = model.asked();
-        assert_eq!(asked.len(), 1 + usize::from(judged.is_some()));
-        let talk = &asked.last().unwrap().system;
+        let asks_made = 1 + usize::from(judged.is_some()) + usize::from(anew);
+        assert_eq!(asked.len(), asks_made);
+        let talk = &asked[if anew { 2 } else { 0 }].system;
         assert!(talk.contains(told), "{told}: {talk}");
         assert_eq!(talk.contains("answered its question"), brought.is_some());
         if judged.is_some() {
-            assert_eq!(asked[0].system, crate::tasks::WHAT_THEY_SAID);
-            let given = asked[0].messages.last().unwrap().to_string();
+            assert_eq!(asked[1].system, crate::asked_first::WHAT_THEY_SAID);
+            let given = asked[1].messages.last().unwrap().to_string();
             assert!(given.contains("Shall I send it?"), "{given}");
             // It is to what they heard, and that is told apart from what was to be asked.
             let (heard, unheard) = heard.unwrap();
@@ -15084,5 +15088,100 @@ async fn a_yes_to_a_question_nobody_heard_forgets_nothing() {
         };
         hear(&mind, yes).await;
         assert_eq!(stage.asked().is_empty(), unheard);
+    }
+}
+
+/// With two questions open a line answers the one they were asked last, whichever kind that is. The one
+/// before gets nothing of it and stays open: a yes to a newer question sends no mail (the PM on #12964).
+#[tokio::test]
+async fn a_yes_is_to_the_question_they_were_asked_last() {
+    use crate::asked_first::{Asked, For};
+    const ANA: &str = "p-0123456789abcdef";
+    struct Two(u64, bool);
+    impl Senses for Two {
+        fn world(&self) -> Option<Value> {
+            let mut world = standing();
+            world["people"] = json!([{"person": ANA, "face": {"n": 1, "ids": ["f1"]}}]);
+            world["self"]["tasks"] = json!([{"id": 7, "status": "started", "line_us": 1,
+                "person": ANA, "goal": "answer Ben's mail", "waits_for": "person",
+                "asks": self.0, "note": "Shall I send it?"}]);
+            Some(world)
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn own_lines(&self) -> Vec<Own> {
+            let own = |ago, text: &str, of: String| Own {
+                ago: Duration::from_secs(ago),
+                theirs: false,
+                by: Sayer::default(),
+                text: text.to_owned(),
+                cut: false,
+                as_is: false,
+                of: vec![of],
+                misnamed: false,
+                unheard: String::new(),
+            };
+            let (mail, off) = if self.1 { (20, 5) } else { (5, 20) };
+            let mut own = vec![
+                own(
+                    mail,
+                    "Shall I send it?",
+                    format!("work-01234567-7-{}-9", self.0),
+                ),
+                own(off, "Shall I turn off?", "l-0".to_owned()),
+            ];
+            own.sort_by_key(|own| std::cmp::Reverse(own.ago));
+            own
+        }
+    }
+    for off_is_last in [true, false] {
+        let now_us = crate::clock::now_us();
+        let ago = |s: u64| now_us.saturating_sub(s * 1_000_000);
+        let handed = Handed::answering(Ok(()));
+        let model = Scripted::new(vec![
+            Turn::says(&["All right."]),
+            Turn::says(&["yes"]),
+            Turn::says(&["Good."]),
+        ]);
+        let question = json!({"id": 7, "data": {"ask": "Shall I send it?", "say": []}});
+        // The agent asked first both times: which they were asked last goes by what was said.
+        let mind = Mind::with_tasks(
+            model.clone(),
+            Arc::new(Two(ago(40), off_is_last)),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default().answering(acts::WORK_WORD, Ok(question))),
+            handed.clone(),
+        );
+        let off = Asked {
+            of: For::Call(Call {
+                id: "c-1".into(),
+                name: acts::FORGET_ME.into(),
+                args: json!({}),
+            }),
+            whether: "whether to turn yourself off".into(),
+            person: None,
+            line: "l-0".into(),
+            at_us: ago(30),
+            said: true,
+            question: "Shall I turn off?".into(),
+        };
+        mind.asked_first.lock().unwrap().push(off.clone());
+        hear(&mind, said_by("l-1", "Yes.", Some(0))).await;
+        let asked = model.asked();
+        let judged = asked[1].messages.last().unwrap().to_string();
+        let (last, first) = match off_is_last {
+            true => ("turn yourself off", "Shall I send it?"),
+            false => ("Shall I send it?", "turn yourself off"),
+        };
+        assert!(judged.contains(last) && !judged.contains(first), "{judged}");
+        assert_eq!(handed.asks().len(), usize::from(!off_is_last));
+        let waits = asked[0]
+            .system
+            .contains("isn't answered and nothing is done for it");
+        assert_eq!(waits, !off_is_last);
+        if !off_is_last {
+            assert_eq!(*mind.asked_first.lock().unwrap(), [off]);
+        }
     }
 }
