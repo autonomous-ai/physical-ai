@@ -946,9 +946,11 @@ async fn a_line_of_care_is_told_as_one_with_no_words_on_every_topic() {
         cared.iter().for_each(|(on, what)| println!("{on} {what}"));
     }
     let mut answered = all_a_program_gets(json!({}), true, false).await;
-    // That it is over comes two seconds on, which not every one of these waits for.
+    // The bridge says that somebody talks by its own clock, before or after the other events; that it
+    // is over comes two seconds on, which not every one of these waits for.
     for all in [&mut cared, &mut answered, &mut silent] {
-        all.retain(|(_, what)| what["kind"] != "talking_over");
+        assert!(all.iter().any(|(_, what)| what["kind"] == "talking"));
+        all.retain(|(_, what)| what["kind"] != "talking" && what["kind"] != "talking_over");
     }
     assert_eq!(cared, answered);
     let speaks = json!({"at_ms": 6, "room": "quiet", "lamp_last_spoke_ms_ago": 0,
@@ -1012,6 +1014,8 @@ fn as_read(all: Vec<(String, Value)>) -> Vec<(String, Value)> {
         }
     }
     let mut read: Vec<_> = all;
+    // The 40 ms while the line is being said: a slow `pai-world` tells no moment of them.
+    read.retain(|(on, body)| on != "world/state" || body["turn"]["state"] != "speaking");
     read.iter_mut().for_each(|(_, body)| ageless(body));
     read.dedup();
     read
