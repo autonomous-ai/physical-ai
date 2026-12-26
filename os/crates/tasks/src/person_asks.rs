@@ -4,15 +4,9 @@
 //! whoever tells people of their work asks them.
 //!
 //! In memory alone: a question lives as long as the call that asked it.
-use crate::direct::{STUCK_AFTER, TOOL_QUIET_TIMES};
 use pai_msgs::{TaskWork, TasksProgress, WaitsFor, WorkStatus};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::time::Duration;
-
-/// How long a question stands: its agent's run is quiet meanwhile, and one quiet for longer than
-/// this and [`STUCK_AFTER`] again is taken for stuck ([`crate::direct::quiet_limit`]).
-pub const STANDS_FOR: Duration = STUCK_AFTER.saturating_mul(TOOL_QUIET_TIMES - 1);
 
 struct Asked {
     /// When it was asked, on the bus's clock: its number, as [`TaskWork::untold`] tells it.
@@ -22,12 +16,6 @@ struct Asked {
     say: Vec<String>,
     told: bool,
     answer: Option<Value>,
-}
-
-impl Asked {
-    fn stands(&self, now_us: u64) -> bool {
-        Duration::from_micros(now_us.saturating_sub(self.word)) < STANDS_FOR
-    }
 }
 
 /// The newest question of each work, by the work's number.
@@ -53,11 +41,11 @@ impl Asks {
             return Err("bad_request");
         }
         let work = now.tasks.iter().find(|work| work.id == id);
-        let work = work.filter(|work| work.status == WorkStatus::Started);
+        let work = work.filter(|work| work.status == WorkStatus::Started && work.goal.is_some());
         if work.ok_or("not_running")?.cause.is_none() {
             return Err("nobody_to_ask");
         }
-        let waits = |asked: &Asked| asked.answer.is_none() && asked.stands(now_us);
+        let waits = |asked: &Asked| asked.answer.is_none();
         if let Some(asked) = self.0.get(&id).filter(|asked| waits(asked)) {
             return match (asked.question.as_str(), asked.say.as_slice()) == (question, say) {
                 true => Ok(json!({"id": id, "word": asked.word})),
@@ -76,14 +64,9 @@ impl Asks {
         Ok(json!({"id": id, "word": word}))
     }
 
-    /// What became of question `word` at `now_us`: `answer`, or that it `waits`. One that stood for
-    /// [`STANDS_FOR`] without an answer is let go, and told as that.
-    pub fn state(&mut self, id: u64, word: u64, now_us: u64) -> Said {
+    /// A question waits for its answer as long as the job that asked it stands.
+    pub fn state(&self, id: u64, word: u64) -> Said {
         let asked = self.one(id, word).ok_or("not_asked")?;
-        if asked.answer.is_none() && !asked.stands(now_us) {
-            self.0.remove(&id);
-            return Err("no_answer");
-        }
         Ok(match &asked.answer {
             Some(answer) => json!({"id": id, "word": word, "answer": answer}),
             None => json!({"id": id, "word": word, "waits": true}),
@@ -126,19 +109,22 @@ impl Asks {
         self.0.get(&id).filter(|asked| asked.word == word)
     }
 
-    /// Lets go of the questions of work that is over in `now`, and tells the others in it.
-    pub fn tell(&mut self, now: &mut TasksProgress, now_us: u64) {
+    /// A stopped, ended or forgotten job has no question left to answer.
+    pub(crate) fn follow(&mut self, now: &TasksProgress) {
         let going = |id: &u64| {
             let mut tasks = now.tasks.iter();
-            tasks.any(|work| work.id == *id && work.status == WorkStatus::Started)
+            tasks.any(|work| {
+                work.id == *id && work.status == WorkStatus::Started && work.goal.is_some()
+            })
         };
         self.0.retain(|id, _| going(id));
+    }
+
+    /// Tell the questions still waiting, each under its original number.
+    pub fn tell(&mut self, now: &mut TasksProgress) {
+        self.follow(now);
         for work in &mut now.tasks {
-            // Everything forgotten: nothing of what it is for is told any more.
-            let kept = work.goal.is_some();
-            let asked = self.0.get(&work.id);
-            let asked = asked.filter(|asked| asked.answer.is_none() && asked.stands(now_us));
-            if let Some(asked) = asked.filter(|_| kept) {
+            if let Some(asked) = self.0.get(&work.id).filter(|asked| asked.answer.is_none()) {
                 *work = TaskWork {
                     waits_for: Some(WaitsFor::Person),
                     note: pai_msgs::TaskWork::shown(&asked.question),
@@ -160,6 +146,27 @@ mod tests {
             {"id": 7, "status": status, "line_us": 5, "cause": "line-1", "goal": "answer Ben's mail"},
             {"id": 8, "status": "started", "line_us": 5, "goal": "nobody's"}]}))
         .unwrap()
+    }
+
+    #[test]
+    fn the_same_question_still_waits_while_the_job_is_running() {
+        let mut asks = Asks::default();
+        let mut work = now("started");
+        let late = 60 * 60 * 1_000_000;
+        let question = ("Which train?", &[][..]);
+        let first = asks.ask(&work, 7, question, 100).unwrap();
+        assert!(asks.told(7, 100));
+        asks.tell(&mut work);
+        assert_eq!(work.tasks[0].asks, Some(100));
+        assert_eq!(work.tasks[0].untold, None);
+        assert_eq!(asks.ask(&work, 7, question, late).unwrap(), first);
+        assert_eq!(asks.state(7, 100).unwrap()["waits"], true);
+        asks.answer((7, 100), ("The express", false), late + 1)
+            .unwrap();
+        assert_eq!(
+            asks.state(7, 100).unwrap()["answer"]["words"],
+            "The express"
+        );
     }
 
     /// Asked, told as work that waits, heard, answered: the agent has their words and whether they
@@ -195,7 +202,7 @@ mod tests {
         );
         let told = |asks: &mut Asks| {
             let mut now = now("started");
-            asks.tell(&mut now, 350);
+            asks.tell(&mut now);
             now.check().unwrap();
             now.tasks.remove(0)
         };
@@ -217,13 +224,13 @@ mod tests {
             asks.answer((7, 100), ("Yes.", true), 90),
             Err("asked_since")
         );
-        assert_eq!(asks.state(7, 100, 150).unwrap()["waits"], true);
+        assert_eq!(asks.state(7, 100).unwrap()["waits"], true);
         asks.answer((7, 100), ("Yes, send it.", true), 200).unwrap();
         assert_eq!(
             asks.answer((7, 100), ("No!", false), 210),
             Err("answered_already")
         );
-        let said = asks.state(7, 100, u64::MAX).unwrap();
+        let said = asks.state(7, 100).unwrap();
         assert_eq!(
             said["answer"],
             json!({"words": "Yes, send it.", "yes": true})
@@ -235,16 +242,8 @@ mod tests {
         // The next question is one of its own.
         asks.ask(&now("started"), 7, ("To his work address?", &[]), 300)
             .unwrap();
-        assert_eq!(asks.state(7, 100, 301), Err("not_asked"));
-        // Nobody came for so long that its run would be taken for stuck: no answer is no yes.
-        let late = 300 + STANDS_FOR.as_micros() as u64;
-        assert_eq!(asks.state(7, 300, late - 1).unwrap()["waits"], true);
-        assert_eq!(asks.state(7, 300, late), Err("no_answer"));
-        assert_eq!(
-            asks.answer((7, 300), ("Yes.", true), late + 1),
-            Err("not_asked")
-        );
-        assert_eq!(told(&mut asks).waits_for, None);
+        assert_eq!(asks.state(7, 100), Err("not_asked"));
+        assert_eq!(asks.state(7, 300).unwrap()["waits"], true);
     }
 
     /// Work nobody asked for aloud has nobody to ask, and a question ends with its work.
@@ -265,21 +264,19 @@ mod tests {
         );
         asks.ask(&now("started"), 7, ("Which one?", &[]), 1)
             .unwrap();
-        asks.tell(&mut now("stopped"), 2);
-        assert_eq!(asks.state(7, 1, 2), Err("not_asked"));
+        asks.follow(&now("stopped"));
+        assert_eq!(asks.state(7, 1), Err("not_asked"));
         asks.ask(&now("started"), 7, ("Which one?", &[]), 1)
             .unwrap();
         let mut forgotten = now("started");
         forgotten.tasks[0].goal = None;
-        asks.tell(&mut forgotten, 2);
+        asks.tell(&mut forgotten);
         assert_eq!(forgotten.tasks[0].note, None);
-        // One that ran out with nobody left to read that (its caller began again) blocks none.
-        let late = 1 + STANDS_FOR.as_micros() as u64;
         assert_eq!(
-            asks.ask(&now("started"), 7, ("And now?", &[]), late - 1),
-            Err("asked_already")
+            asks.ask(&forgotten, 7, ("And now?", &[]), 3),
+            Err("not_running")
         );
-        asks.ask(&now("started"), 7, ("And now?", &[]), late)
-            .unwrap();
+        assert_eq!(asks.state(7, 1), Err("not_asked"));
+        assert_eq!(asks.answer((7, 1), ("Yes.", true), 3), Err("not_asked"));
     }
 }

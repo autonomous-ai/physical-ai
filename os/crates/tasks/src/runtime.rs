@@ -107,14 +107,20 @@ fn asked_of_person(
         Request::AskPerson { id, question, say } => {
             Some(asks.ask(&now()?, *id, (question, say), pai_bus::monotonic_us()))
         }
-        Request::Asked { id, word } => Some(asks.state(*id, *word, pai_bus::monotonic_us())),
+        Request::Asked { id, word } => {
+            asks.follow(&now()?);
+            Some(asks.state(*id, *word))
+        }
         Request::AnswerAsk {
             id,
             word,
             words,
             yes,
             line_us,
-        } => Some(asks.answer((*id, *word), (words, *yes), *line_us)),
+        } => {
+            asks.follow(&now()?);
+            Some(asks.answer((*id, *word), (words, *yes), *line_us))
+        }
         Request::WorkTold { id, word, .. } if trusted => {
             (asks.told(*id, *word)).then(|| Ok(json!({"id": id, "word": word, "told": true})))
         }
@@ -3806,7 +3812,7 @@ fn owner<C: Clock>(
             let mut now = engine.progress(&clock.sample()?, &stop_asked, forgotten.as_ref());
             engine.waits_at_its_agent(&mut now, crate::direct::lamp_waits);
             now.since_us = Some(began_us);
-            person_asks.tell(&mut now, pai_bus::monotonic_us());
+            person_asks.tell(&mut now);
             // Said again as it stands: a reader that takes it from this part alone, and begins to listen
             // later, has it too.
             let said = work_said.as_ref();
