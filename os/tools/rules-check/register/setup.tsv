@@ -1,3 +1,4 @@
+setup/character_topic.rs MOST_BYTES	plumbing	The most read of a file of one line: 200 characters of four bytes and the line's end, the bound the app's words have already (`CHARACTER_MOST`).
 setup/kept_logs.rs BOOTS	plumbing	the folder names pai-journal-keep gives the logs it keeps past a restart
 setup/kept_logs.rs LINK_PREFIXES	plumbing	how pai-journal-keep names its links to them, by the old name and the new
 setup/keys.rs HEYGEN_CHECK_WITHIN	plumbing	the longest a check of a person's own key may take

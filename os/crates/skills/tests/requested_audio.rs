@@ -976,7 +976,7 @@ fn restored_size_and_modified_time_cannot_hide_audio_or_permission_edits() {
         assert_eq!(after.len(), before.len());
         assert_eq!(after.modified().unwrap(), before.modified().unwrap());
         if relative.ends_with(".wav") {
-            assert!(pai_voice::requested_audio::read_sound(&edited).is_ok());
+            assert!(pai_skills::wav::read_sound(&edited).is_ok());
         } else {
             assert_eq!(
                 toml::from_str::<toml::Value>(&fs::read_to_string(&edited).unwrap()).unwrap()
@@ -1042,7 +1042,7 @@ fn sixteen_maximum_recordings_report_full_content_scan_costs() {
     const ASSETS: usize = 16;
     const FRAMES: u32 = 24_000 * 60;
     assert_eq!(MOST_DEFINITIONS, ASSETS);
-    assert_eq!(pai_voice::requested_audio::MOST_FRAMES, FRAMES);
+    assert_eq!(pai_skills::wav::MOST_FRAMES, FRAMES);
     let mut bytes = Vec::new();
     let mut writer = hound::WavWriter::new(
         std::io::Cursor::new(&mut bytes),

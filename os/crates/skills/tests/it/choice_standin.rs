@@ -1,9 +1,9 @@
 //! A stand-in for the stream (`pai-thought`, through `pai-choice`) in the program's tests:
-//! each run a skill's own trigger offered (told `triggered` then `asked` on `skills/events`,
+//! each moment a skill's own trigger told (`triggered` then `asked` on `skills/events`,
 //! as a trigger's run with a question is) is asked for on `skills/run` as soon as nothing else
 //! is under way, one at a time, once for each moment (its `triggered` line: an item's names
 //! the item), so a test of what a skill does still sees it done. Since the Dec 22 design a skill's
-//! trigger starts nothing by itself: without this, a triggered run only waits.
+//! trigger starts nothing by itself: without this, nothing comes of it.
 //!
 //! The program it asks for runs with `LAMPOS_CONTAINER=1` ([`ENV`]):
 //! no unit names a test's processes, so `skills/run` takes pai-skills' own
@@ -11,8 +11,8 @@
 use pai_bus::Bus;
 use serde_json::{Value, json};
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -22,6 +22,8 @@ pub const ENV: (&str, &str) = ("LAMPOS_CONTAINER", "1");
 /// The stand-in, letting impulses through until it is dropped.
 pub struct Choice {
     stop: Arc<AtomicBool>,
+    /// The step to ask for, of a skill with several: the stream names it (`args.on`).
+    pub step: Arc<Mutex<Option<String>>>,
     thread: Option<thread::JoinHandle<()>>,
 }
 
@@ -41,6 +43,8 @@ pub fn let_through(bus_root: &Path) -> Choice {
     let stop = Arc::new(AtomicBool::new(false));
     let stopping = stop.clone();
     let root = bus_root.to_path_buf();
+    let step = Arc::new(Mutex::new(None::<String>));
+    let named = step.clone();
     let thread = thread::spawn(move || {
         let bus = Bus::new(&root).unwrap();
         let mut events = bus.subscribe("skills/events", "choice").unwrap();
@@ -107,8 +111,12 @@ pub fn let_through(bus_root: &Path) -> Choice {
             let claim = json!({"source": "policy", "priority": "skill",
                 "clock_id": pai_bus::kernel_boot_id().unwrap_or("host"),
                 "until_us": pai_bus::monotonic_us() + 10_000_000});
+            let args = match named.lock().unwrap().as_deref() {
+                Some(step) => json!({ "on": step }),
+                None => json!({}),
+            };
             let body = json!({"id": call, "cause": call, "claim": claim, "skill": skill,
-                "impulse": null, "args": {}});
+                "impulse": null, "args": args});
             if let Ok(reply) = client.call(&call, &body, Duration::from_secs(3))
                 && reply["accepted"] == true
             {
@@ -118,6 +126,7 @@ pub fn let_through(bus_root: &Path) -> Choice {
     });
     Choice {
         stop,
+        step,
         thread: Some(thread),
     }
 }

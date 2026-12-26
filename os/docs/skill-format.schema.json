@@ -40,9 +40,43 @@
       "type": "string",
       "pattern": "^(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})$"
     },
+    "schedule": {
+      "description": "The skill's own time on the lamp's local clock, while it is on.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "time"],
+          "properties": {
+            "kind": {"enum": ["daily", "weekdays"]},
+            "time": {"type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "time", "weekday"],
+          "properties": {
+            "kind": {"const": "weekly"},
+            "time": {"type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"},
+            "weekday": {"enum": ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "time", "days"],
+          "properties": {
+            "kind": {"const": "days"},
+            "time": {"type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"},
+            "days": {"type": "array", "minItems": 1, "maxItems": 7, "uniqueItems": true, "items": {"enum": ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]}}
+          }
+        }
+      ]
+    },
     "page": {
       "type": "boolean",
-      "description": "The lamp's agent does the skill by its page, SKILL.md, with the robot's own tools. Beside it only format, enabled, needs, kind, version and permissions."
+      "description": "The lamp's agent does the skill by its page, SKILL.md, with the robot's own tools. Beside it only format, enabled, needs, kind, version, permissions and an optional schedule."
     },
     "permissions": {
       "$ref": "#/$defs/permissions"

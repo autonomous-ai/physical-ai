@@ -49,7 +49,32 @@ fn told_later(ago: Duration) -> String {
     )
 }
 
+/// What stands in the last lines for the words of a care turn, and for the lamp's answers to them, once
+/// somebody known to be another speaks: what somebody told of themselves is theirs to tell (the PM on
+/// #12964, 26 Dec). With the words there and only asked to keep them the talk said them in 12 of 32, and
+/// with nothing there that it had heard nothing; with this it told them in none of 66 (core-loop-m2's
+/// count, 26 Dec).
+pub(crate) const THEIRS_TO_TELL: &str = "another person, not the one speaking to you now, told you something \
+    that is theirs to tell, and you answered them. Whoever asks what you two said hears from you that they \
+    should ask them";
+
+/// What is told beside such words where nobody can tell whether the one who said them is the one here now.
+/// They stay, as with them gone the one who said them was asked what they meant. It still tells another
+/// in 7 of 26.
+pub(crate) const IF_ANOTHER: &str = " (this is theirs to tell: if it isn't them who speaks to you now, you \
+    say nothing of it but that they should ask them)";
+
 impl Mind {
+    /// Who said the words of a care turn that one of `lines` has, or that it answers: another is not
+    /// told of either, as in [`Mind::hard_note`].
+    pub(crate) fn said_in_need(&self, lines: &[String]) -> Option<Sayer> {
+        let kept = self.lines.lock().ok()?;
+        let theirs = kept
+            .iter()
+            .find(|kept| kept.care && lines.contains(&kept.id))?;
+        Some(theirs.by.clone())
+    }
+
     /// Words that belong to a care turn were heard: the lines after are told of it, those of whoever
     /// said them alone. Said by nobody the eyes saw, nobody's are. Kept for hours, so without the
     /// face's passing id: once the eyes begin again, that is somebody else's.

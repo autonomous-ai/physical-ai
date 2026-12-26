@@ -1,7 +1,7 @@
 //! `pai-sim run DIR --tasks`: a STAND-IN for pai-tasks, so a computer's
 //! `agent.task` can be tried on the virtual lamp with the real pai-control
 //! (docs/control.md, "A task for the lamp's agent"). No agent runs: each task
-//! gets two scripted steps on the virtual bus (`tasks/step`) and then ends
+//! takes up one scripted tool on the virtual bus (`agent/step`) and then ends
 //! (`tasks/status`, settled `idle`), told as the work there is on
 //! `tasks/progress` too, by which `pai-act` knows whose acts are asked for
 //! (contract 0.184); and every word it says is
@@ -29,8 +29,8 @@
 //! isn't stopped ends as one its agent couldn't do.
 use pai_bus::Bus;
 use pai_msgs::{
-    OFFICE, StepKind, TaskProgress, TaskSettled, TaskStatus, TaskStep, TaskWork, TasksProgress,
-    WorkStatus,
+    AgentStep, AgentStepKind, OFFICE, TaskProgress, TaskSettled, TaskStatus, TaskWork,
+    TasksProgress, WorkStatus,
 };
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
@@ -287,8 +287,8 @@ pub fn serve(
         ..Store::default()
     }));
     let steps = Arc::new(Mutex::new(bus.publisher_declared(
-        TaskStep::TOPIC,
-        &TaskStep::declaration(),
+        AgentStep::TOPIC,
+        &AgentStep::declaration(),
         "tasks",
     )?));
     let status = Arc::new(Mutex::new(bus.publisher_declared(
@@ -629,7 +629,7 @@ fn refused_as_code(answer: Value) -> Result<Value, String> {
 }
 
 /// The task's news, scripted: the task working on `tasks/status` at once, a
-/// call at 1 s, a reply at 2 s, the end once it has lasted (settled, none
+/// tool taken up at 1 s and done at 2 s, the end once it has lasted (settled, none
 /// working), then `ended` called, with how it ended; a stop ends it at
 /// once. So a reader of `tasks/status` (`pai-world`'s
 /// `tasks_running`) sees the work begin and end, as pai-tasks' watch says it.
@@ -647,7 +647,6 @@ fn tell(
                 .map(|d| d.as_millis() as u64)
                 .unwrap_or(0)
         };
-        let asked: String = work.text.chars().take(80).collect();
         let began = Instant::now();
         // Until it has gone on for `so_long`, or is stopped: whether it still goes.
         let goes_on = |so_long: Duration| {
@@ -678,41 +677,24 @@ fn tell(
                 settled: Vec::new(),
             },
         );
-        let step = |n: u32, kind: StepKind, tool: &str, args: String, result: String| TaskStep {
-            task,
-            engine: "openclaw".to_owned(),
-            n,
-            at_unix_ms: now_ms(),
-            kind,
-            tool: tool.to_owned(),
-            args,
-            result,
-            ok: Some(true),
-            store_id: Some(STORE.to_owned()),
-        };
-        if goes_on(Duration::from_secs(1)) {
-            let _ = steps.lock().expect("steps").publish_json(
-                pai_ipc::monotonic_us(),
-                &step(
-                    1,
-                    StepKind::Call,
-                    "stand_in",
-                    asked.clone(),
-                    STAND_IN.to_owned(),
-                ),
-            );
-        }
-        if goes_on(Duration::from_secs(2)) {
-            let _ = steps.lock().expect("steps").publish_json(
-                pai_ipc::monotonic_us(),
-                &step(
-                    2,
-                    StepKind::Reply,
-                    "",
-                    String::new(),
-                    format!("{STAND_IN}. You asked: {asked}"),
-                ),
-            );
+        for (after, outcome) in [(1, "started"), (2, "finished")] {
+            if goes_on(Duration::from_secs(after)) {
+                let step = AgentStep {
+                    what: AgentStepKind::Doing,
+                    engine: Some("openclaw".to_owned()),
+                    agent: None,
+                    task: Some(task),
+                    store_id: Some(STORE.to_owned()),
+                    name: "stand_in".to_owned(),
+                    outcome: outcome.to_owned(),
+                    bytes_in: 0,
+                    bytes_out: 0,
+                    ms: 0,
+                    at_unix_ms: now_ms(),
+                };
+                let mut steps = steps.lock().expect("steps");
+                let _ = steps.publish_json(pai_ipc::monotonic_us(), &step);
+            }
         }
         goes_on(work.lasts);
         work.end(if work.fails { FAILED } else { ENDED });
@@ -853,7 +835,7 @@ mod tests {
                     .unwrap(),
             ))
         };
-        let steps = publisher(TaskStep::TOPIC, TaskStep::declaration());
+        let steps = publisher(AgentStep::TOPIC, AgentStep::declaration());
         let status = publisher(TaskStatus::TOPIC, TaskStatus::declaration());
         let mut read = bus
             .subscribe_typed(TaskStatus::TOPIC, "test_status", TaskStatus::TYPE)

@@ -2,6 +2,8 @@
 
 ## What it owns
 
+When a [scheduled skill](../schedule.md#running-a-skill-at-a-time-someone-asks-for) is due, it reads the instruction privately and acknowledges it once the task is saved.
+
 It hands long work to an agent, such as a coding agent on the person's computer or the lamp's own, and follows it to the end.
 
 - **The person's yes:** work is prepared first, and starts only after a fresh yes. A yes that comes through `pai-act` is checked here against `pai-mind`'s verdict.
@@ -27,6 +29,7 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 | `gate/hold` | kept | `pai-gate` |
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
+| `schedule/due` | – | `pai-schedule` |
 | `tasks/request` | event | `pai-mind`, `pai-thought` |
 | `world/state` | kept | `pai-world` |
 
@@ -34,7 +37,7 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `agent/step` | – | no program |
+| `agent/step` | – | `pai-control` |
 | `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-world` |
 | `skills/tasks` | – | no program |
 | `tasks/engines` | – | no program |
@@ -52,7 +55,9 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 
 | It asks | Answered by |
 |---|---|
+| `act/ask` | `pai-act` |
 | `memory/routines` | `pai-memory` |
+| `schedule/call` | `pai-schedule` |
 | `skills/open` | `pai-skills` |
 
 ## Its code and tests
@@ -61,7 +66,7 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 - **On a lamp:** `os/deploy/product/pai-tasks.service`
 - **Tests:** beside the code and in `os/crates/tasks/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-tasks`
-- **Scenes that check a topic it writes:** `act-nod-called`, `act-sounds-stop`, `act-sounds-talk`, `act-turns`, `act-two-marks`, `answer-noise`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `idle-shift`, `mind-both-know`, `model-gone`, `power-gone`, `reminder`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `setting-not-kept`, `settings`, `skill-look`, `skill-start-stop`, `slide-job`, `slide-sleeps`, `task`, `task-long`, `task-stop`, `thought-feeling-acts`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-skill-asked`, `thought-skill-twice`, `thought-tools`, `thought-welcome`, `told-to-sleep`, `unplug-asks`
+- **Scenes that check a topic it writes:** `act-nod-called`, `act-sounds-stop`, `act-sounds-talk`, `act-turns`, `act-two-marks`, `answer-noise`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `go-on-after-wait`, `idle-shift`, `mind-both-know`, `model-gone`, `power-gone`, `reminder`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `setting-not-kept`, `settings`, `skill-look`, `skill-start-stop`, `slide-job`, `slide-sleeps`, `task`, `task-long`, `task-stop`, `thought-feeling-acts`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-skill-asked`, `thought-skill-twice`, `thought-tools`, `thought-welcome`, `told-to-sleep`, `unplug-asks`
 
 <!-- /facts -->
 

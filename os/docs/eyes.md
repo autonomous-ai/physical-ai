@@ -4652,21 +4652,15 @@ with none read under this passing id, and once the camera closed.
   readings, never cross; one opening that stays open (a smile, a yawn) is
   read open and shut only while shut looks are in the window.
 - **Only while a line is heard (`PAI_EYES_SPEAKING_HEARD=on`; off unless
-  set, on in the product since #9157's switch-on).** With `PAI_BUS=on` the eyes subscribe to
-  the voice's lines (`hearing/line`) and keep `mesh::Heard`: for the speaking
-  read a line is heard from its first words until 2 s after it is finished,
-  and one still coming only 3 s past its last piece (`SPEECH_AFTER_PIECE_US`:
-  a line whose end was lost stops counting at once, not after the mesh
-  gate's 15 s); a late piece of a line already finished is heard as any
-  piece, those 3 s at most (the voice gives a line's pieces and finish
-  written after the next line's input began that next line's number, so no
-  number tells a late piece from the next line's own, and dropping it could
-  swallow that line; the product voice says only finished lines, so it
-  sends no piece to come late), and the voice restarting or its topic going
-  silent clears it. It needs
+  set, on in the product since #9157's switch-on).** The line is what the
+  eyes hear for themselves, the spans of their own speech detector on
+  `mic2/audio` (`PAI_EYES_SPEECH_OWN`, below): no other program tells them
+  that somebody speaks. It needs
   `PAI_EYES_SPEAKING=on` and `PAI_BUS=on` (without either it is said once
-  at start and nothing changes), and a `hearing/line` the eyes cannot read is
-  said once and the switch dropped, never a failed start. With no line heard, a window that would read `yes`
+  at start and nothing changes). Eyes whose detector cannot start don't know
+  whether a moving mouth speaks or chews, so they say `unknown` for one
+  (`no_ears`, said once at start), and `no` for a still one: pai-world takes
+  that look as not read. With no line heard, a window that would read `yes`
   reads `no` (`not_heard`), whichever read gave it. While one is heard, a
   meshed window is `yes` when the look-to-look score says so or the lips
   opened and shut, as above. A face at the desk that
@@ -4693,27 +4687,13 @@ with none read under this passing id, and once the camera closed.
   lamp; it was given in 11 Dec 00:02's Store probe, on 73 looks of one
   minute, once no Light-ASD read had landed for 30 s
   ([row-10098-lines.txt](verification/attention-live-20261210/product-path-20261211/row-10098-lines.txt)).
-  - **The voice's own detector too (`PAI_EYES_HEARD_ACTIVITY=on`;
-    on in the product since #9157's switch-on).** The product voice
-    says a line on `hearing/line` only once it is finished (lamp-6baf, 9 Dec:
-    430 of 430 messages in two look runs, no piece), so the gate above would
-    open after the words. With this on as well, each `speaking` mark of a
-    request on `voice/activity` opens its line (`Heard::activity`), for the
-    speaking read and the mesh gate alike: heard from its first speech until
-    3 s past its last, or 2 s past its finish; a pause mark, or a mark made at
-    or before its request's finish, changes nothing (a mark after it counts:
-    the voice can give a late transcript the next turn's number), and the
-    voice restarting clears the finished requests with the line. A
-    `voice/activity` the eyes cannot read is said once, and the lines come
-    from `hearing/line` alone.
   - **HEARD_SPAN with the Light-ASD veto (`PAI_EYES_SPEAKING_SPAN=on`;
     on in the product since #9157's switch-on).** The climb's best rule so far, live. The
-    voice's line by its speech marks (`Heard::span`) runs from a request's
-    first `speaking` mark until 0.5 s past its last (`SPAN_HOLD_US`); a new
-    request is a new line. While it is open the one face near enough to be at
+    line is the eyes' own span that covers the look
+    (`own_speech::Shared::heard_at_look`). While it is open the one face near enough to be at
     the lamp reads `yes` (`from: heard`, reason `span`); with two or more,
     `PAI_EYES_SPEAKING_HEARD`'s reading; with none open, `no`. That `yes` is
-    a guess from the voice, never counted as a face seen talking by the eyes
+    a guess from the sound, never counted as a face seen talking by the eyes
     (`bus_out.rs`), so it never anchors
     the gaze during an answer, unlike Light-ASD's own `yes` (below). The
     voice's readers of `speaking` take any `yes` whatever its `from`
@@ -4730,9 +4710,7 @@ with none read under this passing id, and once the camera closed.
     thread (a read without the voice's sound asks pai-npu nothing), so a
     line's first second can be read at once: the thread decodes frames and
     reads seconds only for a line ("Only for a line", under Light-ASD
-    below). Without a readable `voice/activity`
-    and without `PAI_EYES_SPEECH_OWN` in force it is dropped, said once,
-    and `PAI_EYES_SPEAKING_HEARD`'s reading stands.
+    below). Without `PAI_EYES_SPEECH_OWN` in force it does nothing, said once.
     **With `PAI_EYES_SPEAKING_ASD=on` and no read to veto by, it reads as
     without it:** nothing else would stop a TV or a call reading as the one
     face. That is no Light-ASD read started (no head, a part missing; said
@@ -4751,40 +4729,22 @@ with none read under this passing id, and once the camera closed.
     `the_npu_refusing_light_asd_for_half_a_minute_loses_the_reads_until_one_lands`,
     `due_seconds_with_no_sound_for_half_a_minute_lose_the_reads`,
     `a_face_through_a_minute_with_no_sound_reads_the_next_line_without_span`.
-    With `PAI_EYES_SPEECH_OWN` too, the line is the union of the voice's
-    line and the eyes' own span at each look (`Heard::own_span`), neither
-    overwriting the other, and it began at the earlier of the two starts
-    that hold the look: the own-VAD re-score's union (`joint_veto.py`'s
-    `union_looks`), 87.3 / 8.0 / 6.6 on 9 Dec's quiet run with the
-    long-span veto (193 of 221, 26 of 324, 12 of 183) and 90.0 / 8.0 / 6.6
-    without (199 of 221). With the voice's parts held to their last mark as
-    the lamp holds them, as lamp-vision-evals
-    `attention-live-20261209/scripts/mirror_union.py` now scores it, silent
-    false is 7.4% (24 of 324) both ways
-    ([verification/attention-20261208-10/span](verification/attention-20261208-10/span/README.md)). Host tests:
-    `a_look_only_the_voices_line_holds_is_in_the_span`,
-    `the_spans_start_is_the_earlier_of_the_two_sources`,
-    `both_sources_on_do_not_clobber_each_other`.
-    With the eyes' own detector on, the look's own thread reads neither
-    `hearing/line` nor `voice/activity`, so `Heard`'s voice line is never fed
-    there: with `PAI_EYES_HEARD_ACTIVITY` on, as SPAN's voice line needs, the
-    detector's thread, which reads every `voice/activity` mark, keeps the
-    voice's lines too (`Spans::voice_line_mark`: each request's from its first
-    speech mark to 0.5 s past its last, a pause mark changing nothing, the
-    last four kept so a look framed just before a new request's first mark
-    is still held by the one before) and joins the newest that holds a look
-    with the eyes' own span in `Spans::span_at`, the start `feed_heard` gives
-    `Heard::own_span`; with it off, SPAN's line is the eyes' own spans. Before that, the lamp's SPAN line
-    was the eyes' own spans alone: on 9 and 10 Dec's quiet monitor runs the
-    lamp caught 77-87% of the talk seconds on its own looks (171 of 221 and
-    198 of 228), as the mirror with no voice line does (78.3% and 87.3%, 173
-    and 199), against 90.0% and 91.7% with it (199 and 209)
-    (lamp-vision-evals `attention-next-20261210/scripts/livegap.py`,
-    recounted in [verification/attention-20261208-10/span](verification/attention-20261208-10/span/README.md)).
-    Host tests: `the_span_line_joins_the_voices_line_from_its_requests_first_mark`,
-    `a_look_only_the_voices_line_holds_reaches_spans_line`,
-    `with_heard_activity_off_the_voices_line_is_not_joined`,
-    `a_look_framed_before_the_next_requests_first_mark_keeps_the_line_before`.
+    **The old voice's marks went with the old voice (26 Dec).** The line was
+    the eyes' own spans joined with `voice/activity`, the speech marks of
+    `pai-voice`, which nothing says any more. Counted again on 9 Dec's
+    monitor runs (a lamp's own microphone, quiet and loud office, one face in
+    view, the talk from a screen; lamp-vision-evals
+    `data/eyes-without-old-voice-20261226/`), with `pai-hear`'s lines:
+
+    | The eyes hear by | The face that says the line named (`pai-world`) | Named though it does not | Turned to by its mouth (`pai-attention`) | Turned to though it does not speak |
+    |---|---:|---:|---:|---:|
+    | own spans joined with `voice/activity`, before | 73 of 96 | 22 of 181 | 85 of 96 | 64 of 181 |
+    | own spans alone, now | 73 of 96 | 22 of 181 | 87 of 96 | 63 of 181 |
+    | own spans joined with `hearing/turn` | 73 of 96 | 48 of 181 | 87 of 96 | 111 of 181 |
+
+    So nothing took its place. Second by second the quiet run reads less talk
+    as talk: 170 of 221 seconds, 193 before. The rows below are from before,
+    with both.
     **Live on lamp-6baf** with #10098's switched-on set, the played set on
     a display in a quiet room, sound from the Mac's speakers, nobody at the
     desk (756 scored seconds): on 10 Dec 22:30, build `9a9aed3f`, talk
@@ -4941,7 +4901,7 @@ with none read under this passing id, and once the camera closed.
   product since #9157's switch-on, its model named at the path
   `models.json` places it).**
   The line gate above opens on the
-  eyes' own spans of speech sound instead of `hearing/line`
+  eyes' own spans of speech sound
   (`own_speech`). Silero VAD v6 (`models/speech/SOURCE.md`, pinned by size
   and SHA-256, at `/opt/pai/eyes/models/silero_vad_16k_op15.onnx` or
   `PAI_EYES_SPEECH_OWN_MODEL`), computed here from the file's own numbers
@@ -4951,14 +4911,8 @@ with none read under this passing id, and once the camera closed.
   windows in a row at 0.98 or over (64 ms of speech Silero is sure of),
   from 96 ms before the first; a
   pause with no window at 0.05 or over is inside it while it is under
-  0.64 s; it ends with its last such window. **The line is these spans or
-  the voice's own speech parts** (`voice/activity`'s runs of `speaking`,
-  each held 0.5 s past its end), so the eyes' spans fill in talk the
-  voice's detector misses. A part going on covers no look past its last
-  `speaking` mark and 0.5 s; with no mark for 1 s it ends at its last one,
-  and a voice that restarted ends it at once. If `voice/activity` cannot be
-  subscribed, that is said once at start and the line is the eyes' spans
-  alone. No span starts before reading began again after a break (the
+  0.64 s; it ends with its last such window. **The line is these spans
+  alone**: no other program tells the eyes that somebody speaks. No span starts before reading began again after a break (the
   lamp's own speech, a mute, a hole, a restart): its 96 ms pre-roll never
   reaches into what was not read. Each block is timed by the voice's
   sequence from the smallest publish delay of the last 5 s; a block lost, a
@@ -4976,14 +4930,18 @@ with none read under this passing id, and once the camera closed.
   (4 Dec) and 17 times in the 48 the rotated journal kept (7 Dec, a
   played slideshow in a busier room). Whether a strong span could be let
   through over the lamp's voice is unmeasured: no microphone recording
-  of the lamp speaking exists yet. At each look the spans at its frame's time are the line
-  (`own_speech::feed_heard` into `mesh::Heard`): an open span covers its
+  of the lamp speaking exists yet. At each look the span at its frame's time is the line
+  (`own_speech::Shared::heard_at_look`): an open span covers its
   start to its end so far and, while its newest window is speech, up to
   0.2 s past that window's end (`GAP_US`, after which the detector's thread
   ends it anyway), so a look asked while the talk goes on is in the line and
-  one in a pause is not until the talk comes back. A model or bus that
-  cannot be had is said once and the gate reads `hearing/line`, as without
-  the switch. The sound is in memory only, at most 160 ms of it at a time
+  one in a pause is not until the talk comes back. **Three answers at a look
+  (`own_speech::Heard`): in a line, nobody heard, or not listening.** They
+  don't listen while the lamp speaks and 0.3 s after, once no sound came for
+  0.2 s (a mute, `pai-sound` begun again) until its first windows are read
+  again, and at all with a model or bus that cannot be had, which is said
+  once. A moving mouth is then not known to speak or not (`unknown`, reason
+  `no_ears`), a still one `no`. The sound is in memory only, at most 160 ms of it at a time
   (the windows waiting for their burst of 4 and the samples not yet in a
   window, in a buffer of 2,560 samples; one 32 ms window before #10240),
   never written, logged or said on

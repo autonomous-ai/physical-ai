@@ -1,6 +1,7 @@
 //! What an agent's job does, step by step (`agent/step`, contract 0.340): handed over, each tool it takes
 //! up, each call of a model and of a skill, a question for leave, a stop, its end. Said by whoever did the
-//! step, once it is done, and read by Robot Monitor. Numbers, ids and codes only: never a word handed over
+//! step, once it is done, and read by Robot Monitor, by `pai-control` for
+//! a paired computer and by the bridge for a program. Numbers, ids and codes only: never a word handed over
 //! or answered, a tool's arguments or its result.
 use crate::Invalid;
 use crate::tasks::{engine_named, store_named};
@@ -79,6 +80,13 @@ impl AgentStep {
     /// One a step: no period is promised.
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    /// The tool the agent takes up with this step, if it does: what a computer or a program that gave the
+    /// work is told of it.
+    pub fn tool_begun(&self) -> Option<&str> {
+        let begun = self.what == AgentStepKind::Doing && self.outcome == "started";
+        (begun && !self.name.is_empty()).then_some(&self.name)
     }
 
     pub fn check(&self) -> Result<(), Invalid> {

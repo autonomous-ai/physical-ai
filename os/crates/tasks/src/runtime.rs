@@ -2143,6 +2143,7 @@ fn refused_caller(caller: Option<&Caller>) -> String {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Route {
     Public,
+    Scheduled,
     Voice,
     App,
     /// lamp-update's read of the lamp's default engine on the app's socket
@@ -3609,8 +3610,11 @@ fn owner<C: Clock>(
                     if let Some(side) = lamp.as_ref() {
                         engine.set_lamp_engines(lamp_order(side), lamp_default(side));
                     }
-                    let answer =
-                        engine.handle(&work.request, &clock.sample()?, work.route == Route::Voice);
+                    let answer = if work.route == Route::Scheduled {
+                        engine.scheduled(&work.request, &clock.sample()?)
+                    } else {
+                        engine.handle(&work.request, &clock.sample()?, work.route == Route::Voice)
+                    };
                     let answer = with_sign_in(
                         &work.request,
                         answer,

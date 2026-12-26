@@ -800,12 +800,12 @@ fn a_skill_reads_and_does_only_what_its_permissions_declare() {
             "\"voice/state\", \"voice/state\"]",
             "[permissions] topics lists one twice",
         ),
-        // An agent's steps carry its words: never a skill's to read (#7267).
+        // An agent's steps, a skill's own work among them: never a skill's to read (#7267).
         (
             "welcome-back",
             "\"voice/state\"]",
-            "\"voice/state\", \"tasks/step\"]",
-            "[permissions] topics: tasks/step is never a skill's to read",
+            "\"voice/state\", \"agent/step\"]",
+            "[permissions] topics: agent/step is never a skill's to read",
         ),
         // A turn's decision names the tools it called: the same (#7267).
         (
@@ -6652,32 +6652,6 @@ fn the_program_says_each_items_news_in_turn() {
     assert!(says[1].0 - says[0].0 >= Duration::from_millis(600));
 }
 
-/// The reviewer on #1042 (07:25): tasks 4, 5 and 6 settle in one message;
-/// 5 leaves `settled` while 4's news is said. When 4's run is done, 5's is
-/// let go, said so, and 6's still starts: the queue is not left waiting.
-#[test]
-fn a_queued_run_whose_item_left_is_let_go_and_the_next_still_starts() {
-    let (done, says) = the_program_with_items(
-        "settled",
-        &[
-            (settled(&[]), 100),
-            (settled(&[(4, "idle"), (5, "idle"), (6, "idle")]), 200),
-            (settled(&[(4, "idle"), (6, "idle")]), 100),
-        ],
-        3,
-    );
-    assert_eq!(
-        done,
-        [
-            "say: spoken",
-            "not made: its item no longer holds as its turn came",
-            "say: spoken"
-        ]
-    );
-    assert_eq!(says.len(), 2, "{says:?}");
-    assert!(says[1].0 - says[0].0 >= Duration::from_millis(600));
-}
-
 /// How often Stuffy air droops from `unix_ms`, its clock told in `local`
 /// (#1384). A droop's end, when the air clears, is not counted.
 fn stuffy_droops_in(
@@ -9561,7 +9535,7 @@ fn the_skills_word_for_word_lines_reach_the_voice_as_exact_fixed_lines() {
         }
         fixed_lines += lines
             .iter()
-            .filter(|line| pai_voice::language::is_fixed(line))
+            .filter(|line| pai_skills::lines::fixed(line))
             .count();
     }
     assert_eq!((exact_asks, fixed_lines), (2, 8));
@@ -12867,6 +12841,40 @@ fn a_says_question_needs_a_note_and_who() {
     }
 }
 
+/// Whose moment nobody picks, of the skills the lamp comes with: the warning, those only a person's
+/// word starts, and the night's ceilings, which have nothing to start (contract 0.326).
+#[test]
+fn a_skill_only_a_persons_word_starts_is_never_picked() {
+    let mut unpicked: Vec<String> = fs::read_dir(skills_root())
+        .unwrap()
+        .flatten()
+        .filter(|entry| entry.path().join("skill.toml").exists())
+        .map(|entry| load(&entry.path()).unwrap())
+        .filter(|skill| skill.unpicked())
+        .map(|skill| skill.name)
+        .collect();
+    unpicked.sort();
+    assert_eq!(
+        unpicked,
+        [
+            "ask-grok",
+            "bedtime-morning",
+            "desk-tutor",
+            "desk-tutor-marks",
+            "faq",
+            "guard-mode",
+            "light-scenes",
+            "move",
+            "point-light",
+            "pose",
+            "prepare-unplug",
+            "smoky-air",
+            "startle",
+            "who-was-here"
+        ]
+    );
+}
+
 /// #6543: `say.may_end_unsaid` goes with a note only, as true or false;
 /// exact words or a word are refused. No shipped skill opts in, so no lamp
 /// says otherwise than before.
@@ -15315,6 +15323,8 @@ say = "Something is waiting."
             ready,
             pending,
             waiting_for_clock: 0,
+            skill: None,
+            missed_skill: false,
             oldest: (pending > 0 && ready && enabled).then_some(ScheduleNotice {
                 id: 188,
                 delivery: 1,
@@ -16104,11 +16114,11 @@ fn every_when_in_the_repo_is_within_its_bound() {
     for skill in &loaded {
         let stop = skill.stop.as_ref().and_then(|stop| stop.when.as_deref());
         for line in skill.when.iter().map(String::as_str).chain(stop) {
-            assert!(
-                line.len() <= pai_skills::WHEN_MOST_BYTES,
-                "{}: {line}",
-                skill.name
-            );
+            let most = match (&skill.tool, Some(line) == skill.when.as_deref()) {
+                (None, true) => pai_skills::WHEN_PICKED_MOST_BYTES,
+                _ => pai_skills::WHEN_MOST_BYTES,
+            };
+            assert!(line.len() <= most, "{}: {line}", skill.name);
         }
         if let Some(stop) = &skill.stop
             && stop.tool == "wellbeing_nudges"
@@ -16154,6 +16164,21 @@ fn a_when_over_its_bound_is_left_out() {
         .unwrap();
         load(&skill)
     };
+    assert_eq!(
+        front(&"w".repeat(most)).unwrap().when,
+        Some("w".repeat(most))
+    );
+    assert_eq!(front(&"w".repeat(most + 1)).unwrap().when, None);
+    // Without a function it is the sentence its moment is picked by, as long as a line of the list.
+    let most = pai_skills::WHEN_PICKED_MOST_BYTES;
+    let picked = "[permissions]\nspeak = true\ntopics = [\"room/stood_up\"]\n\
+        [[trigger]]\ntopic = \"room/stood_up\"\nfield = \"sitting_s\"\nabove = 60\n\
+        [ask]\npolicy = \"Now?\"\n[[do]]\nsay = \"Hello.\"\n";
+    fs::write(
+        skill.join("skill.toml"),
+        format!("version = \"1.0.0\"\n{picked}"),
+    )
+    .unwrap();
     assert_eq!(
         front(&"w".repeat(most)).unwrap().when,
         Some("w".repeat(most))

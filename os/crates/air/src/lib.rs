@@ -194,6 +194,7 @@ pub fn reading(words: &[u16]) -> Result<AirState, String> {
         pm1_0: unsigned(*pm1, 10.0),
         pm2_5,
         dust: pai_msgs::AirDust::of_pm2_5(pm2_5),
+        pm2_5_times_dust_mark: pai_msgs::AirDust::times_mark(pm2_5),
         pm4_0: unsigned(*pm4, 10.0),
         pm10: unsigned(*pm10, 10.0),
         humidity: signed(*rh, 100.0),
@@ -397,6 +398,7 @@ mod tests {
             let air = reading(&[0, raw, 0, 0, 0, 0, 530]).unwrap();
             assert_eq!(air.feel, AirFeel::Fresh);
             assert_eq!(air.dust, expected);
+            assert_eq!(air.pm2_5_times_dust_mark, air.pm2_5.map(|pm| pm / 35.0));
             assert_eq!(air.check(), Ok(()));
         }
     }

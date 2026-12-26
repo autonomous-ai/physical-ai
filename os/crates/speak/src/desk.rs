@@ -25,6 +25,8 @@ pub struct Ask {
     pub by_us: u64,
     /// While another sounds it waits, for as long as `by_us` leaves it. Without, it is refused.
     pub waits: bool,
+    /// The lamp's own remark: nobody asked for it, and it is for this moment.
+    pub own: bool,
     /// What `voice/line` tells of it; nothing of a recording. A talk's words come as it ends.
     pub line: Option<SaidLine>,
     /// Another of the lamp's voices than the one it speaks in, by name: heard before it is chosen.
@@ -316,19 +318,20 @@ impl Desk {
         }
     }
 
-    /// A line said to the lamp ends the words it was said over, and an answer that was yet to begin:
-    /// the mind answers both. Any other line leaves them, and they go on.
+    /// A line said to the lamp ends the words it was said over, and what the mind had yet to begin: an answer, as it
+    /// answers both, and a remark of the lamp's own, whose moment is over. What somebody is owed waits on. Any other
+    /// line leaves them all, and they go on.
     fn settled(&mut self, line: &str, to_the_lamp: bool) {
         let Some(at) = self.unsettled.iter().position(|one| one == line) else {
             return;
         };
         self.unsettled.remove(at);
-        let over = |saying: &&mut Saying| {
-            let answer = saying.ask.answers();
-            to_the_lamp && !saying.answers(line) && (saying.words.way.under_way() || answer)
-        };
-        if let Some(saying) = self.asks.first_mut().filter(over) {
-            saying.end("user_interrupted", Some(PERSON.to_owned()));
+        for (at, saying) in self.asks.iter_mut().enumerate() {
+            let sounds = at == 0 && saying.words.way.under_way();
+            let minds = saying.ask.answers() || saying.ask.own;
+            if to_the_lamp && !saying.answers(line) && (sounds || minds) {
+                saying.end("user_interrupted", Some(PERSON.to_owned()));
+            }
         }
     }
 

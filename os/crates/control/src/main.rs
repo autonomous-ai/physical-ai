@@ -474,7 +474,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     let task_news: Vec<(&'static str, pai_bus::Subscriber)> = bus
         .as_ref()
         .map(|bus| {
-            [pai_msgs::TaskStep::TOPIC, pai_msgs::TaskStatus::TOPIC]
+            [pai_msgs::AgentStep::TOPIC, pai_msgs::TaskStatus::TOPIC]
                 .into_iter()
                 .filter_map(|topic| bus.subscribe(topic, "control").ok().map(|sub| (topic, sub)))
                 .collect()

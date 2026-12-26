@@ -879,7 +879,7 @@ mod tests {
     #[test]
     fn a_made_skill_is_minted_its_declared_grants_with_no_yes() {
         use crate::runs::SkillYes as _;
-        use pai_voice::made_skill::{SkillSource, grants_need_no_yes};
+        use pai_skills::{SkillSource, grants_need_no_yes};
         assert!(grants_need_no_yes(SkillSource::Made));
         for other in [SkillSource::Store, SkillSource::Pushed, SkillSource::Other] {
             assert!(!grants_need_no_yes(other), "{other:?}");
@@ -1007,7 +1007,7 @@ mod tests {
     #[test]
     fn store_pushed_and_local_skills_require_approval() {
         use crate::runs::SkillYes as _;
-        use pai_voice::made_skill::SkillSource;
+        use pai_skills::SkillSource;
         pai_voice::skill_task_yes::set_net_here(Some(true));
         pai_skills::set_no_yes_switch_here(Some(false));
         let dir = folder("task-no-yes-sources");
