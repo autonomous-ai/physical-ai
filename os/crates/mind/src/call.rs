@@ -138,6 +138,8 @@ struct Pause {
     /// words, the line as it was over.
     heard: HearingLine,
     until_us: u64,
+    /// Up to where `pai-hear` had listened as it was told: a stop word heard before then is in its words.
+    listened_us: u64,
     to: ToWhom,
     /// The model has said of it that they were in the middle.
     waited: bool,
@@ -200,6 +202,13 @@ struct Line {
     named: bool,
     /// The last pause in it, and, once the line is over, only one with the same words.
     pause: Option<Pause>,
+    /// The pauses at which the model is asked of a stop word in it too: `until_us`, and up to where
+    /// its words go.
+    word_asks: Vec<(u64, u64)>,
+    /// What it said of the words up to there.
+    word_said: Option<(u64, Answer)>,
+    /// Every stop word in it up to here is known.
+    words_known_us: u64,
 }
 
 /// A stop word heard over something to stop, until it is known what it was.
@@ -247,6 +256,8 @@ pub struct Call {
     before_a_line: Option<BeforeALine>,
     /// The stop words heard that aren't known yet for what they were, the oldest first.
     words: VecDeque<Word>,
+    /// Up to where `pai-hear` has decided about what it heard.
+    listened_us: u64,
     /// The newest stop word read, or found in what the gate holds for.
     newest_word_us: u64,
     /// A word the gate holds for that wasn't read, as the last look found it.
@@ -308,6 +319,9 @@ impl Call {
             waits: false,
             named: false,
             pause: None,
+            word_asks: Vec::new(),
+            word_said: None,
+            words_known_us: 0,
         });
         while self.lines.len() > LINES_KEPT {
             self.lines.pop_front();
@@ -330,15 +344,18 @@ impl Call {
     pub fn pauses_to_ask(&mut self) -> Vec<AtAPause> {
         let mut ask = Vec::new();
         for id in std::mem::take(&mut self.pauses) {
-            let line = self.lines.iter_mut().find(|line| line.id == id);
-            let Some((judged, pause)) =
-                line.and_then(|line| Some((line.judged, line.pause.as_mut()?)))
-            else {
+            let Some(line) = self.lines.iter_mut().find(|line| line.id == id) else {
                 continue;
             };
-            let to_whom = !judged && pause.to == ToWhom::NotKnown;
+            let Some(pause) = &mut line.pause else {
+                continue;
+            };
+            let to_whom = (!line.judged || line.unsure) && pause.to == ToWhom::NotKnown;
             if to_whom {
                 pause.to = ToWhom::Asked;
+                if line.unsure {
+                    line.word_asks.push((pause.until_us, pause.listened_us));
+                }
             }
             pause.asked = true;
             ask.push(AtAPause {
@@ -373,6 +390,7 @@ impl Call {
         line.pause = Some(Pause {
             heard: heard.clone(),
             until_us,
+            listened_us: until_us.max(self.listened_us),
             to: ToWhom::NotKnown,
             waited: false,
             over: false,
@@ -440,6 +458,13 @@ impl Call {
         let Some(line) = self.lines.iter_mut().find(|known| known.id == line) else {
             return false;
         };
+        // Of a stop word it says enough also where the line has gone on since, as a radio's does.
+        if let Some(at) = line.word_asks.iter().position(|(of, _)| *of == until_us) {
+            let (_, up_to_us) = line.word_asks.remove(at);
+            if answer != Answer::NobodyKnows {
+                line.word_said = Some((up_to_us, answer));
+            }
+        }
         let Some(pause) = (line.pause.as_mut()).filter(|pause| pause.until_us == until_us) else {
             return false;
         };
@@ -546,6 +571,7 @@ impl Call {
     /// `pai-hear` has decided about all it heard up to `until_us` (`hearing/heard`): whatever sounded
     /// before then is in a line that has begun, or in none. A word in none was no word: nobody spoke.
     pub fn listened(&mut self, until_us: u64) {
+        self.listened_us = until_us;
         self.words
             .retain(|word| word.line.is_some() || word.at_us > until_us);
         self.before_a_line.take_if(|heard| heard.at_us <= until_us);
@@ -597,7 +623,7 @@ impl Call {
             let Some(id) = &word.line else { return true };
             // One forgotten since is judged long ago.
             let line = lines.iter().find(|line| line.id == *id);
-            line.is_some_and(|line| !line.word_is_known())
+            line.is_some_and(|line| word.at_us > line.words_known_us && !line.word_is_known())
         });
         let oldest = self.words.iter().map(|word| word.at_us).min();
         oldest.map_or(self.newest_word_us, |at_us| at_us.saturating_sub(1))
@@ -723,6 +749,25 @@ impl Call {
         if std::mem::take(&mut line.unsure) && line.asked == Some(CallKind::Pause) {
             let (id, start_us) = (line.id.clone(), line.start_us);
             self.say(id, start_us, CallKind::Pause, now_us);
+        }
+    }
+
+    /// What a stop word in a line still open was, by what the model said at a pause after it: a stop or
+    /// a "wait", said now, or neither, and the line is judged as if none had been heard. A radio may
+    /// talk on in that line for minutes, and nobody holds the lamp for it.
+    fn asks_at_a_pause(&mut self, index: usize, now_us: u64) {
+        let line = &mut self.lines[index];
+        let Some((up_to_us, answer)) = line.word_said.take() else {
+            return;
+        };
+        let since = |word: &Word| word.line.as_ref() == Some(&line.id) && word.at_us > up_to_us;
+        if line.heard || !line.unsure || self.words.iter().any(since) {
+            return;
+        }
+        line.words_known_us = up_to_us;
+        self.was_no_stop(index);
+        if let Answer::Asks(kind) = answer {
+            self.ask(index, kind, now_us);
         }
     }
 
@@ -967,6 +1012,7 @@ impl Call {
     /// lines began.
     pub fn take(&mut self, now_us: u64) -> Vec<CallVerdict> {
         for index in 0..self.lines.len() {
+            self.asks_at_a_pause(index, now_us);
             self.asks_by_the_model(index, now_us);
         }
         let mut verdicts = std::mem::take(&mut self.more);
