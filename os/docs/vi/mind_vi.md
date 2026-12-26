@@ -138,7 +138,8 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
   deadline_ms, talk}` trả về `{taken, said}`. Xem "Khoảnh khắc" và "Lời của dòng suy nghĩ".
 - **`mind/decision`** (sự kiện): `{id, cause, cause_id, acts, said, quiet}`, đúng kiểu
   `MindDecision` của hợp đồng, được kiểm tra trước khi phát. Chỉ tên và thiết lập đóng, không bao
-  giờ có lời. Giọng nói nhìn vào đó trong lúc đợi câu trả lời:
+  giờ có lời. Mọi câu nói với đèn đều có một quyết định, kể cả câu bảo dừng, câu bảo chờ và câu bị bỏ qua
+  (`Mind::decides_nothing`, [0.349](../contract/0.349.md)). Giọng nói nhìn vào đó trong lúc đợi câu trả lời:
   khi bộ óc nó đã hỏi không còn chạy, hoặc đã khởi động lại, câu trả lời coi như thất bại và người đó được báo ngay.
 
 ## Một câu, từng bước

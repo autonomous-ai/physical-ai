@@ -37,7 +37,7 @@ It draws nothing and keeps nothing on disk. For now `pai-voice` draws the ring a
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/progress` | event | `pai-world` |
+| `act/progress` | event | `pai-skills`, `pai-world` |
 | `light/command` | kept | `pai-peek`, `pai-selftest`, `pai-world` |
 | `light/outranked` | – | `pai-skills` |
 | `light/show` | kept | `pai-act`, `pai-voice`, `pai-world` |
