@@ -212,7 +212,7 @@ export const topics = Object.freeze({
   memory_forgot_one: new Topic("memory/forgot_one"),
   /** How often each of memory's pages was written since memory started (contract 0.115): `run`, `pages` (`person`, `yesterday`, `today`, `place`, `self`, `learned`, `moments`, and `asked`, what was aske… */
   memory_pages: new Topic("memory/pages"),
-  /** What the people at the lamp asked of it from then on, as facts for its skills, which read no words (contract 0.263): `keep_light_on` (#1677), that the light stays on while nobody is there, whoever… */
+  /** What the people at the lamp asked of it from then on, as a count (contract 0.263): `rules`, how many of the room's wishes hold. */
   memory_rules: new Topic("memory/rules"),
   /** A short text the lamp sends unasked, for the person's phone: `from` (`skill:<name>`) and `text`, one line of at most 280 bytes; guard mode's news (messages.md, "Unasked texts"). */
   messages_out: new Topic("messages/out"),
@@ -388,8 +388,6 @@ export const topics = Object.freeze({
   voice_turn: new Topic("voice/turn"),
   /** One finished turn, without its words (#8726): its number, its time in whole minutes, heard to first sound in ms, its outcome (answered, stuck, refused, held, asked again, error, no answer, lost ans… */
   voice_turn_record: new Topic("voice/turn_record"),
-  /** One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` (cloud.md, "Report counters") */
-  voice_turn_time: new Topic("voice/turn_time"),
   /** `kind` (`arrived`, `left`, `paused`, `touch`, `outcome`, `hand_on`, `hand_off`, and a kind for each other change in the picture: the table in world.md), `at_us`, `ref` (null when none). */
   world_events: new Topic("world/events"),
   /** One snapshot of the moment from pai-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`; `someone_talking`, `talking_`… */
@@ -445,6 +443,8 @@ export const topics = Object.freeze({
   voice_remarked: new Topic("voice/remarked"),
   /** No longer sent: the voice's own counts are not told to programs. */
   voice_turn_accounting: new Topic("voice/turn_accounting"),
+  /** No longer sent: take the time from voice/heard to the first speaker/played after it. */
+  voice_turn_time: new Topic("voice/turn_time"),
 });
 
 export const services = Object.freeze({
