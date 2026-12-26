@@ -5459,7 +5459,8 @@ def scene_made_timers_steps(messages, report, args, requests):
         one_case(report, name, wrong, f"told once, {(told[0].at_us - due_us) / 1e6:.1f} s after its time" if told else "")
 
 
-TELLS_WHAT_IS_DUE = "you to tell them is due now"
+# The ask for one thing that is due, and for several at once (`mind::owed`).
+TELLS_WHAT_IS_DUE = re.compile(r"you to tell them is due now|are waiting for the person together")
 
 
 def scene_made_reminders(messages, report, args, requests):
@@ -5505,7 +5506,7 @@ def scene_made_reminders(messages, report, args, requests):
             if len(due_us) != wants:
                 wrong.append(f"fell due {len(due_us)} time(s), not {wants}")
             if case.get("clock"):
-                due = [re.search(rf'"local":"[0-9-]+t(\d\d:\d\d:\d\d)[^{{}}]*"text":"{re.escape(text.lower())}"', t) for _, t in asks if TELLS_WHAT_IS_DUE in t]
+                due = [re.search(rf'"local":"[0-9-]+t(\d\d:\d\d:\d\d)[^{{}}]*"text":"{re.escape(text.lower())}"', t) for _, t in asks if TELLS_WHAT_IS_DUE.search(t)]
                 due = next((found.group(1) for found in due if found), None)
                 if due != case["clock"] + ":00":
                     wrong.append(f"due at {due}, not {case['clock']}")
@@ -6046,7 +6047,7 @@ def scene_made_company(messages, report, args, requests):
         elif told[0].at_us - due_us > TIMER_TOLD_WITHIN_US:
             wrong.append(f"told {(told[0].at_us - due_us) / 1e6:.1f} s after its time")
         asked = ["\n".join(texts(r)) for r in requests or [] if due_us - 2_000_000 <= request_us(r) <= due_us + TIMER_TOLD_WITHIN_US]
-        asked = [text for text in asked if "you to tell them is due now" in text and f'"text":"{name}"' in text]
+        asked = [text for text in asked if TELLS_WHAT_IS_DUE.search(text) and f'"text":"{name}"' in text]
         fact = AT_THE_LAMP[case["how"]]
         if case["how"] == "nobody" and any(NOBODY_IN_VIEW in text for text in asked):
             fact = NOBODY_IN_VIEW

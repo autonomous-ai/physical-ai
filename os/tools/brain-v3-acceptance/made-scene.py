@@ -98,7 +98,6 @@ def stories(draw):
             "say": "yes"} for thing in named]
     turns = had + [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"}] + turns + [
         {"when": "you to tell them is due now", "again": True, "first_ms": 400, "each": tells},
-        {"when": "are waiting for the person together", "again": True, "first_ms": 400, "each": tells},
         {"when": "tell me a story", "again": True, "first_ms": 600, "every_ms": 30, "say": STORY},
         {"again": True, "first_ms": 300, "say": "Okay."}]
     return events, turns, cases
@@ -125,6 +124,7 @@ def mutes(draw):
     return events, turns, cases
 
 
+DUE_ALONE, DUE_TOGETHER = "you to tell them is due now", "are waiting for the person together"
 ASLEEP = ("alarm", "timer", "reminder", "mute", "slide")
 
 
@@ -894,6 +894,9 @@ def make(kind, seed, folder):
     # Asleep there are five things to see, one after another by the number: none is left to luck.
     draw = ASLEEP[(int(seed) - 1) % len(ASLEEP)] if kind == "asleep" else random.Random(f"{kind}-{seed}")
     events, turns, cases, yesterday, thoughts = (*KINDS[kind](draw), None, None)[:5]
+    # What is due is told by itself, or with whatever else waits: asked in other words then (`mind::owed`), answered alike.
+    turns = [each for turn in turns for each in (
+        [turn, dict(turn, when=DUE_TOGETHER)] if turn.get("when") == DUE_ALONE else [turn])]
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))
