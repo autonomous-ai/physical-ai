@@ -7015,3 +7015,99 @@ fn a_place_seen_empty_is_told_as_the_eyes_say_it() {
         assert_eq!((here.someone, here.seen_empty), (false, empty), "{s}");
     }
 }
+
+#[test]
+fn eyes_shut_tracks_the_wish_through_the_slide_and_mute() {
+    use pai_msgs::{
+        EyesShut,
+        EyesShutBy::{Desk, Mute, Slide},
+    };
+    let mut run = Replay::new();
+    let shut = |run: &mut Replay, at| run.world.view(at, false).signals.unwrap().eyes_shut;
+    let gate = |run: &mut Replay, at, why: Option<&str>| {
+        run.feed(
+            Input::Camera,
+            "gate",
+            at,
+            json!({"open":why.is_none(), "why":why}),
+        );
+    };
+    let mut no = consents(false);
+    no["seen_activity"]["no"] = json!(true);
+    let desk = Some(EyesShut {
+        why: Desk,
+        since_us: Some(T0),
+    });
+    gate(&mut run, T0, None);
+    run.feed(Input::Consent, "voice", T0, consents(false));
+    assert_eq!(shut(&mut run, T0), None);
+    run.feed(Input::Consent, "voice", T0, consents(true));
+    run.feed(Input::Consent, "voice", T0, no.clone());
+    for n in 0..40 {
+        let now = T0 + n * S;
+        gate(&mut run, now, None);
+        run.feed(Input::Consent, "voice", now, no.clone());
+        let view = run.world.view(now, false);
+        let signals = view.signals.as_ref().unwrap();
+        assert!(signals.camera);
+        assert_eq!(signals.eyes_shut, desk);
+        let wire: Value = serde_json::from_slice(&wire(view).unwrap()).unwrap();
+        assert_eq!(
+            wire["signals"]["eyes_shut"],
+            json!({"why":"desk", "since_us":T0})
+        );
+    }
+    let at = T0 + 40 * S;
+    gate(&mut run, at, Some("slide"));
+    gate(&mut run, at + S, Some("slide"));
+    assert_eq!(
+        shut(&mut run, at + S),
+        Some(EyesShut {
+            why: Slide,
+            since_us: Some(at)
+        })
+    );
+    run.feed(Input::Consent, "voice", at + S, no);
+    gate(&mut run, at + S, Some("muted"));
+    assert_eq!(
+        shut(&mut run, at + S),
+        Some(EyesShut {
+            why: Mute,
+            since_us: None
+        })
+    );
+    gate(&mut run, at + 2 * S, None);
+    assert_eq!(shut(&mut run, at + 2 * S), desk);
+    run.feed(Input::Consent, "voice", at + 2 * S, consents(true));
+    assert_eq!(shut(&mut run, at + 2 * S), None);
+}
+
+#[test]
+fn eyes_shut_never_invents_a_wish_from_a_gap_or_a_fault() {
+    let mut run = Replay::new();
+    let shut = |run: &mut Replay, at| run.world.view(at, false).signals.unwrap().eyes_shut;
+    let mut no = consents(false);
+    no["seen_activity"]["no"] = json!(true);
+    run.feed(Input::Consent, "voice", T0, no.clone());
+    assert_eq!(shut(&mut run, T0).unwrap().since_us, None);
+    run.feed(Input::Consent, "voice", T0 + S, no.clone());
+    assert_eq!(shut(&mut run, T0 + S).unwrap().since_us, None);
+    let later = T0 + S + CONSENT_US + 1;
+    assert_eq!(shut(&mut run, later), None);
+    run.feed(Input::Consent, "voice", later, no);
+    assert_eq!(shut(&mut run, later).unwrap().since_us, None);
+    run.feed(Input::Consent, "voice", later, consents(false));
+    let slide = json!({"open":false,"why":"slide"});
+    run.feed(Input::Camera, "gate", later, slide.clone());
+    let after = later + us(pai_msgs::GateSenses::LASTS) + 1;
+    assert_eq!(shut(&mut run, after), None);
+    run.feed(Input::Camera, "gate", after, slide);
+    assert_eq!(shut(&mut run, after).unwrap().since_us, None);
+    run.feed(
+        Input::Camera,
+        "gate",
+        after,
+        json!({"open":false,"why":"slide_fault"}),
+    );
+    assert_eq!(shut(&mut run, after), None);
+}

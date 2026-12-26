@@ -2486,7 +2486,13 @@ impl Stream {
             ));
         }
         text.push_str(&view.timers);
-        if let Some(eyes) = self.eyes(now_us) {
+        // The talk has its own one-picture tool. The stream has no way to take
+        // that picture or to grant itself permission by turning its head.
+        if let Some(shut) = view.now.eyes_shut {
+            if shut.why == pai_msgs::EyesShutBy::Desk && !view.closed {
+                text.push_str("Your eyes are shut. You can't open them yourself. Only their word to watch again does. When they ask about something to be seen, your voice takes that one picture and answers.\n");
+            }
+        } else if let Some(eyes) = self.eyes(now_us) {
             text.push_str(&eyes);
             text.push('\n');
         }
@@ -2954,9 +2960,11 @@ impl Stream {
     fn begin(&mut self, cause: Cause, view: &View, now_us: u64) {
         // Only pictures of now: one past `PICTURE_KEEPS` is let go, and while pictures rest none
         // is shown.
-        if self
-            .pictures_off_until_us
-            .is_some_and(|until| now_us < until)
+        // A frame from just before a desk opt-out can still be recent.
+        if view.now.eyes_shut.is_some()
+            || self
+                .pictures_off_until_us
+                .is_some_and(|until| now_us < until)
         {
             self.recent.clear();
         }
