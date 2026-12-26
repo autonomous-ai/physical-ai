@@ -2503,11 +2503,12 @@ impl Stream {
                             {
                                 self.last_seeing = Some(notice(at_us, step.answers.seeing.trim()));
                             }
-                            let people = step.answers.people.trim();
-                            if let Some(at_us) = step.seen_at_us
-                                && !people.is_empty()
-                            {
-                                self.last_people = Some(notice(at_us, people));
+                            // The newest picture decides, also when it says nothing of anybody: how
+                            // somebody looked goes with them.
+                            if let Some(at_us) = step.seen_at_us {
+                                let people = step.answers.people.trim();
+                                self.last_people =
+                                    (!people.is_empty()).then(|| notice(at_us, people));
                             }
                             let aware = step.answers.awareness.trim();
                             if !aware.is_empty() {
