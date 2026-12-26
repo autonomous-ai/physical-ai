@@ -504,7 +504,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // question after the fold (`ask_off`) is gone: `pai-mind` asks, and brings the yes.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "9eed96d465e93b1e738edef350630970bfe42b4ccae3ff4e902b0710f6aa77e6",
+            "4ab5df6eb524d8492e1720a796625626f8848e959146c4f7181bfb375d83eb3c",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
