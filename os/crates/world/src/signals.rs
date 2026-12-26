@@ -513,6 +513,14 @@ impl Signals {
             .filter(|stood| holds(stood.at_us, us(StoodUp::LASTS)));
         let pat = holds(self.pat_at, lasts(&HeadPet::declaration()));
         now.pat = now.pat.filter(|_| pat);
+        // A hand that pats counts towards no sleep, so the pads' own state has none (`held`): it is
+        // there all the same, from when it came.
+        if let Some(pat) = now.pat {
+            now.head = Some(HeadFelt {
+                hand: Some(true),
+                since_us: Some(pat.began_us),
+            });
+        }
         // Gone from the moment its last word ran out, so that it is one state and not a new one at
         // every look. One never heard is given as long from the start, and isn't known till then.
         let since_us = now.mind.as_ref().map_or(begun_us, |_| self.mind_at);
