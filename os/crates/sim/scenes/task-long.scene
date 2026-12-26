@@ -1,0 +1,8 @@
+# A job whose result is a list longer than the topic holds. Run it with
+# `pai-sim run DIR --brain --tasks --tasks-for 10 --tasks-answer task-long.answer.txt --mind-script task-long.model.json`:
+# the talk tells it knowing all of it, and reads the rest when it is asked for the whole list.
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, ask the agent to list the trains to Hue tomorrow.
+0:50 say Hey Lamp, read me the whole list.
+1:20 end

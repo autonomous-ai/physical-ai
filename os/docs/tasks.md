@@ -10941,8 +10941,10 @@ while it has asked something), `line_us`, `cause`, `person`, `goal` and
 - **`goal`** is what it is for, in the words it was started with. **`note`**
   is the work's own last word: what it asks while it waits for the person,
   what came of it once it is done or failed. Work a person stopped has none.
-  Each is at most 300 characters and ends in `…` when cut; the whole answer
-  is in `tasks/read`.
+  Each is at most 300 characters and ends in `…` when cut. The whole of both
+  is in `tasks/read` (`{store_id, id}`; `pai-mind` alone), by the same rules,
+  with `cut` when the agent wrote more than the 16 KiB kept of an answer. The
+  talk reads it before it tells a long result, and when somebody asks for all of it.
 - **`why`** (contract 0.261) is the dispatch's `code` for work that failed
   before its agent had it, which has no `note`: `folder_missing`,
   `busy`. What is refused at `prepare` never becomes work: its code goes to whoever asked.

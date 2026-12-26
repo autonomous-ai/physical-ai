@@ -3430,6 +3430,26 @@ fn owner<C: Clock>(
                     };
                     requests = requests.saturating_add(1);
                     let _ = work.response.try_send(answer);
+                } else if let Request::Read { store_id, id } = &work.request {
+                    // What a person had forgotten and what they stopped are known here.
+                    let answer = if work.route == Route::Voice {
+                        engine
+                            .read(
+                                store_id,
+                                *id,
+                                &clock.sample()?,
+                                &stop_asked,
+                                forgotten.as_ref(),
+                            )
+                            .and_then(|words| engine.identified(json!(words)))
+                    } else {
+                        Err(EngineError {
+                            code: "untrusted",
+                            message: "This operation requires the trusted Voice route.",
+                        })
+                    };
+                    requests = requests.saturating_add(1);
+                    let _ = work.response.try_send(answer);
                 } else if let Request::WorkList { limit } = &work.request {
                     let answer = if (1..=crate::works::LIST_MOST).contains(limit) {
                         works_refresh(
