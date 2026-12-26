@@ -165,7 +165,7 @@ impl Mind {
     }
 
     /// What the lamp last said to the one who speaks now, and their line before it, as the talk it was: each a
-    /// message of its own, before the line that is answered. What it did then is told by [`Mind::deeds`]. In the list alone
+    /// message of its own, before the line that is answered. With what it did then. In the list alone
     /// "No thanks, I'll watch it myself", right after "Four minutes, starting now", was no word on that timer:
     /// cancelled in 6 of 20, with this in 15 of 15 ([`crate::undone`] beside both).
     pub(crate) fn as_talk(&self, own: &[Own], now: &Sayer, world: Option<&Value>) -> Vec<Value> {
@@ -183,9 +183,27 @@ impl Mind {
             return Vec::new();
         };
         let message = |role: &str, line: &Own| json!({"role": role, "content": quoted(&line.text)});
-        (before.map(|line| message("user", line)).into_iter())
+        let mut talk: Vec<Value> = (before.map(|line| message("user", line)).into_iter())
             .chain([message("assistant", said)])
-            .collect()
+            .collect();
+        // In words alone "Warmer, like this?" had done nothing for all the model could see, and at a "Thanks!" the light
+        // went warmer again, 12 times of 12, and a second timer was set, 8 of 12; with its calls 0 of 72 (27 Dec). An
+        // answer whose words are told as others ([`Mind::untold`]) goes without them: they are as much of it as its words
+        // are.
+        let mut did = self.held.deeds();
+        did.retain(|deed| said.of.contains(&deed.line) && self.untold(&said.of).is_none());
+        if let Some(last) = talk.last_mut().filter(|_| !did.is_empty()) {
+            let id = |at: usize| format!("before-{at}");
+            let calls = did.iter().enumerate().map(|(at, Deed { call, .. })| {
+                json!({"id": id(at), "type": "function",
+                    "function": {"name": call.name, "arguments": call.args.to_string()}})
+            });
+            last["tool_calls"] = calls.collect();
+            talk.extend(did.iter().enumerate().map(|(at, deed)| {
+                json!({"role": "tool", "tool_call_id": id(at), "content": deed.result.to_string()})
+            }));
+        }
+        talk
     }
 
     /// The same, of what came less than `since` ago.
