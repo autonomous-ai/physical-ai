@@ -245,7 +245,8 @@ mod tests {
         let wish = |text: &str| Keep::of(None, 7, text).unwrap();
         let line = "a".repeat(crate::memory_note::MOST_CHARS);
         assert!(wish(&line).fits());
-        assert!(!wish(&line).until(Some(9_000)).fits());
+        // An end as long as one is: 2026 in milliseconds.
+        assert!(!wish(&line).until(Some(1_798_291_800_000)).fits());
         let theirs = wish(&"ờ".repeat(MOST_BYTES / 3 + 1));
         assert!(!theirs.fits() && theirs.check().is_err());
     }
