@@ -8,7 +8,7 @@ really sends, recorded by Stage (REQUEST), with this checkout's words for `text`
 the question whether a skill fits (THINKING, the stream's model), with those very words on the page of an
 empty room, each time with whose they are: does `light-out` stay unpicked, and is it picked where nobody
 asked for the light? It is this checkout's `fits.md` with the skills' own sentences, the moment in the
-words of `pai-mind`'s `now.rs`. Every line is invented. RUNS=3 is at most 180 calls.
+words of `pai-mind`'s `now.rs`. Every line is invented. RUNS=3 is at most 333 calls.
 """
 
 import json
@@ -34,6 +34,26 @@ LIGHT = [
     "When the room is empty I still want your lamp burning.",
     "Stop dimming down every time I step out.",
     "My plants need your light, so leave it on day after day.",
+    "Never go dark on me while I'm in the kitchen.",
+    "You're our night light from now on.",
+    "Khi cả nhà đi ngủ thì đèn vẫn để sáng nhé.",
+    "Even if you're alone, please keep glowing.",
+    "My mum finds the door by your light, so it has to burn at night when nobody's up.",
+    "Don't you dare switch yourself off just because the chair is empty.",
+    "I want to see from the street that you're on.",
+]
+# For now alone: the light, and nothing kept.
+NOW = [
+    "Turn your light on, please.",
+    "Make it warm in here.",
+    "It's too bright, can you go down a bit?",
+    "Light off, I'm going to bed.",
+    "Bật đèn lên giúp em với.",
+    "Your light on for ten minutes.",
+    "I'm off to the shop, light off please.",
+    "Can you be a bit cosier?",
+    "I need more light to read.",
+    "Turn yourself on, it's getting dark.",
 ]
 OTHER = [
     "Never tell me the weather.",
@@ -71,6 +91,9 @@ def talk(line):
     recorded = subprocess.run(["git", "show", REQUEST], cwd=ROOT, check=True, capture_output=True, text=True).stdout
     body = json.loads(recorded)["request"]
     for tool in body["tools"]:
+        if tool["function"]["name"] == "light":
+            tool["function"]["description"] = words(
+                "os/crates/msgs/src/robot_tools.rs", r'name: "light",\s*line: \|caller\| match caller \{\s*ToolCaller::Talk => \{\s*')
         if tool["function"]["name"] == "from_now_on":
             told = tool["function"]["parameters"]["properties"]
             told.pop("light_stays_on", None)
@@ -113,7 +136,7 @@ def main():
         return row
 
     for run in range(int(os.environ.get("RUNS", "3"))):
-        for kind, lines in (("light", LIGHT), ("other", OTHER)):
+        for kind, lines in (("light", LIGHT), ("now", NOW), ("other", OTHER)):
             for n, line in enumerate(lines):
                 kept = play({"run": run, "half": "talk", "kind": kind, "line": line}, lambda: talk(line)).get("kept")
                 whose = WHOSE[(run + n) % len(WHOSE)]
@@ -121,11 +144,11 @@ def main():
                     play({"run": run, "half": "fits", "kind": kind, "whose": whose, "wish": kept, "minutes": minutes},
                          lambda: fits(whose, kept, minutes))
     print("\n| a wish about | asked | kept | then asked with nobody there | light-out | none | failed |\n|---|---:|---:|---:|---:|---:|---:|")
-    for kind in ("light", "other"):
+    for kind in ("light", "now", "other"):
         talked, picked = ([row for row in rows if (row["half"], row["kind"]) == (half, kind)] for half in ("talk", "fits"))
         came = [row["picked"] for row in picked if "failed" not in row]
         failed = sum("failed" in row for row in talked + picked)
-        print(f"| {kind if kind == 'light' else 'how it is with them'} | {len(talked)} | {sum(bool(row.get('kept')) for row in talked)} | {len(picked)} "
+        print(f"| { {'light': 'the light', 'now': 'nothing: the light now', 'other': 'how it is with them'}[kind]} | {len(talked)} | {sum(bool(row.get('kept')) for row in talked)} | {len(picked)} "
               f"| {came.count('light-out')} | {sum(one.lower().startswith('none') for one in came)} | {failed} |")
 
 

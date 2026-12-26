@@ -871,10 +871,6 @@ pub struct ActRequest {
     /// light, one over time, as `light/request` takes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drawn: Option<Drawn>,
-    /// The work for the agent, whole and in the person's words, for a task longer than `what`
-    /// holds: `what` then only names it. How long it may be is `pai-tasks`' to say.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub work: Option<String>,
     /// The words themselves, for a talk its asker writes: a piece of it, as it is written (contract
     /// 0.153). `what` then only names it. The first piece's request is the whole talk's. On
     /// [`crate::ActAskReply::SERVICE`] alone, which is private: no topic carries a word.
@@ -973,7 +969,6 @@ impl ActRequest {
             withheld: None,
             forgot_us: None,
             drawn: None,
-            work: None,
             piece: None,
             said_us: None,
             caller: None,
@@ -1014,11 +1009,8 @@ impl ActRequest {
     /// for the code to say, `"state"` for how far it is and the account to ask about, or
     /// `{id, answer: "yes"|"no"}` for what they answered, by their line.
     pub const SIGN_IN: &str = "sign_in";
-    /// The arg of work handed over: where this one piece goes ([`crate::GoesTo::place`]). Absent:
-    /// `pai-tasks` chooses, by `work_goes_to`.
-    pub const ON: &str = "on";
     /// The arg of a step's task that names a skill on the robot. It is asked for on
-    /// [`crate::TasksRequest`], and here it is refused (contract 0.217).
+    /// [`crate::TasksRequest`] (contract 0.217).
     pub const SKILL: &str = "skill";
     /// A task's arg, the talk's alone: memory's id of the known person whose line asks it
     /// ([`crate::known::is_person_id`]). Absent when nobody can tell who said it.
@@ -1185,7 +1177,6 @@ impl ActRequest {
             at_us,
             cause: None,
             asked_by: None,
-            work: None,
             piece: None,
             from: ActFrom::Agent,
             task: Some(task),
@@ -1398,20 +1389,9 @@ impl ActRequest {
             if stop.is_some_and(|stop| *stop != true && stop.as_u64().is_none_or(|n| n == 0)) {
                 return invalid("args.stop is a work's number, or true".into());
             }
-            if let Some(on) = self.action.args.get(Self::ON) {
-                let place = on.as_str().and_then(crate::GoesTo::place);
-                if place.is_none() || place.as_deref() != on.as_str() {
-                    return invalid(
-                        "args.on is the robot or a computer, as status names it".into(),
-                    );
-                }
-                if stop.is_some() {
-                    return invalid("where work goes is said when it is handed over".into());
-                }
-            }
-            // Never taken for work of its own.
-            if self.action.args.contains_key(Self::SKILL) {
-                return invalid("a skill is asked for on tasks/request".into());
+            // One door for each: work begins on `tasks/request` alone.
+            if stop.is_none() && !self.action.args.contains_key(Self::SIGN_IN) {
+                return invalid("work and a skill are asked for on tasks/request".into());
             }
             let person = self.action.args.get(Self::PERSON);
             if person.is_some_and(|id| !id.as_str().is_some_and(crate::known::is_person_id)) {
@@ -1421,21 +1401,6 @@ impl ActRequest {
             if (stop.is_some() || person.is_some()) && self.from != ActFrom::Talk {
                 return invalid("only the talk stops work or says who asks".into());
             }
-            // The line that asks is the yes.
-            let hands_over = stop.is_none() && !self.action.args.contains_key(Self::SIGN_IN);
-            if hands_over && (self.from != ActFrom::Talk || self.asked_by.is_none()) {
-                return invalid("work is handed over for a person's line alone".into());
-            }
-            if hands_over
-                && self
-                    .work
-                    .as_deref()
-                    .is_none_or(|work| work.trim().is_empty())
-            {
-                return invalid("no work is said".into());
-            }
-        } else if self.work.is_some() {
-            return invalid("only a task has work".into());
         }
         if let Some(piece) = &self.piece {
             if self.action.kind != ActionKind::Talk {

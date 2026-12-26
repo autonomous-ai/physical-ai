@@ -17,7 +17,7 @@ on:
       - 'os/tools/motor-heat/**'
       - 'os/docs/brain-v3.md'
       - 'os/docs/brain-v3-contract.md'
-      - 'os/crates/mind/src/outcomes.rs'
+      - 'os/crates/msgs/src/act_progress.rs'
       - 'os/crates/body/src/targets.rs'
       - 'os/crates/msgs/src/brain_world.rs'
       - '.github/workflows/lampos-brain-v3-tools.yml'
@@ -70,6 +70,8 @@ jobs:
         run: python3 -B -I os/tools/brain-v3-arm/arm-test.py
       - name: the acceptance scenes' runner (its steps, ports, pids and exit codes, on stand-in programs)
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene-test.py
+      - name: the chain test's steps (each single break found at its own step, on made-up messages)
+        run: python3 -B -I os/tools/brain-v3-acceptance/chain-test.py
       - name: Robot Monitor (the journal rules, the listener, what is served, a forget)
         run: python3 -B -I monitor/monitor-test.py
       - name: Robot Monitor's camera and microphone

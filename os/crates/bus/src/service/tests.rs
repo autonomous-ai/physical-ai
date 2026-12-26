@@ -1034,3 +1034,37 @@ fn a_caller_whose_queue_is_full_of_others_answers_gets_its_own() {
         stop.store(true, Ordering::Relaxed);
     });
 }
+
+/// A private answer goes to its caller alone, so nobody publishes to the others: the main test lamp's
+/// `act/ask/reply` had some 40 readers of processes long gone (#12964).
+#[test]
+fn a_private_service_clears_the_callers_that_were_killed() {
+    let root = Root::new();
+    let mut server = root.server(true);
+    let callers = root.0.root().join(NAME).join("reply/subs");
+    let (asks, silent) = (root.client(true), root.client(true));
+    let killed = |n: u32| {
+        let left = callers.join(format!("rpc.{n}.boot.sock"));
+        drop(std::os::unix::net::UnixDatagram::bind(&left).unwrap());
+        left
+    };
+    let before = killed(4_000_001);
+    // One that is about to come, before its name is whole.
+    let coming = callers.join("rpc.4000003.boot.new");
+    drop(std::os::unix::net::UnixDatagram::bind(&coming).unwrap());
+    let calling = call(asks, "a");
+    let request = server.recv(WAIT).unwrap().unwrap();
+    assert!(!before.exists() && coming.exists());
+    let there = fs::read_dir(&callers).unwrap().count();
+    assert_eq!(there, 3, "both callers stay, and the one that comes");
+    server.reply(request, Ok(json!(1))).unwrap();
+    assert_eq!(calling.join().unwrap().unwrap(), json!(1));
+
+    // One killed later goes with the next caller's first ask.
+    let later = killed(4_000_002);
+    let calling = call(silent, "b");
+    let request = server.recv(WAIT).unwrap().unwrap();
+    assert!(!later.exists());
+    server.reply(request, Ok(json!(2))).unwrap();
+    assert_eq!(calling.join().unwrap().unwrap(), json!(2));
+}

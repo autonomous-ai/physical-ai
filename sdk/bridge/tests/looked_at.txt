@@ -117,7 +117,6 @@ controls/touch: stamp session_id reader_session_id enabled source name contact_i
 controls/touch_state: stamp session_id enabled sources latest event_sequence rejected_inputs
 devices/answer: req_id is devices device_id status state reason why
 devices/ask: req_id what device_id command
-devices/event: device_id device_type event at data
 diagnostics: level name message values
 ears/sudden: peak_db floor_db loud_ms short ago_ms
 expression/rest_request: stamp skill skill_session_id expression_session_id episode op valid_until_us

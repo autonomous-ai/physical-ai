@@ -861,7 +861,7 @@ skills".)
   never below 1, and is left out when no light is on. Each ask holds 15 s and
   is asked again under its id every 10 s while the run keeps the light: until
   the say ends, however it ends, or after the run's longest `for` in a run
-  with no say, and after its last move ends (as `robot/outcome` says, so a
+  with no say, and after its last move ends (as `act/progress` says, so a
   dance cut short frees the light and the skill at once). Then it is withdrawn, and the
   person's light shows again by itself. A person who asks for their light
   meanwhile ends the glow at once (the ring's rule). An ask `pai-act` refuses
@@ -11317,7 +11317,7 @@ line no longer cuts `wellbeing_nudges` or `set_pose` to its name alone.
   shows its agents and lets the owner choose the one it uses
   ([cloud.md](cloud.md), "The lamp's agents" and "The lamp's default
   agent"). What this lamp has now the talk
-  reads with its own `status`, of `settings` ([mind.md](mind.md)):
+  reads with its own `status`, of `yourself` ([mind.md](mind.md)):
   `language_model`, the model that answers the talk, with "with their own
   key" when it is a person's, and `agent_on_you`, `tasks/engines`' default.
   Never a key or an address. The section says where to read it, so asked

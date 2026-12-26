@@ -1301,8 +1301,7 @@ both.
 With `"on":"2026-10-24"` (#1693, the voice's `PAI_MEMORY_EVENTS`), the
 kept thing has that day (`event_days`) when it is a real day from the
 local day of `at_unix_ms` to 60 days after it; any other `on` is dropped
-and the thing kept undated. A dated kept thing is given by `follow_up` with
-`events`, once, after its day. The legacy store ignores it.
+and the thing kept undated. The legacy store ignores it.
 With `"profile":true` (the voice's `PAI_MEMORY_PROFILE`; the owner profile
 idea of [memory-tiers](memory-tiers.md), adapted), `session_open` fills the
 note with preferences and kept facts first, in at most 600 bytes, then the

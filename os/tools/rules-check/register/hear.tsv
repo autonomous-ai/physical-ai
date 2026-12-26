@@ -2,6 +2,8 @@ hear/again.rs KEPT	plumbing	the memory for sound nobody has judged yet, two minu
 hear/ear.rs LOOK	plumbing	how long the loop waits for a block before it looks at the gate and the readings; a block is 20 ms
 hear/ear.rs REPORT	plumbing	how often it says on diagnostics that it runs, as every program does
 hear/ear.rs TERMS	plumbing	the service takes 100 key terms, two are the lamp's name; those left out are counted in the journal
+hear/line.rs LEVELS_KEPT	plumbing	how many levels of the room are kept from before a line is known, a second's, so that its first speech is in how loud it was
+hear/line.rs LEVEL_US	plumbing	not new, what one ears/level is of: the last 100 ms
 hear/plain.rs KEPT_US	plumbing	how much sound from before a line is kept of the plain microphone: the 300 ms a line begins with, and as long again for blocks on their way
 hear/reading.rs LAST_WORDS	plumbing	the live service's timeout for a line's last words, as pai-voice's; after it the kept sound is read whole, so no word is lost by it
 hear/stream.rs CONNECT	plumbing	a connection's timeout
@@ -11,6 +13,7 @@ hear/stream.rs QUEUE	plumbing	sound that may wait to be written; more means the 
 hear/stream.rs RATE	plumbing	samples a second
 hear/turn.rs ASKED_AT	plumbing	when the end-of-turn model is asked: the quiet it was trained on, 200 ms, as pai-voice's
 hear/turn.rs ASKED_OF	signal	speech too short for the end-of-turn model to judge, as pai-voice's
+hear/turn.rs ASKS_FOR	plumbing	`CallPause::LASTS` of msgs, in the blocks this file counts in
 hear/turn.rs BEGINS	signal	60 ms of the speech detector's yes begin a line, as pai-voice's
 hear/turn.rs BETWEEN_ENDS	reflex	quiet that ends a line when the mind says nothing and the model is unsure, as pai-voice's; the mind's word comes first
 hear/turn.rs BLOCK	plumbing	samples in 10 ms, the speech detector's own block

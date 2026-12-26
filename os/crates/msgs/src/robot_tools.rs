@@ -105,8 +105,9 @@ pub const ROBOT_TOOLS: [RobotTool; 18] = [
         name: "light",
         line: |caller| match caller {
             ToolCaller::Talk => {
-                "Change your own light, when somebody asks for it. Without seconds it stays as you \
-                set it; seconds only when they say for how long, and then it goes back to what it was: \"your \
+                "Change your own light, when somebody asks for it. Without seconds it holds until \
+                you put your light out yourself, as you do when nobody is there; what they want of it for then, \
+                however they say it, is from_now_on. seconds only when they say for how long, and then it goes back to what it was: \"your \
                 light on for ten minutes\" is on with seconds 600, and no timer. For \"a moment\", 5. pattern, \
                 with seconds, is how it moves, beside to: \"be a candle\" is to warm, pattern candle. A colour by \
                 its name: warm is a warm white, and white and warm are colours, not brightness (\"make it warm\" \
