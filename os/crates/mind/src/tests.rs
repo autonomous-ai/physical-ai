@@ -3444,9 +3444,12 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
     let kept = senses.own_lines();
     assert_eq!((kept.len(), kept[11].text.as_str()), (OWN_MOST, "Tea!"));
     // What it brought up by itself is there yet, and nothing else.
-    let remarks = senses.own_remarks();
+    let remarks = senses.own_remarks(0);
     assert_eq!(remarks[0].text, "What \"kind\"?");
     assert_eq!(remarks.last().unwrap().text, "line 19");
+    // Somebody came a minute ago: what was said to those before them is gone.
+    let minute_ago = crate::clock::now_us().saturating_sub(60_000_000);
+    assert_ne!(senses.own_remarks(minute_ago)[0].text, "What \"kind\"?");
     // A test names no sender, so on Linux, where a forget is taken from memory alone, none comes.
     if cfg!(not(target_os = "linux")) {
         let mut memory = bus
