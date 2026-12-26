@@ -12146,10 +12146,11 @@ async fn two_lines_taken_together_get_one_answer_to_both() {
             let last = asked.last().unwrap();
             assert!(last.words.contains("and what time is it?"));
             assert!(
-                last.system.contains("I can't find my keys"),
+                last.words.contains("I can't find my keys"),
                 "{}",
-                last.system
+                last.words
             );
+            assert!(!last.system.contains("I can't find my keys"));
             let said = stage.said.lock().unwrap().clone();
             assert_eq!(said.len(), 1, "{said:?}");
         }
@@ -13118,8 +13119,9 @@ async fn an_answer_nobody_heard_still_waits_and_goes_with_the_next_line() {
     assert!(stage.journalled.lock().unwrap().is_empty());
     mind.hear_aloud(said_ago("h-1.2-4", "Hey Lamp, what time is it?", 1))
         .await;
-    let system = &model.asked()[1].system;
-    assert!(system.contains("where are my keys?"), "{system}");
+    let next = &model.asked()[1];
+    assert!(next.words.contains("where are my keys?"), "{}", next.words);
+    assert!(!next.system.contains("where are my keys?"));
 }
 
 /// The first of its words is refused, as while `pai-act` starts again: it had said with them that it answers, and
@@ -13890,6 +13892,7 @@ async fn two_who_speak_before_the_answer_are_not_taken_for_each_other() {
                 },
                 start_us: need.start_us,
                 early: false,
+                voice: need.voice,
             }],
             ..said("h-1.2-4", "f2", "what time is it?")
         };
@@ -16058,9 +16061,11 @@ async fn a_line_with_an_earlier_one_answers_both() {
     let (decision, _) = hear(&mind, line).await;
     let asked = model.asked();
     assert_eq!(asked.len(), 1);
-    let told = " s ago, someone, not answered yet:) what's the weather? (as first heard: some words \
-                may be wrong or missing)\n(now, someone:) when does Lan come?";
-    assert!(asked[0].words.ends_with(told), "{}", asked[0].words);
+    let told = format!(
+        " s ago, someone, not answered yet:) what's the weather? (as first heard: some words \
+                may be wrong or missing){MISNAMED}\n(now, someone:) when does Lan come?"
+    );
+    assert!(asked[0].words.ends_with(&told), "{}", asked[0].words);
     assert!(!asked[0].system.contains("what's the weather?"));
     assert!(!asked[0].system.contains("The words of this line"));
     assert_eq!(decision.cause_id, "l-2");
@@ -18950,6 +18955,7 @@ async fn an_agents_question_takes_her_own_words_alone_and_none_of_harm() {
             },
             start_us: 1,
             early: false,
+            voice: None,
         };
         let line = Line {
             care,

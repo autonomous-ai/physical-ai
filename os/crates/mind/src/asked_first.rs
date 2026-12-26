@@ -886,6 +886,16 @@ mod tests {
         let ana = Whose::Person("ana".into());
         assert_eq!(ana.words(&mine, Some("ana"), None).as_deref(), Some("No."));
         assert_eq!(ana.words(&mine, Some("ben"), None), None);
+
+        // A forget is by memory's id. Each known person gets their own reply,
+        // even when the last speaker is the other one.
+        let (ana, ben) = ("p-00000000000000a1", "p-00000000000000b2");
+        let mut known = both;
+        known["people"][0]["person"] = json!(ana);
+        known["people"][1]["person"] = json!(ben);
+        let reply = |id: &str| Whose::Person(id.into()).words(&mine, Some(ana), Some(&known));
+        assert_eq!(reply(ana).as_deref(), Some("No."));
+        assert_eq!(reply(ben).as_deref(), Some("Yes, remember her."));
     }
 
     /// The last they were asked, by when it was said: an agent's question may have waited for its turn.

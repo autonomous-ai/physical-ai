@@ -83,7 +83,7 @@ struct Left {
     /// The work going, when somebody was asked which to stop, and who says this line.
     which: Option<(tasks::AskedWhich, Option<String>)>,
     /// What they were asked that is still open ([`crate::asked_first`]), the one this line can answer first.
-    open: Vec<Asked>,
+    questions: Vec<Asked>,
     /// The question of their agent's that this line has just answered.
     answered: Option<work::Answered>,
 }
@@ -339,7 +339,7 @@ impl Mind {
         let care = self.care_for(&line);
         let first = self.first(&line, read, &left, &care);
         let pieces = self.model.ask(first.ask.clone());
-        let judging = match left.open.first() {
+        let judging = match left.questions.first() {
             Some(asked) => {
                 let person = first.person.as_deref();
                 match asked.whose.words(&line, person, first.world.as_ref()) {
@@ -612,8 +612,8 @@ impl Mind {
         let act = act.filter(|cut| open.is_empty() && for_this(cut, line));
         let held = held.or(act);
         let which = self.asked_which(line);
-        let open = self.open_questions(line);
-        answer.was_asked = open.first().cloned();
+        let questions = self.open_questions(line);
+        answer.was_asked = questions.first().cloned();
         // Words that may mean harm: what the lamp asked before them is over.
         if line.care
             && let Ok(mut open) = self.asked_first.lock()
@@ -629,7 +629,7 @@ impl Mind {
         }
         Left {
             which,
-            open,
+            questions,
             cut,
             held,
             answered: None,
@@ -659,7 +659,7 @@ impl Mind {
         let act = act.filter(|cut| open.is_empty() && for_this(cut, line));
         Left {
             which: self.asked_which(line),
-            open: self.open_questions(line),
+            questions: self.open_questions(line),
             cut: cut.is_some(),
             held: held.or(act),
             answered: None,
@@ -914,7 +914,7 @@ impl Mind {
         tools.extend(app_tools::functions(&apps));
         // The agents' stand with their work.
         let now_us = clock::now_us();
-        for (at, asked) in left.open.iter().enumerate() {
+        for (at, asked) in left.questions.iter().enumerate() {
             if asked.call().is_some() {
                 system.push_str("\n\n");
                 system.push_str(&match at {
