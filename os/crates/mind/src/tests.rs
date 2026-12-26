@@ -5751,7 +5751,7 @@ async fn a_skill_that_is_a_page_starts_on_the_asking() {
     assert!(handed.asks().is_empty(), "{:?}", handed.asks());
 }
 
-/// "Stop reminding me to drink water" (contract 0.291): the talk may name each skill that can be turned off, and the
+/// "Stop reminding me to drink water" (contract 0.296): the talk may name each skill that can be turned off, and the
 /// call goes to `pai-act` for that line. A model that wants to know how one stands leaves `to` out. A program's note
 /// has no such function.
 #[tokio::test]

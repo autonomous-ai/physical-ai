@@ -7,7 +7,7 @@
 //! - `work_goes_to`: `pai-tasks` ([`Work::goes_to`]).
 //! - `tell_others_i_was_here`: `pai-eyes`, for who said the line ([`crate::own_face`]).
 //!
-//! A skill turned off or on (`turn_skills`, contract 0.291) is `pai-skills`', on `skills/turn`.
+//! A skill turned off or on (`turn_skills`, contract 0.296) is `pai-skills`', on `skills/turn`.
 //!
 //! The volume goes to `pai-voice` on `volume/call`, as every other call for it does.
 use crate::Replied;

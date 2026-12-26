@@ -10376,7 +10376,7 @@ fn off_is_kept_as_one_line_a_skill_and_a_snooze_is_not() {
     assert!(!nudges(&mut nowhere, 1));
 }
 
-/// `skills/turn` (contract 0.291): any skill, with a function of its own for it or none, turned off, off until
+/// `skills/turn` (contract 0.296): any skill, with a function of its own for it or none, turned off, off until
 /// tomorrow and on again for a person, and told how it stands without a change. Kept as the app's switch keeps it. All
 /// that were named, or none.
 #[test]

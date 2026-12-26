@@ -215,7 +215,7 @@ pub const GATE_ASK_STOP: Service = Service {
 };
 /// One of the lamp's settings changed (contract 0.167).
 pub use pai_msgs::SET_SETTING;
-/// A skill turned off or on (contract 0.291).
+/// A skill turned off or on (contract 0.296).
 pub use pai_msgs::TURN_SKILLS;
 /// What a person asks about their own face (contract 0.202).
 pub use pai_msgs::{FORGET_FACE, KEEP_PHOTO_FACE, REMEMBER_FACE};

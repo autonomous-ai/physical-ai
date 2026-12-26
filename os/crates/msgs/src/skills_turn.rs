@@ -1,4 +1,4 @@
-//! `skills/turn` (contract 0.291): a skill turned off, on again, or off until tomorrow for a person who said so, and
+//! `skills/turn` (contract 0.296): a skill turned off, on again, or off until tomorrow for a person who said so, and
 //! how it stands. `pai-act` asks it of `pai-skills`, which keeps it.
 use crate::{Invalid, invalid};
 use pai_bus::{Declaration, Kind, Writer};
@@ -41,6 +41,8 @@ impl SkillsTurnRequest {
     pub const TYPE: &str = "pai_msgs/SkillsTurnRequest";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "skills/turn/request";
+    /// No app turns a skill: a person says it, or uses the switch in the app.
+    pub const PRIVATE: bool = true;
     /// The most skills named in one ask.
     pub const MOST: usize = 64;
     /// Its one asker, as the kernel names it.
@@ -98,6 +100,7 @@ mod tests {
 
     #[test]
     fn an_ask_names_skills_and_what_they_want_of_them_or_only_asks() {
+        const { assert!(SkillsTurnRequest::PRIVATE) };
         let of = |args: Value| SkillsTurnRequest::of(&args);
         assert_eq!(
             of(json!({"skills": ["sip-of-water"]})).unwrap().to,

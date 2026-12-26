@@ -8966,7 +8966,7 @@ impl Engine {
         }
     }
 
-    /// `skills/turn` (contract 0.291): the skills a person meant, turned as they want them, or only
+    /// `skills/turn` (contract 0.296): the skills a person meant, turned as they want them, or only
     /// told how they stand. All of them or none: refused with [`pai_msgs::SkillsTurnReply`]'s codes.
     pub fn turn(
         &mut self,

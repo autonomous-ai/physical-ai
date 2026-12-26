@@ -235,7 +235,7 @@ fn skills_listed(bus: &Bus, wait: Duration) -> Result<Option<String>, String> {
 fn skills_told(reply: &Value) -> Option<String> {
     let (mut lines, mut works) = (Vec::new(), Vec::new());
     for listed in reply["skills"].as_array()? {
-        // One somebody turned off, for good or until tomorrow, isn't there to pick (contract 0.291).
+        // One somebody turned off, for good or until tomorrow, isn't there to pick (contract 0.296).
         if matches!(
             listed["turned"].as_str(),
             Some("off" | "off_until_tomorrow")

@@ -777,7 +777,7 @@ pub trait Senses: Send + Sync + 'static {
     fn paged(&self) -> Vec<tasks::Paged> {
         Vec::new()
     }
-    /// The skills a person can turn off or on (contract 0.291), from the same list.
+    /// The skills a person can turn off or on (contract 0.296), from the same list.
     fn turnable(&self) -> Vec<String> {
         Vec::new()
     }

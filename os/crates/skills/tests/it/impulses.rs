@@ -272,7 +272,7 @@ fn the_mind_is_given_a_skills_brief_from_its_manifest() {
         assert!(!one.asked, "neither has a function: {listed}");
         assert_eq!(one.turned, Some(pai_msgs::SkillTurn::On), "{listed}");
     }
-    // Turned off for a person (contract 0.291): the list says so at once.
+    // Turned off for a person (contract 0.296): the list says so at once.
     let mut turner = pai_bus::service::Client::new_private(
         &bus,
         pai_msgs::SkillsTurnRequest::SERVICE,

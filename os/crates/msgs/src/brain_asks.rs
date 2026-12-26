@@ -848,7 +848,7 @@ pub struct SkillListed {
     /// refused with `camera_not_allowed`. Absent is no.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub camera_waits: bool,
-    /// How it stands (contract 0.291). Absent for one that is part of the robot itself, which nobody turns off.
+    /// How it stands (contract 0.296). Absent for one that is part of the robot itself, which nobody turns off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turned: Option<crate::SkillTurn>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

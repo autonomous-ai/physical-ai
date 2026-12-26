@@ -2141,7 +2141,7 @@ struct ImpulseSide {
     waiting: Vec<RunAsk>,
     /// `skills/brief` asks, answered from the skills as loaded now.
     briefs: mpsc::Receiver<AnsweredAsk>,
-    /// `skills/turn` asks (contract 0.291).
+    /// `skills/turn` asks (contract 0.296).
     turns: mpsc::Receiver<AnsweredAsk>,
     /// This process's start, and the direct acts begun, for their ids.
     tag: String,
@@ -3054,7 +3054,7 @@ impl SkillsTold {
 }
 
 /// The minds' list (contract 0.36, `all`): every skill loaded and how it stands
-/// (contract 0.291), what it does (its `SKILL.md` description, else its brief) in
+/// (contract 0.296), what it does (its `SKILL.md` description, else its brief) in
 /// one line, its steps by name when it has several, for `args.on`, what else
 /// it takes in `args` (contract 0.118), and whether an agent does it by its
 /// page (contract 0.200).
