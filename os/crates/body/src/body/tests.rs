@@ -31641,6 +31641,7 @@ fn a_kept_stop_holds_its_side_until_seen_past_the_arm_moves_or_its_time_is_out()
 }
 
 mod claims;
+mod limits_check;
 
 /// Piece G (contract 0.57): a person's stop ends the gesture
 /// under way at once, eased out, whoever asked it, a person's own and the
