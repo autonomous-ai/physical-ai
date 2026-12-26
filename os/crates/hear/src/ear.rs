@@ -9,7 +9,7 @@ use crate::{
     care::Care,
     line::{Lines, Read},
     opened::Door,
-    reading::{self, Ahead, LAST_WORDS, Sound, Told},
+    reading::{self, Ahead, LAST_WORDS, Live, Sound, Told},
     somebody::{Asked, Asker, Of},
     stream::{Service, Stream},
     turn::{BLOCK, BLOCK_US, LEAD, Step, Turn},
@@ -127,8 +127,8 @@ struct Ear {
     lines: Lines,
     /// When the newest line's sound begins.
     began_us: u64,
-    /// The connection the next line takes, opened before it begins.
-    next: Option<JoinHandle<Option<Stream>>>,
+    /// The connections the next line takes, opened before it begins.
+    next: Option<JoinHandle<Live>>,
     /// A talk with the lamp is open.
     in_talk: bool,
     /// Better words that came while they paused in a line nobody had called yet: which, since when they paused, and the words.
@@ -187,6 +187,19 @@ async fn open(service: Service) -> Option<Stream> {
     opened
         .inspect_err(|error| log(&format!("{error}: the next line is read whole")))
         .ok()
+}
+
+/// The connections of one line that `by` hears. A line of the better reader has two: what the other one hears is read whole by
+/// the better one once it is called.
+async fn open_line(by: HeardBy, service: Service) -> Live {
+    let in_one = async {
+        match by {
+            HeardBy::Nova => open(service.clone()).await,
+            HeardBy::Parakeet => None,
+        }
+    };
+    let (at_pauses, in_one) = tokio::join!(open(service.clone()), in_one);
+    Live { at_pauses, in_one }
 }
 
 impl Ear {
@@ -284,8 +297,8 @@ impl Ear {
     /// A connection for the next line, unless there is one.
     fn ready(&mut self) {
         if self.next.is_none() {
-            let (_, service) = self.reader();
-            self.next = Some(self.runtime.spawn(open(service)));
+            let (by, service) = self.reader();
+            self.next = Some(self.runtime.spawn(open_line(by, service)));
         }
     }
 
@@ -485,13 +498,20 @@ impl Ear {
         let line = id.clone();
         let task = self.runtime.spawn(async move {
             let kept = match next {
-                Some(next) => next.await.ok().flatten(),
+                Some(next) => next.await.ok(),
                 None => None,
             };
             // One kept open while nobody spoke may have gone meanwhile.
-            let live = match kept.filter(Stream::there) {
-                Some(live) => Some(live),
-                None => open(service).await,
+            let kept = kept.map(|kept| {
+                let there = |live: Option<Stream>| live.filter(Stream::there);
+                (there(kept.at_pauses), there(kept.in_one))
+            });
+            let live = match kept {
+                Some((Some(live), in_one)) => Live {
+                    at_pauses: Some(live),
+                    in_one,
+                },
+                _ => open_line(by, service).await,
             };
             let tell = |told| {
                 let _ = tells.send((line.clone(), Heard::First(told)));
