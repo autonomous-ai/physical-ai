@@ -139,6 +139,9 @@ pub enum Request {
         line_us: Option<u64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         person: Option<String>,
+        /// They asked to be told as it ends ([`pai_msgs::TasksRequest::tell`]).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        tell: bool,
     },
     /// A look at the session the person named on `target`'s computer, in
     /// their words (#6274, [`crate::harness::Cli::look_session`]), on the

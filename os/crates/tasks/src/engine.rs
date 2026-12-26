@@ -490,6 +490,9 @@ struct Asked {
     /// Where that ask said it is to be done.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     on: Option<String>,
+    /// They asked to be told as it ends.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    tell: bool,
 }
 
 /// An ask whose work was begun before this start and has no end yet ([`Engine::asks_open`]).
@@ -528,6 +531,7 @@ fn asked_by(
         person: person.clone(),
         ask: ask.map(str::to_owned),
         on: None,
+        tell: false,
     })
 }
 
@@ -2804,10 +2808,12 @@ impl<P: Persistence> Engine<P> {
                 cause,
                 line_us,
                 person,
+                tell,
                 ..
             } => {
                 let mut asked = asked_by(*line_us, cause, person, Some(&guard.request_id))?;
                 asked.on.clone_from(on);
+                asked.tell = *tell;
                 if skill
                     .as_deref()
                     .is_some_and(|skill| !pai_msgs::is_id(skill))
@@ -3067,6 +3073,7 @@ impl<P: Persistence> Engine<P> {
                     note: shown("The agent is writing the skill."),
                     why: None,
                     untold: None,
+                    tell: false,
                 });
                 self.save(next)?;
                 let ticket = crate::skill_make::pages::Ticket::new(id);
@@ -4241,6 +4248,7 @@ impl<P: Persistence> Engine<P> {
                         .filter(|_| status == WorkStatus::Failed && end.is_none()),
                 },
                 untold,
+                tell: asked.tell,
             })
         });
         // Keep running work in view for pai-act. Old finished and already
@@ -5376,6 +5384,7 @@ mod tests {
             note: None,
             why: None,
             untold: None,
+            tell: false,
         };
         assert_eq!(told.tasks, [work.clone()], "and nothing handed over yet");
         let stopped = engine.progress(&clock(2), &BTreeSet::from([id]), None);
@@ -5771,6 +5780,7 @@ mod tests {
             cause: Some("line-1".into()),
             line_us: Some(7),
             person: Some("p-0123456789abcdef".into()),
+            tell: false,
         };
         assert!(ask.trusted());
         let untrusted = engine.handle(&ask, &clock(2), false).unwrap_err();
@@ -5862,6 +5872,7 @@ mod tests {
                 cause: line.map(str::to_owned),
                 line_us: line.map(|_| 7),
                 person: None,
+                tell: false,
             };
             let said = engine.handle(&ask, &clock(3), true);
             said.map(|said| said["id"].as_u64().unwrap())
@@ -5897,7 +5908,44 @@ mod tests {
             cause: Some("line-1".into()),
             line_us: Some(7),
             person: Some("p-0123456789abcdef".into()),
+            tell: false,
         }
+    }
+
+    /// That they asked to be told as it ends is kept with the work, over a restart of `pai-tasks`, and
+    /// told with it. Of work nobody asked that of, nothing more is said than before.
+    #[test]
+    fn that_they_asked_to_be_told_outlives_the_tasks_part() {
+        let (mut engine, memory) = opened();
+        for (id, asked) in [("a-1", true), ("a-2", false)] {
+            let mut ask = start(&engine, id, id, Some("computer 1"));
+            if let Request::Start { tell, .. } = &mut ask {
+                *tell = asked;
+            }
+            engine.handle(&ask, &clock(1_000), true).unwrap();
+        }
+        let told = |engine: &Engine<Memory>| {
+            let told = engine.progress(&clock(2_000), &BTreeSet::new(), None);
+            told.check().unwrap();
+            let one = |work: TaskWork| {
+                (
+                    work.ask.clone().unwrap(),
+                    work.tell,
+                    json!(work)["tell"] == true,
+                )
+            };
+            told.tasks.into_iter().map(one).collect::<Vec<_>>()
+        };
+        let both = [
+            ("a-1".to_owned(), true, true),
+            ("a-2".to_owned(), false, false),
+        ];
+        assert_eq!(told(&engine), both);
+        let quiet = engine.progress(&clock(2_000), &BTreeSet::new(), None);
+        assert!(json!(quiet.tasks[1]).get("tell").is_none());
+        drop(engine);
+        let engine = Engine::open(memory, targets(), STORE, RESTART, &clock(1_500)).unwrap();
+        assert_eq!(told(&engine), both);
     }
 
     /// Work asked for again under its number is that work, whatever was asked since: never a second,

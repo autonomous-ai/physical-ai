@@ -3048,6 +3048,7 @@ impl Mind {
             line_us: None,
             person: None,
             on: None,
+            tell: false,
             claim: pai_msgs::Claim {
                 source: "pai-mind".to_owned(),
                 priority: pai_msgs::Priority::Conversation,
@@ -3079,6 +3080,7 @@ impl Mind {
             line_us: line.was.as_ref().and_then(|was| was.ended_us),
             person: person.clone(),
             on: None,
+            tell: false,
             claim: pai_msgs::Claim {
                 source: "pai-mind".to_owned(),
                 priority: pai_msgs::Priority::Person,
@@ -3254,6 +3256,7 @@ impl Mind {
             let not = Some(tasks::UNDER_WAY.to_owned());
             return (Some(Act::new("tasks", "run", not)), told);
         }
+        ask.tell = !is_skill && call.args["tell"] == true;
         let started = blocking(move || tasks.start(&ask, skill.as_deref(), &task)).await;
         let (setting, told) = match started {
             Ok(tasks::Start::Asked) => (

@@ -3001,6 +3001,7 @@ pub fn skill_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::TasksRequ
             cause: action.answers.clone(),
             line_us: None,
             person: None,
+            tell: false,
         })
         .collect()
 }
