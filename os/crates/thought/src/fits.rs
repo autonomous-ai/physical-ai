@@ -4,7 +4,7 @@
 //! those facts have changed, never by a clock: how long somebody has sat is one of them, in whole
 //! minutes. The model thinks a little before it answers ([`pai_mind::route::thinking_first`]): told in
 //! the lamp's own words it named the right one in 16 of 18 moments so, and in 13 of 24 without.
-use crate::stream::{Call, STEP_WITHIN};
+use crate::stream::Call;
 use pai_mind::model::{Ask, Model};
 use serde_json::json;
 use std::sync::Arc;
@@ -139,7 +139,7 @@ impl Fitting {
             moment,
             page: page.to_owned(),
             of: None,
-            call: Call::start(model, ask.clone(), STEP_WITHIN),
+            call: Call::as_long_as_it_takes(model, ask.clone()),
         };
         (asking, ask)
     }
@@ -167,7 +167,7 @@ impl Fitting {
                     .replace("STEPS", &skill.steps.join(", "))
                     .replace("SKILL", &format!("{}: {}", skill.name, skill.when));
                 let ask = asked(&with_page(&told, &self.page), &self.moment);
-                self.call = Call::start(model, ask.clone(), STEP_WITHIN);
+                self.call = Call::as_long_as_it_takes(model, ask.clone());
                 self.of = Some((skill.clone(), why_of(&text)));
                 Fits::Asks(ask)
             }
