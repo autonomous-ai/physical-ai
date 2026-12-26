@@ -416,7 +416,7 @@ class topics:
     apps_remembered = Topic("apps/remembered")
     """No longer sent: it only answered apps/remember, which was always refused."""
     attention_addressed = Topic("attention/addressed")
-    """No longer sent: read talking_to in world/state (lamp, each_other or unknown) to know whom the last words were for."""
+    """No longer sent: read talking_to in world/state: lamp when the last words were for the robot, each_other when they weren't and two or more people are in view, else unknown."""
     brain_events = Topic("brain/events")
     """No longer sent: read tasks/status, which holds the list of tasks and changes when one of them does."""
     expression_light = Topic("expression/light")

@@ -313,7 +313,7 @@ pub const GONE: [(&str, &str, &str); 23] = [
     (
         "attention/addressed",
         "pai_msgs/Addressed",
-        "read talking_to in world/state (lamp, each_other or unknown) to know whom the last words were for",
+        "read talking_to in world/state: lamp when the last words were for the robot, each_other when they weren't and two or more people are in view, else unknown",
     ),
     (
         "brain/events",
