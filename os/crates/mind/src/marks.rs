@@ -943,6 +943,8 @@ mod tests {
             .split('[')
             .skip(1)
             .filter_map(|rest| rest.split_once(']'))
+            // Told of only to say that it stands alone: silence has no act.
+            .filter(|name| name.0 != "quiet")
         {
             let marked = split(&format!("[{}] a", name.0)).1;
             assert_eq!(marked.len(), 1, "{}", name.0);
