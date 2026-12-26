@@ -604,8 +604,8 @@ impl Mind {
         });
     }
 
-    /// What the line before leaves for `line`, taken: the next line is told nothing of it. What a "wait" cut stays
-    /// until it was gone on with.
+    /// What the line before leaves for `line`, taken: the next line is told nothing of it. The rest of what was cut
+    /// stays until it was heard.
     fn take_left(&self, line: &Line, world: Option<&Value>, answer: &mut Answer) -> Left {
         self.never_begun();
         let cut = self.take_cut(line);

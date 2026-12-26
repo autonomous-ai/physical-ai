@@ -2203,6 +2203,7 @@ impl Mind {
             marks: marks::Marks::of(self.senses.acts()),
             waiting: Vec::new(),
             goes_on: false,
+            rest: Vec::new(),
             feeling: None,
             held: None,
             feels: 0,
@@ -2584,6 +2585,18 @@ impl Mind {
             if answer.out.is_closed() {
                 return quiet::CUT;
             }
+            // All it called beside the rest of what was cut is done, and the rest is all there is to say. What came
+            // of it is to be told first else, and the rest is offered still.
+            if !answer.rest.is_empty() {
+                if written.is_empty() && acts::said_already(&calls, &results) {
+                    return match self.say_the_rest(answer).await {
+                        true => ended::WHOLE,
+                        false => quiet::CUT,
+                    };
+                }
+                answer.rest.clear();
+                answer.goes_on = false;
+            }
             // Its words went before its acts, and every act did what was asked or is a motion under
             // way: those words were the answer, and another round, which would only say it again,
             // goes. Words of a round before were of what it did then ("Let me see").
@@ -2744,7 +2757,10 @@ impl Mind {
                         }
                         bits = correction;
                     }
-                    if answer.stopped.is_none() && !self.send_bits(answer, bits).await {
+                    if answer.stopped.is_none()
+                        && (!self.send_bits(answer, bits).await
+                            || calls.is_empty() && !self.say_the_rest(answer).await)
+                    {
                         return Err(quiet::CUT);
                     }
                     return Ok(calls);
@@ -2826,31 +2842,31 @@ impl Mind {
 
     /// The model's words sent on, each mark among them kept until the words it stands before.
     ///
-    /// Where it goes on with what a "wait" cut, that rest is said in place of all it writes from there: taught to
-    /// write nothing after the mark, the model wrote the rest itself too, 23 times of 79.
+    /// Where it goes on with what was cut, that rest is said in place of all it writes from there: taught to
+    /// write nothing after the mark, the model wrote the rest itself too, 23 times of 79. What it calls beside the
+    /// mark is done first ([`Self::say_the_rest`]): a story asked for slower goes on slower.
     async fn send_bits(&self, answer: &mut Answer, bits: Vec<marks::Bit>) -> bool {
-        if answer.goes_on {
-            return true;
-        }
-        let mut bits = std::collections::VecDeque::from(bits);
-        while let Some(bit) = bits.pop_front() {
+        for bit in bits {
+            if answer.goes_on {
+                let writes = matches!(&bit, marks::Bit::Text(text) if !text.trim().is_empty());
+                if writes && !self.say_the_rest(answer).await {
+                    return false;
+                }
+                continue;
+            }
             // What it writes after a call that is none tells of a deed nobody did ("There. Better?").
             if !answer.written.is_empty() && !matches!(bit, marks::Bit::Call(_)) {
                 continue;
             }
             match bit {
-                marks::Bit::Mark(marks::Marked::GoOn) => {
-                    match self.held.go_on() {
-                        Some(held::GoOn::Words(rest)) => {
-                            answer.goes_on = true;
-                            // "Okay!" and the rest are two words, however the model wrote its mark.
-                            answer.after_acts |= answer.said;
-                            bits = rest.into();
-                        }
-                        Some(held::GoOn::Act(act)) => answer.waiting.push(act),
-                        None => {}
+                marks::Bit::Mark(marks::Marked::GoOn) => match self.held.go_on() {
+                    Some(held::GoOn::Words(rest)) => {
+                        answer.goes_on = true;
+                        answer.rest = rest;
                     }
-                }
+                    Some(held::GoOn::Act(act)) => answer.waiting.push(act),
+                    None => {}
+                },
                 marks::Bit::Text(text) => {
                     if !self.send(answer, text).await {
                         return false;
@@ -2861,9 +2877,30 @@ impl Mind {
                 marks::Bit::Call(call) => answer.written.push(call),
             }
         }
-        if answer.goes_on {
-            self.held.whole(&answer.id);
+        true
+    }
+
+    /// The rest of what was cut, said now if this answer goes on with it: as soon as it is known that nothing is
+    /// called beside it, or once that is done.
+    async fn say_the_rest(&self, answer: &mut Answer) -> bool {
+        let rest = std::mem::take(&mut answer.rest);
+        if rest.is_empty() {
+            return true;
         }
+        // "Okay!" and the rest are two words, however the model wrote its mark.
+        answer.after_acts |= answer.said;
+        for bit in rest {
+            match bit {
+                marks::Bit::Text(text) => {
+                    if !self.send(answer, text).await {
+                        return false;
+                    }
+                }
+                marks::Bit::Mark(mark) => answer.waiting.push(mark),
+                marks::Bit::Call(_) => {}
+            }
+        }
+        self.held.whole(&answer.id);
         true
     }
 
@@ -4783,8 +4820,10 @@ struct Answer {
     marks: marks::Marks,
     /// The marks whose phrase has not come yet.
     waiting: Vec<marks::Marked>,
-    /// It has said the rest of what a "wait" cut.
+    /// It goes on with what was cut: that rest is all it says from there.
     goes_on: bool,
+    /// That rest, until it is said.
+    rest: Vec<marks::Bit>,
     /// One feeling for the whole line. Its movement depends on what the line already asked.
     feeling: Option<marks::Marked>,
     /// The feeling the lamp holds: by the world as this line came, then by this answer's own marks.

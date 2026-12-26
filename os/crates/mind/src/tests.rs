@@ -5309,6 +5309,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         marks: marks::Marks::default(),
         waiting: Vec::new(),
         goes_on: false,
+        rest: Vec::new(),
         marked: 0,
         begun: Vec::new(),
         sent_chars: 0,
@@ -10463,6 +10464,65 @@ async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
         };
         assert_eq!(said.concat(), rest, "{kind:?}");
         assert!(!offered(3), "it is said");
+    }
+}
+
+/// "A bit quieter" over a story: it is quieter first, and then the story goes on where it was cut, as it was
+/// written. What came of the call is told first when it wasn't done, and the rest is offered still.
+#[tokio::test]
+async fn a_story_goes_on_after_what_was_asked_over_it() {
+    for (done, rounds) in [(true, 1), (false, 2)] {
+        let stage = Stage {
+            settings: vec![volume_down()],
+            ..Stage::default()
+        };
+        let stage = match done {
+            true => stage
+                .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"volume": 40}})))
+                .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None),
+            false => stage.answering(ACT_CALL, Err("no_answer".into())),
+        };
+        let mut turns = vec![
+            Turn::says(&["Once upon a time. ", "Then a ship came."]),
+            Turn::says(&["Sure. ", "[go_on]"]).calling("set_setting", quieter_asked()),
+        ];
+        if !done {
+            turns.push(Turn::says(&[
+                "That didn't work. ",
+                "[go_on]",
+                " Then a boat.",
+            ]));
+        }
+        turns.push(Turn::says(&["You're welcome."]));
+        let (mind, model, _, stage) = acting(turns, stage);
+        hear(&mind, line("l-1", "tell me a story")).await;
+        let over = Line {
+            cut: Some(CutHeard {
+                line: "l-1".into(),
+                heard: 14,
+                unheard: false,
+            }),
+            ..line("l-2", "a bit quieter")
+        };
+        let (_, said) = hear(&mind, over).await;
+        let said = said.concat();
+        assert_eq!(said.matches("Then a ship came.").count(), 1, "{said}");
+        assert!(
+            said.starts_with("Sure.") && !said.contains("boat"),
+            "{said}"
+        );
+        let told = said.find("That didn't work.");
+        assert_eq!(told.is_some(), !done, "{said}");
+        assert!(told < said.find("Then a ship"), "{said}");
+        assert_eq!(stage.asked().len(), 1);
+        hear(&mind, line("l-3", "thanks")).await;
+        let asked = model.asked();
+        assert_eq!(asked.len(), 2 + rounds);
+        assert!(asked[1].system.contains("[go_on]"));
+        assert!(
+            !asked[1 + rounds].system.contains("[go_on]"),
+            "it was heard"
+        );
     }
 }
 
