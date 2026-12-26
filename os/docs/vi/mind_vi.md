@@ -377,7 +377,8 @@ bắt đầu việc tra, và mang theo câu người đó nghe trong lúc chờ 
 "để mình xem" nào mà không tra. Câu ấy không được nói khi mô hình đã tự viết lời bên cạnh lời gọi. Việc giao cho
 agent (`start_agent_task`) và kỹ năng agent làm theo trang của nó (`start_skill`) cũng vậy (`hand_over.rs`). Việc đã
 được nhận thì không cần lượt thứ hai. Việc không được nhận thì có, để nói ra điều đó, và việc đã sang một máy tính
-mà họ không nêu tên cũng vậy, để nói nó chạy ở đâu. Trong câu trả lời phải hỏi người đó trước thì `say` không được nói. Khi tra xong,
+mà họ không nêu tên cũng vậy, để nói nó chạy ở đâu. Trong câu trả lời phải hỏi người đó trước thì `say` không
+được nói. Khi tra xong,
 `pai-mind` xin `pai-act` một lượt nói, như với lời nhắc đến giờ (`asked_by`, id `found-…`). Không tìm thấy gì cũng được nói ra, và cả lý do khi
 không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc việc tra bị lỗi.
 

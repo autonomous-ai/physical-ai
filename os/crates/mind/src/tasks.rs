@@ -21,6 +21,13 @@ pub const WORK_BEGUN: &str = "Your agent is doing it now. You are told when it i
 /// was written before the place was known.
 pub const WHERE_IT_WENT: &str = "They named no place and have only heard that it has begun: tell them \
                                  where it runs.";
+
+/// Whether work went `on` a computer, not the robot itself, and the call's `args` name no place.
+pub fn went_unnamed(on: Option<&str>, args: &Value) -> bool {
+    let named = args["on"].as_str().is_some_and(|on| !on.trim().is_empty());
+    !named && on.is_some_and(|on| on != pai_msgs::OWN_TARGET)
+}
+
 /// Starts a skill the agent does by its page (contracts 0.200 and 0.217).
 pub const START_SKILL: &str = "start_skill";
 /// What the talk is told of a skill it has just started. With "ok" alone it played its own version
@@ -407,6 +414,24 @@ impl Tasks for ActTasks {
                 reply.why.unwrap_or_else(|| "refused".to_owned()),
                 result.get("going").cloned(),
             )),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_computer_nobody_named_is_still_to_be_told() {
+        for (on, args, tell) in [
+            (Some("office"), json!({}), true),
+            (Some("computer 2"), json!({"on": " "}), true),
+            (Some("office"), json!({"on": "office"}), false),
+            (Some(pai_msgs::OWN_TARGET), json!({}), false),
+            (None, json!({}), false),
+        ] {
+            assert_eq!(went_unnamed(on, &args), tell, "{on:?} {args}");
         }
     }
 }

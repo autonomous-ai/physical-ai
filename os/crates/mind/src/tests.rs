@@ -6623,7 +6623,8 @@ async fn work_starts_on_the_line_that_asks_for_it() {
     ask.claim.check().unwrap();
     let asked = model.asked();
     let told = asked[1].messages.last().unwrap();
-    let begun = json!({"ok": true, "state": "started", "on": "office", "now": tasks::WORK_BEGUN});
+    let begun = json!({"ok": true, "state": "started", "on": "office",
+        "now": tasks::WORK_BEGUN, "next": tasks::WHERE_IT_WENT});
     assert_eq!(told["content"], begun.to_string());
     let published = serde_json::to_string(&kept.all()).unwrap();
     assert!(!published.contains("weather"), "no words");
