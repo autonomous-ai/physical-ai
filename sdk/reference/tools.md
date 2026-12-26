@@ -116,9 +116,10 @@ Done by `pai-eyes`.
 
 For talk:
 
-Take a picture of what is in front of you now and look at it yourself, with no move: what somebody holds up or shows you, a label or a page to read, what lies on the desk.
+Take a picture of what is in front of you now and look at it yourself, with no move: what somebody holds up or shows you, a label or a page to read, what lies on the desk. The few words that go with this call are its `say`, which they hear while you look, so you write none beside it.
 
-It takes nothing.
+- `closer` (may be left out): `top left`, `top`, `top right`, `left`, `middle`, `right`, `bottom left`, `bottom`, `bottom right`. Lean in: only this part of the picture, twice as near. For when you have the whole picture and what they ask about is too small in it to be sure.
+- `say`: string. What they hear meanwhile: two to four words of yours. More than that is still being said when you have the picture, and holds your answer up. You have seen nothing yet, so no answer and no guess.
 
 For thinking:
 

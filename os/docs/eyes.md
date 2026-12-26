@@ -3234,7 +3234,11 @@ agent at its work that asks to `see` or `look` (contract 0.204), and `pai-mind`,
   to the longest side asked, and encodes it as a JPEG at quality 75. A look
   never waits on it, and nothing is decoded or encoded unless the stream asks.
 - **The ask** is `{}` (640 on the longest side) or `{"longest": N}`, 160 to
-  1280. The answer is `{width, height, at_us, at_unix_ms}`, the picture
+  1280, and `{"part": NAME}` with either: one of nine parts of the picture
+  alone, half its width and half its height, cut from the camera's frame
+  before it is shrunk, so that at 640 it has every pixel the camera has
+  (contract [0.393](contract/0.393.md), for the talk's closer look). The
+  answer is `{width, height, at_us, at_unix_ms}`, the picture
   attached as a sealed memory file (`docs/bus.md`, "Attachments"). A frame
   older than 2 s, or none (the camera shut), is refused `no picture`.
 - **`changed_pct` says how much of the picture changed** since the one given
@@ -3242,7 +3246,8 @@ agent at its work that asks to `see` or `look` (contract 0.204), and `pai-mind`,
   waving hand. The eyes keep the mean brightness of 16 by 12 cells of the last
   picture given, never the picture, and count the cells that moved by
   `CELL_STEP` = 8 of 255 or more. It is left out when no picture was given in
-  the 2 s before. The lamp's own turning head changes the picture too.
+  the 2 s before, and a part neither has it nor counts as that one before.
+  The lamp's own turning head changes the picture too.
 - **Asked not to look, it gives none** (contract [0.168](contract/0.168.md)).
   Each answer needs the yes to seen activity, as the voice says it on
   `consent/state`. After that yes is taken back the next ask, a third of a

@@ -9154,6 +9154,9 @@ impl Senses for Searching {
 /// Senses with a picture, or why there is none, and since when the last one asked had to be.
 struct Eyed(Given, Result<&'static [u8], &'static str>, AtomicU64);
 
+/// A part of the picture, if one is asked for.
+type Part = Option<pai_msgs::camera_glimpse::Part>;
+
 impl Senses for Eyed {
     fn world(&self) -> Option<Value> {
         self.0.world()
@@ -9161,7 +9164,7 @@ impl Senses for Eyed {
     fn recall(&self, line: &str, words: &str) -> Vec<String> {
         self.0.recall(line, words)
     }
-    fn see(&self, since_us: u64) -> Result<see::Seen, &'static str> {
+    fn see(&self, part: Part, since_us: u64) -> Result<see::Seen, &'static str> {
         self.2.store(since_us, Ordering::SeqCst);
         let glimpse = pai_msgs::camera_glimpse::Glimpse {
             width: 640,
@@ -9170,7 +9173,8 @@ impl Senses for Eyed {
             at_unix_ms: 1,
             changed_pct: None,
         };
-        let jpeg = self.1?.to_vec();
+        let mut jpeg = self.1?.to_vec();
+        jpeg.extend(part.map_or("", |part| part.name).bytes());
         Ok(see::Seen { glimpse, jpeg })
     }
 }
@@ -9225,6 +9229,47 @@ async fn the_talk_reads_the_picture_itself_and_no_record_has_it() {
     assert!(rows.iter().any(|row| row.contains("after they said it")));
     assert!(rows.iter().any(|row| row.contains("a picture")));
     assert!(!rows.iter().any(|row| row.contains(bytes)), "{rows:?}");
+}
+
+/// Something small: they hear the call's own words while it looks, it leans in to one part, and each
+/// round has the picture it asked for. What it wrote itself with the call is said, and `say` isn't.
+#[tokio::test]
+async fn the_talk_says_that_it_looks_and_leans_in_to_what_is_small() {
+    let model = Scripted::new(vec![
+        Turn::says(&[]).calling(see::NAME, json!({"say": "Let me look."})),
+        Turn::says(&["Hm, closer. "]).calling(
+            see::NAME,
+            json!({"say": "Let me look.", "closer": "right"}),
+        ),
+        Turn::says(&["It's by the plant."]),
+    ]);
+    let given = Given {
+        world: Some(standing()),
+        recalled: Vec::new(),
+        recall_wait: Duration::ZERO,
+    };
+    let senses = Arc::new(Eyed(given, Ok(b"desk "), AtomicU64::new(0)));
+    let mind = Mind::new(
+        model.clone(),
+        senses,
+        Arc::new(Kept::default()),
+        Stage::none(),
+    );
+    let (_, out) = hear(&mind, line("l-small", "where's my phone?")).await;
+    let heard = out.concat();
+    assert_eq!(heard.matches("Let me look.").count(), 1, "{heard}");
+    assert!(heard.ends_with("Hm, closer. It's by the plant."), "{heard}");
+    let asked = model.asked();
+    assert_eq!(asked[1].messages[2]["content"], "Let me look.");
+    let had = |at: usize| asked[at].messages.last().unwrap()["content"].clone();
+    let told = |at: usize| {
+        serde_json::from_str::<Value>(had(at)[0]["text"].as_str().unwrap()).unwrap()
+    };
+    assert!(told(1).get("closer").is_none(), "{}", told(1));
+    assert_eq!(told(2)["closer"], "right");
+    for (at, jpeg) in [(1, "desk "), (2, "desk right")] {
+        assert_eq!(had(at), see::content(&told(at), jpeg.as_bytes()));
+    }
 }
 
 /// After a picture, or what memory brought, a reminder may still be set in the same answer, and no
@@ -11323,7 +11368,7 @@ impl Senses for Room {
     fn time(&self) -> Option<String> {
         self.time.clone()
     }
-    fn see(&self, _: u64) -> Result<see::Seen, &'static str> {
+    fn see(&self, _: Part, _: u64) -> Result<see::Seen, &'static str> {
         self.looks.fetch_add(1, Ordering::SeqCst);
         Err(see::why::NONE)
     }

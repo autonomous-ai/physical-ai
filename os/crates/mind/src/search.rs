@@ -125,10 +125,11 @@ impl Query {
     }
 }
 
-/// What the person hears while the first look among `calls` goes on, by that call itself.
+/// What the person hears while the first look among `calls` goes on, by that call itself: one on the
+/// web, or one with its own eyes ([`crate::see`]).
 pub fn say_of(calls: &[Call]) -> Option<&str> {
-    let look = calls.iter().find(|call| call.name == NAME)?;
-    let say = look.args["say"].as_str()?.trim();
+    let looks = |call: &&Call| [NAME, crate::see::NAME].contains(&call.name.as_str());
+    let say = calls.iter().find(looks)?.args["say"].as_str()?.trim();
     (!say.is_empty()).then_some(say)
 }
 

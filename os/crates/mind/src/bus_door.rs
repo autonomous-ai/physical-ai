@@ -1368,13 +1368,14 @@ impl Senses for BusSenses {
         .unwrap_or(Err(search::why::UNAVAILABLE))
     }
 
-    fn see(&self, since_us: u64) -> Result<crate::see::Seen, &'static str> {
-        use crate::see::{FRAME, LONGEST, Seen, WITHIN, refused, why};
+    fn see(
+        &self,
+        part: Option<pai_msgs::camera_glimpse::Part>,
+        since_us: u64,
+    ) -> Result<crate::see::Seen, &'static str> {
+        use crate::see::{FRAME, Seen, WITHIN, ask_of, refused, why};
         use pai_msgs::camera_glimpse::{Glimpse, MOST_BYTES, NONE};
-        let (id, asked) = (
-            crate::new_id("see"),
-            serde_json::json!({"longest": LONGEST}),
-        );
+        let (id, asked) = (crate::new_id("see"), ask_of(part));
         let given = lent(
             &self.eyes,
             || self.eyes_client(),
@@ -1395,7 +1396,7 @@ impl Senses for BusSenses {
         // it is older than they give (`camera_glimpse::FRESH`).
         if seen.glimpse.at_us < since_us {
             std::thread::sleep(FRAME);
-            return self.see(since_us);
+            return self.see(part, since_us);
         }
         Ok(seen)
     }

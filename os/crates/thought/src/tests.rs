@@ -4228,11 +4228,11 @@ async fn the_newest_picture_alone_goes_large() {
 #[test]
 fn the_picture_is_asked_small() {
     use crate::glimpse::LONGEST;
-    use pai_msgs::camera_glimpse::{self, LEAST_SIDE, longest_asked};
-    assert_eq!(longest_asked(&json!({ "longest": LONGEST })), Some(LONGEST));
+    use pai_msgs::camera_glimpse::{self, LEAST_SIDE, asked};
+    assert_eq!(asked(&json!({ "longest": LONGEST })), Some((LONGEST, None)));
     assert!((LEAST_SIDE..camera_glimpse::LONGEST).contains(&LONGEST));
     let newest = crate::glimpse::NEWEST;
-    assert_eq!(longest_asked(&json!({ "longest": newest })), Some(newest));
+    assert_eq!(asked(&json!({ "longest": newest })), Some((newest, None)));
 }
 
 /// The camera's answers as the stream takes them: a picture only with a good `Glimpse` and a

@@ -5,7 +5,7 @@
 //! The list is always whole: a tool whose part is away answers `failed`, `why: away`. A robot's skills and a running
 //! app's own tools aren't here: they come after it, and change.
 
-use crate::{BodyMoveRequest, Light, status};
+use crate::{BodyMoveRequest, Light, camera_glimpse::Part, status};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
@@ -192,14 +192,29 @@ pub const ROBOT_TOOLS: [RobotTool; 18] = [
             ToolCaller::Talk => {
                 "Take a picture of what is in front of you now and look at it yourself, with no \
                 move: what somebody holds up or shows you, a label or a page to read, what lies on \
-                the desk."
+                the desk. The few words that go with this call are its `say`, which they hear while you \
+                look, so you write none beside it."
             }
             ToolCaller::Thinking => "What is in front of you now, with no move.",
         },
         parts: &["pai-eyes"],
         answers: ToolAnswers::Result,
         callers: ALL,
-        inputs: nothing,
+        inputs: |caller| match caller {
+            ToolCaller::Talk => object(
+                json!({
+                    "say": {"type": "string",
+                        "description": "What they hear meanwhile: two to four words of yours. More than that is \
+                            still being said when you have the picture, and holds your answer up. You have seen \
+                            nothing yet, so no answer and no guess."},
+                    "closer": {"type": "string", "enum": Part::ALL.map(|part| part.name),
+                        "description": "Lean in: only this part of the picture, twice as near. For when you have the \
+                            whole picture and what they ask about is too small in it to be sure."},
+                }),
+                &["say"],
+            ),
+            ToolCaller::Thinking | ToolCaller::Agent => nothing(caller),
+        },
     },
     RobotTool {
         name: "remember_face",

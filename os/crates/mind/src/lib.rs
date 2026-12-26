@@ -915,8 +915,12 @@ pub trait Senses: Send + Sync + 'static {
         None
     }
     /// The camera's newest picture ([`see`]), taken at `since_us` or later on the host's monotonic
-    /// clock (0: whenever), or why there is none: none by default. Blocking.
-    fn see(&self, _since_us: u64) -> Result<see::Seen, &'static str> {
+    /// clock (0: whenever), whole or one part of it, or why there is none: none by default. Blocking.
+    fn see(
+        &self,
+        _part: Option<pai_msgs::camera_glimpse::Part>,
+        _since_us: u64,
+    ) -> Result<see::Seen, &'static str> {
         Err(see::why::AWAY)
     }
     /// What is set up of one of [`status::OF`], as the model is told it ([`status`]): away by
@@ -3866,12 +3870,17 @@ impl Mind {
     ) -> Value {
         let senses = self.senses.clone();
         let since_us = there.map_or(0, |(_, since_us)| since_us);
-        let seen = tokio::task::spawn_blocking(move || senses.see(since_us)).await;
+        let part = match see::part_of(&call.args) {
+            Ok(part) => part,
+            Err(why) => return serde_json::json!({"ok": false, "why": why}),
+        };
+        let seen = tokio::task::spawn_blocking(move || senses.see(part, since_us)).await;
         let (told, bytes) = match seen {
             Ok(Ok(seen)) => {
                 let world = self.world().await;
                 let there = there.map(|(there, _)| there);
-                let told = see::told(&seen.glimpse, line.said_us(), there, world.as_ref());
+                let told =
+                    see::told(&seen.glimpse, part, line.said_us(), there, world.as_ref());
                 let bytes = seen.jpeg.len();
                 answer.pictures.insert(call.id.clone(), seen.jpeg);
                 (told, bytes)

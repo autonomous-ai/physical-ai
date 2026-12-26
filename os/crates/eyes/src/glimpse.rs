@@ -9,7 +9,8 @@
 //!   goes when the camera closes ([`Shelf::closed`]). It is in this process's
 //!   memory only, never written anywhere.
 //! - **A thread of its own answers the call** ([`serve`]): it decodes that
-//!   frame at a DCT scale, shrinks it to the longest side asked and encodes
+//!   frame at a DCT scale, cuts out the part asked for, if one was (contract
+//!   0.393), shrinks it to the longest side asked and encodes
 //!   it as a JPEG, so a look never waits on it. The camera's permission is
 //!   asked again as it answers: a frame read under a hold that is no longer
 //!   the permission's is never given, whether or not the loop has turned. Nothing is decoded or encoded
@@ -25,7 +26,7 @@
 //!   holds for all alike.
 use crate::{camera_image, look_decode, permit::Permit};
 use pai_bus::{Bus, service::Server};
-use pai_msgs::camera_glimpse::{self, Glimpse, STREAM};
+use pai_msgs::camera_glimpse::{self, Glimpse, Part, STREAM};
 use std::{
     io,
     sync::{Arc, Mutex, PoisonError},
@@ -209,9 +210,9 @@ pub fn serve(server: &mut Server, shelf: &Shelf, held: &dyn Fn() -> Option<u64>)
         let Some(call) = call else { continue };
         let began = Instant::now();
         let stream = is_the_stream(call.caller.unit.as_deref());
-        let answer = camera_glimpse::longest_asked(&call.body)
-            .ok_or_else(|| "a size from 160 to 1280, or none".to_owned())
-            .and_then(|longest| {
+        let answer = camera_glimpse::asked(&call.body)
+            .ok_or_else(|| "a size from 160 to 1280 and a part of the picture, or none".to_owned())
+            .and_then(|(longest, part)| {
                 let now_us = pai_ipc::monotonic_us();
                 let (jpeg, at_us) = shelf
                     .fresh(now_us, held())
@@ -220,8 +221,9 @@ pub fn serve(server: &mut Server, shelf: &Shelf, held: &dyn Fn() -> Option<u64>)
                     .duration_since(SystemTime::UNIX_EPOCH)
                     .map_or(0, |since| since.as_micros() as u64);
                 let at_unix_ms = (camera_image::stamp(at_us, now_us, now_unix_us) * 1_000.0) as u64;
-                let (mut said, picture, now) = glimpse(&jpeg, longest, at_us, at_unix_ms)?;
-                if stream {
+                let (mut said, picture, now) = glimpse(&jpeg, longest, part, at_us, at_unix_ms)?;
+                // A part is no picture to tell a change of the whole by.
+                if stream && part.is_none() {
                     let fresh = camera_glimpse::FRESH.as_micros() as u64;
                     said.changed_pct = before
                         .as_ref()
@@ -252,14 +254,23 @@ pub fn serve(server: &mut Server, shelf: &Shelf, held: &dyn Fn() -> Option<u64>)
 
 /// The glimpse of `jpeg`, the camera's frame captured at `at_us`
 /// (`at_unix_ms`): decoded at a DCT scale, shrunk to `longest` on its longest
-/// side (never enlarged) and encoded at [`QUALITY`].
+/// side (never enlarged) and encoded at [`QUALITY`]. Of `part` alone when one
+/// is asked for: cut from the frame before it is shrunk, so that it shows
+/// twice as much of each side as the whole does at the same size.
 pub fn glimpse(
     jpeg: &[u8],
     longest: u32,
+    part: Option<Part>,
     at_us: u64,
     at_unix_ms: u64,
 ) -> Result<(Glimpse, Vec<u8>, Cells), String> {
-    let (rgb, width, height) = look_decode::rgb_at_least(jpeg, longest as usize)?;
+    // The whole a part is cut from is twice as long as the part.
+    let decoded = longest as usize * if part.is_some() { 2 } else { 1 };
+    let (rgb, width, height) = look_decode::rgb_at_least(jpeg, decoded)?;
+    let (rgb, width, height) = match part {
+        Some(part) => cut(&rgb, width, height, part),
+        None => (rgb, width, height),
+    };
     let (rgb, width, height) = shrink(&rgb, width, height, longest as usize);
     let (Ok(w16), Ok(h16)) = (u16::try_from(width), u16::try_from(height)) else {
         return Err("a picture too large".to_owned());
@@ -279,6 +290,13 @@ pub fn glimpse(
         changed_pct: None,
     };
     Ok((said, out, cells(&rgb, width, height)))
+}
+
+/// The `part` of `rgb`, `width` by `height`, and its size.
+fn cut(rgb: &[u8], width: usize, height: usize, part: Part) -> (Vec<u8>, usize, usize) {
+    let [left, top, wide, high] = part.of(width, height);
+    let rows = (top..top + high).flat_map(|y| &rgb[(y * width + left) * 3..][..wide * 3]);
+    (rows.copied().collect(), wide, high)
 }
 
 /// `rgb`, `width` by `height`, shrunk to `longest` on its longest side by
@@ -381,7 +399,7 @@ mod tests {
 
     #[test]
     fn a_frame_is_shrunk_to_the_side_asked_keeping_its_shape() {
-        let (said, picture, _) = glimpse(&jpeg(1280, 720), 640, 5, 6).unwrap();
+        let (said, picture, _) = glimpse(&jpeg(1280, 720), 640, None, 5, 6).unwrap();
         assert_eq!(
             (said.width, said.height, said.at_us, said.at_unix_ms),
             (640, 360, 5, 6)
@@ -401,7 +419,27 @@ mod tests {
             "{:?}",
             at(540, 180)
         );
-        let (small, _, _) = glimpse(&jpeg(1280, 960), 320, 0, 0).unwrap();
+        let (small, _, _) = glimpse(&jpeg(1280, 960), 320, None, 0, 0).unwrap();
+        assert_eq!((small.width, small.height), (320, 240));
+    }
+
+    /// Leaning in: a part comes at the camera's own size, where the whole is shrunk to half, and
+    /// shows that part and nothing else.
+    #[test]
+    fn a_part_is_cut_from_the_frame_at_its_own_size() {
+        let frame = jpeg(1280, 960);
+        for (name, red, blue) in [("left", true, false), ("right", false, true), ("top", true, true)] {
+            let part = Part::named(name);
+            let (said, picture, _) = glimpse(&frame, 640, part, 5, 6).unwrap();
+            assert_eq!((said.width, said.height, said.at_us), (640, 480, 5));
+            assert!(said.check());
+            let decoded = crate::picture::Picture::from_jpeg_full(&picture).unwrap().1;
+            let at = |x: usize| &decoded.rgb[(240 * 640 + x) * 3..][..3];
+            assert_eq!(at(20)[0] > 180, red, "{name}: {:?}", at(20));
+            assert_eq!(at(620)[2] > 180, blue, "{name}: {:?}", at(620));
+        }
+        // A smaller camera's part is as large as it is there: never enlarged.
+        let (small, _, _) = glimpse(&jpeg(640, 480), 640, Part::named("middle"), 0, 0).unwrap();
         assert_eq!((small.width, small.height), (320, 240));
     }
 
@@ -434,7 +472,7 @@ mod tests {
 
     #[test]
     fn a_frame_is_never_enlarged() {
-        let (said, _, _) = glimpse(&jpeg(320, 240), 640, 0, 0).unwrap();
+        let (said, _, _) = glimpse(&jpeg(320, 240), 640, None, 0, 0).unwrap();
         assert_eq!((said.width, said.height), (320, 240));
     }
 
