@@ -73,7 +73,7 @@ FLOWS = {
     23: ("Words it heard, and nobody said", [
         ("they aren't taken as for the lamp", "call/verdict"),
         ("no word is said to them", "mind/decision"),
-        ("no light lifts for them", "act/request"),
+        ("its light lifts for no more than it can know", "act/request, call/verdict, world/state"),
     ]),
     11: ("A reflex: a hand on its head stops its words", [
         ("the hand is told as it comes", "controls/touch"),
@@ -184,7 +184,7 @@ FLOWS = {
         ("it is judged once", "call/verdict"),
         ("not for the lamp: no word. For the lamp: the talk, once", "mind/decision"),
         ("the thinking leaves it to the talk", "act/request, act/turns"),
-        ("not for the lamp: no light lifts for it", "act/request"),
+        ("not for the lamp: its light lifts for no more than it can know", "act/request, call/verdict, world/state"),
         ("one end for every ask", "mind/decision, act/turns, act/progress"),
         ("not for the lamp: no talk is open that wasn't before it", "world/state"),
     ]),
@@ -690,6 +690,25 @@ def goes_still(bus, at, until):
     return steps
 
 
+def lifts_for(bus, line, settled):
+    """Whether its light keeps to what it can know of a `line` that wasn't for the lamp (Light, 26 Dec). It may lift at the lamp's
+    name, and as a line begins in an open talk; the no ends it, within a second. The round of its thinking waits for the verdict."""
+    args = lambda m: (m.body.get("action") or {}).get("args") or {}
+    lifts = [m for m in bus.of["act/request"] if m.body.get("cause") == "called" and args(m).get("line") == line]
+    if not lifts:
+        return RIGHT, ""
+    began = (bus.lines.get(line) or lifts)[0].at_us
+    named = any(args(m).get("named_us") for m in lifts) or bool(bus.on("name/heard", began - S, lifts[-1].at_us))
+    worlds = bus.on("world/state", began - 5 * S, began)
+    if any(str(m.body.get("id")).startswith("thinks-") for m in lifts):
+        return WRONG, "it thinks about it before the verdict" if not settled or min(m.at_us for m in lifts if str(m.body.get("id")).startswith("thinks-")) < settled[0].at_us else "it thinks about it after the no"
+    if settled and lifts[-1].at_us > settled[0].at_us + S:
+        return WRONG, "it goes on after the no"
+    if named or not worlds or "conversation_open" not in worlds[-1].body:
+        return (RIGHT, "") if named else (UNSEEN, "whether a talk was open isn't told")
+    return (RIGHT, "") if worlds[-1].body["conversation_open"] else (WRONG, "it lifts, with no talk open and no name")
+
+
 def no_name(bus, case):
     """Flow 5. `case`: a line without the lamp's name, and when somebody speaks next. `words`: what was said, None when that isn't
     known; `ours`: whether it was for the lamp; `nobody`: nobody said it."""
@@ -719,8 +738,7 @@ def no_name(bus, case):
     beside = [m for m in bus.on("act/request", at, min(until, at + 15 * S), lambda b: b.get("from") == "thought" and (b.get("action") or {}).get("kind") == "talk")
               if any(end.body.get("status") == "done" for end in bus.ends[m.body["id"]])]
     steps.append((WRONG, "it speaks too") if beside and ours else (RIGHT, "") if ours else (NOTHING, "not for the lamp"))
-    lifts = [m for m in bus.of["act/request"] if m.body.get("cause") == "called" and ((m.body.get("action") or {}).get("args") or {}).get("line") == line]
-    steps.append((WRONG, "it lifts") if lifts and not ours else (RIGHT, "") if not ours else (NOTHING, "it was for the lamp"))
+    steps.append((NOTHING, "it was for the lamp") if ours else lifts_for(bus, line, settled))
     its = [i for i, turns in bus.turns.items() if any(t.body.get("cause") in minds and t.body.get("turn") == "given" for t in turns)]
     steps.append(one_end(bus, its) if its else (NOTHING, "nothing was asked for"))
     # Two people who talk about the lamp say its name too. The mind's no holds for the world as well.
@@ -741,10 +759,9 @@ def nobodys_line(bus, case):
     line = case["line"]
     settled = [m for m in bus.of["call/verdict"] if m.body.get("line") == line and m.body.get("settled")]
     taken = any((m.body.get("called") or {}).get("open") for m in settled)
-    lifts = [m for m in bus.of["act/request"] if m.body.get("cause") == "called" and ((m.body.get("action") or {}).get("args") or {}).get("line") == line]
     return [(WRONG, "taken as for the lamp") if taken else by_whom(settled[:1], "call/verdict") if settled else (WRONG, "not judged"),
             (WRONG, "answered") if any(m.body.get("said") for m in bus.of["mind/decision"] if m.body.get("cause_id") == line) else (RIGHT, ""),
-            (WRONG, "it lifts") if lifts else (RIGHT, "")]
+            (NOTHING, "it took them for its own") if taken else lifts_for(bus, line, settled)]
 
 
 def heard(bus, case):

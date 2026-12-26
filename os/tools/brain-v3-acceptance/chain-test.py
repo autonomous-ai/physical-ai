@@ -520,7 +520,9 @@ class Chain(unittest.TestCase):
         self.assertEqual(its(judged(True)), ["they aren't taken as for the lamp"])
         self.assertEqual(its(judged(False) + [(21, "mind/decision", "mind", {"id": "d9", "cause": "line", "cause_id": "l9", "said": True})]), ["no word is said to them"])
         lift = (20.2, "act/request", "expression", {"id": "called-1", "cause": "called", "from": "expression", "action": {"kind": "light", "args": {"line": "l9"}}})
-        self.assertEqual(its(judged(False) + [lift]), ["no light lifts for them"])
+        shut = (19, "world/state", "world", {"conversation_open": False})
+        self.assertEqual(its(judged(False) + [lift, shut]), ["its light lifts for no more than it can know"])
+        self.assertEqual(its(judged(False) + [lift, (*shut[:3], {"conversation_open": True})]), [])
         silent = [(*noise[0][:3], {**noise[0][3], "words": ""})]
         self.assertEqual(self.judged(CALL + silent + judged(False), self.ASKED)[23], [])
 
@@ -608,10 +610,23 @@ class Chain(unittest.TestCase):
                 (11, "mind/decision", "mind", {"id": "d5", "cause": "line", "cause_id": "l3", "said": False})]
         case = {"line": "l3", "from": 10 * S, "until": 30 * S, "id": "a line"}
         follow = lambda rows: chain.follow(5, bus(rows), case)
-        self.breaks(5, follow(line), "not for the lamp: no light lifts for it")
+        its_light = "not for the lamp: its light lifts for no more than it can know"
+        light = lambda at, id, talk, **args: without(line, "act/request") + [
+            (9, "world/state", "world", {"conversation_open": talk}), (10, "hearing/turn", "hear", {"line": "l3", "state": "speaking"}),
+            (at, "act/request", "expression", {"id": id, "cause": "called", "from": "expression", "action": {"kind": "light", "args": {"line": "l3", **args}}})]
+        why = lambda rows: dict(zip([name for name, _ in chain.FLOWS[5][1]], follow(rows)))[its_light]
+        shut = (chain.WRONG, "it lifts, with no talk open and no name")
+        self.assertEqual(why(light(10, "called-2", False)), shut)
+        self.assertEqual(why(light(10, "called-2", True)), (chain.RIGHT, ""))
+        self.assertEqual(why(light(10, "called-2", False, named_us=9 * S)), (chain.RIGHT, ""))
+        self.assertEqual(why(light(10, "called-2", False) + [(10, "name/heard", "wake", {"p": 0.9})]), (chain.RIGHT, ""))
+        self.assertEqual(why(light(12, "called-2", True)), (chain.WRONG, "it goes on after the no"))
+        self.assertEqual(why(light(9.9, "thinks-2", True)), (chain.WRONG, "it thinks about it before the verdict"))
+        self.assertEqual(why(light(10.5, "thinks-2", True)), (chain.WRONG, "it thinks about it after the no"))
+        # Older builds don't tell whether a talk is open.
+        self.assertEqual(follow(line)[4][0], chain.UNSEEN)
         self.breaks(5, follow(without(line, "act/request") + [(1, "act/request", "gate", {})]))
-        self.breaks(5, follow(but(line, "mind/decision", said=True)), "not for the lamp: no word. For the lamp: the talk, once",
-                    "not for the lamp: no light lifts for it")
+        self.breaks(5, follow(but(line, "mind/decision", said=True)), "not for the lamp: no word. For the lamp: the talk, once")
         ours = but(line, "call/verdict", called={"open": True})
         self.breaks(5, follow(ours))
         self.breaks(5, follow(but(ours, "mind/decision", cause_id="another")), "not for the lamp: no word. For the lamp: the talk, once")
