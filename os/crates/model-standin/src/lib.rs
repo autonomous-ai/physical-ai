@@ -206,7 +206,7 @@ impl Turn {
             && self
                 .first
                 .as_deref()
-                .is_none_or(|words| last.first.contains(words))
+                .is_none_or(|words| last.first.to_lowercase().contains(&words.to_lowercase()))
             && self.ends.as_deref().is_none_or(|words| {
                 let text = last.text.trim_end().to_lowercase();
                 text.ends_with(&words.to_lowercase())
