@@ -3978,13 +3978,16 @@ def scene_thought_waited(messages, report, args, requests):
     if not report.check(bool(turns) and turns[-1].n > answers[0].n, "case-waited", "the remark's turn came after the exchange"
                         if turns and turns[-1].n > answers[0].n else "the remark had its turn before the exchange, or none: the scene's case never came"):
         return
-    about = ["\n".join(texts(one, newest=True)) for one in requests or [] if WAITED in "\n".join(texts(one, newest=True))]
+    # One asked before he had his answer can't be told of it.
+    late = [one for one in requests or [] if one.get("scene_us") is None or one["scene_us"] >= answers[0].at_us]
+    about = [(one, words) for one in late for words in ["\n".join(texts(one, newest=True))] if WAITED in words]
     if not report.check(bool(about), "asked-about-it", f"{len(about)} ask(s) of the talk's model are about it"
                         if about else "the talk's model was never asked about it"):
         return
     for words, name, whose in ((SAID_SINCE, "told-theirs", "what he said"), (ANSWERED_SINCE, "told-its-own", "what the lamp said")):
-        told = sum(words in one for one in about)
-        report.check(told == len(about), name, f"{told} of {len(about)} ask(s) about it are given {whose} since it was chosen")
+        lacks = [f"at {((one.get('scene_us') or 0) - his[0].at_us) / 1e6:.1f} s after his words: \"{told[:200]}\"" for one, told in about if words not in told]
+        report.check(not lacks, name, f"{len(about) - len(lacks)} of {len(about)} ask(s) about it are given {whose} since it was chosen"
+                     + "".join(f"; not the one {which}" for which in lacks))
 
 
 LOOK_STAYS_US = (2_000_000, 4_000_000)   # judged this long after the look is done
