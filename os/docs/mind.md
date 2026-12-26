@@ -105,7 +105,12 @@ claim names that claim, and is no cut-in. The next line within 20 s is given one
 person may not have heard the rest, what they say now comes first, and what was cut is repeated
 only if they ask, briefly.
 
-**A pause holds the answer** (`src/held.rs`, piece F of #12464's plan). "Wait" over the lamp's words is
+**An answer that was cut goes on** (`src/held.rs`). "A little slower" over a story sets the pace, and the story isn't over:
+the rest of any answer cut by what somebody said over it is kept as after a "wait", with the same mark, and all below holds for both.
+The mind has all it needs for that: the words it wrote, and how much of them was heard. After a stop, said or pressed, nothing is kept.
+One nobody heard any of is answered anew instead, with the line said over it.
+
+**A pause holds the answer** (piece F of #12464's plan). "Wait" over the lamp's words is
 no stop: the person may want the rest.
 
 - `pai-mind` judges the line (`call/verdict`, `kind: "pause"`), and the voice cuts the speech at once.
@@ -119,15 +124,17 @@ no stop: the person may want the rest.
   answer and what they did not (its talk's `robot/outcome`, `heard`). The model
   decides: go on from there, or answer the new thing.
 - **To go on, it writes `[go_on]`,** a mark taught in that note alone. The mind then says the rest as it was written, its
-  gestures with it, from the phrase it was cut in, and drops what the model writes after the mark. So it is known when the rest
-  has been said. Until then each line is given the note, also after a question in between.
+  gestures with it, from the phrase it was cut in, and drops what the model writes after the mark. What it calls beside
+  the mark is done first: the rest of a story asked for slower is said slower. So it is known when the rest
+  was heard: by the mark or in the same words of the model's own, in an answer nobody cut or refused. Until then each line is given
+  the note, also after a question in between. Cut again, it goes on from there.
 - **The rest is for whom the answer was.** Somebody known to be another is neither told of it nor can they have it said on, and it
   stays for the first one. Where nobody can tell, it is offered, but what was said to somebody in need only to the very next line.
   Whoever cuts such an answer by speaking over it, and is known to be another, isn't told its words either.
 - **A request whose answer nobody heard, as somebody spoke again,** waits still: it stands in the talk before the new line, with who
   said it and what was asked for it already. Said in need, it makes that answer a care turn too. Words said in need are given to nobody else.
-- Only an answer that was cut is held, and only by a pause judged after it began. It is let go once its rest is said, by a stop
-  after it (said or pressed), a forget, a newer answer cut by a "wait", or after 10 minutes. An answer cut while still being
+- Only an answer that was cut is held. It is let go once its rest was heard, by a stop
+  after it (said or pressed), a forget, a newer answer that was cut, or after 10 minutes. An answer cut while still being
   written has only what was written: the note, given once, says there was more to say, and the model goes on in its own words. A
   program's note (a timer that rings) isn't told of it. A `mind/moment`'s words are not held yet.
 - **A dance goes on by the same mark.** With no words cut, the next lines are told of the act the "wait" ended: the one whose end
