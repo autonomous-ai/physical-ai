@@ -257,6 +257,18 @@ class Bus:
                 self.starts[m.body.get("id")].append(m)
         for m in self.of["act/turns"]:
             self.turns[m.body.get("id")].append(m)
+        # Each line that was heard, once. Its words may be read a second time (contract 0.265) and the line is then said again
+        # with how that went, until the mind has it: the last ones count, and one read whole with no words in it was none.
+        lines = collections.defaultdict(list)
+        for m in self.of["hearing/line"]:
+            if m.body.get("final"):
+                lines[m.body.get("line")].append(m)
+        self.finals = []
+        for told in lines.values():
+            words = [m for m in told if (m.body.get("words") or "").strip()]
+            if words and told[-1].body.get("again") != "none":
+                self.finals.append(Told(told[0].at_us, "hearing/line", told[0].by, {**words[-1].body, "said_again": len(told) - 1}))
+        self.finals.sort(key=lambda m: m.at_us)
 
     def on(self, topic, since, until, so=lambda body: True):
         return [m for m in self.of[topic] if since <= m.at_us <= until and so(m.body)]
@@ -312,7 +324,7 @@ def call(bus, case):
     sure = [m for m in heard if m.body.get("is_the_name", m.body.get("score", 1) >= 0.9 or bool(taken))]
     weak = bus.on("name/heard", a - S // 2, e + 3 * S // 2)
     steps = [by_whom(sure[:1], "name/heard") if sure else (WRONG, "only a weak sign of it" if weak else "not heard")]
-    finals = bus.on("hearing/line", a - S // 2, min(e + 4 * S, max(e + S, z)), lambda b: b.get("final") and (b.get("words") or "").strip())
+    finals = [m for m in bus.finals if a - S // 2 <= m.at_us <= min(e + 4 * S, max(e + S, z))]
     # Taken from what it heard, its words would be compared with themselves.
     unknown = (UNSEEN, "what was really said isn't known")
     if not finals:
@@ -384,7 +396,7 @@ def call(bus, case):
         steps.append((WRONG, "no end told"))
     else:
         steps.append((WRONG, "failed" if not any(m.body.get("status") == "stopped" for m in cut) else "a person cut it, and its end names another" if all(near(m) for m in cut) else "cut") if cut else by_whom(ends, "end speech"))
-    more = bus.on("hearing/line", e + 4 * S, z - S // 2, lambda b: b.get("final") and (b.get("words") or "").strip())
+    more = [m for m in bus.finals if e + 4 * S <= m.at_us <= z - S // 2]
     steps.append((WRONG, f"{len(more)} line(s)") if more else unknown if case.get("guessed") else (RIGHT, ""))
 
     its = [i for i, turns in bus.turns.items() if any(t.body.get("cause") in minds | lines and t.body.get("turn") == "given" for t in turns)]
@@ -593,7 +605,7 @@ def no_name(bus, case):
     if case["line"] is None:
         return [(WRONG, "not heard")] + rest("nothing reached it")
     line, at, until = case["line"], case["from"], case["until"]
-    finals = [m for m in bus.of["hearing/line"] if m.body.get("line") == line and m.body.get("final")]
+    finals = [m for m in bus.finals if m.body.get("line") == line]
     settled = [m for m in bus.of["call/verdict"] if m.body.get("line") == line and m.body.get("settled") and not m.body.get("again")]
     ours = bool(settled) and bool((settled[-1].body.get("called") or {}).get("open"))
     decided = [m for m in bus.of["mind/decision"] if m.body.get("cause") == "line" and m.body.get("cause_id") == line]
@@ -799,7 +811,7 @@ def look_up(bus, case, topic="search/ask/done"):
     steps = [by_whom(before[-1:], "mind/decision") if before else (UNSEEN, "for no line in here")]
     steps.append(by_whom([m], topic) if m.body.get("status") == "ok" else (WRONG, str(m.body.get("status"))))
     # The answer goes on in the line's own decision, or comes with a turn of its own, `found-…`. Until somebody speaks again.
-    spoken = [began(line) for line in bus.of["hearing/line"] if line.body.get("final") and began(line) > m.at_us]
+    spoken = [began(line) for line in bus.finals if began(line) > m.at_us]
     until = min(spoken + [m.at_us + 30 * S])
     of = lambda d: ("talk" if before and d.body.get("id") == before[-1].body.get("id") or str(d.body.get("cause_id")).startswith("found-")
                     else "thinking" if d.body.get("cause") == "moment" else None)
@@ -966,7 +978,7 @@ def began(line):
 def talked(bus, said, start_us):
     """The cases of flows 1, 4 and 5, by what was really said."""
     calls, stops_said, lines = [], [], []
-    finals = [m for m in bus.of["hearing/line"] if m.body.get("final") and (m.body.get("words") or "").strip()]
+    finals = bus.finals
     sounds, spoken, theirs, used, last = bus.of["stop/heard"], [s.a for s in said], set(), set(), None
     ended = {m.body.get("line"): m.body["ended_us"] for m in bus.of["call/verdict"] if m.body.get("ended_us")}
     kinds = {m.body.get("line"): m.body["kind"] for m in bus.of["call/verdict"] if m.body.get("kind") in ("stop", "pause")}
@@ -1014,8 +1026,8 @@ def overheard(bus, start_us):
     stop_words = {m.body.get("line"): m.body["kind"] for m in bus.of["call/verdict"] if m.body.get("kind") in ("stop", "pause")}
     named = {m.body.get("line") for m in bus.of["call/verdict"] if (m.body.get("called") or {}).get("why") == "name"}
     ended = {m.body.get("line"): m.body["ended_us"] for m in bus.of["call/verdict"] if m.body.get("ended_us")}
-    finals = [m for m in bus.of["hearing/line"] if m.body.get("final") and (m.body.get("words") or "").strip()]
-    spoken = [m.at_us for topic in ("hearing/line", "stop/heard") for m in bus.of[topic]]
+    finals = bus.finals
+    spoken = [m.at_us for m in finals + bus.of["stop/heard"]]
     begins, seen = sorted({began(m) for m in finals} | {m.at_us for m in finals}), set()
     after = lambda at: min([b for b in begins if b > at + S] or [bus.end_us])
     for m in finals:
@@ -1048,7 +1060,7 @@ def cases_of(bus, said, start_us, hands=None):
     cases = {flow: [] for flow in FLOWS}
     bus.said = said
     cases[4], cases[1], cases[5] = overheard(bus, start_us) if said is None else talked(bus, said, start_us)
-    finals = [m for m in bus.of["hearing/line"] if m.body.get("final") and (m.body.get("words") or "").strip()]
+    finals = bus.finals
     voice, before = bus.of["voice/state"], None
     for n, m in enumerate(voice):
         if m.body.get("state") == "speaking" and before != "speaking":

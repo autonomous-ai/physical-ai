@@ -390,6 +390,16 @@ class Chain(unittest.TestCase):
         slow = [(m[0] + 2.9 if m[0] >= 11.5 and m[1] != "world/state" else m[0], *m[1:]) for m in CALL]
         self.assertEqual(self.broken(self.judged([m for m in slow if m[1] != "world/state"] + [world(17, "d1-s1")], (7, 9.2, "Hey Lamp, what day is it?", True)), 4), ["it begins within 4 s"])
 
+    def test_a_line_read_again_is_one_line(self):
+        first = but(CALL, "hearing/line", words="Hey Lamp, what may is hid?", again="coming")
+        again = lambda how, **more: [(11.4, "hearing/line", "hear", {"line": "l1", "final": True, "again": how, **more})]
+        better = again("better", words="Hey Lamp, what day is it?")
+        self.assertEqual(self.broken(self.judged(first + better + better, self.ASKED), 4), [])
+        self.assertEqual(self.broken(self.judged(first + again("not_read", words="Hey Lamp, what may is hid?"), self.ASKED), 4), ["the line is heard once, with the right words"])
+        # Read whole, a sound had no words: nobody's line.
+        noise = [(20, "hearing/line", "hear", {"line": "l9", "final": True, "words": "you", "again": "coming"}), (20.4, "hearing/line", "hear", {"line": "l9", "final": True, "again": "none"})]
+        self.assertEqual(self.broken(self.judged(CALL + noise, self.ASKED), 4), [])
+
     def test_a_call_it_missed_is_in_the_table_and_breaks_once(self):
         unheard = [m for m in CALL if m[1] in ("name/heard", "act/request", "act/progress") and "d1" not in str(m[3])] + [m for m in CALL if m[1] == "world/state"]
         others = [(1, topic, by, {"id": "x"}) for _, topic, by, _ in CALL]
