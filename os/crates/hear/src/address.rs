@@ -34,10 +34,10 @@ impl Address {
         let Some(span) = span else {
             return text.to_owned();
         };
-        let offset = |i| {
-            words
-                .get(i)
-                .map_or(text.len(), |s| s.as_ptr() as usize - text.as_ptr() as usize)
+        let offset = |i: usize| {
+            words.get(i).map_or(text.len(), |s: &&str| {
+                s.as_ptr() as usize - text.as_ptr() as usize
+            })
         };
         let (before, rest) = (&text[..offset(span.start)], &text[offset(span.end)..]);
         // A pause may have put the greeting before the name's interval.

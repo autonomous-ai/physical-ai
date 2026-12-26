@@ -388,6 +388,10 @@ mod tests {
     }
 
     async fn live_at(answers: &'static [&'static str], then: Then) -> String {
+        live_results(answers, then, false).await
+    }
+
+    async fn live_results(answers: &'static [&'static str], then: Then, timed: bool) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = format!("ws://{}/listen", listener.local_addr().unwrap());
         tokio::spawn(async move {
@@ -408,10 +412,23 @@ mod tests {
                         let behind = if words.ends_with('…') { 9_000 } else { 960 };
                         let to = f64::from(u32::try_from(samples - behind).unwrap()) / 16_000.0;
                         let words = words.trim_end_matches('…');
+                        let mut best = serde_json::json!({"transcript":words});
+                        if timed {
+                            let count = words.split_whitespace().count() as f64;
+                            let each = words
+                                .split_whitespace()
+                                .enumerate()
+                                .map(|(i, word)| {
+                                    let when = |i: usize| from + (to - from) * i as f64 / count;
+                                    serde_json::json!({"word":word,"start":when(i),"end":when(i+1)})
+                                })
+                                .collect();
+                            best["words"] = serde_json::Value::Array(each);
+                        }
                         let result = serde_json::json!({
                             "type": "Results", "is_final": true, "from_finalize": true,
                             "start": from, "duration": to - from,
-                            "channel": {"alternatives": [{"transcript": words}]},
+                            "channel": {"alternatives": [best]},
                         });
                         from = to;
                         let result = Message::text(result.to_string());
@@ -512,6 +529,22 @@ mod tests {
 
     fn words(words: &str) -> Told {
         Told::Read(Read::Words(words.into()))
+    }
+
+    #[tokio::test]
+    async fn the_same_name_at_first_words_pause_and_end() {
+        let whole = whole("500 Not asked", "").await;
+        let url = live_results(&["Hey Lynn, call", "Lynn at home."], Then::Stays, true).await;
+        let live = Stream::open(&service(url)).await.unwrap();
+        assert!(whole.address.heard(760_000));
+        assert_eq!(
+            line(Some(live), &whole).await,
+            [
+                Told::Grew("Hey Lamp, call".into()),
+                Told::Paused(7, Some("Hey Lamp, call".into())),
+                words("Hey Lamp, call Lynn at home.")
+            ]
+        );
     }
 
     #[tokio::test]
