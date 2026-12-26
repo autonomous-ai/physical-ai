@@ -103,6 +103,19 @@ const CHANGED: &[(&str, &str, &str)] = &[
          # pai-eyes-camera-helper.service's root helper, asked after three failed opens, at most once a minute,\n\
          # on the bus's private call camera/reauthorize (#10152; its socket is gone).\n",
     ),
+    // Contract 0.324: the eyes say whom they see, and pai-world adds who was heard.
+    (
+        "product/pai-eyes.service",
+        "# Whether anyone is at the lamp, on room/presence (presence.md): a face seen, or a voice said to the\n\
+         # lamp (addressed, so chatter at the next desk never counts), within 20 s. Read by skills made on the\n\
+         # lamp (\"when I come back to my desk\"); Light out stays off until its own check (the first builder, 2 Nov).\n\
+         Environment=PAI_PRESENCE=on\n\
+         Environment=PAI_PRESENCE_VOICE=addressed\n",
+        "# Whether anyone is at the lamp, on room/presence (presence.md): a face seen within 20 s. pai-world adds\n\
+         # who said something to the lamp from out of its sight. Read by skills made on the lamp (\"when I come\n\
+         # back to my desk\"); Light out stays off until its own check (the first builder, 2 Nov).\n\
+         Environment=PAI_PRESENCE=on\n",
+    ),
     (
         "product/pai-eyes.service",
         " --camera-helper /run/pai-eyes-camera/camera.sock ",

@@ -19,8 +19,8 @@ pub(crate) fn lessons_help() -> AppsHelp {
     }
 }
 
-/// Only what can be started or read is offered, a phrase of two programs is neither's, and one that
-/// could end a quote is never told.
+/// Only what can be started or read is offered, a phrase of two programs with both, and one that could
+/// end a quote is never told.
 #[test]
 fn a_programs_phrases_and_its_help_are_offered_as_they_are() {
     assert!(functions(&[], &[]).is_empty());
@@ -35,8 +35,19 @@ fn a_programs_phrases_and_its_help_are_offered_as_they_are() {
     let given = functions(&[lessons(), coach], &[lessons_help()]);
     let start = &given[0]["function"];
     assert_eq!(start["name"], START_APP);
-    let words = &start["parameters"]["properties"]["words"]["enum"];
-    assert_eq!(*words, json!(["begin my workout"]));
+    let takes = &start["parameters"]["properties"];
+    let words = json!(["start my english lesson", "begin my workout"]);
+    assert_eq!(takes["words"]["enum"], words);
+    assert_eq!(takes["app"]["enum"], json!(["english-lessons", "coach"]));
+    let which = takes["app"]["description"].as_str().unwrap();
+    assert!(which.contains("Leave it out otherwise"), "{which}");
+    // Which of two is meant is the person's to say, so the model need not name one.
+    assert_eq!(start["parameters"]["required"], json!(["words"]));
+    let listed = start["description"].as_str().unwrap();
+    for app in ["english-lessons", "coach"] {
+        let one = format!("\"start my english lesson\": {app}");
+        assert!(listed.contains(&one), "{listed}");
+    }
     let help = &given[1]["function"];
     assert_eq!(help["name"], APP_HELP);
     let apps = &help["parameters"]["properties"]["app"]["enum"];
@@ -54,6 +65,49 @@ fn words_no_program_goes_by_start_nothing() {
     assert_eq!(told["ok"], false);
     assert!(apps.started.lock().unwrap().is_empty());
     assert_eq!(help(&apps, &json!({"app": "coach"}))["ok"], false);
+}
+
+/// Of two that go by the same words the one the model names is asked, and with none named neither: it
+/// is told both, to ask which.
+#[test]
+fn of_two_programs_with_the_same_words_the_named_one_is_asked() {
+    let mut apps = played(Ok(json!({})));
+    let coach = AppsTriggers {
+        app: "coach".into(),
+        ..lessons()
+    };
+    (apps.phrases, apps.takes) = (vec![lessons(), coach], true);
+    let words = "start my english lesson";
+    let (asked, took, told) = start(&apps, "l-1", &json!({"words": words}));
+    assert_eq!((asked, took), (None, false));
+    assert_eq!(told["apps"], json!(["english-lessons", "coach"]));
+    assert!(apps.started.lock().unwrap().is_empty());
+    let named = json!({"words": words, "app": "coach"});
+    let (asked, took, _) = start(&apps, "l-1", &named);
+    assert_eq!((asked.as_deref(), took), (Some("coach"), true));
+}
+
+/// Words that differ only in a capital are the same words: both programs are told, to ask which, and the
+/// named one is started by the words as its own manifest writes them.
+#[test]
+fn a_capital_makes_no_other_words() {
+    let mut apps = played(Ok(json!({})));
+    let coach = AppsTriggers {
+        app: "coach".into(),
+        triggers: vec!["Start my English lesson".into()],
+    };
+    (apps.phrases, apps.takes) = (vec![lessons(), coach], true);
+    for words in ["start my english lesson", "Start my English lesson"] {
+        let (asked, took, told) = start(&apps, "l-1", &json!({"words": words}));
+        assert_eq!((asked, took), (None, false), "{words}");
+        assert_eq!(told["apps"], json!(["english-lessons", "coach"]), "{words}");
+    }
+    assert!(apps.started.lock().unwrap().is_empty());
+    let named = json!({"words": "start my english lesson", "app": "coach"});
+    assert!(start(&apps, "l-1", &named).1);
+    let started = apps.started.lock().unwrap();
+    let theirs = ["l-1", "coach", "Start my English lesson"].map(String::from);
+    assert_eq!(started[..], [theirs.into()]);
 }
 
 /// On the bus: the line and the phrase as pai-control reads them, and only the program's word for that

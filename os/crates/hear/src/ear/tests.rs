@@ -199,6 +199,8 @@ impl Room {
             signs: "Bearer",
             language: "en".into(),
             terms: Vec::new(),
+            path: "listen",
+            near: Default::default(),
         };
         let caller = Caller {
             pid: 1,

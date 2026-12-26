@@ -49,8 +49,8 @@ const DRAWN: [(&str, Option<f32>, f32, f32); 16] = [
     ("stretching", None, 0.5, 0.0),
 ];
 
-/// The gestures drawn for a feeling that none of v1's was mostly read as, or only as a machine's, by name on
-/// `body/move`: energy, warmth and direction, at that feeling. One comes before v1's that sits as near.
+/// The gestures drawn for a feeling that none of v1's was mostly read as, or only as a machine's, by their
+/// acts' names: energy, warmth and direction, at that feeling. One comes before v1's that sits as near.
 const OURS: [(&str, [f32; 3]); 4] = [
     ("droop", [0.15, -1.0, 0.0]),
     ("startle", [0.9, 0.0, -1.0]),
@@ -231,10 +231,11 @@ mod tests {
     }
 
     #[test]
-    fn every_gesture_is_one_the_body_plays_by_that_name() {
+    fn every_gesture_has_its_act() {
         assert_eq!(all().len(), DRAWN.len());
-        for (name, _) in all() {
-            assert!(pai_msgs::BodyMoveRequest::NAMED.contains(name), "{name}");
+        let acts = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../acts/acts");
+        for name in names() {
+            assert!(acts.join(format!("{name}.py")).is_file(), "{name}");
         }
     }
 

@@ -159,6 +159,7 @@ define() {
       # there and says Done only when its trigger ends (the first builder,
       # #1722, 20 Oct 00:28): Triggered, the fade watched, someone back,
       # then Done with the light asked of the ring.
+      PARKED="0.324: whether anybody is there comes to pai-skills in world/state, where this row's stand-in on room/presence says nothing"
       ABOUT="light out when nobody's there: light-out puts the ring's light out (#1721, #1747)"
       NOTE="a build with #1721 and #1747, the voice resting, and the eyes' presence off or the room empty: the trial says nobody_s 600 itself. The light fades to the ring's ember over 30 s, and comes back when the trial ends"
       SETASIDE="copy @SKILLS_DIR@/light-out"
@@ -483,6 +484,7 @@ wait 15'
       # which this row never needs), and keep_watch is turned off after a
       # line heard: PROOF is its mark given back, which only a shown mark
       # can be. Lines: main.rs `watched`, the skill's Done.
+      PARKED="0.324: whether anybody is there comes to pai-skills in world/state, where this row's stand-in on room/presence says nothing"
       ABOUT="guard mode: on by voice with its mark, nothing texted from an empty room, off by voice and the mark gone (#1907)"
       NOTE="a build with #1907, socat or nc -U for the calls, nobody at the lamp, and the eyes' presence off or the room empty (the trial says the room is empty itself). Nothing moves: the ring shows guard mode's faint blue mark for about a minute, then the person's light again. No text is sent: the row checks that none is asked for. The \"a visit is texted\" half needs a person and the phone, on the arm hour"
       SETASIDE="copy @SKILLS_DIR@/guard-mode"

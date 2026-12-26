@@ -1,7 +1,7 @@
 {
   "model": "lamp-stream",
   "turns": [
-    {"when": ": sudden_sound", "first_ms": 300, "every_ms": 10, "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: surprised\nawareness: something knocked\nthought: what was that\nhabits: nothing\naction selection: a quick peek\nlearning: nothing\nactions:\n- body: peek"},
+    {"when": ": sudden_sound", "first_ms": 300, "every_ms": 10, "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: surprised\nawareness: something knocked\nthought: what was that\nhabits: nothing\naction selection: a quick peek\nlearning: nothing\nactions:\n- act: peek"},
     {"again": true, "first_ms": 200, "every_ms": 10, "say": "seeing: nothing\nlistening: nothing\nthe people: nothing\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"}
   ]
 }
