@@ -50,7 +50,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-const USAGE: &str = "usage: pai-skills [--dir DIR] [--bus-root DIR] [--actions-socket PATH] [--say-socket PATH] \
+const USAGE: &str = "usage: pai-skills [--dir DIR] [--bus-root DIR] [--say-socket PATH] \
                      [--tools-dir DIR] [--state-dir DIR] [--boot-id ID] [--clock-control PATH] \
                      [--daily-state PATH] (or PAI_SKILLS_DAILY_FILE)\n       \
                      [--clock-file FILE --clock-boot-id ID] (a scene's clock: the virtual lamp's pai-sim scene-clock)\n       \
@@ -126,7 +126,7 @@ fn end_hold(skill: &str, sockets: &Sockets) {
 /// Takes the pose asked for as `id` back from `pai-act`.
 fn take_back(id: &str, sockets: &Sockets) {
     let run = sockets.may.run.as_deref();
-    let back = pai_ipc::actions_call::call_id("skill");
+    let back = pai_ipc::call_id::call_id("skill");
     let kind = ActionKind::Withdraw;
     let ask = pai_skills::acts::act(kind, back, run, id, json!({}), clock::stamp_us());
     if let Err(error) = asked_of_act(sockets, &ask) {
@@ -151,7 +151,6 @@ const MOST_WAITING: usize = 16;
 
 #[derive(Clone)]
 struct Sockets {
-    actions: pai_skills::actions::Actions,
     /// The action layer, asked for a light the person keeps; none before the bus is known.
     acts: Option<pai_skills::acts::Acts>,
     say: PathBuf,
@@ -251,7 +250,6 @@ fn main() -> ExitCode {
     let mut offset = None;
     let mut zone = None;
     let mut sockets = Sockets {
-        actions: pai_skills::actions::Actions::socket("/run/pai-actions/call.sock".into()),
         acts: None,
         say: "/run/pai-say/say.sock".into(),
         may: May::default(),
@@ -307,9 +305,8 @@ fn main() -> ExitCode {
         match flag.as_str() {
             "--dir" => dir = value,
             "--bus-root" => root = Some(value),
-            // Units from before a skill's poses went through pai-act still pass them.
-            "--gaze-socket" | "--mood-socket" => {}
-            "--actions-socket" => sockets.actions.socket = value,
+            // Units from before a skill's poses and its light went through pai-act still pass them.
+            "--gaze-socket" | "--mood-socket" | "--actions-socket" => {}
             "--say-socket" => sockets.say = value,
             "--tools-dir" => tools = Some(value),
             "--state-dir" => state = Some(value),
@@ -1350,18 +1347,14 @@ fn serve(
     // The relay's day used, asked of pai-cloud on `cloud/day_used` before a
     // run (#10709 A43), on the host's clock as any ask.
     pai_skills::relay_share::ask_on(&asks);
-    // The actions part on `actions/call` where pai-actions names this
-    // program, else on its socket (#10709), on the host's clock as any ask.
     let acts = pai_skills::acts::Acts::on(&asks);
     if let Err(error) = acts.ready() {
         eprintln!("pai-skills: act/ask is not opened yet: {error}");
     }
     let sockets = &Sockets {
-        actions: sockets.actions.clone().on(&asks),
         acts: Some(acts.clone()),
         ..sockets.clone()
     };
-    eprintln!("{}", sockets.actions.route());
     // On a scene's clock the topics take the scene's messages as this boot's
     // and are stamped on it, and the program's own clock is the scene's.
     if let Some((file, boot)) = &options.scene_clock {
@@ -2425,7 +2418,7 @@ impl ImpulseSide {
 
     /// A `skills/run` ask refused (`answer` not `accepted`), told at once:
     /// the contract's "an ask that cannot be taken reports `dropped`", as
-    /// `pai-actions` does for a call it refuses. Under the ask's own id and
+    /// the other parts do for a call they refuse. Under the ask's own id and
     /// cause ([`Asked::of`], as its run would be), `what` the `run` a run's
     /// outcome names, `why` the refusal's code, `by` the gate when it held.
     fn told_refused(&mut self, body: &serde_json::Value, answer: &serde_json::Value) {
@@ -6570,7 +6563,7 @@ impl Sent {
         let number = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let name = format!("skills_move_{number}");
         Self {
-            id: pai_ipc::actions_call::call_id("skill"),
+            id: pai_ipc::call_id::call_id("skill"),
             ends: bus
                 .subscribe_typed(RobotOutcome::TOPIC, &name, RobotOutcome::TYPE)
                 .map_err(|error| eprintln!("pai-skills: robot/outcome not subscribed to: {error}"))
@@ -7639,7 +7632,7 @@ fn said_by_act(
     let by_us = (rest_permits.iter().map(Permit::expires_us))
         .chain(asking["start_before_us"].as_u64())
         .fold(now_us + waits_ms * 1_000, u64::min);
-    let id = pai_ipc::actions_call::call_id("skill");
+    let id = pai_ipc::call_id::call_id("skill");
     let ask = pai_skills::acts::line(id.clone(), run, skill, asking, (now_us, by_us))?;
     let undone = |words: String, went: Went, why: &str| {
         Step::undone(format!("{what}: {words}"), what.to_owned(), went, why)
@@ -7751,7 +7744,7 @@ fn said_by_act(
 fn take_back_of_act(acts: &pai_skills::acts::Acts, id: &str) {
     let ask = pai_skills::acts::act(
         ActionKind::Withdraw,
-        pai_ipc::actions_call::call_id("skill"),
+        pai_ipc::call_id::call_id("skill"),
         None,
         id,
         json!({}),
@@ -7966,7 +7959,7 @@ fn owner_asked(bus: &Bus) -> Option<String> {
     use pai_msgs::memory_person::{Person, SERVICE, TYPE, ask_owner};
     // Never an earlier start's id: memory keeps its last answers by id, and
     // a reused one would be given the old name.
-    let call = pai_ipc::actions_call::call_id("skills-person");
+    let call = pai_ipc::call_id::call_id("skills-person");
     let answer = pai_bus::service::Client::new_private_from(bus, SERVICE, TYPE, "skills", MEMORY)
         .and_then(|mut client| client.call(&call, &ask_owner(), OWNER_WITHIN));
     match answer.map(serde_json::from_value::<Person>) {
@@ -11222,7 +11215,6 @@ mod tests {
 
     /// A light the person keeps is their act: its colour and its level are asked of
     /// `pai-act`, naming the run they are of, and what it answers is the step's own end.
-    /// `pai-actions` is not asked.
     #[test]
     fn a_kept_light_is_asked_of_pai_act_as_a_step_of_its_run() {
         use pai_msgs::ActAskReply;
@@ -11311,7 +11303,6 @@ mod tests {
     /// `permissions`: a call the gate lets through fails to connect.
     fn nowhere(dir: &Path, permissions: Permissions) -> Sockets {
         Sockets {
-            actions: pai_skills::actions::Actions::socket(dir.join("actions.sock")),
             acts: None,
             say: dir.join("say.sock"),
             may: May {

@@ -310,6 +310,9 @@ fn what_the_light_cannot_do_is_refused() {
         json!({"to": "blue", "seconds": "ten"}),
         json!({"to": "blue", "pattern": "breathe"}),
         json!({"to": "blue", "seconds": 5, "pattern": "blink"}),
+        // The person's own light stays, whoever is there.
+        json!({"to": "off", "until_someone": true}),
+        json!({"to": "off", "seconds": 5, "until_someone": "yes"}),
         json!({"to": null}),
         json!({}),
         Value::Null,
@@ -340,6 +343,7 @@ fn the_one_tool_offers_what_the_light_takes() {
             whole: None,
             seconds: None,
             pattern: None,
+            until_someone: false,
         };
         assert_eq!(asked(&json!({ "to": to })), Some(stays));
     }
@@ -409,5 +413,21 @@ fn a_pattern_brings_the_light_it_is_seen_in() {
         let (moves, lit) = pattern(kind, light(true, "red", had)).unwrap();
         assert_eq!((moves.kind, lit), (kind, light(true, "red", has)), "{had}");
         assert!(pattern(kind, light(false, "red", had)).is_none());
+    }
+}
+
+/// What was once heard wrong, still told by the one tool: "make it white" went to brighter
+/// (#1316), "a little warm" to the colour (#6456), "a touch softer" to the volume (#1367), and
+/// "turn yourself down" to the light (#1712).
+#[test]
+fn the_one_tool_tells_a_colour_a_step_and_the_voice_apart() {
+    let [tool] = catalog().try_into().unwrap();
+    for fact in [
+        "white and warm are colours, not brightness",
+        "one step in tone, also for \"a little warm\" or \"a bit cooler\"",
+        "a light too bright, harsh or not soft enough",
+        "\"Turn yourself up\" or \"down\" is your voice, not your light.",
+    ] {
+        assert!(tool.description.contains(fact), "{fact}");
     }
 }

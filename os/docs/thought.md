@@ -545,6 +545,7 @@ step. A `to keep:` event still takes its picture. Only `pai-learn` writes the pe
 A `look` names one of the tool's five places, and is the whole-arm look there (`left` is
 `aim_left`). **A `light` says for how many seconds,** and is then the `light` tool's call, checked by the one
 list and sent to `pai-act` as `kind: call`; one the list refuses is left out, as a loose move is (0.195).
+With `until_someone` it is for while nobody is there, and ends as somebody comes ([light.md](light.md)).
 
 An `act` names an act of the library (contract 0.197), as its file is called: `happy wiggle` is
 `happy_wiggle`. The opening ends with the list `pai-act` says on `act/library`, each name with what

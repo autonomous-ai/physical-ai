@@ -90,6 +90,7 @@ impl Sitting {
             _ => 0,
         };
         let activity = RoomActivity {
+            left_by: None,
             state: if here {
                 Activity::AtDesk
             } else {

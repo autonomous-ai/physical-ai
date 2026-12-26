@@ -124,6 +124,10 @@ pub struct SelfPosture {
     /// A hand left it where it is, as `body/posture` said it (contract 0.82).
     #[serde(default)]
     pub by_hand: bool,
+    /// It lies as it fell or was left and can't get up by itself: somebody has to set it straight
+    /// (contract 0.355).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub waits_for_hand: bool,
 }
 
 /// Whether a hand is pushing the lamp, as `body/hand` last said it from
@@ -225,6 +229,10 @@ pub struct WorldSelf {
     /// How far signing a person's computer in has come (contract 0.235): absent while there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sign_in: Option<crate::TaskSignIn>,
+    /// Since when the lamp's own account has been signed out (`account/state`, contract 0.343): nothing
+    /// that goes over it works, its models among it. Absent while it is signed in, and when nobody says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signed_out_since_us: Option<u64>,
 }
 
 /// The light the lamp shows at rest (`world/state`'s `self.light`, from
@@ -387,10 +395,24 @@ pub struct WorldTouch {
     /// What kind, as `controls/touch` names it.
     pub kind: TouchGesture,
     pub ms_ago: u64,
+    /// Where (contract 0.371). None from an older `pai-world` alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<crate::TouchSource>,
+    /// The hand went to and fro over the head: a pat (`controls/pet`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub patted: bool,
+}
+
+/// Why the world has no current air reading. Silence alone says nothing about the hardware.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AirUnavailable {
+    SensorNotFitted,
+    NoReadingNow,
 }
 
 /// The air, as `air/state` last said it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldAir {
     pub feel: AirFeel,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -399,6 +421,14 @@ pub struct WorldAir {
     /// `pai-world` began to hear of the air, or heard of it again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since_us: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pm2_5_ug_m3: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dust: Option<crate::AirDust>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inside_warm_lamp_base_celsius: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inside_warm_lamp_base_humidity_percent: Option<f32>,
 }
 
 /// A hold in force, as `gate/hold` and the actors say it.
@@ -467,6 +497,10 @@ pub struct WorldHere {
 pub struct WorldTurn {
     pub state: TurnState,
     pub since_us: u64,
+    /// It is part of a talk with the lamp: begun in one, or the lamp was called in it. A television's
+    /// line, or people's among themselves, is open too (contract 0.355).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub of_a_talk: bool,
 }
 
 /// `world/state` with Brain v3's additions: today's [`WorldState`], and
@@ -491,6 +525,9 @@ pub struct WorldView {
     pub touch: Option<WorldTouch>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub air: Option<WorldAir>,
+    /// Absent whenever there is a reading, and on older publishers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub air_unavailable: Option<AirUnavailable>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hold: Vec<WorldHold>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -641,6 +678,8 @@ impl WorldView {
     pub const SIGN_IN: &str = "self.sign_in";
     /// What is the matter with which of its parts, in words.
     pub const UNWELL: &str = "self.unwell";
+    /// That the lamp's account is signed out (contract 0.343).
+    pub const SIGNED_OUT: &str = "self.signed_out_since_us";
 
     /// A message on `topic` as skills may see it: `world/state` without what stays on the lamp, whoever
     /// has said yes to what. Any other message is passed as it came.
@@ -656,6 +695,7 @@ impl WorldView {
             Self::TASKS,
             Self::SIGN_IN,
             Self::UNWELL,
+            Self::SIGNED_OUT,
         ];
         (topic == Self::TOPIC)
             .then(|| crate::without(payload, &private))
@@ -673,6 +713,7 @@ impl WorldView {
             lamp: None,
             touch: None,
             air: None,
+            air_unavailable: None,
             hold: Vec::new(),
             focus: None,
             heard: None,

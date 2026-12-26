@@ -22,6 +22,8 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 
 **Made by programs**, not by the lamp: `pai topic ls` on a lamp can also list topics a program made, such as the kit's tutorials and examples (`tutorial/hello/run_…`, `demo/…`) or a showcase app's (`focus/state`). They belong to that program and are not in this reference.
 
+**Offered by a list.** A new topic of the lamp's is offered to programs once it is on the list (`sdk/bridge/src/offered.rs`). A program that listens to one that isn't gets a status that says so, and no messages. So does one that listens to a topic nothing on the lamp says any more.
+
 ## Index
 
 - **[Body](#body)**: [`body/gaze_command`](#topic-body-gaze_command), [`body/gesture`](#topic-body-gesture), [`body/hand`](#topic-body-hand), [`body/joint_states`](#topic-body-joint_states), [`body/lease`](#topic-body-lease), [`body/limits`](#topic-body-limits), [`body/mood_command`](#topic-body-mood_command), [`body/motors`](#topic-body-motors), [`body/move/reply`](#topic-body-move-reply), [`body/move/request`](#topic-body-move-request), [`body/now`](#topic-body-now), [`body/posture`](#topic-body-posture), [`body/request`](#topic-body-request), [`body/stand_asked`](#topic-body-stand_asked), [`body/unplug_cancel`](#topic-body-unplug_cancel), [`body/unplug_request`](#topic-body-unplug_request), [`body/unplug_state`](#topic-body-unplug_state), [`character/energy`](#topic-character-energy), [`expression/body`](#topic-expression-body), [`expression/rest_request`](#topic-expression-rest_request), [`expression/rest_state`](#topic-expression-rest_state), [`expression/sleep_claim`](#topic-expression-sleep_claim), [`expression/state`](#topic-expression-state), [`expression/unplug_state`](#topic-expression-unplug_state)
@@ -872,6 +874,7 @@ Fields of `AirState` (`crates/msgs/src/air.rs`):
 | `temperature` | number (may be absent) | °C | Air temperature in degrees Celsius inside the base, where heat from the robot can raise the reading above room temperature. |
 | `co2_ppm` | integer (may be absent) | ppm | Carbon dioxide concentration in parts per million. |
 | `feel` | one of `fresh`, `fine`, `stuffy`, `very_stuffy`, `unknown` | — | How stuffy the air feels based on carbon dioxide alone, or `unknown` before the first reading. |
+| `dust` | one of `not_elevated`, `dusty` (may be absent) | — | Fine dust alone. |
 
 Example, as a lamp sent it (redacted):
 
@@ -2346,7 +2349,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/RoomActivity` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** 1.2 a second
 
-What the face at the desk shows, against the person's own sitting (#1678, eyes.md): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-75c9's sitting), `for_s`, how long it has held, `sitting_s`, the sitting's length (0 while away), and `baseline`, whether the sitting's first two minutes are in (without it only `away` or `at_desk`). `yawns`, this sitting's yawns, added 2026-10-27, optional and left out at 0 (#3709; always 0 now: the eyes no longer count yawns, `PAI_EYES_YAWN` was deleted). Said by the eyes with `PAI_ACTIVITY=on`; nothing while they are not looking. Read by Stretch break. `activity_topics()` lists it
+What the face at the desk shows, against the person's own sitting (#1678, eyes.md): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-75c9's sitting), `for_s`, how long it has held, `sitting_s`, the sitting's length (0 while away), and `baseline`, whether the sitting's first two minutes are in (without it only `away` or `at_desk`). `yawns`, this sitting's yawns, added 2026-10-27, optional and left out at 0 (#3709; always 0 now: the eyes no longer count yawns, `PAI_EYES_YAWN` was deleted). `left_by` (`left`, `right`; contract 0.372), while `away`: the side they left by, when the eyes saw them stand up and go and no face has sat there since. Said by the eyes with `PAI_ACTIVITY=on`; nothing while they are not looking. Read by Stretch break. `activity_topics()` lists it
 
 - **Published by:** Eyes, with `PAI_ACTIVITY=on`; the eyes, with `PAI_ACTIVITY=on`, from their looks (eyes.md)
 - **Listened to by:** `pai-skills` (Stretch break waits for a look up); "watches you leave" (#1669); with `PAI_DESK_TIME=on`, the wellbeing notes' `{sitting}`, the current sitting only (#7694, skills.md)
@@ -2360,6 +2363,7 @@ Fields of `RoomActivity` (`crates/msgs/src/activity.rs`):
 | `sitting_s` | integer | s | How long this sitting has lasted, from its first face, a gap under `RoomActivity::SITTING_GAP_S` forgiven; 0 while away. |
 | `baseline` | boolean | — | Whether the sitting's baseline is in, so that leaning in and head down can be said at all. |
 | `yawns` | integer (may be absent) | — | This sitting's yawns (#3709): always 0 now, the eyes no longer count them (`PAI_EYES_YAWN` was deleted); the field stays so a skill that reads it still parses. |
+| `left_by` | one of `left`, `right` (may be absent) | — | While `away`: the side they left by, when the eyes saw them stand up and go (`StoodUp::side`) and no face has sat there since (contract 0.372). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -2369,7 +2373,8 @@ Example values (made up from the type, not from a lamp):
   "for_s": 1,
   "sitting_s": 1,
   "baseline": true,
-  "yawns": 1
+  "yawns": 1,
+  "left_by": "left"
 }
 ```
 
@@ -3779,7 +3784,7 @@ The ring: the light asked for, the light shown, and who outranks whom.
 
 | Topic | Type | Kind | Rate | Seen | What it is |
 |---|---|---|---|---|---|
-| [`light/command`](#topic-light-command) | `pai_msgs/Light` | latest | at least every 1 s | 1 in 4 s | `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`). |
+| [`light/command`](#topic-light-command) | `pai_msgs/Light` | latest | at least every 1 s | 1 in 4 s | `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light. |
 | [`light/drawn`](#topic-light-drawn) | `pai_msgs/Light` | latest | — | 1.2 a second | What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `pai.light()` included, which shows here only. |
 | [`light/mark`](#topic-light-mark) | `pai_msgs/RingMark` | event | as it happens | none in 4 s | A computer seeing or hearing through the lamp (pai-control's camera or its microphone): a `claim` (its asker as `source`, the boot's clock, `until_us` at most 3 s ahead), `kind` (`camera` or `micro`… |
 | [`light/mark_drawn`](#topic-light-mark_drawn) | `pai_msgs/RingMarkDrawn` | event | as it happens | none in 4 s | The ring drew an asker's mark: its `source` (as the mark's claim named it), the boot's `clock_id` and `at_us`, said for each asker whose mark was in a frame the ring showed, at most every 250 ms each. |
@@ -3788,7 +3793,7 @@ The ring: the light asked for, the light shown, and who outranks whom.
 | [`light/request`](#topic-light-request) | `pai_msgs/LightRequest` | event | as it happens | none in 4 s | A light asked for that lapses (#940, skills.md): a `claim` (`source`, a part or `skill:<name>`; `priority`, one of `idle`, `skill`, `conversation`, `safety`, `person`, in the order they give way; t… |
 | [`light/show`](#topic-light-show) | `pai_msgs/LightShow` | latest | as it happens | not seen on the lamp read | What the ring shows at rest, as `pai-light` settled it (light.md): `person`, the person's own light, with `person_at_ms`, when they asked for it (both absent while nobody has asked since the lamp s… |
 | [`light/state`](#topic-light-state) | `pai_msgs/Light` | latest | at least every 1 s | 1.2 a second | The ring's base setting, the light as it was set (by voice, the app, `actions/call`); a program's `pai.light()` doesn't show here, only in `light/drawn`. |
-| [`light/test`](#topic-light-test) | `json` | unknown | — | none in 4 s | `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`). |
+| [`light/test`](#topic-light-test) | `json` | unknown | — | none in 4 s | `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light. |
 | [`output/caps`](#topic-output-caps) | `pai_msgs/OutputCaps` | latest | at least every 1 s; each good for 3 s | 1.2 a second | Actions session, persisted revision and up to eight source-owned light/volume ceilings |
 | [`ring/unplug_state`](#topic-ring-unplug_state) | `json` | latest | while the ring shows it: each value lasts 500 ms | not seen on the lamp read | Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. |
 
@@ -3798,9 +3803,9 @@ The ring: the light asked for, the light shown, and who outranks whom.
 
 **Type** `pai_msgs/Light` v1 · **Kind** latest · **Rate** at least every 1 s · **Seen** 1 in 4 s
 
-`Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`). On or off, one of ten colours by name, a level from 1 to 5; `Light::TINTS` is each colour as the ring draws it, which `pai-cloud` also tells the app (cloud.md)
+`Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light. On or off, one of ten colours by name, a level from 1 to 5; `Light::TINTS` is each colour as the ring draws it, which `pai-cloud` also tells the app (cloud.md)
 
-- **Published by:** The executive and `pai-cloud` (the app's Light row); the ring's owner; the actions program (actions.md); `pai-cloud`, the app's Light row (cloud.md)
+- **Published by:** `pai-light`, for every ask it takes from `pai-act` on `light/call`; `pai-bridge` for a developer's program only while `pai-act` is away; the ring's owner; `pai-light` (light.md), for every ask it takes from `pai-act`; `pai-bridge` for a developer's program only while `pai-act` is away
 - **Listened to by:** `pai-light` (light.md); the voice's ring worker while `pai-light` says nothing
 
 Fields of `Light` (`crates/msgs/src/lib.rs`):
@@ -3829,7 +3834,7 @@ Example, as a lamp sent it (redacted):
 
 What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `pai.light()` included, which shows here only.
 
-`Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`). On or off, one of ten colours by name, a level from 1 to 5; `Light::TINTS` is each colour as the ring draws it, which `pai-cloud` also tells the app (cloud.md)
+`Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light. On or off, one of ten colours by name, a level from 1 to 5; `Light::TINTS` is each colour as the ring draws it, which `pai-cloud` also tells the app (cloud.md)
 
 - **Published by:** The self-test; the ring's owner; the voice's ring worker, from its own write receipts (ring-choreography.md, "The lamp's own light")
 - **Listened to by:** the self-test; `pai-world`, for `self.light`'s `drawn` (world.md)
@@ -4070,9 +4075,9 @@ Example values (made up from the type, not from a lamp):
 
 The ring's base setting, the light as it was set (by voice, the app, `actions/call`); a program's `pai.light()` doesn't show here, only in `light/drawn`.
 
-`Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`). On or off, one of ten colours by name, a level from 1 to 5; `Light::TINTS` is each colour as the ring draws it, which `pai-cloud` also tells the app (cloud.md)
+`Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light. On or off, one of ten colours by name, a level from 1 to 5; `Light::TINTS` is each colour as the ring draws it, which `pai-cloud` also tells the app (cloud.md)
 
-- **Published by:** The executive and `pai-cloud` (the app's Light row); the ring's owner; the voice's ring worker (ring-choreography.md, "The lamp's own light")
+- **Published by:** `pai-light`, for every ask it takes from `pai-act` on `light/call`; `pai-bridge` for a developer's program only while `pai-act` is away; the ring's owner; the voice's ring worker (ring-choreography.md, "The lamp's own light")
 - **Listened to by:** the actions program; `pai-cloud`; `pai-act` (what a `dim` goes down from); `pai-world` (the person's light kept from before a start, `self.light`)
 
 Fields of `Light` (`crates/msgs/src/lib.rs`):
@@ -4099,7 +4104,7 @@ Example, as a lamp sent it (redacted):
 
 **Type** `json` · **Kind** unknown · **Rate** — · **Seen** none in 4 s · **Declared** nowhere: the bus names no type
 
-`Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`). On or off, one of ten colours by name, a level from 1 to 5; `Light::TINTS` is each colour as the ring draws it, which `pai-cloud` also tells the app (cloud.md)
+`Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light. On or off, one of ten colours by name, a level from 1 to 5; `Light::TINTS` is each colour as the ring draws it, which `pai-cloud` also tells the app (cloud.md)
 
 - **Published by:** The self-test; the ring's owner; the self-test (#812)
 - **Listened to by:** the voice's ring worker
@@ -5767,7 +5772,7 @@ Example values (made up from the type, not from a lamp):
 The lamp's own engines' health and readiness and the engine choice (#10724 step 1, tasks.md): `default`, the lamp's default agent as last read (absent until one is read), and for each engine with a direct session in `pai-tasks` (at most 8, `TASK_ENGINES_MOST`, each once) its `engine`, `ready`, and when not ready `why` (`EngineNotReady`: `not_ready`, `refused`, `lost`, `timed_out`, `busy`, `resetting`, `other`) and `since_unix_ms`. Published by `pai-tasks serve --progress` at start and on each change. Names from fixed lists and numbers only. No skill may read it (`pai-skills` `NEVER_READ`). `tasks_topics()` lists it
 
 - **Published by:** `pai-tasks serve --progress` (#10724 step 1): the lamp's default agent (the engine choice) and each direct engine's `ready`, `why` (a fixed list) and `since_unix_ms`, at start and on each change, looked at every 250 ms without reading a file (tasks.md)
-- **Listened to by:** No reader in lampOS yet (later steps of #10724); `pai-bus latest tasks/engines`. Names and numbers only, never the gateway's words. No skill may read it (`pai-skills` `NEVER_READ`)
+- **Listened to by:** `pai-mind`, for which agent it runs on, when somebody asks (mind.md, `status`); `pai-bus latest tasks/engines`. Names and numbers only, never the gateway's words. No skill may read it (`pai-skills` `NEVER_READ`)
 
 Fields of `TaskEngines` (`crates/msgs/src/tasks.rs`):
 
@@ -6090,7 +6095,7 @@ Fields of `WorldState` (`crates/msgs/src/world.rs`):
 | `facing_lamp` | integer | — | Faces in view turned to the lamp. |
 | `someone_talking` | boolean | — | A person's line is being heard now, or ended within the last 2 s. |
 | `talking_to` | one of `lamp`, `each_other`, `unknown` | — | — |
-| `voices_recent` | integer | — | Voices heard in the last 60 s, as far as can be told: 0 none, 1 one, 2 two or more, which nothing tells since the old voice went. |
+| `voices_recent` | integer | — | Whether a line was said aloud in the last 60 s: 0 or 1. |
 | `lamp_last_spoke_ms_ago` | integer (may be absent) | — | How long ago the lamp's newest words ended. |
 | `lamp_last_spoke_kind` | one of `answer`, `reminder`, `greeting`, `other` (may be absent) | — | — |
 | `conversation_open` | boolean | — | A turn is under way, the 20 s window after the lamp's words is open, or a call was let out within its 15 s carry. |
@@ -6167,7 +6172,7 @@ Health, heat, power, updates and the lamp's own state.
 
 | Topic | Type | Kind | Rate | Seen | What it is |
 |---|---|---|---|---|---|
-| [`account/state`](#topic-account-state) | `pai_msgs/AccountState` | latest | at least every 5 s; each good for 15 s | 2 in 4 s | Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `pai-cloud` with `PAI_SERVICES=on` and read by the voice to remove the owner's kept vo… |
+| [`account/state`](#topic-account-state) | `pai_msgs/AccountState` | latest | at least every 5 s; each good for 15 s | 2 in 4 s | Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `pai-cloud` with `PAI_SERVICES=on` and read by `pai-world`, which tells it as `self.si`… |
 | [`board/heat`](#topic-board-heat) | `pai_msgs/BoardHeat` | latest | at least every 5 s; each good for 15 s | 1 in 4 s | How hot the board is for the work that can wait (#7879, health.md): `level` (`ok`, `warm` or `hot`, with hysteresis), `zone` (the hotter processor zone), its temperature `c` and `trip_c`, where tha… |
 | [`board/state`](#topic-board-state) | `pai_msgs/BoardState` | latest | at least every 5 s; each good for 15 s | 1 in 4 s | The computer's numbers: each temperature by sensor (°C), load per processor, memory in use and disk free as fractions, uptime, and the Wi-Fi signal and whether the clock is set if they could be asked |
 | [`diagnostics`](#topic-diagnostics) | `pai_msgs/Diagnostic` | event | at least every 1 s | 19 a second | — |
@@ -6188,7 +6193,7 @@ Health, heat, power, updates and the lamp's own state.
 
 **Type** `pai_msgs/AccountState` v1 · **Kind** latest · **Rate** at least every 5 s; each good for 15 s · **Seen** 2 in 4 s
 
-Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `pai-cloud` with `PAI_SERVICES=on` and read by the voice to remove the owner's kept voice print on sign-out (cloud.md, "Signed out"). Past its lifespan or absent means signed in
+Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `pai-cloud` with `PAI_SERVICES=on` and read by `pai-world`, which tells it as `self.signed_out_since_us` (contract 0.343), and by the voice to remove the owner's kept voice print on sign-out (cloud.md, "Signed out"). Past its lifespan or absent means signed in
 
 - **Published by:** `pai-cloud`, with `PAI_SERVICES=on`
 - **Listened to by:** not said in docs/bus.md
@@ -6824,7 +6829,8 @@ Example values (made up from the type, not from a lamp):
       "voice_only": true,
       "says": [
         "example"
-      ]
+      ],
+      "reflex": true
     }
   ]
 }
@@ -7200,6 +7206,7 @@ Fields of `CallVerdict` (`crates/msgs/src/brain_v3.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
+| `name_confirmed` | boolean (may be absent) | — | The judge confirmed the address in the words of this line (0.376). |
 | `line` | string (may be absent) | — | The line's id, as `hearing/turn` carries it. |
 | `called` | object, see [`Called`](#type-called) | — | — |
 | `score` | number (may be absent) | 0 to 1 | The best hearing of the name in the line's window, 0 to 1, at the bar or not: a near miss shows, for the detector's tuning. |
@@ -7216,6 +7223,7 @@ Example values (made up from the type, not from a lamp):
 
 ```json
 {
+  "name_confirmed": true,
   "line": "example",
   "called": {
     "open": true,
@@ -7805,6 +7813,7 @@ Fields of `MindState` (`crates/msgs/src/brain_thought.rs`):
 | `attends` | object, see [`ThoughtAttends`](#type-thoughtattends) (may be absent) | — | What it attends to. |
 | `aware` | object, see [`MindNotice`](#type-mindnotice) (may be absent) | — | What it is aware of (0.162): the newest step's `awareness` that said anything, and when that step began. |
 | `saw` | object, see [`MindNotice`](#type-mindnotice) (may be absent) | — | What it last saw (0.162): a step's `seeing`, and when the picture it was shown was taken. |
+| `people` | object, see [`MindNotice`](#type-mindnotice) (may be absent) | — | How the people there seemed (0.353): the `people` of the newest step that was shown a picture, and when that was taken. |
 | `withheld` | object, see [`MindWithheld`](#type-mindwithheld) (may be absent) | — | The newest step told of words the record may not have (0.162): what the thinking says since then may say them again. |
 
 Example values (made up from the type, not from a lamp):
@@ -7832,6 +7841,11 @@ Example values (made up from the type, not from a lamp):
     "forgot_us": 1
   },
   "saw": {
+    "at_us": 1,
+    "what": "example",
+    "forgot_us": 1
+  },
+  "people": {
     "at_us": 1,
     "what": "example",
     "forgot_us": 1
@@ -9107,6 +9121,7 @@ One act the lamp can do: its file's name, and what it shows.
 | `voice` | string (may be absent) | — | How the voice says the words the act is marked on, in plain words (`whispers`; contract 0.221). |
 | `voice_only` | boolean (may be absent) | — | It has that and asks nothing of the body or the light. |
 | `says` | list of string (may be absent) | — | What the act itself says as it goes (contract 0.256), as its file has it written out: the voice makes each ahead. |
+| `reflex` | boolean (may be absent) | — | Its file says that it is a reflex (contract 0.304): the lamp does it by itself for what was done to it, and no mind is offered it. |
 
 <a id="type-openline"></a>
 

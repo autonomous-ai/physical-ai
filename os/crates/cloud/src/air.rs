@@ -133,6 +133,7 @@ mod tests {
         AirState {
             pm1_0: Some(6.1),
             pm2_5: Some(12.3),
+            dust: Some(pai_msgs::AirDust::NotElevated),
             pm4_0: Some(14.0),
             pm10: Some(15.2),
             humidity: Some(38.4),

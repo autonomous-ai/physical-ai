@@ -50,7 +50,7 @@ FEATURES = "pai-bus/sim-paths,pai-sim/sim-paths"
 # Plus two the bundle does not name here: pai-bus (its own program, the recorder this runs, never built by
 # `-p` of the others) and pai-update (the bundle builds it in a later, separate step, for `lamp-update`;
 # one build is simpler and no less correct).
-PACKAGES = ("pai-sim", "pai-body", "pai-control", "pai-skills", "lamp-bridge", "pai-actions", "pai-schedule",
+PACKAGES = ("pai-sim", "pai-body", "pai-control", "pai-skills", "lamp-bridge", "pai-schedule",
             "pai-expression", "pai-controls", "pai-world", "pai-posture", "pai-gate", "pai-light", "pai-attention",
             "pai-mind", "pai-memory", "pai-setup", "pai-bus", "pai-update")
 # The stream (the Dec 22 design): built once its crate is on the branch, so the scenes before it still build.

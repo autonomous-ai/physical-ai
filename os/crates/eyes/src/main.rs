@@ -810,7 +810,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         kept::Presence,
         picture::Picture,
         sight::choose,
-        who::{self, Ask, NEAR_ENOUGH, NotTaken, People, Recogniser, Taking, plain_name},
+        who::{self, Ask, NEAR_ENOUGH, People, Recogniser, Taking, Whose, plain_name},
     };
     use pai_turn_owner::{BootId, MonoTime};
     use std::{
@@ -940,6 +940,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     /// Who is known, answered to the bus's waits when it changed or was
     /// renewed, or as their heartbeat (#10152).
     fn push_known(who: &mut Who) {
+        who.known_now.goes_by_place(who.held.by_place());
         let now = Instant::now();
         let known = &mut who.known_service;
         who.waiters.turn(&who.known_now, now, &mut |call, said| {
@@ -2412,19 +2413,13 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             taking.one_face = Some(replace);
                             taking.apart = apart;
                             taking.known_only = known_only;
-                            // Whoever said it, by a print read as they did. With none, nobody can
-                            // tell that a face is theirs, and none is kept.
-                            let print = (of.as_ref()).map(|said| bus_out.as_ref()?.print_of(said));
-                            match print {
-                                Some(None) => {
-                                    serde_json::json!({"error": NotTaken::NotThem.code()})
-                                }
-                                print => {
-                                    taking.of = print.flatten();
-                                    who.taking = Some((taking, to));
-                                    continue;
-                                }
-                            }
+                            // Whoever said it, by a print read as they did.
+                            taking.of = of.map_or(Whose::Anybody, |said| {
+                                (bus_out.as_ref().and_then(|bus| bus.print_of(&said)))
+                                    .map_or(Whose::NoPrint, Whose::Theirs)
+                            });
+                            who.taking = Some((taking, to));
+                            continue;
                         }
                         None => serde_json::json!({"error": "not_a_name"}),
                     },
@@ -3401,6 +3396,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 let anyone =
                                     pai_eyes::who::any_near(&faces, picture.filled.1.max(1) as f32);
                                 who.held.looked(|id| bus.in_view(id), anyone);
+                                who.known_now.others_looked(|id| bus.in_view(id));
+                                push_known(who);
                             }
                             // The sitter told from others by face (#1678's
                             // (d)): a print held in memory only.
@@ -3505,7 +3502,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 &who.printed_ids,
                             ) || pai_eyes::who::recognise_due_unsure(
                                 who.looked_for,
-                                who.held.unsure(),
+                                who.held.unsure() || who.held.by_place(),
                                 near.is_some(),
                                 Instant::now(),
                             ))

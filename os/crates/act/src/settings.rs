@@ -9,7 +9,7 @@
 //!
 //! A skill turned off or on (`turn_skills`, contract 0.296) is `pai-skills`', on `skills/turn`.
 //!
-//! The volume goes to `pai-voice` on `volume/call`, as every other call for it does.
+//! The volume goes to `pai-sound` on `volume/call`, as every other call for it does.
 use crate::Replied;
 use crate::tasks::Work;
 use pai_bus::Bus;
@@ -327,7 +327,7 @@ mod tests {
     }
 
     #[test]
-    fn the_volume_alone_is_asked_of_pai_actions() {
+    fn the_volume_is_not_asked_here() {
         let here = |name: &str, args: Value| is_asked_here(name, &args);
         assert!(here("set_setting", off("usage_reports")));
         assert!(here("turn_skills", json!({"skills": ["sip-of-water"]})));

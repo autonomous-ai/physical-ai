@@ -1044,7 +1044,7 @@ class TheRepo(unittest.TestCase):
                         # pai-cloud's reports name every product unit and take no ask (the docstring).
                         if crate != "cloud" and part != "pai-" + crate and '"%s.service"' % part in code:
                             takers.setdefault("pai-" + crate, set()).add(part)
-        self.assertIn("pai-mind", takers.get("pai-actions", ()), "the search finds today's takers")
+        self.assertIn("pai-mind", takers.get("pai-schedule", ()), "the search finds today's takers")
 
         def on_the_lamp(name):
             try:

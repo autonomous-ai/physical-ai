@@ -553,9 +553,20 @@ HAPPENED_WITHIN_US = 2_000_000
 WORLD = "lamp_world"   # the name `pai-world` signs with (`WorldState::SOURCE`; check-test.py reads it from the code)
 
 
+def still_says(was, now):
+    """Whether an entry says what it did. Who said a line may be read only after it was told, so an entry that names nobody may get its `face`, `who` and
+    `person` later (contract 0.354), and `unseen`, that nobody in view said it, may come and go until then (0.373). A name that was told stays."""
+    def parts(entry):
+        heard = dict(entry.get("heard") or {})
+        by = {part: heard.pop(part, None) for part in ("face", "who", "person", "unseen")}
+        return {**entry, "heard": heard}, by
+    (was, had), (now, has) = parts(was), parts(now)
+    return was == now and (had == has or had["face"] is None)
+
+
 def happened_once(messages, report):
     """The one list of what happened (`world/state`'s `happened`; `world/happened` in contract 0.145): every line heard, every line the lamp said and every act's
-    end is on it once, with the words it had, and an entry keeps its number and what it says."""
+    end is on it once, with the words it had, and an entry keeps its number and what it says (`still_says`)."""
     lists = [(m, m.payload) for m in on(messages, "world/happened")]
     views = [m for m in on(messages, "world/state") if m.source == WORLD]
     lists += [(m, m.payload["happened"]) for m in views if m.payload.get("happened")]
@@ -570,8 +581,9 @@ def happened_once(messages, report):
         if numbers != sorted(set(numbers)) or (numbers and listed.get("n", 0) < numbers[-1]):
             unordered.append(m)
         for e in entries:
-            if told.setdefault(e.get("n"), e) != e:
+            if not still_says(told.get(e.get("n"), e), e):
                 changed.add(e.get("n"))
+            told[e.get("n")] = e
     report.check(not unordered and not changed, "happened-numbers", f"{len(told)} entries, each with its own number and never changed"
                  if not unordered and not changed else f"{len(unordered)} list(s) out of order, {len(changed)} entries changed after they were told")
     def of(kind, part):
@@ -2965,9 +2977,13 @@ def scene_act_turns(messages, report, args, requests):
             waited, given = (next((t for t in its if t.payload.get("turn") == turn), None) for turn in ("waits", "given"))
             looked = waited and next((m for m in on(messages, "robot/outcome") if m.n > waited.n
                                       and str(m.payload.get("ask", "")).startswith("attention-")), None)
-            report.check(bool(looked and given and looked.n < given.n), "glance-waits", f"the glance inside the turn to the arrival: {told(glance)}; "
+            # By the body's own word (`body/now`): it says first that its head is free, then how the look ended, and the turn may be given
+            # between the two. By receipt, as the messages of one moment stand in the recording by topic, not as they were said.
+            heads = [m for m in on(messages, "body/now") if looked and m.payload.get("ask") == looked.payload.get("ask")]
+            free = bool(heads and given) and all(m.recv_us <= given.recv_us for m in heads) and looked.payload.get("by_ask") != glance.payload.get("id")
+            report.check(free, "glance-waits", f"the glance inside the turn to the arrival: {told(glance)}; "
                          + ("that turn's end not heard after it was asked" if not looked else
-                            "given once that turn ended" if given and looked.n < given.n else "not given after that turn's end")
+                            "given once that turn ended" if free else "not given after that turn's end")
                          + (f"; the look at who came was {looked.payload.get('outcome')} ({looked.payload.get('why')}) "
                             f"{(looked.payload.get('took_ms') or 0) / 1000:.1f} s after it was asked" if looked and looked.payload.get("outcome") != "did" else ""))
             end = went.get(glance.payload.get("id"))

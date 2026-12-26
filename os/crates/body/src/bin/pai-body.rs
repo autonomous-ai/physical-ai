@@ -2963,6 +2963,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 stand.look_now();
             }
             let aimed: Option<pai_body::targets::Aimed> = eyes();
+            let calls = name.as_mut().map(|name| name.calls()).unwrap_or_default();
             let asked = pai_body::body::Asked {
                 deadlines,
                 seen: aimed.map(|aimed| aimed.seen),
@@ -2973,7 +2974,8 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 expression: expression
                     .as_mut()
                     .and_then(|asked| asked.offsets(now_us, |why| eprintln!("pai-body: {why}"))),
-                called: name.as_mut().is_some_and(|name| name.called()),
+                called: calls.first,
+                addressed: calls.addressed,
                 // No shift at rest either for a while after a person's stop.
                 still: expression
                     .as_ref()
