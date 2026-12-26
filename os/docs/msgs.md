@@ -434,8 +434,8 @@ discover the topic; `first_topics()` remains the original seventeen topics.
 
 | Type | Topic | Kind | Period / lifespan | Meaning |
 |---|---|---|---|---|
-| `ScheduleDue` | `schedule/due` | latest | 1 / 3 s | Counts and, only while enabled and ready, the oldest pending occurrence's identity and timing; no reminder text |
-| `ScheduleNext` | `schedule/next` | latest | 1 / 3 s | The timers and reminders still to come, the soonest first, at most 16, and how many `more`: each one's `id`, `kind` (`timer` or `reminder`), `text`, `person` (memory's id; absent is everyone's), `set_unix_ms`, `due_unix_ms`, `due_local` and `again`. It stays on the lamp (contract 0.189) |
+| `ScheduleDue` | `schedule/due` | latest | 1 / 3 s | Counts and, while enabled and ready, the identity and timing of the first pending speech and the first pending skill. `missed_skill` signals a missed page time. No words or names |
+| `ScheduleNext` | `schedule/next` | latest | 1 / 3 s | Up to 16 upcoming timers, reminders and skills in order, plus the number of later items in `more`. Each has `id`, `kind` (`timer`, `reminder` or `skill`), `text` (the skill name for work), `person` (memory's id; absent is everyone's), `set_unix_ms`, `due_unix_ms`, `due_local` and `again`. It stays on the lamp (contract 0.189) |
 
 `ScheduleDue` is version 1 of `pai_msgs/ScheduleDue`. It carries a
 `ClockStamp`, a persistent `store_id` of exactly 32 lowercase hexadecimal
@@ -778,8 +778,8 @@ cannot pass for one. A person is a `PersonSlot`, a number, never a name.
 | `SkillsRunReply` | `skills/run/reply` | event | none / none | `accepted`, or not with a `why`. How the run went is a `RobotOutcome` |
 | `BodyMoveRequest` | `body/move/request` | event | none / none | The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move`, and `drawn` for a move sent whole (`DrawnMove`: `step_ms`, `frames`, `hand_over_at_ms`, `path`, `smooth` or for a recording `straight`, 0.197, and `as_it_is`: it never stands a folded lamp up), and `level`, 1 to 5, how lively a curious move (contract 0.64) or one of v1's recorded moves (0.65, as recorded without one) is, `asked_at_us` (when the ask was made) and `said_us` (0.122: when a person asked for it, compared with a stop's own) |
 | `BodyMoveReply` | `body/move/reply` | event | none / none | `accepted`, or not with a `why`. How the move went is a `RobotOutcome` |
-| `SkillsBriefRequest` | `skills/brief/request` | event | none / none | The private ask `skills/brief` (stem `pai_msgs/SkillsBrief`, contract 0.7), from `pai-mind` to `pai-skills`: `skill`. Private, as its answer is words |
-| `SkillsBriefReply` | `skills/brief/reply` | event | none / none | `brief`: the skill's own line on how its impulses are worded, from its manifest, 1 to 300 bytes, one line, or null for none (the mind then words it with one plain line of its own) |
+| `SkillsBriefRequest` | `skills/brief/request` | event | none / none | The private ask `skills/brief` (stem `pai_msgs/SkillsBrief`, contract 0.7), to `pai-skills` for a named `skill` or the list (`all`). The schedule reads the list for enabled page times |
+| `SkillsBriefReply` | `skills/brief/reply` | event | none / none | `brief`: the skill's own line on how its impulses are worded, from its manifest, 1 to 300 bytes, one line, or null for none (the mind then words it with one plain line of its own). For `all`, each listed page can include its `schedule` while on |
 | `SkillsTurnRequest` | `skills/turn/request` | event | none / none | The private ask `skills/turn` (stem `pai_msgs/SkillsTurn`, contract [0.296](contract/0.296.md)), from `pai-act` alone to `pai-skills`, for what a person said: `skills`, 1 to 64 names, and `to` (`on`, `off`, `off_until_tomorrow`); without `to` nothing changes |
 | `SkillsTurnReply` | `skills/turn/reply` | event | none / none | `skills`: each one named and how it stands now; `until_restart` when that could not be kept on the disk. Refused `no_skill` or `part_of_the_robot`, and then none is turned |
 | `SkillsOpenRequest` | `skills/open/request` | event | none / none | The private ask `skills/open` (stem `pai_msgs/SkillsOpen`, contract 0.188), from `pai-tasks` alone to `pai-skills`, as a skill's run starts: `skill` |

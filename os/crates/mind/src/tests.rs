@@ -6034,6 +6034,52 @@ async fn a_skill_that_is_a_page_starts_on_the_asking() {
         }
     }
     use crate::tasks::START_SKILL;
+    for accepted in [true, false] {
+        let words = "Look for my keys every weekday at half past eight.";
+        let when = json!({"kind":"weekdays", "time":"08:30"});
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(
+                START_SKILL,
+                json!({"skill":"find","task":words,"when":when}),
+            ),
+            Turn::says(&["Okay."]),
+        ]);
+        let reply = if accepted {
+            Ok(
+                json!({"ok":true,"store_id":"0123456789abcdef0123456789abcdef","revision":1,
+                "id":7,"local":"2026-12-28T08:30"}),
+            )
+        } else {
+            Err("not_there".into())
+        };
+        let stage = Arc::new(Stage::default().answering(acts::SCHEDULE_CALL, reply));
+        let handed = Handed::answering(Ok(()));
+        let mind = Mind::with_tasks(
+            model.clone(),
+            Arc::new(Paged(true)),
+            Arc::new(Kept::default()),
+            stage.clone(),
+            handed.clone(),
+        );
+        hear(&mind, line("line-42", words)).await;
+        assert!(
+            handed.asks().is_empty(),
+            "even a refusal must never start it now"
+        );
+        let result = told_of_acts(&model);
+        assert_eq!(result[0]["ok"], accepted);
+        if accepted {
+            let calls = stage.asked();
+            let (_, _, set) = calls
+                .iter()
+                .find(|(_, _, body)| body["op"] == "set_skill")
+                .unwrap();
+            assert_eq!(set["cause"], "line-42");
+            assert_eq!(set["when"], when);
+            assert_eq!(set["skill"], "find");
+            assert_eq!(result[0]["state"], "scheduled");
+        }
+    }
     for there in [true, false] {
         let handed = Handed::answering(Ok(()));
         let words = "Look for my keys.";

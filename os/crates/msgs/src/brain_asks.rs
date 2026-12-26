@@ -846,6 +846,16 @@ pub struct SkillsBriefReply {
     pub skills: Vec<SkillListed>,
 }
 
+/// The local time an installed page asks to run. A date relative to
+/// installation would start over each time the list was read.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum SkillTime {
+    Daily { time: String },
+    Weekdays { time: String },
+    Weekly { weekday: String, time: String },
+}
+
 /// One skill in the stream's list: its name, what it does, the steps a
 /// `skills/run` may name in `args.on` (none for a skill of one), and what
 /// else it takes in `args` (contract 0.118).
@@ -862,6 +872,9 @@ pub struct SkillListed {
     /// (`tasks/request {skill}`), never on `skills/run`. Absent is no.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub page: bool,
+    /// Only for a page that is on. Absent for a skill without a set time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schedule: Option<SkillTime>,
     /// It needs the camera, and its owner hasn't said yes to that (contract 0.206): started, it is
     /// refused with `camera_not_allowed`. Absent is no.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -894,6 +907,11 @@ pub struct SkillTakes {
 impl SkillListed {
     pub fn check(&self) -> Result<(), Invalid> {
         check_skill(&self.skill)?;
+        if self.schedule.is_some()
+            && (!self.page || self.turned.is_some_and(|t| t != crate::SkillTurn::On))
+        {
+            return invalid("only an enabled page has its own schedule".into());
+        }
         if !one_line(&self.does, SkillsBriefReply::BRIEF_MOST) {
             return invalid(format!(
                 "{}: what a skill does is 1 to {} bytes, one line",

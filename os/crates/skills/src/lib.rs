@@ -328,6 +328,7 @@ struct SkillFile {
     /// tools (contract 0.200): then the file has nothing but [`PAGE_KEYS`].
     #[serde(default)]
     page: bool,
+    schedule: Option<pai_msgs::SkillTime>,
     /// What the skill may read and use; nothing without it.
     #[serde(default)]
     permissions: Permissions,
@@ -2591,6 +2592,8 @@ pub struct Skill {
     /// An agent does it by its page (`page = true`): it has no step, trigger
     /// or function of its own, so `skills/run` can't run it.
     pub page: bool,
+    /// The agent page's own local time, while the skill is on.
+    pub schedule: Option<pai_msgs::SkillTime>,
     /// What it may read and use, every read and step within them.
     pub permissions: Permissions,
     pub triggers: Vec<Trigger>,
@@ -4606,7 +4609,7 @@ pub fn load_with(dir: &Path, present: bool) -> Result<Skill, String> {
 }
 
 /// All that `skill.toml` may say of a skill an agent does by its page.
-const PAGE_KEYS: [&str; 7] = [
+const PAGE_KEYS: [&str; 8] = [
     "format",
     "enabled",
     "needs",
@@ -4614,6 +4617,7 @@ const PAGE_KEYS: [&str; 7] = [
     "version",
     "permissions",
     "page",
+    "schedule",
 ];
 
 /// That a skill with `page = true` has a page, and nothing in its `skill.toml`
@@ -4645,6 +4649,14 @@ fn manifest(
 ) -> Result<Skill, String> {
     let read =
         |file: &str| fs::read_to_string(dir.join(file)).map_err(|error| format!("{file}: {error}"));
+    if let Some(time) = &file.schedule {
+        if !file.page {
+            return Err("skill.toml: [schedule] needs page = true".into());
+        }
+        pai_schedule::time::skill_when(time).map_err(
+            |_| "skill.toml: [schedule] needs local HH:MM and a lowercase weekday for weekly",
+        )?;
+    }
     match file.format {
         None | Some(1) => {}
         Some(2) => file.permissions.format_2 = true,
@@ -6275,6 +6287,7 @@ fn manifest(
         kind,
         version: file.version,
         page: file.page,
+        schedule: file.schedule,
         permissions: file.permissions,
         triggers,
         conditions,

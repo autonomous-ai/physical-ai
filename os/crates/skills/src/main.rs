@@ -3167,6 +3167,10 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
             does,
             asked: skill.tool.is_some(),
             page: skill.page,
+            schedule: skill
+                .schedule
+                .clone()
+                .filter(|_| !engine.stopped(&skill.name, now_us)),
             camera_waits: skill.looks() && engine.picture_refused(&skill.name).is_some(),
             turned: pai_skills::package::cannot_turn_off(&skill.name, &skill.permissions)
                 .is_none()
@@ -3219,6 +3223,7 @@ fn one_line(text: &str) -> Option<String> {
 /// pai-skills' own user too, as `skills/run` takes it.
 fn skills_brief_callers() -> Vec<pai_bus::Writer> {
     pai_skills::with_own_user(vec![
+        pai_bus::Writer::new("pai-schedule.service", "pai"),
         pai_bus::Writer::new("pai-mind.service", "pai"),
         pai_bus::Writer::new("pai-thought.service", "root"),
     ])
@@ -9856,6 +9861,49 @@ mod tests {
         let (ask, waits) = turn();
         drop(ask);
         assert_eq!(waits.answer(Duration::from_millis(5)), Err("busy".into()));
+    }
+
+    #[test]
+    fn installed_page_time_is_listed_only_while_on() {
+        use pai_msgs::{SkillTurn, SkillsTurnRequest};
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("agenda");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(
+            folder.join("SKILL.md"),
+            "---\nname: agenda\ndescription: Read today's calendar.\n---\nRead my agenda.\n",
+        )
+        .unwrap();
+        let load = |time: &str| {
+            std::fs::write(
+                folder.join("skill.toml"),
+                format!("page = true\n[schedule]\nkind = \"weekdays\"\ntime = \"{time}\"\n"),
+            )
+            .unwrap();
+            pai_skills::load(&folder)
+        };
+        assert!(load("25:00").is_err());
+        let mut engine = Engine::new(vec![load("08:30").unwrap()]);
+        engine.keep_off_in(dir.path()).unwrap();
+        let list =
+            |e: &Engine| brief_answer(e, &serde_json::json!({"all":true,"skill":""})).unwrap();
+        let on = list(&engine);
+        assert_eq!(on["skills"][0]["schedule"]["time"], "08:30");
+        for to in [SkillTurn::Off, SkillTurn::On] {
+            engine
+                .turn(
+                    &SkillsTurnRequest {
+                        skills: vec!["agenda".into()],
+                        to: Some(to),
+                    },
+                    clock::now_us(),
+                )
+                .unwrap();
+            assert_eq!(
+                list(&engine)["skills"][0]["schedule"].is_null(),
+                to == SkillTurn::Off
+            );
+        }
     }
 
     /// Contract 0.115: the count moves when what `skills/brief` answers does, and is said again

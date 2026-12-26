@@ -270,7 +270,7 @@ export const topics = Object.freeze({
   room_state: new Topic("room/state"),
   /** Someone at the desk stood up and left (#1678): `sitting_s`, the sitting they left, and `side` (`left` or `right`, the side of the picture they were last seen at; added 2026-10-20, optional, left ou… */
   room_stood_up: new Topic("room/stood_up"),
-  /** Counts and, only while enabled and ready, the oldest pending occurrence's identity and timing; no reminder text */
+  /** Counts and, while enabled and ready, the identity and timing of the first pending speech and the first pending skill. */
   schedule_due: new Topic("schedule/due"),
   /** Whether the owner's opt-in to seen activity stands as `pai-seen` holds it (#6543, seen.md): `on`, yes or no, with no name, time or word; no fresh value is no. */
   seen_opt_in: new Topic("seen/opt_in"),

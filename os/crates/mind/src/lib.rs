@@ -3231,6 +3231,31 @@ impl Mind {
             let (Some(skill), Some(task)) = (given("skill"), given("task")) else {
                 return (None, serde_json::json!({"ok": false, "why": "no_task"}));
             };
+            if let Some(when) = call.args.get("when").cloned() {
+                let pages = self.skills_listed().await.paged;
+                if !pages
+                    .iter()
+                    .any(|page| page.skill == skill && !page.camera_waits)
+                {
+                    return (
+                        None,
+                        serde_json::json!({"ok":false,"why":"skill_unavailable"}),
+                    );
+                }
+                let actors = self.actors.clone();
+                let result = blocking(move || {
+                    tasks::schedule_skill(actors.as_ref(), &ask, &skill, &task, when)
+                })
+                .await;
+                let (setting, told) = match result {
+                    Ok(told) => ("accepted".to_owned(), told),
+                    Err(why) => (
+                        tasks::short_code(&why),
+                        serde_json::json!({"ok":false,"why":tasks::short_code(&why)}),
+                    ),
+                };
+                return (Some(Act::new("schedule", "set_skill", Some(setting))), told);
+            }
             let started = blocking(move || tasks.skill(&ask, &skill, &task)).await;
             ("run", started.map(|()| None))
         } else {
