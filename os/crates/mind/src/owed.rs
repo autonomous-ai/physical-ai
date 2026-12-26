@@ -258,7 +258,9 @@ fn work_item(work: &TaskWork, theirs: bool) -> Value {
 /// room can supply missing identity, but cannot turn another known face into theirs.
 fn audience(person: Option<&str>, world: &Value, private: bool) -> Option<bool> {
     let people = world["people"].as_array().map_or(&[][..], Vec::as_slice);
-    let there = !people.is_empty() || world["voices_recent"].as_u64() > Some(0);
+    // A voice earlier in the conversation can belong to someone who has
+    // left. Only a person in view or a voice here now is a listener.
+    let there = !people.is_empty() || world["someone_talking"] == true;
     let mut known = people
         .iter()
         .filter_map(|one| one["person"].as_str())
@@ -1901,8 +1903,8 @@ mod tests {
         assert_eq!(asked(), 0, "on a call");
     }
 
-    /// In a private room its words are anybody's who is there; elsewhere those of work nobody is
-    /// known to have asked for are nobody's.
+    /// In a private room someone the lamp cannot identify can hear the news.
+    /// A past voice alone cannot receive it.
     #[test]
     fn whose_the_words_of_ended_work_are() {
         let of = |person: Option<&str>| TaskWork {
@@ -1913,6 +1915,18 @@ mod tests {
         let (nobody, somebody) = (room(json!([])), room(json!([{"person": null}])));
         for (work, world, private, told) in [
             (of(Some(ANA)), &nobody, true, None),
+            (
+                of(Some(ANA)),
+                &json!({"people": [], "voices_recent": 1, "someone_talking": false}),
+                true,
+                None,
+            ),
+            (
+                of(Some(ANA)),
+                &json!({"people": [], "someone_talking": true}),
+                true,
+                Some(true),
+            ),
             (of(Some(ANA)), &somebody, true, Some(true)),
             (of(Some(ANA)), &somebody, false, None),
             (of(None), &somebody, false, Some(false)),
