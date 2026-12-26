@@ -1363,8 +1363,8 @@ impl World {
         self.grown.happened.decision(decision);
     }
 
-    /// What an act came to, or a skill's run, work or an app's tool, which `robot/outcome` tells.
-    pub fn outcome(&mut self, outcome: &RobotOutcome) {
+    /// What an act came to, a skill's run, work or an app's tool among them.
+    fn outcome(&mut self, outcome: &RobotOutcome) {
         self.grown.outcomes.moved(outcome);
         self.grown.outcome(outcome);
     }

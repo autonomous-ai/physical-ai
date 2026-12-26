@@ -8,9 +8,9 @@ use pai_mind::model::{ChatModel, Model, Unset};
 use pai_mind::{door, route};
 use pai_msgs::memory_moment;
 use pai_msgs::{
-    ActRequest, Actor, CallVerdict, HearingLine, MemoryPages, MindDecision, Online, RobotOutcome,
-    SaidLine, SkillsChanged, TaskSignIn, TasksRequest, ThoughtListening, ThoughtStep, Went,
-    WorldEvent, WorldEventKind, WorldState,
+    ActProgress, ActRequest, Actor, CallVerdict, HearingLine, MemoryPages, MindDecision, Online,
+    RobotOutcome, SaidLine, SkillsChanged, TaskSignIn, TasksRequest, ThoughtListening, ThoughtStep,
+    Went, WorldEvent, WorldEventKind, WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::moment::{self, Moments};
@@ -714,7 +714,7 @@ fn run(args: Args) -> Result<(), String> {
     let mut sign_ins = subscribe(TaskSignIn::TOPIC, TaskSignIn::TYPE)?;
     let mut sign_in = TaskSignIn::default();
     // What the body and the light did, for each moment's last minute (the PM's 12:25 on #12464).
-    let mut outcomes = subscribe(RobotOutcome::TOPIC, RobotOutcome::TYPE)?;
+    let mut went = subscribe(ActProgress::TOPIC, ActProgress::TYPE)?;
     // A person's stop: after the gate's three seconds only the stream's judgement keeps the lamp quiet.
     let mut stops = pai_thought::stops::listen(&bus, SOURCE)
         .map_err(|error| format!("{}: {error}", ActRequest::TOPIC))?;
@@ -894,9 +894,10 @@ fn run(args: Args) -> Result<(), String> {
             {
                 eprintln!("pai-thought: step {id}: let go, a person stopped the lamp");
             }
-            for message in take(&mut outcomes) {
-                if let Ok(outcome) = message.parse::<RobotOutcome>()
-                    && outcome.check().is_ok()
+            for message in take(&mut went) {
+                if let Ok(act) = message.parse::<ActProgress>()
+                    && act.check().is_ok()
+                    && let Some(outcome) = act.end()
                 {
                     let heard = outcome.heard_when_cut();
                     fresh.cut.extend(heard.map(|heard| (outcome.ask.clone(), heard)));

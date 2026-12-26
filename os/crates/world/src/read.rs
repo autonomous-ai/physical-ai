@@ -3,7 +3,7 @@
 //! only it says.
 use crate::World;
 use crate::contract::{
-    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulses, LineSeen, MindDecision, RobotOutcome,
+    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulses, LineSeen, MindDecision,
 };
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
@@ -89,8 +89,6 @@ pub enum Input {
     /// `memory/forgot` and `memory/forgot_one`: what was said before goes.
     Forgot,
     ForgotOne,
-    /// Brain v3: `robot/outcome`, for a skill's run, work and an app's tool: an act's end is on `act/progress`.
-    Outcome,
     /// Brain v3: `act/progress`, how each of the lamp's own acts goes (contract 0.216).
     Progress,
     /// Brain v3: `act/turns`, which asks are acts of the library's: told before any piece of one, a
@@ -149,7 +147,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 62] = [
+    pub const ALL: [Input; 61] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -189,7 +187,6 @@ impl Input {
         // An act's turn before its pieces' ends: with both waiting, a look reads one after the other.
         Input::Turns,
         Input::Progress,
-        Input::Outcome,
         Input::Decision,
         Input::Mood,
         Input::Health,
@@ -250,7 +247,6 @@ impl Input {
             Input::Answers => (VoiceNow::TOPIC, VoiceNow::TYPE),
             Input::HearingTurn => return (HearingTurn::TOPIC, None),
             Input::HearingLine => return (HearingLine::TOPIC, None),
-            Input::Outcome => return (RobotOutcome::TOPIC, None),
             Input::Turns => (ActTurn::TOPIC, ActTurn::TYPE),
             Input::Progress => (ActProgress::TOPIC, ActProgress::TYPE),
             Input::Decision => return (MindDecision::TOPIC, None),
@@ -627,21 +623,6 @@ pub fn feed(
                 world.decision(&v);
             }
         }),
-        // What pai-world published itself it took in as it made it.
-        Input::Outcome if message.header.source == crate::OUTCOMES => return,
-        Input::Outcome => match message.parse::<RobotOutcome>() {
-            Ok(outcome) if outcome.check().is_ok() => {
-                // An act's end comes on `act/progress`: here, a skill's run, work and an app's tool.
-                if ActProgress::of(&outcome).is_none() {
-                    world.outcome(&outcome);
-                }
-                Ok(())
-            }
-            _ => {
-                counts.unreadable += 1;
-                return;
-            }
-        },
     };
     match read {
         Ok(()) => counts.received += 1,

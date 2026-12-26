@@ -3068,9 +3068,7 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
          - 2 min ago, you said: \"What 'kind'?\"\n- 0 s ago, you said: \"Oh, a long one\" (cut short)"
     );
     // Of a talk cut short, what was heard of it, whichever of the two the voice tells first.
-    let mut ends = bus
-        .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "voice")
-        .unwrap();
+    let mut ends = pai_ipc::act_ends::ActEnds::on(&bus, "voice").unwrap();
     let mut talk = |ask: &str| {
         let line = json!({"text": "One day. Then a whale came.", "by": "lamp", "source": "reply",
             "cut": true, "ask": ask});
@@ -3080,7 +3078,8 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
         let end = json!({"ask": ask, "cause": "d-1", "who": "voice", "what": "say",
             "outcome": "cut", "why": "cancelled", "by": "pai-act", "at_us": 1, "took_ms": 900,
             "heard": 7});
-        ends.publish_json(crate::clock::now_us(), &end).unwrap();
+        let end: RobotOutcome = serde_json::from_value(end).unwrap();
+        ends.tell(crate::clock::now_us(), &end).unwrap();
     };
     talk("d-1-s1");
     assert!(senses.own_lines()[2].text.ends_with("whale came."));
@@ -3126,9 +3125,7 @@ fn a_find_is_told_what_was_heard_of_a_remark_that_was_cut() {
     let mut voice = bus
         .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
         .unwrap();
-    let mut ends = bus
-        .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "voice")
-        .unwrap();
+    let mut ends = pai_ipc::act_ends::ActEnds::on(&bus, "voice").unwrap();
     // As `pai-speak` ends such a line, then as `pai-voice` does, with no word of how much was heard.
     let all = "I think a person has two hundred and six bones.";
     for (ask, went, heard, was) in [
@@ -3149,7 +3146,8 @@ fn a_find_is_told_what_was_heard_of_a_remark_that_was_cut() {
         let end = json!({"ask": ask, "cause": "d-1", "who": "voice", "what": "say", "outcome": went,
             "why": cut.then_some("user_interrupted"), "by": cut.then_some("person"), "at_us": 1,
             "took_ms": 900, "heard": heard});
-        ends.publish_json(crate::clock::now_us(), &end).unwrap();
+        let end: RobotOutcome = serde_json::from_value(end).unwrap();
+        ends.tell(crate::clock::now_us(), &end).unwrap();
         let own = senses.own_lines();
         let last = own.last().unwrap();
         assert_eq!(

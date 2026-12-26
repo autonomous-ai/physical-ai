@@ -1,4 +1,4 @@
-//! What each act came to (`robot/outcome`, contract "An ask, a claim, an outcome"; the mind's
+//! What each act came to (the ends on `act/progress`, contract "An ask, a claim, an outcome"; the mind's
 //! checklist, test 35): an actor that takes an ask ends it with one outcome, and the model is told
 //! an act is done only when that outcome says so, and that it failed when it says that.
 //!
@@ -13,7 +13,7 @@
 //! - The voice's end of the mind's own words is kept too: a cut by the person is what the next
 //!   line is told of ([`Kept::cut_of`], `crate::repair`).
 use pai_bus::Bus;
-use pai_msgs::{RobotOutcome, TasksProgress, Went};
+use pai_msgs::{ActProgress, RobotOutcome, TasksProgress, Went};
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::io;
@@ -151,27 +151,6 @@ impl Said {
     }
 }
 
-/// The actors whose outcomes are taken, as their units run (`deploy/product`): those the mind asks,
-/// pai-tasks among them (the run of an agent task), pai-light (how a light asked for went, contract
-/// 0.28), and the two that end its words. A writer left out has its outcomes refused by the bus
-/// here, unseen.
-#[cfg_attr(any(not(target_os = "linux"), test), allow(dead_code))]
-const ACTORS: &[pai_bus::Writer] = &[
-    pai_bus::Writer::new("pai-body.service", "pai"),
-    pai_bus::Writer::new("pai-actions.service", "pai"),
-    pai_bus::Writer::new("pai-schedule.service", "pai"),
-    pai_bus::Writer::new("pai-skills.service", "pai"),
-    pai_bus::Writer::new("pai-tasks.service", "pai"),
-    // How each light asked with an `id` went: the main test lamp's mind refused them all
-    // (23 Dec 06:47, Builder 3's journal read on #12464).
-    pai_bus::Writer::new("pai-light.service", "pai"),
-    // The voice ends the mind's words it says, and pai-world a reply the voice said for a line.
-    pai_bus::Writer::new("pai-voice.service", "root"),
-    pai_bus::Writer::new("pai-world.service", "pai"),
-    // An ask passed over, which no part will tell the end of (contract 0.115).
-    pai_bus::Writer::new("pai-act.service", "pai"),
-];
-
 /// `tasks/progress`' reader, by its one writer.
 #[cfg(target_os = "linux")]
 fn subscribe_works(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
@@ -185,16 +164,17 @@ fn subscribe_works(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     bus.subscribe_typed(TasksProgress::TOPIC, SUBSCRIBER, TasksProgress::TYPE)
 }
 
-/// `robot/outcome`'s reader: on Linux it takes an outcome only from one of the actors.
+/// `act/progress`' reader: on Linux it takes an end only from one of its writers.
 #[cfg(all(target_os = "linux", not(test)))]
 pub(crate) fn subscribe(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
-    bus.subscribe_from(RobotOutcome::TOPIC, SUBSCRIBER, RobotOutcome::TYPE, ACTORS)
+    let (topic, kind) = (ActProgress::TOPIC, ActProgress::TYPE);
+    bus.subscribe_from(topic, SUBSCRIBER, kind, ActProgress::WRITERS)
 }
 
 /// Off Linux, and in a test, no sender is named, so a writer list would take nothing.
 #[cfg(any(not(target_os = "linux"), test))]
 pub(crate) fn subscribe(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
-    bus.subscribe_typed(RobotOutcome::TOPIC, SUBSCRIBER, RobotOutcome::TYPE)
+    bus.subscribe_typed(ActProgress::TOPIC, SUBSCRIBER, ActProgress::TYPE)
 }
 
 /// Starts the thread that keeps each outcome on `bus` in `kept`, for as long as the mind runs.
@@ -214,9 +194,11 @@ pub fn read_works(bus: &Bus, kept: Arc<Kept>) -> io::Result<()> {
 
 /// The reading thread, on a subscription already made (a test names its senders).
 pub fn keep_from(subscriber: pai_bus::Subscriber, kept: Arc<Kept>) -> io::Result<()> {
-    each(subscriber, "mind-outcomes", move |outcome: RobotOutcome| {
-        if outcome.check().is_ok() {
-            kept.keep(outcome);
+    each(subscriber, "mind-outcomes", move |act: ActProgress| {
+        if act.check().is_ok()
+            && let Some(end) = act.end()
+        {
+            kept.keep(end);
         }
     })
 }
@@ -328,13 +310,13 @@ mod tests {
                 .trim();
             let unit_name = format!("{name}.service");
             assert!(
-                ACTORS
+                ActProgress::WRITERS
                     .iter()
                     .any(|writer| writer.unit == unit_name && writer.user == user),
                 "{unit_name} as {user}"
             );
         }
-        assert_eq!(ACTORS.len(), units.len());
+        assert_eq!(ActProgress::WRITERS.len(), units.len());
     }
     use pai_msgs::Actor;
     use serde_json::json;
@@ -430,17 +412,14 @@ mod tests {
         let bus = Bus::new(root.path()).unwrap();
         let kept = Arc::new(Kept::default());
         let subscriber = bus
-            .subscribe_typed(RobotOutcome::TOPIC, SUBSCRIBER, RobotOutcome::TYPE)
+            .subscribe_typed(ActProgress::TOPIC, SUBSCRIBER, ActProgress::TYPE)
             .unwrap();
         keep_from(subscriber, Arc::clone(&kept)).unwrap();
-        let mut body = bus
-            .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "body")
-            .unwrap();
+        let mut body = pai_ipc::act_ends::ActEnds::on(&bus, "body").unwrap();
         let mut unchecked = outcome("bad ask", Went::Did, None);
         unchecked.what = "nod".into();
-        body.publish_json(1, &unchecked).unwrap();
-        body.publish_json(2, &outcome("l-9-a1", Went::Did, None))
-            .unwrap();
+        body.tell(1, &unchecked).unwrap();
+        body.tell(2, &outcome("l-9-a1", Went::Did, None)).unwrap();
         let until = Instant::now() + Duration::from_secs(2);
         assert_eq!(kept.wait("l-9-a1", until).unwrap().outcome, Went::Did);
         assert!(kept.wait("bad ask", Instant::now()).is_none());

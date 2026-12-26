@@ -87,16 +87,15 @@ impl Replay {
         )
     }
 
-    /// An end as its part tells it: on both topics, an act's on `act/progress` too.
+    /// An end as its part tells it, on `act/progress`.
     fn ended(&mut self, source: &str, at: u64, end: Value) -> &mut Self {
-        let act = serde_json::from_value(end.clone()).ok();
-        let act = act.and_then(|end| pai_msgs::ActProgress::of(&end));
-        self.feed(Input::Outcome, source, at, end);
-        if let Some(act) = act {
-            let act = serde_json::to_value(act).unwrap();
-            self.feed(Input::Progress, source, at, act);
-        }
-        self
+        let act = pai_msgs::ActProgress::of(&serde_json::from_value(end).unwrap());
+        self.feed(
+            Input::Progress,
+            source,
+            at,
+            serde_json::to_value(act).unwrap(),
+        )
     }
 }
 
@@ -1001,17 +1000,6 @@ fn an_act_under_way_is_told_by_its_name_and_with_who_asked() {
     let piece = goes("act-7-0", "move", "done", "move.drawn", T0 + 2 * S);
     run.feed(Input::Progress, "body", T0 + 2 * S, piece);
     assert_eq!(doing(&mut run, T0 + 2 * S), [danced]);
-    // Its end on the old topic says nothing: the new one tells it.
-    let end = told(
-        "body",
-        "d-1-0",
-        Some("l-1"),
-        "act.dance_529",
-        "did",
-        T0 + 3 * S,
-    );
-    run.feed(Input::Outcome, "act", T0 + 3 * S, end);
-    assert_eq!(doing(&mut run, T0 + 3 * S)[0].1, "dance_529");
     let over = goes("d-1-0", "move", "done", "act.dance_529", T0 + 3 * S);
     run.feed(Input::Progress, "act", T0 + 3 * S, over);
     assert_eq!(doing(&mut run, T0 + 3 * S), []);
@@ -1045,7 +1033,7 @@ fn an_act_whose_first_piece_is_passed_over_is_told_once() {
     let root = tempfile::tempdir().unwrap();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
     let mut ears: Vec<_> = (Input::ALL.into_iter())
-        .filter(|input| matches!(input, Input::Turns | Input::Progress | Input::Outcome))
+        .filter(|input| matches!(input, Input::Turns | Input::Progress))
         .map(|input| {
             let topic = input.topic_and_type().0;
             (input, bus.subscribe(topic, "world").unwrap())
@@ -1082,8 +1070,7 @@ fn an_act_whose_first_piece_is_passed_over_is_told_once() {
     )
     .unwrap();
     crate::read::look_on(&mut world, &mut ears, Some(&ready), None, &mut counts, &now);
-    // Each end is on both topics, and taken from one.
-    assert_eq!((counts.received, counts.unreadable), (5, 0));
+    assert_eq!((counts.received, counts.unreadable), (3, 0));
     let lamp = world.view(at, false).lamp.unwrap();
     let last: Vec<_> = lamp.last.iter().map(|act| act.act.as_str()).collect();
     assert_eq!(last, ["act.dance_529"]);

@@ -49,9 +49,7 @@ fn fixture_for(bus: &Bus, who: service::Caller, allowed: &[Writer]) -> (Bridge, 
         confirmations: vec![],
         active: BTreeMap::new(),
         answers: VecDeque::new(),
-        outcomes: bus
-            .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "tasks")
-            .ok(),
+        outcomes: ActEnds::on(bus, "tasks").ok(),
         asks: BTreeMap::new(),
         yeses: yes::Yeses::none(),
         starts: starts(bus),

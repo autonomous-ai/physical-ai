@@ -13,6 +13,7 @@
 use super::{RUN, Store, reply, tell};
 use pai_bus::action::{Goal, Outcome, Server};
 use pai_bus::{Bus, Publisher};
+use pai_ipc::act_ends::ActEnds;
 use pai_ipc::start_asks::{Starts, Weighed};
 use pai_msgs::{Actor, RobotOutcome, TasksRequest, Went};
 use serde_json::json;
@@ -35,7 +36,7 @@ type Did = (String, u8);
 /// being told.
 pub(super) struct Door {
     server: Server,
-    outcomes: Publisher,
+    outcomes: ActEnds,
     clock: Bus,
     told: (Sender<Did>, Receiver<Did>),
     asks: Vec<(String, Ask)>,
@@ -44,16 +45,12 @@ pub(super) struct Door {
 
 impl Door {
     /// The goals of `server` (`tasks/run`, as pai-tasks binds it), and
-    /// `robot/outcome` on `outcomes`, stamped with its clock when that is the
+    /// how each run went on `outcomes`, stamped with its clock when that is the
     /// scene's.
     pub(super) fn new(server: Server, outcomes: &Bus) -> io::Result<Self> {
-        let mut publisher = outcomes.publisher_declared(
-            RobotOutcome::TOPIC,
-            &RobotOutcome::declaration(),
-            "tasks",
-        )?;
+        let mut ends = ActEnds::on(outcomes, "tasks")?;
         if outcomes.this_boot() == Some(crate::scene::BOOT_ID) {
-            publisher.stamp_monotonic_clock();
+            ends.stamp_monotonic_clock();
         }
         let asks =
             outcomes.subscribe_typed(TasksRequest::TOPIC, "tasks_starts", TasksRequest::TYPE)?;
@@ -63,7 +60,7 @@ impl Door {
         Ok(Self {
             starts,
             server,
-            outcomes: publisher,
+            outcomes: ends,
             clock: outcomes.clone(),
             told: channel(),
             asks: Vec::new(),
@@ -248,8 +245,8 @@ impl Door {
             undone: Vec::new(),
             heard: None,
         };
-        if outcome.check().is_ok() && self.outcomes.publish_json(at_us, &outcome).is_err() {
-            eprintln!("pai-sim: --tasks: a run's robot/outcome was not said");
+        if outcome.check().is_ok() && self.outcomes.tell(at_us, &outcome).is_err() {
+            eprintln!("pai-sim: --tasks: how a run went was not said");
         }
     }
 }

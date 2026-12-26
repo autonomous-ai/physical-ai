@@ -11,6 +11,7 @@ use pai_bus::{
     action::{self, Outcome},
     service::{self, Writer},
 };
+use pai_ipc::act_ends::ActEnds;
 use pai_ipc::start_asks::{Starts, Weighed};
 use pai_msgs::{Actor, RobotOutcome, TasksRequest, Went};
 use std::collections::VecDeque;
@@ -175,8 +176,8 @@ pub(super) struct Bridge {
     confirmations: Vec<Confirmation>,
     active: BTreeMap<String, Active>,
     answers: VecDeque<(String, Value)>,
-    /// `robot/outcome`, when it could be declared.
-    outcomes: Option<Publisher>,
+    /// Where each run's end is told, when it could be declared.
+    outcomes: Option<ActEnds>,
     /// Each accepted goal's ask, by key.
     asks: BTreeMap<String, RunAsk>,
     /// The sign-in being asked about and the lines called for the lamp, for its answer.
@@ -185,13 +186,13 @@ pub(super) struct Bridge {
     starts: Option<Starts>,
 }
 
-/// One `tasks/run` ask's end on `robot/outcome`, with the confirm's cause when
+/// One `tasks/run` ask's end (`act/progress`), with the confirm's cause when
 /// it carried one (one that is no id is left out). A reason that is no
 /// short code is left out; a failure with none says `failed`. A call id the
 /// contract takes as no ask id (too long, or other than letters, digits and
 /// `-_.:@`) gets no outcome: the message's own check refuses it, and the goal
 /// is served as before.
-fn tell(out: &mut Option<Publisher>, ask: &RunAsk, went: Went, why: Option<&str>) {
+fn tell(out: &mut Option<ActEnds>, ask: &RunAsk, went: Went, why: Option<&str>) {
     let Some(out) = out else { return };
     let at_us = pai_bus::monotonic_us();
     let why = why
@@ -214,7 +215,7 @@ fn tell(out: &mut Option<Publisher>, ask: &RunAsk, went: Went, why: Option<&str>
         heard: None,
     };
     if outcome.check().is_ok() {
-        let _ = out.publish_json(at_us, &outcome);
+        let _ = out.tell(at_us, &outcome);
     }
 }
 
@@ -381,9 +382,8 @@ impl Bridge {
         }
         let run =
             action::Server::bind_private(bus, "tasks/run", "pai_msgs/TasksRun", "tasks", &allowed)?;
-        let outcomes = bus
-            .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "tasks")
-            .inspect_err(|error| eprintln!("pai-tasks: robot/outcome: {error}"))
+        let outcomes = ActEnds::on(bus, "tasks")
+            .inspect_err(|error| eprintln!("pai-tasks: act/progress: {error}"))
             .ok();
         Ok(Self {
             services,

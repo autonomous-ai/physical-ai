@@ -361,9 +361,7 @@ impl Teller {
         let took_ms = at_us.saturating_sub(asked_us) / 1_000;
         let ids = (ask.id.as_str(), ask.cause.as_deref());
         let act = ActProgress::started(ids, Actor::Voice, WHAT.into(), at_us, took_ms);
-        if let Some(act) = act {
-            self.hand(Told::Started(act));
-        }
+        self.hand(Told::Started(act));
     }
 
     /// Hand `outcome` to the bus thread, never waiting: one that does not

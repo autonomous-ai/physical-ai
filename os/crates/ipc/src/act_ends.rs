@@ -64,10 +64,10 @@ mod tests {
     use pai_msgs::{ActStatus, Actor, Went};
     use std::time::Duration;
 
-    /// One end in, one on each topic, of the same act and the same moment; work and a skill's run are
-    /// told on the old one alone.
+    /// One end in, one on each topic, of the same act and the same moment: a skill's run, work and an
+    /// app's tool too.
     #[test]
-    fn one_end_is_told_on_both_topics_and_works_on_the_old_one_alone() {
+    fn one_end_is_told_on_both_topics_whoever_did_it() {
         let root = std::env::temp_dir().join(format!("act-ends-{}", std::process::id()));
         let bus = Bus::new(&root).unwrap();
         let mut old = bus.subscribe(RobotOutcome::TOPIC, "test").unwrap();
@@ -92,7 +92,8 @@ mod tests {
             end(Actor::Body, "a-1", Went::Did, None),
             end(Actor::Body, "a-2", Went::Dropped, Some("held")),
             end(Actor::Tasks, "a-3", Went::Did, None),
-            end(Actor::Skills, "a-4", Went::Did, None),
+            end(Actor::Skills, "a-4", Went::Cut, Some("stopped")),
+            end(Actor::Apps, "a-5", Went::Did, None),
         ];
         for (n, end) in told.iter().enumerate() {
             ends.tell_for(90, end, (n == 0).then_some(7)).unwrap();
@@ -103,11 +104,12 @@ mod tests {
             assert_eq!(heard, *end);
         }
         let mut heard = || -> ActProgress { new.recv(wait).unwrap().unwrap().parse().unwrap() };
-        let (first, second) = (heard(), heard());
+        let acts: Vec<ActProgress> = told.iter().map(|_| heard()).collect();
         // A reader of the new topic has the same end.
-        for (act, end) in [&first, &second].into_iter().zip(&told) {
+        for (act, end) in acts.iter().zip(&told) {
             assert_eq!(act.end().as_ref(), Some(end));
         }
+        let (first, second) = (&acts[0], &acts[1]);
         assert_eq!(
             (first.id.as_str(), first.status, first.began, first.task),
             ("a-1", ActStatus::Done, true, Some(7))

@@ -14,7 +14,7 @@ macro_rules! eprintln {
     };
 }
 
-use pai_bus::{Bus, Declaration, Kind, Publisher, Subscriber};
+use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
     ActFor, ActNow, ActProgress, ActionKind, Drawn, DrawnMove, DrawnPath, Hand, HearingLine,
     LampDid, Light, LightOutranked, LightReached, MessageOut, Pause, RequestedAudioContext,
@@ -2113,9 +2113,6 @@ thread_local! {
 /// `skills/run`: the choice's go (and the mind's), answered at once.
 const SKILLS_RUN: &str = "skills/run";
 const SKILLS_RUN_TYPE: &str = "pai_msgs/SkillsRun";
-/// `robot/outcome`, in the contract's type.
-const ROBOT_OUTCOME: &str = "robot/outcome";
-const ROBOT_OUTCOME_TYPE: &str = "pai_msgs/RobotOutcome";
 /// How long the main loop has to answer an ask its server thread passed on.
 const RUN_ANSWER_WITHIN: Duration = Duration::from_secs(1);
 /// How long a person's ask waits for the lamp's own run of that skill to end, once that run's
@@ -2198,12 +2195,12 @@ struct RunAsk {
 }
 
 /// The program's side of the impulses: what is raised, the `skills/run`
-/// asks, and the runs they let through, each told on `robot/outcome` when it
+/// asks, and the runs they let through, each told on `act/progress` when it
 /// ends.
 struct ImpulseSide {
     impulses: pai_skills::impulses::Impulses,
     topic: Publisher,
-    outcomes: Publisher,
+    outcomes: pai_ipc::act_ends::ActEnds,
     asks: mpsc::Receiver<RunAsk>,
     /// A person's asks waiting for the lamp's own run of that skill to end ([`Self::waits`]).
     waiting: Vec<RunAsk>,
@@ -2306,11 +2303,7 @@ impl ImpulseSide {
             &pai_msgs::Impulses::declaration(),
             "skills",
         )?;
-        let mut outcomes = bus.publisher_declared(
-            ROBOT_OUTCOME,
-            &Declaration::new(ROBOT_OUTCOME_TYPE, 1, Kind::Event),
-            "skills",
-        )?;
+        let mut outcomes = pai_ipc::act_ends::ActEnds::on(bus, "skills")?;
         if clock::follows() {
             // Stamped on the scene's clock, so a reader on it judges them by
             // it, and the scene's checks see one clock (`one-clock`).
@@ -2330,7 +2323,7 @@ impl ImpulseSide {
             pending_direct: HashMap::new(),
             pending: Vec::new(),
             running: HashMap::new(),
-            heard: bus.subscribe(ROBOT_OUTCOME, "skills_impulses")?,
+            heard: bus.subscribe(pai_msgs::ActProgress::TOPIC, "skills_impulses")?,
             minds: bus.subscribe("mind/decision", "skills_impulses")?,
             decided: HashMap::new(),
             offered: HashMap::new(),
@@ -2415,14 +2408,14 @@ impl ImpulseSide {
         self.tell_outcome(at_us, &told);
     }
 
-    /// `told` on `robot/outcome`, checked as the contract's `RobotOutcome`.
+    /// `told` on `act/progress`, checked as the contract's `RobotOutcome`.
     fn tell_outcome(&mut self, at_us: u64, told: &pai_msgs::RobotOutcome) {
         if let Err(error) = told.check() {
-            eprintln!("pai-skills: robot/outcome not in the contract's shape: {error}");
+            eprintln!("pai-skills: an end not in the contract's shape: {error}");
             return;
         }
-        if let Err(error) = self.outcomes.publish_json(at_us, told) {
-            eprintln!("pai-skills: robot/outcome not written: {error}");
+        if let Err(error) = self.outcomes.tell(at_us, told) {
+            eprintln!("pai-skills: act/progress not written: {error}");
         }
     }
 
@@ -2816,8 +2809,9 @@ impl ImpulseSide {
         if !went.undone.is_empty() {
             told["undone"] = json!(went.undone);
         }
-        if let Err(error) = self.outcomes.publish_json(at_us, &told) {
-            eprintln!("pai-skills: robot/outcome not written: {error}");
+        match serde_json::from_value(told) {
+            Ok(told) => self.tell_outcome(at_us, &told),
+            Err(error) => eprintln!("pai-skills: a run's end not told: {error}"),
         }
         if let Some(impulse) = &asked.impulse {
             if went.spoken == Some(true) {
@@ -3331,17 +3325,14 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
             }
         }
         while let Ok(Some(message)) = side.heard.recv(Duration::ZERO) {
-            let Ok(told) = serde_json::from_slice::<serde_json::Value>(&message.payload) else {
+            let Ok(told) = message.parse::<pai_msgs::ActProgress>() else {
                 continue;
             };
-            let spoken = told["who"] == "voice"
-                || told["what"]
-                    .as_str()
-                    .is_some_and(|what| what.starts_with("say"));
-            if told["outcome"] != "did" || !spoken {
+            let spoken = told.kind == pai_msgs::ActSort::Speech || told.what.starts_with("say");
+            if told.status != pai_msgs::ActStatus::Done || !spoken {
                 continue;
             }
-            if let Some(cause) = told["cause"].as_str() {
+            if let Some(cause) = told.cause.as_deref() {
                 let impulse = side
                     .decided
                     .get(cause)

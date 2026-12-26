@@ -462,7 +462,12 @@ impl Act {
                 pai_msgs::CallVerdict::TYPE,
                 pai_msgs::CallVerdict::WRITERS,
             )?,
-            outcomes: bus.subscribe(pai_msgs::RobotOutcome::TOPIC, BUS_NAME)?,
+            outcomes: one_writer(
+                bus,
+                pai_msgs::ActProgress::TOPIC,
+                pai_msgs::ActProgress::TYPE,
+                pai_msgs::ActProgress::WRITERS,
+            )?,
             // The body's lease (`pai-body` alone): while a paired computer
             // holds the head, the lamp's own minds wait for it.
             lease: one_writer(bus, BodyLease::TOPIC, BodyLease::TYPE, BodyLease::WRITERS)?,
@@ -1431,7 +1436,9 @@ impl Act {
         let gate = self.gate(now_us);
         let mut next = Vec::new();
         while let Ok(Some(message)) = self.outcomes.recv(Duration::ZERO) {
-            if let Ok(outcome) = message.parse::<pai_msgs::RobotOutcome>() {
+            if let Ok(act) = message.parse::<pai_msgs::ActProgress>()
+                && let Some(outcome) = act.end()
+            {
                 self.turns.stood(&outcome, now_us);
                 self.turns.refused(&outcome);
                 next.extend(
@@ -4438,13 +4445,7 @@ mod tests {
         };
         let (answers_in, answers) = mpsc::channel();
         act.answers = answers;
-        let mut voice = bus
-            .publisher_declared(
-                pai_msgs::RobotOutcome::TOPIC,
-                &pai_msgs::RobotOutcome::declaration(),
-                "voice",
-            )
-            .unwrap();
+        let mut voice = pai_ipc::act_ends::ActEnds::on(&bus, "voice").unwrap();
         let mut mind = bus
             .publisher_declared(
                 pai_msgs::MindDecision::TOPIC,
@@ -4454,7 +4455,7 @@ mod tests {
             .unwrap();
         act.talks.asked();
         let end = said("d-4-s1", Went::Cut, Some("person"));
-        voice.publish_json(5, &end).unwrap();
+        voice.tell(5, &end).unwrap();
         assert_eq!(next(), Some(end), "the voice's own");
         let decided = json!({"id": "d-4", "cause": "moment", "cause_id": "9-0", "said": true,
             "says": ["d-4-s1"]});
