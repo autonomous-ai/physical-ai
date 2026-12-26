@@ -1167,6 +1167,8 @@ pub struct Mind {
     owed: std::sync::Mutex<Vec<owed::Owed>>,
     /// The work there is, as `tasks/progress` said it last ([`work`]).
     works: std::sync::Mutex<Option<pai_msgs::TasksProgress>>,
+    /// When this mind began, on its own wall clock.
+    began_ms: Option<u64>,
     /// What is due and the lamp does itself ([`yours`]).
     doing: std::sync::Mutex<Option<yours::Doing>>,
     /// What is looked up on the web and not told yet ([`looked`]).
@@ -1658,6 +1660,7 @@ impl Mind {
             owed: std::sync::Mutex::default(),
             works: std::sync::Mutex::default(),
             owed_line_us: AtomicU64::new(0),
+            began_ms: clock::wall_ms(),
             doing: std::sync::Mutex::default(),
             looked: looked::LookedUp::default(),
             person_line_us: AtomicU64::new(0),

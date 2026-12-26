@@ -237,8 +237,8 @@ Các hàm đặt hẹn giờ hay lời nhắc có `yours`, dùng khi chính đè
 `schedule/call` (`set_yours`). Đến giờ (`yours` trên `schedule/due`), lời ấy được trả lời như chính câu nói của họ, với mọi
 hàm mà một câu nói có. Nó chỉ bắt đầu khi không ai đang nói và đèn không đang nói gì, nhường cho câu mới hơn, và kết quả
 được kể như mọi câu trả lời. Câu ấy có lúc họ nhờ, giờ đã hẹn, giờ hiện tại, và người nhờ có ở đó không. Nếu lúc ấy đèn đang đóng
-hay tắt, nó không làm việc đó nữa mà nói là đã lỡ, rồi hỏi: đèn mờ lúc mười giờ đêm không phải là điều mong muốn cho sáng hôm sau. `pai-schedule` chỉ được báo khi câu trả lời đã xong và điều tra được đã kể, nên nếu khởi động
-lại giữa chừng thì nó được làm lại. Nếu mô hình lỗi, nó được nói như một lời nhắc.
+hay tắt, nó không làm việc đó nữa, mà khi người nhờ có mặt thì nói là đã lỡ, rồi hỏi: đèn mờ lúc mười giờ đêm không phải là điều mong muốn cho sáng hôm sau. `pai-schedule` chỉ được báo khi câu trả lời đã xong và điều tra được đã kể, nên nếu khởi động
+lại giữa chừng thì không mất gì: nó được kể là đã lỡ. Nếu mô hình lỗi, nó được nói như một lời nhắc.
 
 ## Luật của nó
 

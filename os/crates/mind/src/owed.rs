@@ -275,7 +275,7 @@ fn told_to(work: &TaskWork, world: &Value, private: bool) -> Option<bool> {
     audience(work.person.as_deref(), world, private)
 }
 
-fn audience(person: Option<&str>, world: &Value, private: bool) -> Option<bool> {
+pub(crate) fn audience(person: Option<&str>, world: &Value, private: bool) -> Option<bool> {
     let people = world["people"].as_array().map_or(&[][..], Vec::as_slice);
     let there = !people.is_empty() || world["voices_recent"].as_u64() > Some(0);
     match person {

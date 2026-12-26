@@ -16694,9 +16694,8 @@ fn yours_due(delivery: u64) -> pai_msgs::ScheduleDue {
 /// `pai-schedule`'s answer to whatever is asked of it: it has one thing the lamp does itself.
 fn schedule_has(text: &str) -> Value {
     json!({"ok": true, "store_id": "0a1b2c3d".repeat(4), "revision": 7, "id": 4,
-        "local": "2026-12-28T19:00", "person": "p-00000000000000aa", "set_unix_ms": 1_000,
-        "item": {"id": 4, "delivery": 1, "kind": "reminder", "text": text, "you_do_it": true,
-            "due_unix_ms": 3_600_000}})
+        "local": "2026-12-28T19:00", "person": "p-00000000000000aa", "asked_ago_ms": 60_000, "due_ago_ms": 0,
+        "item": {"id": 4, "delivery": 1, "kind": "reminder", "text": text, "you_do_it": true}})
 }
 
 /// Whose job it is then goes with the call: the lamp's own is kept by `pai-schedule` as that, with who
@@ -16860,34 +16859,40 @@ async fn come_due_the_lamp_does_it_and_tells_what_came_of_it() {
 }
 
 /// The line it is done by says what is so: when they asked and for when, the time now, and whether whoever
-/// asked is there. The lamp was shut or off at that time, as `pai-schedule` says or it saw itself: then it
-/// is told to do nothing of it, to say so, and to ask.
+/// asked is there. The lamp was shut or off at that time, as `pai-schedule` says, it saw itself, or it
+/// can't know, having begun only since: then it is told to do nothing of it, to say so, and to ask. Being
+/// told is all that is left of it, so it waits until who asked is there.
 #[tokio::test]
 async fn the_lamps_own_job_is_told_when_it_was_for_and_who_is_there() {
-    let hour = 3_600_000_i64;
-    for (there, off, shut) in [
-        (true, false, false),
-        (false, true, false),
-        (true, false, true),
+    let (ana, ben) = ("p-00000000000000aa", "p-00000000000000bb");
+    let world = |person: Option<&str>| {
+        let people = person.map(|person| {
+            json!({"track": "f1", "ids": ["f1"], "person": person,
+                "face": {"n": 1, "ids": ["f1"]}})
+        });
+        Some(json!({"people": people.into_iter().collect::<Vec<_>>()}))
+    };
+    // (who is there first; off, shut, or begun since; missed)
+    for (first, off, shut, since, missed) in [
+        (Some(ana), false, false, false, false),
+        (Some(ben), false, false, false, false),
+        (None, false, false, false, false),
+        (Some(ben), true, false, false, true),
+        (None, true, false, false, true),
+        (Some(ana), false, true, false, true),
+        (None, false, false, true, true),
     ] {
         let model = Scripted::new(vec![Turn::says(&["[quiet]"])]);
-        let now_ms = i64::try_from(crate::clock::wall_ms().unwrap()).unwrap();
         let mut has = schedule_has("dim your light");
-        has["set_unix_ms"] = json!(now_ms - 15 * hour);
-        has["item"]["due_unix_ms"] = json!(now_ms - 10 * hour);
         has["missed"] = json!(off);
+        if since {
+            has["due_ago_ms"] = json!(60_000);
+        }
         let stage = Arc::new(Stage::default().answering(acts::SCHEDULE_CALL, Ok(has)));
-        let person = if there {
-            "p-00000000000000aa"
-        } else {
-            "p-00000000000000bb"
-        };
-        let room = Room {
-            world: Mutex::new(Some(json!({"people": [{"track": "f1", "ids": ["f1"],
-                "person": person, "face": {"n": 1, "ids": ["f1"]}}]}))),
+        let room = Arc::new(Room {
+            world: Mutex::new(world(first)),
             ..Room::default()
-        };
-        let room = Arc::new(room);
+        });
         room.shut.store(shut, Ordering::SeqCst);
         let mind = Mind::new(
             model.clone(),
@@ -16898,6 +16903,16 @@ async fn the_lamps_own_job_is_told_when_it_was_for_and_who_is_there() {
         let on = tokio::runtime::Handle::current();
         mind.due_yours(&yours_due(1), &on);
         room.shut.store(false, Ordering::SeqCst);
+        if missed && first != Some(ana) {
+            for _ in 0..5 {
+                mind.due_yours(&yours_due(1), &on);
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            assert!(model.asked().is_empty(), "nobody to tell it to");
+            let acked = stage.asked().iter().any(|(_, _, body)| body["op"] == "ack");
+            assert!(!acked, "and it isn't let go");
+            *room.world.lock().unwrap() = world(Some(ana));
+        }
         for _ in 0..200 {
             mind.due_yours(&yours_due(1), &on);
             if !model.asked().is_empty() {
@@ -16906,22 +16921,18 @@ async fn the_lamps_own_job_is_told_when_it_was_for_and_who_is_there() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         let zone = pai_local_time::LocalTime::zone("system").unwrap();
-        let at = |ms: i64| time::at(&zone, u64::try_from(ms).unwrap());
+        let ago = |ms: u64| time::at(&zone, crate::clock::wall_ms().unwrap() - ms);
         let words = model.asked()[0].words.clone();
-        let due = format!(
-            "At {} they asked you to do this at {}: \"dim your light\"",
-            at(now_ms - 15 * hour),
-            at(now_ms - 10 * hour)
-        );
-        assert!(words.contains(&due), "{words}");
+        // Told a moment ago: the minute may have turned since.
+        let asked =
+            [60_000, 62_000].map(|ms| format!("At {} they asked you to do this at ", ago(ms)));
+        assert!(asked.iter().any(|asked| words.contains(asked)), "{words}");
+        assert!(words.contains(": \"dim your light\"."), "{words}");
+        let there = missed || first == Some(ana);
         assert_eq!(words.contains("isn't in view"), !there, "{words}");
-        assert_eq!(
-            words.contains("Do nothing of it now"),
-            off || shut,
-            "{words}"
-        );
-        assert_eq!(words.contains("Do it now as they asked it"), !off && !shut);
-        // What it looks up for them waits for them, though this line has no face of theirs.
+        assert_eq!(words.contains("Do nothing of it now"), missed, "{words}");
+        assert_eq!(words.contains("Do it now as they asked it"), !missed);
+        // What it looks up for them waits for them, though this line may have no face of theirs.
         let line = mind
             .doing
             .lock()
@@ -16930,10 +16941,7 @@ async fn the_lamps_own_job_is_told_when_it_was_for_and_who_is_there() {
             .unwrap()
             .line()
             .to_owned();
-        assert_eq!(
-            mind.asked_before(&line).as_deref(),
-            Some("p-00000000000000aa")
-        );
+        assert_eq!(mind.asked_before(&line).as_deref(), Some(ana));
         assert!(mind.asked_before("l-1").is_none());
     }
 }

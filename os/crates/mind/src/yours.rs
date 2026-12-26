@@ -125,6 +125,8 @@ pub(crate) struct Doing {
     of: String,
     /// What `pai-schedule` has of it.
     got: Value,
+    /// When they asked and for when, on this mind's own clock, where that is known.
+    at_ms: Option<[u64; 2]>,
     /// The lamp was shut or off at its time.
     missed: bool,
     /// The id of the line it is done as, once it is begun.
@@ -222,10 +224,16 @@ impl Mind {
             let Ok(got) = self.schedule(&json!({"op": "get", "id": notice.id})) else {
                 return;
             };
+            let now_ms = clock::wall_ms();
+            let at = |ago: &Value| Some(now_ms?.saturating_sub(ago.as_u64()?));
+            let at_ms = at(&got["asked_ago_ms"]).zip(at(&got["due_ago_ms"]));
+            // Due before this mind began: nobody can say that the lamp was open then, or what came of it.
+            let before = at_ms.is_some_and(|(_, due_ms)| Some(due_ms) < self.began_ms);
             if let Ok(mut doing) = self.doing.lock() {
                 *doing = Some(Doing {
                     of: of.clone(),
-                    missed: got["missed"] == true,
+                    missed: before || got["missed"] == true,
+                    at_ms: at_ms.map(|(asked_ms, due_ms)| [asked_ms, due_ms]),
                     got,
                     line: String::new(),
                     stands: How(Arc::new(Mutex::new(Stands::ToDo))),
@@ -236,12 +244,22 @@ impl Mind {
         let now = self.doing.lock().ok().and_then(|mut doing| {
             let one = doing.as_mut()?;
             one.missed |= !open && one.stands.now() == Stands::ToDo;
-            Some((one.stands.now(), one.line.clone()))
+            let person = one.got["person"].as_str().map(str::to_owned);
+            Some((one.stands.now(), one.line.clone(), one.missed, person))
         });
+        // What was missed is only told, so it waits for somebody to tell it to, as any news does.
+        let told_to = |person: Option<&str>| {
+            let world = self.senses.world().unwrap_or_default();
+            crate::owed::audience(person, &world, self.senses.private_room()).is_some()
+        };
         match now {
             // What it looked up is told in a turn of its own, and until then it isn't done.
-            Some((Stands::Over, line)) if !self.looks_for(&line) => self.had(due, notice, &line),
-            Some((Stands::ToDo, _)) if open && !self.somebody_speaks() => {
+            Some((Stands::Over, line, ..)) if !self.looks_for(&line) => {
+                self.had(due, notice, &line);
+            }
+            Some((Stands::ToDo, _, missed, person))
+                if open && !self.somebody_speaks() && (!missed || told_to(person.as_deref())) =>
+            {
                 self.do_it(on);
             }
             _ => {}
@@ -260,23 +278,24 @@ impl Mind {
         self.aloud.load(Ordering::SeqCst) > 0 || self.line_to_come(|_| true)
     }
 
-    /// `got`, what `pai-schedule` has of it, as their line.
-    fn line_of(&self, of: &str, got: &Value, missed: bool) -> Line {
-        let times = time::zone_now().and_then(|(zone, now_ms)| {
-            let at = |ms: &Value| Some(time::at(&zone, ms.as_u64()?));
-            let (asked, due) = (&got["set_unix_ms"], &got["item"]["due_unix_ms"]);
-            Some([at(asked)?, at(due)?, time::at(&zone, now_ms)])
-        });
+    /// `doing` as the line of theirs it is, now.
+    fn line_of(&self, doing: &Doing) -> Line {
+        let times =
+            time::zone_now()
+                .zip(doing.at_ms)
+                .map(|((zone, now_ms), [asked_ms, due_ms])| {
+                    [asked_ms, due_ms, now_ms].map(|ms| time::at(&zone, ms))
+                });
         let world = self.senses.world().unwrap_or_default();
-        let person = got["person"].as_str();
+        let person = doing.got["person"].as_str();
         let face = face_of(person, &world);
         Line {
-            line: format!("{of}{}", clock::now_us()),
+            line: format!("{}{}", doing.of, clock::now_us()),
             words: words(
-                &got["item"]["text"],
+                &doing.got["item"]["text"],
                 times,
                 person.is_some() && face.is_none(),
-                missed,
+                doing.missed,
             ),
             // Nobody called the lamp by it, and it is no program's note.
             why: None,
@@ -298,22 +317,13 @@ impl Mind {
         let begun = self.doing.lock().ok().and_then(|mut doing| {
             let one = doing.as_mut()?;
             one.stands.is(Stands::Begun);
-            Some((
-                one.of.clone(),
-                one.got.clone(),
-                one.missed,
-                one.stands.clone(),
-            ))
+            let line = self.line_of(one);
+            one.line.clone_from(&line.line);
+            Some((line, one.stands.clone()))
         });
-        let Some((of, got, missed, stands)) = begun else {
+        let Some((line, stands)) = begun else {
             return;
         };
-        let line = self.line_of(&of, &got, missed);
-        if let Ok(mut doing) = self.doing.lock()
-            && let Some(one) = doing.as_mut()
-        {
-            one.line.clone_from(&line.line);
-        }
         let mind = self.clone();
         on.spawn(async move {
             let began_us = line.start_us;

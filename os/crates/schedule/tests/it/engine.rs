@@ -3623,7 +3623,10 @@ fn what_the_talk_does_itself_is_offered_beside_what_is_to_be_said() {
         (&got["person"], &got["item"]["you_do_it"]),
         (&json!(ANA), &json!(true))
     );
-    assert!(got["set_unix_ms"].is_i64());
+    assert_eq!(
+        (&got["asked_ago_ms"], &got["due_ago_ms"]),
+        (&json!(60_000), &json!(0))
+    );
     assert_eq!(got["missed"], false);
     let other = e.answer(Request::Get { id: said }, &at).unwrap();
     assert!(other.get("person").is_none() && other["item"].get("you_do_it").is_none());

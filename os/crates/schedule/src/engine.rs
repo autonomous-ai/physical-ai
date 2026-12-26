@@ -1770,7 +1770,10 @@ impl<P: Persistence> Engine<P> {
                 if item.text.yours() {
                     // The talk does it as whoever asked, and tells them when they had.
                     reply["person"] = json!(item.person);
-                    reply["set_unix_ms"] = json!(item.created_unix_ms);
+                    // How long ago, not when: the talk may be on another clock than this one.
+                    let ago = |unix_ms: i64| now.unix_ms.saturating_sub(unix_ms).max(0);
+                    reply["asked_ago_ms"] = json!(ago(item.created_unix_ms));
+                    reply["due_ago_ms"] = json!(ago(Self::shown(item, now).unix_ms));
                     let pending = item.pending.as_ref();
                     reply["missed"] = json!(pending.is_some_and(|p| p.recovered_late));
                 }
