@@ -267,7 +267,7 @@ the light answers first (`crates/expression/src/notice.rs`).
   it may be it (`name/nearing`, 0.85 and over, `signals.nearly_name`, contract 0.259): a person looks up
   at that too. It stays up for as long as a line is said that calls it: by its verdict, or in an open
   conversation unless the last line judged was for somebody else. A line whose words so far sound as if they were for
-  the lamp (`seems_for_it`, contract [0.399](contract/0.399.md)) has it too, from then until it is settled. The line is `signals.turn`'s and not a
+  the lamp (`seems_for_it`, contract [0.399](contract/0.399.md)) has it too, from then until it is settled, or the judge knows that it is for somebody else. The line is `signals.turn`'s and not a
   face's, so who calls from behind the lamp, or with the camera shut, sees it too. It is a person's, so
   no hold on the lamp's own light is on it: the first call after a stop is answered. It goes from the light that
   shows (`self.light`, contract 0.279), a mark's or a skill's too, or it would ask for what is there already. One level up; at the two brightest, where one

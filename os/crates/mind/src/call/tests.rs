@@ -2335,6 +2335,49 @@ fn a_line_that_seems_for_the_lamp_says_so_once_until_it_is_settled() {
     assert!(asks(&mut call).is_empty());
 }
 
+/// A line that seemed for the lamp and turns to somebody else: as the judge knows that, at a pause or once the line is over,
+/// its light goes, and nobody is asked by its first words any more. It comes back where the judge finds that it is the lamp's.
+#[test]
+fn a_line_that_only_seemed_for_the_lamp_loses_its_light_when_the_judge_knows() {
+    let seemed = |call: &mut Call| {
+        begun(call, "l-1", 100 * S);
+        so_far(call, "l-1", "Can you", 101 * S);
+        assert_eq!(call.so_far_to_ask().len(), 1);
+        call.answered_so_far("l-1", true, 101 * S);
+        assert!(take(call, 101 * S)[0].seems_for_it);
+    };
+    let mut call = Call::new();
+    seemed(&mut call);
+    let turns = [
+        (102 * S, "Can you, Ann,", Answer::NotForIt, false),
+        (104 * S, "Can you, Ann, no, lamp,", Answer::ForTheLamp, true),
+    ];
+    for (at, words, answer, lit) in turns {
+        at_a_pause(&mut call, "l-1", words, at);
+        assert_eq!(asked_at_pauses(&mut call, at), [(at, true)]);
+        assert!(call.answered_at_a_pause("l-1", at, answer));
+        assert!(call.to_others("l-1", at, !lit, at + 1).is_some());
+        let told = take(&mut call, at + 1);
+        let seems = |one: &CallVerdict| one.seems_for_it && one.check().is_ok();
+        assert_eq!(told.iter().map(seems).collect::<Vec<_>>(), [lit], "{words}");
+        so_far(&mut call, "l-1", "Can you, Ann, no, lamp, make", at + S);
+        assert!(call.so_far_to_ask().is_empty());
+    }
+    let mut call = Call::looking_for_answers(Some(ANSWERED_WITHIN));
+    seemed(&mut call);
+    words(&mut call, "l-1", "Can you help me, Ann?", 102 * S);
+    take(&mut call, 102 * S);
+    call.said_to_others("l-1", true);
+    call.answered("l-1", Answer::NotForIt);
+    let mut told = take(&mut call, 102 * S + MS);
+    told.extend(take(&mut call, 102 * S + 2 * MS));
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(
+        !told[0].seems_for_it && !told[0].settled,
+        "it isn't settled for 3.4 s"
+    );
+}
+
 /// Whether they have finished matters only of a line that may be for the lamp. One that is nobody's is held open by no
 /// "no", whichever of the two answers comes first, and nobody is asked about it again.
 #[test]

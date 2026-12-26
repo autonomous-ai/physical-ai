@@ -283,7 +283,7 @@ A line nothing has called yet is asked about as its words come (`hearing/line` w
 a time, always with the newest words, whom it was said to (`for_me.md`). The talk's model answers it, not the judge: asked on
 part of a line, the judge took 20 of 28 lines between people for the lamp's, and the talk's model none or one. A yes is said
 once, as `seems_for_it` on `call/verdict` (contract [0.399](contract/0.399.md)), and no more is asked. It calls nothing: the
-light alone goes by it, until the line is settled. A no, or no answer, isn't said. With no talk there, nobody is asked.
+light alone goes by it, until the line is settled or the judge knows that it is for somebody else. A no, or no answer, isn't said. With no talk there, nobody is asked.
 
 ## A typed line
 
