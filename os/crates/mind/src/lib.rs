@@ -941,8 +941,9 @@ pub trait Senses: Send + Sync + 'static {
     fn voice_asks(&self) -> Vec<String> {
         Vec::new()
     }
-    /// Whether something a person asked for, and not in `line`, has the voice's turn or waits for it,
-    /// by `pai-act`'s word (`act/now`): never by default, or once it is gone.
+    /// Whether something a person asked for, and not in `line`, or what a part of the lamp has to say
+    /// ("I'm updating now"), has the voice's turn or waits for it, by `pai-act`'s word (`act/now`):
+    /// never by default, or once it is gone.
     fn asked_beside(&self, _line: &str) -> bool {
         false
     }

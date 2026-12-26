@@ -176,8 +176,8 @@ pub const UNPLUG_ASK_OFF: &str =
     "My arm is folded. Shall I turn myself off now? Say yes, and I will.";
 pub const UNPLUG_UPDATING: &str = "I'm in the middle of an update, so I can't turn myself off yet. I'll get back up; ask me again once it's done.";
 
-/// What the lamp says when the owner's Update now (#7517) finds someone
-/// talking with it: once, before the switch restarts it.
+/// What the lamp says before its owner's Auto update (#8769) restarts it,
+/// with that switch's lines on: once. An Update now lamp-update says itself (`pai_msgs::update_line`).
 pub const UPDATING_NOW: &str = "I'm updating now. I'll be back in a minute.";
 
 /// [`UPDATING_NOW`] in Vietnamese, Japanese, Chinese, Korean, French, Danish and Spanish. Kept out of
@@ -1167,6 +1167,19 @@ mod tests {
             for (line, there) in lines.zip(pai_msgs::setup_lines::all(code)) {
                 assert_eq!(fixed_in(language, line), there, "{code}");
             }
+        }
+    }
+
+    /// So is the updater's own line.
+    #[test]
+    fn the_updaters_line_is_the_same_in_its_new_home() {
+        for (code, _) in pai_msgs::LANGUAGES {
+            let there = pai_msgs::update_line::updating_now(code);
+            assert_eq!(
+                updating_now(Language::parse(code).unwrap()),
+                there,
+                "{code}"
+            );
         }
     }
 

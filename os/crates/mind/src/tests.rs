@@ -10268,6 +10268,14 @@ fn what_waits_for_the_voice_beside_an_answer_is_read_off_the_bus() {
     assert!(!beside("h-1.2-3", &part, &[&remark]));
     assert!(beside("h-1.2-3", &story, &[&tea]));
     assert!(beside("h-1.2-3", &tea, &[]), "it is being told");
+    let updating = ActHeld {
+        from: ActFrom::Part,
+        ..held("update.9.1.0", None)
+    };
+    assert!(
+        beside("h-1.2-3", &story, &[&updating]),
+        "a part's own words"
+    );
     let owed = held("h-1.2-9", Some("h-1.2-9"));
     assert!(!beside("h-1.2-9", &owed, &[]));
 }
