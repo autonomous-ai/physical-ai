@@ -65,6 +65,7 @@ impl Told {
 
     fn line(&self) -> HearingLine {
         HearingLine {
+            words_before_name: false,
             since_name: false,
             another_voice: false,
             line: self.line.clone(),
@@ -253,6 +254,7 @@ impl Lines {
         Some(HearingLine {
             words: Some(kept(words)?),
             until_us: Some(until_us),
+            words_before_name: false,
             since_name: true,
             another_voice,
             ..told.line()
