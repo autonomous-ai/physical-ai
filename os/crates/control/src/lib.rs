@@ -61,4 +61,5 @@ pub mod sounds;
 pub mod speaker;
 pub mod task_yes;
 pub mod tools;
+pub mod turns;
 pub mod watch;
