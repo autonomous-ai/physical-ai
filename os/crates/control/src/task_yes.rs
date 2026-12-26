@@ -214,6 +214,15 @@ fn folder_of(skills: &Path, name: &str) -> std::path::PathBuf {
     skills.with_file_name(PUSHED_NAME).join(name)
 }
 
+/// Whether the skill's own file, as it is now, names this account
+/// (`[permissions] services`, contract 0.311). One it writes to it may read
+/// too: an event has to be found before it is moved.
+pub fn names_account(skills: &Path, skill: &str, service: &str) -> bool {
+    name_ok(skill)
+        && pai_skills::load_with(&folder_of(skills, skill), false)
+            .is_ok_and(|skill| skill.permissions.services.contains_key(service))
+}
+
 /// What a mint for a skill with no yes is told.
 pub const NO_YES: &str = "the owner hasn't said yes to this skill's task";
 /// What a mint for a skill whose folder or grants changed since the yes is

@@ -52,10 +52,12 @@ const ALL: &[ToolCaller] = &ToolCaller::ALL;
 /// Only for a line a person said to the robot: words in a mail an agent reads must not become a setting or a memory
 /// forgotten.
 const ASKED: &[ToolCaller] = &[ToolCaller::Talk];
+/// For work alone: the skill says how, and what comes back is told by the talk as what the work found.
+const AGENT: &[ToolCaller] = &[ToolCaller::Agent];
 const MINDS: &[ToolCaller] = &[ToolCaller::Talk, ToolCaller::Thinking];
 
-/// The sixteen.
-pub const ROBOT_TOOLS: [RobotTool; 17] = [
+/// All of them.
+pub const ROBOT_TOOLS: [RobotTool; 18] = [
     RobotTool {
         name: "move",
         line: |caller| match caller {
@@ -392,6 +394,26 @@ pub const ROBOT_TOOLS: [RobotTool; 17] = [
         },
     },
     RobotTool {
+        name: "account",
+        line: |_| {
+            "Read in an account the person linked to the robot, such as their calendar. The skill you work by says \
+             which service, what to read there, and with what."
+        },
+        parts: &["pai-services"],
+        answers: ToolAnswers::Result,
+        callers: AGENT,
+        inputs: |_| {
+            object(
+                json!({
+                    "service": {"type": "string"},
+                    "what": {"type": "string"},
+                    "with": {"type": "object", "description": "What that read takes, by its names."},
+                }),
+                &["service", "what"],
+            )
+        },
+    },
+    RobotTool {
         name: "set_setting",
         line: |_| "Change one of your settings. Only when asked.",
         parts: &[
@@ -567,7 +589,9 @@ fn fits(given: &Value, schema: &Value, at: &str) -> Result<(), String> {
                 return Err(format!("{name} is missing"));
             }
         }
-        for (name, value) in fields {
+        // One with no properties named is another program's to check.
+        let named = schema["properties"].as_object();
+        for (name, value) in fields.iter().filter(|_| named.is_some()) {
             match schema["properties"].get(name) {
                 Some(inner) => fits(value, inner, name)?,
                 None => return Err(format!("there is no {name}")),
@@ -603,6 +627,7 @@ mod tests {
             "web_search",
             "timer",
             "status",
+            "account",
         ];
         assert_eq!(of(ToolCaller::Agent), agent);
         let mut thinking = of(ToolCaller::Thinking);

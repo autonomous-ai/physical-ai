@@ -20,6 +20,7 @@ One list, for the robot's talk, for its thinking and for an agent at work for it
 | [`timer`](#timer) | talk, thinking, agent | with what came of it |
 | [`start_task`](#start_task) | talk, thinking | as it begins |
 | [`status`](#status) | talk, thinking, agent | with what came of it |
+| [`account`](#account) | agent | with what came of it |
 | [`set_setting`](#set_setting) | talk | with what came of it |
 
 An agent is always answered at the end.
@@ -235,6 +236,16 @@ Done by `pai-services`, `pai-tasks`, `pai-control`, `pai-voice`.
 Look up what is set up and allowed on you: whether your camera is on and whose face you may read, your volume, voice and language, whether reports go out about you and who turned them off, their linked accounts, and which computers are on, signed in, and have agents that can work.
 
 - `of`: `accounts`, `computer`, `usage_reports`, `settings`. accounts: their linked accounts; computer: their computers and the agents on them; usage_reports: the reports about how you run, that go to your makers; settings: camera, faces, volume, voice, language.
+
+## `account`
+
+Done by `pai-services`.
+
+Read in an account the person linked to the robot, such as their calendar. The skill you work by says which service, what to read there, and with what.
+
+- `service`: string.
+- `what`: string.
+- `with` (may be left out): object. What that read takes, by its names.
 
 ## `set_setting`
 

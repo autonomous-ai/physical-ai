@@ -1,0 +1,188 @@
+//! `services/read` on the bus (`pai_msgs::ServicesReadRequest`, contract 0.311): one read in a linked
+//! account, for the lamp's agent at work a person asked for. `pai-control` asks, and only for an
+//! account that the work's skill names. The same allow-lists, quoting and masks as on the tools'
+//! socket ([`Services::tool`]).
+//!
+//! In a private room whoever speaks is the owner (`PAI_PRIVATE_ROOM`). Without it nobody can say yet
+//! whose line it is, so nothing is read.
+use crate::{linked_asked::AGAIN, mail::Mail, net::Http, serve::Services, tools};
+use pai_bus::{
+    Bus, Writer,
+    service::{Request, Server},
+};
+use pai_msgs::{ServicesLinkedReply, ServicesReadReply, ServicesReadRequest};
+use serde_json::{Value, json};
+use std::{io, rc::Rc, sync::Arc, thread, time::Duration};
+use tokio::task::{JoinSet, LocalSet};
+
+/// This program on the bus.
+const SOURCE: &str = "services";
+/// One wait for an ask while nothing is read.
+const WAIT: Duration = Duration::from_secs(1);
+/// How often asks are looked for while something is read. The bus reader is synchronous.
+const READ_EVERY: Duration = Duration::from_millis(10);
+
+/// One read under way, and the ask it answers.
+type Reading = JoinSet<(Request, Value)>;
+
+/// Answers for as long as the program runs, on a thread of its own.
+pub fn start<H, M>(services: Arc<Services<H, M>>, private_room: bool)
+where
+    H: Http + Send + Sync + 'static,
+    M: Mail + Send + Sync + 'static,
+{
+    thread::spawn(move || {
+        let mut told = false;
+        loop {
+            let callers = ServicesReadRequest::CALLERS;
+            let served = Bus::from_environment()
+                .and_then(|bus| serve(&bus, callers, private_room, services.clone()));
+            if let Err(error) = served
+                && !told
+            {
+                eprintln!(
+                    "pai-services: {} can't be served yet: {error}; tried again every {} s",
+                    ServicesReadRequest::SERVICE,
+                    AGAIN.as_secs()
+                );
+                told = true;
+            }
+            thread::sleep(AGAIN);
+        }
+    });
+}
+
+/// The service bound and answered, until the bus gives an error.
+fn serve<H, M>(
+    bus: &Bus,
+    callers: &[Writer],
+    private_room: bool,
+    services: Arc<Services<H, M>>,
+) -> io::Result<()>
+where
+    H: Http + 'static,
+    M: Mail + 'static,
+{
+    let mut asks = Server::bind_private(
+        bus,
+        ServicesReadRequest::SERVICE,
+        ServicesReadRequest::STEM,
+        SOURCE,
+        callers,
+    )?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    let services = Rc::new(services);
+    let mut reading = Reading::new();
+    LocalSet::new().block_on(&runtime, async {
+        loop {
+            let mut wait = if reading.is_empty() {
+                WAIT
+            } else {
+                Duration::ZERO
+            };
+            while let Some(ask) = asks.recv(wait)? {
+                wait = Duration::ZERO;
+                let services = services.clone();
+                reading.spawn_local(async move {
+                    let answer = answered(&ask.body, private_room, &services).await;
+                    (ask, answer)
+                });
+            }
+            let over = tokio::time::timeout(READ_EVERY, reading.join_next());
+            if let Ok(Some(Ok((ask, answer)))) = over.await {
+                // An asker that is gone is told nothing.
+                let _ = asks.reply(ask, Ok(answer));
+            }
+        }
+    })
+}
+
+async fn answered<H: Http, M: Mail>(
+    body: &Value,
+    private_room: bool,
+    services: &Services<H, M>,
+) -> Value {
+    let none = |why: &str| {
+        json!(ServicesReadReply {
+            why: Some(why.to_owned()),
+            ..Default::default()
+        })
+    };
+    let ask = (serde_json::from_value::<ServicesReadRequest>(body.clone()).ok())
+        .filter(|ask| ask.check().is_ok());
+    let Some(ask) = ask else {
+        return none("bad_request");
+    };
+    if !private_room {
+        return none(ServicesLinkedReply::NOT_THE_OWNER);
+    }
+    let call = json!({"op": "call", "name": tools::READ, "args": ask.args});
+    let mut answer = services.tool(&call.to_string()).await;
+    if answer["ok"] == true {
+        json!(ServicesReadReply {
+            result: Some(answer["result"].take()),
+            why: None
+        })
+    } else {
+        none(answer["error"].as_str().unwrap_or("failed"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::serve::tests::linked_gmail;
+    use pai_bus::service::Client;
+    use std::time::Instant;
+
+    /// Over a real bus: a read answers with the mail or with why not.
+    #[test]
+    fn a_read_comes_over_the_bus() {
+        let root = tempfile::tempdir_in("/tmp").unwrap();
+        let bus = Bus::new(root.path()).unwrap();
+        let mut asker = Client::new_private(
+            &bus,
+            ServicesReadRequest::SERVICE,
+            ServicesReadRequest::STEM,
+            "control",
+        )
+        .unwrap();
+        let (kept, services) = linked_gmail();
+        let served = bus.clone();
+        thread::spawn(move || {
+            let _kept = kept;
+            serve(&served, &[Writer::same_user()], true, services)
+        });
+        let until = Instant::now() + Duration::from_secs(10);
+        let mut n = 0;
+        let mut ask = |args: Value| loop {
+            n += 1;
+            let ask = json!({"line": "l-1", "args": args});
+            match asker.call(&format!("r-{n}"), &ask, Duration::from_secs(2)) {
+                Ok(told) => break serde_json::from_value::<ServicesReadReply>(told).unwrap(),
+                Err(error) => assert!(Instant::now() < until, "{error}"),
+            }
+        };
+        let read = ask(json!({"service": "gmail", "what": "recent"}));
+        read.check().unwrap();
+        assert!(read.result.unwrap().to_string().contains("Mom"));
+        let none = ask(json!({"service": "notion", "what": "tools"}));
+        assert!(none.result.is_none() && none.why.unwrap().contains("isn't linked"));
+    }
+
+    /// Nobody can tell whose line it is: nothing is read.
+    #[test]
+    fn with_no_private_room_nothing_can_be_read() {
+        let (_kept, services) = linked_gmail();
+        let body = json!({"line": "l-1", "args": {"service": "gmail", "what": "recent"}});
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let of = |body: &Value, private| runtime.block_on(answered(body, private, &services));
+        assert_eq!(of(&body, false), json!({"why": "not_the_owner"}));
+        assert_eq!(of(&json!({}), true), json!({"why": "bad_request"}));
+    }
+}
