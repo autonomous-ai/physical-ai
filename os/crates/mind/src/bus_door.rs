@@ -1109,6 +1109,15 @@ impl BusSenses {
 }
 
 impl BusSenses {
+    /// What the voice says it is at (`voice/now`); none once it is gone.
+    fn voice_now(&self) -> Option<pai_msgs::VoiceNow> {
+        use pai_msgs::VoiceNow;
+        let message = self.bus.latest(VoiceNow::TOPIC).ok()??;
+        let now = message.parse::<VoiceNow>().ok()?;
+        let age = self.bus.now().monotonic_us.saturating_sub(now.at_us);
+        (Duration::from_micros(age) <= VoiceNow::GOOD_FOR).then_some(now)
+    }
+
     /// What has the voice's turn, and what waits for it (`act/now`).
     fn at_voice(&self) -> Vec<pai_msgs::ActHeld> {
         use pai_msgs::ActNow;
@@ -1145,12 +1154,11 @@ impl Senses for BusSenses {
         turn.check().is_ok().then_some((turn, message.expired))
     }
     fn answering_now(&self) -> Option<String> {
-        use pai_msgs::VoiceNow;
-        let message = self.bus.latest(VoiceNow::TOPIC).ok()??;
-        let now = message.parse::<VoiceNow>().ok()?;
-        let age = self.bus.now().monotonic_us.saturating_sub(now.at_us);
-        let good = Duration::from_micros(age) <= VoiceNow::GOOD_FOR;
-        now.answers.filter(|_| good)
+        self.voice_now()?.answers
+    }
+    fn voice_has(&self, line: &str) -> bool {
+        let now = self.voice_now();
+        now.is_some_and(|now| !now.owed && now.answers.as_deref() == Some(line))
     }
     fn voice_asks(&self) -> Vec<String> {
         self.at_voice().into_iter().map(|ask| ask.id).collect()

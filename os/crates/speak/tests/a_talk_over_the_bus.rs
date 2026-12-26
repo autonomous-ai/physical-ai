@@ -86,6 +86,26 @@ fn refuses() -> String {
     at
 }
 
+/// It says in words what is wrong, with status 200, as the relay has done.
+fn answers_in_words() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = format!("http://{}", listener.local_addr().unwrap());
+    thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut got = [0; 4_096];
+            let _ = stream.read(&mut got).unwrap();
+            let words = r#"{"error": {"message": "over the limit"}}"#;
+            let head = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                words.len()
+            );
+            let _ = stream.write_all(head.as_bytes());
+            let _ = stream.write_all(words.as_bytes());
+        }
+    });
+    at
+}
+
 /// It answers with 100 ms of sound of the value 7, until it is told to answer with another status than
 /// 200, or with none at all (0).
 fn service_of(status: Arc<AtomicU16>) -> String {
@@ -471,6 +491,28 @@ fn a_refused_voice_is_told_and_the_next_one_speaks() {
         .map(|fact| (fact.key.as_str(), fact.value.as_str()))
         .collect();
     assert_eq!(facts, [("voice", "elevenlabs"), ("refused", "401")]);
+}
+
+/// An error that comes with status 200 is neither heard nor kept as the lamp's voice: the next voice speaks, and what
+/// is kept for a time with no voice is that one's.
+#[test]
+fn an_error_in_words_is_no_voice() {
+    let kept = tempfile::tempdir().unwrap();
+    let services = vec![
+        answers_in_words(),
+        service_of(Arc::new(AtomicU16::new(200))),
+    ];
+    let mut lamp = Lamp::keeping(services, Some(kept.path().to_owned()));
+    let whole = json!({"ended": "whole"});
+    lamp.goal("c-1", talk(1, "Hello there you two.", whole))
+        .unwrap();
+    assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did);
+    assert_eq!(*lamp.heard.lock().unwrap(), [14]);
+    all_kept(kept.path());
+    for file in std::fs::read_dir(kept.path()).unwrap().flatten() {
+        let sound = std::fs::read(file.path()).unwrap();
+        assert!(!sound.starts_with(b"{"), "{:?}", file.file_name());
+    }
 }
 
 /// A line in another voice is heard in that one, also where a person's own voice speaks first; no

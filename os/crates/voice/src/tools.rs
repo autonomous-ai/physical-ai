@@ -439,10 +439,10 @@ pub(crate) fn schedule_arguments(tools: Option<&str>) -> Vec<String> {
     flags
 }
 
-/// The six [`SCHEDULE_NAMES`], and `move_reminder` (#8840), which the
-/// executive's catalog offers after the six.
+/// The six [`SCHEDULE_NAMES`], and `move_reminder` (#8840) and `change_timer`,
+/// which the executive's catalog offers after the six.
 pub fn is_schedule_tool(name: &str) -> bool {
-    SCHEDULE_NAMES.contains(&name) || name == pai_schedule::tools::MOVE
+    pai_schedule::tools::is_tool(name)
 }
 
 fn arguments(
@@ -3672,6 +3672,7 @@ mod tests {
         // Schedule's own, whatever the executive's catalog lists.
         expected.extend(SCHEDULE_NAMES);
         expected.push(pai_schedule::tools::MOVE);
+        expected.push(pai_schedule::tools::CHANGE_TIMER);
         assert_eq!(declared_names(&settings), expected);
         for tool in crate::agent_tasks::tools(&place) {
             let declared = declared(&settings)
@@ -3758,7 +3759,7 @@ mod tests {
             ..off
         };
         let offered = declared(&on);
-        assert_eq!(offered.len(), VOLUME.len() + 8);
+        assert_eq!(offered.len(), VOLUME.len() + 9);
         assert!(offered.iter().all(|tool| tool.description != "Stale tool"));
         for name in SCHEDULE_NAMES {
             assert_eq!(route(&on, name), Route::Schedule(dir.clone()));
