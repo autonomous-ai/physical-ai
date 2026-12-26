@@ -868,7 +868,8 @@ pub struct SkillListed {
     pub does: String,
     /// When it is for, for whoever picks its moment (contract 0.326): its author's own line, else what
     /// it does and then its triggers in words. One line of at most [`SkillListed::WHEN_MOST`] bytes.
-    /// Absent when `does` is all there is.
+    /// Absent for one whose moment nobody picks: a warning starts itself, another only by a person's
+    /// word or at its set time, and a small act of the robot's own is its thinking's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<String>,
     /// It has a function of its own, so a person can ask for it: the skills the thinking is told of.
@@ -889,10 +890,6 @@ pub struct SkillListed {
     /// How it stands (contract 0.296). Absent for one that is part of the robot itself, which nobody turns off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turned: Option<crate::SkillTurn>,
-    /// Nobody picks its moment (contract 0.326): it starts itself, as a warning does, only a person's
-    /// word starts it, or there is nothing in it to start. Absent is no.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub unpicked: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on: Vec<String>,
     /// What `skills/run` takes in `args` for it, checked there as listed

@@ -20,7 +20,9 @@ const NONE: &str = "none";
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Skill {
     pub name: String,
-    /// Its own sentence on when it is for, else on what it does.
+    /// Its own sentence on when it is for.
+    pub when: String,
+    /// What it does, for the agent that does it.
     pub does: String,
     /// Its steps by name, for one with several.
     pub steps: Vec<String>,
@@ -28,24 +30,25 @@ pub struct Skill {
     pub page: bool,
 }
 
-/// The skills the lamp may start by itself: those that are on, but one whose moment nobody picks
-/// (`unpicked`: eleven of the lamp's only a person's word starts, and with them on the list the right
-/// one was named in 1 of 24 moments, without them in 8) and one that would be refused, as its owner
-/// hasn't said yes to the camera it needs.
+/// The skills the lamp may start by itself: those that are on and say when they are for (`when`), but
+/// one that would be refused, as its owner hasn't said yes to the camera it needs. The lamp's own small
+/// acts say none: beside them on one list the model weighed thirty-four without end, and the thinking's
+/// own step does them anyway.
 pub fn skills(reply: &serde_json::Value) -> Vec<Skill> {
     let listed = reply["skills"].as_array().into_iter().flatten();
     listed
         .filter_map(|listed| serde_json::from_value(listed.clone()).ok())
         .filter(|listed: &pai_msgs::SkillListed| {
-            !listed.unpicked
-                && !listed.camera_waits
-                && matches!(listed.turned, None | Some(pai_msgs::SkillTurn::On))
+            !listed.camera_waits && matches!(listed.turned, None | Some(pai_msgs::SkillTurn::On))
         })
-        .map(|listed| Skill {
-            name: listed.skill,
-            does: listed.when.unwrap_or(listed.does),
-            steps: listed.on,
-            page: listed.page,
+        .filter_map(|listed| {
+            Some(Skill {
+                name: listed.skill,
+                when: listed.when?,
+                does: listed.does,
+                steps: listed.on,
+                page: listed.page,
+            })
         })
         .collect()
 }
@@ -53,7 +56,7 @@ pub fn skills(reply: &serde_json::Value) -> Vec<Skill> {
 /// What the model is told before the moment: the skills, then `page`, what memory gives of the day.
 fn opening(skills: &[Skill], page: &str) -> String {
     let list: Vec<String> = (skills.iter())
-        .map(|skill| format!("- {}: {}", skill.name, skill.does))
+        .map(|skill| format!("- {}: {}", skill.name, skill.when))
         .collect();
     with_page(&PROMPT.trim().replace("SKILLS", &list.join("\n")), page)
 }
@@ -134,7 +137,7 @@ impl Fitting {
             Some(skill) if skill.steps.len() > 1 => {
                 let told = (STEP.trim())
                     .replace("STEPS", &skill.steps.join(", "))
-                    .replace("SKILL", &format!("{}: {}", skill.name, skill.does));
+                    .replace("SKILL", &format!("{}: {}", skill.name, skill.when));
                 let ask = asked(&with_page(&told, &self.page), &self.moment);
                 self.call = Call::start(model, ask.clone(), STEP_WITHIN);
                 self.of = Some(skill.clone());
@@ -189,22 +192,22 @@ mod tests {
         assert_eq!(STEP.matches("STEPS").count(), 1);
     }
 
-    /// Those that are off, for good or until tomorrow, and one that starts itself aren't there to pick.
+    /// Those that are off, for good or until tomorrow, and those that say no moment aren't there to pick.
     #[test]
     fn only_a_skill_that_is_on_may_be_picked() {
         let reply = json!({"brief": null, "skills": [
             {"skill": "sip-of-water", "does": "Turns to you.", "when": "A hint to drink.", "turned": "on"},
-            {"skill": "posture", "does": "Says which part to ease.", "turned": "on", "on": ["neck", "trunk"]},
-            {"skill": "stand-up", "does": "Get up.", "turned": "off"},
-            {"skill": "sit-back", "does": "Sit back.", "turned": "off_until_tomorrow"},
-            {"skill": "smoky-air", "does": "Warns of smoke.", "turned": "on", "unpicked": true},
-            {"skill": "seen-drink", "does": "They drank.", "turned": "on", "camera_waits": true},
-            {"skill": "act-it-out", "does": "Acts it out.", "turned": "on", "page": true},
-            {"skill": "startle", "does": "It starts."},
+            {"skill": "posture", "does": "Says it.", "when": "They sit badly.", "turned": "on", "on": ["neck", "trunk"]},
+            {"skill": "stand-up", "does": "Get up.", "when": "They sat long.", "turned": "off"},
+            {"skill": "wind-down", "does": "Good night.", "when": "It is late.", "turned": "off_until_tomorrow"},
+            {"skill": "smoky-air", "does": "Warns of smoke.", "turned": "on"},
+            {"skill": "find-it", "does": "Looks for it.", "when": "It is lost.", "turned": "on", "camera_waits": true},
+            {"skill": "morning-mail", "does": "The mail.", "when": "Once a morning.", "turned": "on", "page": true},
+            {"skill": "music-sway", "does": "It sways."},
         ]});
         let skills = skills(&reply);
         let names: Vec<&str> = skills.iter().map(|skill| skill.name.as_str()).collect();
-        assert_eq!(names, ["sip-of-water", "posture", "act-it-out", "startle"]);
+        assert_eq!(names, ["sip-of-water", "posture", "morning-mail"]);
         assert_eq!(skills[1].steps, ["neck", "trunk"]);
         assert!(skills[2].page && !skills[0].page);
         let told = opening(&skills, "What they asked of you:\n1. No water.");

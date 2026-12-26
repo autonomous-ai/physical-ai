@@ -2,7 +2,7 @@
 //! trigger starts nothing any more, and `pai-thought` picks a skill by what it is for: so the
 //! moment its author wrote as `[[trigger]]` is told to it in words, in the units the facts have.
 
-use crate::{Skill, Test, Trigger, When};
+use crate::{Skill, SkillKind, Test, Trigger, When};
 use serde_json::Value;
 
 /// When a skill is for, as it is told to whoever picks its moment.
@@ -14,11 +14,17 @@ pub enum Told {
 }
 
 /// When `skill` is for. Its author's `when` stands alone: the triggers said beside it made one moment
-/// two, and the model weighed them without end. With a function of its own, `when` is about the call
-/// (#6218), so its triggers are told. None when it has neither.
+/// two, and the model weighed them without end. An installed one without it is told by its triggers.
+/// None for one whose moment nobody picks ([`Skill::unpicked`]), and for a small act of the lamp's own
+/// that says no `when`: the thinking does those by itself, by its acts, its light and its words.
 pub fn told(skill: &Skill) -> Option<Told> {
+    if skill.unpicked() {
+        return None;
+    }
     match &skill.when {
+        // With a function of its own, `when` is about the call (#6218).
         Some(when) if skill.tool.is_none() => Some(Told::Authors(when.clone())),
+        _ if skill.kind == SkillKind::Core => None,
         _ => said(skill).map(|moment| Told::Triggers(format!("{moment}."))),
     }
 }

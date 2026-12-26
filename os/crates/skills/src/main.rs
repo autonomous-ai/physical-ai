@@ -3084,23 +3084,19 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
         let does =
             one_line(&skill.description).or_else(|| engine.brief(&skill.name).and_then(one_line));
         let Some(does) = does else { continue };
-        // The lamp's own say it in what they do.
-        let when = (skill.kind != pai_skills::SkillKind::Core)
-            .then(|| pai_skills::moment::told(skill))
-            .flatten()
-            .and_then(|when| match when {
-                pai_skills::moment::Told::Authors(when) => one_line(&when),
-                // What its author says it does stands first and whole: cut off behind the triggers'
-                // words, nothing said what it was for.
-                pai_skills::moment::Told::Triggers(when) => {
-                    let end = if does.ends_with(['.', '!', '?', '…']) {
-                        ""
-                    } else {
-                        "."
-                    };
-                    Some(format!("{does}{end} {}", one_line(&when)?))
-                }
-            });
+        let when = pai_skills::moment::told(skill).and_then(|when| match when {
+            pai_skills::moment::Told::Authors(when) => one_line(&when),
+            // What its author says it does stands first and whole: cut off behind the triggers' words,
+            // nothing said what it was for.
+            pai_skills::moment::Told::Triggers(when) => {
+                let end = if does.ends_with(['.', '!', '?', '…']) {
+                    ""
+                } else {
+                    "."
+                };
+                Some(format!("{does}{end} {}", one_line(&when)?))
+            }
+        });
         let mut on: Vec<String> = Vec::new();
         if skill.triggers.len() > 1 {
             for name in skill
@@ -3127,7 +3123,6 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
             turned: pai_skills::package::cannot_turn_off(&skill.name, &skill.permissions)
                 .is_none()
                 .then(|| engine.turned(&skill.name, now_us)),
-            unpicked: skill.unpicked(),
             on,
             // Its words are a manifest's, whose line breaks the contract refuses: on one line, so a
             // skill isn't left out for them.
@@ -14680,8 +14675,10 @@ mod tests {
             ),
             "{told}"
         );
-        // One of the lamp's own says it in what it does.
-        assert_eq!(of("posture").when, None);
+        // One of the lamp's own that says when it is for is picked by it, and one that doesn't is the
+        // thinking's own small act.
+        assert!(of("posture").when.is_some());
+        assert_eq!(of("music-sway").when, None);
     }
 
     /// Every skill that ships and may be put on by itself says when it is for in one sentence, so none

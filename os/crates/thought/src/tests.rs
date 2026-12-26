@@ -2926,10 +2926,11 @@ impl Model for Picks {
     }
 }
 
-fn skill(name: &str, does: &str, steps: &[&str], page: bool) -> crate::fits::Skill {
+fn skill(name: &str, when: &str, steps: &[&str], page: bool) -> crate::fits::Skill {
     crate::fits::Skill {
         name: name.into(),
-        does: does.into(),
+        when: when.into(),
+        does: when.into(),
         steps: steps.iter().map(|&step| step.into()).collect(),
         page,
     }
@@ -3078,7 +3079,8 @@ async fn a_number_measured_anew_never_asks_whether_a_skill_fits() {
 }
 
 /// A skill may be for somebody who looks up from their work, or for music: whether their head is down
-/// and since when, and how long music has played, are told as `world/state` has them.
+/// and since when, how long music has played and that a part of it isn't well are told as
+/// `world/state` has them.
 #[tokio::test]
 async fn how_they_sit_now_and_music_are_told_to_the_skill_question() {
     for (state, told) in [
@@ -3089,7 +3091,8 @@ async fn how_they_sit_now_and_music_are_told_to_the_skill_question() {
         let quiet = skill("quiet-focus", "A warm word once they look up.", &[], false);
         let (model, mut stream) = Picks::stream(&[], &[quiet]);
         let desk = json!({"state": state, "since_us": 60_000_000, "sitting_since_us": 60_000_000});
-        let world = json!({"signals": {"desk": desk}, "heard": {"music_playing_s": 240}});
+        let world = json!({"signals": {"desk": desk}, "heard": {"music_playing_s": 240},
+            "self": {"health": "fault_camera"}});
         let now = pai_mind::now::Now::of(&world);
         let view = View {
             now,
@@ -3101,6 +3104,10 @@ async fn how_they_sit_now_and_music_are_told_to_the_skill_question() {
         assert!(asked.contains(told), "{asked}");
         assert!(
             asked.contains("Music has been playing here for 4 min."),
+            "{asked}"
+        );
+        assert!(
+            asked.contains("A part of you isn't well: fault_camera."),
             "{asked}"
         );
     }
