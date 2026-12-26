@@ -9371,8 +9371,7 @@ fn make(call: &Call, sockets: &Sockets, bus: &Bus) -> Step {
         // light back. The run is over once it is asked.
         Call::OutWhileAlone => {
             let source = format!("skill:{}", sockets.may.skill);
-            let args = json!({ "to": "off", "seconds": 86_400, "until": "someone",
-                "source": source });
+            let args = json!({ "to": "off", "until": "someone", "source": source });
             made(
                 "light out until somebody is there",
                 ask_act(sockets, "light", args),

@@ -216,8 +216,8 @@ claim}`, and answers its asker with what comes back
   person's stop (`act/request` from `pai-gate`, read here itself) ends one the
   lamp asked for itself, or a skill or an agent did, in work a person asked for too (`cut`, `stop`,
   by `person`). One a person asked for (`said_us`, which `pai-act` sends along for those alone) stays, as their own light does, and so does a computer's.
-- **For while nobody is there, or for as long as they are** ([0.381](contract/0.381.md), [0.387](contract/0.387.md)):
-  with `until` beside its `seconds` a light ends sooner, by who is there. The thinking may say `someone`, a skill both.
+- **For while nobody is there, or for as long as they are** ([0.381](contract/0.381.md), [0.387](contract/0.387.md), [0.407](contract/0.407.md)):
+  with `until` a light ends by who is there: sooner than its `seconds`, or by that alone where it has none. The thinking may say `someone`, beside its `seconds`; a skill both, with or without.
   `someone`: as `world/state`'s `here` says that somebody is there, they have their own light at once, as it was. A
   world that is silent for its 3 s or can't tell ends it too, so no light stays out on somebody the lamp doesn't see.
   `off` goes out over 30 s, as something falling asleep does.
