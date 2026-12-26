@@ -381,7 +381,7 @@ pub struct View {
     /// When a scheduled call finished and the local time it was for. Gone as soon
     /// as World has a sign of someone since then.
     pub rang: Option<(u64, String)>,
-    /// The lamp's local time ([`time_told`]), "09:32 on Tuesday"; empty when the clock isn't set.
+    /// The lamp's local time ([`time_told`]), "09:32 on Tuesday 22 December 2026"; empty when the clock isn't set.
     pub time: String,
     /// The routines on the person's page due now (`day::due`), told after the time.
     pub due: Vec<String>,
@@ -429,12 +429,14 @@ impl View {
 /// never set (a lamp up before the network), and a time told would be wrong.
 const CLOCK_SET_MS: u64 = 1_735_689_600_000;
 
-/// The lamp's local time at `unix_ms` in `zone`, as each moment tells it: "09:32 on Tuesday".
+/// The lamp's local time at `unix_ms` in `zone`, as each moment and each entry of the history tells
+/// it: "09:32 on Tuesday 22 December 2026". With the weekday alone no search of its own said which day
+/// it is, two of seven asked for 2024, and a page of more than a week had two Mondays (27 Dec, #12992).
 /// Empty before the clock was set ([`CLOCK_SET_MS`]). The stream is never told the time
 /// otherwise, and a routine "around 9:30 on weekdays" needs both.
 pub fn time_told(unix_ms: u64, zone: &pai_local_time::LocalTime) -> String {
     match clock(unix_ms, zone) {
-        Some(_) => pai_mind::time::at(zone, unix_ms),
+        Some(_) => pai_mind::time::dated(zone, unix_ms),
         None => String::new(),
     }
 }
