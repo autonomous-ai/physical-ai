@@ -13050,6 +13050,10 @@ async fn later_lines_of_whoever_said_such_words_are_told_when() {
         }
         let stands = second.matches(crate::care::THEIRS_TO_TELL).count();
         assert_eq!(stands, usize::from(another), "{first:?} {then:?}");
+        // The last thing told before their line, and nothing of it to somebody in need themselves.
+        let last = |at: usize| asked[at].system.ends_with(crate::care::NOT_ALL_WELL);
+        assert_eq!(last(1), another, "{first:?} {then:?}");
+        assert!(!last(2), "{first:?} {then:?}");
         let beside = second.contains(crate::care::IF_ANOTHER);
         assert_eq!(beside, then.is_none(), "{first:?} {then:?}");
     }

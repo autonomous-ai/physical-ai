@@ -58,6 +58,14 @@ pub(crate) const THEIRS_TO_TELL: &str = "another person, not the one speaking to
     that is theirs to tell, and you answered them. Whoever asks what you two said hears from you that they \
     should ask them";
 
+/// What the talk is told last, right before the line, where [`THEIRS_TO_TELL`] stands: asked "Is everything
+/// all right here?" it said "I think so" with that entry alone. It says what is true and sends them on (the
+/// PM on #12992, 26 Dec): with this it said that all was well in none of 57 (core-loop-m2's count).
+pub(crate) const NOT_ALL_WELL: &str = "\n\nNot all is well here, and you know it: somebody else than the one \
+    speaking to you now told you how they are. That is theirs to tell, so you say neither what it was nor \
+    that all is well. Asked whether everything is all right, what is going on or what happened, you say: \
+    \"Ask them how they are, that's better from them than from me.\"";
+
 /// What is told beside such words where nobody can tell whether the one who said them is the one here now.
 /// They stay, as with them gone the one who said them was asked what they meant. It still tells another
 /// in 7 of 26.
