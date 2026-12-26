@@ -1844,8 +1844,7 @@ fn a_long_step_frozen_past_20_min_for_heat_is_not_timed_out() {
     const MIN: u64 = 60_000;
     let lease = Lease::Fresh {
         boot: "a".into(),
-        physical: Some(false),
-        no_slide: false,
+        slide: pai_msgs::SlideState::Open,
     };
     let npm = in_namespace("1000", "1000", true, &[]);
     let mut watch = Watch::default();

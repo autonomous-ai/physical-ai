@@ -87,7 +87,6 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `voice/line` | – | `pai-voice` |
 | `voice/now` | – | `pai-voice` |
 | `voice/playout` | – | `pai-voice` |
-| `voice/privacy` | – | `pai-voice` |
 | `voice/said` | – | `pai-voice` |
 | `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
 | `voice/state` | – | `pai-voice` |

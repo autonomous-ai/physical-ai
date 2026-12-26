@@ -10,10 +10,10 @@ use pai_msgs::{
     ActProgress, ActTurn, ActionDone, AirState, Bodies, BodyGesture, BodyMotors, BodyNow,
     CallVerdict, ConsentState, ControlGesture, ControlsState, ExpressionState, Faces, FacesAged,
     GateSenses, Hand, HeadPet, Health, HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture,
-    Light, LightShow, MemoryForgot, MemoryForgotOne, MicrophonePrivacy, MindState, NameHeard,
-    RoomActivity, RoomPresence, SaidLine, ScheduleDue, ScheduleNext, SetupMeeting, SetupZone,
-    SoundClasses, Speech, StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn, TaskStatus,
-    TasksProgress, TouchEvent, TouchState, VoiceMute, VoiceNow, VoicePlayout, VoiceState,
+    Light, LightShow, MemoryForgot, MemoryForgotOne, MindState, NameHeard, RoomActivity,
+    RoomPresence, SaidLine, ScheduleDue, ScheduleNext, SetupMeeting, SetupZone, SoundClasses,
+    Speech, StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn, TaskStatus, TasksProgress,
+    TouchEvent, TouchState, VoiceMute, VoiceNow, VoicePlayout, VoiceState,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -66,7 +66,7 @@ pub enum Input {
     Line,
     Playout,
     Mute,
-    Privacy,
+    Senses,
     Tasks,
     Due,
     Sound,
@@ -172,7 +172,7 @@ impl Input {
         Input::Line,
         Input::Playout,
         Input::Mute,
-        Input::Privacy,
+        Input::Senses,
         Input::Tasks,
         Input::Due,
         Input::Sound,
@@ -233,6 +233,7 @@ impl Input {
             Input::Camera if cfg!(target_os = "linux") => Some(GateSenses::WRITERS),
             Input::Mind if cfg!(target_os = "linux") => Some(MindState::WRITERS),
             Input::Talk if cfg!(target_os = "linux") => Some(TalkState::WRITERS),
+            Input::Senses if cfg!(target_os = "linux") => Some(GateSenses::WRITERS),
             _ => None,
         }
     }
@@ -301,7 +302,7 @@ impl Input {
             Input::Line => (SaidLine::TOPIC, SaidLine::TYPE),
             Input::Playout => (VoicePlayout::TOPIC, VoicePlayout::TYPE),
             Input::Mute => (VoiceMute::GATE_TOPIC, VoiceMute::TYPE),
-            Input::Privacy => (MicrophonePrivacy::TOPIC, MicrophonePrivacy::TYPE),
+            Input::Senses => (GateSenses::TOPIC, GateSenses::TYPE),
             Input::Tasks => (TaskStatus::TOPIC, TaskStatus::TYPE),
             Input::Due => (ScheduleDue::TOPIC, ScheduleDue::TYPE),
             Input::Sound => (SoundClasses::TOPIC, SoundClasses::TYPE),
@@ -319,31 +320,24 @@ pub struct Counts {
     pub unreadable: u64,
     /// Reads that failed.
     pub failing: u64,
-    /// Slide readings the voice's own check refuses: an unsound lease,
-    /// another boot's, or a message and lease that disagree. Never taken.
+    /// Words of the gate's that fail their own check. Never taken.
     pub refused: u64,
-    /// Sound slide readings whose lease had run out when they were read:
-    /// the slide was so then, and is not known now. Never taken.
+    /// Words of the gate's read after they had run out: the slide was so then, and is not known now.
+    /// Never taken.
     pub late: u64,
 }
 
-/// What a message is judged by as it is read: the lamp's boot, whose
-/// monotonic clock a slide reading's lease runs on, and the clocks now.
+/// What a message is judged by as it is read: the clocks now.
 #[derive(Clone, Copy, Debug)]
-pub struct Clock<'a> {
-    /// `pai_bus::kernel_boot_id`, the id the voice's reader checks a lease
-    /// by. None where it cannot be read: then no reading of the slide is
-    /// taken, and it stays unknown.
-    pub boot: Option<&'a str>,
+pub struct Clock {
     pub now_us: u64,
     pub now_unix_ms: u64,
 }
 
-impl<'a> Clock<'a> {
+impl Clock {
     /// The lamp's clocks, read now.
-    pub fn now(boot: Option<&'a str>) -> Self {
+    pub fn now() -> Self {
         Self {
-            boot,
             now_us: monotonic_us(),
             now_unix_ms: unix_ms(),
         }
@@ -362,13 +356,7 @@ pub fn unix_ms() -> u64 {
 /// Takes one message on `input`'s topic into `world`. A payload that is
 /// not its type is counted and passed over: nothing of it is said, as it
 /// may hold what was heard.
-pub fn feed(
-    world: &mut World,
-    input: Input,
-    message: &Message,
-    clock: Clock<'_>,
-    counts: &mut Counts,
-) {
+pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, counts: &mut Counts) {
     // The body and the air sensor stamp by the time since they started
     // (`docs/bus.md`: a stamp is its writer's own clock), which says nothing
     // beside the others' times and `now_us`: theirs are taken as they come.
@@ -387,7 +375,7 @@ pub fn feed(
         world.voice_gone(at);
     }
     let read = match input {
-        Input::Privacy => return slide(world, message, clock, counts),
+        Input::Senses => return senses(world, message, clock, counts),
         Input::Faces => message.parse::<FacesAged>().map(|v| {
             world.eyes_boot(&message.header.boot);
             let age_ms = v.age_ms;
@@ -649,39 +637,16 @@ pub fn feed(
     }
 }
 
-/// A reading of the slide is taken only as the voice's own reader takes it
-/// (`privacy_bus::LeaseReader`): `MicrophonePrivacy::from_message` on this
-/// boot's clock, now. That refuses an unsound lease, one of another boot,
-/// and a message whose header and lease disagree (#9161). A refused or late
-/// reading stays out of the moment, so the slide stays unknown.
-fn slide(world: &mut World, message: &Message, clock: Clock<'_>, counts: &mut Counts) {
-    if message.parse::<MicrophonePrivacy>().is_err() {
-        counts.unreadable += 1;
-        return;
-    }
-    let Some(boot) = clock.boot else {
-        counts.refused += 1;
-        return;
-    };
-    match MicrophonePrivacy::from_message(message, boot, clock.now_us, clock.now_unix_ms) {
-        Ok(privacy) => {
-            world.privacy(&privacy, message.header.at_us);
+/// The gate's word on the senses, taken only while it lasts: one read later is of a slide that may have
+/// moved since, so it stays unknown.
+fn senses(world: &mut World, message: &Message, clock: Clock, counts: &mut Counts) {
+    match message.parse::<GateSenses>() {
+        Err(_) => counts.unreadable += 1,
+        Ok(senses) if senses.check().is_err() => counts.refused += 1,
+        Ok(_) if message.header.expired_at(clock.now_unix_ms) => counts.late += 1,
+        Ok(senses) => {
+            world.senses(&senses, message.header.at_us);
             counts.received += 1;
-        }
-        Err(_) => {
-            // Sound as it was sent, and only read after its lease ran out.
-            let header = &message.header;
-            let late =
-                MicrophonePrivacy::from_message(message, boot, header.at_us, header.at_unix_ms)
-                    .is_ok_and(|privacy| {
-                        clock.now_us >= privacy.expires_at_us
-                            || header.expired_at(clock.now_unix_ms)
-                    });
-            if late {
-                counts.late += 1;
-            } else {
-                counts.refused += 1;
-            }
         }
     }
 }
@@ -699,14 +664,9 @@ pub fn gone(world: &mut World, input: Input, now_us: u64) {
 
 /// Takes what is waiting on every topic, without waiting, and what the bus
 /// says of each topic's source. True if anything was read.
-pub fn look(
-    world: &mut World,
-    ears: &mut [(Input, Subscriber)],
-    boot: Option<&str>,
-    counts: &mut Counts,
-) -> bool {
+pub fn look(world: &mut World, ears: &mut [(Input, Subscriber)], counts: &mut Counts) -> bool {
     let now = || (monotonic_us(), unix_ms());
-    look_on(world, ears, None, boot, counts, &now)
+    look_on(world, ears, None, counts, &now)
 }
 
 /// [`look`], on the clocks `now` gives, `(monotonic_us, unix_ms)`: the
@@ -717,14 +677,12 @@ pub fn look_on(
     world: &mut World,
     ears: &mut [(Input, Subscriber)],
     ready: Option<&pai_bus::Ready>,
-    boot: Option<&str>,
     counts: &mut Counts,
     now: &dyn Fn() -> (u64, u64),
 ) -> bool {
-    let clock = |boot| {
+    let clock = || {
         let (now_us, now_unix_ms) = now();
         Clock {
-            boot,
             now_us,
             now_unix_ms,
         }
@@ -742,10 +700,10 @@ pub fn look_on(
             match subscriber.recv(Duration::ZERO) {
                 Ok(Some(message)) => {
                     any = true;
-                    if input == Input::Privacy {
+                    if input == Input::Senses {
                         newest_slide = Some(message);
                     } else {
-                        feed(world, input, &message, clock(boot), counts);
+                        feed(world, input, &message, clock(), counts);
                     }
                 }
                 Ok(None) => break,
@@ -756,7 +714,7 @@ pub fn look_on(
             }
         }
         if let Some(message) = newest_slide {
-            feed(world, input, &message, clock(boot), counts);
+            feed(world, input, &message, clock(), counts);
         }
         // Gone now, by the bus's latest word on the source: a gone and a
         // back noticed together are a source that began again, whose new
