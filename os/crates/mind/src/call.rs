@@ -1359,8 +1359,6 @@ impl Line {
         self.waits = true;
     }
 
-    }
-
     /// It asked for a stop or a pause, and that was said.
     fn stops(&self) -> bool {
         self.asked.is_some() && !self.unsure
