@@ -1,5 +1,6 @@
 """chain.py's own tests, on made-up messages: a right chain is right, and each single break is found at its own step."""
 import copy
+import json
 import importlib.util
 import os
 import unittest
@@ -82,7 +83,9 @@ OWN = [
     (8, "hearing/turn", "hear", {"line": "l0", "state": "speaking"}),
     (9, "hearing/turn", "hear", {"line": "l0", "state": "ended"}),
     (11, "mind/decision", "mind", {"id": "d3", "cause": "moment", "cause_id": "t1-0", "said": True, "says": ["d3-s1"]}),
-    (11, "voice/line", "speak", {"by": "lamp", "text": "Your tea is ready.", "ask": "d3-s1"}),
+    end(11.2, "speak", "d3-s1", "started"),
+    (11.2, "voice/state", "speak", {"state": "speaking"}),
+    (12.9, "voice/line", "speak", {"by": "lamp", "text": "Your tea is ready.", "ask": "d3-s1"}),
     end(13, "act", "t1-0", cause="t1"),
     world(13.2, "t1-0"),
     world(30, "t1-0"),
@@ -180,13 +183,13 @@ class Chain(unittest.TestCase):
         rows = [(9, "voice/state", "speak", {"state": "speaking"}), (10, "hearing/line", "hear", {"line": "l1", "final": True, "words": "Hey Lamp, stop."}),
                 (10, "call/verdict", "call", {"line": "l1", "kind": "stop", "settled": True, "called": {"open": False}}),
                 (10, "gate/hold", "gate", {"scopes": ["speak", "move"]}), (10.2, "voice/state", "speak", {"state": "resting"}), world(30)]
-        cases = chain.cases_of(bus(rows), [(10.0, "call", "Hey Lamp, stop.")], 0)
+        cases = chain.cases_of(bus(rows), [chain.Said(10 * S, 10 * S, "Hey Lamp, stop.", sounded=True)], 0)
         self.assertEqual((len(cases[1]), len(cases[4]), len(cases[5])), (1, 0, 0))
         # Nobody heard its sound: on a lamp that is the fault itself, and a scene had no sound to hear.
-        self.assertEqual(chain.follow(1, bus(rows + [(1, "stop/heard", "stop", {})]), cases[1][0])[0], (chain.WRONG, "not heard"))
+        self.assertEqual(chain.follow(1, bus(rows + [(1, "stop/heard", "stop", {})]), cases[1][0])[0], (chain.WRONG, "only by its words"))
         scene = bus(rows + [(1, "stop/heard", "stop", {})])
         scene.scene = True
-        self.assertEqual(chain.follow(1, scene, chain.cases_of(scene, [(10.0, "call", "Hey Lamp, stop.")], 0)[1][0])[0][0], chain.UNSEEN)
+        self.assertEqual(chain.follow(1, scene, chain.cases_of(scene, [chain.Said(10 * S, 10 * S, "Hey Lamp, stop.", sounded=False)], 0)[1][0])[0][0], chain.UNSEEN)
 
     def test_a_hand_on_the_head_breaks_where_it_breaks(self):
         tap, stop = (lambda b: b.get("gesture") == "touch"), (lambda b: (b.get("action") or {}).get("kind") == "stop")
@@ -351,6 +354,113 @@ class Chain(unittest.TestCase):
         self.breaks(3, thought(OWN + [end(13.5, "speak", "t1-0")]), "one end for the ask")
         self.breaks(3, thought([(a - 5 if t == "world/state" and a < 10 else a, t, w, b) for a, t, w, b in OWN]), "it knows the world as it is")
 
+    # Reviewer 5's nine rows (8085396792) and what goes with them: each through `cases_of`, by what was really said.
+    def judged(self, messages, *said, start=0):
+        its = bus(messages + [world(60)])
+        cases = chain.cases_of(its, [chain.Said(int(a * S), int(e * S), words, ours) for a, e, words, ours in said], start)
+        return {flow: [(case, chain.follow(flow, its, case)) for case in rows] for flow, rows in cases.items()}
+
+    def broken(self, judged, flow):
+        return [chain.FLOWS[flow][1][n][0] for _, steps in judged[flow] for n, (how, _) in enumerate(steps) if how == chain.WRONG]
+
+    ASKED = (9.5, 11, "Hey Lamp, what day is it?", True)
+
+    def test_a_call_as_it_was_said(self):
+        fine = self.judged(CALL, self.ASKED)
+        self.assertEqual((self.broken(fine, 4), len(fine[4]), len(fine[5])), ([], 1, 0))
+        # Other words than were said: compared with what was heard, it would be right.
+        self.assertEqual(self.broken(self.judged(but(CALL, "hearing/line", words="Hey Lamp, what may is hid?"), self.ASKED), 4), ["the line is heard once, with the right words"])
+        # Only a weak first sign of its name.
+        self.assertEqual(self.broken(self.judged(but(CALL, "name/heard", score=0.5), self.ASKED), 4), ["its name is heard, by the sound"])
+        # The words were over at 9.2 s, and the answer came at 14.9 s.
+        slow = [(m[0] + 2.9 if m[0] >= 11.5 and m[1] != "world/state" else m[0], *m[1:]) for m in CALL]
+        self.assertEqual(self.broken(self.judged([m for m in slow if m[1] != "world/state"] + [world(17, "d1-s1")], (7, 9.2, "Hey Lamp, what day is it?", True)), 4), ["it begins within 4 s"])
+
+    def test_a_call_it_missed_is_in_the_table_and_breaks_once(self):
+        unheard = [m for m in CALL if m[1] in ("name/heard", "act/request", "act/progress") and "d1" not in str(m[3])] + [m for m in CALL if m[1] == "world/state"]
+        others = [(1, topic, by, {"id": "x"}) for _, topic, by, _ in CALL]
+        self.assertEqual(self.broken(self.judged(others + unheard, self.ASKED), 4)[:1], ["the line is heard once, with the right words"])
+        self.assertEqual(len(self.broken(self.judged(others + unheard, self.ASKED), 4)), 1)
+        # Heard, and taken as not for the lamp.
+        shut = [m for m in but(CALL, "call/verdict", called={"open": False, "why": None}) if m[1] not in ("act/turns", "mind/decision", "voice/line", "voice/state") and "d1" not in str(m[3])]
+        table = self.judged(others + shut, self.ASKED)
+        self.assertEqual((len(table[4]), self.broken(table, 4)), (1, ["it is judged once: for the lamp"]))
+
+    def test_a_line_nobody_said(self):
+        noise = [(20, "hearing/line", "hear", {"line": "l9", "final": True, "words": "you"})]
+        table = self.judged(CALL + noise, self.ASKED)
+        self.assertEqual(self.broken(table, 4), ["nothing is heard that nobody said"])
+        self.assertEqual(table[5][0][1][0], (chain.WRONG, "nobody said it"))
+        answered = self.judged(CALL + noise + [(21, "mind/decision", "mind", {"id": "d9", "cause": "line", "cause_id": "l9", "said": True})], self.ASKED)
+        self.assertEqual(answered[5][0][1][0][1], "nobody said it, and it answered")
+
+    def test_a_stop_as_it_was_said(self):
+        said = (9.7, 10, "Stop.", True)
+        self.assertEqual(self.broken(self.judged(STOP, said), 1), [])
+        # Nobody said it, and it cut its words.
+        table = self.judged(STOP, (2, 3, "Nice weather today.", False))
+        self.assertEqual(table[1][0][1][0], (chain.WRONG, "nobody said it"))
+        # Said and never heard.
+        deaf = self.judged([m for m in STOP if m[1] not in ("stop/heard", "gate/hold") and m[0] != 10.1] + [(1, "stop/heard", "stop", {}), (1, "gate/hold", "gate", {})],
+                           (1, 1.2, "Stop.", True), said)
+        self.assertEqual([steps[0] for _, steps in deaf[1]][-1], (chain.WRONG, "not heard"))
+        self.assertEqual({how for how, _ in deaf[1][-1][1][1:]}, {chain.NOTHING})
+        # It stopped by its words alone, a second later (Reviewer 1, 8085222951).
+        late = [(m[0] + 1, *m[1:]) if 10 <= m[0] < 11 else m for m in STOP if m[1] != "stop/heard"]
+        late += [(1, "stop/heard", "stop", {}), (11, "hearing/line", "hear", {"line": "l5", "final": True, "words": "stop"}), (11, "call/verdict", "call", {"line": "l5", "kind": "stop", "settled": True, "called": {"open": False}})]
+        self.assertEqual(self.judged(late, (0.8, 1.1, "Stop.", True), said)[1][-1][1][0], (chain.WRONG, "only by its words"))
+        self.assertEqual(self.judged(late, (0.8, 1.1, "Stop.", True), said)[1][-1][1][1][0], chain.RIGHT)
+
+    def test_over_somebodys_words(self):
+        # They speak from 9 to 12 s, and the lamp begins at 11.2 s.
+        over = self.judged(OWN, (9, 12, "so I said to her that it was fine", False))
+        self.assertEqual((self.broken(over, 3), self.broken(over, 19)), (["not over anybody's words"], ["not over anybody's words"]))
+        # Nobody speaks as it begins, and they cut in at 12.5 s.
+        cuts_in = self.judged(OWN + [(12.5, "hearing/turn", "hear", {"line": "l7", "state": "speaking"})], (12.5, 14, "oh that was quick", False))
+        self.assertEqual((self.broken(cuts_in, 3), self.broken(cuts_in, 19)), ([], []))
+
+    def test_nothing_to_look_at_is_never_right(self):
+        passed = [m for m in OWN if m[1] not in ("mind/decision", "voice/line", "voice/state") and m[2] != "speak"]
+        passed = but(passed, "act/turns", turn="passed")
+        steps = chain.follow(3, bus(passed), {"ask": next(m for m in bus(passed).of["act/request"]), "id": ""})
+        self.assertEqual([how for how, _ in steps][4:7], [chain.NOTHING] * 3)
+
+    def test_the_same_words_again(self):
+        long = "Here is the news: three things happened today."
+        say = lambda at, text: [(at, "voice/state", "speak", {"state": "speaking"}), (at + 3, "voice/line", "speak", {"by": "lamp", "text": text}), (at + 3, "voice/state", "speak", {"state": "resting"})]
+        turn = [(1, "hearing/turn", "hear", {"line": "l0", "state": "ended"})]
+        self.assertEqual(self.broken(self.judged(turn + say(5, long) + say(12, long)), 19), ["not the same words again within a minute"])
+        self.assertEqual(self.broken(self.judged(turn + say(5, long) + say(12, "Your tea is ready, and it is hot by now.")), 19), [])
+        self.assertEqual(self.broken(self.judged(turn + say(5, "Yes?") + say(12, "Yes?")), 19), [])
+
+    def test_a_timer_that_never_rang(self):
+        row = {"id": 4, "set_unix_ms": 1_000_000, "due_unix_ms": 1_020_000}
+        # Told each second from the moment it was set, at 10 s: due at 30 s.
+        planned = lambda until: [(1, "schedule/due", "schedule", {}), (1, "schedule/next", "schedule", {"items": []})] + [(at, "schedule/next", "schedule", {"items": [row]}) for at in range(10, until)]
+        table = self.judged(planned(30))
+        self.assertEqual((len(table[9]), self.broken(table, 9)), (1, ["the schedule tells that it is due, at its time"]))
+        # Called off at 20 s it is owed no more.
+        self.assertEqual(self.judged(planned(20))[9], [])
+
+    def test_a_run_on_a_lamp_is_read_on_the_lamps_clock(self):
+        import tempfile
+        ahead = 5000  # The Mac's clock is 5 s ahead, in milliseconds.
+        with tempfile.TemporaryDirectory() as folder:
+            with open(os.path.join(folder, "bus.jsonl"), "w") as out:
+                for at, topic, by, body in CALL + [world(60)]:
+                    out.write(json.dumps({"t": topic, "at": int(at * 1000) + ahead, "by": by, "b": {**body, "at_us": int(at * S)}}) + "\n")
+            with open(os.path.join(folder, "cases.jsonl"), "w") as out:
+                out.write(json.dumps({"id": "c1", "row": "You ask", "want": "Saturday", "said": [{"words": self.ASKED[2], "from": 9500 + ahead, "to": 11000 + ahead}]}) + "\n")
+            its, said = chain.lamp_run(folder)
+            cases = chain.cases_of(its, said, 0)
+            self.assertEqual((said[0].a, said[0].e), (int(9.5 * S), 11 * S))
+            self.assertEqual({how for how, _ in chain.follow(4, its, cases[4][0])}, {chain.RIGHT})
+
+    def test_what_was_said_is_unknown_without_a_list(self):
+        its = bus(CALL + [world(60)])
+        steps = chain.follow(4, its, chain.cases_of(its, None, 0)[4][0])
+        self.assertEqual([n for n, (how, _) in enumerate(steps) if how == chain.UNSEEN], [1, 2, 11])
+
     def test_a_line_with_no_name(self):
         line = [(10, "hearing/line", "hear", {"line": "l3", "final": True, "words": "nice weather"}),
                 (10, "act/request", "expression", {"id": "called-2", "cause": "called", "from": "expression", "action": {"kind": "light", "args": {"line": "l3"}}}),
@@ -457,9 +567,10 @@ class Chain(unittest.TestCase):
     def test_a_scene_tells_what_was_said(self):
         import tempfile
         with tempfile.NamedTemporaryFile("w", suffix=".scene", delete=False) as out:
-            out.write("# a day\n0:10 say Hey Lamp, what day is it?\n1:12.5 stop sound\n80 say nice weather\n")
+            out.write("# a day\n0:10 say Hey Lamp, what day is it?\n1:12.5 stop sound\n80 say nice weather\n1:30 speak 1:35.5 and warm\n")
         try:
-            self.assertEqual([(at, kind) for at, kind, _ in chain.scene_lines(out.name)], [(10, "call"), (72.5, "cut"), (80, "said")])
+            self.assertEqual([(s.a / S, s.e / S, s.words, s.sounded) for s in chain.scene_said(out.name)],
+                             [(10, 10, "Hey Lamp, what day is it?", False), (72.5, 72.5, "stop", True), (80, 80, "nice weather", False), (90, 95.5, "and warm", False)])
         finally:
             os.unlink(out.name)
 
