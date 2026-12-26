@@ -11130,19 +11130,36 @@ async fn a_stop_and_a_wait_have_a_decision_too() {
     let by = std::time::Instant::now() + Duration::from_secs(5);
     let not_called = json!({"line": "h-1", "called": {"open": false}, "waited_ms": 9, "at_us": 9,
         "settled": true});
-    let quiet = |line: &str, kind: &str| {
-        json!({"line": line, "called": {"open": true, "why": "window"}, "waited_ms": 9, "at_us": 9,
-            "settled": true, "kind": kind})
+    // As the judge itself tells a stop or a "wait" that was heard and written: it opens nothing.
+    let quiet = |line: &str, kind: pai_msgs::CallKind, words: &str| {
+        let mut judge = crate::call::Call::new();
+        judge.voice(pai_msgs::Voice::Speaking, 1_000_000);
+        judge.turn(line, pai_msgs::TurnState::Speaking, 2_000_000);
+        let over = pai_msgs::StopOver {
+            words: true,
+            r#move: false,
+        };
+        judge.stop_heard(Some(kind), over, 2_400_000);
+        judge.turn(line, pai_msgs::TurnState::Ended, 3_000_000);
+        let heard = json!({"line": line, "final": true, "called": {"open": false},
+            "start_us": 2_000_000, "words": words});
+        judge.words(&serde_json::from_value(heard).unwrap(), 3_000_000);
+        let settled = judge.take(3_000_000).into_iter().find(|told| told.settled);
+        let settled = settled.expect("settled");
+        assert!(!settled.called.open && settled.kind == Some(kind));
+        json!(settled)
     };
+    let stop_said = quiet("h-2", pai_msgs::CallKind::Stop, "Stop.");
+    let pause_said = quiet("h-3", pai_msgs::CallKind::Pause, "Hold on.");
     // Said again until the reader has begun, as a verdict may be.
     while kept.all().len() < 2 {
         assert!(std::time::Instant::now() < by, "{:?}", kept.all());
-        for verdict in [&not_called, &quiet("h-2", "stop"), &quiet("h-3", "pause")] {
+        for verdict in [&not_called, &stop_said, &pause_said] {
             call.publish_json(crate::clock::now_us(), verdict).unwrap();
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    let mut again = quiet("h-2", "stop");
+    let mut again = stop_said.clone();
     again["again"] = json!("had");
     call.publish_json(crate::clock::now_us(), &again).unwrap();
     tokio::time::sleep(Duration::from_millis(200)).await;
