@@ -1767,6 +1767,9 @@ fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
     assert!(speaking.contains("what they take back in the end"));
     // It promised to watch the door and to record, with nothing that does either (5 of 6).
     assert!(speaking.contains("What none of them does, like that, you can't promise"));
+    // Shown only moves as calls, it answered "where are my keys?" with one: "[scanning] Hm, let me look. I can't see
+    // them from here", and had no picture. It looked for 50 of 71 questions; shown this, for 70 of 71 (26 Dec).
+    assert!(speaking.contains(&format!("You call {}, and it says for you", see::NAME)));
     for name in ["happy_wiggle", "curious"] {
         assert!(speaking.contains(&format!("You call act with {name}")));
         assert!(
