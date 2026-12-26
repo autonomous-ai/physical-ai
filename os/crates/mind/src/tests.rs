@@ -3082,25 +3082,37 @@ fn a_find_is_told_what_was_heard_of_a_remark_that_was_cut() {
     let mut ends = bus
         .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "voice")
         .unwrap();
-    for (ask, heard, told) in [
-        ("d-1-s1", 7, "you said: \"I think a\" (cut short)"),
+    // As `pai-speak` ends such a line, then as `pai-voice` does, with no word of how much was heard.
+    let all = "I think a person has two hundred and six bones.";
+    for (ask, went, heard, was) in [
         (
-            "d-2-s1",
-            38,
-            "you said: \"I think a person has two hundred and six bones.\"",
+            "d-1-s1",
+            "cut",
+            Some(7),
+            ("I think a", true, all[9..].trim()),
         ),
+        ("d-2-s1", "did", Some(38), (all, false, "")),
+        ("d-3-s1", "cut", None, (all, true, "")),
+        ("d-4-s1", "did", None, (all, false, "")),
     ] {
-        let line = json!({"text": "I think a person has two hundred and six bones.", "by": "skill",
-            "source": "exact", "app": "mind", "ask": ask});
+        let line =
+            json!({"text": all, "by": "skill", "source": "exact", "app": "mind", "ask": ask});
         voice.publish_json(crate::clock::now_us(), &line).unwrap();
-        let cut = heard < 38;
-        let end = json!({"ask": ask, "cause": "d-1", "who": "voice", "what": "say",
-            "outcome": if cut { "cut" } else { "did" }, "why": cut.then_some("cancelled"),
-            "by": cut.then_some("person"), "at_us": 1, "took_ms": 900, "heard": heard});
+        let cut = went == "cut";
+        let end = json!({"ask": ask, "cause": "d-1", "who": "voice", "what": "say", "outcome": went,
+            "why": cut.then_some("user_interrupted"), "by": cut.then_some("person"), "at_us": 1,
+            "took_ms": 900, "heard": heard});
         ends.publish_json(crate::clock::now_us(), &end).unwrap();
         let own = senses.own_lines();
-        let note = crate::looked::since_note(&[own.last().unwrap()]);
-        assert!(note.contains(&format!("\n- 0 s ago, {told}\n")), "{note}");
+        let last = own.last().unwrap();
+        assert_eq!(
+            (last.text.as_str(), last.cut, last.unheard.as_str()),
+            was,
+            "{ask}"
+        );
+        let mark = if cut { " (cut short)" } else { "" };
+        let told = format!("\n- 0 s ago, you said: \"{}\"{mark}\n", was.0);
+        assert!(crate::looked::since_note(&[last]).contains(&told));
     }
     assert_eq!(crate::looked::since_note(&[]), "");
 }
