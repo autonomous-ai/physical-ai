@@ -93,7 +93,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::VoiceSetReply>(&mut failed, "topics.md voice/set/reply", r#"{"value": "example", "changed": true, "note": "example"}"#);
     check::<pai_msgs::VoiceSetRequest>(&mut failed, "topics.md voice/set/request", r#"{"line": "example", "name": "example", "value": "example"}"#);
     check::<pai_msgs::VoiceSound>(&mut failed, "topics.md voice/sound", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "session_id": "example", "turn": 1, "request": 1, "start_us": 1, "end_us": 1, "level": 0.5, "audio_generation": 1}"#);
-    check::<pai_msgs::VoiceState>(&mut failed, "topics.md voice/state", r#"{"state": "resting"}"#);
+    check::<pai_msgs::VoiceState>(&mut failed, "topics.md voice/state", r#"{"state": "resting", "remark": true}"#);
     check::<pai_msgs::SttUse>(&mut failed, "topics.md voice/stt", r#"{"model": "nova", "open": true, "why": "line", "request": 1, "from_us": 1, "took_ms": 1, "used": true}"#);
     check::<pai_msgs::VoiceTiming>(&mut failed, "topics.md voice/timing", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "session_id": "example", "turn": 1, "request": 1, "state": "resting", "accepting_input": true, "event": "state", "first_audio_us": 1}"#);
     check::<pai_msgs::VoiceTone>(&mut failed, "topics.md voice/tone", r#"{"request": 1, "arousal": 0.5, "sure": 0.5, "valence": 0.5}"#);
@@ -203,6 +203,8 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::SeenOptIn>(&mut failed, "topics.md seen/opt_in", r#"{"on": true}"#);
     check::<pai_msgs::ServicesLinkedReply>(&mut failed, "topics.md services/linked/reply", r#"{"linked": [{"name": "example", "ended": true}]}"#);
     check::<pai_msgs::ServicesLinkedRequest>(&mut failed, "topics.md services/linked/request", r#"{"line": "example"}"#);
+    check::<pai_msgs::ServicesReadReply>(&mut failed, "topics.md services/read/reply", r#"{"result": {}, "why": "example"}"#);
+    check::<pai_msgs::ServicesReadRequest>(&mut failed, "topics.md services/read/request", r#"{"line": "example", "args": {}}"#);
     check::<pai_msgs::SetupLanguage>(&mut failed, "topics.md setup/language", r#"{"language": "example"}"#);
     check::<pai_msgs::SetupMeeting>(&mut failed, "topics.md setup/meeting", r#"{"began_ms": 1, "ended_ms": 1, "seen_ms": 1, "face_ms": 1, "petted_ms": 1, "called_ms": 1, "updating": true}"#);
     check::<pai_msgs::SetupVoice>(&mut failed, "topics.md setup/voice", r#"{"voice": "example", "own": "example"}"#);

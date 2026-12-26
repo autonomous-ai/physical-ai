@@ -6,7 +6,10 @@ use pai_bus::{Bus, Writer, service::Calls};
 pub const VOLUME_CALL: &str = "volume/call";
 pub const TYPE: &str = "pai_msgs/VolumeCall";
 /// The only server its answers are taken from.
-pub const SERVER: &[Writer] = &[Writer::new("pai-voice.service", "root")];
+pub const SERVER: &[Writer] = &[
+    Writer::new("pai-voice.service", "root"),
+    Writer::new("pai-sound.service", "pai"),
+];
 /// The one call that reads: `{"ok":true,"result":{"level":{"volume","raw","max_volume"}}}`.
 pub const LEVEL: &str = "volume_level";
 

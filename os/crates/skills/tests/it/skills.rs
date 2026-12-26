@@ -7875,12 +7875,7 @@ show = "short"
     assert_eq!(program.colours(1), ["purple"]);
     program
         .voice
-        .publish_json(
-            1,
-            &VoiceState {
-                state: pai_msgs::Voice::Listening,
-            },
-        )
+        .publish_json(1, &VoiceState::of(pai_msgs::Voice::Listening))
         .unwrap();
     program.heard("wait");
     program.clock.skip(Duration::from_millis(400));
@@ -7912,12 +7907,7 @@ show = "short"
     assert_eq!(program.colours(1), ["purple"]);
     program
         .voice
-        .publish_json(
-            1,
-            &VoiceState {
-                state: pai_msgs::Voice::Listening,
-            },
-        )
+        .publish_json(1, &VoiceState::of(pai_msgs::Voice::Listening))
         .unwrap();
     program.heard_in(words, Some(turn));
     program.clock.skip(Duration::from_millis(400));
@@ -8016,7 +8006,7 @@ enum AfterCut {
 impl ToolProgram {
     /// The voice now `state`.
     fn voice_is(&mut self, state: pai_msgs::Voice) {
-        self.voice.publish_json(1, &VoiceState { state }).unwrap();
+        self.voice.publish_json(1, &VoiceState::of(state)).unwrap();
         // The program looks at the voice every 20 ms.
         std::thread::sleep(Duration::from_millis(100));
     }
@@ -8767,12 +8757,7 @@ fn someone_speaking_ends_a_search_its_pose_and_its_light() {
     assert!(!held.is_empty(), "{held:?}");
     program
         .voice
-        .publish_json(
-            1,
-            &VoiceState {
-                state: pai_msgs::Voice::Listening,
-            },
-        )
+        .publish_json(1, &VoiceState::of(pai_msgs::Voice::Listening))
         .unwrap();
     program.heard("try the left");
     program.clock.skip(Duration::from_millis(300));
@@ -8786,12 +8771,7 @@ fn someone_speaking_ends_a_search_its_pose_and_its_light() {
     // The voice resting again, "try the left": a new search, on the left.
     program
         .voice
-        .publish_json(
-            1,
-            &VoiceState {
-                state: pai_msgs::Voice::Resting,
-            },
-        )
+        .publish_json(1, &VoiceState::of(pai_msgs::Voice::Resting))
         .unwrap();
     // The ended run said done to the program's loop meanwhile.
     std::thread::sleep(Duration::from_millis(300));
@@ -8821,12 +8801,7 @@ fn a_line_with_no_words_does_not_end_a_search() {
     assert!(!held.is_empty(), "{held:?}");
     program
         .voice
-        .publish_json(
-            1,
-            &VoiceState {
-                state: pai_msgs::Voice::Listening,
-            },
-        )
+        .publish_json(1, &VoiceState::of(pai_msgs::Voice::Listening))
         .unwrap();
     program.heard("");
     program.heard(" ... ");
@@ -9105,12 +9080,7 @@ fn a_searchs_pose_held_past_its_run_ends(paused: bool) {
     } else {
         program
             .voice
-            .publish_json(
-                1,
-                &VoiceState {
-                    state: pai_msgs::Voice::Listening,
-                },
-            )
+            .publish_json(1, &VoiceState::of(pai_msgs::Voice::Listening))
             .unwrap();
         program.heard("found them");
     }

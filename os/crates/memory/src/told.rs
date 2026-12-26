@@ -230,7 +230,7 @@ fn say_of(
 pub type Names = BTreeMap<String, String>;
 
 /// The owner's id and name. The eyes keep a person's id under a new name, so theirs goes first.
-fn owner_of(pages: &Pages, names: &Names) -> Option<(String, String)> {
+pub(crate) fn owner_of(pages: &Pages, names: &Names) -> Option<(String, String)> {
     let name = pages.owner_name()?;
     let same = |of: &str| of.trim().to_lowercase() == name.trim().to_lowercase();
     let kept = names.iter().find(|(_, of)| same(of));
@@ -239,7 +239,7 @@ fn owner_of(pages: &Pages, names: &Names) -> Option<(String, String)> {
 }
 
 /// The name of `id`, if there is one, and whether they are the owner.
-fn who_is<'a>(
+pub(crate) fn who_is<'a>(
     id: &str,
     owner: Option<&'a (String, String)>,
     names: &'a Names,

@@ -151,13 +151,19 @@ with all its fields, isn't told twice.
   `pai-mind`'s word, whenever it comes: `heard in the room` only once its "not called" is settled, and
   `they said`, with no guess, until then. Sleep lets people's lines go: nothing said before it is told once
   the lamp wakes.
+- **That a person stopped it,** by a word or by hand (the stop on `act/request`), among what has happened, with how long
+  ago. The step under way as it came is let go, as it began without knowing it (`stops.rs`). The gate holds the lamp's
+  own acts for three seconds after it; from then on it is the stream's to judge when to do
+  something again (contract 0.283).
 - **What the world said** (`world/events`): new in one moment, and in the history after it, so a knock is
   still known ten minutes later. An event that says only that somebody talks (`WorldEventKind::is_of_a_line`:
   `talking`, `paused`, `conversation`, their ends, `called`, `faced_line`) isn't kept: the line itself is.
 - **A forget** clears the whole list. A wake keeps the lamp's own lines and its acts, without the words
   its steps wrote.
 
-**The lamp's own lines** (`stream::Said`) say whether they were cut short. They come from
+**The lamp's own lines** (`stream::Said`) say whether they were cut short, and then tell what was heard, as the
+voice counts it (`heard` on `robot/outcome`), and apart from it what they did not hear, until the lamp has said that
+after all. They come from
 `voice/line`, the voice's one message for each line it plays,
 the lamp's own words and never a person's, so the stream knows what it already said and doesn't
 say it again (the product owner at the desk, the PM's 11:53 on #12464). They start no step. A
@@ -370,7 +376,8 @@ itself heard the name or felt a touch. A line the stream is to judge itself carr
 before 24 Dec it carried the voice's own `open: false`, which reads as a no nobody had said.
 `your_voice_is_answering_this: true` stands on every line that called the lamp: the talk has the same line, answers
 it and does what it asks, so nothing is left for the stream to start. It isn't on a line nobody has judged yet.
-`said_turned_to_you: true` stands on a line said by someone turned to the lamp (the line's own
+`said_turned_to_you: true` stands on a line said by someone who looked at the lamp: by their eyes where
+those were read, else by their head (the line's own
 `faced`, 0.141, so no step can judge the line before it knows);
 without it, nobody was seen turned to it.
 

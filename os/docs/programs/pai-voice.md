@@ -12,7 +12,7 @@
   alone asks it to change. It keeps both when the power goes, and the night's
   limits on volume and light with them.
 - **The microphone's lease and the camera's permit**, `voice/privacy` and
-  `voice/camera_permit`. `pai-ears` and `pai-eyes` open nothing without them.
+  `voice/camera_permit`. `pai-ears` opens nothing without the first; `pai-eyes` goes by `gate/senses`.
 - **No longer the answer.** On a lamp it hands each line to `pai-mind` and speaks
   what comes back. Much older code that thought for itself is still in the crate.
 
@@ -110,8 +110,8 @@ From the hardware: microphone 2.
 | `selftest/speaker` | – | `pai-selftest` |
 | `speaker1/play` | – | no program |
 | `voice/activity` | – | `pai-eyes` |
-| `voice/camera_permit` | – | `pai-eyes`, `pai-thought`, `pai-world` |
-| `voice/care` | – | `pai-mind` |
+| `voice/camera_permit` | – | `pai-thought`, `pai-world` |
+| `voice/care` | – | `pai-body`, `pai-mind` |
 | `voice/decision` | – | `pai-peek` |
 | `voice/exchange` | – | `pai-peek` |
 | `voice/heard` | – | `pai-body`, `pai-control`, `pai-eyes`, `pai-peek`, `pai-setup`, `pai-skills`, `pai-world` |
@@ -121,11 +121,11 @@ From the hardware: microphone 2.
 | `voice/mute` | – | `pai-gate` |
 | `voice/now` | – | `pai-act`, `pai-mind` |
 | `voice/phrase` | event | `pai-act` |
-| `voice/playout` | – | `pai-expression`, `pai-name`, `pai-stop`, `pai-world` |
+| `voice/playout` | – | `pai-expression`, `pai-mind`, `pai-name`, `pai-stop`, `pai-world` |
 | `voice/privacy` | – | `pai-cloud`, `pai-control`, `pai-ears`, `pai-expression`, `pai-npu`, `pai-seen`, `pai-skills`, `pai-world` |
 | `voice/progress` | kept | `pai-expression`; not yet: `pai-light` |
 | `voice/said` | – | `pai-body`, `pai-name`, `pai-peek`, `pai-setup`, `pai-stop`, `pai-world` |
-| `voice/sentence` | event | `pai-name`, `pai-stop` |
+| `voice/sentence` | event | `pai-mind`, `pai-name`, `pai-stop` |
 | `voice/sound` | – | `pai-expression` |
 | `voice/state` | – | `pai-body`, `pai-control`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-mind`, `pai-peek`, `pai-selftest`, `pai-setup`, `pai-skills`, `pai-stop`, `pai-world` |
 | `voice/stt` | – | no program |
