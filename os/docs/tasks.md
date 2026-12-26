@@ -83,7 +83,9 @@ where. `tell` is that they asked to be told as it ends ([0.363](contract/0.363.m
 it is kept with the work and told with it on `tasks/progress`. The ask's id is
 the work's number: the same ask again is the same work,
 after a restart too (`Request::Start`). One is handed over at a time; the next
-`waits_for` its `turn`, over a restart of pai-tasks too. The
+`waits_for` its `turn`, over a restart of pai-tasks too. So does work its agent
+has and hasn't begun, for as long as other work is before it there
+(`Direct::waits`): OpenClaw, Codex and Claude Code do one at a time. The
 thinking's ask waits for `call/verdict` on its line; one not said to the lamp,
 or with no line, is the lamp's own, refused while `gate/hold` or the world
 holds its moves (`held`, `world_holds`). That it began is on `tasks/progress`,
@@ -7115,7 +7117,9 @@ same as OpenClaw's skills. What is Hermes's own:
   wrote there; `null` for a run with no number.
 - **Side by side.** A task is handed over while another runs
   (`direct::side_by_side`); one task's own turns still go in order. Hermes
-  takes 10 runs at once (its `max_concurrent_runs`).
+  takes 10 runs at once (its `max_concurrent_runs`). One more keeps its place
+  and goes once one of them ends (`Error::Full`): to have no room is neither a
+  gateway that is down nor a failed try.
 - **A spoken task.** A Hermes task for the lamp's own machine with no session
   named is queued and answered `joined`, as above. The tasks-harness worker
   waits for Hermes's own session to be ready (`direct::not_ready_for`, at most

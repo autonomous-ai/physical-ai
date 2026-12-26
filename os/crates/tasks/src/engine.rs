@@ -4352,6 +4352,19 @@ impl<P: Persistence> Engine<P> {
         }
     }
 
+    /// Work that was handed to its agent and hasn't begun there, as the agent is at other work (`waits`,
+    /// by the agent's id), waits for its turn just as work does that is still in this queue.
+    pub fn waits_at_its_agent(&self, told: &mut TasksProgress, waits: impl Fn(&str) -> bool) {
+        for work in &mut told.tasks {
+            let task = self.state.tasks.iter().find(|task| task.id == work.id);
+            let agent = task.and_then(|task| task.dispatch.agent_id.as_deref());
+            let under_way = work.status == WorkStatus::Started && work.waits_for.is_none();
+            if under_way && agent.is_some_and(&waits) {
+                work.waits_for = Some(WaitsFor::Turn);
+            }
+        }
+    }
+
     /// Whether the lamp's own work with this skill and these very words isn't over: asked for once
     /// more, it is that work and not a second. Work a person asked for is never compared, nor are
     /// other words for the same skill.
@@ -6185,6 +6198,28 @@ mod tests {
         };
         let mut engine = Engine::open(other_boot, targets(), STORE, RESTART, &late).unwrap();
         assert!(engine.begin_launch(&late).unwrap().is_none());
+    }
+
+    /// Its agent has it and is still at other work: it hasn't begun, and that is told. Once it is over,
+    /// or a person stopped it, whatever the agent's queue says is of no matter.
+    #[test]
+    fn work_that_waits_at_its_agent_has_not_begun() {
+        let mut engine = opened().0;
+        let id = accepted(&mut engine, 10);
+        let none = BTreeSet::new();
+        let stands = |engine: &Engine<Memory>, stopped: &BTreeSet<u64>, waits: bool| {
+            let mut told = engine.progress(&clock(11), stopped, None);
+            engine.waits_at_its_agent(&mut told, |agent| waits && agent == AGENT);
+            told.check().unwrap();
+            (told.tasks[0].status, told.tasks[0].waits_for)
+        };
+        let turn = Some(WaitsFor::Turn);
+        assert_eq!(stands(&engine, &none, true), (WorkStatus::Started, turn));
+        assert_eq!(stands(&engine, &none, false), (WorkStatus::Started, None));
+        let stopped = BTreeSet::from([id]);
+        assert_eq!(stands(&engine, &stopped, true), (WorkStatus::Stopped, None));
+        observe(&mut engine, id, "All tidy.", 12);
+        assert_eq!(stands(&engine, &none, true), (WorkStatus::Done, None));
     }
 
     /// With no line named, the start itself is when it was asked for.
