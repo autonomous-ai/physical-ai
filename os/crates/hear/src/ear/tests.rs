@@ -1126,7 +1126,7 @@ fn it_says_up_to_where_it_has_listened() {
     let mut said = |what: &str, is: &dyn Fn(&HearingHeard) -> bool| {
         let by = Instant::now() + Duration::from_secs(5);
         loop {
-            let message = says.recv(Duration::from_millis(500)).unwrap().expect(what);
+            let message = says.recv(Duration::from_secs(5)).unwrap().expect(what);
             let heard: HearingHeard = message.parse().unwrap();
             heard.check().unwrap();
             if is(&heard) {

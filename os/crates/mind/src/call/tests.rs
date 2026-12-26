@@ -2015,6 +2015,15 @@ fn better_words_at_a_pause_are_begun_on_once() {
     call.words(&better("Hey Lamp, what's that?", Some(2), 101 * S), 101 * S);
     assert_eq!(begun_on(&mut call), [""; 0]);
     assert!(call.pauses_to_ask().is_empty(), "nobody is asked again");
+    // Most often they come once that is answered: they had finished, or not, and then it is asked again by the way.
+    for (finished, heard) in [
+        (Finished::Yes, "Hey Lamp, what's here?"),
+        (Finished::No, "Hey Lamp, what's where?"),
+    ] {
+        call.finished("l-1", 101 * S, finished, 101 * S);
+        call.words(&better(heard, Some(2), 101 * S), 101 * S);
+        assert_eq!(begun_on(&mut call), [heard], "{finished:?}");
+    }
     // The line is over before they are looked at: its own words count.
     call.words(
         &better("Hey Lamp, what's there?", Some(2), 101 * S),

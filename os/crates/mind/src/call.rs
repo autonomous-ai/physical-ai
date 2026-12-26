@@ -412,8 +412,9 @@ impl Call {
                 let same = same_words(&words(&pause.heard), &words(heard))
                     && voice(&pause.heard) == voice(heard);
                 pause.heard = heard.clone();
-                // Not asked yet, it is asked with these.
-                if !same && pause.asked {
+                // Not asked at all yet, it is asked with these, and the answer begun on them.
+                let first = !pause.waited && self.pauses.contains(&heard.line);
+                if !same && !first {
                     self.better.push(heard.line.clone());
                 }
                 return;

@@ -475,9 +475,10 @@ mod tests {
                     says.send(Sound::Speaks).unwrap();
                 }
                 says.send(Sound::Over { spoke: 1.0 }).unwrap();
-                better
+                // What it tells until its end has somebody to hear it.
+                (better, told)
             };
-            let (better, read) = tokio::join!(speaks, reads);
+            let ((better, _told), read) = tokio::join!(speaks, reads);
             assert_eq!(better, (7, "Hey Lamp, what's this?".to_owned()));
             let (_, mut ahead) = read.expect("the line's sound");
             let ahead = ahead.join_next().await.map(|read| read.unwrap().0);

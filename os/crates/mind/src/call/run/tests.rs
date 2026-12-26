@@ -842,6 +842,58 @@ async fn a_line_over_before_no_answer_came_is_asked_once_more() {
     assert_eq!(to_whom.asked().len(), 2);
 }
 
+/// A called line's better words come at the pause it ends at (contract 0.361): the answer is begun on them, and that one
+/// is said. The line's own second reading brings the same words, so nobody is asked a third time, and whether they had
+/// finished was asked once.
+#[tokio::test]
+async fn an_answer_is_begun_on_the_better_words_of_its_pause() {
+    let (first, better) = ("Hey Lamp, what dime is it?", "Hey Lamp, what time is it?");
+    let model = Arc::new(AtAPause {
+        to_whom: Scripted::new(vec![]),
+        finished: Scripted::new(vec![Turn::says(&["answer"])]),
+    });
+    let talker = Scripted::new(vec![
+        Turn::says(&["Ten."]),
+        Turn::says(&["Half past nine."]),
+    ]);
+    let mut lamp = Lamp::with_talker("better", Some(model.clone()), Some(talker.clone()));
+    let mut decisions = lamp.bus.subscribe(crate::DECISION_TOPIC, "test").unwrap();
+    let answering = lamp.answering();
+    lamp.room();
+    let until_us = monotonic_us();
+    let mut line = json!({"line": "l-1", "final": false, "called": {"open": false, "why": null},
+        "who": null, "start_us": until_us - 900_000, "words": first, "until_us": until_us});
+    lamp.lines.publish_json(monotonic_us(), &line).unwrap();
+    assert_eq!(asked_of(&talker, 1).await, [first]);
+    line["words"] = better.into();
+    line["again"] = "better".into();
+    line["sound"] = json!({"for_ms": 900, "heard_by": "nova"});
+    lamp.lines.publish_json(monotonic_us(), &line).unwrap();
+    assert_eq!(asked_of(&talker, 2).await, [first, better]);
+    // Over in that pause, it is told as any line that is read a second time, until the mind has that.
+    line["final"] = true.into();
+    line["until_us"] = serde_json::Value::Null;
+    let by = Instant::now() + Duration::from_secs(10);
+    let decision = loop {
+        assert!(Instant::now() < by, "never answered");
+        for (words, again, reader) in [(first, "coming", "parakeet"), (better, "better", "nova")] {
+            line["words"] = words.into();
+            line["again"] = again.into();
+            line["sound"]["heard_by"] = reader.into();
+            lamp.lines.publish_json(monotonic_us(), &line).unwrap();
+        }
+        if let Some(message) = decisions.recv(Duration::from_millis(1)).unwrap() {
+            break message.parse::<Decision>().unwrap();
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    assert_eq!(decision.cause_id, "l-1");
+    assert_eq!(asked_of(&talker, 2).await, [first, better]);
+    assert_eq!(model.finished.asked().len(), 1);
+    lamp.stop.store(true, Ordering::Relaxed);
+    answering.join().unwrap().unwrap();
+}
+
 /// The answer is begun at the pause, beside both questions. The line that ends there with the same
 /// words goes on with it, and the talker's model is asked once; one that went on is asked anew, of the
 /// whole line.
