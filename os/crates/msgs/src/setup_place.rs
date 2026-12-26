@@ -1,6 +1,7 @@
 //! The area a person set in the app for where the lamp stands (`setup/place`): its name alone, never
 //! the position ([`crate::owner_place`]). Published by `pai-setup` beside `setup/zone`, at the same
-//! times and kept the same way, and at once after it is set or cleared.
+//! times and kept the same way, and at once after it is set or cleared. It stays on the lamp
+//! ([`crate::STAYS_ON_THE_LAMP`]) and no skill reads it.
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 

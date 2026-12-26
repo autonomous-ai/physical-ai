@@ -148,7 +148,8 @@ file. `pai-mind` goes by the name alone, and by no list of words:
 - **None is set, or it was cleared meanwhile:** `here` isn't offered, and nothing is searched
   for it (`no_place`). It asks them which place.
 - **Off the lamp** goes the name, to the search and to the model's provider, for such a
-  question only. The position goes nowhere.
+  question only. The position goes nowhere. The topic itself never leaves the lamp
+  (`STAYS_ON_THE_LAMP`), and no skill reads it (`NEVER_READ`).
 - **What it says is kept** as any answer is, the area in it too.
 
 ## Not done
