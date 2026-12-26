@@ -1,0 +1,1 @@
+gate/main.rs SHUT_TIMES	safety	How often the gate says a shut in a row, so that one lost on a full queue still closes the camera and the microphones at once; it decides nothing.
