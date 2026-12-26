@@ -5,7 +5,8 @@
 //! words), so nothing is told twice. `voice/line` itself passes through here.
 //!
 //! Only what was in the old topics is made: the words, that they are whole, and
-//! for what was said the request it answers. Never who spoke, or anything else
+//! the request, a number made from the heard line's id on both so that a program
+//! can pair them. Never who spoke, or anything else
 //! a line carries.
 //!
 //! A line marked `care` or `harm` reads as one with no words made out, and what
@@ -15,7 +16,12 @@ use crate::feeds::VoiceFrom;
 use pai_bus::{Bus, Kind, Message, Subscriber};
 use pai_msgs::{HearingLine, LineBy, LineSource, OwnLine, ReadAgain, SaidLine, Speech};
 use serde_json::{Value, json};
-use std::{collections::VecDeque, io, time::Duration};
+use std::{
+    collections::VecDeque,
+    hash::{DefaultHasher, Hash, Hasher},
+    io,
+    time::Duration,
+};
 
 /// The topics told here, each with its type.
 pub const TOPICS: [(&str, &str); 3] = [
@@ -38,6 +44,14 @@ fn marked(line: &HearingLine) -> bool {
     line.care || line.harm
 }
 
+/// The request number of the heard line `id`, one a program's JSON reader holds
+/// exactly.
+fn request(id: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    id.hash(&mut hasher);
+    hasher.finish() >> 11
+}
+
 /// What `hearing/line` adds to `voice/heard`: a line that is over, its second
 /// reading too. One with no words made out has an empty text, as the old voice
 /// told it, and a marked one reads the same.
@@ -46,7 +60,11 @@ fn heard(line: &HearingLine) -> Option<Value> {
         return None;
     }
     let words = line.words.as_deref().filter(|_| !marked(line));
-    Some(json!({"text": words.unwrap_or_default(), "finished": true}))
+    Some(json!({
+        "text": words.unwrap_or_default(),
+        "finished": true,
+        "request": request(&line.line),
+    }))
 }
 
 /// What `voice/line` adds to `voice/said`: the lamp's answer, never a
@@ -56,7 +74,7 @@ fn said(line: &SaidLine) -> Option<Value> {
         return None;
     }
     let mut said = json!({"text": line.text, "finished": true});
-    if let Some(request) = line.request {
+    if let Some(request) = line.answers.as_deref().map(request).or(line.request) {
         said["request"] = request.into();
     }
     Some(said)
@@ -212,7 +230,7 @@ mod tests {
     }
 
     fn words(text: &str) -> Value {
-        json!({"text": text, "finished": true})
+        json!({"text": text, "finished": true, "request": request("l1")})
     }
 
     #[test]
@@ -328,6 +346,13 @@ mod tests {
 
     #[test]
     fn only_the_lamp_s_answers_are_said() {
+        // The answer to a heard line carries that line's number.
+        let answer = says("speak", json!({"answers": "l1"})).2;
+        assert_eq!(
+            said(&serde_json::from_value(answer).unwrap()).unwrap()["request"],
+            words("")["request"]
+        );
+        assert!(request("l1") < 1 << 53 && request("l1") != request("l2"));
         let spoken = |by: &str, source: &str| {
             said(
                 &serde_json::from_value(
