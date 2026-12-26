@@ -33,6 +33,10 @@
 //!   joint turned, the body said a hand pushed it (`body/hand`, heard within
 //!   [`HAND_FRESH_US`]). The body moving by itself after makes it false. An
 //!   arm let go at rest isn't felt by the body as a hand, so it isn't seen.
+//! - **waits_for_hand** is the body's own word that it can't get up by itself (`body/hand`'s `wanted`,
+//!   heard within [`HAND_FRESH_US`]). Wherever its arm lies then, it doesn't stand: `stand` is folded and
+//!   the share 0. By the joints alone an elbow thrown back past its stand counted as all the way up
+//!   (#12964, 26 Dec: "standing, 51" of a lamp that lay on the table).
 //!
 //! Without both poses for the shoulder or the elbow (a lamp that cannot
 //! stand) or without a fresh reading of the joints, nothing is said: a
@@ -309,6 +313,8 @@ pub struct Posture {
     hand: Option<(bool, u64)>,
     /// The last joint turn came under a hand.
     by_hand: bool,
+    /// When the body last said that it waits for a hand.
+    wanted_us: Option<u64>,
     joint_moved_us: Option<u64>,
     /// The posture as of the newest reading.
     now: Option<BodyPosture>,
@@ -381,7 +387,13 @@ impl Posture {
             return;
         }
         let count = arm.len() as f64;
-        let share = (100.0 * arm.iter().map(|(share, _)| share).sum::<f64>() / count).round() as u8;
+        let waits = (self.wanted_us).is_some_and(|heard| at.saturating_sub(heard) <= HAND_FRESH_US);
+        let share = match waits {
+            true => 0,
+            false => {
+                (100.0 * arm.iter().map(|(share, _)| share).sum::<f64>() / count).round() as u8
+            }
+        };
         let rate = arm.iter().map(|(_, rate)| rate).sum::<f64>() / count;
         let way = if rate > RATE {
             Direction::Up
@@ -398,6 +410,7 @@ impl Posture {
                 .share_moved_us
                 .is_some_and(|moved| at.saturating_sub(moved) >= SETTLE_US);
         let state = match self.state {
+            _ if waits => State::Folded,
             None => State::first(share, way),
             Some(state) => state.next(share, way, settled),
         };
@@ -436,7 +449,13 @@ impl Posture {
             since_us: self.since_us.unwrap_or(at),
             asked: self.asked,
             by_hand: self.by_hand,
+            waits_for_hand: waits,
         });
+    }
+
+    /// Whether the body says at `at_us` that it waits for a hand.
+    pub fn wanted(&mut self, wanted: bool, at_us: u64) {
+        self.wanted_us = wanted.then_some(at_us);
     }
 
     /// The body's `body/hand`, heard at `at_us` on the clock of the joints'
@@ -518,6 +537,7 @@ fn changed(last: &BodyPosture, now: &BodyPosture) -> bool {
         || last.moving != now.moving
         || last.asked != now.asked
         || last.by_hand != now.by_hand
+        || last.waits_for_hand != now.waits_for_hand
         || (last.aim.yaw_rad - now.aim.yaw_rad).abs() > AIM_STEP
         || (last.aim.pitch_rad - now.aim.pitch_rad).abs() > AIM_STEP
 }
