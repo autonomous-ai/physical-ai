@@ -19,6 +19,13 @@ pub fn on_the_relay(url: &str) -> bool {
     host.and_then(|rest| rest.split('/').next()) == Some(RELAY_HOST)
 }
 
+/// Whether `base` is the relay's route to the talk's model: `relay/near`'s `chat` takes the place of the address that ends
+/// `/deepseek` and of no other. The relay has more models, each on a route of its own, and a server for one hasn't the
+/// others: a Qwen asked on DeepSeek's was refused on the lamp, every time (27 Dec, #12992).
+pub fn is_the_talks(base: &str) -> bool {
+    on_the_relay(base) && base.trim_end_matches('/').ends_with("/deepseek")
+}
+
 /// Whether a server that answers with `status` is down, lacks the service or is shut to this lamp.
 /// Any other refusal is the service's word on what was asked, at either address.
 pub fn fails(status: u16) -> bool {
@@ -220,6 +227,28 @@ mod tests {
             ("https://api.example.com/campaign-api.autonomous.ai", false),
         ] {
             assert_eq!(on_the_relay(url), relays, "{url}");
+        }
+    }
+
+    #[test]
+    fn the_talks_nearer_server_stands_for_its_route_alone() {
+        for (base, its) in [
+            (
+                "https://campaign-api.autonomous.ai/api/v1/ai/v1/deepseek",
+                true,
+            ),
+            (
+                "https://campaign-api.autonomous.ai/api/v1/ai/v1/deepseek/",
+                true,
+            ),
+            (
+                "https://campaign-api.autonomous.ai/api/v1/ai/v1/qwen/v1",
+                false,
+            ),
+            ("https://campaign-api.autonomous.ai/api/v1/ai/v1", false),
+            ("https://api.example.com/deepseek", false),
+        ] {
+            assert_eq!(is_the_talks(base), its, "{base}");
         }
     }
 }

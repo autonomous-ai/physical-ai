@@ -466,6 +466,8 @@ connection of its own, which the warming opens too. When it gives no answer's he
 connection, a 5xx, or a 401, 403 or 404, the same ask goes to the relay's own address. One that breaks
 off an answer it began loses that one. Either way it is left alone until the relay has been asked again. Only the relay's own address gives way: never the person's
 model, nor an address the settings pin elsewhere.
+It stands for one route, the talk's, whose address ends `/deepseek`: a model on another of the relay's routes, as our Qwen, is
+asked at its own address (`near::is_the_talks`). The check at the start goes where an ask goes, and names the model behind too.
 
 **The next model** (`ChatModel::then`, contract [0.422](contract/0.422.md)): the stream's model, by its line in the
 [door](../deploy/robots/lamp/models), stands behind the lamp's own. A question the lamp's own gives no answer to is asked of

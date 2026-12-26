@@ -342,10 +342,14 @@ fn only_the_relays_own_address_gives_way() {
             extra: serde_json::Map::new(),
             deepseek: true,
         };
-        ChatModel::new(route, "k").unwrap().on_the_relay()
+        ChatModel::new(route, "k").unwrap().is_the_talks()
     };
     assert!(at(&format!(
         "https://{RELAY_HOST}/api/v1/ai/v1/deepseek/chat/completions"
+    )));
+    // Our Qwen stands on the relay too, on a route of its own.
+    assert!(!at(&format!(
+        "https://{RELAY_HOST}/api/v1/ai/v1/qwen/v1/chat/completions"
     )));
     assert!(!at("https://api.example.com/v1/chat/completions"));
     assert!(!at(&format!(
@@ -368,6 +372,24 @@ async fn answered_by(model: &ChatModel) -> (Vec<Piece>, Vec<String>) {
     let by = By::default();
     let pieces = model.ask_telling(Ask::line("s", WORDS, Vec::new()), by.taken());
     (all(pieces).await, by.models())
+}
+
+/// Two models on the relay and one nearer server: it stands for the first one's route. What it refuses goes to the next one
+/// at that one's own address, never there.
+#[tokio::test]
+async fn a_nearer_server_is_the_first_models_alone() {
+    let ((own, _), (behind, came)) = (door().await, door().await);
+    let (first, near) = (named("first", own), Near::default());
+    first.follow(near.clone());
+    let first = first.then(named("next", behind));
+    says(&near, Some(faulty(Fault::Status(400)).await), 1);
+    let (pieces, by) = answered_by(&first).await;
+    assert_eq!(pieces, whole());
+    assert_eq!(by, ["next"]);
+    assert_eq!(came.load(Ordering::SeqCst), 1);
+    let next = first.behind().unwrap();
+    assert!(first.nearer().is_some() && next.nearer().is_none());
+    assert_eq!(first.reach().await, Ok(400), "asked where an ask goes");
 }
 
 /// Whatever the first refuses, or says nothing to, the next one is asked the same, and the next question goes to the

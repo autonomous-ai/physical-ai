@@ -288,18 +288,21 @@ fn run(args: Args) -> Result<(), String> {
         stop,
     )?;
     if let Some((chat, first)) = warmed {
-        if chat.on_the_relay() {
+        if chat.is_the_talks() {
             chat.follow(Near::follow(&asks, "mind_near", Service::Chat));
         }
         // Once at start: whether the model answers at all, in one line, so a lamp (or the B arm's
         // check) says plainly when the mind can't reach it rather than at the first line.
         runtime.spawn(async move {
-            match chat.reach().await {
-                Ok(status) if (200..300).contains(&status) => {
-                    eprintln!("pai-mind: its model answers (HTTP {status})");
+            let behind = chat.behind().map(|next| ("the model behind it", next));
+            for (which, chat) in [("its model", Arc::new(chat))].into_iter().chain(behind) {
+                match chat.reach().await {
+                    Ok(status) if (200..300).contains(&status) => {
+                        eprintln!("pai-mind: {which} answers (HTTP {status})");
+                    }
+                    Ok(status) => eprintln!("pai-mind: {which} can't be reached: HTTP {status}"),
+                    Err(why) => eprintln!("pai-mind: {which} can't be reached: {why}"),
                 }
-                Ok(status) => eprintln!("pai-mind: its model can't be reached: HTTP {status}"),
-                Err(why) => eprintln!("pai-mind: its model can't be reached: {why}"),
             }
         });
         if args.own_keys.is_some() {

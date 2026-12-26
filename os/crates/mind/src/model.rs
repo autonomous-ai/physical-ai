@@ -583,13 +583,14 @@ impl ChatModel {
         )
     }
 
-    /// Whether it is asked at the relay's own address: only then may a nearer one take its place.
-    pub fn on_the_relay(&self) -> bool {
-        near::on_the_relay(&self.route.url)
+    /// Whether it is asked on the relay's route to the talk's model: only then does the nearer one take its place.
+    pub fn is_the_talks(&self) -> bool {
+        let base = self.route.url.strip_suffix("/chat/completions");
+        base.is_some_and(near::is_the_talks)
     }
 
-    /// From now on this model and every clone of it is asked at the server `near` names, while it
-    /// names one.
+    /// From now on this model and every clone of it is asked at the server `near` names, while it names one. The model
+    /// behind it has a route of its own, and stays there.
     pub fn follow(&self, near: Near) {
         self.nearest().near = near;
     }
@@ -742,8 +743,17 @@ impl ChatModel {
     /// matter; the connection (TLS included) is what is kept.
     /// Whether the model answers at all, asked once at start the way [`Self::warm`] asks: the
     /// HTTP status it gave, or why there was none. For the journal and the trial's check: never
-    /// the address or the key.
+    /// the address or the key. It goes where an ask goes: to the nearer server while one is named.
     pub async fn reach(&self) -> Result<u16, &'static str> {
+        self.nearer().as_ref().unwrap_or(self).reached().await
+    }
+
+    /// The model behind this one, when there is one.
+    pub fn behind(&self) -> Option<Arc<Self>> {
+        self.next.clone()
+    }
+
+    async fn reached(&self) -> Result<u16, &'static str> {
         let url = self
             .route
             .url
