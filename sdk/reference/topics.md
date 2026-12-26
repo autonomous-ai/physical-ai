@@ -29,7 +29,7 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 - **[Body](#body)**: [`body/gaze_command`](#topic-body-gaze_command), [`body/gesture`](#topic-body-gesture), [`body/hand`](#topic-body-hand), [`body/joint_states`](#topic-body-joint_states), [`body/lease`](#topic-body-lease), [`body/limits`](#topic-body-limits), [`body/mood_command`](#topic-body-mood_command), [`body/motors`](#topic-body-motors), [`body/move/reply`](#topic-body-move-reply), [`body/move/request`](#topic-body-move-request), [`body/now`](#topic-body-now), [`body/posture`](#topic-body-posture), [`body/request`](#topic-body-request), [`body/stand_asked`](#topic-body-stand_asked), [`body/unplug_cancel`](#topic-body-unplug_cancel), [`body/unplug_request`](#topic-body-unplug_request), [`body/unplug_state`](#topic-body-unplug_state), [`character/energy`](#topic-character-energy), [`expression/body`](#topic-expression-body), [`expression/rest_request`](#topic-expression-rest_request), [`expression/rest_state`](#topic-expression-rest_state), [`expression/sleep_claim`](#topic-expression-sleep_claim), [`expression/state`](#topic-expression-state), [`expression/unplug_state`](#topic-expression-unplug_state)
 - **[Senses](#senses)**: [`air/state`](#topic-air-state), [`camera/decoded`](#topic-camera-decoded), [`camera/image`](#topic-camera-image), [`camera/jpeg`](#topic-camera-jpeg), [`camera/ring/reply`](#topic-camera-ring-reply), [`camera/ring/request`](#topic-camera-ring-request), [`controls/gesture`](#topic-controls-gesture), [`controls/pet`](#topic-controls-pet), [`controls/state`](#topic-controls-state), [`controls/touch`](#topic-controls-touch), [`controls/touch_state`](#topic-controls-touch_state), [`ears/body`](#topic-ears-body), [`ears/classes`](#topic-ears-classes), [`ears/level`](#topic-ears-level), [`ears/sudden`](#topic-ears-sudden), [`eyes/light`](#topic-eyes-light), [`eyes/near`](#topic-eyes-near), [`mic1/audio`](#topic-mic1-audio), [`mic2/audio`](#topic-mic2-audio), [`mic2/over_voice`](#topic-mic2-over_voice), [`mic2/sleep_audio`](#topic-mic2-sleep_audio), [`name/heard`](#topic-name-heard), [`stop/heard`](#topic-stop-heard)
 - **[People and the room](#people-and-the-room)**: [`humans/bodies/tracked`](#topic-humans-bodies-tracked), [`humans/doing`](#topic-humans-doing), [`humans/doing_more`](#topic-humans-doing_more), [`humans/doing_now`](#topic-humans-doing_now), [`humans/doing_seen`](#topic-humans-doing_seen), [`humans/faces/gaze`](#topic-humans-faces-gaze), [`humans/faces/marks`](#topic-humans-faces-marks), [`humans/faces/speaking`](#topic-humans-faces-speaking), [`humans/faces/tracked`](#topic-humans-faces-tracked), [`humans/familiar`](#topic-humans-familiar), [`humans/gestures`](#topic-humans-gestures), [`humans/hands/tracked`](#topic-humans-hands-tracked), [`humans/hands/wanted`](#topic-humans-hands-wanted), [`humans/posture`](#topic-humans-posture), [`humans/seems`](#topic-humans-seems), [`room/activity`](#topic-room-activity), [`room/presence`](#topic-room-presence), [`room/state`](#topic-room-state), [`room/stood_up`](#topic-room-stood_up)
-- **[Voice](#voice)**: [`selftest/speaker`](#topic-selftest-speaker), [`selftest/speaker/request`](#topic-selftest-speaker-request), [`speaker/audio`](#topic-speaker-audio), [`speaker/play`](#topic-speaker-play), [`speaker/played`](#topic-speaker-played), [`speaker/state`](#topic-speaker-state), [`speaker/volume`](#topic-speaker-volume), [`speaker1/play`](#topic-speaker1-play), [`voice/activity`](#topic-voice-activity), [`voice/camera_permit`](#topic-voice-camera_permit), [`voice/care`](#topic-voice-care), [`voice/decision`](#topic-voice-decision), [`voice/exchange`](#topic-voice-exchange), [`voice/heard`](#topic-voice-heard), [`voice/level`](#topic-voice-level), [`voice/line`](#topic-voice-line), [`voice/link`](#topic-voice-link), [`voice/mute`](#topic-voice-mute), [`voice/now`](#topic-voice-now), [`voice/permission`](#topic-voice-permission), [`voice/phrase`](#topic-voice-phrase), [`voice/playout`](#topic-voice-playout), [`voice/privacy`](#topic-voice-privacy), [`voice/progress`](#topic-voice-progress), [`voice/said`](#topic-voice-said), [`voice/saying`](#topic-voice-saying), [`voice/sentence`](#topic-voice-sentence), [`voice/set/reply`](#topic-voice-set-reply), [`voice/set/request`](#topic-voice-set-request), [`voice/sound`](#topic-voice-sound), [`voice/state`](#topic-voice-state), [`voice/stt`](#topic-voice-stt), [`voice/timing`](#topic-voice-timing), [`voice/tone`](#topic-voice-tone), [`voice/turn`](#topic-voice-turn), [`voice/turn_record`](#topic-voice-turn_record), [`voice/turn_time`](#topic-voice-turn_time)
+- **[Voice](#voice)**: [`selftest/speaker`](#topic-selftest-speaker), [`selftest/speaker/request`](#topic-selftest-speaker-request), [`speaker/audio`](#topic-speaker-audio), [`speaker/play`](#topic-speaker-play), [`speaker/played`](#topic-speaker-played), [`speaker/state`](#topic-speaker-state), [`speaker/volume`](#topic-speaker-volume), [`speaker1/play`](#topic-speaker1-play), [`voice/care`](#topic-voice-care), [`voice/heard`](#topic-voice-heard), [`voice/level`](#topic-voice-level), [`voice/line`](#topic-voice-line), [`voice/mute`](#topic-voice-mute), [`voice/now`](#topic-voice-now), [`voice/permission`](#topic-voice-permission), [`voice/phrase`](#topic-voice-phrase), [`voice/said`](#topic-voice-said), [`voice/saying`](#topic-voice-saying), [`voice/set/reply`](#topic-voice-set-reply), [`voice/set/request`](#topic-voice-set-request), [`voice/state`](#topic-voice-state)
 - **[Light](#light)**: [`light/command`](#topic-light-command), [`light/drawn`](#topic-light-drawn), [`light/mark`](#topic-light-mark), [`light/mark_drawn`](#topic-light-mark_drawn), [`light/outranked`](#topic-light-outranked), [`light/reached`](#topic-light-reached), [`light/request`](#topic-light-request), [`light/show`](#topic-light-show), [`light/state`](#topic-light-state), [`light/test`](#topic-light-test), [`output/caps`](#topic-output-caps), [`ring/unplug_state`](#topic-ring-unplug_state)
 - **[Brain](#brain)**: [`actions/coverage`](#topic-actions-coverage), [`actions/done`](#topic-actions-done), [`apps/call`](#topic-apps-call), [`apps/called`](#topic-apps-called), [`apps/context`](#topic-apps-context), [`apps/help`](#topic-apps-help), [`apps/installed`](#topic-apps-installed), [`apps/said`](#topic-apps-said), [`apps/took`](#topic-apps-took), [`apps/tools`](#topic-apps-tools), [`apps/trigger`](#topic-apps-trigger), [`apps/triggers`](#topic-apps-triggers), [`attachments/arrived`](#topic-attachments-arrived), [`chat/in`](#topic-chat-in), [`chat/out`](#topic-chat-out), [`devices/answer`](#topic-devices-answer), [`devices/ask`](#topic-devices-ask), [`devices/event`](#topic-devices-event), [`memory/ahead`](#topic-memory-ahead), [`memory/forget_calls`](#topic-memory-forget_calls), [`memory/forgot`](#topic-memory-forgot), [`memory/forgot_one`](#topic-memory-forgot_one), [`memory/pages`](#topic-memory-pages), [`memory/rules`](#topic-memory-rules), [`memory/today`](#topic-memory-today), [`memory/week`](#topic-memory-week), [`messages/out`](#topic-messages-out), [`policy/decisions`](#topic-policy-decisions), [`reports/request`](#topic-reports-request), [`reports/state`](#topic-reports-state), [`schedule/due`](#topic-schedule-due), [`schedule/next`](#topic-schedule-next), [`skills/ask`](#topic-skills-ask), [`skills/brief/reply`](#topic-skills-brief-reply), [`skills/brief/request`](#topic-skills-brief-request), [`skills/changed`](#topic-skills-changed), [`skills/events`](#topic-skills-events), [`skills/folder`](#topic-skills-folder), [`skills/holds`](#topic-skills-holds), [`skills/impulses`](#topic-skills-impulses), [`skills/open/reply`](#topic-skills-open-reply), [`skills/open/request`](#topic-skills-open-request), [`skills/push_kept`](#topic-skills-push_kept), [`skills/run/reply`](#topic-skills-run-reply), [`skills/run/request`](#topic-skills-run-request), [`skills/tasks`](#topic-skills-tasks), [`skills/tools`](#topic-skills-tools), [`skills/turn/reply`](#topic-skills-turn-reply), [`skills/turn/request`](#topic-skills-turn-request), [`tasks/engines`](#topic-tasks-engines), [`tasks/progress`](#topic-tasks-progress), [`tasks/request`](#topic-tasks-request), [`tasks/sign_in`](#topic-tasks-sign_in), [`tasks/status`](#topic-tasks-status), [`tasks/step`](#topic-tasks-step), [`think/slow/events`](#topic-think-slow-events), [`world/doing`](#topic-world-doing), [`world/events`](#topic-world-events), [`world/state`](#topic-world-state)
 - **[Privacy](#privacy)**: [`privacy/observation`](#topic-privacy-observation), [`privacy/state`](#topic-privacy-state), [`privacy/switch`](#topic-privacy-switch)
@@ -2440,35 +2440,19 @@ The conversation: the voice's state and turns, what it heard and said, and the s
 | [`speaker/state`](#topic-speaker-state) | `pai_msgs/SpeakerState` | latest | at least every 1 s; each good for 3 s | 1.2 a second | The mixer's owner, pai-voice's volume, reports host `stamp`, publisher `session_id`, monotonic `mute_generation`, optional `volume_raw` (0–100) and logical/observed `muted`; unavailable volume gran… |
 | [`speaker/volume`](#topic-speaker-volume) | `pai_msgs/SpeakerVolume` | latest | as it happens | 1 in 4 s | The speaker's volume as everyone sees it: `volume` 0–100 of the lamp's allowed range, `muted` exactly at 0. |
 | [`speaker1/play`](#topic-speaker1-play) | `pai_msgs/Audio` | event | at least every 100 ms | not seen on the lamp read | — |
-| [`voice/activity`](#topic-voice-activity) | `pai_msgs/PersonActivity` | latest | at least every 100 ms; each good for 300 ms | none in 4 s | Actual admitted human speech or pause, with session and turn |
-| [`voice/camera_permit`](#topic-voice-camera_permit) | `pai_msgs/CameraPermit` | latest | at least every 500 ms; each good for 1.5 s | not seen on the lamp read | Whether the camera may be open: the voice's `allowed`, yes every 0.5 s while the microphone is permitted and no at once when it is not. |
 | [`voice/care`](#topic-voice-care) | `pai_msgs/VoiceCare` | latest | at least every 1 s | not seen on the lamp read | The voice's own line with a place to turn, for words that may mean somebody might harm themselves: `line`, for the lamp's region and language; `follows`, the voice says it by itself right after the… |
-| [`voice/decision`](#topic-voice-decision) | `pai_msgs/VoiceDecision` | event | as it happens | none in 4 s | What the lamp decided on a turn (#7267): `answered` with the functions it called (`tools`, names only, in name order, at most 8, each at most 40 bytes of lowercase letters, digits and `_`), `handed`… |
-| [`voice/exchange`](#topic-voice-exchange) | `pai_msgs/VoiceExchange` | event | as it happens | none in 4 s | A turn's exchange with the second voice's model (#9211), once the turn ends, for a turn the lamp answered or that failed on its way (never one held back or declined): `request`; `calls`, each tool… |
 | [`voice/heard`](#topic-voice-heard) | `pai_msgs/Speech` | event | as it happens | none in 4 s | Text, whether it is finished, and the locale and the request's number if known. |
 | [`voice/level`](#topic-voice-level) | `pai_msgs/VoiceLevel` | latest | at least every 20 ms; each good for 250 ms | not seen on the lamp read | How loud the voice in play is, 0 to 255, for the ring of light's face alone (contract 0.23): the person's while listened to, the lamp's own while it speaks. |
 | [`voice/line`](#topic-voice-line) | `pai_msgs/SaidLine` | event | as it happens | none in 4 s | A line the lamp says, once, as it begins to play (a reply: once it has played out, `cut` when it was talked over or stopped, so its `text` is what the model wrote, not all of what was said; a recor… |
-| [`voice/link`](#topic-voice-link) | `pai_msgs/VoiceLink` | latest | at least every 1 s | 1.2 a second | Ready, or unavailable with one of seven kinds of reason |
 | [`voice/mute`](#topic-voice-mute) | `pai_msgs/VoiceMute` | latest | at least every 1 s; each good for 3 s | 1 a second | Whether the voice's software mute is on (`muted`), and why: `reason: "sleep"` when a hold (the head's, the button's or the base's, #9036) or a spoken "go to sleep" put the lamp to sleep, absent for… |
 | [`voice/now`](#topic-voice-now) | `pai_msgs/VoiceNow` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | Which line of a person's the voice is answering now: `answers`, the line's id on `hearing/line` (a note's, as `mind/hear` had it), or null, and `at_us`, when it was so. |
 | [`voice/permission`](#topic-voice-permission) | `json` | unknown | — | none in 4 s | — |
 | [`voice/phrase`](#topic-voice-phrase) | `pai_msgs/VoicePhrase` | event | as it happens | not seen on the lamp read | When a marked phrase of the lamp's words starts to play, or that those words have ended: `of` (the line answered), then `mark` (the phrase's id, as `voice/say` gave it) or `ended` (`done`, `cut`),… |
-| [`voice/playout`](#topic-voice-playout) | `pai_msgs/VoicePlayout` | event | at least every 20 ms; each good for 200 ms | none in 4 s | Committed speaker interval and its level, with cancellation identity |
-| [`voice/privacy`](#topic-voice-privacy) | `pai_msgs/MicrophonePrivacy` | latest | at least every 10 ms; each good for 50 ms | 92 a second | Voice controller identity, microphone generation, original physical acquisition, expiry, capture permission and known/unknown physical mute |
-| [`voice/progress`](#topic-voice-progress) | `pai_msgs/VoiceProgress` | latest | at least every 100 ms; each good for 500 ms | 13 a second | Optional complete timing heartbeat with a positive audio generation and explicit resumable hold, and, for the ring of light (`RingTurn`, contract 0.23), the optional `face` it shows, `offline`, `hi`… |
 | [`voice/said`](#topic-voice-said) | `pai_msgs/Speech` | event | as it happens | none in 4 s | Text, whether it is finished, and the locale and the request's number if known. |
 | [`voice/saying`](#topic-voice-saying) | `pai_msgs/VoiceSaying` | event | as it happens | not seen on the lamp read | A piece of what `pai-speak` says, most often a sentence, and where it lies in the ask's sound: `of` (the ask), `at` (the characters of its words before it), `words`, and the samples `from` and `to`… |
-| [`voice/sentence`](#topic-voice-sentence) | `pai_msgs/VoiceSentence` | event | as it happens | not seen on the lamp read | Where a piece of the lamp's words, most often a sentence, lies in its answer's sound: `request`, `at` (the characters of the answer's words before it) and `characters` (its own), `from_ms`, and `to`… |
 | [`voice/set/reply`](#topic-voice-set-reply) | `pai_msgs/VoiceSetReply` | event | as it happens | not seen on the lamp read | What it is once kept: `{value, changed, note?}`, `changed` false when it was so already, `note` what else the person will notice. |
 | [`voice/set/request`](#topic-voice-set-request) | `pai_msgs/VoiceSetRequest` | event | as it happens | not seen on the lamp read | A person asked for one of the settings `pai-setup settings` keeps (contract 0.167): `pai-act` alone asks, `{line, name, value}`, the name `watching_desk`, `language` or `voice` |
-| [`voice/sound`](#topic-voice-sound) | `pai_msgs/VoiceSound` | event | at least every 20 ms; each good for 200 ms | none in 4 s | Optional committed playout interval belonging to one matching audio generation |
 | [`voice/state`](#topic-voice-state) | `pai_msgs/VoiceState` | latest | at least every 1 s | 1.2 a second | Resting, listening, thinking or speaking, and `remark` while the words that sound answer nobody |
-| [`voice/stt`](#topic-voice-stt) | `pai_msgs/SttUse` | event | as it happens | not seen on the lamp read | A speech-to-text model opened or closed under the speech split, by `pai-voice`, for one line: `model` (`nova`, `parakeet`), `open`, `why` (`line`, `reread`), `request` (the voice's number for the l… |
-| [`voice/timing`](#topic-voice-timing) | `pai_msgs/VoiceTiming` | latest | at least every 100 ms; each good for 500 ms | 13 a second | Explicit voice session/turn/readiness and scheduled/terminal edges |
-| [`voice/tone`](#topic-voice-tone) | `pai_msgs/VoiceTone` | event | as it happens | not seen on the lamp read | A line's request, its arousal (calm -1 to lively +1) and how sure, from its prosody against the person's baseline, and its words' valence (down -1 to glad +1) when a word says it. |
-| [`voice/turn`](#topic-voice-turn) | `pai_msgs/VoiceTurn` | event | as it happens | none in 4 s | A turn's request and its verdict, `answered` or `held_back` as not said to the lamp (#1155). |
-| [`voice/turn_record`](#topic-voice-turn_record) | `pai_msgs/TurnRecord` | event | as it happens | none in 4 s | One finished turn, without its words (#8726): its number, its time in whole minutes, heard to first sound in ms, its outcome (answered, stuck, refused, held, asked again, error, no answer, lost ans… |
-| [`voice/turn_time`](#topic-voice-turn_time) | `pai_msgs/VoiceTurnTime` | event | as it happens | not seen on the lamp read | One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` (cloud.md, "Report counters") |
 
 <a id="topic-selftest-speaker"></a>
 
@@ -2728,68 +2712,6 @@ Example values (made up from the type, not from a lamp):
 }
 ```
 
-<a id="topic-voice-activity"></a>
-
-### `voice/activity`
-
-**Type** `pai_msgs/PersonActivity` v1 · **Kind** latest · **Rate** at least every 100 ms; each good for 300 ms · **Seen** none in 4 s
-
-Actual admitted human speech or pause, with session and turn
-
-- **Published by:** the voice, with `PAI_EXPRESSION_OUT=on` (expression.md, "What the voice says, as built")
-- **Listened to by:** Expression
-
-Fields of `PersonActivity` (`crates/msgs/src/expression.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `stamp` | object, see [`ClockStamp`](#type-clockstamp) | — | — |
-| `session_id` | string | — | — |
-| `turn` | integer | — | — |
-| `request` | integer | — | — |
-| `speaking` | boolean | — | — |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "stamp": {
-    "clock_id": "example",
-    "at_us": 1,
-    "sequence": 1
-  },
-  "session_id": "example",
-  "turn": 1,
-  "request": 1,
-  "speaking": true
-}
-```
-
-<a id="topic-voice-camera_permit"></a>
-
-### `voice/camera_permit`
-
-**Type** `pai_msgs/CameraPermit` v1 · **Kind** latest · **Rate** at least every 500 ms; each good for 1.5 s · **Seen** not seen on the lamp read
-
-Whether the camera may be open: the voice's `allowed`, yes every 0.5 s while the microphone is permitted and no at once when it is not. Until 26 Dec 2026 the camera's gate; the eyes, `pai-thought` and `pai-world` go by `gate/senses` now, and `pai-bridge` still reads this one, only from `pai-voice.service` run as root, by each datagram's kernel-named sender, never from the kept file
-
-- **Published by:** Voice, while it is given eyes (`PAI_EYES_PERMIT_SOCKET`; `body_link.rs`, `EyesLink`)
-- **Listened to by:** not said in docs/bus.md
-
-Fields of `CameraPermit` (`crates/msgs/src/privacy.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `allowed` | boolean | — | Yes, the camera may be open now; no, it must close now. |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "allowed": true
-}
-```
-
 <a id="topic-voice-care"></a>
 
 ### `voice/care`
@@ -2820,106 +2742,6 @@ Example values (made up from the type, not from a lamp):
   "said": true,
   "still": true,
   "at_us": 1
-}
-```
-
-<a id="topic-voice-decision"></a>
-
-### `voice/decision`
-
-**Type** `pai_msgs/VoiceDecision` v1 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
-
-What the lamp decided on a turn (#7267): `answered` with the functions it called (`tools`, names only, in name order, at most 8, each at most 40 bytes of lowercase letters, digits and `_`), `handed` with the task's number, the engine it goes to (always named, 1..32 lowercase letters, digits or `_`) and its `stage` (`prepared`, `started`, `declined`), `held_back`, or `error` with a short code name (`error`, at most 40 bytes of lowercase letters, digits and `_`). On any kind, `first_reply_ms` (words heard to the answer's first audio) and `host_request` (the earlier request this line steers or joins), when known. A request may have more than one: the latest per request wins, and a turn that handed work over ends as that hand-over (its tools and time added), never `answered`. Names and numbers only, never words, so always published with the bus. Said by the second voice; read by nobody. `turn_topics()` lists it
-
-- **Published by:** The second voice, on the bus as `voice/turn` is
-- **Listened to by:** not said in docs/bus.md
-
-Fields of `VoiceDecision` (`crates/msgs/src/lib.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `request` | integer | — | The turn's request, as `voice/heard` and `voice/turn` number it. |
-| `kind` | one of `answered`, `handed`, `held_back`, `error` | — | — |
-| `tools` | list of string (may be absent) | — | The functions the turn called, by name, each once, in name order (not the order called): at most `DECISION_MOST_TOOLS`, each at most `DECISION_MOST_TOOL_BYTES` lowercase letters, digits or `_`. |
-| `task` | integer (may be absent) | — | The task's number in the tasks part's store (`handed` only). |
-| `engine` | string (may be absent) | — | Who has the work, as `tasks/status` names it: required on `handed`, 1..32 lowercase letters, digits or `_`, and on nothing else. |
-| `stage` | one of `prepared`, `started`, `declined` (may be absent) | — | — |
-| `first_reply_ms` | integer (may be absent) | ms | Milliseconds from the words heard to the answer's first audio, as the journal's "first answer audio N ms after the words were heard" says it. |
-| `host_request` | integer (may be absent) | — | The earlier request this line steers or joins (or whose task it goes into), when it does. |
-| `error` | string (may be absent) | — | Why the turn failed (`error` only): a short code name, at most `DECISION_MOST_TOOL_BYTES` lowercase letters, digits or `_`; never a person's words. |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "request": 1,
-  "kind": "answered",
-  "tools": [
-    "example"
-  ],
-  "task": 1,
-  "engine": "example",
-  "stage": "prepared",
-  "first_reply_ms": 1,
-  "host_request": 1,
-  "error": "example"
-}
-```
-
-<a id="topic-voice-exchange"></a>
-
-### `voice/exchange`
-
-**Type** `pai_msgs/VoiceExchange` v1 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
-
-A turn's exchange with the second voice's model (#9211), once the turn ends, for a turn the lamp answered or that failed on its way (never one held back or declined): `request`; `calls`, each tool called in the order called (at most 16, `EXCHANGE_MOST_CALLS`), its `name` (1..40 bytes of lowercase letters, digits and `_`) and, in the words copy only, its `args` and `result`; the stages as the session's `answer_stages` has them, `words_ms`, `cue_ms`, `chat_first_ms`, `first_answer_audio_ms`, each when known; and, in the words copy only, `sent` (round 1's person's line as sent to the model) and `reply` (the model's whole reply). Each piece of words is `{text, cut}`, at most 2,048 bytes (`EXCHANGE_MOST_BYTES`), cut on a whole character, `cut: true` when it was. On the bus it never carries words (`without_words()`). No skill may read it (`pai-skills` `NEVER_READ`). `turn_topics()` lists it
-
-- **Published by:** The second voice, with the bus on
-- **Listened to by:** not said in docs/bus.md
-
-Fields of `VoiceExchange` (`crates/msgs/src/exchange.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `request` | integer | — | The turn's request, as `voice/heard` and `voice/decision` number it. |
-| `calls` | list of object, see [`ExchangeCall`](#type-exchangecall) (may be absent) | — | At most `EXCHANGE_MOST_CALLS`, in the order called. |
-| `words_ms` | integer (may be absent) | ms | The stages, in ms from the line's end (a written request's start), as the session's `answer_stages` has them: speech to text's words, a wait cue begun, the chat's first piece, the answer's first au… |
-| `cue_ms` | integer (may be absent) | ms | — |
-| `chat_first_ms` | integer (may be absent) | ms | — |
-| `first_answer_audio_ms` | integer (may be absent) | ms | — |
-| `sent` | object, see [`ExchangeWords`](#type-exchangewords) (may be absent) | — | The person's line as it was sent to the model (round 1's last user message), words on only. |
-| `reply` | object, see [`ExchangeWords`](#type-exchangewords) (may be absent) | — | The model's whole reply, words on only. |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "request": 1,
-  "calls": [
-    {
-      "name": "example",
-      "args": {
-        "text": "example",
-        "cut": true
-      },
-      "result": {
-        "text": "example",
-        "cut": true
-      }
-    }
-  ],
-  "words_ms": 1,
-  "cue_ms": 1,
-  "chat_first_ms": 1,
-  "first_answer_audio_ms": 1,
-  "sent": {
-    "text": "example",
-    "cut": true
-  },
-  "reply": {
-    "text": "example",
-    "cut": true
-  }
 }
 ```
 
@@ -3023,33 +2845,6 @@ Example values (made up from the type, not from a lamp):
 }
 ```
 
-<a id="topic-voice-link"></a>
-
-### `voice/link`
-
-**Type** `pai_msgs/VoiceLink` v1 · **Kind** latest · **Rate** at least every 1 s · **Seen** 1.2 a second
-
-Ready, or unavailable with one of seven kinds of reason
-
-- **Published by:** Voice, with `PAI_BUS=on` (#830): unavailable once down for 5 s, reason `transport`
-- **Listened to by:** not said in docs/bus.md
-
-Fields of `VoiceLink` (`crates/msgs/src/lib.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `state` | one of `ready`, `unavailable` | — | — |
-| `reason` | one of `timeout`, `authentication`, `limited`, `server`, `transport`, `protocol`, `local` (may be absent) | — | Why not, when it cannot. |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "state": "ready",
-  "reason": "timeout"
-}
-```
-
 <a id="topic-voice-mute"></a>
 
 ### `voice/mute`
@@ -3146,131 +2941,6 @@ Example values (made up from the type, not from a lamp):
 }
 ```
 
-<a id="topic-voice-playout"></a>
-
-### `voice/playout`
-
-**Type** `pai_msgs/VoicePlayout` v1 · **Kind** event · **Rate** at least every 20 ms; each good for 200 ms · **Seen** none in 4 s
-
-Committed speaker interval and its level, with cancellation identity
-
-- **Published by:** the voice, with `PAI_EXPRESSION_OUT=on` (expression.md, "What the voice says, as built")
-- **Listened to by:** Expression
-
-Fields of `VoicePlayout` (`crates/msgs/src/expression.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `stamp` | object, see [`ClockStamp`](#type-clockstamp) | — | — |
-| `session_id` | string | — | — |
-| `turn` | integer | — | — |
-| `request` | integer | — | — |
-| `start_us` | integer | µs | — |
-| `end_us` | integer | µs | — |
-| `level` | number | — | RMS/envelope mapped by the voice producer to 0..1, consistently across its stream. |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "stamp": {
-    "clock_id": "example",
-    "at_us": 1,
-    "sequence": 1
-  },
-  "session_id": "example",
-  "turn": 1,
-  "request": 1,
-  "start_us": 1,
-  "end_us": 1,
-  "level": 0.5
-}
-```
-
-<a id="topic-voice-privacy"></a>
-
-### `voice/privacy`
-
-**Type** `pai_msgs/MicrophonePrivacy` v1 · **Kind** latest · **Rate** at least every 10 ms; each good for 50 ms · **Seen** 92 a second
-
-Voice controller identity, microphone generation, original physical acquisition, expiry, capture permission and known/unknown physical mute
-
-- **Published by:** Voice, only with `PAI_PRIVACY_CONTROLS=on` or `no-slide` (`on` in the product; `privacy_bus.rs`)
-- **Listened to by:** not said in docs/bus.md
-
-Fields of `MicrophonePrivacy` (`crates/msgs/src/privacy.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `stamp` | object, see [`ClockStamp`](#type-clockstamp) | — | — |
-| `session_id` | string | — | The Bus publisher's sixteen-hex-character boot, not the controller boot. |
-| `controller_boot` | string | — | The private IPC controller's 32-hex-character boot. |
-| `microphone_generation` | integer | — | — |
-| `observed_us` | integer | µs | Original switch acquisition; zero when physical state is unknown. |
-| `expires_at_us` | integer | µs | — |
-| `permitted` | boolean | — | — |
-| `physical_muted` | boolean (may be absent) | — | Unknown is neither permission nor evidence of a deliberate user mute. |
-| `no_slide` | boolean (may be absent) | — | A lamp with no slide (`PAI_PRIVACY_CONTROLS=no-slide`): Controls said so, `observed_us` is that Controls publication, and `physical_muted` stays unknown. |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "stamp": {
-    "clock_id": "example",
-    "at_us": 1,
-    "sequence": 1
-  },
-  "session_id": "example",
-  "controller_boot": "example",
-  "microphone_generation": 1,
-  "observed_us": 1,
-  "expires_at_us": 1,
-  "permitted": true,
-  "physical_muted": true,
-  "no_slide": true
-}
-```
-
-<a id="topic-voice-progress"></a>
-
-### `voice/progress`
-
-**Type** `pai_msgs/VoiceProgress` v1 · **Kind** latest · **Rate** at least every 100 ms; each good for 500 ms · **Seen** 13 a second
-
-Optional complete timing heartbeat with a positive audio generation and explicit resumable hold, and, for the ring of light (`RingTurn`, contract 0.23), the optional `face` it shows, `offline`, `hidden`, `tapped` and a gesture's `accent` (brain-v3-contract.md, "What the ring of light shows")
-
-Fields of `VoiceProgress` (`crates/msgs/src/expression.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `(the fields of VoiceTiming)` | object, see [`VoiceTiming`](#type-voicetiming) | — | — |
-| `audio_generation` | integer | — | — |
-| `held` | boolean | — | — |
-| `(the fields of RingTurn)` | object, see [`RingTurn`](#type-ringturn) | — | What the ring of light shows for the turn (contract 0.23). |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "stamp": {
-    "clock_id": "example",
-    "at_us": 1,
-    "sequence": 1
-  },
-  "session_id": "example",
-  "turn": 1,
-  "request": 1,
-  "state": "resting",
-  "accepting_input": true,
-  "event": "state",
-  "first_audio_us": 1,
-  "audio_generation": 1,
-  "held": true,
-  "face": "listening"
-}
-```
-
 <a id="topic-voice-said"></a>
 
 ### `voice/said`
@@ -3335,39 +3005,6 @@ Example values (made up from the type, not from a lamp):
 }
 ```
 
-<a id="topic-voice-sentence"></a>
-
-### `voice/sentence`
-
-**Type** `pai_msgs/VoiceSentence` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
-
-Where a piece of the lamp's words, most often a sentence, lies in its answer's sound: `request`, `at` (the characters of the answer's words before it) and `characters` (its own), `from_ms`, and `to_ms` once all its sound has come. No words. The voice says it with `PAI_BUS=on`; read by `pai-stop` and `pai-name` (brain-v3-contract.md, 0.236)
-
-- **Published by:** the voice: where each sentence of its answer lies in that answer's sound, as it begins to come and once more with its end; no words (brain-v3-contract.md)
-- **Listened to by:** pai-stop, pai-name, pai-mind
-
-Fields of `VoiceSentence` (`crates/msgs/src/phrase.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `request` | integer | — | The turn it is said in, as `voice/playout` names it. |
-| `at` | integer | — | How many characters of the whole answer's words come before it, as a `WordMark`'s. |
-| `characters` | integer | — | How many it has itself. |
-| `from_ms` | integer | ms | Where in the answer's sound its own begins, in milliseconds. |
-| `to_ms` | integer (may be absent) | ms | Where it ends; none while its sound is still coming. |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "request": 1,
-  "at": 1,
-  "characters": 1,
-  "from_ms": 1,
-  "to_ms": 1
-}
-```
-
 <a id="topic-voice-set-reply"></a>
 
 ### `voice/set/reply`
@@ -3420,40 +3057,6 @@ Example values (made up from the type, not from a lamp):
 }
 ```
 
-<a id="topic-voice-sound"></a>
-
-### `voice/sound`
-
-**Type** `pai_msgs/VoiceSound` v1 · **Kind** event · **Rate** at least every 20 ms; each good for 200 ms · **Seen** none in 4 s
-
-Optional committed playout interval belonging to one matching audio generation
-
-Fields of `VoiceSound` (`crates/msgs/src/expression.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `(the fields of VoicePlayout)` | object, see [`VoicePlayout`](#type-voiceplayout) | — | — |
-| `audio_generation` | integer | — | — |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "stamp": {
-    "clock_id": "example",
-    "at_us": 1,
-    "sequence": 1
-  },
-  "session_id": "example",
-  "turn": 1,
-  "request": 1,
-  "start_us": 1,
-  "end_us": 1,
-  "level": 0.5,
-  "audio_generation": 1
-}
-```
-
 <a id="topic-voice-state"></a>
 
 ### `voice/state`
@@ -3478,266 +3081,6 @@ Example values (made up from the type, not from a lamp):
 {
   "state": "resting",
   "remark": true
-}
-```
-
-<a id="topic-voice-stt"></a>
-
-### `voice/stt`
-
-**Type** `pai_msgs/SttUse` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
-
-A speech-to-text model opened or closed under the speech split, by `pai-voice`, for one line: `model` (`nova`, `parakeet`), `open`, `why` (`line`, `reread`), `request` (the voice's number for the line, as `hearing/turn` gives it); `took_ms` exactly as it closes; a re-read's `from_us`, when its sound began, and as it closes `used`, whether its words are the ones answered. No words
-
-Fields of `SttUse` (`crates/msgs/src/brain_v3.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `model` | one of `nova`, `parakeet` | — | — |
-| `open` | boolean | — | Opened; false as it closes. |
-| `why` | one of `line`, `reread` | — | — |
-| `request` | integer | — | The voice's own number for the line. |
-| `from_us` | integer (may be absent) | µs | A re-read's: when the sound it reads began, the line's lead included. |
-| `took_ms` | integer (may be absent) | ms | How long it was open, in milliseconds, exactly as it closes. |
-| `used` | boolean (may be absent) | — | A re-read's, as it closes: its words are the ones answered. |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "model": "nova",
-  "open": true,
-  "why": "line",
-  "request": 1,
-  "from_us": 1,
-  "took_ms": 1,
-  "used": true
-}
-```
-
-<a id="topic-voice-timing"></a>
-
-### `voice/timing`
-
-**Type** `pai_msgs/VoiceTiming` v1 · **Kind** latest · **Rate** at least every 100 ms; each good for 500 ms · **Seen** 13 a second
-
-Explicit voice session/turn/readiness and scheduled/terminal edges
-
-- **Published by:** the voice, with `PAI_EXPRESSION_OUT=on` (expression.md, "What the voice says, as built")
-- **Listened to by:** Expression
-
-Fields of `VoiceTiming` (`crates/msgs/src/expression.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `stamp` | object, see [`ClockStamp`](#type-clockstamp) | — | — |
-| `session_id` | string | — | A fresh unique identifier every time the voice process starts. |
-| `turn` | integer | — | Increasing within the session; request identity cannot change in a turn. |
-| `request` | integer | — | — |
-| `state` | one of `resting`, `listening`, `thinking`, `speaking` | — | — |
-| `accepting_input` | boolean | — | True only after the input owner can retain speech, not after a wake word. |
-| `event` | one of `state`, `scheduled`, `interrupted`, `cancelled`, `finished` | — | — |
-| `first_audio_us` | integer (may be absent) | µs | The committed first sample's playout time, required only for Scheduled. |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "stamp": {
-    "clock_id": "example",
-    "at_us": 1,
-    "sequence": 1
-  },
-  "session_id": "example",
-  "turn": 1,
-  "request": 1,
-  "state": "resting",
-  "accepting_input": true,
-  "event": "state",
-  "first_audio_us": 1
-}
-```
-
-<a id="topic-voice-tone"></a>
-
-### `voice/tone`
-
-**Type** `pai_msgs/VoiceTone` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
-
-A line's request, its arousal (calm -1 to lively +1) and how sure, from its prosody against the person's baseline, and its words' valence (down -1 to glad +1) when a word says it. Retained for compatibility. The voice no longer publishes it. `tone_topics()` lists it
-
-- **Published by:** Legacy topic, no current publisher
-- **Listened to by:** not said in docs/bus.md
-
-Fields of `VoiceTone` (`crates/msgs/src/lib.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `request` | integer | — | The line's request, as `voice/heard` numbers it. |
-| `arousal` | number | — | — |
-| `sure` | number | — | — |
-| `valence` | number (may be absent) | — | — |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "request": 1,
-  "arousal": 0.5,
-  "sure": 0.5,
-  "valence": 0.5
-}
-```
-
-<a id="topic-voice-turn"></a>
-
-### `voice/turn`
-
-**Type** `pai_msgs/VoiceTurn` v1 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
-
-A turn's request and its verdict, `answered` or `held_back` as not said to the lamp (#1155). Said by the voice for each turn its rule judged, and `held_back` for a line the model declines (`not_for_me`); read by the policy's hello with `--hello-quiet to-the-lamp` (policy.md). `turn_topics()` lists it
-
-- **Published by:** Voice, on the bus as `room/state` is
-- **Listened to by:** not said in docs/bus.md
-
-Fields of `VoiceTurn` (`crates/msgs/src/lib.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `request` | integer | — | The turn's request, as `voice/heard` and `voice/said` number it. |
-| `verdict` | one of `answered`, `held_back` | — | — |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "request": 1,
-  "verdict": "answered"
-}
-```
-
-<a id="topic-voice-turn_record"></a>
-
-### `voice/turn_record`
-
-**Type** `pai_msgs/TurnRecord` v2 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
-
-One finished turn, without its words (#8726): its number, its time in whole minutes, heard to first sound in ms, its outcome (answered, stuck, refused, held, asked again, error, no answer, lost answer, cancelled), counts (cut-ins, tool calls, timeouts, errors, words heard and said; none where the voice does not count them), yes/no signals, each failed call as a case (call kind, outcome, HTTP status, fault category, ms waited, request number), a yes/no proof for a call that has one, the route and the build. Every string is a name from a fixed list; no field takes a word anyone said, a name or a speaker. Published by the voice for each finished turn, with `PAI_DOCTOR_TURNS=on` (off in every unit); read by pai-control, which tells it to a running app that holds `turns` (apps.md). Version 2 (#8830) adds, for the lamp's recorder only (never in `turns.finished`): the epoch and sequence (the record's key; 0 and 0 in a v1 record, which then has no identity), admitted or not, the input's origin, a software terminal (completed, completed with gaps, completed local, provider failed, no audio, cancelled by the person, by privacy, by a deadline, by a fault, other, unknown), the provider's and the lamp's own first writes and the provider's audio as yes/no/unknown, settled and the provider's request complete, the playback gaps, the build id (12 lowercase hex), the clock's trust at the finish, the cases and proofs the cap left out, and whether the three yes/no signals were worked out (not yet)
-
-- **Published by:** `pai-voice` (serve mode, with `PAI_DOCTOR_TURNS=on`, off in every unit), one for each turn that finishes
-- **Listened to by:** `pai-control`, which tells it as `turns.finished` to a running app that holds `turns` (apps.md, "Lamp Doctor's grants")
-
-Fields of `TurnRecord` (`crates/msgs/src/doctor.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `turn` | integer | — | The voice's number for the turn, counted afresh each time it starts. |
-| `at_min` | integer | — | The turn's end, in whole minutes since the Unix epoch. |
-| `heard_to_first_sound_ms` | integer (may be absent) | ms | From the end of what was heard to the first sound, in milliseconds; none when nothing was said. |
-| `cut_ins` | integer (may be absent) | — | None when the voice does not count them yet. |
-| `tool_calls` | integer | — | — |
-| `tool_timeouts` | integer | — | Calls that hit the 4.5 s timeout. |
-| `tool_errors` | integer | — | Calls that failed with an error, apart from the timeouts. |
-| `outcome` | string, see [`Outcome`](#type-outcome) | — | — |
-| `words_heard` | integer (may be absent) | counts | Words heard and said, as counts; none when the voice has no transcription of it. |
-| `words_said` | integer (may be absent) | — | — |
-| `heard_wrongly` | boolean | — | Asked again within 10 s, read as heard wrongly. |
-| `name_missed` | boolean | — | — |
-| `held_then_repeated` | boolean | — | — |
-| `failed` | list of object, see [`FailedCall`](#type-failedcall) | — | The turn's calls that failed, each as a case. |
-| `proofs` | list of object, see [`doctor::Proof`](#type-doctor-proof) | — | One for each call that has a proof (a skill, a memory write). |
-| `route` | one of `first`, `second`, `unknown` | — | — |
-| `build` | integer | — | The lamp's build number. |
-| `epoch` | integer (may be absent) | — | A random non-zero number the voice draws as its ledger starts, and again when `seq` runs out; 0 in a v1 record, which then has no identity. |
-| `seq` | integer (may be absent) | — | +1 for each record the ledger finalizes in the epoch, from 1, told or not, so a gap is a loss; 0 with `epoch` 0. |
-| `admission` | one of `admitted`, `unadmitted`, `unknown` (may be absent) | — | — |
-| `origin` | one of `person`, `task`, `app`, `system`, `other`, `unknown` (may be absent) | — | What the input was admitted as. |
-| `terminal` | string, see [`Terminal`](#type-terminal) (may be absent) | — | — |
-| `provider_wrote` | one of `yes`, `no`, `unknown` (may be absent) | — | The voice saw `speaker_first_write`: the speaker accepted the provider's audio (ALSA accepted; acoustic onset unmeasured). |
-| `local_wrote` | one of `yes`, `no`, `unknown` (may be absent) | — | The voice saw a local clip's first write (a failure notice, a skill's sound, an exact line, an offline ring). |
-| `provider_audio` | one of `yes`, `no`, `unknown` (may be absent) | — | The provider's audio arrived at the voice, written or not. |
-| `settled` | one of `yes`, `no`, `unknown` (may be absent) | — | The output drained and settled as the turn ended. |
-| `provider_complete` | one of `yes`, `no`, `unknown` (may be absent) | — | The provider's request reached its complete end. |
-| `playback_gaps` | integer (may be absent) | — | — |
-| `build_id` | string (may be absent) | — | The build's commit, 12 lowercase hex characters, read with `build`; none when it can't be read or is not of that form. |
-| `clock_set` | one of `yes`, `no`, `unknown` (may be absent) | — | The kernel's clock was kept by a time client when the turn finished (`pai_ipc::clock_synced`), read with `at_min`. |
-| `cases_truncated` | integer (may be absent) | — | Failed calls and proofs the 16-a-turn cap left out. |
-| `proofs_truncated` | integer (may be absent) | — | — |
-| `signals_measured` | boolean (may be absent) | — | Whether `heard_wrongly`, `name_missed` and `held_then_repeated` were worked out; while false they mean nothing. |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "turn": 1,
-  "at_min": 1,
-  "heard_to_first_sound_ms": 1,
-  "cut_ins": 1,
-  "tool_calls": 1,
-  "tool_timeouts": 1,
-  "tool_errors": 1,
-  "outcome": "answered",
-  "words_heard": 1,
-  "words_said": 1,
-  "heard_wrongly": true,
-  "name_missed": true,
-  "held_then_repeated": true,
-  "failed": [
-    {
-      "kind": "stt",
-      "outcome": "error",
-      "http": 1,
-      "fault": "local",
-      "waited_ms": 1,
-      "request": 1
-    }
-  ],
-  "proofs": [
-    {
-      "kind": "stt",
-      "proved": true
-    }
-  ],
-  "route": "first",
-  "build": 1,
-  "epoch": 1,
-  "seq": 1,
-  "admission": "admitted",
-  "origin": "person",
-  "terminal": "completed",
-  "provider_wrote": "yes",
-  "local_wrote": "yes",
-  "provider_audio": "yes",
-  "settled": "yes",
-  "provider_complete": "yes",
-  "playback_gaps": 1,
-  "build_id": "example",
-  "clock_set": "yes",
-  "cases_truncated": 1,
-  "proofs_truncated": 1,
-  "signals_measured": true
-}
-```
-
-<a id="topic-voice-turn_time"></a>
-
-### `voice/turn_time`
-
-**Type** `pai_msgs/VoiceTurnTime` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
-
-One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` (cloud.md, "Report counters")
-
-Fields of `VoiceTurnTime` (`crates/msgs/src/reports.rs`):
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `after_ms` | integer | ms | — |
-
-Example values (made up from the type, not from a lamp):
-
-```json
-{
-  "after_ms": 1
 }
 ```
 
@@ -8563,29 +7906,6 @@ One engine of the lamp's own, as pai-tasks last looked at it.
 | `why` | one of `not_ready`, `refused`, `lost`, `timed_out`, `busy`, `resetting`, `other` (may be absent) | — | Why not, when not ready and looked at; absent when ready. |
 | `since_unix_ms` | integer (may be absent) | ms since 1970 | Since when not ready, in milliseconds since 1970 UTC; absent when ready or not looked at yet. |
 
-<a id="type-exchangecall"></a>
-
-### `ExchangeCall`
-
-One tool the model called in the turn, in the order called: its name always; its arguments and result only with words on.
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `name` | string | — | At most `DECISION_MOST_TOOL_BYTES` lowercase letters, digits or `_`. |
-| `args` | object, see [`ExchangeWords`](#type-exchangewords) (may be absent) | — | The arguments as the model sent them (JSON text). |
-| `result` | object, see [`ExchangeWords`](#type-exchangewords) (may be absent) | — | What the call gave back to the model; absent when none was given back in the turn (a hand-over that ended it, say). |
-
-<a id="type-exchangewords"></a>
-
-### `ExchangeWords`
-
-Words on `voice/exchange`: at most `EXCHANGE_MOST_BYTES`, cut on a whole character; `cut` says they were.
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `text` | string | — | — |
-| `cut` | boolean (may be absent) | — | — |
-
 <a id="type-expressionlease"></a>
 
 ### `ExpressionLease`
@@ -8673,21 +7993,6 @@ One face's mouth, as `humans/faces/tracked`'s `speaking` holds it.
 |---|---|---|---|
 | `id` | string | — | — |
 | `speaking` | object, see [`Speaking`](#type-speaking) | — | — |
-
-<a id="type-failedcall"></a>
-
-### `FailedCall`
-
-One call of a turn that failed, as a case: what it was to, how it failed, the fixed code, how long it waited and which request it was.
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `kind` | one of `stt`, `llm`, `tts`, `tool`, `app`, `memory`, `task` | — | — |
-| `outcome` | one of `error`, `timeout`, `refused` | — | — |
-| `http` | integer (may be absent) | — | The HTTP status the service answered, if it answered one. |
-| `fault` | string, see [`Fault`](#type-fault) (may be absent) | — | The voice's fault category, if the call went through its net layer. |
-| `waited_ms` | integer | ms | — |
-| `request` | integer | — | The voice's number for the request the call was made for. |
 
 <a id="type-hardware"></a>
 
@@ -8958,24 +8263,6 @@ One act the lamp can do: its file's name, and what it shows.
 | `voice_only` | boolean (may be absent) | — | It has that and asks nothing of the body or the light. |
 | `says` | list of string (may be absent) | — | What the act itself says as it goes (contract 0.256), as its file has it written out: the voice makes each ahead. |
 
-<a id="type-outcome"></a>
-
-### `Outcome`
-
-How a turn ended.
-
-| Value | Meaning |
-|---|---|
-| `answered` | — |
-| `stuck` | — |
-| `refused` | — |
-| `held` | — |
-| `asked_again` | — |
-| `error` | A call failed with an error, not by waiting out its time. |
-| `no_answer` | — |
-| `lost_answer` | The answer was made and never said. |
-| `cancelled` | The turn ended before any answer: cut in on, stopped, or let go. |
-
 <a id="type-outputcap"></a>
 
 ### `OutputCap`
@@ -9057,17 +8344,6 @@ An electrical observation, never microphone permission or software mute.
 | `muted` | boolean (may be absent) | — | — |
 | `fault` | string, see [`ControlFault`](#type-controlfault) (may be absent) | — | — |
 
-<a id="type-ringaccent"></a>
-
-### `RingAccent`
-
-A short accent to the face with the lamp's gesture (#940).
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `gesture` | one of `happy`, `caring`, `surprised`, `confused`, `curious`, `acknowledge`, `sleepy` | — | — |
-| `at_us` | integer | µs | When it began, on the lamp's monotonic clock. |
-
 <a id="type-ringlayout"></a>
 
 ### `RingLayout`
@@ -9083,20 +8359,6 @@ Where everything is in the ring, so a reader finds a slot without working it out
 | `looks` | object, see [`RingSlots`](#type-ringslots) | — | The look slots, as many as `CameraDecoded::LOOK_SLOTS`. |
 | `planes` | object, see [`Pixels`](#type-pixels) | — | The faces model's picture: BGR planes, one byte a value. |
 | `frame` | object, see [`Pixels`](#type-pixels) | — | The full frame: RGB, one byte a value. |
-
-<a id="type-ringturn"></a>
-
-### `RingTurn`
-
-What the voice tells the ring of a turn, on `voice/progress` beside its timing (Brain v3's contract 0.23), for `pai-light`.
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `face` | one of `listening`, `thinking`, `speaking` (may be absent) | — | The face as it is drawn: `listening` only while the lamp gives way to someone, on a tap's "hm?" and offline. |
-| `offline` | boolean (may be absent) | — | The internet can't be reached (#830): a listening face is drawn as the offline breath. |
-| `hidden` | boolean (may be absent) | — | A line is in hand that no one called the lamp for (#8875): no face shows for it until a call. |
-| `tapped` | boolean (may be absent) | — | The turn is the lamp's "hm?" to a tap on its head (#711), or a sound shown the same way: a listening face, which the ring keeps after it for the tap's window. |
-| `accent` | object, see [`RingAccent`](#type-ringaccent) (may be absent) | — | — |
 
 <a id="type-schedulecaller"></a>
 
@@ -9318,26 +8580,6 @@ One piece of work a person or the lamp's own thinking started.
 | `why` | string (may be absent) | — | Why it failed before its agent had it, as the tasks part names it (`folder_missing`, `busy`): then there is no `note`. |
 | `untold` | integer (may be absent) | — | The number of that word (or `Self::NEVER_BEGAN`) while whoever asked for the work aloud has not been told it: whoever tells it gives the number back (`tasks/work_told`). |
 
-<a id="type-terminal"></a>
-
-### `Terminal`
-
-How a turn's end reads as software, apart from the v1 `outcome`: no value here says the answer was right or that anyone heard it.
-
-| Value | Meaning |
-|---|---|
-| `completed` | The provider's answer was written to the speaker, the output drained and settled, the provider's request complete, with no playback gap. |
-| `completed_with_gaps` | The same, with one or more playback gaps. |
-| `completed_local` | A local clip only (a skill's sound, an offline reminder), settled, with no provider part. |
-| `provider_failed` | — |
-| `no_audio` | Nothing of the provider's answer was written to the speaker. |
-| `cancelled_person` | The person cut in or stopped it (a word, a tap, the hand). |
-| `cancelled_privacy` | A mute, a privacy gap, a privacy revocation. |
-| `cancelled_deadline` | A deadline ran out. |
-| `cancelled_fault` | A part failed under it: the runtime, the speaker, the second route. |
-| `cancelled_other` | A cancel reason the voice's table does not list. |
-| `unknown` | — |
-
 <a id="type-thoughtattends"></a>
 
 ### `ThoughtAttends`
@@ -9526,37 +8768,6 @@ Which lamp-update is running: its `level`, the one a release's `min_updater` is 
 | `level` | integer | — | — |
 | `sha12` | string (may be absent) | — | — |
 
-<a id="type-voiceplayout"></a>
-
-### `VoicePlayout`
-
-Level of an interval committed to the physical playout clock.
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `stamp` | object, see [`ClockStamp`](#type-clockstamp) | — | — |
-| `session_id` | string | — | — |
-| `turn` | integer | — | — |
-| `request` | integer | — | — |
-| `start_us` | integer | µs | — |
-| `end_us` | integer | µs | — |
-| `level` | number | — | RMS/envelope mapped by the voice producer to 0..1, consistently across its stream. |
-
-<a id="type-voicetiming"></a>
-
-### `VoiceTiming`
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `stamp` | object, see [`ClockStamp`](#type-clockstamp) | — | — |
-| `session_id` | string | — | A fresh unique identifier every time the voice process starts. |
-| `turn` | integer | — | Increasing within the session; request identity cannot change in a turn. |
-| `request` | integer | — | — |
-| `state` | one of `resting`, `listening`, `thinking`, `speaking` | — | — |
-| `accepting_input` | boolean | — | True only after the input owner can retain speech, not after a wake word. |
-| `event` | one of `state`, `scheduled`, `interrupted`, `cancelled`, `finished` | — | — |
-| `first_audio_us` | integer (may be absent) | µs | The committed first sample's playout time, required only for Scheduled. |
-
 <a id="type-weekday"></a>
 
 ### `WeekDay`
@@ -9615,17 +8826,6 @@ What happened or changed, as the world saw it.
 | `judged` | Whether a line told before was for the lamp. |
 | `said` | The lamp said something. |
 
-<a id="type-doctor-proof"></a>
-
-### `doctor::Proof`
-
-A call of a turn that did what it was for or did not: the skill ran, the memory was saved.
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `kind` | one of `stt`, `llm`, `tts`, `tool`, `app`, `memory`, `task` | — | — |
-| `proved` | boolean | — | — |
-
 <a id="type-agentstate"></a>
 
 ### `AgentState`
@@ -9657,25 +8857,6 @@ One of an app's tools, as its checked tools file gives it.
 | `description` | string | — | — |
 | `parameters` | any JSON (may be absent) | — | — |
 | `outside` | boolean (may be absent) | — | In the file's `outside` list: it acts outside the lamp and the app's own data, so it needs the person's plain yes first. |
-
-<a id="type-fault"></a>
-
-### `Fault`
-
-The fault category the voice already gives a failed service call (`net::Error::fault()`): a fixed list, never a service's own text.
-
-| Value | Meaning |
-|---|---|
-| `local` | — |
-| `transport` | — |
-| `connect_timeout` | — |
-| `response_timeout` | — |
-| `authentication` | — |
-| `quota_exceeded` | — |
-| `rate_limited` | — |
-| `server_unavailable` | — |
-| `server_rejected` | — |
-| `protocol` | — |
 
 <a id="type-felt"></a>
 

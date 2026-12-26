@@ -2333,13 +2333,15 @@ def gone_names(catalog: dict) -> list[tuple[str, str]]:
     need(listed is not None, "offered.rs: no GONE list")
     found = re.findall(r'\(\s*"([^"]+)",\s*"[^"]+",\s*"((?:[^"\\]|\\.)*)",\s*\)', listed.group(1))
     need(bool(found), "offered.rs: GONE names nothing")
+    released = set(json.loads((HERE / "released.json").read_text())["topics"])
     named = {api_name(n) for n in catalog["topics"]} | {api_name(OLD_NAMES[n]) for n in catalog["topics"] if n in OLD_NAMES}
     said = [(name, f"No longer sent: {instead.replace(chr(34), chr(39))}.") for name, instead in found]
     # Not gone: the bridge makes it, and no page lists it.
     said.append(("mood/state", "The mood, made by the bridge for programs released before: familiarity is always unknown, and awake and attention are no longer in it."))
     # Not gone either: what stays on the robot by its own rule, never a program's.
     said.append(("humans/seems", "Stays on the robot: no program gets it."))
-    return [(name, text) for name, text in sorted(said) if api_name(name) not in named]
+    # Only a released name stays in the libraries.
+    return [(name, text) for name, text in sorted(said) if name in released and api_name(name) not in named]
 
 
 def render_api(catalog: dict) -> str:

@@ -121,4 +121,4 @@ def test_a_flattened_part_is_in_the_catalog_as_its_own_fields():
     """`pai topic info` and coverage.py read these names: each must be one a message has."""
     for name, topic in catalog()["topics"].items():
         assert not [field["name"] for field in topic["fields"] if field["name"].startswith("(")], name
-    assert {"turn", "state", "held"} <= {field["name"] for field in catalog()["topics"]["voice/progress"]["fields"]}
+    assert {"req_id", "what", "command"} <= {field["name"] for field in catalog()["topics"]["devices/ask"]["fields"]}

@@ -17,25 +17,12 @@ light/show: person person_at_ms request taken_at_us
 mind/decision: id cause cause_id also acts said says quiet withheld over
 robot/outcome: ask cause who what outcome why by by_ask from at_us took_ms undone heard
 speaker/played: of from to start_us end_us level coming ended
-voice/activity: stamp session_id turn request speaking
-voice/decision: request kind tools task engine stage first_reply_ms host_request error
-voice/exchange: request calls words_ms cue_ms chat_first_ms first_answer_audio_ms sent reply
 voice/heard: text finished locale request
 voice/line: text by source app request cut scope ask own answers
 voice/now: answers at_us
 voice/phrase: of mark at_us ended
-voice/playout: stamp session_id turn request start_us end_us level
-voice/progress: stamp session_id turn request state accepting_input event first_audio_us audio_generation held face offline hidden tapped accent
 voice/said: text finished locale request
-voice/sentence: request at characters from_ms to_ms
-voice/sound: stamp session_id turn request start_us end_us level audio_generation
 voice/state: state remark
-voice/stt: model open why request from_us took_ms used
-voice/timing: stamp session_id turn request state accepting_input event first_audio_us
-voice/tone: request arousal sure valence
-voice/turn: request verdict
-voice/turn_record: turn at_min heard_to_first_sound_ms cut_ins tool_calls tool_timeouts tool_errors outcome words_heard words_said heard_wrongly name_missed held_then_repeated failed proofs route build epoch seq admission origin terminal provider_wrote local_wrote provider_audio settled provider_complete playback_gaps build_id clock_set cases_truncated proofs_truncated signals_measured
-voice/turn_time: after_ms
 world/events: kind at_us ref since_us
 world/state: people_in_view known_in_view facing_lamp someone_talking talking_to voices_recent lamp_last_spoke_ms_ago lamp_last_spoke_kind conversation_open window_left_ms tasks_running privacy muted quiet_hours room at_ms seq self turn here hold people air focus touch heard seen news watching_s zone
 
@@ -191,10 +178,7 @@ think/slow/events:
 update/check: retry now
 update/engine_install: engine
 update/status: running now last harness round engines refused retry updater hardware
-voice/camera_permit: allowed
-voice/link: state reason
 voice/mute: muted reason muted_by control hears_name
 voice/permission:
-voice/privacy: stamp session_id controller_boot microphone_generation observed_us expires_at_us permitted physical_muted no_slide
 voice/set/reply: value changed note
 voice/set/request: line name value
