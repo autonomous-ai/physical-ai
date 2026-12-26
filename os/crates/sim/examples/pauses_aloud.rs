@@ -753,6 +753,8 @@ fn main() -> io::Result<()> {
         "call/verdict",
         "robot/outcome",
         "voice/now",
+        "gate/hold",
+        "act/now",
     ] {
         told.follow(&bus, topic)?;
     }
@@ -847,7 +849,9 @@ fn main() -> io::Result<()> {
                 ]),
             ),
         ];
-        for (name, args) in parts {
+        let none = bin.join("no-same-voice").exists();
+        let parts = parts.into_iter();
+        for (name, args) in parts.filter(|(name, _)| !none || *name != "pai-same-voice") {
             let log = dir.join(format!("{name}.log"));
             let child = start(&bin.join(name), &args, &log, &mut |command| {
                 command.env("PAI_BUS_ROOT", &bus_root);
