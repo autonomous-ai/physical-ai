@@ -8,7 +8,8 @@ use crate::{
     care::Care,
     line::{Lines, Read},
     plain::Plain,
-    reading::{self, Ahead, Sound, Told},
+    reading::{self, Ahead, LAST_WORDS, Sound, Told},
+    somebody::{self, Asked},
     stream::{Service, Stream},
     turn::{BLOCK, BLOCK_US, Beside, Step, Turn},
     whole::Whole,
@@ -86,6 +87,8 @@ enum Heard {
     /// The line's sound, after its first words.
     Sound(Vec<i16>, Ahead),
     Again(Read, Option<String>),
+    /// How sure the ears are that a person speaks in it.
+    Sure(u8),
 }
 
 /// A line being read.
@@ -113,6 +116,8 @@ struct Ear {
     care: Care,
     /// The pause the mind is asked about, and which judges were there to read it.
     asked: Option<(u64, Vec<String>)>,
+    /// Who asks the ears whether a person speaks.
+    somebody: std::sync::mpsc::Sender<Asked>,
     bus: Bus,
     topics: Topics,
     tells: mpsc::UnboundedSender<(String, Heard)>,
@@ -202,6 +207,7 @@ impl Ear {
                 let missing = self.plain.spoke(since_us);
                 self.give_heard(missing);
                 self.pauses(true, since_us);
+                self.asks_the_ears();
                 if !self.judges().is_empty() {
                     self.turn.ask(since_us);
                 }
@@ -226,6 +232,15 @@ impl Ear {
                     self.say_turn(&turn);
                 }
             }
+        }
+    }
+
+    /// Whether a person speaks in the open line so far: known before speech to text has its words.
+    fn asks_the_ears(&self) {
+        if let Some(line) = self.lines.open() {
+            let (line, sound) = (line.to_owned(), self.turn.sound().to_vec());
+            // Its thread lasts as long as this.
+            let _ = self.somebody.send(Asked { line, sound });
         }
     }
 
@@ -303,6 +318,13 @@ impl Ear {
                         } else {
                             self.read_again(coming, ahead);
                         }
+                    }
+                }
+                Heard::Sure(sure) => {
+                    if !self.lines.sure(&line, sure)
+                        && let Some(over) = self.over.iter_mut().find(|over| over.line == line)
+                    {
+                        over.person_sure = Some(sure);
                     }
                 }
                 Heard::Again(read, why) => {
@@ -462,6 +484,12 @@ pub fn serve(
     let mut played = from(bus, SpeakerPlayed::TOPIC, SpeakerPlayed::TYPE, writers)?;
     let whole = Whole::new(&services.whole)?;
     let (tells, told) = mpsc::unbounded_channel();
+    let somebody = {
+        let tells = tells.clone();
+        somebody::asker(bus, LAST_WORDS, move |line, sure| {
+            let _ = tells.send((line, Heard::Sure(sure)));
+        })?
+    };
     let mut ear = Ear {
         runtime: runtime.clone(),
         services,
@@ -477,6 +505,7 @@ pub fn serve(
         again: Again::default(),
         care: Care::default(),
         asked: None,
+        somebody,
         bus: bus.clone(),
         topics,
         tells,

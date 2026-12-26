@@ -26,6 +26,8 @@ struct Told {
     since_us: u64,
     words: Option<String>,
     by: HeardBy,
+    /// How sure the ears are that a person speaks in it.
+    person_sure: Option<u8>,
 }
 
 impl Told {
@@ -43,6 +45,7 @@ impl Told {
             start_us: self.start_us,
             words: self.words.clone(),
             until_us: None,
+            person_sure: None,
             sound: None,
             opened: Some(OpenedBy::Person),
             care: false,
@@ -72,6 +75,7 @@ impl Told {
         let turn = self.turn(Some(words.is_some()));
         let line = HearingLine {
             r#final: true,
+            person_sure: self.person_sure,
             words_unknown: read == Read::Failed,
             words,
             sound: Some(HeardSound {
@@ -125,6 +129,7 @@ impl Lines {
             since_us: spoke_us,
             words: None,
             by,
+            person_sure: None,
         };
         let said = (told.line(), told.turn(None));
         self.open = Some(told);
@@ -163,6 +168,7 @@ impl Lines {
         told.words = Some(words);
         Some(HearingLine {
             until_us: Some(until_us),
+            person_sure: told.person_sure,
             ..told.line()
         })
     }
@@ -200,6 +206,13 @@ impl Lines {
     /// `line` is open, or over and waiting for its words.
     pub fn waits(&self, line: &str) -> bool {
         self.open() == Some(line) || self.ended.iter().any(|told| told.line == line)
+    }
+
+    /// The ears are so sure that a person speaks in `line`. False when it has been told already.
+    pub fn sure(&mut self, line: &str, sure: u8) -> bool {
+        let told = self.open.iter_mut().chain(&mut self.ended);
+        let told = told.into_iter().find(|told| told.line == line);
+        told.map(|told| told.person_sure = Some(sure)).is_some()
     }
 
     /// Another reader than the one that began it has read `line`.

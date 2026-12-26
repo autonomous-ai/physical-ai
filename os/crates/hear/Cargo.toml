@@ -34,5 +34,8 @@ signal-hook = "0.4"
 # Tungstenite traces the opening's headers, the key among them: those lines are left out of the build.
 log = { version = "0.4", features = ["max_level_info", "release_max_level_info"] }
 
+[dev-dependencies]
+pai-bus = { path = "../bus", features = ["test-seam"] }
+
 [lints]
 workspace = true

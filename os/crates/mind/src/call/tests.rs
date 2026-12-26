@@ -472,6 +472,7 @@ fn final_line(line: &str, words: &str, start_us: u64) -> HearingLine {
         start_us,
         words: Some(words.into()),
         until_us: None,
+        person_sure: None,
         sound: None,
         opened: None,
         care: false,
@@ -531,6 +532,7 @@ fn a_stop_belongs_to_the_line_first_said_with_its_words() {
             start_us: 100 * S + after_ms * MS,
             words: Some(said_as.into()),
             until_us: None,
+            person_sure: None,
             sound: None,
             opened: None,
             care: false,
@@ -1270,6 +1272,7 @@ fn a_typed_line_is_called_at_once() {
             start_us: 100 * S,
             words: Some(words.into()),
             until_us: None,
+            person_sure: None,
             sound: None,
             opened: None,
             care: false,
@@ -1522,6 +1525,7 @@ fn at_a_pause(call: &mut Call, line: &str, words: &str, until_us: u64) {
     let heard = HearingLine {
         r#final: false,
         until_us: Some(until_us),
+        person_sure: None,
         sound: None,
         opened: None,
         ..final_line(line, words, 100 * S)

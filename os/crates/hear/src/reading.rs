@@ -15,7 +15,7 @@ use tokio::{
 
 /// How long the live reading may take for its last words, the same as `pai-voice` gives it. Then the line is read
 /// whole. At a pause nobody waits longer either.
-const LAST_WORDS: Duration = Duration::from_secs(1);
+pub const LAST_WORDS: Duration = Duration::from_secs(1);
 
 /// What the line brings. The sender gone without [`Sound::Over`] is a line nobody may read: the senses shut.
 #[derive(Debug)]

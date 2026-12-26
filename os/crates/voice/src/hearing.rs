@@ -613,6 +613,7 @@ impl Hearing {
             start_us: waiting.start_us.max(1),
             words: Some(within_most(words).to_owned()).filter(|words| !words.is_empty()),
             until_us: None,
+            person_sure: None,
             sound,
             opened: Some(opened),
             care: care.turn && !words.is_empty(),
@@ -679,6 +680,7 @@ impl Hearing {
             start_us: at_us.max(1),
             words: Some(words.to_owned()),
             until_us: None,
+            person_sure: None,
             sound: None,
             opened: Some(OpenedBy::Typed),
             care: crate::care_line::said_harm(words),
@@ -718,6 +720,7 @@ impl Hearing {
             harm: false,
             cut_answer: false,
             until_us,
+            person_sure: None,
         });
     }
 
