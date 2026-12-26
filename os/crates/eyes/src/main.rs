@@ -810,7 +810,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         kept::Presence,
         picture::Picture,
         sight::choose,
-        who::{self, Ask, NEAR_ENOUGH, People, Recogniser, Taking, plain_name},
+        who::{self, Ask, NEAR_ENOUGH, NotTaken, People, Recogniser, Taking, plain_name},
     };
     use pai_turn_owner::{BootId, MonoTime};
     use std::{
