@@ -19,31 +19,29 @@ const WAIT: Duration = Duration::from_millis(250);
 /// Between two tries for a bus that isn't there yet.
 pub(crate) const AGAIN: Duration = Duration::from_secs(5);
 
-/// A service by the name a person says: `Gmail with Google sign-in` is Gmail.
-fn said(service: &catalog::Service) -> &'static str {
-    (catalog::SERVICES.iter())
-        .map(|one| one.name)
-        .filter(|name| service.name.starts_with(name))
-        .min_by_key(|name| name.len())
-        .unwrap_or(service.name)
-}
-
-/// The linked services as `list` has them, by the name a person says, each once: one service under
-/// two links has ended only when both have.
+/// The linked services as `list` has them, by the name a person says, each once, and what can be done
+/// there: one service under two links has ended only when both have, and can do what either can.
 pub fn accounts(list: &[Value]) -> Vec<LinkedAccount> {
     let mut linked: Vec<LinkedAccount> = Vec::new();
     for one in list {
-        let Some(service) = one["code"].as_str().and_then(catalog::service) else {
+        let Some(link) = one["code"].as_str().and_then(catalog::service) else {
             continue;
         };
-        let ended = one["expired"] == true;
-        let name = said(service);
+        let name = catalog::service(catalog::asked_as(link.code)).map_or(link.name, |own| own.name);
+        let link = LinkedAccount {
+            name: name.to_owned(),
+            ended: one["expired"] == true,
+            cant_read: !link.reads(),
+            cant_write: !link.writes(),
+        };
         match linked.iter_mut().find(|known| known.name == name) {
-            Some(known) => known.ended &= ended,
-            None => linked.push(LinkedAccount {
-                name: name.to_owned(),
-                ended,
-            }),
+            Some(known) if known.ended && !link.ended => *known = link,
+            Some(known) if !link.ended => {
+                known.cant_read &= link.cant_read;
+                known.cant_write &= link.cant_write;
+            }
+            Some(_) => {}
+            None => linked.push(link),
         }
     }
     linked
@@ -142,6 +140,20 @@ mod tests {
             told,
             json!({"linked": [{"name": "Gmail"}, {"name": "Notion", "ended": true}]})
         );
+        // A Google sign-in only sends. With an app password beside it, mail can be read.
+        let sign_in = json!({"code": "gmail-app", "expired": false});
+        for (links, told) in [
+            (
+                vec![sign_in.clone()],
+                json!({"name": "Gmail", "cant_read": true}),
+            ),
+            (
+                vec![json!({"code": "gmail", "expired": false}), sign_in],
+                json!({"name": "Gmail"}),
+            ),
+        ] {
+            assert_eq!(json!(accounts(&links)), json!([told]));
+        }
         assert_eq!(
             answered(&line, true, &Vec::new).unwrap(),
             json!({"linked": []})

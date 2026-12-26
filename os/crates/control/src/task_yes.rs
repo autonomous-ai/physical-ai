@@ -245,7 +245,7 @@ pub fn reaches_account(
     let folder = folder_of(skills, name);
     let skill = pai_skills::load_with(&folder, false).map_err(|_| NOT_IN_SKILL)?;
     let named = &skill.permissions.services;
-    let how = named.get(service).ok_or(NOT_IN_SKILL)?;
+    let how = skill.permissions.uses(service).ok_or(NOT_IN_SKILL)?;
     if change && how != "write" {
         return Err(NOT_IN_SKILL);
     }

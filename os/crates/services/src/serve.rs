@@ -59,10 +59,6 @@ pub const RUN_PREPARES_ONLY: &str = "a skill's run only prepares a write: the la
 /// What a skill run's write is told while another write waits for its yes.
 pub const RUN_WRITE_WAITS: &str =
     "another write waits for the person's yes: nothing was prepared, try again later";
-/// The services with two catalog codes, its own (the code a run's grant
-/// names) first: a skill run's call goes to whichever is linked
-/// ([`Services::run_code`]).
-pub const RUN_PAIRS: [(&str, &str); 2] = [("gmail", "gmail-app"), ("figma", "figma-api")];
 /// The voice's own call (never offered to its model): the write a skill's run prepared, if it still
 /// waits, for the voice to read back and take the person's yes
 /// ([`Services::run_waiting`], #6432).
@@ -703,12 +699,12 @@ impl<H: Http, M: Mail> Services<H, M> {
         let Some(asked) = args
             .get("service")
             .and_then(Value::as_str)
-            .and_then(catalog::service)
-            .map(|service| self.run_code(service.code))
+            .and_then(|asked| self.way(asked))
+            .map(|service| service.code)
         else {
             return refused(&cant_link(args.get("service").and_then(Value::as_str)));
         };
-        // The pair's linked code, named exactly from here on.
+        // The link's code, named exactly from here on.
         let mut args = args;
         args["service"] = json!(asked);
         let answer = match name.as_str() {
@@ -795,27 +791,6 @@ impl<H: Http, M: Mail> Services<H, M> {
         }
         self.skill_write(&json!({"skill": skill, "write": args}))
             .await
-    }
-
-    /// The code a skill run's call goes to, for catalog code `code`: a run's
-    /// grant names a service's pair of codes as one ([`RUN_PAIRS`], as
-    /// `pai_control::protocol::SERVICE_CODES_FOLDED` folds them), so the
-    /// call goes to whichever of the pair is linked, the folded name's own
-    /// (`gmail`, `figma`) when both are, and as asked when neither is.
-    fn run_code(&self, code: &'static str) -> &'static str {
-        let Some(&(own, other)) = RUN_PAIRS
-            .iter()
-            .find(|(own, other)| *own == code || *other == code)
-        else {
-            return code;
-        };
-        if self.store.load(own).is_some() {
-            own
-        } else if self.store.load(other).is_some() {
-            other
-        } else {
-            code
-        }
     }
 
     /// The write a skill's run prepared, if it still waits at `now`:
@@ -1125,7 +1100,7 @@ impl<H: Http, M: Mail> Services<H, M> {
             skill_writes::check(write)
                 .map_err(|_| "a write is not one a skill makes: nothing was approved".to_owned())?;
             let code = write["service"].as_str().unwrap_or_default();
-            let service = catalog::service(code).ok_or("the lamp doesn't know that service")?;
+            let service = self.way(code).ok_or("the lamp doesn't know that service")?;
             let entry = self
                 .store
                 .load(service.code)
@@ -1196,7 +1171,7 @@ impl<H: Http, M: Mail> Services<H, M> {
             else {
                 return false;
             };
-            catalog::service(&approval.service)
+            self.way(&approval.service)
                 .and_then(|service| self.store.load(service.code))
                 .and_then(|entry| skill_writes::link_of(&entry))
                 .is_some_and(|link| link == approval.link_of)
@@ -1253,15 +1228,14 @@ impl<H: Http, M: Mail> Services<H, M> {
         if skill_writes::check(&write).is_err() {
             return refused("not sent: the write is not one a skill makes".into());
         }
-        let Some(service) = catalog::service(&approval.service) else {
+        let Some(service) = self.way(&approval.service) else {
             return refused("not sent: the lamp doesn't know that service".into());
         };
         // Its write list, as the guard holds every write's call to it.
         if service.mcp.is_some() || service.writes.is_empty() {
             return refused(format!("not sent: the lamp only reads {}", service.name));
         }
-        // The service named exactly, no other Gmail link standing in for
-        // it, and under the link the owner said yes to.
+        // Under the account the owner said yes to, whichever way it is linked now.
         let Some(kept) = self.store.load(service.code) else {
             return refused(format!(
                 "{}{} isn't linked any more; nothing was sent",
@@ -1338,7 +1312,7 @@ impl<H: Http, M: Mail> Services<H, M> {
     fn connected(&self) -> Value {
         let connected: Vec<Value> = (self.links().into_iter())
             .map(|linked| {
-                let code = linked["code"].as_str().unwrap_or("");
+                let code = catalog::asked_as(linked["code"].as_str().unwrap_or(""));
                 json!({
                     "service": code,
                     "name": catalog::service(code).map_or("", |service| service.name),
@@ -1350,30 +1324,19 @@ impl<H: Http, M: Mail> Services<H, M> {
         json!({"connected": connected, "writes": true})
     }
 
-    /// The code a call naming `asked` reaches: `asked` itself, except that
-    /// either Gmail name reaches whichever Gmail link the lamp has, since
-    /// the voice's model mixes `gmail` and `gmail-app` (lamp-9adf, 4 Nov).
-    /// A `gmail-app` link still only sends, over Gmail's API only.
-    fn linked_code<'a>(&self, asked: &'a str) -> &'a str {
-        let other = match asked {
-            "gmail" => "gmail-app",
-            "gmail-app" => "gmail",
-            _ => return asked,
-        };
-        if self.store.load(asked).is_none() && self.store.load(other).is_some() {
-            other
-        } else {
-            asked
-        }
+    /// The link a call that names `asked` goes over: the service's own when there is one, else another way
+    /// into it. With neither linked, the service itself.
+    fn way(&self, asked: &str) -> Option<&'static catalog::Service> {
+        catalog::ways(asked)
+            .find(|way| self.store.load(way.code).is_some())
+            .or_else(|| catalog::ways(asked).next())
     }
 
-    /// The service `asked` names: its code exactly (through
-    /// [`Self::linked_code`]), else a code or a name as the model may say
-    /// it ("Google Drive", "GMAIL"), case aside and spaces and `-` read as
-    /// `_`. Of two services with one name (Figma's), the linked one.
+    /// The link to the service `asked` names ([`Self::way`]): by its code, else by a code or a name as
+    /// the model may say it ("Google Drive", "GMAIL"), case aside and spaces and `-` read as `_`.
     fn named(&self, asked: &str) -> Option<&'static catalog::Service> {
-        if let Some(service) = catalog::service(self.linked_code(asked)) {
-            return Some(service);
+        if let Some(way) = self.way(asked) {
+            return Some(way);
         }
         let plain = |name: &str| -> String {
             name.trim()
@@ -1385,16 +1348,10 @@ impl<H: Http, M: Mail> Services<H, M> {
                 .collect()
         };
         let asked = plain(asked);
-        let matched: Vec<&'static catalog::Service> = catalog::SERVICES
+        catalog::SERVICES
             .iter()
-            .filter(|service| plain(service.code) == asked || plain(service.name) == asked)
-            .filter_map(|service| catalog::service(self.linked_code(service.code)))
-            .collect();
-        matched
-            .iter()
-            .find(|service| self.store.load(service.code).is_some())
-            .or(matched.first())
-            .copied()
+            .find(|service| plain(service.code) == asked || plain(service.name) == asked)
+            .and_then(|service| self.way(service.code))
     }
 
     /// The service a call names, linked, its token renewed if it is near
@@ -1831,32 +1788,9 @@ impl<H: Http, M: Mail> Services<H, M> {
         read
     }
 
-    /// A call's arguments, a Gmail call's service `gmail` whenever that
-    /// link is an app password: a read or a write naming either Gmail name
-    /// goes over IMAP or SMTP with it, never with a Google sign-in's token
-    /// kept beside it (`gmail-app`), as the owner asked on 10 Nov. A write
-    /// is rewritten both when prepared and when sent, so the two agree.
-    /// Without an app password, as asked.
-    fn gmail_args(&self, args: &Value) -> Value {
-        let mut args = args.clone();
-        let gmail = args
-            .get("service")
-            .and_then(Value::as_str)
-            .and_then(|asked| self.named(asked))
-            .is_some_and(|service| service.code.starts_with("gmail"));
-        if gmail
-            && self.store.load("gmail").is_some_and(|entry| !entry.oauth())
-            && let Some(args) = args.as_object_mut()
-        {
-            args.insert("service".into(), json!("gmail"));
-        }
-        args
-    }
-
     /// One `service_read`, and its journal line ([`read_said`]): the read's
     /// kind and what became of it, never its words, its query or what came.
     async fn read(&self, args: &Value, asker: Asker) -> Result<Value, String> {
-        let args = &self.gmail_args(args);
         let read = self.read_staged(args, asker).await;
         let code = args
             .get("service")
@@ -1869,14 +1803,10 @@ impl<H: Http, M: Mail> Services<H, M> {
 
     /// [`Self::read`], a refusal with where it was refused.
     async fn read_staged(&self, args: &Value, asker: Asker) -> Result<Value, (Stage, String)> {
-        // A send-only link is answered so whether or not it is linked, and
-        // so is `gmail` when the lamp's one Gmail link is send-only.
+        // A link that only sends says so.
         let asked = args.get("service").and_then(Value::as_str);
-        if let Some(why) = asked.and_then(reads::never_read).or_else(|| {
-            asked
-                .and_then(|asked| self.named(asked))
-                .and_then(|service| reads::never_read(service.code))
-        }) {
+        let way = asked.and_then(|asked| self.named(asked));
+        if let Some(why) = way.and_then(|way| reads::never_read(way.code)) {
             return Err((Stage::Link, why.into()));
         }
         let (service, entry) = self.linked(args).await.map_err(|why| (Stage::Link, why))?;
@@ -2064,7 +1994,7 @@ impl<H: Http, M: Mail> Services<H, M> {
         args: &Value,
         agreed: Option<&pai_msgs::WouldDo>,
     ) -> Result<pai_msgs::ServicesChangeReply, NotDone> {
-        let args = &writes::times_here(&self.gmail_args(args), &writes::Clock::here())?;
+        let args = &writes::times_here(args, &writes::Clock::here())?;
         // Nothing was handed over yet, whatever it ends with.
         let (service, entry, pending) = (self.ready(args).await).map_err(|not| not.why)?;
         let (read_back, more) = pending.asked();
@@ -2095,7 +2025,6 @@ impl<H: Http, M: Mail> Services<H, M> {
     /// prepares it: a read-back too long for the voice's one note
     /// ([`run_read_back_room`]) is refused before it is held.
     async fn write_for(&self, args: &Value, run: Option<&str>) -> Result<Value, NotDone> {
-        let args = &self.gmail_args(args);
         let Some(send_id) = args.get("send_id").and_then(Value::as_str) else {
             let (_, _, pending) = self.ready(args).await?;
             let read_back = pending.read_back.clone();
@@ -2132,9 +2061,7 @@ impl<H: Http, M: Mail> Services<H, M> {
         let pending = pending.ok_or(
             "nothing is waiting to be sent: it was cancelled, already sent or over two minutes old",
         )?;
-        // Compared as linked: a send prepared as `gmail-app` may be
-        // confirmed as `gmail`, and the reverse, as [`Self::linked_code`];
-        // and by any name [`Self::named`] reads as its service.
+        // Compared as linked, by any name [`Self::named`] reads as its service.
         let asked = args.get("service").and_then(Value::as_str);
         let code = |asked: &str| self.named(asked).map(|service| service.code);
         if asked.and_then(code).is_none() || asked.and_then(code) != code(pending.service) {
@@ -3231,11 +3158,10 @@ pub(crate) mod tests {
         }
     }
 
-    /// #6432 (SubDarren's P2 on #6436): a run's grant names a service's two
-    /// codes as one, so its call goes to whichever is linked, the folded
-    /// name's own when both are.
+    /// A call names the service, and goes over whichever link into it there is, the service's own when
+    /// both are (contract 0.383).
     #[test]
-    fn a_skill_runs_call_goes_to_the_linked_code_of_its_pair() {
+    fn a_skill_runs_call_goes_over_the_link_there_is() {
         let dir = tempfile::tempdir().unwrap();
         let services = services(dir.path(), "{}");
         let read = |service: &str, what: &str| {
@@ -5581,7 +5507,6 @@ pub(crate) mod tests {
         );
         run(services.admin(&app_password_gmail("me@home.test")));
         let read = |args: Value| {
-            let args = services.gmail_args(&args);
             let read = run(services.read_staged(&args, Asker::Owner));
             let code = args["service"]
                 .as_str()
@@ -5654,7 +5579,6 @@ pub(crate) mod tests {
         );
         run(services.admin(&app_password_gmail("me@home.test")));
         let read = |args: Value| {
-            let args = services.gmail_args(&args);
             let read = run(services.read_staged(&args, Asker::Owner));
             let said = read_said(Asker::Owner, Some("gmail"), &args, &read);
             (read.unwrap_err(), said)
@@ -6297,7 +6221,7 @@ pub(crate) mod tests {
             run(services.tool(r#"{"op":"call","name":"services_connected","args":{}}"#));
         assert_eq!(
             connected["result"]["connected"][0],
-            json!({"service":"gmail-app","name":"Gmail with Google sign-in","account":"me@work.test","expired":false})
+            json!({"service":"gmail","name":"Gmail","account":"me@work.test","expired":false})
         );
     }
 
@@ -6362,7 +6286,7 @@ pub(crate) mod tests {
         run(services.admin(r#"{"op":"remove","code":"gmail-app"}"#));
         assert_eq!(
             run(services.tool(ask))["error"],
-            format!("Gmail with Google sign-in {NOT_LINKED}")
+            format!("Gmail {NOT_LINKED}")
         );
     }
 
@@ -6707,12 +6631,10 @@ pub(crate) mod tests {
         sent_through_the_api(&services.http.calls()[before..], "planted-gmail-4710");
     }
 
-    /// With both Gmail links, each name reaches its own: the other is
-    /// stood in only for a name with no link (the second read of #5279).
-    /// Both are sign-ins here: with no app password kept, a send uses
-    /// the sign-in's token as before.
+    /// With both Gmail links a call goes over the service's own, which can read too, whatever a skill's
+    /// file calls it. Both are sign-ins here: with no app password kept, a send uses the sign-in's token.
     #[test]
-    fn with_both_gmail_links_each_name_reaches_its_own() {
+    fn with_both_gmail_links_a_call_goes_over_the_services_own() {
         let dir = tempfile::tempdir().unwrap();
         let services = api_services(dir.path());
         run(services.admin(&oauth_gmail("planted-gmail-4710")));
@@ -6720,21 +6642,18 @@ pub(crate) mod tests {
             "planted-app-4710",
             json!({"user_email":"me@work.test"}),
         )));
-        for (code, token, name) in [
-            ("gmail", "planted-gmail-4710", "Gmail"),
-            ("gmail-app", "planted-app-4710", "Gmail with Google sign-in"),
-        ] {
+        for named in ["gmail", "gmail-app"] {
             let before = services.http.calls().len();
-            let answer = run(services.tool(&mail_ask(code)));
-            assert_eq!(answer["ok"], true, "{code}: {answer}");
+            let answer = run(services.tool(&mail_ask(named)));
+            assert_eq!(answer["ok"], true, "{named}: {answer}");
             let id = answer["result"]["send_id"].as_str().unwrap().to_owned();
-            let sent = run(services.tool(&mail_send(code, &id)));
+            let sent = run(services.tool(&mail_send(named, &id)));
             assert_eq!(
                 sent["result"],
-                json!({"sent":true,"service":name}),
-                "{code}: {sent}"
+                json!({"sent":true,"service":"Gmail"}),
+                "{named}: {sent}"
             );
-            sent_through_the_api(&services.http.calls()[before..], token);
+            sent_through_the_api(&services.http.calls()[before..], "planted-gmail-4710");
         }
         // A read named `gmail` reads the Gmail link, not the send-only one.
         let answer = run(services.tool(&read_line(json!({"service":"gmail","what":"recent"}))));
@@ -6825,8 +6744,7 @@ pub(crate) mod tests {
         assert!(services.http.calls().is_empty(), "the token was sent");
     }
 
-    /// With no app password kept, a Gmail read uses the Google sign-in's
-    /// token, and a read naming the send-only link still reads nothing.
+    /// With no app password kept, a Gmail read uses the Google sign-in's token.
     #[test]
     fn with_no_app_password_a_gmail_read_uses_the_sign_in() {
         let dir = tempfile::tempdir().unwrap();
@@ -6845,10 +6763,6 @@ pub(crate) mod tests {
             call.headers
                 .contains(&("authorization".into(), "Bearer planted-gmail-4710".into()))
         }));
-        assert_eq!(
-            run(services.tool(&read_line(json!({"service":"gmail-app","what":"recent"}))))["error"],
-            reads::GMAIL_APP_NO_READS
-        );
     }
 
     #[test]
@@ -6861,16 +6775,15 @@ pub(crate) mod tests {
         );
         assert_eq!(
             run(services.tool(&mail_ask("gmail-app")))["error"],
-            format!("Gmail with Google sign-in {NOT_LINKED}")
+            format!("Gmail {NOT_LINKED}")
         );
         assert_eq!(
             run(services.tool(&read_line(json!({"service":"gmail","what":"recent"}))))["error"],
             format!("Gmail {NOT_LINKED}")
         );
-        // A read named `gmail-app` is told it only sends, linked or not.
         assert_eq!(
             run(services.tool(&read_line(json!({"service":"gmail-app","what":"recent"}))))["error"],
-            reads::GMAIL_APP_NO_READS
+            format!("Gmail {NOT_LINKED}")
         );
         assert!(services.http.calls().is_empty());
     }

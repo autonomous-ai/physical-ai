@@ -46,6 +46,7 @@
 //!
 //! Every file is in the store folder, so a wipe (a sign-out, an unpairing,
 //! a reset) deletes them with the tokens.
+use crate::catalog;
 use crate::store::Entry;
 use crate::writes;
 use serde::{Deserialize, Serialize};
@@ -69,14 +70,9 @@ pub const ONCE_A_RUN: &str =
     "not sent: a skill's fixed write is sent once a run, and this run sent it already";
 
 /// The grant a skill's run holds for a write to `code`: `<code>-write`,
-/// a service with two ways in named as one (`gmail-app` as `gmail`,
-/// [`crate::serve::RUN_PAIRS`]), as `pai-control` names it.
+/// by the service's one name ([`catalog::asked_as`]), as `pai-control` names it.
 pub fn run_grant(code: &str) -> String {
-    let code = crate::serve::RUN_PAIRS
-        .iter()
-        .find_map(|(own, other)| (*other == code).then_some(*own))
-        .unwrap_or(code);
-    format!("{code}-write")
+    format!("{}-write", catalog::asked_as(code))
 }
 /// The voice's call, on its owner's yes: approve a skill's writes.
 pub const APPROVE: &str = "skill_write_approve";
@@ -127,7 +123,6 @@ pub const NOT_APPROVED: &str = "not sent: this write is not the one the owner sa
 /// public post, no draft.
 pub const KINDS: &[(&str, &str, &[&str])] = &[
     ("gmail", "send_mail", &["to", "cc", "subject", "text"]),
-    ("gmail-app", "send_mail", &["to", "cc", "subject", "text"]),
     (
         "google_calendar",
         "create_event",
@@ -142,12 +137,12 @@ pub const KINDS: &[(&str, &str, &[&str])] = &[
         &["project", "workspace", "title", "text"],
     ),
     ("figma", "comment", &["id", "text"]),
-    ("figma-api", "comment", &["id", "text"]),
 ];
 
 /// Whether a made skill may write to `code` at all.
 pub fn writable(code: &str) -> bool {
-    KINDS.iter().any(|(service, _, _)| *service == code)
+    let named = catalog::asked_as(code);
+    KINDS.iter().any(|(service, _, _)| *service == named)
 }
 
 /// A write's content checked: an object with `service` and `action` one of
@@ -162,7 +157,7 @@ pub fn check(write: &Value) -> Result<(), String> {
     let (service, action) = (text("service"), text("action"));
     let Some((_, _, keys)) = KINDS
         .iter()
-        .find(|(code, kind, _)| *code == service && *kind == action)
+        .find(|(code, kind, _)| *code == catalog::asked_as(service) && *kind == action)
     else {
         return Err(format!(
             "a skill writes only {}",

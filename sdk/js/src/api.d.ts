@@ -280,7 +280,7 @@ export declare const topics: {
   readonly selftest_speaker: Topic<"selftest/speaker", SpeakerCheck>;
   /** pai-selftest asks the voice for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` (speaker-check.md) */
   readonly selftest_speaker_request: Topic<"selftest/speaker/request", SpeakerCheckRequest>;
-  /** `{linked: [{name, ended?}]}` from `pai-services`: each service once, by the name a person says, `ended` when it has to be linked again. */
+  /** `{linked: [{name, ended?, cant_read?, cant_write?}]}` from `pai-services`: each service once, by the name a person says, `ended` when it has to be linked again, `cant_read` and `cant_write` where t… */
   readonly services_linked_reply: Topic<"services/linked/reply", ServicesLinkedReply>;
   /** A person asked which of their accounts are linked (contract 0.191): `pai-mind` asks, and `pai-control` for an agent with the line its work was asked for in (0.207), `{line}` */
   readonly services_linked_request: Topic<"services/linked/request", ServicesLinkedRequest>;
@@ -969,7 +969,7 @@ export type Link = "ready" | "unavailable";
 export type LinkFault = "timeout" | "authentication" | "limited" | "server" | "transport" | "protocol" | "local";
 
 /** One linked account. */
-export type LinkedAccount = { name: string; ended?: boolean };
+export type LinkedAccount = { name: string; ended?: boolean; cant_read?: boolean; cant_write?: boolean };
 
 /** One second of a face's lips against the sound the lamp heard in it (Light-ASD, `PAI_EYES_SPEAKING_ASD`): read only while a voice is heard, for the one or two faces near the lamp. */
 export type LipsRead = { fit: number; end_us: number };

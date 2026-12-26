@@ -89,8 +89,7 @@ pub enum Part {
 }
 
 /// The linked services a skill's run may be granted, by the code the person
-/// sees (`pai_services::catalog::SERVICES`, the second code of a service
-/// folded to its first, [`SERVICE_CODES_FOLDED`]): their grants are
+/// sees (`pai_services::catalog::SERVICES`, each service by its one name): their grants are
 /// `<code>-read` and `<code>-write` (#6432). One list, which pai-tasks'
 /// grant check follows; a test holds it to pai-services' catalog.
 pub const SERVICE_CODES: [&str; 15] = [
@@ -111,18 +110,10 @@ pub const SERVICE_CODES: [&str; 15] = [
     "notion",
 ];
 
-/// A service's second catalog code, and the code its grant names: a Gmail
-/// link by app password is `gmail-app`, and is granted as `gmail`.
-pub const SERVICE_CODES_FOLDED: [(&str, &str); 2] =
-    [("gmail-app", "gmail"), ("figma-api", "figma")];
-
 /// The code a service's grant names, for catalog code `code`; `None` for a
 /// service the lamp has no grant for.
 pub fn service_grant_code(code: &str) -> Option<&'static str> {
-    let code = SERVICE_CODES_FOLDED
-        .iter()
-        .find_map(|(other, folded)| (*other == code).then_some(*folded))
-        .unwrap_or(code);
+    let code = pai_skills::service_asked_as(code);
     SERVICE_CODES.iter().copied().find(|known| *known == code)
 }
 
@@ -1376,13 +1367,8 @@ impl Op {
             Self::ServiceRead { service, args } | Self::ServiceWrite { service, args } => {
                 if service_grant_code(service).is_none() {
                     return Err(format!(
-                        "service: one of the lamp's services, {}, or {}",
-                        SERVICE_CODES.join(", "),
-                        SERVICE_CODES_FOLDED
-                            .iter()
-                            .map(|(other, _)| *other)
-                            .collect::<Vec<_>>()
-                            .join(", ")
+                        "service: one of the lamp's services, {}",
+                        SERVICE_CODES.join(", ")
                     ));
                 }
                 if args.contains_key("service") {
@@ -2204,10 +2190,6 @@ mod tests {
             SERVICE_CODES.iter().copied().collect(),
             "every listed code is the catalog's"
         );
-        for (other, code) in SERVICE_CODES_FOLDED {
-            assert!(pai_services::catalog::service(other).is_some(), "{other}");
-            assert!(SERVICE_CODES.contains(&code) && !SERVICE_CODES.contains(&other));
-        }
         for code in SERVICE_CODES {
             for access in [Access::Read, Access::Write] {
                 let grant = Grant::Service(ServiceGrant::of(code, access).unwrap());
@@ -2253,7 +2235,7 @@ mod tests {
     }
 
     /// control.schema.json's `service_grant` pattern and `service_code`
-    /// list are `SERVICE_CODES` and its folded codes, so the SDKs' schema
+    /// list are `SERVICE_CODES`, so the SDKs' schema
     /// can't drift from the door's grants.
     #[test]
     fn the_schemas_service_grants_are_service_codes() {
@@ -2269,11 +2251,7 @@ mod tests {
             .iter()
             .map(|code| code.as_str().unwrap())
             .collect();
-        let ours: std::collections::BTreeSet<&str> = SERVICE_CODES
-            .iter()
-            .copied()
-            .chain(SERVICE_CODES_FOLDED.iter().map(|(other, _)| *other))
-            .collect();
+        let ours: std::collections::BTreeSet<&str> = SERVICE_CODES.iter().copied().collect();
         assert_eq!(codes, ours);
     }
 
