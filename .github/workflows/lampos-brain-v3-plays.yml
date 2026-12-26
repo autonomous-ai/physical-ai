@@ -80,6 +80,11 @@ jobs:
               print(f"::group::{plan['scene']}, number {seed}", flush=True)
               subprocess.run([sys.executable, "-B", "-I", "os/tools/brain-v3-acceptance/run-scene.py", plan["scene"], "--seed", str(seed),
                               "--root", os.path.expanduser("~/.p"), "--no-build"])
+              import glob
+              for file in glob.glob(os.path.expanduser("~/.p/rs-*/*.log")):
+                  for line in open(file,errors="replace"):
+                      if "VOLUME " in line or "pai-volume:" in line or "outcome:" in line and "volume" in line:
+                          print(line[:400].strip(), flush=True)
               print("::endgroup::", flush=True)
           PY
       - name: keep the logs and the recordings

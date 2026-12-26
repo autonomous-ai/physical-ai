@@ -5676,6 +5676,12 @@ def scene_made_settings(messages, report, args, requests):
         if case.get("back") and now != before.get(state):
             wrong.append(f"taken back, it is {now} and was {before.get(state)}")
         before[state] = was
+        if name == "volume":
+            observed = [(m.source, m.payload.get("who"), m.payload.get("what"), m.payload.get("outcome"),
+                         m.recv_us - line.recv_us) for m in on(messages, "robot/outcome")
+                        if line.recv_us - 1000000 < m.recv_us < until]
+            replies = [t[:300] for r in requests or [] if asked_last(r, "tool", words) for t in texts(r,newest=True)]
+            print(f"VOLUME {words}: {was} -> {now} {observed} {replies}")
         went = [m.payload.get("outcome") for m in ends if m.payload["what"] == (f"light.{value}" if name == "light" else "set_setting." + name) and line.recv_us < m.recv_us < until]
         if went != end:
             wrong.append(f"its act ended {', '.join(map(str, went)) or 'nowhere'}, not {', '.join(end) or 'nowhere'}")
@@ -5708,7 +5714,7 @@ def scene_made_posture_switch(messages, report, args, requests):
         if want == "absent":
             right = len(replies) == 1 and replies[0].get("ok") is False
         else:
-            right = replies == [{"ok":True, "result":{"skills":{"sit-back":want}}}]
+            right = replies == [{"ok":True, "state":"done", "result":{"skills":{"sit-back":want}}}]
         if not right:
             wrong.append(f"wanted {want}, read {str(replies)[:240]}")
         line = next((m for m in heard_lines(messages) if words in m.payload["text"].lower()), None)
