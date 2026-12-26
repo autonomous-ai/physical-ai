@@ -7,8 +7,9 @@
 //! - one `pai-act` refuses is told `dropped`, on `body/gesture`, where the program waits for it;
 //! - nine gestures are the library's under other names (v1's): asked under those, and told under the
 //!   program's own;
-//! - an act may have several moves, a light and sounds: the gesture is told `began` with its first
-//!   move and `over` with the act's end, once each ([`follow`]);
+//! - an act is asked for its moves alone, as the ring is the program's own to light;
+//! - it may have several moves: the gesture is told `began` with the first and `over` when the act is
+//!   done, once each, or `dropped`, with why, when something ended it before ([`follow`]);
 //! - each is asked at the program's priority, else `conversation`, as the body takes a gesture that
 //!   names none.
 //!
@@ -174,6 +175,7 @@ fn asked(request: &Map<String, Value>) -> Option<Asked> {
                 .find(|(program, _)| program == name)
                 .map(|(_, act)| *act)
                 .or_else(|| SAME.contains(&name.as_str()).then_some(name.as_str()))?;
+            args.insert(ActRequest::MOVES_ALONE.to_owned(), json!(true));
             (name.clone(), act.to_owned(), None)
         }
         (None, Some(Value::Object(own))) => {
@@ -246,7 +248,8 @@ fn dropped(name: &str, why: Option<String>) -> Vec<u8> {
 }
 
 /// Tells how the act `id` goes, as a gesture is told: it begins with its first move that does, and is
-/// over with the act; one of which nothing moved was dropped, for that reason. Returns with its end,
+/// over once the act is done; one stopped before, or of which nothing moved, was dropped, for that
+/// reason. Returns with its end,
 /// or once nothing was heard of it for as long as any claim can hold, as when `pai-act` is gone.
 fn follow(mut progress: Subscriber, id: &str, mut tell: impl FnMut(&str, Option<String>)) {
     let most = Duration::from_micros(Claim::MOST_US);
@@ -271,9 +274,7 @@ fn follow(mut progress: Subscriber, id: &str, mut tell: impl FnMut(&str, Option<
         heard = Instant::now();
         match act.status {
             ActStatus::Waits | ActStatus::Started => {}
-            ActStatus::Done | ActStatus::Failed | ActStatus::Stopped if began => {
-                return tell("over", None);
-            }
+            ActStatus::Done if began => return tell("over", None),
             ActStatus::Done | ActStatus::Failed | ActStatus::Stopped => {
                 let missed = act.undone.first().map(|step| step.why.clone());
                 return tell("dropped", act.why.or(missed));
@@ -406,7 +407,7 @@ mod tests {
         let nod = asks(json!({"gesture": "nod", "source": "skill:a"})).unwrap();
         assert_eq!(
             json!(nod.args),
-            json!({"source": "skill:a", "priority": "conversation"})
+            json!({"source": "skill:a", "priority": "conversation", "moves_alone": true})
         );
         let request = act(&nod);
         assert_eq!(request.check(), Ok(()));
@@ -472,10 +473,11 @@ mod tests {
             ends("done", json!({})),
         ];
         assert_eq!(told(two), [word("began"), word("over")]);
-        // Stopped in the middle, it is over; refused before it moved, it was dropped.
-        let cut = json!({"why": "withdrawn"});
+        // Stopped in the middle it is dropped, and refused before it moved.
+        let cut = json!({"why": "stopped"});
         let stopped = vec![piece("act-1-0", "started"), ends("stopped", cut)];
-        assert_eq!(told(stopped), [word("began"), word("over")]);
+        let dropped = ("dropped".to_owned(), Some("stopped".to_owned()));
+        assert_eq!(told(stopped), [word("began"), dropped]);
         let held = json!({"why": "held", "began": false});
         let refused = vec![ends("started", json!({})), ends("stopped", held)];
         assert_eq!(told(refused), [("dropped".into(), Some("held".into()))]);
@@ -542,7 +544,7 @@ mod tests {
         let own = json!({"name": "mine", "step_ms": 600, "frames": frames});
         let asked = asks(json!({"move": own})).unwrap();
         assert_eq!(act(&asked).check(), Ok(()));
-        assert!(asked.drawn.is_some() && !asked.args.contains_key("level"));
+        assert!(asked.drawn.is_some() && !asked.args.contains_key(ActRequest::MOVES_ALONE));
         for straight in [
             json!({"mood": "listening", "level": 100}),
             json!({"gesture": "thinking"}),
