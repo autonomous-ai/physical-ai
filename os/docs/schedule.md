@@ -1248,8 +1248,9 @@ timer just went off" was timer 9's own length. So, for a voice line:
   due (another length or time) is set, and its result names the other
   (`same_words_set`, `{id, kind, clock}`) with `note` (`SAME_WORDS`): if the
   new one replaces it, cancel the old one by its id; if both are wanted, say
-  there are two. `set_timer`'s description says the same: cancel the one
-  being changed before setting the new one, never leave both.
+  there are two. Another end for a
+  timer is `change_timer`'s: it sets the new one before it cancels the old, so
+  a refusal never leaves neither.
 - The app's calls (`call`, `call_plain`) are unchanged.
 
 Tests (`crates/schedule/tests/it/tools.rs`, against the real Schedule

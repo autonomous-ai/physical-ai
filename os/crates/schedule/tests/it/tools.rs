@@ -250,6 +250,8 @@ fn published_catalog_routes_relative_reminders_to_elapsed_timers() {
             .unwrap()
     };
     let timer = description("set_timer");
+    // Another end is `change_timer`'s, which sets the new one first: told to cancel before it sets, the talk could lose both.
+    assert!(!timer.contains("cancel"), "{timer}");
     for guidance in [
         "relative reminder",
         "duration from now",
