@@ -788,9 +788,10 @@ struct Telling {
     talk: ActRequest,
     /// `act/progress`, listened to since before it was asked.
     goes: Subscriber,
-    /// When the voice last did anything but rest (`voice/state`).
+    /// When the voice last did anything but rest (`voice/state`), and whether it does so now.
     voice: Subscriber,
     busy_us: Option<u64>,
+    busy: bool,
     /// How it goes, as last told.
     status: Option<ActStatus>,
     /// The scene's `update over` came while its words were being said, or before the voice was quiet: when the
@@ -805,15 +806,20 @@ impl Telling {
                 && act.id == self.talk.id
             {
                 self.status = Some(act.status);
+                // The silence before its words isn't the one after them.
+                if act.status == ActStatus::Started {
+                    self.busy_us = Some(now_us);
+                }
             }
         }
         while let Ok(Some(message)) = self.voice.recv(Duration::ZERO) {
-            if message
-                .parse::<VoiceState>()
-                .is_ok_and(|said| said.state != Voice::Resting)
-            {
-                self.busy_us = Some(now_us);
+            if let Ok(said) = message.parse::<VoiceState>() {
+                self.busy = said.state != Voice::Resting;
+                self.busy_us = self.busy.then_some(now_us).or(self.busy_us);
             }
+        }
+        if self.busy {
+            self.busy_us = Some(now_us);
         }
     }
 
@@ -823,9 +829,10 @@ impl Telling {
             .is_none_or(|busy_us| now_us.saturating_sub(busy_us) >= UPDATE_QUIET_US)
     }
 
-    /// Whether its words are being said now.
-    fn saying(&self) -> bool {
-        self.status == Some(ActStatus::Started)
+    /// Whether its words are being said now. Silent though nobody told their end, as when `pai-act` started again
+    /// meanwhile, there is no sentence left to cut.
+    fn saying(&self, now_us: u64) -> bool {
+        self.status == Some(ActStatus::Started) && !self.quiet(now_us)
     }
 
     /// Whether the updater goes now, `update over` being past.
@@ -834,7 +841,7 @@ impl Telling {
             self.status,
             Some(ActStatus::Done | ActStatus::Failed | ActStatus::Stopped)
         );
-        !self.saying()
+        !self.saying(now_us)
             && self
                 .over_us
                 .is_some_and(|over_us| ended || now_us >= over_us)
@@ -1514,9 +1521,9 @@ pub fn play_with(
                     }
                     if asked.is_none()
                         && let Some(telling) = out.telling.as_mut()
-                        && (telling.saying() || !telling.quiet(now_us))
+                        && (telling.saying(now_us) || !telling.quiet(now_us))
                     {
-                        let more_us = if telling.saying() {
+                        let more_us = if telling.saying(now_us) {
                             0
                         } else {
                             UPDATE_MOMENT_US
@@ -1545,6 +1552,7 @@ pub fn play_with(
                                 goes,
                                 voice,
                                 busy_us: None,
+                                busy: false,
                                 status: None,
                                 over_us: None,
                             });
