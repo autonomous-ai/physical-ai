@@ -236,7 +236,9 @@ pub fn skill_tool(pages: &[Paged]) -> Option<Value> {
             json!({"type": "object", "properties": {
                 "skill": {"type": "string", "enum": names},
                 "task": {"type": "string",
-                    "description": "What they asked for, whole, in their words."}},
+                    "description": "What they asked for, whole, in their words. Your agent hasn't \
+                        heard this talk: what their words point to, such as a list you told them, goes in \
+                        too, all of it."}},
                 "required": ["skill", "task"]}),
         )
     })
