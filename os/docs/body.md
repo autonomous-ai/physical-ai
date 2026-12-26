@@ -1984,7 +1984,7 @@ it holds:
   and a paired computer (`pai-control`), told by the unit that sent it. A hold only ever holds the lamp's
   own acts ([the contract](brain-v3-contract.md), "What a hold holds"). Safety's plays on too.
 - **But while it may have been told to stop, all of that waits** (`why: "maybe_stop"`,
-  `Asked::maybe_stop`; 26 Dec): what somebody asked for is just what they may want stopped. A
+  `Asked::maybe_stop`; 26 Dec; said by `pai-gate` as `pai-stop` hears it, 0.308): what somebody asked for is just what they may want stopped. A
   person's and a program's move pauses as the lamp's own does and goes on from there when the words
   say it was none, and one asked meanwhile isn't refused: it begins then. Only safety's plays on.
 - **The head stops following a face,** a turn under way too, as soon as it can slow down: a lamp that

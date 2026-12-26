@@ -513,14 +513,14 @@ pub fn serve(
         any |= take(&mut stops, &mut counts, |message| {
             match message.parse::<StopHeard>() {
                 Ok(heard) if heard.check().is_ok() => {
-                    // With no word it is a pause, unsure until the line's words tell.
+                    // With no word it may be either, until the line's words tell.
                     let word = heard.word.map(|word| match word {
                         StopWord::Stop => CallKind::Stop,
                         StopWord::Pause => CallKind::Pause,
                     });
                     // Said, or a stop word that led to nothing can't be told from one
                     // never read (3 of 18 on a lamp, hear-m2, #12464, 24 Dec).
-                    if !call.stop_heard(word, clock_now()) {
+                    if !call.stop_heard(word, heard.over, clock_now()) {
                         eprintln!(
                             "pai-call: a stop word heard ({:.3}) asks nothing: the lamp neither speaks, moves nor runs a skill, or is paused already",
                             heard.score
@@ -626,6 +626,8 @@ pub fn serve(
                 }
             }
         }
+        // Between two lines too: with no judge there, a stop word heard is a stop (`pai-gate`).
+        let _ = out.alive();
         let now_us = clock_now();
         let verdicts = call.take(now_us);
         for pause in call.pauses_to_ask() {

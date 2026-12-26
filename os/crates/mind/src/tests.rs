@@ -7423,7 +7423,6 @@ fn judged_as(line: &str, kind: pai_msgs::CallKind) -> pai_msgs::CallVerdict {
         waited_ms: 200,
         at_us: 1,
         kind: Some(kind),
-        unsure: false,
         settled: false,
         over: Vec::new(),
         stop_sound: false,
@@ -7458,7 +7457,6 @@ fn a_pause_on_the_bus_reaches_the_mind() {
         waited_ms: 0,
         at_us: 1,
         kind: Some(pai_msgs::CallKind::Pause),
-        unsure: false,
         settled: false,
         over: Vec::new(),
         stop_sound: false,
@@ -10327,7 +10325,6 @@ fn stop_said(line: &str, ago_ms: u32) -> pai_msgs::CallVerdict {
 /// (Reviewer 1 on #12831).
 #[tokio::test]
 async fn a_stop_ends_an_answer_that_has_not_begun_or_is_between_two_parts() {
-    use pai_msgs::CallKind;
     let story: String = (1..=40)
         .map(|night| format!("On night {night} the lamp thought about the moon till dawn. "))
         .collect();
@@ -10353,13 +10350,6 @@ async fn a_stop_ends_an_answer_that_has_not_begun_or_is_between_two_parts() {
     assert_eq!(stage.said.lock().unwrap().len(), 1, "the remark alone");
     // The voice is told, or the lamp would think of the answer on.
     assert_eq!(told_nothing(&stage), ["h-1.2-3"]);
-    // A pause it isn't sure of may be "Hey Lamp" itself: it ends nothing.
-    let unsure = crate::held::Calls::default();
-    unsure.keep(&pai_msgs::CallVerdict {
-        unsure: true,
-        ..judged_as("h-1.2-5", CallKind::Pause)
-    });
-    assert_eq!(unsure.stopped_us(), 0);
     // Between two parts: the part the voice may still have is taken back, and no more is asked.
     let (mind, _, room, stage, _) = in_a_room(Room::default(), None, vec![Turn::says(&[&story])]);
     let stopping = async {

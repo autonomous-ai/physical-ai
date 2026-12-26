@@ -326,7 +326,7 @@ pub(crate) fn goes_on(mind: &Arc<Mind>, runtime: &tokio::runtime::Handle, read: 
 /// Whether `heard` was a sound with no words that ended an answer, as the voice says, and by
 /// `verdict` no stop or pause.
 fn cut_an_answer(heard: &HearingLine, verdict: &CallVerdict) -> bool {
-    heard.cut_answer && verdict.settled && !asks_for_quiet(verdict) && !verdict.unsure
+    heard.cut_answer && verdict.settled && !asks_for_quiet(verdict)
 }
 
 /// Whether the voice reads `heard` a second time before it is answered (the speech split): any line

@@ -339,7 +339,6 @@ fn verdict(line: &str, open: bool) -> CallVerdict {
         waited_ms: 0,
         at_us: S,
         kind: None,
-        unsure: false,
         settled: true,
         over: Vec::new(),
         stop_sound: false,
@@ -471,6 +470,24 @@ fn a_maybe_stop_holds_its_words_and_doesnt_end_them() {
         room.desk.hold(Some(hold("move")));
         assert_eq!(room.steps(100), ["a: begun", "a: Did - - 8"]);
     }
+}
+
+/// "Wait" over a story ends its words, as with the old voice: they don't go on by themselves, and the mind is told how far
+/// they were heard.
+#[test]
+fn a_wait_ends_the_words_it_was_said_over() {
+    let mut room = Room::new();
+    room.desk.ask(ask("a"), line("t-a")).unwrap();
+    room.steps(4);
+    room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+    room.desk
+        .talks(of_line("l-2", TurnState::Ended, Some(true)));
+    room.desk.judged(&CallVerdict {
+        kind: Some(CallKind::Pause),
+        ..verdict("l-2", false)
+    });
+    let told = room.steps(100);
+    assert_eq!(told, ["a: begun", "a: Cut user_interrupted person 0"]);
 }
 
 /// A line that may wait begins once nobody talks, and holds up no answer.
