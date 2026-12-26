@@ -548,6 +548,13 @@ impl Ear {
                         self.since_name(words);
                     }
                 }
+                Heard::First(Told::Word) => {
+                    if self.lines.open() == Some(line.as_str())
+                        && let Some(turn) = self.lines.worded()
+                    {
+                        self.say_turn(&turn);
+                    }
+                }
                 Heard::First(Told::Paused(until_us, read)) => {
                     if self.lines.open() == Some(line.as_str()) {
                         let words = match &read {

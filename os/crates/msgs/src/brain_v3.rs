@@ -682,8 +682,9 @@ pub struct HearingTurn {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request: Option<u64>,
     /// Whether it has any words (contract 0.78). Never the words. Room sound has none. Of an ended line once it is read
-    /// whole. Of an open one yes as soon as it has one, and no in a pause up to which it was read and has none: what they
-    /// say after it may have some, so it isn't known again when they go on. Not given: not known.
+    /// whole. Of an open one yes as soon as one is heard, though it may still change, and no in a pause up to which it was
+    /// read and has none: what they say after it may have some, so it isn't known again when they go on. Not given: not
+    /// known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<bool>,
 }

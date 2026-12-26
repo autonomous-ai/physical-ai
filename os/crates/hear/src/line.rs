@@ -35,8 +35,9 @@ struct Told {
     state: TurnState,
     since_us: u64,
     words: Option<String>,
-    /// Read up to the pause they are in, and no word is in it.
-    wordless: bool,
+    /// While no word is settled: yes, if one is heard that may still change; no, if it is read up to the pause they are in,
+    /// and has none.
+    worded: Option<bool>,
     by: HeardBy,
     /// How sure the ears are that a person speaks in it, up to where they last spoke.
     person_sure: Option<u8>,
@@ -104,8 +105,7 @@ impl Told {
 
     /// The same while it is open: whether it has words, as far as that is known.
     fn open_turn(&self) -> HearingTurn {
-        let words = self.words.is_some();
-        self.turn((words || self.wordless).then_some(words))
+        self.turn(self.words.as_ref().map(|_| true).or(self.worded))
     }
 
     /// How it sounded, up to their last speech at `spoke_us`.
@@ -191,7 +191,7 @@ impl Lines {
             state: TurnState::Speaking,
             since_us: spoke_us,
             words: None,
-            wordless: false,
+            worded: None,
             by,
             person_sure: None,
             voice: None,
@@ -343,7 +343,9 @@ impl Lines {
             told.person_sure = None;
             TurnState::Resumed
         };
-        (told.since_us, told.wordless) = (since_us, false);
+        told.since_us = since_us;
+        // What they say from now on may have words.
+        told.worded = told.worded.filter(|words| *words);
         Some(told.open_turn())
     }
 
@@ -353,7 +355,17 @@ impl Lines {
         if told.state != TurnState::Pausing || told.since_us != until_us || told.words.is_some() {
             return None;
         }
-        told.wordless = true;
+        told.worded = Some(false);
+        Some(told.open_turn())
+    }
+
+    /// The first word is heard, though it may still change: the turn that says so, unless it said so already.
+    pub fn worded(&mut self) -> Option<HearingTurn> {
+        let told = self.open.as_mut()?;
+        if told.words.is_some() || told.worded == Some(true) {
+            return None;
+        }
+        told.worded = Some(true);
         Some(told.open_turn())
     }
 
@@ -521,6 +533,14 @@ mod tests {
         assert_eq!((turn.state, turn.words), (TurnState::Pausing, Some(false)));
         assert_eq!(lines.turn(), Some(turn));
         assert_eq!(lines.pauses(false, 2_300_000).unwrap().words, None);
+        // A word that may still change, said once. Read again up to a pause, there was none.
+        let turn = lines.worded().unwrap();
+        turn.check().unwrap();
+        assert_eq!((turn.state, turn.words), (TurnState::Resumed, Some(true)));
+        assert_eq!(lines.worded(), None);
+        assert_eq!(lines.pauses(true, 2_500_000).unwrap().words, Some(true));
+        assert_eq!(lines.wordless(2_500_000).unwrap().words, Some(false));
+        assert_eq!(lines.pauses(false, 2_700_000).unwrap().words, None);
         lines.grew("Stop.").unwrap();
         assert_eq!(lines.turn().unwrap().words, Some(true));
         assert_eq!(lines.ended(3_000_000, 3_400_000).unwrap().words, None);

@@ -57,6 +57,8 @@ pub enum Sound {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Told {
+    /// A word is heard, and none is settled yet.
+    Word,
     /// The settled words so far.
     Grew(String),
     /// Every word since the lamp's name with its time, those too that may still change.
@@ -281,6 +283,8 @@ pub async fn read(
                     let (to, asked_for) = (heard.to, heard.asked_for);
                     if words.add(heard) && let Some(text) = words.settled() {
                         told(Told::Grew(write(text,&words,&after)));
+                    } else if words.settled().is_none() && !words.is_settled() {
+                        told(Told::Word);
                     }
                     if let Some(((_, rest), live)) = pause.as_mut().zip(live.as_mut()) {
                         rest.heard(live, &words, to, asked_for);
