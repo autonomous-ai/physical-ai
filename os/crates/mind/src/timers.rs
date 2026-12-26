@@ -61,14 +61,59 @@ pub fn voices(ahead: &ScheduleNext, to: To<'_>, now_ms: u64) -> String {
     told
 }
 
+/// Describe the setter relative to the desk. An unseen voice may be
+/// somebody beside a face in view. Only World knows whether it is still here.
+pub(crate) fn setter(person: &str, world: &Value) -> String {
+    setter_at(person, world, crate::clock::now_us())
+}
+
+fn setter_at(person: &str, world: &Value, now_us: u64) -> String {
+    let people = world["people"].as_array().map_or(&[][..], Vec::as_slice);
+    let seen = people.iter().any(|one| one["person"] == person);
+    let here = &world["here"];
+    // World can still count a visit while the eyes see nobody. A voice
+    // outside the picture is separate evidence, even during that visit.
+    let unseen = here["unseen_since_us"]
+        .as_u64()
+        .and_then(|since| now_us.checked_sub(since))
+        .map(std::time::Duration::from_micros);
+    let mut fact = match (people, unseen) {
+        ([_], _) if seen => "the setter is the only person in view".to_owned(),
+        _ if seen => "the setter is in view with company".to_owned(),
+        ([], _) if here["someone"] == false => "nobody is here".to_owned(),
+        ([], Some(ago)) => format!("nobody has been in view for {}", left(ago.as_secs())),
+        ([one], _) if one["person"].is_string() => "a different person is in view".to_owned(),
+        ([_, _, ..], _) => {
+            "several people are in view and the setter is not identified among them".to_owned()
+        }
+        _ => "cannot tell whether the setter is here".to_owned(),
+    };
+    if here["someone"] == true && here["heard_us"].is_u64() {
+        fact.push_str(". Someone spoke out of view");
+    }
+    fact
+}
+
 /// What is still to come, in words, at `now_ms` by the wall clock.
 pub fn told(ahead: &ScheduleNext, to: To<'_>, now_ms: u64) -> String {
+    told_here(ahead, to, now_ms, None)
+}
+
+pub(crate) fn told_here(
+    ahead: &ScheduleNext,
+    to: To<'_>,
+    now_ms: u64,
+    world: Option<&Value>,
+) -> String {
     if ahead.items.is_empty() && ahead.more == 0 {
         return "No timer and no reminder is still to come.".to_owned();
     }
     let mut told = String::from("The timers and reminders still to come, the soonest first:");
     for item in ahead.items.iter().filter(|item| to.hears(item)) {
         told.push_str(&one(item, now_ms));
+        if let Some((person, desk)) = item.person.as_deref().zip(world) {
+            told.push_str(&format!(" ({})", setter(person, desk)));
+        }
     }
     let others = ahead.items.iter().filter(|item| !to.hears(item)).count();
     if others > 0 {
@@ -127,6 +172,37 @@ mod tests {
             {"id": 13, "kind": "reminder", "text": "say \"done\"", "set_unix_ms": 0,
              "due_unix_ms": 18_000_000, "due_local": "2026-12-25T15:00", "again": true},
         ], "more": 0}}})
+    }
+
+    #[test]
+    fn an_empty_view_during_a_visit_does_not_mean_the_setter_left() {
+        let mut desk = json!({"here":{"someone":true,"unseen_since_us":1_000_000}});
+        for seconds in [12, 15, 18] {
+            let now = 1_000_000 + seconds * 1_000_000;
+            assert_eq!(
+                setter_at(ANA, &desk, now),
+                format!("nobody has been in view for {seconds} s")
+            );
+        }
+        desk["here"]["heard_us"] = json!(11_000_000);
+        assert_eq!(
+            setter_at(ANA, &desk, 16_000_000),
+            "nobody has been in view for 15 s. Someone spoke out of view"
+        );
+        desk["here"]["someone"] = json!(false);
+        assert_eq!(setter_at(ANA, &desk, 81_000_000), "nobody is here");
+    }
+
+    #[test]
+    fn the_talkers_list_says_where_the_setter_is_without_their_id() {
+        let mut desk = world();
+        desk["people"] = json!([{"person":ANA},{}]);
+        let ahead = of(&desk).unwrap();
+        let words = told_here(&ahead, To::Room, 900, Some(&desk));
+        assert!(words.contains("in view with company") && words.contains("tea"));
+        assert!(!words.contains(ANA));
+        let other = told_here(&ahead, To::One(None), 900, Some(&desk));
+        assert!(!other.contains("tea") && !other.contains("company"));
     }
 
     #[test]
