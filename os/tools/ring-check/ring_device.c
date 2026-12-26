@@ -44,7 +44,7 @@ static void wrote(fuse_req_t req, const char *buf, size_t size, off_t off, struc
 }
 
 /* Each setting is a number of 1 or 4 bytes, said (WR) or asked for (RD). */
-static void set(fuse_req_t req, unsigned cmd, void *arg, struct fuse_file_info *info, unsigned flags, const void *in,
+static void set(fuse_req_t req, int cmd, void *arg, struct fuse_file_info *info, unsigned flags, const void *in,
                 size_t in_size, size_t out_size) {
     (void)arg, (void)info, (void)flags;
     static const struct { int nr; void *at; size_t size; } settings[] = {

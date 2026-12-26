@@ -56,8 +56,9 @@ impl Says {
         let Some(out) = self.by.get_mut(topic) else {
             return Ok(());
         };
-        let value = value(out.boot(), monotonic_us());
-        out.publish_json(monotonic_us(), &value).map(drop)
+        let now = monotonic_us();
+        let value = value(out.boot(), now);
+        out.publish_json(now, &value).map(drop)
     }
 
     fn stamp(&self) -> Value {
@@ -204,7 +205,14 @@ impl Says {
         };
         // Of two with one revision the entries may not differ.
         let revision = self.scenes;
-        self.say(OutputCaps::TOPIC, declared, OutputCaps::SOURCE, |boot, _| {
+        // The ring takes it only with the number and the time of the message that carries it.
+        let clock = self.boot.clone();
+        let said = self
+            .by
+            .get(OutputCaps::TOPIC)
+            .map(|out| out.totals().published);
+        self.say(OutputCaps::TOPIC, declared, OutputCaps::SOURCE, |boot, now| {
+            let stamp = json!({"clock_id": clock, "at_us": now, "sequence": said.unwrap_or(0) + 1});
             json!({"stamp": stamp, "session_id": boot, "revision": revision, "entries": entries})
         })?;
         let declared = Some(ExpressionState::declaration());
