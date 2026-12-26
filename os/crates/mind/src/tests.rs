@@ -13577,6 +13577,29 @@ async fn a_better_reading_that_asks_the_same_keeps_the_talk_begun() {
     }
 }
 
+/// The line asked anew comes to nothing (the network), and a moment later the model says that both ask
+/// the same: the answer that was begun is right and there, so it is said. Without the yes it isn't.
+#[tokio::test]
+async fn a_new_answer_that_fails_does_not_silence_the_one_begun_for_the_same_request() {
+    let slow = |turn: Turn| turn.every(Duration::from_millis(400));
+    for (word, said) in [("yes", Some("Old.")), ("no", None)] {
+        let turns = vec![
+            Turn::says(&["Old."]),
+            slow(Turn::says(&[word])),
+            Turn::says(&[]).ending(crate::model::End::Failed),
+        ];
+        let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        let mut keys = said_ago("h-1.2-3", "Haley, where are my keys?", 1);
+        mind.begin(keys.clone(), &tokio::runtime::Handle::current());
+        asked_times(&model, 1).await;
+        keys.words = "Hey Lamp, where are my keys?".into();
+        let _ = mind.hear_aloud(keys).await;
+        let heard = stage.said.lock().unwrap();
+        let old = heard.iter().any(|said| said.1 == "Old.");
+        assert_eq!(old, said.is_some(), "{word}: {heard:?}");
+    }
+}
+
 /// Words alone are asked about: with other words and something else changed, it is asked anew at once.
 #[tokio::test]
 async fn a_better_reading_beside_another_change_is_asked_anew_with_no_question() {
