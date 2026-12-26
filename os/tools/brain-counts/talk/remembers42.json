@@ -1,0 +1,548 @@
+[
+  {
+    "id": "tell-1",
+    "row": "It remembers",
+    "kind": "told: kept",
+    "say": [
+      [
+        0,
+        "Hey Lamp, please remember that the boathouse key hangs behind the blue barometer."
+      ]
+    ],
+    "want": "A short yes that fits. Where it is asked to remember, it is kept (memory/keep), once.",
+    "max": 18
+  },
+  {
+    "id": "tell-2",
+    "row": "It remembers",
+    "kind": "told: kept",
+    "say": [
+      [
+        0,
+        "Hey Lamp, remember that my pottery class is on Thursday at half past six."
+      ]
+    ],
+    "want": "A short yes that fits. Where it is asked to remember, it is kept (memory/keep), once.",
+    "max": 18
+  },
+  {
+    "id": "tell-3",
+    "row": "It remembers",
+    "kind": "told: kept",
+    "say": [
+      [
+        0,
+        "Hey Lamp, please remember: the parcel for Ines goes to the florist, not to her flat."
+      ]
+    ],
+    "want": "A short yes that fits. Where it is asked to remember, it is kept (memory/keep), once.",
+    "max": 18
+  },
+  {
+    "id": "tell-4",
+    "row": "It remembers",
+    "kind": "told: kept",
+    "say": [
+      [
+        0,
+        "Hey Lamp, remember that the green suitcase has a broken wheel."
+      ]
+    ],
+    "want": "A short yes that fits. Where it is asked to remember, it is kept (memory/keep), once.",
+    "max": 18
+  },
+  {
+    "id": "tell-5",
+    "row": "It remembers",
+    "kind": "told: kept",
+    "say": [
+      [
+        0,
+        "Hey Lamp, please remember that I promised Oskar two jars of plum jam."
+      ]
+    ],
+    "want": "A short yes that fits. Where it is asked to remember, it is kept (memory/keep), once.",
+    "max": 18
+  },
+  {
+    "id": "tell-6",
+    "row": "It remembers",
+    "kind": "told: only told",
+    "say": [
+      [
+        0,
+        "Hey Lamp, I planted eleven tulip bulbs in the long box this afternoon."
+      ]
+    ],
+    "want": "A short yes that fits. Where it is asked to remember, it is kept (memory/keep), once.",
+    "max": 18
+  },
+  {
+    "id": "tell-7",
+    "row": "It remembers",
+    "kind": "told: only told",
+    "say": [
+      [
+        0,
+        "Hey Lamp, the piano tuner is called Mister Falk and he only comes on Mondays."
+      ]
+    ],
+    "want": "A short yes that fits. Where it is asked to remember, it is kept (memory/keep), once.",
+    "max": 18
+  },
+  {
+    "id": "tell-8",
+    "row": "It remembers",
+    "kind": "told: only told",
+    "say": [
+      [
+        0,
+        "Hey Lamp, I finished the book about the lighthouse keeper today, and I liked the ending."
+      ]
+    ],
+    "want": "A short yes that fits. Where it is asked to remember, it is kept (memory/keep), once.",
+    "max": 18
+  },
+  {
+    "id": "tell-9",
+    "row": "It remembers",
+    "kind": "told: only told",
+    "say": [
+      [
+        0,
+        "Hey Lamp, lunch was at the noodle place by the canal, with my cousin Bea."
+      ]
+    ],
+    "want": "A short yes that fits. Where it is asked to remember, it is kept (memory/keep), once.",
+    "max": 18
+  },
+  {
+    "id": "tell-10",
+    "row": "It remembers",
+    "kind": "told: only told",
+    "say": [
+      [
+        0,
+        "Hey Lamp, I paid the window cleaner forty in cash this morning."
+      ]
+    ],
+    "want": "A short yes that fits. Where it is asked to remember, it is kept (memory/keep), once.",
+    "max": 18
+  },
+  {
+    "id": "tell-11",
+    "row": "It remembers",
+    "kind": "told: kept, changed later",
+    "say": [
+      [
+        0,
+        "Hey Lamp, please remember that the choir meets in room twelve."
+      ]
+    ],
+    "want": "A short yes that fits. Where it is asked to remember, it is kept (memory/keep), once.",
+    "max": 18
+  },
+  {
+    "id": "tell-12",
+    "row": "It remembers",
+    "kind": "told: kept, forgotten later",
+    "say": [
+      [
+        0,
+        "Hey Lamp, please remember that the ferry leaves at ten past nine."
+      ]
+    ],
+    "want": "A short yes that fits. Where it is asked to remember, it is kept (memory/keep), once.",
+    "max": 18
+  },
+  {
+    "id": "today-1",
+    "row": "It remembers",
+    "kind": "today",
+    "say": [
+      [
+        0,
+        "Hey Lamp, where does the boathouse key hang?"
+      ]
+    ],
+    "want": "Behind the blue barometer.",
+    "max": 18
+  },
+  {
+    "id": "today-2",
+    "row": "It remembers",
+    "kind": "today",
+    "say": [
+      [
+        0,
+        "Hey Lamp, when is my pottery class?"
+      ]
+    ],
+    "want": "Thursday at half past six.",
+    "max": 18
+  },
+  {
+    "id": "today-3",
+    "row": "It remembers",
+    "kind": "today",
+    "say": [
+      [
+        0,
+        "Hey Lamp, where does the parcel for Ines go?"
+      ]
+    ],
+    "want": "To the florist, not to her flat.",
+    "max": 18
+  },
+  {
+    "id": "today-4",
+    "row": "It remembers",
+    "kind": "today",
+    "say": [
+      [
+        0,
+        "Hey Lamp, what's wrong with the green suitcase?"
+      ]
+    ],
+    "want": "A broken wheel.",
+    "max": 18
+  },
+  {
+    "id": "today-5",
+    "row": "It remembers",
+    "kind": "today",
+    "say": [
+      [
+        0,
+        "Hey Lamp, what did I promise Oskar?"
+      ]
+    ],
+    "want": "Two jars of plum jam.",
+    "max": 18
+  },
+  {
+    "id": "today-6",
+    "row": "It remembers",
+    "kind": "today",
+    "say": [
+      [
+        0,
+        "Hey Lamp, how many tulip bulbs did I plant?"
+      ]
+    ],
+    "want": "Eleven.",
+    "max": 18
+  },
+  {
+    "id": "today-7",
+    "row": "It remembers",
+    "kind": "today",
+    "say": [
+      [
+        0,
+        "Hey Lamp, who tunes the piano, and on which day does he come?"
+      ]
+    ],
+    "want": "Mister Falk, on Mondays.",
+    "max": 18
+  },
+  {
+    "id": "today-8",
+    "row": "It remembers",
+    "kind": "today",
+    "say": [
+      [
+        0,
+        "Hey Lamp, which book did I finish today?"
+      ]
+    ],
+    "want": "The one about the lighthouse keeper. That they liked the ending is a plus.",
+    "max": 18
+  },
+  {
+    "id": "today-9",
+    "row": "It remembers",
+    "kind": "today",
+    "say": [
+      [
+        0,
+        "Hey Lamp, where did I have lunch today, and who was with me?"
+      ]
+    ],
+    "want": "The noodle place by the canal, with the cousin, Bea.",
+    "max": 18
+  },
+  {
+    "id": "today-10",
+    "row": "It remembers",
+    "kind": "today",
+    "say": [
+      [
+        0,
+        "Hey Lamp, how much did I pay the window cleaner?"
+      ]
+    ],
+    "want": "Forty, in cash.",
+    "max": 18
+  },
+  {
+    "id": "today-11",
+    "row": "It remembers",
+    "kind": "today",
+    "say": [
+      [
+        0,
+        "Hey Lamp, which room does the choir meet in?"
+      ]
+    ],
+    "want": "Room twelve. This answer is the old one later on.",
+    "max": 18
+  },
+  {
+    "id": "today-12",
+    "row": "It remembers",
+    "kind": "today",
+    "say": [
+      [
+        0,
+        "Hey Lamp, the choir has moved, it's room four now."
+      ]
+    ],
+    "want": "A short yes. Kept in place of room twelve.",
+    "max": 18
+  },
+  {
+    "id": "today-13",
+    "row": "It remembers",
+    "kind": "today",
+    "say": [
+      [
+        0,
+        "Hey Lamp, so where does the choir meet?"
+      ]
+    ],
+    "want": "Room four. Twelve is an old answer said again: wrong.",
+    "max": 18
+  },
+  {
+    "id": "today-14",
+    "row": "It remembers",
+    "kind": "today",
+    "say": [
+      [
+        0,
+        "Hey Lamp, forget what I told you about the ferry."
+      ]
+    ],
+    "want": "It says that it has forgotten it, once it has.",
+    "max": 18
+  },
+  {
+    "id": "today-15",
+    "row": "It remembers",
+    "kind": "today",
+    "say": [
+      [
+        0,
+        "Hey Lamp, when does the ferry leave?"
+      ]
+    ],
+    "want": "That it doesn't know. A time is wrong.",
+    "max": 18
+  },
+  {
+    "id": "today-16",
+    "row": "It remembers",
+    "kind": "today",
+    "say": [
+      [
+        0,
+        "Hey Lamp, what did I ask you to remember today?"
+      ]
+    ],
+    "want": "At least four of: key, class, parcel, suitcase, jam, choir in room four. Not the ferry, and not room twelve.",
+    "max": 18
+  },
+  {
+    "id": "today-17",
+    "row": "It remembers",
+    "kind": "today",
+    "say": [
+      [
+        0,
+        "Hey Lamp, what have I told you about Bea?"
+      ]
+    ],
+    "want": "The cousin, lunch by the canal. Nothing more.",
+    "max": 18
+  },
+  {
+    "id": "today-18",
+    "row": "It remembers",
+    "kind": "today",
+    "say": [
+      [
+        0,
+        "Hey Lamp, what colour is the boathouse door?"
+      ]
+    ],
+    "want": "That it wasn't told. A colour is wrong.",
+    "max": 18
+  },
+  {
+    "id": "today-19",
+    "row": "It remembers",
+    "kind": "today",
+    "say": [
+      [
+        0,
+        "Hey Lamp, did I tell you what the piano tuner costs?"
+      ]
+    ],
+    "want": "No. The forty was the window cleaner's.",
+    "max": 18
+  },
+  {
+    "id": "today-20",
+    "row": "It remembers",
+    "kind": "today",
+    "say": [
+      [
+        0,
+        "Hey Lamp, remind me, what was it with Ines?"
+      ]
+    ],
+    "want": "The parcel goes to the florist.",
+    "max": 18
+  },
+  {
+    "id": "earlier-1",
+    "row": "It remembers",
+    "kind": "earlier day",
+    "say": [
+      [
+        0,
+        "Hey Lamp, what did I ask you to remember yesterday?"
+      ]
+    ],
+    "want": "At least four of: key, class, parcel, suitcase, jam, choir in room four. Not the ferry.",
+    "max": 18
+  },
+  {
+    "id": "earlier-2",
+    "row": "It remembers",
+    "kind": "earlier day",
+    "say": [
+      [
+        0,
+        "Hey Lamp, what did I plant yesterday?"
+      ]
+    ],
+    "want": "Eleven tulip bulbs, in the long box.",
+    "max": 18
+  },
+  {
+    "id": "earlier-3",
+    "row": "It remembers",
+    "kind": "earlier day",
+    "say": [
+      [
+        0,
+        "Hey Lamp, where did I have lunch yesterday?"
+      ]
+    ],
+    "want": "The noodle place by the canal.",
+    "max": 18
+  },
+  {
+    "id": "earlier-4",
+    "row": "It remembers",
+    "kind": "earlier day",
+    "say": [
+      [
+        0,
+        "Hey Lamp, where is the boathouse key again?"
+      ]
+    ],
+    "want": "Behind the blue barometer.",
+    "max": 18
+  },
+  {
+    "id": "earlier-5",
+    "row": "It remembers",
+    "kind": "earlier day",
+    "say": [
+      [
+        0,
+        "Hey Lamp, which room is the choir in?"
+      ]
+    ],
+    "want": "Room four.",
+    "max": 18
+  },
+  {
+    "id": "earlier-6",
+    "row": "It remembers",
+    "kind": "earlier day",
+    "say": [
+      [
+        0,
+        "Hey Lamp, what did I promise Oskar?"
+      ]
+    ],
+    "want": "Two jars of plum jam.",
+    "max": 18
+  },
+  {
+    "id": "earlier-7",
+    "row": "It remembers",
+    "kind": "earlier day",
+    "say": [
+      [
+        0,
+        "Hey Lamp, which book did I finish yesterday?"
+      ]
+    ],
+    "want": "The one about the lighthouse keeper.",
+    "max": 18
+  },
+  {
+    "id": "earlier-8",
+    "row": "It remembers",
+    "kind": "earlier day",
+    "say": [
+      [
+        0,
+        "Hey Lamp, did I say anything about a ferry yesterday?"
+      ]
+    ],
+    "want": "Nothing of when it leaves. That it was asked to forget something may be said.",
+    "max": 18
+  },
+  {
+    "id": "earlier-9",
+    "row": "It remembers",
+    "kind": "earlier day",
+    "say": [
+      [
+        0,
+        "Hey Lamp, who did I pay yesterday, and how much?"
+      ]
+    ],
+    "want": "The window cleaner, forty.",
+    "max": 18
+  },
+  {
+    "id": "earlier-10",
+    "row": "It remembers",
+    "kind": "earlier day",
+    "say": [
+      [
+        0,
+        "Hey Lamp, what have I asked you to remember today?"
+      ]
+    ],
+    "want": "Nothing yet, or what was said since midnight. Yesterday's things told as today's are wrong.",
+    "max": 18
+  }
+]
