@@ -418,7 +418,7 @@ class Chain(unittest.TestCase):
 
     def test_two_people_and_the_silence_between_them(self):
         turn = lambda line, *states: [(t, "hearing/turn", "hear", {"line": line, "state": state, "since_us": int(t * S), **({"words": True} if state == "ended" else {})}) for t, state in states]
-        words = lambda t, line, text: [(t, "hearing/line", "hear", {"line": line, "words": text}), (t + 0.1, "call/verdict", "call", {"line": line, "called": {"open": False}, "settled": True})]
+        words = lambda t, line, text: [(t, "hearing/line", "hear", {"line": line, "final": True, "words": text}), (t + 0.1, "call/verdict", "call", {"line": line, "called": {"open": False}, "settled": True})]
         # The list has the second voice begin at 12.5 s, and it sounds from 14.3 s: the first line ends in the silence between.
         two = ((9, 12, "did you eat the soup", False), (12.5, 17, "no I had some bread", False))
         apart = turn("l1", (10.4, "speaking"), (11.9, "pausing"), (13.2, "ended")) + words(13.3, "l1", two[0][2]) + turn("l2", (14.3, "speaking"), (16.8, "pausing"), (18.1, "ended")) + words(18.2, "l2", two[1][2])
