@@ -12794,7 +12794,7 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
             && !tools.iter().any(|tool| tool["name"] == *name)
         {
             runs.insert(name.as_str(), skill.name.as_str());
-            if skill.prepares_unplug() && unplug::turns_off() {
+            if skill.prepares_unplug() && unplug::off_socket().is_some() {
                 let lines = skill.unplug.clone().unwrap_or_else(UnplugLines::built_in);
                 asks_first.insert(name.as_str(), lines.asks_first);
             }

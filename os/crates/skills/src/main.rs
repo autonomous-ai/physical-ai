@@ -2615,6 +2615,11 @@ impl ImpulseSide {
         let Some(skill) = body["skill"].as_str() else {
             return refuse("no_skill");
         };
+        // The person's yes is the ask's, no argument of the skill's function.
+        let mut args = body["args"].clone();
+        let said_yes = (args.as_object_mut())
+            .and_then(|args| args.remove(SkillsRunRequest::SAID_YES))
+            .is_some_and(|yes| yes == true);
         let now_us = clock::now_us();
         // The run its own trigger offered, while its moment still holds, with the moment's
         // details: when the ask names that step (`args.on`), or none.
@@ -2667,7 +2672,7 @@ impl ImpulseSide {
                 run.ask = None;
                 Ok((run, false))
             }
-            _ => made_for(engine, skill, id, &body["args"], now_us),
+            _ => made_for(engine, skill, id, &args, now_us),
         };
         let (mut run, by_function) = match made {
             Ok(made) => made,
@@ -2707,8 +2712,8 @@ impl ImpulseSide {
         // What a function's call is refused before it is a run (`tool_call`) is refused here
         // too, whichever way the skill is run.
         if run.calls.contains(&Call::PrepareUnplug)
-            && pai_skills::unplug::turns_off()
-            && body["args"][SkillsRunRequest::SAID_YES] != true
+            && pai_skills::unplug::off_socket().is_some()
+            && !said_yes
         {
             eprintln!(
                 "pai-skills: skill:{skill}: refused for skills/run: they weren't asked first"
@@ -2768,7 +2773,7 @@ impl ImpulseSide {
         let asked = Asked::of(body, id);
         run.asked = Some(asked.ask.clone());
         run.said_us = body["said_us"].as_u64();
-        run.said_yes = body["args"][SkillsRunRequest::SAID_YES] == true;
+        run.said_yes = said_yes;
         self.running.insert(skill.to_owned(), asked);
         // Nothing but the note for the asker's line: given back with the answer, as the voice's
         // own call is told it (`tool_call`), and the run is over.
@@ -4927,7 +4932,9 @@ fn tool_call(
     let folds = |skill: &&pai_skills::Skill| {
         skill.tool.as_deref() == Some(name.as_str()) && skill.prepares_unplug()
     };
-    if pai_skills::unplug::turns_off() && engine.skills().iter().any(|skill| folds(&skill)) {
+    if pai_skills::unplug::off_socket().is_some()
+        && engine.skills().iter().any(|skill| folds(&skill))
+    {
         eprintln!("pai-skills: refused {name}: they weren't asked first");
         return refuse(ASK_THEM_FIRST);
     }
@@ -5746,7 +5753,8 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
     }
     // A lamp that turns off at the fold folds only once the person was asked
     // and said yes (contract 0.320), whichever way the run came to be.
-    if unplug::turns_off() && !sockets.may.said_yes {
+    let off_socket = unplug::off_socket();
+    if off_socket.is_some() && !sockets.may.said_yes {
         return (
             "unplug preparation refused: nobody was asked whether to turn off".into(),
             RunWent::not_made(NO_YES),
@@ -5779,8 +5787,8 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
             // A product lamp turns off at the fold (#5763's P1): a running
             // lamp, its storage still written, never says it may be unplugged.
             // They said yes to that before it folded (#5774's P2).
-            Ok(Progress::Ready) if unplug::turns_off() => {
-                let socket = pai_env::var_os(unplug::OFF_SOCKET_ENVIRONMENT).unwrap_or_default();
+            Ok(Progress::Ready) if off_socket.is_some() => {
+                let socket = off_socket.unwrap_or_default();
                 return turn_off(sockets, bus, &request, since, Path::new(&socket));
             }
             Ok(Progress::Ready) => {
@@ -10879,7 +10887,7 @@ mod tests {
                 not_off:
                     "I couldn't turn myself off just now, so please don't unplug me yet."
                         .into(),
-                asks_first: "whether to turn yourself off".into(),
+                asks_first: "whether to fold up and turn yourself off now".into(),
                 ask_off: None,
                 updating: "I'm in the middle of an update, so I can't turn myself off yet. I'll get back up; ask me again once it's done.".into(),
             }

@@ -14872,14 +14872,18 @@ fn unplug_with_turn_off(
         let now_us = pai_ipc::monotonic_us();
         let boot = pai_bus::kernel_boot_id().unwrap_or("host");
         let body = json!({"id": id, "cause": "l-1", "skill": "prepare-unplug", "args": args,
-            "claim": {"source": "talk", "priority": "person", "cause": "l-1", "boot": boot,
-                "at_us": now_us, "until_us": now_us + 5_000_000}});
+            "claim": {"source": "talk", "priority": "person", "cause": "l-1",
+                "clock_id": boot, "until_us": now_us + 5_000_000}});
         pai_bus::service::Client::new_private(&bus, Ask::SERVICE, Ask::STEM, "act")
             .unwrap()
             .call(id, &body, Duration::from_secs(5))
             .unwrap()
     };
-    for args in [json!({}), json!({"said_yes": false}), json!({"yes": true})] {
+    for args in [
+        json!({}),
+        json!({"said_yes": false}),
+        json!({"said_yes": "yes"}),
+    ] {
         let refused = run("a0", args);
         assert_eq!(refused["accepted"], false, "{refused}");
         assert_eq!(refused["why"], "no_yes", "{refused}");
