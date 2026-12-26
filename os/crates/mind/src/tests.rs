@@ -16690,21 +16690,35 @@ fn yours_due(delivery: u64) -> pai_msgs::ScheduleDue {
 fn schedule_has(text: &str) -> Value {
     json!({"ok": true, "store_id": "0a1b2c3d".repeat(4), "revision": 7, "id": 4,
         "local": "2026-12-28T19:00", "person": "p-00000000000000aa", "set_unix_ms": 1_000,
-        "item": {"id": 4, "delivery": 1, "kind": "reminder", "text": text, "you_do_it": true}})
+        "item": {"id": 4, "delivery": 1, "kind": "reminder", "text": text, "you_do_it": true,
+            "due_unix_ms": 3_600_000}})
 }
 
 /// Whose job it is then goes with the call: the lamp's own is kept by `pai-schedule` as that, with who
-/// asked; one to be reminded of goes the way it went. Refused, the model is told why, and nothing of it
+/// asked; one to be reminded of goes the way it went, with nothing of this in it, also when the model
+/// says in so many words that it isn't the lamp's (the functions refuse what they don't know). Refused, the model is told why, and nothing of it
 /// is done at once.
 #[tokio::test]
 async fn whose_job_it_is_then_is_kept_with_it() {
-    for (yours, refused) in [(true, false), (true, true), (false, false)] {
-        let mut args = json!({"text": "look up what's on at eight", "time": "19:00"});
-        if yours {
-            args["yours"] = json!(true);
+    let at = json!({"text": "look up what's on at eight", "time": "19:00"});
+    let after = json!({"text": "look up what's on at eight", "seconds": 60});
+    let mut daily = at.clone();
+    daily["every"] = json!("daily");
+    for (function, args, yours, refused) in [
+        ("set_reminder", &at, Some(true), false),
+        ("set_reminder", &at, Some(true), true),
+        ("set_reminder", &at, None, false),
+        ("set_reminder", &at, Some(false), false),
+        ("set_timer", &after, Some(false), false),
+        ("repeat_reminder", &daily, Some(false), false),
+    ] {
+        let mut args = args.clone();
+        if let Some(yours) = yours {
+            args["yours"] = json!(yours);
         }
+        let yours = yours == Some(true);
         let model = Scripted::new(vec![
-            Turn::says(&[]).calling("set_reminder", args),
+            Turn::says(&[]).calling(function, args),
             Turn::says(&["At seven, then."]),
         ]);
         let reply = match refused {
@@ -16738,11 +16752,20 @@ async fn whose_job_it_is_then_is_kept_with_it() {
             .map(|(_, _, body)| body)
             .collect();
         assert_eq!(sets.len(), usize::from(yours && !refused));
-        let went = stage
-            .asked()
-            .iter()
-            .any(|(service, ..)| *service == ACTIONS_CALL.name);
-        assert_eq!(went, !yours, "a reminder of theirs goes as it did");
+        let went: Vec<Value> = (stage.asked().into_iter())
+            .filter(|(service, ..)| *service == ACTIONS_CALL.name)
+            .map(|(_, _, body)| body["action"].clone())
+            .collect();
+        assert_eq!(
+            went.len(),
+            usize::from(!yours),
+            "a reminder of theirs goes as it did"
+        );
+        for action in went {
+            assert_eq!(action["what"], function);
+            assert!(action["args"].get("yours").is_none(), "{action}");
+            assert!(pai_schedule::tools::asked(function, &action["args"]).is_ok());
+        }
         if let [set] = sets.as_slice() {
             assert_eq!(set["text"], "look up what's on at eight");
             assert_eq!(
@@ -16815,11 +16838,7 @@ async fn come_due_the_lamp_does_it_and_tells_what_came_of_it() {
             "{}",
             asked.words
         );
-        assert!(
-            asked
-                .words
-                .contains("they asked you to do this at this time")
-        );
+        assert!(asked.words.contains("they asked you to do this at"));
         assert!(asked.tools.iter().any(|tool| tool == search::NAME));
         assert!(
             asked.tools.iter().any(|tool| tool == see::NAME),
@@ -16832,5 +16851,68 @@ async fn come_due_the_lamp_does_it_and_tells_what_came_of_it() {
             tokio::time::sleep(Duration::from_millis(100)).await;
             assert_eq!(model.asked().len(), 2);
         }
+    }
+}
+
+/// The line it is done by says what is so: when they asked and for when, the time now, and whether whoever
+/// asked is there. Nothing in it says that now is the time it was for.
+#[tokio::test]
+async fn the_lamps_own_job_is_told_when_it_was_for_and_who_is_there() {
+    let hour = 3_600_000_i64;
+    for there in [true, false] {
+        let model = Scripted::new(vec![Turn::says(&["[quiet]"])]);
+        let now_ms = i64::try_from(crate::clock::wall_ms().unwrap()).unwrap();
+        let mut has = schedule_has("dim your light");
+        has["set_unix_ms"] = json!(now_ms - 15 * hour);
+        has["item"]["due_unix_ms"] = json!(now_ms - 10 * hour);
+        let stage = Arc::new(Stage::default().answering(acts::SCHEDULE_CALL, Ok(has)));
+        let person = if there {
+            "p-00000000000000aa"
+        } else {
+            "p-00000000000000bb"
+        };
+        let room = Room {
+            world: Mutex::new(Some(json!({"people": [{"track": "f1", "ids": ["f1"],
+                "person": person, "face": {"n": 1, "ids": ["f1"]}}]}))),
+            ..Room::default()
+        };
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(room),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let on = tokio::runtime::Handle::current();
+        for _ in 0..200 {
+            mind.due_yours(&yours_due(1), &on);
+            if !model.asked().is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let zone = pai_local_time::LocalTime::zone("system").unwrap();
+        let at = |ms: i64| time::at(&zone, u64::try_from(ms).unwrap());
+        let words = model.asked()[0].words.clone();
+        let due = format!(
+            "At {} they asked you to do this at {}: \"dim your light\"",
+            at(now_ms - 15 * hour),
+            at(now_ms - 10 * hour)
+        );
+        assert!(words.contains(&due), "{words}");
+        assert_eq!(words.contains("isn't in view"), !there, "{words}");
+        // What it looks up for them waits for them, though this line has no face of theirs.
+        let line = mind
+            .doing
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .line()
+            .to_owned();
+        assert_eq!(
+            mind.asked_before(&line).as_deref(),
+            Some("p-00000000000000aa")
+        );
+        assert!(mind.asked_before("l-1").is_none());
     }
 }

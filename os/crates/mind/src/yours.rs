@@ -45,6 +45,17 @@ pub fn is(call: &Call) -> bool {
     SETS.contains(&call.name.as_str()) && call.args[YOURS] == true
 }
 
+/// `call` as the functions know it. That it isn't the lamp's own job may be said in so many words
+/// (`"yours": false`), and the functions refuse an argument they don't know: then no reminder was set.
+pub fn without(mut call: Call) -> Call {
+    if SETS.contains(&call.name.as_str())
+        && let Some(args) = call.args.as_object_mut()
+    {
+        args.remove(YOURS);
+    }
+    call
+}
+
 /// `call` kept with `pai-schedule` for `person`, under the ask's own id: the act, and what the model is
 /// told. Refused, nothing is set, and it is never done at once. Blocking.
 pub fn set(actors: &dyn Actors, ask: &str, call: &Call, person: Option<&str>) -> (Act, Value) {
@@ -58,10 +69,7 @@ pub fn set(actors: &dyn Actors, ask: &str, call: &Call, person: Option<&str>) ->
 }
 
 fn keep(actors: &dyn Actors, ask: &str, call: &Call, person: Option<&str>) -> Result<Value, Value> {
-    let mut args = call.args.clone();
-    if let Some(args) = args.as_object_mut() {
-        args.remove(YOURS);
-    }
+    let args = without(call.clone()).args;
     let (text, when) = pai_schedule::tools::asked(&call.name, &args)?;
     let refused = |why: &str| json!({"ok": false, "error": why});
     let sent = |step: &str, body: Value| {
@@ -115,20 +123,30 @@ impl How {
 pub(crate) struct Doing {
     /// The occurrence: its store, number and delivery.
     of: String,
+    /// Memory's id of who asked, there or not.
+    person: Option<String>,
     line: Line,
     stands: How,
 }
 
-/// `text` as the line of theirs it is: said before, and to be done now. `at` is the clock now and as they
-/// asked, where it is known.
-fn words(text: &Value, at: Option<(String, String)>) -> String {
-    let (now, then) = at.map_or_else(
-        || (String::new(), "Before".to_owned()),
-        |(now, then)| (format!("It is {now}. "), format!("At {then}")),
+/// `text` as the line of theirs it is, with what is so by now: when they asked and for when, on a clock
+/// that may have gone on since (`asked`, `due`, `now`), and whether they are there. What that makes of it
+/// is the model's to say: a light to be dimmed at ten is no wish for the next morning, and "tell me if it
+/// rains" has nothing to tell when it doesn't.
+fn words(text: &Value, times: Option<[String; 3]>, away: bool) -> String {
+    let asked = times.map_or_else(
+        || "Before, they asked you to do this about now".to_owned(),
+        |[asked, due, now]| format!("It is {now}. At {asked} they asked you to do this at {due}"),
     );
+    let away = if away {
+        " Whoever asked isn't in view now."
+    } else {
+        ""
+    };
     format!(
-        "{now}{then} they asked you to do this at this time: {text}. Do it now, and tell them what came of it. \
-         They have said nothing just now."
+        "{asked}: {text}.{away} Do it now as they asked it, if it still makes sense by now. Then tell them \
+         what came of it, if they asked to be told or would want to know; else write only [quiet]. They \
+         have said nothing just now."
     )
 }
 
@@ -138,6 +156,24 @@ fn face_of(person: Option<&str>, world: &Value) -> Option<String> {
     let there = world["people"].as_array()?;
     let one = there.iter().find(|one| one["person"] == person)?;
     one["face"]["ids"][0].as_str().map(str::to_owned)
+}
+
+#[cfg(test)]
+impl Doing {
+    pub(crate) fn line(&self) -> &str {
+        &self.line.line
+    }
+}
+
+/// How it stands once its answer ended: with `nothing` said or done, `failed` by the model, or `shut` up by
+/// a mute or the slide.
+fn after(nothing: bool, failed: bool, shut: bool) -> Stands {
+    match nothing {
+        // Still to be done, once the lamp is open again.
+        true if shut => Stands::ToDo,
+        true if failed => Stands::Failed,
+        _ => Stands::Over,
+    }
 }
 
 fn occurrence(store: &str, notice: &ScheduleNotice) -> String {
@@ -188,6 +224,7 @@ impl Mind {
                 if let Ok(mut doing) = self.doing.lock() {
                     *doing = Some(Doing {
                         of,
+                        person: got["person"].as_str().map(str::to_owned),
                         line: line.clone(),
                         stands: stands.clone(),
                     });
@@ -206,6 +243,13 @@ impl Mind {
         }
     }
 
+    /// Memory's id of who asked for what the lamp does itself as `line`, though they may not be there.
+    pub(crate) fn asked_before(&self, line: &str) -> Option<String> {
+        let doing = self.doing.lock().ok()?;
+        let one = doing.as_ref().filter(|one| one.line.line == line)?;
+        one.person.clone()
+    }
+
     /// Whether somebody speaks, or something is being said or worded.
     fn somebody_speaks(&self) -> bool {
         self.aloud.load(Ordering::SeqCst) > 0 || self.line_to_come(|_| true)
@@ -213,19 +257,25 @@ impl Mind {
 
     /// `got`, what `pai-schedule` has of it, as their line.
     fn line_of(&self, of: &str, got: &Value) -> Line {
-        let zone = time::zone_now();
-        let at = zone.and_then(|(zone, now_ms)| {
-            let set_ms = got["set_unix_ms"].as_u64()?;
-            Some((time::at(&zone, now_ms), time::at(&zone, set_ms)))
+        let times = time::zone_now().and_then(|(zone, now_ms)| {
+            let at = |ms: &Value| Some(time::at(&zone, ms.as_u64()?));
+            let (asked, due) = (&got["set_unix_ms"], &got["item"]["due_unix_ms"]);
+            Some([at(asked)?, at(due)?, time::at(&zone, now_ms)])
         });
         let world = self.senses.world().unwrap_or_default();
+        let person = got["person"].as_str();
+        let face = face_of(person, &world);
         Line {
             line: format!("{of}{}", clock::now_us()),
-            words: words(&got["item"]["text"], at),
+            words: words(
+                &got["item"]["text"],
+                times,
+                person.is_some() && face.is_none(),
+            ),
             // Nobody called the lamp by it, and it is no program's note.
             why: None,
             who: None,
-            face: face_of(got["person"].as_str(), &world),
+            face,
             start_us: clock::now_us(),
             cut: None,
             earlier: Vec::new(),
@@ -243,13 +293,43 @@ impl Mind {
             ..line
         };
         on.spawn(async move {
+            let began_us = line.start_us;
             // None: answered with a newer line of theirs, or ended by their stop.
             let heard = mind.hear_aloud(line).await;
+            let nothing = heard
+                .as_ref()
+                .is_none_or(|heard| !heard.decision.said && heard.decision.acts.is_empty());
             let failed = heard.is_some_and(|heard| {
                 [quiet::MODEL_FAILED, quiet::USAGE_LIMIT].contains(&heard.ended)
-                    && heard.decision.acts.is_empty()
             });
-            stands.is(if failed { Stands::Failed } else { Stands::Over });
+            let shut = mind.senses.shut_us() > began_us;
+            stands.is(after(nothing, failed, shut));
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Muted before anything came of it, it is still to be done; begun and cut, it isn't done twice.
+    #[test]
+    fn a_mute_puts_it_off_only_while_nothing_came_of_it() {
+        for (nothing, failed, shut, stands) in [
+            (true, false, true, "to do"),
+            (true, true, true, "to do"),
+            (true, true, false, "failed"),
+            (true, false, false, "over"),
+            (false, true, true, "over"),
+            (false, false, false, "over"),
+        ] {
+            let now = match after(nothing, failed, shut) {
+                Stands::ToDo => "to do",
+                Stands::Begun => "begun",
+                Stands::Over => "over",
+                Stands::Failed => "failed",
+            };
+            assert_eq!(now, stands, "{nothing} {failed} {shut}");
+        }
     }
 }

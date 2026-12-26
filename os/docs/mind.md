@@ -271,7 +271,8 @@ is told that it is due, so "is my tea ready?" has an answer.
 The functions that set a timer or a reminder have `yours`, for when it is the lamp who does it then. Such a call goes to
 `schedule/call` (`set_yours`) from the mind itself. Come due (`yours` on `schedule/due`), its words are answered as the
 line of theirs they are, with every function a line has. It begins only while nobody speaks and nothing is being said,
-gives way to a newer line, and what came of it is told as any answer is. `pai-schedule` is told once that answer is over
+gives way to a newer line, and what came of it is told as any answer is. The line has when they asked and for when, the time
+now, and whether whoever asked is there: a light for ten at night is no wish for the next morning. `pai-schedule` is told once that answer is over
 and what it looked up was told, so a restart in between begins it anew. Did the model fail, it is told as a reminder.
 
 **A long talk makes room for it** (`aloud.rs`, `sounding.rs`; contract 0.275). While something a person asked for waits for the

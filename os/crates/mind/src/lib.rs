@@ -2953,7 +2953,7 @@ impl Mind {
                 answer.ask_id(at),
                 cause.to_owned(),
                 settings.to_vec(),
-                call.clone(),
+                yours::without(call.clone()),
             );
             let call = self.kept_for(call, answer).await;
             let done = tokio::task::spawn_blocking(move || {

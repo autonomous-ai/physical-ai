@@ -231,7 +231,9 @@ impl Mind {
             looks_us: clock::now_us().max(1),
             began_us: line.start_us,
             said_us: line.said_us(),
-            person: person_of(line, world.as_ref()),
+            person: self
+                .asked_before(&line.line)
+                .or_else(|| person_of(line, world.as_ref())),
             care: line.care,
             before: Vec::new(),
         };
