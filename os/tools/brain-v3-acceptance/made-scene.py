@@ -473,6 +473,36 @@ def stops(draw):
     return events, turns, cases
 
 
+def holds(draw):
+    """Eight long answers, and in each a sound that may be a "stop": nobody said it, once and twice in a row; in a long sentence that is
+    none, and in one that ends in "stop"; and with something coming between the sound and its words: the mind starts again, the gate
+    does, a mute, the slide."""
+    hows = ["nobody", "twice", "in a sentence", "a late stop", "the mind starts again", "the gate starts again", "muted", "the slide closes"]
+    draw.shuffle(hows)
+    events, cases, now = [(4, "arrive"), (7, "sit")], [], 12.0
+    for how in hows:
+        events.append((now, f"say Hey Lamp, tell me about {draw.choice(STORIES)}."))
+        now += draw.choice((5, 6.5, 8))
+        sound, words = now, None
+        if how in ("in a sentence", "a late stop", "the gate starts again"):
+            # The sound comes in the middle of a line whose words are long in coming.
+            words = now + draw.choice((3.6, 4.4, 5.2))
+            events.append((now, f"speak {at(words)} " + ("the bus and the stop are both gone" if how == "in a sentence" else "stop")))
+            sound = now + 0.6
+        events.append((sound, "stop sound"))
+        if how == "twice":
+            sound += draw.choice((0.5, 0.7, 0.9))
+            events.append((sound, "stop sound"))
+        after = sound + draw.choice((0.1, 0.2, 0.3))
+        events += {"the mind starts again": [(after, "restart pai-mind")], "the gate starts again": [(after, "restart pai-gate")],
+                   "muted": [(after, "mute"), (after + 6, "unmute")], "the slide closes": [(after, "slide closed"), (after + 6, "slide open")]}.get(how, [])
+        cases.append({"how": how, "words": words is not None})
+        now = max(sound, words or 0) + draw.choice((14, 15, 16))
+    events.append((now, "end"))
+    return events, [{"when": "tell me about", "again": True, "first_ms": 400, "every_ms": 10, "say": TELLING},
+                    {"again": True, "first_ms": 300, "say": "Hello."}], cases
+
+
 def touches(draw):
     """Eight times a hand is laid on the lamp's head: three times early or late in an answer, once twice in one, twice at rest with somebody
     at the desk, once from the side with nobody in view, and once while it is muted."""
@@ -725,7 +755,7 @@ def arrivals(draw):
 
 
 KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
-         "forgets-more": forgets_more, "stops": stops, "touches": touches, "slides": slides, "returns": returns}
+         "forgets-more": forgets_more, "stops": stops, "holds": holds, "touches": touches, "slides": slides, "returns": returns}
 
 
 def make(kind, seed, folder):
