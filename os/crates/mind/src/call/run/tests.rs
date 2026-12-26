@@ -268,23 +268,25 @@ async fn a_stop_written_as_another_word_is_asked_about_and_told_as_it_sounded() 
     assert_eq!(told, [true, false]);
 }
 
+/// Until `stop/settled` says that every word up to `until_us` is known.
+async fn until(known: &mut Subscriber, until_us: u64) {
+    let by = Instant::now() + Duration::from_secs(5);
+    loop {
+        assert!(Instant::now() < by, "{until_us} is never said");
+        while let Some(said) = known.recv(Duration::ZERO).unwrap() {
+            if said.parse::<StopSettled>().unwrap().until_us == until_us {
+                return;
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
 /// `stop/settled` says up to which word it is known what each was (contract 0.338): not of one the ears
 /// aren't past yet, and of it once they are and nobody spoke. One the gate holds for and nobody read is
 /// a stop, said before it is known.
 #[tokio::test]
 async fn a_stop_word_is_settled_once_the_ears_say_nobody_spoke() {
-    async fn until(known: &mut Subscriber, until_us: u64) {
-        let by = Instant::now() + Duration::from_secs(5);
-        loop {
-            assert!(Instant::now() < by, "{until_us} is never said");
-            while let Some(said) = known.recv(Duration::ZERO).unwrap() {
-                if said.parse::<StopSettled>().unwrap().until_us == until_us {
-                    return;
-                }
-            }
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-    }
     let mut lamp = Lamp::new("known", None);
     let bus = lamp.bus.clone();
     let mut known = bus.subscribe(StopSettled::TOPIC, "test").unwrap();
@@ -322,6 +324,41 @@ async fn a_stop_word_is_settled_once_the_ears_say_nobody_spoke() {
     assert_eq!(
         (stop.kind, stop.ended_us, stop.line.as_str()),
         (Some(CallKind::Stop), Some(9_000), "")
+    );
+}
+
+/// `pai-hear` began again after its very first message, so its count is the same (Arena, 26 Dec: the lamp
+/// stayed still for good). The line it had open is never over: the word in it was a stop.
+#[tokio::test]
+async fn a_stop_word_in_a_line_lost_with_the_ears_is_a_stop() {
+    let mut lamp = Lamp::new("ears", None);
+    let bus = lamp.bus.clone();
+    let mut known = bus.subscribe(StopSettled::TOPIC, "test").unwrap();
+    let mut stops = bus
+        .publisher_declared(StopHeard::TOPIC, &StopHeard::declaration(), "stop")
+        .unwrap();
+    let ears = || {
+        bus.publisher_declared(HearingHeard::TOPIC, &HearingHeard::declaration(), "hear")
+            .unwrap()
+    };
+    until(&mut known, 0).await;
+    let mut first = ears();
+    let open = json!({"until_us": 5_100, "line": {"id": "l-1", "start_us": 4_000}});
+    first.publish_json(monotonic_us(), &open).unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let heard = json!({"score": 0.96, "ago_ms": 0, "word_us": 5_000, "over": {"words": true}});
+    stops.publish_json(monotonic_us(), &heard).unwrap();
+    until(&mut known, 4_999).await;
+    drop(first);
+    let mut second = ears();
+    let past_it = json!({"until_us": 6_000});
+    second.publish_json(monotonic_us(), &past_it).unwrap();
+    until(&mut known, 5_000).await;
+    let said = lamp.verdicts.recv(Duration::ZERO).unwrap();
+    let stop: CallVerdict = said.expect("said before it is known").parse().unwrap();
+    assert_eq!(
+        (stop.kind, stop.ended_us),
+        (Some(CallKind::Stop), Some(5_000))
     );
 }
 
