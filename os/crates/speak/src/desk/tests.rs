@@ -571,6 +571,13 @@ fn it_thinks_no_longer_once_no_answer_comes() {
         room.desk.decided(&decision);
         assert_eq!(room.desk.state(), is, "{decision:?}");
     }
+    // The mind began to answer, and its words were refused on their way here: it says so of the same decision.
+    let mut room = Room::new();
+    room.desk.judged(&verdict("l-1", true));
+    for (said, is) in [(true, Voice::Thinking), (false, Voice::Resting)] {
+        room.desk.decided(&decision(said, "l-1", &[]));
+        assert_eq!(room.desk.state(), is);
+    }
     // A line it heard half of before the hearing went; one that was heard out still gets its answer.
     for (heard, is) in [
         (early("l-1"), Voice::Resting),
