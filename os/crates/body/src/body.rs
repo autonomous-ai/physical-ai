@@ -3198,6 +3198,9 @@ struct Bus<'a, P, R> {
     /// Arm joints whose temperature is no longer judged: unreadable, the
     /// arm is folding down to be let go (`run_on`). Each read is held.
     unjudged: [bool; 5],
+    /// Joints whose position can no longer be read while the arm is put down
+    /// (`put_down`): each bad read is taken as the goal last written.
+    unread: [bool; 5],
     /// Joints no goal is written to while the lamp folds: flagged by their
     /// own protection, or found with torque off and a temperature that
     /// cannot be read, which may be the servo's own cut-out. A goal turns
@@ -3240,6 +3243,7 @@ impl<'a, P: PortIo, R: Runtime> Bus<'a, P, R> {
             since_good: [0; 5],
             temperature_held: [false; 5],
             unjudged: [false; 5],
+            unread: [false; 5],
             left: [false; 5],
         }
     }
@@ -3405,6 +3409,12 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
             self.bad_in_row[index] = self.bad_in_row[index].saturating_add(1);
             let joint = Joint::ALL[index].id();
             let good = self.good[index];
+            if self.unread[index]
+                && let Some(goal) = self.goals[index].or(good)
+            {
+                sample.position = goal;
+                continue;
+            }
             if self.bad_in_row[index] >= BAD_READS_IN_ROW {
                 let stop = Stop::BadRead {
                     joint,
@@ -5359,10 +5369,239 @@ fn torque_off<P: PortIo, R: Runtime>(
     failed
 }
 
-/// As V1, a run that ends on a surprise lets go of the whole lamp: torque
-/// off on all five, once each (a wire that has gone silent is not waited on).
-fn let_go_at_end<P: PortIo, R: Runtime>(bus: &mut Bus<'_, P, R>, report: &mut BodyReport) {
-    let _ = torque_off(bus, report, &mut Joint::ALL.to_vec());
+/// Torque off on all five, once each: only of a lamp whose arm rests, or
+/// whose elbow has come down first (`arm_may_go`). Let go all at once, a
+/// raised arm goes over backward: the shoulder drops onto its rest and turns
+/// the upper arm past upright with it (the test lamp, 26 Dec 2026, 09:35,
+/// #12964). One whose elbow is not seen down keeps its other four motors, and
+/// so stands: `kept_holding`.
+fn let_go_at_end<P: PortIo, R: Runtime>(
+    bus: &mut Bus<'_, P, R>,
+    report: &mut BodyReport,
+    standing: Option<Standing>,
+) {
+    if standing.is_none_or(|up| arm_may_go(bus, report, up)) {
+        let _ = torque_off(bus, report, &mut Joint::ALL.to_vec());
+    } else {
+        shoulder_holds(report);
+    }
+}
+
+/// The arm stays up on its shoulder, whose torque is left on.
+fn shoulder_holds(report: &mut BodyReport) {
+    report.kept_holding = true;
+    eprintln!(
+        "pai-body: the arm is up and its elbow was not seen to come down: the shoulder keeps holding"
+    );
+}
+
+/// Whether the shoulder may let go: the arm rests, or it does once its elbow
+/// alone was let go. The elbow falls to the front while the shoulder still
+/// holds, as a power cut leaves a standing lamp, and with the elbow down the
+/// shoulder has nothing to turn over. Waited for as long as a stop allows
+/// ([`LEAVE`]), the elbow's torque-off sent again until it is taken. An elbow
+/// that cannot be read is not seen down.
+fn arm_may_go<P: PortIo, R: Runtime>(
+    bus: &mut Bus<'_, P, R>,
+    report: &mut BodyReport,
+    up: Standing,
+) -> bool {
+    let rests =
+        |last: &[Sample; 5]| arm_rests(ARM.map(|joint| last[joint.index()].position), up.folded);
+    if report.last.as_ref().is_none_or(rests) {
+        return true;
+    }
+    let elbow = Joint::ElbowPitch;
+    let until = bus.runtime.now() + LEAVE;
+    let mut holding = vec![elbow];
+    loop {
+        let due = bus.runtime.now() + TICK;
+        let _ = torque_off(bus, report, &mut holding);
+        match bus.samples() {
+            Ok(now) => {
+                report.last = Some(now);
+                if !bus.unread[elbow.index()]
+                    && arm_rests([up.folded[0], now[elbow.index()].position], up.folded)
+                {
+                    return true;
+                }
+            }
+            // Nothing is asked of the wire but this: the run has its reason.
+            Err(_) => bus.refused = None,
+        }
+        if bus.runtime.now() >= until {
+            return false;
+        }
+        bus.sleep_until(due);
+    }
+}
+
+/// Whether `stop` is an arm joint that gave up by itself, or pushes at
+/// something that does not move: the arm cannot be folded with it.
+fn arm_gave_up(stop: &Stop) -> bool {
+    match stop {
+        Stop::Status { joint, .. } | Stop::Load { joint, .. } | Stop::Tracking { joint, .. } => {
+            ARM.iter().any(|arm| arm.id() == *joint)
+        }
+        _ => false,
+    }
+}
+
+/// The shoulder gave up by itself: nothing holds the arm. Its elbow is brought
+/// down by its motor as fast as an arm goal may go (`ARM_GOAL_STEP` a step),
+/// so that the arm's weight comes to the front before the shoulder is down.
+/// Limp, an elbow held high stays up on its gears meanwhile and goes over
+/// (`tools/body-study/let_go.py`).
+fn drive_elbow_down<P: PortIo, R: Runtime>(
+    bus: &mut Bus<'_, P, R>,
+    report: &mut BodyReport,
+    up: Standing,
+) {
+    let elbow = Joint::ElbowPitch.index();
+    bus.left[Joint::BasePitch.index()] = true;
+    let until = bus.runtime.now() + LEAVE;
+    while bus.runtime.now() < until {
+        let due = bus.runtime.now() + TICK;
+        if let Ok(now) = bus.samples() {
+            report.last = Some(now);
+        }
+        let Some(last) = report.last else { return };
+        if arm_rests([up.folded[0], last[elbow].position], up.folded) {
+            return;
+        }
+        let at = |joint: Joint| bus.goals[joint.index()].unwrap_or(last[joint.index()].position);
+        let to = at(Joint::ElbowPitch)
+            .saturating_sub(ARM_GOAL_STEP)
+            .max(up.folded[1]);
+        let (head, arm) = (COMMANDED.map(at), [at(Joint::BasePitch), to]);
+        if bus.send_holds(head, Some(arm)).is_ok() {
+            report.goal_writes += 1;
+        } else if bus.refused.take().is_some() {
+            return;
+        }
+        bus.sleep_until(due);
+    }
+}
+
+/// A run that ended on a surprise with its arm still raised: the arm is
+/// folded, slowly, as the start folds one it finds up (`fold_plan`,
+/// `fold_arm`), before the lamp is let go. Its motors hold their last goals
+/// until then. Where an arm joint gave up it cannot fold as one:
+///
+/// - the shoulder: the elbow is brought down at once (`drive_elbow_down`);
+/// - the elbow: it is let go while the shoulder holds, and once it is down
+///   the shoulder is lowered by its motor.
+///
+/// A wire that does not answer, or a fold that stops, is left to
+/// `let_go_at_end`, which lets the elbow go first. Asked to stop before the
+/// arm is down, it is held where it is. The report keeps the reason the run
+/// ended on.
+fn put_down<P: PortIo, R: Runtime>(
+    bus: &mut Bus<'_, P, R>,
+    report: &mut BodyReport,
+    limits: &Limits,
+    up: Standing,
+    watch: &mut dyn FnMut(&Glimpse),
+) {
+    let raised = report
+        .last
+        .is_some_and(|last| !arm_rests(ARM.map(|joint| last[joint.index()].position), up.folded));
+    if !raised {
+        return;
+    }
+    // The joint that ended the run is not judged by what cannot be read of it.
+    for joint in Joint::ALL {
+        match report.stop {
+            Stop::BadRead { joint: bad, .. } if bad == joint.id() => {
+                bus.unread[joint.index()] = true;
+            }
+            Stop::BadTemperature { joint: bad, .. } if bad == joint.id() => {
+                bus.unjudged[joint.index()] = true;
+            }
+            // A head or base joint lying where no goal may be written stays there.
+            Stop::Window { joint: bad, .. } if bad == joint.id() && !ARM.contains(&joint) => {
+                bus.left[joint.index()] = true;
+            }
+            _ => {}
+        }
+    }
+    // A wire that fell silent is given as long again as the run gave it: the
+    // motors hold meanwhile, and one that answers folds the arm.
+    for _ in 0..WIRE_STEPS {
+        bus.refused = None;
+        let due = bus.runtime.now() + TICK;
+        if bus.samples().is_ok() {
+            break;
+        }
+        bus.sleep_until(due);
+    }
+    bus.refused = None;
+    if arm_gave_up(&report.stop) {
+        let shoulder = Joint::BasePitch.id();
+        if matches!(report.stop, Stop::Status { joint, .. } if joint == shoulder) {
+            drive_elbow_down(bus, report, up);
+            return;
+        }
+        if !arm_may_go(bus, report, up) {
+            shoulder_holds(report);
+            return;
+        }
+        // One that pushes at something cannot be lowered either.
+        if matches!(report.stop, Stop::Load { joint, .. } | Stop::Tracking { joint, .. } if joint == shoulder)
+        {
+            return;
+        }
+        // The elbow is down and limp, and stays so: a goal would wake it.
+        bus.left[Joint::ElbowPitch.index()] = true;
+        let due = bus.runtime.now() + Duration::from_secs_f32(FOLD_PAUSE);
+        bus.sleep_until(due);
+    }
+    let elbow_limp = bus.left[Joint::ElbowPitch.index()];
+    let folded = bus
+        .read_back(|bus| Ok((bus.samples()?, bus.arm_profiles()?)))
+        .map_err(|detail| Stop::Bus { detail })
+        .and_then(|(now, profiles)| {
+            let plan = if elbow_limp {
+                Some(Ok(Fold {
+                    straight: None,
+                    head_to: None,
+                    joints: vec![Joint::BasePitch],
+                    order: FoldOrder::InTurn,
+                }))
+            } else {
+                fold_plan(up, &now, profiles, limits, true)
+            };
+            match plan {
+                Some(Ok(fold)) => {
+                    eprintln!(
+                        "pai-body: the run ended on {:?} with its arm up: {}, and is then let go",
+                        report.stop,
+                        fold_said(&fold)
+                    );
+                    let glimpse = Glimpse {
+                        stands: true,
+                        arm_goals: ARM.map(|joint| now[joint.index()].position),
+                        ..Glimpse::default()
+                    };
+                    let lowered = report.lowered.take();
+                    let done =
+                        fold_arm(bus, report, limits, up, &fold, now, Some((watch, glimpse)));
+                    report.lowered = lowered;
+                    done.map(|_| ())
+                }
+                Some(Err(no)) => Err(Stop::Refused {
+                    why: no.why().to_owned(),
+                }),
+                None => Ok(()),
+            }
+        });
+    if let Err(stop) = folded {
+        // Asked to stop meanwhile: held where it is, for the next start to
+        // fold. With its elbow down it is let go as it is.
+        report.kept_holding = stop == Stop::Cancelled && !elbow_limp;
+        eprintln!("pai-body: the raised arm could not be folded: {stop:?}");
+    }
+    bus.refused = None;
 }
 
 /// A folded arm let go for [`Standing::RELEASE`] and taken back where it
@@ -6361,7 +6600,9 @@ pub(crate) fn run_looking(
 /// Every way a run ends passes here once: any surprise, at start-up, while
 /// waking or lowering the shoulder, or while running, lets go of the whole
 /// lamp, as V1 did, after the joints were held where they are (a stuck
-/// joint held at its goal with torque on keeps pushing and heats). Not when
+/// joint held at its goal with torque on keeps pushing and heats). Never of
+/// a raised arm: it folds first (`put_down`), and where it cannot, its elbow
+/// goes before its shoulder (`let_go_at_end`). Not when
 /// asked to stop, not on a refusal (one for a hot or loaded joint has let
 /// go already), and not under overload, where torque is already off. A
 /// standing lamp whose shoulder or elbow is too warm at start, or cannot be
@@ -6443,18 +6684,9 @@ pub(crate) fn run_told(
     asked: impl FnMut() -> (Asked, Priority, Option<Source>),
     watch: impl FnMut(&Glimpse),
 ) -> BodyReport {
-    let mut report = run_until_stopped(
+    run_until_stopped(
         io, runtime, limits, home, standing, looking, news, asked, watch,
-    );
-    if !report.kept_holding
-        && !matches!(
-            report.stop,
-            Stop::Cancelled | Stop::Refused { .. } | Stop::Overload { .. }
-        )
-    {
-        let_go_at_end(&mut Bus::new(io, runtime, None), &mut report);
-    }
-    report
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -6525,6 +6757,20 @@ fn run_until_stopped(
             &mut watch,
             report.steps,
         );
+    }
+    // Any surprise ends here: a raised arm is folded, then the lamp let go.
+    if !report.kept_holding
+        && !matches!(
+            report.stop,
+            Stop::Cancelled | Stop::Refused { .. } | Stop::Overload { .. }
+        )
+    {
+        if let Some(up) = standing {
+            put_down(&mut bus, &mut report, &limits, up, &mut watch);
+        }
+        if !report.kept_holding {
+            let_go_at_end(&mut bus, &mut report, standing);
+        }
     }
     report.refused_let_go = said;
     report.rest_releases = report.rest_releases.saturating_add(rest_releases);
@@ -7085,9 +7331,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         if let Some(why) = why {
             // A joint found hot or loaded is pushing at something: as V1,
             // the whole lamp is let go, or every restart finds it so again.
-            if hot || loaded {
-                let_go_at_end(bus, &mut report);
-            } else if arm_judged && standing.is_some_and(|up| found_up(up, &found)) {
+            // One found standing folds down first, whatever it was.
+            let up = arm_judged && standing.is_some_and(|up| found_up(up, &found));
+            if (hot || loaded) && !up {
+                let_go_at_end(bus, &mut report, standing);
+            } else if up {
                 // Flagged by its own protection, or without torque and
                 // unreadable (perhaps its heat cut-out): left as it is
                 // while the rest folds.
@@ -7546,7 +7794,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             {
                 // Let go at once, torque off on all five and no goal, and
                 // left so until asked to stop, as the run would have been.
-                let_go_at_end(bus, &mut report);
+                let_go_at_end(bus, &mut report, standing);
                 report.let_go_at_stop = true;
                 report.let_go_outside_window =
                     Some(format!("{why}: a let-go run, torque off only"));
@@ -12596,13 +12844,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // held it may be heating. It folds down as when asked to
                 // stop, its temperature no longer judged, and is let go
                 // once down.
-                // Any joint unreadable so while a standing lamp folds down
-                // (seventh, #1281 12:52): it keeps folding the same way.
+                // So does one whose head or base cannot be read so.
                 if let Some(Stop::BadTemperature { joint, .. }) = bus.refused
                     && standing.is_some()
                     && let Some(unread) = Joint::ALL.into_iter().find(|unread| {
-                        unread.id() == joint
-                            && (ARM.contains(unread) || leaving.is_some() && stand > 0.0)
+                        unread.id() == joint && (ARM.contains(unread) || stand > 0.0)
                     })
                 {
                     bus.unjudged[unread.index()] = true;
@@ -13781,11 +14027,23 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     woke: None,
                 });
                 left_as_is = true;
-                // An overload lets go of all five, and nothing holds the arm up.
+                // An overload lets go of all five.
                 // A hand lets go of the head and base only (#3702): the arm
                 // keeps its torque and its last goal, so a standing lamp a
                 // person was asked to push does not collapse.
-                let released: &[Joint] = if by_hand { &COMMANDED } else { &Joint::ALL };
+                // The shoulder only once the elbow is down (`arm_may_go`).
+                let released: &[Joint] = if by_hand {
+                    &COMMANDED
+                } else if standing.is_none_or(|up| arm_may_go(bus, &mut report, up)) {
+                    &Joint::ALL
+                } else {
+                    &[
+                        Joint::WristPitch,
+                        Joint::WristRoll,
+                        Joint::BaseYaw,
+                        Joint::ElbowPitch,
+                    ]
+                };
                 let template = Glimpse {
                     released: report.released.len().try_into().unwrap_or(u16::MAX),
                     limp: true,
@@ -14097,16 +14355,17 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             first_step = report.steps;
             continue;
         }
-        // A standing lamp folding down is not let go mid-air by another
-        // surprise (seventh, #1281 12:52): it keeps folding, within the
-        // time a stop allows, and ends on what it was folding for, or else
-        // on this. A lost wire, an arm goal the guard refuses, a position
-        // that cannot be read and a hand or an overload letting go end it
-        // as before. A status flag is the servo's own protection, and a
-        // goal turns a servo that cut itself out back on: a flagged head or
-        // base joint is written nothing more and left as it is while the
-        // rest folds; a flagged shoulder or elbow, without which the arm
-        // cannot fold, lets go at once.
+        // A standing lamp is not let go mid-air by a surprise: it keeps its
+        // last goals and folds down, within the time a stop allows, and ends
+        // on the first reason, let go once folded (26 Dec 2026, #12964). A
+        // lost wire and a goal or a position refused end the run at once: the
+        // arm is then put down after it (`put_down`). A status flag is the
+        // servo's own protection, and a goal turns a servo that cut itself
+        // out back on: a flagged head or base joint is written nothing more
+        // and left as it is while the rest folds. A flagged shoulder or
+        // elbow, or one that still pushes at something two seconds after the
+        // lamp sat down for it, cannot fold: the elbow is let go first
+        // (`let_go_at_end`).
         if let Some(surprise) = surprise {
             let flagged = match surprise {
                 Stop::Status { joint, .. } => Joint::ALL.into_iter().find(|j| j.id() == joint),
@@ -14116,9 +14375,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             if let Some(joint) = flagged {
                 bus.left[joint.index()] = true;
             }
-            if leaving.is_none() || stand <= 0.0 || flagged.is_some_and(|j| ARM.contains(&j)) {
-                break surprise;
+            if stand <= 0.0
+                || flagged.is_some_and(|j| ARM.contains(&j))
+                || leaving.is_none() && arm_gave_up(&surprise)
+            {
+                break leave_for.take().unwrap_or(surprise);
             }
+            leaving.get_or_insert(now);
             leave_for.get_or_insert(surprise);
         }
         if let Some(since) = leaving {
@@ -14198,12 +14461,17 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         bus.sleep_until(due);
     };
 
+    // What it was folding down for is what it ends on, whatever came after.
+    let stop = match leave_for.take() {
+        Some(first) if stop != Stop::Cancelled && !matches!(first, Stop::Refused { .. }) => first,
+        _ => stop,
+    };
     if left_as_is {
         // Let go under overload, or already held where it is: nothing more.
         // A goal written to a servo whose torque is off turns it back on.
     } else if matches!(stop, Stop::Refused { .. }) {
         // A lamp found up whose start was refused, folded: let go.
-        let_go_at_end(bus, &mut report);
+        let_go_at_end(bus, &mut report, standing);
     } else if stop == Stop::Cancelled {
         // Leave the goals exactly at home: of a lamp that is down. One
         // that did not get down in time is left as it is.
@@ -14245,7 +14513,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }) && standing.is_none_or(|up| arm_folded(&last, up.folded))
         });
         if limits.let_go_at_stop && stand <= 0.0 && off.is_none() && bus.refused.is_none() && down {
-            let_go_at_end(bus, &mut report);
+            let_go_at_end(bus, &mut report, standing);
             report.let_go_at_stop = true;
         }
     } else if let Some(last) = report.last {
@@ -14268,7 +14536,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             report.held_at = Some(hold);
         }
     }
-    // Any surprise lets go of the whole lamp: see `run_alive`. Every
+    // Any surprise lets go of the lamp, folded: see `run_alive`. Every
     // refusal in the run ended it where it was made; one here is of the
     // exit's own write, which ends a run asked to stop as a surprise, while
     // a hold refused keeps what ended the run.
