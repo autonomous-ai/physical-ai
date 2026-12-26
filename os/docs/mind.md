@@ -474,8 +474,9 @@ asked at its own address (`near::is_the_talks`). The check at the start goes whe
 the next at once, the same messages and functions, with the next one's own name and fields: refused with any status, no
 connection, no head in 8 s (`FIRST_WITHIN`), or broken off before a word of it was handed on. An answer already begun is
 never asked again. Nothing is counted or kept: the next question goes to the lamp's own first. One refusal stays as it is,
-the usage limit (`usage_limit`), which the person is told. The judge asked on the talk's model (`--judge talk`) has the same
-one behind it, asked its own question. What is different with a model stands in its line of the door (`door::Manner`), and no
+the usage limit (`usage_limit`), which the person is told. The judge asked on the talk's model (`--judge talk`) is asked
+alone: when that gives no answer the judge's own model is asked at once, in the words counted for that one
+([call.md](call.md)). What is different with a model stands in its line of the door (`door::Manner`), and no
 code knows one by its name: `call:web_search=look_up_web`, since that route's server keeps `web_search` for itself and would
 search past `pai-search`, so the function has another name there and its call is read back as ours; `behind=/no_think`, a row behind the last
 thing said wherever functions are offered, since with its thinking off it else writes its thoughts as the answer now and then;

@@ -170,7 +170,8 @@ fn run(args: Args) -> Result<(), String> {
                 "pai-mind: {}, the talk's, is asked whom a line was said to (--judge talk)",
                 chat.told()
             );
-            Some(Arc::new(chat.clone().at_temperature(0.0)) as Arc<dyn Model>)
+            // Alone: when it gives no answer the judge's own model is asked, in the words counted for that one.
+            Some(Arc::new(chat.clone().alone().at_temperature(0.0)) as Arc<dyn Model>)
         }
         _ => None,
     };

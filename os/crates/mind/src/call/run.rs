@@ -315,7 +315,7 @@ pub struct Asking {
     /// The talk's model, when that one is asked whom a line was said to, in the words counted for it
     /// ([`for_me::YOURS_FIRST`]), and whether they have finished at a pause ([`for_me::AT_A_PAUSE_YOURS`]).
     /// `model` is asked all else, and whom too where the sound was like a stop, as the question has more words there,
-    /// counted on that one.
+    /// counted on that one. When the talk's gives no answer `model` is asked at once, in its own words for it.
     pub talks: Option<Arc<dyn Model>>,
     pub runtime: tokio::runtime::Handle,
     /// Who answers the line if it was for the lamp: begins beside the question ([`Mind::begin`]).
@@ -364,6 +364,7 @@ impl Asking {
             Some(talks) if !heard.sounds.stop => (Arc::clone(talks), for_me::YOURS_FIRST),
             _ => (Arc::clone(&model), for_me::QUESTION),
         };
+        let by_talks = self.talks.is_some() && !heard.sounds.stop;
         let by_sound = talk
             .as_ref()
             .is_some_and(|line| line.why == Some(pai_msgs::CalledWhy::Name));
@@ -385,7 +386,13 @@ impl Asking {
                     let to = if by_sound {
                         for_me::To::Lamp
                     } else {
-                        for_me::ask_in(question, &*judge, &heard).await?
+                        match for_me::ask_in(question, &*judge, &heard).await {
+                            Err(why) if by_talks && !why.in_reach() => {
+                                eprintln!("pai-call: line {line}: {}: the judge's own model is asked", why.0);
+                                for_me::ask(&*model, &heard).await?
+                            }
+                            said => said?,
+                        }
                     };
                     let named = for_talk && to.for_lamp() && for_me::confirm_name(&*model, &heard).await;
                     Ok::<_, for_me::NoAnswer>((to, named))
@@ -570,10 +577,8 @@ impl Asking {
         };
         // With the room's earlier lines before it, `model` took whole questions for the middle of a sentence, and then went
         // on saying so, up to 20 times in a row (the PM on #12992, 27 Dec).
-        let (model, first) = match &self.talks {
-            Some(talks) => (Arc::clone(talks), for_me::AT_A_PAUSE_YOURS),
-            None => (Arc::clone(&self.model), for_me::AT_A_PAUSE),
-        };
+        let talks = self.talks.clone();
+        let model = Arc::clone(&self.model);
         let told = told.clone();
         let asked = pause.line.clone();
         let (line, until_us) = (pause.line.line.clone(), pause.until_us);
@@ -582,11 +587,27 @@ impl Asking {
         self.runtime.spawn(async move {
             let began = Instant::now();
             let (to, of) = (told.clone(), line.clone());
-            let taken = Arc::new(move |_: &str| {
+            let taken: crate::model::Taken = Arc::new(move |_: &str| {
                 let line = of.clone();
                 let _ = to.send(Told::Taken { line, until_us });
             });
-            let said = for_me::finished(&*model, first, &heard, &waited, quiet, taken).await;
+            let ask = |model: Arc<dyn Model>, first| {
+                let (heard, waited, taken) = (&heard, &waited, Arc::clone(&taken));
+                async move { for_me::finished(&*model, first, heard, waited, quiet, taken).await }
+            };
+            let said = match talks {
+                Some(talks) => match ask(talks, for_me::AT_A_PAUSE_YOURS).await {
+                    Err(why) if !why.in_reach() => {
+                        eprintln!(
+                            "pai-call: line {line} at a pause: {}: the judge's own model is asked",
+                            why.0
+                        );
+                        ask(model, for_me::AT_A_PAUSE).await
+                    }
+                    said => said,
+                },
+                None => ask(model, for_me::AT_A_PAUSE).await,
+            };
             let took = began.elapsed().as_millis();
             let in_reach = said.as_ref().err().is_none_or(for_me::NoAnswer::in_reach);
             let done = matches!(said, Ok(AtPause::Finished)).then(|| Box::new(asked));

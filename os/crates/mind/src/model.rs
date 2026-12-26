@@ -528,6 +528,12 @@ impl ChatModel {
         self
     }
 
+    /// This one with none behind it, for whoever asks the next one in words of its own.
+    pub fn alone(mut self) -> Self {
+        self.next = None;
+        self
+    }
+
     /// This one gave no answer, for `why`, and nothing of one was handed on: the one behind it answers by `tx` in its
     /// place. With none there, `why` is told. Nothing is kept of it: the next question is asked of this one first.
     async fn gives_way(&self, ask: Ask, why: String, taken: Taken, tx: mpsc::Sender<Piece>) {

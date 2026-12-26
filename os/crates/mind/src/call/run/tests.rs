@@ -282,6 +282,49 @@ async fn the_talks_model_is_asked_both_times() {
     }
 }
 
+/// The talk's model gives no answer: the judge's own is asked the same at once, in the words counted for that one, whom the line
+/// was said to and whether they have finished.
+#[tokio::test]
+async fn where_the_talks_model_gives_no_answer_the_judges_own_is_asked_in_its_words() {
+    let script =
+        |words: &[&str]| Scripted::new(words.iter().map(|word| Turn::says(&[*word])).collect());
+    let (gone, own) = (script(&[]), script(&["lamp"]));
+    let (streams, first) = (
+        Some(own.clone() as Arc<dyn Model>),
+        Some(gone.clone() as Arc<dyn Model>),
+    );
+    let mut lamp = Lamp::looking_for_answers("talks-gone", streams, first, None, None);
+    lamp.room();
+    lamp.says("l-1", "Can you fly?");
+    assert_eq!(lamp.settled("l-1").await.called.why, Some(CalledWhy::ForMe));
+    let (gone, own) = (gone.asked(), own.asked());
+    assert_eq!((gone.len(), own.len()), (1, 1));
+    assert_eq!(gone[0].system, crate::for_me::YOURS_FIRST.trim_end());
+    assert_eq!(own[0].system, crate::for_me::QUESTION.trim_end());
+    let gone = Arc::new(AtAPause {
+        to_whom: script(&["lamp"]),
+        finished: script(&[]),
+    });
+    let own = Arc::new(AtAPause {
+        to_whom: script(&[]),
+        finished: script(&["done"]),
+    });
+    let mut lamp = Lamp::looking_for_answers(
+        "pause-gone",
+        Some(own.clone()),
+        Some(gone.clone()),
+        None,
+        None,
+    );
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    let (_, said) = paused(&mut lamp, &mut pauses).await;
+    assert_eq!(said.finished, Finished::Yes);
+    let (gone, own) = (gone.finished.asked(), own.finished.asked());
+    assert_eq!((gone.len(), own.len()), (1, 1));
+    assert_eq!(gone[0].system, crate::for_me::AT_A_PAUSE_YOURS.trim_end());
+    assert_eq!(own[0].system, crate::for_me::AT_A_PAUSE.trim_end());
+}
+
 /// Only the judge sees the ambiguous transcript. The same spelling can address
 /// someone across the table. A greeting can also start an ordinary request.
 #[tokio::test]
