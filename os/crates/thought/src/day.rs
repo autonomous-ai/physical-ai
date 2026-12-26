@@ -483,8 +483,10 @@ mod tests {
             let each = day.asked_beside(&json!({ "people": people }));
             each.into_iter().map(|one| one.by).collect()
         };
-        let one = |track: &str, person: Option<&str>| json!({"track": track, "person": person, "known": person.is_some(), "near": true,
-                "facing": true, "speaking": false, "here_s": 5});
+        let one = |track: &str, person: Option<&str>| {
+            json!({"track": track, "person": person, "known": person.is_some(), "near": true,
+                "facing": true, "speaking": false, "here_s": 5})
+        };
         let ben = one("t1", Some("p-ben"));
         assert_eq!(whose(json!([ben])), ["somebody here", "Ben"]);
         assert_eq!(whose(json!([ben, one("t2", None)])), ["somebody here"]);
