@@ -744,8 +744,7 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
              asked to be quiet for an hour or until seven, saying nothing now is not enough, you \
              would speak again at the next thing you notice. When it changes one they asked before, \
              give that one's number: this takes its place, and without it the old one still holds. \
-             Then tell them in a few words that you will: quiet for a time \
-             begins after those.",
+             Then tell them in a few words that you will, unless they want no word from you now.",
             json!({"type": "object", "properties": {
                 "text": {"type": "string",
                     "description": "one short sentence to yourself that says how things are from now on, \
