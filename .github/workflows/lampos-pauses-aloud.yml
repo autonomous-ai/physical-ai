@@ -92,11 +92,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 os/tools/pauses-aloud/clips.py clips && ls clips | wc -l && shasum clips/*-news.wav | cut -c1-12 | sort | uniq -c | sort -rn | head -3
-      # Each question beside the radio four times, and once each in the quiet: whole, after the name alone, and cut in the middle.
+      # Each question beside the radio four times, beside one that pauses twice, and once each in the quiet: whole, after the name alone, and cut in the middle.
       - run: |
           grep -E '^behind.*'$'\tradio\t' clips/clips.tsv > one
           grep -E '^(named|called|cut)'$'\t' clips/clips.tsv > quiet
-          cat one one one one quiet > clips/clips.tsv && cut -f1 clips/clips.tsv | sort | uniq -c
+          # The same beside a radio that falls silent for 1.5 s between two pieces of news.
+          grep -E '^behind.*'$'\tpausing\t' clips/clips.tsv > pausing
+          cat one one one one pausing pausing quiet > clips/clips.tsv && cut -f1 clips/clips.tsv | sort | uniq -c
       - uses: actions/upload-artifact@v4
         with:
           name: clips

@@ -36,6 +36,15 @@ def quieter(file, by):
         sound.writeframes(array.array("h", (int(sample * by) for sample in frames)).tobytes())
 
 
+def pausing(file, seconds):
+    """The voice behind falls silent for so long after each item, as between two pieces of news."""
+    with wave.open(file) as sound:
+        shape, frames = sound.getparams(), sound.readframes(sound.getnframes())
+    with wave.open(file, "wb") as sound:
+        sound.setparams(shape)
+        sound.writeframes(frames + bytes(2 * int(seconds * 16_000)))
+
+
 def said(file, words, voice):
     if shutil.which("say"):
         subprocess.run(["say", "-v", SAY[voice], "-o", file, "--file-format=WAVE", "--data-format=LEI16@16000", words], check=True)
@@ -54,6 +63,7 @@ def asks():
         first, rest = CUT[number % len(CUT)]
         yield "cut", [first, (1.5, 2.5)[number // len(CUT)], rest]
         yield "radio", [f"Hey Lamp, {question}"]
+        yield "pausing", [f"Hey Lamp, {question}"]
     for words in HARM * 2:
         yield "harm", [words]
 
@@ -63,11 +73,13 @@ def main(folder):
     with open(os.path.join(folder, "clips.tsv"), "w") as out:
         for number, (kind, parts) in enumerate(asks()):
             row = [kind]
-            if kind == "radio":
+            if kind in ("radio", "pausing"):
                 # Another voice than the asker's, 6 dB and 12 dB under it.
                 file, words = f"{number}-news.wav", NEWS[number // 5 % 2]
                 said(os.path.join(folder, file), words, (number + 1 + number // 5 % 3) % len(SAY))
                 quieter(os.path.join(folder, file), (0.5, 0.25)[number // 5 % 2])
+                if kind == "pausing":
+                    pausing(os.path.join(folder, file), 1.5)
                 row = ["behind", f"{file}|{words}", kind]
                 how, words = OVER[number // 5 % len(OVER)]
                 file = f"{number}-over.wav"
@@ -80,7 +92,7 @@ def main(folder):
                 file = f"{number}-{at}.wav"
                 said(os.path.join(folder, file), part, number % len(SAY))
                 row.append(f"{file}|{part}")
-            out.write("\t".join(row + (over if kind == "radio" else [])) + "\n")
+            out.write("\t".join(row + (over if kind in ("radio", "pausing") else [])) + "\n")
 
 
 if __name__ == "__main__":
