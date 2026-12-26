@@ -190,6 +190,9 @@ pub struct Exchange {
     pub at_unix_ms: u64,
     pub heard: String,
     pub said: String,
+    /// What the lamp looked up for it and told them ([`crate::days::Days::found`]).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub found: String,
 }
 
 /// One thing the lamp was asked to keep, and its line in `kept.jsonl`.
@@ -226,7 +229,7 @@ impl Entry {
     /// The bytes of its text: what `max_bytes` counts.
     pub fn bytes(&self) -> usize {
         match self {
-            Self::Exchange(exchange) => exchange.heard.len() + exchange.said.len(),
+            Self::Exchange(one) => one.heard.len() + one.said.len() + one.found.len(),
             Self::Kept(kept) => kept.text.len(),
         }
     }
@@ -430,6 +433,7 @@ impl Line for Exchange {
         Self {
             heard: tidy(&self.heard, HEARD_BYTES),
             said: tidy(&self.said, SAID_BYTES),
+            found: tidy(&self.found, SAID_BYTES),
             ..self
         }
     }
@@ -904,6 +908,7 @@ impl Store {
             at_unix_ms,
             heard,
             said,
+            found: String::new(),
         })
         .map_err(io::Error::other)?;
         let dir = self.made_dir(person)?;
@@ -1342,6 +1347,7 @@ mod tests {
                 at_unix_ms: at("2026-10-13", 545),
                 heard: "What is on my desk?".into(),
                 said: "A cup and a book.".into(),
+                found: String::new(),
             })
         );
         let empty = store.recall(&me, &ask(None, Some("2026-10-11"))).unwrap();
@@ -2255,6 +2261,7 @@ mod tests {
                 at_unix_ms: now,
                 heard: "three".into(),
                 said: "3".into(),
+                found: String::new(),
             })),
             "{day:?}"
         );

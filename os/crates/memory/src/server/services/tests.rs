@@ -283,6 +283,10 @@ fn the_mind_recalls_keeps_journals_and_forgets_one_thing_alone() {
         (json!({"text":"x"}), "keep"),
         (json!({"op":"remember","text":"x"}), "keep"),
         (json!({"op":"append","heard":"h","said":"s"}), "append"),
+        (
+            json!({"op":"found","id":1,"at_unix_ms":1,"text":"t"}),
+            "found",
+        ),
     ] {
         let line = Operation::Remember.line(Some(MIND.unit), body).unwrap();
         let line: Value = serde_json::from_slice(&line).unwrap();

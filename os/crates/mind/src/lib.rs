@@ -2767,6 +2767,7 @@ impl Mind {
         let said = said.trim().to_owned();
         let (actors, senses) = (self.actors.clone(), self.senses.clone());
         let unnamed = self.unnamed.clone();
+        let looks = self.looks_for(&line.line);
         tokio::task::spawn_blocking(move || {
             // One at a time: a person's earlier lines are theirs before their next is written.
             let Ok(mut unnamed) = unnamed.lock() else {
@@ -2795,6 +2796,12 @@ impl Mind {
                 let body = journal_line(at_unix_ms, &heard, said, person);
                 match actors.journal(&new_id("journal"), &body) {
                     Ok(kept) => {
+                        // What was looked up for it goes where the lamp's answer stands.
+                        for look in looks.iter().filter(|_| n == last) {
+                            if let Some(id) = kept["id"].as_u64() {
+                                let _ = look.set((id, at_unix_ms));
+                            }
+                        }
                         if let (true, Some(face_n), Some(id)) =
                             (nobody, by.face_n, kept["id"].as_u64())
                         {

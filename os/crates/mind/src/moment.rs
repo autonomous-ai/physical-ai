@@ -898,7 +898,11 @@ impl Mind {
                     .await;
             }
         }
-        let cause = json!({"cause": cause, "cause_id": cause_id});
+        let mut cause = json!({"cause": cause, "cause_id": cause_id});
+        // What was looked up for a line is read with that line.
+        if let Some(line) = self.found_for_line(&talk.id) {
+            cause["answers"] = line.into();
+        }
         // Its words come before the world has what their step was told.
         if let Some(why) = talk.withheld {
             self.withhold(why);

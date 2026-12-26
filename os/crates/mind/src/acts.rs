@@ -360,7 +360,7 @@ pub trait Actors: Send + Sync + 'static {
     /// Words the voice took too late to count: stopped before they are said.
     fn unsay(&self, _call_id: &str, _goal: &str) {}
     /// A line and what was said to it, journalled in memory (`memory/remember`'s `append`), or
-    /// whose earlier ones were (`whose`): on the bus by [`BusActors`], nowhere by default. Memory's
+    /// whose earlier ones were (`whose`), or what was looked up for it (`found`): on the bus by [`BusActors`], nowhere by default. Memory's
     /// answer, or the short code why it refused.
     fn journal(&self, _call_id: &str, _body: &Value) -> Result<Value, String> {
         Ok(Value::Null)

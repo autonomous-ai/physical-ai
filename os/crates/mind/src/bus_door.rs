@@ -932,7 +932,8 @@ pub fn lent<C, R>(
 /// Why something is recalled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Recalling {
-    /// By itself, beside a line or a moment: what people told the lamp. Not what it answered: with
+    /// By itself, beside a line or a moment: what people told the lamp, and what it looked up for
+    /// them. Not what it answered: with
     /// that in every question, 29 of 36 everyday answers were word for word an old one, and of 30
     /// look-ups 4 were promised and not made, as an old answer had promised it (the PM, 26 Dec).
     ForTheLine,
@@ -989,7 +990,9 @@ fn recalled_line(entry: &Value, why: Recalling) -> Option<String> {
     }
     let side = |name: &str| entry[name].as_str().filter(|text| !text.is_empty());
     let said = side("said").filter(|_| why == Recalling::ThinkingBack);
-    match (side("heard"), said) {
+    let found =
+        side("found").map(|found| format!(" (you looked it up then and told them: {found})"));
+    let line = match (side("heard"), said) {
         (None, None) => None,
         (Some(heard), None) => Some(format!("{} said: {heard}", whose(entry))),
         (None, Some(said)) => Some(format!("you said: {said}")),
@@ -997,7 +1000,8 @@ fn recalled_line(entry: &Value, why: Recalling) -> Option<String> {
             "{} said: {heard} (you answered then: {said})",
             whose(entry)
         )),
-    }
+    };
+    line.map(|line| line + &found.unwrap_or_default())
 }
 
 /// A kept entry's number, which a correction names it by.

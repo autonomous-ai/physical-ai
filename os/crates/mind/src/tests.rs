@@ -1969,6 +1969,26 @@ fn an_old_answer_is_told_only_where_the_lamp_thinks_back() {
     );
 }
 
+/// What the lamp looked up for a line comes with that line each time; that it said "one moment" only
+/// where it thinks back.
+#[test]
+fn what_was_looked_up_comes_with_the_question() {
+    use bus_door::Recalling::{ForTheLine, ThinkingBack};
+    let reply = json!({"entries": [{"kind": "exchange", "id": 1, "heard": "is the museum open",
+        "said": "One moment.", "found": "On Fridays until nine."}]});
+    let found = "(you looked it up then and told them: On Fridays until nine.)";
+    assert_eq!(
+        bus_door::recalled_lines(&reply, None, ForTheLine),
+        [format!("earlier, they said: is the museum open {found}")]
+    );
+    assert_eq!(
+        bus_door::recalled_lines(&reply, None, ThinkingBack),
+        [format!(
+            "earlier, they said: is the museum open (you answered then: One moment.) {found}"
+        )]
+    );
+}
+
 /// What memory recalled ahead of the line (its `about_me`): who they are,
 /// then their kept, preference and profile lines.
 #[test]

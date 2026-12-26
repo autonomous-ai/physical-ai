@@ -20,7 +20,8 @@
 //!   are said as they are. When the model fails, the lamp says in its own line that it couldn't answer.
 //! - A mind that starts takes up what the one before it still looked up ([`Mind::take_up`]): nobody looks
 //!   any more, so whoever asked is told in the lamp's own line that there is no answer.
-//! - The question and what was found stay here: the ask names neither, and neither is journalled.
+//! - The question and what was found stay here: the ask names neither. What they heard of it goes to
+//!   memory, into the exchange it was asked in ([`Mind::journal`]), so that it is known later.
 use crate::model::Call;
 use crate::owed::{Wording, asked, end_of, request_for};
 use crate::search;
@@ -62,7 +63,12 @@ pub(crate) struct AskedFor {
     pub(crate) care: bool,
     /// Each look before, and what the person was told of it.
     before: Vec<Before>,
+    /// Memory's id of their line and its time, once it is written there: the same for each look.
+    written: Written,
 }
+
+/// Memory's id of a line and its time, once it is written there.
+pub(crate) type Written = Arc<std::sync::OnceLock<(u64, u64)>>;
 
 /// A look that didn't end it.
 #[derive(Clone)]
@@ -145,6 +151,24 @@ impl Looked {
                 !of.any(|of| *of == self.asked.line || self.tells(of)) && !told(&line.text)
             })
             .collect()
+    }
+
+    /// What they heard of all that was found for their line, once its last turn ended so (`end`).
+    fn told_them(&self, end: &RobotOutcome, acts: &pai_msgs::ActLibrary) -> String {
+        let heard = end.outcome == Went::Did || end.heard.is_some_and(|heard| heard > 0);
+        let last = match &self.next {
+            Next::Say(words) if heard => Some((self.found.as_ref(), words.as_str())),
+            _ => None,
+        };
+        let before = self.asked.before.iter();
+        let told: Vec<String> = before
+            .map(|look| (Some(&look.found), look.said.as_str()))
+            .chain(last)
+            .filter(|(found, _)| found.is_some_and(|found| found["ok"] == true))
+            .map(|(_, said)| crate::marks::split(said, acts).0)
+            .filter(|said| !said.is_empty())
+            .collect();
+        told.join(" ")
     }
 
     /// The model's ask that words it.
@@ -234,6 +258,7 @@ impl Mind {
             person: person_of(line, world.as_ref()),
             care: line.care,
             before: Vec::new(),
+            written: Written::default(),
         };
         match self.look(asked, query) {
             true => json!({"ok": true, "state": "started", "told": begun(heard)}),
@@ -313,6 +338,7 @@ impl Mind {
                     person: heard["person"].as_str().map(str::to_owned),
                     care: heard["care"] == true,
                     before: Vec::new(),
+                    written: Written::default(),
                 },
                 query: String::new(),
                 found: Some(json!({"ok": false, "why": search::why::FAILED})),
@@ -540,6 +566,7 @@ impl Mind {
         let Ok(mut looked) = self.looked.lock() else {
             return;
         };
+        let mut told = Vec::new();
         looked.retain_mut(|one| {
             if self.let_go_of(one, &world) {
                 return false;
@@ -552,6 +579,9 @@ impl Mind {
                 if let Some(end) = end.or_else(|| end_of(&world, &one.begins, &ask))
                     && one.ended(&end)
                 {
+                    if let Some(line) = one.asked.written.get() {
+                        told.push((*line, one.told_them(&end, &self.senses.acts())));
+                    }
                     return false;
                 }
             }
@@ -564,6 +594,27 @@ impl Mind {
             true
         });
         self.tell_looking(looked);
+        for ((id, at), text) in told.into_iter().filter(|(_, text)| !text.is_empty()) {
+            let found = json!({"op": "found", "id": id, "at_unix_ms": at, "text": text});
+            if let Err(why) = self.actors.journal(&crate::new_id("found"), &found) {
+                eprintln!("pai-mind: what was looked up isn't in memory: {why}");
+            }
+        }
+    }
+
+    /// The line the talk `id` tells what was looked up for.
+    pub(crate) fn found_for_line(&self, id: &str) -> Option<String> {
+        let looked = self.looked.lock().ok()?;
+        let one = looked.iter().find(|one| one.tells(id))?;
+        Some(one.asked.line.clone())
+    }
+
+    /// Where each look for `line` waits to be told what memory calls that line.
+    pub(crate) fn looks_for(&self, line: &str) -> Vec<Written> {
+        let looked = self.looked.lock().ok();
+        let looked = looked.iter().flat_map(|looked| looked.iter());
+        let of = looked.filter(|one| one.asked.line == line);
+        of.map(|one| one.asked.written.clone()).collect()
     }
 
     /// How to word the talk `id`, if it tells what was looked up, whether that was asked in a care
@@ -752,6 +803,7 @@ mod tests {
         said: Mutex<Vec<String>>,
         own: Mutex<Vec<crate::Own>>,
         end: Mutex<Option<Value>>,
+        journalled: Mutex<Vec<Value>>,
     }
 
     struct Eyes(Arc<Room>);
@@ -808,6 +860,11 @@ mod tests {
         }
         fn settings(&self) -> Vec<Value> {
             Vec::new()
+        }
+        fn journal(&self, _: &str, body: &Value) -> Result<Value, String> {
+            let mut journalled = self.0.journalled.lock().unwrap();
+            journalled.push(body.clone());
+            Ok(json!({"ok": true, "id": 7}))
         }
         fn request(&self, request: &ActRequest) {
             request.check().unwrap();
@@ -871,6 +928,7 @@ mod tests {
             said: Mutex::default(),
             own: Mutex::default(),
             end: Mutex::default(),
+            journalled: Mutex::default(),
         });
         let model = Scripted::new(turns);
         let mind = Mind::new(
@@ -974,6 +1032,45 @@ mod tests {
         ends(&room, "did", None, None);
         mind.tell_found();
         assert!(mind.looked.lock().unwrap().is_empty());
+    }
+
+    /// What they heard of it goes to memory, into the line it was asked in, without its marks. Not
+    /// what nobody heard, nor that nothing was found.
+    #[tokio::test]
+    async fn what_they_heard_of_it_goes_into_the_line_it_was_asked_in() {
+        let nothing = || json!({"ok": false, "why": search::why::NOTHING_FOUND});
+        for (came, outcome, heard, kept) in [
+            (rain(), "did", None, true),
+            (rain(), "cut", Some(9), true),
+            (rain(), "dropped", None, false),
+            (nothing(), "did", None, false),
+        ] {
+            let (room, web, mind, _) = lamp(vec![
+                looks(),
+                Turn::says(&["Let me look."]),
+                Turn::says(&["[nod] It rains until six."]),
+            ]);
+            asked(&mind).await;
+            for _ in 0..500 {
+                if mind.looks_for("l-1").iter().all(|one| one.get().is_some()) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            web.send(Ok(came)).unwrap();
+            let ask = turn_asked(&room, 1).await;
+            assert!(worded(&mind, &ask).await.said);
+            ends(&room, outcome, None, heard);
+            mind.tell_found();
+            let journalled = room.journalled.lock().unwrap().clone();
+            let (line, found) = (&journalled[0], &journalled[1..]);
+            assert_eq!(line["op"], "append");
+            assert_eq!(line["said"], "Let me look.");
+            let told = json!({"op": "found", "id": 7, "at_unix_ms": line["at_unix_ms"],
+                "text": "It rains until six."});
+            let told = if kept { vec![told] } else { Vec::new() };
+            assert_eq!(found, told, "{outcome} {heard:?}");
+        }
     }
 
     /// A search beside a read has another round, as a read is always worded: it is told what they have
