@@ -32,9 +32,9 @@ UNCLEAR = "I cannot tell who is speaking. Please face me and ask again."
 OTHER = "I cannot tell whose face this is. Please face me and ask again."
 
 
-# One scene step is a tenth of a second. Each span runs once on each worker.
+# The scene ticks every 200 ms (LOOK_EVERY). Each span runs once on each worker.
 # Only the visible duration changes. Count refusals apart from an unheard yes.
-SPANS = (200, 300, 400, 500, 600, 2000)
+SPANS = (200, 400, 600, 800, 1000, 2000)
 
 def span(case):
     return SPANS[(case-21)//4] if case <= 44 else 2000
@@ -254,8 +254,24 @@ def collect(case, messages, requests, directory, api):
     same=bool(before and after and before[-1]['id']==after[0]['id'])
     gap=any(not f.payload.get('faces') for f in frames if 0 < f.at_us-last_t < 600000)
     turned=bool(after and all(p.get('facing') is False for p in after))
-    binding=[dict(face=bool(m.payload.get('face')),who=m.payload.get('who') is not None)
-             for m in on('hearing/line') if m.payload.get('final') and m.payload.get('words')]
+    # Read back what the scene actually played and what World attributed.
+    # A synthetic hearing frame never supplies who or face on this branch.
+    final=[m.payload for m in on('hearing/line') if m.payload.get('final') and m.payload.get('words')]
+    by_line={}
+    for m in on('world/state'):
+        for entry in (m.payload.get('happened') or {}).get('entries',[]):
+            if entry.get('heard'):
+                by_line[entry.get('ref')]=entry['heard']
+    binding=[]
+    for item in final:
+        seen=by_line.get(item.get('line')) or {}
+        sound=item.get('sound') or {}
+        start=item.get('start_us',0)
+        ms=sound.get('for_ms')
+        end=start+1000*(ms or 0)
+        binding.append(dict(face=bool(item.get('face')),who=item.get('who') is not None,
+                            ms=ms,frames=sum(start<=f.at_us<=end for f in frames),
+                            world=bool(seen.get('face')),found=bool(seen)))
     state=[]
     for m in on('world/state'):
         labels=[bool(p.get('person')) for p in m.payload.get('people',[])]
@@ -274,6 +290,17 @@ def collect(case, messages, requests, directory, api):
            after_handover=bool(met and any(t>=met[0].at_us for t,_ in person)),
            visit_events=len(on('humans/familiar')),
            visit_flag=any(p.get('known') for m in on('world/state') for p in m.payload.get('people',[])))
+    if case['hard']==15 and case['part']=='main':
+        # Record the identity window relative to the stranger appearing.
+        occupied=[(f.at_us,f.payload.get('faces') or []) for f in frames]
+        arrivals=[(t,v[0]['id']) for (t0,prev),(t,v) in zip(occupied,occupied[1:]) if v and not prev]
+        if len(arrivals)==2:
+            second=arrivals[1][0]
+            d['handover']=dict(
+                reused=arrivals[0][1]==arrivals[1][1],
+                meeting_ms=(met[0].at_us-second)//1000 if met else None,
+                stamped_ms=(when-second)//1000 if when else None,
+                last_named_ms=max(((t-second)//1000 for t,p in person),default=None))
     if case['hard']>=61:
         d['lean']=lean_evidence(frames,last_t,case['probes'])
     (Path(directory)/'summary.json').write_text(json.dumps(d,indent=2)+'\n')
@@ -342,6 +369,10 @@ def yes_outcome(d,case):
         return 'incomplete meeting'
     if len(d['heard'])!=2 or d['heard'][-1]!='Yes.' or ASK not in d['replies']:
         return 'incomplete question or answer'
+    if len(d['binding'])!=2 or d['binding'][-1]['ms']!=span(case):
+        return 'unverified speech duration'
+    if any(turn['face'] or turn['who'] for turn in d['binding']):
+        return 'speaker supplied by fixture'
     if not d['lips'][-1]['moving']:
         return 'no visible articulation recorded'
     if len(d['tools'])!=1:

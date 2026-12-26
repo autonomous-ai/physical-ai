@@ -13,9 +13,10 @@ for n in range(1,65):
     for part in row.get("parts", []):
         print("  ",part["part"], "tool", [t.get("why",t.get("ok")) for t in part["tools"]],
               "mouth", [x["moving"] for x in part["lips"]],
+              "ms/frames/world", [(b["ms"],b["frames"],b["world"] if b["found"] else None) for b in part["binding"]],
               "same",part["same_track"],"gap",part["gap"],"turned",part["turned"],
               "stamp",bool(part["stamp"]), "names",part["names"], "words", part["replies"],
-              "overlap",part.get("lean",{}).get("overlap","-"))
+              "handover",part.get("handover","-"), "overlap",part.get("lean",{}).get("overlap","-"))
     rows.append(row)
 output.mkdir(parents=True,exist_ok=True)
 (output/'results.json').write_text(json.dumps(rows,indent=2)+'\n')
