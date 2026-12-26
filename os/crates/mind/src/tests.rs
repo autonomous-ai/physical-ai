@@ -10735,31 +10735,48 @@ async fn what_was_asked_beside_a_program_is_still_told() {
     }
 }
 
-/// In a care turn nothing is handed over: the lamp answers the person itself.
+/// In a care turn nothing goes to a program, neither a start by its phrase nor a function of its own:
+/// the lamp answers the person itself.
 #[tokio::test]
 async fn a_care_turn_is_never_handed_to_a_program() {
     use crate::app_phrases::{ANSWER_THEM, START_APP, tests::lessons};
-    let mut apps = app_tools::tests::played(Ok(json!({})));
-    (apps.phrases, apps.takes) = (vec![lessons()], true);
-    let stage = Stage {
-        apps: Some(apps),
-        ..Stage::default()
-    };
-    let turns = vec![
-        Turn::says(&[]).calling(START_APP, json!({"words": "start my english lesson"})),
-        Turn::says(&["I'm here with you."]),
-    ];
-    let (mind, model, _, stage) = acting(turns, stage);
-    let care = Line {
-        care: true,
-        ..line("l-1", "I can't go on. Start my English lesson.")
-    };
-    let (_, out) = hear(&mind, care).await;
-    assert_eq!(out.concat().trim(), "I'm here with you.");
-    let told = model.asked()[1].messages.last().unwrap()["content"].to_string();
-    assert!(told.contains(ANSWER_THEM), "{told}");
-    let started = &stage.apps.as_ref().unwrap().started;
-    assert!(started.lock().unwrap().is_empty());
+    for (words, function, args) in [
+        (
+            "I can't go on. Start my English lesson.",
+            START_APP,
+            json!({"words": "start my english lesson"}),
+        ),
+        (
+            "I can't go on, not even three days a week.",
+            "gym_coach_set_plan",
+            json!({"days": 3}),
+        ),
+    ] {
+        let mut apps = app_tools::tests::played(Ok(json!({})));
+        (apps.phrases, apps.takes) = (vec![lessons()], true);
+        let stage = Stage {
+            apps: Some(apps),
+            ..Stage::default()
+        };
+        let turns = vec![
+            Turn::says(&[]).calling(function, args),
+            Turn::says(&["I'm here with you."]),
+        ];
+        let (mind, model, _, stage) = acting(turns, stage);
+        let care = Line {
+            care: true,
+            ..line("l-1", words)
+        };
+        let (_, out) = hear(&mind, care).await;
+        assert_eq!(out.concat().trim(), "I'm here with you.", "{function}");
+        let asked = model.asked();
+        assert!(asked[0].tools.iter().any(|tool| tool == function));
+        let told = asked[1].messages.last().unwrap()["content"].to_string();
+        assert!(told.contains(ANSWER_THEM), "{told}");
+        let apps = stage.apps.as_ref().unwrap();
+        assert!(apps.started.lock().unwrap().is_empty());
+        assert!(apps.asked.lock().unwrap().is_empty());
+    }
 }
 
 /// What a program says about itself is told as its own words, and the round that words it can call
