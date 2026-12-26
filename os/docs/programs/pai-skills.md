@@ -24,6 +24,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | Topic | Kind | Written by |
 |---|---|---|
 | `act/now` | – | `pai-act` |
+| `act/progress` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-voice` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `air/state` | – | `pai-air` |
 | `body/hand` | – | `pai-body` |
@@ -80,7 +81,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `expression/rest_request` | – | `pai-expression` |
 | `messages/out` | – | `pai-cloud` |
 | `mind/moment` (the design's; not seen in the code) | – | `pai-mind`; by the design, not seen in the code: `pai-world` |
-| `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-thought`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-mind`, `pai-thought`, `pai-world` |
 | `skills/changed` | kept | `pai-mind`, `pai-thought` |
 | `skills/events` | – | `pai-mind`, `pai-peek`, `pai-stop` |
 | `skills/holds` | – | `pai-voice` |
