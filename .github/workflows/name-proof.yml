@@ -24,6 +24,15 @@ jobs:
           sudo apt-get install -y -qq libasound2-dev libclang-dev
       - name: Hearing and model prompt tests
         run: cargo test --locked -p pai-hear -p pai-mind --no-fail-fast -- --test-threads=3
+      - name: Compare a timed read and an untimed one
+        if: success() || failure()
+        run: |
+          set -eo pipefail
+          cargo run --locked -q -p pai-hear --example heard_name > /tmp/count.jsonl <<'INPUT'
+          {"at_us":500000,"transcript":"Hey Lynn, call Lynn.","words":[{"word":"Hey","start":0,"end":0.2},{"word":"Lynn,","start":0.2,"end":0.5},{"word":"call","start":0.5,"end":0.7},{"word":"Lynn.","start":0.7,"end":1}]}
+          {"at_us":500000,"transcript":"Hey Mom, call Mom.","after":"Call Mom"}
+          INPUT
+          python3 -c 'import json; assert [json.loads(x)["written"] for x in open("/tmp/count.jsonl")] == ["Hey Lamp, call Lynn.", "Hey Lamp, call Mom."]'
       - name: Formatting
         if: success() || failure()
         run: cargo fmt --check -p pai-hear -p pai-mind
