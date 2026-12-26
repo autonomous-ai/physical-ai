@@ -357,7 +357,7 @@ pub struct SkillFunction {
 /// too, and never guesses a name. One whose name is a function here already is left out.
 pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction> {
     let taken: Vec<Value> = tools(&ActLibrary::default(), settings, &[]);
-    catalog["tools"]
+    let mut skills: Vec<_> = catalog["tools"]
         .as_array()
         .into_iter()
         .flatten()
@@ -393,7 +393,38 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
             })
         })
         .take(MOST_SKILLS)
-        .collect()
+        .collect();
+    // Made skills declare phrases rather than a tool. Keep the installed ID,
+    // not a name inferred from the person's words. A phrase is data only.
+    if let Some(made) = catalog["made_asks"].as_object() {
+        for (id, phrases) in made {
+            if skills.len() >= MOST_SKILLS {
+                break;
+            }
+            let name = format!("made_{id}");
+            if !named(&name)
+                || !phrases.is_array()
+                || skills
+                    .iter()
+                    .any(|s| s.skill == *id || s.declared["function"]["name"] == name)
+                || taken.iter().any(|t| t["function"]["name"] == name)
+            {
+                continue;
+            }
+            let description = format!(
+                "Run installed skill {id} only when the person asks by its name or one of these exact phrases: {phrases}. Never run it to manage it."
+            );
+            skills.push(SkillFunction {
+                declared: function(
+                    &name,
+                    &description,
+                    json!({"type":"object","properties":{},"additionalProperties":false}),
+                ),
+                skill: id.clone(),
+            });
+        }
+    }
+    skills
 }
 
 /// A call of an installed skill's function as the act it is, `run_skill`; any other as it came.
