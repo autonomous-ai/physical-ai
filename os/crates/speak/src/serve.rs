@@ -195,8 +195,6 @@ pub struct Serve {
     bus: Bus,
     /// Until when the newest hold and the newest turn stand, if nobody says them again.
     hold_until: Option<u64>,
-    /// The gate's newest word on what may be said.
-    may_say: Option<GateMaySay>,
     turn_until: Option<u64>,
     /// The line somebody is saying, or said last.
     line: Option<String>,
@@ -270,7 +268,6 @@ impl Serve {
             told: None,
             bus: bus.clone(),
             hold_until: None,
-            may_say: None,
             turn_until: None,
             line: None,
             passed: None,
@@ -407,6 +404,8 @@ impl Serve {
             }
         }
         self.make();
+        // Asked again: what came since the first look may have taken a while (a file read, an ask written down).
+        self.holds();
         self.sound()?;
         self.told()?;
         self.keeps();
@@ -703,15 +702,11 @@ impl Serve {
         {
             self.desk.hold(None);
         }
-        // Kept as it was last said: a gate that isn't there takes back no mute, and has muted nobody.
         for message in waiting(&mut self.doors.may_say) {
             let may = message.parse::<GateMaySay>().ok();
-            self.may_say = may
-                .filter(|may| may.check().is_ok())
-                .or(self.may_say.take());
-        }
-        if let Some(may) = &self.may_say {
-            self.desk.may_say(may);
+            if let Some(may) = may.filter(|may| may.check().is_ok()) {
+                self.desk.may_say(may);
+            }
         }
     }
 
