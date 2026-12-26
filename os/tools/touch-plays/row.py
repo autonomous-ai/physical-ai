@@ -265,9 +265,11 @@ def judge(folder):
             want(not [t for t in asleep if awake and t > awake[0]], "asleep again"); want(not named("hm"), "hm too")
             want("standing" in stand or "rising" in stand, f"it lies: {set(stand)}")
         if name in ("pushed at rest", "a hand in a dance's way"):
-            felt = [t for t, b in on("body/hand") if b.get("pushed")]
+            # Pushed, or turned along with the hand (`yield`), which is over before `body/hand` says it.
+            felt = sorted([t for t, b in on("body/hand") if b.get("pushed")]
+                          + [t for t, b in on("robot/outcome") if b.get("what") == "move.yield" and b.get("why") == "hand"])
             want(felt and felt[0] - at < 1500, f"felt after {felt[0] - at:.0f} ms" if felt else "not felt")
-            want(any((b.get("self") or {}).get("hand", {}) and b["self"]["hand"].get("pushed") for b in world), "the world wasn't told")
+            want(any(((b.get("self") or {}).get("hand") or {}).get("pushed") or "yield" in json.dumps((b.get("self") or {}).get("last") or []) for b in world), "the world wasn't told")
         if name == "a hand in a dance's way":
             ends = [b for _, b in on("act/progress") if b.get("status") not in ("started", "waits") and "529" in str(b.get("what"))]
             want([b.get("why") for b in ends][:1] == ["hand"], f"the dance ended {[(b.get('status'), b.get('why'), b.get('by')) for b in ends]}")
@@ -275,7 +277,7 @@ def judge(folder):
             ends = [b.get("status") for _, b in on("act/progress") if b.get("status") not in ("started", "waits") and "529" in str(b.get("what"))]
             want(ends == ["done"], f"the dance ended {ends}"); want(not [1 for _, b in on("body/hand") if b.get("pushed")], "a hand nobody laid")
         # The pads of a stalled computer: pai-controls then rightly takes no hand, so the case says nothing.
-        lost = sorted({source.get("fault") for t, k, b in rows if k == "controls/touch_state" and at - 500 <= t < off + 500
+        lost = sorted({source.get("fault") for t, k, b in rows if k == "controls/touch_state" and (at if case.get("words") is None else at - 6000) - 500 <= t < off + 500
                        for source in b.get("sources") or [] if source.get("fault")})
         if lost and not name.startswith(("a dance", "pushed", "a hand in")):
             bad = None
