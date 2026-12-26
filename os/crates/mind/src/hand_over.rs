@@ -5,39 +5,44 @@
 use crate::model::Call;
 use serde_json::{Value, json};
 
-/// The functions that hand something on, each with what its `say` is about.
-const HANDS_ON: [(&str, &str); 4] = [
+/// The functions that hand something on: what is added to each one's description, and what its `say` is
+/// about. The search's are the words core-loop-m2 counted on the talk's model: 20 of 20 looked up and none
+/// promised, and 9 for 8 of 20 it knows by itself (26 Dec).
+const HANDS_ON: [(&str, &str, &str); 4] = [
     (
         crate::search::NAME,
+        " While it looks they hear your `say`, so the call is all you write: words that you are looking, \
+         with no call, look nothing up.",
         "that you are looking, that fit what they asked. Nothing is found yet, so no answer and no guess.",
     ),
     (
         crate::see::NAME,
+        " While you look they hear your `say`, so the call is all you write.",
         "that you are having a look, that fit what they asked. You see nothing yet, so no guess.",
     ),
     (
         crate::tasks::START_TASK,
+        " They hear your `say` as it starts, so the call is all you write: words that your agent does it, \
+         with no call, start nothing.",
         "on what your agent does for them now. Nothing of it is done yet.",
     ),
     (
         crate::tasks::START_SKILL,
+        " They hear your `say` as it starts, so the call is all you write: words that you do it, with no \
+         call, start nothing.",
         "on what you do for them now. Nothing of it is done yet.",
     ),
 ];
 
-/// Added to each one's description.
-const SAYS: &str = " They hear your `say` as you call it, so the call is all you write: words that you \
-do it, with no call, do nothing.";
-
 /// The declared function `tool` with its `say`, when it hands something on; any other as it came.
 pub fn with_say(mut tool: Value) -> Value {
     let function = &mut tool["function"];
-    let about = HANDS_ON.iter().find(|(name, _)| function["name"] == *name);
-    let Some((_, about)) = about else {
+    let hands_on = HANDS_ON.iter().find(|(name, ..)| function["name"] == *name);
+    let Some((_, adds, about)) = hands_on else {
         return tool;
     };
     let description = function["description"].as_str().unwrap_or_default();
-    function["description"] = json!(format!("{description}{SAYS}"));
+    function["description"] = json!(format!("{description}{adds}"));
     let parameters = &mut function["parameters"];
     parameters["properties"]["say"] = json!({"type": "string",
         "description": format!("What they hear now: a few words of yours {about}")});
@@ -52,7 +57,7 @@ pub fn with_say(mut tool: Value) -> Value {
 /// `ask_first`: no work is started in this answer ([`crate::tasks::ASK_FIRST`]), so none is said to be.
 pub fn say_of(calls: &[Call], ask_first: bool) -> Option<&str> {
     let hands_on = |call: &&Call| {
-        HANDS_ON.iter().any(|(name, _)| call.name == *name)
+        HANDS_ON.iter().any(|(name, ..)| call.name == *name)
             && !(ask_first && crate::tasks::hands_over(&call.name))
     };
     let says = calls.iter().filter(hands_on);
