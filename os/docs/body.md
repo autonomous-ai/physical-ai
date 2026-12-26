@@ -5574,7 +5574,9 @@ and `robot/did` formats stay unchanged.
 
 A pose wait or a refusal to stand carries `body_help` in the body report on
 `diagnostics`. This is JSON in a diagnostic value, defined by `pai_msgs::BodyHelp`.
-The existing diagnostic text remains available to the journal and older readers.
+While help is needed the health summary carries the part and action in the
+lamp's own words. The journal retains the original diagnostic text under
+`body_detail`, including readings. Recovery restores the normal summary.
 
 - `since_us` is the boot monotonic time in microseconds of the first observation.
   A new report of the same wait keeps that time, even through a failed attempt to take hold.

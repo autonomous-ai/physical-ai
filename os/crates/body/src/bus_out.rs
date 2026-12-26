@@ -1006,6 +1006,12 @@ impl Publishing {
             if let Some(help) = help_report(&mut publishing.help, glimpse, seen_us)
                 && let Ok(value) = serde_json::to_string(&help)
             {
+                // Only the message reaches the world's health summary. Keep
+                // the original detail for the journal, including temperatures.
+                if let Some(status) = help.status() {
+                    let detail = std::mem::replace(&mut report.message, status);
+                    report = report.with("body_detail", detail);
+                }
                 report = report.with(BodyHelp::KEY, value);
             }
             report
@@ -1439,7 +1445,23 @@ mod tests {
             assert_eq!(message.header.source, SOURCE);
             let report = message.parse::<Diagnostic>().unwrap();
             assert!(crate::ask::asks(&report).is_none());
-            BodyHelp::read(&report).unwrap()
+            let help = BodyHelp::read(&report).unwrap();
+            if let Some(status) = help.status() {
+                assert_eq!(report.message, status);
+                assert!(report.message.starts_with("My shoulder"));
+                assert!(
+                    report
+                        .values
+                        .contains(&fact("body_detail", step.waiting.unwrap()))
+                );
+                assert_ne!(report.level, Level::Ok);
+            } else {
+                assert_eq!(
+                    report.message,
+                    health(step, 0, crate::body::Standing::TEMPERATURE).message
+                );
+            }
+            help
         };
         let mut step = glimpse(0);
         step.waiting = Some("old text");
@@ -1447,6 +1469,15 @@ mod tests {
         let ask = report(&step);
         assert_eq!(ask.state, HelpState::Asking);
         assert_eq!(ask.joint, pai_msgs::BodyPart::Shoulder);
+        step.help_quiet = true;
+        step.waiting = Some(crate::ask::STOPPED_ASKING);
+        assert_eq!(
+            report(&step),
+            BodyHelp {
+                state: HelpState::Quiet,
+                ..ask
+            }
+        );
         assert_eq!(
             report(&glimpse(4)),
             BodyHelp {

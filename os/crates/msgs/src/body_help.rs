@@ -57,6 +57,16 @@ impl BodyHelp {
     /// One current fact for both the world's account and the request for
     /// help. Recovery ends it. No words from the diagnostic enter the model.
     pub fn fact(&self) -> Option<String> {
+        self.describe("Your")
+    }
+
+    /// The same fact when the lamp reports its own condition, including
+    /// to the person reading the health summary.
+    pub fn status(&self) -> Option<String> {
+        self.describe("My")
+    }
+
+    fn describe(&self, whose: &str) -> Option<String> {
         use BodyNeed::*;
         use BodyPart::*;
         if matches!(
@@ -74,15 +84,33 @@ impl BodyHelp {
             Body => "body",
         };
         Some(match self.need {
-            GentlyCenter => format!("Your {part} is turned too far and needs a gentle turn back to the middle."),
-            HeadHeldUpNeedsSupport => "Your head is tipped up and needs gentle support without pushing it down.".into(),
-            GentlyFoldArm => format!("Your {part} has not folded all the way. Your arm needs to be folded gently down."),
-            ArmWrappedBringForwardThenGentlyFold => format!("Your {part} is bent too far back. Your arm needs to be brought gently forward before folding it down."),
-            RecoveryStoppedGentlyFoldArm => format!("Your {part} stopped partway. Your arm needs to be folded gently down."),
-            ArmOffPathGentlyFoldThenPowerCycle => format!("Your {part} is out of position. Your arm needs to be folded gently down before turning the whole lamp off and back on."),
-            ArmFaultPowerCycle => format!("The lamp cannot stand because of its {part}. The whole lamp needs to be turned off and back on."),
-            ArmHotCoolBeforePowerCycle => format!("Your {part} is hot. It must cool down before anyone turns the lamp off and back on."),
-            SetUpHome => "Your resting position is missing. The lamp needs to be set up again to learn its resting position.".into(),
+            GentlyCenter => format!(
+                "{whose} {part} is turned too far and needs a gentle turn back to the middle."
+            ),
+            HeadHeldUpNeedsSupport => format!(
+                "{whose} head is tipped up and needs gentle support without pushing it down."
+            ),
+            GentlyFoldArm => format!(
+                "{whose} {part} has not folded all the way. {whose} arm needs to be folded gently down."
+            ),
+            ArmWrappedBringForwardThenGentlyFold => format!(
+                "{whose} {part} is bent too far back. {whose} arm needs to be brought gently forward before folding it down."
+            ),
+            RecoveryStoppedGentlyFoldArm => format!(
+                "{whose} {part} stopped partway. {whose} arm needs to be folded gently down."
+            ),
+            ArmOffPathGentlyFoldThenPowerCycle => format!(
+                "{whose} {part} is out of position. {whose} arm needs to be folded gently down before turning the whole lamp off and back on."
+            ),
+            ArmFaultPowerCycle => format!(
+                "The lamp cannot stand because of its {part}. The whole lamp needs to be turned off and back on."
+            ),
+            ArmHotCoolBeforePowerCycle => format!(
+                "{whose} {part} is hot. It must cool down before anyone turns the lamp off and back on."
+            ),
+            SetUpHome => format!(
+                "{whose} resting position is missing. The lamp needs to be set up again to learn its resting position."
+            ),
         })
     }
 
