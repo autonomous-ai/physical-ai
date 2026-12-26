@@ -13891,6 +13891,89 @@ async fn a_talk_begun_before_the_line_was_over_is_its_answer() {
     }
 }
 
+/// Begun as said to it by the words, and its name is known to have been heard only as the line is over
+/// (12 of 101 answers of a morning on the test lamp, 26 Dec, each asked twice). With the name in its
+/// words the model is told nothing of either, and what was begun is the answer. Without it, it is told
+/// that they said its name for sure, and is asked anew. So it is when a called line has no words.
+#[tokio::test]
+async fn a_talk_begun_before_the_name_was_heard_is_the_answer_when_it_is_told_the_same() {
+    use pai_msgs::CalledWhy::{ForMe, Name, Touch};
+    for (words, at_the_pause, over, asks) in [
+        ("Hey Lamp, where are my keys?", ForMe, Name, 1),
+        ("Hey Lamp, where are my keys?", Name, ForMe, 1),
+        ("Hey Lynn, where are my keys?", ForMe, Name, 2),
+        ("Hey Lynn, where are my keys?", Name, Name, 1),
+        ("Where are my keys?", ForMe, Name, 2),
+        ("", Touch, Name, 2),
+    ] {
+        let turns = (0..2).map(|_| Turn::says(&["On the shelf."])).collect();
+        let (mind, model, ..) = in_a_room(Room::default(), Some(Went::Did), turns);
+        let mut keys = said_ago("h-1.2-3", words, 1);
+        keys.why = Some(at_the_pause);
+        mind.begin(keys.clone(), &tokio::runtime::Handle::current());
+        asked_times(&model, 1).await;
+        keys.why = Some(over);
+        mind.hear_aloud(keys).await.expect("answered");
+        assert_eq!(
+            model.asked().len(),
+            asks,
+            "{words} {at_the_pause:?} {over:?}"
+        );
+    }
+}
+
+/// The journal says what the line is told otherwise, and says nothing for what is told to nobody.
+#[test]
+fn what_a_line_is_told_otherwise_has_its_own_name() {
+    let begun = Line {
+        was: Some(LineWas::default()),
+        ..said_ago("h-1.2-3", "where are my keys", 1)
+    };
+    let was = |over: &[pai_msgs::OverWhat], stop_sound, ended_us| {
+        Some(LineWas {
+            over: over.to_vec(),
+            stop_sound,
+            ended_us,
+        })
+    };
+    let cut = CutHeard {
+        line: "h-1.2-2".into(),
+        heard: 4,
+        unheard: false,
+    };
+    let moving = [pai_msgs::OverWhat::Move];
+    let of = |change: &dyn Fn(&mut Line)| {
+        let mut line = begun.clone();
+        change(&mut line);
+        begun.told_otherwise(&line)
+    };
+    assert_eq!(of(&|_| ()), None);
+    assert_eq!(of(&|line| line.words = "Where are my keys.".into()), None);
+    assert_eq!(of(&|line| line.was = was(&[], false, Some(7))), None);
+    let changes: [(&str, &dyn Fn(&mut Line)); 10] = [
+        ("other_words", &|line| {
+            line.words = "where are my cups".into();
+        }),
+        ("said_over", &|line| line.was = was(&moving, false, Some(7))),
+        ("said_over", &|line| line.was = was(&[], true, Some(7))),
+        ("the_last_answer", &|line| line.cut = Some(cut.clone())),
+        ("a_face", &|line| line.face = Some("f1".into())),
+        ("words_as_first_heard", &|line| line.early = true),
+        ("care", &|line| line.care = true),
+        ("another_line", &|line| line.line = "h-1.2-4".into()),
+        ("called_otherwise", &|line| {
+            line.why = Some(pai_msgs::CalledWhy::Name);
+        }),
+        // A program's note is nobody's ask, though it is told nothing of how it was called either.
+        ("called_otherwise", &|line| {
+            line.why = Some(pai_msgs::CalledWhy::Computer);
+        }),
+    ];
+    for (what, change) in changes {
+        assert_eq!(of(change), Some(what));
+    }
+}
+
 /// Whose line it is, is looked at again as it is over: the eyes may have known their face only since.
 /// What was begun for somebody the lamp didn't know is no answer to the one it knows by then, whose
 /// own memory it hasn't read (Reviewer 1, #12964, 26 Dec). Somebody else coming in changes nothing.
