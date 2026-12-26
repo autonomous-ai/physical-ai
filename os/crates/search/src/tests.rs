@@ -41,13 +41,12 @@ fn read_request(listener: &TcpListener) -> (std::net::TcpStream, String) {
 
 #[test]
 fn only_short_public_fields_are_returned() {
-    let item = json!({"title":"越".repeat(600),"url":"https://example.org","content":"x".repeat(900),"publishedDate":"2026-11-20","debug":"private"});
-    let body =
-        json!({"query":"private","results":[{},{"url":"file:///tmp/a"},item,item,item,item]});
+    let item = json!({"title":"越".repeat(1_100),"url":"https://example.org","content":"x".repeat(1_900),"publishedDate":"2026-11-20","debug":"private"});
+    let body = json!({"query":"private","results":[{},{"url":"file:///tmp/a"},item,item,item,item,item,item]});
     let reply = results(&body).unwrap();
-    assert_eq!(reply["results"].as_array().unwrap().len(), 3);
-    assert_eq!(reply["results"][0]["title"], "越".repeat(500));
-    assert_eq!(reply["results"][0]["text"], "x".repeat(500));
+    assert_eq!(reply["results"].as_array().unwrap().len(), PAGES);
+    assert_eq!(reply["results"][0]["title"], "越".repeat(PAGE_CHARS));
+    assert_eq!(reply["results"][0]["text"], "x".repeat(PAGE_CHARS));
     assert_eq!(reply["results"][0]["date"], "2026-11-20");
     assert!(!reply.to_string().contains("private"));
     assert_eq!(results(&json!({"results":[]})), Some(json!({"results":[]})));
@@ -302,9 +301,8 @@ async fn swapping_the_provider_keeps_service_limits_and_deadline() {
                 return std::future::pending().await;
             }
             assert_eq!(query, "ế".repeat(256));
-            let hit =
-                json!({"url":"https://example.org","content":"x".repeat(501),"extra":"private"});
-            Ok(json!({"results":[{"url":"file:///private"},hit,hit,hit,hit]}))
+            let hit = json!({"url":"https://example.org","content":"x".repeat(PAGE_CHARS + 1),"extra":"private"});
+            Ok(json!({"results":[{"url":"file:///private"},hit,hit,hit,hit,hit,hit]}))
         }
     }
 
@@ -315,9 +313,11 @@ async fn swapping_the_provider_keeps_service_limits_and_deadline() {
         Instant::now() + Duration::from_secs(2),
     )
     .await;
-    let expected =
-        json!({"url":"https://example.org","title":"https://example.org","text":"x".repeat(500)});
-    assert_eq!(reply, json!({"results":[expected,expected,expected]}));
+    let expected = json!({"url":"https://example.org","title":"https://example.org","text":"x".repeat(PAGE_CHARS)});
+    assert_eq!(
+        reply,
+        json!({"results":[expected,expected,expected,expected,expected]})
+    );
     assert_eq!(
         answer(
             &Alternate,
