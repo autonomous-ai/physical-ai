@@ -7,7 +7,7 @@
 
 use crate::moment::LineEnd;
 use crate::{BEGINS_WITHIN, Heard, Line, Mind, SPOKEN_CHARS, WordMarks, clock, new_id};
-use crate::{CutHeard, EarlierLine, LineWas};
+use crate::{CutHeard, Decision, EarlierLine, LineWas, quiet};
 use pai_bus::service::Server;
 use pai_msgs::{
     AnswerEnd, CallKind, CallVerdict, Called, CalledWhy, HeardBy, HearingLine, MindHearRequest,
@@ -114,6 +114,14 @@ pub fn serve(
         };
         if verdict.settled && ours(&verdict).is_none() {
             mind.drop_begun(&verdict.line, "not_called");
+            // Whoever follows a line by its id hears what became of this one too (contract 0.349).
+            if verdict.called.open && !verdict.line.is_empty() {
+                let pause = verdict.kind == Some(CallKind::Pause);
+                mind.decides_nothing(
+                    &verdict.line,
+                    if pause { quiet::PAUSE } else { quiet::STOP },
+                );
+            }
         }
         let mind = Arc::clone(&mind);
         // Kept as it was heard, before anyone had judged it. None after a restart, or a forget.
@@ -395,6 +403,8 @@ impl Drop for Counted<'_> {
 pub(crate) struct Waiting {
     line: Line,
     at_us: u64,
+    /// It was told that nobody heard an answer to it: a decision of it is out.
+    decided: bool,
 }
 
 /// How the model's words for a talk ended: `None` inside when the usage limit gave no time.
@@ -451,6 +461,7 @@ impl Mind {
         self.wait_for_an_answer([Waiting {
             line,
             at_us: clock::now_us(),
+            decided: false,
         }]);
         if start_us > self.newest_start_us() {
             self.newest.fetch_add(1, Ordering::SeqCst);
@@ -458,7 +469,7 @@ impl Mind {
         }
         loop {
             let turn = self.aloud_turn.lock().await;
-            self.let_go_of_the_waiting().await;
+            self.let_go_of_the_waiting(&[]).await;
             if !self.waits(&id) {
                 return None;
             }
@@ -466,6 +477,7 @@ impl Mind {
             // so, and asks again or not. It is never a person's words, to be answered later.
             if note && start_us < self.newest_start_us() {
                 self.answered(std::slice::from_ref(&id));
+                self.decides_nothing(&id, quiet::SUPERSEDED);
                 return None;
             }
             if start_us < self.newest_start_us() && self.still_answering().await {
@@ -504,7 +516,7 @@ impl Mind {
     /// line was said since, or a stop.
     pub async fn hear_no_words(&self, sound: String, start_us: u64, was: LineWas) -> Option<Heard> {
         let _turn = self.aloud_turn.lock().await;
-        self.let_go_of_the_waiting().await;
+        self.let_go_of_the_waiting(&[]).await;
         let cut = self.last_cut.lock().ok().and_then(|cut| cut.clone());
         let ids = [sound.clone()];
         let mut line = Line {
@@ -529,6 +541,7 @@ impl Mind {
         let over = !self.all_waiting().is_empty() || self.ended_since(&begun);
         let Some(cut) = cut.filter(|cut| !cut.unheard && !over) else {
             self.nothing_to_say(&line.line).await;
+            self.decides_nothing(&line.line, quiet::NO_WORDS);
             return None;
         };
         line.cut = Some(cut);
@@ -577,6 +590,7 @@ impl Mind {
         readings.lines.push(Waiting {
             line,
             at_us: clock::now_us(),
+            decided: false,
         });
         None
     }
@@ -586,6 +600,7 @@ impl Mind {
     fn had_no_words(&self, line: &str) {
         eprintln!("pai-mind: line {line}: no words in it when read again: not answered");
         self.drop_begun(line, "no_words");
+        self.decides_nothing(line, quiet::NO_WORDS);
     }
 
     /// The second reading of a line is over: what becomes of the line. None when it isn't here, as
@@ -644,23 +659,59 @@ impl Mind {
 
     /// Lets go of what need not be answered any more: what was said before the person's own stop
     /// or "wait", or before a forget, what they asked for that was already asked of an actor, and
-    /// what an app took. The voice is told of each: the lamp thinks of its answer until then.
-    async fn let_go_of_the_waiting(&self) {
+    /// what an app took. The voice is told of each: the lamp thinks of its answer until then. So is
+    /// everybody who follows a line, but of `answering`: those lines' own answer tells it.
+    async fn let_go_of_the_waiting(&self, answering: &[String]) {
         let forgot_us = self.senses.forgot_us();
-        let over: Vec<Waiting> = self.waiting.lock().map_or_else(
-            |_| Vec::new(),
-            |mut waiting| {
-                let over = waiting.extract_if(.., |one| {
-                    one.at_us <= forgot_us
-                        || self.ended_since(&one.line)
-                        || self.held.has_acted(&one.line.line)
-                });
-                over.collect()
-            },
-        );
-        for one in over {
-            self.nothing_to_say(&one.line.line).await;
+        let over = |one: &Waiting| match () {
+            () if one.at_us <= forgot_us => Some(quiet::FORGOTTEN),
+            () if self.senses.shut_us() > one.line.start_us => Some(quiet::SHUT),
+            () if self.ended_since(&one.line) => Some(quiet::STOPPED),
+            () if self.held.has_acted(&one.line.line) => Some(quiet::ACTED),
+            () => None,
+        };
+        let mut gone = Vec::new();
+        if let Ok(mut waiting) = self.waiting.lock() {
+            waiting.retain(|one| match over(one) {
+                Some(why) => {
+                    gone.push((one.line.line.clone(), why, one.decided));
+                    false
+                }
+                None => true,
+            });
         }
+        for (line, why, decided) in gone {
+            self.nothing_to_say(&line).await;
+            if !decided && !answering.contains(&line) {
+                self.decides_nothing(&line, why);
+            }
+        }
+    }
+
+    /// A decision of `lines` is out: those that still wait, for a line to be answered with, are let go
+    /// of without another.
+    pub(crate) fn have_a_decision(&self, lines: &[String]) {
+        if let Ok(mut waiting) = self.waiting.lock() {
+            for one in waiting.iter_mut() {
+                one.decided |= lines.contains(&one.line.line);
+            }
+        }
+    }
+
+    /// Tells what became of `line`, to which nothing is said or done, and why (`mind/decision`): whoever
+    /// follows a line by its id hears of each one that is the lamp's, without waiting for another line.
+    fn decides_nothing(&self, line: &str, why: &str) {
+        self.publish_soon(Decision {
+            id: new_id("d"),
+            cause: "line".to_owned(),
+            cause_id: line.to_owned(),
+            also: Vec::new(),
+            acts: Vec::new(),
+            said: false,
+            says: Vec::new(),
+            quiet: Some(why.to_owned()),
+            withheld: None,
+        });
     }
 
     /// Whether the person said stop or "wait" (`call/verdict`), or pressed stop (`act/request`), after
@@ -748,7 +799,7 @@ impl Mind {
                 }
                 self.owed_answered(&answers, self.heard_of(&answers, said));
                 self.looked_answered(&answers);
-                self.let_go_of_the_waiting().await;
+                self.let_go_of_the_waiting(talk.lines).await;
                 self.keep_cut(&answers, said);
                 self.keep_said(&answers, said_us, said);
                 let _ = heard_tx.send(matches!(said, Said::Whole | Said::Cut(_)));
@@ -1146,6 +1197,7 @@ impl Mind {
             _ => AnswerEnd::Failed,
         };
         self.ends_with(line, ended).await;
+        self.decides_nothing(line, quiet::NO_WORDS);
     }
 
     /// Ends `line`'s answer, so, by a talk of one empty piece.

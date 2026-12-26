@@ -149,7 +149,9 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
 - **`mind/moment`** (private, `pai-act.service` as `pai`; off Linux and in the virtual lamp's container also the mind's own user): `{impulses, opening, deadline_ms, talk}` gives
   `{taken, said}`. See "Moments" and "The stream's talk".
 - **`mind/decision`** (event): `{id, cause, cause_id, acts, said, quiet}`, the contract's
-  `MindDecision`, checked before it goes out. Names and closed settings, never words. The mind
+  `MindDecision`, checked before it goes out. Names and closed settings, never words. Every line that is
+  the lamp's has one, also a stop, a "wait" and a line let go of (`Mind::decides_nothing`,
+  [0.349](contract/0.349.md)). The mind
   is listed as its publisher from its start, between decisions too: it shows it is alive every
   third of the bus's lease, so `pai-bus info` names it and its readers aren't told it left. The voice
   looks at that while it waits for an answer: when the mind it asked is gone, or has started again, the
