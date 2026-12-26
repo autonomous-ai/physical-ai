@@ -902,12 +902,16 @@ def table(uses: list[Use]) -> dict[str, dict[str, dict[str, list[str]]]]:
 
 def skill_reads(root: Path) -> list[Use]:
     """What the built-in skills read: pai-skills subscribes to the topics
-    each names in its `[permissions]` (`Skill::listens`), so no code says them."""
+    each names in its `[permissions]` (`Skill::listens`), so no code says them. A sense's topic it
+    never subscribes to: it tells the skill what the world has of it (`SENSES` in its `room.rs`)."""
     out = []
+    room = root / "crates" / "skills" / "src" / "room.rs"
+    listed = re.search(r"const SENSES: \[&str; \d+\] = \[(.*?)\];", room.read_text("utf-8"), re.S) if room.exists() else None
+    senses = tuple(re.findall(r'"([^"]+)"', listed.group(1))) if listed else ()
     above = root.absolute().parent
     for path in sorted((above / "skills").glob("*/skill.toml")):
         named = tomllib.loads(path.read_text("utf-8")).get("permissions", {}).get("topics", [])
-        out += [Use("read", name, "pai-skills", str(path.relative_to(above))) for name in named if NAME.match(name)]
+        out += [Use("read", name, "pai-skills", str(path.relative_to(above))) for name in named if NAME.match(name) and not (senses and name.startswith(senses))]
     return out
 
 

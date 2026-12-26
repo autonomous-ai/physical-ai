@@ -25,7 +25,6 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 |---|---|---|
 | `act/now` | – | `pai-act` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
-| `air/state` | – | `pai-air` |
 | `body/hand` | – | `pai-body` |
 | `body/limits` | – | `pai-body` |
 | `body/unplug_cancel` | – | – |
@@ -33,19 +32,13 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 | `body/unplug_state` | – | `pai-body` |
 | `clock/local` | – | – |
 | `consent/state` | – | `pai-setup` |
-| `controls/pet` | – | `pai-controls` |
-| `controls/state` | – | `pai-controls` |
-| `ears/classes` | – | `pai-ears` |
 | `expression/rest_state` | – | `pai-expression` |
 | `expression/state` | kept | `pai-expression` |
 | `expression/unplug_state` | – | `pai-expression` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/muted` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-mind`, `pai-voice` |
-| `humans/doing` | – | `pai-seen` |
-| `humans/doing_more` | – | `pai-seen` |
 | `humans/faces/tracked` | – | `pai-eyes` |
-| `humans/posture` | – | `pai-seen` |
 | `light/outranked` | – | `pai-light` |
 | `light/reached` | – | `pai-voice` |
 | `light/state` | – | – |
@@ -55,15 +48,11 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 | `robot/health` | – | – |
 | `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `robot/pause` | – | – |
-| `room/activity` | – | `pai-eyes` |
-| `room/presence` | – | `pai-eyes` |
-| `room/stood_up` | – | `pai-eyes` |
 | `schedule/due` | – | `pai-schedule` |
 | `setup/language` | – | `pai-setup` |
 | `skills/folder` | – | – |
 | `skills/holds` | – | – |
 | `skills/push_kept` | – | `pai-control` |
-| `voice/heard` | – | `pai-voice` |
 | `voice/privacy` | – | `pai-voice` |
 | `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
 | `voice/state` | – | `pai-voice` |
