@@ -763,7 +763,7 @@ def posture_switch(draw):
     events, cases = [(4, 'arrive'), (7, 'sit')], []
     turns = [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "yes"}]
     for state, answer in [('off_until_tomorrow', 'Paused until tomorrow.'), ('off', 'Posture reminders are off.'), ('on', 'Posture reminders are on.')]:
-        turns.append({"role": "tool", "when": '"posture":"' + state + '"', "again": True, "say": answer})
+        turns.append({"role": "tool", "when": '"sit-back":"' + state + '"', "again": True, "say": answer})
     turns.append({"role":"tool", "again":True,"say":"I couldn't read that switch."})
     for n, (words, to, want) in enumerate([
             ("stop the posture reminders", "off", "off"),
@@ -774,14 +774,20 @@ def posture_switch(draw):
             ("how long are the posture tips paused", None, "off_until_tomorrow"),
             ("start reminding me how to sit again", "on", "on"),
             ("is my posture reminder back on", None, "on")]):
-        args = {"skills":["posture"]}
+        args = {"skills":["sit-back"]}
         if to:
             args["to"] = to
         events.append((13 + n*10, f"say Hey Lamp, {words}."))
         cases.append(dict(words=words, want=want))
         turns.append({"role":"user","when":words,"first_ms":draw.choice((300,600,900)),
                       "calls":[{"name":"turn_skills","arguments":args}]})
-    return events + [(94,"end")], turns + [{"again":True,"say":"Okay."}], cases
+    # A stale model asks for the older, absent skill. It must not get a success.
+    words = "turn on the old posture check"
+    events.append((93, f"say Hey Lamp, {words}."))
+    turns.append({"role":"user","when":words,"first_ms":350,
+                  "calls":[{"name":"turn_skills","arguments":{"skills":["posture"],"to":"on"}}]})
+    cases.append(dict(words=words, want="absent"))
+    return events + [(104,"end")], turns + [{"again":True,"say":"Okay."}], cases
 
 
 KINDS = {"posture-switch":posture_switch, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,

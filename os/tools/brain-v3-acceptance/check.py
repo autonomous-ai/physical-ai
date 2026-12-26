@@ -5701,16 +5701,26 @@ def scene_made_posture_switch(messages, report, args, requests):
         calls = [r.get("body", r) for r in requests or [] if asked_last(r, "user", words)]
         options = [tool["function"]["parameters"]["properties"]["skills"]["items"]["enum"]
                    for call in calls for tool in call.get("tools", []) if tool["function"]["name"] == "turn_skills"]
-        if not any("posture" in names for names in options):
-            wrong.append("switch not offered")
+        if not any("sit-back" in names for names in options) or any("posture" in names for names in options):
+            wrong.append(f"unexpected switches {options}")
         replies = [json.loads(t) for r in requests or [] if asked_last(r, "tool", words)
                    for t in texts(r, newest=True) if t.startswith("{")]
-        def correct(item):
-            if not isinstance(item, dict) or item.get("until_restart"):
-                return False
-            return item.get("skills") == {"posture":want} or any(correct(v) for v in item.values())
-        if len(replies) != 1 or not correct(replies[0]):
+        if want == "absent":
+            right = len(replies) == 1 and replies[0].get("ok") is False
+        else:
+            right = replies == [{"ok":True, "result":{"skills":{"sit-back":want}}}]
+        if not right:
             wrong.append(f"wanted {want}, read {str(replies)[:240]}")
+        line = next((m for m in heard_lines(messages) if words in m.payload["text"].lower()), None)
+        if not line:
+            wrong.append("never heard")
+        else:
+            until = min((m.recv_us for m in heard_lines(messages) if m.recv_us > line.recv_us), default=float("inf"))
+            said = [m.payload["text"] for m in lines_of_its_own(messages) if line.recv_us < m.recv_us < until]
+            expected = {"on":"reminders are on","off":"reminders are off","off_until_tomorrow":"paused until tomorrow",
+                        "absent":"couldn't read that switch"}[want]
+            if sum(expected in t.lower() for t in said) != 1:
+                wrong.append(f"said {said}")
         one_case(report, f"posture-{n}", wrong, f"{words} returned {want}")
 
 
