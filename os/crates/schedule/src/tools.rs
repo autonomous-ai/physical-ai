@@ -27,12 +27,13 @@ pub struct Function {
 pub const MOVE: &str = "move_reminder";
 /// The tool [`with_move`] adds after that one.
 pub const CHANGE_TIMER: &str = "change_timer";
-/// Those [`with_move`] adds after [`NAMES`].
-const ADDED: [&str; 2] = [MOVE, CHANGE_TIMER];
+/// Leave out occurrences without ending their series.
+pub const SKIP: &str = "skip_reminder";
+const ADDED: [&str; 3] = [MOVE, CHANGE_TIMER, SKIP];
 /// The one tool that only reads.
 pub const LIST: &str = "list_reminders";
 
-/// `catalog` with `move_reminder` and `change_timer` after the six.
+/// The schedule tools that change an existing timer or reminder.
 pub fn with_move(mut catalog: Vec<Function>) -> Vec<Function> {
     let time = json!({"type":"string","description":"The new local time in exact HH:MM, 00:00 through 23:59."});
     catalog.push(Function {
@@ -53,6 +54,39 @@ pub fn with_move(mut catalog: Vec<Function>) -> Vec<Function> {
             "more_seconds":{"type":"integer","description":"So much longer than now, in whole seconds; less than 0 for shorter."},
             "left_seconds":{"type":"integer","minimum":1,"description":"So long from now, in whole seconds, whatever was left."}
         },"required":["id"]})),
+    });
+    catalog.push(Function {
+        name: SKIP,
+        description: "Leave out part of a repeating reminder and keep the series. Use this for a temporary stop, including 'no water reminders today', 'skip tomorrow' or 'not this week'. Choose by id from the list or by text. A day without a time skips every occurrence that day. Give through for a range, including the last day. To resume on Friday, skip through Thursday.",
+        parameters: Some(json!({
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The series id from the list."
+            },
+            "text": {
+              "type": "string",
+              "description": "What the reminder is for, when its id is unknown."
+            },
+            "day": {
+              "type": "string",
+              "description": "next for just the next occurrence, today, tomorrow, this_week for the rest of this week, a weekday in lowercase or YYYY-MM-DD. The first day for a range."
+            },
+            "through": {
+              "type": "string",
+              "description": "Last day to skip, inclusive. Use tomorrow, a weekday in lowercase or YYYY-MM-DD."
+            },
+            "time": {
+              "type": "string",
+              "description": "HH:MM only for one particular time on the specified day."
+            }
+          },
+          "required": [
+            "day"
+          ]
+        })),
     });
     catalog
 }
@@ -240,7 +274,7 @@ pub fn catalog_with(every: bool) -> Vec<Function> {
         ),
         function(
             NAMES[4],
-            "Cancel a timer or a whole reminder series the person set, only when asked, as in \"cancel my water reminder\". Give its id from the current list (read without pending_only), or its text if no id is known. By text, only a single matching item is cancelled. With several matches or none, you are told and nothing is cancelled. For a timer, cancel only an item whose kind is timer. For a reminder, only one whose kind is reminder. Leave the lamp's own hints to its skills.",
+            "End a timer or reminder for good. If the person names a break and wants the series to continue, use skip_reminder. For a permanent cancellation, as in \"cancel my water reminder\", give its id from the current list (read without pending_only), or its text if no id is known. By text, only a single matching item is cancelled. With several matches or none, you are told and nothing is cancelled. For a timer, cancel only an item whose kind is timer. For a reminder, only one whose kind is reminder. Leave the lamp's own hints to its skills.",
             json!({"id":id,"text":{"type":"string","description":"What the reminder or timer is for, in the person's words (\"drink water\"), when no id is known."}}),
             json!([]),
         ),

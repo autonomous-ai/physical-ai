@@ -46,10 +46,7 @@ pub fn lamps_own(name: &str) -> bool {
     name == crate::acts::SET_SETTING
         || pai_msgs::is_their_face(name)
         || name == pai_light::jobs::LIGHT
-        || SCHEDULE.contains(&name)
-        // Moving one of the lamp's own reminders to another time, and how long a timer still
-        // runs: pai-schedule's seventh and eighth functions, as Schedule keeps the night's limits for them too.
-        || [pai_schedule::tools::MOVE, pai_schedule::tools::CHANGE_TIMER].contains(&name)
+        || pai_schedule::tools::is_tool(name)
 }
 
 /// The settings on offer that the model may be given.
