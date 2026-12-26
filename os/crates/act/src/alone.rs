@@ -91,10 +91,10 @@ impl Alone {
         if !heard.r#final {
             return;
         }
-        let needs_judge = heard
-            .words
-            .as_deref()
-            .is_some_and(pai_msgs::address::needs_judge);
+        let needs_judge = pai_msgs::address::needs_judge_at(
+            heard.words.as_deref().unwrap_or_default(),
+            heard.words_before_name,
+        );
         if let Some(line) = self.line.as_mut().filter(|line| line.id == heard.line) {
             line.harm |= heard.harm;
             if heard.words.is_some() {
@@ -362,6 +362,14 @@ mod tests {
             assert!(!alone.waits(end));
             alone.heard(&line("a", json!({"words":"Caleb, can you hear me?"})), end);
             assert!(alone.waits(end));
+            alone.heard(
+                &line(
+                    "a",
+                    json!({"words":"Both lamps are broken.", "words_before_name":true}),
+                ),
+                end,
+            );
+            assert!(!alone.waits(end));
             alone.heard(&line("a", json!({"words":"The lamp was on."})), end);
             assert!(!alone.waits(end));
             alone.heard(&line("b", json!({"start_us":end})), end);
