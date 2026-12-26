@@ -2854,9 +2854,9 @@ fn the_product_never_sets_the_retired_task_approval_bypass() {
 /// pai-voice, once. Its readers are the voice (`coordinator`, its speech
 /// cache) and the voice's Schedule consumer (`reminders::consumer`,
 /// `ring_clips`), a child that keeps pai-voice's environment; the second
-/// route's worker reads it in none of its own (it takes `CheckLink` either
-/// way). A later edit that drops it, sets it twice, or names it in another
-/// unit fails here.
+/// route's worker is given it for the lines it makes ahead in the person's
+/// own voice (it takes `CheckLink` either way). A later edit that drops it,
+/// sets it twice, or names it in another unit fails here.
 #[test]
 fn the_product_turns_offline_rings_on_only_in_lamp_voice() {
     let name = pai_voice::offline_rings::ENVIRONMENT;

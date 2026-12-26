@@ -27,6 +27,10 @@ use std::{
     time::Duration,
 };
 
+/// At most this many of [`own_lines`] are kept: room for all of one voice's,
+/// about 90 (the route's 66 and the speech cache's at most 26), so none is
+/// made and paid for again, and some of an earlier voice's.
+const ROUTE_MOST_FILES: usize = 2 * MOST_FILES;
 /// Where the rendered lines are kept: the voice's own state (root's, 0700).
 pub const DIR: &str = "/var/lib/pai/voice/tts-cache";
 /// At most this many lines are kept; past it the oldest go first, never the
@@ -369,8 +373,11 @@ pub struct TtsCache {
     /// [`Self::streaming`]: Phonon on the lamp's say lines, played as
     /// their sound comes. None for every other voice.
     stream: Option<Stream>,
-    /// [`Self::keeping_fixed_lines_in_lamps`].
-    fixed_in_lamps: bool,
+    /// [`Self::with_fixed_lines_made_elsewhere`].
+    made_elsewhere: bool,
+    /// At most this many lines kept in [`Self::dir`]: [`MOST_FILES`], or
+    /// [`ROUTE_MOST_FILES`] for [`own_lines`].
+    most_files: usize,
 }
 
 impl std::fmt::Debug for TtsCache {
@@ -398,17 +405,19 @@ impl TtsCache {
             rendering: Mutex::new(std::collections::HashSet::new()),
             lamps: None,
             stream: None,
-            fixed_in_lamps: false,
+            made_elsewhere: false,
+            most_files: MOST_FILES,
         }
     }
 
     /// The fixed lines, the ones kept and warmed ([`Self::samples`],
-    /// [`Self::warm`]), stay the lamp's own voice's, kept under its key; only
-    /// the exact lines asked to say are rendered in this voice, each when
-    /// asked. For a voice with a request limit a minute (HeyGen's 30), whose
-    /// two dozen fixed lines are never rendered at once at the lamp's start.
-    pub fn keeping_fixed_lines_in_lamps(mut self) -> Self {
-        self.fixed_in_lamps = true;
+    /// [`Self::warm`]), are only ever rendered here in the lamp's own voice,
+    /// and played in this one once the answers' process has made and kept
+    /// them ([`own_lines`], the same files). For a voice with a request limit
+    /// a minute (HeyGen's 30): one process makes every line ahead, so it
+    /// alone counts that minute and answers go first.
+    pub fn with_fixed_lines_made_elsewhere(mut self) -> Self {
+        self.made_elsewhere = true;
         self
     }
 
@@ -579,9 +588,14 @@ impl TtsCache {
     /// [`Self::samples`] and the voice that said them: a line kept in the
     /// person's voice plays theirs even while it gives way.
     fn samples_said(&self, text: &str) -> Result<(Vec<i16>, SaidIn), String> {
-        if self.fixed_in_lamps
+        if self.made_elsewhere
             && let Some(lamps) = &self.lamps
         {
+            if !(lamps.lost)()
+                && let Some(theirs) = read(&self.path(text))
+            {
+                return Ok((theirs, SaidIn::Own));
+            }
             return lamps
                 .cache
                 .samples_here(text)
@@ -1054,6 +1068,20 @@ impl TtsCache {
             .fold(Ok(()), Result::and)
     }
 
+    /// `text` rendered and kept, unless it is already: whether it is new
+    /// kept. One that renders empty or too long is not, and never asked
+    /// again; any other failure is returned.
+    pub(crate) fn make(&self, text: &str) -> Result<bool, String> {
+        if self.kept(text).is_some() {
+            return Ok(false);
+        }
+        match self.samples(text) {
+            Ok(_) => Ok(self.kept(text).is_some()),
+            Err(why) if why == REFUSED => Ok(false),
+            Err(why) => Err(why),
+        }
+    }
+
     /// Written whole or not at all: the lamp is unplugged after a shutdown.
     fn store(&self, path: &Path, samples: &[i16]) -> std::io::Result<()> {
         fs::create_dir_all(&self.dir)?;
@@ -1109,14 +1137,15 @@ impl TtsCache {
                 others.push((at, entry.path()));
             }
         }
-        if kept < MOST_FILES {
+        let most = self.most_files;
+        if kept < most {
             return Ok(());
         }
         others.sort();
-        let over = kept + 1 - MOST_FILES;
+        let over = kept + 1 - most;
         if others.len() < over {
             return Err(std::io::Error::other(format!(
-                "{MOST_FILES} lines kept already, all the owner's"
+                "{most} lines kept already, all the owner's"
             )));
         }
         for (_, path) in &others[..over] {
@@ -1458,6 +1487,82 @@ fn render_pcm(
     })
 }
 
+/// `text` rendered whole in the person's own voice `own`, at `base_url`, as
+/// a line made ahead of its need ([`PcmTts::line_ahead`]): it waits while
+/// answers need the service. On a runtime of its own.
+///
+/// [`PcmTts::line_ahead`]: crate::second_provider::net::PcmTts::line_ahead
+fn render_pcm_ahead(
+    base_url: &str,
+    own: &crate::second_config::OwnPcmVoice,
+    text: &str,
+) -> Result<Vec<i16>, String> {
+    use crate::second_provider::net::PcmTts;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|why| why.to_string())?;
+    runtime.block_on(async {
+        PcmTts::persons(own.provider, base_url, own.key.expose().trim(), &own.voice)
+            .map_err(|why| why.to_string())?
+            .line_ahead(text, render_within(text))
+            .await
+            .map_err(|why| why.to_string())
+    })
+}
+
+/// Every line said ahead in the person's own voice `own`, at `base_url`: the
+/// route's ([`crate::second_provider`]'s wait sounds, fixed answers and care
+/// line) and the speech cache's fixed lines. The answers' process makes each
+/// ([`TtsCache::make`], [`render_pcm_ahead`]) and keeps it in `dir`, so a
+/// lamp that starts again has them at once and the person pays for each
+/// once; the speech cache, in another process, plays its own from the same
+/// files ([`TtsCache::with_fixed_lines_made_elsewhere`]).
+pub(crate) fn own_lines(
+    dir: &Path,
+    base_url: &str,
+    own: &crate::second_config::OwnPcmVoice,
+) -> TtsCache {
+    let (at, asks) = (base_url.to_owned(), own.clone());
+    let render = Box::new(move |text: &str| render_pcm_ahead(&at, &asks, text));
+    own_lines_by(dir, base_url, own, render)
+}
+
+/// [`own_lines`] rendered by `render`. Their key has no language: the
+/// service is told none, the words are in the owner's already, and the two
+/// processes read the route's language in two ways (`language::heard_in`).
+fn own_lines_by(
+    dir: &Path,
+    base_url: &str,
+    own: &crate::second_config::OwnPcmVoice,
+    render: Render,
+) -> TtsCache {
+    let voice = own_pcm_voice(own.provider.id(), &own.voice, base_url);
+    let mut lines = TtsCache::new(dir, &voice, pcm_model(own.provider.name()), "", render);
+    lines.most_files = ROUTE_MOST_FILES;
+    lines
+}
+
+/// Where [`own_lines`] are kept on a lamp, `folder` the speech cache's.
+fn route_dir(folder: &Path) -> PathBuf {
+    folder.join("route")
+}
+
+/// [`own_lines`] as the answers' process has them on a lamp, with the fixed
+/// lines the speech cache says here ([`TtsCache::warm_lines`]).
+pub(crate) fn own_lines_here(base_url: &str, own: &crate::second_config::OwnPcmVoice) -> TtsCache {
+    let dir = route_dir(&crate::sim_state::folder(DIR));
+    settled(own_lines(&dir, base_url, own))
+}
+
+/// `cache` with the owner's language and the lines this lamp's switches keep.
+fn settled(cache: TtsCache) -> TtsCache {
+    cache
+        .speaking(crate::language::at_start())
+        .keeping_outage_lines(true)
+        .keeping_offline_rings(crate::offline_rings::on())
+}
+
 /// `text` rendered whole by Phonon on the lamp (#8754), `pai-phonon` at
 /// `socket` in `voice`, within [`phonon_render_within`], on a runtime of its own;
 /// an error when it is not up ([`NOT_UP`]: the model still being loaded or
@@ -1776,18 +1881,18 @@ pub(crate) fn voiced(
     // exact one through the say service, in their voice, as the route's
     // answers are; before, all of them were the lamp's. `with_own_keys`
     // keeps it alone, never beside another own voice, and leaves it out
-    // where the service lacks the lamp's language. HeyGen's fixed lines stay
-    // the lamp's own (a request limit a minute, and two dozen lines at start);
-    // Gradium's, with no such limit, are kept in theirs.
+    // where the service lacks the lamp's language. HeyGen's fixed lines are
+    // the lamp's own till the answers' process has made theirs, as its limit a
+    // minute has room; Gradium's, with no such limit, are theirs at once.
     if let Some(pcm) = own.hosted.own_pcm_voice.clone() {
         let at = pcm.provider.base_url();
         let voice = own_pcm_voice(pcm.provider.id(), &pcm.voice, at);
         let name = pcm.provider.name();
-        let fixed_in_lamps = pcm.provider == crate::second_config::PcmProvider::HeyGen;
+        let limited = pcm.provider == crate::second_config::PcmProvider::HeyGen;
         let lost = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let refused = Arc::clone(&lost);
         let render = (renderers.pcm)(
-            pcm,
+            pcm.clone(),
             Box::new(move |status| {
                 if !refused.swap(true, std::sync::atomic::Ordering::AcqRel) {
                     eprintln!(
@@ -1798,20 +1903,18 @@ pub(crate) fn voiced(
         );
         eprintln!(
             "pai-voice: the speech cache keeps its lines in the person's own {name} voice, apart from the lamp's{} (PAI_OWN_KEYS)",
-            if fixed_in_lamps {
-                ", but for the fixed lines, which stay the lamp's"
+            if limited {
+                ", the fixed lines the lamp's till theirs are made"
             } else {
                 ""
             }
         );
-        let cache = settled(TtsCache::new(
-            dir,
-            &voice,
-            pcm_model(name),
-            &language,
-            render,
-        ))
-        .giving_way_to(
+        let cache = if limited {
+            own_lines_by(&route_dir(dir), at, &pcm, render).with_fixed_lines_made_elsewhere()
+        } else {
+            TtsCache::new(dir, &voice, pcm_model(name), &language, render)
+        };
+        return settled(cache).giving_way_to(
             lamps_cache(lamps),
             Box::new(move || lost.load(std::sync::atomic::Ordering::Acquire)),
             match name {
@@ -1819,11 +1922,6 @@ pub(crate) fn voiced(
                 _ => "the person's own HeyGen voice",
             },
         );
-        return if fixed_in_lamps {
-            cache.keeping_fixed_lines_in_lamps()
-        } else {
-            cache
-        };
     }
     if own.hosted.lamps_voice.is_some() {
         let mut own = own;
@@ -1892,12 +1990,6 @@ pub fn built_from_environment() -> Option<TtsCache> {
         _ => None,
     };
     let lamps = lamps_config(&own);
-    let settled = |cache: TtsCache| {
-        cache
-            .speaking(crate::language::at_start())
-            .keeping_outage_lines(true)
-            .keeping_offline_rings(crate::offline_rings::on())
-    };
     // Another of the lamp's voices (#7485): the same service and model,
     // only its voice changed, for ElevenLabs, whose voices the lamp names;
     // always with the lamp's own key, never the person's (#8367).
@@ -3091,61 +3183,121 @@ mod tests {
         );
     }
 
-    /// HeyGen allows 30 speech requests a minute, so the lamp never renders
-    /// its two dozen fixed lines in a HeyGen voice at its start: they stay
-    /// the lamp's own voice's, kept under its key, and only a line asked to
-    /// say is rendered, each when asked, in the person's voice. A line theirs
-    /// fails (a 429 included) is the lamp's, never left unsaid.
+    /// HeyGen allows 30 speech requests a minute, counted by the answers'
+    /// process alone, so the speech cache never asks it for a line ahead: its
+    /// fixed lines are the lamp's own voice's, kept under its key, till the
+    /// answers' process has made theirs, and theirs from then on. Only a line
+    /// asked to say is rendered here in the person's voice, each when asked;
+    /// one that fails (a 429 included) is the lamp's, never left unsaid.
     #[test]
-    fn heygen_says_the_say_lines_and_leaves_the_fixed_lines_to_the_lamps_own_voice() {
+    fn heygens_fixed_lines_are_never_asked_for_here_and_play_once_made_elsewhere() {
         use crate::second_config::PcmProvider;
         let dir = scratch("own_heygen_said");
-        let (renderers, asked) = stand_ins(Google::Speaks);
-        let cache = voiced(
-            with_pcm("heygen-said", PcmProvider::HeyGen),
-            None,
-            &dir,
-            renderers,
-            &|cache| cache,
-        );
-        assert_eq!(
-            cache.render_once("ok, to the voice").unwrap(),
-            vec![4; 2_400],
-            "a say line: theirs"
-        );
-        assert_eq!(
-            cache.samples(pai_msgs::GOING_TO_SLEEP).unwrap(),
-            vec![1; 2_400],
-            "a fixed line: the lamp's"
-        );
+        let heygen = Arc::new(Mutex::new(Google::Speaks));
+        let (renderers, asked) = stand_ins_as(Arc::clone(&heygen));
+        let config = with_pcm("heygen-said", PcmProvider::HeyGen);
+        let own = config.hosted.own_pcm_voice.clone().unwrap();
+        let cache = voiced(config, None, &dir, renderers, &|cache| cache);
+        cache.warm(WARM).unwrap();
         cache.warm(WARM).unwrap();
         assert_eq!(
             *asked.lock().unwrap(),
-            ["heygen:NoJdNY6JTz".to_owned(), "lamp:Rachel".to_owned(),]
-                .into_iter()
-                .chain(WARM.iter().skip(1).map(|_| "lamp:Rachel".to_owned()))
-                .collect::<Vec<_>>(),
-            "the warming asked HeyGen for none of the fixed lines"
+            vec!["lamp:Rachel"; WARM.len()],
+            "HeyGen is asked for none of them"
         );
-        assert!(cache.identity().starts_with(&format!(
-            "own-heygen:NoJdNY6JTz@{}|heygen-voice-1|",
-            pai_msgs::own_voice::HEYGEN_API
-        )));
-        // The fixed lines are kept as the lamp's, and read back at once.
-        assert_eq!(cache.kept(pai_msgs::GOING_TO_SLEEP), Some(vec![1; 2_400]));
-        assert_eq!(kept_names(&dir).len(), WARM.len());
-        // A failing HeyGen: the say line is the lamp's.
-        let dir = scratch("own_heygen_fails");
-        let (renderers, asked) = stand_ins(Google::Fails);
-        let cache = voiced(
-            with_pcm("heygen-fails", PcmProvider::HeyGen),
-            None,
-            &dir,
-            renderers,
-            &|cache| cache,
+        for line in WARM {
+            assert_eq!(cache.kept(line), Some(vec![1; 2_400]), "{line}");
+        }
+        // The answers' process, over the same folder, makes one.
+        let base = PcmProvider::HeyGen.base_url();
+        let made = Arc::new(AtomicUsize::new(0));
+        let makes = |samples: usize| {
+            let made = Arc::clone(&made);
+            let render = Box::new(move |_: &str| {
+                made.fetch_add(1, Ordering::SeqCst);
+                Ok(vec![4; samples])
+            });
+            own_lines_by(&route_dir(&dir), base, &own, render)
+        };
+        let answers = makes(2_400);
+        assert_eq!(answers.make(WARM[0]), Ok(true));
+        assert_eq!(answers.make(WARM[0]), Ok(false), "made once");
+        assert_eq!(makes(2_400).make(WARM[0]), Ok(false), "by any start");
+        assert_eq!(made.load(Ordering::SeqCst), 1);
+        assert_eq!(cache.samples(WARM[0]).unwrap(), vec![4; 2_400]);
+        assert_eq!(cache.kept(WARM[0]), Some(vec![4; 2_400]));
+        assert_eq!(cache.kept(WARM[1]), Some(vec![1; 2_400]), "not made yet");
+        // One it renders empty stays the lamp's, and is not asked for again.
+        let empty = makes(0);
+        assert_eq!(empty.make(WARM[1]), Ok(false));
+        assert_eq!(empty.make(WARM[1]), Ok(false));
+        assert_eq!(made.load(Ordering::SeqCst), 2);
+        assert_eq!(cache.samples(WARM[1]).unwrap(), vec![1; 2_400]);
+        // Half written, its place not taken yet: the lamp's.
+        let half = answers.path(WARM[2]).with_extension("tmp");
+        fs::write(half, b"RIFF").unwrap();
+        assert_eq!(cache.samples(WARM[2]).unwrap(), vec![1; 2_400]);
+        // Another voice of theirs: none of these.
+        let mut other = own.clone();
+        other.voice = "another".into();
+        let other = own_lines(&route_dir(&dir), base, &other);
+        assert_eq!(other.kept(WARM[0]), None);
+        // A line asked to say is theirs; failing, the lamp's, and two in a
+        // row give way, a kept line of theirs still played.
+        asked.lock().unwrap().clear();
+        assert_eq!(cache.render_once("Build passed.").unwrap(), vec![4; 2_400]);
+        *heygen.lock().unwrap() = Google::Fails;
+        for _ in 0..3 {
+            assert_eq!(cache.render_once("Build passed.").unwrap(), vec![1; 2_400]);
+        }
+        let (theirs, lamps) = ("heygen:NoJdNY6JTz", "lamp:Rachel");
+        assert_eq!(
+            *asked.lock().unwrap(),
+            [theirs, theirs, lamps, theirs, lamps, lamps]
         );
-        assert_eq!(cache.render_once("Build passed.").unwrap(), vec![1; 2_400]);
-        assert_eq!(*asked.lock().unwrap(), ["heygen:NoJdNY6JTz", "lamp:Rachel"]);
+        assert_eq!(cache.samples(WARM[0]).unwrap(), vec![4; 2_400]);
+    }
+
+    /// Once HeyGen refuses the person's key, every line is the lamp's, one
+    /// made in theirs before included.
+    #[test]
+    fn a_refused_heygen_key_leaves_every_line_the_lamps() {
+        use crate::second_config::PcmProvider;
+        let dir = scratch("own_heygen_refused");
+        let (renderers, _) = stand_ins(Google::Refuses);
+        let config = with_pcm("heygen-refused", PcmProvider::HeyGen);
+        let own = config.hosted.own_pcm_voice.clone().unwrap();
+        let cache = voiced(config, None, &dir, renderers, &|cache| cache);
+        cache.warm(WARM).unwrap();
+        let render = Box::new(|_: &str| Ok(vec![4; 2_400]));
+        let answers = own_lines_by(
+            &route_dir(&dir),
+            PcmProvider::HeyGen.base_url(),
+            &own,
+            render,
+        );
+        assert_eq!(answers.make(WARM[0]), Ok(true));
+        assert_eq!(cache.samples(WARM[0]).unwrap(), vec![4; 2_400]);
+        assert_eq!(cache.render_once("Hello.").unwrap(), vec![1; 2_400]);
+        assert_eq!(cache.samples(WARM[0]).unwrap(), vec![1; 2_400]);
+        assert_eq!(cache.kept(WARM[0]), Some(vec![1; 2_400]));
+    }
+
+    /// The folder of [`own_lines`] holds every line of one voice's, so none
+    /// goes to make room for another and is paid for again.
+    #[test]
+    fn every_own_line_of_one_voice_is_kept() {
+        use crate::second_config::PcmProvider;
+        let dir = scratch("own_heygen_room");
+        let config = with_pcm("heygen-room", PcmProvider::HeyGen);
+        let own = config.hosted.own_pcm_voice.clone().unwrap();
+        let render = Box::new(|_: &str| Ok(vec![4; 240]));
+        let lines = own_lines_by(&dir, PcmProvider::HeyGen.base_url(), &own, render);
+        for n in 0..MOST_FILES + 26 {
+            assert_eq!(lines.make(&format!("Line {n}.")), Ok(true));
+        }
+        assert_eq!(kept_names(&dir).len(), MOST_FILES + 26);
+        assert!(lines.kept("Line 0.").is_some());
     }
 
     /// The render behind the person's Gradium and HeyGen lines asks the
