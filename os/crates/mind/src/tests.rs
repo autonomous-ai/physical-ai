@@ -9402,14 +9402,12 @@ async fn a_line_over_a_story_is_answered_knowing_where_it_stopped() {
     }
 }
 
-/// A sound cut the answer and no words came of it: the model is asked, with what was heard and what
-/// was not and no functions, and its choice stands: the rest, or nothing. A quiet keeps the answer
-/// held, so the next sound is told of it too. A sound that cut nothing asks no model.
+/// A sound with no words asks no model, also when it is told as having cut an answer: nobody spoke, so
+/// nothing is said to it. The next line with words is answered as any is.
 #[tokio::test]
-async fn a_cut_with_no_words_is_the_models_to_answer() {
+async fn a_sound_with_no_words_asks_no_model() {
     let model = Scripted::new(vec![
         Turn::says(&["Once upon a time. ", "Then a ship came."]),
-        Turn::says(&["[quiet]"]),
         Turn::says(&["Then a ship came."]),
     ]);
     let mind = Mind::new(
@@ -9419,99 +9417,26 @@ async fn a_cut_with_no_words_is_the_models_to_answer() {
         Arc::new(Stage::default()),
     );
     hear(&mind, line("l-1", "tell me a story")).await;
-    let sound = |id: &str| Line {
-        cut: Some(CutHeard {
-            line: "l-1".into(),
-            heard: 14,
-            unheard: false,
-        }),
-        ..line(id, "")
+    let cut = CutHeard {
+        line: "l-1".into(),
+        heard: 14,
+        unheard: false,
     };
-    let (heard, out) = hear_how(&mind, sound("l-2")).await;
-    assert_eq!(heard.ended, ended::WHOLE);
-    assert!(!heard.decision.said && out.is_empty(), "{out:?}");
-    let (_, out) = hear_how(&mind, sound("l-3")).await;
-    assert_eq!(out.concat().trim(), "Then a ship came.");
-    let asked = model.asked();
-    let note = "They heard: \"Once upon a time.\" They did not yet hear: \"Then a ship came.\"";
-    for ask in &asked[1..] {
-        assert!(ask.words.contains(note), "{}", ask.words);
-    }
-    let (heard, _) = hear_how(&mind, line("l-4", "")).await;
-    assert_eq!(heard.ended, quiet::NO_WORDS);
-    assert_eq!(model.asked().len(), 3, "the model isn't asked");
-}
-
-/// A model that fails, or is past its limit, when only a sound asked it: the answer ends as one with
-/// no words, so the voice tells nobody that it failed. One that fails a person's words still does.
-#[tokio::test]
-async fn a_model_that_fails_a_sound_with_no_words_tells_nobody() {
-    for (end, why) in [
-        (End::Failed, quiet::MODEL_FAILED),
-        (End::UsageLimit(1), quiet::USAGE_LIMIT),
-    ] {
-        let mind = Mind::new(
-            Scripted::new(vec![
-                Turn::says(&["Once upon a time. ", "Then a ship came."]),
-                Turn::says(&[]).ending(end),
-                Turn::says(&[]).ending(end),
-            ]),
-            Arc::new(Called::default()),
-            Arc::new(Kept::default()),
-            Arc::new(Stage::default()),
-        );
-        hear(&mind, line("l-1", "tell me a story")).await;
-        let sound = Line {
-            cut: Some(CutHeard {
-                line: "l-1".into(),
-                heard: 14,
-                unheard: false,
-            }),
-            ..line("l-2", "")
-        };
-        let (heard, out) = hear_how(&mind, sound).await;
+    for (id, cut) in [("l-2", Some(cut)), ("l-3", None)] {
+        let (heard, out) = hear_how(
+            &mind,
+            Line {
+                cut,
+                ..line(id, "")
+            },
+        )
+        .await;
         assert_eq!(heard.ended, quiet::NO_WORDS);
         assert!(!heard.decision.said && out.is_empty(), "{out:?}");
-        let (heard, _) = hear_how(&mind, line("l-3", "go on")).await;
-        assert_eq!(heard.ended, why);
     }
-}
-
-/// Once the lamp has gone on after a sound with no words, the cut is over: the next line isn't told
-/// that the rest wasn't heard. After a quiet it wasn't, so that line is.
-#[tokio::test]
-async fn a_line_after_the_lamp_went_on_is_not_told_of_the_cut() {
-    for (says, told) in [("Then a ship came.", false), ("[quiet]", true)] {
-        let (mind, model, _, stage) = acting(
-            vec![
-                Turn::says(&["Once upon a time. ", "Then a ship came."]),
-                Turn::says(&[says]),
-                Turn::says(&["Okay."]),
-            ],
-            Stage::default(),
-        );
-        let (first, _) = hear(&mind, line("l-1", "tell me a story")).await;
-        stage
-            .outcomes
-            .keep(words_ended(&first.id, "say", Went::Cut, Some("person")));
-        let sound = Line {
-            cut: Some(CutHeard {
-                line: "l-1".into(),
-                heard: 14,
-                unheard: false,
-            }),
-            ..line("l-2", "")
-        };
-        hear(&mind, sound).await;
-        hear(&mind, line("l-3", "nice story")).await;
-        let asked = model.asked();
-        assert_eq!(asked.len(), 3);
-        assert_eq!(
-            asked[2].system.contains(repair::CUT_NOTE),
-            told,
-            "after {says}"
-        );
-    }
+    assert_eq!(model.asked().len(), 1);
+    let (_, out) = hear_how(&mind, line("l-4", "go on")).await;
+    assert_eq!(out.concat().trim(), "Then a ship came.");
 }
 
 fn judged_as(line: &str, kind: pai_msgs::CallKind) -> pai_msgs::CallVerdict {
