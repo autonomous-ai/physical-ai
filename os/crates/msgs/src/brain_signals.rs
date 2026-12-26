@@ -86,6 +86,9 @@ pub struct WorldSignals {
     /// What the talk looks up on the web for somebody (`talk/state`'s `looking`, contract 0.315).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub looking: Vec<crate::TalkLook>,
+    /// Somebody here is in need, since when (`talk/state`'s `in_need_us`, contract 0.339).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub in_need_us: Option<u64>,
 }
 
 /// The talk under way (contract 0.162): the line the talk is at (`talk/state`), else the one the voice

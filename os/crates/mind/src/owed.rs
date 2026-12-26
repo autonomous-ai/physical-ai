@@ -179,7 +179,7 @@ pub(crate) fn request_for(begins: &str, what: &str) -> ActRequest {
 }
 
 /// That ask, made at `at_us`.
-fn asked(begins: &str, what: &str, at_us: u64) -> ActRequest {
+pub(crate) fn asked(begins: &str, what: &str, at_us: u64) -> ActRequest {
     let id = format!("{begins}{at_us}");
     ActRequest {
         cause: Some(id.clone()),

@@ -506,6 +506,7 @@ impl Signals {
         now.talk = self.talk_at(now_us);
         if holds(self.talk_at, us(TalkState::LASTS)) {
             now.looking.clone_from(&self.talk.looking);
+            now.in_need_us = self.talk.in_need_us;
         }
         now
     }
