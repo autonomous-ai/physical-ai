@@ -81,6 +81,20 @@ fn function(name: &str, description: &str, parameters: Value) -> Value {
     }})
 }
 
+/// Contract 0.296 offers one switch for all installed skills. The older
+/// talk only has the made-package switch. Offer exactly one, also during
+/// the join when the two changes can be installed in either order.
+pub fn extend(offered: &mut Vec<Value>) {
+    let general = offered
+        .iter()
+        .any(|tool| tool["function"]["name"] == "turn_skills");
+    offered.extend(
+        tools()
+            .into_iter()
+            .filter(|tool| !general || tool["function"]["name"] != ActRequest::OFF_SKILL),
+    );
+}
+
 /// The task functions the model is offered, with the voice's names and wire.
 pub fn tools() -> Vec<Value> {
     let named = || {
