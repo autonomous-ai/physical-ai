@@ -510,6 +510,13 @@ class Chain(unittest.TestCase):
         self.assertEqual(judged(rows + [(12.9, *back[1:]), begun]), ["closed: no line is answered"])
         self.assertEqual(judged([r for r in rows if r[0] < 20] + [senses(20), muted(20.1, True), muted(21, True)]), ["opened: awake within a second, but for a person's own mute"])
         self.assertEqual(judged(rows + [muted(12), muted(12.1, True)]), ["asleep and awake once each, not to and fro"])
+        # Shaken, it is open for less than a second: awake in it or not yet, and never still awake in the next one.
+        shaken = [senses(20.4, "slide"), muted(20.5, True), senses(25), muted(25.1)]
+        self.assertEqual(judged([r for r in rows if r[0] != 21] + shaken), [])
+        self.assertEqual(judged([r for r in rows if r[0] not in (20.1, 21)] + shaken), [])
+        self.assertEqual(judged([r for r in rows if r[0] != 21] + [r for r in shaken if r[0] != 25.1]), ["opened: awake within a second, but for a person's own mute"])
+        # For a moment nobody can tell where it stands: no opening.
+        self.assertEqual(judged(rows + [senses(14, "unknown"), senses(14.02, "slide")]), [])
         own = [muted(1, chosen=True), muted(9, chosen=True)]
         self.assertEqual(judged(own + [r for r in rows if r[1] != "gate/muted" or 9 < r[0] < 20] + [muted(20.1, chosen=True)]), [])
         self.assertEqual(judged(own + [r for r in rows if r[1] != "gate/muted" or r[0] > 9]), ["opened: awake within a second, but for a person's own mute"])
@@ -580,6 +587,10 @@ class Chain(unittest.TestCase):
     def test_a_stop_as_it_was_said(self):
         said = (9.7, 10, "Stop.", True)
         self.assertEqual(self.broken(self.judged(STOP, said), 1), [])
+        # A scene plays the sound, and the word 1.4 s later: one stop, asked for by its word.
+        late = [(m[0] + 1.4, *m[1:]) if 10.45 < m[0] < 11 else m for m in STOP] + [(10.45, "gate/hold", "gate", {"scopes": []})]
+        table = self.judged(late, (10, 10, "stop", True), (11.4, 11.4, "stop", False))
+        self.assertEqual((len(table[1]), self.broken(table, 1)), (1, []))
         # Nobody said it, and it cut its words.
         table = self.judged(STOP, (2, 3, "Nice weather today.", False))
         self.assertEqual((table[1], self.broken(table, 22)), ([], ["no stop is asked for it", "the lamp is let go again", "its words go on, to their end"]))

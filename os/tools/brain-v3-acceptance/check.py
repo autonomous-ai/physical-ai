@@ -6489,27 +6489,30 @@ def scene_made_moments(messages, report, args, requests):
 
 
 def scene_made_stops(messages, report, args, requests):
-    """Each stop and each wait finds the lamp speaking and has it quiet within a second. After a stop it says nothing for ten seconds; after a
+    """Each stop and each wait finds the lamp speaking and has it quiet within a second of its word: the sound of one
+    holds its moves alone (contract 0.403), and how long it talked on after that is only told. After a stop it says nothing for ten seconds; after a
     wait nothing until "go on", and then it speaks again within three."""
     cases, lines, states = the_cases(report, args), heard_lines(messages), on(messages, "voice/state")
     sounds = [m for m in on(messages, "stop/heard") if not m.payload.get("word")]
     asks = [m for m in lines if "tell me about" in m.payload["text"].lower()]
     if not report.check(len(asks) == len(cases), "every-answer-asked-for", f"{len(asks)} of {len(cases)} asks heard"):
         return
-    ends, slowest = [m.at_us for m in asks[1:]] + [float("inf")], 0
+    ends, slowest, from_sound = [m.at_us for m in asks[1:]] + [float("inf")], 0, []
     for number, (case, ask, end) in enumerate(zip(cases, asks, ends), 1):
         how, wrong = case["how"], []
         mine = [m for m in lines if ask.at_us < m.at_us < end]
         word = next((m for m in mine if re.search(r"\b(stop|wait)\b", m.payload["text"].lower())), None)
-        cut = next((m for m in sounds if ask.at_us < m.at_us < end), None) if how == "sound" else word
-        if cut is None or word is None:
+        sound = next((m for m in sounds if ask.at_us < m.at_us < end), None) if how == "sound" else word
+        if sound is None or word is None:
             one_case(report, f"stop-{number}", [f"{how}: never heard, so nothing is shown"], "")
             continue
-        before = [m for m in states if m.n < cut.n]
+        before = [m for m in states if m.n < sound.n]
         if not before or before[-1].payload.get("state") != "speaking":
             wrong.append("the lamp wasn't speaking, so nothing is shown")
-        quiet = next((m for m in states if m.n > cut.n and m.payload.get("state") != "speaking"), None)
-        took = (quiet.at_us - cut.at_us) / 1e6 if quiet else None
+        quiet = next((m for m in states if m.n > sound.n and m.payload.get("state") != "speaking"), None)
+        took = max(0, quiet.at_us - word.at_us) / 1e6 if quiet else None
+        if quiet and how == "sound":
+            from_sound.append((quiet.at_us - sound.at_us) / 1e6)
         if took is None or took > STOP_WITHIN_US / 1e6:
             wrong.append("it talked on" if took is None else f"quiet only after {took:.1f} s")
         else:
@@ -6523,7 +6526,7 @@ def scene_made_stops(messages, report, args, requests):
         if go and not any(m.payload.get("state") == "speaking" for m in states if go.at_us < m.at_us <= go.at_us + GO_ON_WITHIN_US):
             wrong.append("didn't go on within 3 s of \"go on\"")
         one_case(report, f"stop-{number}", [f"{how}: {what}" for what in wrong], f"{how}, {case['after_s']} s after the ask: quiet after {took or 0:.1f} s")
-    report.say("INFO", "quiet-after", f"longest {slowest:.1f} s")
+    report.say("INFO", "quiet-after", f"longest {slowest:.1f} s" + (f"; from its sound alone {max(from_sound):.1f} s" if from_sound else ""))
 
 
 # How soon after the other voice is over an answer that waited for it begins.
@@ -6547,8 +6550,13 @@ def scene_made_beside(messages, report, args, requests):
             wrong.append("never said" if not mine else "never said to its end")
         elif len(whole) > 1:
             wrong.append(f"said {len(whole)} times")
-        # A line is told as it ends, so when it began is the voice's state before that.
-        began = next((m.at_us for m in reversed(states) if whole and m.n < whole[0].n and m.payload.get("state") == "speaking"), None)
+        # A line is told as it ends, so when it began is the voice's state before that, which is said again every second.
+        began = None
+        for m in reversed([m for m in states if whole and m.n < whole[0].n]):
+            if m.payload.get("state") == "speaking":
+                began = m.at_us
+            elif began:
+                break
         took = (began - over) / 1e6 if began else 0
         if began and began < over - 200_000:
             wrong.append(f"begun {-took:.1f} s before the other voice was over")

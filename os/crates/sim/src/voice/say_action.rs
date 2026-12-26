@@ -239,7 +239,7 @@ struct Talk {
     unbroken: bool,
     /// It may come between two sentences of an answer ([`comes_between`]).
     between: bool,
-    /// Somebody said another line to the lamp: not begun, it isn't said ([`Now::lets_go`]).
+    /// Somebody said another line to the lamp ([`Now::lets_go`]), or stop: not begun, it isn't said.
     let_go: Arc<AtomicBool>,
 }
 
@@ -268,6 +268,20 @@ struct Taken {
     asked_us: u64,
     cancel: Arc<AtomicBool>,
     talk: Option<Talk>,
+}
+
+impl Taken {
+    /// Its talk, if it is one of `those`, isn't said any more unless it has begun.
+    fn let_go(&self, done: &mpsc::Sender<(String, Ended)>, those: impl Fn(&Talk) -> bool) {
+        let Some(talk) = self.talk.as_ref().filter(|talk| those(talk)) else {
+            return;
+        };
+        talk.let_go.store(true, Ordering::SeqCst);
+        // With its last piece not in, nobody is saying it.
+        if talk.ended.is_none() {
+            let _ = done.send((self.goal.clone(), not_begun(INTERRUPTED, Some(0))));
+        }
+    }
 }
 
 /// Says `body`'s line once its turn comes, unless `cancelled` first or its
@@ -915,16 +929,16 @@ fn serve_on(
         if let Some(line) = now.lets_go() {
             for taken in &active {
                 let its_cause = taken.ask.as_ref().and_then(|ask| ask.cause.as_ref());
-                let Some(talk) = (taken.talk.as_ref())
-                    .filter(|talk| talk.line != line && its_cause != Some(&line))
-                else {
-                    continue;
-                };
-                talk.let_go.store(true, Ordering::SeqCst);
-                // With its last piece not in, nobody is saying it.
-                if talk.ended.is_none() {
-                    let _ = done.send((taken.goal.clone(), not_begun(INTERRUPTED, Some(0))));
+                if its_cause != Some(&line) {
+                    taken.let_go(&done, |talk| talk.line != line);
                 }
+            }
+        }
+        // As `Desk::stop` does: all that was asked before they said it ends.
+        let stopped_us = locked(&voices.state).stopped_us.take();
+        if let Some(stopped_us) = stopped_us {
+            for taken in active.iter().filter(|taken| taken.asked_us <= stopped_us) {
+                taken.let_go(&done, |_| true);
             }
         }
         while let Ok((goal, how)) = ended.try_recv() {

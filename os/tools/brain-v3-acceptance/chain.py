@@ -1071,12 +1071,16 @@ def slide(bus, case):
     steps.append((WRONG, f"{len(answers)} answered") if answers else (RIGHT, ""))
     if not case["opened"]:
         return steps + [(NOTHING, "it wasn't opened")] * 2
-    after = bus.on("gate/muted", z, z + S)
-    if chosen:
+    # A shaken slide is closed again within the second: it is judged for as long as it was open.
+    again = case.get("again") or bus.end_us
+    after = bus.on("gate/muted", z, min(z + S, again - 1))
+    if again < z + S and not after:
+        steps.append((NOTHING, "closed again at once"))
+    elif chosen:
         steps.append((RIGHT, "") if after and after[-1].body.get("muted") else (WRONG, "the person's own mute is gone"))
     else:
         steps.append((RIGHT, "") if after and not after[-1].body.get("muted") else (WRONG, "still asleep"))
-    states = [asleep(m) for m in bus.on("gate/muted", a, z + 2 * S)]
+    states = [asleep(m) for m in bus.on("gate/muted", a, min(z + 2 * S, again - 1))]
     turns = sum(one != other for one, other in zip(states, states[1:]))
     steps.append((WRONG, f"{turns} times to and fro") if turns > 2 else (RIGHT, ""))
     return steps
@@ -1317,17 +1321,18 @@ def talked(bus, said, start_us):
     ended = {m.body.get("line"): m.body["ended_us"] for m in bus.of["call/verdict"] if m.body.get("ended_us")}
     kinds = {m.body.get("line"): m.body["kind"] for m in bus.of["call/verdict"] if m.body.get("kind") in ("stop", "pause")}
     for s in (s for s in said if s.words):
-        until = min([a for a in spoken if a > s.e + S // 10 and a > s.a + S] or [bus.end_us])
+        kind = stop_kind(s.words)
+        # A stop's sound and its words a moment later are one stop, so what comes next is neither.
+        its_words = {other.a for other in said if kind and stop_kind(other.words) and s.a <= other.a < s.e + 2 * S}
+        until = min([a for a in spoken if a > s.e + S // 10 and a > s.a + S and a not in its_words] or [bus.end_us])
         # A line is whose voice is in it: two people's, when it took in both. One whose way isn't recorded goes by when its words came.
         its = [m for m in finals if in_line(bus, m, s) or m.body.get("line") not in spans and s.a - S // 2 <= m.at_us <= min(s.e + 4 * S, max(s.e + S, until)) and id(m) not in theirs]
         for m in its:
             holds[m.body.get("line")] += 1
         theirs |= {id(m) for m in its}
-        kind = stop_kind(s.words)
         if kind:
             hit = [m for m in sounds if s.a - S // 2 <= m.at_us <= s.e + 3 * S // 2]
             used |= {id(m) for m in hit}
-            # A stop's sound and its words a moment later are one stop.
             if last is not None and s.a - last < 2 * S:
                 continue
             last = s.e
@@ -1407,9 +1412,14 @@ def cases_of(bus, said, start_us, hands=None):
     cases[23] = [case for case in cases[5] if case.get("nobody") and case["line"] in wordy]
     closed = None
     for m in bus.of["gate/senses"]:
+        # For a moment nobody can tell where it stands: it stands as it did.
+        if m.body.get("why") == "unknown":
+            continue
         is_shut = m.body.get("why") == "slide"
         if is_shut and closed is None:
             closed = m.at_us
+            if cases[21]:
+                cases[21][-1]["again"] = closed
         elif not is_shut and closed is not None:
             cases[21].append({"from": closed, "until": m.at_us, "opened": True, "id": f"the slide at {(closed - start_us) / S:.0f} s"})
             closed = None
