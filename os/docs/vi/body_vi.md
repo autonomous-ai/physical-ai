@@ -324,7 +324,7 @@ sau lần cuối thấy hay nghe họ: người đang ngồi đọc rồi ngẩn
 lần thấy mặt cuối lúc còn gập; đứng xong thì cái nhìn quay nốt phần còn lại.
 Không có yêu cầu nhìn thì đèn đứng dậy nhìn thẳng. Chưa chạy trên đèn thật.
 Một câu mà `pai-mind` nói là dành cho đèn (`call/verdict` mở, `why` là `name` hay `for_me`,
-hợp đồng 0.288) cũng là một lần gọi, kể cả khi tai không nghe ra tên. Mỗi câu chỉ tính một lần,
+hợp đồng 0.289) cũng là một lần gọi, kể cả khi tai không nghe ra tên. Mỗi câu chỉ tính một lần,
 và không tính khi phán quyết đã quá 1,5 s. Chạm có phản ứng riêng; câu gõ tay hay đến từ
 máy tính thì không ai nói ở đây. Thân đèn không tự đoán nữa.
 Cú liếc khi được gọi mà không thấy ai

@@ -2307,7 +2307,7 @@ log and no call is taken. On unless given `off` (the product passes
   of a shift at rest, never of another gesture.
 - **A line `pai-mind` says was for the lamp is a call too** (`call/verdict`,
   open, by its name or by its words: `why` `name` or `for_me`; contract
-  0.288), also when the ear missed the name. It is taken from `pai-mind`
+  0.289), also when the ear missed the name. It is taken from `pai-mind`
   alone, once for a line, however often its verdict is said, and not when it
   was given more than 1.5 s before. A touch has its own answer, and a line
   that was typed or came from a computer was spoken by nobody here. The same
