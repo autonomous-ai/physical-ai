@@ -234,6 +234,56 @@ pub async fn read(
     Some((sound, ahead))
 }
 
+/// Reads a line a word began ([`crate::word`]), and gives its sound back. All it had of it is there as it begins, so nobody
+/// listens live: at each pause the better reader is asked for all of it so far, in one request, and when nobody speaks
+/// after that, these are its words. In the lamp's own voice Parakeet found "stop" in none of 24, Nova in some (hear-m2 on
+/// #12964, 26 Dec). None when the senses shut.
+pub async fn read_whole(
+    whole: &Whole,
+    mut sounds: mpsc::UnboundedReceiver<Sound>,
+    mut told: impl FnMut(Told),
+) -> Option<Vec<i16>> {
+    let mut sound = Vec::new();
+    // Of a pause since then; let go of, the asking ends.
+    let mut asked = JoinSet::new();
+    let mut paused_us = 0;
+    let mut words = None;
+    loop {
+        tokio::select! {
+            Some(Ok((read, why))) = asked.join_next() => {
+                let had = match &read {
+                    Read::Words(words) => Some(words.clone()),
+                    _ => None,
+                };
+                told(Told::Paused(paused_us, had));
+                words = Some((read, why));
+            }
+            next = sounds.recv() => match next? {
+                Sound::Heard(samples) => sound.extend(samples),
+                Sound::Speaks => {
+                    asked = JoinSet::new();
+                    words = None;
+                }
+                Sound::Pause { since_us, .. } => {
+                    paused_us = since_us;
+                    let (whole, sound) = (whole.clone(), sound.clone());
+                    asked.spawn(async move { whole_read(&whole, &sound).await });
+                }
+                Sound::Over { .. } => break,
+            }
+        }
+    }
+    let (read, why) = match (words, asked.join_next().await) {
+        (Some(words), _) | (None, Some(Ok(words))) => words,
+        (None, _) => whole_read(whole, &sound).await,
+    };
+    if let Some(why) = why {
+        told(Told::Broke(why));
+    }
+    told(Told::Whole(read));
+    Some(sound)
+}
+
 /// Reads a whole line in one request, and says why when it couldn't.
 pub async fn whole_read(whole: &Whole, sound: &[i16]) -> (Read, Option<String>) {
     match whole.read(sound).await {
@@ -487,6 +537,49 @@ mod tests {
         assert!(
             matches!(&told[..], [Told::Broke(_), Told::Paused(7, None), Told::Whole(Read::Words(last))] if last == all)
         );
+    }
+
+    /// A line a word began: its words come at its pause, by the better reader, and are the line's when nobody speaks after
+    /// it. Who goes on is read again with all of it.
+    #[tokio::test]
+    async fn a_line_begun_by_a_word_is_read_whole_at_its_pause() {
+        let whole = whole("200 OK", "Stop.").await;
+        for goes_on in [false, true] {
+            let (says, sounds) = mpsc::unbounded_channel();
+            let (tells, mut told) = mpsc::unbounded_channel();
+            let pause = |since_us| Sound::Pause {
+                since_us,
+                spoke: 1.0,
+                called: false,
+            };
+            says.send(Sound::Heard(vec![9; 32_000])).unwrap();
+            says.send(pause(7)).unwrap();
+            let reads = read_whole(&whole, sounds, |one| tells.send(one).unwrap());
+            let speaks = async {
+                let mut all = vec![told.recv().await.unwrap()];
+                if goes_on {
+                    says.send(Sound::Speaks).unwrap();
+                    says.send(Sound::Heard(vec![9; 16_000])).unwrap();
+                    says.send(pause(8)).unwrap();
+                }
+                says.send(Sound::Over { spoke: 1.0 }).unwrap();
+                while !matches!(all.last(), Some(Told::Whole(_))) {
+                    all.push(told.recv().await.unwrap());
+                }
+                all
+            };
+            let (all, sound) = tokio::join!(speaks, reads);
+            let stop = Read::Words("Stop.".into());
+            let paused = Told::Paused(7, Some("Stop.".into()));
+            assert_eq!(all, [paused, Told::Whole(stop)], "{goes_on}");
+            assert_eq!(sound.unwrap().len(), if goes_on { 48_000 } else { 32_000 });
+        }
+        // The senses shut before it is over: nothing is told of it.
+        let (says, sounds) = mpsc::unbounded_channel();
+        says.send(Sound::Heard(vec![9; 32_000])).unwrap();
+        drop(says);
+        let told = read_whole(&whole, sounds, |told| panic!("{told:?}")).await;
+        assert!(told.is_none());
     }
 
     #[tokio::test]

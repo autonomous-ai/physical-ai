@@ -1803,8 +1803,8 @@ Example values (made up from the type, not from a lamp):
 
 A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, `word_us` (0.338), when that was on the sound's own clock, which names the word, `word` (`stop` or `pause`), absent when the listener can't tell which, and `over` (0.308: `words`, `move`, what the lamp was at as it was heard; absent: neither). Read by `pai-gate`, which holds the motors by it, and `pai-mind`. A sign, never proof (stop-word.md)
 
-- **Published by:** `pai-stop`: "stop", "wait" or "hold on" heard in `mic2/audio`, never one the lamp is saying itself (stop-word.md)
-- **Listened to by:** `pai-gate`: the motors held at once, and a stop with no `pai-mind` there (0.308). `pai-mind`: by the words, a stop, a pause or neither
+- **Published by:** `pai-stop`: "stop", "wait" or "hold on" heard in `mic2/over_voice`, never one the lamp is saying itself (stop-word.md)
+- **Listened to by:** `pai-gate`: the motors held at once, and a stop with no `pai-mind` there (0.308). `pai-mind`: by the words, a stop, a pause or neither. `pai-hear`: a word no line has begins one (contract 0.355)
 
 Fields of `StopHeard` (`crates/msgs/src/lib.rs`):
 

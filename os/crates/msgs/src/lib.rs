@@ -2402,6 +2402,9 @@ pub enum StopWord {
 
 impl StopHeard {
     pub const TYPE: &str = "pai_msgs/StopHeard";
+    /// All the sound one hearing is made from, in microseconds: no word that is told began longer than this before
+    /// [`Self::word_us`]. How long the word itself was, nobody knows.
+    pub const HEARD_OF_US: u64 = 2_030_000;
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "stop/heard";
     /// Who may write it: a reader that acts on a stop takes it from

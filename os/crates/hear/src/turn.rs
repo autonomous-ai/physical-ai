@@ -244,6 +244,27 @@ impl Turn {
         }
     }
 
+    /// A line begins by a word that somebody else heard, which ended at `spoke_us`: with `sound`, heard until `until_us`.
+    /// From there on it goes as any other. Nothing if one is open.
+    pub fn begin(&mut self, sound: Vec<i16>, until_us: u64, spoke_us: u64) {
+        if self.open.is_some() {
+            return;
+        }
+        let since = (until_us.saturating_sub(spoke_us) / BLOCK_US) as usize;
+        self.spoke = sound.len().saturating_sub(since * BLOCK);
+        self.before.clear();
+        self.utterance += 1;
+        self.open = Some(Open {
+            sound,
+            speech: 0,
+            // However late it is told, a pause is told of it.
+            quiet: (since as u16).min(ASKED_AT - 1),
+            spoke_us,
+            judged: Judged::Not,
+            asked: Asked::Nobody,
+        });
+    }
+
     /// The open line, if nobody has spoken in it since `until_us`.
     fn in_pause(&mut self, until_us: u64) -> Option<&mut Open> {
         (self.open.as_mut()).filter(|open| open.quiet > 0 && open.spoke_us == until_us)
