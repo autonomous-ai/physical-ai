@@ -1822,10 +1822,7 @@ mod tests {
     /// The program that speaks and the speaker, over the lamp's bus: how much sound came out, and when
     /// the first of it did.
     fn speaks(lamp: &Lamp) -> Arc<Mutex<(f64, Option<u64>)>> {
-        use pai_msgs::{
-            CallVerdict, GateHold, GateSenses, HearingTurn, MindDecision, SpeakerPlay,
-            SpeakerPlayed,
-        };
+        use pai_msgs::{SpeakerPlay, SpeakerPlayed};
         use pai_speak::serve::{Doors, NAME, Serve};
         let bus = Bus::new(lamp.root.join("bus")).unwrap();
         let goals = pai_bus::action::Server::bind_private_for_test(
