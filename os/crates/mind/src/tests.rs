@@ -5967,10 +5967,12 @@ async fn a_skill_is_turned_off_for_the_person_who_says_so() {
                 .tools
                 .contains(&acts::TURN_SKILLS.to_owned())
         );
-        let sent = stage.requests.lock().unwrap().clone();
-        let [ask] = sent.as_slice() else {
+        let sent = stage.asked();
+        let [(service, _, body)] = sent.as_slice() else {
             panic!("{sent:?}")
         };
+        assert_eq!(*service, ACTIONS_CALL.name);
+        let ask: pai_msgs::ActRequest = serde_json::from_value(body.clone()).unwrap();
         assert_eq!(ask.action.what, acts::TURN_SKILLS);
         assert_eq!(json!(ask.action.args), args);
         assert_eq!(ask.asked_by.as_deref(), Some("line-1"));
@@ -14102,5 +14104,17 @@ async fn skill_wishes_use_the_persons_words_and_the_named_package() {
         assert_eq!(asks.len(), 1, "{op}");
         assert_eq!(asks[0].1.cause.as_deref(), Some("l-20"));
         assert_eq!(asks[0].2, format!("{op}: {work}"));
+    }
+}
+
+#[test]
+fn a_personal_page_decision_names_the_operation_without_the_request() {
+    for verb in [tasks::MAKE_SKILL, tasks::REMOVE_SKILL] {
+        let act = pai_msgs::MindAct {
+            actor: pai_msgs::Actor::Tasks,
+            verb: verb.into(),
+            setting: Some("accepted".into()),
+        };
+        act.check().unwrap();
     }
 }

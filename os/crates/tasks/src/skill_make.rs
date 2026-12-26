@@ -1,3 +1,9 @@
+//! Personal skill authoring (0.298). For a request from talk or the paired
+//! app, pages::Book has the selected agent write SKILL.md and sends it to
+//! pai-skills for checking and installation. No executable bundle is accepted.
+//!
+//! The legacy voice protocol, kept for older callers, follows below.
+//!
 //! A voice make handed to the lamp's own Hermes in a skill run's namespace
 //! (#6643, the first builder's guard, 12 Nov 18:15): the voice's make that
 //! DeepSeek couldn't keep (`pai_voice::make_skill_agent`,
@@ -76,7 +82,8 @@
 //!   `too_long`, `busy`, `not_held_off`, `no_namespace`, `run_failed` or
 //!   `no_answer`.
 //! - **The socket** ([`MakeHandOvers`]): `serve` binds
-//!   [`MAKE_SOCKET`] for pai-voice alone, as root, one make at a time,
+//!   [`MAKE_SOCKET`] serves talk and app page requests (0.298) and the
+//!   legacy protocol only for pai-voice as root. One make at a time,
 //!   sweeping old make folders first ([`sweep`]). It is not bound only
 //!   when the hand-over is on: that switch, `PAI_MAKE_SKILL_AGENT`, is
 //!   pai-voice's alone (set in its unit, which the unit census keeps), so
@@ -1887,7 +1894,7 @@ pub mod pages;
 impl MakeHandOvers {
     /// The lamp's: [`MAKE_SOCKET`], the lamp's Hermes in its namespace
     /// ([`lamp_runner`], the network as [`NET_SWITCH`] says) and its work
-    /// folder, pai-voice alone as caller.
+    /// folder. Only pai-voice can access the legacy operations.
     pub fn lamp(home: &Path, harness: crate::skill_task::SkillHarnessSlot) -> Self {
         let held = held(pai_env::var(NET_SWITCH).ok().as_deref());
         eprintln!(

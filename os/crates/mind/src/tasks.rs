@@ -146,7 +146,14 @@ pub struct Paged {
 pub fn paged(reply: &Value) -> Vec<Paged> {
     let listed: Vec<pai_msgs::SkillListed> =
         serde_json::from_value(reply["skills"].clone()).unwrap_or_default();
-    (listed.into_iter().filter(|listed| listed.page))
+    // Older briefs omit "turned". With the shared switch (0.296) an
+    // off page remains available to turn back on, never to start.
+    listed
+        .into_iter()
+        .zip(reply["skills"].as_array().into_iter().flatten())
+        .filter_map(|(listed, row)| {
+            (listed.page && (row["turned"].is_null() || row["turned"] == "on")).then_some(listed)
+        })
         .map(|listed| Paged {
             skill: listed.skill,
             does: listed.does,
@@ -272,6 +279,8 @@ pub fn short_code(code: &str) -> String {
 
 /// The longest `pai-act` takes for one ask about work: a copy of its `tasks::TASK_LIMIT`.
 const TASK_LIMIT: Duration = Duration::from_millis(3_500);
+/// The existing agent deadline plus both socket round trips.
+const PAGE_LIMIT: Duration = Duration::from_secs(610);
 
 /// Long work asked of `pai-act` (`act/ask`), which asks pai-tasks. The ask's id is the act's, so
 /// `robot/outcome` names it. A skill is asked of pai-tasks itself (`tasks/request`).
@@ -366,7 +375,10 @@ impl Tasks for ActTasks {
         // The call is private. A reply means the installer finished, never
         // just that a worker accepted the request.
         let call = || -> std::io::Result<Value> {
-            let socket = if pai_env::var("LAMPOS_CONTAINER").as_deref() == Ok("1") {
+            // A simulated talker uses the scene's socket. Keep the simulated
+            // unit identities for acts, just as the product uses its units.
+            let unit = pai_bus::sim_units::unit_of_part(self.bus.root(), std::process::id());
+            let socket = if unit.as_deref() == Some("pai-mind.service") {
                 self.bus.root().with_file_name("skill-make.sock")
             } else {
                 "/run/pai-tasks/skill-make.sock".into()
@@ -374,7 +386,7 @@ impl Tasks for ActTasks {
             let mut stream = UnixStream::connect(socket)?;
             stream.set_write_timeout(Some(TASK_LIMIT))?;
             // The agent's own maximum work time plus the helper round trip.
-            stream.set_read_timeout(Some(Duration::from_secs(610)))?;
+            stream.set_read_timeout(Some(PAGE_LIMIT))?;
             writeln!(stream, "{request}")?;
             let mut reply = String::new();
             BufReader::new(stream.take(8192)).read_line(&mut reply)?;
@@ -468,4 +480,13 @@ impl Tasks for ActTasks {
             )),
         }
     }
+}
+
+#[test]
+fn off_pages_are_not_offered_as_work() {
+    for turned in ["off", "off_until_tomorrow"] {
+        let listed = json!({"skills":[{"skill":"moon","description":"Moon","does":"Look for the moon","page":true,"turned":turned}]});
+        assert!(paged(&listed).is_empty());
+    }
+    assert!(hands_over(MAKE_SKILL) && hands_over(REMOVE_SKILL));
 }

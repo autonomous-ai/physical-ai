@@ -212,14 +212,14 @@ pub trait Lamp {
         None
     }
 
-    /// pai-voice's app-make socket, for a skill typed in the owner's app
+    /// pai-tasks' skill-make socket, for a skill typed in the owner's app
     /// (with the skills page, #2813,
     /// `crate::make_skill`).
     fn make_skill(&self) -> Option<std::path::PathBuf> {
         None
     }
 
-    /// pai-voice's maker has a computer to hand the work to
+    /// The selected agent is ready to write a page
     /// (`crate::make_skill::is_ready`, fourteen-P15): `can` names
     /// `skills.make` only then.
     fn make_skill_ready(&self) -> bool {

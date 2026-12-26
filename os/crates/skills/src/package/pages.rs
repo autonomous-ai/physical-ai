@@ -21,6 +21,12 @@ pub(super) fn change(
         if !skill_name_ok(name) || !root.join(name).join(MARKER).is_file() {
             return Err("no such personal page".into());
         }
+        let folder = root.join(name);
+        let expected = fs::read_to_string(folder.join(MARKER)).map_err(|_| "no personal page")?;
+        let page = fs::read(folder.join("SKILL.md")).map_err(|_| "no personal page")?;
+        if sha256_hex(&page) != expected || !load(&folder)?.page {
+            return Err("the page changed".into());
+        }
         taken_off_held(root, Some(state), name, None)?;
         return Ok(json!({"removed":name}));
     }
@@ -78,6 +84,11 @@ mod tests {
         let skill = load(&root.join("movie")).unwrap();
         assert!(skill.page && skill.enabled && skill.triggers.is_empty());
         assert!(put(page).is_err());
+        let file = root.join("movie/SKILL.md");
+        fs::write(&file, page.replace("Dim", "Raise")).unwrap();
+        assert!(change(None, Some(&json!("movie"))).is_err());
+        assert!(file.exists());
+        fs::write(&file, page).unwrap();
         assert!(change(None, Some(&json!("state"))).is_err());
         assert_eq!(
             change(None, Some(&json!("movie"))).unwrap()["removed"],
