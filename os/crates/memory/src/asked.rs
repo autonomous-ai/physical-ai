@@ -45,25 +45,45 @@ pub fn list(
     now_unix_ms: u64,
 ) -> Option<Vec<Asked>> {
     let all = kept(store, person, now_unix_ms)?;
-    Some(all.into_iter().map(|(_, one)| one).collect())
+    Some(all.into_iter().map(|(_, one, _)| one).collect())
 }
 
-/// [`list`], each with when it was asked.
+/// What the skills go by of the room's list (`memory/rules`), and when one of it next ends by the clock alone;
+/// none when the store couldn't read it. Only what was kept as such: no sense is read out of words.
+pub(crate) fn rules(
+    store: &mut (impl Memory + ?Sized),
+    now_unix_ms: u64,
+) -> Option<(pai_msgs::Rules, Option<u64>)> {
+    let all = kept(store, None, now_unix_ms)?;
+    let ends = all.iter().filter_map(|(_, one, _)| one.until_unix_ms).min();
+    let rules = pai_msgs::Rules {
+        person: Person::EVERYONE.to_owned(),
+        quiet: false,
+        quiet_mornings: false,
+        rules: u32::try_from(all.len()).unwrap_or(u32::MAX),
+        hello: pai_msgs::Unprompted::default(),
+        news: pai_msgs::Unprompted::default(),
+        keep_light_on: all.iter().any(|(_, _, light)| *light),
+    };
+    Some((rules, ends))
+}
+
+/// [`list`], each with when it was asked before it, and after it whether it keeps the light on.
 fn kept(
     store: &mut (impl Memory + ?Sized),
     person: Option<&str>,
     now_unix_ms: u64,
-) -> Option<Vec<(u64, Asked)>> {
+) -> Option<Vec<(u64, Asked, bool)>> {
     let ask = json!({"op": "kept", "person": scope(person)?.as_str(), "max_bytes": 16_384});
     let answer = store.answer(ask.to_string().as_bytes(), now_unix_ms);
     let answer: Value = serde_json::from_str(&answer.line).ok()?;
     let one = |one: &Value| {
-        let asked = Asked::of_kept(one["id"].as_u64()?, one["text"].as_str()?);
-        Some((one["at_unix_ms"].as_u64()?, asked))
+        let (asked, light) = Asked::read(one["id"].as_u64()?, one["text"].as_str()?);
+        Some((one["at_unix_ms"].as_u64()?, asked, light))
     };
     let all: Option<Vec<_>> = answer["entries"].as_array()?.iter().map(one).collect();
     let mut all = all?;
-    all.retain(|(_, one)| one.holds(now_unix_ms));
+    all.retain(|(_, one, _)| one.holds(now_unix_ms));
     Some(all)
 }
 
@@ -86,7 +106,7 @@ pub fn page(
     let rooms = kept(store, None, now_unix_ms)?;
     let rooms = rooms.into_iter().map(|one| ("somebody here", one));
     let (mut text, mut timed) = (String::new(), Vec::new());
-    for (by, (at_unix_ms, one)) in theirs.chain(rooms) {
+    for (by, (at_unix_ms, one, _)) in theirs.chain(rooms) {
         let line = Timed {
             by: by.to_owned(),
             text: owner.map_or_else(|| one.text.clone(), |name| without(&one.text, name)),

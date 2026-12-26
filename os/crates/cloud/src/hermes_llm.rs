@@ -777,6 +777,8 @@ impl Said {
                 // One key serves them all, so whose call it was isn't known here.
                 engine: None,
                 agent: None,
+                task: None,
+                store_id: None,
                 name: if self.route.is_empty() {
                     "other"
                 } else {

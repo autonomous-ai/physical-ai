@@ -1217,6 +1217,11 @@ impl Senses for BusSenses {
         care.newest.clone()
     }
 
+    fn online(&self) -> Option<bool> {
+        self.kept::<pai_msgs::Online>(pai_msgs::Online::TOPIC)?
+            .online
+    }
+
     fn care_said(&self) -> Option<(String, Instant)> {
         self.care.lock().ok()?.said.clone()
     }
@@ -1224,15 +1229,7 @@ impl Senses for BusSenses {
     fn place(&self) -> (Option<String>, String) {
         let set: Option<pai_msgs::SetupLanguage> = self.kept(pai_msgs::SetupLanguage::TOPIC);
         let language = (set.and_then(|set| set.language)).unwrap_or_else(|| "en".to_owned());
-        let zone = LocalTime::zone("system").ok().and_then(|zone| zone.name());
-        let placement = (pai_env::var_os(pai_care::REGION_FILE_ENVIRONMENT))
-            .and_then(|file| std::fs::read_to_string(file).ok());
-        let region = pai_care::region_from(
-            pai_env::var(pai_care::REGION_ENVIRONMENT).ok().as_deref(),
-            placement.as_deref(),
-            zone.as_deref(),
-            &language,
-        );
+        let region = pai_care::region_here(&language);
         (region, language)
     }
 

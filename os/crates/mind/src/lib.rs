@@ -615,6 +615,15 @@ pub mod quiet {
     pub const SUPERSEDED: &str = "superseded";
     /// It acted, and had nothing to say about it.
     pub const ACTED: &str = "acted";
+    /// The line is the person's stop, or their "wait": nothing is said to it.
+    pub const STOP: &str = "stop";
+    pub const PAUSE: &str = "pause";
+    /// A stop or a "wait" came after the line, before its answer.
+    pub const STOPPED: &str = "stopped";
+    /// So did a mute.
+    pub const SHUT: &str = "shut";
+    /// So did a forget.
+    pub const FORGOTTEN: &str = "forgotten";
 }
 
 /// One line said lately, by the lamp or to it, as the talker is told it.
@@ -865,6 +874,10 @@ pub trait Senses: Send + Sync + 'static {
     }
     /// The voice's line with a place to turn as it said it last, and when: none by default.
     fn care_said(&self) -> Option<(String, std::time::Instant)> {
+        None
+    }
+    /// Whether the internet can be reached (`robot/online`): none by default, and while nobody knows.
+    fn online(&self) -> Option<bool> {
         None
     }
     /// The country the lamp is in, where that is known, and the code of the language it speaks:
@@ -1993,6 +2006,7 @@ impl Mind {
         }
         // Said by the mind's own asks, it is said only once the voice has: words nobody heard are no
         // answer, and memory doesn't keep them as one.
+        let to_be_said = aloud.is_some();
         let unheard = match aloud {
             Some(told) => {
                 let _ = told.written.send(aloud::Written {
@@ -2073,8 +2087,21 @@ impl Mind {
             withheld: answer.telling.sign_in(),
         };
         self.told(&answer.telling, &decision, ended, &answer.text);
+        // Overtaken by a newer line with nothing said or done, it is answered with that one or right
+        // after it: what becomes of it is told then.
+        let again = to_be_said
+            && ended == quiet::SUPERSEDED
+            && decision.acts.is_empty()
+            && self.waits(&decision.cause_id);
+        if !again {
+            let mut lines = decision.also.clone();
+            lines.push(decision.cause_id.clone());
+            self.have_a_decision(&lines);
+        }
+        if again {
+            self.published(None).await;
         // Said once its first words went: again, whole, only if it acted after them.
-        if answer.told_acts != Some(decision.acts.len()) || unsaid {
+        } else if answer.told_acts != Some(decision.acts.len()) || unsaid {
             self.publish(decision.clone()).await;
         } else {
             // Said only at its first words: gone out before the line is done.

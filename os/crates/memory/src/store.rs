@@ -37,7 +37,7 @@ use std::{
 /// never refused.
 pub const HEARD_BYTES: usize = 600;
 pub const SAID_BYTES: usize = 800;
-pub const TEXT_BYTES: usize = 300;
+pub const TEXT_BYTES: usize = pai_msgs::memory_asked::MOST_BYTES;
 /// What one person can ask the lamp to keep. The oldest goes when one more
 /// is added.
 pub const KEPT_ENTRIES: usize = 200;
