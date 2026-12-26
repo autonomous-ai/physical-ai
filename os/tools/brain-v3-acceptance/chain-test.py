@@ -194,6 +194,52 @@ class Chain(unittest.TestCase):
         let_go = but(rows, "mind/decision", said=False, says=[])
         self.assertEqual([how for how, _ in follow(let_go)][2:5], [chain.UNSEEN] * 3)
 
+    def test_a_hand_on_it(self):
+        rows = [(10, "controls/touch", "controls", {"session_id": "s", "contact_id": 1, "name": "head", "enabled": True, "gesture": "touch"}),
+                (10.1, "world/state", "lamp_world", {"touch": {"kind": "touch", "ms_ago": 90}}),
+                (10.1, "act/request", "expression", {"id": "e1", "from": "expression", "action": {"kind": "light", "what": "warm"}}),
+                (10.1, "act/turns", "act", {"id": "e1", "kind": "light", "turn": "given"}),
+                end(10.2, "light", "e1", "started", "light"), end(12, "light", "e1", kind="light")]
+        follow = lambda these: chain.follow(2, bus(these), {"touch": bus(these).of["controls/touch"][0], "from": 10 * S, "id": "touch"})
+        self.breaks(2, follow(rows))
+        self.breaks(2, follow([(at + 3 if topic == "act/request" else at, topic, by, body) for at, topic, by, body in rows])[:3],
+                    "its mood answers through the shared action, within a second")
+        self.breaks(2, follow(rows[:-1]), "one end for every ask")
+        self.assertEqual(len(chain.cases_of(bus(rows + [world(30)]), None, 0)[2]), 1)
+
+    def test_work_for_the_agent(self):
+        def told(at, status, **more):
+            return (at, "tasks/progress", "tasks", {"store_id": "s", "tasks": [{"id": 1, "status": status, "ask": "d1-a1", "cause": "l1", "goal": "g", **more}]})
+        goes = lambda at, many: (at, "world/state", "lamp_world", {"tasks_running": many})
+        rows = [(1, "tasks/progress", "tasks", {"store_id": "s", "tasks": []}), (10, "act/turns", "act", {"id": "d1-a1", "kind": "call", "turn": "given"}),
+                end(10.5, "tasks", "d1-a1", kind="work"), told(10.5, "started"), goes(11, 1), told(40, "done", untold=2), goes(40.5, 0),
+                (41, "mind/decision", "mind", {"id": "d2", "cause": "moment", "cause_id": "work-0a1b2c3d-1-2-9", "said": True, "says": ["d2-s1"]}),
+                end(43, "speak", "d2-s1"), told(43.5, "done"), world(60)]
+        def follow(these):
+            messages = bus(these)
+            return chain.follow(7, messages, chain.cases_of(messages, None, 0)[7][0])
+        self.breaks(7, follow(rows))
+        self.breaks(7, follow([m for m in rows if m[0] != 43.5]), "the tasks know it was told")
+        self.breaks(7, follow([m for m in rows if m[0] != 10.5 or m[1] != "act/progress"]), "the ask has one end: handed over")
+        self.breaks(7, follow(without(rows, "world/state", lambda b: b.get("tasks_running") == 0) + [goes(40.5, 1)]), "the world tells that it goes on, and that it is over")
+        self.breaks(7, follow(rows + [(50, "mind/decision", "mind", {"id": "d3", "cause": "moment", "cause_id": "work-0a1b2c3d-1-2-9", "said": True, "says": ["d3-s1"]}),
+                                      end(52, "speak", "d3-s1")]), "the talk words what came of it, once")
+
+    def test_memory_around_an_answered_line(self):
+        done = lambda at, what: (at, f"memory/{what}/done", "memory", {"unit": "pai-mind.service", "status": "ok"})
+        rows = [(9, "hearing/line", "hear", {"line": "l1", "final": True, "words": "call me Captain"}), done(9.1, "recall"), done(9.5, "remember"),
+                (9.6, "memory/today", "memory", {"asked": [1]}), (10, "mind/decision", "mind", {"id": "d1", "cause": "line", "cause_id": "l1", "said": True}),
+                done(14, "remember"), (15, "world/state", "lamp_world", {"memory": {"today": {}}}), world(40)]
+        def follow(these):
+            messages = bus(these)
+            return chain.follow(8, messages, chain.cases_of(messages, None, 0)[8][0])
+        self.breaks(8, follow(rows))
+        self.breaks(8, follow([m for m in rows if m[0] != 14]), "what was said is kept")
+        self.breaks(8, follow([(20 if m[1] == "memory/today" else m[0], *m[1:]) for m in rows]), "a wish or a forget: memory tells what it holds now")
+        self.breaks(8, follow([m for m in rows if m[0] != 15]), "the world tells what memory holds")
+        late = [(12 if m[0] == 9.1 else m[0], *m[1:]) for m in rows]
+        self.breaks(8, follow(late), "the talk has memory before it answers")
+
     def test_another_program_or_none_told_is_never_right(self):
         self.assertEqual(called(but(CALL, "voice/line", signed="voice"))[8], (chain.OLD, "by voice"))
         nameless = [(at, topic, None, body) for at, topic, _, body in CALL]
