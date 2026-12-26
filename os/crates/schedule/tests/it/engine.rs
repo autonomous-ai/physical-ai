@@ -3211,6 +3211,62 @@ fn full_store_names_every_unscheduled_page_and_fills_a_freed_place() {
     assert_eq!(e.answer(list, &at).unwrap()["skills"], json!([]));
 }
 
+/// An item as the build in people's homes reads it (`main` of 26 December, schema 2): its text is a string, and
+/// it knows three kinds of repeat.
+fn read_at_home(item: &Value) -> bool {
+    let known = |deadline: &Value| {
+        let repeat = &deadline["repeat"];
+        repeat.is_null() || ["daily", "weekly", "every"].contains(&repeat["kind"].as_str().unwrap())
+    };
+    let snooze = item.get("snooze").is_none_or(|s| s.is_null() || known(s));
+    item["text"].is_string() && known(&item["deadline"]) && snooze
+}
+
+/// A lamp that goes back to the build before keeps its alarms: that one reads the store, sounds what it knows and
+/// writes the rest back as it is. With the next update those are there again.
+#[test]
+fn the_build_before_sounds_the_ordinary_alarms_and_keeps_the_new_kinds() {
+    use std::collections::BTreeMap;
+    let disk = Disk::default();
+    let mut e = open(disk.clone(), &now(0));
+    set(&mut e, &now(0), 60);
+    let time = || "08:30".to_owned();
+    let weekdays = When::Weekdays {
+        time: time(),
+        zone: None,
+    };
+    create(&mut e, &now(0), weekdays.clone());
+    schedule_skill(&mut e, &now(0), weekdays);
+    let days = pai_msgs::SkillTime::Days {
+        time: time(),
+        days: vec!["monday".into(), "friday".into()],
+    };
+    let pages = BTreeMap::from([("agenda".into(), days)]);
+    e.installed(Some(&pages), &now(0)).unwrap();
+    drop(e);
+    let stored = || -> Value {
+        let state = disk.0.lock().unwrap();
+        serde_json::from_slice(state.bytes.as_ref().unwrap()).unwrap()
+    };
+    let mut store = stored();
+    assert!(store["schema"].as_u64().unwrap() <= 2, "{store}");
+    let items = store["items"].as_array().unwrap().clone();
+    let (ordinary, new): (Vec<_>, Vec<_>) = items.into_iter().partition(read_at_home);
+    assert_eq!((ordinary.len(), new.len()), (1, 3));
+    assert_eq!(ordinary[0]["text"], "Call Maria");
+    // It has sounded its one, and saved what it can't read as it was.
+    store["items"] = json!(new);
+    store["last_receipt"] = Value::Null;
+    store["revision"] = json!(store["revision"].as_u64().unwrap() + 2);
+    disk.0.lock().unwrap().bytes = Some(serde_json::to_vec(&store).unwrap());
+    let mut e = open(disk.clone(), &now(1_000));
+    assert_eq!((e.unread(), e.set_aside()), (0, None));
+    e.installed(Some(&pages), &now(1_000)).unwrap();
+    set(&mut e, &now(1_000), 60);
+    let kept = stored()["items"].as_array().unwrap()[..3].to_vec();
+    assert_eq!(kept, new);
+}
+
 #[test]
 fn installed_page_on_two_days_has_one_slot_through_friday_and_a_restart() {
     use std::collections::BTreeMap;
@@ -3229,7 +3285,7 @@ fn installed_page_on_two_days_has_one_slot_through_friday_and_a_restart() {
     let day = |n: u64| now(n * 86_400_000 + 1_800_000);
     let mut e = open(disk.clone(), &now(0));
     e.installed(Some(&pages), &now(0)).unwrap(); // Wednesday
-    assert_eq!(schema(), 5);
+    assert_eq!(schema(), 1);
     assert_eq!(e.next().items.len(), 1);
     let id = e.next().items[0].id;
     for (offset, delivery) in [
