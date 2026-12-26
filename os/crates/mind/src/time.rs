@@ -298,6 +298,13 @@ pub fn at(zone: &LocalTime, unix_ms: u64) -> String {
     format!("{:02}:{:02} on {day}", minute / 60, minute % 60)
 }
 
+/// The same with its date: "09:32 on Tuesday 22 December 2026".
+pub fn dated(zone: &LocalTime, unix_ms: u64) -> String {
+    let (year, month, date) = civil(zone.day(unix_ms));
+    let month = MONTHS[month - 1];
+    format!("{} {date} {month} {year}", at(zone, unix_ms))
+}
+
 /// The lamp's zone and wall clock now, as [`told_now`] reads them: `None` when the kernel says
 /// the host's clock is not set and the mind runs on it, or the zone can't be read. Blocking: it
 /// reads the zone's files.

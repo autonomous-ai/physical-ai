@@ -115,7 +115,7 @@ skills", never a skill's words.
 
 The conversation is the opening, then an entry for each thing that happened (below, "The history"). Each
 step's request appends a new moment, made of:
-- the lamp's local time and weekday, `It is 09:32 on Tuesday.` (`stream::time_told`, the system's
+- the lamp's local time and date, `It is 09:32 on Tuesday 22 December 2026.` (`stream::time_told`, the system's
   zone through `pai-local-time`, followed as setup changes it; the scene's clock on the virtual
   lamp). It is left out before the clock was ever set (before 2025), so a lamp up before the network
   is never told a wrong hour;
@@ -612,7 +612,7 @@ quiet moment, with no step running and no change waiting, and what it holds is t
 summary is asked again only once the history has grown by another entry. After that, the opening is followed by
 the page and the entries since.
 
-**The page says from when to when it is** ("Your page of what was, from 08:01 on Monday to 00:14 on Tuesday"), and in it
+**The page says from when to when it is** ("Your page of what was, from 08:01 on Monday 21 December 2026 to 00:14 on Tuesday 22 December 2026"), and in it
 each thing has its day by name, also in place of "tomorrow". Called "the day so far" it was still that on the next
 morning: the day's calendar was taken for read in 9 of 30, against 0 of 30 now, and "the dentist tomorrow" stayed
 tomorrow in 9 of 10, against none.
