@@ -53,7 +53,7 @@ The design also gives it `voice/say` to ask, which is not in the code yet.
 - **On a lamp:** `os/deploy/product/pai-gate.service`
 - **Tests:** beside the code and in `os/crates/gate/tests/full_log.rs`, `os/crates/gate/tests/program.rs`, `os/crates/gate/tests/who_tells_the_slide.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-gate`
-- **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `first-joke`, `first-two-talking`, `idle-shift`, `living-heard`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `slide-sleeps`, `thought-feeling-acts`, `thought-hello-waits`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-tools`, `thought-welcome`, `told-to-sleep`
+- **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `first-joke`, `first-two-talking`, `idle-shift`, `living-heard`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `slide-sleeps`, `slide-waits`, `thought-feeling-acts`, `thought-hello-waits`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-tools`, `thought-welcome`, `told-to-sleep`
 
 <!-- /facts -->
 

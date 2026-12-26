@@ -1772,6 +1772,35 @@ def first_minute_test():
     expect("slide-sleeps: a feeling that stays awake fails", slide_sleeps(settles=False), 1, "FAIL settles")
     expect("slide-sleeps: a body left standing fails", slide_sleeps(lies=False), 1, "FAIL lies-down")
     expect("slide-sleeps: a body that never gets up fails", slide_sleeps(rises=False), 1, "FAIL gets-up")
+    def slide_waits(asleep_says=False, answers=False, plants=1, hears=True, early=False):
+        r = Recording().world(4.0).add(5.0, "gate/muted", {"muted": False})
+        line = lambda at, text: r.add(at, "voice/line", {"by": "lamp", "text": text})
+        shut = lambda at, until: r.add(at, "gate/muted", {"muted": True, "reason": "sleep"}).add(until, "gate/muted", {"muted": False})
+        r.add(15.6, "gate/muted", {"muted": True, "reason": "sleep"})
+        if asleep_says:
+            line(18.0, "Hello?")
+        r.add(25.0, "gate/muted", {"muted": False})
+        if answers:
+            line(26.0, "Just after ten.")
+        r.add(40.0, "gate/muted", {"muted": True, "reason": "sleep"})
+        if early:
+            line(46.0, "Time for the call.")
+        r.add(65.0, "gate/muted", {"muted": False})
+        if not early:
+            line(67.0, "Time for the call.")
+        for i in range(plants):
+            line(70.0 + i, "Water the plant.")
+        shut(90.0, 96.0)
+        if hears:
+            line(98.0, "It's Thursday.")
+        return r.run("slide-waits")
+    expect("slide-waits: passes", slide_waits(), 0, "PASS due-told-once")
+    expect("slide-waits: words behind a closed slide fail", slide_waits(asleep_says=True), 1, "FAIL says-nothing-closed")
+    expect("slide-waits: an answer to the question it cut fails", slide_waits(answers=True), 1, "FAIL cut-stays-cut")
+    expect("slide-waits: a reminder never told fails", slide_waits(plants=0), 1, "FAIL due-told-once")
+    expect("slide-waits: a reminder told twice fails", slide_waits(plants=2), 1, "FAIL due-told-once")
+    expect("slide-waits: a reminder told behind it fails", slide_waits(early=True), 1, "FAIL due-told-once")
+    expect("slide-waits: a line lost as it opens fails", slide_waits(hears=False), 1, "FAIL hears-as-it-opens")
     expect("slide-sleeps: a sense open meanwhile fails", slide_sleeps(leaks=True), 1, "FAIL senses-shut")
 
     r = Recording().world(4.0)
