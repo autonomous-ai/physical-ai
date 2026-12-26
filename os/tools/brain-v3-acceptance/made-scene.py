@@ -460,7 +460,8 @@ def company(draw):
         events.append((now, f"speak {at(spoken)} Hey Lamp, set a timer of thirty seconds for the {thing}."))
         turns.append({"when": f"seconds for the {thing}", "first_ms": 400, "say": f"Okay, the {thing}.",
                       "calls": [{"name": "set_timer", "arguments": {"text": thing, "seconds": 30}}]})
-        change, after = spoken + draw.choice((12, 15, 18)), spoken + 30 + draw.choice((14, 16))
+        # The eyes hold a face for 20 s after it went, and until then nobody can tell: an empty desk is one for longer.
+        change, after = spoken + draw.choice((4, 6, 8) if how == "nobody" else (12, 15, 18)), spoken + 30 + draw.choice((14, 16))
         if how == "in company":
             events += [(change, "another arrives"), (change + 0.2, f"another known {OTHER}"), (after, "another leaves")]
         elif how != "alone":
