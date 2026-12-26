@@ -558,7 +558,10 @@ fn what_each_of_them_asked_is_on_one_page_for_a_room_with_nobody_in_it() {
     // Whoever said that they set the lamp up may have no name yet (contract 0.366).
     let unnamed = (mai.clone(), None);
     let all = crate::asked::page_of_all(&mut lamp.store, Some(&unnamed), &names, NOW).unwrap();
-    assert!(all.text.contains("- the person you live with: Call me Mai."));
+    assert!(
+        all.text
+            .contains("- the person you live with: Call me Mai.")
+    );
     lamp.ask(json!({"op": "forget_person", "person": BEN}));
     assert_eq!(page(&mut lamp).len(), 3);
 }
