@@ -92,9 +92,13 @@ go. What is queued when the forget comes is let go first, before memory is asked
 second); what arrives during that ask came after the forget, and is told. The lamp's reply to a
 line from before it (`voice/line`'s `answers`) may name what was forgotten, so it goes with that line.
 
-**The skills' list.** It holds the skills a person can ask for by a function of their own (`asked`, contract 0.203); the others start by themselves. One that somebody turned off, for good or until tomorrow, is left out (`turned`, contract 0.296). At start `pai-thought` asks `pai-skills` privately (`skills/brief` with
-`all`, contract 0.36), for up to 5 s, and ends the opening with one line for each skill: what
-it does and, for one with several steps, their names. A forget keeps it. At a switch every
+**The skills' list.** At start `pai-thought` asks `pai-skills` privately for
+`skills/brief` with `all` (contract 0.36), waiting up to 5 s. The ordinary step
+lists available agent pages, one line each. It can start one with
+`- task: sort my notes {"skill":"sort-notes"}` (0.217). It leaves out pages
+that are off or waiting for camera permission. Talk has the tools for spoken
+requests. The separate moment picker uses `when` (0.326), and the schedule
+starts work at its set time (0.358). A forget keeps it. At a switch every
 program starts at once, so a list may not be given in those 5 s. `pai-skills` says on
 `skills/changed` (contract 0.115) when a skill was added, changed, removed, or turned on or off,
 from its start and each second, and the list is asked for again in the background when that count

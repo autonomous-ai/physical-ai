@@ -14738,6 +14738,34 @@ mod tests {
         assert!(made_for(&mut engine, "pose", Some("i-1"), &json!({"pose": "sit"}), 1).is_err());
     }
 
+    /// The voice receives the full tool description. The shorter brief
+    /// must keep the same warning, even when the examples no longer fit.
+    #[test]
+    fn the_unplug_warning_survives_the_brief_limit() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let unplug = pai_skills::load_with(&root.join("prepare-unplug"), true).unwrap();
+        let engine = Engine::new(vec![unplug]);
+        let list = listed(&engine);
+        let row = list
+            .iter()
+            .find(|row| row.skill == "prepare-unplug")
+            .unwrap();
+        assert!(row.asked);
+        assert!(row.when.is_none());
+        assert!(row.does.len() <= pai_msgs::SkillsBriefReply::BRIEF_MOST);
+        assert!(
+            row.does
+                .contains("the initial answer is not permission to unplug"),
+            "{}",
+            row.does
+        );
+        assert!(row.does.contains("Only the skill can confirm readiness."));
+        let tools = pai_skills::tools_file(engine.skills());
+        let full = tools["tools"][0]["description"].as_str().unwrap();
+        assert!(full.contains("the initial answer is not permission to unplug"));
+        assert!(full.contains("quoted/example unplug sentence"));
+    }
+
     /// The stream's list says what a skill takes in `args`, and each thing it says is taken: a
     /// stream told only that Pose changes the height asked for it with none, and nothing moved.
     #[test]

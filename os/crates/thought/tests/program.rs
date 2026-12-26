@@ -847,10 +847,12 @@ fn a_skill_added_while_it_runs_reaches_the_opening() {
                     continue;
                 };
                 asked.fetch_add(1, Ordering::Relaxed);
-                let mut skills =
-                    vec![serde_json::json!({"skill": "dance", "asked": true, "does": "Dances."})];
+                let mut skills = vec![
+                    serde_json::json!({"skill":"move","asked":true,"does":"Move on request."}),
+                    serde_json::json!({"skill":"dance","page":true,"does":"Dances."}),
+                ];
                 if count.load(Ordering::Relaxed) > 1 {
-                    skills.push(serde_json::json!({"skill": "juggle", "asked": true, "does": "Juggles light."}));
+                    skills.push(serde_json::json!({"skill": "juggle", "page": true, "does": "Juggles light."}));
                 }
                 let answer = serde_json::json!({"brief": null, "skills": skills});
                 server.reply(request, Ok(answer)).unwrap();
@@ -871,6 +873,15 @@ fn a_skill_added_while_it_runs_reaches_the_opening() {
             assert!(Instant::now() < by, "{does}: not in the opening");
             next_step(&mut steps, &mut program);
         }
+        assert!(
+            !standin
+                .asked()
+                .last()
+                .unwrap()
+                .body
+                .to_string()
+                .contains("Move on request.")
+        );
         assert_eq!(asked.load(Ordering::Relaxed), n, "asked once a change");
     }
     // The same count said again and again asks for nothing.
