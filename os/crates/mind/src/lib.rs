@@ -1924,6 +1924,7 @@ impl Mind {
             back_at: None,
             marks: marks::Marks::of(self.senses.acts()),
             waiting: Vec::new(),
+            goes_on: false,
             feeling: None,
             marked: 0,
             begun: Vec::new(),
@@ -1955,6 +1956,7 @@ impl Mind {
         };
         // Marked after its last word, or with no words at all. A cut answer's go with its words.
         if ended == ended::WHOLE && answer.stopped.is_none() {
+            self.held.whole(&answer.id);
             let at = answer.sent_chars;
             self.ask_marked(&mut answer, at, false);
             if answer.said
@@ -2370,9 +2372,24 @@ impl Mind {
     }
 
     /// The model's words sent on, each mark among them kept until the words it stands before.
+    ///
+    /// Where it goes on with what a "wait" cut, that rest is said in place of all it writes from there: taught to
+    /// write nothing after the mark, the model wrote the rest itself too, 23 times of 79.
     async fn send_bits(&self, answer: &mut Answer, bits: Vec<marks::Bit>) -> bool {
-        for bit in bits {
+        if answer.goes_on {
+            return true;
+        }
+        let mut bits = std::collections::VecDeque::from(bits);
+        while let Some(bit) = bits.pop_front() {
             match bit {
+                marks::Bit::Mark(marks::Marked::GoOn) => {
+                    if let Some(rest) = self.held.go_on() {
+                        answer.goes_on = true;
+                        // "Okay!" and the rest are two words, however the model wrote its mark.
+                        answer.after_acts |= answer.said;
+                        bits = rest.into();
+                    }
+                }
                 marks::Bit::Text(text) => {
                     if !self.send(answer, text).await {
                         return false;
@@ -2380,6 +2397,9 @@ impl Mind {
                 }
                 marks::Bit::Mark(mark) => answer.waiting.push(mark),
             }
+        }
+        if answer.goes_on {
+            self.held.whole(&answer.id);
         }
         true
     }
@@ -2396,6 +2416,10 @@ impl Mind {
     /// character. A trailing feeling has no word to move with.
     fn ask_marked(&self, answer: &mut Answer, at: u32, worded: bool) {
         let mut waiting = std::mem::take(&mut answer.waiting);
+        // One after the last word stands before none that could be said again.
+        for mark in waiting.iter().filter(|_| worded) {
+            (self.held).marked(&answer.cause_id, &answer.id, at, mark.clone());
+        }
         if let Some(mark) = marks::at_word(&mut waiting, answer.marks.acts(), worded) {
             answer.feeling = Some(mark);
         }
@@ -3514,6 +3538,8 @@ struct Answer {
     marks: marks::Marks,
     /// The marks whose phrase has not come yet.
     waiting: Vec<marks::Marked>,
+    /// It has said the rest of what a "wait" cut.
+    goes_on: bool,
     /// One feeling for the whole line. Its movement depends on what the line already asked.
     feeling: Option<marks::Marked>,
     /// How many were asked.

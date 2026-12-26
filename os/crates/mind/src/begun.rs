@@ -111,6 +111,11 @@ impl Held {
     }
 }
 
+/// Whether `line` is told of `cut`: a program's note, such as a timer that rings, is nobody's word to go on.
+fn for_this(cut: &Cut, line: &Line) -> bool {
+    !(line.is_note() && matches!(cut, Cut::Paused(_)))
+}
+
 /// Whose line it is, as far as its answer goes by it: memory's id of them, and what the model is told
 /// of who said it.
 type Whose = (Option<String>, &'static str);
@@ -530,11 +535,12 @@ impl Mind {
             .and_then(|cut| self.held.unheard(cut, judged.as_ref()));
         let stopped_us = self.senses.stopped_us();
         // Taken with it.
-        let last = self.held.decision();
-        let held = Held::of(self.held.for_the_next(judged.as_ref(), stopped_us), unheard);
+        let last = [self.held.decision(), self.held.paused()];
+        let cut_told = self.held.for_the_next(judged.as_ref(), stopped_us);
+        let held = Held::of(cut_told.filter(|cut| for_this(cut, line)), unheard);
         // Told of the words a person cut, to go on with them.
         if held.is_some()
-            && let Some(secret) = self.untold(&last)
+            && let Some(secret) = self.untold(last.iter().flatten())
         {
             self.may_say_a_sign_in(secret, answer);
         }
@@ -566,7 +572,7 @@ impl Mind {
         Left {
             which: self.asked_which(line),
             cut: cut.is_some(),
-            held: Held::of(held, unheard),
+            held: Held::of(held.filter(|cut| for_this(cut, line)), unheard),
         }
     }
 
