@@ -2,7 +2,30 @@
 
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
-The product ignores `PAI_MAKE_NO_ASKS`. References below to that setting describe earlier releases. Current voice requests follow the normal skill confirmation and conflict checks.
+## Build 7 and existing skills
+
+For a new personal skill, follow [contract 0.298](contract/0.298.md).
+A spoken wish and a wish in the paired app both go to `pai-tasks`. The
+agent writes a page. `pai-skills` checks and keeps the page and serves it
+through `skills/open`. Turning a skill off or on uses
+[`skills/turn`](contract/0.296.md).
+
+Existing installed folders stay in place. `pai-skills` reads their cards,
+manifests and install records directly. A request for a saved action goes
+through `skills/run`. Before handing a script to `pai-tasks`, the service
+checks its current folder digest and grants with `pai-control`. The existing
+exception for approved built-in tasks with no grants still applies. A
+missing or changed approval blocks the handover. A writer's mark cannot
+authorize a task.
+
+The sections below about the old voice writer, its phrase matching,
+`PAI_MAKE_NO_ASKS` and its approval prompts describe earlier releases.
+The current loader checks the structure of an alias. The model interprets
+the person's words. Package checks restrict unattended code and speaker
+access without guessing from English words whether a fixed line will
+change tomorrow.
+
+## Original design
 
 A physical skill is something the lamp can do in the room: it notices
 something with its senses and answers with its body, its light and its

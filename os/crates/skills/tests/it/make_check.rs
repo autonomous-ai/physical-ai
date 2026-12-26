@@ -68,9 +68,15 @@ fn worker(on: &[&'static str]) -> Vec<(&'static str, String)> {
 /// The make run's environment, as pai-tasks starts it for the voice's
 /// guided line with the worker's switches `on`.
 fn make_run(folder: &Path, on: &[&'static str]) -> Vec<(&'static str, String)> {
-    let switches = pai_voice::make_skill_agent::check_switches_with(|name| {
-        on.contains(&name).then(|| "on".to_owned())
-    });
+    let switches: serde_json::Map<_, _> = pai_tasks::skill_make::CHECK_SWITCHES
+        .into_iter()
+        .map(|key| {
+            (
+                key.to_owned(),
+                serde_json::json!(if on.contains(&key) { "on" } else { "off" }),
+            )
+        })
+        .collect();
     let line = serde_json::json!({
         "op": "skill_make", "rules": "R", "within_ms": 90_000, "guide": true,
         "switches": switches,
@@ -139,7 +145,7 @@ fn the_gateway_makes_inline_skill_toml_packs() {
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join("out");
     let toml = pai_tasks::skill_make::FORM_TOML;
-    let asks = pai_voice::made_skill::ASKS_ENVIRONMENT;
+    let asks = pai_skills::installed::ASKS_ENVIRONMENT;
     let made = |name: &str, toml: &str| {
         let folder = draft(dir.path(), name, toml, false);
         fs::write(
@@ -197,11 +203,11 @@ fn every_gateway_make_example_packs() {
     // the exchange-rate, sun-times and morning-headline examples are granted
     // `net`; and a linked service's read with the voice's switch for one on
     // (agenda-count).
-    let asks = (pai_voice::made_skill::ASKS_ENVIRONMENT, "on".to_owned());
+    let asks = (pai_skills::installed::ASKS_ENVIRONMENT, "on".to_owned());
     let on = [
         asks.clone(),
         (
-            pai_voice::made_skill::AGENT_SERVICES_ENVIRONMENT,
+            pai_skills::installed::AGENT_SERVICES_ENVIRONMENT,
             "on".to_owned(),
         ),
     ];
@@ -222,7 +228,7 @@ fn every_gateway_make_example_packs() {
 fn a_made_skills_light_show_packs_only_as_the_show_check_takes_it() {
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join("out");
-    let on = [(pai_voice::made_skill::ASKS_ENVIRONMENT, "on".to_owned())];
+    let on = [(pai_skills::installed::ASKS_ENVIRONMENT, "on".to_owned())];
     let toml = "asks = [\"traffic light\"]\nkind = \"installable\"\nversion = \"1.0.0\"\n\n\
                 [permissions]\nlight = true\n\n[[do]]\nshow = \"traffic-light\"\n";
     let show = |frames: usize, lasting: &str, level: u8| {
