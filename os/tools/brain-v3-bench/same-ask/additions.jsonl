@@ -1,0 +1,20 @@
+{"first": "Lamp, set a timer for ten minutes.", "then": "Lamp, set a timer for ten minutes and wake me at seven.", "same": false}
+{"first": "Lamp, turn the light red.", "then": "Lamp, turn the light red. No, wait, leave it.", "same": false}
+{"first": "Remind me to call Mai tomorrow.", "then": "Remind me to call Mai tomorrow, if it isn't raining.", "same": false}
+{"first": "Lamp, delete the shopping list.", "then": "Lamp, delete the shopping list? I never said that.", "same": false}
+{"first": "Tell me the news.", "then": "Tell me the news when I'm back.", "same": false}
+{"first": "Lamp, dance.", "then": "Lamp, dance as soon as the song starts.", "same": false}
+{"first": "What's the weather today?", "then": "What's the weather today and tomorrow?", "same": false}
+{"first": "Lamp, turn it up.", "then": "Lamp, turn it up a tiny bit.", "same": false}
+{"first": "Remember that I like tea.", "then": "Remember that I like tea, but not at night.", "same": false}
+{"first": "Stop the music.", "then": "Stop the music in twenty minutes.", "same": false}
+{"first": "Lamp, are you awake?", "then": "Lamp, are you a wake up light?", "same": false}
+{"first": "Lamp, send the mail to Tom.", "then": "Lamp, send the mail to Tom and his boss.", "same": false}
+{"first": "Is the timer still running?", "then": "Is the time of the run in there?", "same": false}
+{"first": "Lamp, tell her I'm coming.", "then": "Lamp, tell her I'm not coming.", "same": false}
+{"first": "Lamp, light off.", "then": "Lamp, light soft.", "same": false}
+{"first": "Read me the list.", "then": "Read me the last one.", "same": false}
+{"first": "Lamb, could you turn the light off.", "then": "Lamp, could you turn the light off, please, thanks.", "same": true}
+{"first": "Lamp, what time is it.", "then": "Lamp, what time is it now?", "same": true}
+{"first": "Uh, so, play some jazz.", "then": "Lamp, play some jazz, would you?", "same": true}
+{"first": "Lamp, how old is the, the oldest tree.", "then": "Lamp, how old is the oldest tree?", "same": true}
