@@ -264,11 +264,14 @@ impl Asks {
             .stand_still(self.maybe_stop_us.is_some(), now_us);
     }
 
-    /// The light held at `now_us` over the person's own for as long as they are there, once the ring has shown it.
+    /// The light held at `now_us` over the person's own for as long as they are there, while the ring shows it.
     pub fn lives_by(&self, now_us: u64) -> Option<Light> {
         let theirs = |held: &&ForAWhile| {
-            let shows = held.shown_us.is_some() && now_us < held.request.claim.until_us;
-            held.until == Some(Until::Nobody) && shows
+            let request = &held.request;
+            let goes_on = (request.id.as_deref()).and_then(|id| self.requests.goes_on(id));
+            held.until == Some(Until::Nobody)
+                && goes_on == Some(true)
+                && now_us < request.claim.until_us
         };
         let held = self.for_a_while.iter().rev().find(theirs)?;
         Some(held.request.light.clone())
@@ -622,6 +625,8 @@ mod tests {
         Until(Until, Says),
         /// For as long as they are there, and they say or press a stop.
         StopWhileThere(StopBy, u64),
+        /// For as long as they are there, and they set another light of their own.
+        OwnWhileThere(u64),
         /// For while nobody is there, and somebody asks for their own light from where they aren't seen.
         OwnUnseen(u64),
     }
@@ -716,7 +721,7 @@ mod tests {
             },
             until: match then {
                 Then::Until(until, _) => Some(until),
-                Then::StopWhileThere(..) => Some(Until::Nobody),
+                Then::StopWhileThere(..) | Then::OwnWhileThere(..) => Some(Until::Nobody),
                 Then::OwnUnseen(..) => Some(Until::Someone),
                 _ => None,
             },
@@ -725,7 +730,7 @@ mod tests {
             let says = match then {
                 Then::Until(_, says) => says(at),
                 Then::OwnUnseen(..) => Some(unseen(false, false)),
-                Then::StopWhileThere(..) => Some(IN_VIEW),
+                Then::StopWhileThere(..) | Then::OwnWhileThere(..) => Some(IN_VIEW),
                 _ => None,
             };
             if let Some(here) = says {
@@ -746,7 +751,9 @@ mod tests {
                 ring.publish_json(at * S, &reached).unwrap();
             }
             match then {
-                Then::OwnLight(own_s) | Then::OwnUnseen(own_s) if own_s == at => {
+                Then::OwnLight(own_s) | Then::OwnUnseen(own_s) | Then::OwnWhileThere(own_s)
+                    if own_s == at =>
+                {
                     let own = Light::new(true, "pink", 2).unwrap();
                     app.publish_json(at * S, &own).unwrap();
                 }
@@ -769,7 +776,7 @@ mod tests {
             // The light they live by, for as long as the ring shows it, and only one that stays while they do.
             let stays = matches!(
                 then,
-                Then::Until(Until::Nobody, _) | Then::StopWhileThere(..)
+                Then::Until(Until::Nobody, _) | Then::StopWhileThere(..) | Then::OwnWhileThere(..)
             );
             let lives_by = (shows && stays && at >= shown_s).then(|| light.clone());
             assert_eq!(asks.lives_by(at * S), lives_by, "{name} at {at}");
@@ -954,6 +961,9 @@ mod tests {
             };
             assert_eq!(end.outcome, Went::Did, "{name}");
         }
+        // Another light of their own is the one a step goes from in the very next look.
+        let (last, ends) = a_while("other", 100, 2, Then::OwnWhileThere(10));
+        assert_eq!((last, ends[0].outcome), (9, Went::Cut));
         // Asked for with nobody there it never shows: it would wait for whoever comes home.
         let alone = Then::Until(Until::Nobody, |at| {
             Some(if at < 50 {
