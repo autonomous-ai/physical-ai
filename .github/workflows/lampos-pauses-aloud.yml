@@ -54,6 +54,7 @@ jobs:
         run: |
           mkdir -p crates/sim/examples
           cp ../../tool/os/crates/sim/examples/pauses_aloud.rs crates/sim/examples/
+          cp ../../tool/os/crates/sim/src/listen.rs crates/sim/src/
           F=pai-bus/sim-paths,pai-sim/sim-paths
           cargo build --release --features $F -p pai-voice -p pai-mind -p pai-act -p pai-gate -p pai-controls -p pai-bus -p pai-turn-end -p pai-same-voice -p pai-sim --bins
           cargo build --release --features $F -p pai-voice -p pai-mind -p pai-act -p pai-gate -p pai-controls -p pai-bus -p pai-sim --example pauses_aloud

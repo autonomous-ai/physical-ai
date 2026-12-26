@@ -137,7 +137,11 @@ impl Ask {
     fn also(&mut self, said: &Part, pause: bool, at: usize) -> usize {
         let sound = samples(&said.sound);
         let from = at + if pause { 25 } else { 0 };
-        let last = from + loudness(&sound).iter().rposition(|loud| *loud > 300.0).unwrap_or(0);
+        let last = from
+            + loudness(&sound)
+                .iter()
+                .rposition(|loud| *loud > 300.0)
+                .unwrap_or(0);
         if pause {
             for block in self.blocks.iter_mut().take(last + 25).skip(at) {
                 block.fill(0);
@@ -151,7 +155,8 @@ impl Ask {
         let covered = if pause { at..=last + 25 } else { from..=last };
         self.words.retain(|(word, _)| !covered.contains(word));
         let words = placed(&sound, &said.words).into_iter();
-        self.words.extend(words.map(|(word, text)| (from + word, text)));
+        self.words
+            .extend(words.map(|(word, text)| (from + word, text)));
         self.words.sort_by_key(|(word, _)| *word);
         last
     }
@@ -814,8 +819,7 @@ fn main() -> io::Result<()> {
     let stops = std::env::var_os("PAUSES_STOP").is_some();
     // Or says something into it, as the clip has it.
     let says = std::env::var_os("PAUSES_SAID").is_some();
-    let mut stop =
-        bus.publisher_declared(StopHeard::TOPIC, &StopHeard::declaration(), "stop")?;
+    let mut stop = bus.publisher_declared(StopHeard::TOPIC, &StopHeard::declaration(), "stop")?;
     let mut counts: std::collections::BTreeMap<String, Vec<Went>> =
         std::collections::BTreeMap::new();
     for (number, clip) in asks.iter().enumerate() {
@@ -956,9 +960,14 @@ fn main() -> io::Result<()> {
                 if *pause { "between" } else { "over" },
                 part.words,
                 ms(quiet.0),
-                told.0.lock().unwrap().iter()
+                told.0
+                    .lock()
+                    .unwrap()
+                    .iter()
                     .filter(|(when, topic, value)| *when >= at - Duration::from_secs(2)
-                        && (*topic == "call/verdict" || *topic == "robot/outcome" || value["final"] == true))
+                        && (*topic == "call/verdict"
+                            || *topic == "robot/outcome"
+                            || value["final"] == true))
                     .map(|(when, _, value)| format!("{} {value}", ms(*when)))
                     .collect::<Vec<_>>(),
             );

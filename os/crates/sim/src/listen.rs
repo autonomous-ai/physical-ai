@@ -160,7 +160,8 @@ impl Callback for Admit<'_> {
     }
 }
 
-/// One socket: its audio held, a line's words at each `Finalize`.
+/// One socket: its audio held, a line's words at each `Finalize`, and unasked once 300 ms are quiet after speech, as
+/// the real service has them (`endpointing=300`).
 fn one(stream: TcpStream, token: &str, recognizer: &dyn Recognizer) -> io::Result<()> {
     stream.set_read_timeout(Some(OPEN_WAIT))?;
     let mut socket = tungstenite::accept_hdr(stream, Admit(token))
@@ -193,6 +194,11 @@ fn one(stream: TcpStream, token: &str, recognizer: &dyn Recognizer) -> io::Resul
                 if let Some(at) = line.hear(&bytes) {
                     let started = serde_json::json!({ "type": "SpeechStarted", "timestamp": at });
                     send(&mut socket, started)?;
+                }
+                if line.over() {
+                    let mut results = line.finish(recognizer);
+                    results["from_finalize"] = false.into();
+                    send(&mut socket, results)?;
                 }
             }
             Message::Text(text) => {
@@ -243,6 +249,8 @@ struct Line {
     odd: Option<u8>,
     /// Frames under the speech level in a row, and the frame being filled.
     quiet: usize,
+    /// Speech was heard since it was last over.
+    spoke: bool,
     frame: Vec<i16>,
     /// Samples heard since the socket opened.
     heard: usize,
@@ -254,6 +262,7 @@ impl Line {
     fn new() -> Self {
         Self {
             quiet: QUIET_FRAMES,
+            spoke: false,
             ..Self::default()
         }
     }
@@ -307,6 +316,7 @@ impl Line {
             self.quiet += 1;
             return None;
         }
+        self.spoke = true;
         let was_quiet = self.quiet >= QUIET_FRAMES;
         self.quiet = 0;
         was_quiet.then(|| (self.heard - FRAME_SAMPLES) as f64 / f64::from(SAMPLE_RATE))
@@ -314,6 +324,13 @@ impl Line {
 
     fn held(&self) -> bool {
         !self.samples.is_empty()
+    }
+
+    /// The speech in it has just been over for as long as ends a piece, once for each.
+    fn over(&mut self) -> bool {
+        let over = self.spoke && self.quiet >= QUIET_FRAMES;
+        self.spoke &= !over;
+        over
     }
 
     /// The line's words as the route's final `Results`, and a new line.
