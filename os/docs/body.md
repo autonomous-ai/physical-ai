@@ -3467,7 +3467,7 @@ so they are the conversation's.
   ends the moment a conversation begins, the mood turning from anything
   else to `listening`, `thinking` or `speaking` (a call taken counts),
   `ended: by conversation`; or a hand comes on the head (a joint gave way
-  and is held), `ended: by a hand`. Whatever `--arbitration`. Something in the way of a move as it plays (a joint of the head or the base over its own bound, less what the move costs it) ends the move whoever asked for it, the person's own dance too, all but safety's; the joint in the hand stays where the hand has it, the others slow down as at the end of any move, and the lamp eases back. Checked every
+  and is held), `ended: by a hand`. Whatever `--arbitration`. Something in the way of a move as it plays (a joint of the head or the base over its own bound, less what the move costs it) ends the move whoever asked for it, the person's own dance too, all but safety's; the joint in the hand stays where the hand has it, the others slow down as at the end of any move, and the lamp eases back. A move that waits its turn behind it, and one asked while the hand is said to be there, is `dropped: held by a hand`. Checked every
   motor step, no wait: the step that reads the mood is the first of the
   same 0.7 s ease out as above, and `body/gesture` says it as any `ended`.
   As a conversation begins, one of the conversation's, safety's or a person's plays on; one at

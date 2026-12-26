@@ -9907,7 +9907,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 Some(("dropped: it is stopping", None))
             } else if slumped {
                 Some(("dropped: it let go and lies where it slumped", None))
-            } else if in_hand_now {
+            } else if in_hand_now || stalled_hand.iter().any(|steps| *steps > 0) {
+                // Also in the moment after a hand ended a move, while no joint is held yet.
                 Some((
                     if asked_now.replace {
                         crate::moves::PERSON_USING
@@ -13470,6 +13471,17 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             by: None,
                         },
                     );
+                }
+                // Nor does one begin that waits for its turn after it.
+                if let Some((next, _)) = pending.filter(|_| pending_by.0 != Priority::Safety) {
+                    gesture_fates.push_told(
+                        (next.name, "dropped: held by a hand"),
+                        Told {
+                            source: pending_by.1,
+                            by: None,
+                        },
+                    );
+                    (pending, planning) = (None, None);
                 }
                 // The joint in the hand stays where that has it. The others, the arm above all, are in nobody's: they
                 // lag behind their goals, and slow down from there as at the end of any move.

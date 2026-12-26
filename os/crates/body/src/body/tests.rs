@@ -30138,6 +30138,76 @@ fn blended_with_a_blind_ask() -> (BodyReport, Fated, Vec<Beat>) {
     })
 }
 
+/// A hand ends the move that plays, and another is asked just before, waiting to be laid over it, or just after (Reviewer 5
+/// on #12964): it is dropped, for the hand. It would begin over that otherwise.
+#[test]
+fn a_move_asked_as_a_hand_ends_one_never_begins() {
+    let limits = Limits {
+        give_way: Some(GiveWay::Return),
+        force: Some(600),
+        ..blend_limits(None)
+    };
+    let ask = asked_b_at(limits);
+    let (mut waited, mut late) = (0, 0);
+    for before in 0..10 {
+        let from = ask - TICK * before;
+        let (a, b) = (handed_clip("blend-a", 100), handed_clip("blend-b", -60));
+        let mut asks = VecDeque::from([(Duration::from_secs(8), a), (ask, b)]);
+        let (mut lamp, mut clock) = folded(ask + Duration::from_secs(4));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        lamp.may_take_hold = true;
+        lamp.costs = Some((YAW, 30.0, 0.29));
+        lamp.against = Some((from, from + Duration::from_millis(400), 260.0, 0.0));
+        let time = clock.time.clone();
+        let (mut fates, mut fates_at) = (Vec::new(), Vec::new());
+        run_told(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Reading, 60)),
+            move || {
+                let due = asks.front().is_some_and(|(at, _)| time.get() >= *at);
+                let gesture = due
+                    .then(|| asks.pop_front())
+                    .flatten()
+                    .map(|(_, clip)| clip);
+                let asked = Asked {
+                    energy: 1,
+                    lively: false,
+                    gesture,
+                    ..Asked::default()
+                };
+                (asked, Priority::Skill, None)
+            },
+            |glimpse| {
+                fates.extend(glimpse.gesture_fates);
+                fates_at.resize(fates.len(), glimpse.step);
+            },
+        );
+        let at = |fate: (&str, &str)| fates.iter().position(|told| *told == fate);
+        let ended = at(("blend-a", crate::moves::ENDED_BY_HAND));
+        let ended = ended.unwrap_or_else(|| panic!("{before}: {fates:?}"));
+        assert_eq!(
+            at(("blend-b", "taken: it plays")),
+            None,
+            "{before}: {fates:?}"
+        );
+        let next = at(("blend-b", "dropped: held by a hand"));
+        let next = next.unwrap_or_else(|| panic!("{before}: {fates:?}"));
+        // Told in the same step it had waited; in a later one it was asked under the hand.
+        if fates_at[next] == fates_at[ended] {
+            waited += 1;
+        } else {
+            late += 1;
+        }
+    }
+    assert!(waited > 0 && late > 0, "{waited} {late}");
+}
+
 /// POINT 3b, a gesture asked while a read is missed does not begin as a
 /// blend: no blend is taken, the ease plays with no jump (a step or more with
 /// nothing playing), then B plays.
