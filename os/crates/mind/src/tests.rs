@@ -5831,14 +5831,14 @@ async fn a_skill_that_is_a_page_starts_on_the_asking() {
         fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
             Vec::new()
         }
-        fn paged(&self) -> Vec<crate::tasks::Paged> {
+        fn skills_listed(&self) -> acts::Listed {
             let reply = json!({"skills": [
                 {"skill": "find", "does": "Looks for a thing in the room.", "page": true},
                 {"skill": "posture", "does": "Says which part to ease."}]});
             if self.0 {
-                crate::tasks::paged(&reply)
+                acts::Listed::of(&reply)
             } else {
-                Vec::new()
+                acts::Listed::default()
             }
         }
     }
@@ -5909,6 +5909,86 @@ async fn a_skill_that_is_a_page_starts_on_the_asking() {
     .await;
     assert!(!model.asked()[0].tools.contains(&START_SKILL.to_owned()));
     assert!(handed.asks().is_empty(), "{:?}", handed.asks());
+}
+
+/// "Stop reminding me to drink water" (contract 0.296): the talk may name each skill that can be turned off, and the
+/// call goes to `pai-act` for that line. A model that wants to know how one stands leaves `to` out. A program's note
+/// has no such function.
+#[tokio::test]
+async fn a_skill_is_turned_off_for_the_person_who_says_so() {
+    struct Skilled;
+    impl Senses for Skilled {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn skills_listed(&self) -> acts::Listed {
+            acts::Listed::of(&json!({"skills": [
+                {"skill": "sip-of-water", "does": "Offers a sip.", "turned": "on"},
+                {"skill": "sit-back", "does": "Asks them to sit back.", "turned": "off"},
+                {"skill": "startle", "does": "Starts at a loud sound."}]}))
+        }
+    }
+    let turnable = Skilled.skills_listed().turnable;
+    let names: Vec<&str> = turnable.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["sip-of-water", "sit-back"]);
+    assert_eq!(acts::turn_skills(&[]), None);
+    // A name alone may say nothing: what each does is told beside it, whether it is on or off.
+    let tool = acts::turn_skills(&turnable).unwrap();
+    let told = tool["function"]["description"].as_str().unwrap();
+    assert!(
+        told.ends_with(
+            "What each does:\n- sip-of-water: Offers a sip.\n- sit-back: Asks them to sit back."
+        ),
+        "{told}"
+    );
+    assert!(!told.contains("startle"));
+    let asked = [
+        json!({"skills": ["sip-of-water"], "to": "off"}),
+        json!({"skills": ["sip-of-water"]}),
+    ];
+    for args in asked {
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(acts::TURN_SKILLS, args.clone()),
+            Turn::says(&["Okay."]),
+        ]);
+        let stage = Stage::none();
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(Skilled),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        hear(&mind, line("line-1", "Stop reminding me to drink water.")).await;
+        assert!(
+            model.asked()[0]
+                .tools
+                .contains(&acts::TURN_SKILLS.to_owned())
+        );
+        let sent = stage.requests.lock().unwrap().clone();
+        let [ask] = sent.as_slice() else {
+            panic!("{sent:?}")
+        };
+        assert_eq!(ask.action.what, acts::TURN_SKILLS);
+        assert_eq!(json!(ask.action.args), args);
+        assert_eq!(ask.asked_by.as_deref(), Some("line-1"));
+        assert_eq!(ask.check(), Ok(()));
+    }
+    let model = Scripted::new(vec![Turn::says(&["Your tea is ready!"])]);
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(Skilled),
+        Arc::new(Kept::default()),
+        Stage::none(),
+    );
+    hear(&mind, note("l-1", "Say: the tea is ready.")).await;
+    assert!(
+        !model.asked()[0]
+            .tools
+            .contains(&acts::TURN_SKILLS.to_owned())
+    );
 }
 
 /// "Stop that work" with two going: nothing is stopped, the person is asked which, and their next

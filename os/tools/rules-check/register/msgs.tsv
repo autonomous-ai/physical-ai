@@ -58,6 +58,8 @@ msgs/schedule.rs ScheduleNext::MOST	plumbing	a bound on the message, as every li
 msgs/setting.rs CODES	plumbing	the codes of LANGUAGES, for the settings' table
 msgs/setting.rs LANGUAGES	plumbing	the languages the lamp speaks, setup's own codes: what a setting may be, never matched against a person's words
 msgs/setting.rs VOICES	plumbing	the names of the lamp's voices, for the settings' table
+msgs/skills_turn.rs SkillTurn::WORDS	plumbing	the three states a skill can be asked to stand in, as the talk's function lists them
+msgs/skills_turn.rs SkillsTurnRequest::MOST	plumbing	a bound on the message's size: as many names as one ask may carry
 msgs/sound_classes.rs SOUND_KINDS_MOST	plumbing	the message's size: the top few by name (PM, 25 Dec); every score is beside its name and no bar keeps one back
 msgs/speaker_play.rs SpeakerPlay::SAMPLES_MOST	plumbing	a bound on the message's size: 100 ms, as a computer's sound to the speaker has
 msgs/status.rs OF	plumbing	the names of the parts the function reads; the model picks one
