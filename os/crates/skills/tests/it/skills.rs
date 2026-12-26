@@ -10066,6 +10066,117 @@ fn a_person_turns_any_skill_off_and_on_and_hears_how_it_stands() {
     }
 }
 
+#[test]
+fn a_skill_switch_names_each_before_and_after_and_whether_it_was_kept() {
+    use pai_msgs::{
+        Effect::{Already, Changed, Partly},
+        SkillSwitch,
+        SkillTurn::{Off, OffUntilTomorrow, On},
+        SkillsTurnRequest,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let state = dir.path();
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+    let sip = "sip-of-water";
+    let eyes = "rest-your-eyes";
+    let mut engine = Engine::new(
+        [sip, eyes]
+            .map(|name| load(&shipped.join(name)).unwrap())
+            .into(),
+    );
+    engine.keep_off_in(state).unwrap();
+    let ask = |skills: &[&str], to| SkillsTurnRequest {
+        skills: skills.iter().map(|name| (*name).to_owned()).collect(),
+        to,
+    };
+    let change = |name, was, now, kept| SkillSwitch {
+        thing: format!("{name} skill"),
+        was,
+        now,
+        kept,
+    };
+    let saved = Some(true);
+    // The app changed the file after the engine loaded. Only named switches may be reported.
+    fs::write(
+        state.join(pai_skills::OFF_FILE),
+        "sip-of-water\nunrelated\n",
+    )
+    .unwrap();
+    let repeat = engine.turn(&ask(&[sip], Some(Off)), 1).unwrap();
+    assert_eq!(repeat.effect, Some(Already));
+    assert_eq!(repeat.changes, [change(sip, Off, Off, saved)]);
+    let read = engine.turn(&ask(&[sip], None), 2).unwrap();
+    assert_eq!(
+        serde_json::to_value(read).unwrap(),
+        serde_json::json!({"skills": {"sip-of-water": "off"}})
+    );
+
+    // Naming a switch twice must not replace its original state.
+    let mixed = engine.turn(&ask(&[sip, eyes, eyes], Some(Off)), 3).unwrap();
+    assert_eq!(mixed.effect, Some(Partly));
+    assert_eq!(
+        mixed.changes,
+        [change(eyes, On, Off, saved), change(sip, Off, Off, saved)]
+    );
+    assert_eq!(
+        engine
+            .turn(&ask(&[sip, eyes], Some(Off)), 4)
+            .unwrap()
+            .effect,
+        Some(Already)
+    );
+    let permanent = engine
+        .turn(&ask(&[sip], Some(OffUntilTomorrow)), 5)
+        .unwrap();
+    assert_eq!(permanent.changes, [change(sip, Off, Off, saved)]);
+    let on = engine.turn(&ask(&[sip, eyes], Some(On)), 6).unwrap();
+    assert_eq!(on.effect, Some(Changed));
+    assert_eq!(
+        on.changes,
+        [change(eyes, Off, On, saved), change(sip, Off, On, saved)]
+    );
+    let snooze = engine
+        .turn(&ask(&[sip], Some(OffUntilTomorrow)), 7)
+        .unwrap();
+    assert_eq!(snooze.effect, Some(Changed));
+    assert!(!snooze.until_restart);
+    assert_eq!(snooze.changes, [change(sip, On, OffUntilTomorrow, None)]);
+    engine.turn(&ask(&[eyes], Some(Off)), 8).unwrap();
+
+    // Block the temporary file even for a privileged test runner. Only one needed saving.
+    fs::create_dir(state.join(pai_skills::OFF_FILE).with_extension("new")).unwrap();
+    let failed = engine.turn(&ask(&[sip, eyes], Some(Off)), 9).unwrap();
+    assert!(failed.until_restart);
+    assert_eq!(failed.effect, None);
+    assert_eq!(
+        failed.changes,
+        [
+            change(eyes, Off, Off, saved),
+            change(sip, OffUntilTomorrow, Off, Some(false))
+        ]
+    );
+    assert!(engine.reread_off());
+    assert_eq!(engine.turned(sip, 10), On);
+    let failed = engine.turn(&ask(&[eyes], Some(On)), 11).unwrap();
+    assert!(failed.until_restart);
+    assert_eq!(failed.changes, [change(eyes, Off, On, Some(false))]);
+    assert!(engine.reread_off());
+    assert_eq!(engine.turned(eyes, 12), Off);
+}
+
+#[test]
+fn a_skill_switch_without_a_saved_file_cannot_claim_a_repeat_was_saved() {
+    use pai_msgs::{SkillTurn, SkillsTurnRequest};
+    let dir = tempfile::tempdir().unwrap();
+    let mut engine = Engine::new(vec![load(&stoppable(dir.path())).unwrap()]);
+    let ask = SkillsTurnRequest {
+        skills: vec!["sip".into()],
+        to: Some(SkillTurn::Off),
+    };
+    assert_eq!(engine.turn(&ask, 0).unwrap().changes[0].kept, Some(false));
+    assert_eq!(engine.turn(&ask, 1).unwrap().changes[0].kept, None);
+}
+
 /// The skills turned off as earlier builds kept them (`docs/updates.md`,
 /// "Every part's saved data, one version ahead",
 /// `tests/fixtures/stores/README.md`): a new engine reading each has the
