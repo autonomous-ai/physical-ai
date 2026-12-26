@@ -503,7 +503,7 @@ struct Wait {
 #[derive(Default)]
 struct Open {
     now: Option<Wait>,
-    /// Somebody else is here without the one it waits for ([`Waits::look`]).
+    /// Nobody is here, or somebody else without the one it waits for ([`Waits::look`]).
     without_them: bool,
     /// How often all was let go: a question begun before that finds nothing any more.
     let_go: u64,
@@ -529,13 +529,11 @@ impl Waits {
         told.map(|wait| wait.told.clone())
     }
 
-    /// Who is here now. With nobody here to do their part it is let go. While somebody else is known to be
-    /// here without the one it waits for, it isn't told: it isn't their turn, and what the first one
-    /// asked for is theirs to tell.
+    /// Who is here now. While nobody is, or somebody else is known to be here without the one it waits for, it isn't
+    /// told: it isn't their turn, and what the first one asked for is theirs to tell. It stands meanwhile: who went
+    /// for a glass of water goes on with the game.
     pub fn look(&self, world: Option<&Value>) {
-        if world.is_some_and(|world| world["here"]["someone"] == false) {
-            self.let_go();
-        }
+        let nobody = world.is_some_and(|world| world["here"]["someone"] == false);
         let Ok(mut open) = self.open.lock() else {
             return;
         };
@@ -546,10 +544,10 @@ impl Waits {
         let same: Vec<Option<bool>> = (people.into_iter().flatten())
             .map(|one| wait.from.is(&Sayer::in_view(one), world))
             .collect();
-        open.without_them = same.contains(&Some(false)) && !same.contains(&Some(true));
+        open.without_them = nobody || same.contains(&Some(false)) && !same.contains(&Some(true));
     }
 
-    /// It waits for nobody any more: they have gone, something was forgotten, or somebody is in need.
+    /// It waits for nobody any more: something was forgotten, or somebody is in need.
     pub fn let_go(&self) {
         if let Ok(mut open) = self.open.lock() {
             open.now = None;
@@ -590,8 +588,8 @@ impl Waits {
     }
 }
 
-/// What it waits for after `from` said `they` and it `lamp`, with what it waited for `before`. Nothing when
-/// nobody can say.
+/// What it waits for after `from` said `they` and it `lamp`, with what it waited for `before`: that still, when nobody
+/// can say.
 async fn waits_after(
     model: &dyn Model,
     before: Option<Wait>,
@@ -620,7 +618,10 @@ async fn waits_after(
                 told.what
             );
             let word = crate::for_me::first_word_of(model.ask(Ask::line(OVER, &told, Vec::new())));
-            !(word.await.ok()?).eq_ignore_ascii_case("over")
+            let Ok(word) = word.await else {
+                return before;
+            };
+            !word.eq_ignore_ascii_case("over")
         }
     };
     let (question, told) = match &before {
@@ -640,7 +641,9 @@ async fn waits_after(
             )
         }
     };
-    let what = whole_of(model.ask(Ask::line(question, &told, Vec::new()))).await?;
+    let Some(what) = whole_of(model.ask(Ask::line(question, &told, Vec::new()))).await else {
+        return before.filter(|_| on);
+    };
     let what = what.strip_prefix(WAITING).unwrap_or(&what);
     let what = what.trim().trim_matches(['"', '.']).trim().to_owned();
     if what.is_empty() || what.to_ascii_lowercase().starts_with("nothing") {
@@ -728,10 +731,11 @@ mod tests {
         two.await;
         assert_eq!((now(), model.asked().len()), (None, 5));
         said("Again!", "Okay, go!").await;
-        assert!(now().is_some());
-        // Nobody can say: it waits for nothing.
+        let before = now();
+        assert!(before.is_some());
+        // The model can't be asked, and says nothing of whether it is over: it stands.
         said("Hm?", "Go on!").await;
-        assert_eq!(now(), None);
+        assert_eq!(now(), before);
     }
 
     /// Ana's game isn't Ben's: with him alone there it isn't told, and it goes on once Ana is back.
@@ -760,7 +764,8 @@ mod tests {
         assert!(told(json!([one(4, None)])), "nobody can tell");
         assert!(told(json!([])));
         waits.look(Some(&json!({"here": {"someone": false}, "people": []})));
-        assert!(!waits.waits(), "nobody is here");
+        assert_eq!(waits.now(), None, "nobody is here");
+        assert!(told(json!([one(5, Some(ana))])), "and she is back");
     }
 
     fn own(ago: u64, text: &str, of: &str) -> crate::Own {
