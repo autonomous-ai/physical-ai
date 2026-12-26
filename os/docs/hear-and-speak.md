@@ -53,7 +53,7 @@ It says what it is given, at once, stops when told, and tells what was heard.
 then continues the answer. Each ask reports its own words and ends once.
 
 **What ends its words:** a withdrawal by `pai-act`, the gate, or somebody who says something to the lamp over them, a "wait" too. Each
-end names which. **What only silences them:** a noise, or a word to somebody else. It goes on from the sample where it stopped. **A sound
+end names which. **What only silences them:** a noise, or a word to somebody else. It goes on from the sample where it stopped. After a noise it does so at the first pause up to which no word was read (`hearing/turn`'s `words: false`), and stays with it while the noise goes on, until it has a word. **A sound
 that may be a stop does neither** (`gate/hold`, `maybe_stop`; [0.403](contract/0.403.md)): most are its own words, and it goes on until the gate says that it was one. An answer that hadn't begun waits in the same
 way, so nobody who only paused is talked over. With no hearing or no mind there to say what a line was, it goes on.
 **What never does:** the line they answer. Words belong to their ask, not to a turn, so nothing around a line can hold

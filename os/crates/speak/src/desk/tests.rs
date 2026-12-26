@@ -787,6 +787,51 @@ fn a_call_in_words_that_were_for_others_silences_it() {
     }
 }
 
+/// A chair is moved while it answers. It lets the sound be, and goes on at the first pause in which no word was read, also
+/// while the sound goes on. The first word in that same line silences it, and stays one while the ended line is read.
+/// A remark of its own waits for the noise as well.
+#[test]
+fn an_answer_goes_on_once_the_sound_beside_it_is_known_to_have_no_word() {
+    let mut room = Room::new();
+    let long = "The first train leaves at seven, and the next one an hour later.";
+    let long = piece("t-a", 1, long, Some(AnswerEnd::Whole));
+    room.desk.ask(for_somebody("a"), long).unwrap();
+    assert_eq!(room.steps(4), ["a: begun"]);
+    let goes_on = |room: &mut Room, state, words| {
+        room.desk.talks(of_line("l-2", state, words));
+        room.steps(10);
+        let heard = room.heard();
+        room.steps(10);
+        room.heard() > heard
+    };
+    assert!(!goes_on(&mut room, TurnState::Speaking, None));
+    assert!(!goes_on(&mut room, TurnState::Pausing, None), "not read");
+    assert!(goes_on(&mut room, TurnState::Pausing, Some(false)));
+    assert!(goes_on(&mut room, TurnState::Resumed, None));
+    assert!(!goes_on(&mut room, TurnState::Resumed, Some(true)));
+    assert!(!goes_on(&mut room, TurnState::Ended, None));
+    assert_eq!(room.desk.sounds(), Some("a"), "it isn't over");
+    room.desk
+        .talks(of_line("l-2", TurnState::Ended, Some(true)));
+    room.desk.judged(&verdict("l-2", true));
+    let told = room.steps(4);
+    assert!(
+        matches!(told, [_, end] if end.starts_with("a: Cut user_interrupted person")),
+        "{told:?}"
+    );
+
+    let mut room = Room::new();
+    room.desk
+        .talks(of_line("l-2", TurnState::Pausing, Some(false)));
+    let own = Ask {
+        own: true,
+        whose: ActFor::Own,
+        ..waits("b")
+    };
+    room.desk.ask(own, line("t-b")).unwrap();
+    assert!(room.steps(20).is_empty());
+}
+
 /// Somebody who speaks up beside the radio is waited for as ever: by a line of their own, or because the line that went
 /// on is said to be theirs now.
 #[test]
