@@ -3323,6 +3323,40 @@ def made_asleep_test():
     expect("made-asleep: due after it was woken shows nothing", run(opens=50.0), 1, "nothing is shown")
 
 
+def made_timers_whole_test():
+    def item(set_ms, due_ms, text="eggs"):
+        return {"text": text, "set_unix_ms": set_ms, "due_unix_ms": due_ms}
+
+    def run(case, items=((14.0, [item(1_000, 41_000)]), (54.2, [])), told=(55.0,), story=None):
+        r = Recording().world(4.0)
+        for at_s, these in items:
+            r.add(at_s, "schedule/next", {"items": these})
+        for at_s in told:
+            r.add(at_s, "voice/line", {"text": "Your eggs timer is done.", "by": "lamp"})
+        for at_s, text, cut in story or ():
+            r.add(at_s, "voice/line", {"text": text, "by": "lamp", "cut": cut, "answers": "l-2"})
+        case = {"case": "eggs", "text": "eggs", "told": "Your eggs timer is done", "times": 1, **case}
+        r.files = {"cases.json": json.dumps({"cases": [case]})}
+        return r.world(100.0).run("made-timers-whole", "--cases", "{dir}/cases.json")
+    expect("made-timers-whole: told once at its time passes", run({}), 0, "CASE ok eggs: told once, 1.0 s after its time")
+    expect("made-timers-whole: never told is bad", run({}, told=()), 1, "told 0 time(s), not 1")
+    expect("made-timers-whole: told twice is bad", run({}, told=(55.0, 70.0)), 1, "told 2 time(s), not 1")
+    expect("made-timers-whole: told late is bad", run({}, told=(70.0,)), 1, "told only 16.0 s after")
+    expect("made-timers-whole: told early is bad", run({}, told=(40.0,)), 1, "told 14.0 s too early")
+    longer = ((14.0, [item(1_000, 41_000)]), (24.0, [item(11_000, 61_000)]), (74.2, []))
+    expect("made-timers-whole: changed, told at its new end, passes", run({"later_s": 20}, longer, (75.0,)), 0, "CASE ok eggs: told once, 1.0 s after its time")
+    expect("made-timers-whole: a change that never came is bad", run({"later_s": 20}), 1, "its end moved by 0 s, not 20")
+    expect("made-timers-whole: moved with nobody asking is bad", run({}, longer, (75.0,)), 1, "its end moved by 20 s, not 0")
+    expect("made-timers-whole: given a new length passes", run({"length_s": 50}, longer, (75.0,)), 0, "CASE ok")
+    gone = ((14.0, [item(1_000, 41_000)]), (32.0, []))
+    expect("made-timers-whole: cancelled and never told passes", run({"times": 0}, gone, ()), 0, "CASE ok eggs: gone, and never told")
+    expect("made-timers-whole: cancelled and told all the same is bad", run({"times": 0}), 1, "told 1 time(s), not 0")
+    tale, rest = "Once there was a lamp. It liked the sea.", "It liked the sea."
+    expect("made-timers-whole: in a story that goes on passes", run({"story": True}, story=((54.8, tale, True), (58.0, rest, False))), 0, "the story went on to its end")
+    expect("made-timers-whole: a story that never goes on is bad", run({"story": True}, story=((54.8, tale, True),)), 1, "the story never went on")
+    expect("made-timers-whole: a story that makes no room is bad", run({"story": True}, story=((80.0, tale, False),)), 1, "the story made no room for it")
+
+
 def made_mutes_test():
     def run(shut=20.4, opens=26.4, slip=None, says=None, mutes=((20.0, 26.0),)):
         r = Recording().world(4.0)
@@ -4532,6 +4566,7 @@ def main():
     made_company_test()
     made_timers_steps_test()
     made_asleep_test()
+    made_timers_whole_test()
     made_mutes_test()
     restarts_test()
     made_reminders_test()

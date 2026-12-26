@@ -51,7 +51,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
 SCENES += ("reminder-asked", "asked-while-writing")
-SCENES += ("made-asleep",)
+SCENES += ("made-asleep", "made-timers-whole")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("come-back", "made-returns")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything")
@@ -5506,6 +5506,60 @@ def scene_made_asleep(messages, report, args, requests):
         elif told and late_us > TIMER_TOLD_WITHIN_US:
             wrong.append(f"told only {late_us / 1e6:.1f} s after")
         one_case(report, case["case"], wrong, f"told {late_us / 1e6:.1f} s after " + ("its time, the senses shut" if case["rings"] else "they opened it"))
+
+
+def scene_made_timers_whole(messages, report, args, requests):
+    """Each timer, reminder or alarm asked for by voice is told once, at the time it was last given: not early, and within ten seconds of it; in the middle of a
+    long story within eight, and the story goes on to its end. One that was cancelled is gone, and never told. In the night as `made-asleep`."""
+    cases = the_cases(report, args)
+    if any("rings" in case for case in cases):
+        return scene_made_asleep(messages, report, args, requests)
+    nexts, lines = on(messages, "schedule/next"), lines_of_its_own(messages)
+    ends = [m for m in acts_done(messages) if m.payload.get("who") == "voice"]
+    for case in cases:
+        wrong, right = [], ""
+        kept = [(m, item) for m in nexts for item in m.payload.get("items") or [] if item.get("text") == case["text"]]
+        told = [m for m in lines if case["told"].lower() in m.payload["text"].lower()]
+        if not kept:
+            one_case(report, case["case"], [f"never set; told {len(told)} time(s)"], "")
+            continue
+        (seen, was), (_, last) = kept[0], kept[-1]
+        since_us = seen.at_us - was["set_unix_ms"] * 1000
+        due_us = last["due_unix_ms"] * 1000 + since_us
+        if len(told) != case["times"]:
+            wrong.append(f"told {len(told)} time(s), not {case['times']}")
+        if not case["times"]:
+            if kept[-1][0].at_us > due_us - 2_000_000:
+                wrong.append("cancelled, and it ran on to its end")
+            right = "gone, and never told"
+        else:
+            later_s, length_s = (last["due_unix_ms"] - was["due_unix_ms"]) / 1000, (last["due_unix_ms"] - last["set_unix_ms"]) / 1000
+            if abs(later_s - case.get("later_s", later_s if "length_s" in case else 0)) > 1:
+                wrong.append(f"its end moved by {later_s:g} s, not {case.get('later_s', 0)}")
+            if abs(length_s - case.get("length_s", length_s)) > 1:
+                wrong.append(f"set for {length_s:g} s, not {case['length_s']}")
+        if told and case["times"]:
+            at_once = {m.at_us for m in told}
+            began = min((us for us in (words_began(messages, m) for m in ends if m.at_us >= min(at_once) - 1_000_000) if us is not None and us >= due_us - 2_000_000), default=told[0].at_us)
+            wait = (min(began, told[0].at_us) - due_us) / 1e6
+            most = 8 if case.get("story") else TIMER_TOLD_WITHIN_US / 1e6
+            if wait < -1:
+                wrong.append(f"told {-wait:.1f} s too early")
+            elif wait > most:
+                wrong.append(f"told only {wait:.1f} s after")
+            right = f"told once, {wait:.1f} s after its time"
+        if case.get("story"):
+            tale = next((m for m in lines if m.payload.get("cut") and m.payload["text"].startswith("Once there was")), None)
+            whole = next((m for m in lines if m.payload["text"].startswith("Once there was")), None)
+            rest = tale and [m for m in lines if m.n > tale.n and not m.payload.get("cut") and tale.payload["text"].rstrip().endswith(m.payload["text"].strip())]
+            if whole is None:
+                wrong.append("the story was never begun")
+            elif tale is None:
+                wrong.append("the story made no room for it")
+            elif not rest:
+                wrong.append("the story never went on")
+            right += ", and the story went on to its end"
+        one_case(report, case["case"], wrong, right)
 
 
 def scene_made_mutes(messages, report, args, requests):
