@@ -15998,8 +15998,8 @@ async fn a_call_the_talk_writes_as_words_is_told_back_to_it() {
         assert!(
             told.contains("[the_time place: Asia/Tokyo") && told.contains("nothing was called")
         );
-        // What they heard stands before it, and nothing they didn't.
-        let own: Vec<_> = (asked[1].messages.iter())
+        // What they heard of this answer stands before it, and nothing they didn't.
+        let own: Vec<_> = (asked[1].messages.iter().skip(asked[0].messages.len()))
             .filter(|message| message["role"] == "assistant")
             .map(|message| message["content"].as_str().unwrap())
             .collect();
