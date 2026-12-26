@@ -38,6 +38,8 @@ struct Went {
     /// The most an arm goal was sent back, or changed its speed, in one step of 20 ms once the move had begun.
     arm_back: f32,
     arm_jerk: f32,
+    /// How far an arm goal went on the way it had after the hand was felt, counts.
+    ran_on: f32,
     /// How long after the hand went a hand was still said, ms.
     still_said: i64,
     /// How far the joint is from where it stood before the move, at the end.
@@ -144,6 +146,20 @@ fn play(case: &Case, below: Option<f32>) -> Went {
             )
         })
         .collect();
+    if let (Some(felt), Some(from)) = (went.felt, from) {
+        let felt = from + Duration::from_millis(felt.max(0) as u64);
+        let next = arm.partition_point(|(at, _)| *at <= felt).max(2);
+        for joint in 0..2 {
+            let (was, is) = (arm[next - 2].1[joint], arm[next - 1].1[joint]);
+            let way = (is - was).signum();
+            // Past where it is, or past its pose if it was on its way there: home is no running on.
+            let pose = f32::from(standing(100, 60).pose[3 + joint]);
+            let from = (way * is).max(way * pose);
+            let farther = arm[next..].iter().map(|(_, goal)| way * goal[joint] - from);
+            let farthest = farther.take(40).fold(0.0, f32::max);
+            went.ran_on = went.ran_on.max(farthest);
+        }
+    }
     for three in arm.windows(3) {
         if three[2].0 - three[0].0 > ms(50) {
             continue;
@@ -540,5 +556,88 @@ fn a_hand_that_is_gone_is_soon_said_no_more() {
         assert!(went.felt.is_some(), "{} at {at}: {went:?}", clip.name);
         assert!(went.still_said <= 4_000, "{} at {at}: {went:?}", clip.name);
         assert!(went.off.abs() <= 1.0, "{} at {at}: {went:?}", clip.name);
+    }
+}
+
+/// How far the arm goes on after a hand on the head is felt, for every move, and what it does to its speed.
+#[test]
+#[ignore = "says how each went"]
+fn how_far_the_arm_goes_on() {
+    let quick = cases()
+        .into_iter()
+        .find(|case| case.name == "nobody, a quick move");
+    let quick = quick.unwrap();
+    for clip in clips::ALL {
+        let all: Vec<Went> = (200..2_000u64)
+            .step_by(200)
+            .map(|at| {
+                let case = Case {
+                    clip,
+                    hand: Some((at, 1_000, 150.0, 0.0)),
+                    lags: 0.1,
+                    ..quick.clone()
+                };
+                play(&case, Some(300.0))
+            })
+            .filter(|went| went.felt.is_some())
+            .collect();
+        let alone = play(
+            &Case {
+                clip,
+                lags: 0.1,
+                ..quick.clone()
+            },
+            None,
+        );
+        let most = |of: fn(&Went) -> f32| all.iter().map(of).fold(0.0, f32::max);
+        println!(
+            "ON {:16} felt {:2}: on by {:4.0}, back by {:3.0}, its speed changed by {:3.0} a step (alone {:3.0})",
+            clip.name,
+            all.len(),
+            most(|went| went.ran_on),
+            most(|went| went.arm_back),
+            most(|went| went.arm_jerk),
+            alone.arm_jerk
+        );
+    }
+}
+
+/// The arm, which nobody holds, stands soon after a hand on the head is felt: it slows as fast as the move has changed its
+/// speed anyway, so it is no jerk, and as the way home begins at the least. Slowed by the way home alone, it went on by 55
+/// counts in a nod, 59 in `excited` and 53 in `dance_hype`.
+#[test]
+fn the_arm_stands_soon_after_a_hand_on_the_head() {
+    let quick = cases()
+        .into_iter()
+        .find(|case| case.name == "nobody, a quick move");
+    let quick = Case {
+        lags: 0.1,
+        ..quick.unwrap()
+    };
+    for clip in [&clips::NOD, &clips::EXCITED, &clips::DANCE_HYPE] {
+        let alone = play(
+            &Case {
+                clip,
+                ..quick.clone()
+            },
+            None,
+        );
+        for at in (200..2_000).step_by(300) {
+            let hand = Some((at, 1_000, 150.0, 0.0));
+            let went = play(
+                &Case {
+                    clip,
+                    hand,
+                    ..quick.clone()
+                },
+                Some(300.0),
+            );
+            assert!(went.ran_on <= 30.0, "{} at {at}: {went:?}", clip.name);
+            assert!(
+                went.arm_jerk <= alone.arm_jerk + 1.0,
+                "{} at {at}: {went:?}",
+                clip.name
+            );
+        }
     }
 }

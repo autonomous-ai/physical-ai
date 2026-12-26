@@ -1012,10 +1012,7 @@ fn ease_out_step(
     pace: [f32; 5],
     least: Duration,
 ) -> bool {
-    let least = least.as_secs_f32() / TICK.as_secs_f32();
-    let span = (0..5).fold(least, |span, index| {
-        span.max(1.5 * from[index].abs() / pace[index].max(EASE_LEAST))
-    });
+    let span = ease_span(from, pace, least);
     let t = (steps as f32 / span).min(1.0);
     // Hermite: from `from` at the speed it had to nothing at rest.
     let (stays, carries) = (
@@ -1032,6 +1029,30 @@ fn ease_out_step(
         return true;
     }
     false
+}
+
+/// How many steps an ease out takes: `least`, or as many as keep its curve's peak under `pace` ([`ease_out_step`]).
+fn ease_span(from: [f32; 5], pace: [f32; 5], least: Duration) -> f32 {
+    let least = least.as_secs_f32() / TICK.as_secs_f32();
+    (0..5).fold(least, |span, index| {
+        span.max(1.5 * from[index].abs() / pace[index].max(EASE_LEAST))
+    })
+}
+
+/// The next step of joints that moved `speed` in the last one and slow by `rates` a step.
+fn brake(speed: [f32; 5], rates: [f32; 5]) -> [f32; 5] {
+    std::array::from_fn(|index| {
+        speed[index].signum() * (speed[index].abs() - rates[index]).max(0.0)
+    })
+}
+
+/// By how much a step each joint slows as an ease out from `from` at `speed` begins ([`ease_out_step`]'s curve).
+fn first_brake(from: [f32; 5], speed: [f32; 5]) -> [f32; 5] {
+    let span = ease_span(from, GESTURE_STEP, EASE_OUT);
+    std::array::from_fn(|index| {
+        let way = speed[index].signum();
+        ((6.0 * way * from[index] / span + 4.0 * speed[index].abs()) / span).max(0.0)
+    })
 }
 
 /// While a gesture plays, and for half a second after, a joint of the head
@@ -8161,6 +8182,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut told_to_stop = false;
     let mut halted: Option<(Duration, [f32; 5], [f32; 5])> = None;
     let mut gesture_moved = [0.0f32; 5];
+    // The most this move has changed each joint's speed by in a step, and what is left of a stop for a hand: by how much a
+    // step each joint slows ([`brake`]).
+    let mut gesture_changed = [0.0f32; 5];
+    let mut braking: Option<[f32; 5]> = None;
     // A gesture begun over one on its way home ([`crate::blend`]): the pose
     // it is laid over, from the ask until the gesture waiting begins, then
     // with the time it began.
@@ -11228,6 +11253,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // own, which the gate's hold refuses: it ends the standing.
         told_to_stop &= playing.is_none() && easing_out.is_some() && pending.is_none();
         halted = halted.filter(|_| told_to_stop && asked_now.just_stopped);
+        braking = braking.filter(|_| playing.is_none() && easing_out.is_some());
         match easing_out.as_mut().filter(|_| playing.is_none()) {
             // Its clock stands still while no read comes, as a gesture's does: nothing moves unseen, and
             // it goes on from where the lamp is.
@@ -11246,6 +11272,15 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         gesture_now[index].clamp(-gesture_low[index], gesture_high[index]);
                 }
                 *ease = (0, gesture_now, [0.0; 5], GESTURE_STEP, EASE_OUT);
+            }
+            // Stopped by a hand: it stands first, as soon as the move's own changes of speed allow, and then goes home.
+            Some(ease) if let Some(rates) = braking => {
+                let moves = brake(gesture_moved, rates);
+                for (now_at, step) in gesture_now.iter_mut().zip(moves) {
+                    *now_at += step;
+                }
+                *ease = (0, gesture_now, [0.0; 5], GESTURE_STEP, EASE_OUT);
+                braking = braking.filter(|_| moves != [0.0; 5]);
             }
             Some((steps, from, speed, pace, least)) => {
                 *steps += 1;
@@ -11275,7 +11310,16 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
             }
         }
-        gesture_moved = std::array::from_fn(|index| gesture_now[index] - before[index]);
+        let moved = std::array::from_fn(|index| gesture_now[index] - before[index]);
+        for index in 0..5 {
+            let changed = (moved[index] - gesture_moved[index]).abs();
+            gesture_changed[index] = match playing {
+                Some(_) => gesture_changed[index].max(changed),
+                None if easing_out.is_none() => 0.0,
+                None => gesture_changed[index],
+            };
+        }
+        gesture_moved = moved;
         arm_under = arm_goals.map(f32::from);
         let gesturing = playing.is_some() || gesture_now != [0.0; 5];
         yaw_cut_said &= gesturing;
@@ -13492,6 +13536,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 let mut speed = gesture_moved;
                 gesture_now[index] = f32::from(is.position) - under_move[index];
                 speed[index] = 0.0;
+                gesture_moved = speed;
+                // As fast as this move has changed its speed before, and no slower than the way home begins.
+                let first = first_brake(gesture_now, speed);
+                braking = Some(std::array::from_fn(|slot| {
+                    gesture_changed[slot].max(first[slot])
+                }));
                 easing_out = Some((0, gesture_now, speed, GESTURE_STEP, EASE_OUT));
                 over_load[index] = 0;
                 off_track[index] = 0;
@@ -14174,6 +14224,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // An ease back the slump cut short ends with it, or it would
             // replay the old gesture's offsets on the lamp just taken up.
             (easing_out, yielding, gesture_moved) = (None, false, [0.0; 5]);
+            braking = None;
             (face_target, face_look_waits) = (crate::gaze::FaceTarget::default(), false);
             thing_looked = None;
             (gaze, look, faces_running) = (looking.map(Gaze::new), [0.0; 2], 0);
