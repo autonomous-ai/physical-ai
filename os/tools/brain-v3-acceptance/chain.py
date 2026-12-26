@@ -1117,16 +1117,18 @@ def due(bus, case):
     steps.append((WRONG, "no end told") if not ends else (WRONG, "cut") if any(m.body.get("status") != "done" for m in ends) else by_whom(ends[:1], "end speech"))
     steps.append((RIGHT, "") if gone else (WRONG, "it stays due"))
     steps.append(world_knows(bus, sorted(given & mine or given), at) if given else (WRONG, "nothing to know"))
-    # Somebody else's words for the same thing: of the lamp's own accord, with half of its long words or more.
-    long = lambda m: {word for word in plain(m.body.get("text") or "") if len(word) > 4}
+    # Somebody else's words for the same thing: of the lamp's own accord, with half of its long words or more; with fewer than two of
+    # them, of all but the smallest. A question tells nobody that something is due.
+    long = lambda m, most=4: {word for word in plain(m.body.get("text") or "") if len(word) > most}
     told = [m for m in bus.of["voice/line"] if m.body.get("ask") in says]
     # Another item that is due soon after is told on its own.
     others = {s for m in bus.of["mind/decision"] if str(m.body.get("cause_id")).startswith("due-") for s in m.body.get("says") or []}
     lines = {m.body.get("line") for m in bus.of["hearing/line"]}
     until = min([m.at_us for m in bus.of["voice/line"] if told and m.at_us > told[-1].at_us and m.body.get("ask") in others - says] + [told[-1].at_us + 60 * S if told else 0])
     after = bus.on("voice/line", told[-1].at_us + 1, until, lambda b: b.get("by") != "person" and b.get("ask") not in others | says and b.get("answers") not in lines) if told else []
-    its = set().union(*(long(m) for m in told))
-    again = [m for m in after if its and len(long(m) & its) * 2 >= len(its)]
+    most = 4 if len(set().union(*(long(m) for m in told))) > 1 else 2
+    its = set().union(*(long(m, most) for m in told))
+    again = [m for m in after if its and len(long(m, most) & its) * 2 >= len(its) and not (m.body.get("text") or "").rstrip().endswith("?")]
     return steps + [(WRONG, "told again") if again else by_whom(told[:1], "voice/line") if told else (NOTHING, "it wasn't told")]
 
 

@@ -668,6 +668,10 @@ class Chain(unittest.TestCase):
         said = rows + [line(10.6, "d7-s1", "Time to stretch a little")]
         self.breaks(9, follow(said + [line(20, "d8-s1", "It smells like coffee in here")]))
         self.breaks(9, follow(said + [line(20, "d8-s1", "Hey, time to stretch those legs")]), "nobody else tells it within the minute after")
+        tea = rows + [line(10.6, "d7-s1", "Your tea timer is done.")]
+        self.breaks(9, follow(tea + [line(20, "d8-s1", "Shall I set another timer?")]))
+        self.breaks(9, follow(tea + [line(20, "d8-s1", "There's a timer for the oven too.")]))
+        self.breaks(9, follow(tea + [line(20, "d8-s1", "Tea's done, your timer rang.")]), "nobody else tells it within the minute after")
         other = (20, "mind/decision", "mind", {"id": "d8", "cause": "moment", "cause_id": "due-x-2-1-5", "said": True, "says": ["d8-s1"]})
         self.breaks(9, follow(said + [other, line(20, "d8-s1", "Time to stretch again")]))
         # Let go by the talk and no longer due: told with something else, and no topic says with what.
