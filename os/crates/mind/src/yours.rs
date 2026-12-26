@@ -327,6 +327,8 @@ impl Mind {
             was: None,
             early: false,
             note: false,
+            // Nobody has just said it.
+            voice: None,
         }
     }
 

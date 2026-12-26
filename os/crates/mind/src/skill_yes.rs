@@ -154,7 +154,7 @@ impl Mind {
         if needs.stands == SkillStands::Free {
             return lets.then_some(may);
         }
-        let Some(who) = self.who_said(answer).await else {
+        let Some(who) = self.who_said(answer, asked).await else {
             return Some(acts::not_taken("cant_tell_who_this_is"));
         };
         let actors = self.actors.clone();
