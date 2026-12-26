@@ -119,17 +119,23 @@ impl Setting {
                 api_key(),
                 heygen_body(self.voice_id()?, plain),
             ),
-            Provider::OpenAi => (
-                format!("{base}/audio/speech"),
-                ["authorization".to_owned(), format!("Bearer {}", self.key)],
-                json!({
+            Provider::OpenAi => {
+                let mut body = json!({
                     "model": self.model,
                     "input": plain,
                     "voice": self.voice,
                     "response_format": "pcm",
-                    "speed": self.speed,
-                }),
-            ),
+                });
+                // Keep the ordinary request byte for byte on compatible services too.
+                if self.speed != 1.0 {
+                    body["speed"] = json!(self.speed);
+                }
+                (
+                    format!("{base}/audio/speech"),
+                    ["authorization".to_owned(), format!("Bearer {}", self.key)],
+                    body,
+                )
+            }
             Provider::ElevenLabs => (
                 format!(
                     "{base}/text-to-speech/{}/stream?output_format=pcm_{}",
@@ -650,7 +656,11 @@ mod tests {
             let mut other = files.voices().unwrap().remove(0);
             other.provider = Provider::OpenAi;
             let (_, _, body) = other.request("One more time.").unwrap().unwrap();
-            assert_eq!(body["speed"], rate);
+            if matches!(word, "normal" | "bad") {
+                assert!(body.get("speed").is_none());
+            } else {
+                assert_eq!(body["speed"], rate);
+            }
         }
     }
 
