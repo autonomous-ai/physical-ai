@@ -2266,6 +2266,7 @@ are by the step that says them, with `…` for what changes (`round.rs`'s
 | `Update now: the voice gave way; switching` | an Update now round's moment for the voice ended in its 3 s of quiet: the switch goes on |
 | `Update now: no quiet in 10 s (…); switching anyway` | an Update now round's 10 s for the voice passed without 3 s of quiet: the switch goes on anyway |
 | `Update now: the lamp said so; switching` | the lamp told whoever is there that it is being updated, to its end: the switch goes on |
+| `Update now: the lamp is silent; switching` | the lamp had begun to tell it, nobody told how that ended, and it has been silent for 3 s: the switch goes on |
 | `Update now: not said in 10 s; switching anyway` | those words were still to come after the 10 s: the updater takes them back, and the switch goes on |
 | `Auto update is on: the switch waits for no quiet moment` | the owner's Auto update (#8769, "Auto update" below) takes this round's switch: it gives way as Update now does, then `Auto update: the voice gave way; switching` or `Auto update: no quiet in 10 s (…); switching anyway` |
 | `not switched: Auto update is off: the new build waits for the owner's Update now` | the owner turned Auto update off (#8769): the round ends `not-quiet` and only Update now switches |
@@ -2466,7 +2467,8 @@ and so do the reset journal and the first 180 s after a boot.
 `update/status`'s `round` says `waiting` (`quiet`, `give_way`) and `asked`
 (`now`). Journal lines: `the owner asked to update now: the switch waits
 for no quiet moment`, `Update now: the lamp said so; switching`, `Update now:
-not said in 10 s; switching anyway`, `Update now: the voice gave way; switching` or
+the lamp is silent; switching`, `Update now: not said in 10 s; switching
+anyway`, `Update now: the voice gave way; switching` or
 `Update now: no quiet in 10 s (…); switching anyway`, and `an Update now is
 taken as a plain check: …`. The app's side is [cloud.md](cloud.md), "Update
 now".

@@ -148,7 +148,8 @@ fn update_now_lets_the_lamp_finish_its_sentence() {
 fn update_now_goes_on_when_nobody_tells_the_end() {
     let mut lamp = Lamp::new();
     let (took, ears) = told_by_a_talk(&[(2_000, ActStatus::Started)], 6_000, &mut lamp);
-    assert!((9_000..12_000).contains(&took), "{took}");
+    // Last heard speaking on the look before 6 s; 3 s of silence from there.
+    assert!((8_000..12_000).contains(&took), "{took}");
     assert_eq!(ears.taken_back, 0);
 }
 
