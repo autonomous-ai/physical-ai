@@ -693,9 +693,10 @@ def run(arguments):
                      + (["--ring-film"] if arguments.film else []), "sim.log",
                      environment, folder)
         wait_alive(lamp, arguments.settle, "the lamp (pai-sim run)", folder, "sim.log")
+        max_mb = "4096" if scene == "made-jobs" and case["lasts"] == 3600 else "700"
         recorder = start(pids, "recorder", [
             os.path.join(release_dir, "pai-bus"), "--root", os.path.join(folder, "bus"), "--clock-file",
-            os.path.join(folder, "scene-clock"), "--boot-id", "pai-sim-scene", "record-all", "--max-mb", "700",
+            os.path.join(folder, "scene-clock"), "--boot-id", "pai-sim-scene", "record-all", "--max-mb", max_mb,
             recording], "rec.log", environment, folder)
         wait_alive(recorder, arguments.recorder_wait, "the recorder (pai-bus record-all)", folder, "rec.log")
         # Its file is its first act: on a loaded computer, play nothing before it is there.
