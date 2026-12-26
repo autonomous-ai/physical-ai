@@ -45,7 +45,7 @@
 //!   [`OWN_VOICE_TAIL_US`] after.
 //! - **Used:** at each look, the span that covers the look's frame is the
 //!   line, and its start is where `PAI_EYES_SPEAKING_SPAN`'s veto begins
-//!   ([`Shared::line_at_look`], [`Spans::span_at`]). A span still open covers
+//!   ([`Shared::heard_at_look`], [`Spans::span_at`]). A span still open covers
 //!   its start to [`TAIL_BACK_US`] before its last speech window's end and,
 //!   while its newest window is speech, up to [`GAP_US`] past that window's
 //!   end: a look asked while the talk goes on is in it, and a look in a
@@ -87,9 +87,8 @@
 //!
 //! Off unless `PAI_EYES_SPEECH_OWN=on` ([`ENVIRONMENT`]), read once at
 //! start, and only with `PAI_EYES_SPEAKING_HEARD` in force: off, nothing
-//! is loaded and nothing is subscribed, so there is no line: the eyes cannot
-//! hear, and say a moving mouth is not known
-//! ([`crate::speaking::Mouths::ears_lost`]).
+//! is loaded and nothing is subscribed: the eyes are never listening, and say
+//! a moving mouth is not known ([`Heard::NotListening`]).
 
 use std::{
     collections::VecDeque,
@@ -417,6 +416,7 @@ impl Smoother {
     /// spans change in `spans`.
     pub fn push(&mut self, probability: f32, start_us: u64, spans: &mut Spans) {
         let end_us = start_us + WINDOW_US;
+        spans.listened(start_us, end_us);
         if self.floor_pending {
             self.floor_pending = false;
             self.floor_us = start_us;
@@ -469,13 +469,47 @@ impl Smoother {
                 .min(last_us.max(from));
             spans.close(from, end, last_us);
         }
+        spans.read = None;
         self.run = 0;
+    }
+}
+
+/// What the eyes' own ears say of the moment a look was taken.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Heard {
+    /// Somebody was speaking: in a line that began then.
+    Line(u64),
+    /// They listened, and nobody spoke.
+    Nobody,
+    /// They weren't listening, so nobody can say: the lamp itself spoke, the
+    /// sound was gone (a mute, `pai-sound` begun again), or there is no
+    /// detector.
+    #[default]
+    NotListening,
+}
+
+impl Heard {
+    /// Where the line began, in one.
+    pub fn line(self) -> Option<u64> {
+        match self {
+            Self::Line(began) => Some(began),
+            Self::Nobody | Self::NotListening => None,
+        }
+    }
+
+    /// In a line that began then, or nobody heard.
+    #[cfg(test)]
+    pub(crate) fn listening(line: Option<u64>) -> Self {
+        line.map_or(Self::Nobody, Self::Line)
     }
 }
 
 /// The spans of the last [`KEPT_US`], for the looks to ask about.
 #[derive(Debug, Default, Clone)]
 pub struct Spans {
+    /// The sound read without a break until now: from its first window's
+    /// start to its last one's end. None since the last break.
+    read: Option<(u64, u64)>,
     closed: VecDeque<(u64, u64)>,
     open_from_us: Option<u64>,
     /// The open span's end so far: its last speech window's end less the tail.
@@ -501,6 +535,12 @@ impl Spans {
     /// The open span's start, if one is open.
     pub fn open_from_us(&self) -> Option<u64> {
         self.open_from_us
+    }
+
+    /// A window was read, whatever was in it.
+    fn listened(&mut self, from_us: u64, until_us: u64) {
+        let (_, until) = self.read.get_or_insert((from_us, until_us));
+        *until = until_us;
     }
 
     fn open(&mut self, from_us: u64, until_us: u64) {
@@ -565,6 +605,19 @@ impl Spans {
         })
     }
 
+    /// What was heard at `at_us`. The looks come a little before the sound of
+    /// their moment is read: up to [`GAP_US`] past the last window read it
+    /// goes on as it was, as an open span does ([`Spans::open_at`]).
+    pub fn heard_at(&self, at_us: u64) -> Heard {
+        if let Some(began) = self.span_at(at_us) {
+            return Heard::Line(began);
+        }
+        match self.read {
+            Some((from, until)) if (from..=until + GAP_US).contains(&at_us) => Heard::Nobody,
+            _ => Heard::NotListening,
+        }
+    }
+
     /// Whether a span is open now.
     pub fn is_open(&self) -> bool {
         self.open_from_us.is_some()
@@ -616,12 +669,13 @@ impl Shared {
         self.0.lock().ok().and_then(|spans| spans.span_at(at_us))
     }
 
-    /// The line a look is in, and where it began: a look made at `now_us` on
-    /// the frame taken at `look_us`. The detector is told of it, as it reads
-    /// the sound only while looks are made.
-    pub fn line_at_look(&self, look_us: u64, now_us: u64) -> Option<u64> {
+    /// What was heard as a look was taken ([`Spans::heard_at`]): a look made at
+    /// `now_us` on the frame taken at `look_us`. The detector is told of it, as
+    /// it reads the sound only while looks are made.
+    pub fn heard_at_look(&self, look_us: u64, now_us: u64) -> Heard {
         self.looked(now_us);
-        self.span_at(look_us)
+        self.with(|spans| spans.heard_at(look_us))
+            .unwrap_or_default()
     }
 
     fn with<T>(&self, f: impl FnOnce(&mut Spans) -> T) -> Option<T> {

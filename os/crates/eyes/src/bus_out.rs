@@ -939,13 +939,6 @@ impl BusOut {
         self.ids.aim = aim;
     }
 
-    /// The eyes cannot hear (`speaking::Mouths::ears_lost`).
-    pub fn ears_lost(&mut self) {
-        if let Some(mouths) = self.ids.mouths.as_mut() {
-            mouths.ears_lost();
-        }
-    }
-
     /// `PAI_EYES_SPEAKING_ASD`: Light-ASD's verdicts for the speaking read
     /// (`speaking::Mouths::set_asd`).
     pub fn set_asd(&mut self, verdicts: std::sync::Arc<crate::asd::Verdicts>) {
@@ -968,11 +961,11 @@ impl BusOut {
             .collect()
     }
 
-    /// The line this look is in, by the eyes' own ears, and where it began
-    /// (`speaking::Mouths::set_line`).
-    pub fn set_line(&mut self, began: Option<u64>) {
+    /// What the eyes' own ears heard as this look was taken
+    /// (`speaking::Mouths::set_heard`).
+    pub fn set_heard(&mut self, heard: crate::own_speech::Heard) {
         if let Some(mouths) = self.ids.mouths.as_mut() {
-            mouths.set_line(began);
+            mouths.set_heard(heard);
         }
     }
 
@@ -2478,7 +2471,10 @@ mod tests {
         let looks = [face(240.0, 120.0, 160.0, 200.0, 0.0)];
         let mut last = None;
         for look in 0..16u64 {
-            ids.mouths.as_mut().unwrap().set_line(Some(0));
+            ids.mouths
+                .as_mut()
+                .unwrap()
+                .set_heard(crate::own_speech::Heard::listening(Some(0)));
             let open = if look % 2 == 0 { 0.003 } else { 0.006 };
             let seen = message(&looks, &[Some(open)], PICTURE, &mut ids, look * 250_000);
             let said = seen.faces[0].speaking.unwrap();
@@ -2499,7 +2495,10 @@ mod tests {
         };
         let both = [looks[0], face(20.0, 120.0, 160.0, 200.0, 0.0)];
         for look in 0..16u64 {
-            two.mouths.as_mut().unwrap().set_line(Some(0));
+            two.mouths
+                .as_mut()
+                .unwrap()
+                .set_heard(crate::own_speech::Heard::listening(Some(0)));
             let open = if look % 2 == 0 { 0.003 } else { 0.006 };
             let seen = message(
                 &both,
@@ -2515,7 +2514,7 @@ mod tests {
         }
     }
 
-    /// #9157: `BusOut::set_line` reaches the speaking read: with HEARD,
+    /// #9157: `BusOut::set_heard` reaches the speaking read: with HEARD,
     /// a talking face reads speaking only while a line is heard.
     #[test]
     fn a_line_heard_reaches_the_speaking_read() {
@@ -2529,7 +2528,7 @@ mod tests {
             output.ids.mouths = Some(speaking::Mouths::heard_for_tests(false));
             let mut seen_talking = false;
             for look in 0..16u64 {
-                output.set_line(heard.then_some(0));
+                output.set_heard(crate::own_speech::Heard::listening(heard.then_some(0)));
                 output.saw(
                     &looks,
                     &[Some(talking[look as usize % talking.len()])],

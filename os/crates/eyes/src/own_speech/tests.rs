@@ -95,7 +95,7 @@ fn on_the_line_is_the_eyes_own_spans_at_the_frame() {
         spans.open(5_000_000, 8_000_000);
         spans.paused();
     });
-    let line = |look_us: u64, now_us: u64| shared.line_at_look(look_us, now_us);
+    let line = |look_us: u64, now_us: u64| shared.heard_at_look(look_us, now_us).line();
     assert_eq!(line(900_000, 3_100_000), None);
     assert_eq!(line(1_500_000, 3_100_000), Some(1_000_000));
     assert_eq!(line(3_100_000, 3_100_000), None);
@@ -570,7 +570,7 @@ fn the_spans_reach_the_speaking_read() {
         .map(|look| {
             let at_us = look * 250_000;
             mouths.set_head_moved(Some(false), 0);
-            mouths.set_line(shared.line_at_look(at_us, at_us));
+            mouths.set_heard(shared.heard_at_look(at_us, at_us));
             let open = [0.003, 0.03, 0.004, 0.022, 0.002, 0.035][look as usize % 6];
             mouths
                 .judge_with_diagnostics(1, &marks, Some(5.0), Some(open), at_us)
@@ -586,6 +586,111 @@ fn the_spans_reach_the_speaking_read() {
         said[10..].iter().all(|state| *state != SpeakingState::Yes),
         "{said:?}"
     );
+}
+
+/// A moving mouth's `speaking` at looks 200 ms apart over `seconds` of sound,
+/// each on a picture taken 100 ms before: somebody talks where `talks` says
+/// (by the 20 ms block), and the block is held, or never comes, where `gone`
+/// says.
+fn a_mouth_that_moves(
+    seconds: u64,
+    talks: impl Fn(u64) -> bool,
+    held: impl Fn(u64) -> bool,
+    gone: impl Fn(u64) -> bool,
+) -> Vec<(u64, SpeakingState)> {
+    let shared = Shared::default();
+    let mut feed = feed();
+    let mut mouths = Mouths::heard_for_tests(false);
+    let marks = [
+        (0.0, 0.0),
+        (20.0, 0.0),
+        (10.0, 10.0),
+        (0.0, 20.0),
+        (20.0, 20.0),
+    ];
+    let (t0, mut last_us, mut said) = (1_000_000_000, 0, Vec::new());
+    for k in 0..seconds * 50 {
+        let now_us = t0 + (k + 1) * 20_000;
+        if gone(k) {
+            feed.quiet_since(last_us, now_us, &mut &shared);
+        } else {
+            last_us = now_us;
+            let pcm = block(talks(k));
+            feed.take(&pcm, k, now_us, false, false, held(k), &mut &shared);
+        }
+        if k % 10 == 9 {
+            let look = k / 10;
+            mouths.set_head_moved(Some(false), 0);
+            mouths.set_heard(shared.heard_at_look(now_us - 100_000, now_us));
+            let open = [0.003, 0.03, 0.004, 0.022, 0.002, 0.035][look as usize % 6];
+            let (speaking, _) =
+                mouths.judge_with_diagnostics(1, &marks, Some(5.0), Some(open), now_us);
+            said.push(((k + 1) * 20, speaking.state));
+        }
+    }
+    said
+}
+
+/// The one answer between `from` and `until`, in ms.
+fn between(said: &[(u64, SpeakingState)], from: u64, until: u64) -> SpeakingState {
+    let mut states = (said.iter())
+        .filter(|(at, _)| (from..until).contains(at))
+        .map(|(_, state)| *state);
+    let first = states.next().unwrap();
+    assert!(
+        states.all(|state| state == first),
+        "{from}..{until}: {said:?}"
+    );
+    first
+}
+
+/// #12964: while the lamp speaks the sound isn't read, so nobody can say
+/// whether a mouth that moves is speaking. It was `no`.
+#[test]
+fn a_mouth_that_moves_while_the_lamp_speaks_is_not_known() {
+    let lamp = |k: u64| (150..250).contains(&k);
+    for talks in [false, true] {
+        let said = a_mouth_that_moves(7, |_| talks, lamp, |_| false);
+        let listening = if talks {
+            SpeakingState::Yes
+        } else {
+            SpeakingState::No
+        };
+        assert_eq!(between(&said, 2_000, 3_000), listening, "{talks}");
+        assert_eq!(between(&said, 3_200, 5_000), SpeakingState::Unknown);
+        assert_eq!(between(&said, 5_400, 7_000), listening, "{talks}");
+    }
+}
+
+/// #12964: a mute, or `pai-sound` begun again, in the middle of what
+/// somebody says.
+#[test]
+fn a_mouth_that_moves_after_the_sound_was_gone_is_not_known() {
+    let said = a_mouth_that_moves(7, |_| true, |_| false, |k| (150..250).contains(&k));
+    assert_eq!(between(&said, 2_000, 3_000), SpeakingState::Yes);
+    assert_eq!(between(&said, 3_400, 5_000), SpeakingState::Unknown);
+    assert_eq!(between(&said, 5_400, 7_000), SpeakingState::Yes);
+}
+
+/// The looks come before the sound of their moment is read, 4 windows at a
+/// time: in a quiet room that is still nobody, never not listening.
+#[test]
+fn between_two_bursts_the_eyes_still_listen() {
+    let shared = Shared::default();
+    let mut feed = feed();
+    let t0 = 1_000_000_000;
+    for k in 0..200u64 {
+        let now_us = t0 + (k + 1) * 20_000;
+        feed.take(&block(false), k, now_us, false, false, false, &mut &shared);
+        let heard = shared.heard_at_look(now_us, now_us);
+        // Until the first burst is read, nothing was.
+        let wanted = if k < 6 {
+            Heard::NotListening
+        } else {
+            Heard::Nobody
+        };
+        assert_eq!(heard, wanted, "{k}");
+    }
 }
 
 #[test]

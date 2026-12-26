@@ -4651,7 +4651,7 @@ with the known face's id the eyes give with the name
   - **HEARD_SPAN with the Light-ASD veto (`PAI_EYES_SPEAKING_SPAN=on`;
     on in the product since #9157's switch-on).** The climb's best rule so far, live. The
     line is the eyes' own span that covers the look
-    (`own_speech::Shared::line_at_look`). While it is open the one face near enough to be at
+    (`own_speech::Shared::heard_at_look`). While it is open the one face near enough to be at
     the lamp reads `yes` (`from: heard`, reason `span`); with two or more,
     `PAI_EYES_SPEAKING_HEARD`'s reading; with none open, `no`. That `yes` is
     a guess from the sound, never counted as a face seen talking by the eyes
@@ -4891,13 +4891,17 @@ with the known face's id the eyes give with the name
   played slideshow in a busier room). Whether a strong span could be let
   through over the lamp's voice is unmeasured: no microphone recording
   of the lamp speaking exists yet. At each look the span at its frame's time is the line
-  (`own_speech::Shared::line_at_look`): an open span covers its
+  (`own_speech::Shared::heard_at_look`): an open span covers its
   start to its end so far and, while its newest window is speech, up to
   0.2 s past that window's end (`GAP_US`, after which the detector's thread
   ends it anyway), so a look asked while the talk goes on is in the line and
-  one in a pause is not until the talk comes back. A model or bus that
-  cannot be had is said once, and a moving mouth is then not known to
-  speak or not. The sound is in memory only, at most 160 ms of it at a time
+  one in a pause is not until the talk comes back. **Three answers at a look
+  (`own_speech::Heard`): in a line, nobody heard, or not listening.** They
+  don't listen while the lamp speaks and 0.3 s after, once no sound came for
+  0.2 s (a mute, `pai-sound` begun again) until its first windows are read
+  again, and at all with a model or bus that cannot be had, which is said
+  once. A moving mouth is then not known to speak or not (`unknown`, reason
+  `no_ears`), a still one `no`. The sound is in memory only, at most 160 ms of it at a time
   (the windows waiting for their burst of 4 and the samples not yet in a
   window, in a buffer of 2,560 samples; one 32 ms window before #10240),
   never written, logged or said on

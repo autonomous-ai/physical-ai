@@ -1266,7 +1266,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     // The line is what the eyes hear for themselves (PAI_EYES_SPEECH_OWN,
     // #9157): their own speech detector's spans on mic2/audio, no other
     // program's word. A model or a bus that cannot be had is said once, and
-    // the eyes are deaf (below).
+    // the eyes are never listening (below).
     let own_asked = pai_eyes::own_speech::on(
         pai_env::var(pai_eyes::own_speech::ENVIRONMENT)
             .ok()
@@ -1301,8 +1301,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     };
     // Eyes that cannot hear don't know whether a moving mouth speaks: said
     // so on each face, never guessed.
-    let deaf = speaking_heard && own_speech.is_none();
-    if deaf {
+    if speaking_heard && own_speech.is_none() {
         eprintln!(
             "pai-eyes: PAI_EYES_SPEAKING_HEARD=on without PAI_EYES_SPEECH_OWN in force: the eyes cannot hear, so whether a moving mouth is speaking is said as not known"
         );
@@ -1609,9 +1608,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         && let Some(bus) = bus_out.as_mut()
     {
         bus.activity_by_face();
-    }
-    if deaf && let Some(bus) = bus_out.as_mut() {
-        bus.ears_lost();
     }
     let mouth_full_look = pai_env::var(pai_eyes::mesh::FULL_LOOK_ENVIRONMENT)
         .ok()
@@ -3116,11 +3112,12 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         // its eyes, and how long the mesh took, for the journal and,
                         // with PAI_EYES_SPEAKING=on, for that face's `speaking`.
                         let now_us = pai_ipc::monotonic_us();
-                        // The line the look's frame is in, by the eyes' own
-                        // ears, and where it began.
-                        let line = own_speech.as_ref().and_then(|own| {
-                            own.line_at_look(if frame_us > 0 { frame_us } else { now_us }, now_us)
-                        });
+                        // What the eyes' own ears heard as the look's frame
+                        // was taken.
+                        let taken_us = if frame_us > 0 { frame_us } else { now_us };
+                        let heard = (own_speech.as_ref())
+                            .map(|own| own.heard_at_look(taken_us, now_us))
+                            .unwrap_or_default();
                         let mut opens = vec![None; faces.len()];
                         // Only the largest face gets a mouth mesh.
                         let heights: Vec<f32> = faces.iter().map(|face| face.height).collect();
@@ -3184,7 +3181,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         if let Some(bus) = bus_out.as_mut() {
                             let now = pai_ipc::monotonic_us();
                             bus.set_mesh_scale(mesh_scale);
-                            bus.set_line(line);
+                            bus.set_heard(heard);
                             if let Some((moved, age_ms, aim)) = head_at_frame {
                                 bus.set_head_moved(moved, age_ms);
                                 bus.set_aim(aim);
