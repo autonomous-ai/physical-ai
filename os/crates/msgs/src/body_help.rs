@@ -35,7 +35,7 @@ pub enum BodyNeed {
 #[serde(rename_all = "snake_case")]
 pub enum HelpState {
     Asking,
-    /// Still out of place, but the body stopped asking.
+    /// Still out of place. The legacy announcement window has ended.
     Quiet,
     /// The body observed the cause of recovery, not who helped.
     PoseBackInRange,
@@ -53,6 +53,38 @@ pub struct BodyHelp {
 
 impl BodyHelp {
     pub const KEY: &str = "body_help";
+
+    /// One current fact for both the world's account and the request for
+    /// help. Recovery ends it. No words from the diagnostic enter the model.
+    pub fn fact(&self) -> Option<String> {
+        use BodyNeed::*;
+        use BodyPart::*;
+        if matches!(
+            self.state,
+            HelpState::PoseBackInRange | HelpState::ArmFolded
+        ) {
+            return None;
+        }
+        let part = match self.joint {
+            BaseYaw => "base",
+            Shoulder => "shoulder",
+            Elbow => "elbow",
+            HeadRoll | HeadPitch => "head",
+            Arm => "arm",
+            Body => "body",
+        };
+        Some(match self.need {
+            GentlyCenter => format!("Your {part} is turned too far and needs a gentle turn back to the middle."),
+            HeadHeldUpNeedsSupport => "Your head is tipped up and needs gentle support without pushing it down.".into(),
+            GentlyFoldArm => format!("Your {part} has not folded all the way. Your arm needs to be folded gently down."),
+            ArmWrappedBringForwardThenGentlyFold => format!("Your {part} is bent too far back. Your arm needs to be brought gently forward before folding it down."),
+            RecoveryStoppedGentlyFoldArm => format!("Your {part} stopped partway. Your arm needs to be folded gently down."),
+            ArmOffPathGentlyFoldThenPowerCycle => format!("Your {part} is out of position. Your arm needs to be folded gently down before turning the whole lamp off and back on."),
+            ArmFaultPowerCycle => format!("The lamp cannot stand because of its {part}. The whole lamp needs to be turned off and back on."),
+            ArmHotCoolBeforePowerCycle => format!("Your {part} is hot. It must cool down before anyone turns the lamp off and back on."),
+            SetUpHome => "Your resting position is missing. The lamp needs to be set up again to learn its resting position.".into(),
+        })
+    }
 
     pub fn read(report: &Diagnostic) -> Option<Self> {
         if report.name != "body" {

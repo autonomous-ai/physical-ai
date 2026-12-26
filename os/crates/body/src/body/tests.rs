@@ -11262,7 +11262,7 @@ fn an_arm_fault_does_not_ask_to_restart_a_hot_arm() {
         let (mut lamp, mut clock) = folded(Duration::from_secs(2));
         lamp.servos[1].status = 0x01;
         lamp.servos[joint.index()].temperature = Standing::TEMPERATURE;
-        let report = run_standing(
+        let mut report = run_standing(
             &mut lamp,
             &mut clock,
             Limits::FOLDED,
@@ -11284,6 +11284,23 @@ fn an_arm_fault_does_not_ask_to_restart_a_hot_arm() {
             Some((part(joint), BodyNeed::ArmHotCoolBeforePowerCycle))
         );
         assert_eq!(report.stand_ask, Some(STAND_WARM));
+        let mut readings = report.last.unwrap();
+        readings[joint.index()].temperature = crate::bus_out::WARM;
+        report.refresh_arm_help(&readings);
+        assert_eq!(report.stand_ask, Some(STAND_WARM));
+        readings[joint.index()].temperature -= 1;
+        report.refresh_arm_help(&readings);
+        assert_eq!(report.stand_ask, Some(STAND_FAULT));
+        assert_eq!(
+            report.stand_help,
+            Some((BodyPart::Shoulder, BodyNeed::ArmFaultPowerCycle))
+        );
+        readings[joint.index()].temperature = Standing::TEMPERATURE;
+        report.refresh_arm_help(&readings);
+        assert_eq!(
+            report.stand_help,
+            Some((part(joint), BodyNeed::ArmHotCoolBeforePowerCycle))
+        );
     }
 }
 

@@ -2517,6 +2517,9 @@ pub struct BodyReport {
     pub standing_refused: Option<String>,
     #[serde(skip)]
     stand_help: Option<(BodyPart, BodyNeed)>,
+    /// The restart still needed once both joints are cool.
+    #[serde(skip)]
+    arm_restart: Option<(BodyPart, BodyNeed)>,
     /// The same, as its owner is asked (`Glimpse::stand_ask`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stand_ask: Option<&'static str>,
@@ -5928,19 +5931,29 @@ pub const WAIT_READ_LATE: Duration = Duration::from_millis(500);
 pub use crate::ask::STOPPED_ASKING;
 
 impl BodyReport {
-    /// The first reason for refusing to stand stays in the journal. Before
-    /// asking for a restart, check both joints for heat, including a joint
-    /// whose fault flag was read first.
-    fn arm_help(&mut self, samples: &[Sample; 5], ask: &'static str, help: (BodyPart, BodyNeed)) {
+    fn arm_help(&mut self, samples: &[Sample; 5], help: (BodyPart, BodyNeed)) {
+        self.arm_restart = Some(help);
+        self.refresh_arm_help(samples);
+    }
+
+    /// The refusal stays in the journal. The request reflects both current
+    /// readings, even when the first fault was on the other joint.
+    fn refresh_arm_help(&mut self, samples: &[Sample; 5]) {
+        let Some((joint, need)) = self.arm_restart else {
+            return;
+        };
         if let Some(hot) = ARM
             .into_iter()
-            .find(|joint| samples[joint.index()].temperature >= Standing::TEMPERATURE)
+            .find(|joint| samples[joint.index()].temperature >= crate::bus_out::WARM)
         {
             self.stand_ask = Some(STAND_WARM);
             self.stand_help = Some((part(hot), BodyNeed::ArmHotCoolBeforePowerCycle));
+        } else if need == BodyNeed::ArmOffPathGentlyFoldThenPowerCycle {
+            self.stand_ask = Some(STAND_OFF_WAY);
+            self.stand_help = Some((joint, need));
         } else {
-            self.stand_ask = Some(ask);
-            self.stand_help = Some(help);
+            self.stand_ask = Some(STAND_FAULT);
+            self.stand_help = Some((joint, BodyNeed::ArmFaultPowerCycle));
         }
     }
 }
@@ -7060,6 +7073,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         standing_refused: None,
         stand_ask: None,
         stand_help: None,
+        arm_restart: None,
         own_ranges: None,
         app_reach: None,
         torque_writes: 0,
@@ -7869,20 +7883,17 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 otherwise = true;
                 why.get_or_insert((
                     format!("{joint} torque is not on"),
-                    STAND_FAULT,
                     (part(*joint), BodyNeed::ArmFaultPowerCycle),
                 ));
             } else if sample.status & !StatusFlags::OVERLOAD != 0 {
                 otherwise = true;
                 why.get_or_insert((
                     format!("{joint} status is {:#04x}", sample.status),
-                    STAND_FAULT,
                     (part(*joint), BodyNeed::ArmFaultPowerCycle),
                 ));
             } else if sample.temperature >= Standing::TEMPERATURE {
                 why.get_or_insert((
                     format!("{joint} is at {} already", sample.temperature),
-                    STAND_WARM,
                     (part(*joint), BodyNeed::ArmHotCoolBeforePowerCycle),
                 ));
                 warm.get_or_insert(Stop::Temperature {
@@ -7898,7 +7909,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
                 why.get_or_insert((
                     said,
-                    STAND_OFF_WAY,
                     (part(*joint), BodyNeed::ArmOffPathGentlyFoldThenPowerCycle),
                 ));
             }
@@ -7910,10 +7920,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             why = None;
         }
         match why {
-            Some((why, ask, help)) => {
+            Some((why, help)) => {
                 standing = None;
                 report.standing_refused = Some(why);
-                report.arm_help(&found, ask, help);
+                report.arm_help(&found, help);
                 // An arm that cannot be folded: refused as before.
                 if let Some(why) = refusal.take() {
                     report.stop = refused(why);
@@ -8167,11 +8177,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     "{joint} keeps status {:#04x}",
                     found[joint.index()].status
                 ));
-                report.arm_help(
-                    &found,
-                    STAND_FAULT,
-                    (part(joint), BodyNeed::ArmFaultPowerCycle),
-                );
+                report.arm_help(&found, (part(joint), BodyNeed::ArmFaultPowerCycle));
             }
         }
     }
@@ -13317,6 +13323,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 (own - arm_under[index] - gesture_now[3 + index]).abs() <= lease::THERE_WITHIN
             })
             && travel.short().is_none();
+        report.refresh_arm_help(&samples);
         let mut glimpse = Glimpse {
             unplug_safe: false,
             unplug_unsafe: None,
@@ -14477,7 +14484,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         ));
                         report.arm_help(
                             &now,
-                            STAND_OFF_WAY,
                             (
                                 part(ARM[index]),
                                 BodyNeed::ArmOffPathGentlyFoldThenPowerCycle,

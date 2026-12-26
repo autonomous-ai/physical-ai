@@ -261,8 +261,10 @@ The diagnostic text never supplies spoken words. The request waits through a cal
 This turn carries words or silence only. Both parts of a streamed answer drop gesture
 and light cues before the voice or the actors receive them. A request for help with a
 joint cannot ask that joint to move.
-A quiet or recovered body withdraws the request. A stale report cannot start speech.
-Once heard, even partly, it stays available for questions while the body still asks.
+The mind checks for someone in the room before asking and again before speaking.
+The first person can still hear it after the body's legacy announcement window.
+Recovery withdraws it. A stale report cannot start speech. Once heard, even partly,
+it is not repeated. The world supplies the fact to the conversation.
 A model failure or a late answer leaves it pending. A model choosing silence ends
 the attempt without a prewritten fallback. See [the body's report](body.md#when-the-body-needs-help).
 

@@ -532,12 +532,7 @@ impl Mind {
             owed.sent_with = owed.all();
             return Some(match owed.written.clone() {
                 Some(written) => Wording::Again(written),
-                None => Wording::Ask(format!(
-                    "{} {} Body report follows. {}",
-                    body::ASK,
-                    body::TERMS,
-                    owed.item
-                )),
+                None => Wording::Ask(format!("{} {}", body::ASK, owed.item.as_str()?)),
             });
         }
         if owed.of != Of::Schedule {
@@ -693,17 +688,10 @@ impl Mind {
     pub(crate) fn owed_note(&self, line: &str, to: To<'_>) -> Option<String> {
         let mut owed = self.owed.lock().ok()?;
         let mut notes = Vec::new();
-        for one in owed.iter_mut() {
+        for one in owed.iter_mut().filter(|one| !one.said) {
             let theirs = match (&one.of, to) {
-                // A spoken request can still be true. Give the talk the current
-                // fact even after a cut, without asking for another telling.
-                (Of::Body { seen }, _) => {
-                    if seen.elapsed() < pai_msgs::BodyMotors::LASTS {
-                        notes.push(format!("Your body still needs help. {} For questions about it, the current report is {}", body::TERMS, one.item));
-                    }
-                    continue;
-                }
-                _ if one.said => continue,
+                // The talk already gets the body's current need from the world.
+                (Of::Body { .. }, _) => continue,
                 (Of::Schedule, _) | (_, To::Room) => true,
                 (Of::Work { person, .. }, To::One(asks)) => {
                     person.is_some() && person.as_deref() == asks
@@ -1178,10 +1166,45 @@ mod tests {
             .with(BodyHelp::KEY, serde_json::to_string(&help).unwrap())
     }
 
+    fn occupied(turns: Vec<Turn>) -> (Arc<Room>, Arc<Mind>, Arc<Scripted>) {
+        let (room, mind, model) = lamp(turns);
+        *room.world.lock().unwrap() = json!({"here":{"someone":true}});
+        (room, mind, model)
+    }
+
+    #[tokio::test]
+    async fn body_help_waits_for_someone_even_past_the_legacy_cutoff() {
+        use pai_msgs::HelpState::*;
+        let (room, mind, model) = lamp(vec![Turn::says(&["Could you gently straighten my head?"])]);
+        room.no_call.store(true, Ordering::SeqCst);
+        let here = |yes| *room.world.lock().unwrap() = json!({"here":{"someone":yes}});
+        mind.body_report(&body(42, Asking));
+        here(false);
+        mind.body_report(&body(42, Asking));
+        mind.body_report(&body(42, Quiet));
+        assert!(room.asked.lock().unwrap().is_empty());
+        here(true);
+        mind.body_report(&body(42, Quiet));
+        let ask = room.asked.lock().unwrap()[0].clone();
+        here(false);
+        assert!(!worded(&mind, &ask).await.said);
+        assert!(model.asked().is_empty());
+        *room.end.lock().unwrap() = Some((Went::Dropped, Some(crate::moment::quiet::SUPERSEDED)));
+        here(true);
+        mind.body_report(&body(42, Quiet));
+        let next = room.asked.lock().unwrap()[1].clone();
+        assert!(worded(&mind, &next).await.said);
+        *room.end.lock().unwrap() = Some((Went::Did, None));
+        mind.body_report(&body(42, Quiet));
+        assert_eq!(room.asked.lock().unwrap().len(), 2);
+        assert_eq!(room.said.lock().unwrap().len(), 1);
+    }
+
     #[tokio::test]
     async fn body_help_is_worded_once_and_the_next_episode_is_new() {
         use pai_msgs::HelpState::*;
-        let (room, mind, model) = lamp(vec![Turn::says(&["Could you gently straighten my head?"])]);
+        let (room, mind, model) =
+            occupied(vec![Turn::says(&["Could you gently straighten my head?"])]);
         room.no_call.store(true, Ordering::SeqCst);
         let first = body(42, Asking);
         mind.body_report(&first);
@@ -1191,7 +1214,10 @@ mod tests {
         assert!(worded(&mind, &asks[0]).await.said);
         let prompt = model.asked()[0].messages.last().unwrap().to_string();
         assert!(
-            prompt.contains("head_roll") && prompt.contains("gently_center"),
+            prompt.contains("head")
+                && prompt.contains("middle")
+                && !prompt.contains("since_us")
+                && !prompt.contains("head_roll"),
             "{prompt}"
         );
         assert!(!prompt.contains("legacy words"));
@@ -1212,7 +1238,7 @@ mod tests {
     #[tokio::test]
     async fn body_help_cleared_while_queued_cannot_be_spoken() {
         use pai_msgs::HelpState::*;
-        let (room, mind, model) = lamp(vec![]);
+        let (room, mind, model) = occupied(vec![]);
         mind.body_report(&body(42, Asking));
         assert!(room.asked.lock().unwrap().is_empty(), "on a call");
         room.no_call.store(true, Ordering::SeqCst);
@@ -1226,7 +1252,7 @@ mod tests {
         mind.body_report(&pai_msgs::Diagnostic::ok("camera"));
         assert!(mind.body_turn_current(&ask.id));
         mind.body_report(&body(42, Quiet));
-        assert!(!mind.body_turn_current(&ask.id));
+        assert!(mind.body_turn_current(&ask.id));
         mind.body_report(&body(42, PoseBackInRange));
         assert!(!worded(&mind, &ask).await.said);
         assert!(model.asked().is_empty());
@@ -1236,7 +1262,8 @@ mod tests {
     #[tokio::test]
     async fn body_help_muted_after_queueing_can_still_be_heard_on_return() {
         use crate::moment::quiet::SUPERSEDED;
-        let (room, mind, model) = lamp(vec![Turn::says(&["Could you gently straighten my head?"])]);
+        let (room, mind, model) =
+            occupied(vec![Turn::says(&["Could you gently straighten my head?"])]);
         room.no_call.store(true, Ordering::SeqCst);
         let first = body(42, pai_msgs::HelpState::Asking);
         mind.body_report(&first);
@@ -1256,7 +1283,7 @@ mod tests {
     #[test]
     fn body_help_changed_while_wording_invalidates_the_old_request() {
         use pai_msgs::{BodyHelp, BodyNeed, BodyPart, HelpState};
-        let (room, mind, _) = lamp(vec![]);
+        let (room, mind, _) = occupied(vec![]);
         room.no_call.store(true, Ordering::SeqCst);
         let first = body(42, HelpState::Asking);
         mind.body_report(&first);
@@ -1270,16 +1297,12 @@ mod tests {
             .with(BodyHelp::KEY, serde_json::to_string(&help).unwrap());
         mind.body_report(&changed);
         assert!(!mind.body_turn_current(&ask.id));
-        assert!(
-            mind.owed_note("why", To::Room)
-                .unwrap()
-                .contains("head_pitch")
-        );
+        assert!(mind.owed_note("why", To::Room).is_none());
     }
 
     #[tokio::test]
     async fn body_help_can_be_spoken_but_cannot_ask_the_stuck_body_to_move() {
-        let (room, mind, _) = lamp(vec![Turn::says(&[
+        let (room, mind, _) = occupied(vec![Turn::says(&[
             "[nod] Could you gently center my head?",
         ])]);
         room.no_call.store(true, Ordering::SeqCst);
@@ -1297,7 +1320,7 @@ mod tests {
 
     #[tokio::test]
     async fn body_help_never_falls_back_to_a_stock_line() {
-        let (room, mind, _) = lamp(vec![Turn::says(&["[quiet]"])]);
+        let (room, mind, _) = occupied(vec![Turn::says(&["[quiet]"])]);
         room.no_call.store(true, Ordering::SeqCst);
         let first = body(42, pai_msgs::HelpState::Asking);
         mind.body_report(&first);
@@ -1314,7 +1337,7 @@ mod tests {
         use crate::moment::quiet::{LATE, MODEL};
         for reason in [MODEL, LATE] {
             let (room, mind, model) =
-                lamp(vec![Turn::says(&["Could you gently straighten my head?"])]);
+                occupied(vec![Turn::says(&["Could you gently straighten my head?"])]);
             room.no_call.store(true, Ordering::SeqCst);
             let first = body(42, pai_msgs::HelpState::Asking);
             mind.body_report(&first);
@@ -1335,9 +1358,9 @@ mod tests {
     #[test]
     fn body_help_already_heard_survives_a_mind_restart_or_a_cut() {
         use pai_msgs::HelpState::Asking;
-        let (room, mind, _) = lamp(vec![]);
+        let (room, mind, _) = occupied(vec![]);
         room.no_call.store(true, Ordering::SeqCst);
-        *room.world.lock().unwrap() = json!({"self": {"last": [
+        *room.world.lock().unwrap() = json!({"here":{"someone":true},"self": {"last": [
             {"ask": "body-help-42-987", "outcome": "did"}
         ]}});
         mind.body_report(&body(42, Asking));
@@ -1346,10 +1369,8 @@ mod tests {
         *room.heard.lock().unwrap() = Some(3);
         *room.end.lock().unwrap() = Some((Went::Cut, None));
         mind.body_report(&body(99, Asking));
-        // The person can still ask about the trouble after an interruption.
-        let fact = mind.owed_note("asked", To::One(None)).unwrap();
-        assert!(fact.contains("head_roll") && fact.contains("gently_center"));
-        assert!(!fact.contains("legacy words"));
+        // No duplicate prompt note alongside the world's current fact.
+        assert!(mind.owed_note("asked", To::One(None)).is_none());
         mind.body_report(&body(99, Asking));
         assert_eq!(room.asked.lock().unwrap().len(), 1);
         mind.body_report(&body(99, pai_msgs::HelpState::PoseBackInRange));
@@ -1369,7 +1390,7 @@ mod tests {
         let mut reports = bus
             .publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), "body")
             .unwrap();
-        let (room, mind, _) = lamp(vec![]);
+        let (room, mind, _) = occupied(vec![]);
         room.no_call.store(true, Ordering::SeqCst);
         let stop = AtomicBool::new(false);
         std::thread::scope(|scope| {

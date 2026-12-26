@@ -5580,14 +5580,15 @@ The existing diagnostic text remains available to the journal and older readers.
   A new report of the same wait keeps that time, even through a failed attempt to take hold.
 - `joint` names the joint the check identified. It can also be `arm` for the whole
   fold or `body` for missing setup. `need` identifies the help the body needs.
-- `state` is `asking` while help is wanted. A body that stops asking while still
-  out of place reports `quiet`. When a pose wait succeeds, the first running report
+- `state` is `asking` while help is wanted. After ten minutes of waiting
+  the legacy announcement falls quiet. This `quiet` report still needs a hand. When a pose wait succeeds, the first running report
   gives the observed change, `pose_back_in_range` or `arm_folded`, with the same
   start time. A process exit alone tells us nothing about what moved.
 
 When a refusal to stand calls for a power cycle, the body checks both arm
-temperatures first. If either joint has reached the existing stop temperature,
-the request names that joint and puts cooling first. The journal keeps the
+temperatures on each step. If either joint reads warm, the request names it
+and puts cooling first. When both joints are below the existing warm mark,
+the remaining request reflects the original fault. The journal keeps the
 original reason for refusing to stand.
 
 The [mind](mind.md) words the request. A diagnostic heartbeat keeps the same

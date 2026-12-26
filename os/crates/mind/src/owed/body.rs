@@ -2,14 +2,17 @@
 //! while the model is working. Only the mind supplies spoken words.
 use super::{Of, Owed};
 use crate::Mind;
-use pai_msgs::{BodyHelp, BodyMotors, Diagnostic, HelpState};
+use pai_msgs::{BodyHelp, BodyMotors, Diagnostic};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 const PREFIX: &str = "body-help-";
 pub(super) const WHAT: &str = "ask for the help the lamp needs to move again";
-pub(super) const TERMS: &str = "Home means the lamp's resting position, which needs to be set up again. A power cycle means turning the whole lamp off and back on. A supported head needs a gentle hold without pushing down. Heat means waiting for cooling before any power change.";
-pub(super) const ASK: &str = "Ask the person nearby for help in one brief natural sentence in their language. Speak as the desk lamp, in plain words, without gestures or stage directions. Name the part and ask for only the reported action, in order. Ask for a gentle touch when needed. Avoid force, guesses, codes and times.";
+pub(super) const ASK: &str = "Ask the person nearby for help in one short sentence in their language. Speak as the desk lamp in plain words, without gestures. Include the part, the action and its order exactly as reported.";
+
+fn someone(world: &serde_json::Value) -> bool {
+    world["here"]["someone"] == true
+}
 
 impl Mind {
     pub(super) fn body_report(&self, report: &Diagnostic) {
@@ -17,7 +20,8 @@ impl Mind {
             return;
         }
         let body = |of: &Of| matches!(of, Of::Body { .. });
-        let Some(help) = BodyHelp::read(report).filter(|h| h.state == HelpState::Asking) else {
+        let Some((help, fact)) = BodyHelp::read(report).and_then(|help| Some((help, help.fact()?)))
+        else {
             self.owe(body, None);
             return;
         };
@@ -30,17 +34,22 @@ impl Mind {
                 && let Some(one) = owed.iter_mut().find(|one| one.begins == begins)
             {
                 one.of = Of::Body { seen };
-                let item = serde_json::json!(help);
+                let item = serde_json::Value::String(fact);
                 if item != one.item {
                     one.written = None;
                     one.item = item;
                 }
             }
         } else {
-            let one = Owed::new(Of::Body { seen }, begins.clone(), serde_json::json!(help));
+            let one = Owed::new(
+                Of::Body { seen },
+                begins.clone(),
+                serde_json::Value::String(fact),
+            );
             self.owe(body, Some(one.before(&world, &at_act)));
         }
-        if !self.had_whole(&begins)
+        if someone(&world)
+            && !self.had_whole(&begins)
             && !crate::moment::on_a_call(&*self.senses)
             && !self.senses.voice_away()
         {
@@ -65,6 +74,7 @@ impl Mind {
                 })
             }) && self.senses.open()
                 && !self.senses.voice_away()
+                && self.senses.world().as_ref().is_some_and(someone)
     }
 }
 
