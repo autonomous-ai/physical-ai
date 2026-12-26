@@ -4095,6 +4095,7 @@ dependencies = [
  "pai-bus",
  "pai-checked-replace",
  "pai-controls",
+ "pai-ipc",
  "pai-local-time",
  "pai-mind",
  "pai-msgs",

@@ -286,7 +286,7 @@ class topics:
     selftest_speaker_request = Topic("selftest/speaker/request")
     """pai-selftest asks the voice for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` (speaker-check.md)"""
     services_linked_reply = Topic("services/linked/reply")
-    """`{linked: [{name, ended?}]}` from `pai-services`: each service once, by the name a person says, `ended` when it has to be linked again."""
+    """`{linked: [{name, ended?, cant_read?, cant_write?}]}` from `pai-services`: each service once, by the name a person says, `ended` when it has to be linked again, `cant_read` and `cant_write` where t…"""
     services_linked_request = Topic("services/linked/request")
     """Which accounts are linked (contract 0.191), asked by `pai-mind` for a person's line, by `pai-control` for an agent's work (0.207) and by `pai-thought` for a skill's moment (0.326): `{line}`"""
     setup_language = Topic("setup/language")

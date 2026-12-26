@@ -2719,6 +2719,13 @@ def giver_test():
     r.outcome(27.0, "body-7", None, who="body", what="move.look_around")
     expect("seam-one-giver: any other move of the body's own fails", run(r), 1, "body move.look_around 1")
     expect("all-through-act: a move done with no turn is named", run(r), 1, "FAIL all-through-act: the body or the light was asked round `pai-act`: done with no turn: body move.look_around 1")
+    r = giver_scene()
+    r.outcome(4.3, "s0-1", "s0", who="light", what="light.warm", took_ms=1_300)
+    expect("all-through-act: a light that shone before the recording began had its turn before it", run(r), 0, "PASS all-through-act")
+    r = giver_scene()
+    r.outcome(5.5, "s0-1", "s0", who="light", what="light.warm", took_ms=1_300)
+    expect("all-through-act: one begun in the recording is judged, and named by its ask", run(r), 1,
+           "done with no turn: light light.warm 1 (light.warm is ask s0-1, cause s0)")
     expect("all-through-act: words with no turn are no act of the body", run(giver_scene(free=("d1-a1",))), 1, "PASS all-through-act")
     r = giver_scene()
     r.add(20.0, "light/request", {"id": "l-1"}, source="act").add(21.0, "light/request", {"id": "l-2"}, source="skills")
@@ -3373,6 +3380,36 @@ def made_asleep_test():
     expect("made-asleep: all may be said asleep is bad", run(may="all"), 1, "`gate/may_say` said ['all'] while it was shut, not set")
     expect("made-asleep: never set is bad", run(keep=False), 1, "CASE bad timer: never set")
     expect("made-asleep: due after it was woken shows nothing", run(opens=50.0), 1, "nothing is shown")
+
+
+def made_updates_test():
+    def run(told=True, ends=((25.0, "did"),), rounds=((20.0, 30.0),), says=None):
+        r = Recording().world(4.0)
+        if says:
+            r.add(says, "voice/line", {"text": "I couldn't answer that.", "by": "lamp"})
+        for start, end in rounds:
+            r.add(start, "update/status", {"now": "switching", "round": {"started_at_unix_ms": 7, "asked": "now", "waiting": "give_way"}})
+            r.add(end, "update/status", {"now": "idle", "round": None})
+        for number, (at, went) in enumerate(ends):
+            r.add(at, "robot/outcome", {"ask": f"update-7-{number}", "who": "voice", "what": "talk", "outcome": went, "why": None})
+        r.files = {"cases.json": json.dumps({"cases": [{"at_s": 20, "when": "quiet" if told else "muted", "told": told}]})}
+        return r.world(40.0).run("made-updates", "--cases", "{dir}/cases.json")
+    expect("made-updates: told once in its moment passes", run(), 0, "CASE ok update-1: quiet: told by 5.0 s")
+    expect("made-updates: never told is bad", run(ends=()), 1, "CASE bad update-1: told 0 time(s), no ask of it ended")
+    expect("made-updates: cut is bad", run(ends=((25.0, "stopped"),)), 1, "CASE bad update-1: told 0 time(s), its asks ended: stopped")
+    expect("made-updates: told twice is bad", run(ends=((23.0, "did"), (27.0, "did"))), 1, "CASE bad update-1: told 2 time(s)")
+    expect("made-updates: told once it had gone is bad", run(ends=((33.0, "did"),)), 1, "CASE bad update-1: told to its end 3.0 s after")
+    expect("made-updates: silent when it should be passes", run(told=False, ends=()), 0, "CASE ok update-1: muted: not a word")
+    expect("made-updates: told all the same is bad", run(told=False), 1, "CASE bad update-1: it told of it")
+    expect("made-updates: other words when it should be silent is bad", run(told=False, ends=(), says=23.0), 1,
+           "CASE bad update-1: it said something else")
+    expect("made-updates: cut by a stop passes", run(told="cut", ends=((23.0, "stopped"),)), 0,
+           "cut by the stop")
+    expect("made-updates: said to its end over a stop is bad", run(told="cut"), 1, "CASE bad update-1: not cut by the stop")
+    expect("made-updates: told once by an action layer started again passes", run(told="once at most"), 0, "CASE ok update-1")
+    expect("made-updates: told twice by one is bad", run(told="once at most", ends=((23.0, "did"), (27.0, "did"))), 1,
+           "CASE bad update-1: told 2 times")
+    expect("made-updates: a round that wasn't played is no count", run(rounds=()), 1, "FAIL every-update-played")
 
 
 def made_mutes_test():
@@ -4619,6 +4656,7 @@ def main():
     made_timers_steps_test()
     made_asleep_test()
     made_mutes_test()
+    made_updates_test()
     restarts_test()
     made_reminders_test()
     made_settings_test()

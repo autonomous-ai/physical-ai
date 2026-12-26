@@ -29,8 +29,8 @@ use pai_bus::{
     service::Writer,
 };
 use pai_msgs::{
-    Actor, AnswerEnd, CallKind, CallVerdict, CalledWhy, Claim, HearingTurn, Priority, RobotOutcome,
-    SaidLine, Speech, TalkPiece, TurnState, VoiceNow, VoicePhrase, Went,
+    Actor, AnswerEnd, CallKind, CallVerdict, CalledWhy, Claim, HearingTurn, OwnSound, Priority,
+    RobotOutcome, SaidLine, Speech, TalkPiece, TurnState, VoiceNow, VoicePhrase, Went,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -51,6 +51,8 @@ pub const NAME: &str = pai_msgs::SAY_ACTION;
 pub const TYPE: &str = "pai_msgs/Say";
 /// A say's act, by name, on `robot/outcome`, as the real voice names it.
 const WHAT: &str = "say";
+/// How long the real voice's `hm` lasts (`pai-speak`, `own_sound`).
+const HM_MS: u32 = 300;
 /// Who may ask it, as the real voice lists them. A caller let in
 /// as the same user has no unit, and an action's goal can be ended only by the unit that asked it.
 const CALLERS: [Writer; 8] = [
@@ -321,6 +323,9 @@ fn speak_for_an_act(
     if someone_talks(&voices.bus) {
         return not_begun("someone_talking", None);
     }
+    if let Some(sound) = its_sound(body) {
+        return make_a_sound(sound, cancelled, voices);
+    }
     let line = SaidLine {
         text: untagged(body["text"].as_str().unwrap_or_default()),
         by: pai_msgs::LineBy::Lamp,
@@ -339,6 +344,35 @@ fn speak_for_an_act(
     Ended {
         begun: true,
         stopped: uttered(&sound, cancelled, voices, &mut || {}),
+        heard: None,
+    }
+}
+
+/// The lamp's own sound that `body` asks for (contract 0.304).
+fn its_sound(body: &Value) -> Option<OwnSound> {
+    OwnSound::deserialize(&body["sound"]).ok()
+}
+
+/// A sound of the lamp's own is no speech: `voice/state` stays as it is and no line is told. It takes
+/// its time, silently, and a stop cuts it.
+fn make_a_sound(sound: OwnSound, cancelled: &Arc<AtomicBool>, voices: &Voices) -> Ended {
+    let ms = match sound {
+        OwnSound::Hm => HM_MS,
+        OwnSound::Breath => OwnSound::BREATH_MS,
+    };
+    {
+        let mut state = locked(&voices.state);
+        state.saying = Some(Arc::clone(cancelled));
+        state.stopped = false;
+    }
+    super::wait(Duration::from_millis(ms.into()), cancelled);
+    let mut state = locked(&voices.state);
+    state.saying = None;
+    let by_a_person = std::mem::take(&mut state.stopped);
+    let cut = cancelled.load(Ordering::SeqCst).then_some("cancelled");
+    Ended {
+        begun: true,
+        stopped: if by_a_person { Some(INTERRUPTED) } else { cut },
         heard: None,
     }
 }
@@ -834,6 +868,7 @@ fn take(
         let _ = begun.take(piece);
         talk = Some(begun);
     } else if file.is_none()
+        && its_sound(&body).is_none()
         && body["text"]
             .as_str()
             .is_none_or(|text| text.trim().is_empty())

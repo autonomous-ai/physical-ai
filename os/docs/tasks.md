@@ -87,6 +87,8 @@ after a restart too (`Request::Start`). One is handed over at a time; the next
 queued while the worker checks the agent's readiness. The person can still
 stop it. The owner checks that the same task is first before committing
 the handover. A readiness answer for a stopped task cannot start the next one.
+Work its agent has and hasn't begun waits for its `turn` too, for as long as other work is before it there
+(`Direct::waits`): OpenClaw, Codex and Claude Code do one at a time.
 The thinking's ask waits for `call/verdict` on its line; one not said to the lamp,
 or with no line, is the lamp's own, refused while `gate/hold` or the world
 holds its moves (`held`, `world_holds`). That it began is on `tasks/progress`,
@@ -3824,8 +3826,7 @@ for each run, and is answered once the run ends
   pai-control's own (`CONTROL_GRANTS`: `body`, `light`, `speak`, `look`,
   `hear`, `sound`, `air`, `device`, `camera`, `microphone`, `notes`,
   `speech`; never `skills`), or a linked service's `<code>-read` or
-  `<code>-write` (#6432, `SERVICE_GRANTS`: pai-services' catalog codes,
-  `gmail-app` told as `gmail` and `figma-api` as `figma`, so `gmail-read`,
+  `<code>-write` (#6432, `SERVICE_GRANTS`: pai-services' one name for each service, so `gmail-read`,
   `google_calendar-write`). A test holds `SERVICE_GRANTS` to the catalog.
   Anything else is `bad_request`, and no token is asked for.
 - **The answer:** `{"ok":true,"id":N}` once the run ended, or
@@ -5147,15 +5148,15 @@ pai-tasks, the hand-over socket also takes a made skill's fixed write
 
 - **The line:** `{"op":"skill_write","skill","folder","grants","write"}`,
   every field needed and no other taken. `skill` and `folder` are checked
-  as a task's; `grants` is exactly one, the write's own service's `-write`
-  (`gmail-app` and `figma-api` as `gmail` and `figma`); `write` is an
+  as a task's; `grants` is exactly one, a service's `-write` (`pai-control`
+  mints it only as the owner's yes to the skill's own file has it); `write` is an
   object with a `service` and an `action`, at most 8 KiB as JSON. Anything
   else is `bad_request`, and no token is asked for.
 - **The run** is a task's (`run_on_token`, the same mint, grant check, end
   and runner): pai-control mints its token for that one grant
   (docs/control.md), and Hermes is told, with the skill's name and the
   run's id, to call `pai-services`' `service_write` once naming only the
-  write's service and action (`{"service":"gmail-app","action":"send_mail"}`),
+  write's service and action (`{"service":"gmail","action":"send_mail"}`),
   never again whatever it answers. pai-control gives that call the
   skill's write by the run's token (`runs::FixedWrite`), and pai-services
   sends it only as the owner's kept yes has it, once a run
@@ -7119,7 +7120,9 @@ same as OpenClaw's skills. What is Hermes's own:
   wrote there; `null` for a run with no number.
 - **Side by side.** A task is handed over while another runs
   (`direct::side_by_side`); one task's own turns still go in order. Hermes
-  takes 10 runs at once (its `max_concurrent_runs`).
+  takes 10 runs at once (its `max_concurrent_runs`). One more keeps its place
+  and goes once one of them ends (`Error::Full`): to have no room is neither a
+  gateway that is down nor a failed try.
 - **A spoken task.** A Hermes task for the lamp's own machine with no session
   named is queued and answered `joined`, as above. The tasks-harness worker
   waits for Hermes's own session to be ready (`direct::not_ready_for`, at most

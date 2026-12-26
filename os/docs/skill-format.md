@@ -298,6 +298,8 @@ Keys of a trigger:
 - `instead_of = "NAME"`: with `once_per_day`, this trigger's run takes the
   chance of a later trigger of the skill on the same topic, whose cooldown
   begins then: one run, not two (#5207, Welcome back's day's first hello).
+- `stands_in_for_group` is gone: no skill of the lamp's used it. A file that has it is refused, as for any
+  word the format doesn't know; take the line out.
 
 A `[[while]]` condition takes `topic`, `field`, `equals`, `not_equals`,
 `above`, `below`, `for`, `present = true` or `faces_at_most` (1 to 8) on
@@ -362,13 +364,12 @@ read = { service = "google_calendar", what = "events", day = "tomorrow" }
 ```
 
 - `service`: any linked service with a fixed read: `gmail`,
-  `google_calendar`, `google_drive`, `figma`, `figma-api`,
-  `github`, `linear`, `asana`, `facebook`; never `gmail-app`, which only
-  sends, nor the MCP services (Notion among them since #5308) or `ahrefs`,
+  `google_calendar`, `google_drive`, `figma`,
+  `github`, `linear`, `asana`, `facebook`; never the MCP services (Notion among them since #5308) or `ahrefs`,
   whose reads are all free-form.
 - `what`: one of the service's reads as `service_read` lists them, but one
   that gives a whole text (`gmail`'s `message`, `google_drive`'s `text`,
-  `figma`'s and `figma-api`'s `comments`) or a
+  `figma`'s `comments`) or a
   free-form one (`query`, `get`, `call`).
 - `day = "today"` or `"tomorrow"`: a calendar's `events` only, and needed
   there; `count` 1 to 10 for anything else (mail's `recent` 5 if left out);

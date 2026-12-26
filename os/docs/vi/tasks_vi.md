@@ -3844,7 +3844,9 @@ grant skill-start của nó, giống hệt kỹ năng của OpenClaw. Phần ri�
   không có số.
 - **Song song.** Một việc được giao trong khi việc khác đang chạy
   (`direct::side_by_side`); các lượt của cùng một việc vẫn đi theo thứ tự.
-  Hermes nhận 10 lượt cùng lúc (`max_concurrent_runs` của nó).
+  Hermes nhận 10 lượt cùng lúc (`max_concurrent_runs` của nó). Việc thứ mười
+  một giữ chỗ của mình và đi khi một lượt kết thúc (`Error::Full`): hết chỗ
+  không phải là gateway chết, cũng không phải một lần thử hỏng.
 - **Việc nói ra.** Một việc Hermes cho chính máy của đèn, không nêu tên phiên,
   được xếp hàng và trả lời `joined`, như trên. Worker tasks-harness chờ chính
   phiên của Hermes sẵn sàng (`direct::not_ready_for`, tối đa 60 s,

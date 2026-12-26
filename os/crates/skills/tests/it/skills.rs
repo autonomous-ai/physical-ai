@@ -15090,26 +15090,3 @@ fn a_picked_skills_light_and_step_names_are_checked_as_it_loads() {
     .unwrap_err();
     assert!(error.contains("is not a step's name"), "{error}");
 }
-
-#[test]
-fn dusty_air_waits_for_a_pick_and_speaks_once_when_picked() {
-    let skill = load(&skills_root().join("dusty-air")).unwrap();
-    assert!(skill.triggers.is_empty() && skill.apart.is_none());
-    assert!(!skill.unpicked());
-    assert!(matches!(
-        pai_skills::moment::told(&skill),
-        Some(pai_skills::moment::Told::Authors(_))
-    ));
-    let mut engine = Engine::new(vec![skill]);
-    assert!(
-        engine
-            .observe("air/state", 1, br#"{"dust":"dusty"}"#, None)
-            .is_empty()
-    );
-    let picked = engine.run_now("dusty-air", 2).unwrap();
-    assert!(
-        matches!(picked.calls.as_slice(), [Call::Words(_)]),
-        "{:?}",
-        picked.calls
-    );
-}

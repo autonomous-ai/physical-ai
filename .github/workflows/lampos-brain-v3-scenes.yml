@@ -157,7 +157,7 @@ jobs:
           retention-days: 7
 
   scenes:
-    name: brain v3 — the stream's flows on the virtual lamp (${{ matrix.part }} of 3)
+    name: brain v3 — the stream's flows on the virtual lamp (${{ matrix.part }} of 4)
     needs: build
     # No build, no scenes: a table of blanks would read as a pass.
     if: needs.build.outputs.built == 'yes'
@@ -168,9 +168,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 58 to 60 minutes each (run 51764403087, 25 Dec): part 2 reached the limit of 60 it had, and a part that is cut leaves scenes
-        # unplayed (17 of them once, at a limit of 45). A new scene goes to the shortest part.
-        part: [1, 2, 3]
+        # Under an hour each, by each scene's time in run 51941855608 (26 Dec). With three parts one took more than the 80 minutes it has:
+        # it was cut in two runs, which then said "cancelled", with its last scenes unplayed. A new scene goes to the shortest part; when that
+        # takes over 65 minutes, add a part.
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -201,7 +202,7 @@ jobs:
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-busy --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "a summary, swapped in, and the steps after it"
-        if: matrix.part == 1 && (success() || failure())
+        if: matrix.part == 4 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-summary --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "a note's whole path: today's page, the owner's page, yesterday's in the opening"
@@ -209,7 +210,7 @@ jobs:
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-note --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "first minute: an arrival at a lamp already up gives the light, then the head, within 1 s"
-        if: matrix.part == 1 && (success() || failure())
+        if: matrix.part == 4 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-arrival-awake --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "first minute: \"stop\" alone over the answer stops it, and neither of two stops is answered"
@@ -221,7 +222,7 @@ jobs:
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-curious --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "each feeling looks different: calm, lively and low hold and swing the head differently while it rests"
-        if: matrix.part == 3 && (success() || failure())
+        if: matrix.part == 4 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-feelings --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "the lamp speaks first: his answer 5 s later, with no name, is called by the window and answered"
@@ -261,7 +262,7 @@ jobs:
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-skills --seed 4 --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "a hello waits until they turn to it, and is let go when they leave first"
-        if: matrix.part == 1 && (success() || failure())
+        if: matrix.part == 4 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-hello-waits --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       # Sleep is parked while Brain v3 is in development (the PM's ruling 4 on #12464, 23 Dec): the lamp stays
@@ -360,7 +361,7 @@ jobs:
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-nobody-told --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "it stands and folds because it chose to, and folds when nobody can choose (contract 0.119)"
-        if: matrix.part == 2 && (success() || failure())
+        if: matrix.part == 4 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-stand-fold --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "I heard you: the head turns to who begins a line, before its words (fails until 0.142 is in)"
@@ -464,11 +465,11 @@ jobs:
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py task-stop-late --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "the record: what the lamp did, and what it was given for it, is in one place (fails until 0.124 is built)"
-        if: matrix.part == 1 && (success() || failure())
+        if: matrix.part == 4 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-record --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "alone: a look left, right, up and down is seen in the room"
-        if: matrix.part == 2 && (success() || failure())
+        if: matrix.part == 4 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-looks-alone --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "what he does after the lamp's moves is noted, and the stream is told"
@@ -480,7 +481,7 @@ jobs:
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py repeat-focus --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "a quiet half hour: the history grows by what happened, not by the clock"
-        if: matrix.part == 1 && (success() || failure())
+        if: matrix.part == 4 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py repeat-quiet --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "a long conversation: what was said ten minutes ago is still known"
@@ -516,11 +517,11 @@ jobs:
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-looks-line --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "ten quiet minutes: what the body does by itself, counted"
-        if: matrix.part == 1 && (success() || failure())
+        if: matrix.part == 4 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py idle-sitting --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "ten quiet minutes with one feeling: another way of standing after it, and it keeps it"
-        if: matrix.part == 2 && (success() || failure())
+        if: matrix.part == 4 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py idle-feeling --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "ten quiet minutes, and the stream asks to sit another way: another stance after it, and it keeps it"
@@ -608,7 +609,7 @@ jobs:
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py alone-awake --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "v1's recorded moves: each of the fifteen, asked by name, plays on the head inside its limits"
-        if: matrix.part == 3 && (success() || failure())
+        if: matrix.part == 4 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-v1-moves --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "the thinking's tools by their own names: a look, its own light for four seconds, a nod"
