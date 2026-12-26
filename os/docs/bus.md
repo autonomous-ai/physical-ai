@@ -964,10 +964,11 @@ launchers keep a table of the parts they start, `sim-units.tsv` in the bus
 root (its user's alone, mode 0600): each part's pid, that process's start
 time, and the lamp unit and user it stands for (the `User=` of its product
 unit file). `pai-sim` writes the parts it starts; the container's entry
-script (`tools/virtual-lamp/entrypoint.sh`) writes the ones it starts itself
-(pai-schedule, pai-actions, pai-skills, pai-expression, pai-tasks and
-pai-memory) with `pai-sim units started BUS PID PROGRAM`, which takes the
-unit and user from the same product unit file. A pai-sim that sets a reminder in
+script (`tools/virtual-lamp/entrypoint.sh`) starts its own (pai-schedule,
+pai-actions, pai-skills, pai-expression, pai-tasks, pai-memory and
+pai-bridge) with `pai-sim units run BUS PROGRAM [ARG...]`, which writes the
+row, with the unit and user from the same product unit file, and becomes the
+part; `pai-sim units started BUS PID PROGRAM` writes one that runs already. A pai-sim that sets a reminder in
 the schedule as the voice does (a scene's `remind`) writes itself as
 pai-voice the same way. Each change reads the table,
 changes it and writes it back holding a lock (`sim-units.lock` beside it),
