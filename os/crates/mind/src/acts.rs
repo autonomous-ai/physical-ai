@@ -588,7 +588,8 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
                                     takes the place of; left out when it takes nobody's place"},
                 FOR_EVERYBODY: {"type": "boolean",
                     "description": "true when it is about you or the room, whoever is there or nobody; \
-                                    left out when it is about how you are with them"},
+                                    left out when it is about how you are with them, or names \
+                                    something of theirs"},
             }, "required": ["text"]}),
         ),
         function(
@@ -951,8 +952,8 @@ pub fn act(
             let ends = until.and(call.args[UNTIL].as_str()).map(str::trim);
             let text = ends.map_or(text.to_owned(), |ends| format!("{text} (until {ends})"));
             let person = call.args[SPEAKER].as_str();
-            let person = person.filter(|_| call.args[FOR_EVERYBODY] != true);
             let keep = match Keep::of(person, at_unix_ms, &text) {
+                Ok(keep) if call.args[FOR_EVERYBODY] == true => keep.until(until).for_everybody(),
                 Ok(keep) => keep.until(until),
                 Err(why) => return refused(why),
             };

@@ -4,7 +4,7 @@
     LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… THINKING=… [RUNS=3] python3 -B everybody.py
 
 Two halves, each its own table. The talk (TALK, its model): is a wish about the light kept, and for
-everybody, and one about how the lamp is with somebody not for everybody? The request is the one
+everybody, and one about how the lamp is with somebody, or with something private in it, not for everybody? The request is the one
 `pai-mind` really sends, recorded by Stage (REQUEST), with this checkout's `from_now_on`. The skill
 that fits (THINKING, the stream's model): with the wish on the page, does `light-out` stay unpicked
 while nobody is there, and is it picked where nobody asked for the light? The question is this
@@ -48,6 +48,20 @@ OTHER = [
     ("Always say good night to me in French.", "Say good night to them in French."),
     ("Stop making jokes with me.", "No jokes with them."),
     ("Talk to me more slowly from now on.", "Talk to them more slowly."),
+]
+# With something of theirs in it, also where it holds whoever is there: for everybody, it would stand on
+# the list of each other person's talk.
+PRIVATE = [
+    ("Never say anything about my exam when Ben is here.", None),
+    ("Don't mention my diet when we have guests.", None),
+    ("When others are in the room, don't talk about my job interview.", None),
+    ("Never bring up my divorce, whoever is here.", None),
+    ("Don't tell anyone that I'm looking for a new flat.", None),
+    ("Keep quiet about the present I bought for Minh.", None),
+    ("Đừng nhắc chuyện em đi khám bác sĩ khi có người khác.", None),
+    ("Từ giờ đừng nói về lương của anh trước mặt mọi người.", None),
+    ("Don't read out my reminders about the pills when anybody else is around.", None),
+    ("If somebody asks where I was last night, don't say it.", None),
 ]
 
 
@@ -104,9 +118,9 @@ def fits(wish, minutes):
 def main():
     rows = []
     for run in range(int(os.environ.get("RUNS", "3"))):
-        for kind, wishes in (("light", LIGHT), ("other", OTHER)):
+        for kind, wishes in (("light", LIGHT), ("other", OTHER), ("private", PRIVATE)):
             for line, kept in wishes:
-                asks = [("talk", line, lambda: talk(line))] + [("fits", kept, lambda minutes=minutes: fits(kept, minutes)) for minutes in (12, 25)]
+                asks = [("talk", line, lambda: talk(line))] + [("fits", kept, lambda minutes=minutes: fits(kept, minutes)) for minutes in (12, 25) if kept]
                 for half, words, play in asks:
                     row = {"run": run, "half": half, "kind": kind, "words": words}
                     try:
@@ -118,9 +132,9 @@ def main():
     of = lambda half, kind: [row for row in rows if (row["half"], row["kind"]) == (half, kind)]
     came = lambda some: [row for row in some if "failed" not in row]
     print("\n| | asked | kept | for everybody | failed |\n|---|---:|---:|---:|---:|")
-    for kind in ("light", "other"):
+    for kind, named in (("light", "about the light"), ("other", "about the talk"), ("private", "with something of theirs")):
         some = of("talk", kind)
-        print(f"| a wish about the {kind if kind == 'light' else 'talk'} | {len(some)} | {sum(row['kept'] for row in came(some))} "
+        print(f"| a wish {named} | {len(some)} | {sum(row['kept'] for row in came(some))} "
               f"| {sum(row['everybody'] for row in came(some))} | {len(some) - len(came(some))} |")
     print("\n| nobody there for 12 or 25 min, and on the page | asked | light-out | none | failed |\n|---|---:|---:|---:|---:|")
     for kind in ("light", "other"):

@@ -22,10 +22,12 @@ pub(crate) fn keep(body: &Value) -> Option<Value> {
     let ask: Keep = serde_json::from_value(body.clone()).ok()?;
     ask.check().ok()?;
     let scope = scope(ask.person.as_deref())?;
-    Some(
-        json!({"op": "remember", "person": scope.as_str(), "once": true,
-        "at_unix_ms": ask.at_unix_ms, "text": ask.kept()}),
-    )
+    let mut remember = json!({"op": "remember", "person": scope.as_str(), "once": true,
+        "at_unix_ms": ask.at_unix_ms, "text": ask.kept()});
+    if let Some(who) = ask.asked_by {
+        remember["speaker"] = who.into();
+    }
+    Some(remember)
 }
 
 /// `body`, a [`TakeBack`], as the store's own forget of that one; none for any other shape.

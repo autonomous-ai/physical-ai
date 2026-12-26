@@ -2724,7 +2724,8 @@ impl Days {
     /// else's line stays, and so does that line: the walk never climbs from
     /// what goes to its other sources, and takes no sibling (the #3127
     /// shape). Of a person's own scope only what the night made of those
-    /// lines goes. How many went.
+    /// lines goes. What they asked of the lamp for everybody goes too
+    /// (`crate::asked`). How many went.
     pub fn forget_said(&mut self, speaker: &str) -> Result<u64> {
         if !pai_msgs::known::is_person_id(speaker) {
             return Err(bad("a speaker is the id of one person the eyes know"));
@@ -2732,8 +2733,8 @@ impl Days {
         let tx = self.db.transaction()?;
         tx.execute("DELETE FROM doomed", [])?;
         tx.execute(
-            "INSERT INTO doomed SELECT e.rid FROM speakers s JOIN entries e ON e.rid=s.rid WHERE s.speaker=?1 AND e.person=?2",
-            params![speaker, Person::EVERYONE],
+            "INSERT INTO doomed SELECT e.rid FROM speakers s JOIN entries e ON e.rid=s.rid WHERE s.speaker=?1 AND e.person IN (?2,?3)",
+            params![speaker, Person::EVERYONE, Person::EVERYONES_RULES],
         )?;
         // Their versions, both ways, stopping at one someone else was seen
         // saying: it stays, and so does what lies past it (Friday's P2 on
@@ -2766,12 +2767,12 @@ impl Days {
         self.forget_set_aside()?;
         Ok(count)
     }
-    /// Whether the room has words with nobody beside them: said while the lamp saw nobody it knew, so
+    /// Whether the room has words with nobody beside them, a wish among them: said while the lamp saw nobody it knew, so
     /// they stay when somebody has theirs forgotten ([`Self::forget_said`]).
     pub fn said_unseen(&self) -> Result<bool> {
         Ok(self.db.query_row(
-            "SELECT EXISTS(SELECT 1 FROM entries e WHERE e.person=?1 AND (e.kind='kept' OR e.heard!='') AND NOT EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid))",
-            [Person::EVERYONE],
+            "SELECT EXISTS(SELECT 1 FROM entries e WHERE e.person IN (?1,?2) AND (e.kind='kept' OR e.heard!='') AND NOT EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid))",
+            [Person::EVERYONE, Person::EVERYONES_RULES],
             |r| r.get(0),
         )?)
     }
@@ -4547,7 +4548,7 @@ fn speaker_of<'a>(person: &Person, speaker: Option<&'a str>) -> Result<Option<&'
     let Some(speaker) = speaker else {
         return Ok(None);
     };
-    if person.as_str() != Person::EVERYONE {
+    if ![Person::EVERYONE, Person::EVERYONES_RULES].contains(&person.as_str()) {
         return Err(bad("a speaker is kept only on the room's lines"));
     }
     if speaker != pai_msgs::known::GUEST_SPEAKER && !pai_msgs::known::is_person_id(speaker) {
