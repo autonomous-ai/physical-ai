@@ -1,0 +1,33 @@
+name: Spoken settings on the lamp
+on:
+  push:
+    branches: [customize/pace-proof]
+permissions:
+  contents: read
+jobs:
+  skills:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: os
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Native dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libasound2-dev libclang-dev
+      - name: Formatting
+        run: cargo fmt --check -p pai-speak -p pai-setup -p pai-msgs -p pai-sim -p pai-act -p pai-mind -p pai-volume
+      - name: Clippy
+        if: success() || failure()
+        run: cargo clippy --locked -p pai-speak -p pai-setup -p pai-msgs -p pai-sim -p pai-act -p pai-mind -p pai-volume --all-targets --message-format=short -- -D warnings
+      - name: Run the setting keepers and the two ways of asking
+        if: success() || failure()
+        run: cargo test --locked -p pai-speak -p pai-setup -p pai-msgs -p pai-sim -p pai-act -p pai-mind -p pai-volume --no-fail-fast -- --test-threads=3
