@@ -25,7 +25,7 @@
 //! room. With no body runs (no NPU), the pause is 20 s as before.
 //! It is sight alone: a voice
 //! from out of view shows somebody too, and `pai-world` puts the two together
-//! (`world/state`'s `here`, contract 0.CCC). The body's runs are gated on
+//! (`world/state`'s `here`, contract 0.324). The body's runs are gated on
 //! either (`bodies::Worker::offer`). Pure arithmetic on the times it is
 //! given: the bus is `bus_out`'s.
 //!
