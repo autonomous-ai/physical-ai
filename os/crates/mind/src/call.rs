@@ -619,6 +619,8 @@ impl Call {
     /// until now, so nobody can say that it was none. It was a stop. Not one in the line `open`, which the
     /// one that began again has.
     pub fn nobody_listens(&mut self, open: Option<&str>, now_us: u64) {
+        // No sound of a word will be read either: what its line told stands.
+        self.listened_us = self.listened_us.max(now_us);
         let lost = |line: &Line| !line.heard && Some(line.id.as_str()) != open;
         let lines = &self.lines;
         let waits = |word: &Word| {
@@ -673,9 +675,8 @@ impl Call {
     pub fn word_read(&mut self, heard: &HearingWord, now_us: u64) -> bool {
         let word_us = heard.word_us;
         self.before_a_line.take_if(|word| word.at_us == word_us);
-        // The line it was said in told first what it was.
-        let told = |line: &Line| line.words_known_us >= word_us || line.word_is_known();
-        if (self.lines.iter()).any(|line| line.has(word_us) && told(line)) {
+        // The line it was said in told first that it was one.
+        if (self.lines.iter()).any(|line| line.has(word_us) && line.stops()) {
             return false;
         }
         let known = self.words.iter_mut().find(|word| word.at_us == word_us);
@@ -707,8 +708,15 @@ impl Call {
         let Some(at) = self.words.iter().position(|word| word.at_us == word_us) else {
             return;
         };
-        let Some(id) = self.words[at].line.clone() else {
-            self.words.remove(at);
+        if answer == Answer::NobodyKnows && self.words[at].line.is_some() {
+            self.words[at].asked = false;
+            return;
+        }
+        // The sound that has it has the last word on it.
+        let line = self.words.remove(at).and_then(|word| word.line);
+        let index = (line.as_ref())
+            .and_then(|id| (self.lines.iter()).position(|line| line.id == *id && !line.heard));
+        let Some(index) = index else {
             match answer {
                 Answer::Asks(CallKind::Pause) => {
                     self.say(String::new(), word_us, CallKind::Pause, now_us);
@@ -720,16 +728,10 @@ impl Call {
             }
             return;
         };
-        self.words[at].asked = false;
-        let waits = |line: &Line| line.id == id && !line.heard && line.unsure;
-        let Some(index) = self.lines.iter().position(waits) else {
-            return;
-        };
-        if answer == Answer::NobodyKnows {
-            return;
-        }
-        let since = |word: &Word| word.line.as_ref() == Some(&id) && word.at_us > word_us;
-        if self.words.iter().any(since) && !matches!(answer, Answer::Asks(_)) {
+        let since = |word: &Word| word.line == line && word.at_us > word_us;
+        // A line that is judged, or has another word to know, is left as it is by a word that was none.
+        let stays = !self.lines[index].unsure || self.words.iter().any(since);
+        if stays && !matches!(answer, Answer::Asks(_)) {
             let line = &mut self.lines[index];
             line.words_known_us = line.words_known_us.max(word_us);
             return;
@@ -753,10 +755,19 @@ impl Call {
     /// verdicts say it.
     pub fn settled_us(&mut self) -> u64 {
         let lines = &self.lines;
+        let listened_us = self.listened_us;
         self.words.retain(|word| {
             let Some(id) = &word.line else { return true };
-            // One forgotten since is judged long ago.
             let line = lines.iter().find(|line| line.id == *id);
+            if line.is_some_and(Line::stops) {
+                return false;
+            }
+            // Whoever spoke over the lamp is taken out of a line's sound, so that it was none in the line says nothing of the
+            // word before its own sound is read too: the ears are past it then (Reviewer 1, 26 Dec).
+            if word.asked || word.at_us > listened_us {
+                return true;
+            }
+            // One forgotten since is judged long ago.
             line.is_some_and(|line| word.at_us > line.words_known_us && !line.word_is_known())
         });
         let oldest = self.words.iter().map(|word| word.at_us).min();
@@ -1313,9 +1324,14 @@ pub(crate) fn names_the_lamp(words: &str) -> bool {
 }
 
 impl Line {
+    /// It asked for a stop or a pause, and that was said.
+    fn stops(&self) -> bool {
+        self.asked.is_some() && !self.unsure
+    }
+
     /// Whether it is known what a stop word heard in it was: a stop or a pause, as was said, or neither.
     fn word_is_known(&self) -> bool {
-        let said = self.asked.is_some() && !self.unsure;
+        let said = self.stops();
         // Called, and nothing in it is held for any more: they are talking to the lamp.
         let called = self.asked.is_none() && self.called.is_some_and(|(called, _)| called.open);
         self.settled || said || called && self.judged

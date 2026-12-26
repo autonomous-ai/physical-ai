@@ -2023,9 +2023,8 @@ fn a_stop_word_is_judged_by_the_sound_it_was_heard_in_and_waits_for_no_line() {
                 );
             }
             assert_eq!(call.settled_us(), heard_us, "{answer:?} {line:?}");
-            // Told once: the same word again is asked of nobody, and the line's next pause asks nothing of that sound.
+            // Told once: its line's next pause asks nothing of that sound.
             if !line.is_empty() {
-                assert!(!call.word_read(&around(heard_us, Some("Stop")), heard_us + 2 * S));
                 assert!(!call.sounds("l-1").stop);
             }
         }
@@ -2069,6 +2068,68 @@ fn a_stop_words_sound_that_tells_nothing_is_a_stop_or_its_lines_to_tell() {
             call.settled_us(),
             if line { heard_us - 1 } else { heard_us }
         );
+    }
+}
+
+/// Beside a radio (Reviewer 1, 26 Dec): "Stop" over the story, the radio pauses just after it, and its words are not for the
+/// lamp. Whoever spoke over the lamp isn't in that line, so the word waits for the sound that has it, and that is a stop,
+/// though the line is known or even over by then. With no word from that sound the line's own stands.
+#[test]
+fn a_radios_line_says_nothing_of_a_word_whose_own_sound_is_still_read() {
+    let heard_us = 100 * S + 300 * MS;
+    let stop = Some(CallKind::Stop);
+    for (over, line) in [(false, "l-1"), (true, "")] {
+        for asked_first in [true, false] {
+            for own in [
+                Answer::Asks(CallKind::Stop),
+                Answer::NotForIt,
+                Answer::NobodyKnows,
+            ] {
+                let mut call = over_a_story(true, heard_us);
+                call.listened(heard_us - 1);
+                let read = around(heard_us, Some("the fox Stop"));
+                if asked_first {
+                    assert!(call.word_read(&read, heard_us + S));
+                }
+                at_a_pause(&mut call, "l-1", "And now the weather", heard_us + S);
+                asked_at_pauses(&mut call, heard_us + S);
+                call.answered_at_a_pause("l-1", heard_us + S, Answer::NotForIt);
+                if over {
+                    words(
+                        &mut call,
+                        "l-1",
+                        "And now the weather for noon.",
+                        heard_us + 2 * S,
+                    );
+                    said(&mut call, heard_us + 2 * S);
+                    answer(&mut call, "l-1", Answer::NotForIt);
+                }
+                let kinds = |call: &mut Call| -> Vec<_> {
+                    let told = said(call, heard_us + 2 * S).into_iter();
+                    told.filter(|(_, _, kind)| kind.is_some()).collect()
+                };
+                assert_eq!(kinds(&mut call), []);
+                assert_eq!(
+                    call.settled_us(),
+                    heard_us - 1,
+                    "its own sound isn't told yet"
+                );
+                if !asked_first {
+                    assert!(call.word_read(&read, heard_us + 2 * S));
+                }
+                call.listened(heard_us + 2 * S);
+                assert_eq!(call.settled_us(), heard_us - 1, "the model is asked");
+                call.word_judged(heard_us, own, heard_us + 2 * S);
+                let is =
+                    (own == Answer::Asks(CallKind::Stop)).then(|| (line.to_owned(), false, stop));
+                assert_eq!(
+                    kinds(&mut call),
+                    is.into_iter().collect::<Vec<_>>(),
+                    "{own:?} {over}"
+                );
+                assert_eq!(call.settled_us(), heard_us, "{own:?} {over}");
+            }
+        }
     }
 }
 
@@ -2152,6 +2213,7 @@ fn a_stop_word_in_a_line_that_goes_on_is_known_at_its_next_pause() {
         assert_eq!(kinds(&mut call, 102 * S), []);
         assert_eq!(call.settled_us(), 102 * S - 1);
         let words = "And now the weather. Showers will stop by noon";
+        call.listened(104 * S);
         at_a_pause(&mut call, "l-1", words, 104 * S);
         assert_eq!(asked_at_pauses(&mut call, 104 * S), [(104 * S, true)]);
         assert!(call.sounds("l-1").stop, "the model is told of the sound");
@@ -2163,6 +2225,7 @@ fn a_stop_word_in_a_line_that_goes_on_is_known_at_its_next_pause() {
         // A second one, a minute on in the same line, is known on its own.
         stop_heard(&mut call, None, 160 * S);
         assert_eq!(call.settled_us(), 160 * S - 1);
+        call.listened(161 * S);
         at_a_pause(&mut call, "l-1", words, 161 * S);
         assert_eq!(asked_at_pauses(&mut call, 161 * S), [(161 * S, true)]);
         call.answered_at_a_pause("l-1", 161 * S, Answer::NotForIt);
@@ -2201,6 +2264,7 @@ fn a_stop_told_at_a_pause_is_not_told_again_at_the_lines_end() {
     ] {
         let mut call = over_its_words();
         stop_heard(&mut call, None, 101 * S);
+        call.listened(102 * S);
         at_a_pause(&mut call, "l-1", at_the_pause, 102 * S);
         assert_eq!(asked_at_pauses(&mut call, 102 * S), [(102 * S, true)]);
         call.answered_at_a_pause("l-1", 102 * S, Answer::Asks(CallKind::Stop));
@@ -2250,6 +2314,7 @@ fn a_pause_tells_of_the_stop_words_before_it_alone() {
     // It paused again before the answer came.
     let mut call = over_its_words();
     stop_heard(&mut call, None, 102 * S);
+    call.listened(103 * S);
     at_a_pause(&mut call, "l-1", "by noon", 103 * S);
     assert_eq!(asked_at_pauses(&mut call, 103 * S), [(103 * S, true)]);
     at_a_pause(&mut call, "l-1", "by noon, and then", 104 * S);
@@ -2261,6 +2326,7 @@ fn a_pause_tells_of_the_stop_words_before_it_alone() {
     asked_at_pauses(&mut call, 103 * S);
     stop_heard(&mut call, None, 104 * S);
     assert!(not_for_it(&mut call, 103 * S) < 104 * S);
+    call.listened(105 * S);
     at_a_pause(&mut call, "l-1", "by noon, and then", 105 * S);
     assert_eq!(asked_at_pauses(&mut call, 105 * S), [(105 * S, true)]);
     assert_eq!(not_for_it(&mut call, 105 * S), 104 * S);
@@ -2301,6 +2367,7 @@ fn a_second_stop_word_is_known_on_its_own() {
 fn a_stop_word_in_a_line_nobody_can_judge_is_known_when_the_asking_ends() {
     let mut call = over_its_words();
     stop_heard(&mut call, None, 100 * S + 300 * MS);
+    call.listened(102 * S);
     words(&mut call, "l-1", "So.", 102 * S);
     said(&mut call, 102 * S);
     if call.to_ask() == ["l-1"] {

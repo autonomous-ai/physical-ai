@@ -3968,6 +3968,7 @@ mod tests {
                 super::ActLibrary::TOPIC,
                 super::HearingLine::TOPIC,
                 super::HearingLine::BESIDE,
+                super::HearingWord::TOPIC,
                 super::ThoughtListening::TOPIC,
                 super::CallVerdict::TOPIC,
                 super::CallPause::TOPIC,
