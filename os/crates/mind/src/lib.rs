@@ -1732,7 +1732,7 @@ impl Mind {
         let forgot_us = self.senses.forgot_us();
         self.talk(|state| {
             if state.forgot_us.unwrap_or(0) < forgot_us {
-                *state = pai_msgs::TalkState::default();
+                state.forget();
             }
         });
     }
@@ -1988,7 +1988,7 @@ impl Mind {
         // The line that asks to forget something names it, so it isn't kept either.
         if answer.forgot {
             self.held.forget(clock::now_us());
-            self.talk(|state| *state = pai_msgs::TalkState::default());
+            self.talk(pai_msgs::TalkState::forget);
         } else if !answer.names_it
             && !(unheard && (ended == quiet::SUPERSEDED || self.waits(&line.line)))
         {

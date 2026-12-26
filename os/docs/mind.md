@@ -266,8 +266,15 @@ makes no room, nor does one that the line with a place to turn is to follow.
 
 **What came of a person's work** (`owed.rs`; contract 0.261) goes the same way, with the same code: `tasks/progress` has the number
 of its last word (`untold`) until `tasks/work_told` gives it back. It is asked for once somebody is there to hear it, and not over
-their call. The work's own words are for whoever asked, once they are in view, or for whoever is there in a private room; else only
-that work is done, failed or waits is said. Work that failed before its agent had it has no words: `why` says what stood in its way. Work nobody can tell of whether it began (`unsure`, contract [0.281](contract/0.281.md)) is told as that, never as failed.
+their call. The talker checks the faces in view and World's `here.heard_us` with `here.someone` when asking for the turn and when it begins.
+A visitor alone cannot take someone else's news. In a private room (`PAI_PRIVATE_ROOM=on`), someone the lamp cannot
+identify can still hear it, including a person who spoke from beside the lamp and has since fallen silent.
+Outside a private room, when nobody knows who asked, it says only that work is done, failed or waiting. Work that failed before its agent had it has no words: `why` says what stood in its way. Work nobody can tell of whether it began (`unsure`, contract [0.281](contract/0.281.md)) is told as that, never as failed.
+
+**[Coming back to news.](contract/0.310.md)** The talker tells the model how long the listener was away and how long they have been back, when
+`world/state` knows both. The model decides what greeting fits. The [thinking](thought.md) knows that this turn includes
+the greeting. Work for that listener and timers already waiting can go in the same reply. Each keeps its own receipt.
+For each additional item the mind checks what the person actually heard, including when they cut the lamp short.
 
 ## Its rules
 
@@ -488,6 +495,8 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
   private room it is told to whoever is there.
 - **Said meanwhile:** another line is answered first, and is told what is being looked up. Its words only
   to whoever asked, unless the room is private.
+- **The world is told of it** (0.315): `talk/state`'s `looking` has the line and since when, from the call until what came is told or let
+  go of. "Let me look" is an answer that is over, so without this the thinking took the question for its own.
 - **After the answers it belongs behind:** "let me look", and any answer made knowing of the look-up, are over
   before what came is told, also when the web is faster.
 - **Let go:** by a person's stop, a mute or a forget since the line, or when nobody is there any more.
