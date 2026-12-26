@@ -110,6 +110,7 @@ mod tests {
             scopes: vec![scope.to_owned()],
             why: Some("asleep".to_owned()),
             word_us: None,
+            told_to_wait: None,
         }
     }
 
@@ -184,6 +185,7 @@ mod tests {
                 scopes: scopes.iter().map(|scope| (*scope).to_owned()).collect(),
                 why: Some("asleep".to_owned()),
                 word_us: None,
+                told_to_wait: None,
             };
             publisher
                 .publish_json(bus.now().monotonic_us, &hold)

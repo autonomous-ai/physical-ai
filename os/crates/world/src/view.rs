@@ -1003,6 +1003,9 @@ impl World {
 
     /// `gate/hold`.
     pub fn gate_hold(&mut self, hold: &GateHold, at_us: u64) {
+        if hold.check().is_ok() {
+            self.signals.hold(hold, at_us);
+        }
         self.grown.hold = Some((at_us, hold.clone()));
     }
 

@@ -2015,11 +2015,11 @@ fn a_stop_word_is_judged_by_the_sound_it_was_heard_in_and_waits_for_no_line() {
                 is,
                 "{answer:?} {line:?}"
             );
-            if line.is_empty() && kind == Some(CallKind::Stop) {
+            if line.is_empty() && kind.is_some() {
                 assert_eq!(
                     told[0].ended_us,
                     Some(heard_us),
-                    "nothing asked since is stopped"
+                    "nothing asked since is ended"
                 );
             }
             assert_eq!(call.settled_us(), heard_us, "{answer:?} {line:?}");

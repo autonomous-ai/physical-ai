@@ -202,12 +202,13 @@ by a model, with the words as backup, and `pai-call` decides.
 - **Only `pai-call` turns a pause into a stop,** by the line's words or the model's. A stop word
   that asks nothing, the lamp neither speaking, moving nor running a skill, is said in the journal.
 - **The verdict** has the `kind`, and `open: false`: it is acted on, never
-  answered. `pai-gate` asks a stop on `act/request`; the pause is the talker's.
+  answered. `pai-gate` asks a stop on `act/request`, and a "wait" as well ([0.346](contract/0.346.md)).
 - **The newest verdict on a line stands.** A line over the lamp's words is
   stopped as its word is heard. If its words then ask
   more ("stop, what time is it?"), or the model was wrong, it is
   judged as any other line.
-- **Nothing here remembers that the lamp was told to wait** (0.308): a "wait" ends its words. Whom a "wait"
+- **Nothing here remembers that the lamp was told to wait** (0.308): a "wait" ends what runs, and `pai-gate`
+  says on `gate/hold` that it was said, until somebody speaks to the lamp (0.346). Whom a "wait"
   or a "go on" was for with the lamp quiet, the model says, as of any line.
 
 **The lamp's own voice** can set the model off when a story has "stop" or

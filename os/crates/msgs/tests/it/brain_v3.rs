@@ -1314,6 +1314,7 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
             scopes: vec![],
             why: None,
             word_us: None,
+            told_to_wait: None,
         }
         .check(),
         Ok(())
@@ -1777,6 +1778,7 @@ fn ids_and_lists_are_bounded() {
         scopes: scopes(GateHold::SCOPES_MOST),
         why: Some("sleep".into()),
         word_us: None,
+        told_to_wait: None,
     };
     assert_eq!(hold.check(), Ok(()));
     let more = GateHold {
@@ -2158,6 +2160,7 @@ fn no_scope_holds_what_is_owed_or_what_a_person_asked() {
         scopes: scopes.iter().map(|s| s.to_string()).collect(),
         why: Some("asleep".into()),
         word_us: None,
+        told_to_wait: None,
     };
     for scope in GateScope::EVERY {
         assert_eq!(GateScope::parse(scope.as_str()), Some(scope));
@@ -2191,6 +2194,7 @@ fn no_scope_holds_what_is_owed_or_what_a_person_asked() {
             scopes: vec![],
             why: None,
             word_us: None,
+            told_to_wait: None,
         }
         .holds(ActFor::Own, Output::Speak)
     );
@@ -3649,7 +3653,7 @@ fn a_stop_says_when_it_was_asked_and_a_settled_line_what_it_was_over() {
     assert_eq!(verdict(false, json!([])).check(), Ok(()));
     assert!(verdict(false, json!(["move"])).check().is_err());
     assert!(verdict(true, json!(["move", "move"])).check().is_err());
-    // A stop says when its line ended at once, as it ends what was asked before that.
+    // A stop and a wait say when their line ended at once, as they end what was asked before that.
     let early = |kind| CallVerdict {
         kind: Some(kind),
         ended_us: Some(8),
@@ -3657,7 +3661,8 @@ fn a_stop_says_when_it_was_asked_and_a_settled_line_what_it_was_over() {
         ..verdict(false, json!([]))
     };
     assert_eq!(early(CallKind::Stop).check(), Ok(()));
-    assert!(early(CallKind::Pause).check().is_err());
+    assert_eq!(early(CallKind::Pause).check(), Ok(()));
+    assert!(early(CallKind::Start).check().is_err());
 }
 
 /// A task's args (contract 0.185): a stop names a work by its number, or the only one going, and

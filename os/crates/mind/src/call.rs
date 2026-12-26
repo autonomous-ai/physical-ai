@@ -636,7 +636,7 @@ impl Call {
         };
         self.words.retain(|word| !waits(word));
         self.before_a_line = None;
-        self.a_stop_nobody_judged(newest_us, now_us);
+        self.say_of_a_word(newest_us, CallKind::Stop, now_us);
     }
 
     /// The `pai-hear` that had lines open is lost, found at `now_us`: they are over, all but `open`, which the
@@ -656,13 +656,14 @@ impl Call {
         let missed = word_us.filter(|word_us| *word_us > self.newest_word_us);
         if missed.is_some() && missed == self.missed_us {
             self.newest_word_us = missed.unwrap_or_default();
-            self.a_stop_nobody_judged(self.newest_word_us, now_us);
+            self.say_of_a_word(self.newest_word_us, CallKind::Stop, now_us);
         }
         self.missed_us = missed.filter(|word_us| *word_us > self.newest_word_us);
     }
 
-    fn a_stop_nobody_judged(&mut self, word_us: u64, now_us: u64) {
-        self.say(String::new(), word_us, CallKind::Stop, now_us);
+    /// A stop or a "wait" that no line has: it ends what was asked before the word was heard, and nothing asked since.
+    fn say_of_a_word(&mut self, word_us: u64, kind: CallKind, now_us: u64) {
+        self.say(String::new(), word_us, kind, now_us);
         if let Some(said) = self.more.last_mut() {
             said.ended_us = Some(word_us);
         }
@@ -719,10 +720,10 @@ impl Call {
         let Some(index) = index else {
             match answer {
                 Answer::Asks(CallKind::Pause) => {
-                    self.say(String::new(), word_us, CallKind::Pause, now_us);
+                    self.say_of_a_word(word_us, CallKind::Pause, now_us);
                 }
                 Answer::Asks(CallKind::Stop) | Answer::NobodyKnows => {
-                    self.a_stop_nobody_judged(word_us, now_us);
+                    self.say_of_a_word(word_us, CallKind::Stop, now_us);
                 }
                 Answer::Asks(CallKind::Start) | Answer::ForTheLamp | Answer::NotForIt => {}
             }
@@ -965,7 +966,7 @@ impl Call {
         let known = self.lines.iter().find(|known| known.id == line);
         let ended_us = known
             .and_then(|known| known.ended_us)
-            .filter(|_| kind == CallKind::Stop);
+            .filter(|_| kind != CallKind::Start);
         self.more.push(CallVerdict {
             line,
             called: Called {
