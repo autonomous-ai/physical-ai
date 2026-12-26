@@ -1,1 +1,4 @@
-{"build": "703a2d75f4ee414c8854ddd19bebbfafc51eebc3", "machines": [{"name": "with", "build_run": 51866730912, "lamps": ["pilot"], "apart": 1}]}
+{"build": "703a2d75f4ee414c8854ddd19bebbfafc51eebc3", "machines": [
+ {"name": "1", "build_run": 51866730912, "lamps": ["m0", "m1"], "apart": 7},
+ {"name": "2", "build_run": 51866730912, "lamps": ["m2", "m3"], "apart": 7},
+ {"name": "3", "build_run": 51866730912, "lamps": ["m4", "m5"], "apart": 7}]}
