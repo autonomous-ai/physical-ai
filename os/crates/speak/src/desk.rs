@@ -5,7 +5,7 @@
 //! ended it. No clock of its own: whoever holds it says what time it is.
 use crate::talk::{How, Refused, Talk};
 use pai_msgs::{
-    ActFor, CallVerdict, GateHold, GateStop, HearingTurn, LineSource, Output, SaidLine,
+    ActFor, CallKind, CallVerdict, GateHold, GateStop, HearingTurn, LineSource, Output, SaidLine,
     SpeakerPlayed, StopBy, TalkPiece, TurnState, VoiceSaying, Went,
 };
 
@@ -243,7 +243,9 @@ impl Desk {
     /// Whom the line was for, as the mind says.
     pub fn judged(&mut self, verdict: &CallVerdict) {
         if verdict.settled {
-            self.settled(&verdict.line, verdict.called.open);
+            // A "wait" is said to the lamp too, though nobody answers it.
+            let wait = verdict.kind == Some(CallKind::Pause);
+            self.settled(&verdict.line, verdict.called.open || wait);
         }
     }
 
