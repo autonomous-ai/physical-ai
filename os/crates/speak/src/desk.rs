@@ -284,10 +284,12 @@ impl Desk {
         let newest = self.newest.as_ref();
         let unsettled =
             newest.is_some_and(|line| !saying.answers(line) && self.unsettled.contains(line));
+        // Somebody may have told the lamp to stop: whatever it says is still until the gate knows, also what a person
+        // asked to hear. That is what they would stop.
         let maybe_stop = self
             .hold
             .as_ref()
-            .is_some_and(|hold| maybe(hold) && hold.holds(saying.ask.whose, Output::Speak));
+            .is_some_and(|hold| maybe(hold) && hold.holds(ActFor::Own, Output::Speak));
         talks || unsettled || maybe_stop
     }
 

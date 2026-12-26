@@ -47,7 +47,7 @@ It says what it is given, at once, stops when told, and tells what was heard.
 
 **What ends its words:** a withdrawal by `pai-act`, the gate, or somebody who says something to the lamp over them. Each
 end names which. **What only silences them:** a noise, a word to somebody else, or a sound that may be a stop
-(`gate/hold`, `maybe_stop`). It goes on from the sample where it stopped. An answer that hadn't begun waits in the same
+(`gate/hold`, `maybe_stop`), also over an answer somebody asked for, as that is what they would stop. It goes on from the sample where it stopped, and after a sound that may be a stop only once the gate says so. An answer that hadn't begun waits in the same
 way, so nobody who only paused is talked over. With no hearing or no mind there to say what a line was, it goes on.
 **What never does:** the line they answer. Words belong to their ask, not to a turn, so nothing around a line can hold
 them or let them run out.
