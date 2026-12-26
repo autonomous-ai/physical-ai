@@ -10240,7 +10240,6 @@ fn stop_said(line: &str, ago_ms: u32) -> pai_msgs::CallVerdict {
 /// (Reviewer 1 on #12831).
 #[tokio::test]
 async fn a_stop_ends_an_answer_that_has_not_begun_or_is_between_two_parts() {
-    use pai_msgs::CallKind;
     let story: String = (1..=40)
         .map(|night| format!("On night {night} the lamp thought about the moon till dawn. "))
         .collect();
