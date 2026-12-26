@@ -149,9 +149,13 @@ impl Desk {
         for saying in self.asks.iter_mut().filter(|one| one.ask.gives_way) {
             saying.end("outranked", ask.source.clone());
         }
-        // Before those that wait: what is said to somebody now doesn't stand behind them.
-        let waiting = self.asks.iter().position(Saying::waits_still);
-        let at = waiting.filter(|_| !ask.waits).unwrap_or(self.asks.len());
+        // Before those that wait: what is said to somebody now doesn't stand behind them, and nor
+        // does an answer, which may wait too, behind a line that answers nobody.
+        let answer = |ask: &Ask| ask.line.as_ref().is_some_and(of_a_talk);
+        let before =
+            |one: &Saying| one.waits_still() && (!ask.waits || answer(&ask) && !answer(&one.ask));
+        let at = self.asks.iter().position(before);
+        let at = at.unwrap_or(self.asks.len());
         let saying = Saying {
             ask,
             talk,
