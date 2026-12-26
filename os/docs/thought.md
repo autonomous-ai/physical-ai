@@ -65,24 +65,30 @@ what was asked and yesterday's events just before the record. No memory, no
 answer or no page leaves a part out, and the stream starts without it. The journal says which
 parts it holds, never their words (`src/day.rs`).
 
-**What was asked of it for a time stands in each moment too,** last and until it ends: "What the person
-you live with asked of you at 14:10 on Saturday, and it holds: Say nothing to them for an hour. (until
-2026-12-26T15:10)" (`day::holds`). In the opening alone it was gone by. It isn't kept with a moment gone
-by. One without an end stays in the opening alone: let off in soft words, it isn't always taken back,
-and told in each moment it might keep the lamp silent for good.
+**What was asked of it stands in each moment too,** last, one line each and for as long as it is on the list:
+"What the person you live with asked of you at 14:10 on Saturday, and it holds: Speak to them only when they ask
+you something." (`day::holds`, contract 0.419). After the last of them: "See whether what you are about to say or
+do, and what you noted, is something they asked for since, or goes by this." In the opening alone, thousands of
+words above, it was gone by: with "don't talk to me unless I ask you something" on the list, the lamp made ten
+remarks in an hour (27 Dec). The skill question has the lines too, without that sentence. It isn't kept with a
+moment gone by. One asked for a time ends by the clock, any other when they take it back, which is the talk's to
+hear: asked to see it itself, the thinking spoke again in only 4 to 9 of 30 ("the quiet time is over").
+
+Somebody who doesn't live with the lamp has their own told while they are the one there (`Day::asked_beside`),
+as the talk has them.
 
 **With nobody there, what each of them asked holds.** "Leave your light on when I go" may be a guest's,
 and it is meant for just the time when that guest isn't there. So while the world says that nobody is
 here, the question whether a skill fits (0.326) has everybody's wishes in place of the opening's, each
 with whose it is, by name where the lamp has one (`day::Day::told_alone`). That question alone has
-them, never a step: it is answered with a skill's name or none, so nothing one of them asked is said to
+them all, never a step: it is answered with a skill's name or none, so nothing one of them asked is said to
 another, whoever comes in meanwhile.
 
 **Asked again when a page changes** (contract 0.115), never on a clock. `pai-memory` says on
 `memory/pages` how often each page was written, on a change and each second. `pai-thought` reads
 it from `pai-memory.service` alone, and asks for the pages in the background when the count of the
 person's page or of yesterday's, or memory's run, isn't the one it has (`day::Follow`); so too for what was asked,
-and once more when something asked for a time is over (the answer's `timed`). So an
+and once more when something asked for a time is over (the answer's `each`). So an
 opening made before memory was up gets its pages, a changed page reaches it within about a second,
 and the new yesterday comes with the day's turn. An ask that failed, for any of the three, is made again at the next
 second's word. When the pages differ from the opening's, they take the opening's place, and the

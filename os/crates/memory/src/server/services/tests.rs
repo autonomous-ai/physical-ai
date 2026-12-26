@@ -552,13 +552,14 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
             (holds, holds)
         );
         // It says when that was asked and when it ends, so whoever has it asks again then.
-        let timed: Vec<_> = page
-            .timed
-            .iter()
-            .map(|one| (one.at_unix_ms, one.until_unix_ms))
-            .collect();
-        let ends = holds.then_some((NOW, NOW + 60_000));
-        assert_eq!(timed, ends.into_iter().collect::<Vec<_>>());
+        let quiet = (page.each.iter()).find(|one| one.text == "Say nothing until noon.");
+        let times = quiet.map(|one| (one.at_unix_ms, one.until_unix_ms));
+        assert_eq!(times, holds.then_some((NOW, Some(NOW + 60_000))));
+        assert_eq!(
+            page.each.len(),
+            page.text.lines().count(),
+            "each line of it"
+        );
         assert_eq!(page.check(), Ok(()));
     }
     // One that takes another's place comes as that one goes, whosever list it stood on.

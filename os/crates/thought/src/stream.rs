@@ -385,7 +385,7 @@ pub struct View {
     pub time: String,
     /// The routines on the person's page due now (`day::due`), told after the time.
     pub due: Vec<String>,
-    /// What was asked of the lamp for a time, and holds ([`crate::day::holds`]).
+    /// What was asked of the lamp, and holds ([`crate::day::holds`]).
     pub asked: Vec<String>,
     /// Who is in view, and what is remembered of them ([`crate::who`]).
     pub who: Vec<String>,
@@ -2640,9 +2640,12 @@ impl Stream {
                 quoted(&kept.action.what)
             ));
         }
-        for holds in &view.asked {
-            text.push_str(holds);
-            text.push('\n');
+        if !view.asked.is_empty() {
+            text.push_str(&format!(
+                "{} {}\n",
+                view.asked.join("\n"),
+                crate::day::GO_BY_IT
+            ));
         }
         text
     }
