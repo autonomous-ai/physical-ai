@@ -504,6 +504,8 @@ struct Wording<'a> {
     again: Option<crate::looked::AskedFor>,
     /// Only written now, and kept for the turn that tells it ([`Mind::word_ahead`]).
     ahead: bool,
+    /// The looked-up answer's own care (0.339): a mark of its own words never names an act of it.
+    care: bool,
 }
 
 /// The id of the ask that says part `n` of decision `id`'s words.
@@ -660,6 +662,7 @@ impl Mind {
             telling,
             again: None,
             ahead: false,
+            care: false,
         };
         let said = self.say_moment(wording, current, decide, &mut reply);
         said.await
@@ -966,6 +969,7 @@ impl Mind {
             telling,
             again,
             ahead,
+            care,
         };
         // Marked as its first words are taken, not after the rest: another talk may come between.
         let mut reply = |taken: Taken| {
@@ -1004,6 +1008,7 @@ impl Mind {
             mut telling,
             again,
             ahead,
+            care,
         } = wording;
         let deadline = by.checked_sub(MARGIN).unwrap_or(by);
         let nothing = Taken {
@@ -1027,8 +1032,9 @@ impl Mind {
         // same piece completed are kept for after it. Only marks, and no words: its choice too.
         let mut first = String::new();
         let library = self.senses.acts();
-        // Not yet care-aware here: a self-started moment has no line.care of its own to read (open question).
-        let mut directions = marks::Marks::of(library.clone(), false);
+        // The lamp's own words are said by pai-act only when nobody is in need (0.339), so only
+        // the looked-up answer's care matters here, never a self-started moment's own.
+        let mut directions = marks::Marks::of(library.clone(), care);
         let left = deadline.saturating_duration_since(Instant::now());
         let words = async {
             if ahead {
