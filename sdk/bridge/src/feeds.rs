@@ -18,11 +18,11 @@
 use crate::{
     camera_topic, channels,
     old_mute::{Ears, OldMute},
-    talk_lines::{Marks, Talk, for_programs},
+    talk_lines::{Marks, Talk},
 };
 use base64::Engine as _;
 use pai_bus::{Bus, Header, Kind, Message, Now, Subscriber};
-use pai_msgs::{MicrophonePrivacy, VoiceMute};
+use pai_msgs::{MicrophonePrivacy, MindDecision, VoiceMute};
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
@@ -273,6 +273,9 @@ pub struct Feeds {
     stopping: Arc<AtomicBool>,
     /// The marked lines, read from the bridge's start ([`Self::marks`]).
     marks: OnceLock<Arc<Mutex<Marks>>>,
+    /// The words on the two mutes, read from the bridge's start
+    /// ([`Self::mutes`]).
+    mutes: OnceLock<Arc<Mutex<OldMute>>>,
 }
 
 impl Default for Feeds {
@@ -290,6 +293,7 @@ impl Feeds {
             most,
             stopping: Arc::new(AtomicBool::new(false)),
             marks: OnceLock::new(),
+            mutes: OnceLock::new(),
         }
     }
 
@@ -313,23 +317,50 @@ impl Feeds {
         Ok(marks)
     }
 
+    /// What the gate and the old voice say of the mute: from the first call on,
+    /// which the bridge makes as it starts, read until the feeds stop. A
+    /// reader checked by writer gets no kept word, so one bound when a program
+    /// first asks would tell it muted on an open lamp.
+    pub fn mutes(&self, bus: &Bus, from: VoiceFrom) -> io::Result<Arc<Mutex<OldMute>>> {
+        if let Some(mutes) = self.mutes.get() {
+            return Ok(mutes.clone());
+        }
+        let mut ears = Ears::on(bus, from)?;
+        let made = Arc::new(Mutex::new(OldMute::default()));
+        let mutes = self.mutes.get_or_init(|| made.clone()).clone();
+        if Arc::ptr_eq(&mutes, &made) {
+            ears.kept(&made);
+            let stopping = self.stopping.clone();
+            thread::Builder::new().name("mutes".into()).spawn(move || {
+                while !stopping.load(Ordering::Acquire) {
+                    ears.listen(&made);
+                }
+            })?;
+        }
+        Ok(mutes)
+    }
+
     /// The feed of a bus topic, bound now if nobody holds one, so that what
     /// is published from here on reaches it. The topic's kept value is taken
     /// here, before the feed's thread starts, as the feed's own: one
     /// published meanwhile comes to the thread as a datagram, or from the
     /// topic's file, and is never counted had unseen.
     pub fn topic(&self, bus: &Bus, topic: &str) -> io::Result<Arc<Feed>> {
+        // Only the mind's decisions are judged by them.
+        let marks = self.marks.get().cloned();
         self.hold(Held::Topic(topic.to_owned()), |told| {
             told.names
                 .store(crate::names::tells(topic), Ordering::Release);
             let mut subscriber = bus.subscribe(topic, NAME)?;
             if let Ok(Some(message)) = subscriber.latest()
                 && !message.expired
-                && let Some(message) = for_programs(message)
+                && let Some(message) = for_programs(marks.as_deref(), message)
             {
                 told.tell(&message);
             }
-            Ok(Box::new(move |told, stop| follow(subscriber, told, stop)))
+            Ok(Box::new(move |told, stop| {
+                follow(subscriber, marks.as_deref(), told, stop)
+            }))
         })
     }
 
@@ -411,17 +442,18 @@ impl Feeds {
 
     /// The feed of `voice/mute` ([`OldMute`]): the bridge's own word of it.
     pub fn mute(&self, bus: &Bus, from: VoiceFrom) -> io::Result<Arc<Feed>> {
+        let heard = self.mutes(bus, from)?;
         self.hold(Held::Mute, |told| {
-            let mut ears = Ears::on(bus, from)?;
             let bus = bus.clone();
             let mut mute = OldMute::default();
-            ears.kept(&mut mute);
+            mute.hear(&heard);
             if let Some(message) = mute.tells(bus.now().monotonic_us, bus.now().unix_ms) {
                 told.tell(&message);
             }
             Ok(Box::new(move |told, stop| {
                 while !stop.now() {
-                    ears.listen(&mut mute);
+                    thread::sleep(WAIT);
+                    mute.hear(&heard);
                     let now = bus.now();
                     if let Some(message) = mute.tells(now.monotonic_us, now.unix_ms) {
                         told.tell(&message);
@@ -608,14 +640,25 @@ impl OldMood {
     }
 }
 
+/// A bus message as programs get it ([`Marks::for_programs`]), the lines read
+/// first. Without them the mind's decisions are not told.
+fn for_programs(marks: Option<&Mutex<Marks>>, message: Message) -> Option<Message> {
+    if message.header.topic != MindDecision::TOPIC {
+        return Some(message);
+    }
+    let mut marks = marks?.lock().unwrap_or_else(PoisonError::into_inner);
+    marks.read();
+    marks.for_programs(message)
+}
+
 /// A bus topic's messages, to every client of its feed.
-fn follow(mut subscriber: Subscriber, told: &Told, stop: &Stop) {
+fn follow(mut subscriber: Subscriber, marks: Option<&Mutex<Marks>>, told: &Told, stop: &Stop) {
     let mut failing = false;
     while !stop.now() {
         match subscriber.recv(WAIT) {
             Ok(Some(message)) => {
                 failing = false;
-                if let Some(message) = for_programs(message) {
+                if let Some(message) = for_programs(marks, message) {
                     told.tell(&message);
                 }
             }

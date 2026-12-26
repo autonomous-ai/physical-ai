@@ -599,8 +599,41 @@ async fn a_client_reads_voice_mute_from_the_gate_and_the_old_voice() {
     }
 }
 
+/// The gate's word was said before a program asked, and nothing of it is kept:
+/// the bridge had heard it, so the program isn't told muted on an open lamp.
+#[tokio::test]
+async fn the_first_program_of_voice_mute_is_told_what_the_gate_said_before() {
+    use pai_msgs::VoiceMute;
+    let lamp = Lamp::start(|_, _| {}).await;
+    // The bridge is up once a client is in.
+    let mut client = Client::connect(&lamp).await;
+    let mut gate = lamp
+        .bus
+        .publisher_declared(VoiceMute::GATE_TOPIC, &VoiceMute::declaration(), "gate")
+        .unwrap();
+    gate.publish_json(pai_bus::monotonic_us(), &json!({"muted": false}))
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let mut kept = 0;
+    let mut folders = vec![lamp.bus.root().to_owned()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.ends_with("gate/muted/latest") {
+                std::fs::remove_file(path).unwrap();
+                kept += 1;
+            }
+        }
+    }
+    assert_eq!(kept, 1, "the kept word, taken away");
+    client.subscribe(1, "voice/mute").await;
+    assert_eq!(client.data(1).await, json!({"muted": false}));
+}
+
 /// Lines heard before a program subscribed: a note's answer still reaches it,
-/// the answer to a line of care never does, and `mind/decision` says no why.
+/// the answer to a line of care never does, nor its `mind/decision`.
 #[tokio::test]
 async fn a_late_subscriber_gets_a_note_s_answer_and_never_one_of_care() {
     use pai_msgs::{HearingLine, MindDecision, SaidLine};
@@ -632,8 +665,9 @@ async fn a_late_subscriber_gets_a_note_s_answer_and_never_one_of_care() {
     late.subscribe(2, "voice/said").await;
     late.subscribe(3, "mind/decision").await;
     let said = |to: &str| json!({"text": to, "by": "lamp", "source": "reply", "answers": to});
-    let decision = json!({"id": "d1", "cause": "line", "cause_id": "l1", "said": true,
-        "withheld": "care"});
+    let cared = json!({"id": "d1", "cause": "line", "cause_id": "l1", "said": true});
+    let decision = json!({"id": "d2", "cause": "line", "cause_id": "l2", "said": true,
+        "withheld": "forgot"});
     let mut got = Vec::new();
     let until = Instant::now() + WAIT;
     while got.len() < 3 && Instant::now() < until {
@@ -642,9 +676,11 @@ async fn a_late_subscriber_gets_a_note_s_answer_and_never_one_of_care() {
                 .publish_json(pai_bus::monotonic_us(), &message)
                 .unwrap();
         }
-        decides
-            .publish_json(pai_bus::monotonic_us(), &decision)
-            .unwrap();
+        for decision in [&cared, &decision] {
+            decides
+                .publish_json(pai_bus::monotonic_us(), decision)
+                .unwrap();
+        }
         while let Ok(Event::Data {
             subscription,
             payload,
@@ -653,6 +689,7 @@ async fn a_late_subscriber_gets_a_note_s_answer_and_never_one_of_care() {
             let text = payload["text"].as_str().unwrap_or_default().to_owned();
             assert_ne!(text, "l1", "the answer of care");
             assert!(payload.get("withheld").is_none(), "{payload}");
+            assert_ne!(payload["cause_id"], "l1", "the decision of care");
             if !got.contains(&subscription) {
                 got.push(subscription);
             }

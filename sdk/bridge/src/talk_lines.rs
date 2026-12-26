@@ -24,7 +24,7 @@
 use crate::feeds::VoiceFrom;
 use pai_bus::{Bus, Kind, Message, Subscriber};
 use pai_msgs::{
-    HearingLine, LineBy, LineSource, MindDecision, OwnLine, ReadAgain, SaidLine, Speech,
+    HearingLine, LineBy, LineSource, MindCause, MindDecision, OwnLine, ReadAgain, SaidLine, Speech,
     memory_record::Withheld,
 };
 use serde_json::{Value, json};
@@ -137,6 +137,9 @@ pub struct Marks {
     /// The lines heard: an answer to any other id is to a note.
     known: Ids,
     marked: Ids,
+    /// What answers these says a sign-in's code or account: lines, and the
+    /// mind's decisions.
+    secret: Ids,
     /// The newest line with words: when it began, and its id.
     newest: Option<(u64, String)>,
 }
@@ -184,6 +187,7 @@ impl Marks {
             )?,
             known: Ids::default(),
             marked: Ids::default(),
+            secret: Ids::default(),
             newest: None,
         })))
     }
@@ -212,9 +216,12 @@ impl Marks {
             };
             // Lines answered together: one marked marks the answer to all.
             let lines = || std::iter::once(&decision.cause_id).chain(&decision.also);
-            if decision.withheld == Some(Withheld::Care)
-                || lines().any(|line| self.marked.has(line))
-            {
+            if decision.withheld == Some(Withheld::SignIn) {
+                for id in lines().chain([&decision.id]) {
+                    self.secret.add(id);
+                }
+            }
+            if lines().any(|line| self.marked.has(line)) {
                 for line in lines() {
                     self.marked.add(line);
                 }
@@ -226,20 +233,42 @@ impl Marks {
     fn may_answer(&self, id: &str) -> bool {
         let note = !self.known.has(id);
         let held = note && (self.newest.as_ref()).is_none_or(|(_, newest)| self.marked.has(newest));
-        !self.marked.has(id) && !held
+        !self.marked.has(id) && !self.secret.has(id) && !held
     }
-}
 
-/// A bus message as programs get it: `mind/decision` without `withheld`, which
-/// says in a word why an answer is missing; none when it can't be read.
-pub fn for_programs(mut message: Message) -> Option<Message> {
-    if message.header.topic != MindDecision::TOPIC {
-        return Some(message);
+    /// Whether a program may get the lamp's line: not one of its own for care,
+    /// nor an answer that may not be told ([`Self::may_answer`]). One that
+    /// answers no line is known by the ask it says.
+    fn may_say(&self, line: &SaidLine) -> bool {
+        let asked = line.ask.as_deref().and_then(|ask| ask.rsplit_once("-s"));
+        line.own != Some(OwnLine::Care)
+            && line.answers.as_deref().is_none_or(|id| self.may_answer(id))
+            && !asked.is_some_and(|(decision, _)| self.secret.has(decision))
     }
-    let mut decision = message.json().ok()?;
-    decision.as_object_mut()?.remove("withheld");
-    message.payload = serde_json::to_vec(&decision).ok()?;
-    Some(message)
+
+    /// `mind/decision` as programs get it, any other message as it is: none of
+    /// an answer that may not be told, whole, and never `withheld`, which says
+    /// in a word why something is missing.
+    pub fn for_programs(&self, mut message: Message) -> Option<Message> {
+        if message.header.topic != MindDecision::TOPIC {
+            return Some(message);
+        }
+        let mut body = message.json().ok()?;
+        let decision: MindDecision = serde_json::from_value(body.clone()).ok()?;
+        let mut lines = std::iter::once(&decision.cause_id).chain(&decision.also);
+        let told = decision.withheld != Some(Withheld::SignIn)
+            && lines.all(|id| {
+                !self.marked.has(id)
+                    && !self.secret.has(id)
+                    && (decision.cause != MindCause::Line || self.may_answer(id))
+            });
+        if !told {
+            return None;
+        }
+        body.as_object_mut()?.remove("withheld");
+        message.payload = serde_json::to_vec(&body).ok()?;
+        Some(message)
+    }
 }
 
 /// The subscribers one topic is told from.
@@ -330,9 +359,7 @@ impl Talk {
 fn passes(marks: &Marks, message: &Message) -> bool {
     let line = message.json().ok();
     line.and_then(|line| serde_json::from_value::<SaidLine>(line).ok())
-        .is_some_and(|line| {
-            line.own != Some(OwnLine::Care) && line.answers.is_none_or(|id| marks.may_answer(&id))
-        })
+        .is_some_and(|line| marks.may_say(&line))
 }
 
 #[cfg(test)]
@@ -531,16 +558,64 @@ mod tests {
     }
 
     #[test]
-    fn what_the_mind_keeps_back_for_care_is_told_by_neither_topic() {
-        let decided = (
-            MindDecision::TOPIC,
-            "mind",
-            json!({"id": "d1", "cause": "line", "cause_id": "note-1", "said": true,
-                   "withheld": "care"}),
-        );
-        let answer = says("speak", json!({"answers": "note-1"}));
-        let all = run(SAID, "aw", &[hears(json!({})), decided, answer]);
-        assert_eq!(all, [] as [Value; 0]);
+    fn what_says_a_sign_in_is_told_by_neither_topic() {
+        let decided = || {
+            (
+                MindDecision::TOPIC,
+                "mind",
+                json!({"id": "d1", "cause": "line", "cause_id": "l1", "said": true,
+                       "withheld": "sign_in"}),
+            )
+        };
+        // By the line it answers, and, answering none, by the ask it says.
+        for (tag, answer) in [
+            ("sl", json!({"answers": "l1"})),
+            ("sa", json!({"ask": "d1-s1"})),
+        ] {
+            let answer = says("speak", answer);
+            let all = run(SAID, tag, &[hears(json!({})), decided(), answer]);
+            assert_eq!(all, [] as [Value; 0], "{tag}");
+        }
+    }
+
+    #[test]
+    fn a_decision_on_a_marked_line_or_a_sign_in_is_not_told_at_all() {
+        let root = std::env::temp_dir().join(format!("dd{}", std::process::id()));
+        let bus = Bus::new(&root).unwrap();
+        let marks = Marks::on(&bus, VoiceFrom::Simulator).unwrap();
+        let mut hearing = bus
+            .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "hear")
+            .unwrap();
+        let mut decides = bus
+            .publisher_declared(MindDecision::TOPIC, &MindDecision::declaration(), "mind")
+            .unwrap();
+        let mut reads = bus.subscribe(MindDecision::TOPIC, "test").unwrap();
+        for more in [json!({"care": true}), json!({"line": "l2"})] {
+            hearing
+                .publish_json(pai_bus::monotonic_us(), &line(more))
+                .unwrap();
+        }
+        let mut told = |more: Value| {
+            let mut body = json!({"id": "d1", "cause": "line", "said": true});
+            for (key, value) in more.as_object().unwrap() {
+                body[key] = value.clone();
+            }
+            decides
+                .publish_json(pai_bus::monotonic_us(), &body)
+                .unwrap();
+            let message = reads.recv(Duration::from_secs(1)).unwrap().unwrap();
+            let mut marks = marks.lock().unwrap();
+            marks.read();
+            let message = marks.for_programs(message);
+            message.map(|message| message.json().unwrap())
+        };
+        assert_eq!(told(json!({"cause_id": "l1"})), None);
+        assert_eq!(told(json!({"cause_id": "l2", "withheld": "sign_in"})), None);
+        // One that says no words and isn't marked goes on, without its why.
+        let kept = told(json!({"cause_id": "l3", "cause": "moment", "withheld": "forgot"}));
+        assert_eq!(kept.unwrap().get("withheld"), None);
+        drop((reads, decides, hearing, marks));
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

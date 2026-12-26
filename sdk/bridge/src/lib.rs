@@ -262,6 +262,9 @@ pub async fn serve(
     shared
         .feeds
         .marks(&shared.config.bus, shared.camera().voice)?;
+    shared
+        .feeds
+        .mutes(&shared.config.bus, shared.camera().voice)?;
     // The first read before the first client, so it sees every topic.
     rescan_once(&shared).await;
     // Every deployed app that was running runs again.
