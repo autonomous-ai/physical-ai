@@ -303,6 +303,7 @@ SCENES = {
     "made-gate": dict(made="gate", at="10:00", speed=1, run=LOOP),
     "made-settings": dict(made="settings", at="10:00", speed=1, run=LOOP + ("--tasks", "--settings", "--setup-helper")),
     "made-settings-more": dict(made="settings-more", at="10:00", speed=1, run=LOOP + ("--tasks", "--settings", "--setup-helper")),
+    "made-posture-switch": dict(made="posture-switch", at="10:00", speed=1, run=LOOP),
     "made-wishes": dict(made="wishes", at="10:00", speed=1, run=LOOP),
     "made-new-lamp": dict(made="new-lamp", at="10:00", speed=1, run=("--brain", "--new")),
     "made-touches": dict(made="touches", at="10:00", speed=1, run=LOOP),

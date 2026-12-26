@@ -758,7 +758,33 @@ def arrivals(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
-KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+def posture_switch(draw):
+    """An independent read after each change, including resuming before tomorrow."""
+    events, cases = [(4, 'arrive'), (7, 'sit')], []
+    turns = [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "yes"}]
+    for state, answer in [('off_until_tomorrow', 'Paused until tomorrow.'), ('off', 'Posture reminders are off.'), ('on', 'Posture reminders are on.')]:
+        turns.append({"role": "tool", "when": '"posture":"' + state + '"', "again": True, "say": answer})
+    turns.append({"role":"tool", "again":True,"say":"I couldn't read that switch."})
+    for n, (words, to, want) in enumerate([
+            ("stop the posture reminders", "off", "off"),
+            ("are the posture hints off", None, "off"),
+            ("keep an eye on my posture", "on", "on"),
+            ("will you warn me if I slouch", None, "on"),
+            ("no posture tips for the rest of today", "off_until_tomorrow", "off_until_tomorrow"),
+            ("how long are the posture tips paused", None, "off_until_tomorrow"),
+            ("start reminding me how to sit again", "on", "on"),
+            ("is my posture reminder back on", None, "on")]):
+        args = {"skills":["posture"]}
+        if to:
+            args["to"] = to
+        events.append((13 + n*10, f"say Hey Lamp, {words}."))
+        cases.append(dict(words=words, want=want))
+        turns.append({"role":"user","when":words,"first_ms":draw.choice((300,600,900)),
+                      "calls":[{"name":"turn_skills","arguments":args}]})
+    return events + [(94,"end")], turns + [{"again":True,"say":"Okay."}], cases
+
+
+KINDS = {"posture-switch":posture_switch, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "company": company, "stops": stops, "touches": touches, "slides": slides, "returns": returns}
 
 

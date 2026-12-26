@@ -73,6 +73,7 @@ jobs:
           python3 -I - <<'PY'
           import json, os, subprocess, sys
           plan = json.load(open("os/tools/brain-v3-acceptance/plays.json"))
+          plan["scene"] = plan["kinds"][int(os.environ["MACHINE"])]
           each = int(plan["plays_each"])
           first = int(plan["first_seed"]) + int(os.environ["MACHINE"]) * each
           for seed in range(first, first + each):

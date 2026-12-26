@@ -43,7 +43,7 @@ PICK_ANSWERED = "thanks, i will"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-settings-more", "made-wishes", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-settings-more", "made-wishes", "made-posture-switch", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
            "made-timers-restarted", "made-timers-steps", "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-arrivals",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-dance-mind-gone", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-called", "act-dance-stop", "act-dance-wait", "go-on-after-wait", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
@@ -5692,6 +5692,26 @@ def scene_made_settings(messages, report, args, requests):
 
 
 scene_made_settings_more = scene_made_settings
+
+
+def scene_made_posture_switch(messages, report, args, requests):
+    for n, case in enumerate(the_cases(report, args), 1):
+        words, want = case["words"].lower(), case["want"]
+        wrong = []
+        calls = [r.get("body", r) for r in requests or [] if asked_last(r, "user", words)]
+        options = [tool["function"]["parameters"]["properties"]["skills"]["items"]["enum"]
+                   for call in calls for tool in call.get("tools", []) if tool["function"]["name"] == "turn_skills"]
+        if not any("posture" in names for names in options):
+            wrong.append("switch not offered")
+        replies = [json.loads(t) for r in requests or [] if asked_last(r, "tool", words)
+                   for t in texts(r, newest=True) if t.startswith("{")]
+        def correct(item):
+            if not isinstance(item, dict) or item.get("until_restart"):
+                return False
+            return item.get("skills") == {"posture":want} or any(correct(v) for v in item.values())
+        if len(replies) != 1 or not correct(replies[0]):
+            wrong.append(f"wanted {want}, read {str(replies)[:240]}")
+        one_case(report, f"posture-{n}", wrong, f"{words} returned {want}")
 
 
 def scene_made_wishes(messages, report, args, requests):
