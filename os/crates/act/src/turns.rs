@@ -2841,6 +2841,25 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_skill_change_has_its_own_turn_and_no_agent_target() {
+        for what in [
+            ActRequest::MAKE_SKILL,
+            ActRequest::OFF_SKILL,
+            ActRequest::REMOVE_SKILL,
+        ] {
+            let mut ask = req("d0-a1", "line-1", "talk", "task", what);
+            ask.asked_by = Some("line-1".into());
+            ask.work = Some("harbour-signal".into());
+            let got = Turns::new().request(&ask, &open(), &judged, 60);
+            assert!(
+                matches!(&got,Taken::Given(Ask::Task {change:Some(change),line:Some(line),on:None,..})
+                if change==what && line=="line-1"),
+                "{got:?}"
+            );
+        }
+    }
+
     /// Signing a computer in is the talk's alone to ask, and only as one of the three things asked of
     /// it: anything else is taken as no act, never as work to start.
     #[test]

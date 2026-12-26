@@ -186,9 +186,6 @@ fn is_example(answer: &str) -> bool {
         || name(&given.card).is_some_and(|given| Some(given) == name(&example.card))
 }
 
-/// What the model is told it is, before the brief: the format, a whole
-/// skill the lamp's check takes, and what a skill may use and read
-/// ([`services`]), with a made skill's reads as this process has them.
 /// The skill writer is the lamp agent. Restore account placeholders only
 /// after its answer, before the installer checks the person's own request.
 pub fn agent_candidate<'a>(
@@ -201,7 +198,7 @@ pub fn agent_candidate<'a>(
     let system = agents_own_scripts(&hide(&system(), &hidden));
     let engine = agent.engine().ok_or("no lamp agent")?;
     let text = agent
-        .write(&system, brief, false)
+        .write(&system, &hide(brief, &hidden), false)
         .map_err(|e| e.to_string())?;
     let answer = whole(shown(&text, &hidden), crate::make_no_cannot::net_by_agent())
         .map_err(|e| e.to_string())?;
@@ -218,6 +215,9 @@ pub fn agent_candidate<'a>(
     ))
 }
 
+/// What the model is told it is, before the brief: the format, a whole
+/// skill the lamp's check takes, and what a skill may use and read
+/// ([`services`]), with a made skill's reads as this process has them.
 fn system() -> String {
     system_with(made_skill::reads_on())
 }

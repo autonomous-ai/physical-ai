@@ -1846,3 +1846,76 @@ fn a_made_water_reminder_is_granted_its_repeat_and_packed() {
     assert_eq!(tars(&keeping.directory).len(), 1);
     pai_voice::made_skill::set_loose_here(None);
 }
+
+#[test]
+fn a_spoken_change_is_bound_to_the_installed_package() {
+    let root = tempfile::tempdir().unwrap();
+    let keeping = keeping(root.path());
+    let state = root.path().join("state");
+    fs::create_dir_all(&keeping.installed).unwrap();
+    fs::create_dir_all(&state).unwrap();
+    let made = keep(
+        &answer(TOML, "evening-dim"),
+        false,
+        "local:talk:line-7",
+        &keeping,
+    )
+    .unwrap();
+    let listener = std::os::unix::net::UnixListener::bind(&keeping.manage).unwrap();
+    std::thread::scope(|scope| {
+        let helper = scope.spawn(|| {
+            let (socket, _) = listener.accept().unwrap();
+            assert!(
+                asked_helper(
+                    &keeping.installed,
+                    &keeping.directory,
+                    &state,
+                    package::ASKED_LOCK_WAIT,
+                    None,
+                    None,
+                    &socket,
+                    &socket
+                )
+                .unwrap()
+            );
+        });
+        pai_voice::made_skill::put_on(&keeping, &made).unwrap();
+        helper.join().unwrap();
+    });
+    let change = |asker, sha: &str, remove| {
+        let request =
+            serde_json::json!({"change_made":{"name":made.name,"sha256":sha,"remove":remove}});
+        let blank = root.path();
+        let who = package::Pushes {
+            asker,
+            dev: blank,
+            push: blank,
+            key_file: blank,
+            kit: None,
+        };
+        let mut result = Vec::new();
+        asked_helper(
+            &keeping.installed,
+            &keeping.directory,
+            &state,
+            package::ASKED_LOCK_WAIT,
+            None,
+            Some(who),
+            format!("{request}\n").as_bytes(),
+            &mut result,
+        )
+        .unwrap()
+    };
+    assert!(!change(package::Asker::App, &made.sha256, true));
+    assert!(!change(package::Asker::Voice, &"0".repeat(64), true));
+    assert!(change(package::Asker::Voice, &made.sha256, false));
+    assert!(keeping.installed.join("evening-dim/skill.toml").is_file());
+    assert!(
+        fs::read_to_string(state.join(pai_skills::OFF_FILE))
+            .unwrap()
+            .contains("evening-dim")
+    );
+    assert!(change(package::Asker::Voice, &made.sha256, true));
+    assert!(!keeping.installed.join("evening-dim").exists());
+    assert!(pai_voice::made_skill::kept_on_named(&keeping.directory, "evening-dim").is_none());
+}

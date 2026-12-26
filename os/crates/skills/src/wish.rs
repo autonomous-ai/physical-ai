@@ -15,6 +15,9 @@ use std::{
     time::Duration,
 };
 
+/// Bound the helper call even if the installer stops answering.
+const CHANGE_WAIT: Duration = Duration::from_secs(10);
+
 pub fn requested(args: &[String]) -> ExitCode {
     let [directory, installed, manage] = args else {
         return ExitCode::FAILURE;
@@ -95,7 +98,7 @@ fn change(keeping: &Keeping, name: &str, remove: bool) -> io::Result<()> {
         .filter(|m| m.name == name)
         .ok_or_else(missing)?;
     let mut stream = UnixStream::connect(&keeping.manage)?;
-    let within = Some(Duration::from_secs(10));
+    let within = Some(CHANGE_WAIT);
     stream.set_read_timeout(within)?;
     stream.set_write_timeout(within)?;
     let body = json!({"change_made":{"name": name,"sha256":made.sha256,"remove":remove}});
