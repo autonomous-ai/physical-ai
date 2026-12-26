@@ -1,3 +1,4 @@
+mind/accounts.rs WITHIN	plumbing	the longest wait for one read of an account, past what pai-services takes itself; no answer waits for it
 mind/acts.rs FACE_LIMIT	plumbing	pai-act's wait for the eyes to learn a face, and the answer's way back
 mind/aloud.rs LOOK_EVERY	plumbing	how often a wait for the words' own outcome looks whether a newer line came
 mind/aloud.rs MOST_SAY_BYTES	plumbing	the most bytes one `voice/say` takes, the voice's own limit; a longer answer goes in parts
