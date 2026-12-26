@@ -162,7 +162,7 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
     let stop = Arc::new(AtomicBool::new(false));
     signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
     signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
-    // The slide opens every sense: taken from `pai-controls` alone.
+    // The slide opens every sense: taken from the services that run `pai-controls` alone.
     let (topic, of) = (ControlsState::TOPIC, ControlsState::TYPE);
     let mut controls = if off_a_lamp() {
         bus.subscribe_typed(topic, NAME, of)?

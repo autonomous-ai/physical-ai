@@ -10622,33 +10622,46 @@ async fn a_lamp_told_to_sleep_tells_what_waits_for_the_voice_first() {
     }
 }
 
-/// "Stop" to the timer that the good night waits for ends the timer's ring, not the sleep.
+/// "Stop" to the timer that the good night waits for ends the timer's ring, not the sleep. Nor does a
+/// program's note take the sleep back.
 #[tokio::test]
 async fn a_stop_for_the_due_timer_after_the_good_night_ends_the_ring_and_the_lamp_sleeps() {
-    let room = Room {
-        beside: true.into(),
-        ..Room::default()
-    };
-    let turns = vec![
-        Turn::says(&[]).calling(acts::GO_TO_SLEEP, json!({})),
-        Turn::says(&["Good night. Tap my head to wake me."]),
-    ];
-    let (mind, _, room, stage, _) = in_a_room(room, Some(Went::Did), turns);
-    (stage.replies.lock().unwrap()).insert(acts::GATE_MUTE.name, Ok(json!({})));
-    let stop = async {
-        while stage.said.lock().unwrap().is_empty() {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-        tokio::time::sleep(Duration::from_millis(400)).await;
-        room.judged.keep(&stop_said("h-1.2-5", 0));
-        tokio::time::sleep(Duration::from_millis(400)).await;
-        room.beside.store(false, Ordering::SeqCst);
-    };
-    let good_night = mind.hear_aloud(said_ago("h-1.2-3", "go to sleep", 1));
-    tokio::join!(good_night, stop);
-    let asked = stage.asked();
-    let mutes = asked.iter().filter(|(service, ..)| *service == "gate/mute");
-    assert_eq!(mutes.count(), 1);
+    for noted in [false, true] {
+        let room = Room {
+            beside: true.into(),
+            ..Room::default()
+        };
+        let turns = vec![
+            Turn::says(&[]).calling(acts::GO_TO_SLEEP, json!({})),
+            Turn::says(&["Good night. Tap my head to wake me."]),
+            Turn::says(&["Your build is done."]),
+        ];
+        let (mind, _, room, stage, _) = in_a_room(room, Some(Went::Did), turns);
+        (stage.replies.lock().unwrap()).insert(acts::GATE_MUTE.name, Ok(json!({})));
+        let stop = async {
+            while stage.said.lock().unwrap().is_empty() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            if noted {
+                let mut note = said_ago("n-1", "say that the build is done", 0);
+                note.why = Some(pai_msgs::CalledWhy::Computer);
+                tokio::spawn({
+                    let mind = mind.clone();
+                    async move { mind.hear_aloud(note).await }
+                });
+            } else {
+                room.judged.keep(&stop_said("h-1.2-5", 0));
+            }
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            room.beside.store(false, Ordering::SeqCst);
+        };
+        let good_night = mind.hear_aloud(said_ago("h-1.2-3", "go to sleep", 1));
+        tokio::join!(good_night, stop);
+        let asked = stage.asked();
+        let mutes = asked.iter().filter(|(service, ..)| *service == "gate/mute");
+        assert_eq!(mutes.count(), 1);
+    }
 }
 
 /// A timer due in the middle of the good night: the lamp makes room for it, says the rest of its good
