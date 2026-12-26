@@ -26,9 +26,9 @@ pub const SERVER: Writer = Writer::new("pai-search.service", "pai");
 /// Longer than `pai-cloud`'s proxy ever takes, which asks two engines one after the other (a second
 /// for its turn and 6 s for the answer, each): only a `pai-search` that is stuck is let go by it.
 pub const WITHIN: Duration = Duration::from_secs(15);
-/// Results told to the model, and how much of each, as the voice's.
-pub const RESULTS: usize = 3;
-pub const TEXT_CHARS: usize = 500;
+/// Results told to the model, and how much of each: all that `pai-search` passes on.
+pub const RESULTS: usize = 5;
+pub const TEXT_CHARS: usize = 1_000;
 /// The longest query asked, as `pai-cloud`'s search's own bound (`MOST_QUERY_CHARS`).
 pub const MOST_QUERY_CHARS: usize = 256;
 
