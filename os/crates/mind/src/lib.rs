@@ -2493,7 +2493,9 @@ impl Mind {
                 continue;
             }
             // As the model asked them, which it is told them back as, and as the acts they are.
-            let asked: Vec<Call> = calls.into_iter().take(acts::MOST_ACTS).collect();
+            // All of them: with only four taken, "cancel all of them" left the fifth timer running, and
+            // the words before the calls had said they were gone.
+            let asked = calls;
             let calls: Vec<Call> = asked
                 .iter()
                 .map(|call| acts::as_run(call.clone(), &skills))

@@ -132,8 +132,6 @@ pub const NOTHING_FOUND: &str = "nothing_found";
 pub const CLOSEST: &str = "closest";
 /// The most words that name what to forget.
 pub const MOST_FORGET_WORDS: usize = 6;
-/// The most acts one line may ask.
-pub const MOST_ACTS: usize = 4;
 /// The most bytes of a setting the decision names.
 const MOST_SETTING: usize = 32;
 

@@ -31,8 +31,8 @@ pub const OUTCOME_WAIT: Duration = Duration::from_millis(1_500);
 /// The most they wait for a motion's ([`crate::acts::goes_on`]) when the person has heard nothing
 /// yet: it goes on for seconds, so a longer wait is only silence. Time for one refused at once.
 pub const MOTION_WAIT: Duration = Duration::from_millis(300);
-/// Outcomes kept, the newest last: a line asks at most [`crate::acts::MOST_ACTS`] acts, and
-/// other parts' asks end on the same topic meanwhile.
+/// Outcomes kept, the newest last: a line asks a few acts, and other parts' asks end on the same
+/// topic meanwhile.
 pub const KEPT: usize = 64;
 /// How long the reader waits for the next outcome before it looks again.
 const READ_EVERY: Duration = Duration::from_millis(500);
