@@ -135,6 +135,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.360 | `signals.head` on `world/state`: whether a hand is on its head, also when none is, told to the talk in words | asked whether it feels a hand, the lamp said that it felt one, and nobody touched it (#12964) | Touch | built, not yet tested on a lamp | no |
 | 0.371 | `source` and `patted` on `world/state`'s `touch`: where the lamp was touched last and whether that was a pat, told to the talk in words | the models knew that it was touched, not where, and nothing of a pat (#12964, Bus' audit) | Touch | built, not yet tested on a lamp | no |
 | 0.350 | `call/verdict` says "called" as soon as an open line's words open with the lamp's name | the better reading, the light and the turn came only after the line, where the name's sound was missed (#12964) | Brain Loop; the PM found it; Hear 2 reads | built, not yet tested on a lamp | no |
+| 0.359 | `over` on `mind/decision`: told again as the last words of an answer are over | an answer can be said in two parts, and only the mind knows that no more follows (#12964) | Mirror PM; Reviewer 5 found it | built, not yet tested on a lamp | no |
 
 The next free number is 0.160 (0.126, 0.127, 0.129, 0.130, 0.132, 0.134, 0.135, 0.142, 0.147, 0.150, 0.151, 0.153, 0.154 and 0.156 to 0.158 are given and not in yet; 0.138 was withdrawn, and it and 0.145 stay unused): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 

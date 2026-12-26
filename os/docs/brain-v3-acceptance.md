@@ -150,6 +150,12 @@ On the first run (Brain Mind, Mac 2, debug builds with `sim-paths`, `first/brain
 
 A question answered, then the slide closed. `gate/muted` is muted for sleep (`asleep`), the senses stay shut all the while (`senses-shut`) `expression/state` is asleep (`settles`) and the body folds (`lies-down`). Opened again, it is awake before the next line (`awake-again`), stands (`gets-up`) and answers it (`answers-again`). Nobody touches it or tells it to wake.
 
+**What waits behind it: `slide-waits`.** The slide closes three times (`closed-and-opened`), and nothing is said behind it (`says-nothing-closed`). A question it cut is never answered (`cut-stays-cut`). Two reminders that fall due meanwhile are told once each after it opens (`due-told-once`), the older one first (`in-order`). A line said 0.4 s after it opens is answered (`hears-as-it-opens`).
+
+**A job that ends behind it: `slide-job`.** Their agent finishes while the slide is closed (`ends-behind-it`): told once, after it opens (`told-once`). Then the slide closes between "Hey Lamp" and the end of the question, which is never answered (`cut-stays-cut`).
+
+**It closes while the lamp looks for them: `slide-look`.** Once before the lamp has the picture and once with the picture at the model (`case-at-the-model`). No picture goes to the model behind the slide (`no-picture-closed`), neither question is answered (`cut-stays-cut`), and once it is open the lamp looks and answers again (`looks-again`).
+
 ## What the scenes need
 
 Read against `first/brain-v3` at `f17fc0daab` and the drafts open at 14:45. These are for the pieces named. The checker doesn't change for them.

@@ -1,7 +1,7 @@
 //! Whether the lamp can hear and speak as it starts: `pai-hear` and `pai-speak` are handed their files by systemd
 //! (`LoadCredential=`), and one that is missing keeps the program from starting. That's the settings (`second`), every
 //! key file they name, and every other file the unit loads. So this part names what is missing: a lamp whose voice
-//! cannot start says why.
+//! cannot start says why. One the unit has a fallback for (`SetCredential=`) keeps nothing from starting.
 //!
 //! A key is never read: a key file is only looked at, as there, a regular
 //! file and not empty. The configuration is read for its key paths when it
@@ -42,6 +42,9 @@ const MOST_CONFIG_BYTES: u64 = 16_384;
 pub struct Unit {
     /// `(id, path)` of each `LoadCredential=`.
     pub credentials: Vec<(String, String)>,
+    /// The id of each `SetCredential=`: what systemd hands the program when the file of that id can't be
+    /// loaded, so that file keeps nothing from starting.
+    pub fallbacks: Vec<String>,
     /// Each `ConfigurationDirectory=`, under `/etc`: systemd makes it before
     /// it loads credentials, so a credential's folder named here need not
     /// be there yet (the own keys').
@@ -66,6 +69,12 @@ impl Unit {
                     match credential.split_once(':') {
                         Some((id, path)) => unit.credentials.push((id.into(), path.into())),
                         None if credential.is_empty() => unit.credentials.clear(),
+                        None => {}
+                    }
+                } else if let Some(credential) = line.strip_prefix("SetCredential=") {
+                    match credential.split_once(':') {
+                        Some((id, _)) => unit.fallbacks.push(id.into()),
+                        None if credential.is_empty() => unit.fallbacks.clear(),
                         None => {}
                     }
                 }
@@ -208,8 +217,9 @@ pub fn judge(
         }
     }
     let named = keys.len();
-    // The settings are looked at already.
-    for (id, path) in unit.credentials.iter().filter(|(_, path)| path != config) {
+    // The settings are looked at already, and one with a fallback may be missing.
+    let needed = |(id, path): &&(String, String)| path != config && !unit.fallbacks.contains(id);
+    for (id, path) in unit.credentials.iter().filter(needed) {
         keys.push((path.clone(), format!("the unit's credential {id}")));
     }
     let checked = keys.len();
@@ -624,6 +634,29 @@ mod tests {
             "{result:?}"
         );
         fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// The product's unit has a fallback for the region and the lines of who to call: missing, or closed to this
+    /// user, they keep `pai-speak` from nothing. The same file with no fallback, or one a drop-in cleared, does.
+    #[test]
+    fn a_file_the_unit_has_a_fallback_for_may_be_missing() {
+        const REGION: &str = "/var/lib/pai-cloud/region";
+        let product = unit(PRODUCT);
+        for id in ["region", "care-lines"] {
+            assert!(product.fallbacks.contains(&id.to_owned()), "{id}");
+        }
+        let config = Ok(r#"{"llm_credential_file":"/etc/pai/voice/credential"}"#);
+        for looked in [Looked::Missing, Looked::Closed, Looked::Empty] {
+            let files = [
+                (SETTINGS, Looked::Ok),
+                (RELAY_KEY, Looked::Ok),
+                (REGION, looked),
+            ];
+            let judged = |unit: &Unit| judged(unit, &files, config).verdict;
+            assert_eq!(judged(&product), Verdict::Pass, "{looked:?}");
+            let needed = format!("{PRODUCT}\nSetCredential=\n");
+            assert_ne!(judged(&unit(&needed)), Verdict::Pass, "{looked:?}");
+        }
     }
 
     /// A key is only looked at, never read: the real look on files.

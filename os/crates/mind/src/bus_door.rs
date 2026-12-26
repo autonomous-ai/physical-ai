@@ -989,7 +989,12 @@ fn recalled_line(entry: &Value) -> Option<String> {
             whose => format!(", from {whose}"),
         };
         let text = entry["text"].as_str()?;
-        return Some(format!("kept{}{whose}: {text}", number(entry)));
+        let since = if entry["changed"] == true {
+            ", changed since, now"
+        } else {
+            ""
+        };
+        return Some(format!("kept{}{whose}{since}: {text}", number(entry)));
     }
     if entry["kind"] != "exchange" {
         return None;
@@ -1645,6 +1650,7 @@ pub fn contract(decision: &Decision) -> Result<pai_msgs::MindDecision, String> {
         says: decision.says.clone(),
         quiet: decision.quiet.clone(),
         withheld: decision.withheld,
+        over: decision.over,
     })
 }
 
