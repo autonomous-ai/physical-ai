@@ -8,7 +8,7 @@
       "say": "seeing: smoke by the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: smoke by the desk\nthought: something is burning\nhabits: nothing\naction selection: tell them now\nlearning: nothing\nactions:\n- talk: tell them that something smells like it is burning"
     },
     {
-      "when": "not said: they spoke first",
+      "when": "they spoke first, so it wasn't said, and they haven't heard it",
       "first_ms": 300,
       "every_ms": 10,
       "say": "seeing: smoke by the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: smoke by the desk\nthought: they don't know it yet\nhabits: nothing\naction selection: tell them again\nlearning: nothing\nactions:\n- talk: tell them that something smells like it is burning"

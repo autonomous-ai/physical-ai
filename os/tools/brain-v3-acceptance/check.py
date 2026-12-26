@@ -3665,7 +3665,7 @@ def scene_thought_gave_way(messages, report, args, requests):
     answers = [m for m in lines if GAVE_WAY not in m.payload["text"].lower()]
     first = bool(answers) and (not remark or answers[0].n < remark[0].n)
     report.check(first, "answer-first", "his answer came first" if first else "no answer before the remark")
-    told = [r for r in (args.thought_requests or []) if "not said: they spoke first" in request_text(r)]
+    told = [r for r in (args.thought_requests or []) if "they spoke first, so it wasn't said, and they haven't heard it" in request_text(r)]
     report.check(bool(told), "told-why", f"{len(told)} of the thinking's ask(s) say that he spoke first" if told
                  else "the thinking was never told why its words weren't said")
     if report.check(len(remark) == 1, "said-after", f"the remark was heard {len(remark)} time(s) after his question"):

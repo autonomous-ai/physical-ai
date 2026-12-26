@@ -961,7 +961,7 @@ def first_minute_test():
         for at, line in sorted(said, key=lambda one: one[0]):
             r.add(at, "voice/line", line)
         r.world(45.0)
-        why = "not said: they spoke first" if told else "dropped, user interrupted, by person"
+        why = "they spoke first, so it wasn't said, and they haven't heard it" if told else "dropped, user interrupted, by person"
         r.files = {"thought.jsonl": stream_asked([ask(21.0, "a moment"), ask(24.0, f"a moment\n  - your talk: {why}")])}
         return r.run("thought-gave-way", "--thought-asked", "{dir}/thought.jsonl")
     def curious_scene(dropped=None, overlap=False, past=False, roll_at=None, host_ahead_s=0, yaw=2048, yaw_at=None, rolled=2250):

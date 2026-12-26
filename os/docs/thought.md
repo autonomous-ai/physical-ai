@@ -744,7 +744,9 @@ reminder as soon as it guessed that the time was over. From the moment one is du
 `A timer or a reminder is due now. Your voice tells them by itself, as soon as it can.`
 
 **Why a talk of its own wasn't said** it is told in words (`why_not_said`), where that is no failure: `not said: they had heard it from you
-already`, `they spoke first` (also while the words waited for their turn, `user_interrupted`), `they are on the phone`. As the code `unsaid` it read as a voice that had failed: a reminder that the voice
+already`, `they spoke first, so it wasn't said, and they haven't heard it` (also while the words waited for their turn,
+`user_interrupted`), `not said: they are on the phone`. That nobody has heard it is the fact it needs: told `they spoke first` alone it warned of
+a burning pan again in 13 of 20, so in 19 (core-loop-m2, 26 December). As the code `unsaid` it read as a voice that had failed: a reminder that the voice
 had just told was wished again and said twice (26 December).
 
 **Somebody is in need** (`signals.in_need_us`, contract 0.339): `Somebody is in need: 4 min ago they said words that may mean
