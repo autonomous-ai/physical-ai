@@ -4,7 +4,8 @@
     asked.py --request FILE --base URL --key-file FILE --model NAME [--day FOLDER] [--times 2] [--at-once 2] [--out FILE]
 
 --request: a request of the talk's recorded on a lamp whose marks text is the old one (`{"messages": [...], "tools": [...]}`,
-the person's line last). Each case is asked with the old text and with the new one, in turns; nothing else differs.
+the person's line last). Each case is asked with the old text, with the new one, and with the new one as `told`: where the model wrote a
+call as words, it is told so and answers again, as `pai-mind` does. They take turns; nothing else differs.
 --day: the folder of hear-m2's `full_day.py`, whose day goes into both. The key is never printed.
 """
 import argparse
@@ -23,6 +24,10 @@ OLD = ("What you say your body or your light does, its mark does: \"[dim] I'll t
 NEW = ("What you say your body does, its mark does. A light you mark is an idea of your own that goes with your words, and "
        "half a minute later it goes back by itself: \"[dim] Shh. Listen to the rain.\" The light somebody asks you for is "
        "made by your light function, and it stays.")
+# What `pai-mind` tells the model when it wrote a call as words (`written_note` in `lib.rs`), where {each} is what it wrote.
+TOLD = ("(For you to know, not said by anybody: you wrote {each} in your words. That is no call: nothing was called and "
+        "nothing is done yet. They heard neither it nor what you wrote after it. Call the function, or tell them that it "
+        "isn't done.)")
 LIGHTS = re.compile(r"\[(warm|bright|dim)\]")
 
 
@@ -44,13 +49,48 @@ def ask(url, key, body):
     return (message.get("content") or "", calls), None
 
 
+def written(words, tools):
+    """The calls an answer wrote as words: a bracket and the name of a function, up to its own closing bracket."""
+    found = []
+    for at in re.finditer(r"[\[<]([\w-]+)", words):
+        if at[1] not in tools:
+            continue
+        opener, closer = (("[", "]") if words[at.start()] == "[" else ("<", ">"))
+        depth = 0
+        for end in range(at.start(), len(words)):
+            depth += (words[end] == opener) - (words[end] == closer)
+            if not depth:
+                break
+        found.append((at.start(), words[at.start():end + 1]))
+    return found
+
+
+def answer(url, key, text, body):
+    """One answer, and with `told` the one after it when the first wrote a call: its words as they are heard."""
+    got, why = ask(url, key, body)
+    tools = {tool["function"]["name"] for tool in body.get("tools", [])}
+    calls = written(got[0], tools) if got else []
+    if got is None or not calls:
+        return got, why, 0
+    heard = got[0][:calls[0][0]].strip()
+    if text != "told" or got[1]:
+        return (got[0], got[1]), None, len(calls)
+    again = copy.deepcopy(body)
+    if heard:
+        again["messages"].append({"role": "assistant", "content": heard})
+    again["messages"].append({"role": "user", "content": TOLD.format(each=" ".join(call for _, call in calls))})
+    then, why = ask(url, key, again)
+    return ((f"{heard} {then[0]}".strip(), then[1]) if then else None), why, len(calls)
+
+
 def judge(case, words, calls):
     """What became of it: for a light asked for `right`, `wrong setting`, `only marked` or `nothing`."""
-    lights = [settings or {} for name, settings in calls if name == "light"]
+    lights = [settings or {} for name, settings in calls if name in ("light", "light_scene")]
+    scene = any(name == "light_scene" for name, _ in calls)
     if case["kind"] == "asked":
         fits = lambda one: any(all(one.get(k) == v for k, v in right.items()) for right in case["right"])
         if lights:
-            return "right" if any(fits(one) for one in lights) else "wrong setting"
+            return "right" if any(fits(one) for one in lights) or scene and case.get("scene") else "wrong setting"
         return "only marked" if LIGHTS.search(words) else "nothing"
     if case["kind"] == "not asked":
         return "light changed" if lights else "left alone"
@@ -61,7 +101,8 @@ def bodies(request, model, case, full):
     system = request["messages"][0]["content"]
     if system.count(OLD) != 1:
         raise SystemExit("the request's marks text isn't the old one")
-    for text, told in (("old", system), ("new", system.replace(OLD, NEW))):
+    new = system.replace(OLD, NEW)
+    for text, told in (("old", system), ("new", new), ("told", new)):
         body = copy.deepcopy(request)
         body["messages"][0]["content"] = full(told) if full else told
         body["messages"][-1] = {"role": "user", "content": case["words"]}
@@ -90,23 +131,26 @@ def main(argv=None):
     jobs = [(case, text, body) for _ in range(args.times) for case in cases
             for text, body in bodies(request, args.model, case, full)]
     with concurrent.futures.ThreadPoolExecutor(args.at_once) as pool:
-        answers = list(pool.map(lambda job: ask(url, key, job[2]), jobs))
+        answers = list(pool.map(lambda job: answer(url, key, job[1], job[2]), jobs))
     told, failed, out = collections.defaultdict(collections.Counter), collections.Counter(), []
-    for (case, text, _), (answer, why) in zip(jobs, answers):
-        if answer is None:
+    as_words = collections.Counter()
+    for (case, text, _), (got, why, wrote) in zip(jobs, answers):
+        as_words[text] += bool(wrote)
+        if got is None:
             failed[why] += 1
             continue
-        how = judge(case, *answer)
+        how = judge(case, *got)
         told[case["kind"], text][how] += 1
-        out.append(dict(kind=case["kind"], words=case["words"], text=text, how=how, reply=answer[0], calls=answer[1]))
+        out.append(dict(kind=case["kind"], words=case["words"], text=text, how=how, wrote=wrote, reply=got[0], calls=got[1]))
     if args.out:
         args.out.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in out))
     for kind in ("asked", "not asked", "its own"):
-        for text in ("old", "new"):
+        for text in ("old", "new", "told"):
             print(f"{kind}, {text}: {sum(told[kind, text].values())} answers, {dict(told[kind, text].most_common())}")
     for row in out:
         if row["how"] in ("wrong setting", "only marked", "nothing", "light changed", "called light"):
             print(f"  {row['text']} · {row['how']} · {row['words']} -> {json.dumps(row['calls'], ensure_ascii=False)} {row['reply']!r}")
+    print("answers that wrote a call as words:", dict(as_words))
     if failed:
         print("failed, not counted:", dict(failed))
     return 1 if failed else 0
