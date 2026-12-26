@@ -109,6 +109,7 @@ FLOWS = {
         ("not in the middle of what somebody says", "hearing/turn"),
         ("not only after somebody has said the next thing", "hearing/turn"),
         ("its words come if it had any, and only then", "hearing/line"),
+        ("the lamp's own: told once what became of it, a stop and a \"wait\" too", "mind/decision"),
     ]),
     19: ("Each time it speaks", [
         ("not over anybody's words", "voice/state, hearing/turn"),
@@ -736,7 +737,7 @@ def heard(bus, case):
     if not ends:
         # One still open as the recording stops says nothing.
         open_yet = told[-1].at_us > bus.end_us - S
-        return steps + [(NOTHING, "still open at the recording's end") if open_yet else (WRONG, "no end told")] + [(NOTHING, "it has no end")] * 3
+        return steps + [(NOTHING, "still open at the recording's end") if open_yet else (WRONG, "no end told")] + [(NOTHING, "it has no end")] * 4
     steps.append((RIGHT, ""))
     begins, ended = told[0].at_us, ends[0].body.get("since_us") or ends[0].at_us
     if bus.said is None or bus.scene:
@@ -749,7 +750,23 @@ def heard(bus, case):
     steps.append((WRONG, "it had words, and they never came") if words and words[-1] and not finals
                  else (WRONG, "words, of a line that had none") if words and not words[-1] and finals
                  else (WRONG, "no word whether it had any") if not words and not finals else by_whom(finals[:1], "hearing/line") if finals else (RIGHT, ""))
-    return steps
+    return steps + [what_became(bus, line)]
+
+
+def what_became(bus, line):
+    """Whether `mind/decision` tells once what became of a line that was the lamp's, a stop and a "wait" too (contract 0.349): by one of
+    its own, or by the answer to a later line that takes it along (`also`). One that nobody heard may have both."""
+    settled = [m for m in bus.of["call/verdict"] if m.body.get("line") == line and m.body.get("settled")]
+    stops = bool(settled) and settled[-1].body.get("kind") in ("stop", "pause")
+    if not settled or not (stops or (settled[-1].body.get("called") or {}).get("open")):
+        return NOTHING, "it wasn't the lamp's"
+    if settled[0].at_us > bus.end_us - 20 * S:
+        return NOTHING, "the recording ends"
+    of_lines = [m for m in bus.of["mind/decision"] if m.body.get("cause") == "line"]
+    own, along = [m for m in of_lines if m.body.get("cause_id") == line], [m for m in of_lines if line in (m.body.get("also") or [])]
+    if len({m.body["id"] for m in own}) > 1:
+        return WRONG, "decided more than once"
+    return by_whom((own or along)[:1], "mind/decision") if own or along else (WRONG, "nobody tells what became of it" + (", a stop" if stops else ""))
 
 
 def tool(bus, case):

@@ -416,6 +416,18 @@ class Chain(unittest.TestCase):
         self.assertEqual(self.broken(self.judged(rest + turn((9, "speaking", {}), (9.8, "ended", {"words": True})), self.ASKED), 20), ["not in the middle of what somebody says"])
         self.assertEqual(self.broken(self.judged(rest + turn((9, "speaking", {}), (11.2, "ended", {"words": False})), self.ASKED), 20), ["its words come if it had any, and only then"])
 
+    def test_each_of_its_lines_is_told_once_what_became_of_it(self):
+        verdict = lambda line="l1", **more: (11, "call/verdict", "call", {"line": line, "called": {"open": False}, "settled": True, **more})
+        decided = lambda i, line="l1", **more: (12, "mind/decision", "mind", {"id": i, "cause": "line", "cause_id": line, **more})
+        its = lambda *rows: chain.what_became(bus(list(rows) + [world(60)]), "l1")[0]
+        stop, open_ = verdict(kind="stop"), verdict(called={"open": True, "why": "name"})
+        self.assertEqual((its(stop), its(stop, decided("d1", quiet="stop"))), (chain.WRONG, chain.RIGHT))
+        self.assertEqual((its(open_), its(open_, decided("d1", said=True), decided("d1", said=True))), (chain.WRONG, chain.RIGHT))
+        # Overtaken by a newer line, whose answer takes it along; one that nobody heard has both.
+        self.assertEqual((its(open_, decided("d2", "l2", also=["l1"])), its(open_, decided("d1", quiet="unsaid"), decided("d2", "l2", also=["l1"]))), (chain.RIGHT, chain.RIGHT))
+        self.assertEqual(its(open_, decided("d1"), decided("d2")), chain.WRONG)
+        self.assertEqual(its(verdict()), chain.NOTHING)
+
     def test_two_people_and_the_silence_between_them(self):
         turn = lambda line, *states: [(t, "hearing/turn", "hear", {"line": line, "state": state, "since_us": int(t * S), **({"words": True} if state == "ended" else {})}) for t, state in states]
         words = lambda t, line, text: [(t, "hearing/line", "hear", {"line": line, "final": True, "words": text}), (t + 0.1, "call/verdict", "call", {"line": line, "called": {"open": False}, "settled": True})]
