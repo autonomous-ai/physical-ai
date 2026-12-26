@@ -12502,10 +12502,18 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 [head[2], arm[0], arm[1], head[1], head[0]].map(f32::from)
             };
             let (from, to) = (by_id(written, arm_is), by_id(goals, arm_to));
-            let (ceiling, distance): (_, fn([f32; 5]) -> f64) = if gesturing || !upright {
-                (cog::CLIP_MM, cog::off_axis_mm)
+            let ceiling = if gesturing || !upright {
+                cog::CLIP_MM
             } else {
-                (cog::LOOK_MM, cog::lean_back_mm)
+                cog::LOOK_MM
+            };
+            // A holder's direct pose shares the gesture offsets but has no
+            // recorded path. Keep its app reach and the rear guard (#8983).
+            let moving = gesturing && !posing;
+            let distance: fn([f32; 5]) -> f64 = if moving {
+                cog::off_axis_mm
+            } else {
+                cog::lean_back_mm
             };
             let (cut, share) = cog::limit_step(from, to, ceiling, distance);
             if share < 1.0 {
@@ -12527,7 +12535,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
                 // A stopped gesture can keep coasting behind the cut.
                 // Ease back from the last written step, as after a map hold.
-                reach_releasing |= gesturing && (arm != arm_to || head[0] != goals[0]);
+                reach_releasing |= moving && (arm != arm_to || head[0] != goals[0]);
                 goals = head;
                 if let Some(up) = standing {
                     arm_goals = arm;

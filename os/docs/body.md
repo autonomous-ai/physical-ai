@@ -3748,7 +3748,8 @@ agrees with V1's `cog_offset_mm` to 0.03 mm). The limits are also V1's:
 | V1 | Limit | What the body does |
 | --- | --- | --- |
 | `check_stable`, `SAFETY.md` `motion.max_cog_offset_mm` | 22 mm off the axis, in any direction | A gesture, built in, from `--moves` or a skill's move, is checked frame by frame on the pose the lamp is in when it would begin (the idle shift too). If any frame goes past 22 mm, the whole gesture is refused and nothing moves. One that comes within 85% of 22 mm plays, and a line says so. |
-| `/servo/move` and `nudge`, with the recording’s check on stops too | 22 mm from the axis in any direction | Every step while a gesture plays or stops, and while the lamp rises, folds or is folded. |
+| `check_stable`, applied at every step | 22 mm from the axis in any direction | While a gesture plays, coasts to a stop or eases home. |
+| `limit_lean_back` in `/servo/move` and `nudge` | 22 mm behind the axis | A holder's direct pose and the lamp rising, folding or folded without a gesture. |
 | `limit_lean_back` in `distribute_pitch`, `MAX_LEAN_BACK_MM` | 16 mm behind the axis | Every step of a lamp standing still at its full height: the mood's pose, the eyes, Expression, and anything else laid on the pose. |
 
 A stop can carry the arm beyond the path checked at the beginning. In the
