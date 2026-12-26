@@ -3124,7 +3124,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/VoiceNow` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
 
-Which line of a person's the voice is answering now: `answers`, the line's id on `hearing/line` (a note's, as `mind/hear` had it), or null, and `at_us`, when it was so. From when the voice waits for the mind's talk until the answer is over or cut, also for one with no words or that failed. No words (brain-v3-contract.md, 0.120)
+Which line of a person's the voice is answering now: `answers`, the line's id on `hearing/line` (a note's, as `mind/hear` had it), or null, and `at_us`, when it was so. From when the line is settled as said to the lamp, before its answer is asked, until that answer is over or cut, or none comes. `owed` while the voice has none of it yet (contract 0.386). No words (brain-v3-contract.md, 0.120)
 
 - **Published by:** the voice: the id of the person's line it answers now, or none; no words (brain-v3-contract.md)
 - **Listened to by:** pai-act, pai-mind, pai-world
@@ -3133,15 +3133,17 @@ Fields of `VoiceNow` (`crates/msgs/src/phrase.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `answers` | string (may be absent) | — | The line, from when its answer is asked until that answer is over or cut; none while the voice answers nobody. |
+| `answers` | string (may be absent) | — | The line, from when it is settled as said to the lamp, before its answer is asked, until that answer is over or cut, or none comes; none while the voice answers nobody. |
 | `at_us` | integer | µs | When it was so, on the host's monotonic clock. |
+| `owed` | boolean (may be absent) | — | The voice has none of that answer yet (contract 0.386): somebody waits for it, and whether it comes only the mind knows. |
 
 Example values (made up from the type, not from a lamp):
 
 ```json
 {
   "answers": "example",
-  "at_us": 1
+  "at_us": 1,
+  "owed": true
 }
 ```
 

@@ -1461,7 +1461,7 @@ export type VoiceLink = { state: Link; reason?: LinkFault | null };
 export type VoiceMute = { muted: boolean; reason?: MuteReason | null; muted_by?: MutedBy | null; control?: boolean; hears_name?: boolean };
 
 /** `voice/now`: which line of a person's the voice is answering now (contract 0.120), kept, so one lost is made good within a second. */
-export type VoiceNow = { answers?: string | null; at_us: number };
+export type VoiceNow = { answers?: string | null; at_us: number; owed?: boolean };
 
 /** `voice/phrase`: a marked phrase plays at `at_us`, or, with `ended`, no more of `of`'s phrases will. */
 export type VoicePhrase = { of: string; mark?: string | null; at_us: number; ended?: PhrasesEnd | null };

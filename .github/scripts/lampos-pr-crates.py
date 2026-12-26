@@ -14,7 +14,7 @@ import re
 import subprocess
 import sys
 
-ALWAYS = {"pai-cloud", "pai-voice-eval", "pai-update"}
+ALWAYS = {"pai-cloud", "pai-env", "pai-update"}
 SHARED_CRATES = {"msgs", "bus", "ipc"}
 READ_DOCS = {
     "os/docs/attention.md",

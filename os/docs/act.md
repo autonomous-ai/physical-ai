@@ -248,7 +248,9 @@ before that.
   The first move of an act a person asked for waits too when the look begins after the act had
   its turn (`waits` on `act/turns`), and goes as the look ends. An act of the lamp's own ends there, `busy`.
 - **An answer the voice gives a person has the voice** for as long as
-  `voice/now` names its line (contract 0.120). It is told, never asked. Meanwhile
+  `voice/now` names its line (contract 0.120): from when it is settled that the
+  line was said to the lamp, before its answer is asked, so nothing comes between
+  the two. It is told, never asked. Meanwhile
   an answer the stream asks for waits, and so does the lamp's own remark.
   `act/now` shows it under the line's id. A voice that is gone answers nobody.
 - **A talk whose words its asker writes comes in pieces** (contract 0.160), each a
@@ -551,7 +553,7 @@ them into the parts' names. That is translation, not meaning:
   (one up) from the light there now: the one last asked while its claim holds, else the person's own (`light/state`). With that one off, a `dim` asks nothing (`empty`).
   Until 24 Dec they went from the one last asked, or 3, so on a lamp resting at 1 a `dim` was brighter. A light marked in
   the lamp's words holds 25 s (`SAID_LIGHT_US`), not 10: the ring's speaking face covers it until the words end.
-  `settle` (given back with no id, ending the light it gives back),
+  `settle` (given back with no id, ending the light it gives back; its own end, `did`, is `pai-act`'s to tell),
   `off`, or one of the ring's ten colours at `args.level`.
 
 ## The day's record

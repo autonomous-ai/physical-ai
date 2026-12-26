@@ -376,7 +376,8 @@ impl Service {
             return Err(Fault::Refused(response.status().as_u16()));
         }
         let provider = self.setting.provider;
-        if matches!(provider, Provider::Gradium | Provider::HeyGen) && !is_sound(&response) {
+        // Gemini's sound comes in events, which are text: each is looked at as it is read.
+        if provider != Provider::Gemini && !is_sound(&response) {
             return Err(Fault::NoSound);
         }
         Ok(Sound {
@@ -456,8 +457,8 @@ impl Sound {
     }
 }
 
-/// Whether an answer says that it is the sound asked for: a service may say what is wrong in words, or
-/// send another rate, which would play too fast.
+/// Whether an answer may be the sound asked for, by what it says of itself: a service, or the relay before it, may say
+/// what is wrong in words with status 200, or send another rate, which would play too fast.
 fn is_sound(response: &reqwest::Response) -> bool {
     let says = |name: &str| {
         let said = response.headers().get(name)?.to_str().ok()?;
