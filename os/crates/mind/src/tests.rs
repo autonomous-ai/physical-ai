@@ -10449,6 +10449,35 @@ async fn a_program_that_takes_the_line_speaks_for_itself() {
     }
 }
 
+/// What else the person asked in the same line is still told: only the program's part is the
+/// program's.
+#[tokio::test]
+async fn what_was_asked_beside_a_program_is_still_told() {
+    use crate::app_phrases::{START_APP, tests::lessons};
+    let mut apps = app_tools::tests::played(Ok(json!({})));
+    (apps.phrases, apps.takes) = (vec![lessons()], true);
+    let stage = Stage {
+        apps: Some(apps),
+        ..Stage::default()
+    };
+    let turns = vec![
+        Turn::says(&[])
+            .calling(START_APP, json!({"words": "start my english lesson"}))
+            .calling(crate::time::THERE, json!({"place": "Europe/Paris"})),
+        Turn::says(&["It's nine in Paris."]),
+    ];
+    let (mind, model, _, stage) = acting(turns, stage);
+    let asked = line(
+        "l-1",
+        "Start my English lesson, and what time is it in Paris?",
+    );
+    let (_, out) = hear(&mind, asked).await;
+    assert_eq!(out.concat().trim(), "It's nine in Paris.");
+    assert_eq!(model.asked().len(), 2);
+    let started = &stage.apps.as_ref().unwrap().started;
+    assert_eq!(started.lock().unwrap().len(), 1);
+}
+
 /// In a care turn nothing is handed over: the lamp answers the person itself.
 #[tokio::test]
 async fn a_care_turn_is_never_handed_to_a_program() {

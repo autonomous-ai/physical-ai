@@ -1999,9 +1999,16 @@ impl Mind {
             if let Some(stopped) = answer.stopped {
                 return stopped;
             }
-            // The program that took the line speaks for itself.
-            if answer.handed_on {
-                return ended::WHOLE;
+            // The program that took the line speaks for itself. What else was asked with it is told
+            // here, unless there is nothing left to tell of it.
+            if std::mem::take(&mut answer.handed_on) {
+                let (others, told): (Vec<Call>, Vec<Value>) = (calls.iter().cloned())
+                    .zip(results.iter().cloned())
+                    .filter(|(call, _)| call.name != app_phrases::START_APP)
+                    .unzip();
+                if others.is_empty() || acts::said_already(&others, &told) {
+                    return ended::WHOLE;
+                }
             }
             answer.after_acts = true;
             if self.newest.load(Ordering::SeqCst) != turn {
@@ -3363,8 +3370,8 @@ struct Answer {
     /// What the person asks from then on was kept, or taken back, at this line's ask
     /// ([`acts::is_a_wish`]): the line has its answer, words or none.
     heeded: bool,
-    /// A running program took its line ([`app_phrases::START_APP`]): it answers, and nothing more is
-    /// said here.
+    /// A running program took its line in this round ([`app_phrases::START_APP`]): it answers, and
+    /// only what else the line asked is told here.
     handed_on: bool,
     /// This line asked memory to forget something, whatever memory answered. Kept, the line itself
     /// would be something of it: asked again, memory would forget that and the lamp say it was done.
