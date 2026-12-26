@@ -23,7 +23,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq libasound2-dev libclang-dev
       - name: Calls, mentions and what the talker gets
-        run: cargo test --locked -p pai-mind --lib -- call:: the_call_within a_talk_begun_before_the_name a_better_reading_beside what_a_line_is_told_otherwise
+        run: cargo test --locked -p pai-mind --lib -- call::tests call::run call::asked call::saying the_call_within a_talk_begun_before_the_name a_better_reading_beside what_a_line_is_told_otherwise
       - name: Hearing and the fallback
         if: success() || failure()
         run: cargo test --locked -p pai-hear -p pai-msgs -p pai-act --no-fail-fast -- --test-threads=2
