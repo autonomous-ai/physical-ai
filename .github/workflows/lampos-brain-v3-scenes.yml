@@ -16,7 +16,7 @@ jobs:
         build:
           - {name: o3, run: 51988863828, ref: cf4d8e6ff2a0b3a6b2f8a9c8c60664581303b3cf}
           - {name: five, run: 52006070488, ref: c27a286823f3c9c9d82348899fa83a20ab9aa766}
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4, 5]
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -47,7 +47,7 @@ jobs:
               if isinstance(p,dict): rows.append((r.get('topic'),r.get('source'),r.get('recv_us') or r.get('at_us'),r.get('n') or r.get('seq'),p))
           ends=collections.defaultdict(list)
           for t,s,a,n,p in rows:
-              if t=='act/progress' and p.get('status') in ('done','failed','stopped'): ends[p['id']].append((t,s,a,n,p))
+              if t=='robot/outcome': ends[p['ask']].append((t,s,a,n,p))
           two={k for k,v in ends.items() if len(v)>1}
           print('LOOK rows',len(rows),'ends',len(ends),'twice',sorted(two))
           near=set()
@@ -56,7 +56,7 @@ jobs:
                   if t in ('act/progress','robot/outcome','act/turns','act/request','body/now','gate/stop','hearing/line','call/verdict','act/stopped') and k in json.dumps(p): print('LOOK E',k,s,a,t,json.dumps(p)[:420])
               x=ends[k][0][2]; y=ends[k][-1][2]
               for t,s,a,n,p in rows:
-                  if t in ('gate/hold','gate/stop','stop/heard','act/turns','act/request','act/progress') and x-1500000<=a<=y+300000: print('LOOK N',a,s,t,json.dumps(p)[:300])
+                  if t in ('gate/hold','gate/stop','stop/heard','act/turns','act/request','act/claims','robot/outcome','body/now') and x-1500000<=a<=y+300000: print('LOOK N',a,s,t,json.dumps(p)[:300])
           P
           for k in 1 2 3 4; do
             python3 -B -I os/tools/brain-v3-acceptance/run-scene.py go-on-after-wait --root "$HOME/.p" --no-build 2>&1 | grep -E "^FAIL" | cut -c1-200 | sed "s/^/LOOK $k /" || true
