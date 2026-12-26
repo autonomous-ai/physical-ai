@@ -193,6 +193,14 @@ impl Looked {
                 )
             })
             .collect();
+        let found = self.found.as_ref().unwrap_or(&Value::Null);
+        if found["why"] == search::why::NO_PLACE {
+            return format!(
+                "The search for {} couldn't start.{asked} {}{before}",
+                json!(self.query),
+                came(found)
+            );
+        }
         let heard = (self.asked.before.iter()).any(|look| !look.said.is_empty());
         let again = if self.reached() && heard {
             " They have heard what you told them, so you say only what is new. If the answer isn't in \
@@ -215,7 +223,7 @@ impl Looked {
             "You looked something up on the web for the person: {}.{asked} {}{before}\nTell them \
              now, in one short spoken turn, in your own voice. {}{again}",
             json!(self.query),
-            came(self.found.as_ref().unwrap_or(&Value::Null)),
+            came(found),
             search::TELLING,
         )
     }
@@ -240,7 +248,7 @@ fn came(found: &Value) -> String {
             Some(search::why::BUSY) => "It wasn't looked up: too many look-ups were under way.",
             Some(search::why::LATE) => "It took too long, and nothing came.",
             Some(search::why::NO_PLACE) => {
-                "It wasn't looked up: no area is set for where you stand. Ask them which place."
+                "Nobody has set which area you stand in. Ask them which place they mean."
             }
             _ => "The search itself failed, and nothing came.",
         };
@@ -719,6 +727,9 @@ impl Mind {
                 };
                 let stands = match one.found {
                     None => "nothing yet",
+                    Some(ref found) if found["why"] == search::why::NO_PLACE => {
+                        "waiting for a place"
+                    }
                     Some(_) => "the answer is there",
                 };
                 format!("\n- {what}: {stands}")
@@ -1377,8 +1388,7 @@ mod tests {
         }
     }
 
-    /// A question about here is searched for the area a person set in the app. The model may ask so
-    /// only while one is set, and is told its name with what came, never before.
+    /// A question about here needs a place. The area, if set, first appears with the result.
     #[tokio::test]
     async fn about_here_it_searches_the_area_a_person_set_and_says_where_only_then() {
         const AREA: &str = "Thao Dien, Thu Duc";
@@ -1391,9 +1401,24 @@ mod tests {
             room.world.lock().unwrap()["zone"] = json!("Asia/Ho_Chi_Minh");
             *room.area.lock().unwrap() = set.then(|| AREA.to_owned());
             web.send(Ok(rain())).unwrap();
-            asked(&mind).await;
-            assert_eq!(mind.search_tool(true).await, search::tool(set, true));
-            assert_eq!(search::tool(set, true).to_string().contains("`here`"), set);
+            let mut question = line("l-1", "Will it rain here?");
+            question.face = Some("t-1".into());
+            (question.start_us, question.was) = (1_000, None);
+            hear(&mind, question).await;
+            for says in [true, false] {
+                let tool = mind.search_tool(says).await;
+                assert_eq!(
+                    tool["function"]["parameters"]["properties"]["here"]["type"],
+                    "boolean"
+                );
+                if !set {
+                    let mut old = search::DESCRIPTION.to_owned();
+                    if says {
+                        old.push_str(search::SAYS);
+                    }
+                    assert_eq!(tool["function"]["description"], old);
+                }
+            }
             worded(&mind, &turn_asked(&room, 1).await).await;
             let asked = model.asked();
             for early in &asked[..2] {
@@ -1402,6 +1427,14 @@ mod tests {
             let told = asked[2].messages.last().unwrap().to_string();
             assert_eq!(told.contains(AREA), set, "{told}");
             assert_eq!(told.contains("Ask them which place"), !set, "{told}");
+            if !set {
+                assert!(
+                    told.contains("Nobody has set which area you stand in"),
+                    "{told}"
+                );
+                assert!(!told.contains("You looked something up"), "{told}");
+                assert!(!told.contains(search::TELLING), "{told}");
+            }
             let country = pai_local_time::country_of("Asia/Ho_Chi_Minh");
             let country = country.map_or(String::new(), |country| format!(", {country}"));
             let searched = set.then(|| format!("{AREA}{country}: rain"));

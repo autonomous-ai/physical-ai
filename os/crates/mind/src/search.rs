@@ -78,17 +78,20 @@ pub const TELLING: &str = "Say what you found in a sentence or two. A price you 
 date: say so. For Autonomous's own products, give only the price autonomous.ai's own product page \
 shows; if someone looking at the page sees another, believe them and never argue.";
 
-/// The function as the model is given it. `placed`: an area is set, so it may ask about here. `says`:
+/// The function as the model is given it. `placed`: the app has supplied an area. `says`:
 /// it is offered on a person's line, and the call has the words they hear meanwhile.
 pub fn tool(placed: bool, says: bool) -> Value {
     let mut properties = json!({"query": {"type": "string",
         "description": "What to search for, in a few words."}});
     let mut description = DESCRIPTION.to_owned();
-    if placed {
+    // What the person means is independent of whether the app knows the area.
+    let here = if placed {
         description.push_str(HERE);
-        properties["here"] = json!({"type": "boolean",
-            "description": "True when it is about where you stand: the area is added to the query."});
-    }
+        "True when it is about where you stand: the area is added to the query."
+    } else {
+        "True when they mean the area where you stand and haven't named a place."
+    };
+    properties["here"] = json!({"type": "boolean", "description": here});
     let mut required = vec!["query"];
     if says {
         description.push_str(SAYS);
