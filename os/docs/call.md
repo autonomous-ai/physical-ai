@@ -31,7 +31,7 @@ the detector missed: the bridge.
 | Reads | For |
 |---|---|
 | `hearing/turn` | a line's start: the first state seen of a line's id, at its `since_us`. A line first seen already ended is not judged. A called line's end starts the call's carry |
-| `name/heard` | the lamp's name, from `pai-name`: its score, and when it began (read time less `ago_ms`) |
+| `name/heard` | the lamp's name, from `pai-name`: its score, and when it began (the message's own time less `ago_ms`, as `pai-hear`, `pai-world` and `pai-act` have it too: one read late is still the name in the line it was said in) |
 | `name/near` | a hearing of it under the bar, for a line whose words nearly open with the call |
 | `controls/touch` | a tap of the head, or a press of the main button let go under its hold, with when its hand came and when it was let go |
 | `voice/state` | whether the lamp speaks, and where its words ended, played to their end or cut, by the time the voice stamps on it: a line begun over its words goes on with them, and a tap while it speaks stops it |

@@ -137,7 +137,7 @@ impl Signals {
     pub fn name(&mut self, heard: &NameHeard, at_us: u64) {
         self.now.name = Some(NameSaid {
             hearing: heard.hearing,
-            began_us: at_us.saturating_sub(u64::from(heard.ago_ms) * 1_000),
+            began_us: heard.began_us(at_us),
             at_us,
             // Whole percents reached: 0.9 is 90, and 0.899 isn't yet.
             sure_percent: (heard.score.clamp(0.0, 1.0) * 100.0 + 0.001) as u8,

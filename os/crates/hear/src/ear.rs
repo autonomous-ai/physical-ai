@@ -1006,8 +1006,7 @@ pub fn serve(
             {
                 ear.begins_better();
                 if heard.score >= NameHeard::ITS_NAME {
-                    let ago_us = u64::from(heard.ago_ms) * 1_000;
-                    ear.named(message.header.at_us.saturating_sub(ago_us));
+                    ear.named(heard.began_us(message.header.at_us));
                 }
             }
         }

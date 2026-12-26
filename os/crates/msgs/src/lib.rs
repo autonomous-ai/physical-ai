@@ -2378,6 +2378,12 @@ impl NameHeard {
     /// How long before it was heard to begin the name can have been begun: "Hey".
     pub const SAID_BEFORE_US: u64 = 500_000;
 
+    /// When the sound it is so sure of was, for a message told at `told_us` (its `header.at_us`). Never counted from
+    /// when it is read: one that waited, as on a busy lamp, would be the name in a later line.
+    pub fn began_us(&self, told_us: u64) -> u64 {
+        told_us.saturating_sub(u64::from(self.ago_ms) * 1_000)
+    }
+
     /// Whether a name begun at `began_us` can open a line begun at `start_us`.
     /// One begun once the line was over can't: that is the reader's to know.
     pub fn opens(began_us: u64, start_us: u64) -> bool {

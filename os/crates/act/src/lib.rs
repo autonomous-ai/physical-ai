@@ -1631,8 +1631,7 @@ impl Act {
                 && (name.hearing == 0 || name.hearing != self.named)
             {
                 self.named = name.hearing;
-                let ago_us = u64::from(name.ago_ms) * 1_000;
-                self.alone.named(now_us.saturating_sub(ago_us));
+                self.alone.named(name.began_us(message.header.at_us));
             }
         }
         while let Ok(Some(message)) = self.heard.recv(Duration::ZERO) {
@@ -3413,6 +3412,7 @@ mod tests {
             bus.publisher_declared(topic, declared, by).unwrap()
         };
         let mut names = out(NameHeard::TOPIC, &NameHeard::declaration(), "name");
+        let mut waiting = out(NameHeard::TOPIC, &NameHeard::declaration(), "waiting");
         let mut lines = out(HearingLine::TOPIC, &HearingLine::declaration(), "hear");
         let mut new = out(VoiceNow::TOPIC, &VoiceNow::declaration(), "speak");
         // A stop's hold is waited out.
@@ -3476,6 +3476,18 @@ mod tests {
         assert_eq!(told["claim"]["priority"], json!("person"));
         assert_eq!(said("h-1", false, json!({})), None, "once");
         assert_eq!(said("h-2", false, json!({})), None, "to somebody else");
+        // The name was told five seconds ago and is read only now: it is none of the next line's.
+        waiting
+            .publish_json(
+                pai_ipc::monotonic_us() - 5_000_000,
+                &json!({"hearing": 7, "score": 0.99, "ago_ms": 0}),
+            )
+            .unwrap();
+        assert_eq!(
+            said("h-2b", false, json!({})),
+            None,
+            "called before it began"
+        );
         let harm = said("h-3", false, json!({"harm": true, "care": true})).expect("told");
         assert_eq!(harm["text"], json!(pai_care::line_here("en")));
         // The old voice is there.

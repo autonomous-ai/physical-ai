@@ -244,6 +244,38 @@ async fn twenty_calls_by_sound_and_twenty_by_words_reach_the_talk_and_the_next_t
     twenty_calls("words", CalledWhy::ForMe).await;
 }
 
+/// `name/heard` waited five seconds to be read, as on a busy lamp. The name is the line's it was said in, and none of one begun
+/// since.
+#[tokio::test]
+async fn a_name_read_late_is_the_line_it_was_said_in() {
+    let model = Scripted::new(vec![Turn::says(&["person"])]);
+    let mut lamp = Lamp::new("late", Some(model.clone()));
+    let mut names = (lamp.bus)
+        .publisher_declared(
+            pai_msgs::NameHeard::TOPIC,
+            &pai_msgs::NameHeard::declaration(),
+            "name",
+        )
+        .unwrap();
+    lamp.room();
+    let told_us = monotonic_us() - 5_000_000;
+    let heard = json!({"hearing": 1, "score": 0.99, "ago_ms": 400});
+    names.publish_json(told_us, &heard).unwrap();
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    let its = json!({"line": "l-1", "final": true, "called": {"open": false, "why": null}, "who": null,
+        "start_us": told_us - 500_000, "words": "what time is it?"});
+    lamp.lines.publish_json(monotonic_us(), &its).unwrap();
+    assert_eq!(lamp.settled("l-1").await.called.why, Some(CalledWhy::Name));
+    names
+        .publish_json(told_us, &json!({"hearing": 2, "score": 0.99, "ago_ms": 0}))
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    lamp.says("l-2", "Did you feed the cat?");
+    let next = lamp.settled("l-2").await;
+    assert_eq!((next.called.open, next.called.why), (false, None));
+    assert_eq!(model.asked().len(), 1);
+}
+
 async fn heard_the_name(names: &mut pai_bus::Publisher) {
     names
         .publish_json(monotonic_us(), &json!({"score": 0.99, "ago_ms": 0}))
