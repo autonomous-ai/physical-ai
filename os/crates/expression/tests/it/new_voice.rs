@@ -1,12 +1,11 @@
-//! The head without the old voice (`pai-voice`), through the engine with the product's settings: what `pai-speak`,
-//! `pai-sound` and `pai-hear` say, made into turns.
+//! The head without the old voice (`pai-voice`), through the engine with the product's settings: what `pai-speak` and
+//! `pai-sound` say, made into turns.
 use pai_expression::{
     Catalogue, Engine, Input, Output,
     new_voice::{NewVoice, SPEAKS},
 };
 use pai_msgs::{
-    ClockStamp, HearingTurn, JointState, Light, PlayedEnd, Room, RoomState, SpeakerPlayed,
-    TurnState, Voice, VoiceState,
+    ClockStamp, JointState, Light, PlayedEnd, Room, RoomState, SpeakerPlayed, Voice, VoiceState,
 };
 
 const CLOCK: &str = "new-voice-test";
@@ -83,17 +82,11 @@ impl Lamp {
             .unwrap();
     }
 
-    fn line(&mut self, at: u64, line: &str, state: TurnState) -> Vec<Input> {
-        let stamp = self.stamp(at);
-        let value = HearingTurn {
-            line: line.into(),
-            state,
-            since_us: at,
-            request: None,
-            words: None,
-        };
-        let inputs = self.voice.with(at, Input::Turn { stamp, value });
-        self.give(at, inputs)
+    /// `pai-speak` says `state`: the turns that makes.
+    fn says(&mut self, at: u64, state: Voice) -> Vec<(u64, Voice)> {
+        self.parts(at, state);
+        let turns = self.voice.turns(at);
+        states(&self.give(at, turns))
     }
 
     fn tick(&mut self, at: u64) -> Output {
@@ -212,28 +205,31 @@ fn states(inputs: &[Input]) -> Vec<(u64, Voice)> {
 #[test]
 fn each_line_is_a_turn_and_talking_over_it_ends_the_last() {
     let mut lamp = Lamp::new(true);
-    lamp.parts(0, Voice::Resting);
-    assert_eq!(states(&lamp.voice.turns(0)), [(1, Voice::Resting)]);
-    let one = lamp.line(100_000, "one", TurnState::Speaking);
-    assert_eq!(states(&one), [(2, Voice::Listening)]);
-    let ended = lamp.line(200_000, "one", TurnState::Ended);
-    assert!(matches!(ended[0], Input::Turn { .. }), "the end first");
-    assert_eq!(states(&ended), [(2, Voice::Resting)]);
-    // Its answer sounds in the same turn.
-    lamp.parts(300_000, Voice::Speaking);
-    let spoken = lamp.voice.turns(300_000);
-    assert_eq!(states(&spoken), [(2, Voice::Speaking)]);
-    lamp.give(300_000, spoken);
-    // Somebody talks over it: it is dropped, `pai-speak` still says that it speaks, and the lamp listens.
+    let of = |turn| move |state| (turn, state);
+    let (listens, thinks) = (Voice::Listening, Voice::Thinking);
+    assert_eq!(lamp.says(0, Voice::Resting), [of(1)(Voice::Resting)]);
+    // The line, the thought and the answer are one turn.
+    assert_eq!(lamp.says(100_000, listens), [of(2)(listens)]);
+    assert_eq!(lamp.says(200_000, thinks), [of(2)(thinks)]);
+    assert_eq!(
+        lamp.says(300_000, Voice::Speaking),
+        [of(2)(Voice::Speaking)]
+    );
+    // Somebody talks over it: the answer is dropped, and the lamp listens.
     let mut dropped = heard(300_000, 320_000, 0.5, Vec::new());
     dropped.ended = Some(PlayedEnd::Dropped);
     let gone = lamp.voice.played(320_000, &dropped);
     lamp.give(320_000, gone);
-    let over = lamp.line(340_000, "two", TurnState::Speaking);
-    assert_eq!(
-        states(&over),
-        [(2, Voice::Listening), (3, Voice::Listening)]
-    );
+    let over = lamp.says(340_000, listens);
+    assert_eq!(over, [of(2)(listens), of(3)(listens)]);
+    // Something it says by itself, after it had rested, is a turn of its own.
+    for (at, state, turn) in [
+        (400_000, thinks, 3),
+        (500_000, Voice::Resting, 3),
+        (600_000, Voice::Speaking, 4),
+    ] {
+        assert_eq!(lamp.says(at, state), [(turn, state)]);
+    }
 }
 
 #[test]

@@ -120,7 +120,7 @@ pub struct SpeakerPlayed {
     /// How loud, 0 to 1, for the ring and the body.
     pub level: f32,
     /// How loud the ask goes on right after `end_us`, one for each [`SpeakerPlayed::STRETCH`], as far as `pai-sound`
-    /// has it in hand (contract 0.287): the head needs a moment to get to a word. A drop takes it back.
+    /// has it in hand (contract 0.291): the head needs a moment to get to a word. A drop takes it back.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub coming: Vec<f32>,
     /// Once the ask is over. Said again for each `last` or `drop` of it that comes after.

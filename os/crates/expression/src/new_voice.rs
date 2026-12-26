@@ -1,60 +1,35 @@
-//! What the head and the face know of a talk without the old voice (`pai-voice`): its turns, made of what `pai-speak`,
-//! `pai-sound` and `pai-hear` say.
+//! What the head and the face know of a talk without the old voice (`pai-voice`): its turns, made of what `pai-speak`
+//! and `pai-sound` say.
 //!
-//! | The turn is | while |
-//! |---|---|
-//! | speaking | `pai-speak` says so (`voice/state`), or its sound is heard (`speaker/played`) |
-//! | listening | somebody is saying a line (`hearing/turn`, by the world's picture), and the lamp is silent |
-//! | thinking | the world waits for an answer (`waiting`, kind `answer`) |
-//! | resting | none of these |
-//!
-//! `pai-speak` says that it speaks also while it is silent because somebody talks over it: then the lamp listens.
+//! The lamp speaks while its sound is heard (`speaker/played`). Else it listens, thinks, speaks or rests as `pai-speak`
+//! says (`voice/state`). A line said to the lamp begins a turn, with all that is thought and said of it.
 //!
 //! The old voice says its own turns (`voice/progress`), and `voice/state` under its own name: while it is there nothing
 //! is made here.
 use crate::Input;
 use pai_msgs::{
-    ClockStamp, HearingTurn, PlayedEnd, SpeakerPlayed, TurnState, Voice, VoiceEvent, VoicePlayout,
-    VoiceProgress, VoiceSound, VoiceState, VoiceTiming, WorldState, WorldView,
+    ClockStamp, PlayedEnd, SpeakerPlayed, Voice, VoiceEvent, VoicePlayout, VoiceProgress,
+    VoiceSound, VoiceState, VoiceTiming,
 };
-use std::time::Duration;
 
 /// Who says `voice/state` without the old voice: `pai-speak`.
 pub const SPEAKS: &str = "speak";
-/// What the world waits for while the lamp thinks of an answer.
-pub const ANSWER: &str = "answer";
 
 #[derive(Clone, Debug)]
 pub struct NewVoice {
     clock: String,
     session: String,
-    /// Until when what `pai-speak` said last holds, and whether that was that it speaks.
-    said: Option<(bool, u64)>,
-    /// The line somebody is saying, and until when that holds.
-    line: Option<(String, u64)>,
-    /// Until when the world waits for an answer.
-    answer_us: u64,
+    /// What `pai-speak` said last, and until when that holds.
+    said: Option<(Voice, u64)>,
     /// The end of the last sound it knows of, heard or coming.
     sound_us: u64,
     now: Voice,
     turn: u64,
-    /// The line of this turn, once somebody said one in it.
-    of: Option<String>,
     /// The lamp thought or spoke in this turn, and has stopped: its next words are a turn of their own.
     over: bool,
     began_us: u64,
     told_us: Option<u64>,
     sequence: u64,
-}
-
-fn after(now_us: u64, lasts: Duration) -> u64 {
-    now_us + lasts.as_micros() as u64
-}
-
-/// Whether the lamp thinks of an answer, as the world says.
-pub fn answer_awaited(view: &WorldView) -> bool {
-    let lamp = view.lamp.as_ref();
-    lamp.is_some_and(|lamp| lamp.waiting.iter().any(|one| one.kind == ANSWER))
 }
 
 impl NewVoice {
@@ -64,12 +39,9 @@ impl NewVoice {
             clock: clock.to_owned(),
             session: format!("{session}-new"),
             said: None,
-            line: None,
-            answer_us: 0,
             sound_us: 0,
             now: Voice::Resting,
             turn: 1,
-            of: None,
             over: false,
             began_us: 0,
             told_us: None,
@@ -79,37 +51,8 @@ impl NewVoice {
 
     /// `voice/state`, by the name it was said under.
     pub fn state(&mut self, now_us: u64, by: &str, said: &VoiceState) {
-        self.said = (by == SPEAKS).then(|| {
-            let speaks = said.state == Voice::Speaking;
-            (speaks, after(now_us, VoiceState::LASTS))
-        });
-    }
-
-    /// `input` for the engine, with the turn it belongs to: a line's end is of the turn that heard it, all else of
-    /// the turn it begins.
-    pub fn with(&mut self, now_us: u64, input: Input) -> Vec<Input> {
-        self.sees(now_us, &input);
-        let mut turns = self.turns(now_us);
-        let ends = matches!(&input, Input::Turn { value, .. } if value.state == TurnState::Ended);
-        turns.insert(if ends { 0 } else { turns.len() }, input);
-        turns
-    }
-
-    fn sees(&mut self, now_us: u64, input: &Input) {
-        match input {
-            Input::Turn { value, .. } => {
-                self.line = (value.state != TurnState::Ended)
-                    .then(|| (value.line.clone(), after(now_us, HearingTurn::LASTS)));
-            }
-            Input::World { value, .. } => {
-                self.answer_us = if answer_awaited(value) {
-                    after(now_us, WorldState::LASTS)
-                } else {
-                    0
-                };
-            }
-            _ => {}
-        }
+        let until_us = now_us + VoiceState::LASTS.as_micros() as u64;
+        self.said = (by == SPEAKS).then_some((said.state, until_us));
     }
 
     /// `pai-speak` is there: the turns are made here.
@@ -169,19 +112,10 @@ impl NewVoice {
     }
 
     fn is(&self, now_us: u64) -> Voice {
-        let sounds = now_us < self.sound_us;
-        let said = self.line.as_ref();
-        if sounds {
-            Voice::Speaking
-        } else if said.is_some_and(|(_, until_us)| now_us < *until_us) {
-            Voice::Listening
-        } else if self.said.is_some_and(|(speaks, _)| speaks) {
-            Voice::Speaking
-        } else if now_us < self.answer_us {
-            Voice::Thinking
-        } else {
-            Voice::Resting
+        if now_us < self.sound_us {
+            return Voice::Speaking;
         }
+        self.said.map_or(Voice::Resting, |(said, _)| said)
     }
 
     /// Where the talk is now: at each change, and as often as the old voice said it.
@@ -191,24 +125,25 @@ impl NewVoice {
             return inputs;
         }
         let (was, is) = (self.now, self.is(now_us));
-        let line = self.line.as_ref().filter(|_| is == Voice::Listening);
-        let line = line.map(|(line, _)| line.clone());
-        let another = line.is_some() && self.of != line;
+        let heard = was != Voice::Listening && is == Voice::Listening;
         let busy = |voice| matches!(voice, Voice::Thinking | Voice::Speaking);
         self.now = is;
-        if was == Voice::Speaking && is == Voice::Listening {
+        if was == Voice::Speaking && heard {
             inputs.push(self.progress(now_us, VoiceEvent::Interrupted));
         }
         self.over |= busy(was) && !busy(is);
-        if another || (self.over && busy(is)) {
+        if self.told_us.is_none() {
+            // It is told of nothing that sounded before this program began.
+            self.began_us = now_us;
+        }
+        if heard || (self.over && busy(is)) {
             self.turn += 1;
             self.over = false;
             self.began_us = now_us;
-            self.of = line;
         }
         let every = VoiceProgress::declaration().period_ms.unwrap_or_default() * 1_000;
         let due = (self.told_us).is_none_or(|told_us| now_us.saturating_sub(told_us) >= every);
-        if was != is || another || due {
+        if was != is || due {
             inputs.push(self.progress(now_us, VoiceEvent::State));
             self.told_us = Some(now_us);
         }

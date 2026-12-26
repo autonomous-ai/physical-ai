@@ -27,6 +27,7 @@ It plans the lamp's small body language, every 20 ms. It asks for head offsets o
 | `body/unplug_request` | – | `pai-skills` |
 | `body/unplug_state` | – | `pai-body` |
 | `expression/rest_request` | – | `pai-skills` |
+| `speaker/played` | – | – |
 | `voice/playout` | – | `pai-voice` |
 | `voice/privacy` | – | `pai-voice` |
 | `voice/progress` | kept | `pai-voice` |

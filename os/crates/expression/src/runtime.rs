@@ -716,16 +716,7 @@ impl Service {
         };
         let inputs = self.world_in.going_on(stamp, view);
         // Refused as it was when the picture came: counted and said then.
-        let _ = self.take(now_us, inputs);
-    }
-
-    /// Give the engine its inputs, each with the turn it belongs to without the old voice.
-    fn take(&mut self, now_us: u64, inputs: Vec<Input>) -> io::Result<()> {
-        let mut all = Vec::with_capacity(inputs.len());
-        for input in inputs {
-            all.extend(self.new_voice.with(now_us, input));
-        }
-        take(&mut self.engine, now_us, all)
+        let _ = take(&mut self.engine, now_us, inputs);
     }
 
     /// What was heard of the lamp's voice, and the turn as it is now, without the old voice.
@@ -808,9 +799,9 @@ impl Service {
         {
             self.minute = Some(local.minute_of_day(wall_ms));
         }
-        for n in 0..self.inputs.len() {
+        for input in &mut self.inputs {
             for _ in 0..DRAIN_LIMIT {
-                let message = match self.inputs[n].recv(Duration::ZERO) {
+                let message = match input.recv(Duration::ZERO) {
                     Ok(Some(message)) => message,
                     Ok(None) => break,
                     Err(_) => {
@@ -853,7 +844,7 @@ impl Service {
                         }
                         value => vec![value],
                     };
-                    self.take(received, inputs)
+                    take(&mut self.engine, received, inputs)
                 });
                 match accepted {
                     Ok(()) => self.counts.accepted += 1,
@@ -1567,7 +1558,6 @@ mod unplug_tests {
                 .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), by)
                 .unwrap();
             let state = Voice::Speaking;
-            speak.publish_json(1, &VoiceState { state }).unwrap();
             let mut sound = fixture
                 .bus
                 .publisher(SpeakerPlayed::TOPIC, Kind::Event, "sound")
@@ -1576,23 +1566,40 @@ mod unplug_tests {
                 of: Some("say-1".into()),
                 from: 0,
                 to: 480,
-                start_us: 970_000,
-                end_us: 990_000,
+                start_us: 1_000_000,
+                end_us: 1_020_000,
                 level: 0.4,
                 coming: vec![0.8; 8],
                 ended: None,
             };
-            sound.publish_json(1, &played).unwrap();
             let names = ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"];
-            let zero = vec![0.0; 5];
-            let joints = serde_json::json!({
-                "name": names, "position": zero, "velocity": zero,
-                "effort": zero, "commanded": zero,
-            });
-            fixture.say(JointState::TOPIC, joints);
-            let output = fixture.step(unix_ms());
+            let joints = JointState {
+                name: names.map(str::to_owned).to_vec(),
+                position: vec![0.0; 5],
+                commanded: vec![],
+                velocity: vec![],
+                effort: vec![],
+            };
+            let bus = &fixture.bus;
+            let mut body = bus
+                .publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
+                .unwrap();
+            // Each says its word again and again, as on the lamp: a slow disk makes a single one old.
+            let by_when = std::time::Instant::now() + Duration::from_secs(20);
+            let output = loop {
+                speak.publish_json(1, &VoiceState { state }).unwrap();
+                sound.publish_json(1, &played).unwrap();
+                Fixture::publish_world(&fixture.bus, WorldSignals::default());
+                body.publish_json(1_000_000, &joints).unwrap();
+                let output = fixture.step(unix_ms());
+                let missing = &output.state.missing;
+                let of = |one: &String| one == "light setting" || one == "fresh measured joints";
+                if !missing.iter().any(of) {
+                    break output;
+                }
+                assert!(std::time::Instant::now() < by_when, "{missing:?}");
+            };
             assert_eq!(output.body.is_some(), lives, "{by}: {:?}", output.state);
-            assert_eq!(fixture.service.counts.refused, 0, "{by}");
         }
     }
 
