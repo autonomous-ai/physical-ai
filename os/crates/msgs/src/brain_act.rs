@@ -247,6 +247,10 @@ pub struct NamedAct {
     /// makes each ahead.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub says: Vec<String>,
+    /// Its file says that it is a reflex (contract 0.304): the lamp does it by itself for what was done to it, and no
+    /// mind is offered it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reflex: bool,
 }
 
 /// The name an act's own sound is asked of the voice under (`voice/say`'s `skill`, contract 0.256).

@@ -3205,6 +3205,7 @@ fn an_act_of_the_library_has_a_digest() {
         voice: None,
         voice_only: false,
         says: Vec::new(),
+        reflex: false,
     };
     let good = act(&"0a".repeat(32));
     assert_eq!(good.check(), Ok(()));

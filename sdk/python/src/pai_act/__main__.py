@@ -2,7 +2,7 @@
 
 ``pai-act`` has it started for each act and talks to it in JSON lines. The first line in says what is
 wanted: ``{"list": true}``, answered with
-``{"acts": [{"name", "line", "digest", "open"?, "voice"?, "voice_only"?, "says"?}]}``, or ``{"act": NAME, "args"?}``.
+``{"acts": [{"name", "line", "digest", "open"?, "voice"?, "voice_only"?, "says"?, "reflex"?}]}``, or ``{"act": NAME, "args"?}``.
 Then each thing the act asks is a line out, ``{"id", "action", "drawn"?, "with"?}``, an ``ActRequest``'s
 own fields without who asks: whose act it is, ``pai-act`` knows. As the body begins a move of the act's, a line
 in says so, ``{"id", "begins": true}``, and how each thing asked ended is another, ``{"id", "went", "why"?}``. The last line out is ``{"done": true}`` or ``{"failed": why, "id"?}``: ``id`` is
@@ -38,7 +38,8 @@ def acts(library: Library) -> list[dict[str, Any]]:
     another robot may ask for it. ``voice`` is its ``VOICE = "whispers"``: how the voice says the words the
     act is marked on. ``voice_only`` is there where the file has that and waits for nothing of the robot.
     ``says`` is what the act itself says (``robot.say``), as its file has it written out: the voice makes it
-    ahead."""
+    ahead. ``reflex`` is there where the file says ``REFLEX = True``: the robot does it by itself for what was
+    done to it, and no mind chooses it."""
     out = []
     for name, file in library.files("acts", ".py").items():
         try:
@@ -50,6 +51,8 @@ def acts(library: Library) -> list[dict[str, Any]]:
                 act["voice"] = voice
                 if not says and not any(isinstance(part, ast.Await) for part in ast.walk(tree)):
                     act["voice_only"] = True
+            if _set(tree, "REFLEX") is True:
+                act["reflex"] = True
             out.append(act | ({"open": True} if _open(tree) else {}))
         except Exception as error:  # one bad file takes no other act with it
             print(f"pai_act: {file} is no act: {error}", file=sys.stderr)

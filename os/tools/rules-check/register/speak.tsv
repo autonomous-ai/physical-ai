@@ -2,6 +2,20 @@ speak/cut.rs FIRST_WORDS	plumbing	The old voice's own first piece (CONFIGURED_FI
 speak/door.rs MIND	safety	Who may ask in a person's name or say a talk: the mind and its hands, as the kernel names them
 speak/door.rs PERSONS	safety	The app's two doors, as the kernel names them: they say only what a person asked for
 speak/main.rs REPORT	plumbing	How often it says that it is well, as the other programs do
+speak/own_sound.rs BETWEEN_MS	signal	The breath between the two tones of its hm, taken over from the old voice as it was; it decides nothing
+speak/own_sound.rs BREATH_BRIGHT_HZ	signal	How bright the breath begins and ends, taken over from the old voice as it was; it decides nothing
+speak/own_sound.rs BREATH_IN_MS	signal	How fast the breath comes in, taken over from the old voice as it was; it decides nothing
+speak/own_sound.rs BREATH_MS	signal	How long the breath is, taken over from the old voice as it was; it decides nothing
+speak/own_sound.rs CHUNK	signal	The old voice's own block: the sound is a whole number of them, taken over from the old voice as it was; it decides nothing
+speak/own_sound.rs DBFS	signal	How loud, set by ear on a lamp (#849), taken over from the old voice as it was; it decides nothing
+speak/own_sound.rs FADE_MS	signal	Each tone fades, so that none clicks, taken over from the old voice as it was; it decides nothing
+speak/own_sound.rs GLIDE	signal	Each tone rises a little: a hum, not a beep, taken over from the old voice as it was; it decides nothing
+speak/own_sound.rs RATE	signal	The speaker's own rate, taken over from the old voice as it was; it decides nothing
+speak/own_sound.rs SIGH_HZ	signal	The hum under the breath, falling, taken over from the old voice as it was; it decides nothing
+speak/own_sound.rs SIGH_SHARE	signal	How much of that hum there is, taken over from the old voice as it was; it decides nothing
+speak/own_sound.rs TONES_HZ	signal	The two tones of its hm, rising as a question, taken over from the old voice as it was; it decides nothing
+speak/own_sound.rs TONE_MS	signal	How long each tone is, taken over from the old voice as it was; it decides nothing
+speak/own_sound.rs hum::OVERTONES	signal	What makes the tones a voice's and carries them on a small speaker, taken over from the old voice as it was; it decides nothing
 speak/phonon.rs STALL	plumbing	The old voice's own bound for the lamp's own voice to send anything more
 speak/recording.rs LONGEST	plumbing	The old voice's own bound for a paired computer's sound: a recording is held in memory whole
 speak/serve.rs REST	plumbing	Between two looks while nothing is said; what comes on the bus wakes it at once

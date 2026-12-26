@@ -30,6 +30,8 @@ pub struct Ask {
     pub voice: Option<String>,
     /// Its asker says that it is a sound beside something else, an act's own: any words end it.
     pub gives_way: bool,
+    /// Not for a sound of the lamp's own with no words: a hand that comes while it sounds stops nothing.
+    pub speech: bool,
 }
 
 impl Ask {
@@ -201,7 +203,8 @@ impl Desk {
 
     /// Whether the lamp is speaking.
     pub fn speaks(&self) -> bool {
-        self.asks.iter().any(|saying| saying.begun.is_some())
+        let speaks = |saying: &Saying| saying.ask.speech && saying.begun.is_some();
+        self.asks.iter().any(speaks)
     }
 
     /// Whether what sounds answers nobody: a remark of the lamp's own, or a line somebody else had it say.

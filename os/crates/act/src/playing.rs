@@ -1697,6 +1697,26 @@ mod tests {
         assert!(voice.try_recv().is_err(), "stopped once");
     }
 
+    /// A sound with no words goes to the voice by its name, and one the voice doesn't have is asked of nobody.
+    #[test]
+    fn an_acts_sound_with_no_words_goes_by_its_name() {
+        let hums = r#"
+            echo '{"id": "s1", "action": {"kind": "talk", "what": "moo", "args": {"sound": "moo"}}}'
+            echo '{"id": "s2", "action": {"kind": "talk", "what": "hm", "args": {"sound": "hm"}}}'
+            read a; read b; echo '{"done": true}'"#;
+        let mut lamp = Lamp::new("v9", hums);
+        let voice = voice(&lamp);
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        lamp.ask("a1", "act", "sway");
+        let (hum, body) = lamp.hears(&voice, "the sound");
+        assert_eq!(
+            (&body["sound"], &body["act"], &body["text"], &body["cause"]),
+            (&json!("hm"), &json!(true), &Value::Null, &json!("a1"))
+        );
+        lamp.sounded(&hum, Went::Did, "");
+        lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
+    }
+
     /// The body looks to who called as the act begins: its first move waits for the look's end, and the
     /// sound beside that move with it, so the two still begin together.
     #[test]
