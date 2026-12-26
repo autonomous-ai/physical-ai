@@ -8940,6 +8940,7 @@ mod tests {
         assert_eq!(asks(&engine, 11), Some((id, word)));
         let told = Request::Told {
             guard: guard(&engine, "told"),
+            session_id: engine.session_id().into(),
             id,
             observation_id: word,
         };
@@ -8977,6 +8978,7 @@ mod tests {
         assert_eq!(asks(&engine, 31), Some((job.task_id, word)));
         let told = Request::Told {
             guard: guard(&engine, "told"),
+            session_id: engine.session_id().into(),
             id: job.task_id,
             observation_id: word,
         };
