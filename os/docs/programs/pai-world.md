@@ -72,7 +72,6 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-tasks`, `pai-voice` |
 | `room/activity` | – | `pai-eyes` |
 | `room/presence` | – | `pai-eyes` |
-| `room/state` | – | `pai-voice` |
 | `room/stood_up` | – | `pai-eyes` |
 | `schedule/due` | – | `pai-schedule` |
 | `schedule/next` | – | `pai-schedule` |
@@ -84,14 +83,12 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `tasks/sign_in` | kept | `pai-tasks` |
 | `tasks/status` | – | `pai-tasks` |
 | `voice/camera_permit` | – | `pai-voice` |
-| `voice/heard` | – | `pai-voice` |
 | `voice/line` | – | `pai-voice` |
 | `voice/playout` | – | `pai-voice` |
 | `voice/privacy` | – | `pai-voice` |
 | `voice/said` | – | `pai-voice` |
 | `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
 | `voice/state` | – | `pai-voice` |
-| `voice/turn` | – | `pai-voice` |
 
 ## What it writes
 

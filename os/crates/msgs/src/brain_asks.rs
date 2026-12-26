@@ -1028,18 +1028,6 @@ pub fn brain_ask_topics() -> Vec<(&'static str, Declaration)> {
             crate::ServicesLinkedReply::TOPIC,
             crate::ServicesLinkedReply::declaration(),
         ),
-        (
-            crate::ServicesOffered::TOPIC,
-            crate::ServicesOffered::declaration(),
-        ),
-        (
-            crate::ServicesReadRequest::TOPIC,
-            crate::ServicesReadRequest::declaration(),
-        ),
-        (
-            crate::ServicesReadReply::TOPIC,
-            crate::ServicesReadReply::declaration(),
-        ),
         (SkillsOpenRequest::TOPIC, SkillsOpenRequest::declaration()),
         (SkillsOpenReply::TOPIC, SkillsOpenReply::declaration()),
     ]

@@ -993,7 +993,7 @@ request itself, whoever connects: exactly one of `{"person_name": s}`,
 `{"display_name": s}`, `{"timezone": s}`, `{"language": s}`,
 `{"owner_place": …}` or `{"control": bool}` (the table below).
 Without `--enable` every request is refused, "changes after setup are off",
-and nothing is written. **`pai-cloud`, and two other peers by cgroup, may
+and nothing is written. **`pai-cloud`, and three other peers by cgroup, may
 ask:** the socket's group lets
 a `pai` process connect, and the helper then takes its peer's credentials
 (`SO_PEERCRED`) and refuses any peer outside `pai-cloud.service`'s cgroup,
@@ -1012,8 +1012,12 @@ only exactly one key, `{"language": string}` or `{"voice": string}`, is taken
 (`change::voice_asker_may`), the value then checked again by `parse` as the
 app's is (the 8 codes; a name in `ELEVENLABS_VOICES`); any other line from
 it, two keys or the character included, gets the same refusal with nothing
-changed. `PAI_SETTINGS_CHANGE` does not gate
-the voice's asks. Neither restarts anything, so a person may change
+changed. The fourth is `pai-mind.service`, by its cgroup
+(`keys::MIND_CGROUP`), for the person's "forget everything about me" (contract
+[0.297](contract/0.297.md)): only exactly `{"owner_place": null}` is taken
+(`change::mind_asker_may`), so it can have the town cleared and set none.
+`PAI_SETTINGS_CHANGE` does not gate
+the voice's asks, nor these. Neither restarts anything, so a person may change
 either as often as they like, here or in the app. (The restart for new
 character words doesn't count towards `pai-voice.service`'s 10 starts in
 600 s, which are for a voice that fails: `change::restart_voice_asked` clears

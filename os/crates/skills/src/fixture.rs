@@ -73,7 +73,8 @@ pub fn fixture(mode: &str) -> ExitCode {
             caller: |_| false,
             tries: None,
         });
-        let book = Arc::new(Book::default());
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        let book = Arc::new(Book::reporting(Some(tx)));
         let busy = Arc::new(AtomicBool::new(false));
         for (file, from) in [
             ("skill-make.sock", From::Talk),
@@ -92,6 +93,32 @@ pub fn fixture(mode: &str) -> ExitCode {
             .unwrap();
         let case: Value = serde_json::from_slice(&fs::read("cases.json").unwrap()).unwrap();
         let c = &case["cases"][0];
+        if c["part"] == "talk" {
+            use pai_tasks::{
+                engine::{Clock, Engine},
+                store::Store,
+            };
+            let clock = || Clock {
+                boot_id: "pai-sim-scene".into(),
+                monotonic_ms: pai_ipc::monotonic_us() / 1000,
+            };
+            let store = Store::open(&lamp.join("page-work")).unwrap();
+            let mut engine = Engine::open(
+                store,
+                Default::default(),
+                &"a".repeat(32),
+                &"b".repeat(32),
+                &clock(),
+            )
+            .unwrap();
+            let end = rx.recv_timeout(Duration::from_secs(70)).unwrap();
+            engine.page_finished(end, &clock()).unwrap();
+            let seen = engine.progress(&clock(), &Default::default(), None);
+            seen.check().unwrap();
+            progress
+                .publish_json(pai_ipc::monotonic_us(), &seen)
+                .unwrap();
+        }
         loop {
             let Some(msg) = starts.recv(Duration::from_secs(90)).unwrap() else {
                 break;

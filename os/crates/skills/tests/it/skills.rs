@@ -5,8 +5,8 @@ use crate::act_stand_in::ActStandIn;
 use crate::choice_standin;
 use pai_bus::Bus;
 use pai_msgs::{
-    ActAskReply, Faces, Hand, Light, LightPattern, LightRequest, PatternKind, Priority, SkillEvent,
-    SkillStage, Speech, VoiceState,
+    ActAskReply, Faces, Hand, HearingLine, Light, LightPattern, LightRequest, PatternKind,
+    Priority, SkillEvent, SkillStage, VoiceState,
 };
 use pai_skills::{
     Admission, Call, Engine, Permissions, SkillKind, load, load_all, run_tests, run_tests_at,
@@ -5539,18 +5539,23 @@ fn the_program_dances_again_on_dance_again_but_not_on_a_noise() {
     );
     let deadline = Instant::now() + Duration::from_secs(30);
     while !tools.join("tools.json").exists()
-        || bus.subscribers(Speech::TOPICS[0]).unwrap().is_empty()
+        || bus.subscribers(HearingLine::TOPIC).unwrap().is_empty()
     {
         assert!(Instant::now() < deadline, "not loaded");
         std::thread::sleep(Duration::from_millis(50));
     }
     let mut heard = bus
-        .publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();
+    let mut lines = 0;
     let mut hear = |text: &str, finished: bool| {
-        let asked = heard
-            .publish_json(1, &serde_json::json!({"text": text, "finished": finished}))
-            .unwrap();
+        lines += 1;
+        let mut line = heard_line(text, lines);
+        if !finished {
+            line["final"] = false.into();
+            line["until_us"] = 1.into();
+        }
+        let asked = heard.publish_json(1, &line).unwrap();
         assert_eq!(asked.delivered, 1, "the words reached pai-skills");
     };
     let call = || {
@@ -7041,6 +7046,13 @@ fn camera_yes(root: &Path, names: &[&str]) -> PathBuf {
     state
 }
 
+/// A line somebody said aloud, begun at `begun`; one with no words is a sound.
+fn heard_line(text: &str, begun: u64) -> serde_json::Value {
+    let words = (!text.is_empty()).then_some(text);
+    serde_json::json!({"line": format!("l-{begun}"), "final": true, "called": {"open": false},
+        "start_us": begun, "words": words, "opened": "person"})
+}
+
 /// A program on a bus of its own whose skills a test calls by their tools,
 /// with the actions part (which says each colour on
 /// `light/state` at 3, as the real one shows it) and the voice's state
@@ -7061,7 +7073,7 @@ struct ToolProgram {
     /// `act/ask` is served while this is held.
     _acts: Arc<()>,
     voice: pai_bus::Publisher,
-    /// The voice's `voice/heard` publisher: one voice boot until
+    /// The voice's `hearing/line` publisher: one voice boot until
     /// [`ToolProgram::restart_voice`].
     heard: std::sync::Mutex<Option<pai_bus::Publisher>>,
     _running: Running,
@@ -7077,8 +7089,12 @@ impl ToolProgram {
         self.heard_in(text, None);
     }
 
-    /// `text` heard on `voice/heard` as part of turn `request`.
-    fn heard_in(&self, text: &str, request: Option<u64>) {
+    /// `text` heard on `hearing/line` as (more of) the line begun at `begun`, later than any other
+    /// without it.
+    fn heard_in(&self, text: &str, begun: Option<u64>) {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1_000);
+        let begun =
+            begun.unwrap_or_else(|| NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
         let mut heard = self.heard.lock().unwrap();
         heard
             .get_or_insert_with(|| {
@@ -7088,22 +7104,10 @@ impl ToolProgram {
                 Bus::new(self._dir.path().join("bus"))
                     .unwrap()
                     .rescan_every(Duration::ZERO)
-                    .publisher_declared(
-                        pai_msgs::Speech::TOPICS[0],
-                        &pai_msgs::Speech::declaration(),
-                        "voice",
-                    )
+                    .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
                     .unwrap()
             })
-            .publish_json(
-                1,
-                &pai_msgs::Speech {
-                    text: text.into(),
-                    finished: true,
-                    locale: None,
-                    request,
-                },
-            )
+            .publish_json(1, &heard_line(text, begun))
             .unwrap();
     }
 
@@ -7313,8 +7317,7 @@ impl ToolProgram {
         }
     }
 
-    /// The voice starts again: its next `voice/heard` is another boot, and
-    /// it numbers its turns from 1 again.
+    /// The voice starts again: its next line is another boot's.
     fn restart_voice(&self) {
         self.heard.lock().unwrap().take();
     }
@@ -8075,14 +8078,14 @@ impl ToolProgram {
                         self.clock.skip(Duration::from_secs(181));
                     }
                     AfterCut::MalformedWordsWhileSaidAgain | AfterCut::MalformedWordsAtResting => {
-                        // Valid bus envelope, invalid Speech payload. This
+                        // Valid bus envelope, invalid line. This
                         // is a parse failure, not a Subscriber I/O error.
                         self.heard
                             .lock()
                             .unwrap()
                             .as_mut()
                             .unwrap()
-                            .publish_json(1, &serde_json::json!({"text": 17, "finished": true}))
+                            .publish_json(1, &serde_json::json!({"line": 17, "final": true}))
                             .unwrap();
                         if how == AfterCut::MalformedWordsWhileSaidAgain {
                             self.clock.skip(Duration::from_millis(100));
@@ -8822,9 +8825,7 @@ fn a_line_with_no_words_does_not_end_a_search() {
 }
 
 /// lamp-c0a4 (#1871, 21 Oct): the voice started again during a search's
-/// life, numbering its turns from 1, while pai-skills ran on. A person's
-/// words of that new boot end the search, though their turn number is
-/// lower than the one that asked.
+/// life while pai-skills ran on. A person's words of that new boot end the search.
 #[test]
 fn words_after_the_voice_starts_again_end_a_search() {
     let program = ToolProgram::with("look", SEARCH, &[]);
@@ -8833,7 +8834,7 @@ fn words_after_the_voice_starts_again_end_a_search() {
     assert_eq!(program.colours(1), ["white"]);
     assert!(!program.poses(Duration::from_secs(1)).is_empty());
     program.restart_voice();
-    program.heard_in("never mind", Some(1));
+    program.heard("never mind");
     program.clock.skip(Duration::from_millis(300));
     assert_eq!(
         program.colours_within(1, Duration::from_millis(600)),
@@ -10988,7 +10989,7 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
         .publisher_declared(RoomPresence::TOPIC, &RoomPresence::declaration(), "eyes")
         .unwrap();
     let mut heard = bus
-        .publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();
     let mut reached = bus
         .publisher_declared(LightReached::TOPIC, &LightReached::declaration(), "ring")
@@ -11035,7 +11036,7 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
     let deadline = Instant::now() + Duration::from_secs(10);
     while !tools.join("call.sock").exists()
         || bus.subscribers(RoomPresence::TOPIC).unwrap().is_empty()
-        || bus.subscribers(Speech::TOPICS[0]).unwrap().is_empty()
+        || bus.subscribers(HearingLine::TOPIC).unwrap().is_empty()
     {
         assert!(Instant::now() < deadline, "guard mode was never loaded");
         std::thread::sleep(Duration::from_millis(50));
@@ -11090,12 +11091,7 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
     let asked = heard
         .publish_json(
             1,
-            &Speech {
-                text: "Lamp, keep an eye on things while I'm out".into(),
-                finished: true,
-                locale: None,
-                request: None,
-            },
+            &heard_line("Lamp, keep an eye on things while I'm out", 1),
         )
         .unwrap();
     assert_eq!(asked.delivered, 1, "the words reached pai-skills");
@@ -11333,7 +11329,7 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
         .publisher_declared(RoomPresence::TOPIC, &RoomPresence::declaration(), "eyes")
         .unwrap();
     let mut heard = bus
-        .publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();
     let mut outranked = bus
         .publisher_declared(
@@ -11367,7 +11363,7 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
     let deadline = Instant::now() + Duration::from_secs(10);
     while !tools.join("call.sock").exists()
         || bus.subscribers(RoomPresence::TOPIC).unwrap().is_empty()
-        || bus.subscribers(Speech::TOPICS[0]).unwrap().is_empty()
+        || bus.subscribers(HearingLine::TOPIC).unwrap().is_empty()
     {
         assert!(Instant::now() < deadline, "guard mode was never loaded");
         std::thread::sleep(Duration::from_millis(50));
@@ -11408,12 +11404,7 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
     let asked = heard
         .publish_json(
             1,
-            &Speech {
-                text: "Lamp, keep an eye on things while I'm out".into(),
-                finished: true,
-                locale: None,
-                request: None,
-            },
+            &heard_line("Lamp, keep an eye on things while I'm out", 1),
         )
         .unwrap();
     assert_eq!(asked.delivered, 1, "the words reached pai-skills");
@@ -11533,7 +11524,7 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
         .publisher_declared(RoomPresence::TOPIC, &RoomPresence::declaration(), "eyes")
         .unwrap();
     let mut heard = bus
-        .publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();
     let mut outranked = bus
         .publisher_declared(
@@ -11570,7 +11561,7 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
     let deadline = Instant::now() + Duration::from_secs(10);
     while !tools.join("call.sock").exists()
         || bus.subscribers(RoomPresence::TOPIC).unwrap().is_empty()
-        || bus.subscribers(Speech::TOPICS[0]).unwrap().is_empty()
+        || bus.subscribers(HearingLine::TOPIC).unwrap().is_empty()
     {
         assert!(Instant::now() < deadline, "guard mode was never loaded");
         std::thread::sleep(Duration::from_millis(50));
@@ -11608,16 +11599,14 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
         say(presence, true);
         say(presence, false);
     };
+    // Each time a line of its own.
+    let begun = std::cell::Cell::new(0);
     let speak = |heard: &mut pai_bus::Publisher| {
+        begun.set(begun.get() + 1);
         let asked = heard
             .publish_json(
                 1,
-                &Speech {
-                    text: "Lamp, keep an eye on things while I'm out".into(),
-                    finished: true,
-                    locale: None,
-                    request: None,
-                },
+                &heard_line("Lamp, keep an eye on things while I'm out", begun.get()),
             )
             .unwrap();
         assert_eq!(asked.delivered, 1, "the words reached pai-skills");
@@ -11771,7 +11760,7 @@ fn guard_mode_counts_nothing_once_the_ring_has_not_confirmed_its_mark_for_30_s()
         .publisher_declared(RoomPresence::TOPIC, &RoomPresence::declaration(), "eyes")
         .unwrap();
     let mut heard = bus
-        .publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();
     let mut reached = bus
         .publisher_declared(LightReached::TOPIC, &LightReached::declaration(), "ring")
@@ -11798,7 +11787,7 @@ fn guard_mode_counts_nothing_once_the_ring_has_not_confirmed_its_mark_for_30_s()
     let deadline = Instant::now() + Duration::from_secs(10);
     while !tools.join("call.sock").exists()
         || bus.subscribers(RoomPresence::TOPIC).unwrap().is_empty()
-        || bus.subscribers(Speech::TOPICS[0]).unwrap().is_empty()
+        || bus.subscribers(HearingLine::TOPIC).unwrap().is_empty()
     {
         assert!(Instant::now() < deadline, "guard mode was never loaded");
         std::thread::sleep(Duration::from_millis(50));
@@ -11831,12 +11820,7 @@ fn guard_mode_counts_nothing_once_the_ring_has_not_confirmed_its_mark_for_30_s()
     let asked = heard
         .publish_json(
             1,
-            &Speech {
-                text: "Lamp, keep an eye on things while I'm out".into(),
-                finished: true,
-                locale: None,
-                request: None,
-            },
+            &heard_line("Lamp, keep an eye on things while I'm out", 1),
         )
         .unwrap();
     assert_eq!(asked.delivered, 1, "the words reached pai-skills");
@@ -14870,22 +14854,22 @@ fn unplug_with_turn_off(
         std::thread::sleep(Duration::from_millis(10));
     }
     let mut voice = bus
-        .publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();
     let mut room = bus
         .publisher_declared(
-            pai_msgs::RoomState::TOPIC,
-            &pai_msgs::RoomState::declaration(),
-            "voice",
+            pai_msgs::WorldState::TOPIC,
+            &pai_msgs::WorldState::declaration(),
+            "world",
         )
         .unwrap();
     if busy {
         room.publish_json(
             pai_ipc::monotonic_us(),
-            &pai_msgs::RoomState {
-                state: pai_msgs::Room::Busy,
-                another_voice: None,
-            },
+            &json!({"people_in_view": 0, "known_in_view": 0, "facing_lamp": 0, "someone_talking": false,
+"talking_to": "each_other", "voices_recent": 1, "conversation_open": false, "window_left_ms": 0,
+"tasks_running": 0, "privacy": "open", "muted": false, "quiet_hours": false, "room": "busy",
+"at_ms": 1, "seq": 1}),
         )
         .unwrap();
     }
@@ -14995,12 +14979,7 @@ fn unplug_with_turn_off(
             voice
                 .publish_json(
                     pai_ipc::monotonic_us(),
-                    &Speech {
-                        text: text.into(),
-                        finished: true,
-                        locale: None,
-                        request: None,
-                    },
+                    &heard_line(text, pai_ipc::monotonic_us()),
                 )
                 .unwrap();
         }

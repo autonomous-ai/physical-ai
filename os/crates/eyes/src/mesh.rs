@@ -304,7 +304,7 @@ pub const SPEECH_AFTER_PIECE_US: u64 = 3_000_000;
 const FINISHED_KEPT: usize = 16;
 /// `on` exactly (development, the live attention check; #9157): the voice's
 /// own detector, `voice/activity`, opens the line too. The product voice says
-/// a line on `voice/heard` only once it is finished, so without it the
+/// a line on `hearing/line` only once it is finished, so without it the
 /// speaking read's gate opens after the words, not while they come.
 pub const HEARD_ACTIVITY_ENVIRONMENT: &str = "PAI_EYES_HEARD_ACTIVITY";
 /// [`Heard::span`]: a line stays open this long past its last speech mark, so
@@ -324,7 +324,7 @@ impl Heard {
     /// its number, and the next line is never swallowed (#9796's HOLD
     /// P2-1): a late piece keeps the speaking read's line only
     /// [`SPEECH_AFTER_PIECE_US`] (the ASD gate, as any piece,
-    /// [`LINE_MOST_US`]). The product voice says a line on `voice/heard` only
+    /// [`LINE_MOST_US`]). The product voice says a line on `hearing/line` only
     /// once it is finished, so it sends no piece to come late.
     pub fn words(&mut self, finished: bool, request: Option<u64>, now_us: u64) {
         if finished && let Some(request) = request {
@@ -346,7 +346,7 @@ impl Heard {
     /// a `speaking` mark opens the line, for the speaking read and the ASD
     /// gate alike, until [`SPEECH_AFTER_PIECE_US`] past the last mark (never
     /// shortening a longer tail already given), or [`AFTER_LINE_US`] past its
-    /// finish on `voice/heard`. A pause mark changes nothing, nor does a mark
+    /// finish on `hearing/line`. A pause mark changes nothing, nor does a mark
     /// made at or before its request's finish (one read late); a mark after
     /// it counts, since the voice can give a late transcript the next turn's
     /// number.
@@ -778,7 +778,7 @@ mod tests {
         heard.activity(false, 3, 4_500_000);
         assert!(heard.speech(4_000_000 + SPEECH_AFTER_PIECE_US));
         assert!(!heard.speech(4_000_001 + SPEECH_AFTER_PIECE_US));
-        // The line's finish on voice/heard gives the window's tail, and a
+        // The line's finish on hearing/line gives the window's tail, and a
         // speech mark made before the finish but read after it changes nothing.
         heard.words(true, Some(3), 5_000_000);
         assert!(heard.speech(5_000_000 + AFTER_LINE_US));

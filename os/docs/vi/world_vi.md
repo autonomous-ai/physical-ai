@@ -8,9 +8,9 @@ cử động gì. Unit sản phẩm khởi động nó sau khi thiết lập.
 ```
  humans/faces/tracked ─┐
  humans/familiar ──────┤
- room/presence, room/state
+ room/presence ────────┤
  name/heard ───────────┤
- voice/state, voice/line, voice/heard, voice/said, voice/playout, voice/turn
+ hearing/line, call/verdict, voice/state, voice/line, voice/said, voice/playout
  voice/mute, voice/privacy ─► pai-world ──► world/state  (khi thay đổi, và mỗi giây một lần)
  tasks/status ─────────┤                         │
  schedule/due ─────────┤                         ├─► Policy (bước 3, công tắc riêng)
@@ -30,9 +30,9 @@ một lần, mỗi giá trị có hiệu lực 3 giây.
 | `people_in_view` | Số khuôn mặt đang trong tầm nhìn | `humans/faces/tracked`, mới trong 5 giây |
 | `known_in_view` | Trong số đó, người mà mắt nhận ra, chỉ là số đếm: 0 hoặc 1, không bao giờ là ai, và không bao giờ nhiều hơn số khuôn mặt trong tầm nhìn. Một danh sách khuôn mặt không có ai sẽ xoá sự nhận ra đó: khuôn mặt tiếp theo chỉ được tính khi mắt nhận ra họ | `humans/familiar`, mới trong 5 giây |
 | `facing_lamp` | Số khuôn mặt nhìn vào đèn: theo mắt của họ khi mắt đã được đọc, nếu không thì theo hướng đầu | trường `looking` của khuôn mặt, nếu không có thì `facing` |
-| `someone_talking` | Một câu của người được nghe trong 2 giây gần nhất, hoặc điểm tiếng nói của tai từ 0,6 trở lên trong một khoảng nghe không có giọng của chính đèn | `voice/heard`, `ears/classes` |
-| `talking_to` | `lamp` khi câu mới nhất được trả lời; `each_other` khi câu bị giữ lại mà có từ hai người trong tầm nhìn hoặc nghe thấy giọng khác; `unknown` trong các trường hợp còn lại, và 30 giây sau phán quyết mới nhất | `voice/turn`, hoặc, khi giọng nói không phát phán quyết, một câu đã xong được trả lời (`voice/said` cùng số yêu cầu) hay không trong 10 giây |
-| `voices_recent` | 0 khi không nghe câu nào trong 60 giây, 1 khi có câu, 2 khi giọng nói thấy một giọng khác | `voice/heard`, `another_voice` của `room/state` |
+| `someone_talking` | Một câu của người được nghe trong 2 giây gần nhất, hoặc điểm tiếng nói của tai từ 0,6 trở lên trong một khoảng nghe không có giọng của chính đèn | `hearing/line`, `ears/classes` |
+| `talking_to` | `lamp` khi câu mới nhất có người nói thành tiếng là dành cho đèn; `each_other` khi câu đó không dành cho đèn và có từ hai người trong tầm nhìn; `unknown` trong các trường hợp còn lại, và 30 giây sau khi câu được phán quyết. Câu gõ và câu của máy tính không cho biết gì về căn phòng | `hearing/line`, và `call/verdict` đã chốt của nó |
+| `voices_recent` | 0 khi không có câu nào được nói thành tiếng trong 60 giây, 1 khi có | `hearing/line` |
 | `lamp_last_spoke_ms_ago` | Lời mới nhất của đèn kết thúc cách đây bao lâu; 0 khi giọng nói báo đang nói (trạng thái được phát trong 3 giây). Vắng mặt cho đến khi đèn đã nói | `voice/playout`, `voice/state` rời `speaking`, `voice/line` của một câu trả lời |
 | `lamp_last_spoke_kind` | `answer` (trả lời một yêu cầu), `reminder` (một câu không có yêu cầu, trong 60 giây sau một lời nhắc đến hạn), `greeting` (không còn từ khi lời chào của giọng nói trên `voice/arrival` bị bỏ, #2825: không chương trình nào gửi `voice/arrival`, và pai-world không còn đọc nó, 21/12/2026), `other` | `voice/line`, `schedule/due` |
 | `conversation_open` | Một lượt đang diễn ra (đang nghe, đang nghĩ hoặc đang nói, theo trạng thái giọng nói phát trong 3 giây), cửa sổ đang mở, hoặc một lời gọi được cho qua trong 15 giây mang theo của nó | `voice/state`, `name/heard` |
@@ -41,7 +41,7 @@ một lần, mỗi giá trị có hiệu lực 3 giây.
 | `privacy` | Nút trượt micro: `open`, `closed`, hoặc `unknown` khi không đọc được trong giây vừa qua hoặc đọc bị lỗi. Chỉ tính lần đọc mà chính bộ đọc của giọng nói chấp nhận (`MicrophonePrivacy::from_message` theo đồng hồ của lần khởi động này): một lease (thời hạn hiệu lực) không hợp lệ, của lần khởi động khác, hoặc có tin và lease không khớp nhau đều bị từ chối. Không bao giờ đoán là mở | `voice/privacy` |
 | `muted` | Chế độ tắt tiếng của chính giọng nói, tách biệt với nút trượt, theo giá trị được phát trong 3 giây của nó; không được phát thì không tính là tắt tiếng | `voice/mute` |
 | `quiet_hours` | Trong giờ yên lặng chủ đèn đặt trong app (mặc định tắt: không bao giờ), theo múi giờ của đèn | `pai_local_time::quiet_hours`, `--zone system` |
-| `room` | `quiet`, `busy` hoặc `unknown`; `unknown` khi nguồn phát của nó đã mất | `room/state` |
+| `room` | `busy` khi 3 câu không dành cho đèn rơi trong 60 giây (2 câu nếu phòng đang được biết là yên), cho tới 60 giây sau câu cuối trong số đó, hoặc sau câu đầu tiên dành cho đèn kể từ đó. Rồi `quiet`, và cũng `quiet` sau 5 phút không có câu nào như vậy. Trước đó là `unknown`. Một câu nói chồng lên lời của đèn chỉ kéo dài cuộc nói chuyện của phòng đang bận, không tạo ra nó | hai topic trên |
 | `at_ms`, `seq` | Thời điểm tạo ảnh chụp (đồng hồ đơn điệu của đèn, ms) và số thứ tự kể từ khi pai-world khởi động | |
 
 ## Khi một giác quan ngừng
@@ -56,9 +56,8 @@ Mỗi trạng thái chỉ đáng tin trong chừng mực topic của nó cam k�
   đầu tiên của một nguồn phát mới cho thấy giọng nói đã khởi động lại, cửa sổ
   mất theo giọng nói: giọng nói khởi động lại không giữ cửa sổ nào, chỉ lời
   của chính nó mới mở cửa sổ.
-- `room/state` chỉ được phát khi thay đổi, bởi một nguồn phát tự báo còn sống
-  giữa các lần thay đổi: giá trị đứng nguyên dù không đổi bao lâu, và thành
-  `unknown` khi bus báo nguồn phát đã mất.
+- `room` do chính `pai-world` phán đoán (`talk.rs`) và không lưu vào file: sau khi khởi động
+  nó là `unknown` cho tới khi có người nói chuyện với nhau, hoặc đã qua 5 phút không có chuyện đó.
 - `room/presence` và `voice/mute` có hiệu lực 3 giây, khuôn mặt và sự nhận ra
   5 giây: cũ hơn thì coi như không biết.
 - `tasks/status` giữ giá trị cuối cùng: nó được phát khi thay đổi.
@@ -135,7 +134,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 
 `signals`, `happened` và `memory` ở lại trên đèn, và `pai-skills` bỏ chúng khỏi `world/state` trước khi một skill nhìn thấy. Không mô hình nào được kể toàn bộ `signals`: bộ não nêu tên từng trường mà nó dùng. Một tin không bao giờ dài hơn mức bus nhận: các mục cũ nhất của `happened` bị bỏ trước.
 
-**Điều gì đã xảy ra, kèm lời nói: `happened`** (`pai_msgs::WorldHappened`, contract 0.149; `happened.rs`). Một danh sách trong `world/state`, để không bên nào phải tự ghép khoảnh khắc từ các topic riêng của giác quan. Mỗi mục là một câu nghe được (`heard`), kết luận của `pai-mind` về câu đó (`judged`), điều đèn đã nói (`said`), kết quả của một hành động (`outcome`), hoặc một thay đổi trong phòng như trên `world/events`. `at_us` là lúc nó kết thúc, `since_us` là lúc nó bắt đầu: từ đầu tiên của một câu; với một hành động là lúc nó được yêu cầu. Vì vậy một câu bắt đầu giữa hai thời điểm của một hành động là câu nói chen vào nó. Với lời nói, khoảng thời gian tới âm thanh đầu tiên cũng nằm giữa hai thời điểm đó: câu bắt đầu lúc ấy có trước khi đèn phát ra tiếng, nên không phải là ngắt lời.
+**Điều gì đã xảy ra, kèm lời nói: `happened`** (`pai_msgs::WorldHappened`, contract 0.149; `happened.rs`). Một danh sách trong `world/state`, để không bên nào phải tự ghép khoảnh khắc từ các topic riêng của giác quan. Mỗi mục là một câu nghe được (`heard`), kết luận của `pai-mind` về câu đó (`judged`), điều đèn đã nói (`said`), kết quả của một hành động (`outcome`), hoặc một thay đổi trong phòng như trên `world/events`. Mục nào nói về khuôn mặt của ai thì có `face{n, away_s}` (hợp đồng 0.284), viết một lần: `n` là số của chính khuôn mặt đó, như `people[].face.n`, vì `ref` có thể là id đầu tiên của một người nay đã có id khác; `away_s`, đi với `known`, là họ đã vắng bao lâu. `at_us` là lúc nó kết thúc, `since_us` là lúc nó bắt đầu: từ đầu tiên của một câu; với một hành động là lúc nó được yêu cầu. Vì vậy một câu bắt đầu giữa hai thời điểm của một hành động là câu nói chen vào nó. Với lời nói, khoảng thời gian tới âm thanh đầu tiên cũng nằm giữa hai thời điểm đó: câu bắt đầu lúc ấy có trước khi đèn phát ra tiếng, nên không phải là ngắt lời.
 
 - **Mỗi thứ một lần, theo thứ tự, có số.** `n` chỉ tăng, kể cả khi khởi động lại, nên bên đọc chỉ cần giữ số cuối đã lấy. Những gì đọc được trong một lượt được xếp theo thời điểm của chúng. Câu được báo lại chỉ kể một lần, và câu đèn đã nói xong chỉ được kể bằng chính lời của nó.
 - **Một câu không bao giờ chờ kết luận về nó,** vì `pai-mind` có thể đang chờ stream đọc chính câu đó.
