@@ -2719,7 +2719,7 @@ impl Stream {
     }
 
     /// What of [`Self::facts`] is a change for a skill: who is there, how long somebody has sat, the
-    /// air, a routine due, work under way. Their head down and music are told, but are no change: with
+    /// air, a routine due, work they asked for. Their head down and music are told, but are no change: with
     /// somebody there it is asked each minute they sit. The lamp's own doing is told, but is no change: its body's
     /// share alone moved in nearly every step, and each asked again (#12964 c8085397522). So is how they
     /// sit and for how long they were seen at work, measured anew with each look: which work it is
@@ -2781,8 +2781,26 @@ impl Stream {
             of_the_desk(view, now_us, false),
             unwell,
             crate::linked::told(view.linked.as_deref()),
-            self.under_way(view, minute)
+            self.asked_work(view, minute)
         )
+    }
+
+    /// The work under way that a person asked for. What the lamp began by itself is its own doing: with its
+    /// begin and its end a change, a skill was picked again while it ran, for the very light and droop it
+    /// had just brought (the test lamp, 26 Dec: 20 of 27 picks within a minute of the one before).
+    fn asked_work(&self, view: &View, now_us: u64) -> String {
+        let work = view.works.iter().flat_map(|works| &works.tasks);
+        work.filter(|work| work.status == pai_msgs::WorkStatus::Started && work.cause.is_some())
+            .filter(|work| work.waits_for != Some(pai_msgs::WaitsFor::Turn))
+            .filter(|work| {
+                let own = work.ask.as_deref().and_then(|ask| self.words_of(ask));
+                own.is_none()
+            })
+            .filter_map(|work| {
+                let since = for_how_long(now_us.saturating_sub(work.line_us));
+                Some(format!("{}, for {since}\n", work.skill.as_deref()?))
+            })
+            .collect()
     }
 
     /// Asks whether one of the skills fits ([`crate::fits`]), once something [changed](Self::changed)
@@ -2793,7 +2811,9 @@ impl Stream {
         }
         let moment = self.changed(view, now_us);
         let mut fits = moment.clone();
-        for past in self.past.iter().filter(|past| past.is_news()) {
+        // An act is the lamp's own, whichever part asked for it: a skill's light, a glow while it is spoken to.
+        let news = |past: &&Happening| past.is_news() && !matches!(past.what, What::Act(_));
+        for past in self.past.iter().filter(news) {
             // `pai-call`'s word on a line is news too.
             let to_lamp = match &past.what {
                 What::Heard(heard) => heard.to_lamp,
