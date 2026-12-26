@@ -117,6 +117,7 @@ impl Line<'_> {
             said_us: None,
             caller: None,
             task: None,
+            withheld: None,
         };
         let bad =
             |invalid: pai_msgs::Invalid| io::Error::new(io::ErrorKind::InvalidInput, invalid.0);
@@ -282,7 +283,7 @@ mod tests {
         };
         let words = line(Says::Words("Hi."), true);
         let asks = |line: &Line| ask(&bus, "setup", line, Instant::now() + Duration::from_secs(5));
-        let soon = Instant::now() + Duration::from_millis(300);
+        let soon = Instant::now() + Duration::from_secs(2);
         assert!(ask(&bus, "setup", &words, soon).is_err(), "nobody is there");
         let mut ends = [
             "spoken",
