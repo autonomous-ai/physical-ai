@@ -15,7 +15,10 @@
 //! joins under the lock the feed tells under ([`Feed::join`]): the client
 //! is given that value, then everything the feed has after it, so no value
 //! falls between the two and none comes twice or out of order.
-use crate::{camera_topic, channels};
+use crate::{
+    camera_topic, channels,
+    old_mute::{Ears, OldMute},
+};
 use base64::Engine as _;
 use pai_bus::{Bus, Header, Kind, Message, Now, Subscriber};
 use pai_msgs::{MicrophonePrivacy, VoiceMute};
@@ -246,6 +249,7 @@ enum Held {
     Topic(String),
     Camera,
     Mood,
+    Mute,
     Gestures,
 }
 
@@ -375,6 +379,28 @@ impl Feeds {
                     let _done = Done(&done);
                     watch(&camera, &voice, told, stop);
                 });
+            }))
+        })
+    }
+
+    /// The feed of `voice/mute` ([`OldMute`]): the bridge's own word of it.
+    pub fn mute(&self, bus: &Bus, from: VoiceFrom) -> io::Result<Arc<Feed>> {
+        self.hold(Held::Mute, |told| {
+            let mut ears = Ears::on(bus, from)?;
+            let bus = bus.clone();
+            let mut mute = OldMute::new(bus.now().monotonic_us);
+            ears.kept(&mut mute);
+            if let Some(message) = mute.tells(bus.now().monotonic_us, bus.now().unix_ms) {
+                told.tell(&message);
+            }
+            Ok(Box::new(move |told, stop| {
+                while !stop.now() {
+                    ears.listen(&mut mute);
+                    let now = bus.now();
+                    if let Some(message) = mute.tells(now.monotonic_us, now.unix_ms) {
+                        told.tell(&message);
+                    }
+                }
             }))
         })
     }

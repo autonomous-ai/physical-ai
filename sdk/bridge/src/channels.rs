@@ -41,6 +41,8 @@ pub enum Source {
     Made(crate::feeds::Made),
     /// [`MOOD_STATE_TOPIC`], told by the bridge out of `expression/state`.
     Mood,
+    /// `voice/mute`, told by the bridge from the gate's mute and the old voice's ([`crate::old_mute`]).
+    Mute,
     /// A deployed app's lines, `apps/<name>/log`.
     AppLog,
 }
@@ -50,7 +52,11 @@ pub enum Source {
 pub const MOOD_STATE_TOPIC: &str = "mood/state";
 
 /// The channels the bridge makes, whose names a bus topic cannot have here.
-pub const MADE_TOPICS: [&str; 2] = [CAMERA_TOPIC, crate::slow::EVENTS_TOPIC];
+pub const MADE_TOPICS: [&str; 3] = [
+    CAMERA_TOPIC,
+    crate::slow::EVENTS_TOPIC,
+    pai_msgs::VoiceMute::TOPIC,
+];
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Channel {
@@ -102,7 +108,7 @@ impl Table {
             next: 1,
             by_id: BTreeMap::new(),
         };
-        // Neither keeps a value: a frame or an event is sent as it comes.
+        // The first two keep no value: a frame or an event is sent as it comes.
         table.add(
             &Found::new(CAMERA_TOPIC, CAMERA_SCHEMA_NAME, EVENT),
             CAMERA_SCHEMA,
@@ -112,6 +118,15 @@ impl Table {
             &Found::new(crate::slow::EVENTS_TOPIC, UNDECLARED, EVENT),
             PERMISSIVE,
             Source::Made(crate::feeds::Made::ThinkSlowEvents),
+        );
+        table.add(
+            &Found::new(
+                pai_msgs::VoiceMute::TOPIC,
+                pai_msgs::VoiceMute::TYPE,
+                LATEST,
+            ),
+            PERMISSIVE,
+            Source::Mute,
         );
         table
     }
