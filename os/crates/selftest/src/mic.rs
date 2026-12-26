@@ -453,9 +453,9 @@ fn judged(declared: bool, heard: &Result<Heard, String>, usb: Option<&Usb>) -> P
             );
         }
         let why = if declared {
-            "no sound for 2 s: the microphone is closed (privacy switch) or pai-voice stopped giving it"
+            "no sound for 2 s: the microphone is closed (privacy switch) or pai-sound stopped giving it"
         } else {
-            "nothing was ever said on mic2/audio: pai-voice gives it only with PAI_BUS=on and PAI_BUS_AUDIO=on"
+            "nothing was ever said on mic2/audio: is pai-sound running?"
         };
         return PartResult::new(part, Verdict::NotChecked, why);
     }
