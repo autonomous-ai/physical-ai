@@ -31,7 +31,7 @@ import struct
 import sys
 
 SCENES = ("line", "posture", "reminder", "reminder-stalled", "company-unanswered", "company-answered",
-          "task", "task-write", "task-plan", "task-stop", "task-stop-late", "task-two", "task-fails",
+          "task", "task-write", "task-plan", "task-stop", "task-stop-late", "task-two", "task-fails", "task-long",
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "thought-laugh", "thought-note", "thought-welcome",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-two-talking", "first-faced", "first-rest",
@@ -1483,6 +1483,23 @@ def scene_task_fails(messages, report, args, requests):
     telling = [t for r in requests or [] for t in texts(r, newest=True) if "has a word for them" in t]
     right = bool(telling) and all('"stands":"failed"' in t for t in telling)
     report.check(right, "tells-that-it-failed", "the lamp was asked to tell that it failed" if right else f"asked to tell: {telling}")
+    work_told_once(messages, report)
+
+
+def scene_task_long(messages, report, args, requests):
+    """A result longer than `tasks/progress` holds is told by a model that was given all of it; asked for the whole list,
+    the talk reads the rest from `pai-tasks`, and says it."""
+    last = "train sp3"
+    works = [w for m in on(messages, "tasks/progress") for w in m.payload.get("tasks") or [] if w.get("note")]
+    if not report.check(bool(works), "it-ended", f"with its answer, {len(works)} times" if works else "no work with an answer on `tasks/progress`"):
+        return
+    cut = all(w["note"].endswith("…") and last not in w["note"].lower() for w in works)
+    report.check(cut, "topic-has-its-beginning", "the topic has the beginning alone" if cut else "the list ends on the topic: the scene shows nothing")
+    telling = [t for r in requests or [] for t in texts(r, newest=True) if "has a word for them" in t]
+    right = bool(telling) and all(last in t for t in telling)
+    report.check(right, "told-knowing-all", "the lamp was asked to tell it with the whole list" if right else f"asked to tell: {telling}")
+    read = [t for r in requests or [] for t in texts(r, newest=True) if last in t and "has a word for them" not in t]
+    report.check(bool(read), "read-whole", "asked for the whole list, the talk was given its end" if read else "the talk was never given the list's end")
     work_told_once(messages, report)
 
 
