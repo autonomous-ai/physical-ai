@@ -62,9 +62,9 @@ aren't sure which place they mean, ask first.";
 
 /// What is added to [`DESCRIPTION`] while an area is set (`setup/place`). The area's name isn't told:
 /// it goes to the model with a search that is about here, and with no other line.
-pub const HERE: &str = " A person has set in the app which area you stand in, and the search can add \
-it. For the weather, what is near, or anything else about here with no other place named, set \
-`here`, and never ask them where that is.";
+pub const HERE: &str = " A person has set in the app which area you stand in, so nobody has to tell \
+you. With `here` the search looks there: for the weather, what is near, or anything else about here \
+with no other place named.";
 
 /// How the model is to tell what was found.
 pub const TELLING: &str = "Say what you found in a sentence or two. A price you find may be out of \

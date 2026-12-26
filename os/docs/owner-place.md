@@ -141,7 +141,7 @@ file. `pai-mind` goes by the name alone, and by no list of words:
 
 - **While one is set, `web_search` has `here`:** the model sets it for a question about
   where the lamp stands with no other place named (the weather, what is near). It is told
-  that an area is set and not which. Its description says never to ask them for it.
+  that an area is set, so that nobody has to be asked, and not which.
 - **`pai-mind` adds the area:** the search begins with it and the country of the time zone
   ("Thao Dien, Thu Duc, Vietnam: rain tonight"). The model reads that search with what came,
   so it can say where it looked. This is the only time it is told the name.
