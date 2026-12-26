@@ -566,11 +566,14 @@ impl Change {
     }
 
     /// What a part's reply says of them: its `changes`, one for each thing, or its own `thing`, `was` and `now`.
+    /// One that says nothing of how it was or is stays out: an end with it would be refused, and whoever asked
+    /// would hear of none.
     pub fn of_reply(result: &serde_json::Value) -> Vec<Self> {
         let one = || Self::deserialize(result).map(|one| vec![one]);
-        Vec::deserialize(&result["changes"])
-            .or_else(|_| one())
-            .unwrap_or_default()
+        let said = Vec::<Self>::deserialize(&result["changes"]).or_else(|_| one());
+        let mut said = said.unwrap_or_default();
+        said.retain(|change| change.check().is_ok());
+        said
     }
 
     /// `changes` behind an act, for a model: "your light: white at level 3 of 5 -> red at level 3 of 5".

@@ -404,6 +404,9 @@ fn an_outcome_is_the_contracts_one_event_for_every_actor() {
         "your volume: 60 -> 50; sit-back skill: on -> off, until you start again"
     );
     assert!(Change::of_reply(&json!({"value": 3, "was": 2})).is_empty());
+    // One never set says nothing of how it was: the end goes without it, and is told.
+    let never_set = json!({"changes": [{"thing": "your pace", "was": " ", "now": "slow"}, volume]});
+    assert_eq!(Change::of_reply(&never_set), one);
     for outcome in [Went::Did, Went::Failed] {
         let end = RobotOutcome {
             outcome,
