@@ -5,3 +5,4 @@ skills/lib.rs retired::RETIRED	plumbing	The names of former core skills whose fo
 skills/opened.rs AFTER_AN_ERROR	plumbing	the pause before the bus is tried again after an error
 skills/opened.rs ANSWER_WITHIN	plumbing	how long the asker's reply waits for the main loop, as for skills/run; then it is told busy
 skills/opened.rs ONE_WAIT	plumbing	one wait for an ask before the thread looks again
+skills/wish.rs CHANGE_WAIT	plumbing	The manage helper needs enough time to acquire the folder lock and answer

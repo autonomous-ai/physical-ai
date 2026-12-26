@@ -22,21 +22,11 @@
 //!     in the app, with `PAI_SKILL_UPLOAD=on` ([`crate::upload_skill`]):
 //!     `{"kept": {...}}` once checked and kept, then put on at once and
 //!     said aloud as a made-here skill is, or `{"refused": WHY}`.
-//! - **Made here.** A `make` is written by the lamp's own chat with the
-//!   voice's own example, check and one repair
-//!   ([`crate::make_skill_local::make_kept`], [`make_here`]); with
-//!   `PAI_MAKE_SKILL_AGENT` on, one it didn't make goes to the lamp's
-//!   agent by the voice make's own hand-over, with the skill-creator guide
-//!   under `PAI_MAKE_AGENT_GUIDE` ([`crate::make_skill_agent`]); kept as
-//!   made from [`LOCAL_STORE`], and once kept it is put on at once
-//!   (`made_skill::put_on`, and the manage helper's own check of the mark
-//!   it makes, `made_skill::going_on`). The lamp then says one short line
-//!   through the say service, at a good moment: `made_skill::on_line` ("I
-//!   made evening dim, and it's on."), or `made_skill::not_on_line` with
-//!   why it isn't on. No ask is said and no yes is waited for, but for a
-//!   skill with code of its own (#6307, `PAI_MADE_SCRIPTS`): left off,
-//!   said back as a voice make's is and kept as asked, its yes then taken
-//!   on the second route as a voice make's (`put_on_line`).
+//! - **The lamp agent** receives the brief through pai-tasks. Only
+//!   pai-skills checks and installs the package. The app sees the state
+//!   tied to its own request id. The lamp speaks the install result.
+//! - **Spoken requests** come only from pai-act for the person's line.
+//!   They cannot read app history, upload files, or replace a Store skill.
 //! - **Kept** beside the made skills, in their root-only folder: the app's
 //!   asks, at most [`MOST_ASKS`] ([`APP_INDEX`]), each its request id,
 //!   when, the task it became, and why it wasn't kept if it wasn't. Never
@@ -1144,6 +1134,52 @@ fn accept(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn talk_and_app_cannot_use_each_others_door() {
+        for (unit, uid, ok) in [
+            ("pai-act.service", 23, true),
+            ("pai-act.service", 0, false),
+            ("pai-cloud.service", 23, false),
+            ("pai-mind.service", 23, false),
+        ] {
+            let caller = pai_ipc::caller::Caller {
+                pid: 1,
+                uid,
+                unit: Some(unit.into()),
+            };
+            assert_eq!(talk_caller_may(Some(&caller), Some(23)), ok);
+            assert!(!(ok && app_caller_may(Some(&caller), Some(23))));
+        }
+        let talk = json!({"op":"make_skill","work":"Show blue","cause":"heard-1","id":"act-2"});
+        for bad in [
+            json!({"make":{}}),
+            json!({"talk":talk,"upload":{}}),
+            json!({"talk":{"op":"run"}}),
+        ] {
+            assert_eq!(
+                talk_answer(&bad.to_string(), |_, _, _| panic!())["accepted"],
+                false
+            );
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let good = json!({"talk":talk}).to_string();
+        assert_eq!(
+            talk_answer(&good, move |op, work, from| tx
+                .send((op, work, from))
+                .unwrap())["accepted"],
+            true
+        );
+        assert_eq!(
+            rx.recv().unwrap(),
+            (
+                "make_skill".to_owned(),
+                "Show blue".to_owned(),
+                "local:talk:heard-1".to_owned()
+            )
+        );
+        assert_eq!(talk_answer(&good, |_, _, _| panic!())["accepted"], false);
+    }
 
     /// App Only's P2 on #5985: with no spoken yes, only pai-cloud (its
     /// unit, run as the voice's own user) may use the app-make socket; any
