@@ -1367,6 +1367,7 @@ fn the_products_reset_wipes_the_lamps_name_and_the_unit_runs_the_helper() {
     assert!(wiped("/etc/pai/person"));
     // The chosen voice and character words, beside the language (#5394).
     assert!(wiped(pai_msgs::chosen_voice::VOICE_FILE));
+    assert!(wiped("/etc/pai/setup/speech-speed"));
     assert!(wiped(pai_msgs::chosen_voice::CHARACTER_FILE));
     // And the energy kept with the words (#6893).
     assert!(wiped(pai_msgs::chosen_voice::ENERGY_FILE));

@@ -119,16 +119,23 @@ impl Setting {
                 api_key(),
                 heygen_body(self.voice_id()?, plain),
             ),
-            Provider::OpenAi => (
-                format!("{base}/audio/speech"),
-                ["authorization".to_owned(), format!("Bearer {}", self.key)],
-                json!({
+            Provider::OpenAi => {
+                let mut body = json!({
                     "model": self.model,
                     "input": plain,
                     "voice": self.voice,
                     "response_format": "pcm",
-                }),
-            ),
+                });
+                // Keep the ordinary request byte for byte on compatible services too.
+                if self.speed != 1.0 {
+                    body["speed"] = json!(self.speed);
+                }
+                (
+                    format!("{base}/audio/speech"),
+                    ["authorization".to_owned(), format!("Bearer {}", self.key)],
+                    body,
+                )
+            }
             Provider::ElevenLabs => (
                 format!(
                     "{base}/text-to-speech/{}/stream?output_format=pcm_{}",
@@ -616,6 +623,49 @@ mod tests {
                 (!is_one).then_some(Fault::NoSound),
                 "{provider:?}, {kind}"
             );
+        }
+    }
+
+    #[test]
+    fn the_next_line_uses_the_saved_pace_in_the_request_and_cache() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name);
+        std::fs::write(path("key"), "test").unwrap();
+        std::fs::write(path("voice"), "Brian").unwrap();
+        std::fs::write(path("second.json"), json!({
+            "llm_base_url":"https://example.test", "llm_credential_file":path("key"),
+            "llm_model":"test", "tts_provider":"elevenlabs","tts_base_url":"https://example.test"
+        }).to_string()).unwrap();
+        let files = crate::setting::Files {
+            config: path("second.json"),
+            key: None,
+            language: path("language"),
+            voice: path("voice"),
+            own: None,
+            model: Some("eleven_v4_turbo".to_owned()),
+            speed: 1.0,
+        };
+        let request = || {
+            let set = files.voices().unwrap().remove(0);
+            let (url, _, body) = set.request("One more time.").unwrap().unwrap();
+            (url, body, Service::new(set).unwrap().sounds_as())
+        };
+        let (voice, _, normal) = request();
+        for (word, rate) in [("slow", 0.8), ("fast", 1.2), ("normal", 1.0), ("bad", 1.0)] {
+            std::fs::write(path(pai_msgs::SPEECH_SPEED_FILE), word).unwrap();
+            let (url, body, key) = request();
+            assert_eq!(url, voice);
+            assert_eq!(body["voice_settings"]["speed"], rate);
+            assert_eq!(key == normal, matches!(word, "normal" | "bad"));
+
+            let mut other = files.voices().unwrap().remove(0);
+            other.provider = Provider::OpenAi;
+            let (_, _, body) = other.request("One more time.").unwrap().unwrap();
+            if matches!(word, "normal" | "bad") {
+                assert!(body.get("speed").is_none());
+            } else {
+                assert_eq!(body["speed"], rate);
+            }
         }
     }
 
