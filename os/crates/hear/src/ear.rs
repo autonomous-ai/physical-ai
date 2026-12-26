@@ -8,11 +8,10 @@ use crate::{
     care::Care,
     line::{Lines, Read},
     opened::Door,
-    plain::Plain,
     reading::{self, Ahead, LAST_WORDS, Sound, Told},
     somebody::{Asked, Asker},
     stream::{Service, Stream},
-    turn::{BLOCK, BLOCK_US, Beside, Step, Turn},
+    turn::{BLOCK, BLOCK_US, Step, Turn},
     whole::Whole,
     word::OverVoice,
 };
@@ -37,8 +36,6 @@ use tokio::{
 pub const NAME: &str = "hear";
 /// What it listens to: the microphone with the lamp's own voice taken out.
 pub const SOUND: &str = "mic2/audio";
-/// The microphone a line out of the quiet is read from ([`crate::plain`]).
-const PLAIN: &str = "mic1/audio";
 /// Where its sound comes from, and where it says its lines and the turn.
 #[derive(Clone, Copy)]
 pub struct Topics {
@@ -115,8 +112,8 @@ struct Ear {
     language: String,
     whole: Whole,
     turn: Turn,
-    beside: Beside,
-    plain: Plain,
+    /// Until when the lamp itself sounded last.
+    lamp_us: u64,
     over_voice: OverVoice,
     /// The newest stop word told, and those whose sound is being read.
     word_us: u64,
@@ -166,8 +163,6 @@ struct Ear {
 #[derive(Default)]
 struct Counts {
     lines: u64,
-    /// Of these, read from the plain microphone.
-    plain: u64,
     /// Lines a word heard over the lamp\'s voice began.
     words: u64,
     unread: u64,
@@ -278,17 +273,10 @@ impl Ear {
         }
     }
 
-    fn give_heard(&self, sound: Option<Vec<i16>>) {
-        if let Some(sound) = sound.filter(|sound| !sound.is_empty()) {
-            self.give(Sound::Heard(sound));
-        }
-    }
-
     fn hears(&mut self, at_us: u64, block: &[i16; BLOCK], own: Option<bool>) {
         let step = self.turn.hear(at_us, block, own);
         if self.sound.is_some() && step != Step::Resumed {
-            let sound = self.plain.other(at_us + BLOCK_US, block);
-            self.give_heard(sound);
+            self.give(Sound::Heard(block.to_vec()));
         }
         match step {
             Step::Quiet => {}
@@ -299,18 +287,10 @@ impl Ear {
                 spoke_us,
                 sound,
             } => {
-                // Nobody may say when the lamp sounds, as beside the old voice.
-                let known =
-                    (self.bus.publishers(SpeakerPlayed::TOPIC)).is_ok_and(|by| !by.is_empty());
-                let hears = self.beside.speaks(spoke_us);
-                let plain = self.plain.begins(at_us, known && hears);
-                self.counts.plain += u64::from(plain.is_some());
                 (self.began_us, self.whose_asked) = (at_us, false);
-                self.began(spoke_us, plain.unwrap_or(sound));
+                self.began(spoke_us, sound);
             }
             Step::Pauses { since_us } => {
-                let missing = self.plain.spoke(since_us);
-                self.give_heard(missing);
                 self.pauses(true, since_us);
                 self.asks_the_ears(since_us);
                 self.asks_whose(WhoseVoice::LEAST_SAMPLES);
@@ -323,14 +303,10 @@ impl Ear {
             Step::Resumed => {
                 self.asked = None;
                 self.give(Sound::Speaks);
-                let sound = self.plain.other(at_us + BLOCK_US, block);
-                self.give_heard(sound);
+                self.give(Sound::Heard(block.to_vec()));
                 self.pauses(false, at_us);
             }
             Step::Ended { spoke_us } => {
-                let missing = self.plain.spoke(spoke_us);
-                self.give_heard(missing);
-                self.plain.over();
                 let spoke = self.turn.spoke();
                 self.give(Sound::Over { spoke });
                 self.sound = None;
@@ -408,7 +384,7 @@ impl Ear {
         }
         if let Some(line) = self.lines.open() {
             self.whose_asked = true;
-            if !self.plain.lamp_sounded_since(self.began_us) {
+            if self.lamp_us <= self.began_us {
                 self.whose.ask(Asked {
                     line: line.to_owned(),
                     since_us: 0,
@@ -659,8 +635,6 @@ impl Ear {
             reading.task.abort();
         }
         self.turn.forget();
-        self.beside.forget();
-        self.plain.shut();
         self.over_voice.shut();
         self.words.clear();
         self.ahead.clear();
@@ -680,7 +654,6 @@ impl Ear {
     fn broken(&mut self) {
         self.counts.lost += 1;
         if let Some(spoke_us) = self.turn.forget() {
-            self.plain.over();
             let spoke = self.turn.spoke();
             self.give(Sound::Over { spoke });
             self.sound = None;
@@ -722,7 +695,6 @@ pub fn serve(
     let mut verdicts = from(bus, CallVerdict::TOPIC, CallVerdict::TYPE, writers)?;
     let mut pauses = from(bus, CallPause::TOPIC, CallPause::TYPE, CallPause::WRITERS)?;
     let mut sound = bus.subscribe_typed(topics.microphone, NAME, Audio::TYPE)?;
-    let mut plain = bus.subscribe_typed(PLAIN, NAME, Audio::TYPE)?;
     let mut over_voice = bus.subscribe_typed(Audio::OVER_VOICE_TOPIC, NAME, Audio::TYPE)?;
     let mut words = from(bus, StopHeard::TOPIC, StopHeard::TYPE, StopHeard::WRITERS)?;
     let writers = SpeakerPlayed::WRITERS;
@@ -757,8 +729,7 @@ pub fn serve(
         services,
         whole,
         turn,
-        beside: Beside::default(),
-        plain: Plain::default(),
+        lamp_us: 0,
         over_voice: OverVoice::default(),
         word_us: 0,
         words: Vec::new(),
@@ -799,7 +770,6 @@ pub fn serve(
     let mut reported: Option<Instant> = None;
     let mut again_said = Instant::now();
     let mut heard_at: Option<Instant> = None;
-    let mut plain_us = 0;
     let mut gone = true;
     while !stop.load(Ordering::Relaxed) {
         let message = sound.recv(LOOK)?;
@@ -860,25 +830,7 @@ pub fn serve(
             if let Ok(played) = message.parse::<SpeakerPlayed>()
                 && played.check().is_ok()
             {
-                let sound = ear.plain.lamp_sounded(played.end_us);
-                ear.give_heard(sound);
-            }
-        }
-        // In the order they were heard, so neither runs ahead: as much of this one as came of the other.
-        let until_us = message.as_ref().map_or(0, |message| message.header.at_us);
-        while plain_us < until_us
-            && let Some(message) = plain.recv(Duration::ZERO)?
-        {
-            plain_us = message.header.at_us;
-            if let Ok((header, samples)) = Audio::split(&message.payload)
-                && open
-                && heard_as_wanted(&header)
-            {
-                let samples = samples_of(samples);
-                let (boot, at_us) = (&message.header.boot, message.header.at_us);
-                ear.beside.hear(at_us, &samples);
-                let sound = ear.plain.heard(boot, header.sequence, at_us, samples);
-                ear.give_heard(sound);
+                ear.lamp_us = ear.lamp_us.max(played.end_us);
             }
         }
         if let Some(message) = message.filter(|_| open) {
@@ -971,7 +923,6 @@ pub fn serve(
                 .with("sound", if sound { "comes" } else { "none" })
                 .with("senses", if open { "open" } else { "shut" })
                 .with("lines", ear.counts.lines)
-                .with("from_mic1", ear.counts.plain)
                 .with("by_a_word", ear.counts.words)
                 .with("unread", ear.counts.unread)
                 .with("read_again", ear.counts.again)

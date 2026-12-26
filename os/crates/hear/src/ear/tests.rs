@@ -41,9 +41,6 @@ impl Classifier for NoJudge {
     fn cancel(&mut self) {}
 }
 
-/// The byte a loud block of the plain microphone is made of; the other's is 1.
-const FROM_MIC1: u8 = 2;
-
 /// The language a request asks for.
 fn language_of(asked: &str) -> String {
     let language = asked.split("language=").nth(1).unwrap_or_default();
@@ -53,7 +50,7 @@ fn language_of(asked: &str) -> String {
         .collect()
 }
 
-/// Speech to text that hears each piece as "words", and as "plain words" when all its speech is the plain microphone's.
+/// Speech to text that hears each piece as "words".
 async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>) {
     while let Ok((socket, _)) = listener.accept().await {
         let opened = opened.clone();
@@ -70,25 +67,17 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>) {
             };
             let _ = opened.send(language);
             let (mut samples, mut from) = (0_u32, 0.0);
-            let mut speech = Vec::new();
             while let Some(Ok(frame)) = socket.next().await {
                 match frame {
                     Frame::Binary(sound) => {
                         // As Parakeet does: 0.12 s of each message, and the rest is dropped.
                         let kept = &sound[..sound.len().min(3_840)];
                         samples += kept.len() as u32 / 2;
-                        speech.extend(kept.iter().copied().filter(|byte| *byte != 0));
                     }
                     Frame::Text(text) if text.contains("Finalize") => {
                         let to = f64::from(samples) / 16_000.0;
                         // With the 300 ms before it and the pause after it, a knock is shorter.
-                        let plain = speech.iter().all(|byte| *byte == FROM_MIC1);
-                        let words = match (to - from > 0.6, plain) {
-                            (true, true) => "plain words",
-                            (true, false) => "words",
-                            _ => "",
-                        };
-                        speech.clear();
+                        let words = if to - from > 0.6 { "words" } else { "" };
                         let result = serde_json::json!({
                             "type": "Results", "is_final": true, "from_finalize": true,
                             "start": from, "duration": to - from,
@@ -145,10 +134,6 @@ struct Room {
     /// The gate's word, open or shut, and who says it; none: the gate is gone.
     senses: Arc<Mutex<(Publisher, Option<bool>)>>,
     sound: Publisher,
-    /// The plain microphone, while it is there, and its count.
-    plain: Option<(Publisher, u64)>,
-    /// They speak so softly that the plain microphone has nothing of it.
-    softly: bool,
     /// When the next sound is heard, for a test that goes by it: sent faster than it is said, it would all be now.
     clock: Option<u64>,
     verdicts: Publisher,
@@ -247,8 +232,6 @@ impl Room {
         Self {
             senses,
             sound: says(SOUND, Audio::declaration()),
-            plain: None,
-            softly: false,
             clock: None,
             verdicts: says(CallVerdict::TOPIC, CallVerdict::declaration()),
             pauses: says(CallPause::TOPIC, CallPause::declaration()),
@@ -302,26 +285,6 @@ impl Room {
                 *clock += 20_000;
                 *clock
             });
-            if let Some((plain, count)) = &mut self.plain {
-                let audio = Audio {
-                    sequence: *count,
-                    ..header.audio.clone()
-                };
-                *count += 1;
-                let sound = [u8::from(loud && !self.softly) * FROM_MIC1; 640];
-                let block = audio.block(&sound).unwrap();
-                while (plain.publish_bytes(
-                    heard_us.unwrap_or_else(monotonic_us),
-                    Audio::ENCODING,
-                    &block,
-                ))
-                .unwrap()
-                .delivered
-                    == 0
-                {
-                    thread::sleep(Duration::from_millis(2));
-                }
-            }
             // Faster than it is said, so its queue may be full: then again, as nothing here is to be lost.
             loop {
                 let at_us = heard_us.unwrap_or_else(monotonic_us);
@@ -848,73 +811,20 @@ fn lost_sound_ends_the_line_with_what_it_has() {
     assert_eq!(over.words.as_deref(), Some("words"));
 }
 
-/// With the plain microphone there, and somebody to say when the lamp sounds: a line out of the quiet is read from it, one
-/// begun over the lamp's own voice from the other, and one in which it stops goes on from the other.
+/// The base's microphone is on the bus too, with somebody to say when the lamp sounds: a line is read from the one in the head
+/// all the same. The base's has much noise of its own, and a soft voice was read out of it.
 #[test]
-fn a_line_out_of_the_quiet_is_read_from_the_plain_microphone() {
-    let mut room = Room::new("plain");
+fn a_line_is_read_from_the_microphone_in_the_head_alone() {
+    let mut room = Room::new("head");
     let bus = Bus::new(&room.root).unwrap();
-    let says =
-        |topic, declared: Declaration| bus.publisher_declared(topic, &declared, "test").unwrap();
-    let plain = says(PLAIN, Audio::declaration());
-    room.plain = Some((plain, 0));
-    room.clock = Some(monotonic_us());
+    let declared = SpeakerPlayed::declaration();
+    let mut played = (bus.publisher_declared(SpeakerPlayed::TOPIC, &declared, "test")).unwrap();
+    played.alive().unwrap();
+    assert!(bus.subscribers("mic1/audio").unwrap().is_empty());
     room.senses(true);
-    let line = |room: &mut Room| {
-        room.hears(500, false);
-        room.hears(1_000, true);
-        room.hears(700, false);
-        room.over().words.unwrap()
-    };
-    assert_eq!(line(&mut room), "words", "nobody says when the lamp sounds");
-
-    let mut played = says(SpeakerPlayed::TOPIC, SpeakerPlayed::declaration());
-    // `pai-sound` shows itself while nothing plays, too.
-    played.alive().unwrap();
-    assert_eq!(line(&mut room), "plain words");
-    room.softly = true;
-    assert_eq!(line(&mut room), "words", "it doesn't hear them");
-    room.softly = false;
-
-    let now = room.clock.unwrap();
-    let sounds = SpeakerPlayed {
-        of: Some("say-1".into()),
-        from: 0,
-        to: 48_000,
-        start_us: now,
-        end_us: now + 1_000_000,
-        level: 0.5,
-        coming: Vec::new(),
-        ended: None,
-    };
-    played.publish_json(monotonic_us(), &sounds).unwrap();
-    thread::sleep(Duration::from_millis(50));
-    assert_eq!(line(&mut room), "words", "the lamp sounds");
-
-    // It begins to speak over a line that began in the quiet: "words" is of the other alone, the rest of the first.
-    room.hears(1_000, false);
-    room.hears(500, true);
-    let now = room.clock.unwrap();
-    let sounds = SpeakerPlayed {
-        start_us: now,
-        end_us: now + 20_000,
-        ..sounds
-    };
-    played.publish_json(monotonic_us(), &sounds).unwrap();
-    thread::sleep(Duration::from_millis(50));
     room.hears(1_000, true);
     room.hears(700, false);
-    assert_eq!(room.over().words.as_deref(), Some("words"), "of both");
-
-    played.alive().unwrap();
-    room.hears(1_000, false);
-    room.hears(500, true);
-    let (plain, _) = room.plain.take().unwrap();
-    drop(plain);
-    room.hears(1_000, true);
-    room.hears(700, false);
-    let over = room.over();
-    assert_eq!(over.words.as_deref(), Some("words"), "of both");
+    assert_eq!(room.over().words.as_deref(), Some("words"));
 }
 
 /// The ears are asked of each line's sound. What they say goes with its words, at the pause and at its end; without
