@@ -7,7 +7,7 @@ use pai_bus::Bus;
 use pai_bus::sim_units::{TABLE_FILE, Table};
 use pai_mind::acts::{Actors, SaidFor, Service};
 use pai_mind::bus_door::BusSenses;
-use pai_mind::model::ChatModel;
+use pai_mind::model::{ChatModel, Model};
 use pai_mind::moment::quiet;
 use pai_mind::{Decision, Decisions, Line, Mind, Own, Sayer, Senses, search};
 use pai_msgs::{ActAskReply, ActRequest, MindTalk, RobotOutcome, WordMark};
@@ -38,6 +38,8 @@ type Ends = Arc<Mutex<BTreeMap<String, Option<String>>>>;
 #[derive(Default)]
 struct Seen {
     looks: Mutex<Vec<Value>>,
+    /// What of itself it read, and what it was told.
+    reads: Mutex<Vec<Value>>,
     begun: AtomicUsize,
     said: Mutex<Vec<(f64, String)>>,
     /// What the lamp says by itself while the web is asked, once it is said, and what it never got to
@@ -85,6 +87,15 @@ impl Senses for Eyes {
     }
     fn time(&self) -> Option<String> {
         pai_mind::time::told_now()
+    }
+    fn status(&self, of: &str) -> Value {
+        let came = self.bus.status(of);
+        let read = json!({"of": of, "came": came});
+        self.seen.reads.lock().unwrap().push(read);
+        came
+    }
+    fn agent(&self) -> Option<String> {
+        std::env::var("PAI_LOOK_AGENT").ok()
     }
     fn web_search(&self, query: &str) -> Result<Value, &'static str> {
         self.seen.begun.fetch_add(1, Ordering::SeqCst);
@@ -180,6 +191,7 @@ async fn asked(
         line: format!("count-{n}"),
         words: words.to_owned(),
         why: None,
+        note: false,
         who: None,
         face: Some("t-1".into()),
         start_us: pai_mind::clock::now_us(),
@@ -238,8 +250,10 @@ async fn asked(
         .map(|(at, text)| json!({"at_s": at, "text": text}))
         .collect();
     let looks = seen.looks.lock().unwrap().clone();
+    let reads = seen.reads.lock().unwrap().clone();
     json!({"n": n, "asked": words, "at": pai_mind::clock::wall_ms(), "over": over, "ended": heard.ended,
-        "said": said, "looks": looks, "turns_quiet": quiets})
+        "said": said, "looks": looks, "reads": reads,
+        "model": model.name(), "turns_quiet": quiets})
 }
 
 #[tokio::main(flavor = "current_thread")]

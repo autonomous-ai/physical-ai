@@ -13,10 +13,10 @@
 use pai_bus::Bus;
 use pai_msgs::{
     ActRequest, CallKind, CallVerdict, Called, ControlsState, FACED_BEFORE_US, FacedLooks, Faces,
-    GateHold, GateStop, HeardSound, HearingLine, HearingTurn, LineBy, LineSource,
-    MicrophonePrivacy, OpenedBy, PersonSlot, PhrasesEnd, SaidLine, SpeakingState, Speech, StopBy,
-    TurnState, TurnVerdict, Voice, VoicePhrase, VoicePlayout, VoiceSentence, VoiceState, VoiceTurn,
-    WordMark, WorldView,
+    GateHold, GateStop, HeardSound, HearingHeard, HearingLine, HearingTurn, LineBy, LineSource,
+    MicrophonePrivacy, OpenLine, OpenedBy, PersonSlot, PhrasesEnd, SaidLine, SpeakingState, Speech,
+    StopBy, TurnState, TurnVerdict, Voice, VoicePhrase, VoicePlayout, VoiceSentence, VoiceState,
+    VoiceTurn, WordMark, WorldView,
 };
 use serde_json::json;
 use std::{
@@ -180,9 +180,6 @@ pub struct Part {
     pub env: &'static [(&'static str, &'static str)],
 }
 
-/// `pai-mind`'s switches, as its product unit has them.
-pub const MIND_ENVIRONMENT: &[(&str, &str)] = &[("PAI_PRIVATE_ROOM", "on")];
-
 /// `pai-mind` on the lamp's bus, listening on `mind`, its model from `second_config` (the second route's settings file), as
 /// its product unit starts it, with the tools of the lamp in `dir`, when its binary is in `bin`; else nothing and the line that says so.
 pub fn parts(
@@ -221,7 +218,7 @@ pub fn parts(
             name: MIND_PROGRAM,
             program,
             args,
-            env: MIND_ENVIRONMENT,
+            env: &[],
         }],
         Vec::new(),
     )
@@ -472,6 +469,12 @@ pub fn thought(bin: &Path, bus_root: &Path, model: &Model) -> Result<Part, Strin
         &format!("{THOUGHT_PROGRAM} {name} {origin}{path}\n"),
     )
     .map_err(|why| format!("the stream's door: {why}"))?;
+    let seen = model.second_config.with_file_name("seen");
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&seen)
+        .map_err(|why| format!("the stream's own folder: {why}"))?;
     Ok(Part {
         name: THOUGHT_PROGRAM,
         program,
@@ -482,6 +485,9 @@ pub fn thought(bin: &Path, bus_root: &Path, model: &Model) -> Result<Part, Strin
             &model.second_config.display().to_string(),
             "--models",
             &models.display().to_string(),
+            // Where it keeps what it saw in a day.
+            "--seen-dir",
+            &seen.display().to_string(),
         ]),
         env: &[],
     })
@@ -556,6 +562,9 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
     let mut turns =
         bus.publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "voice")?;
     turns.stamp_monotonic_clock();
+    let mut listened =
+        bus.publisher_declared(HearingHeard::TOPIC, &HearingHeard::declaration(), "voice")?;
+    listened.stamp_monotonic_clock();
     let mut told = bus.publisher_declared(VoiceTurn::TOPIC, &VoiceTurn::declaration(), "voice")?;
     told.stamp_monotonic_clock();
     // The button's stop, which the real voice reads for itself too (`hand_controls`), and the last one taken.
@@ -625,6 +634,20 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
                 shut = !lease.permitted || lease.physical_muted == Some(true);
             }
         }
+        // As the real ears say it: up to when what sounded is in a line that has begun, or in none.
+        let open = open_turn.as_ref().map(|(turn, _)| turn);
+        let decided = HearingHeard {
+            until_us: if shut {
+                now_us
+            } else {
+                now_us.saturating_sub(NOTICED_WITHIN_US)
+            },
+            line: begun.as_ref().or(open).map(|turn| OpenLine {
+                id: turn.line.clone(),
+                start_us: turn.since_us,
+            }),
+        };
+        listened.publish_json(now_us, &decided)?;
         while let Some(state) = controls.recv(Duration::ZERO)? {
             let press = state.parse::<ControlsState>().ok();
             let press = press.and_then(|state| state.latest_stop);
@@ -798,6 +821,8 @@ fn sounded(start_us: u64, end_us: u64) -> HeardSound {
 
 /// How soon the voice says that it is quiet, once cut.
 const QUIET_WITHIN: Duration = Duration::from_millis(500);
+/// How much of the sound before the moment it is noticed a line takes along, as with the real ears.
+const NOTICED_WITHIN_US: u64 = 300_000;
 /// How long a line's turn stays open, and how often the bus is looked at.
 const TURN_OPEN: Duration = Duration::from_millis(100);
 /// The least a pause may be new to be acted on (the real voice's `pause_in`).
@@ -1441,6 +1466,8 @@ mod tests {
                 &model.second_config.display().to_string(),
                 "--models",
                 &models.display().to_string(),
+                "--seen-dir",
+                &dir.join("brain/seen").display().to_string(),
             ])
         );
         let path = door_path().unwrap();
@@ -1782,6 +1809,7 @@ mod tests {
                         over: Vec::new(),
                         stop_sound: false,
                         ended_us: None,
+                        name_confirmed: false,
                         again: None,
                     };
                     verdict.check().unwrap();

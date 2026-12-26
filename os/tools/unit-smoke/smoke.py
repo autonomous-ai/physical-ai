@@ -9,12 +9,12 @@ import time
 
 ROOT = Path("/smoke")
 PRODUCT = ROOT / "product"
-DAEMONS = """act actions control expression health light memory npu
+DAEMONS = """act control expression health light memory npu
 schedule seen skills tasks update world
 attention gate learn posture""".split()
 ONESHOTS = "apps-folders apps-start region".split()
-# peek is disabled without an owner drop-in. play is a compatibility stub.
-CLEAN_EXIT = {"peek", "play"}
+# play is a compatibility stub.
+CLEAN_EXIT = {"play"}
 RECOVERY = {"update", "update-apply", "update-back"}
 UPDATE_ROOT = Path("/opt/lampOS/update")
 UPDATE_KEY = Path("/etc/lampOS/update/key.pub")

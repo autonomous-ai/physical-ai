@@ -12,7 +12,7 @@
 //! - **Whose** it is, is memory's own word for who said the line. When nobody can tell, nothing goes.
 //! - **Each part that keeps something is asked for itself** and answers, so the lamp says what is gone
 //!   and what isn't. Memory is first: while it hasn't let go, nothing else does.
-//! - **The town set in the app, and the agents' conversations,** are the one's who set the lamp up,
+//! - **The town set in the app, the agents' conversations and the kept logs** are the one's who set the lamp up,
 //!   whom memory knows by the name they typed.
 //! - **Their face and their name stay** (the PM, #12964): the face is `forget_face`'s, for whoever
 //!   wants it gone too.
@@ -141,9 +141,10 @@ pub fn ask_first(owner: Option<bool>) -> Value {
 }
 
 /// What goes besides when it is the one who set the lamp up.
-const OWNERS: &str = "the town they set, and what your agent and they worked on";
-const IF_OWNER: &str =
-    "if they set you up: the town they set, and what your agent and they worked on";
+const OWNERS: &str =
+    "the town they set, what your agent and they worked on, and the logs of your last days";
+const IF_OWNER: &str = "if they set you up: the town they set, what your agent and they worked on, and the \
+                        logs of your last days";
 
 /// What doesn't go.
 const STAYS: &str = "Their face and their name";
@@ -151,6 +152,9 @@ const STAYS: &str = "Their face and their name";
 /// What goes with one person's, as memory can't tell whose it is.
 const EVERYBODYS: &str = "every day you wrote down, every picture you kept and what you learned of the home, \
                           for everybody who lives here";
+
+/// What the lamp's old monitor kept, of everybody's talks ([`crate::old_monitor`]).
+const MONITORED: &str = "the last days' talks with everybody, which your old monitor kept";
 
 /// Nobody can tell who asks.
 pub fn nobody() -> Value {
@@ -179,6 +183,17 @@ pub fn forget(actors: &dyn Actors, person: &str, ask: &str) -> Value {
         "their reminders and timers",
         reminders.is_ok_and(|answer| answer["ok"] == true),
     );
+    // Nobody wrote down whose those are. Said only where there were any.
+    let monitored = actors.forget_monitored();
+    if let Err(why) = &monitored {
+        eprintln!(
+            "pai-mind: what the old monitor kept isn't gone: {}",
+            why.kind()
+        );
+    }
+    if !matches!(monitored, Ok(false)) {
+        part(MONITORED, monitored.is_ok());
+    }
     if kept["owner"] == true {
         let sessions = actors.ask(FORGET_SESSIONS, &format!("{ask}-s"), &json!({}));
         part(
@@ -189,6 +204,10 @@ pub fn forget(actors: &dyn Actors, person: &str, ask: &str) -> Value {
         part(
             "the town they set in the app",
             actors.set_up(&json!({"owner_place": null})).is_ok(),
+        );
+        part(
+            "the logs you kept of your last days",
+            actors.set_up(&json!({"kept_logs": null})).is_ok(),
         );
     }
     let mut told = json!({"ok": not_gone.is_empty(), "gone": gone,
@@ -201,7 +220,8 @@ pub fn forget(actors: &dyn Actors, person: &str, ask: &str) -> Value {
     }
     if kept["owner"] != true {
         told["not_theirs_to_forget"] =
-            "the town set in the app, and what your agent worked on: whoever set you up can".into();
+            "the town set in the app, what your agent worked on and the logs of your last days: whoever set you up can"
+                .into();
     }
     if !not_gone.is_empty() {
         told["not_gone"] = json!(not_gone);

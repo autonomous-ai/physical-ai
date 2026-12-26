@@ -37,6 +37,10 @@ pub struct WorldSignals {
     pub verdict: Option<CallVerdict>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stop: Option<StopAsked>,
+    /// The lamp was told to wait, and nobody has spoken to it or touched it since (`gate/hold`,
+    /// contract 0.346).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub told_to_wait: Option<crate::ToldToWait>,
     /// `pai-stop`'s newest hearing. Whether it stops the lamp is `pai-gate`'s.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stop_heard: Option<SaidAt<StopHeard>>,
@@ -50,6 +54,10 @@ pub struct WorldSignals {
     /// Where a hand is on the lamp now.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub held: Vec<HandHeld>,
+    /// Whether a hand is on its head, also when none is (contract 0.360). Absent from an older
+    /// `pai-world` alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head: Option<HeadFelt>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sudden: Option<SaidAt<SuddenSound>>,
     /// The reminder that is due.
@@ -86,6 +94,9 @@ pub struct WorldSignals {
     /// What the talk looks up on the web for somebody (`talk/state`'s `looking`, contract 0.315).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub looking: Vec<crate::TalkLook>,
+    /// Somebody here is in need, since when (`talk/state`'s `in_need_us`, contract 0.339).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub in_need_us: Option<u64>,
 }
 
 /// The talk under way (contract 0.162): the line the talk is at (`talk/state`), else the one the voice
@@ -170,6 +181,20 @@ pub struct HandHeld {
     pub began_us: Option<u64>,
 }
 
+/// What the pads on its head feel. An empty [`WorldSignals::held`] doesn't tell "no hand" from "the
+/// pads aren't read", and a lamp that was told neither said that it felt one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeadFelt {
+    /// None while nobody can say: the pads aren't read, touch is switched off, or the body pushes
+    /// against something itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hand: Option<bool>,
+    /// Since when it is so: the hand came, the last one left, or the pads began to be read. None while
+    /// nobody can say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_us: Option<u64>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AtDesk {
     pub state: Activity,
@@ -183,6 +208,10 @@ pub struct AtDesk {
     /// (contract 0.314). None when the lamp saw nobody sit there before, since it began to look.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sat_until_us: Option<u64>,
+    /// With the chair empty: the side of the picture they left by, when the eyes saw them stand up and
+    /// go (`room/stood_up`). None when it wasn't seen, or was near the middle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left_by: Option<crate::Side>,
     /// Whether nobody had sat there today before this sitting. None while nobody sits, and when the
     /// lamp began to look only today and has seen nobody before them: then it can't know.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -212,6 +241,12 @@ pub struct SeenMore {
     pub celebrated_us: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub work: Option<SeenAtWork>,
+    /// How often they were seen drinking and eating since `pai-seen` has counted: it begins anew when
+    /// they stand up for a moment.
+    #[serde(default, skip_serializing_if = "crate::is_zero")]
+    pub drank_times: u32,
+    #[serde(default, skip_serializing_if = "crate::is_zero")]
+    pub ate_times: u32,
 }
 
 /// Work at the desk, as a coarse kind.
@@ -252,6 +287,9 @@ impl WorldSignals {
     pub(crate) fn check(&self) -> Result<(), Invalid> {
         if let Some(stop) = &self.stop {
             check_id("signals.stop.id", &stop.id)?;
+        }
+        if let Some(told) = &self.told_to_wait {
+            check_id("signals.told_to_wait.line", &told.line)?;
         }
         if let Some(mind) = &self.mind {
             mind.check()?;

@@ -72,8 +72,6 @@ impl Root {
             agent_dropin: self.0.join("etc/pai-control.service.d/agent.conf"),
             agent_group_file: self.0.join("etc/group"),
             agent_folder: self.0.join("run/pai-agent"),
-            monitor_dropin: self.0.join("etc/pai-peek.service.d/monitor.conf"),
-            monitor_kept: self.0.join("var/lib/pai-peek/turns.jsonl"),
             auto_update_off: self.0.join("etc/auto-update-off"),
             speaker_boost_dropin: self
                 .0

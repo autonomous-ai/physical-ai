@@ -68,6 +68,7 @@ fn line_with(heard: HearingLine, why: Option<CalledWhy>, was: Option<LineWas>) -
         line: heard.line,
         words,
         why,
+        note: false,
         who: heard.who,
         start_us: heard.start_us,
         early: heard.sound.is_some_and(|sound| sound.early),
@@ -295,6 +296,7 @@ pub(crate) fn take_notes(
             line: note.line,
             words: note.words,
             why: Some(CalledWhy::Computer),
+            note: true,
             who: None,
             face: None,
             start_us: clock::now_us(),
@@ -311,8 +313,12 @@ pub(crate) fn take_notes(
 }
 
 /// How the second reading of a line went, as `heard` says it on `hearing/line` (contract 0.265); None
-/// while it is still to come, and for a line that isn't read again.
+/// while it is still to come, for a line that isn't read again, and for one that is still open: what it has at a pause
+/// (0.361) isn't all of it.
 pub(crate) fn how_it_went(heard: &HearingLine) -> Option<MindHearRequest> {
+    if !heard.r#final {
+        return None;
+    }
     let (words, none_heard) = match heard.again? {
         ReadAgain::Coming => return None,
         ReadAgain::Better => (heard.words.clone().unwrap_or_default(), false),
@@ -603,6 +609,7 @@ impl Mind {
             words: String::new(),
             // Nobody called the lamp by it.
             why: None,
+            note: false,
             who: None,
             face: None,
             start_us,
@@ -887,8 +894,14 @@ impl Mind {
                 }
                 self.owed_answered(&answers, self.heard_of(&answers, said));
                 self.looked_answered(&answers);
+                // What it was waiting for is over: not only at the next look for it.
+                self.find_soon();
                 self.let_go_of_the_waiting(talk.lines).await;
-                self.keep_cut(&answers, said);
+                // Over before its first word, with something done for it: the line waits no more, and
+                // only this tells the newer one of it.
+                let lost =
+                    said == Said::Nothing && !newest() && !ended() && self.held.has_acted(&answers);
+                self.keep_cut(&answers, if lost { Said::Unheard } else { said });
                 self.keep_said(&answers, said_us, said);
                 let _ = over_tx.send(match said {
                     Said::Whole => Some(AnswerOver::Whole),
@@ -938,6 +951,7 @@ impl Mind {
                 line: new_id("n"),
                 words: pai_care::STILL_HERE.to_owned(),
                 why: Some(CalledWhy::Computer),
+                note: true,
                 who: None,
                 face: None,
                 start_us: clock::now_us(),

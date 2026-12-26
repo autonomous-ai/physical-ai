@@ -7,8 +7,8 @@ It begins when `tasks/status` says that work is under way, and asks `pai-act` fo
 it is over (`robot/outcome`), as the agent of that work (`from: agent`, `task`): `pai-act` knows whose words started it, so a move waits
 its turn as theirs, and a stop after them ends it. It
 ends at the first that is cut or refused, as a stop leaves it. After one the body drops it goes on to the next, as an agent would. It prints
-what became of each: names and times, no words. A MOVE written `act.NAME` is an act of the library, whose file `NAME.py` beside the
-scenes it first puts where an owner's own acts go (`act-sounds`)."""
+what became of each: names and times, no words. A MOVE written `act.NAME` is an act of the library. If `NAME.py` is beside the scenes,
+it first puts that file where an owner's own acts go (`act-sounds`)."""
 import json
 import os
 import queue
@@ -23,11 +23,14 @@ SCENES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "c
 
 
 def put(folder, name):
-    """The act's file, whole at once, where the lamp finds an owner's."""
+    """The act's file, whole at once, where the lamp finds an owner's. One that isn't beside the scenes is on the lamp already."""
+    beside = os.path.join(SCENES, f"{name}.py")
+    if not os.path.isfile(beside):
+        return
     acts = os.path.join(folder, "pai-acts-added", "acts")
     os.makedirs(acts, exist_ok=True)
     half = os.path.join(acts, f".{name}.new")
-    shutil.copyfile(os.path.join(SCENES, f"{name}.py"), half)
+    shutil.copyfile(beside, half)
     os.replace(half, os.path.join(acts, f"{name}.py"))
 
 

@@ -35,7 +35,6 @@ macro_rules! eprintln {
 #[allow(dead_code)] // The program's own tests use the rest.
 #[path = "../tests/it/act_stand_in.rs"]
 mod act_stand_in;
-pub mod actions;
 pub mod acts;
 pub mod app_package;
 pub mod app_views;
@@ -75,10 +74,8 @@ pub const UNIT: pai_bus::Writer = pai_bus::Writer::new("pai-skills.service", "pa
 
 /// Whether the parts that take this program's asks on the bus only from
 /// its unit can name it: the one check that gates every such ask, so they
-/// move together. It gates the actions part's calls (`actions/call`,
-/// [`actions::Actions`]: a skill's reminders, its output caps) and those
-/// of `pai-act` ([`acts::Acts`]). They take them only from a
-/// sender the kernel names as [`UNIT`]
+/// move together. It gates its calls of `pai-act` ([`acts::Acts`]), which takes
+/// them only from a sender the kernel names as [`UNIT`]
 /// (`pai-skills.service` as `pai`), which the kernel names only on Linux
 /// and in that system service. The simulator, the virtual lamp and a Mac
 /// run pai-skills as no such unit, so there the actions part's socket is the
@@ -166,13 +163,13 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// Topics no skill may read, whatever it lists (#7267): an agent's steps
 /// carry its tool's arguments and the start of its results (`tasks/step`),
 /// and a turn's decision names the tools the lamp called for what was said
-/// (`voice/decision`); only the owner's dev monitor shows them. A skill
+/// (`voice/decision`). A skill
 /// that lists one is refused at load, and [`Permissions::refuses_reading`]
 /// refuses it too. `robot/did` is the third (#7757): what the lamp did, and why,
 /// is the voice's own to keep, and a skill triggered by it would be triggered
 /// by its own runs. `voice/exchange` is the fourth (#9211): a turn's
 /// exchange with the model, its tools' names and times (its words never go
-/// on the bus), shown by the owner's dev monitor only. `tasks/engines`
+/// on the bus). `tasks/engines`
 /// is the fifth (#10724): the engines' readiness is the owner's brain state.
 /// `agent/step` is what an agent's job does (contract 0.340), the same kind of data as
 /// `tasks/step`, and a skill's own `do.task` makes such steps, so a skill
@@ -202,7 +199,8 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// `tasks/request` (contract 0.217) is for `pai-tasks` alone.
 /// `setup/place` (contract 0.302) says where the lamp stands: for the mind alone.
 /// `hear2/line` is `hearing/line` as `pai-hear` says it beside the old voice (contract 0.265).
-pub const NEVER_READ: [&str; 30] = [
+/// `relay/near` (contract 0.309) says where the relay's key goes.
+pub const NEVER_READ: [&str; 31] = [
     pai_msgs::ActLibrary::TOPIC,
     "tasks/step",
     pai_msgs::TasksProgress::TOPIC,
@@ -233,6 +231,7 @@ pub const NEVER_READ: [&str; 30] = [
     pai_msgs::SetupPlace::TOPIC,
     pai_msgs::MindState::TOPIC,
     pai_msgs::TalkState::TOPIC,
+    pai_msgs::RelayNear::TOPIC,
 ];
 
 /// Whether no skill may read `topic`: one of [`NEVER_READ`], or a person's own topic
@@ -1962,16 +1961,8 @@ impl SkillKind {
 }
 
 /// What `light = true` lets a skill call: the `light` tool, which a light it
-/// keeps for the person asks for, and the actions part's functions its light
-/// steps call (a colour, a step brighter or dimmer) with its give-back (off
-/// again).
-pub const LIGHT_ACTIONS: [&str; 5] = [
-    "light",
-    "light_colour",
-    "light_brighter",
-    "light_dimmer",
-    "light_off",
-];
+/// keeps for the person asks for.
+pub const LIGHT_ACTIONS: [&str; 1] = ["light"];
 
 /// The most entries of each `[permissions]` list.
 const MOST_PERMITTED: usize = 32;
@@ -3549,7 +3540,7 @@ pub enum Call {
         name: String,
         frames: Vec<Frame>,
     },
-    /// Steps dimmer, to the actions part's `light_dimmer`; with
+    /// Steps dimmer, asked of `pai-act` as each light step is; with
     /// `until_ends`, held until the trigger stops holding, then given back.
     Dim {
         steps: u8,
@@ -13624,7 +13615,6 @@ mod tests {
             "self.mood.felt.kind",
             "signals.stop",
             "happened",
-            "memory",
             "people",
             "people.person",
             "people.face",

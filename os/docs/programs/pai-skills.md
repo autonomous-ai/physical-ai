@@ -24,7 +24,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | Topic | Kind | Written by |
 |---|---|---|
 | `act/now` | – | `pai-act` |
-| `act/progress` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-sound`, `pai-speak`, `pai-voice` |
+| `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-sound`, `pai-speak`, `pai-voice` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `body/hand` | – | `pai-body` |
 | `body/limits` | – | `pai-body` |
@@ -42,7 +42,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `gate/hold` | kept | `pai-gate` |
 | `gate/muted` | kept | `pai-gate` |
 | `gate/senses` | kept | `pai-gate`, `pai-hear` |
-| `hearing/line` | event | `pai-mind`, `pai-voice` |
+| `hearing/line` | event | `pai-hear`, `pai-mind`, `pai-voice` |
 | `humans/faces/tracked` | – | `pai-eyes` |
 | `light/outranked` | – | `pai-light` |
 | `light/reached` | – | `pai-voice` |
@@ -50,7 +50,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `mind/decision` | event | `pai-mind` |
 | `ring/unplug_state` | – | – |
 | `robot/health` | – | – |
-| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `robot/pause` | – | – |
 | `room/activity` | – | `pai-eyes` |
 | `room/presence` | – | `pai-eyes` |
@@ -78,10 +78,10 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `mind/moment` (the design's; not seen in the code) | – | `pai-mind`; by the design, not seen in the code: `pai-world` |
 | `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-thought`, `pai-world` |
 | `skills/changed` | kept | `pai-mind`, `pai-thought` |
-| `skills/events` | – | `pai-mind`, `pai-peek`, `pai-stop` |
+| `skills/events` | – | `pai-mind`, `pai-stop` |
 | `skills/holds` | – | `pai-voice` |
 | `skills/impulses` | kept | `pai-mind`, `pai-world` |
-| `skills/tasks` | – | `pai-peek` |
+| `skills/tasks` | – | no program |
 | `skills/tools` | – | `pai-voice` |
 
 ## Asks

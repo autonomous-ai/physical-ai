@@ -1821,10 +1821,8 @@ order is kept. A written turn is the same from the chat on.
     `a_dated_follow_up_s_line_comes_after_the_note_read_at_the_turn_or_ahead`
     and `a_note_read_ahead_withholds_its_dated_follow_up_after_a_first_request`
     (`second_provider::tests`, with the worker's own note ahead and context),
-    `remember::tests::a_note_read_let_go_untold_takes_its_dated_follow_up_back`,
-    `remember::tests::a_forget_during_a_note_read_keeps_it_from_being_told`
-    and, against the real store, `pai-memory`'s
-    `voice_note_ahead::a_note_read_ahead_spends_the_last_follow_up_offer_only_when_a_turn_takes_it`;
+    `remember::tests::a_note_read_let_go_untold_takes_its_dated_follow_up_back` and
+    `remember::tests::a_forget_during_a_note_read_keeps_it_from_being_told`;
     the six-minute spoken name-retention check on #2540 is a separate lamp
     gate.
   - **Nothing is split by it** (the first builder's P2 on #2615): the ask
@@ -1838,10 +1836,7 @@ order is kept. A written turn is the same from the chat on.
     reaches all of it
     (`remember::tests::a_note_asked_again_mid_conversation_splits_nothing`).
   - **No switch:** it costs one note ask per turn after a keep. Tests:
-    `remember::tests::a_thing_kept_marks_the_note_to_be_asked_again_once`,
-    and the replay table in `memory/tests/it/voice_name.rs`, where a name
-    kept with `remember` and asked a minute later in the same run is now in
-    the note.
+    `remember::tests::a_thing_kept_marks_the_note_to_be_asked_again_once`.
   - **Worker callback regression:**
     `worker::kept_name_callback::a_confirmed_keep_reaches_the_next_context_and_outlives_both_histories`
     starts the process's real memory client, dispatches `remember` through
@@ -2132,8 +2127,7 @@ When the coordinator switches (below):
   - **Why:** without it, the second route reads the known face only to
     choose whose memory to use. A name kept with `remember_my_face`, in
     the eyes, is recognised but never said back. That's Fourth's replay of
-    the forgotten name (`memory/tests/it/voice_name.rs`, #1722, 21 Oct
-    15:28).
+    the forgotten name (#1722, 21 Oct 15:28).
   - **Never told:** for the room's turn, another person's turn, or a face
     gone, since the eyes' name is fresh only 4 s. Nor for a line carried in
     a person's conversation (`PAI_CONVERSATION_CARRIES`): its scope is
@@ -2356,8 +2350,7 @@ s after the words.
 
 ### The exchange on the bus (`voice/exchange`, #9211)
 
-The session's trace is root's. So that a product lamp's dev monitor shows
-each turn in → out, as V1's Flow Monitor did, the route also says each
+The session's trace is root's. The route also says each
 turn's exchange with its model as `voice/exchange`
 ([`VoiceExchange`](msgs.md), `bus_out::ExchangeOut`, `TurnTools` in
 `second_provider.rs`). It goes once a turn, beside the turn's
@@ -2369,20 +2362,8 @@ A line held back or declined before any call has none.
   order called, at most 16, names only; and the stages above
   (`words_ms`, `cue_ms`, `chat_first_ms`, `first_answer_audio_ms`), read
   from the same times as `answer_stages`.
-- **Its words go only to pai-peek, in monitor mode:** the person's line
-  as round 1 sent it to the model (`sent`), the model's whole reply
-  (`reply`), and each call's arguments and the result the next round gave
-  back (`args`, `result`; none when no round came after, as when a
-  hand-over ended the turn). Each piece is at most 2,048 bytes, cut on a
-  whole character, and says when it was cut (`cut: true`).
-  - The route keeps them only when pai-peek says monitor mode on
-    `peek/monitor` as the turn begins (its kept latest, nothing kept
-    between turns; a flag file until #10152), and only for an answered turn.
-  - At the turn's end they go to pai-peek's words socket,
-    `/run/pai-peek/words.sock`, only if monitor mode is still on, read
-    again, and only to a listener the kernel names `pai-peek.service` as
-    `pai` (`pai_ipc::monitor`). Monitor mode ended mid-turn stops them.
-  - Never waiting: the caller only puts the line in a queue of 8; a thread of its own, `monitor-words`, connects and writes (a write waits at most 50 ms), so a hung pai-peek or a full backlog never holds a turn or a step. A line that finds the queue full is dropped, and the journal says so once (`pai_ipc::monitor::Handover`).
+- **Its words go nowhere** since `pai-peek`, the page that showed them to a
+  developer, went (26 Dec 2026, #12964).
 - **The Gemini Live route** has no exchange: it asks no chat model the
   lamp can read. Its words heard and said are on `voice/heard` and
   `voice/said`, as before.

@@ -17,6 +17,7 @@ pub(crate) fn verdict(line: &str, why: Option<CalledWhy>, kind: Option<CallKind>
         over: Vec::new(),
         stop_sound: false,
         ended_us: None,
+        name_confirmed: false,
         again: None,
     }
 }

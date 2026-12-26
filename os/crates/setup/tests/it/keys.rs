@@ -991,6 +991,14 @@ fn the_own_voice_keys_are_read_by_the_voice_alone() {
     }
     naming.sort();
     assert_eq!(naming, ["own-keys-voice.conf", "pai-speak.service"]);
+    // The hearing takes the one key it hears with, blank where there is none.
+    let hear = include_str!("../../../../deploy/product/pai-hear.service");
+    let file = Service::Deepgram.key_file();
+    assert!(hear.contains(&format!(
+        "SetCredential=own_{file}:\\n\nLoadCredential=own_{file}:{}/{file}\n",
+        keys::FOLDER
+    )));
+    assert_eq!(hear.matches(keys::FOLDER).count(), 1);
     let keys_unit = include_str!("../../../../deploy/product/pai-setup-keys@.service");
     assert!(keys_unit.contains("User=root\n"));
     assert!(keys_unit.contains("ConfigurationDirectoryMode=0700\n"));

@@ -357,7 +357,8 @@ the product has none, so the breath and drift go on with someone working
 close and still); late at night with
 nobody seen for 15 minutes it bows into a slow breath that no sound or talk
 breaks; its name, a touch, a reminder coming due or its own answer wake it
-with a 2.7 s stretch. Asleep, no clip begins and the voice's posture gives
+with a 2.7 s stretch, as large as it had fallen asleep: after a moment's sleep there is
+hardly one. Asleep, no clip begins and the voice's posture gives
 way to the sleeping pose. It reads two more signals, `press` and
 `due`, and a local time of day the service makes itself from
 `--zone system` or `--utc-offset-minutes`, one of which `serve` requires of

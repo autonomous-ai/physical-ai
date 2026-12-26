@@ -4,8 +4,9 @@ use crate::{
     desk::{Desk, Outcome, Tell, of_a_talk},
     door::{self, Read},
     keep::Keep,
-    recording,
+    own_sound, recording,
     service::{Fault, Provider, Service, Setting},
+    setting::with_nearer,
     voices::{Made, Making, News, runtime},
 };
 use pai_bus::{
@@ -13,11 +14,12 @@ use pai_bus::{
     action::{Outcome as Result_, Server},
     monotonic_us, ready_or,
 };
-use pai_ipc::act_ends::ActEnds;
+use pai_ipc::{act_ends::ActEnds, near::Near};
 use pai_msgs::{
     ActProgress, ActRequest, Actor, Audio, CallVerdict, Diagnostic, GateHold, GateSenses, GateStop,
     HearingTurn, Level, MindDecision, PhrasesEnd, RobotOutcome, SaidLine, SpeakerPlay,
-    SpeakerPlayed, TurnState, Voice, VoiceNow, VoicePhrase, VoiceSaying, VoiceState, Went,
+    SpeakerPlayed, TurnState, Voice, VoiceMute, VoiceNow, VoicePhrase, VoiceSaying, VoiceState,
+    Went,
 };
 use serde_json::json;
 use std::{
@@ -48,54 +50,100 @@ const REST: Duration = Duration::from_millis(100);
 
 /// What it reads.
 pub struct Doors {
-    pub goals: Server,
-    pub played: Subscriber,
-    pub stops: Subscriber,
-    pub hold: Subscriber,
-    pub senses: Subscriber,
-    pub turns: Subscriber,
-    pub verdicts: Subscriber,
-    pub decisions: Subscriber,
+    goals: Server,
+    played: Subscriber,
+    stops: Subscriber,
+    hold: Subscriber,
+    senses: Subscriber,
+    mute: Subscriber,
+    turns: Subscriber,
+    verdicts: Subscriber,
+    decisions: Subscriber,
 }
 
 impl Doors {
     /// Each from its writers alone, as the kernel names them.
     pub fn on(bus: &Bus) -> io::Result<Self> {
+        let goals = Server::bind_private(bus, SAY, TYPE, NAME, CALLERS)?;
+        Self::of(bus, goals, false)
+    }
+
+    /// The same topics for a test, whose own process writes them all. It binds `goals` itself.
+    #[doc(hidden)]
+    pub fn for_a_test(bus: &Bus, goals: Server) -> io::Result<Self> {
+        Self::of(bus, goals, true)
+    }
+
+    /// `anybody` may write them, or each its writers alone.
+    fn of(bus: &Bus, goals: Server, anybody: bool) -> io::Result<Self> {
         Ok(Self {
-            goals: Server::bind_private(bus, SAY, TYPE, NAME, CALLERS)?,
-            played: bus.subscribe_from(
+            goals,
+            played: from(
+                bus,
+                anybody,
                 SpeakerPlayed::TOPIC,
-                NAME,
                 SpeakerPlayed::TYPE,
                 SpeakerPlayed::WRITERS,
             )?,
-            stops: bus.subscribe_from(
+            stops: from(
+                bus,
+                anybody,
                 ActRequest::TOPIC,
-                NAME,
                 ActRequest::TYPE,
                 GateStop::WRITERS,
             )?,
-            hold: bus.subscribe_from(GateHold::TOPIC, NAME, GateHold::TYPE, GateStop::WRITERS)?,
-            senses: bus.subscribe_from(
+            hold: from(
+                bus,
+                anybody,
+                GateHold::TOPIC,
+                GateHold::TYPE,
+                GateStop::WRITERS,
+            )?,
+            senses: from(
+                bus,
+                anybody,
                 GateSenses::TOPIC,
-                NAME,
                 GateSenses::TYPE,
                 GateSenses::WRITERS,
             )?,
+            mute: from(
+                bus,
+                anybody,
+                VoiceMute::GATE_TOPIC,
+                VoiceMute::TYPE,
+                VoiceMute::GATE_WRITERS,
+            )?,
             turns: bus.subscribe_typed(HearingTurn::TOPIC, NAME, HearingTurn::TYPE)?,
-            verdicts: bus.subscribe_from(
+            verdicts: from(
+                bus,
+                anybody,
                 CallVerdict::TOPIC,
-                NAME,
                 CallVerdict::TYPE,
                 CallVerdict::WRITERS,
             )?,
-            decisions: bus.subscribe_from(
+            decisions: from(
+                bus,
+                anybody,
                 MindDecision::TOPIC,
-                NAME,
                 MindDecision::TYPE,
                 MindDecision::WRITERS,
             )?,
         })
+    }
+}
+
+/// `topic`, from its `writers` alone unless `anybody` may write it.
+fn from(
+    bus: &Bus,
+    anybody: bool,
+    topic: &str,
+    of: &str,
+    writers: &'static [Writer],
+) -> io::Result<Subscriber> {
+    if anybody {
+        bus.subscribe_typed(topic, NAME, of)
+    } else {
+        bus.subscribe_from(topic, NAME, of, writers)
     }
 }
 
@@ -137,6 +185,8 @@ pub struct Serve {
     /// Whose voice it speaks in now.
     voices: Box<dyn Fn() -> Vec<Setting>>,
     services: Vec<(Setting, Arc<Service>)>,
+    /// The relay's nearer server for the lamp's own voice.
+    near: Near,
     on: Handle,
     news: (mpsc::Sender<News>, mpsc::Receiver<News>),
     play: Publisher,
@@ -186,10 +236,11 @@ impl Serve {
         doors: Doors,
         voices: impl Fn() -> Vec<Setting> + 'static,
     ) -> io::Result<Self> {
-        Ok(Self {
+        let mut serve = Self {
             doors,
             desk: Desk::default(),
             open: HashMap::new(),
+            near: Near::default(),
             voices: Box::new(voices),
             services: Vec::new(),
             on: runtime()?,
@@ -222,7 +273,11 @@ impl Serve {
             kept: None,
             begun: false,
             under_way_until: 0,
-        })
+        };
+        // Before the first ask is taken: whoever waits for the end of what the last voice had learns by
+        // it that nobody will tell.
+        serve.says_now()?;
+        Ok(serve)
     }
 
     /// The folders whose recordings it plays; none without.
@@ -264,6 +319,12 @@ impl Serve {
         }
     }
 
+    /// The relay's nearer server for the lamp's own voice; the relay's own address without.
+    pub fn nearer(mut self, near: Near) -> Self {
+        self.near = near;
+        self
+    }
+
     /// How it is, for `diagnostics`: which voice was set and couldn't speak in the last answer, so that
     /// a person whose own key is refused can be told.
     pub fn is(&self) -> Diagnostic {
@@ -288,6 +349,7 @@ impl Serve {
                 &doors.stops,
                 &doors.hold,
                 &doors.senses,
+                &doors.mute,
                 &doors.turns,
                 &doors.verdicts,
                 &doors.decisions,
@@ -401,6 +463,20 @@ impl Serve {
                         Err(why) => goals.refuse(goal, why)?,
                     }
                 }
+                Ok(Read::Own(ask, sound)) => {
+                    let id = ask.id.clone();
+                    match self.desk.play(*ask) {
+                        Ok(()) => {
+                            let goal = goals.accept(goal)?;
+                            if let Some(talk) = self.desk.words(&id) {
+                                talk.sound(0, &own_sound::samples(sound));
+                                talk.sounded(0);
+                            }
+                            self.takes(id, goal, None, false);
+                        }
+                        Err(why) => goals.refuse(goal, why)?,
+                    }
+                }
                 Err(why) => goals.refuse(goal, why)?,
             }
         }
@@ -411,11 +487,14 @@ impl Serve {
     /// open connection.
     fn voices(&mut self) -> Arc<Vec<Arc<Service>>> {
         let mut now = Vec::new();
-        for setting in (self.voices)() {
+        for (setting, near) in with_nearer((self.voices)(), &self.near) {
             let kept = self.services.iter().find(|(was, _)| *was == setting);
             let service = match kept {
                 Some((_, service)) => service.clone(),
-                None => match Service::new(setting.clone()) {
+                None => match near.map_or_else(
+                    || Service::new(setting.clone()),
+                    |near| Service::nearer(setting.clone(), near),
+                ) {
                     Ok(service) => Arc::new(service),
                     Err(why) => {
                         eprintln!("pai-speak: a voice can't be asked ({why:?})");
@@ -563,8 +642,13 @@ impl Serve {
                 // A gate that stops says nothing of a mute, neither yes nor no.
                 if senses.why.as_deref() != Some(GateSenses::STOPPING) {
                     self.shut_until = (!senses.open).then(|| lasts(GateSenses::LASTS));
-                    self.muted = senses.shut_by_a_person();
                 }
+            }
+        }
+        // Whether a person shut it is on `gate/muted`, a closed slide too, also while a fault shuts the senses.
+        for message in waiting(&mut self.doors.mute) {
+            if let Ok(mute) = message.parse::<VoiceMute>() {
+                self.muted = mute.muted;
             }
         }
         self.shut_until.take_if(|by| *by <= monotonic_us());

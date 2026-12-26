@@ -16,7 +16,7 @@ It decides which light the ring shows while the lamp rests, and says it on `ligh
 - It does not decide whether the lamp may hear. It shows what `pai-gate` says.
 - It does not choose a colour for a feeling or an idea. `pai-expression`, `pai-skills` and `pai-thought` (through `pai-act`) ask for one.
 - It does not give the lamp's minds their turn on the light. That is `pai-act`.
-- It does not understand "make it blue". `pai-actions` turns that into `light/command`.
+- It does not understand "make it blue". `pai-mind` turns that into the `light` tool's call.
 
 <!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
 
@@ -28,7 +28,7 @@ It decides which light the ring shows while the lamp rests, and says it on `ligh
 | `gate/hold` | kept | `pai-gate` |
 | `gate/senses` | kept | `pai-gate`, `pai-hear` |
 | `hearing/turn` | kept | `pai-voice` |
-| `light/command` | kept | `pai-actions` |
+| `light/command` | kept | – |
 | `light/drawn` | – | – |
 | `light/reached` | – | `pai-voice` |
 | `light/request` | event | `pai-act`; by the design, not seen in the code: `pai-bridge` |
@@ -38,13 +38,14 @@ It decides which light the ring shows while the lamp rests, and says it on `ligh
 | `voice/level` (not yet) | kept | not yet: `pai-voice` |
 | `voice/progress` (not yet) | kept | `pai-voice` |
 | `voice/state` | – | `pai-speak`, `pai-voice` |
+| `world/state` | kept | `pai-world` |
 
 ## What it writes
 
 | Topic | Kind | Read by |
 |---|---|---|
 | `act/progress` | event | `pai-skills`, `pai-world` |
-| `light/command` | kept | `pai-peek`, `pai-selftest`, `pai-world` |
+| `light/command` | kept | `pai-selftest`, `pai-world` |
 | `light/outranked` | – | `pai-skills` |
 | `light/show` | kept | `pai-act`, `pai-voice`, `pai-world` |
 | `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-world` |

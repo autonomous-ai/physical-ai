@@ -155,6 +155,9 @@ with all its fields, isn't told twice.
   ago. The step under way as it came is let go, as it began without knowing it (`stops.rs`). The gate holds the lamp's
   own acts for three seconds after it; from then on it is the stream's to judge when to do
   something again (contract 0.283).
+- **That it was told to wait,** as something that happened, and from then on in every moment, with how long ago, until
+  somebody speaks to it or touches it (`signals.told_to_wait`, contract 0.346). What it was at is among what happened, as
+  cut short. The gate holds nothing after a "wait": whether to ask if it should go on, and when, is the stream's to judge.
 - **What the world said** (`world/events`): new in one moment, and in the history after it, so a knock is
   still known ten minutes later. An event that says only that somebody talks (`WorldEventKind::is_of_a_line`:
   `talking`, `paused`, `conversation`, their ends, `called`, `faced_line`) isn't kept: the line itself is.
@@ -444,7 +447,10 @@ talker`). The stream's history keeps
 the step without them (`record::without`), as the model writes again what it sees it wrote: with the
 old answers still there it repeated them as remarks of its own in 6 of 9 runs, though none was sent
 (core-loop-m2, 24 Dec). The next step is told of a talk left out so, and why: `0 s ago, your talk: tell him the
-time (not said, your voice is answering them now)`, and the history has it from then on, `(not said, your voice answered them)`. With
+time (not said, your voice is answering them now)`, and the history has it from then on, `(not said, your voice answered them)`.
+Why is what is known of that line as it is told (`Stream::why_left`), and not the step's own "for me": `pai-mind`'s word on whom
+it was for (`not said: that wasn't said to you`, or that this `isn't known yet`), and its decision (`mind/decision`, 0.349), also
+when `your voice said nothing to it`. Told that its voice had answered a line said on the phone, it wished the same again. With
 nothing said of it, it wished it again in 27 of 30 steps; told so, in none, nor a step later (told once and not kept, 7 of
 30; core-loop-m2, 25 Dec, on #12964). The step's own nod, light and feeling go on. Beside any other line they are the lamp's own
 idea, and answer nobody.
@@ -539,6 +545,7 @@ step. A `to keep:` event still takes its picture. Only `pai-learn` writes the pe
 A `look` names one of the tool's five places, and is the whole-arm look there (`left` is
 `aim_left`). **A `light` says for how many seconds,** and is then the `light` tool's call, checked by the one
 list and sent to `pai-act` as `kind: call`; one the list refuses is left out, as a loose move is (0.195).
+With `until_someone` it is for while nobody is there, and ends as somebody comes ([light.md](light.md)).
 
 An `act` names an act of the library (contract 0.197), as its file is called: `happy wiggle` is
 `happy_wiggle`. The opening ends with the list `pai-act` says on `act/library`, each name with what
@@ -546,15 +553,14 @@ it shows, and takes a newer one with no restart. The stream judges no name: `pai
 lacks, `unknown_act`, and the next moment says so. Five words are the body's and no file's: `stand`,
 `fold`, `shift`, `glance` and `turn away`.
 
-A `body` action, the older form, names a move of the body's: one of its own names exactly
-(`pai_msgs::BodyMoveRequest::NAMED`, `look down` written for `look_down`), or one of the opening's
-five moves at its start (`record::MOVES`: nod, glance, lean, look, turn away), in any case, with
-`turn_away` taken as `turn away`. What follows the move goes in `args.at` ("glance at the door" gives
+A `body` action, the older form, is read as an `act` is. The body's own is one of its names exactly
+(`pai_msgs::BodyMoveRequest::NAMED`, `look down` written for `look_down`), or begins with one of its
+words (`record::MOVES`: stand, fold, shift, glance, look, turn away), in any case, with `turn_away`
+taken as `turn away`. What follows the move goes in `args.at` ("glance at the door" gives
 `what: glance`, `at: "at the door"`), unless the model gave its own `at`. `look` turns the head to the
-face in view, so it takes no aim but "at …": "look away" would turn it the opposite way. A body
-action that names no move ("shrug", "look away", or a move run into a word, "nodding") is left out,
-and the rest of the record stands; the journal says `step N: K body action(s) left out`. So
-`thought/step` carries only the body's own move names (the PM's 08:05 on #12464).
+face in view, so it takes no aim but "at …": "look away" would turn it the opposite way. Anything else
+is the act of that name, and the stream judges no name of either kind (contract 0.357): "shrug" ends as
+`unknown_act`, and the rest of the record stands.
 
 Which line a `talk` would answer, to know whether it is the talker's (above); no action goes out with
 an `answers`:
@@ -731,6 +737,7 @@ look". `Your voice is answering "will it rain in London tomorrow?": it has been 
 finds.` The same of work a person gave the agent (`tasks/progress`), until they were told what came of it, and always with how it
 stands: `your agent is still at it, for 4 min now`, `is still at it and has said how it goes`, `is done with it`, `couldn't do it`,
 `asks them something back`. Told only that the agent had something for them, it called work ready that still went on (26 December). After these it is told that the rest stays its own: `Anything else you see
+or think of is yours to say, now as ever.` Without that it kept quiet about a pan on fire in 7 of 8. After these it is told that the rest stays its own: `Anything else you see
 or think of is yours to say, now as ever.` Without that it kept quiet about a pan on fire in 7 of 8. And each timer and
 reminder (`self.timers`, `pai_mind::timers::voices`): `Your voice keeps the time for "stretch" and says it by itself, in 42 s.` Only
 one due later than in an hour has its clock time too: beside "It is 7:29", "at 7:29" was taken for now. Without these it answered the question itself, and told a
@@ -740,6 +747,10 @@ reminder as soon as it guessed that the time was over. From the moment one is du
 **Why a talk of its own wasn't said** it is told in words (`why_not_said`), where that is no failure: `not said: they had heard it from you
 already`, `they spoke first`, `they are on the phone`. As the code `unsaid` it read as a voice that had failed: a reminder that the voice
 had just told was wished again and said twice (26 December).
+
+**Somebody is in need** (`signals.in_need_us`, contract 0.339): `Somebody is in need: 4 min ago they said words that may mean
+they might harm themselves. Your body keeps still beside them.` Told with each moment as long as `pai-mind`'s care hold holds, and the
+rows of such a step have no words (`withheld`: `care`).
 
 ## `thought/step`
 

@@ -17,7 +17,9 @@ after(async () => { await sim?.stop(); });
 test("every name of the catalog has its entry in api, and nothing else is there", () => {
   for (const kind of ["topics", "services"]) {
     const made = [...new Set(Object.values(pai.api[kind]).map((entry) => entry.name))].sort();
-    assert.deepEqual(made, Object.keys(CATALOG[kind]).sort());
+    // Beside the catalog's, the library keeps released names that no page lists any more.
+    const released = JSON.parse(readFileSync(new URL("../../reference/released.json", import.meta.url), "utf8"))[kind];
+    assert.deepEqual(made.filter((name) => !(name in CATALOG[kind]) && !released.includes(name)), []);
     for (const name of Object.keys(CATALOG[kind])) assert.equal(pai.api[kind][apiName(name)].name, name);
   }
 });

@@ -22,8 +22,14 @@ pub fn rank(from: ActFrom) -> u8 {
         ActFrom::App => 2,
         ActFrom::Attention => 3,
         ActFrom::Talk => 4,
-        // A skill's step, an agent's, a computer's or what a part has to say, as the brain's own acts and the run itself.
-        ActFrom::Thought | ActFrom::Skill | ActFrom::Agent | ActFrom::Computer | ActFrom::Part => 5,
+        // A skill's step, an agent's, a computer's or what a part or a program has to say, as the brain's own acts and
+        // the run itself.
+        ActFrom::Thought
+        | ActFrom::Skill
+        | ActFrom::Agent
+        | ActFrom::Computer
+        | ActFrom::Part
+        | ActFrom::Program => 5,
         ActFrom::Expression => 6,
     }
 }
@@ -247,6 +253,10 @@ pub struct NamedAct {
     /// makes each ahead.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub says: Vec<String>,
+    /// Its file says that it is a reflex (contract 0.304): the lamp does it by itself for what was done to it, and no
+    /// mind is offered it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reflex: bool,
 }
 
 /// The name an act's own sound is asked of the voice under (`voice/say`'s `skill`, contract 0.256).
@@ -276,9 +286,9 @@ impl ActLibrary {
     }
 
     /// The acts that move the lamp or light it, which an agent and a computer may ask for by name. One
-    /// that is only how the voice says some words has nothing to do without them.
+    /// that is only how the voice says some words has nothing to do without them, and a reflex is the lamp's own.
     pub fn moves(&self) -> impl Iterator<Item = &str> {
-        let moves = self.acts.iter().filter(|act| !act.voice_only);
+        let moves = (self.acts.iter()).filter(|act| !act.voice_only && !act.reflex);
         moves.map(|act| act.name.as_str())
     }
 
@@ -414,7 +424,9 @@ impl ActAskReply {
             }
             // For the person at the app, and for what its pages have to say.
             Some(Self::APP) => matches!(from, ActFrom::App | ActFrom::Part),
-            Some(Self::BRIDGE) => matches!(from, ActFrom::App | ActFrom::Computer),
+            Some(Self::BRIDGE) => {
+                matches!(from, ActFrom::App | ActFrom::Computer | ActFrom::Program)
+            }
             // An instance of a template has its own number: every unit but `pai-tasks` that may ask at all is a part.
             Some("pai-tasks.service") => from == ActFrom::Agent,
             Some(_) => from == ActFrom::Part,

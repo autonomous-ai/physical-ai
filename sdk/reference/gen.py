@@ -1825,6 +1825,10 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
         "the kit's tutorials and examples (`tutorial/hello/run_…`, `demo/…`) or a showcase app's (`focus/state`). "
         "They belong to that program and are not in this reference.",
         "",
+        "**Offered by a list.** A new topic of the lamp's is offered to programs once it is on the list "
+        "(`sdk/bridge/src/offered.rs`). A program that listens to one that isn't gets a status that says so, and "
+        "no messages. So does one that listens to a topic nothing on the lamp says any more.",
+        "",
         "## Index",
         "",
     ]
@@ -1989,17 +1993,17 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
 SERVICES = {
     "voice/say": {
         "socket": "say",
-        "does": "Say something. `text` is said exactly as written, straight to speech with no model, once nobody is talking with the lamp; the call answers when it is over. Common request forms are below; [the voice's say parser](../../os/crates/voice/src/say.rs) defines the other forms and their restrictions. The bridge waits for an outcome for the requested expiry (capped at one hour) plus five minutes, rather than the ordinary 30 s reply limit.",
+        "does": "Say something. `text` is said exactly as written, straight to speech with no model, once nobody is talking with the lamp; the call answers when it is over. Common request forms are below; [the voice's say parser](../../os/crates/voice/src/say.rs) defines the other forms and their restrictions. The bridge waits for an outcome for the requested expiry (capped at one hour) plus five minutes, rather than the ordinary 30 s reply limit. On a lamp whose old voice is gone the bridge asks `pai-act` to say them, for the program: always as written and only words, in the order of the lamp's own talk, and taken back when the caller leaves before they begin.",
         "request": [
             ("text", "string", "The words: nonblank, at most 900 UTF-8 bytes, with no control characters."),
-            ("exact", "boolean", "`true` unless given: the words as written. `false` gives them to the voice's model, which says them in its own voice after a quiet (15 s after the last turn at normal priority)."),
-            ("priority", "integer 0 to 9", "5 unless given; from 8 up a say needs only 1 s of quiet."),
+            ("exact", "boolean", "`true` unless given: the words as written. `false` gives them to the voice's model, which says them in its own voice after a quiet (15 s after the last turn at normal priority). Through `pai-act` they are said as written either way."),
+            ("priority", "integer 0 to 9", "5 unless given; from 8 up a say needs only 1 s of quiet. Through `pai-act` it changes nothing."),
             ("expires_in_ms", "integer", "How long the say may wait to begin: {say_expires_ms} unless given, from 1 to 3,600,000."),
-            ("quiet", "boolean", "With exact words: wait for the quiet a model's say waits for."),
+            ("quiet", "boolean", "With exact words: wait for the quiet a model's say waits for. Through `pai-act` it changes nothing."),
             ("skill", "string", "Who asks: `bridge` unless given."),
-            ("cue", "string", "In place of words: `hum`, the lamp's short hum."),
+            ("cue", "string", "In place of words: `hum`, the lamp's short hum. Through `pai-act` it is refused, with why."),
         ],
-        "response": "The voice's outcome: `{\"outcome\":\"spoken\"}` once played whole; `dropped` (with `why`) when begun and not finished; `expired`; `refused` (with `why`) when it cannot be said now (paused, muted); `unsaid` (with `why`).",
+        "response": "The voice's outcome: `{\"outcome\":\"spoken\"}` once played whole; `dropped` (with `why`) when begun and not finished; `expired`; `refused` (with `why`) when it cannot be said now (paused, muted, or held while the lamp says nothing by itself, as while it sleeps); `unsaid` (with `why`).",
         "example": ({"text": "Hello"}, {"outcome": "spoken"}),
         "also": ({"text": "Hello", "priority": 9}, {"outcome": "refused", "why": "the lamp is muted"}),
     },
@@ -2321,6 +2325,23 @@ def api_name(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
 
 
+def gone_names(catalog: dict) -> list[tuple[str, str]]:
+    """Each topic of the bridge's `GONE` that the libraries don't name already, with what they say of
+    it. A program written for it keeps running; the pages and catalogs don't show it."""
+    offered = (HERE.parent / "bridge/src/offered.rs").read_text()
+    listed = re.search(r"pub const GONE:[^=]*= \[(.*?)\n\];", offered, re.S)
+    need(listed is not None, "offered.rs: no GONE list")
+    found = re.findall(r'\(\s*"([^"]+)",\s*"[^"]+",\s*"((?:[^"\\]|\\.)*)",\s*\)', listed.group(1))
+    need(bool(found), "offered.rs: GONE names nothing")
+    named = {api_name(n) for n in catalog["topics"]} | {api_name(OLD_NAMES[n]) for n in catalog["topics"] if n in OLD_NAMES}
+    said = [(name, f"No longer sent: {instead.replace(chr(34), chr(39))}.") for name, instead in found]
+    # Not gone: the bridge makes it, and no page lists it.
+    said.append(("mood/state", "The mood, made by the bridge for programs released before: familiarity is always unknown, and awake and attention are no longer in it."))
+    # Not gone either: what stays on the robot by its own rule, never a program's.
+    said.append(("humans/seems", "Stays on the robot: no program gets it."))
+    return [(name, text) for name, text in sorted(said) if api_name(name) not in named]
+
+
 def render_api(catalog: dict) -> str:
     lines = [
         '"""Every topic and service by name, for an editor to complete: `pai.api`.',
@@ -2344,6 +2365,8 @@ def render_api(catalog: dict) -> str:
             lines += [f"    {api_name(name)} = {made}({json.dumps(name)})", f'    """{said}"""']
             if name in OLD_NAMES:
                 lines.append(f"    {api_name(OLD_NAMES[name])} = {api_name(name)}")
+        for name, said in gone_names(catalog) if kind == "topics" else []:
+            lines += [f"    {api_name(name)} = Topic({json.dumps(name)})", f'    """{said}"""']
     return "\n".join(lines) + "\n"
 
 
@@ -2374,6 +2397,8 @@ def render_api_js(catalog: dict) -> str:
         for name in names:
             if name in OLD_NAMES:
                 lines.append(f"  get {api_name(OLD_NAMES[name])}() {{ return this.{api_name(name)}; }},")
+        for name, said in gone_names(catalog) if kind == "topics" else []:
+            lines += [js_doc(said), f"  {api_name(name)}: new Topic({json.dumps(name)}),"]
         lines.append("});")
     return "\n".join(lines) + "\n"
 
@@ -2495,6 +2520,8 @@ class TsTypes:
                       f"  readonly {api_name(name)}: Topic<{json.dumps(name)}, {self.topics.get(name, 'unknown')}>;"]
             if name in OLD_NAMES:
                 lines.append(lines[-1].replace(api_name(name), api_name(OLD_NAMES[name]), 1))
+        for name, said in gone_names(catalog):
+            lines += [js_doc(said), f"  readonly {api_name(name)}: Topic<{json.dumps(name)}, unknown>;"]
         lines += ["};", "", "export declare const services: {"]
         for name in sorted(catalog["services"]):
             spec = catalog["services"][name]

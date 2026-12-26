@@ -18,8 +18,8 @@ use crate::{World, same};
 use pai_msgs::{
     ActionDone, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, EyesLight, Faces,
     HappenedFace, Health, HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner,
-    LightShow, LipsRead, MusicStyle, OpenedBy, SeenLight, SpeakingState, SuddenSound, TouchEvent,
-    Voice, WorldDoing, WorldHappened, WorldLight, WorldSignals, WorldState, consent,
+    LightShow, LipsRead, MusicStyle, OpenedBy, SeenLight, SelfUnwell, SpeakingState, SuddenSound,
+    TouchEvent, Voice, WorldDoing, WorldHappened, WorldLight, WorldSignals, WorldState, consent,
 };
 use std::collections::VecDeque;
 
@@ -36,6 +36,8 @@ pub const STAY_US: u64 = 60_000_000;
 pub const LIGHT_US: u64 = pai_msgs::LightShow::LASTS_MS * 1_000;
 /// `schedule/next`'s own life on the bus.
 pub const TIMERS_US: u64 = pai_msgs::ScheduleNext::LASTS.as_micros() as u64;
+/// `account/state`'s own life on the bus.
+const ACCOUNT_US: u64 = pai_msgs::AccountState::LASTS.as_micros() as u64;
 /// `body/motors` is said each second: three periods old, `self.motors` is null.
 const MOTORS_US: u64 = BodyMotors::LASTS.as_micros() as u64;
 /// The body says `body/hand` at least every 100 ms: ten periods old, a hand
@@ -221,6 +223,8 @@ pub(crate) struct Grown {
     work: Option<Vec<pai_msgs::TaskWork>>,
     /// The newest sign-in of a person's computer, as `pai-tasks` last said it.
     sign_in: Option<pai_msgs::TaskSignIn>,
+    /// When the lamp's account was last said to be signed out, and since when it is.
+    signed_out: Option<(u64, u64)>,
     /// The body's newest `body/motors`, and what each motor read when the lamp last stood up or
     /// folded.
     motors: Option<(u64, BodyMotors)>,
@@ -228,8 +232,11 @@ pub(crate) struct Grown {
     /// The body's newest `body/hand`: when it was heard, whether pushed, and
     /// since when it has been so.
     hand: Option<(u64, bool, u64)>,
-    touch: Option<(u64, pai_msgs::TouchGesture)>,
+    /// The newest touch, when, and which contact's it is, of which run of the controls.
+    touch: Option<(u64, (String, u64), WorldTouch)>,
     air: Option<(u64, AirState)>,
+    /// Only an explicit report from the air sensor can say it is absent.
+    air_not_fitted_at: Option<u64>,
     /// The newest turn, and when it was said.
     turn: Option<(u64, WorldTurn)>,
     /// Whether someone was at the lamp, by the newest presence, and since
@@ -255,6 +262,8 @@ pub(crate) struct Grown {
     eyes_boot: String,
     mood: Option<(u64, pai_msgs::Mood)>,
     health: Option<(u64, String)>,
+    /// The parts that aren't well, as `health` came with them.
+    unwell: Vec<SelfUnwell>,
     impulses: Option<(u64, Vec<Impulse>)>,
     hold: Option<(u64, GateHold)>,
     /// The eyes' newest reading of what the person at the desk is doing:
@@ -944,9 +953,36 @@ impl World {
         if !touch.enabled {
             return;
         }
-        self.grown.touch = Some((at_us, touch.gesture));
+        let contact = (touch.session_id.clone(), touch.contact_id);
+        let same = |(_, its, was): &(u64, (String, u64), WorldTouch)| {
+            *its == contact && was.source == Some(touch.source) && was.patted
+        };
+        let new = WorldTouch {
+            kind: touch.gesture,
+            ms_ago: 0,
+            source: Some(touch.source),
+            patted: self.grown.touch.as_ref().is_some_and(same),
+        };
+        self.grown.touch = Some((at_us, contact, new));
         self.grown.shown(at_us);
         self.grown.event(WorldEventKind::Touch, at_us, None);
+    }
+
+    /// A hand that pats the head (`controls/pet`): the newest touch is a pat from now on, and as new as
+    /// its last stroke.
+    pub fn patted(&mut self, pet: &pai_msgs::HeadPet, at_us: u64) {
+        if !pet.enabled || pet.resting || pet.ended {
+            return;
+        }
+        let pat = WorldTouch {
+            kind: pai_msgs::TouchGesture::Stroke,
+            ms_ago: 0,
+            source: Some(pai_msgs::TouchSource::Head),
+            patted: true,
+        };
+        let contact = (pet.session_id.clone(), pet.contact_id);
+        self.grown.touch = Some((at_us, contact, pat));
+        self.grown.shown(at_us);
     }
 
     /// A window's laughter score (`ears/classes`). A window with the lamp's
@@ -1116,7 +1152,8 @@ impl World {
     }
 
     /// `robot/health`, as a short code: `ok`, or the level and the worst
-    /// part.
+    /// part. And each part that isn't well, with its own words. Its `since_us`
+    /// is when the first report of it came, and stays while it isn't well.
     pub fn health(&mut self, health: &Health, at_us: u64) {
         let level = health.level.as_str();
         let code = match health.items.first() {
@@ -1126,6 +1163,45 @@ impl World {
             _ => level.into(),
         };
         self.grown.health = Some((at_us, code));
+        let before = std::mem::take(&mut self.grown.unwell);
+        let one = |name: &str, level: Level, says: &str, heard_us: u64| {
+            let part = to_code(name)?;
+            let since_us = before
+                .iter()
+                .find(|one| one.part == part)
+                .map_or(heard_us, |one| one.since_us);
+            let says = says.replace(char::is_control, " ");
+            Some(SelfUnwell {
+                part,
+                level,
+                says: pai_msgs::cut_whole_chars(&says, WorldSelf::SAYS_MOST).to_owned(),
+                since_us,
+            })
+        };
+        let items = health.items.iter().filter(|item| item.level != Level::Ok);
+        self.grown.unwell = items
+            .filter_map(|item| {
+                let heard_us = at_us.saturating_sub(item.age_ms.saturating_mul(1_000));
+                one(&item.name, item.level, &item.message, heard_us)
+            })
+            .chain(
+                (health.missing.iter())
+                    .filter_map(|name| one(name, Level::Stale, "has never reported", at_us)),
+            )
+            .take(WorldSelf::LIST_MOST)
+            .collect();
+        // The same health marker as the app and skills. The worst part may be another one.
+        self.grown.air_not_fitted_at = health
+            .items
+            .iter()
+            .find(|item| {
+                item.name == "air"
+                    && item.level == Level::Ok
+                    && item
+                        .message
+                        .starts_with(pai_msgs::Verdict::NotFitted.words())
+            })
+            .and_then(|item| at_us.checked_sub(item.age_ms.saturating_mul(1_000)));
     }
 
     /// `skills/impulses`: what the lamp holds to start.
@@ -1135,6 +1211,9 @@ impl World {
 
     /// `gate/hold`.
     pub fn gate_hold(&mut self, hold: &GateHold, at_us: u64) {
+        if hold.check().is_ok() {
+            self.signals.hold(hold, at_us);
+        }
         self.grown.hold = Some((at_us, hold.clone()));
     }
 
@@ -1169,6 +1248,16 @@ impl World {
     /// `tasks/progress`, from `pai-tasks`: kept, and said again when anything in it changes.
     pub fn work(&mut self, said: pai_msgs::TasksProgress) {
         self.grown.work = Some(said.tasks);
+    }
+
+    /// `account/state`, from `pai-cloud`. It says how long, in whole seconds: since when is one time
+    /// through a spell.
+    pub fn account(&mut self, said: pai_msgs::AccountState, at_us: u64) {
+        let before = self.grown.signed_out.map(|(_, since)| since);
+        let since = || at_us.saturating_sub(said.for_s.saturating_mul(1_000_000));
+        self.grown.signed_out = said
+            .signed_out
+            .then(|| (at_us, before.unwrap_or_else(since)));
     }
 
     /// `tasks/sign_in`, from `pai-tasks`: kept, and said again when anything in it changes.
@@ -1390,6 +1479,7 @@ impl World {
             WorldTurn {
                 state: turn.state,
                 since_us: turn.since_us,
+                of_a_talk: false,
             },
         ));
         if turn.state == TurnState::Pausing && was != Some(TurnState::Pausing) {
@@ -1642,6 +1732,7 @@ impl World {
                 since_us: posture.since_us,
                 asked: posture.asked,
                 by_hand: posture.by_hand,
+                waits_for_hand: posture.waits_for_hand,
             });
         let hand = grown
             .hand
@@ -1692,23 +1783,36 @@ impl World {
                     .is_some_and(|(at, drawn)| fresh(*at, LIGHT_US) && *drawn == light.light),
                 ..light
             });
-        let touch = grown.touch.map(|(at, kind)| WorldTouch {
-            kind,
-            ms_ago: now_us.saturating_sub(at) / 1_000,
+        let touch = grown.touch.as_ref().map(|(at, _, touch)| WorldTouch {
+            ms_ago: now_us.saturating_sub(*at) / 1_000,
+            ..*touch
         });
         let air = grown
             .air
-            .filter(|(at, _)| fresh(*at, AIR_US))
+            .filter(|(at, air)| {
+                fresh(*at, AIR_US)
+                    && (air.pm2_5.is_some()
+                        || air.co2_ppm.is_some()
+                        || air.temperature.is_some()
+                        || air.humidity.is_some())
+            })
             .map(|(_, air)| WorldAir {
                 feel: air.feel,
                 co2_ppm: air.co2_ppm,
+                pm2_5_ug_m3: air.pm2_5,
+                dust: air.dust,
+                inside_warm_lamp_base_celsius: air.temperature,
+                inside_warm_lamp_base_humidity_percent: air.humidity,
             });
         let turn = grown
             .turn
             .filter(|(at, turn)| {
                 turn.state != TurnState::Ended && fresh(*at, crate::contract::TURN_US)
             })
-            .map(|(_, turn)| turn);
+            .map(|(_, turn)| WorldTurn {
+                of_a_talk: self.open_lines.said_in_a_talk(now_us),
+                ..turn
+            });
         let here = grown.here.filter(|_| {
             self.presence
                 .is_some_and(|(at, _)| fresh(at, crate::PRESENCE_US))
@@ -1746,6 +1850,10 @@ impl World {
             .as_ref()
             .filter(|(at, _)| fresh(*at, HEALTH_US))
             .map(|(_, code)| code.clone());
+        let unwell = match health {
+            Some(_) => grown.unwell.clone(),
+            None => Vec::new(),
+        };
         let hold = grown
             .hold
             .as_ref()
@@ -1826,6 +1934,7 @@ impl World {
                 passed: grown.passed.iter().cloned().collect(),
                 mood,
                 health,
+                unwell,
                 posture,
                 waiting,
                 hand,
@@ -1837,9 +1946,23 @@ impl World {
                 tasks: grown.work.clone(),
                 meeting: grown.meeting.filter(pai_msgs::SetupMeeting::open),
                 sign_in: grown.sign_in.clone(),
+                // Nobody saying it any more is no word that it is signed out.
+                signed_out_since_us: (grown.signed_out)
+                    .filter(|(at, _)| fresh(*at, ACCOUNT_US))
+                    .map(|(_, since)| since),
             }),
             touch,
             air,
+            air_unavailable: if air.is_some() {
+                None
+            } else if grown
+                .air_not_fitted_at
+                .is_some_and(|at| fresh(at, HEALTH_US))
+            {
+                Some(pai_msgs::AirUnavailable::SensorNotFitted)
+            } else {
+                Some(pai_msgs::AirUnavailable::NoReadingNow)
+            },
             hold,
             focus,
             heard,
@@ -1975,6 +2098,7 @@ impl World {
 /// when the mind said the same again.
 /// `news` is told with the event it is made of.
 pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
+    let is = |touch: WorldTouch| (touch.kind, touch.source, touch.patted);
     same(&a.state, &b.state)
         && a.here == b.here
         && a.turn == b.turn
@@ -1982,8 +2106,9 @@ pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
         && a.hold == b.hold
         && people_same(&a.people, &b.people)
         && a.air == b.air
+        && a.air_unavailable == b.air_unavailable
         && a.focus == b.focus
-        && a.touch.map(|touch| touch.kind) == b.touch.map(|touch| touch.kind)
+        && a.touch.map(is) == b.touch.map(is)
         && heard_same(a.heard.as_ref(), b.heard.as_ref())
         && seen_same(a.seen.as_ref(), b.seen.as_ref())
         && signals_same(a.signals.as_ref(), b.signals.as_ref())

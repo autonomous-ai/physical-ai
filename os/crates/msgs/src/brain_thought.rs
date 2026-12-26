@@ -196,7 +196,7 @@ impl StepAction {
             }
             self.strength()?;
         }
-        // How many a setting takes is `pai-actions`' to say, which checks each of its own.
+        // How many a setting takes is its program's to say, which checks each of its own.
         if self.kind != ActionKind::Call && self.args.len() > ThoughtStep::ARGS_MOST {
             return invalid(format!(
                 "{} args: at most {}",
@@ -408,7 +408,7 @@ impl ThoughtStep {
         }
         for action in &self.actions {
             if action.kind == ActionKind::Call {
-                return invalid("a step asks no call of pai-actions' own".into());
+                return invalid("a step asks no call by name".into());
             }
             if action.kind == ActionKind::Feel {
                 return invalid("a step says what it feels in its answers".into());
@@ -570,6 +570,10 @@ pub struct MindState {
     /// What it last saw (0.162): a step's `seeing`, and when the picture it was shown was taken.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub saw: Option<MindNotice>,
+    /// How the people there seemed (0.353): the `people` of the newest step that was shown a picture, and
+    /// when that was taken. None when it said nothing of anybody. It goes as `saw` does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub people: Option<MindNotice>,
     /// The newest step told of words the record may not have (0.162): what the thinking says since
     /// then may say them again. Kept until a forget.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -623,6 +627,7 @@ impl MindState {
             attends: None,
             aware: None,
             saw: None,
+            people: None,
             withheld: None,
         }
     }
@@ -635,7 +640,11 @@ impl MindState {
         if self.since_us == 0 || self.since_us > self.at_us {
             return invalid("since_us is 0 or after at_us".into());
         }
-        for (what, notice) in [("aware", &self.aware), ("saw", &self.saw)] {
+        for (what, notice) in [
+            ("aware", &self.aware),
+            ("saw", &self.saw),
+            ("people", &self.people),
+        ] {
             if let Some(notice) = notice {
                 if notice.at_us == 0 || notice.at_us > self.at_us {
                     return invalid(format!("{what} is at 0 or after at_us"));
@@ -693,6 +702,11 @@ pub struct TalkState {
     /// that is over; this isn't.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub looking: Vec<TalkLook>,
+    /// Somebody here is in need: when they last said words that may mean they might harm themselves
+    /// (contract 0.339), for as long as the care hold after them lasts.
+    /// The body makes no move of its own then, and the thinking knows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub in_need_us: Option<u64>,
 }
 
 /// A look on the web that the talk owes somebody the end of.
@@ -701,6 +715,10 @@ pub struct TalkLook {
     pub line: String,
     /// Since when, on the host's monotonic clock. Another look for the same line goes on from the first.
     pub since_us: u64,
+    /// The ask of `pai-act` to tell what came, once there is one: by it a mind that starts again finds
+    /// whether they have heard it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<String>,
 }
 
 impl TalkLook {
@@ -709,7 +727,9 @@ impl TalkLook {
         if self.since_us == 0 {
             return invalid("it looks something up since 0".into());
         }
-        Ok(())
+        self.ask
+            .as_ref()
+            .map_or(Ok(()), |ask| check_id("looking.ask", ask))
     }
 }
 
@@ -732,10 +752,12 @@ impl TalkState {
             .lasting(Self::LASTS)
     }
 
-    /// The answer goes, as it may hold what was forgotten. What is looked up has no words.
+    /// The answer goes, as it may hold what was forgotten. What is looked up has no words, nor has that
+    /// somebody is in need: they still are.
     pub fn forget(&mut self) {
         *self = Self {
             looking: std::mem::take(&mut self.looking),
+            in_need_us: self.in_need_us,
             ..Self::default()
         };
     }
@@ -808,6 +830,8 @@ pub enum ActFrom {
     /// A part of the lamp that has something of its own to say: set-up, of a new Wi-Fi (0.307); the eyes' promise and
     /// the app's page (0.325).
     Part,
+    /// A developer's program, by the bridge: its own words and no more (`voice/say`).
+    Program,
 }
 
 /// One act the lamp's mind wants done (`act/request`): the shared action layer's one way in.
@@ -1031,7 +1055,7 @@ impl ActRequest {
     pub fn source(&self) -> Option<&str> {
         match self.from {
             ActFrom::App => Some(Self::APP),
-            ActFrom::Skill | ActFrom::Computer | ActFrom::Part => {
+            ActFrom::Skill | ActFrom::Computer | ActFrom::Part | ActFrom::Program => {
                 self.action.args.get(Self::SOURCE)?.as_str()
             }
             _ => None,
@@ -1168,11 +1192,17 @@ impl ActRequest {
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("id", &self.id)?;
         let said = self.from == ActFrom::Skill && self.action.args.contains_key(Self::SOURCE);
-        if said || matches!(self.from, ActFrom::Computer | ActFrom::Part) {
+        if said
+            || matches!(
+                self.from,
+                ActFrom::Computer | ActFrom::Part | ActFrom::Program
+            )
+        {
             let named = |source: &str| {
                 let own = match self.from {
                     ActFrom::Skill => source.starts_with("skill:"),
                     ActFrom::Part => source.starts_with("part:"),
+                    ActFrom::Program => source.starts_with("program:"),
                     _ => !Self::the_lamps(source),
                 };
                 own && !source.is_empty()
@@ -1182,7 +1212,7 @@ impl ActRequest {
             };
             if !self.source().is_some_and(named) {
                 return invalid(
-                    "a skill, a computer or a part names itself, and nobody else".into(),
+                    "a skill, a computer, a part or a program names itself, and nobody else".into(),
                 );
             }
         }

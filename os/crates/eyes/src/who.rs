@@ -3223,6 +3223,19 @@ pub fn after_remembering(looked_for: &mut Option<Instant>, kept: bool) {
     }
 }
 
+/// Whose face a remembering is of.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Whose {
+    /// Whoever is there.
+    #[default]
+    Anybody,
+    /// The one with this print, read as they asked ([`crate::bus_out::Ids::print_of`]).
+    Theirs(Vec<f32>),
+    /// Somebody of whom no print was read as they asked: nobody can be told to be them. The eyes look
+    /// all the same, for what is in the way may be seen: they are too far off, or out of the picture.
+    NoPrint,
+}
+
 /// Remembering someone: their prints, taken over a few looks while they are
 /// the one face at the lamp.
 #[derive(Debug)]
@@ -3236,9 +3249,8 @@ pub struct Taking {
     pub apart: bool,
     /// Kept only for a face the eyes know ([`Refused::NotKnown`], #7704).
     pub known_only: bool,
-    /// The print of the one it is of, read as they asked ([`crate::bus_out::Ids::print_of`]); none:
-    /// whoever is there.
-    pub of: Option<Vec<f32>>,
+    /// Whose face it is of.
+    pub of: Whose,
     prints: Vec<Vec<f32>>,
     started_us: u64,
     saw_any: bool,
@@ -3357,7 +3369,7 @@ impl Taking {
             one_face: None,
             apart: false,
             known_only: false,
-            of: None,
+            of: Whose::Anybody,
             prints: Vec::new(),
             started_us: now_us,
             saw_any: false,
@@ -3382,7 +3394,11 @@ impl Taking {
         let Some(print) = print.filter(|_| near == 1) else {
             return;
         };
-        let theirs = (self.of.as_deref()).is_none_or(|of| likeness(of, &print) >= SAME_PERSON);
+        let theirs = match &self.of {
+            Whose::Anybody => true,
+            Whose::Theirs(of) => likeness(of, &print) >= SAME_PERSON,
+            Whose::NoPrint => false,
+        };
         self.saw_another |= !theirs;
         if theirs && self.prints.len() < MOST_PRINTS {
             self.prints.push(print);
@@ -3408,7 +3424,9 @@ impl Taking {
         let looked_for = now_us.saturating_sub(self.started_us);
         let enough = self.prints.len() >= MOST_PRINTS;
         let nobody = !self.saw_any && looked_for >= NOBODY_FOR_US;
-        (!enough && (looked_for >= TAKING_FOR_US || nobody)).then_some(why)
+        // Somebody is there and may be them: more looks tell nothing more.
+        let untold = self.of == Whose::NoPrint && self.saw_another;
+        (!enough && (looked_for >= TAKING_FOR_US || nobody || untold)).then_some(why)
     }
 }
 
@@ -6839,7 +6857,7 @@ mod tests {
     fn a_face_is_kept_only_of_the_one_who_asked() {
         let asked = || {
             let mut taking = Taking::new("A".into(), 0);
-            taking.of = Some(print(0.3));
+            taking.of = Whose::Theirs(print(0.3));
             taking
         };
         assert!(likeness(&print(0.3), &print(0.9)) < SAME_PERSON);
@@ -6863,6 +6881,25 @@ mod tests {
             near(&mut taking, 0.3);
         }
         assert_eq!(taking.taken().unwrap(), vec![print(0.3); MOST_PRINTS]);
+    }
+
+    /// No print was read of whoever asked: none is kept, and what the eyes see says why. Whoever sits
+    /// near is told at once that it can't be told, and one across the room to come closer.
+    #[test]
+    fn with_no_print_of_whoever_asked_the_eyes_say_what_is_in_the_way() {
+        let looked = |heights: &[f32], print: Option<Vec<f32>>| {
+            let mut taking = Taking::new("A".into(), 0);
+            taking.of = Whose::NoPrint;
+            taking.look(heights, print);
+            assert!(taking.taken().is_none());
+            (taking.given_up(1), taking.given_up(TAKING_FOR_US))
+        };
+        let not_them = Some(NotTaken::NotThem);
+        assert_eq!(looked(&[0.2], Some(print(0.3))), (not_them, not_them));
+        assert_eq!(looked(&[0.05], None), (None, Some(NotTaken::TooFar)));
+        assert_eq!(looked(&[], None), (None, Some(NotTaken::NoFace)));
+        // Near, and turned so far that no print could be read.
+        assert_eq!(looked(&[0.2], None), (None, Some(NotTaken::NoFace)));
     }
 
     #[test]

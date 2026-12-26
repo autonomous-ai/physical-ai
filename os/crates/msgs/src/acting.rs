@@ -74,10 +74,7 @@ impl Acting {
                         | ActFrom::Skill
                         | ActFrom::Agent
                 );
-            let of_the_body = |name| {
-                BodyMoveRequest::NAMED.contains(&name) || BodyMoveRequest::WORDS.contains(&name)
-            };
-            asked && act.what.as_deref().is_some_and(|name| !of_the_body(name))
+            asked && (act.what.as_deref()).is_some_and(|name| !BodyMoveRequest::is_own(name))
         });
         self.acts = Some((is, now_us));
     }

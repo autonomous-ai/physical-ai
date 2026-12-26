@@ -2250,6 +2250,7 @@ dependencies = [
  "pai-robot-file",
  "pai-schedule",
  "pai-volume",
+ "pai-world",
  "rustix",
  "serde",
  "serde_json",
@@ -2951,29 +2952,15 @@ dependencies = [
  "pai-bus",
  "pai-care",
  "pai-env",
+ "pai-expression",
+ "pai-gate",
  "pai-ipc",
  "pai-msgs",
+ "pai-sound",
  "pai-speak",
  "serde",
  "serde_json",
  "signal-hook",
- "tempfile",
-]
-
-[[package]]
-name = "pai-actions"
-version = "0.1.0"
-dependencies = [
- "getrandom 0.4.3",
- "pai-bus",
- "pai-env",
- "pai-ipc",
- "pai-msgs",
- "pai-schedule",
- "rusqlite",
- "rustix",
- "serde",
- "serde_json",
  "tempfile",
 ]
 
@@ -3159,6 +3146,7 @@ dependencies = [
  "libc",
  "pai-body",
  "pai-bus",
+ "pai-care",
  "pai-env",
  "pai-expression",
  "pai-ipc",
@@ -3314,6 +3302,7 @@ dependencies = [
  "pai-bus",
  "pai-care",
  "pai-env",
+ "pai-ipc",
  "pai-msgs",
  "pai-turn-end-wire",
  "reqwest",
@@ -3417,13 +3406,11 @@ version = "0.1.0"
 dependencies = [
  "pai-bus",
  "pai-env",
- "pai-gemini",
  "pai-ipc",
  "pai-local-time",
  "pai-memory-tiers",
  "pai-msgs",
  "pai-thought",
- "pai-voice",
  "rusqlite",
  "rustix",
  "serde",
@@ -3479,7 +3466,6 @@ dependencies = [
  "base64 0.22.1",
  "h2",
  "http",
- "pai-actions",
  "pai-bus",
  "pai-care",
  "pai-env",
@@ -3599,23 +3585,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "pai-peek"
-version = "0.1.0"
-dependencies = [
- "axum",
- "futures-util",
- "libc",
- "pai-bus",
- "pai-env",
- "pai-ipc",
- "pai-keeper",
- "pai-msgs",
- "serde",
- "serde_json",
- "tokio",
-]
-
-[[package]]
 name = "pai-phonon"
 version = "0.1.0"
 dependencies = [
@@ -3703,7 +3672,12 @@ version = "0.1.0"
 dependencies = [
  "hound",
  "libc",
+ "pai-bus",
+ "pai-env",
+ "pai-msgs",
  "rustfft",
+ "serde_json",
+ "signal-hook",
  "tract-onnx",
 ]
 
@@ -4120,7 +4094,6 @@ dependencies = [
  "gpiocdev",
  "httparse",
  "libc",
- "pai-actions",
  "pai-apps",
  "pai-bus",
  "pai-checked-replace",
@@ -4166,7 +4139,6 @@ dependencies = [
  "hyper-util",
  "log",
  "nix 0.29.0",
- "pai-actions",
  "pai-audio",
  "pai-body",
  "pai-bus",

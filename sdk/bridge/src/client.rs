@@ -293,6 +293,8 @@ struct Client {
     advertised: BTreeSet<u32>,
     /// The channels it advertised, by its id: each a bus publisher.
     publishing: HashMap<u32, Publisher>,
+    /// Channels advertised on a gone name: what comes on one is dropped.
+    deaf: BTreeSet<u32>,
     /// Of them, those whose topic was no channel when advertised, or that
     /// declared their topic: the first message on one asks for the bus to
     /// be read at once ([`Shared::scan_soon`]), so every client is told of
@@ -315,6 +317,7 @@ impl Client {
             advertised: BTreeSet::new(),
             robot_names: false,
             publishing: HashMap::new(),
+            deaf: BTreeSet::new(),
             unlisted: BTreeSet::new(),
             calls: Arc::new(Semaphore::new(CALLS_AT_ONCE)),
             ring: None,
@@ -422,6 +425,7 @@ impl Client {
             Ok(ClientOp::Unadvertise(ids)) => {
                 for id in ids {
                     self.unlisted.remove(&id);
+                    self.deaf.remove(&id);
                     if let Some(publisher) = self.publishing.remove(&id) {
                         self.shared
                             .client_topics()
@@ -454,7 +458,23 @@ impl Client {
                 .await;
             return;
         };
+        if channel.source == Source::Bus {
+            let a_clients = self.shared.client_topics().is_a_clients(&channel.topic);
+            let why = crate::offered::why_not(&channel.topic, &channel.schema_name, a_clients);
+            if let Some(why) = why {
+                self.status(wire::ERROR, &why).await;
+                return;
+            }
+        }
+        if channel.source == Source::Gone {
+            let why = crate::offered::gone(&channel.topic);
+            self.status(wire::WARNING, &why).await;
+            return;
+        }
         let held = match channel.source {
+            Source::Bus if channel.topic == pai_msgs::ImageRef::TOPIC => {
+                self.shared.feeds.image(self.shared.camera()).map(Some)
+            }
             Source::Bus if channel.topic == pai_msgs::BodyGesture::TOPIC => self
                 .shared
                 .feeds
@@ -467,7 +487,18 @@ impl Client {
                 .map(Some),
             Source::Camera => self.shared.feeds.camera(self.shared.camera()).map(Some),
             Source::Mood => self.shared.feeds.mood(&self.shared.config.bus).map(Some),
-            Source::Made(_) | Source::AppLog => Ok(None),
+            Source::Talk(topic) => self
+                .shared
+                .feeds
+                .talk(&self.shared.config.bus, topic, self.shared.camera().gate)
+                .map(Some),
+            Source::Mute => self
+                .shared
+                .feeds
+                .mute(&self.shared.config.bus, self.shared.camera().gate)
+                .map(Some),
+            Source::Room => self.shared.feeds.room(&self.shared.config.bus).map(Some),
+            Source::Made(_) | Source::AppLog | Source::Gone => Ok(None),
         };
         let feed = match held {
             Ok(feed) => feed,
@@ -524,6 +555,8 @@ impl Client {
     async fn advertise(&mut self, mut channel: ClientChannel) {
         // Normalize before visibility checks and client topic accounting.
         channel.topic = pai_bus::compat::native(&channel.topic).to_owned();
+        // An id taken again is the new channel's, whatever it was before.
+        self.deaf.remove(&channel.id);
         if channel.encoding != wire::JSON {
             let why = format!(
                 "channel {}: only json is taken, not {}",
@@ -537,7 +570,7 @@ impl Client {
             self.status(wire::ERROR, &why).await;
             return;
         }
-        if self.publishing.len() >= MOST_PUBLISHING {
+        if self.publishing.len() + self.deaf.len() >= MOST_PUBLISHING {
             let why = format!("{MOST_PUBLISHING} channels are advertised already, the most");
             self.status(wire::ERROR, &why).await;
             return;
@@ -551,14 +584,56 @@ impl Client {
             self.status(wire::ERROR, &why).await;
             return;
         }
+        // Programs no longer publish it: it is the lamp's controls' own.
+        if channel.topic == pai_msgs::ControlsState::TOPIC {
+            let why = format!(
+                "{} is the controls' own topic: no client publishes on it",
+                channel.topic
+            );
+            self.status(wire::ERROR, &why).await;
+            return;
+        }
+        // The gate's alone: a reader of the kept word would take a client's as the gate's.
+        if [
+            pai_msgs::GateSenses::TOPIC,
+            pai_msgs::VoiceMute::GATE_TOPIC,
+            pai_msgs::GateHold::TOPIC,
+        ]
+        .contains(&channel.topic.as_str())
+        {
+            let why = format!(
+                "{} is the gate's own topic: no client publishes on it",
+                channel.topic
+            );
+            self.status(wire::ERROR, &why).await;
+            return;
+        }
         // What stays on the lamp is told by the lamp's own parts alone: one
         // a client wrote would be taken as theirs (the voice's "why did you
         // do that?" reads what the lamp did).
-        if pai_msgs::stays_on_the_lamp(&channel.topic) {
+        if crate::channels::never_offered(&channel.topic) {
             let why = format!(
                 "{} stays on the lamp: no client publishes on it",
                 channel.topic
             );
+            self.status(wire::ERROR, &why).await;
+            return;
+        }
+        let on_a_lamp = !pai_bus::sim_units::SIM_PATHS;
+        // Nothing on the lamp reads or says a gone name any more: whoever publishes on one is told.
+        // On a real lamp, where the lamp alone says its topics, what they send is let drop.
+        if crate::offered::GONE
+            .iter()
+            .any(|(gone, ..)| *gone == channel.topic)
+        {
+            let why = crate::offered::gone(&channel.topic);
+            self.status(wire::WARNING, &why).await;
+            if on_a_lamp {
+                self.deaf.insert(channel.id);
+                return;
+            }
+        }
+        if let Some(why) = crate::channels::the_lamps_alone(&channel.topic, on_a_lamp) {
             self.status(wire::ERROR, &why).await;
             return;
         }
@@ -671,6 +746,9 @@ impl Client {
 
     /// One message on a channel the client advertised, published on the bus.
     async fn publish(&mut self, channel: u32, payload: &[u8]) {
+        if self.deaf.contains(&channel) {
+            return;
+        }
         let fault = match self.publishing.get_mut(&channel) {
             None => Some(format!("channel {channel} was not advertised")),
             Some(publisher) => match serde_json::from_slice::<Value>(payload) {
@@ -684,10 +762,31 @@ impl Client {
                         .err()
                         .map(|why| format!("{}: {why}", publisher.topic()))
                 }
-                Ok(value) => publisher
-                    .publish_json(pai_bus::monotonic_us(), &value)
-                    .err()
-                    .map(|error| format!("{}: {error}", publisher.topic())),
+                Ok(value) => {
+                    // The lasting light is `pai-act`'s to ask too, but for an older lamp's.
+                    let asked = if publisher.topic() == pai_msgs::Light::TOPICS[0] {
+                        let out = self.out.clone();
+                        let tell = Box::new(move |why: &str| {
+                            let why = format!("{}: {why}", pai_msgs::Light::TOPICS[0]);
+                            let said = wire::status(wire::WARNING, &why).to_string();
+                            // A program that doesn't read holds no other's light up.
+                            let _ = out.try_send(Out::protocol(Message::text(said)));
+                        });
+                        let root = self.shared.config.bus.root();
+                        self.shared.lasting.take(root, &value, tell)
+                    } else {
+                        Ok(false)
+                    };
+                    match asked {
+                        Ok(true) => None,
+                        Ok(false) => publisher
+                            .publish_json(pai_bus::monotonic_us(), &value)
+                            .err()
+                            .map(|error| error.to_string()),
+                        Err(why) => Some(why),
+                    }
+                    .map(|why| format!("{}: {why}", publisher.topic()))
+                }
             },
         };
         if let Some(fault) = fault {
