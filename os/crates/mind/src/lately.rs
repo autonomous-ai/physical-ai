@@ -89,8 +89,12 @@ impl Mind {
             .collect();
         // With what it did then. In words alone "Warmer, like this?" had done nothing for all the model could see, and at
         // a "Thanks!" the light went warmer again, 12 times of 12, and a second timer was set, 8 of 12; with its calls 0
-        // of 72 (27 Dec).
-        let did = self.held.did_for(&said.of);
+        // of 72 (27 Dec). An answer whose words are told as others ([`Mind::untold`]) goes without them: they are as much
+        // of it as its words are.
+        let did = match self.untold(&said.of) {
+            Some(_) => Vec::new(),
+            None => self.held.did_for(&said.of),
+        };
         if let Some(last) = talk.last_mut().filter(|_| !did.is_empty()) {
             let id = |at: usize| format!("before-{at}");
             let calls = did.iter().enumerate().map(|(at, (call, _))| {

@@ -16126,8 +16126,11 @@ async fn the_last_exchange_is_told_with_what_was_done_in_it() {
     let stage = Stage::default().answering(acts::MEMORY_REMEMBER, kept);
     let model = Scripted::new(vec![
         Turn::says(&["Tea, noted."]).calling("remember", json!({"text": "I like tea"})),
+        // Asked once more, as what it kept has no end to wait for.
+        Turn::says(&[]),
         Turn::says(&["You're welcome."]),
         Turn::says(&["Any time."]),
+        Turn::says(&["Sure."]),
     ]);
     let senses = Arc::new(Said(Mutex::default()));
     let memory = Arc::new(Kept::default());
@@ -16157,13 +16160,20 @@ async fn the_last_exchange_is_told_with_what_was_done_in_it() {
     );
     assert!(came["content"].as_str().unwrap().contains("true"), "{came}");
     assert_eq!(theirs["role"], "user");
-    mind.held.forget_asked(u64::MAX);
-    hear(&mind, line("l-3", "Thanks again!")).await;
-    let asked = model.asked().last().unwrap().messages.clone();
-    assert!(
-        asked.iter().all(|one| one["tool_calls"].is_null()),
-        "{asked:?}"
-    );
+    // Words that are held back take their calls with them, and so does a forget.
+    for (id, held_back) in [("l-3", true), ("l-4", false)] {
+        if held_back {
+            mind.keep_untold(sign_in::Secret::Account, ["l-1".to_owned()]);
+        } else {
+            mind.untold.lock().unwrap().clear();
+            mind.held.forget_asked(u64::MAX);
+        }
+        hear(&mind, line(id, "Thanks again!")).await;
+        let asked = model.asked().last().unwrap().messages.clone();
+        assert_eq!(asked.len(), 3, "{asked:?}");
+        let calls = |one: &Value| !one["tool_calls"].is_null();
+        assert!(!asked.iter().any(calls), "{asked:?}");
+    }
 }
 
 /// What a look-up says while it looks is not said when the look back asks it: the words are over.
