@@ -1543,8 +1543,12 @@ fn hardware_start_allowed(root: &Path, name: &str) -> bool {
 fn a_legacy_lamp_without_robot_or_markers_can_start_every_hardware_unit_after_an_update() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
-    // Already set up, including the optional voice that Phonon needs.
-    for path in ["var/lib/pai-setup/done", "etc/pai/voice/own/phonon.voice"] {
+    // Already set up, with its account's key, and the optional voice that Phonon needs.
+    for path in [
+        "var/lib/pai-setup/done",
+        "etc/pai/voice/credential",
+        "etc/pai/voice/own/phonon.voice",
+    ] {
         let file = root.join(path);
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(file, []).unwrap();
@@ -7697,7 +7701,6 @@ mod head_touch_preflight_files {
             fs::create_dir_all(current.parent().unwrap()).unwrap();
             symlink("b".repeat(64), &current).unwrap();
             for name in [
-                "pai-voice.service",
                 "pai-expression.service",
                 "pai-controls.service",
                 "pai-body.service",

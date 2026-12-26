@@ -42,9 +42,8 @@ UMask=0077
 # above, since a missing one would fail the unit.
 LoadCredential=account:/etc/pai/setup/backend.json
 LoadCredential=key:/etc/pai/voice/credential
-# Reads on (the header), and sends: a "send" needs a voice print, which pai-voice.service now makes for
-# the services alone (PAI_SAME_VOICE_MODEL, PAI_SAME_VOICE_FOR=services). Before it, on lamp-9adf on
-# 4 Nov, every send was refused for its voice (services.md).
+# Reads on (the header), and sends: a "send" needs to know its owner's voice (services.md). The old voice made a print of
+# it, for the services alone. Nobody does now, so every send is refused for its voice.
 Environment=PAI_SERVICES=on
 # A made skill reads a linked service to its owner alone (#5288, #5303): the pai-skills.service cgroup
 # onto the tools socket for service_read alone, any other call refused. Played on lamp-9adf 5 Nov.

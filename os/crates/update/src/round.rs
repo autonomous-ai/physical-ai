@@ -6585,6 +6585,8 @@ mod tests {
             .collect();
         let wants = wants_of(&config(folder.path()), &older, &BTreeMap::new(), &program).unwrap();
         let names: Vec<&str> = wants.iter().map(|want| want.name.as_str()).collect();
-        assert_eq!(names, [turn, voice]);
+        let mut beside = [turn, voice];
+        beside.sort_unstable();
+        assert_eq!(names, beside);
     }
 }
