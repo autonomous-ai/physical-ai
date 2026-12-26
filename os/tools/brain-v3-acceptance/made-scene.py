@@ -473,6 +473,41 @@ def stops(draw):
     return events, turns, cases
 
 
+def touches(draw):
+    """Eight times a hand is laid on the lamp's head: three times early or late in an answer, once twice in one, twice at rest with somebody
+    at the desk, once from the side with nobody in view, and once while it is muted."""
+    hows = ["speaking"] * 3 + ["twice", "rest", "rest", "nobody", "muted"]
+    draw.shuffle(hows)
+    events, cases, now = [(4, "arrive"), (7, "sit")], [], 14.0
+    for how in hows:
+        case = {"how": how}
+        if how in ("speaking", "twice"):
+            events.append((now, f"say Hey Lamp, tell me about {draw.choice(STORIES)}."))
+            now += draw.choice((4, 5, 6.5, 8, 10, 12))
+        elif how == "nobody":
+            events.append((now, "leave"))
+            now += draw.choice((4, 9, 20))
+        elif how == "muted":
+            events.append((now, "mute"))
+            now += draw.choice((3, 5))
+        case["at_s"] = now
+        events.append((now, "touch"))
+        if how == "twice":
+            now += draw.choice((0.6, 1.2, 2))
+            events.append((now, "touch"))
+        now += draw.choice((12, 13, 14))
+        if how == "nobody":
+            events += [(now, "face new"), (now, "arrive")]
+            now += 6
+        elif how == "muted":
+            events.append((now, "unmute"))
+            now += 4
+        cases.append(case)
+    events.append((now, "end"))
+    return events, [{"when": "tell me about", "again": True, "first_ms": 400, "every_ms": 10, "say": TELLING},
+                    {"again": True, "first_ms": 300, "say": "Hello."}], cases
+
+
 # The programs that hold what the lamp knows and says: killed at once, as by a fault that takes the brain with it.
 BRAIN = ("pai-mind", "pai-thought", "pai-memory", "pai-world")
 
@@ -643,7 +678,7 @@ def arrivals(draw):
 
 
 KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
-         "forgets-more": forgets_more, "stops": stops, "returns": returns}
+         "forgets-more": forgets_more, "stops": stops, "touches": touches, "returns": returns}
 
 
 def make(kind, seed, folder):
