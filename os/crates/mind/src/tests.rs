@@ -3205,6 +3205,78 @@ async fn words_before_an_act_that_did_not_do_it_are_followed_by_a_second_call() 
     }
 }
 
+#[test]
+fn only_the_owner_is_offered_their_skills_words_beside_the_installed_functions() {
+    let catalog = json!({
+        "tools": [{"name": "made_spare", "description": "An installed tool."}],
+        "skills": {"made_spare": "ordinary"},
+        "made_asks": {"desk-glow": ["desk glow on"], "spare": [], "tech-news": [],
+                      "bad name": [], "bad-data": [1], "volume": []}
+    });
+    let settings = [json!({"name": "made_volume"})];
+    let guest = acts::skills_for(&catalog, &settings, false);
+    assert_eq!(guest, acts::skill_functions(&catalog, &settings));
+    let owner = acts::skills_for(&catalog, &settings, true);
+    let names: Vec<_> = owner.iter().map(|f| f.skill.as_str()).collect();
+    assert_eq!(names, ["ordinary", "desk-glow", "tech-news"]);
+    assert!(owner[1].declared.to_string().contains("desk glow on"));
+    assert!(owner[2].declared.to_string().contains("tech-news"));
+    let call = Call {
+        id: "lamp-1".into(),
+        name: "made_desk_glow".into(),
+        args: json!({"skill": "spare", "at_its_time": true, "on": "other"}),
+    };
+    assert_eq!(acts::as_run(call.clone(), &guest).name, call.name);
+    let run = acts::as_run(call, &owner);
+    assert_eq!(run.name, acts::RUN_SKILL);
+    assert_eq!(run.args, json!({"skill": "desk-glow", "args": {}}));
+}
+
+#[tokio::test]
+async fn a_made_skill_is_offered_for_the_owners_line_and_runs_through_the_skill_service() {
+    for owner in [false, true] {
+        let stage = Arc::new(
+            Stage {
+                skills: json!({"made_asks": {"desk-glow": ["desk glow on"]}}),
+                ..Stage::default()
+            }
+            .answering(SKILLS_RUN, Ok(json!({"accepted": true}))),
+        );
+        let mut turn = Turn::says(&["Okay."]);
+        if owner {
+            turn = turn.calling("made_desk_glow", json!({}));
+        }
+        let model = Scripted::new(vec![turn]);
+        let senses = Arc::new(Remembers {
+            owner,
+            ..Remembers::default()
+        });
+        let mind = Mind::new(
+            model.clone(),
+            senses,
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        hear(&mind, from("7", "Desk glow on.")).await;
+        assert_eq!(
+            model.asked()[0]
+                .tools
+                .iter()
+                .any(|name| name == "made_desk_glow"),
+            owner
+        );
+        let asked = stage.asked();
+        let runs: Vec<_> = asked
+            .iter()
+            .filter(|(name, ..)| *name == SKILLS_RUN.name)
+            .collect();
+        assert_eq!(runs.len(), usize::from(owner), "{asked:?}");
+        if owner {
+            assert_eq!(runs[0].2["action"]["what"], "desk-glow");
+        }
+    }
+}
+
 /// blue's ask on #12464: a developer's skill, whose name nobody told the model, is offered by what it
 /// is for, and runs by its own name with the choice made. The lamp's own function for a move and
 /// the stand stay the ones offered, and a function that runs no skill isn't offered.
@@ -18314,6 +18386,7 @@ const ANA: &str = "p-0123456789abcdef";
 /// A lamp that remembers: its pages, what it finds, and what it was asked to find.
 #[derive(Default)]
 struct Remembers {
+    owner: bool,
     /// Whom its pages were read for.
     of: Mutex<Vec<Option<String>>>,
     asked: Mutex<Vec<crate::remembered::Asked>>,
@@ -18385,6 +18458,7 @@ impl Senses for Remembers {
         crate::remembered::Remembered {
             person: person.map(|_| pai_msgs::memory_told::MemoryOfPerson {
                 name: Some("Ana".into()),
+                owner: self.owner,
                 may_have_set_up: self.nobodys.load(Ordering::SeqCst),
                 asked: asked("Speak only when asked."),
                 ..Default::default()
