@@ -80,6 +80,38 @@ def mutes(draw):
     return events, turns, cases
 
 
+def updates(draw):
+    """Nine moments the updater gives the lamp to say that it goes: with nobody there yet, in the quiet, right after a question, in the
+    middle of the lamp's own words, muted, and for an update nobody asked for."""
+    events, cases = [(16, "arrive"), (19, "sit")], [{"at_s": 4, "when": "nobody there", "told": False}]
+    events += [(4, "update now"), (14, "update over")]
+    rest = ["quiet", "quiet", "asked", "asked", "over its words", "over its words", "muted", "nobody asked for it"]
+    draw.shuffle(rest)
+    now = 24.0
+    for when in rest:
+        if when in ("asked", "over its words"):
+            events.append((now, "say Hey Lamp, " + ("what day is it?" if when == "asked" else "tell me about the sea.")))
+            now += draw.choice((0.2, 0.6, 1.0)) if when == "asked" else draw.choice((3.0, 4.0, 5.0))
+        if when == "muted":
+            events += [(now - 2, "mute"), (now + 10.5, "unmute")]
+        events += [(now, "update auto" if when == "nobody asked for it" else "update now"), (now + 10, "update over")]
+        cases.append({"at_s": now, "when": when, "told": when not in ("muted", "nobody asked for it")})
+        now += draw.choice((24, 25, 27))
+    events.append((now, "end"))
+    turns = [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"},
+             {"when": "what day is it", "again": True, "first_ms": 500, "say": "It's Saturday."},
+             {"when": "tell me about the sea", "again": True, "first_ms": 600,
+              "say": "The sea covers most of the world. It is salty, and it is deep, and most of it nobody has ever seen. "
+                     "The tides follow the moon, twice a day. The waves follow the wind, and some of them cross a whole ocean. "
+                     "Near the top it is bright, and full of small green things. Far below it is dark, and quite cold."},
+             # Asked with nobody there, the model leaves it unsaid; the first round is that one.
+             {"when": "you are being updated right now", "first_ms": 900, "say": "[quiet]"},
+             {"when": "you are being updated right now", "again": True, "first_ms": 900,
+              "say": "I'm off to update myself. Back in a moment!"},
+             {"again": True, "first_ms": 300, "say": "Okay."}]
+    return events, turns, cases
+
+
 # How a person asks for each setting: the words, the setting, and the value the talk's model asks for.
 ASKS = (("stop watching my desk", "watching_desk", "off"), ("don't look at me right now", "watching_desk", "off"),
         ("you can keep an eye on my desk again", "watching_desk", "on"), ("watch my desk again", "watching_desk", "on"),
@@ -639,7 +671,7 @@ def arrivals(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
-KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "stops": stops, "returns": returns}
 
 

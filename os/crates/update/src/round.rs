@@ -3031,12 +3031,14 @@ impl Run<'_, '_> {
         }
     }
 
-    /// An Update now's moment for the voice (#7517), once a round: up to
-    /// [`crate::update_now::GIVE_WAY_MOST`] for
-    /// [`crate::update_now::GIVE_WAY_QUIET`] of quiet, watched afresh, so a
-    /// voice talking with someone can say it is updating and end its turn.
-    /// A lamp asleep or muted is quiet at once. Past it, the switch goes on
-    /// anyway.
+    /// The lamp's moment before the switch (#7517), once a round, up to
+    /// [`crate::update_now::GIVE_WAY_MOST`]. For a person's Update now the
+    /// lamp is asked to say that it is being updated, as any program asks it:
+    /// a talk at `pai-act`, which tells how it ended. Said, the switch goes
+    /// on at once. Not said (nobody there, muted), or for Auto update, it
+    /// goes on after [`crate::update_now::GIVE_WAY_QUIET`] of quiet, watched
+    /// afresh; a lamp asleep or muted is quiet at once. Past the moment, the
+    /// switch goes on anyway.
     fn give_way(&mut self) {
         if self.gave_way {
             return;
@@ -3051,11 +3053,36 @@ impl Run<'_, '_> {
         let start = self.world.clock.now_ms();
         self.quiet = Quiet::new(start);
         let until = start + crate::update_now::GIVE_WAY_MOST.as_millis() as u64;
+        // A lamp without the action layer has nobody to ask.
+        let mut telling = self.asked_now
+            && self.stands("pai-act.service") == Some(true)
+            && self.world.ears.ask_to_tell(start);
         loop {
+            let now = self.world.clock.now_ms();
+            if telling {
+                match self.world.ears.told() {
+                    Some(pai_msgs::Went::Did) => {
+                        self.say(&format!("{asked}: the lamp said so; switching"));
+                        break;
+                    }
+                    Some(_) => telling = false,
+                    None if now >= until => {
+                        self.world.ears.tell_no_more();
+                        self.say(&format!(
+                            "{asked}: not said in {} s; switching anyway",
+                            crate::update_now::GIVE_WAY_MOST.as_secs()
+                        ));
+                        break;
+                    }
+                    None => {
+                        self.listen(LOOK_EVERY);
+                        continue;
+                    }
+                }
+            }
             if !self.voice_running() {
                 break;
             }
-            let now = self.world.clock.now_ms();
             match self
                 .quiet
                 .for_at_least(crate::update_now::GIVE_WAY_QUIET, now)
@@ -3090,20 +3117,19 @@ impl Run<'_, '_> {
         }
     }
 
+    /// Whether `unit` runs here; none when it isn't known.
+    fn stands(&mut self, unit: &str) -> Option<bool> {
+        let states = self.world.systemd.states(&[unit.to_owned()]).ok()?;
+        Some(states.iter().any(|state| {
+            state.unit == unit && !matches!(state.active.as_str(), "inactive" | "failed" | "")
+        }))
+    }
+
     /// Whether the voice runs here: one that does not hears nobody. Not
     /// known counts as running.
     fn voice_running(&mut self) -> bool {
         let voice = self.installed_name(VOICE_UNIT, "pai-voice.service");
-        self.world
-            .systemd
-            .states(&[voice.to_owned()])
-            .map(|states| {
-                states.iter().any(|state| {
-                    state.unit == voice
-                        && !matches!(state.active.as_str(), "inactive" | "failed" | "")
-                })
-            })
-            .unwrap_or(true)
+        self.stands(voice).unwrap_or(true)
     }
 
     /// Waits for `long` of quiet, at most `within`. Ok, or why not. With

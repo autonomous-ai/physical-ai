@@ -2,8 +2,10 @@
 //! the tests play it: systemd, the bus (what the voice says and the lamp's
 //! health), the disk's free room and the clock. The real ones are here.
 use crate::{judge::UnitState, quiet::Heard};
-use pai_bus::{Bus, Subscriber};
-use pai_msgs::{Health, MicrophonePrivacy, Speech, VoiceMute, VoiceState};
+use pai_bus::{Bus, Publisher, Subscriber};
+use pai_msgs::{
+    ActRequest, Health, MicrophonePrivacy, RobotOutcome, Speech, VoiceMute, VoiceState, Went,
+};
 use std::{
     collections::BTreeMap,
     fs, io,
@@ -157,6 +159,17 @@ pub trait Systemd {
 pub trait Ears {
     /// What the voice said on the bus in the next `wait`, which this takes.
     fn listen(&mut self, wait: Duration) -> Vec<Heard>;
+    /// Asks the shared action layer for the talk that says the lamp is being updated, for the
+    /// person whose Update now began `round`. Whether it could be asked.
+    fn ask_to_tell(&mut self, _round: u64) -> bool {
+        false
+    }
+    /// How that talk ended, once it has.
+    fn told(&mut self) -> Option<Went> {
+        None
+    }
+    /// That talk is taken back: the lamp goes now.
+    fn tell_no_more(&mut self) {}
     /// The lamp's health, if it is published and has not expired.
     fn health(&mut self) -> Option<Health>;
 }
@@ -813,6 +826,32 @@ pub struct BusEars {
     state: Option<Subscriber>,
     mute: Option<Subscriber>,
     speech: Vec<Subscriber>,
+    telling: Option<Telling>,
+}
+
+/// The talk asked for as a person's Update now is about to start the lamp again.
+struct Telling {
+    round: u64,
+    ask: ActRequest,
+    asks: Publisher,
+    /// `robot/outcome`, listened to since before it was asked.
+    ends: Subscriber,
+}
+
+impl Telling {
+    fn ask(bus: &Bus, round: u64) -> io::Result<Self> {
+        let ends = bus.subscribe_typed(RobotOutcome::TOPIC, NAME, RobotOutcome::TYPE)?;
+        let mut asks =
+            bus.publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), NAME)?;
+        let ask = ActRequest::of_update(round, pai_bus::monotonic_us());
+        asks.publish_json(ask.at_us, &ask)?;
+        Ok(Self {
+            round,
+            ask,
+            asks,
+            ends,
+        })
+    }
 }
 
 /// The name this program subscribes under.
@@ -842,6 +881,7 @@ impl BusEars {
                     state: None,
                     mute: None,
                     speech: Vec::new(),
+                    telling: None,
                 };
             }
         };
@@ -864,6 +904,7 @@ impl BusEars {
             state,
             mute,
             speech,
+            telling: None,
         }
     }
 }
@@ -969,6 +1010,33 @@ impl Ears for BusEars {
             if Instant::now() >= until {
                 return heard;
             }
+        }
+    }
+
+    fn ask_to_tell(&mut self, round: u64) -> bool {
+        let telling = self.bus.as_ref().map(|bus| Telling::ask(bus, round));
+        self.telling = telling.and_then(Result::ok);
+        self.telling.is_some()
+    }
+
+    fn told(&mut self) -> Option<Went> {
+        let telling = self.telling.as_mut()?;
+        while let Ok(Some(message)) = telling.ends.recv(Duration::ZERO) {
+            if let Ok(end) = message.parse::<RobotOutcome>()
+                && end.ask == telling.ask.id
+            {
+                return Some(end.outcome);
+            }
+        }
+        None
+    }
+
+    fn tell_no_more(&mut self) {
+        if let Some(mut telling) = self.telling.take() {
+            let now_us = pai_bus::monotonic_us();
+            let over = ActRequest::of_update_over(&telling.ask, telling.round, now_us);
+            // The switch goes on whether or not this is heard.
+            let _ = telling.asks.publish_json(now_us, &over);
         }
     }
 
