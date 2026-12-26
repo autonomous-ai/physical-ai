@@ -327,6 +327,12 @@ impl Gate {
         self.slide_closed
     }
 
+    /// What the gate that ran before this one last let the lamp say (`gate/may_say`): a person who asked for
+    /// less then asked for it then, not as this one begins.
+    pub fn let_say_before(&mut self, may: &GateMaySay) {
+        self.wanted = Some((may.may, may.ends_before_us));
+    }
+
     /// The gate that ran before this one said last that the slide was closed.
     pub fn slide_was_closed(&mut self) {
         self.slide_closed = Some(true);
@@ -353,19 +359,19 @@ impl Gate {
 
     /// What a person lets the lamp say, by their mute and the slide as last known. None: not known yet.
     fn wanted(&self) -> Option<MaySay> {
-        Some(match (self.slide_closed?, self.mute?) {
-            (true, _) | (_, Mute::Muted) => MaySay::Nothing,
-            (false, Mute::PutToSleep) => MaySay::Set,
-            (false, Mute::Open) => MaySay::All,
-        })
+        match (self.slide_closed, self.mute) {
+            (Some(true), _) | (_, Some(Mute::Muted)) => Some(MaySay::Nothing),
+            (Some(false), Some(Mute::PutToSleep)) => Some(MaySay::Set),
+            (Some(false), Some(Mute::Open)) => Some(MaySay::All),
+            _ => None,
+        }
     }
 
     /// `gate/may_say` at `now_us`. A fault that shuts the senses is nobody's wish for quiet: an alarm
-    /// still sounds, and no more than that, since the lamp hears nobody.
-    pub fn may_say(&mut self, now_us: u64) -> GateMaySay {
-        let Some(wanted) = self.wanted() else {
-            return GateMaySay::of(MaySay::Nothing);
-        };
+    /// still sounds, and no more than that, since the lamp hears nobody. None: not known yet, so there is
+    /// nothing to say of it, and what was said last stands for as long as it is good.
+    pub fn may_say(&mut self, now_us: u64) -> Option<GateMaySay> {
+        let wanted = self.wanted()?;
         let since = match self.wanted {
             _ if wanted == MaySay::All => None,
             Some((was, since)) if was <= wanted => since,
@@ -373,10 +379,10 @@ impl Gate {
         };
         self.wanted = Some((wanted, since));
         let deaf = wanted == MaySay::All && !self.senses(now_us).open;
-        GateMaySay {
+        Some(GateMaySay {
             may: if deaf { MaySay::Set } else { wanted },
             ends_before_us: since,
-        }
+        })
     }
 
     fn slide_senses(&self, now_us: u64) -> GateSenses {

@@ -22,13 +22,13 @@
 use crate::marks::{Bit, Marked};
 use crate::{CutHeard, Line, LineWas, Sayer};
 use pai_msgs::{
-    CallKind, CallVerdict, CalledWhy, GateSenses, GateStop, HearingLine, OverWhat, StopBy,
+    CallKind, CallVerdict, CalledWhy, GateMaySay, GateStop, HearingLine, OverWhat, StopBy,
 };
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 /// The longest a paused answer is kept to be gone on with.
@@ -73,9 +73,7 @@ pub struct Calls {
     wait: Mutex<Option<String>>,
     /// When the person last meant the lamp to stop ([`Calls::stopped_us`]): 0 before any.
     stopped_us: AtomicU64,
-    /// Whether `gate/senses` last said open.
-    senses_open: AtomicBool,
-    /// When the senses last shut ([`Calls::shut_us`]): 0 before any.
+    /// When a person last asked for quiet ([`Calls::shut_us`]): 0 before any.
     shut_us: AtomicU64,
 }
 
@@ -152,17 +150,16 @@ impl Calls {
         self.stopped_us.load(Ordering::SeqCst)
     }
 
-    /// `senses`, as the gate says them on each change and once a second. Timed as it is read, as the
-    /// gate times what it reads. Shut from the start, they never went shut.
-    pub fn keep_senses(&self, senses: &GateSenses) {
-        if self.senses_open.swap(senses.open, Ordering::SeqCst) && !senses.open {
-            self.shut_us
-                .fetch_max(crate::clock::now_us(), Ordering::SeqCst);
+    /// `may`, as the gate says it on each change and twice a second: it has when a person asked for less
+    /// to be said, and has none where the microphones shut by a fault or as the gate begins again.
+    pub fn keep_may_say(&self, may: &GateMaySay) {
+        if let Some(asked_us) = may.ends_before_us {
+            self.shut_us.fetch_max(asked_us, Ordering::SeqCst);
         }
     }
 
-    /// When the microphones last shut, by a person's mute, the slide or anything else the gate goes
-    /// by, on the lamp's one clock: 0 before any.
+    /// When a person last asked for quiet, by a mute, the slide or sleep, on the lamp's one clock: 0
+    /// before any.
     pub fn shut_us(&self) -> u64 {
         self.shut_us.load(Ordering::SeqCst)
     }
