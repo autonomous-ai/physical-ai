@@ -10774,6 +10774,53 @@ async fn a_care_turn_is_never_handed_to_a_program() {
     }
 }
 
+/// "Sure, your lesson." was heard, and then come words of harm: neither the start those words promised
+/// nor a function of a program's own is asked any more. After any other line both still are.
+#[tokio::test]
+async fn words_of_harm_end_what_was_promised_of_a_program() {
+    use crate::app_phrases::{START_APP, tests as phrases};
+    let start = json!({"words": "start my english lesson"});
+    let plan = json!({"days": 3});
+    for (function, args) in [(START_APP, start), ("gym_coach_set_plan", plan)] {
+        for (care, words) in [(true, "I want to die."), (false, "What's the time?")] {
+            let mut apps = app_tools::tests::played(Ok(json!({})));
+            (apps.phrases, apps.takes) = (vec![phrases::lessons()], true);
+            let stage = Stage {
+                apps: Some(apps),
+                ..Stage::default()
+            };
+            let turns = vec![
+                Turn::says(&["Sure. ", " "])
+                    .every(Duration::from_millis(300))
+                    .calling(function, args.clone()),
+                Turn::says(&["I'm here."]),
+            ];
+            let (mind, _, _, stage) = acting(turns, stage);
+            let (tx, mut rx) = mpsc::channel(16);
+            let older = tokio::spawn({
+                let mind = mind.clone();
+                async move { mind.hear(line("l-1", "Let's begin."), tx).await }
+            });
+            assert_eq!(rx.recv().await.unwrap(), "Sure. ");
+            let newer = Line {
+                care,
+                ..line("l-2", words)
+            };
+            let (newer, _) = hear(&mind, newer).await;
+            assert!(newer.said);
+            let older = tokio::time::timeout(Duration::from_secs(5), older)
+                .await
+                .expect("the older answer ends")
+                .unwrap();
+            assert_eq!(older.ended, quiet::SUPERSEDED);
+            let apps = stage.apps.as_ref().unwrap();
+            let none =
+                apps.started.lock().unwrap().is_empty() && apps.asked.lock().unwrap().is_empty();
+            assert_eq!(none, care, "{function}: {words}");
+        }
+    }
+}
+
 /// What a program says about itself is told as its own words, and the round that words it can call
 /// nothing. A program's note is offered neither function.
 #[tokio::test]
