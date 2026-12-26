@@ -1595,7 +1595,7 @@ impl Call {
         }
     }
 
-    /// The voice's act for `ask` ended at `at_us` (`robot/outcome`), however it went. Of a reply this
+    /// The voice's act for `ask` ended at `at_us` (`act/progress`), however it went. Of a reply this
     /// comes seconds after a cut, and `voice/state` has told its end: it says nothing here.
     pub fn said(&mut self, ask: &str, at_us: u64) {
         if self.unshown.as_deref() == Some(ask) {

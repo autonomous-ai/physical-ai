@@ -336,7 +336,7 @@ fn report<P: crate::engine::Persistence>(
     })
 }
 
-/// Tells how `ask` ended on `robot/outcome` (Brain v3: every act ends with one); a read is no act.
+/// Tells how `ask` ended on `act/progress` (Brain v3: every act ends with one); a read is no act.
 fn tell(ask: &Ask, reply: &Value, began_us: u64) {
     let Some(act) = ask.act() else { return };
     use pai_msgs::Went;

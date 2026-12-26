@@ -37,7 +37,7 @@ never a list of habits read out. A routine that isn't wanted fades on its own.
 
 **An ask counts** when all of these hold:
 - `mind/decision` for a line (`cause: line`) lists the act;
-- its actor's `robot/outcome` says `did`. The two match by the line (the outcome's `cause` is the
+- its actor's `act/progress` says `did`. The two match by the line (the outcome's `cause` is the
   decision's `cause_id`) and the verb;
 - `learn/notes` for that outcome says `went_on`. A `cut_in`, `repeated` or `left` doesn't count,
   and nor does a later `corrected`.
@@ -50,7 +50,7 @@ median). Two asks on one day count once.
 
 ```
 mind/decision ─┐
-robot/outcome ─┼─> pai-skills: counts asks ──3 days──> raises an offer (own, words) ──> pai-choice ──go──> pai-mind words it
+act/progress ─┼─> pai-skills: counts asks ──3 days──> raises an offer (own, words) ──> pai-choice ──go──> pai-mind words it
 learn/notes ───┘                                                                                             │
                                                                        person: "yes" ──> pai-mind ──skills/routine keep──> pai-skills keeps it
 kept routine, in its window, someone there ──> pai-skills raises a run (own, no words) ──> pai-choice ──go──> skills/run ──> the act
@@ -58,7 +58,7 @@ kept routine, in its window, someone there ──> pai-skills raises a run (own,
 
 - **The owner is `pai-skills`.** The design table already names it "habits: an impulse, then a
   run". It keeps state on disk, which the choice doesn't, and it already reads `mind/decision`
-  and `robot/outcome`. Its built-in skill **`routines`** raises both impulses and holds the
+  and `act/progress`. Its built-in skill **`routines`** raises both impulses and holds the
   kept routines in its private state.
 - **The choice is unchanged.** Both impulses are `own`, so they go only at `arrived` or
   `settled`, wait through talk and pauses, and are held by a hold of their scope and by the
@@ -95,7 +95,7 @@ kept routine, in its window, someone there ──> pai-skills raises a run (own,
 
 ## Topics and services
 
-- **In:** `mind/decision`, `robot/outcome`, `world/state` (local time and the opening, through
+- **In:** `mind/decision`, `act/progress`, `world/state` (local time and the opening, through
   the choice), and **`learn/notes`, a new reader in `pai-skills`**.
 - **Out:** `skills/impulses` (two new impulse ids, no new fields) and the acts themselves, by
   `skills/run`'s existing path.
@@ -152,7 +152,7 @@ the same thing twice:
 
 ## Open questions for the PM
 
-1. **Whose habit:** this note counts habits per lamp, not per person. `robot/outcome` doesn't say
+1. **Whose habit:** this note counts habits per lamp, not per person. `act/progress` doesn't say
    who asked, and a person's memory id never travels on a topic, so two people with different
    evenings would mix. It offers only to the owner alone, as #9425 tells habits only to the owner
    (above). Per person needs the voice's `who` (as hear-m2 laid out for reminders on #11876,

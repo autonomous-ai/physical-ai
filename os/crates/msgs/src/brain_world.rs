@@ -99,7 +99,7 @@ pub struct SelfDoing {
 
 /// One of the lamp's own last acts, with its outcome's ids (contract 0.1):
 /// something owed is confirmed from the kept state as well as from the
-/// `robot/outcome` event, so a lost event never makes the lamp say it
+/// `act/progress` event, so a lost event never makes the lamp say it
 /// twice, or not at all.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LastAct {

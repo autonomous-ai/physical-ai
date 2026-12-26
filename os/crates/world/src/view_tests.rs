@@ -128,7 +128,7 @@ fn touch_event(gesture: TouchGesture, enabled: bool) -> Value {
     .unwrap()
 }
 
-/// An outcome as an actor publishes it on `robot/outcome`.
+/// An outcome as an actor publishes it on `act/progress`.
 fn told(who: &str, ask: &str, cause: Option<&str>, what: &str, outcome: &str, at: u64) -> Value {
     json!({ "ask": ask, "cause": cause, "who": who, "what": what, "outcome": outcome,
             "why": if outcome == "failed" { Some("servo") } else { None }, "by": null,

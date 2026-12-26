@@ -899,7 +899,7 @@ impl Carried {
 #[derive(Clone, Debug)]
 pub struct Ask {
     what: What,
-    /// The act's id and its cause, as the contract has them: what its `robot/outcome` names.
+    /// The act's id and its cause, as the contract has them: what its end on `act/progress` names.
     pub id: Option<String>,
     pub cause: Option<String>,
     /// The agent's work it is for, as its claim names it ([`pai_msgs::ActRequest::agents`]).
@@ -981,7 +981,7 @@ impl Ask {
         })
     }
 
-    /// The act's name for its `robot/outcome`; none for a read, which is no act.
+    /// The act's name for its end on `act/progress`; none for a read, which is no act.
     pub fn act(&self) -> Option<&'static str> {
         match &self.what {
             What::Tool { name, .. } | What::Malformed(name) => changes(name).then_some(*name),
@@ -1042,7 +1042,7 @@ pub(crate) fn bad_arguments() -> Value {
     failure(Failure::BadArguments)
 }
 
-/// Whether the tool `name` changes what is set, so that it ends with a `robot/outcome`: every one
+/// Whether the tool `name` changes what is set, so that it ends with a `act/progress`: every one
 /// but the list.
 pub fn changes(name: &str) -> bool {
     name != LIST

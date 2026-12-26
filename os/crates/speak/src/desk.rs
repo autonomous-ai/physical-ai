@@ -50,7 +50,7 @@ impl Ask {
     }
 }
 
-/// How an ask ended, in `robot/outcome`'s words.
+/// How an ask ended, in `act/progress`'s words.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Outcome {
     pub ask: Ask,

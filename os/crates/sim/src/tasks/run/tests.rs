@@ -45,9 +45,7 @@ fn work_asked_for_runs_and_is_told_once_as_pai_tasks_tells_it() {
     let dir = std::path::Path::new("/tmp").join(format!("strun-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let bus = Bus::new(&dir).unwrap();
-    let mut outcomes = bus
-        .subscribe_typed(RobotOutcome::TOPIC, "world", RobotOutcome::TYPE)
-        .unwrap();
+    let mut outcomes = pai_ipc::act_ends::ends(&bus, "world").unwrap();
     let mut doors = Doors::bind(&bus, |name, type_name, callers| {
         service::Server::bind_private_for_test(
             &bus,
