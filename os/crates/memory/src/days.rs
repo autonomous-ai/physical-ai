@@ -1512,13 +1512,12 @@ impl Days {
             let (found, more, _) =
                 self.find_more_fused(scope, ask, &[], false, false, wider, meant)?;
             any_more |= more;
-            let mut lines = Vec::new();
-            for record in found {
-                let number: u64 = self.db.query_row(
-                    "SELECT rid FROM entries WHERE person=?1 AND id=?2",
-                    params![scope.as_str(), record.id],
-                    |r| r.get(0),
-                )?;
+            // Corrections can have changed this order or added records. Resolve
+            // the final ids in one read within this scope, in their given order.
+            let ids: Vec<_> = found.iter().map(|r| r.id).collect();
+            let numbers = self.ranked_rows(scope, &ids, "e.rid", |r| r.get::<_, u64>(0))?;
+            let mut lines = Vec::with_capacity(found.len());
+            for (record, number) in found.into_iter().zip(numbers) {
                 if let Some(entry) = record.legacy() {
                     lines.push(Numbered {
                         number,
@@ -1596,16 +1595,60 @@ impl Days {
         Ok(kept.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Who is known to have said the room's line `number`; a guest is nobody.
-    pub(crate) fn speaker_of_line(&self, number: u64) -> Result<Option<String>> {
-        Ok(self
-            .db
-            .query_row(
-                "SELECT speaker FROM speakers WHERE rid=?1 AND speaker!=?2",
-                params![number, pai_msgs::known::GUEST_SPEAKER],
-                |r| r.get(0),
-            )
-            .optional()?)
+    /// Look up one scope's matching rows in one statement. Drive the indexed
+    /// lookup by the supplied ids, preserving rank and any repeated ids. The
+    /// column list is fixed by the caller; the values are bound parameters.
+    fn ranked_rows<T>(
+        &self,
+        person: &Person,
+        ids: &[u64],
+        columns: &'static str,
+        read: impl FnMut(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
+    ) -> Result<Vec<T>> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut stmt = self.db.prepare_cached(&format!(
+            "SELECT {columns} FROM json_each(?2) i CROSS JOIN entries e
+             WHERE e.person=?1 AND e.id=i.value ORDER BY i.key"
+        ))?;
+        let rows = stmt
+            .query_map(
+                params![
+                    person.as_str(),
+                    serde_json::to_string(ids).expect("ids are JSON")
+                ],
+                read,
+            )?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        if rows.len() != ids.len() {
+            return Err(bad("a search record is missing"));
+        }
+        Ok(rows)
+    }
+
+    /// Room speakers by global row number. A guest is nobody and a missing
+    /// row stays unassigned. Only fetch the lines in this recall.
+    pub(crate) fn speakers_of_lines(&self, found: &[Numbered]) -> Result<BTreeMap<u64, String>> {
+        let ids: Vec<_> = found
+            .iter()
+            .filter(|line| line.scope.as_str() == Person::EVERYONE)
+            .map(|line| line.number)
+            .collect();
+        if ids.is_empty() {
+            return Ok(BTreeMap::new());
+        }
+        let mut stmt = self.db.prepare_cached(
+            "SELECT rid,speaker FROM speakers WHERE rid IN (SELECT value FROM json_each(?1)) AND speaker!=?2",
+        )?;
+        let rows = stmt.query_map(
+            params![
+                serde_json::to_string(&ids).expect("ids are JSON"),
+                pai_msgs::known::GUEST_SPEAKER
+            ],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// Whose scope the line `number` ([`Self::recall_with_room`]) is in, and
@@ -2268,14 +2311,20 @@ impl Days {
             // A spread day had more than it gives, whatever is left of it.
             more = ids.len() > limit || spreading;
         }
-        let records: Vec<Record> = ids
-            .into_iter()
-            .take(limit)
-            .map(|id| {
-                self.record(person, id)?
-                    .ok_or_else(|| bad("a search record is missing"))
-            })
-            .collect::<Result<Vec<_>>>()?;
+        ids.truncate(limit);
+        let records = if observations {
+            // Search returns the full records, including sources and supersessions.
+            ids.into_iter()
+                .map(|id| {
+                    self.record(person, id)?
+                        .ok_or_else(|| bad("a search record is missing"))
+                })
+                .collect::<Result<Vec<_>>>()?
+        } else {
+            // Recall uses only the line itself. Its source links and previous
+            // versions are not part of the answer.
+            self.ranked_rows(person, &ids, RECORD_FIELDS, |r| record_fields(r, person))?
+        };
         let mut result = vec![];
         let mut room = ask.max_bytes;
         for entry in records.into_iter().take(limit) {
@@ -4956,8 +5005,34 @@ fn person_lines(records: &[Record]) -> Vec<(u64, u64, &str)> {
 /// and the room's search a median 1.8 s on Kai (35 searches), past a
 /// recall's 1500 ms bound (#11525).
 const RECORD_SOURCE_IDS_SQL: &str = "SELECT p.id FROM entries c CROSS JOIN sources s ON s.child=c.rid CROSS JOIN entries p ON p.rid=s.parent WHERE c.person=?1 AND c.id=?2 AND p.person=c.person ORDER BY p.id";
+
+const RECORD_FIELDS: &str = "e.id,e.kind,e.at_unix_ms,e.heard,e.said,e.text,e.category,e.active";
+
+fn record_fields(row: &rusqlite::Row<'_>, person: &Person) -> rusqlite::Result<Record> {
+    let category: Option<String> = row.get(6)?;
+    Ok(Record {
+        id: row.get(0)?,
+        person: person.as_str().into(),
+        kind: row.get(1)?,
+        at_unix_ms: row.get(2)?,
+        heard: row.get(3)?,
+        said: row.get(4)?,
+        text: row.get(5)?,
+        category: category.and_then(|c| category_from(&c)),
+        source_ids: vec![],
+        supersedes: None,
+        active: row.get(7)?,
+    })
+}
+
 fn read_record(db: &Connection, person: &Person, id: u64) -> Result<Option<Record>> {
-    let mut record=db.query_row("SELECT id,kind,at_unix_ms,heard,said,text,category,active FROM entries WHERE person=? AND id=?",params![person.as_str(),id],|r|{let category:Option<String>=r.get(6)?; Ok(Record{id:r.get(0)?,person:person.as_str().into(),kind:r.get(1)?,at_unix_ms:r.get(2)?,heard:r.get(3)?,said:r.get(4)?,text:r.get(5)?,category:category.and_then(|c|category_from(&c)),source_ids:vec![],supersedes:None,active:r.get(7)?})}).optional()?;
+    let mut record = db
+        .query_row(
+            &format!("SELECT {RECORD_FIELDS} FROM entries e WHERE e.person=? AND e.id=?"),
+            params![person.as_str(), id],
+            |row| record_fields(row, person),
+        )
+        .optional()?;
     if let Some(record) = &mut record {
         record.source_ids = db
             .prepare(RECORD_SOURCE_IDS_SQL)?
@@ -6495,6 +6570,28 @@ mod tests {
         )
         .unwrap();
         (dir, store, Person::new("p-0123456789abcdef").unwrap(), now)
+    }
+
+    #[test]
+    fn ranked_rows_keep_order_scope_and_repeated_ids() {
+        let (dir, mut store, person, now) = scratch("ranked-rows");
+        let room = Person::everyone();
+        let first = store.remember(&person, now, "one").unwrap();
+        let second = store.remember(&person, now + 1, "two").unwrap();
+        assert_eq!(store.remember(&room, now, "other scope").unwrap(), first);
+        let ids = [second, first, second];
+        let read = |ids: &[u64]| {
+            store.ranked_rows(&person, ids, RECORD_FIELDS, |r| record_fields(r, &person))
+        };
+        let expected: Vec<_> = ids
+            .iter()
+            .map(|&id| store.record(&person, id).unwrap().unwrap())
+            .collect();
+        assert_eq!(read(&ids).unwrap(), expected);
+        assert!(read(&[]).unwrap().is_empty());
+        assert!(read(&[first, second + 1]).is_err());
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     /// A record's source ids are read from its own `sources` rows, never by
