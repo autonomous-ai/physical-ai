@@ -6782,7 +6782,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/ActAskRequest` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-mind`, for an agent's work from `pai-control` or `pai-tasks`, and for what they have to say from `pai-skills`, `pai-control` and set-up, to `pai-act`: an `ActRequest` as on `act/request`, for an ask that answers a person. Private, as it and its answer may hold words. A talk comes with its words (`piece`) or a recording (`args.file`). Not a note or a marked act
+The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-mind`, for an agent's work from `pai-control` or `pai-tasks`, and for what they have to say from `pai-skills`, `pai-control`, set-up and the updater, to `pai-act`: an `ActRequest` as on `act/request`, for an ask that answers a person. Private, as it and its answer may hold words. A talk comes with its words (`piece`) or a recording (`args.file`). Not a note or a marked act
 
 <a id="topic-act-library"></a>
 

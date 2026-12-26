@@ -32,7 +32,8 @@ pub const SWITCH: &str = "LAMP_UPDATE_NOW";
 pub const GIVE_WAY_QUIET: Duration = Duration::from_secs(3);
 
 /// The most an Update now's switch waits for the voice: past it, it
-/// switches anyway (the first builder's "the switch within 10 s").
+/// switches anyway (the first builder's "the switch within 10 s"). In the
+/// middle of an answer it is given once more.
 pub const GIVE_WAY_MOST: Duration = Duration::from_secs(10);
 
 /// Where the product before the rename marks the owner's Update now, as

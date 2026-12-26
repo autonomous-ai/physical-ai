@@ -1,14 +1,19 @@
 //! What an update touches besides the filesystem, each behind a trait so
 //! the tests play it: systemd, the bus (what the voice says and the lamp's
 //! health), the disk's free room and the clock. The real ones are here.
-use crate::{judge::UnitState, quiet::Heard};
+use crate::{judge::UnitState, quiet::Heard, update_now::GIVE_WAY_MOST};
 use pai_bus::{Bus, Subscriber};
-use pai_msgs::{GateSenses, Health, SlideState, VoiceMute, VoiceState};
+use pai_ipc::speak::{self, Ended, Line, Look, Says};
+use pai_msgs::{ActStatus, GateSenses, Health, SlideState, VoiceMute, VoiceState};
 use std::{
     collections::BTreeMap,
     fs, io,
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -157,6 +162,17 @@ pub trait Systemd {
 pub trait Ears {
     /// What the voice said on the bus in the next `wait`, which this takes.
     fn listen(&mut self, wait: Duration) -> Vec<Heard>;
+    /// Asks the shared action layer to have it said that the lamp is being updated, as a person
+    /// pressed Update now. Whether it could be asked.
+    fn ask_to_tell(&mut self) -> bool {
+        false
+    }
+    /// How that line goes, as last told: its words have begun, or how it ended.
+    fn told(&mut self) -> Option<ActStatus> {
+        None
+    }
+    /// That line is taken back: the lamp goes now.
+    fn tell_no_more(&mut self) {}
     /// The lamp's health, if it is published and has not expired.
     fn health(&mut self) -> Option<Health>;
 }
@@ -813,7 +829,58 @@ pub struct BusEars {
     state: Option<Subscriber>,
     mute: Option<Subscriber>,
     speech: Vec<Subscriber>,
+    telling: Option<Telling>,
 }
+
+/// The line asked for as a person's Update now is about to start the lamp again, and how it goes: what
+/// follows it is a thread of its own, as the round goes on meanwhile.
+#[derive(Default)]
+struct Telling {
+    went: Arc<Mutex<Option<ActStatus>>>,
+    back: Arc<AtomicBool>,
+}
+
+impl Telling {
+    /// Asked of `pai-act`, as the lamp's last words before it goes off are: in the language it is set to,
+    /// before every other line that waits.
+    fn ask(bus: &Bus, language: &str) -> Self {
+        let telling = Self::default();
+        let (went, back) = (Arc::clone(&telling.went), Arc::clone(&telling.back));
+        let (bus, words) = (bus.clone(), pai_msgs::update_line::updating_now(language));
+        thread::spawn(move || {
+            let tell = |status| *went.lock().unwrap_or_else(PoisonError::into_inner) = Some(status);
+            let line = Line {
+                part: NAME,
+                says: Says::Words(words),
+                // The updater's moment, and the one more of a lamp that isn't quiet yet.
+                waits: GIVE_WAY_MOST * 2,
+                first: true,
+                voice: None,
+            };
+            // And one more for a sentence begun at the end of them.
+            let until = Instant::now() + GIVE_WAY_MOST * 3;
+            let ended = speak::follow(&bus, NAME, &line, until, |begun| {
+                if begun {
+                    tell(ActStatus::Started);
+                }
+                if back.load(Ordering::Acquire) {
+                    Look::Back
+                } else {
+                    Look::Goes
+                }
+            });
+            tell(match ended {
+                Ok(ended) if ended.outcome == Ended::SPOKEN => ActStatus::Done,
+                Ok(ended) if ended.begun => ActStatus::Stopped,
+                _ => ActStatus::Failed,
+            });
+        });
+        telling
+    }
+}
+
+/// The language the lamp is set to, as set-up keeps it.
+const LANGUAGE_FILE: &str = "/etc/pai/setup/language";
 
 /// The name this program subscribes under.
 pub(crate) const NAME: &str = "update";
@@ -842,6 +909,7 @@ impl BusEars {
                     state: None,
                     mute: None,
                     speech: Vec::new(),
+                    telling: None,
                 };
             }
         };
@@ -864,6 +932,7 @@ impl BusEars {
             state,
             mute,
             speech,
+            telling: None,
         }
     }
 }
@@ -966,6 +1035,24 @@ impl Ears for BusEars {
             if Instant::now() >= until {
                 return heard;
             }
+        }
+    }
+
+    fn ask_to_tell(&mut self) -> bool {
+        let language = fs::read_to_string(LANGUAGE_FILE).unwrap_or_default();
+        self.telling = self.bus.as_ref().map(|bus| Telling::ask(bus, &language));
+        self.telling.is_some()
+    }
+
+    fn told(&mut self) -> Option<ActStatus> {
+        let went = &self.telling.as_ref()?.went;
+        *went.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn tell_no_more(&mut self) {
+        // The switch goes on whether or not this is heard.
+        if let Some(telling) = &self.telling {
+            telling.back.store(true, Ordering::Release);
         }
     }
 
@@ -1360,6 +1447,43 @@ mod tests {
     /// read without subscribing. A valid one says whether the slide is
     /// closed, also under a mute; one that is not valid, or none, is heard
     /// as nothing. The install's watch reads the same.
+    /// The updater's line goes to `pai-act` first, in the lamp's language, and how it ends is heard; one
+    /// that is held is taken back, and one refused isn't waited for.
+    #[test]
+    fn it_is_asked_of_pai_act_that_the_lamp_is_being_updated() {
+        let root = tempfile::Builder::new()
+            .prefix("upd-say-")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(root.path()).unwrap();
+        let mut ends = ["spoken", "refused:muted", "held"].into_iter();
+        let unit = pai_msgs::ActAskReply::UPDATER;
+        let asks = speak::fake_act(&bus, unit, move |_| ends.next().unwrap());
+        let mut ears = BusEars::new(root.path(), &mut |_| {});
+        let mut goes = |back: bool| {
+            ears.telling = Some(Telling::ask(&bus, "vi"));
+            let ask = asks.recv_timeout(Duration::from_secs(10)).unwrap();
+            assert_eq!(ask.source(), Some("part:update"));
+            assert!(ask.goes_first());
+            assert!(ask.piece.unwrap().text.starts_with("Mình"));
+            if back {
+                assert_eq!(ears.told(), None, "it waits");
+                ears.tell_no_more();
+            }
+            let until = Instant::now() + Duration::from_secs(10);
+            loop {
+                match ears.told() {
+                    Some(ActStatus::Started) | None => assert!(Instant::now() < until),
+                    Some(ended) => return ended,
+                }
+                thread::sleep(Duration::from_millis(10));
+            }
+        };
+        assert_eq!(goes(false), ActStatus::Done);
+        assert_eq!(goes(false), ActStatus::Failed);
+        assert_eq!(goes(true), ActStatus::Failed);
+    }
+
     #[test]
     fn the_bus_reads_the_slide_from_the_gates_newest_word() {
         let root = tempfile::Builder::new()

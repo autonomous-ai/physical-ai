@@ -80,6 +80,51 @@ def mutes(draw):
     return events, turns, cases
 
 
+def updates(draw):
+    """Eleven moments the updater gives the lamp to say that it goes: with nobody there yet, in the quiet, right after a question, in the
+    middle of the lamp's own words, muted, for an update nobody asked for, and three times what may break it (Mirror PM's cases 3, 6 and
+    20): a "stop" while it says so, a slow answer that is still going on as the moment ends, and an action layer that is killed and
+    started again in the middle of it. Its words are its own, so no model is asked for them (his case 18)."""
+    events, cases = [(16, "arrive"), (19, "sit")], [{"at_s": 4, "when": "nobody there", "told": True}]
+    events += [(4, "update now"), (14, "update over")]
+    rest = ["quiet", "asked", "asked", "over its words", "over its words", "muted", "nobody asked for it", "stopped", "slow answer",
+            "act starts again"]
+    draw.shuffle(rest)
+    now = 24.0
+    for when in rest:
+        if when == "slow answer":
+            # The answer begins some 6 s after the question, and takes longer than what is left of the updater's 10 s.
+            events.append((now, "say Hey Lamp, how was your week?"))
+            now += 1.0
+        if when == "stopped":
+            events.append((now + 1.5, "stop sound stop"))
+        if when == "act starts again":
+            events.append((now + draw.choice((0.4, 2.5)), "restart pai-act"))
+        if when in ("asked", "over its words"):
+            events.append((now, "say Hey Lamp, " + ("what day is it?" if when == "asked" else "tell me about the sea.")))
+            now += draw.choice((0.2, 0.6, 1.0)) if when == "asked" else draw.choice((3.0, 4.0, 5.0))
+        if when == "muted":
+            events += [(now - 2, "mute"), (now + 10.5, "unmute")]
+        events += [(now, "update auto" if when == "nobody asked for it" else "update now"), (now + 10, "update over")]
+        # Stopped, it is cut; and an action layer that starts again may have had it said before or not, but never twice.
+        told = {"stopped": "cut", "act starts again": "once at most"}.get(when)
+        cases.append({"at_s": now, "when": when, "told": told or when not in ("muted", "nobody asked for it")})
+        # Its moment, once more as long, and a sentence begun at the end of that.
+        now += draw.choice((31, 32, 34))
+    events.append((now, "end"))
+    turns = [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"},
+             {"when": "what day is it", "again": True, "first_ms": 500, "say": "It's Saturday."},
+             {"when": "tell me about the sea", "again": True, "first_ms": 600,
+              "say": "The sea covers most of the world. It is salty, and it is deep, and most of it nobody has ever seen. "
+                     "The tides follow the moon, twice a day. The waves follow the wind, and some of them cross a whole ocean. "
+                     "Near the top it is bright, and full of small green things. Far below it is dark, and quite cold."},
+             {"when": "how was your week", "again": True, "first_ms": 6000,
+              "say": "It was a good one, thank you. I watched the light move over your desk, and I kept a timer for the tea. "
+                     "On most days it was calm, and on one it was quite busy."},
+             {"again": True, "first_ms": 300, "say": "Okay."}]
+    return events, turns, cases
+
+
 # How a person asks for each setting: the words, the setting, and the value the talk's model asks for.
 ASKS = (("stop watching my desk", "watching_desk", "off"), ("don't look at me right now", "watching_desk", "off"),
         ("you can keep an eye on my desk again", "watching_desk", "on"), ("watch my desk again", "watching_desk", "on"),
@@ -642,7 +687,7 @@ def arrivals(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
-KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "stops": stops, "returns": returns}
 
 
