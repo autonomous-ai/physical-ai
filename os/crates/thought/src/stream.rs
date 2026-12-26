@@ -445,6 +445,8 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         return View::default();
     };
     View {
+        closed: false,
+        wall_ms: 0,
         awake: awake(world, online),
         people: state["people_in_view"].as_u64().unwrap_or(0).min(255) as u8,
         faced: state["facing_lamp"]
