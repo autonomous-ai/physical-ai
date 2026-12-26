@@ -3164,6 +3164,7 @@ impl<P: Persistence> Engine<P> {
                     why: None,
                     untold: None,
                     asks: None,
+                    then: None,
                     tell: false,
                 });
                 self.save(next)?;
@@ -4452,7 +4453,8 @@ impl<P: Persistence> Engine<P> {
             }
             _ => None,
         };
-        let wants_news = match asked.occasion.as_ref().and_then(|a| a.context.then) {
+        let then = asked.occasion.as_ref().and_then(|a| a.context.then);
+        let wants_news = match then {
             Some(pai_msgs::TaskAnswer::Silent) => false,
             Some(pai_msgs::TaskAnswer::Summary | pai_msgs::TaskAnswer::Verbatim) => true,
             None => asked.cause.is_some(),
@@ -4503,6 +4505,7 @@ impl<P: Persistence> Engine<P> {
             untold,
             asks: answerable(task, now)
                 .filter(|_| self.answer_ended && theirs && status == WorkStatus::Done),
+            then: then.filter(|_| kept),
             tell: asked.tell,
         })
     }
@@ -5688,6 +5691,7 @@ mod tests {
             why: None,
             untold: None,
             asks: None,
+            then: None,
             tell: false,
         };
         assert_eq!(told.tasks, [work.clone()], "and nothing handed over yet");
@@ -6157,7 +6161,7 @@ mod tests {
 
     #[test]
     fn an_autonomous_skill_owes_news_only_if_the_answer_is_for_someone() {
-        for then in [None, Some("summary"), Some("silent")] {
+        for then in [None, Some("summary"), Some("verbatim"), Some("silent")] {
             let mut engine = lamp_engine_rig(vec![EngineKind::Hermes], None);
             let request = serde_json::from_value(json!({
                 "id":"a-1","at_us":1,"from":"thought","skill":"break",
@@ -6189,7 +6193,11 @@ mod tests {
                 .unwrap();
             let report = engine.progress(&clock(5), &BTreeSet::new(), None);
             report.check().unwrap();
-            assert_eq!(report.tasks[0].untold.is_some(), then == Some("summary"));
+            assert_eq!(json!(report.tasks[0].then), json!(then));
+            assert_eq!(
+                report.tasks[0].untold.is_some(),
+                matches!(then, Some("summary" | "verbatim"))
+            );
         }
     }
 

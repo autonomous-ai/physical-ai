@@ -390,7 +390,7 @@ pub struct TaskWork {
     /// The number of that word (or [`Self::NEVER_BEGAN`]) while whoever asked
     /// for the work aloud has not been told it: whoever tells it gives the
     /// number back (`tasks/work_told`). Absent once it was told, when there is
-    /// nothing to tell, and for work nobody asked for aloud.
+    /// nothing to tell, or the chosen delivery is silent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub untold: Option<u64>,
     /// The number of the question its agent waits with (`ask_person`, contract
@@ -403,6 +403,9 @@ pub struct TaskWork {
     /// answer to them, which waits for less than news nobody asked for.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub tell: bool,
+    /// How to relay a complete result, when specified by this job (0.424).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub then: Option<TaskAnswer>,
 }
 
 impl TaskWork {
