@@ -57,6 +57,8 @@
 //!   `heard`; the Dec 22 build, piece 16).
 //! - `knock`: a short sound out of the room's quiet, as the ears say it (`ears/sudden`): a knock, a clap, something
 //!   dropped.
+//! - `touch`: a hand laid on the lamp's head and, a look later, let go, as the controls say a tap (`controls/touch`, its
+//!   `touch` and then its `tap`). The hand held there (`controls/touch_state`) and a pet are not played.
 //! - `camera open`, `camera shut`: the privacy slide opened or closed, which the gate goes by (`gate/senses`), and with it
 //!   the camera's newest frame, the kit's test picture, given to the stream on `camera/glimpse` by the eyes' own code.
 //!   Before the first, no camera: the stream sees nothing. A scene with either plays at real time, since a permission's
@@ -96,6 +98,7 @@
 //! [`LOOK_EVERY`] (faces and, while someone is in view, `eyes/near`),
 //! `room/presence` and `room/activity` once a second and at once when they
 //! change. Played as fast as it can go, ten minutes take a few seconds.
+use crate::stimuli;
 use pai_bus::service::{Request, Server};
 use pai_bus::{Bus, Publisher, Subscriber, Writer};
 use pai_eyes::known_now::{KnownNow, Of, Waiters};
@@ -104,7 +107,7 @@ use pai_msgs::{
     Activity, BodyLimits, CallKind, EyesNear, Face, Faces, FacesAged, GateMuteBy, GateMuteRequest,
     HearingWord, JointLimits, JointState, MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity,
     RoomPresence, SeenBy, SoundClasses, SoundScores, SoundWindow, Speaking, SpeakingFrom,
-    SpeakingState, Speech, StoodUp, StopHeard, SuddenSound,
+    SpeakingState, Speech, StoodUp, StopHeard, SuddenSound, TouchEvent,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -364,6 +367,8 @@ pub enum Act {
     Laugh(Duration),
     /// A short sudden sound in the room.
     Knock,
+    /// A hand laid on the lamp's head for a moment.
+    Touch,
     /// The camera's permission: open (true) or shut.
     Camera(bool),
     Stand,
@@ -524,6 +529,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
                 _ => return Err(bad("sound takes the time the sound ends, after its own")),
             },
             ("knock", "") => Act::Knock,
+            ("touch", "") => Act::Touch,
             ("camera", "open") => Act::Camera(true),
             ("camera", "shut") => Act::Camera(false),
             ("laugh", until) => match time_of(until) {
@@ -588,7 +594,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, knock, camera open, camera shut, look away, look back, face new, known ID, known nobody, another known ID, another known nobody, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, knock, touch, camera open, camera shut, look away, look back, face new, known ID, known nobody, another known ID, another known nobody, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
                 ));
             }
         };
@@ -780,6 +786,8 @@ struct Out {
     stop: Option<Publisher>,
     /// `ears/sudden`, only for a scene with a `knock`.
     sudden: Option<Publisher>,
+    /// `controls/touch`, only for a scene with a `touch`.
+    touch: Option<Publisher>,
     /// The camera, only for a scene with a `camera` word.
     camera: Option<Camera>,
     /// Who asks the gate for a mute, made at the first `mute` or `unmute`.
@@ -820,6 +828,7 @@ impl Out {
             word: None,
             stop: None,
             sudden: None,
+            touch: None,
             camera: None,
             name: stamped(bus.publisher_declared(
                 NameHeard::TOPIC,
@@ -1204,6 +1213,13 @@ pub fn play_with(
             "ears",
         ))?);
     }
+    if events.iter().any(|event| event.act == Act::Touch) {
+        out.touch = Some(stamped(bus.publisher_declared(
+            TouchEvent::TOPIC,
+            &TouchEvent::declaration(),
+            "controls",
+        ))?);
+    }
     if uses_the_camera(events) {
         let host = options.camera.as_ref().ok_or_else(|| {
             io::Error::other("camera needs the lamp's bus: run the scene with `pai-sim scene`")
@@ -1254,6 +1270,9 @@ pub fn play_with(
     let mut limits_said: Option<u64> = None;
     // Muted or not once a scene says so, and when it was last said: on change and every second, as the voice says it.
     let mut muted: Option<bool> = None;
+    // The hand on the head, let go at the next look, and how many there were.
+    let mut hand_on: Option<TouchEvent> = None;
+    let mut touches = 0;
     let mut elapsed = Duration::ZERO;
     let mut passes_until: Option<Duration> = None;
     // What stands in each stop sound, and when it is read.
@@ -1266,6 +1285,10 @@ pub fn play_with(
             }
         }
         // This look's events, as they fall due.
+        if let (Some(laid), Some(touch)) = (hand_on.take(), &mut out.touch) {
+            let gone = stimuli::let_go(&laid, 2 * laid.contact_id, now_us);
+            touch.publish_json(now_us, &gone)?;
+        }
         while let Some(event) = events.get(next).filter(|event| event.at <= elapsed) {
             next += 1;
             match &event.act {
@@ -1396,6 +1419,14 @@ pub fn play_with(
                             ago_ms: 300,
                         };
                         sudden.publish_json(now_us, &knock)?;
+                    }
+                }
+                Act::Touch => {
+                    if let Some(touch) = &mut out.touch {
+                        touches += 1;
+                        let laid = stimuli::laid_on(touches, 2 * touches - 1, now_us);
+                        touch.publish_json(now_us, &laid)?;
+                        hand_on = Some(laid);
                     }
                 }
                 Act::Camera(open) => {
@@ -1906,6 +1937,7 @@ fn wait_for(clock: &Clock, due: Duration, began: std::time::Instant, speed: f64)
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pai_msgs::TouchIntent;
     use std::time::Instant;
 
     fn folder(tag: &str) -> PathBuf {
@@ -2552,6 +2584,39 @@ mod tests {
         })
         .unwrap();
         assert_eq!(heard, [(2, true)]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A touch is a hand laid on the head, a stop for a lamp that speaks, and let go a look later: one contact.
+    #[test]
+    fn a_touch_is_laid_on_and_let_go_as_the_controls_say_it() {
+        assert!(parse("0 touch hard").is_err());
+        let dir = folder("touch");
+        let events = parse("0 arrive\n0:02 touch\n0:04 touch\n0:06 end\n").unwrap();
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut touches = bus
+            .subscribe_typed(TouchEvent::TOPIC, "check", TouchEvent::TYPE)
+            .unwrap();
+        let mut told = Vec::new();
+        play(&events, &clock, &bus, |at| {
+            while let Ok(Some(message)) = touches.recv(Duration::ZERO) {
+                let touch = message.parse::<TouchEvent>().unwrap();
+                touch.check().unwrap();
+                told.push((at.as_millis(), touch.contact_id, touch.when_speaking));
+            }
+            true
+        })
+        .unwrap();
+        assert_eq!(
+            told,
+            [
+                (2_000, 1, TouchIntent::Stop),
+                (2_200, 1, TouchIntent::Attend),
+                (4_000, 2, TouchIntent::Stop),
+                (4_200, 2, TouchIntent::Attend),
+            ]
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
