@@ -1065,6 +1065,14 @@ setup that stays running (`crates/setup/src/settings.rs`), as root:
   after it. `language` and `voice`: by the change helper's own steps, checked by
   the same `parse`, then published as below. It answers once the setting is
   kept; a voice asked for while the person uses one of their own is refused.
+- **Speech speed** travels through the same service. The person can ask for
+  slower speech, faster speech or the usual pace. Setup saves `speech_speed`
+  as `slow`, `fast` or `normal` in `/etc/pai/setup/speech-speed` before
+  answering. For the next request, `pai-speak` reads the value and sends
+  0.8, 1.2 or 1.0 to the lamp’s speech service. Without a saved pace it
+  uses its startup speed. The selected voice, volume and language stay
+  the same. Recordings keep their original speed. Setup refuses the change
+  for a personal voice service that cannot apply it.
 - **At its start** it makes the consent folder ready: the nos an earlier setup
   kept, once, and the folder's revisions.
 
