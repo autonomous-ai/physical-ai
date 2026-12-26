@@ -365,6 +365,10 @@ elif verb in ("stop", "start", "restart"):
         if verb != "stop":
             start(name)
     sys.exit(1 if bad else 0)
+elif verb == "daemon-reload" and os.path.exists(os.path.join(lamp, "a-reload-starts-the-target")):
+    for name in sorted(os.listdir(os.path.join(etc, "pai.target.wants"))):
+        if text(short(name)) is not None and not os.path.exists(flag(short(name))):
+            start(short(name))
 elif verb == "is-failed":
     sys.exit(0 if os.path.exists(os.path.join(lamp, "refuse-" + names[0])) else 1)
 elif verb == "is-active":
@@ -521,6 +525,25 @@ class OnTheLamp(unittest.TestCase):
         self.good("back")
         self.good("on", take=("pai-body",))
         self.assertEqual(self.running()["pai-body"], "B pai-body")
+
+    def test_a_body_that_was_off_stays_off_whatever_starts_the_lamps_target(self):
+        """`main`'s body stands up by itself, and pai-setup-done.path starts the target at every reload (Pipeline, 26 Dec)."""
+        self.a_has("pai-body", start=False)
+        self.put("a-reload-starts-the-target", "")
+        self.assertIn("pai-body: it was off, so it is held off", self.good("on").stdout)
+        self.assertNotIn("pai-body", self.running())
+        self.good("back")
+        self.assertNotIn("pai-body", self.running())
+        # Asked for it goes on, by the build's own unit, and off again with it.
+        self.good("on", take=("pai-body",))
+        self.assertEqual(self.running()["pai-body"], "B pai-body")
+        self.good("back")
+        self.assertNotIn("pai-body", self.running())
+        self.assertEqual(os.listdir(self.at("run")), ["pai-body.service"])
+        # As it said to have it again.
+        os.remove(self.at("run/pai-body.service"))
+        self.systemctl("daemon-reload")
+        self.assertEqual(self.running()["pai-body"], "opt/body/current/pai-body")
 
     def test_whatever_else_is_in_the_lamps_folder_is_still_there_for_bs_programs(self):
         """A part that stays the lamp's, a file of nobody's, and the Store apps, which each program is shown live."""

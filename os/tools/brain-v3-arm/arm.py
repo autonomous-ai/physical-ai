@@ -255,6 +255,7 @@ def make(artifact, root, take=(), leave=None):
         "@STOP@": " ".join(stop),
         "@READERS@": " ".join([n[:-len(".service")] for n in of if reads_skills(n[:-len(".service")], texts[n])] + GATEWAYS),
         "@GATEWAYS@": " ".join(GATEWAYS),
+        "@ASKED@": " ".join(ASKED),
         "@PARTS@": " ".join("%s:%s" % (p, ",".join(sorted(parts[p]))) for p in sorted(parts)),
         "@SUMS@": "\n".join(listed + ["%s  %s" % (sha256(carried), CARRIED)]),
     }
