@@ -33,7 +33,7 @@ class topics:
     air_state = Topic("air/state")
     """The air at the lamp's sensor, from pai-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), carbon dioxide (ppm)…"""
     apps_call = Topic("apps/call")
-    """A tool call the model made, as checked by whoever answered the line, the voice or `pai-mind`: its own `call` id (`app-<boot>-<request>-<n>`, never reused), the `app`, the tool's `name` and its chec…"""
+    """A tool call the model made, as checked by whoever answered the line, the voice or `pai-mind`: its own `call` id (`app-<boot>-<request>-<n>`, never reused), its `line` as `hearing/line` names it (0.…"""
     apps_called = Topic("apps/called")
     """A call's answer: its `call` and `app`, and exactly one of the app's `result` (an object of at most 2,048 bytes) and an `error` line (the app's own, or the lamp's word: timeout, too_long, busy, priv…"""
     apps_context = Topic("apps/context")
@@ -160,6 +160,8 @@ class topics:
     """Whether the voice's software mute is on (`muted`), and why: `reason: 'sleep'` when a hold (the head's, the button's or the base's, #9036) or a spoken 'go to sleep' put the lamp to sleep, absent for…"""
     gate_senses = Topic("gate/senses")
     """Whether the senses may take anything in: `open`, `why` (always when shut)"""
+    hearing_heard = Topic("hearing/heard")
+    """Up to which moment `pai-hear` has decided about what it hears (0.338): `until_us`, on `mic2/audio`'s clock, and `line` (`id`, `start_us`), the open one, if one is."""
     hearing_turn = Topic("hearing/turn")
     """Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known."""
     humans_bodies_tracked = Topic("humans/bodies/tracked")
@@ -236,8 +238,6 @@ class topics:
     """Something like the lamp's name was heard in what its microphone hears (contract 0.342): `hearing`, which one it is, `score`, how sure `pai-name` is, from 0 to 1, how many milliseconds before this w…"""
     output_caps = Topic("output/caps")
     """Actions session, persisted revision and up to eight source-owned light/volume ceilings"""
-    peek_monitor = Topic("peek/monitor")
-    """Whether pai-peek runs in monitor mode (`on`), said by pai-peek every 5 s while it runs (on once its words socket listens; off at start in any other mode and when it stops), read by the voice and pa…"""
     policy_decisions = Topic("policy/decisions")
     """What the policy decided (policy.md): what it was about, the choice, its probability, the decision model's answer to each question by the question's name, who decided, how long the asking took, whet…"""
     privacy_observation = Topic("privacy/observation")
@@ -246,6 +246,8 @@ class topics:
     """privacy/state"""
     privacy_switch = Topic("privacy/switch")
     """privacy/switch"""
+    relay_near = Topic("relay/near")
+    """Which of the relay's services have a nearer address now (contract 0.309): `read_us` (when the relay said so), and `chat`, `speech`, `listening`, each an `https` address, left out at the relay's own."""
     reports_request = Topic("reports/request")
     """A part asks for health and crash reports to stop: `share`, and `held` (left out when false) when the line's answer was held."""
     reports_state = Topic("reports/state")
@@ -272,7 +274,7 @@ class topics:
     room_activity = Topic("room/activity")
     """What the face at the desk shows, against the person's own sitting (#1678, eyes.md): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-7…"""
     room_presence = Topic("room/presence")
-    """Whether anyone is at the lamp (#1677, presence.md): `someone`, a face seen or a voice heard within 20 s (`RoomPresence::SOMEONE_WITHIN_S`), held so a reader that acts on a leaving stays calm throug…"""
+    """Whether anyone is at the lamp (#1677, presence.md): `someone`, a face seen within 20 s (`RoomPresence::SOMEONE_WITHIN_S`), held so a reader that acts on a leaving stays calm through a glance away,…"""
     room_state = Topic("room/state")
     """Unknown, quiet or busy; and `another_voice`, only where the second worker's one-face rule tracks it (`PAI_PERSON_SCOPE_ONE_FACE=on`): `false` when the conversation has shown no other person, `true`…"""
     room_stood_up = Topic("room/stood_up")
@@ -332,7 +334,7 @@ class topics:
     speaker1_play = Topic("speaker1/play")
     """The sound the VOICE plays, put on the bus instead of into a sound card (`pai-voice --speaker-device bus:speaker1`, for a developer's computer beside pai-sim): the voice publishes it and a simulator…"""
     stop_heard = Topic("stop/heard")
-    """A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, and `word` (`stop` or `pause`), ab…"""
+    """A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, `word_us` (0.338), when that was o…"""
     tasks_engines = Topic("tasks/engines")
     """The lamp's own engines' health and readiness and the engine choice (#10724 step 1, tasks.md): `default`, the lamp's default agent as last read (absent until one is read), and for each engine with a…"""
     tasks_status = Topic("tasks/status")

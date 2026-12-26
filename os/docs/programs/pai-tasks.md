@@ -39,12 +39,11 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 |---|---|---|
 | `agent/step` | – | no program |
 | `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-world` |
-| `skills/tasks` | – | `pai-peek` |
+| `skills/tasks` | – | no program |
 | `tasks/engines` | – | no program |
 | `tasks/progress` | kept | `pai-act`, `pai-control`, `pai-mind`, `pai-thought`, `pai-world` |
 | `tasks/sign_in` | kept | `pai-thought`, `pai-world` |
-| `tasks/status` | – | `pai-control`, `pai-peek`, `pai-voice`, `pai-world` |
-| `tasks/step` | – | `pai-control`, `pai-peek` |
+| `tasks/status` | – | `pai-control`, `pai-voice`, `pai-world` |
 
 ## Asks
 
@@ -67,7 +66,7 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 - **On a lamp:** `os/deploy/product/pai-tasks.service`
 - **Tests:** beside the code and in `os/crates/tasks/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-tasks`
-- **Scenes that check a topic it writes:** `act-nod-called`, `act-sounds-stop`, `act-sounds-talk`, `act-turns`, `act-two-marks`, `answer-noise`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `idle-shift`, `mind-both-know`, `model-gone`, `power-gone`, `reminder`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `setting-not-kept`, `settings`, `skill-look`, `skill-start-stop`, `slide-job`, `slide-sleeps`, `task`, `task-stop`, `thought-feeling-acts`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-skill-asked`, `thought-skill-twice`, `thought-tools`, `thought-welcome`, `told-to-sleep`
+- **Scenes that check a topic it writes:** `act-nod-called`, `act-sounds-stop`, `act-sounds-talk`, `act-turns`, `act-two-marks`, `answer-noise`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `idle-shift`, `mind-both-know`, `model-gone`, `power-gone`, `reminder`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `setting-not-kept`, `settings`, `skill-look`, `skill-start-stop`, `slide-job`, `slide-sleeps`, `task`, `task-long`, `task-stop`, `thought-feeling-acts`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-skill-asked`, `thought-skill-twice`, `thought-tools`, `thought-welcome`, `told-to-sleep`
 
 <!-- /facts -->
 
@@ -77,7 +76,7 @@ The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026
 
 | Rule | What replaces it |
 |---|---|
-| How long a task's spoken answer is (`TELL_LINE`, and the 800 and 1,200 characters in `guidance_for`) | The agent's answer reaches the brain as a fact, and the brain words it |
+| How long a skill's spoken answer is (`TELL_LINE`) | The agent's answer reaches the brain as a fact, and the brain words it |
 | A result can be said for 10 min only (`SPEECH_AGE_MS`) | It comes with its age |
 | An answer is told only after a second look 10 s later (`WATCH_CONFIRM_MS`) | The fault under it: a turn that waits for its own background work reads as idle |
 | An answer not yet told loses its session after 60 s (`UNTOLD_CLOSE_MS`) | It closes when the answer was told |

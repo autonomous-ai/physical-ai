@@ -3627,6 +3627,7 @@ mod tests {
         );
         let call = |n: u64| pai_msgs::AppCall {
             call: format!("app-1-2-{n}"),
+            line: Some("l-1".into()),
             app: "gym-coach".into(),
             name: "set_plan".into(),
             args: json!({"sets": 3}),
@@ -3645,6 +3646,7 @@ mod tests {
         assert!(app_inbox.try_recv().is_err(), "nothing sent yet");
         // Sent, then a second while it is in flight is busy.
         assert_eq!(shared.send_call(&call(3), true, t0), Ok(()));
+        // Its line is the lamp's own: the app is not told it.
         assert_eq!(
             app_inbox.try_recv().unwrap().value,
             json!({"ev": "app.call", "call": "app-1-2-3", "name": "set_plan", "args": {"sets": 3}})
@@ -3727,6 +3729,7 @@ mod tests {
         shared.apps.lock().unwrap().1.connection("gym-coach", true);
         let call = |n: u64| pai_msgs::AppCall {
             call: format!("app-1-2-{n}"),
+            line: None,
             app: "gym-coach".into(),
             name: "set_plan".into(),
             args: json!({}),

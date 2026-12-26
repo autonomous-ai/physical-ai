@@ -831,6 +831,8 @@ fn serve_bound<C: Clock>(
     let mut last_revision = None;
     let mut was_ready = None;
     let mut publish_errors = 0u64;
+    // Those the last report had counted: how it is now is what failed since.
+    let mut reported_errors = 0u64;
     let mut failure = None;
     while !stop.load(Ordering::Acquire)
         && config.run_for.is_none_or(|limit| started.elapsed() < limit)
@@ -892,7 +894,7 @@ fn serve_bound<C: Clock>(
                 let set_aside = crate::store::kept_aside(&config.dir).ok().flatten();
                 let (level, message) = if !ready {
                     (Level::Error, "Schedule storage worker is not progressing")
-                } else if publish_errors > 0 {
+                } else if publish_errors > reported_errors {
                     (Level::Warn, "Schedule has bus publication failures")
                 } else if set_aside.is_some() {
                     (
@@ -944,6 +946,7 @@ fn serve_bound<C: Clock>(
                 if let Some((asked, zone)) = &report.zone_fallback {
                     report_out = report_out.with("zone_asked", asked).with("zone", zone);
                 }
+                reported_errors = publish_errors;
                 publish(&mut diagnostic, at_us, &report_out, &mut publish_errors);
                 last_revision = Some(state.revision);
                 was_ready = Some(ready);

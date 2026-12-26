@@ -28,10 +28,11 @@ use pai_bus::Bus;
 use pai_bus::service::Client;
 #[cfg(target_os = "linux")]
 use pai_bus::service::Writer;
-use pai_msgs::memory_asked::{Keep, TakeBack};
+use pai_msgs::memory_asked::{Keep, TakeBack, holds_of};
+use pai_msgs::memory_note::MOST_CHARS;
 use pai_msgs::{
     ActAskReply, ActFrom, ActLibrary, ActRequest, ActionKind, Actor, Claim, Priority, RobotOutcome,
-    StepAction,
+    StepAction, TaskWords,
 };
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -116,6 +117,8 @@ pub(crate) const TAKES: &str = "takes";
 /// Whether a [`FROM_NOW_ON`] is that the light stays on while nobody is there: the model's to say, as
 /// the skill that lets it go out reads no words.
 const LIGHT_STAYS_ON: &str = "light_stays_on";
+/// Why nothing was kept: memory would hold it without its end.
+const TOO_LONG: &str = "too_long";
 /// Why a [`FORGET`] did nothing: memory had nothing of it.
 pub const NOTHING_FOUND: &str = "nothing_found";
 /// The most words that name what to forget.
@@ -276,6 +279,12 @@ pub const WORK_TOLD: Service = Service {
     stem: "pai_msgs/TasksWorkTold",
     private: true,
 };
+/// `pai-tasks`: the whole words of one piece of work, for telling them (`crate::work`).
+pub const WORK_READ: Service = Service {
+    name: TaskWords::SERVICE,
+    stem: TaskWords::TYPE,
+    private: true,
+};
 pub const MEMORY_REMEMBER: Service = Service {
     name: "memory/remember",
     stem: "pai_msgs/Remember",
@@ -335,6 +344,11 @@ pub trait Actors: Send + Sync + 'static {
     /// One thing the lamp was set up with, changed: `pai-setup change`'s one line. Nowhere by default.
     fn set_up(&self, _change: &Value) -> Result<(), String> {
         Err("not_there".to_owned())
+    }
+    /// What the lamp's old monitor kept, gone ([`crate::old_monitor`]). Whether there was any; none by
+    /// default.
+    fn forget_monitored(&self) -> std::io::Result<bool> {
+        Ok(false)
     }
     /// Words the voice took too late to count: stopped before they are said.
     fn unsay(&self, _call_id: &str, _goal: &str) {}
@@ -402,6 +416,7 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                         | crate::see::NAME
                         | crate::status::NAME
                         | crate::remembered::RECALL
+                        | crate::work::READ
                         | crate::time::THERE
                 )
                 || matches!(
@@ -702,12 +717,25 @@ fn until_of(args: &Value) -> Result<Option<u64>, &'static str> {
 }
 
 /// Whether a call is harmless when it is asked twice, unlike a timer or a note: a move, a height,
-/// a stop, a sleep or a look at what is there.
+/// a stop, a sleep, a look at what is there or a read of what is known.
 pub fn is_harmless_twice(name: &str) -> bool {
-    matches!(
-        name,
-        ACT | LOOK | SET_POSE | STOP | GO_TO_SLEEP | crate::see::NAME | crate::remembered::RECALL
-    )
+    is_a_move(name)
+        || matches!(
+            name,
+            STOP | GO_TO_SLEEP
+                | crate::see::NAME
+                | crate::remembered::RECALL
+                | crate::time::THERE
+                | crate::status::NAME
+                | crate::work::READ
+                | pai_msgs::timer_tool::LIST
+        )
+}
+
+/// Whether a call moves the body, where everybody sees it: an act by its name, a dance among them, a
+/// height, a turn of the head.
+pub fn is_a_move(name: &str) -> bool {
+    matches!(name, ACT | LOOK | SET_POSE)
 }
 
 /// A name the contract takes: lowercase letters, digits, `_`, `-`, `.` and `:`, 1 to 64.
@@ -756,6 +784,16 @@ fn closed(args: &Value) -> Option<String> {
 /// with this. Told as not known, where no answer came, it said so more often still (contract 0.226).
 pub fn not_taken(why: &str) -> Value {
     json!({"ok": false, "state": "not_done", "why": why})
+}
+
+/// The [`not_taken`] of words longer than memory holds of one thing: how many characters of them it
+/// holds, or the model could only guess how short.
+fn too_long(text: &str, holds: usize) -> Value {
+    let mut told = not_taken(TOO_LONG);
+    told["most_characters"] = holds.into();
+    told["yours_has"] = text.chars().count().into();
+    told["next"] = "keep it shorter, or as two".into();
+    told
 }
 
 /// An act's answer as the model is told it: taken, or not and a short code why ([`not_taken`]),
@@ -920,14 +958,18 @@ pub fn act(
             if let Some(speaker) = call.args[SPEAKER].as_str() {
                 body[SPEAKER] = speaker.into();
             }
-            let plainly = |ask: &str| told(actors.ask(MEMORY_REMEMBER, ask, &body));
+            let kept = |ask: &str, body: &Value| match actors.ask(MEMORY_REMEMBER, ask, body) {
+                Err(why) if why == TOO_LONG => too_long(text, holds_of(text, 0)),
+                reply => told(reply),
+            };
+            let plainly = |ask: &str| kept(ask, &body);
             let Some(old) = call.args["number"].as_u64().filter(|_| name == CORRECT) else {
                 return (None, plainly(ask));
             };
             let mut linked = body.clone();
             linked["replaces"] = old.into();
             linked[SHOWN] = call.args[SHOWN].clone();
-            let mut result = told(actors.ask(MEMORY_REMEMBER, ask, &linked));
+            let mut result = kept(ask, &linked);
             // Memory keeps nothing by that number to put it in place of: what is right is kept all
             // the same, and is the newer of the two.
             if result["error"] == "refused" {
@@ -942,22 +984,30 @@ pub fn act(
             let at_unix_ms = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |since| since.as_millis() as u64);
-            let text = call.args["text"].as_str().unwrap_or_default();
+            let words = call.args["text"].as_str().unwrap_or_default().trim();
             let until = match until_of(&call.args) {
                 Ok(until) => until,
                 Err(why) => return refused(why),
             };
             // "For an hour" tells nobody when that is: whoever reads the wish reads its end with it.
             let ends = until.and(call.args[UNTIL].as_str()).map(str::trim);
-            let text = ends.map_or(text.to_owned(), |ends| format!("{text} (until {ends})"));
-            let keep = Keep::of(call.args[SPEAKER].as_str(), at_unix_ms, &text);
-            let keep = match keep {
-                Ok(keep) => keep.until(until).light(call.args[LIGHT_STAYS_ON] == true),
-                Err(why) => return refused(why),
+            let line = |words: &str| {
+                let text = ends.map_or(words.to_owned(), |ends| format!("{words} (until {ends})"));
+                let keep = Keep::of(call.args[SPEAKER].as_str(), at_unix_ms, &text)?;
+                Ok(keep.until(until).light(call.args[LIGHT_STAYS_ON] == true))
             };
-            if !keep.fits() {
-                return refused("too_long");
-            }
+            let keep = match line(words) {
+                Ok(keep) if keep.fits() => keep,
+                Err(why) if why != TOO_LONG => return refused(why),
+                _ => {
+                    // All that stands beside the words, its end and its marks.
+                    let (bytes, chars) = line("-").map_or((0, 0), |keep| {
+                        (keep.kept().len() - 1, keep.text.chars().count() - 1)
+                    });
+                    let holds = holds_of(words, bytes).min(MOST_CHARS - chars);
+                    return (None, too_long(words, holds));
+                }
+            };
             let kept = actors.ask(MEMORY_REMEMBER, ask, &json!(keep));
             // Asked in the words it already has, the new one is the old one, and stays.
             let same = |old: &TakeBack| kept.as_ref().is_ok_and(|kept| kept["id"] == old.id);
@@ -1114,7 +1164,7 @@ fn servers(service: Service) -> &'static [Writer] {
         pai_schedule::client::SERVER
     } else if [GATE_ASK_STOP, GATE_MUTE].contains(&service) {
         GATE
-    } else if service == WORK_TOLD || service == FORGET_SESSIONS {
+    } else if [WORK_TOLD, WORK_READ, FORGET_SESSIONS].contains(&service) {
         pai_msgs::TasksProgress::WRITERS
     } else {
         MEMORY
@@ -1221,6 +1271,7 @@ impl BusActors {
             "gate/ask_stop" => private(bus, "gate/ask_stop", GATE_ASK_STOP.stem, service),
             "gate/mute" => private(bus, "gate/mute", GATE_MUTE.stem, service),
             "tasks/work_told" => private(bus, "tasks/work_told", WORK_TOLD.stem, service),
+            "tasks/read" => private(bus, "tasks/read", WORK_READ.stem, service),
             "tasks/forget_sessions" => {
                 private(bus, "tasks/forget_sessions", FORGET_SESSIONS.stem, service)
             }
@@ -1242,8 +1293,8 @@ fn private(bus: &Bus, name: &str, stem: &str, _service: Service) -> io::Result<C
 }
 
 /// `pai-setup change`'s socket, for the group the mind is in
-/// (`deploy/product/pai-setup-change.socket`). The helper takes one line of the mind's and no other:
-/// the person's town, gone (`pai_setup::change::mind_asker_may`).
+/// (`deploy/product/pai-setup-change.socket`). The helper takes two lines of the mind's and no other:
+/// the person's town, or the kept logs, gone (`pai_setup::change::mind_asker_may`).
 const SET_UP: &str = "/run/pai-setup-change/change.sock";
 
 /// One line to the helper at `socket`, and its one answer.
@@ -1310,6 +1361,10 @@ impl Actors for BusActors {
 
     fn set_up(&self, change: &Value) -> Result<(), String> {
         set_up_at(Path::new(SET_UP), change)
+    }
+
+    fn forget_monitored(&self) -> io::Result<bool> {
+        crate::old_monitor::forget(Path::new(crate::old_monitor::FILE))
     }
 
     fn act(&self, request: &ActRequest) -> Result<ActAskReply, String> {

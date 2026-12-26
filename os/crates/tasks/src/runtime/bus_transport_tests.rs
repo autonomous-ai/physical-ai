@@ -66,8 +66,6 @@ fn fixture_for(bus: &Bus, who: service::Caller, allowed: &[Writer]) -> (Bridge, 
         status: None,
         reads: None,
         set_up: None,
-        watched: vec![],
-        prompts: BTreeMap::new(),
         sign_in: Default::default(),
     });
     (bridge, current)
@@ -174,14 +172,14 @@ fn all_endpoints_bind_beside_the_existing_status_publisher() {
     let bridge = Bridge::bind(&bus, true, true, None).unwrap();
     assert_eq!(
         bridge.services.len(),
-        READS.len() + VOICE_OPS.len() + SIGN_IN.len() + APP.len() + 1
+        READS.len() + VOICE_OPS.len() + SIGN_IN.len() + MIND_TELLS.len() + APP.len()
     );
     assert!(Bridge::bind(&bus, true, true, None).is_err());
     drop(bridge);
     let without_app = Bridge::bind(&bus, false, true, None).unwrap();
     assert_eq!(
         without_app.services.len(),
-        READS.len() + VOICE_OPS.len() + SIGN_IN.len() + 1
+        READS.len() + VOICE_OPS.len() + SIGN_IN.len() + MIND_TELLS.len()
     );
 }
 

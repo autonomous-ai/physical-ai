@@ -2,11 +2,11 @@
 //! its writer would no longer say is left out, by the time the writer itself gives it.
 use pai_msgs::{
     Activity, AtDesk, Bodies, BodyNow, CallKind, CallVerdict, ControlGesture, ControlIntent,
-    ControlsState, DeskWork, FacesAged, GateSenses, HandHeld, HeadPet, HearingLine, HearingTurn,
-    HumanDoing, HumanDoingMore, HumanPosture, LastSeen, Light, MindState, NameHeard, NameSaid,
-    PatNow, RoomActivity, SaidAt, ScheduleDue, SeenAtWork, SeenMore, SlideSaid, StoodUp, StopAsked,
-    StopBy, StopHeard, SuddenSound, TalkState, TouchEvent, TouchState, TurnState, VoiceMute,
-    VoiceNow, WorldSignals, WorldTalk,
+    ControlsState, DeskWork, FacesAged, GateHold, GateSenses, HandHeld, HeadDown, HeadFelt,
+    HeadPet, HearingLine, HearingTurn, HumanDoing, HumanDoingMore, HumanPosture, LastSeen, Light,
+    MindState, NameHeard, NameSaid, PatNow, RoomActivity, SaidAt, ScheduleDue, SeenAtWork,
+    SeenMore, SlideSaid, StoodUp, StopAsked, StopBy, StopHeard, SuddenSound, TalkState, TouchEvent,
+    TouchSource, TouchState, TurnState, VoiceMute, VoiceNow, WorldSignals, WorldTalk,
 };
 
 /// The newest of each, and when those that run out were said.
@@ -19,6 +19,7 @@ pub struct Signals {
     slide_at: u64,
     held_at: u64,
     camera_at: u64,
+    hold_at: u64,
     mind_at: u64,
     /// The talk's newest word, when it came, and since when it is about that line.
     talk: TalkState,
@@ -38,6 +39,8 @@ pub struct Signals {
     sat_s: u32,
     /// The newest sitting at the desk: when it began, and when they were last seen in it.
     sat: Option<(u64, u64)>,
+    /// The last time they had their head down: since when, and when it was last seen so.
+    down: Option<(u64, u64)>,
     /// When whoever sat there before that was last seen.
     sat_before_us: Option<u64>,
     /// What the one at the desk was last seen doing, and when that was said.
@@ -105,6 +108,17 @@ impl Signals {
         {
             self.now.line = None;
         }
+    }
+
+    /// The line somebody is saying now, since when, and when they paused, if they do: none once its turn
+    /// has ended.
+    pub fn being_said(&self) -> Option<(String, u64, Option<u64>)> {
+        let line = self.now.line.as_ref()?;
+        let turn = self.now.turn.as_ref().filter(|turn| turn.line == line.line);
+        let state = turn.map(|turn| turn.state);
+        let paused_us = turn.map(|turn| turn.since_us);
+        let paused_us = paused_us.filter(|_| state == Some(TurnState::Pausing));
+        (state != Some(TurnState::Ended)).then(|| (line.line.clone(), line.start_us, paused_us))
     }
 
     /// Memory forgot at `at_us`, or the voice was gone or begun again then: the line begun before
@@ -188,8 +202,16 @@ impl Signals {
         }
     }
 
-    pub fn touch(&mut self, touch: &TouchEvent) {
+    pub fn touch(&mut self, touch: &TouchEvent, at_us: u64) {
         self.now.touch = Some(touch.clone());
+        // One so short that no state had it: the head has been free only since it left.
+        if touch.enabled
+            && touch.source == TouchSource::Head
+            && let Some(head) = &mut self.now.head
+            && head.hand == Some(false)
+        {
+            head.since_us = Some(at_us);
+        }
     }
 
     pub fn press(&mut self, press: &ControlGesture) {
@@ -197,6 +219,7 @@ impl Signals {
     }
 
     pub fn held(&mut self, state: &TouchState, at_us: u64) {
+        let heard = at_us.saturating_sub(self.held_at) <= lasts(&TouchState::declaration());
         self.held_at = at_us;
         let held = state.sources.iter();
         // `held_us` is the controls' own word for a hand that counts: it lasts through the short gap a
@@ -210,6 +233,19 @@ impl Signals {
                 began_us: source.began_us,
             })
             .collect();
+        let pads = (state.sources.iter()).find(|source| source.source == TouchSource::Head);
+        let pads = pads.filter(|pads| state.enabled && pads.ready && pads.armed);
+        // Pressed, and no hand that counts: the body pushed its head against something.
+        let hand = pads.and_then(|pads| match (pads.held_us, pads.active) {
+            (Some(_), _) => Some(true),
+            (None, Some(false)) => Some(false),
+            (None, _) => None,
+        });
+        // After a silence nobody knows who was there meanwhile: the time begins anew.
+        if !heard || self.now.head.is_none_or(|head| head.hand != hand) {
+            let since_us = hand.map(|_| at_us);
+            self.now.head = Some(HeadFelt { hand, since_us });
+        }
     }
 
     pub fn sudden(&mut self, sound: &SuddenSound, at_us: u64) {
@@ -231,6 +267,12 @@ impl Signals {
     pub fn mute(&mut self, mute: &VoiceMute, at_us: u64) {
         self.mute_at = at_us;
         self.now.mute = Some(*mute);
+    }
+
+    /// The gate's word of a "wait" said to the lamp.
+    pub fn hold(&mut self, hold: &GateHold, at_us: u64) {
+        self.hold_at = at_us;
+        self.now.told_to_wait.clone_from(&hold.told_to_wait);
     }
 
     /// The gate's word: whether the lamp's senses, so its camera too, may be open.
@@ -275,11 +317,22 @@ impl Signals {
             }
             self.sat = Some((since, at_us));
         }
+        let since_us = was
+            .filter(|was| was.state == seen.state)
+            .map_or(began(seen.for_s), |was| was.since_us);
+        let down = seen.state == Activity::HeadDown;
+        if down {
+            // A glance up ends it no more than a look away ends the sitting.
+            let gap_us = u64::from(RoomActivity::SITTING_GAP_S) * 1_000_000;
+            let goes_on = self
+                .down
+                .filter(|(_, until)| at_us.saturating_sub(*until) <= gap_us);
+            self.down = Some((goes_on.map_or(since_us, |(since, _)| since), at_us));
+        }
+        let this_sitting = |since: u64| sitting_since_us.is_some_and(|sat| since >= sat);
         self.now.desk = Some(AtDesk {
             state: seen.state,
-            since_us: was
-                .filter(|was| was.state == seen.state)
-                .map_or(began(seen.for_s), |was| was.since_us),
+            since_us,
             sitting_since_us,
             sat_until_us: match sits {
                 true => self.sat_before_us,
@@ -289,6 +342,12 @@ impl Signals {
             last_seen: None,
             seen_more: None,
             posture: None,
+            head_down: (self.down.filter(|(since, _)| this_sitting(*since))).map(
+                |(since_us, until_us)| HeadDown {
+                    since_us,
+                    until_us: (!down).then_some(until_us),
+                },
+            ),
         });
     }
 
@@ -458,9 +517,12 @@ impl Signals {
         now.slide = now.slide.filter(|_| controls);
         if !holds(self.held_at, lasts(&TouchState::declaration())) {
             now.held.clear();
+            now.head = Some(HeadFelt::default());
         }
         let mute = holds(self.mute_at, lasts(&VoiceMute::declaration()));
         now.mute = now.mute.filter(|_| mute);
+        now.told_to_wait
+            .take_if(|_| !holds(self.hold_at, us(GateHold::LASTS)));
         now.camera &= holds(self.camera_at, us(GateSenses::LASTS));
         let body = holds(self.body_at, us(BodyNow::LASTS));
         now.sits_since_us = now.sits_since_us.filter(|_| body);
@@ -490,6 +552,14 @@ impl Signals {
             .filter(|stood| holds(stood.at_us, us(StoodUp::LASTS)));
         let pat = holds(self.pat_at, lasts(&HeadPet::declaration()));
         now.pat = now.pat.filter(|_| pat);
+        // A hand that pats counts towards no sleep, so the pads' own state has none (`held`): it is
+        // there all the same, from when it came.
+        if let Some(pat) = now.pat {
+            now.head = Some(HeadFelt {
+                hand: Some(true),
+                since_us: Some(pat.began_us),
+            });
+        }
         // Gone from the moment its last word ran out, so that it is one state and not a new one at
         // every look. One never heard is given as long from the start, and isn't known till then.
         let since_us = now.mind.as_ref().map_or(begun_us, |_| self.mind_at);
@@ -506,6 +576,7 @@ impl Signals {
         now.talk = self.talk_at(now_us);
         if holds(self.talk_at, us(TalkState::LASTS)) {
             now.looking.clone_from(&self.talk.looking);
+            now.in_need_us = self.talk.in_need_us;
         }
         now
     }

@@ -46,6 +46,18 @@ const SAY_LONGEST_EXPIRY_MS: u64 = 3_600_000;
 const NOT_WITH_EXACT: [&str; 7] = [
     "exact", "cache", "made", "turn", "listen", "stream", "task_yes",
 ];
+/// What a say could be in place of words, as the old voice took it.
+const NOT_WORDS: [&str; 7] = [
+    "note",
+    "from",
+    "sound",
+    "clip",
+    "recording",
+    "turn",
+    "listen",
+];
+/// The most bytes of a program's own name, with `program:` before it a claim's source.
+const SAY_NAME_MOST: usize = 48;
 /// How long past its expiry a say may take to be played out.
 const SAY_PLAYS_WITHIN: Duration = Duration::from_secs(300);
 /// How long a socket may take to accept a connection.
@@ -259,8 +271,11 @@ pub(crate) async fn call(
 ) -> Result<Value, String> {
     let sockets = &shared.config.sockets;
     let skills = &shared.config.skills;
+    if crate::light::called(&request) {
+        shared.lasting.asked().await;
+    }
     match service {
-        Service::VoiceSay => say(&sockets.say, request).await,
+        Service::VoiceSay => say(shared.config.bus.root(), &sockets.say, request).await,
         // A gesture or an own move is `pai-act`'s to ask of the body; a mood is the body's.
         Service::BodyMood => match crate::gestures::call(shared, &request).await? {
             Some(reply) => Ok(reply),
@@ -444,7 +459,12 @@ const EYES_WHO_SOURCE: &str = "bridge";
 /// speaks, someone talks with it, an answer or a reminder is owed. The
 /// voice's `begun` line is passed over and its outcome line returned, a
 /// refusal included.
-async fn say(path: &Path, request: Map<String, Value>) -> Result<Value, String> {
+///
+/// On a lamp without the old voice, no socket: its words are asked of `pai-act` ([`say_by_act`]).
+async fn say(root: &Path, path: &Path, request: Map<String, Value>) -> Result<Value, String> {
+    if matches!(path.try_exists(), Ok(false)) {
+        return say_by_act(root, request).await;
+    }
     let mut line = Map::new();
     line.insert("skill".into(), json!(SAY_SKILL));
     line.extend(request);
@@ -478,6 +498,91 @@ async fn say(path: &Path, request: Map<String, Value>) -> Result<Value, String> 
     tokio::time::timeout(within, asked)
         .await
         .unwrap_or_else(|_| Err(format!("no outcome within {} s", within.as_secs())))
+}
+
+/// Set once whoever waits for a line is gone.
+struct Left(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+impl Drop for Left {
+    fn drop(&mut self) {
+        self.0.store(true, std::sync::atomic::Ordering::Release);
+    }
+}
+
+/// Why a program's line isn't said while the lamp holds what nobody asked for, as while it sleeps: in the voice's own
+/// words (`pai_voice::say::CARE_HELD`), which say nothing of what holds it.
+const SAY_HELD: &str = "held: the lamp is not taking lines nobody asked for just now";
+
+/// `voice/say` through `pai-act`, the one door to the lamp's voice: the words as they are written, whatever `exact`
+/// says, and by when they begin. When it is the line's turn is the lamp's to say, so `priority` and `quiet` change
+/// nothing. What isn't words is refused, with why. A program that leaves has its line taken back.
+async fn say_by_act(root: &Path, request: Map<String, Value>) -> Result<Value, String> {
+    use pai_ipc::speak::{Ended, ProgramsLine, ask_for_a_program};
+    let refused = |why: &str| Ok(json!({"outcome": "refused", "why": why}));
+    if request.contains_key("cue") {
+        return refused("this lamp has no hum");
+    }
+    if NOT_WORDS.iter().any(|field| request.contains_key(*field)) {
+        return refused("this lamp says a program's text, and nothing else of it");
+    }
+    let words = request.get("text").and_then(Value::as_str).unwrap_or("");
+    let most = pai_msgs::TalkPiece::MOST_BYTES;
+    if words.trim().is_empty() || words.len() > most || words.chars().any(char::is_control) {
+        return refused("text is 1 to 900 bytes, with no control characters");
+    }
+    let waits = match request.get("expires_in_ms") {
+        None => SAY_EXPIRES_MS,
+        Some(asked) => match asked.as_u64() {
+            Some(ms @ 1..=SAY_LONGEST_EXPIRY_MS) => ms,
+            _ => return refused("expires_in_ms is 1 to 3600000"),
+        },
+    };
+    let named = |name: &&str| {
+        (1..=SAY_NAME_MOST).contains(&name.len())
+            && !name.contains(|c: char| c == ':' || c.is_control())
+    };
+    let program = (request.get("skill").and_then(Value::as_str)).filter(named);
+    let (program, words) = (program.unwrap_or(SAY_SKILL).to_owned(), words.to_owned());
+    let left = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (gone, root) = (std::sync::Arc::clone(&left), root.to_owned());
+    let _left = Left(left);
+    let waits = Duration::from_millis(waits);
+    let within = waits + SAY_PLAYS_WITHIN;
+    let ended = tokio::task::spawn_blocking(move || {
+        let line = ProgramsLine {
+            program: &program,
+            words: &words,
+            waits,
+        };
+        let until = std::time::Instant::now() + within;
+        let gone = || gone.load(std::sync::atomic::Ordering::Acquire);
+        ask_for_a_program(&pai_bus::Bus::new(root)?, "bridge", &line, until, &gone)
+    })
+    .await
+    .map_err(|_| "the ask of the voice was lost".to_owned())?
+    .map_err(|fault| match fault.kind() {
+        io::ErrorKind::NotConnected
+        | io::ErrorKind::NotFound
+        | io::ErrorKind::ConnectionRefused => "the voice is not on the bus".to_owned(),
+        _ => format!("asking for the voice on the bus: {fault}"),
+    })?;
+    let why = ended.why.as_deref();
+    Ok(match ended.outcome {
+        Ended::SPOKEN => json!({"outcome": "spoken"}),
+        "expired" => json!({"outcome": "expired"}),
+        Ended::NOT_YET => return Err(format!("no outcome within {} s", within.as_secs())),
+        _ if why == Some("shut") => json!({"outcome": "refused", "why": "the lamp is muted"}),
+        _ if !ended.begun && matches!(why, Some("held" | "world_holds")) => {
+            json!({"outcome": "refused", "why": SAY_HELD})
+        }
+        // The speech wasn't made: `pai.say` tries again on these words.
+        _ if !ended.begun && why == Some("unavailable") => {
+            json!({"outcome": "refused", "why": "not rendered: unavailable"})
+        }
+        "refused" => json!({"outcome": "refused", "why": why}),
+        _ if ended.begun => json!({"outcome": "dropped", "why": why}),
+        _ => json!({"outcome": "unsaid", "why": why}),
+    })
 }
 
 /// `body/mood`, `body/gaze`: the request as one datagram.
@@ -824,6 +929,14 @@ async fn any_socket(
         && asked.get("op").is_some_and(Value::is_string)
     {
         let reply = schedule_call(root, sockets, asked).await?;
+        return Ok(json!({"lines": [reply]}));
+    }
+    // A line for the voice asked of its socket itself, on a lamp where that is gone: as `voice/say`'s.
+    if *path == sockets.say
+        && matches!(path.try_exists(), Ok(false))
+        && let Ok(Value::Object(asked)) = serde_json::from_slice(&line)
+    {
+        let reply = say_by_act(root, asked).await?;
         return Ok(json!({"lines": [reply]}));
     }
     // The same asked of `pai-actions`' socket itself goes where `actions/call`'s does.

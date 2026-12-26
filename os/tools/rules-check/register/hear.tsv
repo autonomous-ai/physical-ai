@@ -27,4 +27,5 @@ hear/turn.rs YES	signal	the end-of-turn model's score that means done, as pai-vo
 hear/turn.rs YES_ENDS	reflex	quiet that ends a line the model calls done when the mind says nothing, as pai-voice's
 hear/whole.rs CONNECT	plumbing	a connection's timeout
 hear/whole.rs STALL	plumbing	a reading's timeout; after it the line says that its words aren't known
+hear/word.rs KEPT_US	plumbing	how much sound of mic2/over_voice is kept, so that a word told late still has all of it: what one hearing is made from, and a second for its way here
 hear/words.rs COVERED	plumbing	a frame's length and rounding, in comparing two times of the service's

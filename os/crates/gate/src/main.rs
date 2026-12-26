@@ -10,8 +10,8 @@ use pai_bus::{Bus, Message, Subscriber, Writer, monotonic_us, service};
 use pai_gate::Gate;
 use pai_msgs::{
     ActRequest, CallVerdict, ControlsState, Diagnostic, GateAskStopReply, GateAskStopRequest,
-    GateHold, GateMuteReply, GateMuteRequest, GateSenses, GateStop, Level, StopHeard, TouchEvent,
-    VoiceMute, VoiceState,
+    GateHold, GateMuteReply, GateMuteRequest, GateSenses, GateStop, Level, StopHeard, StopSettled,
+    TouchEvent, VoiceMute, VoiceState,
 };
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -180,6 +180,13 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
     // Held for at once, so from `pai-stop` alone.
     let mut heard =
         bus.subscribe_from(StopHeard::TOPIC, NAME, StopHeard::TYPE, StopHeard::WRITERS)?;
+    // What it was lets the lamp go on, so from `pai-mind` alone.
+    let mut settled = bus.subscribe_from(
+        StopSettled::TOPIC,
+        NAME,
+        StopSettled::TYPE,
+        StopSettled::WRITERS,
+    )?;
     // A hand on its head while it speaks means stop.
     let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, NAME, TouchEvent::TYPE)?;
     let mut voices = bus.subscribe_typed(VoiceState::TOPIC, NAME, VoiceState::TYPE)?;
@@ -204,6 +211,14 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
         diagnostics.stamp_monotonic_clock();
     }
     let mut gate = Gate::new();
+    // Begun again while it held for a word, it holds on.
+    if let Ok(Some(message)) = bus.latest(GateHold::TOPIC)
+        && !message.expired
+        && let Ok(hold) = message.parse::<GateHold>()
+        && hold.check().is_ok()
+    {
+        gate.held_before(&hold);
+    }
     // A person's mute, read before the gate first says anything (contract
     // 0.19). With no state folder, none is kept and none is taken.
     // The mute as it stands, for `gate/muted`: what the senses are shut for, beside the slide.
@@ -286,7 +301,18 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
         any |= take(&mut heard, &mut counts, |message| {
             match message.parse::<StopHeard>() {
                 Ok(word) if word.check().is_ok() => {
-                    gate.heard(&word, clock_now());
+                    gate.heard(&word);
+                    true
+                }
+                _ => false,
+            }
+        });
+        // Before the verdicts: a stop is said before its word is settled, so it is read in the same pass, and
+        // nothing goes on between the two.
+        any |= take(&mut settled, &mut counts, |message| {
+            match message.parse::<StopSettled>() {
+                Ok(known) => {
+                    gate.settled(&known);
                     true
                 }
                 _ => false,
@@ -302,8 +328,8 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
                 _ => false,
             }
         });
-        // Nobody says verdicts: the mind is starting again, or gone.
-        if verdicts.source_gone() {
+        // Nobody judges: the mind is starting again, or gone.
+        if settled.source_gone() {
             let now = clock_now();
             say_stop(gate.unjudged(now), now);
         }

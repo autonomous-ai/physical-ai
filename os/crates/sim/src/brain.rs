@@ -13,10 +13,10 @@
 use pai_bus::Bus;
 use pai_msgs::{
     ActRequest, CallKind, CallVerdict, Called, ControlsState, FACED_BEFORE_US, FacedLooks, Faces,
-    GateHold, GateStop, HeardSound, HearingLine, HearingTurn, LineBy, LineSource,
-    MicrophonePrivacy, OpenedBy, PersonSlot, PhrasesEnd, SaidLine, SpeakingState, Speech, StopBy,
-    TurnState, TurnVerdict, Voice, VoicePhrase, VoicePlayout, VoiceSentence, VoiceState, VoiceTurn,
-    WordMark, WorldView,
+    GateHold, GateStop, HeardSound, HearingHeard, HearingLine, HearingTurn, LineBy, LineSource,
+    MicrophonePrivacy, OpenLine, OpenedBy, PersonSlot, PhrasesEnd, SaidLine, SpeakingState, Speech,
+    StopBy, TurnState, TurnVerdict, Voice, VoicePhrase, VoicePlayout, VoiceSentence, VoiceState,
+    VoiceTurn, WordMark, WorldView,
 };
 use serde_json::json;
 use std::{
@@ -586,6 +586,9 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
     let mut turns =
         bus.publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "voice")?;
     turns.stamp_monotonic_clock();
+    let mut listened =
+        bus.publisher_declared(HearingHeard::TOPIC, &HearingHeard::declaration(), "voice")?;
+    listened.stamp_monotonic_clock();
     let mut told = bus.publisher_declared(VoiceTurn::TOPIC, &VoiceTurn::declaration(), "voice")?;
     told.stamp_monotonic_clock();
     // The button's stop, which the real voice reads for itself too (`hand_controls`), and the last one taken.
@@ -655,6 +658,20 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
                 shut = !lease.permitted || lease.physical_muted == Some(true);
             }
         }
+        // As the real ears say it: up to when what sounded is in a line that has begun, or in none.
+        let open = open_turn.as_ref().map(|(turn, _)| turn);
+        let decided = HearingHeard {
+            until_us: if shut {
+                now_us
+            } else {
+                now_us.saturating_sub(NOTICED_WITHIN_US)
+            },
+            line: begun.as_ref().or(open).map(|turn| OpenLine {
+                id: turn.line.clone(),
+                start_us: turn.since_us,
+            }),
+        };
+        listened.publish_json(now_us, &decided)?;
         while let Some(state) = controls.recv(Duration::ZERO)? {
             let press = state.parse::<ControlsState>().ok();
             let press = press.and_then(|state| state.latest_stop);
@@ -746,7 +763,6 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             && line.text.trim().is_empty()
             && let Some(turn) = begun.take()
         {
-            let for_ms = now_us.saturating_sub(turn.since_us) / 1_000;
             let seen = faced.during(turn.since_us, now_us);
             let nobody = Called {
                 open: false,
@@ -754,13 +770,7 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             };
             let sound = HearingLine {
                 words: None,
-                sound: Some(HeardSound {
-                    for_ms: u32::try_from(for_ms).unwrap_or(u32::MAX),
-                    over_room_db: None,
-                    heard_by: None,
-                    early: false,
-                    voice: None,
-                }),
+                sound: Some(sounded(turn.since_us, now_us)),
                 cut_answer: cut_an_answer,
                 ..heard_line(turn.line.clone(), "", nobody, seen, turn.since_us)
             };
@@ -797,6 +807,7 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
         let line = HearingLine {
             who,
             face,
+            sound: Some(sounded(start_us, now_us)),
             ..heard_line(id, &line.text, unjudged, faced, start_us)
         };
         if let Err(why) = line.check() {
@@ -820,8 +831,22 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
     }
 }
 
+/// The sound of a line begun at `start_us` and over at `end_us`: how long it was, which is all of it a scene has.
+fn sounded(start_us: u64, end_us: u64) -> HeardSound {
+    let for_ms = end_us.saturating_sub(start_us) / 1_000;
+    HeardSound {
+        for_ms: u32::try_from(for_ms).unwrap_or(u32::MAX),
+        over_room_db: None,
+        heard_by: None,
+        early: false,
+        voice: None,
+    }
+}
+
 /// How soon the voice says that it is quiet, once cut.
 const QUIET_WITHIN: Duration = Duration::from_millis(500);
+/// How much of the sound before the moment it is noticed a line takes along, as with the real ears.
+const NOTICED_WITHIN_US: u64 = 300_000;
 /// How long a line's turn stays open, and how often the bus is looked at.
 const TURN_OPEN: Duration = Duration::from_millis(100);
 /// The least a pause may be new to be acted on (the real voice's `pause_in`).
@@ -1694,6 +1719,11 @@ mod tests {
         assert_eq!(told.start_us, scene_us, "the scene's time, which stands");
         assert_eq!(told.words.as_deref(), Some("Hey Lamp, are you standing?"));
         assert!(told.r#final && told.check().is_ok());
+        assert_eq!(
+            told.sound.map(|sound| sound.for_ms),
+            Some(0),
+            "no longer than its words"
+        );
         assert!(!told.called.open, "nobody has judged it yet");
         assert_eq!(told.opened, Some(OpenedBy::Person));
         // A line longer than `hearing/line` takes is passed over, and the next one is heard as ever.

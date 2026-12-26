@@ -461,17 +461,6 @@ struct Stop {
     given_up: Option<u64>,
 }
 
-/// `words` as `tasks/progress` has them: `None` when there are none, and
-/// ending in `…` when they are cut ([`pai_msgs::TASK_WORK_MOST_CHARS`]).
-fn shown(words: &str) -> Option<String> {
-    let words = words.trim();
-    let most = pai_msgs::TASK_WORK_MOST_CHARS;
-    if words.chars().nth(most).is_none() {
-        return Some(words.to_owned()).filter(|words| !words.is_empty());
-    }
-    Some(words.chars().take(most - 1).chain(['…']).collect())
-}
-
 /// Who asked for a task and when ([`TasksProgress`]), kept from its start.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Asked {
@@ -2042,7 +2031,7 @@ impl<P: Persistence> Engine<P> {
             for page in &mut state.pages {
                 if page.status == WorkStatus::Started {
                     page.status = WorkStatus::Failed;
-                    page.note = shown(
+                    page.note = TaskWork::shown(
                         "Work restarted before the skill installation could be confirmed. Check the skills list.",
                     );
                     page.untold = Some(1);
@@ -2636,6 +2625,13 @@ impl<P: Persistence> Engine<P> {
             Request::Work { .. } | Request::WorkList { .. } => {
                 return Err(err("unsupported", "Work records are held by the service."));
             }
+            // So is what was forgotten ([`Self::read`]).
+            Request::Read { .. } => {
+                return Err(err(
+                    "unsupported",
+                    "A work's words are read by the service.",
+                ));
+            }
             // A look at a named session is held by the service, on a lane
             // of its own (#6274): one that reaches here is not looked at.
             Request::Session { .. } => {
@@ -3043,7 +3039,7 @@ impl<P: Persistence> Engine<P> {
                     skill: None,
                     person,
                     goal: Some("Create a personal skill".into()),
-                    note: shown("The agent is writing the skill."),
+                    note: TaskWork::shown("The agent is writing the skill."),
                     why: None,
                     untold: None,
                 });
@@ -3088,7 +3084,7 @@ impl<P: Persistence> Engine<P> {
                     ),
                 };
                 page.status = status;
-                page.note = shown(&details);
+                page.note = TaskWork::shown(&details);
                 page.untold = Some(1);
                 self.save(next)
             }
@@ -4129,6 +4125,127 @@ impl<P: Persistence> Engine<P> {
             .collect()
     }
 
+    /// The whole words of work `id` ([`pai_msgs::TaskWords`]), by the same rules as
+    /// [`Self::progress`], which has their beginning.
+    pub fn read(
+        &self,
+        store_id: &str,
+        id: u64,
+        now: &Clock,
+        stop_asked: &BTreeSet<u64>,
+        forgotten: Option<&crate::works::Forgotten>,
+    ) -> Result<pai_msgs::TaskWords, Error> {
+        if store_id != self.store_id() {
+            return Err(err("bad_store", "That work is of another store."));
+        }
+        let task = &self.state.tasks[find(&self.state, id)?];
+        let work = self.work(task, now, stop_asked, forgotten, |words| {
+            Some(words.trim().to_owned()).filter(|words| !words.is_empty())
+        });
+        let work = work.ok_or_else(|| err("not_found", "That work is told no more."))?;
+        let answer = task.observations.last().map(|seen| &seen.data);
+        let cut = answer.is_some_and(|seen| seen.truncated) && work.waits_for.is_none();
+        Ok(pai_msgs::TaskWords {
+            id,
+            cut: cut && work.note.is_some(),
+            goal: work.goal,
+            note: work.note,
+        })
+    }
+
+    /// `task` as [`Self::progress`] tells it, its words as `words` gives them.
+    fn work(
+        &self,
+        task: &Task,
+        now: &Clock,
+        stop_asked: &BTreeSet<u64>,
+        forgotten: Option<&crate::works::Forgotten>,
+        words: impl Fn(&str) -> Option<String> + Copy,
+    ) -> Option<TaskWork> {
+        if self.handing_over.contains(&task.id) && unsent_start(task).is_some() {
+            return None;
+        }
+        let started = task.dispatch.confirmed.as_ref()?;
+        let asked = task.asked.as_ref()?;
+        let before = started.boot_id != now.boot_id;
+        let newest = task.observations.last().map(|seen| &seen.data);
+        let again = task.taken_up && following(task, now);
+        let end = newest.filter(|seen| settled(seen) && !again);
+        let mut waits_for = None;
+        let mut status = match (&task.dispatch.state, end.map(|seen| seen.state.as_str())) {
+            // It may be under way there: looked for, not failed.
+            _ if checking(task) => WorkStatus::Started,
+            (DispatchState::Cancelled, _) | (_, Some("stopped")) => WorkStatus::Stopped,
+            (DispatchState::NotSent | DispatchState::Invalidated, _) | (_, Some("failed")) => {
+                WorkStatus::Failed
+            }
+            (DispatchState::Uncertain, _) => WorkStatus::Unsure,
+            (_, Some("idle")) => WorkStatus::Done,
+            (_, Some("needs-input")) => {
+                waits_for = Some(WaitsFor::Person);
+                WorkStatus::Started
+            }
+            _ => WorkStatus::Started,
+        };
+        if status == WorkStatus::Started && stop_asked.contains(&task.id) {
+            (status, waits_for) = (WorkStatus::Stopped, None);
+        }
+        let kept = !self.forgotten(forgotten, task);
+        // Work a person stopped ends quietly, as they know, unless it stopped after they were
+        // answered.
+        let untold = match (end, task.observations.last()) {
+            (Some(_), Some(seen)) => (seen.told.is_none()).then_some(seen.id),
+            _ if matches!(status, WorkStatus::Failed | WorkStatus::Unsure)
+                && task.dispatch.told.is_none() =>
+            {
+                Some(TaskWork::NEVER_BEGAN)
+            }
+            _ => None,
+        };
+        let theirs = kept && asked.cause.is_some() && !task.no_news;
+        let late = task.stop.as_ref().is_some_and(|stop| stop.late);
+        let untold = untold.filter(|_| theirs && (status != WorkStatus::Stopped || late));
+        // That it couldn't be stopped, while it goes on.
+        let given_up = (task.stop.as_ref())
+            .and_then(|stop| stop.given_up)
+            .filter(|_| theirs && status == WorkStatus::Started && untold.is_none());
+        let untold = untold.or(given_up);
+        if before {
+            let seen_now = task.observations.last().map(|seen| &seen.observed.boot_id);
+            let owed = asked.owed || seen_now == Some(&now.boot_id);
+            let under_way = status == WorkStatus::Started && watched_age(task, now).is_some();
+            if !(theirs && under_way || untold.is_some() && owed) {
+                return None;
+            }
+        }
+        let note = end.filter(|_| status != WorkStatus::Stopped).map(|seen| {
+            let asks = seen.ask.as_deref().filter(|_| waits_for.is_some());
+            asks.unwrap_or(&seen.answer)
+        });
+        Some(TaskWork {
+            id: task.id,
+            status,
+            waits_for,
+            ask: asked.ask.clone(),
+            line_us: if before {
+                TaskWork::BEFORE_THIS_START
+            } else {
+                asked.line_us
+            },
+            cause: asked.cause.clone(),
+            skill: task.skill.clone(),
+            person: asked.person.clone().filter(|_| kept),
+            goal: words(&task.launch.prompt).filter(|_| kept),
+            note: note.and_then(words).filter(|_| kept),
+            why: match given_up {
+                Some(_) => Some(TaskWork::NOT_STOPPED.into()),
+                None => (task.dispatch.code.clone())
+                    .filter(|_| status == WorkStatus::Failed && end.is_none()),
+            },
+            untold,
+        })
+    }
+
     /// The work started in this boot and how each stands, for
     /// `tasks/progress`. Of an earlier boot's, only what somebody who asked
     /// for it aloud is still owed: it is under way, or its last word was
@@ -4142,90 +4259,9 @@ impl<P: Persistence> Engine<P> {
         stop_asked: &BTreeSet<u64>,
         forgotten: Option<&crate::works::Forgotten>,
     ) -> TasksProgress {
-        let tasks = self.state.tasks.iter().filter_map(|task| {
-            if self.handing_over.contains(&task.id) && unsent_start(task).is_some() {
-                return None;
-            }
-            let started = task.dispatch.confirmed.as_ref()?;
-            let asked = task.asked.as_ref()?;
-            let before = started.boot_id != now.boot_id;
-            let newest = task.observations.last().map(|seen| &seen.data);
-            let again = task.taken_up && following(task, now);
-            let end = newest.filter(|seen| settled(seen) && !again);
-            let mut waits_for = None;
-            let mut status = match (&task.dispatch.state, end.map(|seen| seen.state.as_str())) {
-                // It may be under way there: looked for, not failed.
-                _ if checking(task) => WorkStatus::Started,
-                (DispatchState::Cancelled, _) | (_, Some("stopped")) => WorkStatus::Stopped,
-                (DispatchState::NotSent | DispatchState::Invalidated, _) | (_, Some("failed")) => {
-                    WorkStatus::Failed
-                }
-                (DispatchState::Uncertain, _) => WorkStatus::Unsure,
-                (_, Some("idle")) => WorkStatus::Done,
-                (_, Some("needs-input")) => {
-                    waits_for = Some(WaitsFor::Person);
-                    WorkStatus::Started
-                }
-                _ => WorkStatus::Started,
-            };
-            if status == WorkStatus::Started && stop_asked.contains(&task.id) {
-                (status, waits_for) = (WorkStatus::Stopped, None);
-            }
-            let kept = !self.forgotten(forgotten, task);
-            // Work a person stopped ends quietly, as they know, unless it stopped after they were
-            // answered.
-            let untold = match (end, task.observations.last()) {
-                (Some(_), Some(seen)) => (seen.told.is_none()).then_some(seen.id),
-                _ if matches!(status, WorkStatus::Failed | WorkStatus::Unsure)
-                    && task.dispatch.told.is_none() =>
-                {
-                    Some(TaskWork::NEVER_BEGAN)
-                }
-                _ => None,
-            };
-            let theirs = kept && asked.cause.is_some() && !task.no_news;
-            let late = task.stop.as_ref().is_some_and(|stop| stop.late);
-            let untold = untold.filter(|_| theirs && (status != WorkStatus::Stopped || late));
-            // That it couldn't be stopped, while it goes on.
-            let given_up = (task.stop.as_ref())
-                .and_then(|stop| stop.given_up)
-                .filter(|_| theirs && status == WorkStatus::Started && untold.is_none());
-            let untold = untold.or(given_up);
-            if before {
-                let seen_now = task.observations.last().map(|seen| &seen.observed.boot_id);
-                let owed = asked.owed || seen_now == Some(&now.boot_id);
-                let under_way = status == WorkStatus::Started && watched_age(task, now).is_some();
-                if !(theirs && under_way || untold.is_some() && owed) {
-                    return None;
-                }
-            }
-            let note = end.filter(|_| status != WorkStatus::Stopped).map(|seen| {
-                let asks = seen.ask.as_deref().filter(|_| waits_for.is_some());
-                asks.unwrap_or(&seen.answer)
-            });
-            Some(TaskWork {
-                id: task.id,
-                status,
-                waits_for,
-                ask: asked.ask.clone(),
-                line_us: if before {
-                    TaskWork::BEFORE_THIS_START
-                } else {
-                    asked.line_us
-                },
-                cause: asked.cause.clone(),
-                skill: task.skill.clone(),
-                person: asked.person.clone().filter(|_| kept),
-                goal: shown(&task.launch.prompt).filter(|_| kept),
-                note: note.and_then(shown).filter(|_| kept),
-                why: match given_up {
-                    Some(_) => Some(TaskWork::NOT_STOPPED.into()),
-                    None => (task.dispatch.code.clone())
-                        .filter(|_| status == WorkStatus::Failed && end.is_none()),
-                },
-                untold,
-            })
-        });
+        let tasks = self.state.tasks.iter();
+        let tasks =
+            tasks.filter_map(|task| self.work(task, now, stop_asked, forgotten, TaskWork::shown));
         // Keep running work in view for pai-act. Old finished and already
         // heard tasks may yield their slot to an as yet unheard answer.
         let mut tasks: Vec<_> = tasks.collect();
@@ -4265,24 +4301,6 @@ impl<P: Persistence> Engine<P> {
         own.any(|work| {
             (self.state.tasks.iter()).any(|t| t.id == work.id && t.launch.prompt == words)
         })
-    }
-
-    /// The words each of `watched` was handed over with (its launch's
-    /// prompt), by task number, each cut to `most` bytes on a whole
-    /// character: its step 0 on `tasks/step` (#9211, [`crate::steps`]).
-    /// Reads nothing and changes nothing.
-    pub fn prompts(&self, watched: &[Watched], most: usize) -> BTreeMap<u64, String> {
-        self.state
-            .tasks
-            .iter()
-            .filter(|task| watched.iter().any(|seen| seen.task_id == task.id))
-            .map(|task| {
-                (
-                    task.id,
-                    pai_msgs::cut_whole_chars(&task.launch.prompt, most).to_owned(),
-                )
-            })
-            .collect()
     }
 
     /// Every task for "tasks now" ([`Recent`]): accepted, and watched, or
@@ -5413,7 +5431,19 @@ mod tests {
         observe(&mut engine, id, &"é".repeat(301), 30);
         let cut = format!("{}…", "é".repeat(299));
         assert_eq!(told(&engine), (None, goal(), Some(cut)));
+        assert!(engine.progress(&clock(50), &none, None).tasks[0].goes_on());
+        // The whole of it is read, by the same rules.
+        let read = |store: &str, stopped: &BTreeSet<u64>, mark| {
+            engine.read(store, id, &clock(50), stopped, mark)
+        };
+        let store = engine.store_id();
+        let whole = read(store, &none, None).unwrap();
+        assert_eq!((whole.goal, whole.cut), (Some(goal()), false));
+        assert_eq!(whole.note, Some("é".repeat(301)));
+        assert_eq!(read("other", &none, None).unwrap_err().code, "bad_store");
         let mark = engine.forget_mark();
+        let gone = read(store, &none, Some(&mark)).unwrap();
+        assert_eq!((gone.goal, gone.note), (None, None));
         let after = engine.progress(&clock(50), &none, Some(&mark));
         after.check().unwrap();
         let work = &after.tasks[0];

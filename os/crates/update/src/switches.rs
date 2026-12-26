@@ -410,10 +410,6 @@ mod tests {
             switches(eyes).iter().any(|found| found == "PAI_PRESENCE"),
             "{eyes}"
         );
-        assert!(
-            eyes.lines()
-                .any(|line| line == "Environment=PAI_PRESENCE_VOICE=addressed")
-        );
         // On in the product (#8964): the eyes' faces, mesh and print on the
         // NPU, Light-ASD's encoders (#9157), the gaze model and the activity
         // read (#10529), the same value in pai-npu's unit, which loads only

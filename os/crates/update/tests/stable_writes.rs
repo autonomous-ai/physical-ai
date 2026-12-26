@@ -103,6 +103,19 @@ const CHANGED: &[(&str, &str, &str)] = &[
          # pai-eyes-camera-helper.service's root helper, asked after three failed opens, at most once a minute,\n\
          # on the bus's private call camera/reauthorize (#10152; its socket is gone).\n",
     ),
+    // Contract 0.324: the eyes say whom they see, and pai-world adds who was heard.
+    (
+        "product/pai-eyes.service",
+        "# Whether anyone is at the lamp, on room/presence (presence.md): a face seen, or a voice said to the\n\
+         # lamp (addressed, so chatter at the next desk never counts), within 20 s. Read by skills made on the\n\
+         # lamp (\"when I come back to my desk\"); Light out stays off until its own check (the first builder, 2 Nov).\n\
+         Environment=PAI_PRESENCE=on\n\
+         Environment=PAI_PRESENCE_VOICE=addressed\n",
+        "# Whether anyone is at the lamp, on room/presence (presence.md): a face seen within 20 s. pai-world adds\n\
+         # who said something to the lamp from out of its sight. Read by skills made on the lamp (\"when I come\n\
+         # back to my desk\"); Light out stays off until its own check (the first builder, 2 Nov).\n\
+         Environment=PAI_PRESENCE=on\n",
+    ),
     (
         "product/pai-eyes.service",
         " --camera-helper /run/pai-eyes-camera/camera.sock ",
@@ -346,7 +359,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
         // Ruling 1 of 23 Dec 2026: the mind moves from its crate's folder into the
         // product, as the B arm ran it. It judges each line too.
         "product/pai-mind.service" => {
-            Some("8ee71803df866a28c13287f00d282b0344198cb3f82e7c3759c4a60ef1bab60c")
+            Some("6eed401e425bbd0c7a527b887618e08c7d0c0fd18476f3c21f80b3d88df82544")
         }
         "product/pai-thought.service" => {
             Some("b20106768bc19b5ffb0f21d206ba6cc8c6970a45c5c6fe06d8c9a955db5f820c")
@@ -375,7 +388,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("0a7db5b3f5303fee90ebd3bbf77cf9618133d379d8d0541ec30385990fe5930d")
         }
         "product/pai-hear.service" => {
-            Some("84e7949707edc50b6fdbd59d1321cdf6a1c69237186fe8ef28ce6a5791c7f213")
+            Some("558c74bb6cbfd9207d1f052f34e3dc6d077595986907a5ce6919d4c201e95afa")
         }
         "product/pai-speak.service" => {
             Some("8c48d695ca18a2b3669952dd4d8602f862c143a397dbff443943141553aca589")
@@ -594,6 +607,43 @@ const OLD_NAMES: &str = concat!(
 /// piece of its replayed historical bytes, and what replaces it. Each piece
 /// is there exactly once, so an edit never matches by accident.
 const EDITED: &[(&str, &str, &str)] = &[
+    // `pai-peek` retired (#12964): nothing starts after it, reads an agent's steps for it, or removes
+    // what it kept.
+    (
+        "product/pai-bridge.service",
+        "pai-npu.service pai-peek.service pai-services.service",
+        "pai-npu.service pai-services.service",
+    ),
+    (
+        "product/pai-bridge.service",
+        " -/run/pai-npu -/run/pai-peek -/run/pai-phonon",
+        " -/run/pai-npu -/run/pai-phonon",
+    ),
+    (
+        "product/pai-cloud.service",
+        "# The owner's dev monitor from the app (#5883, #6401; cloud.md \"The dev monitor\"): monitor.set/get/link in `can`, so the\n\
+         # app shows its switch. The monitor itself stays off until the owner turns it on in the app. On for every lamp: the lead's call (16 Nov).\n",
+        "",
+    ),
+    (
+        "product/pai-tasks.service",
+        "# An OpenClaw task's own steps on the bus (#7267, docs/tasks.md \"An agent's steps\"): each tool call, its result's first\n\
+         # 120 bytes, the agent's reply and an error, read from its session in OpenClaw's SQLite every second (read-only),\n\
+         # nothing written. Read while pai-peek is in monitor mode (#9211: the words go only to its socket, the bus\n\
+         # copy has none).\n",
+        "",
+    ),
+    (
+        "product/pai-setup-change@.service",
+        "only from pai-cloud; the\n\
+         # dev monitor's kept turns (#9211, pai-peek's StateDirectory), removed at the owner's Off once pai-peek stopped.\n",
+        "only from pai-cloud.\n",
+    ),
+    (
+        "product/pai-setup-change@.service",
+        " -/var/lib/pai/light -/var/lib/pai-peek\n",
+        " -/var/lib/pai/light\n",
+    ),
     // The room's plain microphone for pai-hear (docs/pai-hear.md, 26 Dec).
     (
         "product/pai-ears.service",
@@ -693,7 +743,7 @@ const EDITED: &[(&str, &str, &str)] = &[
     (
         "product/pai-bridge.service",
         "peek's, seen's, the linked services',\n",
-        "peek's, seen's, the mind's, the linked services',\n",
+        "seen's, the mind's, the linked services',\n",
     ),
     (
         "product/pai-bridge.service",
@@ -1243,6 +1293,22 @@ const EDITED: &[(&str, &str, &str)] = &[
         "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
         "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): nobody says which part is down while it is gone.\nStartLimitIntervalSec=0\n",
     ),
+    // The camera's picture for programs opens by the gate's word (contract 0.294).
+    (
+        "product/pai-bridge.service",
+        "#  (b) it honours the privacy slide as pai-control does: voice/privacy saying private, never heard, or its lease a second\n",
+        "#  (b) it honours the privacy slide as pai-control does: gate/senses saying shut, never heard, or 1.5 s\n",
+    ),
+    (
+        "product/pai-bridge.service",
+        "#  (c) the lamp is not muted (voice/mute), whatever muted it, in place of the ring's mark since the PM's c7962976286,\n",
+        "#  (c) the lamp is not muted (gate/muted), whatever muted it, in place of the ring's mark since the PM's c7962976286,\n",
+    ),
+    (
+        "product/pai-bridge.service",
+        "#  Both words are taken only from pai-voice.service, as the kernel names each message's sender.\n",
+        "#  Both words are taken only from pai-gate.service, as the kernel names each message's sender.\n",
+    ),
     // That it sits is told in its own words, and it asks for no line (contract 0.325).
     (
         "product/pai-body.service",
@@ -1515,7 +1581,6 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             ),
             1,
         ),
-        "product/pai-peek.service" => text.replacen("$$LAMP_PEEK", "$${PAI_PEEK-$$LAMP_PEEK}", 1),
         "product/pai-schedule.service" => {
             text.replacen("--zone ${PAI_ZONE}", "--zone environment", 1)
         }
@@ -1839,7 +1904,8 @@ fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // its socket (contract 0.197).
     // What a new lamp has met (contract 0.212).
     // The settings program of setup.
-    assert_eq!(install::PRODUCT.len(), 80);
+    // `pai-peek` retired (#12964).
+    assert_eq!(install::PRODUCT.len(), 79);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1880,8 +1946,8 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     // ruling 1 of 23 Dec 2026 (`added_digest`). `pai-search` (#12578).
     // `pai-call` retired: it runs inside `pai-mind`. The unit of one act and its socket (contract 0.197).
     // What a new lamp has met (contract 0.212).
-    // The settings program of setup.
-    assert_eq!(build.units.len(), 68);
+    // The settings program of setup. `pai-peek` retired (#12964).
+    assert_eq!(build.units.len(), 67);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),

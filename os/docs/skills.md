@@ -53,9 +53,10 @@ actions are **services**, one JSON line in and one out on a socket.
 
 Topics a skill can read today: `humans/faces/tracked` (faces, a passing id,
 whether turned to the lamp). For legacy messages, a skill can read
-a face's `pitch` and `looking` only while `consent/state` holds the
+a face's `pitch` and `looking`, and how its lips fit the sound (`speaking`'s
+`lips`), only while `consent/state` holds the
 face-expressions yes; without it (none heard, run out or a no) `pai-skills`
-takes both out before any skill's trigger, condition or watch sees the faces,
+takes them out before any skill's trigger, condition or watch sees the faces,
 `Faces::for_skills`,
 #7442. Other topics include `voice/heard`, `voice/said`, `voice/state`,
 `room/state`, `room/presence` (whether anyone is at the lamp, with the
@@ -3541,10 +3542,7 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   `paused`, `someone_spoke`, `talked_over`, or the body's own code for a clip
   it ended, and `by`; contract 0.115), so a skill triggered by it would be triggered by its
   own runs. Since #9211 none of them
-  carries words on the bus: a step's and an exchange's words go only to
-  pai-peek's own socket in monitor mode ([peek.md](peek.md)). The
-  steps, decisions and exchanges are shown only on the owner's dev
-  monitor. A skill that lists one is
+  carries words on the bus. A skill that lists one is
   refused at load with `[permissions] topics: <topic> is never a skill's
   to read`.
   Declaring more than it reads is allowed; the
@@ -7379,8 +7377,7 @@ begins, a read's or a failed run's news, is said with its reason
 line held in quiet hours leaves one (#7180), and an owner's answer held
 says `private`, `paused` or `another read under way` once a line; either is on
 `skills/tasks` as `held` with the same reason, then `told` or `dropped`
-once it ends (`service_read::held_news`, `answer_news`; #7873, for
-pai-peek); each change of that reason
+once it ends (`service_read::held_news`, `answer_news`; #7873); each change of that reason
 while it waits is said once more, at most one a second
 (`service_read::SAY_WHY_EVERY`), never each look, so a wait that holds on
 shows which condition held (lamp-9adf, 17 Nov). Its end is said as before

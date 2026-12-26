@@ -6,9 +6,7 @@ use pai_bus::{
     Bus as TestBus, Writer,
     service::{Caller, Client, Server},
 };
-use pai_msgs::{
-    ActProgress, ActStatus, Actor, BodyMoveReply, BodyMoveRequest as Request, RobotOutcome, Went,
-};
+use pai_msgs::{Actor, BodyMoveReply, BodyMoveRequest as Request, RobotOutcome, Went};
 use serde_json::{Value, json};
 use std::{
     cell::RefCell,
@@ -48,7 +46,7 @@ impl Fixture {
             },
         )
         .unwrap();
-        let door = RefCell::new(Door::start(&bus, server, Default::default(), false).unwrap());
+        let door = RefCell::new(Door::start(&bus, server, false).unwrap());
         let client = Client::new(&bus, Request::SERVICE, Request::STEM, "mind").unwrap();
         let outcomes = bus
             .subscribe_typed(RobotOutcome::TOPIC, "observer", RobotOutcome::TYPE)
@@ -75,6 +73,11 @@ impl Fixture {
     ) -> bool {
         let mut body = serde_json::json!({"id":id,"cause":"line-1","move":name,
         "claim":{"source":"mind","priority":priority,"clock_id":clock,"until_us":until}});
+        // An act's move comes as `pai-act` sends it: whole, and as `drawn`.
+        if let Some(clip) = clips::named(name) {
+            body["move"] = "drawn".into();
+            body["drawn"] = serde_json::json!({"step_ms": clip.step_ms, "frames": clip.frames});
+        }
         if let Some(level) = level {
             body["level"] = level.into();
         }
@@ -143,39 +146,6 @@ fn claimed_looks_ease_back_on_one_axis_and_leave_idle_alone() {
     }
 }
 
-/// The named lean is the speaking lean's posture (`body::LEAN`) on the arm
-/// alone, eased in and back to nothing, and never one of the idle shifts.
-#[test]
-fn the_named_lean_is_the_speaking_lean_on_the_arm_alone() {
-    let lean = &clips::LEAN;
-    assert!(clips::named(lean.name).is_none());
-    assert!(!idle::is_move(lean));
-    assert_eq!(lean.frames[0], [0; 5]);
-    assert_eq!(lean.frames[lean.frames.len() - 1], [0; 5]);
-    let peak = [crate::body::LEAN[0] as i16, crate::body::LEAN[1] as i16];
-    assert!(lean.frames.iter().any(|f| [f[3], f[4]] == peak));
-    for frame in lean.frames {
-        assert_eq!(&frame[..3], &[0, 0, 0]);
-        assert!(frame[3] <= 0 && frame[3] >= peak[0] && frame[4] <= 0 && frame[4] >= peak[1]);
-    }
-    for pair in lean.frames.windows(2) {
-        let fastest =
-            u64::from((pair[1][4] - pair[0][4]).unsigned_abs()) * 1_000 / lean.step_ms as u64;
-        assert!(fastest <= 120, "{fastest} counts a second");
-    }
-    assert!((2_500_000..=3_000_000).contains(&lean.duration_us()));
-    // It hands over 60 % in, and is said done all the way in: past the
-    // hand-over point at a pace half as slow again, and before 0.8 s.
-    let over = crate::blend::hand_over_at(lean).unwrap();
-    assert_eq!(over, Duration::from_micros(lean.duration_us() * 4 / 29));
-    let done = crate::body::TICK * clips::LEAN_IN_STEPS as u32;
-    assert!(
-        done >= over.mul_f32(1.5) && done <= Duration::from_millis(800),
-        "{done:?}"
-    );
-    assert!(crate::blend::hand_over_at(&clips::LOOKS[0]).is_none());
-}
-
 /// A look at a thing is one someone in the room sees: farther than a glance
 /// and held over a second; level 1 is the glance (`pai-act`'s).
 #[test]
@@ -232,92 +202,6 @@ fn a_look_up_is_made_by_the_arm() {
     assert!(at[0] - there[0] < 0.01, "{there:?} from {at:?}");
 }
 
-/// A lean asked through `body/move` is said done once it is in
-/// (`clips::LEAN_IN_STEPS`), so `pai-act`'s next move follows over its
-/// way back. Its own end, when the look takes over, is not said again.
-#[test]
-fn a_lean_is_said_done_once_in_and_its_end_is_not_said_again() {
-    let mut f = Fixture::new("pai-act.service");
-    let (topic, kind) = (ActProgress::TOPIC, ActProgress::TYPE);
-    let mut progress = f
-        ._cleanup
-        .0
-        .subscribe_typed(topic, "progress", kind)
-        .unwrap();
-    let mut told = |wait| -> Option<ActProgress> {
-        let message = progress.recv(Duration::from_millis(wait)).unwrap()?;
-        let act: ActProgress = message.parse().unwrap();
-        act.check().unwrap();
-        assert_eq!(
-            (act.id.as_str(), act.what.as_str()),
-            ("lean-1", "move.lean")
-        );
-        Some(act)
-    };
-    let boot = pai_bus::kernel_boot_id().unwrap();
-    let until = pai_bus::monotonic_us() + 10_000_000;
-    let at = |step, gesture, source| crate::body::Glimpse {
-        step,
-        gesture,
-        gesture_source: source,
-        ..Default::default()
-    };
-    assert!(f.ask("lean-1", "lean", Priority::Conversation, boot, until));
-    let (_, _, lean) = f.door.borrow().take().unwrap();
-    let began = 100;
-    for step in began..began + clips::LEAN_IN_STEPS {
-        f.door
-            .borrow_mut()
-            .step(&at(step, Some("lean"), Some(lean)), &[]);
-    }
-    assert!(
-        f.outcomes
-            .recv(Duration::from_millis(40))
-            .unwrap()
-            .is_none()
-    );
-    f.door.borrow_mut().step(
-        &at(began + clips::LEAN_IN_STEPS, Some("lean"), Some(lean)),
-        &[],
-    );
-    let done = f.next();
-    assert_eq!(
-        (done.ask.as_str(), done.what.as_str(), done.outcome),
-        ("lean-1", "move.lean", Went::Did)
-    );
-    // Told to have started once, as it began to play, then its one end.
-    let (started, done) = (told(2_000).unwrap(), told(2_000).unwrap());
-    assert_eq!(
-        (started.status, done.status),
-        (ActStatus::Started, ActStatus::Done)
-    );
-    assert!(started.at_us <= done.at_us && started.took_ms <= done.took_ms);
-    assert!(told(40).is_none());
-    // The look takes over the lean's way back, and plays to its end.
-    assert!(f.ask("look-1", "look_right", Priority::Conversation, boot, until));
-    let (_, _, look) = f.door.borrow().take().unwrap();
-    for step in 140..150 {
-        f.door
-            .borrow_mut()
-            .step(&at(step, Some("look_right"), Some(look)), &[]);
-    }
-    let mut over = at(150, None, None);
-    over.gesture_finished = true;
-    f.door.borrow_mut().step(&over, &[]);
-    let end = f.next();
-    assert_eq!(
-        (end.ask.as_str(), end.outcome),
-        ("look-1", Went::Did),
-        "{end:?}"
-    );
-    assert!(
-        f.outcomes
-            .recv(Duration::from_millis(40))
-            .unwrap()
-            .is_none()
-    );
-}
-
 /// Contract 0.194: who asked a move comes by `body/move` too, from `pai-act` alone, and counts as it
 /// did from the sender itself.
 #[test]
@@ -341,7 +225,7 @@ fn an_ask_says_who_asked_it() {
         ("computer", json!({"from": "computer"}), (true, true)),
         ("agent", json!({"from": "agent"}), (true, false)),
     ] {
-        let reply = act.draw(id, "nod", &Value::Null, ask(more));
+        let reply = act.draw(id, "look_up", &Value::Null, ask(more));
         assert!(reply.accepted, "{id}: {reply:?}");
         let (_, _, source) = act.door.borrow().take().unwrap();
         let asker = crate::claims::asker(Some(source));
@@ -354,12 +238,12 @@ fn an_ask_says_who_asked_it() {
         paired["claim"]["source"] = json!("control:c_1");
         paired
     };
-    let reply = act.draw("paired", "nod", &Value::Null, paired("computer"));
+    let reply = act.draw("paired", "look_up", &Value::Null, paired("computer"));
     assert!(reply.accepted, "{reply:?}");
     let (_, _, source) = act.door.borrow().take().unwrap();
     assert!(crate::claims::asker(Some(source)).replace);
     assert!(
-        !act.draw("not", "nod", &Value::Null, paired("skill"))
+        !act.draw("not", "look_up", &Value::Null, paired("skill"))
             .accepted
     );
 }
@@ -714,6 +598,39 @@ fn two_looks_in_a_row_each_come_to_where_they_look() {
     }
 }
 
+/// The library is the only list of moves (contract 0.357): its names, those of the body's own cuts and
+/// of its files among them, are no asks here. Drawn, the same move is taken.
+#[test]
+fn a_move_of_the_librarys_is_refused_by_its_name() {
+    let mut f = Fixture::new("pai-act.service");
+    let acts = concat!(env!("CARGO_MANIFEST_DIR"), "/../../acts/acts");
+    let files = std::fs::read_dir(acts).unwrap();
+    let mut names: Vec<String> = files
+        .filter_map(|file| {
+            Some(
+                file.unwrap()
+                    .file_name()
+                    .to_str()?
+                    .strip_suffix(".py")?
+                    .into(),
+            )
+        })
+        .collect();
+    assert!(names.contains(&"nod".to_owned()) && names.contains(&"delight".to_owned()));
+    names.extend(["perk_up", "idle", "happy"].map(str::to_owned));
+    let claim = json!({"source": "pai-act", "priority": "conversation",
+        "clock_id": pai_bus::kernel_boot_id().unwrap(),
+        "until_us": pai_bus::monotonic_us() + 25_000_000});
+    for name in names {
+        let ask = json!({"id": name, "move": name, "cause": "line-1", "claim": claim});
+        let reply = f.client.call(&name, &ask, Duration::from_secs(2)).unwrap();
+        assert_eq!(reply["accepted"], false, "{name}");
+    }
+    let until = pai_bus::monotonic_us() + 25_000_000;
+    let boot = pai_bus::kernel_boot_id().unwrap();
+    assert!(f.ask("drawn-nod", "nod", Priority::Conversation, boot, until));
+}
+
 #[test]
 fn every_named_move_plays_and_reports_once() {
     let mut f = Fixture::new("pai-act.service");
@@ -732,10 +649,7 @@ fn every_named_move_plays_and_reports_once() {
         );
         let (clip, priority, source) = f.door.borrow().take().unwrap();
         assert!(!idle::is_move(clip));
-        // v1's moves play whole, as recorded (up to 18 s), and `droop` takes 10 s: a longer run.
-        let v1 = crate::v1_moves::NAMES.iter().any(|(v1, _)| *v1 == name);
-        let aim = crate::aim::named(name).is_some();
-        let long = v1 || aim || Request::FELT.contains(&name);
+        let long = crate::aim::named(name).is_some();
         let (mut lamp, mut clock) = folded(Duration::from_secs(if long { 45 } else { 22 }));
         lamp.arm_moves = true;
         lamp.overload_clears = 1;
@@ -792,9 +706,9 @@ fn every_named_move_plays_and_reports_once() {
             // Every other move stands this folded lamp up first.
             assert_eq!(end.outcome, Went::Dropped);
             assert_eq!(end.why.as_deref(), Some("not_standing"));
-        } else if (v1 || crate::aim::named(name).is_some()) && end.outcome == Went::Dropped {
-            // As recorded, an arm-heavy v1 move may be refused whole by V1's
-            // anti-tip rule from this pose; never played cut.
+        } else if long && end.outcome == Went::Dropped {
+            // A whole-arm look may be refused whole by V1's anti-tip rule from this pose;
+            // never played cut.
             assert_eq!(end.why.as_deref(), Some("anti_tip"), "{end:?}");
             eprintln!("{name}: refused whole by the anti-tip rule from this pose");
         } else {
@@ -810,114 +724,6 @@ fn every_named_move_plays_and_reports_once() {
             .unwrap()
             .is_none()
     );
-}
-
-/// v1's `idle` asked by name (contract 0.86) under the energy level, as the product runs: it is played
-/// as asked and told `did`, though the body's own shift at rest, which has
-/// the same name, is told to nobody.
-#[test]
-fn an_asked_idle_is_told_under_the_energy_level_and_the_bodys_own_shift_is_not() {
-    let limits = Limits {
-        energy: true,
-        ..gesture_limits()
-    };
-    let mut f = Fixture::new("pai-act.service");
-    let boot = pai_bus::kernel_boot_id().unwrap();
-    let until = pai_bus::monotonic_us() + 25_000_000;
-    assert!(f.ask("calm", "idle", Priority::Conversation, boot, until));
-    let (clip, priority, source) = f.door.borrow().take().unwrap();
-    let (mut lamp, mut clock) = folded(Duration::from_secs(45));
-    lamp.arm_moves = true;
-    lamp.overload_clears = 1;
-    let time = clock.time.clone();
-    let mut pending = Some(clip);
-    let report = run_told(
-        &mut lamp,
-        &mut clock,
-        limits,
-        Some(HOME),
-        Some(standing(100, 60)),
-        None,
-        || Some((Mood::Resting, 0)),
-        || {
-            let one = (time.get() >= Duration::from_secs(12))
-                .then(|| pending.take())
-                .flatten();
-            (
-                Asked {
-                    gesture: one,
-                    ..Asked::default()
-                },
-                priority,
-                one.map(|_| source),
-            )
-        },
-        |g| f.door.borrow_mut().step(g, &[]),
-    );
-    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
-    let end = f.next();
-    assert_eq!((end.ask.as_str(), end.what.as_str()), ("calm", "move.idle"));
-    assert_eq!((end.outcome, end.why), (Went::Did, None));
-    assert!(idle::is_move(&clips::IDLE));
-    for level in 1..=5 {
-        let asked = crate::v1_moves::played("idle", Some(level)).unwrap();
-        assert!(!idle::is_move(asked), "{level}");
-        assert!(idle::is_move(crate::energy::livelier(&clips::IDLE, level)));
-    }
-}
-
-/// A curious move (piece Q) plays at the level its asker chose: the body
-/// takes that level's clip of it (`crate::curious`), and no level is level 1.
-#[test]
-fn a_curious_move_plays_at_the_level_asked() {
-    let mut f = Fixture::new("pai-act.service");
-    let boot = pai_bus::kernel_boot_id().unwrap();
-    for (id, level) in [
-        ("perk-1", None),
-        ("perk-5", Some(5_u8)),
-        ("perk-2", Some(2)),
-    ] {
-        let mut body = serde_json::json!({"id":id,"cause":"step-1","move":"perk_up",
-        "claim":{"source":"mind","priority":"conversation","clock_id":boot,
-            "until_us":pai_bus::monotonic_us() + 10_000_000}});
-        if let Some(level) = level {
-            body["level"] = level.into();
-        }
-        let reply: BodyMoveReply =
-            serde_json::from_value(f.client.call(id, &body, Duration::from_secs(2)).unwrap())
-                .unwrap();
-        assert!(reply.accepted, "{id}: {reply:?}");
-        let (clip, ..) = f.door.borrow().take().unwrap();
-        let wanted = crate::curious::played("perk_up", level.unwrap_or(1)).unwrap();
-        assert!(std::ptr::eq(clip, wanted), "{id}");
-    }
-}
-
-/// `nod` and `headshake` asked by name with no `level` play as recorded, as v1's others do (the
-/// product owner, 26 Dec); level 1 is still the small one.
-#[test]
-fn a_nod_asked_with_no_level_plays_as_recorded() {
-    let mut f = Fixture::new("pai-act.service");
-    let boot = pai_bus::kernel_boot_id().unwrap();
-    for (name, own) in [("nod", &clips::NOD), ("headshake", &clips::HEADSHAKE)] {
-        let body = serde_json::json!({"id":name,"cause":"step-1","move":name,
-        "claim":{"source":"mind","priority":"conversation","clock_id":boot,
-            "until_us":pai_bus::monotonic_us() + 10_000_000}});
-        let reply: BodyMoveReply =
-            serde_json::from_value(f.client.call(name, &body, Duration::from_secs(2)).unwrap())
-                .unwrap();
-        assert!(reply.accepted, "{name}: {reply:?}");
-        let (clip, ..) = f.door.borrow().take().unwrap();
-        let recorded = crate::energy::livelier(own, 5);
-        assert_eq!(
-            (clip.name, clip.step_ms, clip.frames),
-            (own.name, recorded.step_ms, recorded.frames),
-            "{name}"
-        );
-        assert_ne!(clip.frames, own.frames, "{name}");
-        let small = crate::v1_moves::played(name, Some(1)).unwrap();
-        assert_eq!(small.frames, own.frames, "{name}");
-    }
 }
 
 /// The moves the shipped skills drew, by file name.
@@ -1269,7 +1075,7 @@ fn same_named_asks_get_distinct_results_and_the_person_wins() {
 /// so it cuts nothing.
 #[test]
 fn pai_acts_turn_to_someone_cuts_the_streams_move_but_not_a_tie_nor_with_no_face() {
-    // (what plays, a face in view, the lean's end, the turn's end and why)
+    // (what plays, a face in view, the stream's end, the turn's end and why)
     let cases = [
         (Priority::Skill, true, Went::Cut, None),
         (
@@ -1285,17 +1091,17 @@ fn pai_acts_turn_to_someone_cuts_the_streams_move_but_not_a_tie_nor_with_no_face
             Some((Went::Dropped, Some("no_face"))),
         ),
     ];
-    for (playing, face, lean_ends, turn_ends) in cases {
+    for (playing, face, stream_ends, turn_ends) in cases {
         let mut f = Fixture::new("pai-act.service");
         let clock = pai_bus::kernel_boot_id().unwrap();
         let until = pai_bus::monotonic_us() + 20_000_000;
-        assert!(f.ask("stream", "lean", playing, clock, until));
+        assert!(f.ask("stream", "nod", playing, clock, until));
         assert!(f.ask("turn", "look_at_face", Priority::Conversation, clock, until));
         let (mut lamp, mut clock) = folded(Duration::from_secs(22));
         lamp.arm_moves = true;
         lamp.overload_clears = 1;
         let time = clock.time.clone();
-        // The lean is about 2.9 s; the turn comes half a second into it.
+        // The turn comes half a second into it.
         let mut due = VecDeque::from([10_000, 10_500]);
         // Someone sits to one side the whole time, or nobody, and the eyes look every 150 ms.
         let mut last = Duration::ZERO;
@@ -1355,7 +1161,7 @@ fn pai_acts_turn_to_someone_cuts_the_streams_move_but_not_a_tie_nor_with_no_face
         let (stream, turn) = (&ends[0], &ends[1]);
         assert_eq!((stream.ask.as_str(), turn.ask.as_str()), ("stream", "turn"));
         assert_eq!(
-            stream.outcome, lean_ends,
+            stream.outcome, stream_ends,
             "{playing:?} face {face}: {summary:?}"
         );
         match turn_ends {
@@ -1583,7 +1389,7 @@ fn a_socket_cannot_claim_person_and_a_stop_mid_move_is_a_cut() {
     // Claimed and legacy results have independent queues.
     let mut ends = [f.next(), f.next()];
     ends.sort_by(|a, b| a.what.cmp(&b.what));
-    let [nod, stopped] = ends;
+    let [stopped, nod] = ends;
     assert_eq!(
         (nod.what.as_str(), nod.outcome, nod.by.as_deref()),
         ("move.nod", Went::Dropped, Some("mind"))
@@ -1604,7 +1410,8 @@ fn renewal_extends_the_original_even_at_capacity_without_replaying_it() {
         assert!(f.ask(&format!("ask-{i}"), "nod", Priority::Skill, boot, until));
     }
     let (clip, _, source) = f.door.borrow().take().unwrap();
-    let mut renewal = serde_json::json!({"id":"renew","renews":"ask-0","move":"nod","cause":"line-1",
+    let mut renewal = serde_json::json!({"id":"renew","renews":"ask-0","move":"drawn","cause":"line-1",
+    "drawn":{"step_ms":clips::NOD.step_ms,"frames":clips::NOD.frames},
     "claim":{"source":"mind","clock_id":boot,"priority":"skill","until_us":until+10_000_000}});
     let call = |client: &mut Client, id: &str, mut body: serde_json::Value| {
         body["id"] = id.into();
@@ -1708,7 +1515,7 @@ fn an_asker_ends_the_one_move_it_names_and_no_other() {
             if !asked && time.get() >= Duration::from_secs(9) {
                 asked = true;
                 let (clip, priority, source) = f.door.borrow().take().unwrap();
-                assert_eq!(clip.name, "stretching");
+                assert_eq!(clip.name, "drawn");
                 return (
                     Asked {
                         gesture: Some(clip),
@@ -1723,7 +1530,7 @@ fn an_asker_ends_the_one_move_it_names_and_no_other() {
             }
             if !ended && began.is_some_and(|at| time.get() >= at + Duration::from_secs(1)) {
                 ended = true;
-                assert_eq!(still_there.get(), Some("stretching"));
+                assert_eq!(still_there.get(), Some("drawn"));
                 let body = json!({"id": "end-3", "end": "dance"});
                 let reply = f
                     .client
@@ -2258,6 +2065,7 @@ fn played_on(
     let mut next = Duration::from_secs(12);
     let mut spans: Vec<(u16, u16)> = Vec::new();
     let mut was = false;
+    let plays = clips::named(name).map_or(name, |_| "drawn");
     let report = run_told(
         &mut lamp,
         &mut clock,
@@ -2285,7 +2093,7 @@ fn played_on(
             )
         },
         |g| {
-            let on = g.gesture == Some(name);
+            let on = g.gesture == Some(plays);
             let at = g.positions[0];
             if on && !was {
                 spans.push((at, at));
@@ -2627,7 +2435,8 @@ fn a_nod_as_it_stands(
     share: impl Fn(Duration) -> Option<f32>,
 ) -> (Went, Option<String>) {
     let mut f = Fixture::new("pai-act.service");
-    let mut body = json!({"id": "nod-1", "cause": "line-1", "move": "nod", "claim": {
+    let mut body = json!({"id": "nod-1", "cause": "line-1", "move": "drawn",
+        "drawn": {"step_ms": clips::NOD.step_ms, "frames": clips::NOD.frames}, "claim": {
         "source": "mind", "priority": "skill",
         "clock_id": pai_bus::kernel_boot_id().unwrap(),
         "until_us": pai_bus::monotonic_us() + 25_000_000}});
@@ -2760,9 +2569,11 @@ fn stood_for(
                 ask["drawn"] = drawn.clone();
                 ask["drawn"]["as_it_is"] = json!(true);
             }
-            _ => ask["drawn"] = Value::Null,
+            name if Request::NAMED.contains(&name) => ask["drawn"] = Value::Null,
+            _ => {}
         }
-        let reply = f.draw(name, name, &drawn, ask);
+        let what = if *name == "nod" { "drawn" } else { name };
+        let reply = f.draw(name, what, &drawn, ask);
         assert!(reply.accepted, "{name}: {reply:?}");
         due.push_back((Duration::from_secs(*at), f.door.borrow().take().unwrap()));
     }

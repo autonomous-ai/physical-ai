@@ -3,6 +3,7 @@ tasks/hermes_config.rs MEMORY_OFF	plumbing	Hermes's own memory switched off: one
 tasks/hermes_config.rs NO_TITLES	plumbing	Hermes naming its sessions switched off: a name is one more ask of the model, made from people's words
 tasks/runtime/bus_tasks.rs ACT_OPS	plumbing	which of pai-tasks' doors pai-act may use; was MIND_OPS
 tasks/runtime/bus_tasks.rs MIND_READS	plumbing	who may ask pai-tasks what: the talker reads the computers and nothing else
+tasks/runtime/bus_tasks.rs MIND_TELLS	plumbing	Which services the talk alone may ask to tell a person what came of their work: the whole words of it, and that they heard it. Whom a door takes, no rule of behaviour
 tasks/runtime/bus_tasks.rs SIGN_IN	plumbing	which calls the action layer alone may ask for signing a computer in: who may ask, never what is decided
 tasks/runtime/bus_yes.rs ASKED_FOR	plumbing	how long a sign-in's question waits for its answer: the owner's own CONFIRM_MS; was OFFER_FOR, which offers of work had too
 tasks/skill_make/pages.rs HISTORY	plumbing	bounds in-memory app receipts and deduplication IDs per process

@@ -5,7 +5,7 @@
       "again": true,
       "first_ms": 1000,
       "every_ms": 10,
-      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: a quiet desk\nthought: nothing\nhabits: nothing\naction selection: a nod and a warm light\nlearning: nothing\nactions:\n- body: nod\n- light: warm"
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: a quiet desk\nthought: nothing\nhabits: nothing\naction selection: a nod and a warm light\nlearning: nothing\nactions:\n- act: nod\n- light: warm"
     }
   ]
 }
