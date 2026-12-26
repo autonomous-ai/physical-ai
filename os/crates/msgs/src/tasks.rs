@@ -345,6 +345,10 @@ pub struct TaskWork {
     pub status: WorkStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits_for: Option<WaitsFor>,
+    /// While waiting for a turn, the number of the job whose open
+    /// question occupies its place at the agent. No question text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocked_by: Option<u64>,
     /// The ask that started it, by which its asker knows that it began and
     /// what became of it: `tasks/request`'s id, else the `tasks/run` goal's.
     /// None for work from a program that names none.
@@ -500,6 +504,17 @@ impl TasksProgress {
             || (self.tasks.iter()).any(|work| {
                 let why = work.why.as_deref();
                 why.is_some_and(|why| work.status != WorkStatus::Failed || !crate::is_code(why))
+            })
+            || self.tasks.iter().any(|work| {
+                work.blocked_by.is_some_and(|id| {
+                    work.status != WorkStatus::Started
+                        || work.waits_for != Some(WaitsFor::Turn)
+                        || !self.tasks.iter().any(|other| {
+                            other.id == id
+                                && other.waits_for == Some(WaitsFor::Person)
+                                && other.waits_with().is_some()
+                        })
+                })
             })
             || words.any(|words| words.chars().count() > TASK_WORK_MOST_CHARS)
         {

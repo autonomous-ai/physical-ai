@@ -192,6 +192,7 @@ pub fn catalog_with(every: bool) -> Vec<Function> {
     // Not required, nor a reminder's time: what the call must have is made up when the person said
     // none ("Set a tea timer." set 3 minutes or 4, "Remind me to call my mum." ten o'clock). Without
     // it [`Failure::NoLength`] and [`Failure::NoTime`] answer.
+    let wake = json!({"type":"boolean","description":"True only when they ask you to wake them from sleep. Leave it out for ordinary timers and reminders."});
     let theirs = json!({"type":"integer","minimum":1,"maximum":MAX_AFTER_SECONDS,"description":"The length they said, in whole seconds. Leave it out when they said none: then nothing is set, and you ask them for how long."});
     let their_time = json!({"type":"string","description":"The time they said, as local HH:MM, 00:00 through 23:59. Leave it out when they said none: then nothing is set, and you ask them what time."});
     let time =
@@ -207,27 +208,27 @@ pub fn catalog_with(every: bool) -> Vec<Function> {
         function(
             NAMES[0],
             "Set a timer or a relative reminder only when asked. For a duration from now, such as 'in two minutes', 'in ten minutes', or 'in an hour', use this tool with the requested label and whole seconds (120, 600, or 3600 respectively); never round to a clock time. Confirm the returned time only after durable success. If the outcome is unknown, list current reminders before asking again.",
-            json!({"text":text,"seconds":theirs}),
+            json!({"text":text,"wake":wake,"seconds":theirs}),
             json!(["text"]),
         ),
         function(
             NAMES[1],
             "Set one reminder at a requested local clock time, such as 'at nine tomorrow morning'. For relative times from now, use set_timer with the requested label and whole seconds instead; do not round to HH:MM. Ask for missing or ambiguous intent; never calculate a Unix timestamp.",
-            json!({"text":text,"time":their_time,"day":{"type":"string","description":"today, tomorrow, next, or exact YYYY-MM-DD; omitted means the next strictly future occurrence."},"zone":zone,"fold":{"type":"string","enum":["earlier","later","reject"]}}),
+            json!({"text":text,"wake":wake,"time":their_time,"day":{"type":"string","description":"today, tomorrow, next, or exact YYYY-MM-DD; omitted means the next strictly future occurrence."},"zone":zone,"fold":{"type":"string","enum":["earlier","later","reject"]}}),
             json!(["text"]),
         ),
         if every {
             function(
                 NAMES[2],
                 "Repeat a reminder daily or weekly at the requested local time, or every so many minutes or hours. Weekly needs a weekday; daily must omit it; both need time. For 'every hour', 'every 2 hours' or 'every 20 minutes', use every interval with whole minutes or whole hours, never both, from a minute to 24 hours, and no time; with a span such as 'from 8 to 6', add from and to as HH:MM (either order; one across midnight is fine): it comes at both ends too. 'Stop reminding me' cancels the whole series with cancel_reminder.",
-                json!({"text":text,"time":time,"every":{"type":"string","enum":["daily","weekly","interval"]},"weekday":{"type":"string","enum":["monday","tuesday","wednesday","thursday","friday","saturday","sunday"]},"minutes":{"type":"integer","minimum":1,"maximum":MAX_EVERY_MINUTES},"hours":{"type":"integer","minimum":1,"maximum":MAX_EVERY_MINUTES / 60},"from":time,"to":time,"zone":zone}),
+                json!({"text":text,"wake":wake,"time":time,"every":{"type":"string","enum":["daily","weekly","interval"]},"weekday":{"type":"string","enum":["monday","tuesday","wednesday","thursday","friday","saturday","sunday"]},"minutes":{"type":"integer","minimum":1,"maximum":MAX_EVERY_MINUTES},"hours":{"type":"integer","minimum":1,"maximum":MAX_EVERY_MINUTES / 60},"from":time,"to":time,"zone":zone}),
                 json!(["text", "every"]),
             )
         } else {
             function(
                 NAMES[2],
                 "Repeat a reminder daily or weekly at the requested local time. Weekly needs a weekday; daily must omit it.",
-                json!({"text":text,"time":time,"every":{"type":"string","enum":["daily","weekly"]},"weekday":{"type":"string","enum":["monday","tuesday","wednesday","thursday","friday","saturday","sunday"]},"zone":zone}),
+                json!({"text":text,"wake":wake,"time":time,"every":{"type":"string","enum":["daily","weekly"]},"weekday":{"type":"string","enum":["monday","tuesday","wednesday","thursday","friday","saturday","sunday"]},"zone":zone}),
                 json!(["text", "time", "every"]),
             )
         },
@@ -468,11 +469,12 @@ impl<'a> Tools<'a> {
             Call::Set {
                 text,
                 when: When::After { seconds },
+                wake,
                 changed: false,
             },
             Some(_),
         ) = (&call, &asker)
-            && let Some(set) = same_timer(&before, text, *seconds)
+            && let Some(set) = same_timer(&before, text, *seconds, *wake)
         {
             return Ok(set);
         }
@@ -483,7 +485,10 @@ impl<'a> Tools<'a> {
         let (store_id, revision) = identity(&before)?;
         let guard = guard(store_id, revision, self.work)?;
         let request = match call {
-            Call::Set { text, when, .. } => Request::Set {
+            Call::Set {
+                text, when, wake, ..
+            } => Request::Set {
+                wake,
                 guard,
                 text,
                 when,
@@ -799,6 +804,7 @@ impl Tools<'_> {
             Call::Set {
                 text: text.clone(),
                 when,
+                wake: one["wake"] == true,
                 changed: true,
             },
             room.as_ref().or(caller),
@@ -1058,7 +1064,7 @@ pub const SAME_SET_WITHIN_MS: i64 = 2 * 60_000;
 /// (`now_unix_ms`, Schedule's clock) and not yet due, snoozed or said, as a
 /// set's result: `already_set`. None in a reply without set times (an
 /// older Schedule).
-fn same_timer(page: &Value, text: &str, seconds: u64) -> Option<Value> {
+fn same_timer(page: &Value, text: &str, seconds: u64, wake: bool) -> Option<Value> {
     let now_ms = page["now_unix_ms"].as_i64()?;
     let length = i64::try_from(seconds.checked_mul(1_000)?).ok()?;
     let item = page["items"].as_array()?.iter().find(|item| {
@@ -1069,6 +1075,7 @@ fn same_timer(page: &Value, text: &str, seconds: u64) -> Option<Value> {
         item["kind"] == "timer"
             && item["state"] == "scheduled"
             && item["snoozed"] == false
+            && (item["wake"] == true) == wake
             && item["delivery"] == 1
             && (0..=SAME_SET_WITHIN_MS).contains(&now_ms.saturating_sub(set))
             && due.saturating_sub(set) == length
@@ -1229,6 +1236,7 @@ fn refused(reply: &Value, mutation: bool) -> Failure {
 
 enum Call {
     Set {
+        wake: bool,
         text: String,
         when: When,
         /// In place of one that is changed: never taken for that one asked for again ([`same_timer`]).
@@ -1291,12 +1299,16 @@ struct ChangedTimer {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Timer {
+    #[serde(default)]
+    wake: bool,
     text: String,
     seconds: Option<u64>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Reminder {
+    #[serde(default)]
+    wake: bool,
     text: String,
     time: Option<String>,
     day: Option<String>,
@@ -1314,6 +1326,8 @@ enum Every {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Repeating {
+    #[serde(default)]
+    wake: bool,
     text: String,
     #[serde(default)]
     time: Option<String>,
@@ -1451,6 +1465,7 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
             let length = a.seconds.ok_or(Failure::NoLength)?;
             seconds(length)?;
             Call::Set {
+                wake: a.wake,
                 text: a.text,
                 when: When::After { seconds: length },
                 changed: false,
@@ -1464,6 +1479,7 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
                 return Err(Failure::BadArguments);
             }
             Call::Set {
+                wake: a.wake,
                 text: a.text,
                 when: When::At {
                     time,
@@ -1530,6 +1546,7 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
                 }
             };
             Call::Set {
+                wake: a.wake,
                 text: a.text,
                 when,
                 changed: false,
@@ -1683,6 +1700,8 @@ fn committed(request: &Request, reply: &Value) -> Result<Value, Failure> {
 
 #[derive(Deserialize)]
 struct Item {
+    #[serde(default)]
+    wake: bool,
     id: u64,
     delivery: u64,
     text: String,
@@ -1827,6 +1846,9 @@ fn page(
             });
         }
         // Set by no one: a move keeps it the room's (#8840).
+        if i.wake {
+            one["wake"] = json!(true);
+        }
         if i.set_by_room == Some(true) {
             one["set_by_room"] = json!(true);
         }
@@ -1960,6 +1982,28 @@ mod tests {
     /// `PAI_TIMER_ASKS_HOW_LONG` (#8182): on, `set_timer` says to ask "For
     /// how long?" and `set_reminder` "What time?" when the words gave none,
     /// and never to choose one; off, the catalog is as it was, byte for byte.
+    #[test]
+    fn the_setter_says_whether_they_asked_to_be_woken() {
+        for (name, mut args) in [
+            ("set_timer", json!({"text":"Seven","seconds":60})),
+            ("set_reminder", json!({"text":"Seven","time":"07:00"})),
+            (
+                "repeat_reminder",
+                json!({"text":"Seven","time":"07:00","every":"daily"}),
+            ),
+        ] {
+            assert!(matches!(
+                parse(name, &args),
+                Ok(Call::Set { wake: false, .. })
+            ));
+            args["wake"] = json!(true);
+            assert!(matches!(
+                parse(name, &args),
+                Ok(Call::Set { wake: true, .. })
+            ));
+        }
+    }
+
     #[test]
     fn set_timer_and_set_reminder_say_to_ask_only_with_the_switch() {
         let off = asking_how_long(catalog_with(false), false);

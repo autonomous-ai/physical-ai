@@ -136,6 +136,12 @@ The lamp's words, what it does because a person asked, and whether each line was
 - **Run them,** from `os/`: `cargo test --locked -p pai-mind`
 - **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `asked-while-writing`, `asleep-called-off`, `company-answered`, `company-unanswered`, `cut-by-sound`, `cut-then-go-on`, `first-faced`, `first-hold-silent`, `first-joke`, `first-pause`, `first-stop`, `first-stop-word`, `first-two-talking`, `first-unnamed`, `go-on-after-wait`, `idle-shift`, `living-heard`, `reminder-asked`, `seam-answer-waits`, `seam-asked-stop`, `seam-asks-end`, `seam-looks-line`, `seam-offer-yes`, `seam-one-judge`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `skill-dance-mind-gone`, `split-room`, `task`, `task-fails`, `task-stop`, `task-two`, `thought-busy`, `thought-feeling-acts`, `thought-hello-waits`, `thought-hey`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-reply`, `thought-skill-twice`, `thought-tools`, `thought-welcome`, `words-of-harm`
 
+## Judgments in the register
+
+| Rule | Why it is one |
+|---|---|
+| `mind/lately.rs this time you don't keep the talk going by asking.` | ruled c8097982828: the rule that stands in marks.rs MOMENTS (after a question of its own the next thing asks nothing), told where it matters; it is about small talk alone |
+
 <!-- /facts -->
 
 ## Rules to go

@@ -7,13 +7,18 @@
 //! - After a round's acts, the words that follow wait for those acts' outcomes together, up to
 //!   [`OUTCOME_WAIT`] in all. An act still going then (a nod not yet over, a long skill) is told
 //!   as started, never as done ([`told`]).
+//! - An act that waits for another ([`NOT_BEGUN`]) is told as that, with what it waits for, until its
+//!   start is told ([`Kept::goes`]).
 //! - An ask its actor refused has no outcome and is not waited for, nor is a read, which
 //!   its actor ends with none (`list_reminders`, `crate::has_outcome`): told at
 //!   once, with no `state`, as `remember` is.
 //! - The voice's end of the mind's own words is kept too: a cut by the person is what the next
 //!   line is told of ([`Kept::cut_of`], `crate::repair`).
 use pai_bus::Bus;
-use pai_msgs::{ActProgress, RobotOutcome, TaskWork, TasksProgress, WaitsFor, Went, WorkStatus};
+use pai_msgs::{
+    ActProgress, ActSort, ActStatus, RobotOutcome, TaskWork, TasksProgress, WaitsFor, Went,
+    WorkStatus,
+};
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::io;
@@ -34,11 +39,19 @@ const READ_EVERY: Duration = Duration::from_millis(500);
 /// The reader's name on the topic.
 const SUBSCRIBER: &str = "mind";
 
+/// The `state` of an act that was taken and waits for another to end (`act/ask`'s `waits`), and what for.
+/// Told as `started`, or as waiting with nothing named, the talk said "Watch me go!", and in 1 answer of 75 that
+/// it waits; told the name, in 13 of 15 (26 Dec, #12992).
+pub const NOT_BEGUN: &str = "not_begun";
+pub const WAITS_FOR: &str = "waits_for";
+
 /// What the actors said.
 #[derive(Default)]
 struct Said {
     /// The newest outcomes, by ask.
     outcomes: VecDeque<RobotOutcome>,
+    /// The newest acts that wait or began, by ask, as `act/progress` last told them.
+    goes: VecDeque<ActProgress>,
     /// The asks whose work `pai-tasks` has, each with how it stands there and where it is done, as
     /// `tasks/progress` last had it.
     works: Vec<(String, Stands, Option<String>)>,
@@ -52,7 +65,7 @@ struct Said {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Stands {
     /// It waits for its turn.
-    Waits,
+    Waits(Option<u64>),
     Began,
     /// It failed before its agent had it, or nobody knows whether it did.
     Never,
@@ -63,7 +76,7 @@ impl Stands {
         match work.status {
             WorkStatus::Failed if work.why.is_some() => Self::Never,
             WorkStatus::Unsure => Self::Never,
-            _ if work.waits_for == Some(WaitsFor::Turn) => Self::Waits,
+            _ if work.waits_for == Some(WaitsFor::Turn) => Self::Waits(work.blocked_by),
             _ => Self::Began,
         }
     }
@@ -74,6 +87,8 @@ impl Stands {
 pub enum Began {
     /// It began, there.
     Begun(Option<String>),
+    /// A question on this job is occupying the agent.
+    Blocked(u64),
     Not(String),
     /// `pai-tasks` has it, and it didn't begin: that is told from `tasks/progress`, once.
     Never,
@@ -101,6 +116,39 @@ impl Kept {
             }
         }
         self.arrived.notify_all();
+    }
+
+    /// An act that waits, or that began.
+    pub fn goes(&self, act: ActProgress) {
+        if let Ok(mut said) = self.said.lock() {
+            said.goes.retain(|one| one.id != act.id);
+            said.goes.push_back(act);
+            while said.goes.len() > KEPT {
+                said.goes.pop_front();
+            }
+        }
+    }
+
+    /// Whether the act asked under `ask` was told to have begun.
+    pub fn has_begun(&self, ask: &str) -> bool {
+        let said = self.said.lock();
+        said.is_ok_and(|said| {
+            (said.goes.iter()).any(|act| act.id == ask && act.status == ActStatus::Started)
+        })
+    }
+
+    /// The move or the skill asked under `ask`, as the model is told that another waits for it. None of
+    /// words, nor of one that hasn't begun itself or is over.
+    pub fn named(&self, ask: &str) -> Option<String> {
+        let said = self.said.lock().ok()?;
+        let act = said.goes.iter().find(|act| act.id == ask)?;
+        let moves = matches!(act.kind, ActSort::Move | ActSort::Skill);
+        if !moves || act.status != ActStatus::Started || said.of(ask).is_some() {
+            return None;
+        }
+        // `act.happy_wiggle`, `move.nod`.
+        let name = act.what.rsplit('.').next()?.replace('_', " ");
+        Some(format!("your {name}, which is still going on"))
     }
 
     /// The work there is now, as `tasks/progress` says it.
@@ -137,10 +185,10 @@ impl Kept {
                 // Its end may be here before the list that has it.
                 let ended = said.of(ask).map(|end| end.outcome);
                 return match (stands, ended) {
-                    (Stands::Never, _) | (Stands::Waits, Some(Went::Dropped | Went::Failed)) => {
+                    (Stands::Never, _) | (Stands::Waits(_), Some(Went::Dropped | Went::Failed)) => {
                         Some(Began::Never)
                     }
-                    (Stands::Waits, None) => None,
+                    (Stands::Waits(id), None) => id.map(Began::Blocked),
                     _ => Some(Began::Begun(on.clone())),
                 };
             }
@@ -182,7 +230,7 @@ impl Kept {
         let (writer, why) = {
             let said = self.said.lock().ok()?;
             match said.works.iter().find(|(work, ..)| work == ask) {
-                Some((_, Stands::Waits, _)) => {}
+                Some((_, Stands::Waits(_), _)) => {}
                 Some(_) => return Some(Began::Never),
                 None => return Some(reply),
             }
@@ -275,10 +323,12 @@ pub fn read_works(bus: &Bus, kept: Arc<Kept>) -> io::Result<()> {
 /// The reading thread, on a subscription already made (a test names its senders).
 pub fn keep_from(subscriber: pai_bus::Subscriber, kept: Arc<Kept>) -> io::Result<()> {
     each(subscriber, "mind-outcomes", move |act: ActProgress, _| {
-        if act.check().is_ok()
-            && let Some(end) = act.end()
-        {
-            kept.keep(end);
+        if act.check().is_err() {
+            return;
+        }
+        match act.end() {
+            Some(end) => kept.keep(end),
+            None => kept.goes(act),
         }
     })
 }
@@ -312,8 +362,26 @@ fn each<T: serde::de::DeserializeOwned>(
 
 /// What the model is told of an act its actor took (`taken`, `{ok: true, ...}`), once its outcome
 /// came or the wait ended: done only on `did`; not done, with the actor's reason or how it went,
-/// otherwise; and started, not done, while no outcome has come.
-pub fn told(mut taken: Value, outcome: Option<&RobotOutcome>) -> Value {
+/// otherwise; and started, not done, while no outcome has come. One that waits for another ([`NOT_BEGUN`]) is
+/// told as that until it has `begun`, with the act `ahead` of it by its name ([`Kept::named`]).
+pub fn told(
+    mut taken: Value,
+    outcome: Option<&RobotOutcome>,
+    begun: bool,
+    ahead: Option<String>,
+) -> Value {
+    if taken["state"] == NOT_BEGUN {
+        let waits = outcome.is_none() && !begun;
+        if let Some(fields) = taken.as_object_mut() {
+            fields.remove(WAITS_FOR);
+        }
+        if waits {
+            if let Some(ahead) = ahead {
+                taken[WAITS_FOR] = ahead.into();
+            }
+            return taken;
+        }
+    }
     match outcome {
         Some(outcome) if outcome.outcome == Went::Did => taken["state"] = "done".into(),
         Some(outcome) => {
@@ -493,7 +561,7 @@ mod tests {
         let taken = json!({"ok": true});
         let did = outcome("d-a1", Went::Did, None);
         assert_eq!(
-            told(taken.clone(), Some(&did)),
+            told(taken.clone(), Some(&did), true, None),
             json!({"ok": true, "state": "done"})
         );
         // A dance whose move never reached the body, with its light shown.
@@ -507,21 +575,64 @@ mod tests {
             ..did
         };
         assert_eq!(
-            told(taken.clone(), Some(&lit)),
+            told(taken.clone(), Some(&lit), true, None),
             json!({"ok": true, "state": "done", "undone": [
                 {"what": "move.dance_chill", "outcome": "failed", "why": "not_reached"}]})
         );
         let failed = outcome("d-a1", Went::Failed, Some("stalled"));
         assert_eq!(
-            told(taken.clone(), Some(&failed)),
+            told(taken.clone(), Some(&failed), true, None),
             json!({"ok": false, "state": "failed", "why": "stalled"})
         );
         let dropped = outcome("d-a1", Went::Dropped, None);
         assert_eq!(
-            told(taken.clone(), Some(&dropped)),
+            told(taken.clone(), Some(&dropped), true, None),
             json!({"ok": false, "state": "dropped", "why": "dropped"})
         );
-        assert_eq!(told(taken, None), json!({"ok": true, "state": "started"}));
+        assert_eq!(
+            told(taken, None, false, None),
+            json!({"ok": true, "state": "started"})
+        );
+    }
+
+    #[test]
+    fn an_act_that_waits_for_another_has_not_begun_until_its_start_is_told() {
+        let kept = Kept::default();
+        let act = |id: &str, what: &str, kind: ActSort| {
+            ActProgress::started((id, None), kind, what.to_owned(), 5, 0)
+        };
+        kept.goes(act("d-0-a1", "act.happy_wiggle", ActSort::Move));
+        kept.goes(act("d-0-s1", "say", ActSort::Speech));
+        kept.goes(ActProgress::waits(
+            ("d-1-a1", None),
+            ActSort::Move,
+            "act.dance".into(),
+            6,
+        ));
+        let ahead = "your happy wiggle, which is still going on";
+        assert_eq!(kept.named("d-0-a1").as_deref(), Some(ahead));
+        assert_eq!((kept.named("d-0-s1"), kept.named("d-9")), (None, None));
+        assert_eq!(kept.named("d-1-a1"), None);
+        let taken = json!({"ok": true, "state": NOT_BEGUN, WAITS_FOR: "d-0-a1"});
+        let now = |outcome: Option<&RobotOutcome>| {
+            let begun = kept.has_begun("d-1-a1");
+            told(taken.clone(), outcome, begun, kept.named("d-0-a1"))
+        };
+        assert_eq!(
+            now(None),
+            json!({"ok": true, "state": NOT_BEGUN, WAITS_FOR: ahead})
+        );
+        // What can't be named leaves no id for the model to read.
+        assert_eq!(
+            told(taken.clone(), None, false, None),
+            json!({"ok": true, "state": NOT_BEGUN})
+        );
+        kept.keep(outcome("d-0-a1", Went::Did, None));
+        assert_eq!(kept.named("d-0-a1"), None);
+        kept.goes(act("d-1-a1", "act.dance", ActSort::Move));
+        assert_eq!(now(None), json!({"ok": true, "state": "started"}));
+        let did = outcome("d-1-a1", Went::Did, None);
+        assert_eq!(now(Some(&did)), json!({"ok": true, "state": "done"}));
     }
 
     #[test]

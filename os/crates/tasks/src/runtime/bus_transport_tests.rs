@@ -56,7 +56,10 @@ fn fixture_for(bus: &Bus, who: service::Caller, allowed: &[Writer]) -> (Bridge, 
         scheduled: None,
     };
     let current = Mutex::new(Report {
-        actions: BTreeMap::from([(3, ("question", Some(9))), (4, ("answered", Some(10)))]),
+        actions: BTreeMap::from([
+            (3, ("question", Some(9), None)),
+            (4, ("answered", Some(10), None)),
+        ]),
         updated: Instant::now(),
         summary: json!({"store_id":"store","revision":2}),
         requests: 0,
@@ -276,8 +279,8 @@ fn each_run_ask_ends_with_one_outcome() {
         let mut outcomes = pai_ipc::act_ends::ends(&bus, "world").unwrap();
         let (mut bridge, current) = fixture(&bus);
         let mut report = current.lock().unwrap();
-        report.actions.insert(5, ("failed", None));
-        report.actions.insert(6, ("cancelled", None));
+        report.actions.insert(5, ("failed", None, None));
+        report.actions.insert(6, ("cancelled", None, None));
         drop(report);
         let (owner, rx) = mpsc::sync_channel(1);
         let client = thread::spawn(move || {
@@ -356,7 +359,7 @@ fn work_from_before_a_restart_ends_its_ask() {
     let never = end;
     let is = |state| {
         let mut report = current.lock().unwrap();
-        report.actions.insert(7, (state, None));
+        report.actions.insert(7, (state, None, None));
     };
     is("working");
     bridge.tick(&owner, &current);
@@ -545,7 +548,7 @@ fn a_skill_asked_for_ends_once_as_its_work_does() {
     {
         let mut report = current.lock().unwrap();
         report.summary["revision"] = json!(3);
-        report.actions.insert(12, ("answered", Some(1)));
+        report.actions.insert(12, ("answered", Some(1), None));
     }
     bridge.tick(&owner, &current);
     bridge.tick(&owner, &current);
@@ -558,6 +561,37 @@ fn a_skill_asked_for_ends_once_as_its_work_does() {
     };
     assert_eq!(task(), ("d-2".to_owned(), None));
     assert_eq!(task(), ("d-1".to_owned(), Some(12)));
+
+    // The page went away after the step saw it. The launch refusal
+    // belongs on both outcomes, without the worker's private words.
+    around.ask("d-3", "talk", Some("l-3"));
+    bridge.tick(&owner, &current);
+    let taken = json!({"ok":true,"id":13,"revision":4});
+    rx.recv_timeout(WAIT)
+        .unwrap()
+        .response
+        .send(Ok(taken))
+        .unwrap();
+    {
+        let mut report = current.lock().unwrap();
+        report.summary["revision"] = json!(4);
+        report
+            .actions
+            .insert(13, ("failed", None, Some("no_skill".into())));
+    }
+    bridge.tick(&owner, &current);
+    assert_eq!(
+        end(WAIT),
+        Some(("d-3".into(), Went::Failed, Some("no_skill".into())))
+    );
+    let failed = acts
+        .recv(WAIT)
+        .unwrap()
+        .unwrap()
+        .parse::<pai_msgs::ActProgress>()
+        .unwrap();
+    assert_eq!(failed.why.as_deref(), Some("no_skill"));
+    assert_eq!(failed.task, Some(13));
 }
 
 #[test]

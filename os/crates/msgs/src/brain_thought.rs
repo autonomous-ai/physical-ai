@@ -313,7 +313,7 @@ pub struct ThoughtStep {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_saw: Option<StepSaw>,
     /// The feeling it holds after this step, and since when (0.116). Absent when it is calm. A
-    /// step whose `mood` names none leaves the one before.
+    /// step whose `mood` names none, `still` above all, has the one `pai-expression` holds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub felt: Option<StepFelt>,
     /// What it attends to after this step, and since when (0.143). Absent until a step names one,
@@ -417,55 +417,6 @@ impl ThoughtStep {
                 return invalid("a step says what it feels in its answers".into());
             }
             action.check()?;
-        }
-        Ok(())
-    }
-}
-
-/// Whether the stream took a line as said to the lamp (`thought/listening`):
-/// one answer, yes or no, for every line `pai-thought` was given, said just
-/// before the record of the step that was told it. A yes for the line that
-/// started a step goes as soon as the model has said it. No words, so a reader needs none of `thought/step`'s.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ThoughtListening {
-    /// The step that says so (`thought/step`'s `id`). None when no step
-    /// judged the line, and `for_me` is then false: no step will see it (heard
-    /// asleep, or let go by a forget or as too many waited), or the one that
-    /// was told it and others said nothing of it. That is no yes, and not the
-    /// model's no.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub step: Option<String>,
-    /// The line (`hearing/line`'s `line`).
-    pub line: String,
-    /// The step's `listening` answer says it was said to the lamp: the only
-    /// line it was told, one it names, or one its `talk` answers.
-    pub for_me: bool,
-    pub at_us: u64,
-}
-
-impl ThoughtListening {
-    pub const TYPE: &str = "pai_msgs/ThoughtListening";
-    pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "thought/listening";
-    /// The one unit a reader takes it from, as [`ThoughtStep::WRITERS`]: it
-    /// decides that a line is answered.
-    pub const WRITERS: &[pai_bus::Writer] = ThoughtStep::WRITERS;
-
-    pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
-    }
-
-    pub fn check(&self) -> Result<(), Invalid> {
-        match &self.step {
-            Some(step) => check_id("step", step)?,
-            None if self.for_me => {
-                return invalid("only a step says a line was for the lamp".into());
-            }
-            None => {}
-        }
-        check_id("line", &self.line)?;
-        if self.at_us == 0 {
-            return invalid("at_us is 0".into());
         }
         Ok(())
     }
@@ -710,10 +661,23 @@ pub struct TalkState {
     /// The body makes no move of its own then, and the thinking knows it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_need_us: Option<u64>,
+    /// The last complete wake-up call, on this boot's clock. No words or identity.
+    /// World leaves it out after a person stirs or speaks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rang: Option<crate::Rang>,
     /// What can't go on until somebody does their part: their guess, their answer to a riddle, what it
     /// has to know for what they asked (contract 0.388). Absent while the talk waits for nobody.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits_for: Option<TalkWait>,
+}
+
+/// The wake-up time they set and when the speaker finished the call on this boot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Rang {
+    /// When the timer or reminder was due, in Unix milliseconds.
+    pub due_unix_ms: i64,
+    /// The speaker's playback completion time on this boot, in microseconds.
+    pub at_us: u64,
 }
 
 /// What the talk waits for from somebody.
@@ -799,6 +763,12 @@ impl TalkState {
         }
         if self.said.len() > Self::SAID_MOST {
             return invalid(format!("said is over {} bytes", Self::SAID_MOST));
+        }
+        if self
+            .rang
+            .is_some_and(|rang| rang.at_us == 0 || rang.at_us > self.at_us)
+        {
+            return invalid("rang.at_us is outside the talk's clock".into());
         }
         self.looking.iter().try_for_each(TalkLook::check)?;
         (self.waits_for.as_ref()).map_or(Ok(()), TalkWait::check)?;
@@ -1110,6 +1080,16 @@ impl ActRequest {
     pub fn rings(&self) -> bool {
         let its_to_say = match self.from {
             ActFrom::Talk => self.asked_by.is_some(),
+            ActFrom::Thought => {
+                self.action.what == crate::MindTalk::WAKE_AGAIN
+                    && self.action.answers.is_none()
+                    && self
+                        .action
+                        .args
+                        .get(crate::MindTalk::RANG_US)
+                        .and_then(serde_json::Value::as_u64)
+                        .is_some_and(|us| us > 0)
+            }
             from => from == ActFrom::Skill,
         };
         its_to_say
@@ -1490,7 +1470,6 @@ pub fn brain_thought_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (ThoughtStep::TOPIC, ThoughtStep::declaration()),
         (ActRequest::TOPIC, ActRequest::declaration()),
-        (ThoughtListening::TOPIC, ThoughtListening::declaration()),
         (MindState::TOPIC, MindState::declaration()),
         (TalkState::TOPIC, TalkState::declaration()),
     ]

@@ -422,11 +422,16 @@ const ASKED_KEPT: usize = 4;
 /// The lines answered from a picture that are kept: as many as `world/state` keeps of what was said.
 const PICTURED_KEPT: usize = 128;
 
+/// The calls of one answer, each with what came of it.
+pub(crate) type Did = Vec<(crate::model::Call, Value)>;
+
 /// The last answer, and the last lines answered.
 #[derive(Default)]
 pub struct Held {
     /// The lines whose answers took a picture, each with when it was said.
     pictured: Mutex<VecDeque<(String, u64)>>,
+    /// What the answers to the last lines set, changed or ended, each with when its line was said.
+    did: Mutex<VecDeque<(String, u64, Did)>>,
     telling: Mutex<Option<Telling>>,
     /// What a "wait" cut before the last answer, or cut of that one, once a line came after it.
     paused: Mutex<Option<Paused>>,
@@ -660,8 +665,37 @@ impl Held {
             .is_ok_and(|pictured| pictured.iter().any(|(line, _)| of.contains(line)))
     }
 
+    /// The answer to `line`, said at `said_us`, called these too, and that came of them.
+    pub(crate) fn did(&self, line: &str, said_us: u64, calls: Did) {
+        if calls.is_empty() {
+            return;
+        }
+        if let Ok(mut did) = self.did.lock() {
+            if let Some((.., before)) = did.iter_mut().find(|(had, ..)| had == line) {
+                before.extend(calls);
+                return;
+            }
+            if did.len() == ASKED_KEPT {
+                did.pop_front();
+            }
+            did.push_back((line.to_owned(), said_us, calls));
+        }
+    }
+
+    /// What the answer to one of the lines `of` did.
+    pub(crate) fn did_for(&self, of: &[String]) -> Did {
+        let did = self.did.lock();
+        did.ok()
+            .and_then(|did| did.iter().find(|(line, ..)| of.contains(line)).cloned())
+            .map(|(.., calls)| calls)
+            .unwrap_or_default()
+    }
+
     /// The lines asked from before a forget, at `forgot_us`, go.
     pub fn forget_asked(&self, forgot_us: u64) {
+        if let Ok(mut did) = self.did.lock() {
+            did.retain(|(_, said_us, _)| *said_us > forgot_us);
+        }
         if let Ok(mut pictured) = self.pictured.lock() {
             pictured.retain(|(_, said_us)| *said_us > forgot_us);
         }

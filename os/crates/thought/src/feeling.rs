@@ -7,6 +7,14 @@ pub fn named(answer: &str) -> Option<Option<FeltKind>> {
     felt(answer).map(|felt| felt.map(|(kind, _)| kind))
 }
 
+/// The answer of a step with nothing new to feel: what is held goes on, and nothing is asked for.
+pub const STILL: &str = "still";
+
+/// Whether it is an answer the form has: a feeling's name, or [`STILL`].
+pub fn known(answer: &str) -> bool {
+    answer.trim().eq_ignore_ascii_case(STILL) || felt(answer).is_some()
+}
+
 /// What a step's mood answer says: the whole answer is the name, in any case, and after a comma how
 /// strong it is ("happy, big"); a name alone is a small one. `Some(None)` is `calm`, however strong.
 /// An empty answer and anything outside the twelve names and the three strengths say nothing: no word
@@ -51,6 +59,17 @@ mod tests {
         for answer in ["happy, very", "happy, big, sad", "big", "happy big", ","] {
             assert_eq!(felt(answer), None, "{answer}");
         }
+    }
+
+    /// It names nothing, so nothing is asked for, and it is no answer the form doesn't have.
+    #[test]
+    fn still_names_no_feeling_and_is_known() {
+        for answer in ["still", " Still "] {
+            assert_eq!(felt(answer), None);
+            assert!(known(answer), "{answer}");
+        }
+        assert!(known("calm") && known("happy, big"));
+        assert!(!known("") && !known("glad"));
     }
 
     #[test]

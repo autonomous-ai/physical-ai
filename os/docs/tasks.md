@@ -8177,6 +8177,12 @@ used only to say it.
   `tasks/progress` the work then waits for the person, with the question as its
   `note` and its number in `asks`, so it is told as above. The question waits
   until the person answers or the work ends, stops or is forgotten.
+  When that question holds up a later job at the same agent,
+  the waiting job carries `waits_for: turn` and `blocked_by` on
+  `tasks/progress`. The latter is the number of the job with the open
+  question. The talk sees the number in the reply to its request and
+  in later reports. The question stays with the job that asked it.
+  An agent that can start the next job alongside it reports no such link.
   The direct session counts the answer as progress. It checks for stalls on
   all other runs while this one waits. The robot's Hermes entry leaves that
   decision to the session owner, who knows which job asked the person.

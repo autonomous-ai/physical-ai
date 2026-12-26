@@ -68,6 +68,12 @@ pub(crate) fn answered(reply: Reply) -> Option<&'static str> {
             "they have just answered its question. Your agent has it and goes on with it, and you are \
              told when it is over"
         }
+        Reply::Later => {
+            "they answered its question and they put it off. Your agent has their words and no go-ahead"
+        }
+        Reply::Conditional => {
+            "they answered its question and they gave a condition. Your agent has their words and no go-ahead"
+        }
         Reply::TooSoon | Reply::Other => return None,
     })
 }
@@ -540,6 +546,8 @@ pub enum Start {
     Begun(Option<String>),
     /// `pai-tasks` has the ask and hasn't said yet what came of it.
     Asked,
+    /// A question on this job has to be answered before the next can begin.
+    Blocked(u64),
 }
 
 /// Where long work goes: the parts on the bus, or a test's list. Blocking: the mind calls it
@@ -777,11 +785,14 @@ impl Tasks for ActTasks {
                 Some(Began::Never) => return Ok(Start::Asked),
                 // Under the same number: work that did begin is not begun a second time.
                 Some(Began::Lost) => {}
-                None => {
+                reply @ (None | Some(Began::Blocked(_))) => {
                     if let Ok(mut asked) = self.asked.lock() {
                         asked.push(request);
                     }
-                    return Ok(Start::Asked);
+                    return Ok(match reply {
+                        Some(Began::Blocked(id)) => Start::Blocked(id),
+                        _ => Start::Asked,
+                    });
                 }
             }
         }
@@ -823,7 +834,7 @@ impl Tasks for ActTasks {
                         *request = again;
                     }
                 }
-                None => {}
+                None | Some(Began::Blocked(_)) => {}
             }
             true
         });
