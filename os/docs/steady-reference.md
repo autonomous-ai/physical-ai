@@ -108,6 +108,22 @@ and nobody else; 280 "stop"s):
 With each jump's moment found afterwards from the recording, 2 leaks and 3 lines are left:
 so little more is to be had from a better beat.
 
+**Through a silence** the place goes on by what is known (Reviewer 4 found that it didn't: by the
+two beats alone it moved 0.24 ms a second, always the same way). Between the jumps the echo slides,
+in nine recordings by 0.068 ms a second and never more than 0.7 ms off that line. It is learned while
+the lamp speaks. On a running lamp the ring that keeps the speaker's sound beside the microphone
+moves the echo too, and says by how much (`EchoProcessor::read_at`). With the lamp's sound and the
+microphone blanked for a while in nineteen places of seven recordings, in the first 0.8 s after it:
+
+| Quiet | By the beats alone | Now |
+|---|---:|---:|
+| 60 s | 4.2 to 4.3 ms off | at most 0.1 ms |
+| 100 to 160 s | 6.9 to 11.0 | at most 0.2 |
+| 220 s | 15.1 to 15.2 | at most 0.3 |
+
+A test plays ten minutes of quiet behind the real ring. The nine recordings count as before: 7 leaks,
+5 and 28 lines, 186 "stop"s, 4 false ones.
+
 **Microphone 1 can't say whose a scrap is.** It stands still, and hears the lamp so much
 louder than a person that it takes most people's lines for the lamp's too (60 of 81).
 

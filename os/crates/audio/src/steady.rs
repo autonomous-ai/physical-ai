@@ -139,6 +139,11 @@ impl SteadyReference {
         &self.out
     }
 
+    /// How much faster than given the render blocks that follow are read ([`EchoPlace::read_at`]).
+    pub fn read_at(&mut self, ppm: f64) {
+        self.follower.read_at(ppm);
+    }
+
     /// One microphone block before cancellation. The render blocks that follow go by what it tells of the echo.
     pub fn capture(&mut self, raw: &CaptureBlock) {
         self.follower.capture(raw);
