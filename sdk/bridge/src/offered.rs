@@ -5,7 +5,7 @@
 use crate::channels::{CLIENT_TYPE, UNDECLARED, never_offered};
 
 /// The lamp's topics that programs are offered, in order.
-pub const OFFERED: [&str; 197] = [
+pub const OFFERED: [&str; 189] = [
     "account/state",
     "act/now",
     "act/progress",
@@ -48,12 +48,6 @@ pub const OFFERED: [&str; 197] = [
     "body/unplug_cancel",
     "body/unplug_request",
     "body/unplug_state",
-    "brain/calls",
-    "brain/config",
-    "brain/cut",
-    "brain/reply",
-    "brain/run",
-    "brain/turn",
     "camera/decoded",
     "camera/image",
     "camera/jpeg",
@@ -61,7 +55,6 @@ pub const OFFERED: [&str; 197] = [
     "chat/in",
     "chat/out",
     "clock/local",
-    "cloud/model_calls",
     "consent/state",
     "controls/gesture",
     "controls/pet",
@@ -167,7 +160,6 @@ pub const OFFERED: [&str; 197] = [
     "speaker/volume",
     "speaker1/play",
     "stop/heard",
-    "tasks/approvals",
     "tasks/engines",
     "tasks/status",
     "tasks/step",
@@ -286,9 +278,14 @@ pub const ACTIONS: [&str; 2] = ["tasks/run", "voice/say"];
 
 /// The lamp's topics that somebody has looked at and that programs aren't offered, beside those that
 /// stay on the lamp (`pai_msgs::STAYS_ON_THE_LAMP`).
-pub const NOT_OFFERED: [&str; 1] = [
+pub const NOT_OFFERED: [&str; 4] = [
     // An agent's step names no ask, so whose line it came of can't be told.
     "agent/step",
+    // The lamp's own parts ask these three of each other: whether a person speaks in a sound, what
+    // people said on days that are over, and the lamp's words before they are said.
+    "ears/somebody",
+    "memory/night",
+    "speak/say",
 ];
 
 /// Topics released programs know, with their types, that a lamp may have nothing to say on. While the

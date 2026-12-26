@@ -515,6 +515,8 @@ mod tests {
             "body/joint_states",
             "voice/state",
             "humans/faces/tracked",
+            // On the virtual lamp the README's first lesson has the reader say it.
+            "room/presence",
             CAMERA_TOPIC,
         ] {
             let why = the_lamps_alone(topic, true).expect(topic);
