@@ -1132,17 +1132,18 @@ impl Lamp {
     /// `turn.end`: the end of this computer's own turn, and of nothing else. While it waits, its ask is taken back; once
     /// somebody has spoken, what their line asked for is (contract 0.335).
     fn turn_end(&self, client: &str) -> Result<Reply, Error> {
-        let going = self.voice.lock().expect("voice").turns.get(client).cloned();
-        let Some(going) = going else {
+        let voice = self.voice.lock().expect("voice");
+        let Some(going) = voice.turns.get(client).cloned() else {
             return Err(Error::new(ErrorCode::Busy, NOT_THIS_TURN));
         };
         let asks = self.asks.as_ref().ok_or_else(|| not_here("the voice"))?;
-        let (acts, door, client) = (asks.acts.clone(), asks.turns.clone(), client.to_owned());
-        let line = going.ends(ENDED);
+        let (acts, client) = (asks.acts.clone(), client.to_owned());
+        let line = going.ends(ENDED).ok_or_else(|| asks.turns.taking_back());
+        drop(voice);
         Ok(Reply::Later(Box::new(move || {
             match line {
-                None => door.take_back(),
-                Some(line) => line_back(&acts, &client, &line)?,
+                Err(ask) => ask.now(),
+                Ok(line) => line_back(&acts, &client, &line)?,
             }
             Ok(json!({"turn": "ended", "started": going.re}))
         })))
@@ -1727,18 +1728,17 @@ impl Parts for Lamp {
     fn gone(&mut self, client: &str, now_us: u64) {
         self.agent_taken(client);
         self.stop(client, now_us);
-        let (held, turn) = {
+        let (held, waits) = {
             let mut voice = self.voice.lock().expect("voice");
-            (voice.mutes.remove(client), voice.turns.remove(client))
+            let turn = voice.turns.remove(client);
+            // One that waits ends with its computer; a line already opened is answered.
+            let waits = turn.is_some_and(|turn| turn.ends(ASKER_GONE).is_none());
+            let asks = self.asks.as_ref().filter(|_| waits);
+            let waits = asks.map(|asks| asks.turns.taking_back());
+            (voice.mutes.remove(client), waits)
         };
-        // One that waits ends with its computer; a line already opened is answered.
-        if let Some(turn) = turn
-            && turn.now().line.is_none()
-            && let Some(asks) = &self.asks
-        {
-            turn.ends(ASKER_GONE);
-            let door = asks.turns.clone();
-            std::thread::spawn(move || door.take_back());
+        if let Some(ask) = waits {
+            std::thread::spawn(move || ask.now());
         }
         if let Some(Mute {
             held: Some(held), ..
@@ -3219,5 +3219,43 @@ mod tests {
             done(&told).1,
             json!({"ev": "done", "re": 5, "how": "finished"})
         );
+    }
+
+    /// `pai-hear` holds one ask and doesn't know whose: the next turn, another computer's or the same one's, asks only
+    /// after the one before is taken back, so that it isn't let go in its place.
+    #[test]
+    fn a_turn_is_not_taken_back_in_the_place_of_the_one_before() {
+        for next in ["c_2", "c_1"] {
+            let (mut lamp, _act, mut hears, told) = with_turns(given);
+            answer(&mut lamp, "c_1", 3, &op(START)).unwrap();
+            let waits = hears.asked();
+            let ending = (next == "c_1").then(|| later(lamp.reply("c_1", 4, &op(END), 0)));
+            if ending.is_none() {
+                lamp.gone("c_1", 0);
+            }
+            let back = hears.asked();
+            assert_eq!(back.body, json!({"for_ms": 0}));
+            answer(&mut lamp, next, 5, &op(START)).unwrap();
+            let early = hears.door.recv(Duration::from_millis(100)).unwrap();
+            assert!(early.is_none(), "{next} asks before the other is let go");
+            hears.door.reply(waits, Err("withdrawn".into())).unwrap();
+            hears.door.reply(back, Ok(json!({}))).unwrap();
+            drop(ending.map(|ending| ending.join().unwrap().unwrap()));
+            assert_eq!(done(&told).1["re"], 3);
+            let second = hears.asked();
+            assert_ne!(second.body, json!({"for_ms": 0}), "{next}'s own");
+            hears
+                .door
+                .reply(second, Err("nobody_spoke".into()))
+                .unwrap();
+            assert_eq!(
+                done(&told),
+                (
+                    next.to_owned(),
+                    json!({"ev": "done", "re": 5,
+                "how": "dropped", "why": "dropped: nobody spoke"})
+                )
+            );
+        }
     }
 }

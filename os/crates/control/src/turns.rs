@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use std::{
     collections::HashMap,
     io,
+    sync::{Arc, Condvar, Mutex},
     time::{Duration, Instant},
 };
 
@@ -30,6 +31,29 @@ pub type Over = (&'static str, Option<String>);
 pub struct Door {
     bus: Bus,
     opens: Calls,
+    /// How many asks are being taken back. `pai-hear` holds one ask and doesn't know which computer's it is: a new one
+    /// waits until these are let go, or it would go in their place.
+    taking: Arc<(Mutex<u32>, Condvar)>,
+}
+
+/// An ask that is being taken back, from the moment its turn is known to be over.
+pub struct TakingBack(Door);
+
+impl TakingBack {
+    /// Takes it back: whoever speaks next speaks for themselves again. A line that began just before is told to who asked
+    /// for it, all the same.
+    pub fn now(self) {
+        if let Err(error) = self.0.ask(0, TAKEN_BACK_WITHIN) {
+            eprintln!("pai-control: a turn's ask is not taken back: {error}");
+        }
+    }
+}
+
+impl Drop for TakingBack {
+    fn drop(&mut self) {
+        *self.0.taking.0.lock().expect("asks taken back") -= 1;
+        self.0.taking.1.notify_all();
+    }
 }
 
 impl Door {
@@ -41,8 +65,11 @@ impl Door {
 
     /// Asked with these calls (a test's, their server named in the kernel's place).
     pub(crate) fn with_calls(bus: &Bus, opens: Calls) -> Self {
-        let bus = bus.clone();
-        Self { bus, opens }
+        Self {
+            bus: bus.clone(),
+            opens,
+            taking: Arc::default(),
+        }
     }
 
     fn ask(&self, for_ms: u32, limit: Duration) -> io::Result<Value> {
@@ -53,12 +80,16 @@ impl Door {
         Ok(answer.0)
     }
 
-    /// Takes back the ask that waits for somebody to speak: whoever speaks next speaks for themselves again. A line that
-    /// began just before is told to who asked for it, all the same.
-    pub fn take_back(&self) {
-        if let Err(error) = self.ask(0, TAKEN_BACK_WITHIN) {
-            eprintln!("pai-control: a turn's ask is not taken back: {error}");
-        }
+    /// The ask that waits is to be taken back ([`TakingBack::now`]): no other is made before.
+    pub fn taking_back(&self) -> TakingBack {
+        *self.taking.0.lock().expect("asks taken back") += 1;
+        TakingBack(self.clone())
+    }
+
+    /// Waits until no ask is being taken back.
+    fn is_free(&self) {
+        let taking = self.taking.0.lock().expect("asks taken back");
+        drop(self.taking.1.wait_while(taking, |taking| *taking > 0));
     }
 
     /// A turn from here on: made before the ask, so that nothing quick is missed.
@@ -94,6 +125,7 @@ impl Turn {
         still: &dyn Fn() -> bool,
         line: impl Fn(Option<&str>),
     ) -> Over {
+        self.door.is_free();
         let until = Instant::now() + within;
         loop {
             let left = until.saturating_duration_since(Instant::now());
@@ -423,7 +455,7 @@ pub(crate) mod tests {
         }
         let mut lamp = Lamp::new();
         let door = door(&lamp.bus);
-        let back = std::thread::spawn(move || door.take_back());
+        let back = std::thread::spawn(move || door.taking_back().now());
         let asked = lamp.asked();
         assert_eq!(asked.body, json!({"for_ms": 0}));
         lamp.door.reply(asked, Ok(json!({}))).unwrap();
