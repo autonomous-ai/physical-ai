@@ -4,7 +4,7 @@ memory isn't the lamp's: there it copies none of its old answers (the PM, 26 Dec
 
     from full_day import full
     system = full(system)                   # as `pai-mind` tells it today
-    system = full(system, answers=False)    # what the lamp answered then left out
+    system = full(system, answers=False)    # with nothing the lamp said itself
 
 `python3 -B full_day.py` prints what it puts in, and how long it is.
 """
@@ -37,13 +37,13 @@ def day_said(at):
 
 
 def line(entry, answers=True):
-    """One entry, as `recalled_line` tells it. None when nothing of it is left."""
+    """One entry, as `recalled_line` tells it. None when nothing of it is left without the lamp's own words."""
     whose = {"this": "the person here now", "other": entry.get("name")}.get(entry.get("speaker"))
     if entry["kind"] == "kept":
         return f"kept (number {entry['id']})" + (f", from {whose}" if whose else "") + f": {entry['text']}"
     heard, said = entry.get("heard"), entry.get("said")
     if not heard:
-        return f"you said: {said}"
+        return f"you said: {said}" if answers else None
     then = f" (you answered then: {said})" if said and answers else ""
     return f"{whose or 'they'} said: {heard}{then}"
 
@@ -51,9 +51,11 @@ def line(entry, answers=True):
 def recalled(answers=True):
     text, under = "", None
     for entry in DAY["entries"]:
-        day = day_said(entry["at"])
+        told, day = line(entry, answers), day_said(entry["at"])
+        if told is None:
+            continue
         text += f"\n- {day}" if day != under else ""
-        text += f"\n  - {line(entry, answers)}"
+        text += f"\n  - {told}"
         under = day
     return RECALLED + text
 
